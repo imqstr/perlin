@@ -11,174 +11,7 @@
 namespace perlin {
     using namespace proto;
 
-    namespace {
-        void PutVarint(std::vector<uint8_t>& o, uint32_t v) {
-            while (v >= 0x80) {
-                o.push_back(static_cast<uint8_t>(v | 0x80));
-                v >>= 7;
-            }
-            o.push_back(static_cast<uint8_t>(v));
-        }
-
-        void PutName(std::vector<uint8_t>& o, uint8_t type, const std::string& name) {
-            o.push_back(type);
-            PutVarint(o, static_cast<uint32_t>(name.size()));
-            o.insert(o.end(), name.begin(), name.end());
-        }
-
-        void PutString(std::vector<uint8_t>& o, const std::string& k, const std::string& v) {
-            PutName(o, 8, k);
-            PutVarint(o, static_cast<uint32_t>(v.size()));
-            o.insert(o.end(), v.begin(), v.end());
-        }
-
-        void PutInt(std::vector<uint8_t>& o, const std::string& k, int32_t v) {
-            PutName(o, 3, k);
-            PutVarint(o, (static_cast<uint32_t>(v) << 1) ^ static_cast<uint32_t>(v >> 31));
-        }
-
-        void PutByte(std::vector<uint8_t>& o, const std::string& k, uint8_t v) {
-            PutName(o, 1, k);
-            o.push_back(v);
-        }
-
-        std::vector<uint8_t> SignNbt(int x, int y, int z, bool front, const std::string& text,
-                                     const BlockEntity* old) {
-            std::vector<uint8_t> o;
-            PutName(o, 10, "");
-            PutString(o, "id", "Sign");
-            PutInt(o, "x", x);
-            PutInt(o, "y", y);
-            PutInt(o, "z", z);
-            PutByte(o, "isMovable", 1);
-            PutByte(o, "IsWaxed", 0);
-            auto face = [&](const char* key, const std::string& t, uint32_t color, bool glow) {
-                PutName(o, 10, key);
-                PutString(o, "Text", t);
-                PutInt(o, "SignTextColor", static_cast<int32_t>(color));
-                PutByte(o, "IgnoreLighting", glow ? 1 : 0);
-                PutByte(o, "HideGlowOutline", 0);
-                PutString(o, "TextOwner", "");
-                PutByte(o, "PersistFormatting", 1);
-                o.push_back(0);
-            };
-            const SignFace empty;
-            const SignFace& f = old ? old->front : empty;
-            const SignFace& b = old ? old->back : empty;
-            if (front) {
-                face("FrontText", text, f.color, f.glow);
-                face("BackText", b.text, b.color, b.glow);
-            } else {
-                face("FrontText", f.text, f.color, f.glow);
-                face("BackText", text, b.color, b.glow);
-            }
-            o.push_back(0);
-            return o;
-        }
-    }
-
-    bool GameSession::TakeSignRequest(SignEditRequest& out) {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
-        if (serverUi.signRequests.empty())
-            return false;
-        out = serverUi.signRequests.front();
-        serverUi.signRequests.pop_front();
-        return true;
-    }
-
-    void GameSession::QueueSignEditor(int x, int y, int z, bool front) {
-        BlockEntity existing;
-        std::string text;
-        if (blockEntities.Get(x, y, z, existing))
-            text = front ? existing.front.text : existing.back.text;
-        std::vector<std::string> lines(4);
-        size_t from = 0;
-        for (size_t i = 0; i < 4 && from <= text.size(); i++) {
-            const size_t end = text.find('\n', from);
-            lines[i] = text.substr(from, end == std::string::npos ? std::string::npos : end - from);
-            if (end == std::string::npos)
-                break;
-            from = end + 1;
-        }
-        json::Value form = json::Value::MakeObject();
-        form.Set("type", json::Value("custom_form"));
-        form.Set("title", json::Value(front ? "Edit Sign" : "Edit Sign (Back)"));
-        json::Value content = json::Value::MakeArray();
-        for (size_t i = 0; i < 4; i++) {
-            json::Value input = json::Value::MakeObject();
-            input.Set("type", json::Value("input"));
-            input.Set("text", json::Value("Line " + std::to_string(i + 1)));
-            input.Set("placeholder", json::Value(""));
-            input.Set("default", json::Value(lines[i]));
-            content.Push(std::move(input));
-        }
-        form.Set("content", std::move(content));
-        std::lock_guard<std::mutex> lk(serverUi.mutex);
-        const uint32_t id = 0xF0000000u + serverUi.signFormSerial++;
-        serverUi.signForms[id] = {x, y, z, front};
-        serverUi.pendingForms.push_back({id, form.Dump()});
-        if (serverUi.pendingForms.size() > 16) {
-            serverUi.signForms.erase(serverUi.pendingForms.front().id);
-            serverUi.pendingForms.pop_front();
-        }
-    }
-
-    bool GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
-        if (IsJava()) {
-            auto packet = java::SignEditPacket(x, y, z, text, IsJava1122());
-            if (!front || !packet)
-                return false;
-            if (IsJava1122())
-                return SendJava1122({java::v1122::Serverbound::UpdateSign, std::move(*packet)});
-            return SendJava(0x12, *packet);
-        }
-        const BlockEntity* old = nullptr;
-        BlockEntity copy;
-        if (blockEntities.Get(x, y, z, copy)) {
-            old = &copy;
-        }
-        BlockEntityDataPacket p;
-        p.position = {x, y, z};
-        p.nbt.bytes = SignNbt(x, y, z, front, text, old);
-        return Send(p);
-    }
-
-    int GameSession::WindowProperty(int window, int property, int fallback) const {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
-        auto w = serverUi.windowData.find(window);
-        if (w == serverUi.windowData.end())
-            return fallback;
-        auto v = w->second.find(property);
-        return v == w->second.end() ? fallback : v->second;
-    }
-
-    bool GameSession::TakeNpcDialogue(NpcDialogueView& out) {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
-        if (serverUi.npcDialogues.empty())
-            return false;
-        out = std::move(serverUi.npcDialogues.front());
-        serverUi.npcDialogues.pop_front();
-        return true;
-    }
-
-    bool GameSession::TakeTrade(TradeView& out) {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
-        if (!serverUi.pendingTrade)
-            return false;
-        out = std::move(*serverUi.pendingTrade);
-        serverUi.pendingTrade.reset();
-        return true;
-    }
-
-    std::optional<GameSession::MapView> GameSession::Map(int64_t id) const {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
-        auto it = serverUi.maps.find(id);
-        if (it == serverUi.maps.end())
-            return std::nullopt;
-        return it->second;
-    }
-
-    void GameSession::ParsePropertySchema(const std::vector<uint8_t>& bytes) {
+    void bedrock::Session::ParsePropertySchema(const std::vector<uint8_t>& bytes) {
         if (bytes.empty())
             return;
         json::Value root;
@@ -204,8 +37,8 @@ namespace perlin {
         propertySchemas[type->string] = std::move(defs);
     }
 
-    void GameSession::ApplyEntityProperties(uint64_t rid, const std::string& type,
-                                            const EntityProperties& props) {
+    void bedrock::Session::ApplyEntityProperties(uint64_t rid, const std::string& type,
+                                                 const EntityProperties& props) {
         if (props.ints.empty() && props.floats.empty())
             return;
         std::lock_guard<std::mutex> lk(propertyMutex);
@@ -217,13 +50,13 @@ namespace perlin {
             if (i.index >= defs.size() || defs[i.index].name.empty())
                 continue;
             const PropertyDef& d = defs[i.index];
-            entities.SetProperty(rid, d.name, static_cast<float>(i.value));
+            game.entities.SetProperty(rid, d.name, static_cast<float>(i.value));
             if (d.type == 3 && i.value >= 0 && static_cast<size_t>(i.value) < d.values.size())
-                entities.SetPropertyText(rid, d.name, d.values[static_cast<size_t>(i.value)]);
+                game.entities.SetPropertyText(rid, d.name, d.values[static_cast<size_t>(i.value)]);
         }
         for (const EntityPropertiesFloatsEntry& f : props.floats)
             if (f.index < defs.size() && !defs[f.index].name.empty())
-                entities.SetProperty(rid, defs[f.index].name, f.value);
+                game.entities.SetProperty(rid, defs[f.index].name, f.value);
     }
 
     namespace {
@@ -265,12 +98,14 @@ namespace perlin {
         }
     }
 
-    void GameSession::RegisterWorldExtraHandlers() {
-        On<SyncEntityPropertyPacket>([this](const SyncEntityPropertyPacket& p) {
-            ParsePropertySchema(p.nbt.bytes);
+    void bedrock::Handlers::BindWorldExtra(GameSession& game) {
+        game.On<SyncEntityPropertyPacket>([&game](const SyncEntityPropertyPacket& p) {
+            game.bedrockSession.ParsePropertySchema(p.nbt.bytes);
         });
 
-        On<ChangeMobPropertyPacket>([this](const ChangeMobPropertyPacket& p) {
+        game.On<ChangeMobPropertyPacket>([&game](const ChangeMobPropertyPacket& p) {
+            auto& entities = game.entities;
+
             entity::Entity e;
             if (p.property.empty() || !entities.FindUnique(p.entityUniqueId, e))
                 return;
@@ -284,37 +119,39 @@ namespace perlin {
                                                       : static_cast<float>(p.intValue));
         });
 
-        On<BlockEntityDataPacket>([this](const BlockEntityDataPacket& p) {
+        game.On<BlockEntityDataPacket>([&game](const BlockEntityDataPacket& p) {
+            auto& chunks = game.chunkPipeline;
+
             json::Value json;
             if (!NetworkNbtToJson(p.nbt.bytes, json) || !json.IsObject())
                 return;
-            std::lock_guard commitLock(chunkPipeline.commitMutex);
-            if (!ChunkInputCurrent())
+            std::lock_guard commitLock(chunks.commitMutex);
+            if (!chunks.ChunkInputCurrent())
                 return;
             const int y = static_cast<int32_t>(p.position.y);
-            blockEntities.Set(p.position.x, y, p.position.z, json);
-            RecordChunkBlockEntityUpdate(p.position.x, y, p.position.z);
+            game.blockEntities.Set(p.position.x, y, p.position.z, json);
+            chunks.RecordChunkBlockEntityUpdate(p.position.x, y, p.position.z);
         });
 
-        On<OpenSignPacket>([this](const OpenSignPacket& p) {
-            QueueSignEditor(p.position.x, p.position.y, p.position.z, p.isFront);
+        game.On<OpenSignPacket>([&game](const OpenSignPacket& p) {
+            game.QueueSignEditor(p.position.x, p.position.y, p.position.z, p.isFront);
         });
 
-        On<TickSyncPacket>([this](const TickSyncPacket& p) {
+        game.On<TickSyncPacket>([&game](const TickSyncPacket& p) {
             TickSyncPacket reply;
             reply.requestTime = p.requestTime;
-            reply.responseTime = static_cast<int64_t>(motionState.serverTick);
-            Send(reply);
+            reply.responseTime = static_cast<int64_t>(game.motionState.serverTick);
+            game.Send(reply);
         });
 
-        On<ContainerSetDataPacket>([this](const ContainerSetDataPacket& p) {
-            std::lock_guard<std::mutex> lk(worldExtraMutex);
-            serverUi.windowData[static_cast<int>(p.windowId)][p.property] = p.value;
+        game.On<ContainerSetDataPacket>([&game](const ContainerSetDataPacket& p) {
+            std::lock_guard<std::mutex> lk(game.worldExtraMutex);
+            game.serverUi.windowData[static_cast<int>(p.windowId)][p.property] = p.value;
         });
 
-        On<ClientboundMapItemDataPacket>([this](const ClientboundMapItemDataPacket& p) {
-            std::lock_guard<std::mutex> lk(worldExtraMutex);
-            MapView& m = serverUi.maps[p.mapId];
+        game.On<ClientboundMapItemDataPacket>([&game](const ClientboundMapItemDataPacket& p) {
+            std::lock_guard<std::mutex> lk(game.worldExtraMutex);
+            session::MapView& m = game.serverUi.maps[p.mapId];
             m.locked = p.locked;
             if (p.width && p.height && p.pixels) {
                 const int w = *p.width, h = *p.height;
@@ -336,46 +173,46 @@ namespace perlin {
             }
         });
 
-        On<NpcDialoguePacket>([this](const NpcDialoguePacket& p) {
-            std::lock_guard<std::mutex> lk(worldExtraMutex);
-            NpcDialogueView v;
+        game.On<NpcDialoguePacket>([&game](const NpcDialoguePacket& p) {
+            std::lock_guard<std::mutex> lk(game.worldExtraMutex);
+            session::NpcDialogueView v;
             v.entityId = p.entityId;
             v.dialogue = p.dialogue;
             v.screenName = p.screenName;
             v.npcName = p.npcName;
             v.actionJson = p.actionJson;
             v.open = static_cast<int>(p.actionType) == 0;
-            serverUi.npcDialogues.push_back(std::move(v));
+            game.serverUi.npcDialogues.push_back(std::move(v));
         });
 
-        On<UpdateTradePacket>([this](const UpdateTradePacket& p) {
-            std::lock_guard<std::mutex> lk(worldExtraMutex);
-            TradeView t;
+        game.On<UpdateTradePacket>([&game](const UpdateTradePacket& p) {
+            std::lock_guard<std::mutex> lk(game.worldExtraMutex);
+            session::TradeView t;
             t.windowId = static_cast<int>(p.windowId);
             t.title = p.displayName;
             t.offers = p.offers.bytes;
             t.villagerUid = static_cast<int64_t>(p.villagerUniqueId);
             t.newUi = p.newTradingUi;
-            serverUi.pendingTrade = std::move(t);
+            game.serverUi.pendingTrade = std::move(t);
         });
 
-        On<CameraShakePacket>([this](const CameraShakePacket& p) {
+        game.On<CameraShakePacket>([&game](const CameraShakePacket& p) {
             if (p.action == CameraShakePacketAction::Stop)
-                cameraEffects.StopShake();
+                game.cameraEffects.StopShake();
             else if (p.action == CameraShakePacketAction::Add)
-                cameraEffects.Shake(p.intensity, p.duration, p.type);
+                game.cameraEffects.Shake(p.intensity, p.duration, p.type);
         });
 
-        On<PlayerFogPacket>([this](const PlayerFogPacket& p) {
-            cameraEffects.SetFog(p.stack);
+        game.On<PlayerFogPacket>([&game](const PlayerFogPacket& p) {
+            game.cameraEffects.SetFog(p.stack);
         });
 
-        On<ClientboundControlsSchemePacket>([this](const ClientboundControlsSchemePacket& p) {
-            if (motionState.runtimeId != 0)
-                cameraEffects.SetControlScheme(static_cast<int>(p.scheme));
+        game.On<ClientboundControlsSchemePacket>([&game](const ClientboundControlsSchemePacket& p) {
+            if (game.motionState.runtimeId != 0)
+                game.cameraEffects.SetControlScheme(static_cast<int>(p.scheme));
         });
 
-        On<CameraPresetsPacket>([this](const CameraPresetsPacket& p) {
+        game.On<CameraPresetsPacket>([&game](const CameraPresetsPacket& p) {
             std::vector<CameraPreset> list;
             for (const auto& c : p.presets) {
                 CameraPreset r;
@@ -439,24 +276,24 @@ namespace perlin {
             if (PERLIN_ENV("PERLIN_TRACE_CAMERA"))
                 Log("camera", "received {} camera presets ({} built-in fallback entries)", p.presets.size(),
                     p.presets.empty() ? list.size() : 0);
-            cameraEffects.SetPresets(std::move(list));
+            game.cameraEffects.SetPresets(std::move(list));
         });
 
-        On<CameraSplinePacket>([this](const CameraSplinePacket& p) {
+        game.On<CameraSplinePacket>([&game](const CameraSplinePacket& p) {
             std::vector<CameraSpline> list;
             for (const auto& d : p.splines)
                 list.push_back(SplineFrom(d.name, d.totalTime, d.splineType.value_or("catmullrom"),
                                           d.controlPoints, d.progressKeyFrames, d.rotationKeyFrames));
-            cameraEffects.SetSplines(std::move(list));
+            game.cameraEffects.SetSplines(std::move(list));
         });
 
-        On<CameraInstructionPacket>([this](const CameraInstructionPacket& p) {
+        game.On<CameraInstructionPacket>([&game](const CameraInstructionPacket& p) {
             if (PERLIN_ENV("PERLIN_TRACE_CAMERA"))
                 Log("camera", "instruction: set={} clear={} fade={} fov={} target={} spline={}",
                     static_cast<bool>(p.instructionSet), p.clear.value_or(false), static_cast<bool>(p.fade),
                     static_cast<bool>(p.fov), static_cast<bool>(p.target), static_cast<bool>(p.spline));
             if (p.clear && *p.clear)
-                cameraEffects.Clear();
+                game.cameraEffects.Clear();
             if (p.fade) {
 
                 float in = 1.0f, wait = 0.5f, out = 1.0f;
@@ -466,24 +303,24 @@ namespace perlin {
                     out = p.fade->timeData->fadeOutDuration;
                 }
                 const Vec3F c = p.fade->colorRgb ? *p.fade->colorRgb : Vec3F{};
-                cameraEffects.Fade(in, wait, out, {c.x, c.y, c.z});
+                game.cameraEffects.Fade(in, wait, out, {c.x, c.y, c.z});
             }
             if (p.fov)
-                cameraEffects.SetFov(p.fov->fieldOfView, p.fov->easeTime,
-                                     CameraEaseIndex(p.fov->easeType, net::context::Protocol()),
-                                     p.fov->clear);
+                game.cameraEffects.SetFov(p.fov->fieldOfView, p.fov->easeTime,
+                                          CameraEaseIndex(p.fov->easeType, net::context::Protocol()),
+                                          p.fov->clear);
             if (p.target) {
                 std::optional<glm::vec3> off;
                 if (p.target->offset)
                     off = glm::vec3(p.target->offset->x, p.target->offset->y, p.target->offset->z);
-                cameraEffects.Target(p.target->entityUniqueId, off);
+                game.cameraEffects.Target(p.target->entityUniqueId, off);
             }
             if (p.removeTarget && *p.removeTarget)
-                cameraEffects.RemoveTarget();
+                game.cameraEffects.RemoveTarget();
             if (p.attachToEntity)
-                cameraEffects.Attach(*p.attachToEntity);
+                game.cameraEffects.Attach(*p.attachToEntity);
             if (p.detachFromEntity && *p.detachFromEntity)
-                cameraEffects.Detach();
+                game.cameraEffects.Detach();
             if (p.instructionSet) {
                 const auto& s = *p.instructionSet;
                 CameraSet set;
@@ -505,10 +342,10 @@ namespace perlin {
                     set.easeType = static_cast<int>(s.easeData->type);
                     set.easeDuration = s.easeData->duration;
                 }
-                if (PERLIN_ENV("PERLIN_TRACE_CAMERA") && !cameraEffects.PresetAt(set.presetIndex))
+                if (PERLIN_ENV("PERLIN_TRACE_CAMERA") && !game.cameraEffects.PresetAt(set.presetIndex))
                     Log("camera", "ignored set instruction: unregistered runtime preset index {}",
                         set.presetIndex);
-                cameraEffects.Set(set);
+                game.cameraEffects.Set(set);
             }
             if (p.spline) {
                 const auto& d = *p.spline;
@@ -516,10 +353,10 @@ namespace perlin {
                     // Named playback uses the complete registered definition, including its
                     // duration. A missing definition leaves the active camera unchanged.
                     if (auto registered =
-                            cameraEffects.FindSpline(d.splineIdentifier.value_or(std::string())))
-                        StartPacketSpline(cameraEffects, std::move(*registered));
+                            game.cameraEffects.FindSpline(d.splineIdentifier.value_or(std::string())))
+                        StartPacketSpline(game.cameraEffects, std::move(*registered));
                 } else {
-                    StartPacketSpline(cameraEffects,
+                    StartPacketSpline(game.cameraEffects,
                                       SplineFrom(d.splineIdentifier.value_or(std::string()), d.totalTime,
                                                  d.splineType.value_or("catmullrom"), d.curve,
                                                  d.progressKeyFrames, d.rotationOptions));

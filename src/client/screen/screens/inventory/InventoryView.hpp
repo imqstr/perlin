@@ -46,7 +46,7 @@ namespace perlin::ui {
         bool java1122 = false;
         // A Java 1.8.9 container drawn with its own layout (java::WindowKind), or -1.
         int javaKind = -1;
-        GameSession::JavaScreenView java;
+        session::JavaScreenView java;
     };
 
     inline bool SupportsCraftingBook(const InventoryView& view) {

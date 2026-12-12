@@ -132,7 +132,7 @@ namespace perlin::screen {
                         hud.Overlay().ClearOverlay();
                     } else if (this->view != 0) {
                         if (this->view == 7 && live)
-                            live->JavaSelectAdvancementTab(std::nullopt);
+                            live->javaScreens.SelectAdvancementTab(std::nullopt);
                         services.options.Save();
                         this->view = 0;
                         optionsUi.signature.clear();
@@ -147,7 +147,7 @@ namespace perlin::screen {
             resume = true;
         if (resume) {
             if (this->view == 7 && live)
-                live->JavaSelectAdvancementTab(std::nullopt);
+                live->javaScreens.SelectAdvancementTab(std::nullopt);
             if (services.title.options) {
                 services.title.options = false;
                 services.title.signature.clear();
@@ -253,7 +253,7 @@ namespace perlin::screen {
             t.roleOperator = i18n::TrOr("permissions.level.operator", "Operator");
             t.roleMember = i18n::TrOr("permissions.level.member", "Member");
             t.roleVisitor = i18n::TrOr("permissions.level.visitor", "Visitor");
-            auto list = live->PlayerList();
+            auto list = live->ServerUi().PlayerList();
             std::ranges::stable_sort(list,
                                      [](const GameSession::TabPlayer& a, const GameSession::TabPlayer& b) {
                                          if (a.perm != b.perm)
@@ -306,7 +306,6 @@ namespace perlin::screen {
                 this->view = 6;
                 javaStatsScroll = 0;
                 javaStatsDrag.Reset();
-                live->RequestJavaStatistics();
                 this->signature.clear();
                 hud.Overlay().ClearOverlay();
             } else if (hover == ui::kPauseFeedbackId) {
@@ -346,7 +345,7 @@ namespace perlin::screen {
             return;
         }
         std::vector<ui::ListRow> rows;
-        for (const auto& [key, value] : live->JavaStatistics()) {
+        for (const auto& [key, value] : live->javaWorld.Statistics()) {
             ui::ListRow r;
             r.label = i18n::Tr(key);
             r.sub = std::to_string(value);
@@ -394,13 +393,13 @@ namespace perlin::screen {
             signature.clear();
             return;
         }
-        const auto state = live->JavaAdvancements();
+        const auto state = live->javaScreens.Advancements();
         std::vector<std::string> roots;
         for (const auto& [id, def] : state.definitions)
             if (def.parent.empty() && def.display)
                 roots.push_back(id);
         if (!roots.empty() && std::find(roots.begin(), roots.end(), advancementTab) == roots.end()) {
-            if (live->JavaSelectAdvancementTab(roots.front()))
+            if (live->javaScreens.SelectAdvancementTab(roots.front()))
                 advancementTab = roots.front();
         }
         std::vector<ui::ListRow> rows;
@@ -475,14 +474,14 @@ namespace perlin::screen {
         if (!dragged && !down && leftDown && clickReady) {
             const auto hover = hud.Overlay().OverlayHover();
             if (hover == "listdone") {
-                live->JavaSelectAdvancementTab(std::nullopt);
+                live->javaScreens.SelectAdvancementTab(std::nullopt);
                 view = 0;
                 signature.clear();
                 hud.Overlay().ClearOverlay();
             } else {
                 for (size_t i = 0; i < roots.size(); ++i) {
                     if (hover == "lb0_" + std::to_string(i) && roots[i] != advancementTab &&
-                        live->JavaSelectAdvancementTab(roots[i])) {
+                        live->javaScreens.SelectAdvancementTab(roots[i])) {
                         advancementTab = roots[i];
                         advancementScroll = 0;
                         signature.clear();

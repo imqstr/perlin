@@ -1,26 +1,19 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
+#include "client/systems/multiplayer/java/shared/PacketSupport.hpp"
+#include "network/java/JavaChat.hpp"
+#include "network/java/JavaTarget.hpp"
+#include "util/Log.hpp"
+#include "world/level/block/BlockPalette.hpp"
+
 #include <algorithm>
 #include <mutex>
 #include <utility>
+#include <chrono>
+#include <thread>
 
 namespace perlin {
-    using namespace java_session_detail;
-
-    void session::MovementState::DismountJava() {
-        ridingUid = 0;
-        ridingDriver = false;
-        javaPassengerCount = 0;
-        javaPassengerIndex = 0;
-    }
-
-    void GameSession::ResetJavaAttributesLocked() {
-        javaPlay.movementAttribute = {};
-        javaPlay.attackCooldown = {};
-        playerState.ownFlagWords[0] &= ~(uint64_t(entity::flag::Gliding) | uint64_t(entity::flag::UsingItem));
-        playerState.serverUsingItem = false;
-        playerState.serverStoppedUsingItem = false;
-    }
+    java::PlayState::PlayState(GameSession& owner) : game(owner) {}
 
     void java::PlayState::ClearSkinRequests() {
         skinRequests.clear();
@@ -48,148 +41,166 @@ namespace perlin {
         invulnerable = false;
     }
 
-    void GameSession::ResetJavaConnection() {
-        javaPlay.joined = false;
-        javaPlay.skyLight = true;
-        javaPlay.wireDimension = 0;
-        ResetJavaPlayExtras(true);
-        javaPlay.ClearSkinRequests();
+    void java::PlayState::ResetConnection() {
+        auto& uiState = game.serverUi;
+
+        joined = false;
+        skyLight = true;
+        wireDimension = 0;
+        ResetPlayExtras(true);
+        ClearSkinRequests();
         {
-            std::lock_guard lock(blockChanges.crackMutex);
-            blockChanges.crackStates.clear();
+            std::lock_guard lock(game.blockChanges.crackMutex);
+            game.blockChanges.crackStates.clear();
         }
         {
-            std::lock_guard lock(serverUi.tabMutex);
-            serverUi.tabPlayers.clear();
-            serverUi.javaTabHeader.clear();
-            serverUi.javaTabFooter.clear();
+            std::lock_guard lock(uiState.tabMutex);
+            uiState.tabPlayers.clear();
+            uiState.javaTabHeader.clear();
+            uiState.javaTabFooter.clear();
         }
         {
-            std::lock_guard lock(playerState.attrMutex);
-            ResetJavaAttributesLocked();
+            std::lock_guard lock(game.playerState.attrMutex);
+            game.javaPlayer.ResetAttributesLocked();
         }
-        javaPlay.sprintState = -1;
-        javaPlay.blocksKnown.fill(false);
-        javaPlay.creativeSnapshot = {};
-        javaPlay.commandMinecarts.clear();
-        javaPlay.appearanceCache.clear();
-        javaSession->ResetMovement();
-        javaPlay.ResetMovementHistory();
-        motionState.DismountJava();
+        sprintState = -1;
+        blocksKnown.fill(false);
+        creativeSnapshot = {};
+        commandMinecarts.clear();
+        appearanceCache.clear();
+        game.javaSession->ResetMovement();
+        ResetMovementHistory();
+        game.motionState.DismountJava();
         {
-            std::lock_guard lock(worldExtraMutex);
-            javaPlay.ResetWorldExtras();
+            std::lock_guard lock(game.worldExtraMutex);
+            ResetWorldExtras();
         }
-        javaPlay.scoreIds.clear();
-        javaPlay.teamWarningAt = {};
+        scoreIds.clear();
+        teamWarningAt = {};
         {
-            std::lock_guard lock(serverUi.mutex);
-            javaPlay.teams.Clear();
-            serverUi.bossBars.clear();
-            javaPlay.bossIds.clear();
-            javaPlay.bossSerial = 0;
-            javaPlay.displayObjectives = {};
-            serverUi.objectives.clear();
-            serverUi.scoreValues.clear();
-            serverUi.sidebarObjective.clear();
-            serverUi.scoreboardCache.Invalidate();
+            std::lock_guard lock(uiState.mutex);
+            teams.Clear();
+            uiState.bossBars.clear();
+            bossIds.clear();
+            bossSerial = 0;
+            displayObjectives = {};
+            uiState.objectives.clear();
+            uiState.scoreValues.clear();
+            uiState.sidebarObjective.clear();
+            uiState.scoreboardCache.Invalidate();
         }
         {
-            std::lock_guard lock(statusMutex);
-            javaPlay.inventory = {};
-            javaPlay.inventory.hasOffhand = IsJava1122();
-            javaPlay.cooldowns1122.clear();
-            javaPlay.slotViewCache = {};
-            ResetJavaWindowLocked();
-            javaPlay.serverClosed = false;
+            std::lock_guard lock(game.statusMutex);
+            inventory = {};
+            inventory.hasOffhand = game.IsJava1122();
+            cooldowns1122.clear();
+            slotViewCache = {};
+            game.javaInventory.ResetWindowLocked();
+            serverClosed = false;
         }
     }
 
-    void GameSession::ResetJavaPlayExtras(bool newConnection) {
-        javaPlay.cameraEntity = 0;
-        SetJavaSleeping(motionState.runtimeId, false);
-        for (const auto& [eid, at] : javaPlay.lightning)
-            entities.RemoveRuntime(eid);
-        javaPlay.lightning.clear();
-        std::lock_guard lock(worldExtraMutex);
-        javaPlay.border = {};
-        javaPlay.combat = {};
-        javaPlay.attachedRockets.clear();
-        javaPlay.completion.reset();
-        javaPlay.completionPending.reset();
+    void java::PlayState::ResetPlayExtras(bool newConnection) {
+        cameraEntity = 0;
+        game.javaWorld.SetSleeping(game.motionState.runtimeId, false);
+        for (const auto& [eid, at] : lightning)
+            game.entities.RemoveRuntime(eid);
+        lightning.clear();
+        std::lock_guard lock(game.worldExtraMutex);
+        border = {};
+        combat = {};
+        attachedRockets.clear();
+        completion.reset();
+        completionPending.reset();
         if (newConnection) {
-            javaPlay.plugins = {};
-            javaPlay.statistics.clear();
-            serverUi.maps.clear();
+            plugins = {};
+            statistics.clear();
+            game.serverUi.maps.clear();
         }
-    }
-    void GameSession::SetJavaSleeping(uint64_t eid, bool asleep) {
-        if (eid == motionState.runtimeId) {
-            std::lock_guard lock(playerState.attrMutex);
-            const auto flag = proto::FlagsMetadataFlags2::Sleeping;
-            if (asleep)
-                playerState.ownFlagWords[1] |= flag;
-            else
-                playerState.ownFlagWords[1] &= ~static_cast<uint64_t>(flag);
-            playerState.ownFlagWordsKnown[1] = true;
-        }
-        entities.SetSleeping(eid, asleep, true);
-    }
-    bool GameSession::SendStopSleeping() {
-        if (!IsJava())
-            return SendPlayerAction(6, 0, 0, 0, 0);
-        java::Writer p;
-        p.Var(static_cast<uint32_t>(motionState.runtimeId));
-        p.Var(2);
-        p.Var(0);
-        return SendJava(0x0b, p);
-    }
-    bool GameSession::RequestJavaCompletion(const std::string& text) {
-        if (!IsJava() || !Initialized() || text.empty() || text.size() > 1024)
-            return false;
-        std::optional<std::array<int, 3>> block;
-        {
-            std::lock_guard lock(worldExtraMutex);
-            if (javaPlay.completionPending)
-                return false;
-            javaPlay.completionPending = text;
-            javaPlay.completion.reset();
-            block = javaPlay.lookBlock;
-        }
-        java::Writer p;
-        p.String(text);
-        p.U8(block ? 1 : 0);
-        if (block)
-            p.Position((*block)[0], (*block)[1], (*block)[2]);
-        if (SendJava(0x14, p))
-            return true;
-        std::lock_guard lock(worldExtraMutex);
-        javaPlay.completionPending.reset();
-        return false;
-    }
-    std::optional<std::pair<std::string, std::vector<std::string>>> GameSession::TakeJavaCompletion() {
-        std::lock_guard lock(worldExtraMutex);
-        return std::exchange(javaPlay.completion, std::nullopt);
-    }
-    bool GameSession::RequestJavaStatistics() {
-        return false;
-    }
-    // PlayerCapabilities follow the game type (WorldSettings.GameType.configurePlayerCapabilities).
-    void GameSession::JavaApplyGameType(int type) {
-        playerState.gameType = type;
-        ApplyGameTypeAbilities(type);
-        if (type == 1) {
-            javaPlay.invulnerable = true;
-        } else if (type == 6) {
-            playerState.mayFly = true;
-            playerState.isFlying = true;
-            playerState.noClip = true;
-            playerState.instabuild = false;
-            javaPlay.invulnerable = true;
-        } else {
-            javaPlay.invulnerable = false;
-        }
-        ++playerState.abilitiesSeq;
     }
 
+    bool java::PlayState::Connect(const std::string& host, uint16_t port) {
+        auto& connection = game.connectionState;
+
+        if (game.Cancelled())
+            return false;
+        if (!authorize && !java::Loopback(host)) {
+            game.FailConnect(
+                "Select a verified Java Account before joining a remote Java server. Offline accounts are for local testing.");
+            return false;
+        }
+        if (!game.javaSession)
+            return false;
+        const auto javaVersion = game.javaSession->Protocol();
+        connection.serverAddress = host + ":" + std::to_string(port);
+        connection.lastHost = host;
+        connection.lastPort = port;
+        const auto* profile = java::FindVersion(javaVersion);
+        if (!profile) {
+            game.FailConnect("Unsupported Java protocol");
+            return false;
+        }
+        connection.gameVersion = std::string(profile->name);
+        connection.serverProtocol = static_cast<int>(javaVersion);
+        game.netLevel.SetJavaProtocol(static_cast<uint32_t>(javaVersion));
+        game.loadProgress.grantedRadius = game.loadProgress.chunkRadius;
+        ResetConnection();
+        game.blockPalette.SetSequential(false);
+        game.state = GameSession::State::Connecting;
+        Log("java", "connecting to {} (protocol {})", connection.serverAddress,
+            static_cast<int>(javaVersion));
+        if (!game.javaSession->Open(host, port, game.playerName, authorize)) {
+            game.FailConnect(Transport()->Error().empty() ? "Invalid Java address or username"
+                                                          : Transport()->Error());
+            return false;
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+        while (!game.Cancelled() && game.state != GameSession::State::InGame &&
+               game.state != GameSession::State::Failed) {
+            game.Update();
+            if (std::chrono::steady_clock::now() > deadline) {
+                game.FailConnect("Java world login timed out");
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return !game.Cancelled() && game.state == GameSession::State::InGame;
+    }
+
+    void java::PlayState::Update() {
+        auto& stats = game.networkStats;
+
+        auto* transport = Transport();
+        if (!transport || game.state == GameSession::State::Disconnected ||
+            game.state == GameSession::State::Failed)
+            return;
+        transport->Poll([this](uint32_t id, java::Reader& p) {
+            return game.javaPackets.Handle(id, p);
+        });
+        if (transport->GetState() == java::Connection::State::Play) {
+            game.javaInventory.Pump();
+            game.javaWorld.PumpSkins();
+        }
+        const auto now = std::chrono::steady_clock::now();
+        for (auto it = lightning.begin(); it != lightning.end();) {
+            if (now >= it->second) {
+                game.entities.RemoveRuntime(it->first);
+                it = lightning.erase(it);
+            } else
+                ++it;
+        }
+        stats.txPackets = transport->TxPackets();
+        stats.txBytes = transport->TxBytes();
+        stats.SetJavaTotals(transport->RxBytes(), transport->RxPackets());
+        if (transport->GetState() == java::Connection::State::Failed) {
+            auto reason = java_session_detail::Chat(transport->Error());
+            game.SetDisconnectInfo(-1, reason, true);
+            game.FailConnect(reason);
+            Log("java", "{}", reason);
+        }
+    }
+
+    java::Connection* java::PlayState::Transport() const {
+        return game.javaSession ? game.javaSession->Transport() : nullptr;
+    }
 }

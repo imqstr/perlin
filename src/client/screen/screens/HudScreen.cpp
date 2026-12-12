@@ -237,7 +237,7 @@ namespace perlin::screen {
         s.fireFrame = static_cast<int>(s.tick % 32);
         s.maxAir = std::max(1, vitals.maxAir);
         s.poison = vitals.poison;
-        s.hardcore = live.Hardcore();
+        s.hardcore = live.World().Hardcore();
         s.wither = vitals.wither;
         s.regeneration = vitals.regeneration;
         s.hungerEffect = vitals.hungerEffect;
@@ -284,7 +284,7 @@ namespace perlin::screen {
         s.locatorActive = false;
         const ui::LocatorView view{camera.x, camera.y, camera.z, camera.yaw, camera.pitch, camera.fov};
         std::unordered_set<int64_t> waypointActors;
-        for (const GameSession::LocatorWaypoint& wp : live.GetLocatorWaypoints()) {
+        for (const GameSession::LocatorWaypoint& wp : live.ServerUi().LocatorWaypoints()) {
             if (wp.hasActor)
                 waypointActors.insert(wp.actorId);
             if (!wp.visible)
@@ -311,12 +311,12 @@ namespace perlin::screen {
                 s.locator.push_back(*marker);
             }
         }
-        const auto locations = live.GetTrackedPlayerLocations();
+        const auto locations = live.ServerUi().TrackedPlayerLocations();
         if (locations.empty())
             return;
-        const auto players = live.PlayerList();
+        const auto players = live.ServerUi().PlayerList();
         for (const auto& [id, position] : locations) {
-            if (!position || id == live.SelfUid() || waypointActors.contains(id))
+            if (!position || id == live.Movement().SelfUid() || waypointActors.contains(id))
                 continue;
             s.locatorActive = true;
             auto marker = ui::ProjectLocator(view, position->x, position->y, position->z);
@@ -357,11 +357,11 @@ namespace perlin::screen {
             if (!assets.HasHead(badgeKey))
                 assets.SetHead(badgeKey, ui::PerlinBadgeSource());
         }
-        auto players = s.javaTab ? live.JavaTabPlayers() : live.PlayerList();
+        auto players = s.javaTab ? live.javaWorld.TabPlayers() : live.ServerUi().PlayerList();
         if (s.javaTab) {
             if (players.size() > 80)
                 players.resize(80);
-            auto decoration = live.JavaTabDecoration();
+            auto decoration = live.javaWorld.TabDecoration();
             s.tabHeader = std::move(decoration.first);
             s.tabFooter = std::move(decoration.second);
         } else {
@@ -429,7 +429,7 @@ namespace perlin::screen {
     }
 
     void HudScreen::FillHudPickNotice(ui::HudState& s, GameSession& live) {
-        if (live.PickItemFlash().at == GuiDataState::Clock::time_point{}) {
+        if (live.ServerUi().PickItemFlash().at == GuiDataState::Clock::time_point{}) {
             pickNoticeTicks = 0;
             return;
         }
@@ -476,7 +476,7 @@ namespace perlin::screen {
         if (live->IsJava1122() && s.visible && s.mode != ui::GameMode::Spectator &&
             camera.mode == PerspectiveMode::FirstPerson && !screens.AnyCoveringOpen() &&
             !replayCtl.Playing() && !inputManager.Raw().TouchInteract()) {
-            const float strength = live->JavaAttackStrength(.5f);
+            const float strength = live->javaPlayer.AttackStrength(.5f);
             if (strength < 1.0f)
                 s.javaAttackIndicator = std::clamp(static_cast<int>(strength * 17.0f), 0, 16);
         }
@@ -628,7 +628,7 @@ namespace perlin::screen {
         const bool sprinting = self.Has(entity::flag::Sprinting) && !headUnderwater;
         if (sneaking || swimming || sprinting)
             paperDollTimer.remaining = 1.0;
-        else if (live.IsFlying() || self.Has(entity::flag::Gliding))
+        else if (live.Player().IsFlying() || self.Has(entity::flag::Gliding))
             paperDollTimer.remaining = 0.35;
         else if (!paperDollTimer.started || paperDollTimer.armor != armor)
             paperDollTimer.remaining = 3.0;
@@ -784,7 +784,7 @@ namespace perlin::screen {
             const entity::Entity* found = nullptr;
             for (const entity::Entity& e : all)
                 if (static_cast<int64_t>(e.runtimeId) == mountRuntime ||
-                    (live->RidingUid() != 0 && e.uniqueId == live->RidingUid())) {
+                    (live->Movement().RidingUid() != 0 && e.uniqueId == live->Movement().RidingUid())) {
                     found = &e;
                     break;
                 }

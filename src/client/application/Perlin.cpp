@@ -352,7 +352,7 @@ namespace perlin {
         }
         if (session->IsJava() && edition && !edition->linkedId.empty() &&
             (loadedSkin.hasSkin() || loadedSkin.hasCape()))
-            session->SetJavaLocalAppearance(true);
+            session->javaPlayer.SetLocalAppearance(true);
         session->SetSkin(std::move(loadedSkin));
     }
 
@@ -441,8 +441,8 @@ namespace perlin {
                         }
                         auto profile = javaLogin->Profile();
                         s->SetPlayerName(profile.name);
-                        s->SetJavaProfileTextures(profile.textures);
-                        s->SetJavaAuthorization(
+                        s->javaPlayer.SetProfileTextures(profile.textures);
+                        s->javaPlayer.SetAuthorization(
                             [profile = std::move(profile)](const std::string& hash, std::string& error) {
                                 return java::JoinServer(profile, hash, error);
                             });

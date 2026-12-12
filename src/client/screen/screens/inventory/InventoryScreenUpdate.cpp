@@ -18,7 +18,7 @@
 
 namespace perlin::screen {
     void InventoryScreen::ApplyServerOptions(GameSession& live) {
-        const auto options = live.GetInventoryUiOptions();
+        const auto options = live.ServerUi().InventoryOptions();
         if (optionsSession != &live || options.serial == 0) {
             optionsSession = &live;
             optionsSerialSeen = 0;
@@ -53,7 +53,7 @@ namespace perlin::screen {
         const bool preview = PERLIN_ENV("PERLIN_PREVIEW_INVENTORY") != nullptr;
         const auto now = Clock::now();
         if (live)
-            live->InvPump();
+            live->PumpInventory();
         const bool canOpen = (live || preview) && !host.screens.IsOpen(Id::Death) &&
                              !host.screens.IsOpen(Id::Form) && !host.screens.IsOpen(Id::Pause) &&
                              !host.chat.IsOpen() && host.hudState.mode != ui::GameMode::Spectator;
@@ -79,10 +79,10 @@ namespace perlin::screen {
             Open(now);
             if (live) {
 
-                if (live->RidingUid() != 0 && live->OpenMountInventory()) {
+                if (live->Movement().RidingUid() != 0 && live->Inventory().OpenMount()) {
                     this->mountAsk = now;
                 } else {
-                    live->OpenInventory();
+                    live->Inventory().Open();
                     this->mountAsk = {};
                 }
             }
@@ -90,8 +90,8 @@ namespace perlin::screen {
         if (this->IsOpen() && live && this->mountAsk != TimePoint{} &&
             now - this->mountAsk > std::chrono::milliseconds(450)) {
             this->mountAsk = {};
-            if (live->RidingUid() != 0 && !live->HorseOpen())
-                live->OpenInventory();
+            if (live->Movement().RidingUid() != 0 && !live->HorseOpen())
+                live->Inventory().Open();
         }
         if (!this->IsOpen())
             return;
@@ -111,7 +111,7 @@ namespace perlin::screen {
                                   !this->workbench && !this->horse && !this->chest;
         const bool searching =
             creativeMode && (live && live->IsJava() ? javaTab == 5 : creative.tab == ui::kCreativeSearchTab);
-        if (host.screens.IsOpen(Id::Death) || (live && live->TakeServerClosedInventory()))
+        if (host.screens.IsOpen(Id::Death) || (live && live->Inventory().TakeServerClose()))
             close = true;
         if (this->closeClicked) {
             this->closeClicked = false;
@@ -123,9 +123,9 @@ namespace perlin::screen {
                 return b.device == Binding::Device::Mouse && b.code == t.mouse;
             return !t.character && b.device == Binding::Device::Keyboard && t.key == b.code;
         };
-        std::optional<GameSession::JavaScreenView> javaScreen;
+        std::optional<session::JavaScreenView> javaScreen;
         if (live && live->IsJava())
-            javaScreen = live->GetJavaScreen();
+            javaScreen = live->javaScreens.Snapshot();
         const bool anvilTyping = javaScreen && javaScreen->kind == ui::kJavaAnvil && javaScreen->anvilFocused;
         wantsKeyboard = searching || anvilTyping;
         for (const auto& t : host.inputManager.TakeTyped()) {
@@ -141,7 +141,7 @@ namespace perlin::screen {
                                           return java::AllowedChar(c);
                                       }};
                 if (ui::TextEdit::Focused().Apply(t, text, limits))
-                    live->JavaAnvilEdited(text);
+                    live->javaScreens.EditAnvilName(text);
                 else if (typedIs(t, Action::Inventory))
                     close = true;
             } else if (searching &&
@@ -149,20 +149,20 @@ namespace perlin::screen {
             } else if (typedIs(t, Action::Inventory) && !searching)
                 close = true;
             else if (typedIs(t, Action::Drop) && live && this->hoverAddr >= 0)
-                live->InvDropSlot(this->hoverAddr, t.ctrl);
+                live->Inventory().DropSlot(this->hoverAddr, t.ctrl);
             else if (typedIs(t, Action::SwapOffhand) && live && this->hoverAddr >= 0)
-                live->InvSwapOffhand(this->hoverAddr);
+                live->Inventory().SwapOffhand(this->hoverAddr);
             else if (live && this->hoverAddr >= 0) {
                 for (int h = 0; h < 9; h++)
                     if (typedIs(t, static_cast<Action>(static_cast<int>(Action::Hotbar1) + h))) {
-                        live->InvHotbarKey(this->hoverAddr, h);
+                        live->Inventory().HotbarKey(this->hoverAddr, h);
                         break;
                     }
             }
         }
         if (close) {
             if (live)
-                live->CloseInventory();
+                live->Inventory().Close();
             hud.Overlay().ClearOverlay();
             host.screens.Close(*this);
             this->hoverId.clear();
@@ -212,7 +212,7 @@ namespace perlin::screen {
                 v.chestRows = -1;
                 for (int i = 0; i < 3; i++)
                     v.chestItems[static_cast<size_t>(i)] = ToHudItem(inv.chest[i]);
-                const auto progress = live->Furnace();
+                const auto progress = live->Inventory().Furnace();
                 v.cook = progress.cook;
                 v.burn = progress.burn;
                 v.title = i18n::Tr(inv.furnaceKind == 1   ? "container.blast_furnace"
@@ -491,9 +491,9 @@ namespace perlin::screen {
                 if (!validSlot(addr) || host.dispatchSlotClick(addr, isRight, shift))
                     return;
                 if (shift)
-                    live->InvShiftClick(addr);
+                    live->Inventory().ShiftClick(addr);
                 else
-                    live->InvClick(addr, isRight);
+                    live->Inventory().ClickSlot(addr, isRight);
             };
             auto addDragSlot = [&](int addr) {
                 if (validSlot(addr) && std::ranges::find(this->dragSlots, addr) == this->dragSlots.end())
@@ -535,13 +535,13 @@ namespace perlin::screen {
                             click(addr, isRight, event.shift);
                         }
                     } else if (addr < 0 && outside(x, y)) {
-                        live->InvDropCursor(!isRight);
+                        live->Inventory().DropCursor(!isRight);
                     }
                 } else if (this->dragButton == button) {
                     // Only visited slots belong to a drag. A press/release in
                     // one frame remains a click at the original press slot.
                     if (this->dragSlots.size() >= 2)
-                        live->InvSpread(this->dragSlots, isRight ? 1 : 0);
+                        live->Inventory().Spread(this->dragSlots, isRight ? 1 : 0);
                     else if (this->dragSlots.size() == 1)
                         click(this->dragSlots.front(), isRight, false);
                     this->dragButton = 0;
@@ -588,23 +588,23 @@ namespace perlin::screen {
                 const bool isRight = !leftEdge;
                 const bool overBook = v.bookOpen && gx >= (guiW - 147) / 2 - 86 && gx < (guiW - 147) / 2 + 61;
                 if (v.javaKind == ui::kJavaAnvil)
-                    live->JavaAnvilFocus(this->hoverId == "af"); // GuiTextField.mouseClicked
+                    live->javaScreens.SetAnvilFocus(this->hoverId == "af"); // GuiTextField.mouseClicked
                 const bool leftButton = leftEdge;
                 if (this->hoverId == "close") {
                     this->closeClicked = true;
                 } else if (v.javaKind == ui::kJavaEnchanting && this->hoverId.size() == 3 &&
                            this->hoverId.starts_with("en")) {
-                    live->JavaEnchant(this->hoverId[2] - '0');
+                    live->javaScreens.Enchant(this->hoverId[2] - '0');
                 } else if (v.javaKind == ui::kJavaBeacon && leftButton && this->hoverId == "bc") {
-                    live->JavaBeaconConfirm();
+                    live->javaScreens.ConfirmBeacon();
                 } else if (v.javaKind == ui::kJavaBeacon && leftButton && this->hoverId == "bx") {
-                    live->JavaBeaconCancel();
+                    live->javaScreens.CancelBeacon();
                 } else if (v.javaKind == ui::kJavaBeacon && leftButton && this->hoverId.size() > 2 &&
                            this->hoverId.starts_with("bb")) {
-                    live->JavaBeaconButton(std::atoi(this->hoverId.c_str() + 2));
+                    live->javaScreens.SelectBeaconEffect(std::atoi(this->hoverId.c_str() + 2));
                 } else if (v.javaKind == ui::kJavaVillager && leftButton &&
                            (this->hoverId == "tn" || this->hoverId == "tp")) {
-                    live->JavaTradeStep(this->hoverId == "tn" ? 1 : -1);
+                    live->javaScreens.ChangeTrade(this->hoverId == "tn" ? 1 : -1);
                 } else if (v.javaKind >= 0 &&
                            (this->hoverId == "af" || this->hoverId == "tb" || this->hoverId == "ts" ||
                             this->hoverId == "tr" || this->hoverId == "tx" ||
@@ -621,15 +621,15 @@ namespace perlin::screen {
                            std::isdigit(static_cast<unsigned char>(this->hoverId[1]))) {
                     const size_t n = static_cast<size_t>(std::atoi(this->hoverId.c_str() + 1));
                     if (n < v.recipes.size())
-                        live->InvFillRecipe(v.recipes[n].index);
+                        live->Inventory().FillRecipe(v.recipes[n].index);
                 } else if (this->hoverAddr >= 0) {
                     if (host.dispatchSlotClick(this->hoverAddr, isRight, host.input.IsKeyDown(Key::Shift))) {
                     } else if (host.input.IsKeyDown(Key::Shift))
-                        live->InvShiftClick(this->hoverAddr);
+                        live->Inventory().ShiftClick(this->hoverAddr);
                     else
-                        live->InvClick(this->hoverAddr, isRight);
+                        live->Inventory().ClickSlot(this->hoverAddr, isRight);
                 } else if (outside && !overBook) {
-                    live->InvDropCursor(!isRight);
+                    live->Inventory().DropCursor(!isRight);
                 }
                 this->signature.clear();
             }
@@ -643,9 +643,9 @@ namespace perlin::screen {
                     }
                 } else {
                     if (this->dragSlots.size() >= 2)
-                        live->InvSpread(this->dragSlots, this->dragButton == 2 ? 1 : 0);
+                        live->Inventory().Spread(this->dragSlots, this->dragButton == 2 ? 1 : 0);
                     else if (this->dragSlots.size() == 1)
-                        live->InvClick(this->dragSlots[0], this->dragButton == 2);
+                        live->Inventory().ClickSlot(this->dragSlots[0], this->dragButton == 2);
                     this->dragButton = 0;
                     this->dragSlots.clear();
                     this->signature.clear();
