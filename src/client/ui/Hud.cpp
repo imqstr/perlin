@@ -1,5 +1,6 @@
 #include "client/ui/AssetServices.hpp"
 #include "client/ui/Hud.hpp"
+#include "client/ui/engine_host/HudEngine.hpp"
 #include "client/ui/GuiScale.hpp"
 #include "client/ui/TenFont.hpp"
 #include "client/ui/UiExpr.hpp"
@@ -42,6 +43,22 @@ namespace perlin::ui {
                 return false;
             f << text;
             return true;
+        }
+
+        // One frame of the experimental engine HUD (PERLIN_ENGINE_HUD). Time is
+        // taken here because the old path keeps none: the engine drives its own
+        // animations from (time, delta).
+        void DriveEngineHud(
+            engine_host::HudEngine& engine, const HudState& state, int fbW, int fbH, int guiScale
+        ) {
+            static double previous = Now();
+            const double now = Now();
+            const auto delta = static_cast<float>(now - previous);
+            previous = now;
+            engine.update(
+                state, { static_cast<unsigned>(std::max(fbW, 0)), static_cast<unsigned>(std::max(fbH, 0)) },
+                static_cast<float>(std::max(guiScale, 1)), now, delta
+            );
         }
     }
 
@@ -102,14 +119,16 @@ namespace perlin::ui {
         reloadRequested = true;
     }
 
-    bool Hud::Initialize(RenderContext& renderer, const std::string& vanilla, const std::string& data_dir,
-                         bool allowEmpty) {
+    bool Hud::Initialize(RenderContext& renderer, UiAssets& images, TexturePack& packs, const std::string& vanilla,
+                         const std::string& data_dir, bool allowEmpty) {
         dataDir = data_dir;
         vanillaRoot = vanilla;
         if (!backend.Initialize(renderer))
             return false;
+        if (engine_host::HudEngine::enabled())
+            engineHud = std::make_unique<engine_host::HudEngine>(renderer, images, packs);
         WriteDefaults();
-        Log("ui", "font: {}", UiAssets::Instance().LoadFont(dataDir));
+        Log("ui", "font: {}", images.LoadFont(dataDir));
         std::error_code ec;
         fs::create_directories(fs::path(dataDir) / "ui", ec);
 
@@ -164,6 +183,9 @@ namespace perlin::ui {
     }
 
     void Hud::Shutdown() {
+        // Drop the engine HUD while the renderer is still alive: its textures and
+        // buffers belong to this renderer.
+        engineHud.reset();
         backend.Shutdown();
         tree.reset();
     }
@@ -423,6 +445,10 @@ namespace perlin::ui {
             fontVersion == uint64_t(McFont::Instance().Version()) + TenFont::Revision() &&
             filterVersion == HudFilterVersion()) {
             backend.Update();
+            // The engine HUD keeps its own frame clock, so it is driven even when
+            // the old document did not change this frame.
+            if (engineHud)
+                DriveEngineHud(*engineHud, state, fbW, fbH, scale);
             return scale;
         }
         lastSignature = signature;
@@ -445,6 +471,14 @@ namespace perlin::ui {
                 Log("ui", "custom renderer not implemented: {}", u);
         }
         backend.Update();
+        // Experimental engine HUD, after the old path has published its document:
+        // the engine runs its own frame and submits through its own backend, so
+        // the old path's ordering is unchanged and both stay switchable.
+        if (engineHud) {
+            if (rebuilt)
+                engineHud->reload();
+            DriveEngineHud(*engineHud, state, fbW, fbH, scale);
+        }
         return scale;
     }
 
@@ -460,5 +494,10 @@ namespace perlin::ui {
         if (!backend.Ready() || (!tree && !backend.HasOverlay() && !backend.HasExitOverlay()))
             return;
         backend.Render();
+        // The engine HUD submits its draw records while Hud::Update runs, so the
+        // old document still presents last and nothing is skipped; the gate keeps
+        // PERLIN_ENGINE_HUD the only switch for either path.
+        if (engineHud && engineHud->active())
+            engineHud->render();
     }
 }

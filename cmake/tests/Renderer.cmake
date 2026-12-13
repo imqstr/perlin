@@ -42,6 +42,59 @@ target_link_libraries(ui_batch_selftest PRIVATE glaze::glaze miniz perlin_gpu)
 target_include_directories(ui_batch_selftest BEFORE PRIVATE tests/stubs src "${glm_SOURCE_DIR}")
 add_test(NAME ui_batch_selftest COMMAND ui_batch_selftest "${PERLIN_SHADER_PACK}")
 
+# The engine and its host bridge need nothing but GLM, so this test drives authored
+# screens in memory against a recording backend: no window, GPU or resource pack.
+add_executable(ui_engine_selftest tests/ui_engine_selftest.cpp tests/stubs/stb_truetype_impl.cpp
+    src/client/ui/engine_host/EngineHost.cpp
+    src/client/ui/engine_host/EngineData.cpp
+    src/util/JsonValue.cpp)
+target_include_directories(ui_engine_selftest PRIVATE src "${glm_SOURCE_DIR}" "${stb_SOURCE_DIR}")
+target_link_libraries(ui_engine_selftest PRIVATE perlin_ui_engine)
+add_test(NAME ui_engine_selftest COMMAND ui_engine_selftest)
+
+# Parity harness over a real server resource pack (Zeqa, The Hive, CubeCraft).
+# Not a ctest: it needs a pack path, so it is built and run by hand.
+add_executable(ui_engine_parity tools/ui_engine_parity.cpp tools/ui_engine_parity_stubs.cpp tests/stubs/stb_truetype_impl.cpp
+    src/client/ui/engine_host/EngineHost.cpp
+    src/client/ui/engine_host/EngineRuntime.cpp
+    src/client/ui/engine_host/EngineData.cpp
+    src/client/ui/engine_host/EngineContent.cpp
+    src/util/JsonValue.cpp)
+target_include_directories(ui_engine_parity PRIVATE src "${glm_SOURCE_DIR}" "${stb_SOURCE_DIR}")
+target_link_libraries(ui_engine_parity PRIVATE perlin_ui_engine)
+
+add_executable(ui_engine_content_selftest tests/ui_engine_content_selftest.cpp tests/stubs/stb_truetype_impl.cpp
+    src/client/ui/engine_host/EngineContent.cpp)
+target_include_directories(ui_engine_content_selftest PRIVATE src "${glm_SOURCE_DIR}" "${stb_SOURCE_DIR}")
+target_link_libraries(ui_engine_content_selftest PRIVATE perlin_ui_engine)
+add_test(NAME ui_engine_content_selftest COMMAND ui_engine_content_selftest)
+
+# The same engine driven end to end through the host bridge: a real resource pack
+# opened by the client's pack loader, authored `ui/*.json` published as engine
+# content, and an authored screen submitted as draw runs to a recording context.
+# Skips (return 0) when the machine has no Bedrock pack to read.
+add_executable(engine_ui_selftest tests/engine_ui_selftest.cpp
+    src/client/ui/engine_host/EngineHost.cpp
+    src/client/ui/engine_host/EngineRuntime.cpp
+    src/client/ui/engine_host/EngineContent.cpp
+    src/client/ui/engine_host/EnginePackLayers.cpp
+    src/client/ui/engine_host/EngineAssets.cpp
+    src/client/ui/engine_host/EngineScreens.cpp
+    src/client/systems/resources/JavaPack.cpp
+    src/client/systems/resources/TexturePack.cpp
+    src/client/systems/resources/TextureLoader.cpp
+    src/client/systems/resources/ServerBlocks.cpp
+    src/client/systems/resources/ServerPackRegistry.cpp
+    src/client/systems/sprites/UiAssets.cpp
+    src/client/systems/text/McFont.cpp
+    src/client/systems/text/FontProviderTables.cpp
+    src/client/systems/i18n/Lang.cpp
+    src/client/systems/i18n/BuiltinEnglish.cpp
+    src/util/Json.cpp src/util/JsonValue.cpp src/util/Paths.cpp src/util/Resources.cpp)
+target_include_directories(engine_ui_selftest PRIVATE src "${glm_SOURCE_DIR}" "${stb_SOURCE_DIR}")
+target_link_libraries(engine_ui_selftest PRIVATE perlin_ui_engine glaze::glaze miniz Threads::Threads)
+add_test(NAME engine_ui_selftest COMMAND engine_ui_selftest)
+
 add_executable(cull_work_policy_selftest tests/cull_work_policy_selftest.cpp)
 target_include_directories(cull_work_policy_selftest PRIVATE src)
 add_test(NAME cull_work_policy_selftest COMMAND cull_work_policy_selftest)

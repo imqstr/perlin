@@ -842,6 +842,7 @@ namespace perlin {
                 return interaction.usingItem;
             }}};
         screen::HudScreen hudScreen{screen::HudScreen::Deps{uiAssets,
+                                                            texturePack,
                                                             view.headUnderwater,
                                                             hudAnim,
                                                             options,

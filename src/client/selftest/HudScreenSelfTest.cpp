@@ -79,6 +79,7 @@ namespace {
         screen::PauseScreen& pause =
             screens.Emplace<screen::PauseScreen>(screen::Id::Pause, screen::Traits{true}, host, pauseHost);
         ui::UiAssets& uiAssets = selftest::G().uiAssets;
+        TexturePack& texturePack = selftest::G().texturePack;
         bool underwater = false;
         ui::HudAnimation hudAnim;
         std::unique_ptr<ui::Hud> hud;
@@ -93,6 +94,7 @@ namespace {
         entity::EntityRenderer entityRenderer;
         std::optional<entity::Entity> dollSelf;
         screen::HudScreen hudScreen{screen::HudScreen::Deps{uiAssets,
+                                                            texturePack,
                                                             underwater,
                                                             hudAnim,
                                                             options,

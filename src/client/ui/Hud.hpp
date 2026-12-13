@@ -4,6 +4,7 @@
 #include "client/ui/HudData.hpp"
 #include "client/systems/model/HudState.hpp"
 #include "client/ui/JsonUi.hpp"
+#include "client/ui/engine_host/HudEngine.hpp"
 #include "client/ui/UiBackend.hpp"
 #include "client/ui/SceneEmit.hpp"
 #include "client/ui/UiLayout.hpp"
@@ -17,7 +18,12 @@ namespace perlin {
     class RenderContext;
 }
 
+namespace perlin {
+    class TexturePack;
+} // namespace perlin
+
 namespace perlin::ui {
+    class UiAssets;
     std::string ExtractPackUi(const std::string& dataDir, const std::string& folder = "pack_ui");
 
     class Hud {
@@ -25,8 +31,10 @@ namespace perlin::ui {
         Hud();
         ~Hud();
 
-        bool Initialize(RenderContext& renderer, const std::string& vanillaRoot, const std::string& dataDir,
-                        bool allowEmpty = false);
+        // The image store and pack stack are injected so the HUD never reaches a
+        // global; both must outlive this object.
+        bool Initialize(RenderContext& renderer, UiAssets& images, TexturePack& packs, const std::string& vanillaRoot,
+                        const std::string& dataDir, bool allowEmpty = false);
         void RequestReload() {
             reloadRequested = true;
         }
@@ -100,6 +108,9 @@ namespace perlin::ui {
         void WriteDefaults();
 
         UiBackend backend;
+        // Experimental JSON UI engine HUD (PERLIN_ENGINE_HUD). Owned outright so the
+        // engine never has to find itself through a global.
+        std::unique_ptr<engine_host::HudEngine> engineHud;
         std::unique_ptr<UiLibrary> library = std::make_unique<UiLibrary>();
         std::future<std::unique_ptr<Prepared>> rebuildJob;
         int packUiSlot = 0;

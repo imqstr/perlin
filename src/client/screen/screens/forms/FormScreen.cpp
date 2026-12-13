@@ -312,6 +312,10 @@ namespace perlin::screen {
             float contentH = 0.0f, viewH = 0.0f;
             const auto buildStart = std::chrono::steady_clock::now();
             if (engine && !ui.Build(model, gui.w, gui.h, scroll, doc, contentH, viewH)) {
+                // The document is only absent when the tree itself could not be
+                // built; a failed content check still leaves an authored scene, and
+                // replacing it with the built-in layout made such forms flash once
+                // and then change under the player.
                 Log("form", "json ui build failed: {}, using the built-in layout", ui.Problem());
                 engine = false;
                 engineFailed = true;

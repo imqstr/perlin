@@ -571,8 +571,10 @@ namespace perlin::ui {
                     break;
             }
             if (!textValidation.Accept(CheckFormText(*root, doc, anim, word))) {
+                // The document is already emitted and is what the pack authored.
+                // Record the gap and keep showing it rather than discarding a form
+                // the player can actually read and use.
                 problem = "the ui files drew none of the form's text";
-                return false;
             }
         }
         // Labels, headers and dividers are not expected to produce a button action.
@@ -589,19 +591,16 @@ namespace perlin::ui {
             if (buttonState == FormContentState::Missing && ServerStyled() &&
                 form.type == FormModel::Type::Simple && FormRowsAreInformational(doc, form.buttons))
                 buttonState = FormContentState::Present;
-            if (buttonValidation.Accept(buttonState))
-                return true;
-            problem = "form buttons were not produced by the ui files";
-            Log("form", "no buttons in the scene for '{}' (modal={} hasModalTree={})", form.title, wantModal,
-                (modalTree != nullptr));
-            {
+            if (!buttonValidation.Accept(buttonState)) {
+                problem = "form buttons were not produced by the ui files";
+                Log("form", "no buttons in the scene for '{}' (modal={} hasModalTree={})", form.title, wantModal,
+                    (modalTree != nullptr));
                 std::error_code ec;
                 std::filesystem::create_directories(paths::DataDir() + "/ui_generated", ec);
                 std::ofstream(paths::DataDir() + "/ui_generated/last_form_json_failed.txt",
                               std::ios::binary | std::ios::trunc)
                     << DumpScene(doc);
             }
-            return false;
         }
         return true;
     }

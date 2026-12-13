@@ -145,7 +145,7 @@ namespace perlin::screen {
     }
 
     HudScreen::HudScreen(Deps d)
-        : uiAssets(d.uiAssets), headUnderwater(d.headUnderwater), hudAnim(d.hudAnim), options(d.options),
+        : uiAssets(d.uiAssets), texturePack(d.texturePack), headUnderwater(d.headUnderwater), hudAnim(d.hudAnim), options(d.options),
           inputManager(d.inputManager), hud(d.hud), hudState(d.hudState), camera(d.camera), loop(d.loop),
           hudPartial(d.hudPartial), previewSlot(d.previewSlot), chat(d.chat), form(d.form),
           inventory(d.inventory), pause(d.pause), session(d.session),
@@ -595,7 +595,7 @@ namespace perlin::screen {
                     uiAssets.Configure(vanillaRoot, &levelRenderer->Blocks());
                 auto candidate = std::make_unique<ui::Hud>();
                 candidate->SetJavaStyle(true);
-                if (candidate->Initialize(*renderer, vanillaRoot, paths::DataDir(), !vanillaUi)) {
+                if (candidate->Initialize(*renderer, uiAssets, texturePack, vanillaRoot, paths::DataDir(), !vanillaUi)) {
                     candidate->Overlay().SetImageSource(ui::FormImageBytes);
                     hudBootstrap = !candidate->HasLevelUi();
                     hud = std::move(candidate);

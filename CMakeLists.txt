@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.28)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PerlinToolchain.cmake")
 option(PERLIN_BUILD_TESTS "Build unit tests" OFF)
 
-project(Perlin VERSION 1.0.0 LANGUAGES C CXX)
+project(Perlin VERSION 1.1.0 LANGUAGES C CXX)
 
 include(cmake/PerlinAndroidAbi.cmake)
 include(cmake/PerlinBsd.cmake)
@@ -98,6 +98,7 @@ include(cmake/PerlinShaders.cmake)
 set(PERLIN_GLM_DIR "${glm_SOURCE_DIR}" CACHE PATH "" FORCE)
 add_subdirectory(src/render)
 add_subdirectory(src/client/systems/renderer/gpu)
+add_subdirectory(src/client/ui/engine)
 
 include(cmake/PerlinProtocol.cmake)
 include(cmake/PerlinEmbed.cmake)

@@ -14,7 +14,7 @@ if (abiList.size() != 1) {
 }
 def useCcache = (project.findProperty('ccache') ?: 'false').toString() == 'true'
 def appVersionCode = (project.findProperty('appVersionCode') ?: '1').toString().toInteger()
-def appVersionName = (project.findProperty('appVersionName') ?: '1.0.0').toString()
+def appVersionName = (project.findProperty('appVersionName') ?: '1.1.0').toString()
 if (appVersionCode < 1 || appVersionCode > 2100000000) {
     throw new GradleException('Perlin Android versionCode must be between 1 and 2100000000')
 }

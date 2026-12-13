@@ -42,6 +42,7 @@ target_link_libraries(Perlin PRIVATE
     Threads::Threads
     SDL3::SDL3
     perlin_gpu
+    perlin_ui_engine
 )
 add_dependencies(Perlin perlin_shader_pack)
 if(NOT EMSCRIPTEN)

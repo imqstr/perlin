@@ -559,17 +559,18 @@ namespace perlin::screen {
         std::string signature = TitleSignature(guiW, guiH);
         const char* forcedScreen = PERLIN_ENV("PERLIN_SHOW_SCREEN");
         ui::ScreenData forcedData;
+        // The doll is the local player rendered into the head cache. It has to be
+        // published for every JSON screen, not only the forced one, or any pack
+        // that draws `paper_doll_renderer` gets nothing to show.
+        float dollYaw = 0.0f, dollPitch = 0.0f;
+        if (const char* head = PERLIN_ENV("PERLIN_DOLL_HEAD"))
+            std::sscanf(head, "%f,%f", &dollYaw, &dollPitch);
+        jsonScreens.SetPaperDoll(title::SkinDollKey(uiAssets, options.skin, options.cape,
+                                                    options.skinParts.cape, dollYaw, dollPitch, dollKeyLast));
         if (forcedScreen) {
-
             jsonScreens.Warm(ports.ServerPackDirectories());
             jsonScreens.WaitReady(5000);
             forcedData = title::ForcedScreenData(forcedScreen, options.playerName);
-            float testYaw = 0.0f, testPitch = 0.0f;
-            if (const char* head = PERLIN_ENV("PERLIN_DOLL_HEAD"))
-                std::sscanf(head, "%f,%f", &testYaw, &testPitch);
-            jsonScreens.SetPaperDoll(title::SkinDollKey(uiAssets, options.skin, options.cape,
-                                                        options.skinParts.cape, testYaw, testPitch,
-                                                        dollKeyLast));
             signature = "forced:" + std::string(forcedScreen) + std::to_string(jsonScreens.Generation()) +
                         forcedData.Signature();
         }

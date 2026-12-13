@@ -18,7 +18,7 @@
 #include <string>
 #include <vector>
 
-#define PERLIN_VERSION "1.0.0"
+#define PERLIN_VERSION "1.1.0"
 
 namespace perlin::origd {
     struct Clock {

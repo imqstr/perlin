@@ -493,11 +493,18 @@ namespace perlin::ui {
     }
 
     FormContentState CheckFormButtons(const LNode& root, const SceneDoc& scene, const AnimHost& anim) {
-        if (SceneHasId(scene, "fb:", true))
+        // A form is validated on the buttons it actually authored, not on the subset
+        // this client can route. Packs that name their own button ids produce `jb:`
+        // commands, and treating those as missing made a working form fall back to
+        // the built-in layout one frame after its entrance animation ended.
+        const auto authored = [](const std::string& command) {
+            return command.starts_with("fb:") || command.starts_with("jb:") || command == "submit";
+        };
+        if (SceneHasId(scene, "fb:", true) || SceneHasId(scene, "jb:", true))
             return FormContentState::Present;
         if (anim.TransitionActive("screen.entrance_push") ||
-            PendingFormControl(root, false, [](const LNode& n) {
-                return n.enabled && n.type == "button" && ButtonCommand(n).starts_with("fb:");
+            PendingFormControl(root, false, [&](const LNode& n) {
+                return n.enabled && n.type == "button" && authored(ButtonCommand(n));
             }))
             return FormContentState::Pending;
         return FormContentState::Missing;

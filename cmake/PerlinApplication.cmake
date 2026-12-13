@@ -9,6 +9,8 @@ list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/client/systems/renderer/shader/")
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/client/systems/renderer/gpu/")
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/util/GraphicsDebugger\\.cpp$")
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/render/")
+# The JSON UI engine builds as perlin_ui_engine so tests and tools can link it.
+list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/client/ui/engine/")
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/client/systems/javashaders/")
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/mods/")
 list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/(src|tests)/")

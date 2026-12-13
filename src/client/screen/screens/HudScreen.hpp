@@ -21,6 +21,7 @@ namespace perlin::screen {
     public:
         struct Deps {
             ui::UiAssets& uiAssets;
+            TexturePack& texturePack;
             const bool& headUnderwater;
             ui::HudAnimation& hudAnim;
             Options& options;
@@ -74,6 +75,7 @@ namespace perlin::screen {
         void FillHudState(ui::HudState& s, GameSession* live, bool preview);
 
         ui::UiAssets& uiAssets;
+        TexturePack& texturePack;
         const bool& headUnderwater;
         ui::HudAnimation& hudAnim;
         Options& options;
