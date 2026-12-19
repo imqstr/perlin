@@ -186,6 +186,80 @@ namespace perlin::entity::bedrock {
         return std::min(vertical + horizontal / 126.0f, 1.0f);
     }
 
+    FlightRotation GlidingRotation(float seconds, float pitch, float yaw, glm::vec2 velocity) {
+        const float ticks = seconds * 20.0f;
+        FlightRotation rotation{(-90.0f - pitch) * std::clamp(ticks * ticks / 100.0f, 0.0f, 1.0f)};
+
+        using physics::bds::CurrentSineEntry;
+        using physics::bds::SineIndex;
+        const float azimuth = (-glm::radians(yaw) - pi) * 10430.378f;
+        const float elevation = -glm::radians(pitch) * 10430.378f;
+        const glm::vec2 look =
+            -CurrentSineEntry(SineIndex(elevation + 16384.0f)) *
+            glm::vec2(CurrentSineEntry(SineIndex(azimuth)), CurrentSineEntry(SineIndex(azimuth + 16384.0f)));
+        const float cross = look.y * velocity.x - look.x * velocity.y;
+        if (std::abs(cross) >= 0.0625f) {
+            // Bedrock retains the horizontal component's length when looking up or down.
+            const float dot = glm::dot(look, velocity) / glm::length(velocity);
+            rotation.bank = std::copysign(glm::degrees(std::acos(std::clamp(dot, -1.0f, 1.0f))), cross);
+        }
+        return rotation;
+    }
+
+    attachable::BoneXform ElytraWingPose(ElytraMode mode, glm::vec2 speed, float swimAmount) {
+        const glm::vec3 scale(1, 1, 2);
+        switch (mode) {
+        case ElytraMode::Gliding: {
+            const float length = glm::length(speed);
+            const float ratio =
+                speed.y < 0 && length > 1e-4f ? 1 - std::pow(std::min(1.0f, -speed.y / length), 1.5f) : 1.0f;
+            return {{2, 2, -2}, {15 + 5 * ratio, 0, -15 - 75 * ratio}, scale};
+        }
+        case ElytraMode::Sneaking:
+            return {{2, 3, -2}, {20, -15, -45}, scale};
+        case ElytraMode::Sleeping:
+            return {{5, 4, -2}, {0, 0, -15}, scale};
+        case ElytraMode::Swimming:
+            return {{5, 2, -2}, {15 * swimAmount, 0, -15}, scale};
+        default:
+            return {{4.5f, 4, -2}, {15, 0, -13}, scale};
+        }
+    }
+
+    attachable::BoneXform ElytraAnimation::Sample(const QueryContext& c, glm::vec2 speed) {
+        using enum ElytraMode;
+        static constexpr ElytraMode transitions[][4] = {
+            {Gliding, Sneaking, Sleeping, Swimming}, {Sleeping, Swimming, Gliding, Resting},
+            {Gliding, Sleeping, Swimming, Sneaking}, {Gliding, Sneaking, Swimming, Sleeping},
+            {Gliding, Sneaking, Sleeping, Swimming},
+        };
+        if (c.now < sampled)
+            *this = {};
+        if (sampled < 0.0)
+            outgoing = wing = ElytraWingPose(Resting, {}, 0);
+        const bool active[] = {true, c.e->Has(flag::Gliding), c.e->Has(flag::Sneaking), c.e->sleeping,
+                               c.e->Has(flag::Swimming)};
+        if (c.now != sampled) {
+            ElytraMode next = Resting;
+            for (const ElytraMode candidate : transitions[static_cast<size_t>(mode)])
+                if (active[static_cast<size_t>(candidate)]) {
+                    next = candidate;
+                    break;
+                }
+            if (next != mode) {
+                outgoing = wing;
+                mode = next;
+                changed = c.now;
+            }
+            sampled = c.now;
+        }
+        wing = ElytraWingPose(mode, speed, c.swimAmount);
+        const float blend = std::clamp(static_cast<float>((c.now - changed) / 0.1), 0.0f, 1.0f);
+        wing.position = glm::mix(outgoing.position, wing.position, blend);
+        wing.rotation = glm::mix(outgoing.rotation, wing.rotation, blend);
+        return wing;
+    }
+
     namespace {
         constexpr float sleepDuration = 5.0f;
 

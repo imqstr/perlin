@@ -128,18 +128,29 @@ namespace perlin::entity {
         }
         const bool bedrockSleep =
             builtinPlayer && !v.fp && !e.javaEdition && e.sleeping && e.bedDirection >= 0;
-        const float bodyPitch =
-            e.isPlayer && !bedrockSleep ? java::PlayerBodyPitch(e.sleeping, v.glideTime, v.pitch) : 0.0f;
         const bool riptide = builtinPlayer && !v.fp && !e.javaEdition && e.Has(flag::SpinAttack);
+        const bool bedrockFlight = e.isPlayer && !e.javaEdition && e.Has(flag::Gliding) &&
+                                   !e.Has(flag::SpinAttack) && !e.sleeping &&
+                                   bedrock::UsePlayerPose(false, v.fp, in.bedrockAnimations);
+        const auto flight = bedrockFlight ? bedrock::GlidingRotation(v.glideTime, v.pitch, v.headYaw,
+                                                                     {v.glideVelocity.x, v.glideVelocity.z})
+                                          : bedrock::FlightRotation{};
+        const float bodyPitch = bedrockFlight                ? flight.pitch
+                                : e.isPlayer && !bedrockSleep ? java::PlayerBodyPitch(e.sleeping, v.glideTime, v.pitch)
+                                                              : 0.0f;
         glm::mat4 bodyRotation(1);
-        if (riptide)
+        if (riptide) {
             bodyRotation = bedrock::RiptideTransform(v.pitch, (v.now - v.born) * 20.0);
-        else if (bodyPitch != 0.0f)
-            bodyRotation = glm::rotate(bodyRotation, bodyPitch * kDeg, glm::vec3(1, 0, 0));
-        const bool rotateBody = riptide || bodyPitch != 0.0f;
+        } else {
+            if (bodyPitch != 0.0f)
+                bodyRotation = glm::rotate(bodyRotation, bodyPitch * kDeg, glm::vec3(1, 0, 0));
+            if (flight.bank != 0.0f)
+                bodyRotation = glm::rotate(bodyRotation, flight.bank * kDeg, glm::vec3(0, 1, 0));
+        }
+        const bool rotateBody = riptide || bodyPitch != 0.0f || flight.bank != 0.0f;
         if (rotateBody)
             model *= bodyRotation;
-        const glm::mat3 rot(riptide ? orientation * bodyRotation : orientation);
+        const glm::mat3 rot(riptide || bedrockFlight ? orientation * bodyRotation : orientation);
         if (e.isSelf && (in.ownPose.x != 0.0f || in.ownPose.y != 0.0f || in.ownPose.z != 0.0f)) {
             model = glm::translate(model, glm::vec3(0.0f, 0.9f, 0.0f));
             model = glm::rotate(model, in.ownPose.y * kDeg, glm::vec3(0, 1, 0));

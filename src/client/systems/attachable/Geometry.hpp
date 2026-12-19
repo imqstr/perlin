@@ -133,7 +133,9 @@ namespace perlin::attachable {
             return root < worlds.size() ? &worlds[root] : nullptr;
         }
         const glm::mat4* Find(const std::string& name) const;
-        size_t Skin(const Geometry& layer, const Pose& pose, bool elytra, std::vector<glm::mat4>& out) const;
+        // root replaces the rig root as the layer's parent when set.
+        size_t Skin(const Geometry& layer, const Pose& pose, bool elytra, std::vector<glm::mat4>& out,
+                    const glm::mat4* root = nullptr) const;
 
     private:
         void Index(const Geometry& body);

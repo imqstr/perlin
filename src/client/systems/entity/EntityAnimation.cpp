@@ -143,6 +143,9 @@ namespace perlin::entity {
             v.hurtSerial = e.hurtSerial;
             v.swingSerial = e.swingSerial;
             v.remotePlayerSwing = {};
+            v.glideTime = 0.0f;
+            v.glideVelocity = glm::vec3(0);
+            v.elytra = {};
             v.swimBlend = {};
             v.swimTime = 0.0f;
         }
@@ -240,6 +243,16 @@ namespace perlin::entity {
                               bedrock::kWalkDistanceScale;
             v.groundSpeed = horizontal / dt;
             v.verticalSpeed = static_cast<float>(step.y) / dt;
+        }
+        if (e.Has(flag::Gliding)) {
+            if (e.isSelf && !in.replay) {
+                v.glideVelocity = glm::vec3(e.vel);
+            } else if (dt > 0.0f) {
+                const glm::dvec3 perTick = e.ticked && !in.replay ? e.pos - e.prevPos : step / (dt * 20.0);
+                v.glideVelocity = glm::dot(perTick, perTick) <= 64.0 ? glm::vec3(perTick) : glm::vec3(0);
+            }
+        } else {
+            v.glideVelocity = glm::vec3(0);
         }
         const bool remotePlayer = e.isPlayer && !e.isSelf;
         const bool newSwing = e.swingSerial != v.swingSerial;

@@ -52,6 +52,8 @@ namespace perlin::entity {
         float swimTime = 0;
         float glideTime = 0, yawSpeed = 0, standAmount = 0, sitAmount = 0, swimAmount = 0, lieAmount = 0,
               swellAmount = 0;
+        glm::vec3 glideVelocity{0};
+        bedrock::ElytraAnimation elytra;
         molang::Scope scope;
         // Reuse local bone transforms only when every float input matches.
         // Parent/world transforms and animation expressions still run every frame.

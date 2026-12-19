@@ -154,6 +154,48 @@ int main() {
               bedrock::CapeFlapAmount({0, 2, -8}, 0) == 1,
           "vertical cape lift and the horizontal and combined caps follow Bedrock");
 
+    Check(Close(bedrock::GlidingRotation(0.25f, 30, 0, {0, 1}).pitch, -30) &&
+              Close(bedrock::GlidingRotation(0.5f, 30, 0, {0, 1}).pitch, -120) &&
+              Close(bedrock::GlidingRotation(1, -30, 0, {0, 1}).pitch, -60),
+          "Bedrock flight pitch eases in for ten ticks and then follows the player's aim");
+    Check(bedrock::GlidingRotation(1, 0, 0, {0.06f, 1}).bank == 0 &&
+              Close(bedrock::GlidingRotation(1, 0, 0, {1, 1}).bank, 45) &&
+              Close(bedrock::GlidingRotation(1, 0, 0, {-1, 1}).bank, -45),
+          "flight banks towards the travel direction after the sideways velocity threshold");
+    const float steepBank = glm::degrees(std::acos(std::cos(glm::radians(60.0f)) / std::sqrt(2.0f)));
+    Check(std::abs(bedrock::GlidingRotation(1, 60, 0, {1, 1}).bank - steepBank) < 0.01f &&
+              Close(bedrock::GlidingRotation(1, 0, 90, {-1, 1}).bank, 45),
+          "flight bank uses both the yaw and the horizontal projection of the player's look");
+
+    Entity flyer;
+    QueryContext flightView;
+    flightView.e = &flyer;
+    bedrock::ElytraAnimation wings;
+    const auto sampleWings = [&](double time, glm::vec2 speed = {1, 0}) {
+        flightView.now = time;
+        return wings.Sample(flightView, speed);
+    };
+    const auto restedWing = sampleWings(1);
+    flyer.SetFlag(flag::Gliding);
+    const auto liftWing = sampleWings(1.05);
+    const auto halfwayWing = sampleWings(1.10);
+    const auto openWing = sampleWings(1.15);
+    Check(liftWing.position == restedWing.position && Close(halfwayWing.position.x, 3.25f) &&
+              Close(halfwayWing.rotation.z, -51.5f) && Close(openWing.rotation.z, -90),
+          "elytra unfold with the Bedrock hundred-millisecond transition");
+    Check(Close(sampleWings(1.16, {0, -1}).rotation.z, -15), "elytra narrow in a vertical dive");
+    flyer.SetFlag(flag::Swimming);
+    flightView.swimAmount = 0.5f;
+    const auto interruptedWing = sampleWings(1.17);
+    flyer.flags &= ~flag::Gliding;
+    const auto swimWing = sampleWings(1.27);
+    Check(Close(interruptedWing.rotation.z, -15) && Close(swimWing.rotation.x, 7.5f) &&
+              Close(swimWing.position.x, 5),
+          "elytra blend from their current angle when swimming interrupts a glide");
+    const auto sleepingWing = bedrock::ElytraWingPose(bedrock::ElytraMode::Sleeping, {}, 0);
+    Check(sleepingWing.position == glm::vec3(5, 4, -2) && sleepingWing.rotation == glm::vec3(0, 0, -15),
+          "a sleeping player's elytra lie flat against the back");
+
     Check(Close(bedrock::WalkStep(2, true, false) * bedrock::kWalkDistanceScale, 1.2f), "grounded distance");
     Entity walker;
     Check(Close(bedrock::PlayerBodyYaw(0, 45, {0, 0}, false), 0) &&
