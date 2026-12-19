@@ -1,4 +1,5 @@
 #include "client/platform/LaunchArgs.hpp"
+#include "client/platform/WindowSize.hpp"
 #include "client/services/discord/DiscordRpc.hpp"
 #include "client/systems/storage/LinkedWorld.hpp"
 #include "util/Platform.hpp"
@@ -19,6 +20,7 @@ namespace perlin {
                 "  --join <host:port>   server to join\n"
                 "  --join-lan <name>    discover and join a Bedrock LAN host by gamertag\n"
                 "  --world <dir>        open a Bedrock world folder (level.dat and db/) in singleplayer\n"
+                "  --size <WxH>         window size, or the offscreen render size with --headless (default 1280x720)\n"
                 "  --name <name>        offline player name\n"
                 "  --skin <png>         skin image (64x32, 64x64 or 128x128)\n"
                 "  --cape <png>         cape image (64x32)\n"
@@ -143,7 +145,16 @@ namespace perlin {
                 args.replayPath = argv[++i];
             else if (arg == "--world" && i + 1 < argc)
                 args.worldPath = argv[++i];
-            else if (arg == "--export-config" && i + 1 < argc) {
+            else if (arg == "--size" && i + 1 < argc) {
+                const WindowSize size = ParseWindowSize(argv[++i]);
+                if (!size.Valid()) {
+                    std::fprintf(stderr, "Invalid --size (expected WxH, each side %d..%d): %s\n",
+                                 kMinWindowSide, kMaxWindowSide, argv[i]);
+                    std::exit(2);
+                }
+                args.width = size.width;
+                args.height = size.height;
+            } else if (arg == "--export-config" && i + 1 < argc) {
                 args.exportConfig = argv[++i];
                 args.exportRequested = true;
             } else if (arg == "--export")
@@ -157,7 +168,7 @@ namespace perlin {
                     std::fprintf(stderr, "Invalid headless timeout\n");
                     std::exit(2);
                 }
-            } else if (arg == "--replay" || arg == "--world" || arg == "--export-config" ||
+            } else if (arg == "--replay" || arg == "--world" || arg == "--size" || arg == "--export-config" ||
                        arg == "--headless-timeout") {
                 std::fprintf(stderr, "Missing option value: %s\n", arg.c_str());
                 std::exit(2);

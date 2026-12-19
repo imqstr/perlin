@@ -88,6 +88,8 @@ perlin_selftest(cache_storage_selftest
     tests/cache_storage_selftest.cpp
     src/client/systems/storage/CacheStorage.cpp)
 
+perlin_selftest(window_size_selftest tests/window_size_selftest.cpp)
+
 perlin_selftest(linked_world_selftest
     tests/linked_world_selftest.cpp
     src/client/systems/storage/LinkedWorld.cpp)

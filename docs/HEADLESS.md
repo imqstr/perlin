@@ -8,6 +8,7 @@ Use a desktop build of Perlin linked against API revision 4. `--headless` is not
 perlin --headless --offline --accept-eula --control-port 39000
 perlin --headless --offline --accept-eula --join 127.0.0.1:19132 --control-port 39000
 perlin --headless --offline --accept-eula --control-port 39000 --world /path/to/world
+perlin --headless --offline --accept-eula --control-port 39000 --size 1920x1080 --world /path/to/world
 perlin --headless --offline --accept-eula --replay clip.perlinreplay --export-config job.json --headless-timeout 3600
 ```
 
@@ -26,6 +27,8 @@ Use `--export` for default MP4 settings (requires FFmpeg), or a JSON settings fi
   "nameTemplate": "{replay}_{date}"
 }
 ```
+
+`--size <WxH>` sets the offscreen render size of a headless run (default 1280x720; each side 64 to 16384), so `/frame` captures and replay exports come out at that size. In a windowed run it is the window's initial size and takes precedence over `PERLIN_WINDOW_SIZE`. An invalid value exits with status 2.
 
 `--world <dir>` opens a Bedrock world folder (one holding `level.dat` and `db/`) in singleplayer at startup, at the point where `--join` would connect, with no menu clicks. It works with `--headless`, `--hidden` and a normal window. The world opens exactly as the world list's Play button opens one: the embedded Perlite server reads the seed, game mode, difficulty and cheats setting from its `level.dat`, nothing is regenerated, and changes are saved into the folder. Perlite only opens worlds under its own data directory, so Perlin reaches the folder through a symbolic link in `<data>/linked-worlds/<hash>/worlds/world`; on Windows that needs Developer Mode or the right to create symbolic links. A missing folder, a folder without `level.dat` or `db/`, or a combination with `--join`, `--join-lan`, `--replay`, `--export` or `--benchmark` exits with status 2. Shutting down (`{"op":"shutdown"}` on `/command`, or closing the window) saves the world and closes its LevelDB before the process exits, so another program can write the folder afterwards. Wait for `/state` to report `connected` and `initialized` before reading frames:
 
