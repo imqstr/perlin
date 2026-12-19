@@ -48,6 +48,9 @@ int main(int argc, char** argv) {
         CHECK(lang.Tr("perlin.debug.vram", {"300", "200", "100"}) ==
               "VRAM: 300MB (200MB dedicated, 100MB shared)");
         CHECK(lang.Tr("perlin.title.fps", {"60"}) == "60 FPS");
+        CHECK(lang.Tr("perlin.disconnect.lost") == "Connection Lost");
+        CHECK(lang.Tr("perlin.disconnect.lost_reason") == "The connection to the server was lost.");
+        CHECK(lang.Tr("perlin.disconnect.rejoin") == "Rejoin");
         for (const auto& [k, v] : shipped)
             if (v.empty()) {
                 std::printf("empty value for %s\n", k.c_str());

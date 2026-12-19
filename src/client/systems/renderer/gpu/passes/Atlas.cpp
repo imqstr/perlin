@@ -295,8 +295,10 @@ namespace perlin {
         if (!atlas.used)
             return;
         atlasSource.assign(rgba, rgba + tileBytes * static_cast<size_t>(atlasTiles));
-        if (jpack)
+        if (jpack) {
             jpack->SetAtlas(rgba, tilePx, atlasTiles);
+            ++jpackStamp;
+        }
     }
 
     bool RenderContext_rhi::AppendAtlasTiles(const uint8_t* rgba, int tilePx, int first, int tiles) {
@@ -330,8 +332,10 @@ namespace perlin {
         atlasSource.insert(atlasSource.end(), rgba + tileBytes * static_cast<size_t>(first),
                            rgba + tileBytes * static_cast<size_t>(tiles));
         atlasTiles = tiles;
-        if (jpack && !jpack->AppendTiles(atlasSource.data(), tilePx, first, tiles))
+        if (jpack && !jpack->AppendTiles(atlasSource.data(), tilePx, first, tiles)) {
             jpack->SetAtlas(atlasSource.data(), tilePx, tiles);
+            ++jpackStamp;
+        }
         return true;
     }
 
@@ -373,7 +377,7 @@ namespace perlin {
             uploadedAnimationKeys[tile] = key;
         }
         if (jpack)
-            jpack->UpdateTile(tile, mips[0].data());
+            jpack->UpdateTile(tile, mips[0].data(), &key);
         for (size_t l = 0; l < mips.size(); l++) {
             const uint32_t w = static_cast<uint32_t>(std::max(1, tileSize >> static_cast<int>(l)));
             const gpu::MipRect rect = previous && l < previous->size()

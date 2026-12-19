@@ -43,15 +43,19 @@ namespace perlin {
                              static_cast<int>(frame.lavaTile), static_cast<int>(frame.lavaFlowTile));
 
         jpackStamp++;
+        const bool halfLight =
+            conduit::has(gpu.Caps().format_support(conduit::format::rg16_float), conduit::format_use::vertex);
+        const uint32_t stride = halfLight ? gpu::kCompactPackBytes : gpu::kPackVertexBytes;
         meshes.SetExtension(
-            gpu::kPackVertexBytes, [this](const Tessellator& tess, std::vector<uint8_t>& out) {
+            stride,
+            [this, stride](const Tessellator& tess, std::vector<uint8_t>& out) -> std::span<const uint8_t> {
                 if (tess.packStamp == jpackStamp.load() &&
-                    tess.packVertices.size() == tess.Vertices().size() * gpu::kPackVertexBytes) {
-                    out = tess.packVertices;
-                    return;
-                }
-                if (jpack)
-                    jpack->Convert(tess, out);
+                    tess.packVertices.size() == tess.Vertices().size() * stride)
+                    return tess.packVertices;
+                if (!jpack)
+                    return {};
+                jpack->Convert(tess, out);
+                return out;
             });
         Tessellator::SetCaptureQuadInfo(true);
         jpackReady = false;
@@ -99,8 +103,8 @@ namespace perlin {
         {
             std::unique_lock jpackLock(jpackMutex);
             jpack = std::move(pack);
+            AttachJavaPack();
         }
-        AttachJavaPack();
         return true;
     }
 

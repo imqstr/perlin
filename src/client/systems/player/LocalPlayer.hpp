@@ -167,8 +167,8 @@ namespace perlin {
         bool NeedsMobBoxes() const {
             return pendingRiptide > 0 || state.spinAttack;
         }
-        void SetMobBoxes(std::vector<physics::Box> boxes) {
-            mobBoxes = std::move(boxes);
+        void SwapMobBoxes(std::vector<physics::Box>& boxes) {
+            mobBoxes.swap(boxes);
         }
 
         void ModMotion(bool add, double x, double y, double z, bool ax, bool ay, bool az);

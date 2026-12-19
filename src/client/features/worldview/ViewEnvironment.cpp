@@ -294,7 +294,9 @@ namespace perlin::worldview {
             const int bx = static_cast<int>(std::floor(e.x)), by = static_cast<int>(std::floor(e.y)),
                       bz = static_cast<int>(std::floor(e.z));
             Level& lightLevel = live ? live->NetLevel() : *previewLevel;
-            const uint8_t packed = lightCache.At(lightLevel, bx, by, bz, frameStart);
+            lightCache.SetDeferRelight(levelRenderer != nullptr);
+            const uint8_t packed = lightCache.At(lightLevel, bx, by, bz, frameStart,
+                                                 levelRenderer ? levelRenderer->LightingWorkers() : nullptr);
             handSky = ChunkLighting::Result::Sky(packed);
             handBlock = ChunkLighting::Result::Block(packed);
             debugOverlay.state.sky = handSky;

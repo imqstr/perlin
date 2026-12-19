@@ -51,6 +51,7 @@ namespace perlin {
         if (clouds.pixels.size() >= cloudTexture.solid.size() * 4)
             for (size_t i = 0; i < cloudTexture.solid.size(); i++)
                 cloudTexture.solid[i] = clouds.pixels[i * 4 + 3] >= 10 ? 1 : 0;
+        ++cloudTextureRevision;
         cloudBuilt = false;
     }
 
@@ -417,7 +418,7 @@ namespace perlin {
         const CloudFrame now =
             ComputeCloudFrame(frame.cameraPosition[0], frame.cameraPosition[1], frame.cameraPosition[2],
                               clouds.height, clouds.gameTicks, cloudTexture);
-        const auto upload = [&](const CloudMesh& mesh, const CloudFrame& builtFor, bool fancy, int range) {
+        const auto upload = [&](CloudMesh&& mesh, const CloudFrame& builtFor, bool fancy, int range) {
             const uint32_t vertexCount = static_cast<uint32_t>(mesh.vertices.size());
             const uint32_t indexCount = static_cast<uint32_t>(mesh.indices.size());
             if (vertexCount > cloudVertexCapacity) {
@@ -445,9 +446,9 @@ namespace perlin {
             if (!mesh.cells.empty() && indexCount == vertexCount / 4 * 6 &&
                 static_cast<uint64_t>(mesh.cells.back().firstFace) + mesh.cells.back().faceCount ==
                     vertexCount / 4)
-                cloudCells = mesh.cells;
+                cloudCells = std::move(mesh.cells);
             if (PackRunning())
-                cloudCpu = mesh;
+                cloudCpu = std::move(mesh);
             else
                 cloudCpu = {};
             cloudSerial++;
@@ -463,28 +464,30 @@ namespace perlin {
             cloudBuilt = true;
         };
         if (cloudJobRunning && cloudJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            const CloudMesh mesh = cloudJob.get();
+            auto mesh = cloudJob.get();
             cloudJobRunning = false;
-            upload(mesh, cloudJobFrame, clouds.fancy, clouds.rangeChunks);
+            if (cloudJobRevision == cloudTextureRevision && cloudJobFrame.position == now.position &&
+                cloudJobFancy == clouds.fancy && cloudJobRange == clouds.rangeChunks)
+                upload(std::move(mesh), cloudJobFrame, cloudJobFancy, cloudJobRange);
         }
         const bool stale = !cloudBuilt || now.position != cloudBuiltFrame.position ||
                            clouds.fancy != cloudBuiltFancy || clouds.rangeChunks != cloudBuiltRange;
         const bool moved = now.cellX != cloudBuiltFrame.cellX || now.cellZ != cloudBuiltFrame.cellZ;
-        if (stale) {
-            if (cloudJobRunning) {
-                cloudJob.wait();
-                cloudJobRunning = false;
-            }
-            upload(BuildCloudMesh(cloudTexture, now, clouds.fancy, clouds.rangeChunks), now, clouds.fancy,
-                   clouds.rangeChunks);
-        } else if (moved && !cloudJobRunning) {
+        // Keep drawing the last complete mesh while a replacement builds. Never
+        // block the frame on a job started with different settings or textures.
+        if ((stale || moved) && !cloudJobRunning) {
             cloudJobFrame = now;
+            cloudJobFancy = clouds.fancy;
+            cloudJobRange = clouds.rangeChunks;
+            cloudJobRevision = cloudTextureRevision;
             cloudJob = std::async(std::launch::async, [tex = cloudTexture, now, fancy = clouds.fancy,
                                                        range = clouds.rangeChunks] {
                 return BuildCloudMesh(tex, now, fancy, range);
             });
             cloudJobRunning = true;
         }
+        if (!cloudBuilt)
+            return;
         if (!cloudIndexCount || !cloudVb.Buffer() || !cloudIb.Buffer())
             return;
 

@@ -53,6 +53,7 @@ int main() {
                                       }) &&
                       bool(extra),
                   "full queue does not move rejected job");
+            check(pool.TryAvailable() == 0, "nonblocking mesh admission respects queue capacity");
         }
         release.release(2);
         caller.get();

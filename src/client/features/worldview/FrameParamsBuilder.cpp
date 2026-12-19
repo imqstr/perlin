@@ -115,6 +115,10 @@ namespace perlin::worldview {
                                     camera.viewEffect;
         }
         modHost.ApplyModCamera(camera.fov, camera.viewEffect);
+        // Server and mod cameras can supply an absolute FOV. Magnify the
+        // resolved lens once, before both projection and frustum extraction.
+        if (!replayCtl.Playing())
+            camera.fov = loop->zoom.Fov(camera.fov);
         viewProjection = camera.ViewProjection();
         {
             std::lock_guard lock(modHost.modAdv.mutex);

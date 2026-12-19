@@ -1,4 +1,5 @@
 #include "network/WebSignalingRoute.hpp"
+#include "network/Http.hpp"
 #include <cstdlib>
 #include <iostream>
 
@@ -20,6 +21,36 @@ int main() {
     info.protocol = 2225;
     info.version = "1.26.60";
     const auto registration = perlin::nethernet::JoinRegistrationPath(info, 15699385870366490501ULL);
+    for (int status : {200, 400, 403, 404, 500}) {
+        bool registered = false;
+        int requests = 0;
+        auto get = [&](const std::string& path) {
+            expect(path, requests++ ? registration : std::string("/v1/join"));
+            return perlin::http::Response{requests == 1 ? status : 200, {}, {}, {}};
+        };
+        const auto result = perlin::nethernet::ProbeJoin(get, registration, registered);
+        const bool retry = status == 400 || status == 403;
+        expect(result.status, retry ? 200 : status);
+        expect(registered, retry);
+        expect(requests, retry ? 2 : 1);
+        requests = 0;
+        expect(perlin::nethernet::ProbeJoin(get, {}, registered).status, status);
+        expect(requests, 1);
+        expect(registered, false);
+    }
+    {
+        bool registered = true;
+        int requests = 0;
+        const auto rejection = perlin::nethernet::ProbeJoin(
+            [&](const std::string&) {
+                ++requests;
+                return perlin::http::Response{403, "Forbidden", {}, {}};
+            },
+            registration, registered);
+        expect(rejection.status, 403);
+        expect(registered, false);
+        expect(requests, 2);
+    }
     expect(registration,
            std::string("/v1/join?version=1.26.60&protocol=2225&platform=1&id=15699385870366490501"));
     expect(SignalingRelayUrl(base, "swimgg.club", 19132, true, "GET", registration),

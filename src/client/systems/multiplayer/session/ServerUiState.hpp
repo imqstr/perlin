@@ -32,6 +32,8 @@ namespace perlin::session {
         std::vector<LocatorWaypoint> LocatorWaypoints() const;
         std::map<int64_t, std::optional<glm::vec3>> TrackedPlayerLocations() const;
         uint32_t CommandsVersion() const;
+        bool TryCommands(std::vector<ui::CommandInfo>& out, uint32_t& version) const;
+        size_t PlayerCount() const;
         std::vector<ui::CommandInfo> Commands() const;
         std::vector<TabPlayer> PlayerList() const;
         std::vector<std::string> PlayerNames() const;
@@ -98,7 +100,7 @@ namespace perlin::session {
 
         mutable std::mutex commandMutex;
         std::vector<ui::CommandInfo> commands;
-        uint32_t commandVersion = 0;
+        std::atomic<uint32_t> commandVersion{0};
 
         CommandResult commandResult;
 

@@ -699,6 +699,7 @@ namespace perlin {
             bool rideViewLocked = false;
             entity::Entity lastSeat;
             std::vector<entity::CollisionActor> collisionActors;
+            std::vector<physics::Box> mobScratch;
             Clock::time_point lastTrim = Clock::now();
             int appliedFullscreen = -1;
             display::FullscreenMode appliedFullscreenMode;

@@ -255,23 +255,45 @@ namespace perlin {
             return true;
         if (game.Cancelled() || embedded)
             return false;
-        // A transport can fail before StartGame, before the UI owns a live session.
-        // Retry once here, with a new Realm endpoint rather than the old lease.
-        bool lost;
+        session::JoinRecovery recovery;
         {
             std::lock_guard lock(connection.disconnectMutex);
-            lost = connection.disconnectInfo.connectionLost;
+            const auto& d = connection.disconnectInfo;
+            recovery = session::RecoverJoin(direct, realm, transfer, d.connectionLost, d.reason, d.message,
+                                            packsCompletedSent, game.loadProgress.startGameSeen);
         }
-        if (!transfer && (realm || direct) && lost) {
-            Log("bedrock", "transport failed during login; retrying once");
+        if (recovery != session::JoinRecovery::None) {
+            const bool uncached = recovery == session::JoinRecovery::UncachedLogin;
+            Log("bedrock", "{}",
+                uncached ? "login failed after packs; retrying once without terrain cache"
+                         : "transport failed during login; retrying once with a fresh peer");
             ResetForTransfer();
+            // Let the proxy retire the previous peer. Never sleep the render thread.
+            for (int step = 0; step < (uncached ? 30 : 10); ++step) {
+                if (game.Cancelled())
+                    return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            if (game.Cancelled())
+                return false;
             if (realm) {
                 if (!RefreshRealm(destination, destinationPort))
                     return false;
                 connection.friendLease->realmClaimed = true;
             }
             auto retry = preference;
-            retry.transfer = realm;
+            retry.transfer = transfer || realm;
+            // Scope the fallback to this negotiation. Do not override any
+            // existing cache-stall recovery for the next connection.
+            struct RestoreCache {
+                bool& disabled;
+                bool previous;
+                ~RestoreCache() {
+                    disabled = previous;
+                }
+            } restore{disableCacheForRetry, disableCacheForRetry};
+            if (uncached)
+                disableCacheForRetry = true;
             return ConnectImpl(destination, destinationPort, retry);
         }
         if (!direct || !net)
@@ -496,7 +518,8 @@ namespace perlin {
             auto nether = std::make_unique<NetherNet>();
             if (!(game.connectionState.friendLease
                       ? nether->ConnectFriend(*game.connectionState.friendLease, *game.identity)
-                      : nether->Connect(host, route, *game.identity, 10, preference))) {
+                      : nether->Connect(host, route, *game.identity, 10, preference,
+                                        &game.connectionState.cancelled))) {
                 game.lastError = "transport: NetherNet: " + nether->LastError();
                 game.SetDisconnectInfo(-1, game.lastError, true);
                 game.state = GameSession::State::Failed;

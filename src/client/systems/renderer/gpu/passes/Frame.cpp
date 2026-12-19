@@ -23,6 +23,7 @@
 #include <conduit/submission.hpp>
 #include "util/Env.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "util/RenderWorkerBudget.hpp"
 #include "util/AndroidPerformance.hpp"
 #include "util/Platform.hpp"
@@ -111,8 +112,8 @@ namespace perlin {
         tunerSample = {};
         terrainPrepass = false;
         terrainPreparationMs = 0;
-        if (++pipelineSaveCounter % 7200 == 1800)
-            SavePipelineCache();
+        // Cache serialization may synchronize the driver and write several
+        // megabytes. Shutdown persists the cache after rendering stops.
         if (shaderReloadPending)
             ReloadShaders();
 #ifdef __EMSCRIPTEN__
@@ -224,13 +225,16 @@ namespace perlin {
                                drawable, nativeChanged);
         using StageClock = std::chrono::steady_clock;
         const auto begin = params.measureFrameStages ? StageClock::now() : StageClock::time_point{};
-        gpu.BeginFrame();
-        // Vulkan can recreate a chain during acquire(). Acquire before sizing attachments and
-        // planning passes; never combine an old depth target with a new swapchain image.
-        frameAcquireEarly =
-            !offscreen && (gpu.Api() == conduit::api::vulkan || gpu.Api() == conduit::api::webgpu);
-        frameImage = {};
-        frameImageReady = frameSurfaceReady && (!frameAcquireEarly || gpu.AcquireImage(frameImage));
+        {
+            frame::ProfileScope profile(frame::Profiler::FrameAcquire);
+            gpu.BeginFrame();
+            // Vulkan can recreate a chain during acquire(). Acquire before sizing attachments and
+            // planning passes; never combine an old depth target with a new swapchain image.
+            frameAcquireEarly =
+                !offscreen && (gpu.Api() == conduit::api::vulkan || gpu.Api() == conduit::api::webgpu);
+            frameImage = {};
+            frameImageReady = frameSurfaceReady && (!frameAcquireEarly || gpu.AcquireImage(frameImage));
+        }
         beginAcquireMs = params.measureFrameStages
                              ? std::chrono::duration<double, std::milli>(StageClock::now() - begin).count()
                              : 0;
@@ -472,7 +476,10 @@ namespace perlin {
         gpu.Transition(list, image.texture, offscreen ? conduit::state::copy_src : conduit::state::present);
         gpu.FlushRings();
         gpu.SubmitFrameGraphics(list, copyReady);
-        gpu.PresentImage();
+        {
+            frame::ProfileScope profile(frame::Profiler::Present);
+            gpu.PresentImage();
+        }
         InvalidatePresentedHistory();
     }
 
@@ -687,7 +694,28 @@ namespace perlin {
             gpu::JavaPack::Output po;
             po.color = image.texture;
             po.colorFormat = gpu.TargetFormat();
-            po.depth = screenDepth;
+            // The normal hand/HUD stages clear their own depth. Inspect
+            // the final stage list after overlay splitting and preview edits.
+            bool worldDraws = false, otherDepthConsumer = false;
+            for (const Stage& stage : stages) {
+                if (stage.kind != Stage::Kind::Pass) {
+                    otherDepthConsumer |=
+                        stage.kind == Stage::Kind::Occlusion || stage.copySrc == screenDepth;
+                    continue;
+                }
+                if (stage.target.depth != screenDepth)
+                    continue;
+                if (stage.toScreen && !stage.views.empty() && stage.views.front() == View::World) {
+                    worldDraws |= std::ranges::any_of(stage.views, [&](View v) {
+                        return !views[static_cast<size_t>(v)].draws.empty();
+                    });
+                } else if (!stage.clearDepth) {
+                    otherDepthConsumer = true;
+                }
+            }
+            const bool needDepth = gpu::PackNeedsScreenDepth(generate, !plan.active && !editorFit, worldDraws,
+                                                             otherDepthConsumer);
+            po.depth = needDepth ? screenDepth : conduit::texture_handle{};
             po.width = gpu.TargetWidth();
             po.height = gpu.TargetHeight();
             po.scale = jpackScale;
@@ -709,7 +737,11 @@ namespace perlin {
                 post.packLowValid = false;
             const bool haveCompleteImage = plan.packUpscale && post.packLow && post.packLowValid;
             const bool waiting = haveCompleteImage && post.packWaiting && jpack->WaitingForPipelines();
-            const bool recorded = !waiting && jpack->Record(*list, frame, po);
+            bool recorded = false;
+            if (!waiting) {
+                frame::ProfileScope profile(frame::Profiler::JavaPackRecord);
+                recorded = jpack->Record(*list, frame, po);
+            }
             const bool failed = !recorded && !waiting && !jpack->Error().empty();
             const auto presentation = gpu::ChoosePackPresentation(recorded, haveCompleteImage, failed);
             const bool retained = presentation == gpu::PackPresentation::Retain;
@@ -730,7 +762,7 @@ namespace perlin {
             }
             if ((recorded || retained) && plan.packUpscale && post.packLow) {
                 post.packLowValid = true;
-                if (recorded)
+                if (recorded && needDepth)
                     depthReady = jpack->WriteEngineDepth(*list, full);
                 gpu.Transition(*list, post.packLow, conduit::state::shader_read);
             } else if (plan.packUpscale) {
@@ -748,7 +780,7 @@ namespace perlin {
                 for (Stage& stage : stages)
                     if (stage.toScreen && !stage.views.empty() && stage.views[0] == View::World) {
                         stage.clearColor = false;
-                        stage.clearDepth = !depthReady;
+                        stage.clearDepth = needDepth && !depthReady;
                         break;
                     }
         }
@@ -986,7 +1018,10 @@ namespace perlin {
             Log("uwp", "first game swapchain Present entered");
 #endif
         const auto present = frame.measureFrameStages ? StageClock::now() : StageClock::time_point{};
-        gpu.PresentImage();
+        {
+            frame::ProfileScope profile(frame::Profiler::Present);
+            gpu.PresentImage();
+        }
         if (frame.measureFrameStages) {
             lastGpuWork.beginAcquireMs = beginAcquireMs;
             lastGpuWork.selectionMs = selectionMs;

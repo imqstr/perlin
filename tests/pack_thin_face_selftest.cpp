@@ -48,5 +48,33 @@ int main() {
     ConvertQuads(plate, info, c, out);
     if ((read(0, kNormal) & 0x7fff) != ToHalf(1.0f) || (read(0, kNormal + 2) & 0x7fff) != 0)
         return 4;
+    // Every possible light coordinate must reach the shader exactly.
+    std::vector<Vertex> terrain;
+    for (unsigned i = 0; i < 256; ++i) {
+        auto vertex = plate[i % 4];
+        vertex.light = i | ((255 - i) << 8);
+        terrain.push_back(vertex);
+    }
+    std::vector<uint8_t> compact;
+    for (bool dark : {true, false}) {
+        c.noSkyLight = dark;
+        c.compactLight = false;
+        ConvertQuads(terrain, {}, c, out);
+        c.compactLight = true;
+        ConvertQuads(terrain, {}, c, compact);
+        if (compact.size() != terrain.size() * kCompactPackBytes)
+            return 5;
+        for (unsigned i = 0; i < 256; ++i) {
+            auto* a = out.data() + i * kPackVertexBytes;
+            auto* b = compact.data() + i * kCompactPackBytes;
+            if (std::memcmp(a, b, kLight) ||
+                std::memcmp(a + kNormal, b + PackOffsetFor(kNormal, true), kPackVertexBytes - kNormal))
+                return 6;
+            uint16_t light[2];
+            std::memcpy(light, b + kLight, 4);
+            if (light[0] != ToHalf(float(i)) || light[1] != ToHalf(dark ? 0.0f : float(255 - i)))
+                return 7;
+        }
+    }
     std::puts("pack_thin_face_selftest OK");
 }

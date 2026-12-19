@@ -103,6 +103,7 @@ namespace perlin::jshader {
         for (size_t i = 0; i < shadowColor.size(); i++)
             shadowColor[i] = shadowColor[i] || other.shadowColor[i];
         shadow = shadow || other.shadow;
+        shadowTex1 = shadowTex1 || other.shadowTex1;
         depthTex1 = depthTex1 || other.depthTex1;
         depthTex2 = depthTex2 || other.depthTex2;
     }
@@ -157,6 +158,10 @@ namespace perlin::jshader {
         size_t at = 0;
         for (std::string_view word = NextIdentifier(text, at); !word.empty(); word = NextIdentifier(text, at))
             Classify(word, usage);
+        // shadowtex1HW uses the same texture. With watershadow present,
+        // the legacy "shadow" sampler also resolves to index one. Keep
+        // the snapshot for token-pasting macros we cannot prove unused.
+        usage.shadowTex1 = text.contains("shadowtex1") || text.contains("watershadow") || text.contains("##");
         usage.depthTex1 = text.contains("depthtex1");
         usage.depthTex2 = text.contains("depthtex2");
         ScanColorImages(text, usage);

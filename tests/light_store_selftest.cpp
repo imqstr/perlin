@@ -103,10 +103,7 @@ namespace {
         constexpr int yLo = Chunk::MIN_Y, yHi = Chunk::MIN_Y + Chunk::HEIGHT - 1;
         if (!ChunkLighting::Compute(level, pos, yLo, yHi, want))
             return true;
-        {
-            std::lock_guard lock(level.mutex);
-            LightStore::For(level, LightRegistry::Instance()).Extract(level, pos, yLo, yHi, got);
-        }
+        LightStore::ExtractMesh(level, LightRegistry::Instance(), pos, yLo, yHi, got);
         int bad = 0;
         for (int y = yLo; y <= yHi; y++)
             for (int z = -1; z <= 16; z++)
@@ -289,9 +286,8 @@ int main(int argc, char** argv) {
             for (int z = 0; z < 2; z++)
                 trail.RemoveChunk(x, z);
         {
-            std::lock_guard lock(trail.mutex);
             ChunkLighting::Result r;
-            LightStore::For(trail, LightRegistry::Instance()).Extract(trail, {79, 0}, -20, 120, r);
+            LightStore::ExtractMesh(trail, LightRegistry::Instance(), {79, 0}, -20, 120, r);
         }
         const size_t kept = LightStore::For(trail, LightRegistry::Instance()).Chunks();
         std::printf("trail: %zu chunks loaded, %zu kept by the store\n", trail.chunks.size(), kept);

@@ -33,6 +33,8 @@ add_test(NAME gradle_wrapper_selftest COMMAND "${Python3_EXECUTABLE}"
 add_test(NAME api_contract_selftest COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/api_contract_selftest.py" --sdk "${PERLIN_API_DIR}")
 
+perlin_selftest(zoom_selftest tests/zoom_selftest.cpp)
+
 add_executable(render_workers_selftest tests/render_workers_selftest.cpp)
 target_include_directories(render_workers_selftest PRIVATE src)
 target_compile_features(render_workers_selftest PRIVATE cxx_std_23)

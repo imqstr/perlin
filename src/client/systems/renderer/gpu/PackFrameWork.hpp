@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <string_view>
 #include <cstddef>
 #include <vector>
 #include <utility>
@@ -11,6 +12,101 @@
 #include <limits>
 
 namespace perlin::gpu {
+    // With depth testing disabled, scene draws cannot update depth. Keep
+    // an attachment for depth-only passes and explicit fragment depth.
+    constexpr bool PackAttachDepth(bool depthTest, bool hasColor, bool fragmentDepth) {
+        return depthTest || !hasColor || fragmentDepth;
+    }
+
+    // A previous-frame snapshot must survive shadow rasterization if the
+    // shadow shaders themselves read it. Other passes see the same base
+    // and mip contents when there is no water draw after the snapshot.
+    constexpr bool PackShareShadowDepth(bool snapshot, bool readsHistory, bool waterDraw, bool baseMips,
+                                        bool snapshotMips) {
+        return snapshot && !readsHistory && !waterDraw && baseMips == snapshotMips;
+    }
+
+    // depthtex2 is captured before the hand and depthtex1 after it. Both
+    // targets have the same format, extent and single mip level.
+    constexpr bool PackShareDepth(bool first, bool second, bool hand, bool glint) {
+        return first && second && !hand && !glint;
+    }
+
+    // A GLSL storage block requires the "buffer" keyword. Accept false
+    // positives in comments and keep synchronization for macro construction.
+    constexpr bool PackMayUseBuffers(std::string_view text) {
+        if (text.contains("##") || text.contains("\\\n") || text.contains("\\\r"))
+            return true;
+        const auto ident = [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+        };
+        for (size_t pos = text.find("buffer"); pos != text.npos; pos = text.find("buffer", pos + 6))
+            if ((!pos || !ident(text[pos - 1])) && (pos + 6 == text.size() || !ident(text[pos + 6])))
+                return true;
+        return false;
+    }
+
+    // The pack owns its own depth. Only convert it to reversed screen
+    // depth for a real downstream consumer. Unknown plans stay conservative.
+    constexpr bool PackNeedsScreenDepth(bool generate, bool directPlan, bool worldDraws,
+                                        bool otherDepthConsumer) {
+        return generate || !directPlan || worldDraws || otherDepthConsumer;
+    }
+
+    // One scratch table per recording thread. A pass may see thousands
+    // of skins in arbitrary order. Never move earlier entries on insertion.
+    template <class Program, class Handle> class PackTextureTable {
+        struct Entry {
+            const Program* program{};
+            uint64_t texture{};
+            Handle group{};
+            uint32_t pass{};
+        };
+        std::vector<Entry> entries;
+        size_t used = 0;
+        uint32_t pass = 1;
+
+        Entry& find(const Program* program, uint64_t texture) {
+            uint64_t hash = texture ^ (reinterpret_cast<uintptr_t>(program) >> 3);
+            hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebULL;
+            size_t i = static_cast<size_t>(hash ^ (hash >> 31));
+            for (;;) {
+                auto& e = entries[i++ & (entries.size() - 1)];
+                if (e.pass != pass || (e.program == program && e.texture == texture))
+                    return e;
+            }
+        }
+
+    public:
+        void clear() {
+            used = 0;
+            if (++pass == 0) {
+                for (auto& entry : entries)
+                    entry.pass = 0;
+                pass = 1;
+            }
+        }
+        template <class Make> Handle get(const Program* program, uint64_t texture, Make make) {
+            if (entries.empty())
+                entries.resize(16);
+            Entry* slot = &find(program, texture);
+            if (slot->pass == pass)
+                return slot->group;
+            if (used >= entries.size() / 2) {
+                auto old = std::move(entries);
+                entries.resize(old.size() * 2);
+                for (const auto& e : old)
+                    if (e.pass == pass)
+                        find(e.program, e.texture) = e;
+                slot = &find(program, texture);
+            }
+            *slot = {program, texture, make(), pass};
+            ++used;
+            return slot->group;
+        }
+    };
+
     // Small exact-key cache for hot descriptor sets. Never owns GPU resources;
     // invalidate with the owning cache. Most recently used first, no heap allocation.
     template <class Key, class Value, std::size_t Count = 4> class PackRecent {
@@ -141,6 +237,19 @@ namespace perlin::gpu {
         }
         return std::isfinite(maximum) &&
                maximum < -std::max(1.0e-6, magnitude * 8.0 * std::numeric_limits<float>::epsilon());
+    }
+
+    // A scene-only attachment never needs an alternate texture. A write
+    // still needs one when a flip override keeps the main target selected.
+    template <size_t N, class Targets, class Overrides>
+    constexpr void PlanPackAlternates(std::array<bool, N>& mask, const Targets& targets,
+                                      const Overrides& overrides) {
+        for (int index : targets)
+            if (index >= 0 && static_cast<size_t>(index) < N)
+                mask[static_cast<size_t>(index)] = true;
+        for (const auto& [index, flip] : overrides)
+            if (flip && index >= 0 && static_cast<size_t>(index) < N)
+                mask[static_cast<size_t>(index)] = true;
     }
 
     // Iris applies two flips for an explicit true on a written target.

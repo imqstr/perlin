@@ -1,5 +1,7 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
@@ -29,7 +31,71 @@ namespace perlin::gpu {
         }
     };
 
+    // Changed sections can be far apart vertically. Skip large unchanged
+    // gaps without creating an unbounded number of driver copy commands.
+    struct QuadUploadRanges {
+        std::array<QuadSpan, 4> ranges{};
+        size_t used = 0;
+        explicit operator bool() const {
+            return used != 0;
+        }
+        std::span<const QuadSpan> Spans() const {
+            return {ranges.data(), used};
+        }
+        void Include(QuadSpan span, size_t bytesPerQuad) {
+            if (!span)
+                return;
+            if (!used) {
+                ranges[used++] = span;
+                return;
+            }
+            // Usually ordered by section. Fold out-of-order or overlapping
+            // inputs back into a single safe tail before considering a split.
+            while (used > 1 && span.first < ranges[used - 1].first)
+                span.Include(ranges[--used]);
+            auto& tail = ranges[used - 1];
+            if (used < ranges.size() && span.first > tail.end &&
+                uint64_t{span.first - tail.end} * bytesPerQuad >= 4096)
+                ranges[used++] = span;
+            else
+                tail.Include(span);
+        }
+    };
+
     using QuadSortKey = std::pair<float, uint32_t>;
+
+    // Squared distances are nonnegative. Their IEEE bits sort in the
+    // same order. Stable byte passes preserve the original index tie break,
+    // including after the stable insertion repair below.
+    inline void SortQuadDistances(std::span<QuadSortKey> keys) {
+        static thread_local std::vector<QuadSortKey> scratch;
+        scratch.resize(keys.size());
+        auto* from = keys.data();
+        auto* to = scratch.data();
+        const auto bits = [](float distance) {
+            return std::bit_cast<uint32_t>(distance) & 0x7fffffffU;
+        };
+        std::array<std::array<size_t, 256>, 4> counts{};
+        for (const auto& key : keys) {
+            const auto value = bits(key.first);
+            for (int pass = 0; pass < 4; ++pass)
+                ++counts[pass][(value >> (8 * pass)) & 255];
+        }
+        for (int pass = 0; pass < 4; ++pass) {
+            auto& next = counts[pass];
+            size_t offset = 0;
+            for (int bin = 255; bin >= 0; --bin) {
+                const auto n = next[bin];
+                next[bin] = offset;
+                offset += n;
+            }
+            for (size_t i = 0; i < keys.size(); ++i) {
+                const auto bin = (bits(from[i].first) >> (8 * pass)) & 255;
+                to[next[bin]++] = from[i];
+            }
+            std::swap(from, to);
+        }
+    }
 
     // Input keys retain the current draw order as their tie breaker. A
     // permutation cannot move an element across an unchanged prefix/suffix.
@@ -60,7 +126,10 @@ namespace perlin::gpu {
             }
             keys[j] = key;
             if (!remaining) {
-                std::sort(keys.begin(), keys.end(), before);
+                if (keys.size() >= 1024)
+                    SortQuadDistances(keys);
+                else
+                    std::sort(keys.begin(), keys.end(), before);
                 break;
             }
         }
@@ -70,6 +139,41 @@ namespace perlin::gpu {
         while (end > first && keys[end - 1].second == end - 1)
             --end;
         return {first, end};
+    }
+
+    // A sort can move two pairs hundreds of quads apart within one section.
+    // Split large identity gaps while keeping a fixed per-layer copy limit.
+    inline void IncludeMovedQuads(QuadUploadRanges& writes, uint32_t offset,
+                                  std::span<const QuadSortKey> keys, QuadSpan span, size_t bytes) {
+        uint32_t first = span.first;
+        for (uint32_t i = first; i < span.end;) {
+            if (writes.used == writes.ranges.size())
+                break;
+            if (keys[i].second != i) {
+                ++i;
+                continue;
+            }
+            const auto gap = i;
+            while (i < span.end && keys[i].second == i)
+                ++i;
+            if (uint64_t{i - gap} * bytes >= 4096) {
+                writes.Include({offset + first, offset + gap}, bytes);
+                first = i;
+            }
+        }
+        writes.Include({offset + first, offset + span.end}, bytes);
+    }
+
+    // Gather directly into sequential upload memory. Both vertex streams use
+    // the same permutation, including ties inherited from previous frames.
+    inline void StageQuadOrder(uint8_t* dst, const uint8_t* source, size_t bytes,
+                               std::span<const uint32_t> order) {
+        for (size_t i = 0; i < order.size();) {
+            const size_t start = i++;
+            while (i < order.size() && order[i] == order[i - 1] + 1)
+                ++i;
+            std::memcpy(dst + start * bytes, source + size_t{order[start]} * bytes, (i - start) * bytes);
+        }
     }
 
     // Only the changed span needs scratch space. Unchanged interior entries

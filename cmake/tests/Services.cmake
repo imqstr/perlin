@@ -107,6 +107,9 @@ perlin_selftest(mod_card_layout_selftest tests/mod_card_layout_selftest.cpp)
 
 perlin_selftest(entity_visibility_selftest tests/entity_visibility_selftest.cpp)
 
+perlin_selftest(join_recovery_selftest tests/join_recovery_selftest.cpp
+    src/client/systems/multiplayer/SessionPolicy.cpp)
+
 add_executable(session_policy_selftest
     tests/session_policy_selftest.cpp
     src/network/NetherNetJoin.cpp

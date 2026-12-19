@@ -10,6 +10,10 @@
 
 namespace perlin::session {
 
+    enum class JoinRecovery { None, Transport, UncachedLogin };
+    JoinRecovery RecoverJoin(bool direct, bool realm, bool transfer, bool lost, int reason,
+                             std::string_view message, bool packsCompleted, bool startGameSeen);
+
     enum class BatchCompression : uint8_t { Zlib = 0x00, Snappy = 0x01, None = 0xFF };
 
     BatchCompression SelectBatchCompression(uint16_t algorithm, uint16_t threshold, size_t size);

@@ -114,6 +114,12 @@ namespace {
 }
 
 int main() {
+    Check(!ScanShaderText("uniform sampler2D shadowtex0HW, shadowcolor0;").shadowTex1, "single shadow depth");
+    for (const char* name : {"shadowtex1", "shadowtex1HW", "watershadow", "shadowtex ## N"}) {
+        auto merged = ScanShaderText("shadow");
+        merged.Merge(ScanShaderText(name));
+        Check(merged.shadowTex1, name);
+    }
     const std::vector<std::string> corpus = {
         "",
         "uniform sampler2D colortex0, colortex7;",

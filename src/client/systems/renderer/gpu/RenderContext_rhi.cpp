@@ -899,8 +899,8 @@ namespace perlin {
                 {
                     std::unique_lock jpackLock(jpackMutex);
                     jpack = std::move(pack);
+                    AttachJavaPack();
                 }
-                AttachJavaPack();
             } else {
                 jpackError = why;
                 Log("javapack", "not available on {}: {}", conduit::api_name(gpu.Api()), why);

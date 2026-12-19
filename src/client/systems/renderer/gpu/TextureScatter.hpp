@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -38,6 +39,43 @@ namespace perlin::gpu {
         return a.texture == b.texture && a.mip == b.mip && a.layer == b.layer && a.x < b.x + b.width &&
                b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     }
+
+    // A shared texel implies a shared cell in the same destination mip.
+    // Hash collisions and removed writes can only trigger an exact check.
+    class ScatterCoverage {
+    public:
+        bool MayOverlap(const ScatterWrite& w, bool empty) {
+            if (empty) {
+                occupied.reset();
+                saturated = false;
+            }
+            if (saturated)
+                return true;
+            const uint32_t shift = 4 - std::min(w.mip, 4u);
+            const uint32_t left = w.x >> shift, top = w.y >> shift;
+            const uint32_t right = (w.x + w.width - 1) >> shift;
+            const uint32_t bottom = (w.y + w.height - 1) >> shift;
+            // Large regions are rare. Fall back to exact comparisons for
+            // the rest of this batch instead of walking a large grid.
+            if (right - left >= 8 || bottom - top >= 8) {
+                saturated = true;
+                return true;
+            }
+            const uint32_t key = w.texture * 2654435761U ^ w.layer * 2246822519U ^ w.mip * 3266489917U;
+            bool possible = false;
+            for (uint32_t y = top; y <= bottom; ++y)
+                for (uint32_t x = left; x <= right; ++x) {
+                    const uint32_t bin = (key + x + y * 2053U) & 32767U;
+                    possible |= occupied[bin];
+                    occupied.set(bin);
+                }
+            return possible;
+        }
+
+    private:
+        std::bitset<32768> occupied;
+        bool saturated = false;
+    };
 
     // Groups writes by texture and mip. Within a group no two writes overlap (the
     // caller guarantees it), so the order of their stores does not matter.

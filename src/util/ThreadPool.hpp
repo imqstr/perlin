@@ -187,6 +187,17 @@ namespace perlin {
             return TrySubmit(job, urgent);
         }
 
+        // Optional render work can retry next frame even when another
+        // producer has the queue locked. Never execute inline.
+        bool TrySubmitImmediate(std::function<void()> job) {
+            std::unique_lock lock(mutex, std::try_to_lock);
+            if (!lock.owns_lock() || stopping || workerCount == 0 || PendingLocked() >= capacity)
+                return false;
+            jobs.push_back(std::move(job));
+            cv.notify_one();
+            return true;
+        }
+
         // Non-frame producers can wait for capacity. Zero-worker pools and
         // nested submissions run inline rather than deadlocking their owner.
         bool Submit(std::function<void()> job, bool urgent = false) {
@@ -248,6 +259,12 @@ namespace perlin {
         size_t Capacity() const {
             return capacity;
         }
+        // A render producer can retry next frame without waiting for a
+        // worker to finish taking a job from the queue.
+        size_t TryAvailable() const {
+            std::unique_lock lock(mutex, std::try_to_lock);
+            return !lock.owns_lock() || stopping ? 0 : capacity - PendingLocked();
+        }
         size_t Available() const {
             std::lock_guard lock(mutex);
             return stopping ? 0 : capacity - PendingLocked();
@@ -287,12 +304,6 @@ namespace perlin {
             const size_t grain = ParallelWorkGrain(count, helpers + 1);
             const size_t ranges = count / grain + (count % grain != 0);
             const auto drain = [shared, count, grain, ranges, &body] {
-                {
-                    std::lock_guard lock(shared->m);
-                    if (shared->closed)
-                        return;
-                    ++shared->active;
-                }
                 try {
                     while (!shared->cancelled.load(std::memory_order_relaxed)) {
                         const size_t n = shared->next.fetch_add(1, std::memory_order_relaxed);
@@ -309,19 +320,39 @@ namespace perlin {
                     if (!shared->error)
                         shared->error = std::current_exception();
                 }
+            };
+            // Frame work expires as soon as the caller drains the ranges.
+            // Never queue stale helpers behind unrelated work or wait for
+            // the queue mutex when this thread can make progress itself.
+            const auto help = [shared, ranges, drain] {
                 {
                     std::lock_guard lock(shared->m);
-                    --shared->active;
+                    if (shared->closed || shared->next.load(std::memory_order_relaxed) >= ranges)
+                        return;
+                    ++shared->active;
                 }
-                shared->cv.notify_all();
+                drain();
+                std::lock_guard lock(shared->m);
+                if (--shared->active == 0 && shared->closed)
+                    shared->cv.notify_one();
             };
-            // Never enqueue more helpers than the lane has capacity for; a
-            // saturated lane simply leaves more ranges to the caller.
-            std::vector<Job> batch;
-            batch.reserve(helpers);
-            for (size_t h = 0; h < helpers; ++h)
-                batch.push_back({drain, false});
-            TrySubmitBatch(batch);
+            size_t wake = 0;
+            {
+                std::unique_lock lock(mutex, std::try_to_lock);
+                if (lock.owns_lock() && !stopping && PendingLocked() == 0 && running < workerCount) {
+                    wake = std::min({helpers, workerCount - running, capacity});
+                    try {
+                        for (size_t i = 0; i < wake; ++i)
+                            jobs.emplace_back(help);
+                    } catch (...) {
+                        // Workers cannot pop any of this batch while we hold the lock.
+                        jobs.clear();
+                        throw;
+                    }
+                }
+            }
+            for (size_t i = 0; i < wake; ++i)
+                cv.notify_one();
             drain();
             // The caller can finish even while unrelated work occupies every
             // worker. Late helpers see closed before touching the caller's body.

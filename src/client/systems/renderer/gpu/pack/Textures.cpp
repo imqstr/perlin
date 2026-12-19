@@ -374,7 +374,8 @@ namespace perlin::gpu {
         return names;
     }
 
-    jshader::ShaderUsage JavaPack::CollectUsage() const {
+    jshader::ShaderUsage JavaPack::CollectUsage() {
+        shadowReadsHistory = false;
         jshader::ShaderUsage total;
         for (const std::string& name : UsageProgramNames()) {
             if (!instance->ProgramExists(name))
@@ -382,13 +383,20 @@ namespace perlin::gpu {
             const auto src = instance->Program(name);
             if (!src || !src->found)
                 continue;
-            total.Merge(jshader::ScanShaderText(src->vertex.text));
-            total.Merge(jshader::ScanShaderText(src->fragment.text));
-            total.Merge(jshader::ScanShaderText(src->geometry.text));
-            total.Merge(jshader::ScanShaderText(src->tessControl.text));
-            total.Merge(jshader::ScanShaderText(src->tessEvaluation.text));
+            const bool raster = name == "shadow" || name.starts_with("shadow_") || name == "dh_shadow";
+            const auto scan = [&](std::string_view text) {
+                const auto usage = jshader::ScanShaderText(text);
+                if (raster && (usage.shadowTex1 || text.contains("\\") || text.contains("##")))
+                    shadowReadsHistory = true;
+                total.Merge(usage);
+            };
+            scan(src->vertex.text);
+            scan(src->fragment.text);
+            scan(src->geometry.text);
+            scan(src->tessControl.text);
+            scan(src->tessEvaluation.text);
             for (const jshader::ExpandedSource& kernel : src->compute)
-                total.Merge(jshader::ScanShaderText(kernel.text));
+                scan(kernel.text);
             const bool shadowRaster = name == "shadow" || name.starts_with("shadow_") ||
                                       jshader::ShadowComposite(name);
             if (shadowRaster && (!src->fragment.text.empty() || !src->vertex.text.empty())) {
@@ -432,6 +440,7 @@ namespace perlin::gpu {
                 for (const auto& [index, flip] : pc.flip)
                     if (flip && index >= 0 && index < 2) shadowColorUsed[index] = true;
         shadowUsed = shadowUsed || usage.shadow || shadowColorUsed[0] || shadowColorUsed[1];
+        shadowTex1Used = usage.shadowTex1;
         depthTexUsed[1] = usage.depthTex1;
         depthTexUsed[2] = usage.depthTex2;
     }
@@ -566,9 +575,10 @@ namespace perlin::gpu {
                     return false;
                 b.tex[1] = b.tex[0];
             } else {
-                for (auto& k : b.tex) {
-                    k = MakeTexture(b.w, b.h, format, kColor, "pack color", mips);
-                    if (!k)
+                const int copies = b.needsAlternate ? 2 : 1;
+                for (int slot = 0; slot < copies; ++slot) {
+                    b.tex[slot] = MakeTexture(b.w, b.h, format, kColor, "pack color", mips);
+                    if (!b.tex[slot])
                         return false;
                 }
             }
@@ -594,14 +604,15 @@ namespace perlin::gpu {
             const uint32_t res = static_cast<uint32_t>(config.shadowMapResolution);
             const auto support = gpu.Caps().format_support(conduit::format::d32_float);
             const uint32_t m0 = PackMipCount(res, res, config.shadowMipmap[0], support);
-            const uint32_t m1 = PackMipCount(res, res, config.shadowMipmap[1], support);
+            const uint32_t m1 = shadowTex1Used ? PackMipCount(res, res, config.shadowMipmap[1], support) : 1;
             if (!m0 || !m1) {
                 lastError = "requested shadow depth mipmaps unsupported by this renderer";
                 return false;
             }
             shadowDepth = MakeTexture(res, res, conduit::format::d32_float, kDepth, "pack shadow depth", m0);
-            shadowDepthNoTranslucents = MakeTexture(res, res, conduit::format::d32_float, kDepth,
-                                                    "pack shadow depth (no translucents)", m1);
+            if (shadowTex1Used)
+                shadowDepthNoTranslucents = MakeTexture(res, res, conduit::format::d32_float, kDepth,
+                                                        "pack shadow depth (no translucents)", m1);
             for (int i = 0; i < 2; i++) {
                 if (!shadowColorUsed[i]) continue;
                 const auto format = ToFormat(config.shadowColorFormat[i]);
@@ -619,7 +630,7 @@ namespace perlin::gpu {
                     }
                 }
             }
-            if (!shadowDepth || !shadowDepthNoTranslucents ||
+            if (!shadowDepth || (shadowTex1Used && !shadowDepthNoTranslucents) ||
                 (shadowColorUsed[0] && !shadowColor[0]) || (shadowColorUsed[1] && !shadowColor[1])) {
                 lastError = "could not allocate shader pack shadow attachments";
                 return false;
@@ -680,9 +691,11 @@ namespace perlin::gpu {
         dummyStorage = {};
         for (Buffer& b : bufs)
             b.tex[0] = b.tex[1] = {};
+        sharedDepthSnapshot = false;
         depth[0] = depth[1] = depth[2] = {};
         shadowDepth = {};
         shadowDepthNoTranslucents = {};
+        sharedShadowSnapshot = false;
         shadowCleared = false;
         tracker.ForgetShadow();
         shadowReuse = false;

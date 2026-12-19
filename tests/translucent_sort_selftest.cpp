@@ -16,9 +16,74 @@
 using namespace perlin::gpu;
 
 int main() {
+    QuadUploadRanges split;
+    split.Include({1, 3}, 400);
+    split.Include({1000, 1002}, 400);
+    CHECK(split.Spans().size() == 2);
+    std::mt19937 scatter(507);
+    for (int trial = 0; trial < 5000; ++trial) {
+        QuadUploadRanges writes;
+        std::array<bool, 1024> needed{};
+        for (unsigned j = 0; j < 20; ++j) {
+            uint32_t start = scatter() % 1000, end = start + 1 + scatter() % 24;
+            writes.Include({start, end}, 400);
+            std::fill(needed.begin() + start, needed.begin() + end, true);
+        }
+        CHECK(writes && writes.Spans().size() <= 4);
+        uint32_t last = 0;
+        for (auto range : writes.Spans()) {
+            CHECK(range.first >= last && range.end <= needed.size());
+            last = range.end;
+            std::fill(needed.begin() + range.first, needed.begin() + range.end, false);
+        }
+        CHECK(std::ranges::find(needed, true) == needed.end());
+    }
     std::mt19937 rng(187245);
     std::vector<QuadSortKey> keys;
     std::vector<uint32_t> scratch;
+    for (int sample = 0; sample < 80; ++sample) {
+        keys.resize(1024 + rng() % 12000);
+        for (uint32_t i = 0; i < keys.size(); ++i)
+            keys[i] = {sample % 2 ? float(rng() % 32) : float(rng()) / (1 + rng() % 1000), i};
+        auto reference = keys;
+        std::stable_sort(reference.begin(), reference.end(), [](auto a, auto b) {
+            return a.first > b.first;
+        });
+        SortQuadKeys(keys);
+        CHECK(keys == reference);
+    }
+    // Re-sort a section in place across frames, retaining stale GPU bytes
+    // outside the upload intervals and checking both streams byte for byte.
+    for (size_t bytes : {size_t(80), size_t(272), size_t(288)}) {
+        constexpr uint32_t base = 17, count = 1024;
+        std::vector<uint8_t> source((base + count) * bytes);
+        for (auto& byte : source)
+            byte = static_cast<uint8_t>(rng());
+        auto expected = source, staged = source;
+        std::vector<uint8_t> tmp;
+        std::vector<uint32_t> order(base + count);
+        std::iota(order.begin(), order.end(), 0u);
+        keys.resize(count);
+        for (unsigned frame = 0; frame < 300; ++frame) {
+            for (uint32_t i = 0; i < count; ++i)
+                keys[i] = {frame % 3 ? float(count - i) : float(rng() % 32), i};
+            if (frame % 3) {
+                std::swap(keys[0].first, keys[1].first);
+                std::swap(keys[900].first, keys[901].first);
+            }
+            const auto span = SortQuadKeys(keys);
+            PermuteQuadSpan(expected.data() + base * bytes, bytes, keys, span, tmp);
+            PermuteQuadSpan(order.data() + base, 1, keys, span, scratch);
+            QuadUploadRanges writes;
+            IncludeMovedQuads(writes, base, keys, span, bytes);
+            if (frame % 3)
+                CHECK(writes.used == 2);
+            for (const auto part : writes.Spans())
+                StageQuadOrder(staged.data() + part.first * bytes, source.data(), bytes,
+                               std::span<const uint32_t>(order).subspan(part.first, part.Count()));
+            CHECK(staged == expected);
+        }
+    }
     uint64_t oldWords = 0, newWords = 0;
     for (uint32_t step = 0; step < 20000; ++step) {
         const uint32_t n = 4 + rng() % (step % 6 == 5 ? 1024 : 256);

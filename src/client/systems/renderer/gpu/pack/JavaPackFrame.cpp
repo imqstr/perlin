@@ -88,7 +88,8 @@ namespace perlin::gpu {
         const float scale = pc && pc->hasScale ? pc->scale : 1.0f;
         const bool shadowPass = jshader::ShadowComposite(passName);
         uint32_t rw = width, rh = height;
-        std::vector<conduit::texture_handle> targets;
+        static thread_local std::vector<conduit::texture_handle> targets;
+        targets.clear();
         PipeState st;
         st.scene = false;
         if (toBackbuffer) {
@@ -122,6 +123,25 @@ namespace perlin::gpu {
                     return false;
                 }
                 Buffer& b = bufs[static_cast<size_t>(idx)];
+                // Reflection can expose implicit MRT outputs beyond the pack's
+                // draw-buffer tag. Initialize an unexpected alternate on first use.
+                if (b.used && b.tex[0] && !b.tex[1] && !b.asImage) {
+                    const auto* desc = gpu.Dev().get_desc(b.tex[0]);
+                    if (!desc)
+                        return false;
+                    constexpr auto usage =
+                        conduit::texture_usage::color_target | conduit::texture_usage::sampled |
+                        conduit::texture_usage::copy_src | conduit::texture_usage::copy_dst;
+                    b.tex[1] = MakeTexture(b.w, b.h, desc->format, usage, "pack color alternate", desc->mips);
+                    if (!b.tex[1]) {
+                        lastError = passName + ": failed to allocate alternate color target";
+                        return false;
+                    }
+                    b.needsAlternate = true;
+                    const std::vector<std::array<float, 4>> initial{b.clearColor};
+                    BeginPass(list, {b.tex[1]}, {}, b.w, b.h, false, &initial, "pack alternate clear");
+                    list.end_rendering();
+                }
                 const auto target = b.tex[1 - b.cur];
                 if (!b.used || !target || std::ranges::find(targets, target) != targets.end()) {
                     lastError = passName + ": missing or duplicate color attachment";
@@ -165,9 +185,7 @@ namespace perlin::gpu {
             return false;
         }
 
-        std::vector<std::array<float, 4>> clears;
-        if (toBackbuffer)
-            clears.push_back({0, 0, 0, 1});
+        static const std::vector<std::array<float, 4>> clears = {{0, 0, 0, 1}};
         // Alternate targets may intentionally retain old contents (partial
         // writes, discard, blend or explicit no-flip passes). Do not invalidate
         // them just because a program happens to cover the full viewport.
@@ -177,13 +195,13 @@ namespace perlin::gpu {
         d.viewHeight = static_cast<int>(rh);
         if (!BindUniforms(list, *p, d, false)) return false;
         BeginPass(list, targets, {}, rw, rh, false, toBackbuffer ? &clears : nullptr, "pack pass");
-        list.set_viewport({static_cast<float>(vx), static_cast<float>(vy), static_cast<float>(vw),
-                           static_cast<float>(vh), 0.0f, 1.0f});
-        list.set_scissor({static_cast<int32_t>(vx), static_cast<int32_t>(vy), vw, vh});
-        if (!BindUniforms(list, *p, d)) {
-            list.end_rendering();
-            return false;
+        if (vx || vy || vw != rw || vh != rh) {
+            list.set_viewport({static_cast<float>(vx), static_cast<float>(vy), static_cast<float>(vw),
+                               static_cast<float>(vh), 0.0f, 1.0f});
+            list.set_scissor({static_cast<int32_t>(vx), static_cast<int32_t>(vy), vw, vh});
         }
+        list.set_bind_group(0, gpu.UniformGroup(p->uniformChunk),
+                            std::span<const uint32_t>(&p->uniformOffset, 1));
         list.set_bind_group(1, textures);
         BindStorage(list, *p);
         list.set_pipeline(pipe);
@@ -251,19 +269,21 @@ namespace perlin::gpu {
         return true;
     }
 
-    void JavaPack::CopyDepth(conduit::command_list& list, conduit::texture_handle src,
-                             conduit::texture_handle dst) {
+    void JavaPack::CopyAttachment(conduit::command_list& list, conduit::texture_handle src,
+                                  conduit::texture_handle dst) {
         if (src == dst)
             return;
         mipValidity.written(dst);
-        gpu.Transition(list, src, conduit::state::copy_src);
-        gpu.Transition(list, dst, conduit::state::copy_dst);
+        const Gpu::TextureTransition copies[] = {{src, conduit::state::copy_src},
+                                                 {dst, conduit::state::copy_dst}};
+        gpu.TransitionBatch(list, copies);
         conduit::texture_copy c;
         const conduit::texture_desc* sd = gpu.Dev().get_desc(src);
         c.width = sd ? sd->width : width;
         c.height = sd ? sd->height : height;
         list.copy_texture(dst, src, std::span<const conduit::texture_copy>(&c, 1));
-        gpu.Transition(list, dst, conduit::state::shader_read);
+        // The next use batches its own transition. In particular a cached
+        // shadow can go directly from copy destination to copy source.
     }
 
     bool JavaPack::DepthToEngine(conduit::command_list& list, const Output& out) {
@@ -335,7 +355,8 @@ namespace perlin::gpu {
         const uint32_t iw = std::max(1u, static_cast<uint32_t>(static_cast<float>(out.width) * scale));
         const uint32_t ih = std::max(1u, static_cast<uint32_t>(static_cast<float>(out.height) * scale));
         if (width != iw || height != ih || !depth[0]) {
-            if (gpu.Api() != conduit::api::webgpu)
+            // No previous render targets can be in flight on first creation.
+            if (depth[0] && gpu.Api() != conduit::api::webgpu)
                 gpu.Dev().wait_idle();
             DestroyTargets();
             if (!CreateTargets(iw, ih)) {
@@ -355,7 +376,9 @@ namespace perlin::gpu {
         ToGlDepth(params.handProjection, handProjection);
         for (int c = 0; c < 4; c++)
             handProjection[c * 4 + 2] *= 0.125f;
-        frameStamp++;
+        ++frameStamp;
+        // Only approved pipelines enter this cache, for this frame alone.
+        recentPipelines.clear();
 
         if (static const bool stats = std::getenv("JSHADER_STATS") != nullptr; stats && frameStamp % 60 == 0)
             std::fprintf(stderr, "[jshader] frame %llu: %u passes, %u feedback copies\n",
@@ -400,8 +423,9 @@ namespace perlin::gpu {
                 return false;
             }
             if (config.shadowMipmap[0] && shadowDepth && !GeneratePackMips(list, shadowDepth)) return false;
-            if (config.shadowMipmap[1] && shadowDepthNoTranslucents &&
-                !GeneratePackMips(list, shadowDepthNoTranslucents)) return false;
+            if (config.shadowMipmap[1] && !sharedShadowSnapshot && shadowDepthNoTranslucents &&
+                !GeneratePackMips(list, shadowDepthNoTranslucents))
+                return false;
             if (config.shadowEnabled && shadowDepth && !RunChain(list, "shadowcomp")) return false;
         }
         GpuMark(list, "prepare");
@@ -422,11 +446,16 @@ namespace perlin::gpu {
             DrawExternal(list, {K::EntityTranslucent, K::BlockTranslucent}, false);
         if (jshader::ParticleBefore(particleOrder, false)) DrawExternal(list, {K::Particle}, false);
         if (jshader::ParticleBefore(particleOrder, true)) DrawExternal(list, {K::ParticleTranslucent}, false);
-        if (depthTexUsed[2])
-            CopyDepth(list, depth[0], depth[2]);
+        // Keep the previous mapping through early passes that read history.
+        // Restore distinct handles before a hand can sample the new depthtex2.
+        sharedDepthSnapshot = PackShareDepth(depthTexUsed[1], depthTexUsed[2],
+                                             !externalByKind[static_cast<size_t>(K::Hand)].empty(),
+                                             !externalByKind[static_cast<size_t>(K::HandGlint)].empty());
+        if (depthTexUsed[2] && !sharedDepthSnapshot)
+            CopyAttachment(list, depth[0], depth[2]);
         DrawExternal(list, {K::Hand, K::HandGlint}, false);
         if (depthTexUsed[1])
-            CopyDepth(list, depth[0], depth[1]);
+            CopyAttachment(list, depth[0], depth[1]);
         if (DebugTexture()) {
             DrawTranslucent(list);
             return true;
@@ -465,23 +494,22 @@ namespace perlin::gpu {
         const conduit::pipeline_handle pipe = PipelineFor(*p, st);
         if (!textures || !pipe)
             return false;
-        const std::vector<std::array<float, 4>> clears = {{0, 0, 0, 1}};
         jshader::PackDrawState d;
         const float mv[16] = {2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, -1, -1, 0, 1};
         std::memcpy(d.modelView, mv, sizeof(mv));
         d.viewHeight = static_cast<int>(out.height);
         if (!BindUniforms(list, *p, d, false)) return false;
-        BeginPass(list, {out.color}, {}, out.width, out.height, false, &clears, "pack copy");
-        const bool bound = BindUniforms(list, *p, d);
-        if (bound) {
-            list.set_bind_group(1, textures);
-            BindStorage(list, *p);
-            list.set_pipeline(pipe);
-            list.set_vertex_buffer(0, quad);
-            list.draw(6, 1, 0, 0);
-        }
+        // Builtin copy writes every pixel. Reuse the uniform slice prepared above.
+        BeginPass(list, {out.color}, {}, out.width, out.height, false, nullptr, "pack copy", true);
+        list.set_bind_group(0, gpu.UniformGroup(p->uniformChunk),
+                            std::span<const uint32_t>(&p->uniformOffset, 1));
+        list.set_bind_group(1, textures);
+        BindStorage(list, *p);
+        list.set_pipeline(pipe);
+        list.set_vertex_buffer(0, quad);
+        list.draw(6, 1, 0, 0);
         list.end_rendering();
-        return bound;
+        return true;
     }
 
     bool JavaPack::Record(conduit::command_list& list, const FrameParams& params, const Output& out) {
@@ -562,16 +590,11 @@ namespace perlin::gpu {
             const Buffer& b = bufs[i];
             if (!b.used || b.cur == 0 || config.color[i].clear)
                 continue;
-            gpu.Transition(list, b.tex[1], conduit::state::copy_src);
-            gpu.Transition(list, b.tex[0], conduit::state::copy_dst);
-            conduit::texture_copy region;
-            region.width = b.w;
-            region.height = b.h;
-            list.copy_texture(b.tex[0], b.tex[1], std::span(&region, 1));
+            CopyAttachment(list, b.tex[1], b.tex[0]);
         }
         for (int i = 0; i < 2; ++i)
             if (shadowColorFlipped[i] && !config.shadowColorClear[i])
-                CopyDepth(list, shadowColor[i], shadowColorAlt[i]);
+                CopyAttachment(list, shadowColor[i], shadowColorAlt[i]);
         GpuMark(list, "depth to engine");
         engineDepthReady = DepthToEngine(list, out);
         ++completedFrames;

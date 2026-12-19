@@ -565,6 +565,7 @@ namespace perlin::gpu {
         std::vector<ImageWrite> imageWrites;
         // Pending compute-scatter writes and their packed RGBA8 texels. No two
         // overlap, and none targets a texture that also has pending copies.
+        ScatterCoverage scatterCoverage;
         std::vector<ScatterWrite> scatterWrites;
         std::vector<uint32_t> scatterTexels;
         struct ScatterStaged {

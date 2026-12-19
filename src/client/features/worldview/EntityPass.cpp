@@ -525,8 +525,17 @@ namespace perlin::worldview {
     void EntityPass::AttachEntityLighting(FrameContext& f, Level& entityLevel,
                                           entity::EntityRenderer::FrameIn& ein) {
         const bool bedrock = options.lightingStyle == "bedrock";
-        if (bedrock != bedrockEntityLighting) {
-            entityLight.clear();
+        const auto epoch = entityLevel.clearCounter.load(std::memory_order_relaxed);
+        if (bedrock != bedrockEntityLighting || entityLightOwner != &entityLevel ||
+            epoch != entityLightEpoch) {
+            if (entityLightOwner) {
+                for (auto& bucket : entityLight)
+                    bucket = {};
+                for (auto& sample : groundSamples)
+                    sample.valid = false;
+            }
+            entityLightOwner = &entityLevel;
+            entityLightEpoch = epoch;
             bedrockEntityLighting = bedrock;
         }
         auto& frameStart = f.frameStart;
@@ -536,9 +545,17 @@ namespace perlin::worldview {
         // rather than relighting those chunks on the render thread.
         lightCache.SetDeferRelight(levelRenderer != nullptr);
         ein.groundY = [&](double x, double y, double z) -> double {
-            const int top = entityLevel.FindBlockBelowPure(
-                static_cast<int>(std::floor(x)), static_cast<int>(std::floor(z)),
-                static_cast<int>(std::floor(y)), [](uint16_t id) {
+            // Repeated blob shadows in an unchanged level need no world lock.
+            const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)),
+                      bz = static_cast<int>(std::floor(z));
+            const uint64_t revision = entityLevel.changeCounter.load(std::memory_order_acquire);
+            const uint32_t hash = static_cast<uint32_t>(bx) * 73856093u ^
+                                  static_cast<uint32_t>(by) * 19349663u ^
+                                  static_cast<uint32_t>(bz) * 83492791u;
+            auto& sample = groundSamples[hash % groundSamples.size()];
+            if (!sample.valid || sample.revision != revision || sample.x != bx || sample.y != by ||
+                sample.z != bz) {
+                const int found = entityLevel.FindBlockBelowPure(bx, bz, by, [](uint16_t id) {
                     if (id == 0)
                         return false;
                     const physics::BlockShape& sh = LevelCollision::ShapeOf(id);
@@ -546,6 +563,9 @@ namespace perlin::worldview {
                            sh.boxes[0].z0 <= 0.001 && sh.boxes[0].x1 >= 0.999 && sh.boxes[0].y1 >= 0.999 &&
                            sh.boxes[0].z1 >= 0.999;
                 });
+                sample = {revision, bx, by, bz, found, true};
+            }
+            const int top = sample.top;
             return top <= Chunk::MIN_Y - 1 ? -1000.0 : static_cast<double>(top) + 1.0;
         };
         const auto staticLight = [&](const glm::dvec3& p) -> const EntityLightEntry& {
@@ -553,10 +573,28 @@ namespace perlin::worldview {
                       bz = static_cast<int>(std::floor(p.z));
             const int64_t key = (static_cast<int64_t>(bx) * 73856093) ^
                                 (static_cast<int64_t>(by) * 19349663) ^ (static_cast<int64_t>(bz) * 83492791);
-            auto& entry = entityLight[key];
-            if (frameStart - entry.at > std::chrono::milliseconds(300)) {
+            auto& bucket = entityLight[static_cast<size_t>(key) % entityLight.size()];
+            auto* slot = &bucket.front();
+            bool hit = false;
+            for (auto& candidate : bucket) {
+                if (candidate.x == bx && candidate.y == by && candidate.z == bz &&
+                    candidate.at != std::chrono::steady_clock::time_point{}) {
+                    slot = &candidate;
+                    hit = true;
+                    break;
+                }
+                if (candidate.at < slot->at)
+                    slot = &candidate;
+            }
+            auto& entry = *slot;
+            if (!hit || frameStart - entry.at > std::chrono::milliseconds(300)) {
+                entry.x = bx;
+                entry.y = by;
+                entry.z = bz;
                 entry.at = frameStart;
-                const uint8_t packed = lightCache.At(entityLevel, bx, by, bz, frameStart);
+                const uint8_t packed =
+                    lightCache.At(entityLevel, bx, by, bz, frameStart,
+                                  levelRenderer ? levelRenderer->LightingWorkers() : nullptr);
                 int sky = std::clamp<int>(ChunkLighting::Result::Sky(packed), 0, 15);
                 int blk = std::clamp<int>(ChunkLighting::Result::Block(packed), 0, 15);
                 if (sky == 0 && blk == 0) {
@@ -564,7 +602,8 @@ namespace perlin::worldview {
                                                  {-1, 0, 0}, {0, 0, 1},  {0, 0, -1}};
                     for (const auto& n : kN) {
                         const uint8_t q =
-                            lightCache.At(entityLevel, bx + n[0], by + n[1], bz + n[2], frameStart);
+                            lightCache.At(entityLevel, bx + n[0], by + n[1], bz + n[2], frameStart,
+                                          levelRenderer ? levelRenderer->LightingWorkers() : nullptr);
                         sky = std::max<int>(sky, std::clamp<int>(ChunkLighting::Result::Sky(q), 0, 15));
                         blk = std::max<int>(blk, std::clamp<int>(ChunkLighting::Result::Block(q), 0, 15));
                     }
@@ -599,8 +638,6 @@ namespace perlin::worldview {
                     std::max(block, static_cast<int>(dynlight::LevelAt(dyn, p + glm::dvec3(0.0, 0.5, 0.0))));
             return {std::clamp(block, 0, 15), std::clamp(entry.sky, 0, 15)};
         };
-        if (entityLight.size() > 4096)
-            entityLight.clear();
     }
 
     void EntityPass::RenderBlockEntityPass(FrameContext& f, const entity::EntityRenderer::FrameIn& ein) {
@@ -647,7 +684,7 @@ namespace perlin::worldview {
                 const bool wantTint = foliageLike || grassLike || out.tint != glm::vec3(1.0f);
                 if (wantTint && particleLevel && levelRenderer->Tints().Ready()) {
                     const BiomeTints& tints = levelRenderer->Tints();
-                    const std::string name = blockPalette.Name(id);
+                    const auto& name = pname;
                     const auto has = [&](const char* part) {
                         return name.contains(part);
                     };
@@ -658,22 +695,23 @@ namespace perlin::worldview {
                         out.tint = {c[0], c[1], c[2]};
                     } else if (kind == FoliageTintKind::Biome || kind == FoliageTintKind::Dry ||
                                (kind == FoliageTintKind::Other && (has("leaves") || has("vine")))) {
+                        const auto biomes = particleLevel->BiomeNeighborhood(bx, by, bz);
                         glm::vec3 sum(0.0f);
                         for (int dz = -2; dz <= 2; dz++)
                             for (int dx = -2; dx <= 2; dx++) {
                                 const auto c = tints.FoliageFor(
                                     kind == FoliageTintKind::Dry ? kind : FoliageTintKind::Biome,
-                                    tints.NameForId(particleLevel->GetBiome(bx + dx, by, bz + dz)));
+                                    tints.NameForId(biomes[(dz + 2) * 5 + dx + 2]));
                                 sum += glm::vec3(c[0], c[1], c[2]);
                             }
                         out.tint = sum / 25.0f;
                     } else if (JavaGrassBlock(name) || JavaGrassPlant(name)) {
+                        const auto biomes = particleLevel->BiomeNeighborhood(bx, by, bz);
                         glm::vec3 sum(0.0f);
                         for (int dz = -2; dz <= 2; dz++)
                             for (int dx = -2; dx <= 2; dx++) {
-                                const auto c = tints.Grass(
-                                    tints.NameForId(particleLevel->GetBiome(bx + dx, by, bz + dz)), bx + dx,
-                                    bz + dz);
+                                const auto c = tints.Grass(tints.NameForId(biomes[(dz + 2) * 5 + dx + 2]),
+                                                           bx + dx, bz + dz);
                                 sum += glm::vec3(c[0], c[1], c[2]);
                             }
                         out.tint = sum / 25.0f;

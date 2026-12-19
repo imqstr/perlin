@@ -1,6 +1,6 @@
 #pragma once
 #include "client/systems/config/Options.hpp"
-#include "client/systems/input/InputManager.hpp"
+#include "client/systems/input/LookDelta.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +11,8 @@ namespace perlin {
         explicit Zoom(const ZoomSettings& settings) : cfg(settings), level(settings.level) {}
 
         void SetConfig(const ZoomSettings& settings) {
+            if (settings.level != cfg.level)
+                level = settings.level;
             cfg = settings;
         }
 
@@ -20,7 +22,8 @@ namespace perlin {
             // camera toggle.
             const float widest = std::max(cfg.minLevel, std::min(cfg.maxLevel, kWidestScrollLevel));
             if (held && !wasHeld && cfg.resetOnPress)
-                level = std::min(cfg.level, widest);
+                level = cfg.level;
+            level = std::clamp(level, cfg.minLevel, widest);
             wasHeld = held;
             if (held && scroll != 0.0f)
                 level = std::clamp(level * std::pow(1.0f - cfg.scrollStep, scroll), cfg.minLevel, widest);

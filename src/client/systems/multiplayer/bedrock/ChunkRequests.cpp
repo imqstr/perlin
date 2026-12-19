@@ -101,13 +101,17 @@ namespace perlin {
         auto& loading = game.loadProgress;
         auto& world = game.worldState;
 
-        std::lock_guard commitLock(commitMutex);
-        loadOrder.Synchronize(game.netLevel.IngestGeneration());
         const auto now = std::chrono::steady_clock::now();
         if (now - loading.lastFill < std::chrono::milliseconds(750))
             return;
-        if (static_cast<int64_t>(Level::NowMs()) - loading.lastColumnMs.load() < 1500 ||
-            loading.lastColumnMs.load() == 0)
+        const auto lastColumn = loading.lastColumnMs.load();
+        if (!lastColumn || static_cast<int64_t>(Level::NowMs()) - lastColumn < 1500)
+            return;
+        std::unique_lock commitLock(commitMutex, std::try_to_lock);
+        if (!commitLock.owns_lock())
+            return;
+        loadOrder.Synchronize(game.netLevel.IngestGeneration());
+        if (lastColumn != loading.lastColumnMs.load())
             return;
         loading.lastFill = now;
         const int cx = loading.viewCenterChunk[0], cz = loading.viewCenterChunk[1];
@@ -162,50 +166,50 @@ namespace perlin {
         const int cx = loading.viewCenterChunk[0], cz = loading.viewCenterChunk[1];
         if (cx == lodScanCentre[0] && cz == lodScanCentre[1] && nearRadius == lodScanRadius)
             return;
-        std::lock_guard commitLock(commitMutex);
+        std::unique_lock commitLock(commitMutex, std::try_to_lock);
+        if (!commitLock.owns_lock())
+            return;
         loadOrder.Synchronize(game.netLevel.IngestGeneration());
-        lodScanRadius = nearRadius;
-        lodScanCentre[0] = cx;
-        lodScanCentre[1] = cz;
+        // Only server-requestable columns can change LOD. Snapshot keys,
+        // leaving heavy biome payloads in place until a promotion is needed.
         std::vector<ChunkPos> candidates, demote;
-        std::unordered_set<ChunkPos, ChunkPosHash> recoverable;
         {
-            std::lock_guard<std::mutex> lk(loading.reqMutex);
-            // Inline (server-supplied) columns are not recoverable LOD work.
-            // When there are none, the full level walk below cannot demote
-            // anything and there are no promotion candidates.
-            if (columns.empty())
+            std::unique_lock lk(loading.reqMutex, std::try_to_lock);
+            if (!lk.owns_lock())
                 return;
-            recoverable.reserve(columns.size());
-            for (const auto& entry : columns) {
-                recoverable.insert(entry.first);
-                if (std::max(std::abs(entry.first.x - cx), std::abs(entry.first.z - cz)) <= nearRadius)
-                    candidates.push_back(entry.first);
-            }
+            candidates.reserve(columns.size());
+            for (const auto& entry : columns)
+                candidates.push_back(entry.first);
         }
-        {
-            std::shared_lock lk(game.netLevel.mutex);
-            candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
-                                            [&](const ChunkPos& p) {
-                                                const auto found = game.netLevel.chunks.find(p);
-                                                return found != game.netLevel.chunks.end() &&
-                                                       !found->second.lodOnly;
-                                            }),
-                             candidates.end());
-            for (const auto& entry : game.netLevel.chunks) {
-                const ChunkPos& p = entry.first;
-                if (!entry.second.lodOnly && recoverable.contains(p) &&
-                    std::max(std::abs(p.x - cx), std::abs(p.z - cz)) > nearRadius + 3)
+        if (!candidates.empty()) {
+            std::shared_lock lk(game.netLevel.mutex, std::try_to_lock);
+            if (!lk.owns_lock())
+                return;
+            std::erase_if(candidates, [&](const ChunkPos& p) {
+                const auto distance = std::max(std::abs(int64_t(p.x) - cx), std::abs(int64_t(p.z) - cz));
+                if (distance > nearRadius && distance <= int64_t(nearRadius) + 3)
+                    return true;
+                const auto found = game.netLevel.chunks.find(p);
+                const bool loaded = found != game.netLevel.chunks.end() && !found->second.lodOnly;
+                if (loaded && distance > nearRadius)
                     demote.push_back(p);
-            }
+                return loaded || distance > nearRadius;
+            });
         }
         std::vector<std::pair<ChunkPos, ColumnInfo>> promote;
-        {
-            std::lock_guard<std::mutex> lk(loading.reqMutex);
+        if (!candidates.empty()) {
+            std::unique_lock lk(loading.reqMutex, std::try_to_lock);
+            if (!lk.owns_lock())
+                return;
+            promote.reserve(candidates.size());
             for (const ChunkPos& p : candidates)
                 if (const auto found = columns.find(p); found != columns.end())
                     promote.emplace_back(p, found->second);
         }
+        // A busy lock above must leave the scan eligible for the next frame.
+        lodScanRadius = nearRadius;
+        lodScanCentre[0] = cx;
+        lodScanCentre[1] = cz;
         for (const ChunkPos& p : demote) {
             game.netLevel.RemoveChunk(p.x, p.z);
             game.blockEntities.RemoveChunk(p.x, p.z);
@@ -237,13 +241,19 @@ namespace perlin {
         if (game.Cancelled() || game.connectionState.transferring || game.connectionState.transferRequested ||
             game.state != GameSession::State::InGame)
             return;
-        RetryBlobWaits();
+        const auto now = std::chrono::steady_clock::now();
+        // Timeouts are measured in seconds. Avoid contending with chunk
+        // publication on every frame. A zero budget explicitly pumps cleanup.
+        if (!budget || now >= nextBlobSweep)
+            RetryBlobWaits();
         if (cacheStalled)
             return;
-        auto now = std::chrono::steady_clock::now();
         std::vector<std::pair<int, int>> completed;
-        {
-            std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+        if (!budget || now >= nextRequestSweep) {
+            std::unique_lock lk(game.loadProgress.reqMutex, std::try_to_lock);
+            if (!lk.owns_lock())
+                return;
+            nextRequestSweep = now + std::chrono::milliseconds(100);
             for (auto it = inflight.begin(); it != inflight.end();) {
                 if (now - it->second < std::chrono::seconds(5)) {
                     ++it;
@@ -261,11 +271,13 @@ namespace perlin {
             }
         }
         FinishColumns(completed);
-        const auto deadline = now + std::chrono::milliseconds(game.loadProgress.Initialized() ? 2 : 6);
+        const auto deadline = now + std::chrono::microseconds(game.loadProgress.Initialized() ? 500 : 6000);
         for (int i = 0; i < budget && (i == 0 || std::chrono::steady_clock::now() < deadline); i++) {
             int dimension = 0, cx = 0, cz = 0, firstY = 0, count = 0;
             {
-                std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+                std::unique_lock lk(game.loadProgress.reqMutex, std::try_to_lock);
+                if (!lk.owns_lock())
+                    break;
                 const size_t allowance = session::SubChunkRequestAllowance(inflight.size(),
                                                                           game.loadProgress.Initialized());
                 if (allowance == 0)
@@ -289,29 +301,17 @@ namespace perlin {
                 cx = std::get<1>(key);
                 firstY = std::get<2>(key);
                 cz = std::get<3>(key);
-                std::array<int, kMaxBatch> ys{};
-                size_t used = 0;
-                while (!queue.empty() && used < std::min(kMaxBatch, allowance)) {
-                    auto k = queue.front();
-                    if (std::get<0>(k) != dimension || std::get<1>(k) != cx || std::get<3>(k) != cz)
+                const int limit = static_cast<int>(std::min(kMaxBatch, allowance));
+                while (!queue.empty() && count < limit) {
+                    const auto k = queue.front();
+                    if (std::get<0>(k) != dimension || std::get<1>(k) != cx || std::get<3>(k) != cz ||
+                        std::get<2>(k) != int64_t(firstY) + count)
                         break;
                     queue.pop();
                     if (!requestedSlots.contains(k))
-                        continue;
-                    ys[used++] = std::get<2>(k);
-                    inflight[k] = now;
-                }
-                count = static_cast<int>(used);
-                for (size_t j = 1; j < used; j++) {
-                    if (ys[j] != ys[j - 1] + 1) {
-                        for (size_t k = j; k < used; k++) {
-                            auto rk = std::make_tuple(dimension, cx, ys[k], cz);
-                            inflight.erase(rk);
-                            queue.push(rk);
-                        }
-                        count = static_cast<int>(j);
                         break;
-                    }
+                    inflight[k] = now;
+                    ++count;
                 }
             }
             if (count == 0)
@@ -343,6 +343,15 @@ namespace perlin {
         auto now = std::chrono::steady_clock::now();
         if (now - loading.lastStatLog < std::chrono::seconds(3))
             return;
+        size_t pending, distant, active;
+        {
+            std::unique_lock lock(loading.reqMutex, std::try_to_lock);
+            if (!lock.owns_lock())
+                return;
+            pending = reqQueue.size();
+            distant = reqQueueFar.size();
+            active = inflight.size();
+        }
         loading.lastStatLog = now;
         if (loading.statLevelChunks == 0 && loading.statRequestsSent == 0)
             return;
@@ -352,9 +361,9 @@ namespace perlin {
             loading.statLevelChunks, loading.statRequestsSent, loading.statSubChunkReplies,
             loading.statSubChunksApplied.load(), loading.statSubChunksFailed, loading.statResult[0],
             loading.statResult[1], loading.statResult[2], loading.statResult[3], loading.statResult[4],
-            loading.statResult[5], loading.statResult[6], loading.statResult[7], reqQueue.size(),
-            reqQueueFar.size(), game.netLevel.lodOnlyCount.load(), inflight.size(), game.blockPalette.Count(),
-            statBlobHit.load(), statBlobMiss.load(), game.networkStats.rxWireBytes.load() / 1024);
+            loading.statResult[5], loading.statResult[6], loading.statResult[7], pending, distant,
+            game.netLevel.lodOnlyCount.load(), active, game.blockPalette.Count(), statBlobHit.load(),
+            statBlobMiss.load(), game.networkStats.rxWireBytes.load() / 1024);
     }
 
 }

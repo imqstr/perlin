@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include "util/ThreadPool.hpp"
+#include "util/FairSharedMutex.hpp"
 #include <cassert>
 #include <atomic>
 #include <chrono>
@@ -13,6 +14,20 @@
 
 int main() {
     using namespace perlin;
+    for (int cam = -80; cam <= 80; ++cam)
+        for (int pos = -10; pos <= 10; ++pos) {
+            const int chunk = (cam - (cam < 0 ? 15 : 0)) / 16;
+            if (std::abs(pos * 16 + 8 - cam) <= 40)
+                assert(HasUrgentMesh(chunk, -3, [&](int x, int z) {
+                    return x == pos && z == -3;
+                }));
+        }
+    int probes = 0;
+    assert(!HasUrgentMesh(0, 0, [&](int, int) {
+        ++probes;
+        return false;
+    }));
+    assert(probes == 49);
     for (unsigned c = 1; c <= 256; ++c)
         for (bool mobile : {false, true}) {
             const auto p = ChooseRenderWorkers(c, mobile);
@@ -71,6 +86,28 @@ int main() {
             assert(ready.wait_for(std::chrono::seconds(3)) == std::future_status::ready);
         }
     }
+    {
+        FairSharedMutex level;
+        int data = 0;
+        std::vector<std::thread> group;
+        for (int i = 0; i < 6; ++i)
+            group.emplace_back([&, i] {
+                for (int j = 0; j < 10000; ++j) {
+                    if (i < 2) {
+                        std::unique_lock lock(level);
+                        ++data;
+                    } else {
+                        std::shared_lock lock(level);
+                        assert(data >= 0 && data <= 20000);
+                    }
+                }
+            });
+        for (auto& thread : group)
+            thread.join();
+        assert(data == 20000);
+        assert(level.try_lock_shared());
+        level.unlock_shared();
+    }
     // Count real comparison calls in the production prefix selector vs full sorting.
     std::vector<unsigned> pending(65536);
     std::iota(pending.begin(), pending.end(), 0);
@@ -102,6 +139,12 @@ int main() {
         gate.wait();
     });
     began.wait();
+    int callerWork = 0;
+    for (int i = 0; i < 64; ++i)
+        pool.ParallelFor(512, [&](size_t) {
+            ++callerWork;
+        });
+    assert(callerWork == 64 * 512 && pool.Pending() == 0);
     pool.Submit([&] {
         order.push_back(0);
     });

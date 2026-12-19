@@ -168,6 +168,7 @@ namespace perlin::gpu {
             std::memcpy(base + offset, data, bytes);
         }
 
+        template <bool Compact>
         void WriteVertex(uint8_t* o, const Vertex& v, int corner, const QuadBasis& basis,
                          const PackedQuad& packed, const AtlasCoords& atlas, const PackConvertContext& ctx) {
             const float pos[3] = {v.x, v.y, v.z};
@@ -183,24 +184,51 @@ namespace perlin::gpu {
             Put(o, kPos, pos, 12);
             Put(o, kColor, &abgr, 4);
             Put(o, kUv, uv, 8);
-            Put(o, kLight, light, 8);
-            Put(o, kNormal, packed.normal, 8);
-            Put(o, kEntity, packed.entity, 8);
-            Put(o, kMid, atlas.mid, 8);
-            Put(o, kMidBlock, midBlock, 8);
-            Put(o, kTangent, packed.tangent, 8);
+            if constexpr (Compact) {
+                static constexpr auto half = [] {
+                    std::array<uint16_t, 256> table{};
+                    for (size_t i = 0; i < table.size(); ++i)
+                        table[i] = ToHalf(static_cast<float>(i));
+                    return table;
+                }();
+                const uint16_t pair[2] = {half[v.light & 255],
+                                          half[ctx.noSkyLight ? 0 : (v.light >> 8) & 255]};
+                Put(o, kLight, pair, 4);
+            } else {
+                Put(o, kLight, light, 8);
+            }
+            Put(o, PackOffsetFor(kNormal, Compact), packed.normal, 8);
+            Put(o, PackOffsetFor(kEntity, Compact), packed.entity, 8);
+            Put(o, PackOffsetFor(kMid, Compact), atlas.mid, 8);
+            Put(o, PackOffsetFor(kMidBlock, Compact), midBlock, 8);
+            Put(o, PackOffsetFor(kTangent, Compact), packed.tangent, 8);
         }
     }
 
-    void ConvertQuads(const std::vector<Vertex>& verts, const std::vector<QuadInfo>& quads,
-                      const PackConvertContext& ctx, std::vector<uint8_t>& out) {
+    template <bool Compact>
+    static void ConvertTerrain(const std::vector<Vertex>& verts, const std::vector<QuadInfo>& quads,
+                               const PackConvertContext& ctx, std::vector<uint8_t>& out) {
         const bool haveQuads = quads.size() * 4 == verts.size();
-        out.assign(verts.size() * kPackVertexBytes, 0);
+        constexpr size_t stride = Compact ? kCompactPackBytes : kPackVertexBytes;
+        out.resize(verts.size() * stride);
+        // Every complete vertex is written in full. Preserve zero padding on
+        // incomplete input even when the fallback buffer is reused.
+        if (verts.size() % 4)
+            std::fill(out.end() - (verts.size() % 4) * stride, out.end(), uint8_t{});
+        QuadClass previous{};
+        uint32_t lastTile = ~0u;
+        uint8_t lastLayer = 0;
         for (size_t q = 0; q + 3 < verts.size(); q += 4) {
             const Vertex* v = &verts[q];
             const QuadInfo* info = haveQuads ? &quads[q / 4] : nullptr;
             const QuadBasis basis = ComputeBasis(v, info);
-            QuadClass cls = Classify(v, info, ctx);
+            const uint32_t tile = v->light >> 16;
+            if (tile != lastTile || (info && (info->block != previous.block || info->layer != lastLayer))) {
+                previous = Classify(v, info, ctx);
+                lastTile = tile;
+                lastLayer = info ? info->layer : 0;
+            }
+            QuadClass cls = previous;
             const AtlasCoords atlas = AtlasCoordsOf(v, ctx);
             if (cls.translucent && ctx.traceTranslucent)
                 ctx.traceTranslucent(cls.block, cls.packId, v[0].rgba);
@@ -213,9 +241,16 @@ namespace perlin::gpu {
                 {static_cast<float>(cls.packId), cls.fluid ? 1.0f : 0.0f},
                 ToHalf(cls.emission)};
             for (int i = 0; i < 4; i++)
-                WriteVertex(out.data() + (q + static_cast<size_t>(i)) * kPackVertexBytes, v[i], i, basis,
-                            packed, atlas, ctx);
+                WriteVertex<Compact>(out.data() + (q + static_cast<size_t>(i)) * stride, v[i], i, basis,
+                                     packed, atlas, ctx);
         }
     }
 
+    void ConvertQuads(const std::vector<Vertex>& verts, const std::vector<QuadInfo>& quads,
+                      const PackConvertContext& ctx, std::vector<uint8_t>& out) {
+        if (ctx.compactLight)
+            ConvertTerrain<true>(verts, quads, ctx, out);
+        else
+            ConvertTerrain<false>(verts, quads, ctx, out);
+    }
 }

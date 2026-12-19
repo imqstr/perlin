@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/multiplayer/bedrock/SubChunkQueue.hpp"
 
 #include <condition_variable>
 #include <thread>
@@ -113,31 +114,8 @@ namespace perlin::bedrock {
         std::thread::id workerId;
 
         std::set<std::tuple<int, int, int, int>> requestedSlots;
-        class NearestQueue {
-        public:
-            using Key = std::tuple<int, int, int, int>;
-            NearestQueue();
-            NearestQueue(const NearestQueue&) = delete;
-            NearestQueue& operator=(const NearestQueue&) = delete;
-            void clear();
-            void SetCenter(int x, int z);
-            void push(const Key& k);
-            bool empty() const;
-            size_t size() const;
-            Key front() const;
-            void pop();
-            template <class Pred> void EraseIf(Pred&& pred) {
-                std::erase_if(set, pred);
-            }
-
-        private:
-            struct Less {
-                const NearestQueue* q;
-                bool operator()(const Key& a, const Key& b) const;
-            };
-            int cx = 0, cz = 0;
-            std::set<Key, Less> set;
-        };
+        using NearestQueue = SubChunkQueue;
+        std::chrono::steady_clock::time_point nextBlobSweep{}, nextRequestSweep{};
         NearestQueue reqQueue;
         NearestQueue reqQueueFar;
         struct ColumnInfo {

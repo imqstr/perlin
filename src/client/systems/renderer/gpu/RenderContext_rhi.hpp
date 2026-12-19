@@ -101,9 +101,12 @@ namespace perlin {
             std::shared_lock lock(jpackMutex);
             if (!jpack || meshes.ExtensionBytes() == 0)
                 return;
+            // An atlas refresh racing conversion must never label vertices
+            // computed with the old UV grid as current.
+            const auto stamp = jpackStamp.load();
             tess.packVertices.clear();
             jpack->Convert(tess, tess.packVertices);
-            tess.packStamp = jpackStamp.load();
+            tess.packStamp = stamp;
         }
         JavaPackLoad JavaShaderPackLoad() const override {
             JavaPackLoad l;
@@ -381,7 +384,6 @@ namespace perlin {
                              std::span<const gpu::ChunkMeshStore::Run> runs, bool multi);
         bool UseMultiDraw() const;
         void SavePipelineCache();
-        uint64_t pipelineSaveCounter = 0;
 
         struct DrawState {
             Program program = Program::Ui;
@@ -1003,6 +1005,9 @@ namespace perlin {
         std::future<CloudMesh> cloudJob;
         bool cloudJobRunning = false;
         CloudFrame cloudJobFrame;
+        bool cloudJobFancy = false;
+        int cloudJobRange = 0;
+        uint64_t cloudTextureRevision = 0, cloudJobRevision = 0;
         // Built-in clouds draw only the faces of blocks inside the frustum. The
         // compacted index buffer is rebuilt when the visible block set changes.
         std::vector<CloudCell> cloudCells;

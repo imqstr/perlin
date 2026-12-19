@@ -228,11 +228,15 @@ namespace perlin::gpu {
                 break;
             }
             case Kind::Depth:
-                t = depthTexUsed[s.index] ? depth[s.index] : depth[0];
+                t = sharedDepthSnapshot && s.index == 2 ? depth[1]
+                    : depthTexUsed[s.index]             ? depth[s.index]
+                                                        : depth[0];
                 break;
             case Kind::ShadowDepth: {
                 const conduit::texture_handle depthTex =
-                    s.index == 1 && shadowDepthNoTranslucents ? shadowDepthNoTranslucents : shadowDepth;
+                    s.index == 1 && !sharedShadowSnapshot && shadowDepthNoTranslucents
+                        ? shadowDepthNoTranslucents
+                        : shadowDepth;
                 t = depthTex ? depthTex : (gpu.Api() == conduit::api::webgpu ? depth[0] : white);
                 break;
             }
@@ -451,11 +455,19 @@ namespace perlin::gpu {
             gpu.Transition(list, dummyStorage, conduit::state::shader_write);
             storageInitialized = true;
         }
+        // Only independent storage images are cleared here. Their next
+        // sampler/image binding transitions them directly to the needed state.
+        static thread_local std::vector<Gpu::TextureTransition> clears;
+        clears.clear();
+        for (const Image& img : images)
+            if (img.colorBuffer < 0 && img.tex && (all || storageFresh || img.info.clear))
+                clears.push_back({img.tex, conduit::state::copy_dst});
+        if (!clears.empty())
+            gpu.TransitionBatch(list, clears);
         for (Image& img : images) {
             if (img.colorBuffer >= 0 || !img.tex || !(all || storageFresh || img.info.clear))
                 continue;
             mipValidity.written(img.tex);
-            gpu.Transition(list, img.tex, conduit::state::copy_dst);
             conduit::buffer_texture_copy c;
             c.buffer_row_pitch = static_cast<uint32_t>(
                 (static_cast<uint64_t>(img.w) * conduit::get_format_info(img.format).bytes_per_block + 255) &
@@ -465,7 +477,6 @@ namespace perlin::gpu {
             c.depth = img.d;
             list.copy_buffer_to_texture(img.tex, zeroBuffer,
                                         std::span<const conduit::buffer_texture_copy>(&c, 1));
-            gpu.Transition(list, img.tex, conduit::state::shader_read);
         }
         storageFresh = false;
     }
@@ -511,7 +522,7 @@ namespace perlin::gpu {
                 list.uav_barrier(tex);
             }
         }
-        if (!config.bufferObjects.empty())
+        if (p.mayUseBuffers && !config.bufferObjects.empty())
             for (conduit::buffer_handle b : ssbo)
                 if (b)
                     list.uav_barrier(b);
@@ -614,6 +625,8 @@ namespace perlin::gpu {
         p->compute = true;
         p->source = instance->Program(progName);
         p->dispatch = c.computeTransform;
+        if (!config.bufferObjects.empty() && !c.computeTransform.stage.glsl.empty())
+            p->mayUseBuffers = PackMayUseBuffers(c.computeTransform.stage.glsl);
         const jshader::RhiCompute& rc = c.computeProgram;
         conduit::shader_desc sd;
         sd.format = rc.kind == jshader::RhiShaderKind::Wgsl    ? conduit::shader_format::wgsl

@@ -566,19 +566,12 @@ void AppPlatform_SDL::OnMouseMotion(const SDL_MouseMotionEvent& m, perlin::Input
     pointerShown = false;
 #endif
     if (input) {
-#ifdef PERLIN_UWP
-        // Avoid enqueuing an absolute UI motion event for every raw mouse
-        // sample in gameplay. Relative motion is accumulated atomically.
-        if (cursorCaptured) {
-            input->OnMouseDelta(m.xrel, m.yrel);
-            return;
-        }
-        SyncPointer(m.x, m.y, *input);
-#else
+        // Gameplay consumes relative deltas directly. Keep high-rate motion
+        // out of the UI queue while the cursor is captured.
         if (cursorCaptured)
             input->OnMouseDelta(m.xrel, m.yrel);
-        SyncPointer(m.x, m.y, *input);
-#endif
+        else
+            SyncPointer(m.x, m.y, *input);
     }
 }
 

@@ -114,29 +114,8 @@ namespace perlin {
             tess.AddVisibility(sy, SectionConnectivity(cache, sy));
         const uint64_t t2 = NowUs();
         static thread_local ChunkLighting::Result lighting;
-        {
-            // The light kept for the chunk and its neighbours, brought up to date where they changed (see
-            // LightStore); the same values ChunkLighting::Compute would work out for this window.
-            // Wait for the store (another worker may be relighting) before taking the level lock, so a
-            // queued worker does not keep chunk writes, and the render-thread readers queued behind them, waiting.
-            // The store is only reached through the level, which can drop it (Clear), so check it is still there.
-            for (;;) {
-                std::shared_ptr<void> held;
-                {
-                    std::shared_lock lk(level.mutex);
-                    LightStore::For(level, lights);
-                    held = level.lightCache;
-                }
-                LightStore& store = *static_cast<LightStore*>(held.get());
-                std::lock_guard storeLock(store.storeMutex);
-                std::shared_lock lk(level.mutex);
-                if (level.lightCache != held)
-                    continue;
-                store.ExtractHeld(level, pos, std::max(cache.yBase, lowAir - 3), cache.yBase + cache.yRows - 1,
-                                  lighting);
-                break;
-            }
-        }
+        LightStore::ExtractMesh(level, lights, pos, std::max(cache.yBase, lowAir - 3),
+                                cache.yBase + cache.yRows - 1, lighting);
         const uint64_t t3 = NowUs();
         // Room for the whole mesh up front: the last mesh of this chunk when there is one, else what this thread's
         // recent meshes needed. Growing the vertex array by doubling copied every vertex several times per mesh.

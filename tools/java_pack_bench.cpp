@@ -209,9 +209,13 @@ int main(int argc, char** argv) {
             }
         pack.SetAtlas(atlas.data(), 16, tiles);
     }
-    meshes.SetExtension(gpu::kPackVertexBytes, [&](const Tessellator& t, std::vector<uint8_t>& out) {
-        pack.Convert(t, out);
-    });
+    const bool halfLight =
+        conduit::has(gpu.Caps().format_support(conduit::format::rg16_float), conduit::format_use::vertex);
+    meshes.SetExtension(halfLight ? gpu::kCompactPackBytes : gpu::kPackVertexBytes,
+                        [&](const Tessellator& t, std::vector<uint8_t>& out) {
+                            pack.Convert(t, out);
+                            return std::span<const uint8_t>(out);
+                        });
     Tessellator::SetCaptureQuadInfo(true);
     const int radius = std::getenv("BENCH_RADIUS") ? std::atoi(std::getenv("BENCH_RADIUS")) : 6;
     size_t verts = 0;

@@ -608,6 +608,7 @@ namespace perlin::gpu {
             deferred |= instance->ProgramEnabled(pass);
         config.particleOrder = jshader::EffectiveParticleOrder(config.particleOrder, deferred);
         stageTextureOverridesRetired.clear();
+        std::array<bool, jshader::kMaxColorTex> alternates{};
         const std::array<int, 1> defaultTargets{0};
         const std::map<int, bool> defaultFlips;
         for (const char* stage : {"begin", "shadowcomp", "prepare", "deferred", "composite"}) {
@@ -624,11 +625,16 @@ namespace perlin::gpu {
                 const std::span<const int> targets = source->hasDrawBuffersTag
                                                          ? std::span<const int>(source->drawBuffers)
                                                          : std::span<const int>(defaultTargets);
+                PlanPackAlternates(alternates, targets, flips);
                 PackFlipMask<jshader::kMaxColorTex>(targets, flips, &retired);
             }
             if (std::string_view(stage) == "composite")
                 stageTextureOverridesRetired.emplace("final", retired);
         }
+        for (const auto& [name, program] : config.programs)
+            PlanPackAlternates(alternates, std::span<const int>{}, program.flip);
+        for (size_t i = 0; i < alternates.size(); ++i)
+            bufs[i].needsAlternate = alternates[i];
         shadowCompositeTargets = false;
         for (const auto& n : instance->PassChain("shadowcomp")) {
             if (!instance->ProgramEnabled(n)) continue;

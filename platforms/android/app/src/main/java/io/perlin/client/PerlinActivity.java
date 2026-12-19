@@ -30,7 +30,6 @@ import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.view.WindowManager;
 
-import org.libsdl.app.PerlinMouseListener;
 import org.libsdl.app.SDLActivity;
 
 import java.io.File;
@@ -54,13 +53,10 @@ public class PerlinActivity extends SDLActivity {
             Log.w("Perlin", "could not set the data directory", e);
         }
         alive = true;
-        // Must replace SDL's mouse listener before super.onCreate builds the game surface.
-        PerlinMouseListener.install();
         data.mkdirs();
         try { new File(data, ".nomedia").createNewFile(); }
         catch (java.io.IOException e) { Log.w("Perlin", "could not create media exclusion marker", e); }
         super.onCreate(savedInstanceState);
-        PerlinMouseListener.attach();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -99,17 +95,6 @@ public class PerlinActivity extends SDLActivity {
         // Some phones revert to their default display mode after leaving the
         // game for the device-code browser. Reapply the user's high-Hz mode.
         preferFastestDisplayMode();
-        PerlinMouseListener mouse = PerlinMouseListener.current();
-        if (mouse != null)
-            mouse.reclaim();
-    }
-
-    @Override
-    public void onPointerCaptureChanged(boolean hasCapture) {
-        super.onPointerCaptureChanged(hasCapture);
-        PerlinMouseListener mouse = PerlinMouseListener.current();
-        if (mouse != null)
-            mouse.captureChanged(hasCapture);
     }
 
     private void installKeyboardResize() {
@@ -153,10 +138,6 @@ public class PerlinActivity extends SDLActivity {
                             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                             | View.SYSTEM_UI_FLAG_FULLSCREEN
                             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-            // Pointer capture is dropped whenever the window loses focus (shade, dialogs, apps).
-            PerlinMouseListener mouse = PerlinMouseListener.current();
-            if (mouse != null)
-                mouse.reclaim();
         }
     }
 

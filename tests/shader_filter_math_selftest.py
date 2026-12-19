@@ -48,3 +48,45 @@ for _ in range(20000):
     assert (math.sqrt(max2)<=px)==(max2<=px*px)
     assert (math.sqrt(max2)>=2*px)==(max2>=4*px*px)
 print('20000 squared-derivative mip and branch comparisons passed')
+
+
+# Compare the edge-AA searches for every first crossing, including a miss
+# on either side, both endpoint signs and both center polarities.
+def edge_coverage(steps, left, right, center_negative):
+    # Zero is a miss. Positive and negative distances encode the sign.
+    ld = min(steps, abs(left)) if left else steps
+    rd = min(steps, abs(right)) if right else steps
+    near = left if ld <= rd else right
+    if near and (near < 0) != center_negative:
+        return max(0.0, 0.5 - min(ld, rd) / (ld + rd))
+    return 0.0
+
+
+def trimmed_coverage(steps, left, right, center_negative):
+    for i in range(1, steps):
+        a = abs(left) == i
+        b = abs(right) == i
+        if not a and not b:
+            continue
+        if a and b:
+            break
+        if ((left if a else right) < 0) == center_negative:
+            break
+        far = steps
+        for j in range(i + 1, steps):
+            if abs(right if a else left) == j:
+                far = j
+                break
+        return max(0.0, 0.5 - i / (i + far))
+    return 0.0
+
+
+cases = 0
+for quality in range(1, 17):
+    for left in range(-quality, quality + 1):
+        for right in range(-quality, quality + 1):
+            for sign in (False, True):
+                args = quality, left, right, sign
+                assert edge_coverage(*args) == trimmed_coverage(*args), args
+                cases += 1
+print(f"Edge AA matched in {cases} endpoint cases")

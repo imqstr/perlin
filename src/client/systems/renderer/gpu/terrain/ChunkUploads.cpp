@@ -10,6 +10,7 @@
 #include "client/systems/gfx/QuadIndices.hpp"
 
 #include <algorithm>
+#include <numeric>
 #include <chrono>
 #include <climits>
 #include <cstdlib>
@@ -138,12 +139,12 @@ namespace perlin::gpu {
         const auto gather = [&](uint8_t* out, size_t layer) {
             GatherTerrainVertices(out, verts, layerIndices(layer), stride, half, halfPosition);
         };
-        static thread_local std::vector<uint8_t> extra;
-        extra.clear();
+        std::span<const uint8_t> extra;
         if (extBytes && extConvert && pg.ext.Buffer()) {
-            extConvert(tess, extra);
+            static thread_local std::vector<uint8_t> fallback;
+            extra = extConvert(tess, fallback);
             if (extra.size() != static_cast<size_t>(vertexLimit) * extBytes)
-                extra.clear();
+                extra = {};
         }
         const auto gatherExt = [&](uint8_t* out, size_t layer) {
             GatherTerrainBytes(out, extra.data(), vertexLimit, layerIndices(layer), extBytes, extBytes);
@@ -164,6 +165,8 @@ namespace perlin::gpu {
                     gatherExt(sc.ext.data() + static_cast<size_t>(at) * extBytes, kSortLayers[s]);
                 at += n;
             }
+            sc.order.resize(cacheVerts / 4);
+            std::iota(sc.order.begin(), sc.order.end(), 0u);
             sc.centers.resize(static_cast<size_t>(cacheVerts / 4) * 3);
             // Compute centers from the original positions in the exact
             // gathered order, independent of the selected vertex layout.
@@ -195,9 +198,9 @@ namespace perlin::gpu {
                     continue;
                 uint8_t* dst = staged + size_t{g.iOff[l] / 6 * 4 - g.vOff} * bytesPer;
                 if (cache && (l == kSortLayers[0] || l == kSortLayers[1])) {
-                    const size_t bytes = size_t{n} * bytesPer;
-                    std::memcpy(dst, cache->data() + cached, bytes);
-                    cached += bytes;
+                    StageQuadOrder(dst, cache->data(), bytesPer * 4,
+                                   std::span<const uint32_t>(sortCache->order).subspan(cached, n / 4));
+                    cached += n / 4;
                 } else {
                     gatherLayer(dst, l);
                 }
@@ -272,20 +275,19 @@ namespace perlin::gpu {
             LodAdd(stored);
     }
 
-    std::array<QuadSpan, 2> ChunkMeshStore::SortQuads(SortCache& sc, float x, float y, float z) const {
+    std::array<QuadUploadRanges, 2> ChunkMeshStore::SortQuads(SortCache& sc, float x, float y,
+                                                              float z) const {
         const size_t quadBytes = size_t{sc.stride} * 4;
         const size_t extQuad = sc.ext.empty() ? 0 : static_cast<size_t>(extBytes) * 4;
         static thread_local std::vector<QuadSortKey> keys;
-        static thread_local std::vector<uint8_t> scratch;
-        static thread_local std::vector<uint8_t> extScratch;
-        static thread_local std::vector<float> centreScratch;
-        std::array<QuadSpan, 2> changed{};
+        static thread_local std::vector<uint32_t> scratch;
+        std::array<QuadUploadRanges, 2> changed{};
         for (const SortCache::Range& r : sc.ranges) {
             if (r.quads < 2)
                 continue;
             keys.resize(r.quads);
             for (uint32_t i = 0; i < r.quads; i++) {
-                const float* c = &sc.centers[static_cast<size_t>(r.quad + i) * 3];
+                const float* c = &sc.centers[size_t{sc.order[r.quad + i]} * 3];
                 const float dx = c[0] - x, dy = c[1] - y, dz = c[2] - z;
                 keys[i] = {dx * dx + dy * dy + dz * dz, i};
             }
@@ -294,11 +296,8 @@ namespace perlin::gpu {
                 continue;
             const size_t layer = r.quad < sc.layerQuads[0] ? 0 : 1;
             const uint32_t layerQuad = r.quad - (layer ? sc.layerQuads[0] : 0);
-            changed[layer].Include({layerQuad + span.first, layerQuad + span.end});
-            PermuteQuadSpan(sc.vertices.data() + size_t{r.quad} * quadBytes, quadBytes, keys, span, scratch);
-            PermuteQuadSpan(sc.centers.data() + size_t{r.quad} * 3, 3, keys, span, centreScratch);
-            if (extQuad)
-                PermuteQuadSpan(sc.ext.data() + size_t{r.quad} * extQuad, extQuad, keys, span, extScratch);
+            IncludeMovedQuads(changed[layer], layerQuad, keys, span, quadBytes + extQuad);
+            PermuteQuadSpan(sc.order.data() + r.quad, 1, keys, span, scratch);
         }
         sc.x = x;
         sc.y = y;
@@ -348,12 +347,18 @@ namespace perlin::gpu {
         std::sort(due.begin(), due.end(), [](const auto& a, const auto& b) {
             return a.first < b.first;
         });
+        // Charge CPU work even if a sort finds no changes to upload.
+        // Finish a whole column before yielding so a draw never sees a
+        // half-permuted buffer. Always admit the closest due column.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(350);
         size_t spent = 0;
+        bool firstColumn = true;
         for (const auto& [d2, c] : due) {
-            if (spent >= kBudgetBytes) {
+            if (spent >= kBudgetBytes || (!firstColumn && std::chrono::steady_clock::now() >= deadline)) {
                 sortSettled = false; // Deferred chunks must still be visited next frame.
                 break;
             }
+            firstColumn = false;
             SortCache& sc = *c->sort;
             const auto changed = SortQuads(sc, x, y, z);
             if (!changed[0] && !changed[1])
@@ -367,21 +372,23 @@ namespace perlin::gpu {
                 const uint32_t n = sc.layerQuads[s] * 4;
                 if (!n)
                     continue;
-                const size_t bytes = static_cast<size_t>(n) * sc.stride;
-                const QuadSpan span = changed[s];
-                const size_t first = size_t{span.first} * 4;
-                const size_t count = size_t{span.Count()} * 4;
-                if (span)
-                    gpu->WriteBuffer(pg.vb, (uint64_t{sc.firstVertex[s]} + first) * sc.stride,
-                                     sc.vertices.data() + (at + first) * sc.stride, count * sc.stride);
-                spent += bytes;
-                if (!sc.ext.empty() && pg.ext.Buffer()) {
-                    const size_t extSize = static_cast<size_t>(n) * extBytes;
-                    if (span)
-                        gpu->WriteBuffer(pg.ext, (uint64_t{sc.firstVertex[s]} + first) * extBytes,
-                                         sc.ext.data() + (at + first) * extBytes, count * extBytes);
-                    spent += extSize;
+                const bool uploadExt = !sc.ext.empty() && pg.ext.Buffer();
+                for (const QuadSpan span : changed[s].Spans()) {
+                    const size_t first = size_t{span.first} * 4;
+                    const size_t count = size_t{span.Count()} * 4;
+                    const auto order =
+                        std::span<const uint32_t>(sc.order).subspan((at + first) / 4, count / 4);
+                    const uint64_t vertex = uint64_t{sc.firstVertex[s]} + first;
+                    if (auto* dst = static_cast<uint8_t*>(
+                            gpu->StageBuffer(pg.vb, vertex * sc.stride, count * sc.stride)))
+                        StageQuadOrder(dst, sc.vertices.data(), size_t{sc.stride} * 4, order);
+                    if (uploadExt) {
+                        if (auto* dst = static_cast<uint8_t*>(
+                                gpu->StageBuffer(pg.ext, vertex * extBytes, count * extBytes)))
+                            StageQuadOrder(dst, sc.ext.data(), size_t{extBytes} * 4, order);
+                    }
                 }
+                spent += static_cast<size_t>(n) * (sc.stride + (uploadExt ? extBytes : 0));
                 at += n;
             }
         }

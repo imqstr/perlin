@@ -1,7 +1,22 @@
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "network/Transport.hpp"
+#include "util/Strings.hpp"
 
 namespace perlin::session {
+
+    JoinRecovery RecoverJoin(bool direct, bool realm, bool transfer, bool lost, int reason,
+                             std::string_view message, bool packsCompleted, bool startGameSeen) {
+        // An explicit Rejoin also runs through the transfer worker. It needs
+        // the same fresh peer as a first join after a data-channel failure.
+        if (lost && (direct || (realm && !transfer)))
+            return JoinRecovery::Transport;
+        // Reason zero alone is also used for kicks. Match only this exact
+        // proxy error after pack completion and before entering the world.
+        if (direct && !lost && reason == 0 && packsCompleted && !startGameSeen &&
+            str::TrimView(str::StripFormatting(message)) == "Error handling login")
+            return JoinRecovery::UncachedLogin;
+        return JoinRecovery::None;
+    }
 
     BatchCompression SelectBatchCompression(uint16_t algorithm, uint16_t threshold, size_t size) {
         if (algorithm == 0xFFFF || threshold == 0 || size < threshold)

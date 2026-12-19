@@ -20,12 +20,23 @@ namespace perlin {
     // goes away the light that came from it is taken back out first. The values are the same fixed point the
     // window gives (tests/light_store_selftest.cpp checks them against it), so meshes do not change.
     //
-    // Every call needs level.mutex held by the caller (shared is enough: the store serialises itself). The store lives in Level::lightCache, which Clear and
-    // TakeFrom drop.
+    // Except for ExtractMesh, callers hold level.mutex. The store lives in
+    // Level::lightCache, which Clear and TakeFrom drop.
     class LightStore {
     public:
         // The store of this level, made on first use; registry gives every block's light properties.
         static LightStore& For(Level& level, const LightRegistry& registry);
+
+        // Caller holds level.mutex. Never wait for first-use allocation.
+        static LightStore* TryExisting(const Level& level);
+
+        // Worker entry point. Owns its locks and relights copy-on-write
+        // snapshots, letting level writers progress during propagation.
+        static void ExtractMesh(Level& level, const LightRegistry& registry, const ChunkPos& pos, int yLo,
+                                int yHi, ChunkLighting::Result& out);
+        // Caller holds both locks. A miss never relights or changes the result.
+        bool ReadCurrentHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                             ChunkLighting::Result& out) const;
 
         // Brings the chunks around pos up to date, then copies out the 18x18 padded light of rows yLo..yHi in
         // the layout of ChunkLighting::Result.
@@ -63,6 +74,7 @@ namespace perlin {
         ~LightStore();
 
     private:
+        inline static std::mutex creation;
         static constexpr int kSections = Chunk::SECTION_COUNT;
 
         struct Column {
@@ -85,8 +97,9 @@ namespace perlin {
         void Sync(const Level& level, const ChunkPos& pos);
         void ExtractRows(const ChunkPos& pos, int yLo, int yHi, ChunkLighting::Result& out) const;
         // Lights the chunk at pos afresh from `now`, or takes it away when now is null.
-        void Update(const Level& level, const ChunkPos& pos, const Chunk* now);
-        void Prepare(const Level& level, const ChunkPos& pos, bool selfPresent, const Chunk* self);
+        using ChunkMap = decltype(Level::chunks);
+        void Update(const ChunkMap& chunks, const ChunkPos& pos, const Chunk* now);
+        void Prepare(const ChunkMap& chunks, const ChunkPos& pos, bool selfPresent, const Chunk* self);
 
         std::unordered_map<ChunkPos, Column, ChunkPosHash> columns;
         std::vector<uint16_t> props;

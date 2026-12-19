@@ -409,7 +409,9 @@ namespace perlin {
         uint64_t modLayerVersion = 0;
         int modLayerW = 0, modLayerH = 0;
         bool modLayerShown = false;
-        std::string modCommandSig;
+        uint64_t pluginCommandsVersion = 0;
+        const GameSession* commandSession = nullptr;
+        bool commandsPublished = false;
         uint32_t modCommandsVersion = 0;
         std::vector<std::pair<uint32_t, std::vector<uint8_t>>> modPackets;
         mods::OpScope scope{deps.manager};

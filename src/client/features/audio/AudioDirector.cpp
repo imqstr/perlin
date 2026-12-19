@@ -198,15 +198,20 @@ namespace perlin::audio {
             javaVoices.clear();
             soundSession = live;
         }
-        std::erase_if(serverSounds, [this](const auto& entry) {
-            return !deps.engine.Active(entry.second);
-        });
-        std::erase_if(javaVoices, [this](const auto& entry) {
-            return !deps.engine.Active(entry.first);
-        });
-        std::erase_if(serverVoices, [this](uint64_t voice) {
-            return !deps.engine.Active(voice);
-        });
+        // Cleanup can wait one frame when the mixer owns the voice list.
+        if ((!serverSounds.empty() || !javaVoices.empty() || !serverVoices.empty()) &&
+            deps.engine.TryActiveVoices(activeVoices)) {
+            const auto finished = [this](uint64_t id) {
+                return !std::binary_search(activeVoices.begin(), activeVoices.end(), id);
+            };
+            std::erase_if(serverSounds, [&](const auto& entry) {
+                return finished(entry.second);
+            });
+            std::erase_if(javaVoices, [&](const auto& entry) {
+                return finished(entry.first);
+            });
+            std::erase_if(serverVoices, finished);
+        }
         const std::string root = deps.vanillaRoot();
         deps.sounds.SetJavaMode(live && live->IsJava());
         deps.sounds.Configure(root, deps.packDirectories(),

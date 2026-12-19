@@ -149,9 +149,11 @@ namespace perlin {
         if (!seated)
             player.SetRidePosition(false, 0, 0, 0);
         const double feetY = player.State().y;
-        std::vector<physics::Box> mobs;
+        auto& mobs = frameLocals.mobScratch;
+        mobs.clear();
+        const auto localId = live.Movement().RuntimeId();
         for (const entity::CollisionActor& e : frameEntities) {
-            if (e.runtimeId == live.Movement().RuntimeId() || (seated && e.uniqueId == rideUid))
+            if (e.runtimeId == localId || (seated && e.uniqueId == rideUid))
                 continue;
 
             if (e.mob) {
@@ -182,7 +184,7 @@ namespace perlin {
             solid.push_back({x - w * 0.5f, y, z - w * 0.5f, x + w * 0.5f, top, z + w * 0.5f});
         }
         SetEntityCollisionBoxes(std::move(solid));
-        player.SetMobBoxes(std::move(mobs));
+        player.SwapMobBoxes(mobs);
     }
 
     void Perlin::ApplyRendererSwitch() {
@@ -199,7 +201,6 @@ namespace perlin {
 
     void Perlin::UpdateViewSettings(FrameContext& f) {
         auto& live = f.live;
-        auto& zoom = loop->zoom;
         auto& preview = loop->preview;
         float movementFov = live ? player.FovModifier() : 1.0f;
         if (preview && !live) {
@@ -213,13 +214,15 @@ namespace perlin {
         }
         const float fluidFov =
             JavaFluidFovFactor(live && (view.headUnderwater || view.headInLava), options.fovEffects);
-        camera.fov = zoom.Fov(options.fov * movementFov * fluidFov);
+        camera.fov = options.fov * movementFov * fluidFov;
         if (sessionReady && session && !replayStudio.UsesEditorCamera())
             camera.fov = session->Camera().Fov(camera.fov);
         if (const char* g = PERLIN_ENV("PERLIN_GLASS"))
             options.glass = g;
         ApplyRendererSwitch();
-        {
+        // Allocator trimming can serialize allocations across threads, even
+        // from a worker. Leave it to menus and the existing minimize path.
+        if (!live && !preview && !replayStudio.Exporting()) {
             auto& lastTrim = frameLocals.lastTrim;
             const auto nowTrim = std::chrono::steady_clock::now();
             if (nowTrim - lastTrim > std::chrono::seconds(45)) {

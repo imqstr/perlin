@@ -6,6 +6,7 @@
 #include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
 #include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 #include <bit>
 
 #include "client/systems/renderer/CustomSky.hpp"
@@ -170,6 +171,7 @@ namespace perlin {
         std::vector<uint8_t>().swap(tileFlagData);
         sunSource = moonSource = endSkySource = cloudSource = iconSource = Texture{};
         cloudTexture = {};
+        ++cloudTextureRevision;
         cloudBuilt = false;
         atlasTiles = crosshairPx = 0;
     }
@@ -455,10 +457,11 @@ namespace perlin {
 
     void RenderContext_rhi::DrawScreenTint() {
         const float* t = frame.screenTint;
-        if (t[3] <= 0.001f || !screenTri || PackRunning())
+        if (t[3] <= 0.001f || !screenTri)
             return;
         uni.Vec4("u_modulator", t[0], t[1], t[2], t[3]);
-        DrawState state = Base(Program::Screen, false, false, conduit::compare_op::less_equal);
+        DrawState state = Base(Program::Screen, false, false, conduit::compare_op::always);
+        state.cull = conduit::cull_mode::none;
         state.layout = gpu::VertexLayout::Position;
         state.mask = conduit::color_mask::rgb;
         state.blend = true;
@@ -466,11 +469,16 @@ namespace perlin {
         state.dstColor = conduit::blend_factor::inv_src_alpha;
         state.srcAlpha = conduit::blend_factor::one;
         state.dstAlpha = conduit::blend_factor::inv_src_alpha;
-        ViewData& vd = views[static_cast<size_t>(View::Late)];
+        // The generated screen vertex shader uses u_mvp directly. Setting
+        // view and projection alone leaves the last world transform active.
+        const View target = PackRunning() ? View::Gui : View::Late;
+        ViewData& vd = views[static_cast<size_t>(target)];
         const glm::mat4 savedView = vd.view, savedProj = vd.proj;
         vd.view = glm::mat4(1.0f);
         vd.proj = glm::mat4(1.0f);
-        Submit(View::Late, state, {screenTri, 0}, nullptr, conduit::index_type::u32, 0, 3);
+        SetMatrix(glm::value_ptr(vd.proj));
+        Submit(target, state, {screenTri, 0}, nullptr, conduit::index_type::u32, 0, 3);
+        SetMatrix(mvp);
         vd.view = savedView;
         vd.proj = savedProj;
     }
@@ -547,7 +555,10 @@ namespace perlin {
         if (!pack && !skyLate)
             DrawSky();
         meshes.ReleaseEmptyPages();
-        meshes.ResortTranslucent(camX, frame.cameraPosition[1], camZ);
+        {
+            frame::ProfileScope profile(frame::Profiler::TranslucentSort);
+            meshes.ResortTranslucent(camX, frame.cameraPosition[1], camZ);
+        }
         if (meshes.Empty()) {
             if (pack) {
                 jpack->ClearGeometry();
