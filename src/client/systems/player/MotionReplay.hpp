@@ -14,13 +14,13 @@ namespace perlin::player_movement {
             return end;
         const size_t start = end - std::min(end, static_cast<size_t>(window));
         const uint64_t boundary = std::max(stamp, history[start].tick);
-        for (size_t i = start + 1; i < end; ++i) {
-            if (history[i].tick <= boundary)
-                continue;
-            // Do not insert a velocity across missing input frames.
-            if (history[i - 1].tick == boundary && history[i].tick == boundary + 1)
+        // Replay consumes every frame from the impulse to the present. A gap or duplicate
+        // anywhere in that suffix makes the simulated displacement unreliable.
+        for (size_t i = end - 1; i > start; --i) {
+            if (history[i].tick <= history[i - 1].tick || history[i].tick - history[i - 1].tick != 1)
+                return end;
+            if (history[i - 1].tick == boundary)
                 return i;
-            break;
         }
         return end;
     }

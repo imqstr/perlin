@@ -202,7 +202,7 @@ namespace perlin::interaction {
                     if (sent && bedrockBuild) {
                         const auto& placedShape = LevelCollision::ShapeOf(
                             placeRuntime != 0 ? blockPalette.InternRuntime(placeRuntime) : 0);
-                        heldBuild.Built({{useAim.bx, useAim.by, useAim.bz}, useAim.face}, destination,
+                        heldBuild.Built(destination,
                                         heldbuild::IsSnappable(
                                             held.name, std::vector<physics::Box>(placedShape.boxes.begin(),
                                                                                  placedShape.boxes.end())),

@@ -47,7 +47,7 @@ int main() {
         };
         const glm::vec3 eye{0.5f, 2, 0.5f}, movement{0.2f, 0, 0};
         build.Start(20, true);
-        build.Built(hit.target, {1, 0, 0}, true, false, 1000 * ms, false);
+        build.Built({1, 0, 0}, true, false, 1000 * ms, false);
 
         // The first repeat after a click waits at least 350 ms, so one press places one block.
         CHECK(!build.Next(hit, eye, movement, movement, false, 1300 * ms, 26, solid));
@@ -55,7 +55,7 @@ int main() {
         const auto repeat = build.Next(hit, eye, movement, movement, false, 1350 * ms + 1, 27, solid);
         CHECK(repeat && repeat->support == glm::ivec3(1, 0, 0) && repeat->face == 5);
         if (repeat)
-            build.Built(*repeat, {2, 0, 0}, true, false, 1350 * ms + 1, true);
+            build.Built({2, 0, 0}, true, false, 1350 * ms + 1, true);
 
         CHECK(!build.Next(hit, eye, movement, movement, false, 1550 * ms, 27, solid));
 
@@ -64,7 +64,7 @@ int main() {
         const auto line = build.Next(hit, eye, movement, movement, false, 1531 * ms, 29, solid);
         CHECK(line && line->support == glm::ivec3(2, 0, 0) && line->face == 5);
         if (line)
-            build.Built(*line, {3, 0, 0}, true, false, 1531 * ms, true);
+            build.Built({3, 0, 0}, true, false, 1531 * ms, true);
         hit.point = {1, 0.5f, 0.5f};
         CHECK(!build.Next(hit, eye, movement, movement, false, 2050 * ms, 30, solid));
         build.Stop();
@@ -76,14 +76,14 @@ int main() {
         const auto retry = build.Next(hit, eye, {}, {}, false, 2000 * ms, 41, solid);
         CHECK(retry && retry->support == hit.target.support && retry->face == 1);
         if (retry)
-            build.Built(*retry, {10, 1, 0}, true, false, 2000 * ms, true);
+            build.Built({10, 1, 0}, true, false, 2000 * ms, true);
 
         hit.target = {{20, 0, 0}, 1};
         CHECK(!build.Next(hit, eye, {}, {}, false, 2300 * ms, 42, solid));
         const auto apart = build.Next(hit, eye, {}, {}, false, 2300 * ms + 1, 43, solid);
         CHECK(apart && apart->support == glm::ivec3(20, 0, 0) && apart->face == 1);
         if (apart)
-            build.Built(*apart, {20, 1, 0}, false, false, 2300 * ms + 1, true);
+            build.Built({20, 1, 0}, false, false, 2300 * ms + 1, true);
 
         const auto grass = [](glm::ivec3 p) {
             return p == glm::ivec3(30, 0, 0);
@@ -93,7 +93,7 @@ int main() {
         const auto over = build.Next(hit, eye, {}, {}, false, 2500 * ms + 2, 45, grass);
         CHECK(over && over->support == glm::ivec3(30, 0, 0) && over->face == 1);
         if (over)
-            build.Built(*over, {30, 0, 0}, true, false, 2500 * ms + 2, true);
+            build.Built({30, 0, 0}, true, false, 2500 * ms + 2, true);
 
         hit.target = {{40, 0, 0}, 1};
         CHECK(!build.Next(hit, eye, {0, 0, 0.2f}, {}, true, 2800 * ms + 2, 46, solid));
@@ -125,7 +125,7 @@ int main() {
         };
         const glm::vec3 step{0.25f, 0, 0};
         bridge.Start(20, true);
-        bridge.Built(edge.target, {1, 0, 0}, true, false, 1000 * ms, false);
+        bridge.Built({1, 0, 0}, true, false, 1000 * ms, false);
         const auto advance = [&](int tick) {
             return bridge.Next(edge, {edge.target.support.x + 0.5f, 2.62f, 0.5f}, step, step, false,
                                tick * 50 * ms, tick, solid);
@@ -135,7 +135,7 @@ int main() {
         auto second = advance(24);
         CHECK(second && second->support == edge.target.support && second->face == 5);
         if (second)
-            bridge.Built(*second, {2, 0, 0}, true, false, 1200 * ms, true);
+            bridge.Built({2, 0, 0}, true, false, 1200 * ms, true);
         CHECK(!advance(24));
         CHECK(!advance(25));
         edge.target.support.x = 2;
@@ -147,6 +147,33 @@ int main() {
         CHECK(!advance(37));
         edge.block = true;
         CHECK(advance(45).has_value());
+    }
+
+    {
+        constexpr int64_t ms = 1000000;
+        heldbuild::HeldBuild build;
+        const glm::vec3 eye{0.5f, 2, 0.5f}, step{0.2f, 0, 0};
+        const auto grass = [](glm::ivec3 cell) {
+            return cell == glm::ivec3(1, 0, 0);
+        };
+        heldbuild::Hit hit{true, {{1, 0, 0}, 5}, {1, 0.5f, 0.5f}};
+        build.Start(1, false);
+        const auto replacement = build.Next(hit, eye, {}, {}, false, 500 * ms, 10, grass);
+        CHECK(replacement && replacement->face == 1);
+        if (replacement)
+            build.Built({1, 0, 0}, true, false, 500 * ms, true);
+
+        // A replaced plant is the new support. The cell above it is still air.
+        const auto solid = [](glm::ivec3) {
+            return false;
+        };
+        const auto next = build.Next(hit, eye, step, step, false, 900 * ms, 18, solid);
+        CHECK(next && next->support == glm::ivec3(1, 0, 0) && next->face == 5);
+
+        // If placement is rejected (e.g. body collision), the proposed line must not
+        // lock later attempts onto a block that was never placed.
+        const auto retry = build.Next(hit, eye, {}, {}, false, 1000 * ms, 20, solid);
+        CHECK(retry && retry->support == hit.target.support && retry->face == hit.target.face);
     }
 
     CHECK(blockuse::IsReplaceableCell(true, 0, ""));

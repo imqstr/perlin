@@ -75,7 +75,7 @@ namespace perlin::heldbuild {
     void HeldBuild::Start(uint64_t simulationTick, bool reachedBlock) {
 
         lastAttemptTick = simulationTick;
-        pendingLine = replacedSupport = false;
+        pendingLine = false;
         if (!reachedBlock)
             return;
         lastInteractive = lastSnappable = false;
@@ -84,7 +84,7 @@ namespace perlin::heldbuild {
 
     void HeldBuild::Stop() {
         hasDirection = hasLastBuilt = false;
-        pendingLine = replacedSupport = false;
+        pendingLine = false;
     }
 
     namespace {
@@ -113,7 +113,7 @@ namespace perlin::heldbuild {
     std::optional<Target> HeldBuild::Next(const Hit& hit, glm::vec3 eye, glm::vec3 velocity, glm::vec3 moved,
                                           bool sneaking, int64_t nowNs, uint64_t simulationTick,
                                           const std::function<bool(glm::ivec3)>& canBuildOver) {
-        pendingLine = replacedSupport = false;
+        pendingLine = false;
         if (lastAttemptTick == simulationTick)
             return std::nullopt;
         lastAttemptTick = simulationTick;
@@ -129,7 +129,7 @@ namespace perlin::heldbuild {
         } else if (hasDirection && lastSnappable) {
             if (!SegmentHitsCell(eye, hit.point, nextBuild))
                 return std::nullopt;
-            click = {nextBuild - direction, continueFacing};
+            click = {lastBuilt, continueFacing};
         } else if (hit.block) {
             click = hit.target;
             const float xy = velocity.x * velocity.x + velocity.y * velocity.y;
@@ -146,8 +146,6 @@ namespace perlin::heldbuild {
         const bool replaces = canBuildOver(click.support);
         if (replaces)
             click.face = 1;
-        const glm::ivec3 cell =
-            replaces ? click.support : click.support + kFaceNormal[std::clamp(click.face, 0, 5)];
         // Once we have walked onto the last block, waiting out the initial click delay
         // can take longer than walking across the entire block.
         const bool advancing = hit.assist && hit.block && hasLastBuilt && lastSnappable &&
@@ -158,34 +156,29 @@ namespace perlin::heldbuild {
             return std::nullopt;
 
         nextBuildNs = SpeedSquared(moved) > 0.0f ? std::max(deadline, nowNs - 180000000) : nowNs;
-        replacedSupport = replaces;
-        if (sneaking || !lastSnappable)
-            return click;
-
-        if (!hasDirection && hasLastBuilt) {
-            const glm::ivec3 d = cell - lastBuilt;
-            if (std::abs(d.x) + std::abs(d.y) + std::abs(d.z) == 1) {
-                hasDirection = true;
-                nextBuild = cell;
-                direction = d;
-                continueFacing = FacingFromVec(glm::vec3(d));
-            }
-        }
-        pendingLine = hasDirection && cell == nextBuild;
+        pendingLine = !sneaking && lastSnappable && hasLastBuilt;
         return click;
     }
 
-    void HeldBuild::Built(const Target& clicked, glm::ivec3 cell, bool snappable, bool interactive,
-                          int64_t nowNs, bool fromRepeat) {
-        if (fromRepeat && pendingLine)
-            nextBuild += direction;
+    void HeldBuild::Built(glm::ivec3 cell, bool snappable, bool interactive, int64_t nowNs, bool fromRepeat) {
+        // Only a sent placement establishes a line. Next() can still be rejected by
+        // collision or interaction checks, and replacing a plant places into its own cell.
+        hasDirection = false;
+        if (fromRepeat && pendingLine && snappable && !interactive) {
+            const glm::ivec3 d = cell - lastBuilt;
+            if (std::abs(d.x) + std::abs(d.y) + std::abs(d.z) == 1) {
+                hasDirection = true;
+                nextBuild = cell + d;
+                continueFacing = FacingFromVec(glm::vec3(d));
+            }
+        }
         lastInteractive = interactive;
         lastSnappable = !interactive && snappable;
 
-        lastBuilt = fromRepeat && replacedSupport ? clicked.support + glm::ivec3(0, 1, 0) : cell;
+        lastBuilt = cell;
         hasLastBuilt = true;
         lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
         afterClick = !fromRepeat;
-        pendingLine = replacedSupport = false;
+        pendingLine = false;
     }
 }

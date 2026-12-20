@@ -22,7 +22,13 @@ int main() {
         !check(500, 989, 1) || !check(40, 0, 200))
         return 1;
     history.back().tick = 1200;
-    if (!check(40, 1198, 200) || !check(40, 1199, 200))
+    // Even if the first pair exists, replaying over a subsequent gap would lose a tick of travel.
+    if (!check(40, 1197, 200) || !check(40, 1198, 200) || !check(40, 1199, 200))
+        return 1;
+    history.back().tick = 1199;
+    history[196].tick = 1195;
+    // A duplicate or missing tick before the impulse does not invalidate newer, continuous inputs.
+    if (!check(40, 1194, 200) || !check(40, 1197, 198))
         return 1;
     return MotionReplayIndex(std::array<Record, 0>{}, 40, 5) == 0 ? 0 : 1;
 }
