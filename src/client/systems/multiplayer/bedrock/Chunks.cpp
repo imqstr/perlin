@@ -671,8 +671,9 @@ namespace perlin {
             prepared.absY = absSubY;
         }
         const PaletteStorage& st = sc.storages[0];
-        ChunkCodec::CellIndices idx;
-        if (!ChunkCodec::ExpandIndices(st, idx)) {
+        ChunkCodec::CellIndices cells;
+        const bool uniform = st.bitsPerBlock == 0 && !st.palette.empty() && sc.storages.size() == 1;
+        if (!uniform && !ChunkCodec::ExpandIndices(st, cells)) {
             static std::atomic<int> logged{0};
             if (logged++ < 8)
                 Log("chunk", "sub-chunk ({},{},{}) storage did not expand (bpb={} palette={})", cx, absSubY,
@@ -693,29 +694,30 @@ namespace perlin {
                     absSubY, cz);
             }
         }
-        std::array<uint16_t, ChunkCodec::kCells> cells;
-        for (int i = 0; i < ChunkCodec::kCells; i++)
-            cells[static_cast<size_t>(i)] = local[idx[static_cast<size_t>(i)]];
-        std::array<uint16_t, ChunkCodec::kCells> liquid{};
-        const uint16_t* liquidPtr = nullptr;
-        if (sc.storages.size() > 1) {
-            const PaletteStorage& ls = sc.storages[1];
-            ChunkCodec::CellIndices lidx;
-            if (ChunkCodec::ExpandIndices(ls, lidx)) {
-                std::vector<uint16_t> llocal(ls.palette.size());
-                for (size_t i = 0; i < llocal.size(); i++)
-                    llocal[i] = ls.persistent ? game.blockPalette.Intern(ls.palette[i])
-                                              : game.blockPalette.InternRuntime(ls.palette[i]);
-                bool any = false;
-                for (int i = 0; i < ChunkCodec::kCells; i++) {
-                    liquid[static_cast<size_t>(i)] = llocal[lidx[static_cast<size_t>(i)]];
-                    any = any || liquid[static_cast<size_t>(i)] != 0;
-                }
-                if (any)
+        if (uniform) {
+            prepared.storage = Chunk::PreparedSection{};
+            prepared.storage.uniform = local.front();
+        } else {
+            // Palette indices and local IDs are both 16-bit. Translate in place to
+            // keep two extra 8 KiB buffers off the decode thread's stack.
+            for (auto& cell : cells)
+                cell = local[cell];
+            ChunkCodec::CellIndices liquid;
+            const uint16_t* liquidPtr = nullptr;
+            if (sc.storages.size() > 1) {
+                const PaletteStorage& ls = sc.storages[1];
+                if (ChunkCodec::ExpandIndices(ls, liquid)) {
+                    std::vector<uint16_t> llocal(ls.palette.size());
+                    for (size_t i = 0; i < llocal.size(); i++)
+                        llocal[i] = ls.persistent ? game.blockPalette.Intern(ls.palette[i])
+                                                  : game.blockPalette.InternRuntime(ls.palette[i]);
+                    for (auto& cell : liquid)
+                        cell = llocal[cell];
                     liquidPtr = liquid.data();
+                }
             }
+            prepared.storage = Chunk::PrepareSection(cells.data(), liquidPtr);
         }
-        prepared.storage = Chunk::PrepareSection(cells.data(), liquidPtr);
         {
             static std::atomic<int> shown{0};
             if (shown++ < 12)
