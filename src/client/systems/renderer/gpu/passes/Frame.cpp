@@ -503,6 +503,7 @@ namespace perlin {
         else if (acquired) {
             // Do not abandon an already acquired image on a late minimize event.
             const auto acquire = frame.measureFrameStages ? StageClock::now() : StageClock::time_point{};
+            frame::ProfileScope profile(frame::Profiler::FrameAcquire);
             acquired = !(!offscreen && surface && surface->WindowMinimized()) && gpu.AcquireImage(image);
             if (frame.measureFrameStages)
                 beginAcquireMs += StageMs(StageClock::now() - acquire).count();

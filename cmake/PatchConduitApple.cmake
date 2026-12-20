@@ -3,6 +3,19 @@ set(source "src/metal/metal_device.mm")
 if(NOT EXISTS "${source}")
     return()
 endif()
+# Apply the three Metal changes atomically. Older pinned revisions may have
+# a different submission API. Leave those untouched and retain the SDK fixes.
+set(present_patch "${CMAKE_CURRENT_LIST_DIR}/ConduitMetalPresent.patch")
+execute_process(COMMAND git apply --reverse --check "${present_patch}"
+    RESULT_VARIABLE already_patched ERROR_QUIET)
+if(NOT already_patched EQUAL 0)
+    execute_process(COMMAND git apply "${present_patch}"
+        RESULT_VARIABLE patch_result ERROR_VARIABLE patch_error)
+    if(NOT patch_result EQUAL 0)
+        message(WARNING "Conduit Metal presentation patch skipped: ${patch_error}")
+    endif()
+endif()
+
 file(READ "${source}" contents)
 set(patched "${contents}")
 # DeviceRemoved is explicitly macOS-only; AccessRevoked is also available on iOS.

@@ -1,0 +1,41 @@
+diff --git a/src/metal/metal_device.mm b/src/metal/metal_device.mm
+index eea5f47..998cd91 100644
+--- a/src/metal/metal_device.mm
++++ b/src/metal/metal_device.mm
+@@ -902,4 +902,4 @@ void parse_threads(const std::string& src, uint32_t out[3]) {
+
+-    void device::commit(id<MTLCommandBuffer> cb) {
+-        const uint64_t serial = committed_.fetch_add(1, std::memory_order_relaxed) + 1;
++    void device::commit(id<MTLCommandBuffer> cb, bool uses_frame_resources) {
++        const uint64_t serial = uses_frame_resources ? committed_.fetch_add(1, std::memory_order_relaxed) + 1 : 0;
+         std::shared_ptr<timeline> done = completed_;
+@@ -912,3 +912,4 @@ void parse_threads(const std::string& src, uint32_t out[3]) {
+           }
+-          done->raise(serial);
++          if (serial)
++              done->raise(serial);
+         }];
+diff --git a/src/metal/metal_instance.mm b/src/metal/metal_instance.mm
+index 9bdccff..49bb136 100644
+--- a/src/metal/metal_instance.mm
++++ b/src/metal/metal_instance.mm
+@@ -76,3 +76,8 @@ void present() override {
+                 [cb presentDrawable:drawable_];
+-                device_.commit(cb);
++                // This empty buffer only schedules presentation. The preceding graphics
++                // submission fences all frame resources, independent of the compositor.
++                device_.commit(cb, false);
++                // Metal retains submitted textures. Drop our view cache and surface
++                // reference before nextDrawable can block on the finite drawable pool.
++                device_.set_surface_texture(handle_, nil);
+                 drawable_ = nil;
+diff --git a/src/metal/metal_internal.hpp b/src/metal/metal_internal.hpp
+index 8fade6e..ca862dd 100644
+--- a/src/metal/metal_internal.hpp
++++ b/src/metal/metal_internal.hpp
+@@ -435,4 +435,4 @@ namespace conduit::metal {
+         void signal_when_done(id<MTLCommandBuffer> after, fence_handle fence, uint64_t value);
+-        void commit(id<MTLCommandBuffer> cb);
++        void commit(id<MTLCommandBuffer> cb, bool uses_frame_resources = true);
+
+         handle_pool<buffer_tag, buffer> buffers_;
