@@ -118,11 +118,10 @@ int main() {
     constexpr uint32_t realmChunk = 102400;
     offer.size = 37ull * realmChunk;
     CHECK(packs.Plan({offer}).size() == 1);
-    result = packs.OnDataInfo({.packId = id, .maxChunkSize = realmChunk,
-                               .chunkCount = 37, .size = offer.size});
+    result =
+        packs.OnDataInfo({.packId = id, .maxChunkSize = realmChunk, .chunkCount = 37, .size = offer.size});
     CHECK((result.chunks == std::vector<uint32_t>{0, 1, 2, 3, 4}));
-    result = packs.OnChunk({.packId = id, .chunkIndex = 0,
-                            .payload = std::vector<uint8_t>(realmChunk, 42)});
+    result = packs.OnChunk({.packId = id, .chunkIndex = 0, .payload = std::vector<uint8_t>(realmChunk, 42)});
     CHECK((result.chunks == std::vector<uint32_t>{5}));
     std::filesystem::remove_all(dir);
     packs.Reset();
@@ -162,6 +161,53 @@ int main() {
     CHECK(packs.OnChunk({.packId = id, .chunkIndex = 1, .payload = {5, 6, 7}}).step ==
           PackDownloader::Step::Failed);
     CHECK(packs.GetProgress().bytes == 4);
+    std::filesystem::remove_all(dir);
+    // A replacement offer cancels incomplete and queued packs from the previous negotiation.
+    auto other = offer;
+    other.uuid.bytes[0] = 2;
+    const auto otherId = PackDownloader::UuidString(other.uuid);
+    CHECK(packs.Plan({offer, other}).size() == 2);
+    CHECK(packs.OnDataInfo(info).step == PackDownloader::Step::RequestChunk);
+    auto queued = info;
+    queued.packId = otherId;
+    CHECK(packs.OnDataInfo(queued).step == PackDownloader::Step::Ignore);
+    packs.RequestValidation();
+    CHECK(!packs.ReadyToMount());
+    CHECK(packs.Plan({}).empty());
+    CHECK(packs.AllReceived() && !packs.ReadyToMount());
+    CHECK(packs.Tick(PackDownloader::Clock::now() + 1h).step == PackDownloader::Step::Ignore);
+    CHECK(packs.OnChunk({.packId = id, .chunkIndex = 0, .payload = {1}}).step ==
+          PackDownloader::Step::Ignore);
+
+    // One request fits the byte budget. The server holds chunk zero until the end.
+    constexpr uint32_t big = 512 * 1024;
+    offer.size = 3 * big;
+    CHECK(packs.Plan({offer}).size() == 1);
+    result = packs.OnDataInfo({.packId = id, .maxChunkSize = big, .chunkCount = 3, .size = offer.size});
+    CHECK(result.chunks == std::vector<uint32_t>{0});
+    packs.RequestValidation();
+    CHECK(!packs.ReadyToMount());
+    result = packs.Tick(PackDownloader::Clock::now() + 6s);
+    CHECK(result.chunks == std::vector<uint32_t>{1});
+    const std::vector<uint8_t> bigPayload(big, 1);
+    result = packs.OnChunk({.packId = id, .chunkIndex = 1, .payload = bigPayload});
+    CHECK(result.chunks == std::vector<uint32_t>{2});
+    packs.OnChunk({.packId = id, .chunkIndex = 2, .payload = bigPayload});
+    CHECK(!packs.ReadyToMount());
+    result = packs.OnChunk({.packId = id, .chunkIndex = 0, .payload = bigPayload});
+    CHECK(result.step == PackDownloader::Step::PackDone && packs.ReadyToMount());
+    CHECK(!packs.HasStack() && packs.Downloaded() == 1);
+    std::filesystem::remove_all(dir);
+
+    // A short final payload must not replace a cached archive or signal completion.
+    offer.size = 6;
+    CHECK(packs.Plan({offer}).size() == 1);
+    packs.OnDataInfo(info);
+    for (uint32_t i = 0; i < 3; ++i)
+        result = packs.OnChunk({.packId = id, .chunkIndex = i, .payload = {1}});
+    CHECK(result.step == PackDownloader::Step::Failed);
+    CHECK(!packs.AllReceived() && packs.Downloaded() == 0);
+    CHECK(!std::filesystem::exists(dir / (id + "_1.0.0.zip")));
     std::filesystem::remove_all(dir);
     if (!failures)
         std::puts("pack_download_retry_selftest: ok");

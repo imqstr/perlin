@@ -35,7 +35,15 @@ namespace perlin {
 
         void SetStack(const std::vector<proto::ResourcePackIdVersionsEntry>& stack);
         void MountAll();
-        bool HasStack() const { return stackReceived; }
+        bool HasStack() const {
+            return stackReceived;
+        }
+        void RequestValidation() {
+            validationRequested = true;
+        }
+        bool ReadyToMount() const {
+            return AllReceived() && (stackReceived || validationRequested);
+        }
         struct PackFile {
             std::string path, fileName, uuid, key;
         };
@@ -81,6 +89,7 @@ namespace perlin {
         };
         std::vector<Offered> offeredPacks, orderedPacks;
         bool stackReceived = false;
+        bool validationRequested = false;
         const std::vector<Offered>& EffectivePacks() const {
             return stackReceived ? orderedPacks : offeredPacks;
         }

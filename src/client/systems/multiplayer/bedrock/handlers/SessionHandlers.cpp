@@ -91,7 +91,7 @@ namespace perlin {
     }
 
     void bedrock::Session::MountPacks() {
-        if (packs.HasStack()) {
+        if (packs.ReadyToMount()) {
             packs.MountAll();
             i18n::Lang::Get().Invalidate();
         }
@@ -120,7 +120,7 @@ namespace perlin {
         }
         if (finished && packs.AllReceived()) {
             MountPacks();
-            if (packs.HasStack() && game.state != GameSession::State::Failed)
+            if (packs.ReadyToMount() && game.state != GameSession::State::Failed)
                 CompletePackNegotiation();
         }
     }
@@ -227,6 +227,7 @@ namespace perlin {
         game.On<ResourcePacksInfoPacket>([this](const ResourcePacksInfoPacket& info) {
             Log("bedrock", "ResourcePacksInfo ({} packs)", info.texturePacks.size());
             game.state = GameSession::State::ResourcePacks;
+            packsCompletedSent = false;
             std::vector<std::string> wanted = packs.Plan(info.texturePacks);
             if (wanted.empty()) {
                 MountPacks();
@@ -267,7 +268,8 @@ namespace perlin {
 
         game.On<ResourcePacksReadyForValidationPacket>([this](const ResourcePacksReadyForValidationPacket&) {
             Log("bedrock", "ResourcePacksReadyForValidation");
-            if (!packs.AllReceived())
+            packs.RequestValidation();
+            if (!packs.ReadyToMount())
                 return;
             if (!packs.HasStack()) {
                 packs.MountAll();
