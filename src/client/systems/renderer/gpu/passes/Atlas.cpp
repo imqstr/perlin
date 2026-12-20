@@ -20,6 +20,7 @@
 #include <cstdio>
 #include "util/Log.hpp"
 #include "util/AndroidPerformance.hpp"
+#include "util/AndroidFrameBudget.hpp"
 #include "util/ThreadPool.hpp"
 
 namespace perlin {
@@ -211,9 +212,15 @@ namespace perlin {
     }
 
     int RenderContext_rhi::AtlasLayersFor(int tiles, int tilePx) const {
-        (void)tilePx;
         const int want = tiles + std::max(256, tiles / 4);
-        return std::min(atlasPageCap, (want + 255) / 256 * 256);
+        const int layers = std::min(atlasPageCap, (want + 255) / 256 * 256);
+#ifdef __ANDROID__
+        if (platform::LowMemoryAndroid())
+            return platform::LimitAtlasReserve(tiles, layers, tilePx);
+#else
+        (void)tilePx;
+#endif
+        return layers;
     }
 
     bool RenderContext_rhi::GrowAtlasPage(int page, int tiles) {

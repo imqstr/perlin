@@ -31,5 +31,18 @@ int main() {
     if (uploaded != 1296 || AtlasBatchEnd(0, 130, 128) != 4 || AtlasBatchEnd(0, 10, 1024) != 1 ||
         AtlasBatchEnd(0, 0, 16) != 0)
         return 7;
+    if (LimitAtlasReserve(1296, 1792, 16) != 1792 || LimitAtlasReserve(1296, 1792, 256) != 1344 ||
+        LimitAtlasReserve(2000, 2048, 128) != 2048)
+        return 8;
+    for (int tilePx = 16; tilePx <= 256; tilePx *= 2) {
+        for (int tiles = 1; tiles <= 2048; ++tiles) {
+            const int layers = LimitAtlasReserve(tiles, 2048, tilePx);
+            if (layers < tiles || layers > 2048 || (layers - tiles) * tilePx * tilePx * 4 > (12 << 20))
+                return 9;
+        }
+    }
+    if (CustomBlockBudgetMs(true, true) != 8 || CustomBlockBudgetMs(false, true) != 2 ||
+        CustomBlockBudgetMs(true, false) != 40 || CustomBlockBudgetMs(false, false) != 6)
+        return 10;
     return 0;
 }

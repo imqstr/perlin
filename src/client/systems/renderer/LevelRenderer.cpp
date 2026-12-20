@@ -278,8 +278,13 @@ namespace perlin {
             } else if (wantCustomBuild) {
                 customBuildDraining = false;
                 lastCustomBuild = now;
-                if (blocks->ApplyCustom(options.bedrockSamplesDir + "/repo/resource_pack",
-                                        fastBuild ? 40.0 : 6.0) &&
+#ifdef __ANDROID__
+                const bool lowMemory = platform::LowMemoryAndroid();
+#else
+                constexpr bool lowMemory = false;
+#endif
+                const double budget = platform::CustomBlockBudgetMs(fastBuild, lowMemory);
+                if (blocks->ApplyCustom(options.bedrockSamplesDir + "/repo/resource_pack", budget) &&
                     blocks->TilesLoaded() > uploadedTiles) {
                     const int tiles = blocks->TilesLoaded();
                     if (!context.AppendAtlasTiles(blocks->AtlasPixels().data(), BlockLibrary::TilePx(),

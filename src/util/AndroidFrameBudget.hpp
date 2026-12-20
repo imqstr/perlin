@@ -1,6 +1,22 @@
 #pragma once
 
 namespace perlin::platform {
+    // Leave room for appends without allocating hundreds of unused high-resolution layers.
+    // 12 MiB of RGBA8 base levels plus their mip chains costs at most 16 MiB per page.
+    constexpr int LimitAtlasReserve(int tiles, int layers, int tilePx) {
+        if (tilePx <= 0 || layers <= tiles)
+            return layers;
+        const int spare = (12 << 20) / 4 / tilePx / tilePx;
+        return layers - tiles > spare ? tiles + spare : layers;
+    }
+
+    constexpr double CustomBlockBudgetMs(bool loading, bool lowMemory) {
+        // The render thread still has to extract sheets, upload tiles and render the frame.
+        if (lowMemory)
+            return loading ? 8.0 : 2.0;
+        return loading ? 40.0 : 6.0;
+    }
+
     constexpr int AtlasBatchEnd(int uploaded, int tiles, int tilePx) {
         if (uploaded >= tiles || tilePx <= 0)
             return tiles;
