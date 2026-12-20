@@ -9,6 +9,11 @@
 #include <vector>
 
 namespace perlin::ui {
+    struct ChatImage {
+        std::string texture;
+        float x = 0, y = 0, width = 0, height = 0, alpha = 1;
+    };
+
     struct HudItem {
         std::string name;
         int count = 0;
@@ -155,6 +160,7 @@ namespace perlin::ui {
                 std::string command;
             };
             std::vector<Click> clicks;
+            ChatImage image;
         };
         struct SubtitleLine {
             std::string text;

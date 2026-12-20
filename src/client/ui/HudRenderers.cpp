@@ -606,6 +606,13 @@ namespace perlin::ui {
                 const float textTop = top + ((lineH - 9.0f) * 0.5f + 1.0f) * sc;
                 if (s.chatBackgroundAlpha > 0.0f)
                     w.Rect(0, top, (width + 8) * sc, lineH * sc, 1, 0, 0, 0, s.chatBackgroundAlpha * l.alpha);
+                if (!l.image.texture.empty()) {
+                    ImageStyle style;
+                    style.alpha = a * l.image.alpha;
+                    w.Image((4 + l.image.x) * sc, top + ((lineH - 9) * 0.5f + l.image.y) * sc,
+                            l.image.width * sc, l.image.height * sc, 2, l.image.texture, style);
+                    continue;
+                }
                 for (const HudState::ChatLine::Click& c : l.clicks) {
                     const bool url = c.command.starts_with("url:");
                     if (url)

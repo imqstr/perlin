@@ -164,7 +164,7 @@ namespace perlin::screen {
             layout.width =
                 std::min(layout.width, std::max(40, static_cast<int>((lastGuiW - 8) / layout.scale)));
         if (hud)
-            chat.SetVisibilityExpressions(hud->ChatVisibilityExpressions());
+            chat.SetVisibilityExpressions(hud->ChatVisibilityExpressions(), hud->ChatImages(chat.IsOpen()));
         else
             chat.SetVisibilityExpressions({});
         chat.SetLayout(layout);

@@ -1,5 +1,6 @@
 #include "client/ui/AssetServices.hpp"
 #include "client/ui/Hud.hpp"
+#include "client/ui/ChatImages.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/ui/GuiScale.hpp"
@@ -111,6 +112,7 @@ namespace perlin::ui {
         bool imagesReady = false;
         std::unique_ptr<Node> tree, crosshair;
         std::vector<std::string> server, rules;
+        std::shared_ptr<const Node> hudChatImages, openChatImages;
         std::vector<std::pair<unsigned, Texture>> glyphs;
         uint32_t generation = 0;
         uint64_t textureGeneration = 0;
@@ -193,6 +195,8 @@ namespace perlin::ui {
         crosshairTree.reset();
         library = std::make_unique<UiLibrary>();
         chatVisibilityExpressions.clear();
+        hudChatImages.reset();
+        openChatImages.reset();
         animHost = AnimHost{};
         animCache.clear();
         state = HudState{};
@@ -302,8 +306,13 @@ namespace perlin::ui {
         for (const char* ref : {"hud.chat_label", "hud.chat_grid_item", "chat.messages_text"}) {
             BuildReport filterReport;
             auto label = BuildTree(library, ref, EngineRootVariables(), filterReport, true);
-            if (label)
-                collectRules(collectRules, *label);
+            if (!label)
+                continue;
+            collectRules(collectRules, *label);
+            if (std::string_view(ref) == "hud.chat_grid_item")
+                ready->hudChatImages = TakeChatImages(*label);
+            else if (std::string_view(ref) == "chat.messages_text")
+                ready->openChatImages = TakeChatImages(*label);
         }
         const double rulesMs = stage();
         BuildReport report;
@@ -367,6 +376,8 @@ namespace perlin::ui {
         library = std::move(ready->library);
         library->PublishFormatColors();
         chatVisibilityExpressions = std::move(ready->rules);
+        hudChatImages = std::move(ready->hudChatImages);
+        openChatImages = std::move(ready->openChatImages);
         builtPackDirs = std::move(ready->server);
         builtPackDirsKnown = true;
         packUiSlot = ready->slot;

@@ -1,5 +1,6 @@
 #include <cstring>
 #include "client/ui/ChatLog.hpp"
+#include "client/ui/ChatImages.hpp"
 #include "client/ui/ChatMentions.hpp"
 #include "client/ui/UiExpr.hpp"
 #include "client/systems/text/FormatCodes.hpp"
@@ -126,8 +127,7 @@ namespace perlin::ui {
         messages.push_back({text, original, tick, ++messageId, {}, {}});
         while (messages.size() > kMaxLines)
             messages.pop_front();
-        if (ChatMessageVisible(visibilityExpressions, original))
-            AppendWrapped(text, tick);
+        AppendMessage(messages.back());
         while (lines.size() > kMaxLines)
             lines.pop_front();
         scroll = std::min(scroll, std::max(0, static_cast<int>(lines.size()) - PageLines()));
@@ -149,9 +149,7 @@ namespace perlin::ui {
                             std::move(message.signature)});
         while (messages.size() > kMaxLines)
             messages.pop_front();
-        const auto& m = messages.back();
-        if (ChatMessageVisible(visibilityExpressions, m.raw))
-            AppendWrapped(m.text, tick, m.actions);
+        AppendMessage(messages.back());
         while (lines.size() > kMaxLines)
             lines.pop_front();
         scroll = std::min(scroll, std::max(0, static_cast<int>(lines.size()) - PageLines()));
@@ -165,9 +163,11 @@ namespace perlin::ui {
         Rewrap();
     }
 
-    void ChatLog::SetVisibilityExpressions(const std::vector<std::string>& expressions) {
-        if (expressions == visibilityExpressions)
+    void ChatLog::SetVisibilityExpressions(const std::vector<std::string>& expressions,
+                                           std::shared_ptr<const Node> images) {
+        if (expressions == visibilityExpressions && images == chatImages)
             return;
+        chatImages = std::move(images);
         visibilityExpressions = expressions;
         Rewrap();
     }
@@ -176,11 +176,27 @@ namespace perlin::ui {
         lines.clear();
         scroll = 0;
         for (const Message& m : messages)
-            if (ChatMessageVisible(visibilityExpressions, m.raw))
-                AppendWrapped(m.text, m.added, m.actions);
+            AppendMessage(m);
         while (lines.size() > kMaxLines)
             lines.pop_front();
         scroll = 0;
+    }
+
+    void ChatLog::AppendMessage(const Message& message) {
+        if (chatImages && message.actions.empty()) {
+            auto image = ResolveChatImage(*chatImages, message.raw, static_cast<float>(WrapWidth()));
+            if (!image.texture.empty()) {
+                if (scroll > 0)
+                    ++scroll;
+                Line line{};
+                line.added = message.added;
+                line.image = std::move(image);
+                lines.push_back(std::move(line));
+                return;
+            }
+        }
+        if (ChatMessageVisible(visibilityExpressions, message.raw))
+            AppendWrapped(message.text, message.added, message.actions);
     }
 
     void ChatLog::AppendWrapped(const std::string& text, uint64_t tick,
@@ -193,7 +209,7 @@ namespace perlin::ui {
             const auto& piece = pieces[row];
             if (scroll > 0)
                 scroll++;
-            Line line{piece, tick, {}, {}, 0, false, {}, {}};
+            Line line{piece, tick, {}, {}, 0, false, {}, {}, {}};
             size_t at = 0;
             while (urlAt < urls.size() && at < piece.size()) {
                 const std::string& u = urls[urlAt];
@@ -823,6 +839,7 @@ namespace perlin::ui {
             }
             HudState::ChatLine v;
             v.text = l.text;
+            v.image = l.image;
             v.alpha = d;
             v.row = i;
             if (l.fontVersion != (font.Version() ^ (McFont::JavaMetrics() ? 0x40000000u : 0u))) {

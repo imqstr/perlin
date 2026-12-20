@@ -2,6 +2,7 @@
 #include "client/systems/input/InputManager.hpp"
 #include "network/java/JavaChat.hpp"
 #include "client/ui/Scrollbar.hpp"
+#include "client/ui/JsonUi.hpp"
 #include "client/systems/model/CommandInfo.hpp"
 #include "client/systems/model/HudState.hpp"
 
@@ -35,7 +36,8 @@ namespace perlin::ui {
             float backgroundAlpha = 0.5f;
         };
         void SetLayout(const Layout& next);
-        void SetVisibilityExpressions(const std::vector<std::string>& expressions);
+        void SetVisibilityExpressions(const std::vector<std::string>& expressions,
+                                      std::shared_ptr<const Node> images = {});
 
         void AddMessage(const std::string& text, uint64_t tick);
         void AddRichMessage(java::RichChat message, uint64_t tick);
@@ -112,6 +114,7 @@ namespace perlin::ui {
             mutable uint32_t fontVersion = 0;
             mutable bool coordinateClicksReady = false;
             mutable std::vector<HudState::ChatLine::Click> urlClicks, coordinateClicks;
+            ChatImage image;
         };
         int WrapWidth() const {
             return std::max(1, static_cast<int>(layout.width / layout.scale));
@@ -149,6 +152,8 @@ namespace perlin::ui {
             std::vector<java::ChatAction> actions;
             std::vector<uint8_t> signature;
         };
+        void AppendMessage(const Message& message);
+        std::shared_ptr<const Node> chatImages;
         uint64_t messageId = 0;
         std::vector<std::string> visibilityExpressions;
         std::deque<Message> messages;

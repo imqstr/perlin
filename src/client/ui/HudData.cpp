@@ -599,6 +599,14 @@ namespace perlin::ui {
         for (const auto& l : s.chatLines) {
             mixs(l.text);
             mixq(l.alpha);
+            if (!l.image.texture.empty()) {
+                mixs(l.image.texture);
+                mixf(l.image.x);
+                mixf(l.image.y);
+                mixf(l.image.width);
+                mixf(l.image.height);
+                mixf(l.image.alpha);
+            }
             mix(static_cast<uint64_t>(l.row));
             mix(l.clicks.size());
             for (const auto& click : l.clicks) {

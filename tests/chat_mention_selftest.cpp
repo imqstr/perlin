@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include "client/ui/ChatLog.hpp"
+#include "client/ui/ChatImages.hpp"
 #include "client/ui/ChatMentions.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "client/systems/text/McFont.hpp"
@@ -49,6 +50,46 @@ int main() {
                              4, "Alice") == 0);
     assert(mentions::ReplacementEnd("hi @Alice then", 3, 6, "@Alice") == 9);
     assert(mentions::ReplacementEnd("@Jean \xC3\x89", 0, 6, "@Jean \xC3\x89") == 8);
+    {
+        Node message;
+        auto panel = std::make_unique<Node>();
+        panel->type = "panel";
+        std::string error;
+        assert(json::Value::Parse(R"({"visible":false,"size":["100% - 3px",9]})", panel->props, error));
+        json::Value bindings;
+        assert(json::Value::Parse(R"UI([
+            {"binding_name":"#chat_text","binding_type":"collection","binding_name_override":"#text",
+             "binding_collection_name":"chat_text_grid","binding_condition":"once"},
+            {"binding_type":"view","source_property_name":"(('%.3s' * #text) = '\uE001')",
+             "target_property_name":"#visible"}])UI",
+                                  bindings, error));
+        panel->bindings = bindings.ArrayOrEmpty();
+        auto image = std::make_unique<Node>();
+        image->type = "image";
+        assert(
+            json::Value::Parse(R"({"texture":"textures/ui/line","size":["100%",3]})", image->props, error));
+        panel->children.push_back(std::move(image));
+        message.children.push_back(std::move(panel));
+        ChatLog rows;
+        HudState state;
+        rows.SetLayout({.width = 80});
+        const std::string marker = "\uE001" + std::string(100, 'W');
+        rows.AddMessage(marker, 1);
+        rows.SetVisibilityExpressions({}, TakeChatImages(message));
+        rows.Fill(state, 1, 0);
+        assert(state.rawChat.front().text == marker);
+        assert(state.chatLines.size() == 1 && state.chatLines.front().text.empty());
+        const auto& line = state.chatLines.front().image;
+        assert(line.texture == "textures/ui/line" && line.width == 77 && line.height == 3 && line.y == 3);
+        rows.SetLayout({.width = 120});
+        rows.AddMessage("x\uE001", 2);
+        rows.Fill(state, 2, 0);
+        assert(state.chatLines.size() == 2 && state.chatLines[1].image.width == 117);
+        assert(state.chatLines[0].text == "x\uE001" && state.chatLines[0].image.texture.empty());
+        rows.SetVisibilityExpressions({});
+        rows.Fill(state, 2, 0);
+        assert(state.chatLines.size() > 2 && state.chatLines[1].image.texture.empty());
+    }
     ChatLog chat;
     chat.SetPlayers(players);
     chat.SetLocalPlayer("Alice Smith");
