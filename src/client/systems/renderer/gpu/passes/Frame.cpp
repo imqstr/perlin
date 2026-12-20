@@ -123,8 +123,8 @@ namespace perlin {
             Log("javapack", "{}; using normal renderer", jpackError);
         }
 #endif
-        if (jpack && jpackReady &&
-            (gpu.Api() == conduit::api::webgpu || jpack->TessellationFailed()) && !jpack->Error().empty()) {
+        if (jpack && jpackReady && (gpu.Api() == conduit::api::webgpu || jpack->TessellationFailed()) &&
+            !jpack->Error().empty()) {
             jpackError = jpack->Error();
             jpackReady = false;
             Log("javapack", "shader pack disabled: {} (using normal renderer)", jpackError);
@@ -366,7 +366,8 @@ namespace perlin {
             if (submitted)
                 Log("render", "first normal frame submitted on {}", rendererName);
             else if (action != Action::None) {
-                Log("render", "startup frame missing on {}: surface={} image={} targets={} extent={}x{} acquire failures={}",
+                Log("render",
+                    "startup frame missing on {}: surface={} image={} targets={} extent={}x{} acquire failures={}",
                     rendererName, frameSurfaceReady, frameImageReady, frameTargetsReady, width, height,
                     gpu.AcquireFailures());
                 if (action == Action::Recreate) {
@@ -374,7 +375,8 @@ namespace perlin {
                     gpu.InvalidateSurface();
                     InvalidatePresentedHistory();
                 } else if (action == Action::Report) {
-                    Log("render", "startup swapchain retries exhausted; try PERLIN_RENDERER=d3d11 to isolate the backend");
+                    Log("render",
+                        "startup swapchain retries exhausted; try PERLIN_RENDERER=d3d11 to isolate the backend");
                 }
             }
         }
@@ -832,6 +834,24 @@ namespace perlin {
                     s.discardDepth = true;
             }
         }
+        // Preserve the last world depth attachment until UnderHud runs, before hand depth clears.
+        if (!PackRunning() && gpu::ModGpuHub::Instance().NeedsWorldDepth()) {
+            for (auto& stage : stages) {
+                if (stage.kind != Stage::Kind::Pass || !stage.target.depth)
+                    continue;
+                if (std::ranges::any_of(stage.views, [](View view) {
+                        return view == View::Hand || view == View::Gui;
+                    }))
+                    break;
+                if (std::ranges::any_of(stage.views, [](View view) {
+                        return view == View::World || view == View::WorldLate || view == View::Entity ||
+                               view == View::Late;
+                    })) {
+                    stage.discardDepth = false;
+                    modScreen.worldDepth = stage.target.depth;
+                }
+            }
+        }
         if (!javaActive && !packActive && !PackRunning() && !PERLIN_ENV("PERLIN_NO_PASS_FUSION") &&
             !diagnostics::Profile().views) {
             FuseStages(shadowStages);
@@ -976,6 +996,7 @@ namespace perlin {
         features.Mark(*list, "mods_overlay");
         if (!underHudDone)
             modGpu->Record(*list, gpu::ModStage::UnderHud, &modScreen);
+        modScreen.worldDepth = {};
         modGpu->Record(*list, gpu::ModStage::Overlay, &modScreen);
         if (generate && hudlessTaken)
             CaptureFinal(*list, screen);
@@ -996,7 +1017,8 @@ namespace perlin {
         features.GpuEnd(*list, trialCpuMs);
         gpu.Transition(*list, image.texture, offscreen ? conduit::state::copy_src : conduit::state::present);
         if (profiler.Enabled())
-            profiler.Add(frame::Profiler::CommandRecording, StageMs(StageClock::now() - commandStart).count());
+            profiler.Add(frame::Profiler::CommandRecording,
+                         StageMs(StageClock::now() - commandStart).count());
         const auto submit = frame.measureFrameStages ? StageClock::now() : StageClock::time_point{};
         {
             frame::ProfileScope profile(frame::Profiler::FrameSubmit);

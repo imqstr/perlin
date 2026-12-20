@@ -8,6 +8,12 @@
 #include <vector>
 
 namespace perlin::itemvisual {
+    inline int PositiveLimit(const json::Value* component, const char* field, int maximum) {
+        const auto* value = component && component->IsObject() ? component->Find(field) : component;
+        const double n = value ? value->NumberOr(0) : 0;
+        return n >= 1 && n <= maximum && n == static_cast<int>(n) ? static_cast<int>(n) : 0;
+    }
+
     inline std::string IconKey(const json::Value* icon, int depth = 0) {
         if (!icon || depth > 5)
             return {};

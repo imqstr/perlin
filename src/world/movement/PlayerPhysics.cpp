@@ -788,8 +788,10 @@ namespace perlin::physics {
         const bool jumpInitiated = in.jump && !jumpIntent.scaffold && !jumpIntent.blockedBySwim && !glide &&
                                    !climbJump && s.onGround && s.jumpDelay == 0 && !water && !lava &&
                                    GroundJumpPermitted(s, in, world, gravity, frame.crouched, scratch);
-        if (jumpInitiated)
+        if (jumpInitiated) {
             PerformGroundJump(s, in, attr, world, frame.crouched);
+            s.vy *= in.jumpScale;
+        }
 
         if (glide)
             ApplyGlide(s, in, attr);
@@ -818,7 +820,8 @@ namespace perlin::physics {
         } else {
             Vec3& v = mv.velocity;
             v.y = bds::PostGroundVertical(static_cast<float>(v.y), s.fallDistance, gravity, attr.levitation,
-                                          attr.slowFalling, autoClimb, false, attr.airDrag, mv.bounceGravity);
+                                          attr.slowFalling, autoClimb, false, attr.airDrag, mv.bounceGravity,
+                                          in.gravityScale);
             v.x = DampHorizontal(v.x, friction);
             v.z = DampHorizontal(v.z, friction);
         }

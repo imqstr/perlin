@@ -120,12 +120,15 @@ namespace perlin::physics::bds {
     inline float PostGroundVertical(float velocity, float& fallDistance, const GravityFlags& flags,
                                     int levitationLevel, bool slowFalling, bool autoClimb,
                                     bool discardFriction = false, std::optional<float> airDrag = std::nullopt,
-                                    std::optional<BounceGravityCorrection> bounce = std::nullopt) {
+                                    std::optional<BounceGravityCorrection> bounce = std::nullopt,
+                                    float gravityScale = 1.0f) {
         if (levitationLevel > 0)
             velocity = LevitateVelocity(velocity, levitationLevel);
         else if (!autoClimb)
-            if (auto gravity = GroundGravity(velocity, flags, slowFalling))
+            if (auto gravity = GroundGravity(velocity, flags, slowFalling)) {
+                gravity->acceleration *= gravityScale;
                 velocity = ApplyGravity(velocity, fallDistance, *gravity, bounce);
+            }
         if (!autoClimb && !discardFriction)
             velocity = GroundVerticalDrag(velocity, flags.hasGravity, airDrag);
         return velocity;

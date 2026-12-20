@@ -1,3 +1,4 @@
+#include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/player/MovementState.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
 
@@ -464,6 +465,7 @@ namespace perlin {
         }
 
         state.yaw = BedrockYaw(camera.yaw);
+        mods::PresentationOverrides::Get().ApplyMovement(in, attributes);
         Record rec;
         rec.input = in;
         rec.attributes = attributes;
@@ -518,8 +520,8 @@ namespace perlin {
         const double horizontalTravel = std::hypot(state.x - before.x, state.z - before.z);
         const double verticalTravel = state.y - before.y;
         const double horizontalVelocity = attributes.speed > 0.0f ? std::hypot(state.vx, state.vz) : 0.0;
-        walkBob.Tick(horizontalTravel, horizontalVelocity, state.onGround && !flying, state.inWater && sprinting,
-                     verticalTravel, sneaking);
+        walkBob.Tick(horizontalTravel, horizontalVelocity, state.onGround && !flying,
+                     state.inWater && sprinting, verticalTravel, sneaking);
         // Measure the simulated step, excluding teleports and prediction corrections.
         tickTravelDistance = std::hypot(horizontalTravel, verticalTravel);
         travelDistance += tickTravelDistance;

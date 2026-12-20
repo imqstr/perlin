@@ -29,6 +29,7 @@ namespace perlin {
             for (auto& g : groups)
                 g.clear();
         curBlock = 0;
+        SetMaterial(1.0f, false);
         layer = RenderLayer::Solid;
         building = true;
         backSealed = false;
@@ -458,21 +459,29 @@ namespace perlin {
 
         const uint32_t packedNormal = PackColor(nx * 0.5f + 0.5f, ny * 0.5f + 0.5f, nz * 0.5f + 0.5f, shade);
         const float entity = static_cast<float>(curBlock);
+        alpha *= materialOpacity;
+        const RenderLayer drawLayer = materialOpacity >= 1.0f
+                                          ? layer
+                                          : (layer == RenderLayer::Cutout || layer == RenderLayer::Translucent
+                                                 ? RenderLayer::Translucent
+                                                 : RenderLayer::TranslucentCull);
 
         const float midU = (centerU - column - kInset) / kSpan, midV = (centerV - row - kInset) / kSpan;
         for (int i = 0; i < 4; i++) {
             const float u = (uv[i][0] * kTiles - column - kInset) / kSpan;
             const float w = (uv[i][1] * kTiles - row - kInset) / kSpan;
-            vertices.push_back({v[i][0], v[i][1], v[i][2], PackColor(c[i][0], c[i][1], c[i][2], alpha), u, w,
-                                PackLight(light[i][0], light[i][1]) | tile, packedNormal, entity, midU, midV,
-                                tangent + std::clamp(ao ? ao[i] : 1.0f, 0.0f, 1.0f) / 16.0f});
+            vertices.push_back(
+                {v[i][0], v[i][1], v[i][2], PackColor(c[i][0], c[i][1], c[i][2], alpha), u, w,
+                 (materialFullbright ? PackLight(15, 15) : PackLight(light[i][0], light[i][1])) | tile,
+                 packedNormal, entity, midU, midV,
+                 tangent + std::clamp(ao ? ao[i] : 1.0f, 0.0f, 1.0f) / 16.0f});
         }
 
         if (CaptureQuadInfo())
-            quads.push_back({curX, curY, curZ, curBlock, static_cast<uint8_t>(layer)});
+            quads.push_back({curX, curY, curZ, curBlock, static_cast<uint8_t>(drawLayer)});
 
-        std::vector<uint32_t>* target = &indices[static_cast<size_t>(layer)];
-        const int split = SplitSlot(layer);
+        std::vector<uint32_t>* target = &indices[static_cast<size_t>(drawLayer)];
+        const int split = SplitSlot(drawLayer);
         if (split >= 0 && !sections.empty()) {
             constexpr float kAxis = 0.99f;
             int group = 3;

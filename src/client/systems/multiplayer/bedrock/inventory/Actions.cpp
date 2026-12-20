@@ -17,6 +17,15 @@ namespace perlin {
     using inventory::SameRaw;
     using inventory::SameStack;
     namespace bedrock::actions {
+        int StackLimit(const std::string& full) {
+            if (full.contains(':') && !full.starts_with("minecraft:")) {
+                CustomItemDef item;
+                if (ServerBlocks::Instance().Item(full, item) && item.maxStack)
+                    return item.maxStack;
+            }
+            return inventory::VanillaStackLimit(full);
+        }
+
         int ArmorSlotOf(const std::string& full) {
             CustomItemDef custom;
             if (ServerBlocks::Instance().Item(full, custom) && custom.armorSlot >= 0)
@@ -129,9 +138,8 @@ namespace perlin {
             LockedInSlot(destinationRaw) ||
             (!destinationInfo.Empty() && !SameStack(sourceRaw, destinationRaw)))
             return false;
-        n = inventory::TransferCount(
-            n, sourceInfo.count, destinationInfo.count,
-            inventory::SlotCapacity(dst, inventory::VanillaStackLimit(sourceInfo.name)));
+        n = inventory::TransferCount(n, sourceInfo.count, destinationInfo.count,
+                                     inventory::SlotCapacity(dst, StackLimit(sourceInfo.name)));
         if (n == 0)
             return false;
         ItemStackRequestActionsEntry a;
@@ -170,10 +178,8 @@ namespace perlin {
         if (a == b || items.RawLocked(a).count != items.InfoLocked(a).count ||
             items.RawLocked(b).count != items.InfoLocked(b).count || LockedInSlot(items.RawLocked(a)) ||
             LockedInSlot(items.RawLocked(b)) ||
-            items.InfoLocked(a).count >
-                inventory::SlotCapacity(b, inventory::VanillaStackLimit(items.InfoLocked(a).name)) ||
-            items.InfoLocked(b).count >
-                inventory::SlotCapacity(a, inventory::VanillaStackLimit(items.InfoLocked(b).name)))
+            items.InfoLocked(a).count > inventory::SlotCapacity(b, StackLimit(items.InfoLocked(a).name)) ||
+            items.InfoLocked(b).count > inventory::SlotCapacity(a, StackLimit(items.InfoLocked(b).name)))
             return false;
         ItemStackRequestActionsEntry act;
         act.typeId = ItemStackRequestActionsEntryTypeId::Swap;
@@ -192,7 +198,7 @@ namespace perlin {
         auto& sourceInfo = items.InfoLocked(src);
         if (sourceInfo.Empty())
             return false;
-        const int max = inventory::VanillaStackLimit(sourceInfo.name);
+        const int max = StackLimit(sourceInfo.name);
         const int initial = sourceInfo.count;
         const int target = limit < 0 ? 0 : std::max(0, initial - limit);
         for (int pass = 0; pass < 2 && sourceInfo.count > target; pass++)

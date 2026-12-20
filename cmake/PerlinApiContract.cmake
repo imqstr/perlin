@@ -1,6 +1,4 @@
-# The client needs the complete revision-5 SDK, including the extension
-# schema inherited from the expanded revision-4 client. Check the generated
-# declarations, not just kApiRevision (an incomplete SDK also reports 5).
+# Verify the generated declarations required by the client before compiling plugins.
 function(perlin_check_api_contract sdk)
     set(types_path "${sdk}/sdk/perlin/gen/abi_types.hpp")
     set(spec_path "${sdk}/sdk/perlin/gen/abi_spec.hpp")
@@ -13,10 +11,14 @@ function(perlin_check_api_contract sdk)
     file(READ "${spec_path}" spec)
     set(missing "")
     string(REGEX MATCH "kApiRevision[ \t]*=[ \t]*([0-9]+)" revision "${types}")
-    if(NOT revision OR CMAKE_MATCH_1 LESS 5)
-        list(APPEND missing "API revision >= 5")
+    if(NOT revision OR CMAKE_MATCH_1 LESS 10)
+        list(APPEND missing "API revision >= 10")
     endif()
     foreach(type IN ITEMS
+        AsyncWork
+        TerrainMaterial
+        MovementTuning
+        WidgetPatch
         PluginService
         PluginServiceEntry
         PluginProfile
@@ -54,6 +56,8 @@ function(perlin_check_api_contract sdk)
     # Check the fixed wire IDs and generated typed op definitions. A bare
     # enum declaration is insufficient for the typed plugin dispatcher.
     foreach(entry IN ITEMS
+        "AsyncFramesSet=0x9100"
+        "TerrainMaterialsSet=0x9200"
         "ServicePublish=0x8200"
         "ServiceRemove=0x8201"
         "ServiceList=0x8202"
@@ -98,7 +102,7 @@ function(perlin_check_api_contract sdk)
         list(JOIN missing ", " details)
         message(FATAL_ERROR
             "Perlin API SDK is incomplete or incompatible: ${details}. "
-            "Update perlin-api to the complete revision-5 schema (including 95_extensions.papi), "
+            "Update perlin-api to the complete revision-10 SDK, "
             "or select a compatible checkout using PERLIN_API_SOURCE_DIR / PERLIN_API_TAG. "
             "The generated SDK at ${sdk} cannot compile this client.")
     endif()

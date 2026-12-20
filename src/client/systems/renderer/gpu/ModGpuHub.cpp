@@ -579,8 +579,13 @@ namespace perlin::gpu {
         if (!reader.valid())
             return HubStatus::BadArguments;
         stream::Command command;
-        while (reader.next(command))
+        while (reader.next(command)) {
+            stream::BindTexture binding;
+            if (command.op == stream::Cmd::BindTexture && command.read(binding) &&
+                binding.texture == kModWorldDepth)
+                decoded->samplesWorldDepth = true;
             decoded->commands.push_back(command);
+        }
         if (!reader.complete())
             return HubStatus::BadArguments;
         std::lock_guard lock(mutex);
@@ -730,6 +735,14 @@ namespace perlin::gpu {
         std::lock_guard lock(mutex);
         out.swap(ops);
         ops.clear();
+    }
+
+    bool ModGpuHub::NeedsWorldDepth() const {
+        std::lock_guard lock(mutex);
+        return std::ranges::any_of(layers, [](const auto& entry) {
+            const auto& layer = entry.second;
+            return layer.stage == ModStage::UnderHud && layer.stream && layer.stream->samplesWorldDepth;
+        });
     }
 
     bool ModGpuHub::AnyLayers() const {

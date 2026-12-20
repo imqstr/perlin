@@ -1,4 +1,5 @@
 #include "client/features/debug/DebugOverlay.hpp"
+#include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/resources/Brand.hpp"
@@ -323,6 +324,10 @@ namespace perlin::debug {
             } else {
                 say(i18n::Tr("perlin.state.nothing_targeted"));
             }
+        }
+        if (edge('M')) {
+            mods::showPluginStats = !mods::showPluginStats;
+            state.on = true;
         }
         if (edge('N')) {
             const ui::GameMode current = hudState.mode;

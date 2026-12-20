@@ -1,3 +1,4 @@
+#include "client/systems/resources/ServerBlocks.hpp"
 #include "client/features/mods/ModsInternal.hpp"
 #include "client/features/mods/ModHost.hpp"
 
@@ -93,6 +94,13 @@ namespace perlin {
             info.displayName = ui::UiAssets::Instance().ItemName(id, 0);
             info.maxDurability = ui::MaxDurability(id);
             info.maxStack = GuessMaxStack(id, info.maxDurability);
+            CustomItemDef custom;
+            if (ServerBlocks::Instance().Item(id, custom)) {
+                if (custom.maxDurability)
+                    info.maxDurability = custom.maxDurability;
+                if (custom.maxStack)
+                    info.maxStack = custom.maxStack;
+            }
             w.write(info);
             return Status::Ok;
         });

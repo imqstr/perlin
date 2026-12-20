@@ -1,4 +1,4 @@
-#include "client/systems/mods/ModManager.hpp"
+#include "client/systems/mods/ModInternal.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -235,7 +235,103 @@ static void ConcurrentChurn() {
     CHECK(violations == 0);
 }
 
+namespace perlin::mods {
+    struct ModApiTestAccess {
+        static void Dependencies() {
+            std::vector<PluginDescriptor> plugins{{"a_consumer", "1.0", {{"z_library", ">=1.2"}}},
+                                                  {"z_library", "1.2.3"}};
+            std::vector<size_t> order;
+            LoadInDependencyOrder(plugins, [&](size_t i) {
+                order.push_back(i);
+                return std::string{};
+            });
+            CHECK((order == std::vector<size_t>{1, 0}));
+            plugins[1].dependencies.push_back({"a_consumer", "*"});
+            order.clear();
+            LoadInDependencyOrder(plugins, [&](size_t i) {
+                order.push_back(i);
+                return std::string{};
+            });
+            CHECK(order.empty() && !plugins[0].error.empty() && !plugins[1].error.empty());
+        }
+        static void BackgroundFrames() {
+            using namespace abi;
+            ModManager manager;
+            manager.RegisterCore();
+            int snapshots = 0;
+            manager.Register(Op::PlayerState, [&](CallContext&, Reader&, Writer& out) {
+                out.put<int32_t>(++snapshots);
+                return Status::Ok;
+            });
+
+            // No worker: dispatch must return with the slot pending, without a timeout or data replacement.
+            ModManager::Plugin a, b;
+            std::vector<ModManager::Plugin*> plugins{&a, &b};
+            for (auto* plugin : plugins) {
+                plugin->loaded = true;
+                plugin->asyncFrames = true;
+            }
+            Writer frame;
+            frame.write(EventFrame{.dt = 0.125f});
+            manager.DispatchFrame(plugins, frame, 10000);
+            CHECK(a.job.snapshot && b.job.snapshot && a.job.snapshot == b.job.snapshot);
+            CHECK(snapshots == 1 && !a.job.done && !b.job.done);
+            manager.DispatchFrame(plugins, frame, 10000);
+            CHECK(a.frameDtAccum == 0.125f && snapshots == 1);
+            int32_t state = 0;
+            auto call = [&](Op op, const Writer& input = Writer{}) {
+                return manager.HostCall(a, static_cast<uint32_t>(op), input.Data(), input.Size(),
+                                        reinterpret_cast<uint8_t*>(&state), sizeof(state));
+            };
+            CHECK(call(Op::PlayerState) == 4 && state == 1);
+            CHECK(call(Op::PlayerState) == 4 && snapshots == 1);
+            CHECK(call(Op::Look) == static_cast<int32_t>(Status::Unavailable));
+            CHECK(call(Op::BatchApply) == static_cast<int32_t>(Status::Unavailable));
+
+            Writer task;
+            task.write(AsyncWork{12, {1, 2}});
+            CHECK(call(Op::AsyncTaskSubmit, task) == 0);
+            CHECK(call(Op::AsyncTaskSubmit, task) == static_cast<int32_t>(Status::Failed));
+            Writer cancel;
+            cancel.put<uint32_t>(12);
+            CHECK(call(Op::AsyncTaskCancel, cancel) == 0);
+            CHECK(call(Op::AsyncTaskCancel, cancel) == static_cast<int32_t>(Status::NotFound));
+            CHECK(call(Op::AsyncTaskSubmit, task) == 0);
+            a.job.done = true;
+            manager.DispatchFrame(plugins, frame, 10000);
+            CHECK(a.job.event == Event::AsyncTask && a.job.payload == task.data);
+            CHECK(a.job.tasks.empty() && snapshots == 2);
+            a.job.done = true;
+            manager.DispatchFrame(plugins, frame, 10000);
+            Reader merged(a.job.payload.data(), a.job.payload.size());
+            CHECK(a.job.event == Event::Frame && merged.get<float>() == 0.375f);
+            CHECK(b.job.snapshot && b.frameDtAccum == 0.375f);
+
+            a.job.done = b.job.done = true;
+            manager.workerCpuNs = 1000000000;
+            manager.DispatchFrame(plugins, frame, 10000);
+            CHECK(!a.job.snapshot && !b.job.snapshot);
+            CHECK(a.frameDtAccum == 0.125f);
+            for (int i = 0; i < 9; ++i)
+                manager.DispatchFrame(plugins, frame, 10000);
+            CHECK(a.job.snapshot && b.job.snapshot);
+
+            // One expensive callback must leave a turn for the next plugin next frame.
+            a.job.done = b.job.done = true;
+            manager.frameCursor = 0;
+            a.job.cpuNs = b.job.cpuNs = 200000000;
+            manager.DispatchFrame(plugins, frame, 10000);
+            CHECK(a.job.snapshot && !b.job.snapshot);
+            a.job.done = true;
+            manager.DispatchFrame(plugins, frame, 10000);
+            CHECK(b.job.snapshot && !a.job.snapshot);
+        }
+    };
+}
+
 int main() {
+    ModApiTestAccess::Dependencies();
+    ModApiTestAccess::BackgroundFrames();
     RegistrationLifecycle();
     ScopesAreIndependent();
     ReplacementSurvivesOldScopeClose();

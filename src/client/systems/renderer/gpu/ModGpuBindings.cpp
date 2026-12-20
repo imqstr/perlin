@@ -34,6 +34,10 @@ namespace perlin::gpu {
 
     void ModGpu::Run::ApplyUses(const Uses& u) {
         for (uint32_t id : u.sampled) {
+            if (id == kModWorldDepth && screen && screen->worldDepth) {
+                g.gpu.Transition(*list, screen->worldDepth, conduit::state::depth_read_sampled);
+                continue;
+            }
             Texture* t = Tex(id);
             if (!t || pass.attach.contains(id) || !(t->desc.usage & kUsageSampled))
                 continue;
@@ -131,12 +135,20 @@ namespace perlin::gpu {
         std::vector<conduit::bind_group_entry>& entries = g.textureEntryScratch;
         entries.clear();
         entries.reserve(textureSlots.size() * 2);
+        bool transient = false;
         for (const conduit::texture_slot& s : textureSlots) {
             const Slot& b = slots[s.slot];
             conduit::texture_handle handle = s.array ? g.gpu.WhiteArray() : g.gpu.White2D();
             uint32_t layer = 0;
             bool singleLayer = false;
-            if (b.texture) {
+            if (b.texture == kModWorldDepth) {
+                if (!screen || !screen->worldDepth || s.array || b.layer || b.sampler) {
+                    Err("world depth requires an UnderHud 2D slot with the default sampler and active world");
+                    return {};
+                }
+                transient = true;
+                handle = screen->worldDepth;
+            } else if (b.texture) {
                 Texture* t = Tex(b.texture);
                 const bool attached = pass.attach.contains(b.texture) && inPass;
                 if (!t)
@@ -158,7 +170,8 @@ namespace perlin::gpu {
                 }
             }
             conduit::sampler_handle sampler =
-                g.gpu.Sampler(s.unfilterable ? SamplerKind::PointClamp : SamplerKind::LinearClamp);
+                g.gpu.Sampler(s.unfilterable || b.texture == kModWorldDepth ? SamplerKind::PointClamp
+                                                                            : SamplerKind::LinearClamp);
             if (b.sampler) {
                 const auto it = res.samplers.find(b.sampler);
                 if (it != res.samplers.end())
@@ -192,14 +205,14 @@ namespace perlin::gpu {
             conduit::bind_group_desc gd;
             gd.layout = pack.textureLayout;
             gd.entries = entries;
-            gd.per_frame = g.textureGroups.size() >= 4096;
+            gd.per_frame = transient || g.textureGroups.size() >= 4096;
             gd.name = "mod textures";
             textures = dev.create_bind_group(gd);
             if (!textures) {
                 Err("could not create the texture bind group");
                 return {};
             }
-            if (g.textureGroups.size() < 4096)
+            if (!gd.per_frame)
                 g.textureGroups.emplace(key, textures);
             else
                 g.transientTextureGroups.emplace(key, textures);

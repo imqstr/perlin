@@ -18,7 +18,15 @@ namespace perlin {
     void MeshProfilePrint();
     void MesherInvalidateCaches();
     void MesherSetCullInnerLeaves(bool on);
+    struct BlockMaterial {
+        float opacity = 1.0f;
+        bool fullbright = false;
+    };
     struct BlockRemapTable {
+        std::vector<BlockMaterial> materials;
+        BlockMaterial Material(uint16_t id) const {
+            return id < materials.size() ? materials[id] : BlockMaterial{};
+        }
         std::vector<uint16_t> map;
         bool fullbright = false;
     };

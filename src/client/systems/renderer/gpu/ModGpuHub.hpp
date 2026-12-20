@@ -20,6 +20,7 @@ namespace perlin::gpu {
     enum class ModStage : uint8_t { Pre = 0, UnderHud = 1, Overlay = 2 };
     enum class ModResource : uint8_t { Pack = 0, Buffer = 1, Texture = 2, Sampler = 3, Pipeline = 4 };
 
+    inline constexpr uint32_t kModWorldDepth = 0xfffffffeu;
     constexpr uint32_t kModMaxPacks = 8;
     constexpr uint32_t kModMaxResources = 4096;
     constexpr uint32_t kModMaxTextureSide = 8192;
@@ -168,6 +169,7 @@ namespace perlin::gpu {
         ModCommandStream& operator=(const ModCommandStream&) = delete;
         const std::vector<uint8_t> bytes;
         std::vector<stream::Command> commands;
+        bool samplesWorldDepth = false;
     };
 
     struct ModLayer {
@@ -246,6 +248,7 @@ namespace perlin::gpu {
         void Error(const std::string& plugin, std::string message);
         void PushReadback(ModReadback readback);
         bool AnyLayers() const;
+        bool NeedsWorldDepth() const;
 
     private:
         struct PluginState {

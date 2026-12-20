@@ -1,4 +1,6 @@
 #include "client/features/mods/ModsInternal.hpp"
+#include "client/systems/mods/PresentationOverrides.hpp"
+#include <cstdio>
 #include "network/NetherNet.hpp"
 #include "client/features/mods/ModHost.hpp"
 
@@ -29,6 +31,31 @@ namespace perlin {
 
     }
     void ModHost::ApplyModDebugLines(std::vector<std::string>& left, std::vector<std::string>& right) {
+        if (mods::showPluginStats) {
+            const auto now = Clock::now();
+            if (now >= nextPluginStats) {
+                nextPluginStats = now + std::chrono::milliseconds(250);
+                pluginStats = {"Mods (F3+M) | last event | count | last / avg / peak (ms)"};
+                for (const auto& mod : deps.manager.List()) {
+                    if (!mod.enabled)
+                        continue;
+                    if (pluginStats.size() > 12) {
+                        pluginStats.emplace_back("...");
+                        break;
+                    }
+                    char stats[128];
+                    std::snprintf(stats, sizeof(stats), " | %llu | %.2f / %.2f / %.2f",
+                                  static_cast<unsigned long long>(mod.observedEvents), mod.lastEventMs,
+                                  mod.averageEventMs, mod.peakEventMs);
+                    const std::string event(abi::SnakeName(static_cast<abi::Event>(mod.lastEventId)));
+                    pluginStats.push_back(mod.name.substr(0, 40) + " " + mod.state + " | " +
+                                          (event.empty() ? "-" : event) + stats);
+                    if (!mod.error.empty())
+                        pluginStats.push_back(mod.error.substr(0, 100));
+                }
+            }
+            right.insert(right.end(), pluginStats.begin(), pluginStats.end());
+        }
         std::lock_guard lock(modHooks.mutex);
         for (const auto& [plugin, d] : modHooks.debug) {
             left.insert(left.end(), d.left.begin(), d.left.end());

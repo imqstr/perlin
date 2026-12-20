@@ -299,24 +299,24 @@ namespace perlin {
     }
 
     namespace {
-        constexpr DimensionInfo kDefaultDimensions[3] = {{0, -64, 24}, {1, 0, 8}, {2, 0, 16}};
-        DimensionInfo gDimensions[3] = {kDefaultDimensions[0], kDefaultDimensions[1], kDefaultDimensions[2]};
+        constexpr std::array<DimensionInfo, 4> kDefaultDimensions{
+            {{0, -64, 24}, {1, 0, 8}, {2, 0, 16}, {3, -64, 24}}};
+        auto gDimensions = kDefaultDimensions;
     }
 
     void ChunkCodec::ResetDimensions() {
-        for (int i = 0; i < 3; i++)
-            gDimensions[i] = kDefaultDimensions[i];
+        gDimensions = kDefaultDimensions;
     }
 
     void ChunkCodec::SetDimension(int id, int minY, int heightRange) {
-        if (id < 0 || id > 2 || heightRange <= 0)
+        if (id < 0 || static_cast<size_t>(id) >= gDimensions.size() || heightRange <= 0)
             return;
         gDimensions[id].minY = minY;
         gDimensions[id].slots = (heightRange + 15) / 16;
     }
 
     const DimensionInfo& ChunkCodec::Dimension(int id) {
-        return gDimensions[id == 1 ? 1 : id == 2 ? 2 : 0];
+        return gDimensions[static_cast<size_t>(id) < gDimensions.size() ? id : 0];
     }
 
     bool ChunkCodec::ParseSubChunk(const uint8_t* data, size_t size, SubChunkData& out, size_t& consumed,
@@ -389,8 +389,8 @@ namespace perlin {
         }
     }
 
-    bool ChunkCodec::ParseBiomeStorage(const uint8_t* data, size_t size, size_t& consumed,
-                                       BiomeCells& cells, bool havePrevious) {
+    bool ChunkCodec::ParseBiomeStorage(const uint8_t* data, size_t size, size_t& consumed, BiomeCells& cells,
+                                       bool havePrevious) {
         consumed = 0;
         if (!data || size == 0)
             return false;

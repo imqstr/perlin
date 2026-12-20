@@ -2,6 +2,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -12,6 +13,7 @@
 #include "client/systems/mods/ModSupport.hpp"
 #include "util/JsonValue.hpp"
 #include "host/PluginCore.hpp"
+#include "host/PluginDependencies.hpp"
 #include "host/WasmRuntime.hpp"
 
 namespace perlin::mods {
@@ -21,10 +23,19 @@ namespace perlin::mods {
     inline thread_local const void* tlsPlugin = nullptr;
     inline constexpr const char* kRevoked = "plugin revoked";
 
+    struct ModManager::FrameSnapshot {
+        struct Read {
+            abi::Status status = abi::Status::Unavailable;
+            abi::Writer data;
+        };
+        std::map<abi::Op, Read> reads;
+    };
+
     struct ModManager::Plugin {
         ModManager* owner = nullptr;
 
         std::string name, path, storage, root, manifest, manifestText;
+        PluginDescriptor descriptor;
         fs::file_time_type stamp = fs::file_time_type::min();
         uintmax_t size = 0;
         bool enabled = true;
@@ -63,6 +74,7 @@ namespace perlin::mods {
         std::atomic<bool> stuck{false};
         std::atomic<bool> revoked{false};
         AtomicSubscriptions subs;
+        std::atomic<uint32_t> lastEventId{0};
         std::atomic<double> lastEventMs{0};
         std::atomic<uint64_t> observedEvents{0}, observedEventNanos{0}, observedPeakNanos{0};
         std::atomic<bool> profileEnabled{false};
@@ -79,6 +91,9 @@ namespace perlin::mods {
         }
         Clock::time_point lastFrameAt{};
         float frameDtAccum = 0;
+        std::atomic<bool> asyncFrames{false};
+        bool lastWasTask = false;
+        uint64_t predictedCostNs = 50000;
         uint64_t serial = 0;
 
         std::thread thread;
@@ -90,6 +105,11 @@ namespace perlin::mods {
             abi::Event event = abi::Event::Tick;
             std::vector<uint8_t> payload;
             bool done = false;
+            std::deque<abi::AsyncWork> tasks;
+            std::shared_ptr<const FrameSnapshot> snapshot;
+            Clock::time_point deadline{};
+            uint64_t cpuNs = 0;
+            double elapsedMs = 0;
             uint32_t flags = 0;
             std::string error;
         } job;

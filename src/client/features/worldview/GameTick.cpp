@@ -142,7 +142,9 @@ namespace perlin::worldview {
                     if (!handIn.javaEdition && consumable)
                         handIn.consumeTicks = previewUse ? handRenderer.EatTicks() : acceptedUse;
                 }
+                modHost.HandTickHook(abi::Event::BeforeHandTick);
                 handRenderer.Tick(handIn, modHost.ModHand());
+                modHost.HandTickHook(abi::Event::AfterHandTick);
                 {
                     const int et = handRenderer.EatTicks();
                     if (et >= 7 && et % 4 == 3) {

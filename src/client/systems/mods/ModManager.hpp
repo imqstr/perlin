@@ -30,6 +30,7 @@ namespace perlin::mods {
         std::vector<std::string> hooks;
         std::vector<std::string> permissions;
         uint64_t size = 0;
+        uint32_t lastEventId = 0;
         double lastEventMs = 0;
         uint64_t observedEvents = 0;
         double averageEventMs = 0, peakEventMs = 0;
@@ -201,6 +202,14 @@ namespace perlin::mods {
 
     private:
         struct Plugin;
+        struct FrameSnapshot;
+        bool FinishAsync(Plugin& mod, bool wait);
+        bool FinishEvent(Plugin& mod, std::unique_lock<std::mutex>& lock);
+        void DispatchFrame(const std::vector<Plugin*>& plugins, const abi::Writer& payload, double budgetMs);
+        std::shared_ptr<const FrameSnapshot> CaptureFrame();
+        std::atomic<uint64_t> workerCpuNs{0};
+        int64_t frameDebtNs = 0;
+        size_t frameCursor = 0;
         mutable std::mutex mutex;
         ImageLoader imageLoader;
         AtomicSubscriptions wanted{Subscriptions{}};

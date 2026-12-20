@@ -44,9 +44,8 @@ namespace perlin {
                 if (slotItem.Empty() || craftedRecipe < 0 ||
                     craftedRecipe >= static_cast<int>(recipes.size()))
                     return false;
-                if (!cursor.Empty() &&
-                    (!SameStack(cursorRaw, slotRaw) ||
-                     cursor.count + slotItem.count > inventory::VanillaStackLimit(cursor.name)))
+                if (!cursor.Empty() && (!SameStack(cursorRaw, slotRaw) ||
+                                        cursor.count + slotItem.count > StackLimit(cursor.name)))
                     return false;
                 const session::ItemStackInfo outInfo = slotItem;
                 const ItemV4 outRaw = slotRaw;
@@ -76,7 +75,7 @@ namespace perlin {
                     !cursor.name.contains("carpet"))
                     return false;
             }
-            const int max = cursorEmpty ? 64 : inventory::VanillaStackLimit(cursor.name);
+            const int max = cursorEmpty ? 64 : StackLimit(cursor.name);
             if (!right) {
                 if (cursorEmpty) {
                     if (slotEmpty)
@@ -138,7 +137,7 @@ namespace perlin {
                     const auto& raw = RawLocked(d);
                     if (raw.count == dst.count && dst.Empty() == (raw.networkId == 0) && !LockedInSlot(raw) &&
                         (dst.Empty() || SameStack(raw, outRaw)))
-                        room += std::max(0, inventory::VanillaStackLimit(outInfo.name) - dst.count);
+                        room += std::max(0, StackLimit(outInfo.name) - dst.count);
                 }
                 // Perlite accepts up to 64 recipe executions in one request. A
                 // normal crafting-grid stack also holds at most 64 ingredients.
@@ -257,7 +256,7 @@ namespace perlin {
                 if (addrEmpty || craftedRecipe < 0 || craftedRecipe >= static_cast<int>(recipes.size()))
                     return false;
                 if ((!hotbarEmpty && !SameStack(RawLocked(hotbar), RawLocked(inventory::kOutput))) ||
-                    hotbarItem.count + addressItem.count > inventory::VanillaStackLimit(addressItem.name) ||
+                    hotbarItem.count + addressItem.count > StackLimit(addressItem.name) ||
                     LockedInSlot(RawLocked(hotbar)))
                     return false;
                 const session::ItemStackInfo outInfo = addressItem;
@@ -352,7 +351,7 @@ namespace perlin {
             if (cursor.Empty())
                 return false;
             const ItemV4 cursorRaw = RawLocked(inventory::kCursor);
-            const int max = inventory::VanillaStackLimit(cursor.name);
+            const int max = StackLimit(cursor.name);
             std::vector<int> valid;
             for (int a : slots) {
                 if (a < 0 || (a >= inventory::kPlayerSlots && a < inventory::kChest0) ||

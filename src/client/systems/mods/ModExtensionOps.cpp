@@ -4,6 +4,33 @@ namespace perlin::mods {
     void ModManager::RegisterExtensionOps() {
         using abi::Op;
         using abi::Status;
+        Handle<Op::AsyncFramesSet>([](CallContext& ctx, const abi::AsyncFramesSetRequest& req) {
+            static_cast<Plugin*>(ctx.user)->asyncFrames = req.enabled;
+            return Status::Ok;
+        });
+        Handle<Op::AsyncTaskSubmit>([](CallContext& ctx, const abi::AsyncWork& req) {
+            if (!req.id || req.input.size() > 65536)
+                return Status::BadArguments;
+            auto& mod = *static_cast<Plugin*>(ctx.user);
+            if (!mod.subs.Has(abi::Event::AsyncTask))
+                return Status::Unavailable;
+            std::lock_guard lock(mod.job.mutex);
+            auto& tasks = mod.job.tasks;
+            if (tasks.size() >= 16 || std::ranges::find(tasks, req.id, &abi::AsyncWork::id) != tasks.end())
+                return Status::Failed;
+            tasks.push_back(req);
+            return Status::Ok;
+        });
+        Handle<Op::AsyncTaskCancel>([](CallContext& ctx, const abi::AsyncTaskCancelRequest& req) {
+            auto& job = static_cast<Plugin*>(ctx.user)->job;
+            std::lock_guard lock(job.mutex);
+            return std::erase_if(job.tasks,
+                                 [&](const auto& task) {
+                                     return task.id == req.id;
+                                 })
+                       ? Status::Ok
+                       : Status::NotFound;
+        });
         const auto valid = [](const std::string& s) {
             return !s.empty() && s.size() <= 128 && std::ranges::all_of(s, [](unsigned char c) {
                 return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||

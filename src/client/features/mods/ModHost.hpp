@@ -174,6 +174,8 @@ namespace perlin {
         abi::Screen CurrentScreen() const;
         void ApplyModCamera(float& fov, glm::mat4& viewEffect);
         void DropModHooks(const std::string& plugin);
+        std::chrono::steady_clock::time_point nextPluginStats{};
+        std::vector<std::string> pluginStats;
         void ApplyModDebugLines(std::vector<std::string>& left, std::vector<std::string>& right);
         void ApplyModFog(FogState& fog);
 
@@ -186,6 +188,7 @@ namespace perlin {
         int ModFrameLimit(int fps) const;
         void PumpModHooks(GameSession* live);
         void SetupModExtra();
+        void HandTickHook(abi::Event event);
         void SetupModRev2();
         void PumpModRev2();
         void DropModRev2(const std::string& plugin);
@@ -261,6 +264,7 @@ namespace perlin {
             float playerYaw = 0.0f, playerPitch = 0.0f;
             float detachYaw = 0.0f, detachPitch = 0.0f;
             std::map<std::string, abi::BlockRemapData> remaps;
+            std::map<std::string, std::vector<abi::TerrainMaterial>> materials;
             size_t remapPaletteCount = 0;
             abi::BlockRemapStateData remapState;
             struct BoneSet {

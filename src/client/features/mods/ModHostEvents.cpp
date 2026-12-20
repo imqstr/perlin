@@ -778,7 +778,7 @@ namespace perlin {
         PumpModExtra(live);
         PumpModRev2();
 
-        if (mm.WantsEvent(abi::Event::Frame)) {
+        if (mm.WantsEvent(abi::Event::Frame) || mm.WantsEvent(abi::Event::AsyncTask)) {
             abi::EventFrame f;
             f.dt = dt;
             f.fps = static_cast<float>(deps.frameStats().fps);

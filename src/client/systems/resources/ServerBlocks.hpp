@@ -46,6 +46,8 @@ namespace perlin {
         std::string icon;
         std::string blockIcon;
         std::string displayName;
+        int maxStack = 0;
+        int maxDurability = 0;
         int armorSlot = -1;
         int useTicks = 0;
         // Native ComponentItem defaults to .35 without UseModifiers, but to

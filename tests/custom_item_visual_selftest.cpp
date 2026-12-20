@@ -19,6 +19,12 @@ int main() {
         const auto value = parse(source);
         assert(itemvisual::IconKey(&value) == "swim:throwing_tnt");
     }
+    const auto properties = parse(R"({"max_stack_size":12,"max_durability":3000,"invalid":1.5})");
+    assert(itemvisual::PositiveLimit(&properties, "max_stack_size", 255) == 12);
+    assert(itemvisual::PositiveLimit(&properties, "max_durability", 65535) == 3000);
+    assert(!itemvisual::PositiveLimit(&properties, "max_durability", 255));
+    assert(!itemvisual::PositiveLimit(&properties, "invalid", 255));
+    assert(!itemvisual::PositiveLimit(nullptr, "missing", 255));
     const auto empty = parse(R"({"textures":{"default":""}})");
     assert(itemvisual::IconKey(&empty).empty());
     const auto placer = parse(R"({"block":{"name":"tnt"}})");

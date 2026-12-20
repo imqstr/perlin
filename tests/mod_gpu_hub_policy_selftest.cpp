@@ -40,6 +40,18 @@ int main() {
     CHECK(hub.SnapshotLayers(ModStage::Overlay)->empty());
     CHECK(overlay->size() == 1);
 
+    S::Writer depth;
+    depth.add(S::Cmd::BindTexture, S::BindTexture{0, kModWorldDepth, 0, 0});
+    const auto bytes = depth.finish();
+    const std::vector<uint8_t> sample(bytes.begin(), bytes.end());
+    CHECK(!hub.NeedsWorldDepth());
+    CHECK(hub.Submit(plugin, "depth", ModStage::Overlay, 0, false, sample) == HubStatus::Ok);
+    CHECK(!hub.NeedsWorldDepth());
+    CHECK(hub.Submit(plugin, "depth", ModStage::UnderHud, 0, true, sample) == HubStatus::Ok);
+    CHECK(hub.NeedsWorldDepth());
+    CHECK(hub.SnapshotLayers(ModStage::UnderHud)->size() == 1);
+    CHECK(!hub.NeedsWorldDepth());
+
     ModBufferDesc desc;
     desc.size = 128;
     desc.usage = 1;

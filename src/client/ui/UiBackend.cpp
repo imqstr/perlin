@@ -1,3 +1,4 @@
+#include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/ui/UiBackend.hpp"
 #include "client/ui/OverlayTransition.hpp"
 
@@ -52,6 +53,7 @@ namespace perlin::ui {
         int guiW = 0, guiH = 0, scale = 1;
         struct Doc {
             SceneDoc document;
+            std::unique_ptr<Scene> unmodified;
             draw::Rendered rendered;
             draw::HoverSet hover;
             bool dirty = true;
@@ -448,7 +450,41 @@ namespace perlin::ui {
         static const McFont& Font() {
             return McFont::Instance();
         }
+        uint64_t widgetRevision = 0;
+        std::shared_ptr<const mods::WidgetOverrides> widgetRules;
+        static void Invalidate(Doc& doc) {
+            doc.hover.clear();
+            doc.hitValid = false;
+            doc.hoverValid = false;
+            doc.rendered.hits.clear();
+            doc.dirty = true;
+        }
+
+        void SyncWidgets() {
+            const auto& overrides = mods::PresentationOverrides::Get();
+            const auto revision = overrides.Revision();
+            if (revision == widgetRevision)
+                return;
+            widgetRules = overrides.Widgets();
+            widgetRevision = revision;
+            for (const int index : {kSlotDocument, kSlotOverlay}) {
+                Doc* d = slots[index].current.get();
+                if (!d)
+                    continue;
+                Invalidate(*d);
+                if (d->unmodified)
+                    d->document.scene = std::move(*d->unmodified);
+                d->unmodified.reset();
+                if (widgetRules) {
+                    d->unmodified = std::make_unique<Scene>(d->document.scene);
+                    widgetRules->Apply(d->document.scene);
+                }
+            }
+            settled = false;
+        }
+
         void UpdateAll() {
+            SyncWidgets();
             const uint32_t fontStamp = draw::FontStamp();
             if (settled && fontStamp == settledFont && !slots[kSlotExit].current)
                 return;
@@ -478,8 +514,10 @@ namespace perlin::ui {
             (void)error;
             if (!renderer)
                 return false;
+            SyncWidgets();
             Slot& slot = slots[slotIndex];
-            if (slot.current && slot.current->document.scene == scene)
+            if (slot.current && (slot.current->unmodified ? *slot.current->unmodified
+                                                          : slot.current->document.scene) == scene)
                 return true;
             static const bool dump = std::getenv("PERLIN_UI_DUMP") != nullptr;
             if (dump) {
@@ -491,12 +529,12 @@ namespace perlin::ui {
                 slot.current = std::make_unique<Doc>();
             // Hit and hover entries point into Scene; invalidate before replacing it.
             Doc& current = *slot.current;
-            current.hover.clear();
-            current.hitValid = false;
-            current.hoverValid = false;
-            current.rendered.hits.clear();
+            Invalidate(current);
             current.document.scene = std::forward<S>(scene);
-            current.dirty = true;
+            if (widgetRules && (slotIndex == kSlotDocument || slotIndex == kSlotOverlay)) {
+                current.unmodified = std::make_unique<Scene>(current.document.scene);
+                widgetRules->Apply(current.document.scene);
+            }
             settled = false;
             return true;
         }

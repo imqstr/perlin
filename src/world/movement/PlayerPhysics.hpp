@@ -166,6 +166,7 @@ namespace perlin::physics {
         std::vector<bds::MovementEffect> movementEffects;
 
         std::optional<bds::Float3> mobIntent;
+        float gravityScale = 1, jumpScale = 1;
     };
 
     struct State {

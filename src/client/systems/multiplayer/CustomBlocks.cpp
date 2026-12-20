@@ -114,6 +114,12 @@ namespace perlin {
                 continue;
             CustomItemDef def;
             def.name = item.name;
+            def.maxStack = itemvisual::PositiveLimit(FindKey(nbt, "item_properties"), "max_stack_size", 255);
+            if (!def.maxStack)
+                def.maxStack =
+                    itemvisual::PositiveLimit(FindKey(nbt, "minecraft:max_stack_size"), "value", 255);
+            def.maxDurability =
+                itemvisual::PositiveLimit(FindKey(nbt, "minecraft:durability"), "max_durability", 65535);
             def.icon = itemvisual::IconKey(FindKey(nbt, "minecraft:icon"));
             if (def.icon.empty())
                 def.icon = itemvisual::IconKey(FindKey(nbt, "icon"));
@@ -249,7 +255,8 @@ namespace perlin {
                 for (const json::Value& p : props->ArrayOrEmpty()) {
                     const json::Value* name = p.Find("name");
                     const json::Value* values = p.Find("enum");
-                    if (!name || !name->IsString() || !values || !values->IsArray() || values->ArrayOrEmpty().empty())
+                    if (!name || !name->IsString() || !values || !values->IsArray() ||
+                        values->ArrayOrEmpty().empty())
                         continue;
                     Prop prop;
                     prop.name = name->StringOrEmpty();
@@ -342,7 +349,8 @@ namespace perlin {
                         collision.permutations.emplace_back(cond->StringOrEmpty(), std::move(set));
                     CollisionSet selection = ParseBlockBoxComponent(comps->Find("minecraft:selection_box"));
                     if (selection.defined)
-                        collision.selectionPermutations.emplace_back(cond->StringOrEmpty(), std::move(selection));
+                        collision.selectionPermutations.emplace_back(cond->StringOrEmpty(),
+                                                                     std::move(selection));
                     if (auto transform = ParseBlockTransform(comps->Find("minecraft:transformation")))
                         collision.transformPermutations.emplace_back(cond->StringOrEmpty(), *transform);
                     if (auto offset = ParseBlockOffsetDefinition(comps->Find("minecraft:random_offset")))

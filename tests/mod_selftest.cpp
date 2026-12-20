@@ -185,6 +185,41 @@ int main(int argc, char** argv) {
         }
         CHECK(up);
         CHECK(Find("second").name.empty());
+
+        const auto install = [&](const char* id, const char* manifest) {
+            const auto root = other / id;
+            fs::create_directories(root);
+            std::ofstream(root / "mod.wasm", std::ios::binary)
+                .write(reinterpret_cast<const char*>(first.data()),
+                       static_cast<std::streamsize>(first.size()));
+            std::ofstream(root / "manifest.json") << manifest;
+        };
+        const auto info = [&](const char* id) {
+            for (const auto& entry : independent.List())
+                if (entry.name == id)
+                    return entry;
+            return ModInfo{};
+        };
+        install("a_consumer", R"({"main":"mod.wasm","dependencies":{"z_library":">=1.2"}})");
+        independent.SetDisabled({});
+        independent.Update();
+        CHECK(info("a_consumer").error == "dependency: missing z_library");
+        CHECK(info("a_consumer").loads == 0);
+        install("z_library", R"({"main":"mod.wasm","version":"1.0"})");
+        independent.ReloadAll();
+        independent.Update();
+        CHECK(info("a_consumer").error == "dependency: requires z_library >=1.2");
+        install("z_library", R"({"main":"mod.wasm","version":"1.2.3"})");
+        independent.ReloadAll();
+        independent.Update();
+        CHECK(info("z_library").state == "running");
+        CHECK(info("a_consumer").state == "running" && info("a_consumer").loads == 1);
+        independent.SetDisabled({"z_library"});
+        independent.Update();
+        CHECK(info("a_consumer").error == "dependency: missing z_library");
+        independent.SetDisabled({});
+        independent.Update();
+        CHECK(info("a_consumer").state == "running" && info("a_consumer").loads == 2);
         independent.Stop();
         fs::remove_all(other);
     }

@@ -18,7 +18,7 @@ namespace perlin::gpu {
         ~ModGpu();
 
         struct Screen {
-            conduit::texture_handle color;
+            conduit::texture_handle color, worldDepth;
             uint32_t width = 0, height = 0;
             conduit::format format = conduit::format::bgra8_unorm;
         };

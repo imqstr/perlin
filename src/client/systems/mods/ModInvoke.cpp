@@ -41,7 +41,35 @@ namespace perlin::mods {
         std::lock_guard gateLock(mod.gate);
         if (mod.revoked)
             return INT32_MIN;
-        CallContext ctx{mod.name, mod.permissions, mod.storage, &mod, mod.apiRevision};
+        CallContext ctx{mod.name, mod.job.snapshot ? 0u : mod.permissions, mod.storage, &mod,
+                        mod.apiRevision};
+        const auto opId = static_cast<abi::Op>(op);
+        // Background guests must never enter live game services or a batch that can bypass this filter.
+        if (const auto& snapshot = mod.job.snapshot) {
+            const auto read = snapshot->reads.find(opId);
+            if (read != snapshot->reads.end()) {
+                if (inLen != 0)
+                    return static_cast<int32_t>(abi::Status::BadArguments);
+                return Reply(read->second.status, read->second.data, out, outCap);
+            }
+            switch (opId) {
+            case abi::Op::Clock:
+            case abi::Op::Log:
+            case abi::Op::ApiInfo:
+            case abi::Op::GfxSubmit:
+            case abi::Op::GfxClear:
+            case abi::Op::UiSubmit:
+            case abi::Op::UiClear:
+            case abi::Op::AsyncFramesSet:
+            case abi::Op::AsyncTaskSubmit:
+            case abi::Op::AsyncTaskCancel:
+                break;
+            default:
+                return static_cast<int32_t>(abi::Status::Unavailable);
+            }
+        }
+        if (op == static_cast<uint32_t>(abi::Op::AsyncTaskSubmit) && inLen > 65536 + 8)
+            return static_cast<int32_t>(abi::Status::BadArguments);
         if (op == static_cast<uint32_t>(abi::Op::AudioVoiceStart) && outCap < sizeof(uint64_t))
             return -(abi::kNeedMoreBase + static_cast<int32_t>(sizeof(uint64_t)));
         // The apply batch has a fixed-size reply; reject undersized buffers before
@@ -60,7 +88,6 @@ namespace perlin::mods {
         abi::Reader reader(in, inLen);
         abi::Writer writer;
         static const bool wireCheck = std::getenv("PERLIN_MOD_WIRE_CHECK") != nullptr;
-        const auto opId = static_cast<abi::Op>(op);
         if (wireCheck && !abi::host::RequestMatchesSchema(opId, {in, inLen}))
             Log("mods", "wire check: {} sent {} bytes to {} that do not match the schema", mod.name, inLen,
                 abi::NameOf(opId));

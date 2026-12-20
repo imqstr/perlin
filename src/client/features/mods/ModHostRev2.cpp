@@ -1,3 +1,4 @@
+#include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/features/mods/ModsInternal.hpp"
 #include "client/features/mods/ModHost.hpp"
 
@@ -83,7 +84,7 @@ namespace perlin {
 
     void ModHost::RebuildBlockRemap() {
         modRev2.remapState = {};
-        if (modRev2.remaps.empty()) {
+        if (modRev2.remaps.empty() && modRev2.materials.empty()) {
             MesherSetBlockRemap(nullptr);
             modRev2.remapPaletteCount = 0;
             return;
@@ -169,6 +170,25 @@ namespace perlin {
                 table->map[local] = 0;
                 modRev2.remapState.hidden++;
             }
+        }
+        if (!modRev2.materials.empty()) {
+            std::vector<std::pair<Pattern, BlockMaterial>> materials;
+            for (const auto& [plugin, entries] : modRev2.materials)
+                for (const auto& entry : entries)
+                    materials.emplace_back(Pattern::From(entry.match),
+                                           BlockMaterial{entry.opacity, entry.fullbright});
+            table->materials.resize(count);
+            for (size_t i = 1; i < count; ++i)
+                for (const auto& [pattern, material] : materials)
+                    if (pattern.Matches(names[i])) {
+                        table->materials[i] = material;
+                        break;
+                    }
+            for (auto& id : table->map)
+                if (id && table->Material(id).opacity == 0) {
+                    id = 0;
+                    ++modRev2.remapState.hidden;
+                }
         }
         modRev2.remapState.active = true;
         modRev2.remapState.fullbright = fullbright;
@@ -323,11 +343,14 @@ namespace perlin {
         }
         anim::gFirstPersonStyle.store(first, std::memory_order_relaxed);
         anim::gThirdPersonStyle.store(third, std::memory_order_relaxed);
-        if (!modRev2.remaps.empty() && ModPalette().Count() != modRev2.remapPaletteCount)
+        if ((!modRev2.remaps.empty() || !modRev2.materials.empty()) &&
+            ModPalette().Count() != modRev2.remapPaletteCount)
             RebuildBlockRemap();
     }
 
     void ModHost::DropModRev2(const std::string& plugin) {
+        mods::PresentationOverrides::Get().SetWidgets(plugin, {});
+        mods::PresentationOverrides::Get().SetMovement(plugin, {}, false);
         std::lock_guard lock(modRev2.mutex);
         if (modRev2.detachPlugin == plugin) {
             modRev2.detachPlugin.clear();
@@ -337,12 +360,20 @@ namespace perlin {
         const size_t removed = std::erase_if(modRev2.remaps, [&](const auto& p) {
             return p.first.starts_with(prefix);
         });
-        if (removed)
+        if (modRev2.materials.erase(plugin) || removed)
             RebuildBlockRemap();
         std::erase_if(modRev2.bones, [&](const auto& p) {
             return p.first.first == plugin;
         });
         modRev2.styles.erase(plugin);
+    }
+
+    void ModHost::HandTickHook(abi::Event event) {
+        if (!deps.manager.WantsEvent(event))
+            return;
+        abi::Writer w;
+        w.write(abi::EventTick{0.05f, deps.hudTicks()});
+        deps.manager.Dispatch(event, w);
     }
 
     void ModHost::SetupModRev2() {
@@ -382,6 +413,60 @@ namespace perlin {
                 out.pitch = -modRev2.detachPitch;
             }
             w.write(out);
+            return Status::Ok;
+        });
+
+        scope.Register(Op::ClientMovementTune, [](CallContext& ctx, abi::Reader& r, abi::Writer&) {
+            const auto d = r.read<abi::MovementTuning>();
+            if (!r.Ok())
+                return Status::BadArguments;
+            for (float v : {d.gravity, d.jump, d.speed})
+                if (!Finite(v) || v < 0 || v > 4)
+                    return Status::BadArguments;
+            mods::PresentationOverrides::Get().SetMovement(ctx.plugin, {d.gravity, d.jump, d.speed, d.noClip},
+                                                           d.enabled);
+            return Status::Ok;
+        });
+        scope.Register(Op::WidgetPatchesSet, [](CallContext& ctx, abi::Reader& r, abi::Writer&) {
+            auto d = r.read<abi::WidgetPatchesSetRequest>();
+            if (!r.Ok() || d.patches.size() > 128)
+                return Status::BadArguments;
+            mods::WidgetOverrides::Rules rules;
+            for (auto& p : d.patches) {
+                if (p.id.empty() || p.id.size() > 256 || p.text.size() > 1024 || !Finite(p.dx) ||
+                    !Finite(p.dy) || std::abs(p.dx) > 8192 || std::abs(p.dy) > 8192 ||
+                    (p.theme != "*" && !std::ranges::contains(mods::kSceneThemes, p.theme)))
+                    return Status::BadArguments;
+                rules.push_back(
+                    {std::move(p.theme), std::move(p.id), p.hidden, p.dx, p.dy, std::move(p.text)});
+            }
+            mods::PresentationOverrides::Get().SetWidgets(ctx.plugin, std::move(rules));
+            return Status::Ok;
+        });
+
+        scope.Register(Op::TerrainMaterialsSet, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
+            auto d = r.read<abi::TerrainMaterialsSetRequest>();
+            if (!r.Ok() || d.rules.size() > 128)
+                return Status::BadArguments;
+            for (const auto& rule : d.rules)
+                if (rule.match.empty() || rule.match.size() > 128 || !Finite(rule.opacity) ||
+                    rule.opacity < 0 || rule.opacity > 1)
+                    return Status::BadArguments;
+            std::lock_guard lock(modRev2.mutex);
+            auto it = modRev2.materials.find(ctx.plugin);
+            if (d.rules.empty()) {
+                if (it == modRev2.materials.end())
+                    return Status::Ok;
+                modRev2.materials.erase(it);
+            } else {
+                if (it != modRev2.materials.end() &&
+                    std::ranges::equal(it->second, d.rules, [](auto& a, auto& b) {
+                        return a.match == b.match && a.opacity == b.opacity && a.fullbright == b.fullbright;
+                    }))
+                    return Status::Ok;
+                modRev2.materials[ctx.plugin] = std::move(d.rules);
+            }
+            RebuildBlockRemap();
             return Status::Ok;
         });
 

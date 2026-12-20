@@ -62,7 +62,7 @@ namespace perlin {
                 return false;
             auto& dst = InfoLocked(addr);
             session::ItemStackInfo out = found->info;
-            out.count = inventory::VanillaStackLimit(out.name);
+            out.count = StackLimit(out.name);
             ItemV4 raw = rawIt->second;
             raw.count = static_cast<uint16_t>(out.count);
             if (!dst.Empty() && !SameStack(RawLocked(addr), raw))
@@ -95,13 +95,13 @@ namespace perlin {
             if (found == game.creative.items.end() || rawIt == creativeRaw.end())
                 return false;
             session::ItemStackInfo out = found->info;
-            out.count = mode == 1 ? 1 : inventory::VanillaStackLimit(out.name);
+            out.count = mode == 1 ? 1 : StackLimit(out.name);
             ItemV4 raw = rawIt->second;
             raw.count = static_cast<uint16_t>(out.count);
             auto& C = InfoLocked(inventory::kCursor);
             const ItemV4& cRaw = RawLocked(inventory::kCursor);
             if (mode != 2 && !C.Empty() &&
-                (!SameStack(cRaw, raw) || C.count + out.count > inventory::VanillaStackLimit(C.name)))
+                (!SameStack(cRaw, raw) || C.count + out.count > StackLimit(C.name)))
                 return false;
             InventoryMover mover{*this, r};
             ItemStackRequestActionsEntry craft;
@@ -191,8 +191,8 @@ namespace perlin {
         uint64_t generation;
         {
             std::lock_guard lock(game.statusMutex);
-            if (!DroppableSlot(game.inventory, slot, legacyInventory) ||
-                InfoLocked(slot).Empty() || LockedInSlot(RawLocked(slot)))
+            if (!DroppableSlot(game.inventory, slot, legacyInventory) || InfoLocked(slot).Empty() ||
+                LockedInSlot(RawLocked(slot)))
                 return false;
             generation = containerGeneration;
         }

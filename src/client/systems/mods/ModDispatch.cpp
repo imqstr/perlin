@@ -12,6 +12,8 @@
 #include <random>
 #include <set>
 #include "util/Log.hpp"
+#include "util/GamePerformance.hpp"
+#include <charconv>
 
 namespace perlin::mods {
     using Clock = std::chrono::steady_clock;
@@ -104,8 +106,16 @@ namespace perlin::mods {
             lock.unlock();
             if (kind == Plugin::Job::Kind::Load)
                 self->WorkerLoad(*mod);
-            else
+            else {
+                const auto started = Clock::now();
+                const double cpuStart = performance::CurrentThreadCpuMilliseconds();
                 self->WorkerEvent(*mod);
+                const double cpuMs = performance::CurrentThreadCpuMilliseconds() - cpuStart;
+                auto& job = mod->job;
+                job.elapsedMs = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
+                job.cpuNs = static_cast<uint64_t>((cpuMs > 0 ? cpuMs : job.elapsedMs) * 1e6);
+                self->workerCpuNs.fetch_add(job.cpuNs, std::memory_order_relaxed);
+            }
             lock.lock();
             mod->job.done = true;
             mod->job.finished.notify_all();
@@ -166,6 +176,7 @@ namespace perlin::mods {
 
     void ModManager::WorkerEvent(Plugin& mod) {
         mod.job.error.clear();
+        mod.lastEventId.store(static_cast<uint32_t>(mod.job.event), std::memory_order_relaxed);
         uint32_t flags = 0;
         std::string error;
         if (!HostBridge::CallEvent(mod, static_cast<uint32_t>(mod.job.event), mod.job.payload, flags,
@@ -183,7 +194,8 @@ namespace perlin::mods {
                           bool& cancelled) {
         if (!mod.loaded || mod.stuck || tlsPlugin)
             return false;
-        const auto started = Clock::now();
+        if (!FinishAsync(mod, true))
+            return false;
         {
             std::lock_guard lock(mod.job.mutex);
             mod.job.event = event;
@@ -203,7 +215,14 @@ namespace perlin::mods {
             Revoke(mod, "unresponsive: an event ran too long, the plugin was stopped");
             return false;
         }
-        const double elapsed = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
+        if (!FinishEvent(mod, lock))
+            return false;
+        cancelled = (mod.job.flags & abi::kEventCancel) != 0;
+        return true;
+    }
+
+    bool ModManager::FinishEvent(Plugin& mod, std::unique_lock<std::mutex>& lock) {
+        const double elapsed = mod.job.elapsedMs;
         mod.lastEventMs = elapsed;
         const auto observedNs = static_cast<uint64_t>(elapsed * 1000000.0);
         mod.observedEventNanos.fetch_add(observedNs, std::memory_order_relaxed);
@@ -232,8 +251,129 @@ namespace perlin::mods {
             Log("mods", "{} stopped: {}", mod.name, message);
             return false;
         }
-        cancelled = (mod.job.flags & abi::kEventCancel) != 0;
         return true;
+    }
+
+    bool ModManager::FinishAsync(Plugin& mod, bool wait) {
+        auto& job = mod.job;
+        std::unique_lock lock(job.mutex);
+        if (!job.snapshot)
+            return true;
+        if (!job.done) {
+            if (!wait && Clock::now() < job.deadline)
+                return false;
+            if (!job.finished.wait_until(lock, job.deadline, [&] {
+                    return job.done;
+                })) {
+                lock.unlock();
+                Revoke(mod, "unresponsive: background callback timed out");
+                return false;
+            }
+        }
+        job.snapshot.reset();
+        mod.predictedCostNs = std::max<uint64_t>(10000, (mod.predictedCostNs + job.cpuNs) / 2);
+        return FinishEvent(mod, lock);
+    }
+
+    std::shared_ptr<const ModManager::FrameSnapshot> ModManager::CaptureFrame() {
+        auto snapshot = std::make_shared<FrameSnapshot>();
+        // These reads take no arguments, require no permissions and are independent of plugin identity.
+        for (auto op : {abi::Op::PlayerState, abi::Op::WorldState, abi::Op::CameraState, abi::Op::Screen,
+                        abi::Op::GfxDisplay}) {
+            abi::Reader in(nullptr, 0);
+            CallContext ctx{};
+            auto& read = snapshot->reads[op];
+            read.status = InvokeOp(op, ctx, in, read.data);
+        }
+        return snapshot;
+    }
+
+    void ModManager::DispatchFrame(const std::vector<Plugin*>& plugins, const abi::Writer& payload,
+                                   double budgetMs) {
+        if (plugins.empty())
+            return;
+        static const int64_t budgetNs = []() -> int64_t {
+            int us = 2000;
+            if (const char* value = std::getenv("PERLIN_MOD_FRAME_BUDGET_US")) {
+                const auto end = value + std::strlen(value);
+                const auto parsed = std::from_chars(value, end, us);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || us < 100 || us > 50000)
+                    us = 2000;
+            }
+            return int64_t(us) * 1000;
+        }();
+        // Synchronous hooks keep their ordering and cancellation contract. Their CPU time and any
+        // asynchronous overruns reduce the next frame allowance, with bounded catch-up.
+        const auto used = static_cast<int64_t>(workerCpuNs.exchange(0, std::memory_order_relaxed));
+        frameDebtNs = std::clamp<int64_t>(frameDebtNs + used - budgetNs, 0, 8 * budgetNs);
+        const auto now = Clock::now();
+        const auto deadline = now + std::chrono::nanoseconds(budgetNs - frameDebtNs);
+        auto available = budgetNs - frameDebtNs;
+        const auto first = frameCursor % plugins.size();
+        frameCursor = 0;
+        bool exhausted = false;
+        std::shared_ptr<const FrameSnapshot> snapshot;
+        float dt = 0;
+        if (payload.Size() >= sizeof(dt))
+            std::memcpy(&dt, payload.Data(), sizeof(dt));
+        for (size_t i = 0; i < plugins.size(); ++i) {
+            const size_t index = (first + i) % plugins.size();
+            auto& mod = *plugins[index];
+            const bool frame = mod.subs.Has(abi::Event::Frame);
+            if (frame)
+                mod.frameDtAccum += dt;
+            // Always harvest completed work and enforce timeouts even after the budget expires.
+            if (!FinishAsync(mod, false))
+                continue;
+            const bool due = frame && (mod.meta.frameRate <= 0 ||
+                                       std::chrono::duration<double>(now - mod.lastFrameAt).count() >=
+                                           0.95 / mod.meta.frameRate);
+            auto& job = mod.job;
+            // No guest callback is running here. Only this plugin's worker submits tasks.
+            const bool task = !job.tasks.empty() && (!due || !mod.lastWasTask);
+            if (!task && !due)
+                continue;
+            if (exhausted)
+                continue;
+            if (available <= 0 || Clock::now() >= deadline) {
+                exhausted = true;
+                frameCursor = index;
+                continue;
+            }
+            mod.lastWasTask = task;
+            abi::Writer data;
+            if (task) {
+                data.write(job.tasks.front());
+                job.tasks.pop_front();
+            } else {
+                mod.lastFrameAt = now;
+                data = payload;
+                if (data.Size() >= sizeof(float))
+                    std::memcpy(data.data.data(), &mod.frameDtAccum, sizeof(float));
+                mod.frameDtAccum = 0;
+            }
+            if (!task && !mod.asyncFrames) {
+                bool ignored = false;
+                if (Call(mod, abi::Event::Frame, data, budgetMs, ignored))
+                    available -= static_cast<int64_t>(job.cpuNs);
+                continue;
+            }
+            if (!snapshot)
+                snapshot = CaptureFrame();
+            available -= static_cast<int64_t>(mod.predictedCostNs);
+            {
+                std::lock_guard lock(job.mutex);
+                job.snapshot = snapshot;
+                job.event = task ? abi::Event::AsyncTask : abi::Event::Frame;
+                job.payload = std::move(data.data);
+                job.deadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(
+                                                  std::chrono::duration<double, std::milli>(budgetMs));
+                job.done = false;
+                job.flags = 0;
+                job.kind = Plugin::Job::Kind::Event;
+            }
+            job.wake.notify_one();
+        }
     }
 
     bool ModManager::WantsEvent(abi::Event event) const {
@@ -263,27 +403,15 @@ namespace perlin::mods {
         std::ranges::stable_sort(list, [](const Plugin* a, const Plugin* b) {
             return a->meta.priority > b->meta.priority;
         });
+        if (event == abi::Event::Frame) {
+            DispatchFrame(list, payload, budgetMs);
+            return false;
+        }
         bool cancelled = false;
-        const auto now = Clock::now();
         for (Plugin* mod : list) {
             if (!mod->subs.Has(event))
                 continue;
             bool c = false;
-            if (event == abi::Event::Frame && mod->meta.frameRate > 0 &&
-                payload.data.size() >= sizeof(float)) {
-                float dt = 0;
-                std::memcpy(&dt, payload.data.data(), sizeof dt);
-                mod->frameDtAccum += dt;
-                const double interval = 1.0 / mod->meta.frameRate;
-                if (std::chrono::duration<double>(now - mod->lastFrameAt).count() < interval * 0.95)
-                    continue;
-                mod->lastFrameAt = now;
-                abi::Writer merged = payload;
-                std::memcpy(merged.data.data(), &mod->frameDtAccum, sizeof(float));
-                mod->frameDtAccum = 0;
-                Call(*mod, event, merged, budgetMs, c);
-                continue;
-            }
             if (Call(*mod, event, payload, budgetMs, c) && c &&
                 (event != abi::Event::MouseButton ||
                  (mod->permissions & static_cast<uint32_t>(abi::Permission::Control))))

@@ -69,7 +69,8 @@ namespace perlin {
             for (int dz = 0; dz < 3; ++dz)
                 for (int dx = 0; dx < 3; ++dx) {
                     const auto neighbor = level.chunks.find({pos.x + dx - 1, pos.z + dz - 1});
-                    if (neighbor != level.chunks.end()) snapshot[dz * 3 + dx].emplace(neighbor->second.Clone());
+                    if (neighbor != level.chunks.end())
+                        snapshot[dz * 3 + dx].emplace(neighbor->second.Clone());
                 }
         }
         if (!snapshot[4]->YRange(yLo, yHi))
@@ -78,7 +79,8 @@ namespace perlin {
         const int fHi = std::min(yHi + 1, static_cast<int>(Chunk::MIN_Y) + Chunk::HEIGHT - 1);
         cache.FillRaw(snapshot, fLo, fHi, blendGrass);
         // Release snapshots promptly to avoid unnecessary copy-on-write on the network thread.
-        for (auto& chunk : snapshot) chunk.reset();
+        for (auto& chunk : snapshot)
+            chunk.reset();
         const std::shared_ptr<const BlockRemapTable> remap = CurrentRemap();
         tFullbright = lights.PluginFullbright() || (remap && remap->fullbright);
         if (remap && !remap->map.empty()) {
@@ -97,6 +99,16 @@ namespace perlin {
         else
             for (size_t i = 0; i < cache.cells.size(); i++)
                 cache.solid[i] = cache.cells[i] != 0;
+        // The translucent shell culls against the original solids. Opaque blocks
+        // inside it need exposed faces and open section visibility.
+        const bool materials = remap && !remap->materials.empty();
+        static thread_local std::vector<uint8_t> shell;
+        if (materials) {
+            shell = cache.solid;
+            for (size_t i = 0; i < cache.cells.size(); ++i)
+                if (remap->Material(cache.cells[i]).opacity < 1.0f)
+                    cache.solid[i] = 0;
+        }
         int lowAir = cache.yBase + cache.yRows;
         {
             const size_t layer = static_cast<size_t>(18) * 18;
@@ -182,6 +194,16 @@ namespace perlin {
         }
         BlockMesher mesher(tess, cache, library, tints, lighting, pos, lights, terrainLighting);
 
+        bool renderingShell = false;
+        auto selectMaterial = [&](uint16_t id) {
+            const auto material = remap->Material(id);
+            const bool translucent = material.opacity < 1.0f;
+            if (renderingShell != translucent) {
+                shell.swap(cache.solid);
+                renderingShell = translucent;
+            }
+            tess.SetMaterial(material.opacity, material.fullbright);
+        };
         int rebuiltSections = 0, copiedSections = 0;
         for (int y = faceLo; y <= yHi; y++) {
             if ((y == faceLo || (y & 15) == 0)) {
@@ -213,13 +235,21 @@ namespace perlin {
                             liquidPass = lastKind == 4;
                         }
                     }
-                    if (liquidPass)
+                    if (liquidPass) {
+                        if (materials)
+                            selectMaterial(cache.liquid[rowIndex + static_cast<size_t>(x)]);
                         mesher.MeshCell(x, y, z, 0);
-                    if (here != 0)
+                    }
+                    if (here != 0) {
+                        if (materials)
+                            selectMaterial(here);
                         mesher.MeshCell(x, y, z, 1);
+                    }
                 }
             }
         }
+        if (materials)
+            tess.SetMaterial(1.0f, false);
         if (reuse) {
             reuse->mesh.reset();
             reuse->key = reuseKey;

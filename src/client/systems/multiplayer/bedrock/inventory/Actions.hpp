@@ -14,6 +14,7 @@ namespace perlin {
     };
 
     namespace bedrock::actions {
+        int StackLimit(const std::string& full);
         int ArmorSlotOf(const std::string& full);
         bool OffhandAllowed(const std::string& full, bool parity);
         const std::vector<uint8_t>* NbtOf(const proto::ItemV4& item);

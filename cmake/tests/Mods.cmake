@@ -10,6 +10,7 @@ perlin_selftest(mod_target_selftest tests/mod_target_selftest.cpp src/util/JsonV
 add_executable(mod_selftest
     tests/mod_selftest.cpp
     ${PERLIN_MOD_MANAGER_SOURCES}
+    src/util/GamePerformance.cpp
     ${PERLIN_MOD_RUNTIME_SOURCE}
     ${PERLIN_API_HOST_CORE_SOURCES} src/util/JsonValue.cpp)
 target_include_directories(mod_selftest PRIVATE src ${PERLIN_API_INCLUDE_DIRS})
@@ -19,6 +20,7 @@ target_compile_features(mod_selftest PRIVATE cxx_std_23)
 add_executable(mod_scope_test
     tests/mod_scope_test.cpp
     ${PERLIN_MOD_MANAGER_SOURCES}
+    src/util/GamePerformance.cpp
     ${PERLIN_MOD_RUNTIME_SOURCE}
     ${PERLIN_API_HOST_CORE_SOURCES} src/util/JsonValue.cpp)
 target_include_directories(mod_scope_test PRIVATE src ${PERLIN_API_INCLUDE_DIRS})
