@@ -74,8 +74,9 @@ int main() {
     const auto* java = javaHud.Find("hud", "hud_title_text");
     if (!java || java->json->Find("marker")->StringOr("") != "java")
         std::abort();
+    // Factory controls see request variables and the owner's factory_variables, not its other variables.
     std::ofstream(dir / "pack/factory.json")
-        << R"({"namespace":"factory","screen":{"type":"panel","$local":"scoped","factory":{"name":"rows","control_ids":{"a":"cell@factory.cell","b":"cell@factory.cell","unused":"factory.unused"}}},"cell":{"type":"label","text":"$local"},"unused":{"type":"panel","controls":[{"missing@factory.missing":{}}]}})";
+        << R"({"namespace":"factory","screen":{"type":"panel","$local":"scoped","factory":{"name":"rows","factory_variables":["$local"],"control_ids":{"a":"cell@factory.cell","b":"cell@factory.cell","unused":"factory.unused"}}},"cell":{"type":"label","text":"$local"},"unused":{"type":"panel","controls":[{"missing@factory.missing":{}}]}})";
     UiLibrary lib2;
     lib2.SetRoots({(dir / "pack").string()});
     lib2.Scan();

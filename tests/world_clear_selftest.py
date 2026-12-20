@@ -51,6 +51,8 @@ assert "if (i) pass.depth.load = conduit::load_op::load;" in parallel
 # clear. The experimental prepass is limited to the tested stock Vulkan path.
 for name in ("worldFillFrame", "fillClear", "DrawBackgroundFill", "Tunable::WorldFill"):
     assert name not in post + recording + world + frame + header + tuner, name
-assert re.search(r"const bool supported = gpu\.Api\(\) == conduit::api::vulkan && !javaActive && !packActive &&\s*!PackRunning\(\)", world)
+# The stock path stays Vulkan-only; native software ray tracing has its own D3D12/Vulkan clip.
+assert re.search(r"const bool nativeRay =\s*softwareRayTracing && \(gpu\.Api\(\) == conduit::api::d3d12 \|\| gpu\.Api\(\) == conduit::api::vulkan\);", world)
+assert re.search(r"const bool supported = \(nativeRay \|\| \(gpu\.Api\(\) == conduit::api::vulkan && !packActive\)\) &&\s*!javaActive && !PackRunning\(\)", world)
 assert "const bool canMeasure = supported &&" in " ".join(world.split())
 print("world_clear_selftest: direct, offscreen, empty, split and parallel clear contracts OK")

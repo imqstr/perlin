@@ -43,16 +43,12 @@ int main() {
     Check(paras.size() == 2 && paras[0] == " a" && paras[1] == " b",
           "each paragraph keeps its leading space");
 
-    // SwimGG: the row box is the label width + 4 px and the label sits at x = 1. With the shadow
-    // pixel the ink has the same gap on both sides: 1 + 4 (space) on the left, 4 + 1 on the right
-    // (the last glyph's advance already includes 1 px after its ink).
+    // The client's label width is the sum of the glyph advances, the last one included, rounded up;
+    // the drop shadow is drawn outside it.
     const float text = Measure(" Points: 0");
-    const float label = LabelDefaultWidth(text, true);
-    const float box = label + 4;
-    const float inkLeft = 1 + 4;
-    const float inkRight = 1 + text - 1;
-    Check(label == text + 1, "bitmap labels keep the shadow pixel");
-    Check(inkLeft == box - inkRight, "scoreboard row text is centred");
+    Check(LabelDefaultWidth(text, true) == text, "bitmap labels measure their advances");
+    Check(LabelDefaultWidth(text + 0.25f, false) == text + 1, "label widths round up");
+    Check(LabelDefaultWidth(0, true) == 0, "empty labels have no width");
     Check(LabelDefaultWidth(text, false) == text, "vector-font labels have no shadow pixel");
     Check(LabelDefaultWidth(0, true) == 0, "an empty label has no width");
 
