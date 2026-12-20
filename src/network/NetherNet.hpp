@@ -44,13 +44,15 @@ namespace perlin {
         // port (and on 443 for the default port), then plain HTTP on the same
         // ports. The route that answers is kept for the join.
         static bool Probe(const std::string& host, SignalingRoute& route, NetherNetServerInfo& info,
-                          std::string& error, int timeoutSecs) {
+                          std::string& error, int timeoutSecs, const std::string& registration = {},
+                          bool* registered = nullptr) {
             const auto candidates = SignalingCandidates(route);
             std::string firstError;
             for (size_t i = 0; i < candidates.size(); ++i) {
                 const SignalingRoute candidate = candidates[i];
                 const bool last = i + 1 == candidates.size();
-                if (ProbeAt(host, candidate, info, error, last ? timeoutSecs : std::min(timeoutSecs, 3))) {
+                if (ProbeAt(host, candidate, info, error, last ? timeoutSecs : std::min(timeoutSecs, 3),
+                            registration, registered)) {
                     route = candidate;
                     return true;
                 }
@@ -66,7 +68,8 @@ namespace perlin {
         }
 
         bool Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity,
-                     int probeTimeout, const nethernet::JoinPreference& preference = {});
+                     int probeTimeout, const nethernet::JoinPreference& preference = {},
+                     const std::atomic<bool>* cancelled = nullptr);
         bool ConnectFriend(friendworld::Lease& lease, const ClientIdentity& identity);
         void Disconnect() override;
 
@@ -103,7 +106,8 @@ namespace perlin {
 
     private:
         static bool ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
-                            std::string& error, int timeoutSecs);
+                            std::string& error, int timeoutSecs, const std::string& registration = {},
+                            bool* registered = nullptr);
         void OnReliableMessage(const uint8_t* data, size_t size);
         void OnUnreliableMessage(const uint8_t* data, size_t size);
 

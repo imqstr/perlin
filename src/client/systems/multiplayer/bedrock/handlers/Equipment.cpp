@@ -312,8 +312,10 @@ namespace perlin {
         });
 
         game.OnPartial<TextPacket>([&game](const TextPacket& t) {
-            if (t.type == TextPacketType::Popup || t.type == TextPacketType::Tip ||
-                t.type == TextPacketType::JukeboxPopup) {
+            if (t.type == TextPacketType::Tip) {
+                std::lock_guard lock(game.statusMutex);
+                game.serverUi.titleText.SetTip(t.message, TitleTextState::Clock::now());
+            } else if (t.type == TextPacketType::Popup || t.type == TextPacketType::JukeboxPopup) {
                 std::lock_guard lock(game.statusMutex);
                 game.serverUi.titleText.SetAction(t.message, TitleTextState::Clock::now());
             }

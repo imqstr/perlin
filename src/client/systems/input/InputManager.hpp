@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/input/LookDelta.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
@@ -13,11 +14,6 @@
 #include <utility>
 
 namespace perlin {
-    struct LookDelta {
-        float yaw = 0;
-        float pitch = 0;
-    };
-
     struct MoveAxes {
         float strafe = 0;
         float forward = 0;

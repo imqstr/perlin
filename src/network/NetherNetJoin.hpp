@@ -84,6 +84,18 @@ namespace perlin::nethernet {
         return "/v1/join?version=" + profile.version + "&protocol=" + std::to_string(profile.protocol) +
                "&platform=1&id=" + std::to_string(id);
     }
+    // Some endpoints require the client profile even on the initial GET. Only
+    // use a real connection's registration, never create one for a list ping.
+    template <typename Get> auto ProbeJoin(Get&& get, const std::string& registration, bool& registered) {
+        registered = false;
+        auto response = get("/v1/join");
+        if ((response.status == 400 || response.status == 403) && !registration.empty()) {
+            response = get(registration);
+            registered = response.status >= 200 && response.status < 300;
+        }
+        return response;
+    }
+
     inline bool ValidJoinRegistrationPath(std::string_view path) {
         constexpr std::string_view prefix = "/v1/join?version=";
         if (!path.starts_with(prefix))

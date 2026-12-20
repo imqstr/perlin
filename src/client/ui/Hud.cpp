@@ -16,6 +16,7 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
+#include <unordered_set>
 
 #include <algorithm>
 #include <cstdio>
@@ -106,6 +107,8 @@ namespace perlin::ui {
 
     struct Hud::Prepared {
         std::unique_ptr<UiLibrary> library = std::make_unique<UiLibrary>();
+        UiAssets images;
+        bool imagesReady = false;
         std::unique_ptr<Node> tree, crosshair;
         std::vector<std::string> server, rules;
         std::vector<std::pair<unsigned, Texture>> glyphs;
@@ -242,7 +245,7 @@ namespace perlin::ui {
 
     std::unique_ptr<Hud::Prepared> Hud::Prepare(std::string data, std::string vanilla,
                                                 std::vector<std::string> server, uint32_t generation,
-                                                uint64_t textureGeneration, int slot) {
+                                                uint64_t textureGeneration, int slot, bool prefetch) {
         auto ready = std::make_unique<Prepared>();
         ready->server = std::move(server);
         ready->generation = generation;
@@ -317,14 +320,47 @@ namespace perlin::ui {
         }
         ready->nodes = report.nodes;
         const double buildMs = stage();
-        Log("ui", "hud prepared: glyphs {} ms, pack ui {} ms, scan {} ms, chat rules {} ms, build {} ms", glyphMs,
-            extractMs, scanMs, rulesMs, buildMs);
+        // Only prefetch literal, relative HUD resources. Dynamic bindings and oversized
+        // images keep the normal on-demand path. Preserve first-use order.
+        if (prefetch && ready->tree) {
+            std::vector<std::string> paths;
+            std::unordered_set<std::string> seen;
+            const auto collect = [&](const auto& self, const Node& node) -> void {
+                if (paths.size() >= 192)
+                    return;
+                if (const auto* value = node.props.Find("texture"); value && value->IsString()) {
+                    const auto& path = value->StringOrEmpty();
+                    if (path.starts_with("textures/") && path.size() <= 256 && !path.contains("..") &&
+                        !path.contains('\0') && path.find_first_of(":\\$#()") == std::string::npos &&
+                        seen.insert(path).second)
+                        paths.push_back(path);
+                }
+                if (node.gridTemplate)
+                    self(self, *node.gridTemplate);
+                for (const auto& child : node.children)
+                    if (child)
+                        self(self, *child);
+            };
+            collect(collect, *ready->tree);
+            try {
+                ready->images.PrepareHudImages(vanilla, paths);
+                ready->imagesReady = true;
+            } catch (const std::exception& e) {
+                // Optional prefetch must not prevent a valid tree from being published.
+                Log("ui", "HUD image prefetch skipped: {}", e.what());
+            }
+        }
+        const double warmMs = stage();
+        Log("ui", "hud prepared: glyphs {} ms, pack ui {} ms, scan {} ms, chat rules {} ms, build {} ms, images {} ms",
+            glyphMs, extractMs, scanMs, rulesMs, buildMs, warmMs);
         return ready;
     }
 
     bool Hud::Publish(std::unique_ptr<Prepared> ready) {
         if (!ready || !ready->tree)
             return false;
+        if (ready->imagesReady)
+            UiAssets::Instance().PublishHudImages(ready->images);
         evalCache.Reset();
         tree = std::move(ready->tree);
         crosshairTree = std::move(ready->crosshair);
@@ -334,6 +370,8 @@ namespace perlin::ui {
         builtPackDirs = std::move(ready->server);
         builtPackDirsKnown = true;
         packUiSlot = ready->slot;
+        serverPackGeneration = ready->generation;
+        serverPacksChangedAt = -1.0;
         auto& font = McFont::Instance();
         font.ClearGlyphPages();
         for (auto& [page, t] : ready->glyphs)
@@ -359,8 +397,9 @@ namespace perlin::ui {
 
     bool Hud::Rebuild() {
         auto& packs = ServerPacks::Instance();
-        return Publish(Prepare(dataDir, vanillaRoot, packs.Directories(), packs.Generation(),
-                               TexturePack::Instance().Generation(), 1 - packUiSlot));
+        const auto generation = packs.Generation();
+        return Publish(Prepare(dataDir, vanillaRoot, packs.Directories(), generation,
+                               TexturePack::Instance().Generation(), 1 - packUiSlot, false));
     }
 
     bool Hud::PollRebuild() {
@@ -393,8 +432,11 @@ namespace perlin::ui {
             return false;
         const auto textureGeneration = TexturePack::Instance().Generation();
         reloadRequested = false;
+        // A manual reload may already cover the generation waiting for debounce.
+        if (generation == serverPackGeneration)
+            serverPacksChangedAt = -1.0;
         rebuildJob = std::async(std::launch::async, &Hud::Prepare, dataDir, vanillaRoot, std::move(server),
-                                generation, textureGeneration, 1 - packUiSlot);
+                                generation, textureGeneration, 1 - packUiSlot, true);
         return false;
     }
 

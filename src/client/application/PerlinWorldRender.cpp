@@ -1,11 +1,13 @@
 #include "client/ui/GuiViewport.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/application/PerlinFrame.hpp"
+#include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/renderer/CustomSky.hpp"
 #include "client/systems/resources/AssetJobs.hpp"
 #include "util/Log.hpp"
 #include "util/Platform.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <unordered_set>
@@ -13,6 +15,25 @@
 namespace perlin {
     void Perlin::UpdateHudAndScreens(FrameContext& f) {
         auto& live = f.live;
+        if (f.bedrockSleepTime) {
+            const float opacity = entity::bedrock::SleepingFade(*f.bedrockSleepTime);
+            const auto alpha = static_cast<uint32_t>(std::lround(255.0f * opacity));
+            if (alpha != 0) {
+                const auto color = (alpha << 24) | 0x201010u;
+                int fbW = 0, fbH = 0;
+                renderer->FramebufferSize(fbW, fbH);
+                const float w = static_cast<float>(fbW), h = static_cast<float>(fbH);
+                const UiVertex vertices[] = {{0, 0, 0, color, 0, 0},
+                                             {w, 0, 0, color, 0, 0},
+                                             {w, h, 0, color, 0, 0},
+                                             {0, h, 0, color, 0, 0}};
+                UiDraw draw;
+                draw.mesh = renderer->UiCreateFrameQuadMesh(vertices, 4);
+                draw.premultiplied = false;
+                draw.blend = 1;
+                renderer->UiSubmit(UiLayer::Gui, draw);
+            }
+        }
         hudScreen.EnsureUi(f);
         if (hud) {
             int fbW = 0, fbH = 0;

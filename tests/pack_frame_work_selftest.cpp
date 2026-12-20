@@ -8,12 +8,49 @@
 #include <map>
 using namespace perlin::gpu;
 int main() {
+    for (unsigned mask = 0; mask < 16; ++mask)
+        assert(PackDeferClear(mask & 1, mask & 2, mask & 4, mask & 8) == (mask == 3));
+    for (unsigned mask = 0; mask < 32; ++mask)
+        assert(PackShareShadowDepth(mask & 1, mask & 2, mask & 4, mask & 8, mask & 16) ==
+               (mask == 1 || mask == 25));
+    for (unsigned mask = 0; mask < 16; ++mask)
+        assert(PackNeedsScreenDepth(mask & 1, mask & 2, mask & 4, mask & 8) == (mask != 2));
+    for (unsigned mask = 0; mask < 16; ++mask)
+        assert(PackShareDepth(mask & 1, mask & 2, mask & 4, mask & 8) == (mask == 3));
+    for (unsigned mask = 0; mask < 8; ++mask)
+        assert(PackAttachDepth(mask & 1, mask & 2, mask & 4) == (mask != 2));
+    static_assert(PackMayUseBuffers("layout(std430) readonly buffer Scene { int value; };"));
+    static_assert(PackMayUseBuffers("buf##fer"));
+    static_assert(PackMayUseBuffers("buf\\\nfer"));
+    static_assert(!PackMayUseBuffers("uniform sampler2D gbufferTexture; float framebuffer;"));
+    std::array<int, 5> programs{};
+    PackTextureTable<int, unsigned> table;
+    for (unsigned pass = 0; pass < 5; ++pass) {
+        table.clear();
+        unsigned made = 0;
+        for (unsigned repeat = 0; repeat < 3; ++repeat)
+            for (unsigned skin = 2048; skin > 0; --skin)
+                for (unsigned program = 0; program < programs.size(); ++program) {
+                    const auto id = pass * 100000 + skin * 5 + program;
+                    assert(table.get(&programs[program], uint64_t(skin) << 32, [&] {
+                        ++made;
+                        return id;
+                    }) == id);
+                }
+        assert(made == programs.size() * 2048);
+    }
     static_assert(!PackNeedsClear(false, false));
     static_assert(PackNeedsClear(false, true));
     static_assert(PackNeedsClear(true, false));
     static_assert(PackNeedsClear(true, true));
     const std::array<int, 3> written{0, 2, 4};
     const std::map<int, bool> overrides{{0, false}, {1, true}, {4, true}, {-1, true}, {16, true}};
+    std::array<bool, 16> alternates{};
+    PlanPackAlternates(alternates, written, overrides);
+    assert(alternates[0] && alternates[1] && alternates[2] && alternates[4]);
+    assert(std::count(alternates.begin(), alternates.end(), true) == 4);
+    PlanPackAlternates(alternates, std::span<const int>{}, std::map<int, bool>{{7, true}, {9, false}});
+    assert(alternates[7] && !alternates[9] && alternates[0]);
     std::array<bool, 16> flippedBefore{};
     auto flip = PackFlipMask<16>(written, overrides, &flippedBefore);
     assert(!flip[0] && flip[1] && flip[2] && !flip[3] && !flip[4]);

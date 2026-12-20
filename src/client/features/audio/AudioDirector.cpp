@@ -81,7 +81,8 @@ namespace perlin::audio {
                         break;
                 }
                 const PlaybackOptions playback{r.loopCount, r.serverInitiated || r.bypassListenerRangeCheck,
-                                               r.handle.has_value(), r.playbackPositionSeconds};
+                                               r.handle.has_value(), r.playbackPositionSeconds,
+                                               r.javaSource.has_value()};
                 uint64_t id = deps.sounds.PlayNamed(r.name, at, r.volume, r.pitch, !r.global, playback);
                 if (id == 0 && live.IsJava() && (r.name == "game.player.hurt" || r.name == "game.player.die"))
                     id = deps.sounds.PlayNamed("damage.hit", at, r.volume, r.pitch, !r.global, playback);
@@ -110,9 +111,10 @@ namespace perlin::audio {
                         if (sound.first == *r.javaSource && (r.name.empty() || sound.second == r.name))
                             deps.engine.Stop(voice);
                     }
-                } else if (r.stopAll)
+                } else if (r.stopAll) {
+                    deps.sounds.CancelPending();
                     deps.engine.StopAll();
-                else
+                } else
                     deps.sounds.Stop(r.name);
                 break;
             case GameSession::SoundRequest::Kind::Control: {
@@ -189,8 +191,8 @@ namespace perlin::audio {
 
     void AudioDirector::Update(GameSession* live, double now, float dt) {
         OpenOnce();
-        deps.sounds.PumpPending();
         if (soundSession != live) {
+            deps.sounds.CancelPending();
             for (const uint64_t voice : serverVoices)
                 deps.engine.Stop(voice);
             serverSounds.clear();
@@ -198,20 +200,26 @@ namespace perlin::audio {
             javaVoices.clear();
             soundSession = live;
         }
-        std::erase_if(serverSounds, [this](const auto& entry) {
-            return !deps.engine.Active(entry.second);
-        });
-        std::erase_if(javaVoices, [this](const auto& entry) {
-            return !deps.engine.Active(entry.first);
-        });
-        std::erase_if(serverVoices, [this](uint64_t voice) {
-            return !deps.engine.Active(voice);
-        });
+        // Cleanup can wait one frame when the mixer owns the voice list.
+        if ((!serverSounds.empty() || !javaVoices.empty() || !serverVoices.empty()) &&
+            deps.engine.TryActiveVoices(activeVoices)) {
+            const auto finished = [this](uint64_t id) {
+                return !std::binary_search(activeVoices.begin(), activeVoices.end(), id);
+            };
+            std::erase_if(serverSounds, [&](const auto& entry) {
+                return finished(entry.second);
+            });
+            std::erase_if(javaVoices, [&](const auto& entry) {
+                return finished(entry.first);
+            });
+            std::erase_if(serverVoices, finished);
+        }
         const std::string root = deps.vanillaRoot();
         deps.sounds.SetJavaMode(live && live->IsJava());
         deps.sounds.Configure(root, deps.packDirectories(),
                               deps.packAssets ? deps.packAssets() : SoundSystem::PackAssets{});
         UpdateListener(live);
+        deps.sounds.PumpPending();
         const Camera& c = deps.camera;
         music.Update(now, live && deps.options.sound.music > 0.0f, [&] {
             const std::string event = live->GameType() == 1 ? "music.game.creative" : "music.game";

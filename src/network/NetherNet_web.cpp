@@ -50,9 +50,12 @@ namespace perlin {
             return text;
         }
 
-        bool WaitForState(uint32_t generation, int expected, int timeoutMs) {
+        bool WaitForState(uint32_t generation, int expected, int timeoutMs,
+                          const std::atomic<bool>* cancelled) {
             const auto start = std::chrono::steady_clock::now();
             for (;;) {
+                if (cancelled && cancelled->load())
+                    return false;
                 const int state = perlin_nn_js_state(generation);
                 if (state == kFailed || state == kIdle)
                     return false;
@@ -82,9 +85,17 @@ namespace perlin {
     }
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
-                            std::string& error, int timeoutSecs) {
-        http::Response r =
-            http::RequestWebSignaling(host, route.port, route.https, "GET", "/v1/join", "", "", timeoutSecs);
+                            std::string& error, int timeoutSecs, const std::string& registration,
+                            bool* registered) {
+        bool usedRegistration = false;
+        auto r = nethernet::ProbeJoin(
+            [&](const std::string& path) {
+                return http::RequestWebSignaling(host, route.port, route.https, "GET", path, "", "",
+                                                 timeoutSecs);
+            },
+            registration, usedRegistration);
+        if (registered)
+            *registered = usedRegistration;
         if (r.status == 0) {
             error =
                 "could not reach the NetherNet signaling endpoint (server down, relay unavailable, or blocked by CORS). "
@@ -130,21 +141,25 @@ namespace perlin {
     }
 
     bool NetherNet::Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity,
-                            int probeTimeout, const nethernet::JoinPreference& preference) {
+                            int probeTimeout, const nethernet::JoinPreference& preference,
+                            const std::atomic<bool>* cancelled) {
         Disconnect();
         receive = std::make_shared<ReceiveState>();
         lastError.clear();
-
-        if (!Probe(host, route, serverInfo, lastError, probeTimeout))
-            return false;
-        Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
-            serverInfo.version);
 
         std::random_device rd;
         std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
         uint64_t netId = rng();
         if (netId == 0)
             netId = 1;
+        NetherNetServerInfo initial{};
+        nethernet::ApplyJoinProfile(initial, preference);
+        const auto registrationPath = nethernet::JoinRegistrationPath(initial, netId);
+        bool registered = false;
+        if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered))
+            return false;
+        Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
+            serverInfo.version);
 
         if (!nethernet::ApplyJoinProfile(serverInfo, preference)) {
             lastError = "No supported version for the requested Bedrock protocol";
@@ -172,7 +187,7 @@ namespace perlin {
         }
         perlin_nn_js_begin(generation, ice.c_str());
         Log("nethernet", "offer requested, gathering ICE...");
-        if (!WaitForState(generation, kOfferReady, 20000)) {
+        if (!WaitForState(generation, kOfferReady, 20000, cancelled)) {
             lastError = "WebRTC offer failed: " + JsError(generation);
             Disconnect();
             return false;
@@ -222,13 +237,15 @@ namespace perlin {
             if (identified.empty())
                 return false;
             netIdStr = std::to_string(id);
-            const auto registration =
-                http::RequestWebSignaling(host, route.port, route.https, "GET",
-                                          nethernet::JoinRegistrationPath(serverInfo, id), "", "", 5);
-            Log("nethernet", "join registration HTTP {}", registration.status);
-            if (registration.status < 200 || registration.status >= 300)
-                Log("nethernet",
-                    "join registration not confirmed; trying the SDP offer (use the matching serve.py)");
+            if (!registered || registrationPath != nethernet::JoinRegistrationPath(serverInfo, id)) {
+                const auto registration =
+                    http::RequestWebSignaling(host, route.port, route.https, "GET",
+                                              nethernet::JoinRegistrationPath(serverInfo, id), "", "", 5);
+                Log("nethernet", "join registration HTTP {}", registration.status);
+                if (registration.status < 200 || registration.status >= 300)
+                    Log("nethernet",
+                        "join registration not confirmed; trying the SDP offer (use the matching serve.py)");
+            }
             Log("nethernet", "offer ready ({} bytes), POSTing to /v1/join/{}...", identified.size(),
                 netIdStr);
             answer = http::RequestWebSignaling(host, route.port, route.https, "POST", "/v1/join/" + netIdStr,
@@ -278,7 +295,7 @@ namespace perlin {
 
         perlin_nn_js_set_answer(generation, StripIdentityLines(answer.body).c_str());
         Log("nethernet", "remote description set, waiting for datachannel...");
-        if (!WaitForState(generation, kOpen, 25000)) {
+        if (!WaitForState(generation, kOpen, 25000, cancelled)) {
             const std::string detail = JsError(generation);
             lastError = "NetherNet data channels never became ready (ICE/DTLS/SCTP failed" +
                         (detail.empty() ? std::string() : ": " + detail) + "; check server UDP reachability)";

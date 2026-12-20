@@ -29,6 +29,9 @@ namespace perlin::session {
         uint32_t AbilitiesSeq() const;
         bool Invisible() const;
         bool Sleeping() const;
+        bool SleepingLocked() const;
+        std::optional<glm::ivec3> BedPosition() const;
+        void WakeUp();
         bool ServerGliding() const;
         bool PushTowardsClosestSpace() const;
         std::array<uint64_t, 2> ActorFlags() const;
@@ -63,6 +66,7 @@ namespace perlin::session {
         std::vector<FreezeUpdate> freezeUpdates;
 
         int64_t ownPlayerFlags = 0;
+        std::optional<glm::ivec3> ownBedPosition;
         float ownScale = 1.0f, ownWidth = 0.6f, ownHeight = 1.8f;
         int predictionSyncCountdown = -1;
 

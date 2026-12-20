@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/FixedCullPlan.hpp"
 #include <array>
 #include <memory>
 #include <future>
@@ -36,6 +37,8 @@ namespace perlin::gpu {
             std::vector<uint8_t> vertices;
             std::vector<uint8_t> ext;
             std::vector<float> centers;
+            // Source vertices and centres stay in their original order.
+            std::vector<uint32_t> order;
             std::vector<Range> ranges;
             std::array<uint32_t, 2> layerQuads{};
             std::array<uint32_t, 2> firstVertex{};
@@ -93,8 +96,8 @@ namespace perlin::gpu {
             uint32_t page, first, count;
         };
         void BuildCullRecords(RenderLayer layer, std::vector<CullRecord>& records,
-                              std::vector<CullBucket>& buckets, bool caveCulling = true,
-                              bool append = false) const;
+                              std::vector<CullBucket>& buckets, bool caveCulling = true, bool append = false,
+                              std::span<const CullColumn<Chunk>> ordered = {}) const;
         uint64_t CaveEpoch() const {
             return caveEpoch;
         }
@@ -137,7 +140,9 @@ namespace perlin::gpu {
                                              const float* faceCamera = nullptr);
         bool SectionReached(int sx, int sy, int sz, bool caveCulling) const;
 
-        using ExtendFn = std::function<void(const Tessellator&, std::vector<uint8_t>&)>;
+        // The returned view borrows either the worker result or the supplied
+        // conversion scratch. Upload consumes it before either can be reused.
+        using ExtendFn = std::function<std::span<const uint8_t>(const Tessellator&, std::vector<uint8_t>&)>;
         void SetExtension(uint32_t bytesPerVertex, ExtendFn convert);
         uint32_t ExtensionBytes() const {
             return extBytes;
@@ -259,7 +264,7 @@ namespace perlin::gpu {
         }
         int CreatePage(uint32_t minVerts, uint32_t stride);
         bool EnsurePattern(uint32_t quads);
-        std::array<QuadSpan, 2> SortQuads(SortCache& sc, float x, float y, float z) const;
+        std::array<QuadUploadRanges, 2> SortQuads(SortCache& sc, float x, float y, float z) const;
         static bool BuildPage(conduit::device& dev, uint32_t vCap, uint32_t extBytes, uint32_t vertexStride,
                               Page& out);
         static void DestroyPage(conduit::device& dev, Page& p);

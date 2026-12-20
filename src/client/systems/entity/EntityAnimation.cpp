@@ -143,6 +143,9 @@ namespace perlin::entity {
             v.hurtSerial = e.hurtSerial;
             v.swingSerial = e.swingSerial;
             v.remotePlayerSwing = {};
+            v.glideTime = 0.0f;
+            v.glideVelocity = glm::vec3(0);
+            v.elytra = {};
             v.swimBlend = {};
             v.swimTime = 0.0f;
         }
@@ -240,6 +243,16 @@ namespace perlin::entity {
                               bedrock::kWalkDistanceScale;
             v.groundSpeed = horizontal / dt;
             v.verticalSpeed = static_cast<float>(step.y) / dt;
+        }
+        if (e.Has(flag::Gliding)) {
+            if (e.isSelf && !in.replay) {
+                v.glideVelocity = glm::vec3(e.vel);
+            } else if (dt > 0.0f) {
+                const glm::dvec3 perTick = e.ticked && !in.replay ? e.pos - e.prevPos : step / (dt * 20.0);
+                v.glideVelocity = glm::dot(perTick, perTick) <= 64.0 ? glm::vec3(perTick) : glm::vec3(0);
+            }
+        } else {
+            v.glideVelocity = glm::vec3(0);
         }
         const bool remotePlayer = e.isPlayer && !e.isSelf;
         const bool newSwing = e.swingSerial != v.swingSerial;
@@ -436,6 +449,7 @@ namespace perlin::entity {
                                        bool nativePlayer) {
         if (nativePlayer) {
             v.ctrl.clear();
+            v.ctrlTop.clear();
             if (in.bedrockAnimations || e.serverAnimations.empty()) {
                 v.animStart.clear();
                 v.serverControllers.clear();
@@ -449,6 +463,7 @@ namespace perlin::entity {
         };
         if (v.animRoutesDef != &def || v.animRoutesClassic != classic) {
             v.animRoutes.clear();
+            v.ctrlTop.clear();
             v.animRoutesDef = &def;
             v.animRoutesClassic = classic;
         }
@@ -516,8 +531,17 @@ namespace perlin::entity {
             thread_local std::string scratchKey;
             if (const auto* controller = route ? route->controller : assets.animations.FindController(id)) {
                 attachable::StateTimeGuard restore{scope};
-                scratchKey.assign(path).append(id);
-                auto& cs = v.ctrl[scratchKey];
+                attachable::ControllerPlayback* playback = nullptr;
+                if (route && path.empty()) {
+                    auto [top, fresh] = v.ctrlTop.try_emplace(route->id, nullptr);
+                    if (fresh)
+                        top->second = &v.ctrl[id];
+                    playback = top->second;
+                } else {
+                    scratchKey.assign(path).append(id);
+                    playback = &v.ctrl[scratchKey];
+                }
+                auto& cs = *playback;
                 // Per-depth buffers: recursion below never touches this depth's strings.
                 thread_local std::array<std::string, 8> stateBuffers, keyBuffers, pathBuffers;
                 const size_t slot = static_cast<size_t>(std::clamp(depth, 0, 7));

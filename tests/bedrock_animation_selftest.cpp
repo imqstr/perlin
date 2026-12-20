@@ -2,6 +2,9 @@
 #include "client/systems/entity/EntityScale.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/attachable/Geometry.hpp"
+#include "client/systems/camera/CameraEffects.hpp"
+
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
 #include <chrono>
@@ -151,6 +154,48 @@ int main() {
               bedrock::CapeFlapAmount({0, 2, -8}, 0) == 1,
           "vertical cape lift and the horizontal and combined caps follow Bedrock");
 
+    Check(Close(bedrock::GlidingRotation(0.25f, 30, 0, {0, 1}).pitch, -30) &&
+              Close(bedrock::GlidingRotation(0.5f, 30, 0, {0, 1}).pitch, -120) &&
+              Close(bedrock::GlidingRotation(1, -30, 0, {0, 1}).pitch, -60),
+          "Bedrock flight pitch eases in for ten ticks and then follows the player's aim");
+    Check(bedrock::GlidingRotation(1, 0, 0, {0.06f, 1}).bank == 0 &&
+              Close(bedrock::GlidingRotation(1, 0, 0, {1, 1}).bank, 45) &&
+              Close(bedrock::GlidingRotation(1, 0, 0, {-1, 1}).bank, -45),
+          "flight banks towards the travel direction after the sideways velocity threshold");
+    const float steepBank = glm::degrees(std::acos(std::cos(glm::radians(60.0f)) / std::sqrt(2.0f)));
+    Check(std::abs(bedrock::GlidingRotation(1, 60, 0, {1, 1}).bank - steepBank) < 0.01f &&
+              Close(bedrock::GlidingRotation(1, 0, 90, {-1, 1}).bank, 45),
+          "flight bank uses both the yaw and the horizontal projection of the player's look");
+
+    Entity flyer;
+    QueryContext flightView;
+    flightView.e = &flyer;
+    bedrock::ElytraAnimation wings;
+    const auto sampleWings = [&](double time, glm::vec2 speed = {1, 0}) {
+        flightView.now = time;
+        return wings.Sample(flightView, speed);
+    };
+    const auto restedWing = sampleWings(1);
+    flyer.SetFlag(flag::Gliding);
+    const auto liftWing = sampleWings(1.05);
+    const auto halfwayWing = sampleWings(1.10);
+    const auto openWing = sampleWings(1.15);
+    Check(liftWing.position == restedWing.position && Close(halfwayWing.position.x, 3.25f) &&
+              Close(halfwayWing.rotation.z, -51.5f) && Close(openWing.rotation.z, -90),
+          "elytra unfold with the Bedrock hundred-millisecond transition");
+    Check(Close(sampleWings(1.16, {0, -1}).rotation.z, -15), "elytra narrow in a vertical dive");
+    flyer.SetFlag(flag::Swimming);
+    flightView.swimAmount = 0.5f;
+    const auto interruptedWing = sampleWings(1.17);
+    flyer.flags &= ~flag::Gliding;
+    const auto swimWing = sampleWings(1.27);
+    Check(Close(interruptedWing.rotation.z, -15) && Close(swimWing.rotation.x, 7.5f) &&
+              Close(swimWing.position.x, 5),
+          "elytra blend from their current angle when swimming interrupts a glide");
+    const auto sleepingWing = bedrock::ElytraWingPose(bedrock::ElytraMode::Sleeping, {}, 0);
+    Check(sleepingWing.position == glm::vec3(5, 4, -2) && sleepingWing.rotation == glm::vec3(0, 0, -15),
+          "a sleeping player's elytra lie flat against the back");
+
     Check(Close(bedrock::WalkStep(2, true, false) * bedrock::kWalkDistanceScale, 1.2f), "grounded distance");
     Entity walker;
     Check(Close(bedrock::PlayerBodyYaw(0, 45, {0, 0}, false), 0) &&
@@ -200,6 +245,69 @@ int main() {
     Check(bedrock::WalkStep(2, false, false) == 0 && bedrock::WalkStep(2, true, true) == 0 &&
               bedrock::WalkStep(9, true, false) == 0,
           "air travel, sneaking and teleports do not advance the walk phase");
+    Entity sleeper;
+    sleeper.sleeping = true;
+    QueryContext sleepingView;
+    sleepingView.e = &sleeper;
+    const glm::vec3 bedDirections[] = {{0, 0, 1}, {-1, 0, 0}, {0, 0, -1}, {1, 0, 0}};
+    for (int dir = 0; dir < 4; ++dir) {
+        sleeper.bedDirection = dir;
+        for (const float yaw : {0.0f, 73.0f}) {
+            sleepingView.bodyYaw = yaw;
+            const auto pose = bedrock::PlayerPose(sleepingView, 0, false, false);
+            const auto& root = pose.at("root");
+            auto world = glm::rotate(glm::mat4(1), glm::radians(-yaw), glm::vec3(0, 1, 0));
+            world = glm::scale(world, glm::vec3(1, 1, -1));
+            world = glm::translate(world, root.position) * perlin::attachable::EulerZYX(root.rotation);
+            const auto neck = world * glm::vec4(0, 24, 0, 1);
+            const auto feet = world * glm::vec4(0, 0, 0, 1);
+            Check(
+                glm::length(glm::vec3(neck)) < 0.0001f &&
+                    glm::length(glm::vec3(feet) + bedDirections[dir] * 24.0f) < 0.0001f,
+                "sleeping keeps the neck over the head of the bed as the body faces each cardinal direction");
+            Check(pose.at("head").rotation == glm::vec3(30, 0, 0),
+                  "the sleeping head tilt uses the bed pose instead of the look direction");
+        }
+    }
+    const auto anchor = bedrock::SleepingAnchor({-2, 64, 5}, false);
+    const auto straw = bedrock::SleepingAnchor({-2, 64, 5}, true);
+    Check(anchor.x == -1.5 && anchor.z == 5.5 && Close(static_cast<float>(anchor.y - 64), 0.7140625f) &&
+              Close(static_cast<float>(anchor.y - straw.y), 5.0f / 16),
+          "bed and straw bed use their native sleeping heights above the block");
+    sleeper.javaEdition = true;
+    Check(!bedrock::PlayerPose(sleepingView, 0, false, false).contains("root"),
+          "Java actors retain their existing sleeping pose");
+    sleeper.javaEdition = false;
+    sleeper.bedDirection = -1;
+    Check(!bedrock::PlayerPose(sleepingView, 0, false, false).contains("root"),
+          "the Bedrock sleep transform requires direction data from the native view");
+
+    const glm::ivec3 testBed{2, 64, -3};
+    const auto enterBed = bedrock::SleepingCamera(testBed, 0, false, 0);
+    const auto halfway = bedrock::SleepingCamera(testBed, 0, false, 2.5f);
+    const auto restingCamera = bedrock::SleepingCamera(testBed, 0, false, 5);
+    Check(Close(enterBed.pitch, 40) && Close(halfway.pitch, 20) && Close(restingCamera.pitch, 0),
+          "the sleep camera levels out over five seconds");
+    Check(Close(bedrock::SleepingCamera(testBed, 0, false, 1.25f).pitch, 37.5f) &&
+              Close(bedrock::SleepingCamera(testBed, 0, false, 3.75f).pitch, 2.5f),
+          "the sleep camera uses cubic easing in both halves");
+    for (int dir = 0; dir < 4; ++dir) {
+        const auto sleepingCamera = bedrock::SleepingCamera(testBed, dir, false, 10);
+        const glm::vec3 expected =
+            glm::vec3(testBed) + glm::vec3(0.5f, 0.90625f + 0.65f, 0.5f) + bedDirections[dir] * 0.8f;
+        const float yaw = glm::radians(sleepingCamera.yaw);
+        Check(glm::length(sleepingCamera.position - expected) < 0.0001f &&
+                  glm::length(glm::vec3(std::cos(yaw), 0, std::sin(yaw)) + bedDirections[dir]) < 0.0001f,
+              "the sleeping view settles beyond the pillow and faces the bed in all four directions");
+    }
+    Check(
+        Close(restingCamera.position.y - bedrock::SleepingCamera(testBed, 0, true, 5).position.y, 5.0f / 16),
+        "the straw bed lowers the camera by the same height difference as the model");
+    Check(bedrock::SleepingFade(0) == 0 && Close(bedrock::SleepingFade(2.5f), 0.4315f) &&
+              Close(bedrock::SleepingFade(5), 0.863f) && Close(bedrock::SleepingFade(5.25f), 0.4315f) &&
+              bedrock::SleepingFade(5.5f) == 0,
+          "the sleep tint fades in for five seconds and clears in half a second");
+
     Check(Close(bedrock::CameraBobAmount(0, 0.3f, true), 0.008f), "camera bob caps step speed");
     Check(Close(bedrock::CameraBobAmount(0, 0.05f, true), 0.004f), "camera bob uses low step speed");
     Check(Close(bedrock::CameraBobAmount(0.1f, 0.3f, false), 0.092f), "camera bob decays in the air");
@@ -335,6 +443,38 @@ int main() {
     }
     Check(shieldGrip(false, true, -1)[3].z < 0 && shieldGrip(false, true, -1, true)[3].z > 0,
           "drawing the bow moves the offhand shield out of view");
+
+    const auto dive = bedrock::RiptideTransform(30, 0);
+    Check(Close(dive[1].y, -0.5f) && Close(dive[1].z, -std::sqrt(3.0f) / 2),
+          "Riptide tilts the body along the look pitch");
+    const auto spin = bedrock::RiptideTransform(0, 1.2);
+    const auto laterSpin = bedrock::RiptideTransform(0, 25.2);
+    Check(Close(spin[0].y, -1) && Close(spin[1].z, -1) && Close(laterSpin[0].y, spin[0].y),
+          "Riptide spins around the tilted body at 75 degrees per tick, including fractional ticks");
+    const auto effect = bedrock::RiptideEffect(0);
+    const auto turningEffect = bedrock::RiptideEffect(1);
+    Check(effect.size() == 12 && Close(effect[0].p[0].x, 6) && Close(effect[6].p[0].x, 12) &&
+              Close(effect[0].p[0].y, 31.2f) && Close(effect[6].p[0].y, 24),
+          "the textured Riptide shells have separate scales and offsets");
+    Check(Close(turningEffect[0].n.z, std::sin(glm::radians(50.0f))) &&
+              Close(turningEffect[6].n.z, std::sin(glm::radians(55.0f))),
+          "the two shells spin at separate rates");
+
+    Entity riptidePlayer;
+    riptidePlayer.mainHand = "minecraft:trident";
+    riptidePlayer.SetFlag(flag::SpinAttack);
+    QueryContext riptide;
+    riptide.e = &riptidePlayer;
+    riptide.limbAmount = 1;
+    const auto riptidePose = bedrock::PlayerPose(riptide, 0, false, false);
+    Check(riptidePose.at("leftarm").rotation == glm::vec3(-45, 0, 0) &&
+              riptidePose.at("rightarm").rotation == glm::vec3(45, 0, 0) &&
+              riptidePose.at("leftleg").rotation == glm::vec3(45, -0.1f, -0.1f) &&
+              riptidePose.at("rightleg").rotation == glm::vec3(-45, 0.1f, 0.1f),
+          "Riptide replaces walking and holding rotations with the spin pose");
+    riptidePlayer.javaEdition = true;
+    Check(bedrock::PlayerPose(riptide, 0, false, false).at("rightarm").rotation != glm::vec3(45, 0, 0),
+          "the Bedrock spin pose does not apply to a Java actor");
 
     const auto tridentGrip = [](float ticks, bool left, bool riptide, double life) {
         return bedrock::FirstPersonTridentTransform(ticks, 0, 0, left, false, riptide, 0, life);

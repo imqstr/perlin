@@ -2,6 +2,7 @@
 #include "util/BuildTitle.hpp"
 #include <algorithm>
 #include "client/platform/sdl/AppPlatform_SDL.hpp"
+#include "client/platform/WindowSize.hpp"
 #include "client/platform/sdl/DesktopEntry.hpp"
 #include "client/platform/sdl/CursorCapturePolicy.hpp"
 #include "client/platform/sdl/StartupWindowPolicy.hpp"
@@ -224,14 +225,33 @@ double AppPlatform_SDL::DisplayRefreshHz() {
 #endif
 }
 
+namespace {
+    // --size, else PERLIN_WINDOW_SIZE, else 1280x720.
+    perlin::WindowSize StartSize(const perlin::LaunchArgs& args) {
+        if (args.width > 0 && args.height > 0)
+            return {args.width, args.height};
+        if (const char* env = PERLIN_ENV("PERLIN_WINDOW_SIZE")) {
+            const perlin::WindowSize size = perlin::ParseWindowSize(env);
+            if (size.Valid())
+                return size;
+        }
+        return {1280, 720};
+    }
+}
+
 bool AppPlatform_SDL::Initialize() {
     if (args.headless) {
+        // The offscreen target has no window to follow: its extent is fixed for the whole run.
+        const perlin::WindowSize size = StartSize(args);
+        windowMetrics = {{size.width, size.height}, {size.width, size.height}, 1.0f};
+        framebuffer.store(perlin::display::Pack({size.width, size.height}), std::memory_order_release);
         // No SDL video subsystem, native window or display server.
         if (!SDL_Init(SDL_INIT_EVENTS)) {
             perlin::Log("sdl", "headless SDL_Init failed: {}", SDL_GetError());
             return false;
         }
-        perlin::Log("sdl", "headless: no native window; using an offscreen render target");
+        perlin::Log("sdl", "headless: no native window; using a {}x{} offscreen render target", size.width,
+                    size.height);
         native = {};
         game = createApplication(args);
         if (!game || !game->Initialize(this))
@@ -302,10 +322,8 @@ bool AppPlatform_SDL::Initialize() {
     const std::string windowTitle =
         perlin::build::WindowTitle(PERLIN_VERSION, PERLIN_BUILD_CHANNEL, PERLIN_TITLE_COMMIT);
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, windowTitle.c_str());
-    int startW = 1280, startH = 720;
-    if (const char* size = PERLIN_ENV("PERLIN_WINDOW_SIZE"))
-        if (std::sscanf(size, "%dx%d", &startW, &startH) != 2 || startW < 64 || startH < 64)
-            startW = 1280, startH = 720;
+    const perlin::WindowSize startSize = StartSize(args);
+    int startW = startSize.width, startH = startSize.height;
 #ifdef __EMSCRIPTEN__
     // The HTML shell owns the CSS extent. Do not enter SDL fill-document
     // mode, which reparents overlays and takes control of backing size.
@@ -461,19 +479,19 @@ void AppPlatform_SDL::SyncDesktopWindowState(const char* stage) {
     if (!window || !SDL_IsMainThread())
         return;
     const auto flags = SDL_GetWindowFlags(window);
-    const HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    const HWND hwnd = static_cast<HWND>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
     const bool visible = hwnd && IsWindowVisible(hwnd);
     const bool minimized = hwnd && IsIconic(hwnd);
     const bool focused = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
-    const uint32_t state = (visible ? Visible : 0u) | (focused ? Focused : 0u) |
-                           (minimized ? Minimized : 0u);
+    const uint32_t state = (visible ? Visible : 0u) | (focused ? Focused : 0u) | (minimized ? Minimized : 0u);
     const auto previous = desktopWindowState.exchange(state, std::memory_order_acq_rel);
     if (stage || ((previous ^ state) & (Visible | Minimized))) {
         RECT bounds{};
         if (hwnd)
             GetWindowRect(hwnd, &bounds);
-        perlin::Log("window", "{} hwnd={} visible={} minimized={} focused={} flags={} bounds=({}, {})-({}, {})",
+        perlin::Log("window",
+                    "{} hwnd={} visible={} minimized={} focused={} flags={} bounds=({}, {})-({}, {})",
                     stage ? stage : "state changed", hwnd, visible, minimized, focused,
                     static_cast<uint64_t>(flags), bounds.left, bounds.top, bounds.right, bounds.bottom);
     }
@@ -482,8 +500,8 @@ void AppPlatform_SDL::SyncDesktopWindowState(const char* stage) {
 void AppPlatform_SDL::EnsureStartupWindowVisible(const char* stage, bool firstAttempt) {
     if (!window || !SDL_IsMainThread())
         return;
-    const HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    const HWND hwnd = static_cast<HWND>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
     if (!hwnd) {
         perlin::Log("window", "{}: no native HWND", stage);
         return;
@@ -511,8 +529,8 @@ void AppPlatform_SDL::EnsureStartupWindowVisible(const char* stage, bool firstAt
             perlin::Log("window", "SDL_RaiseWindow failed: {}", SDL_GetError());
         SDL_PumpEvents();
     }
-    const bool shown = IsWindowVisible(hwnd) && !IsIconic(hwnd) &&
-                       MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) != nullptr;
+    const bool shown =
+        IsWindowVisible(hwnd) && !IsIconic(hwnd) && MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) != nullptr;
     startupWindowShown |= shown;
     SyncDesktopWindowState(stage);
     if (!args.hidden && !args.headless && !shown && !IsIconic(hwnd))

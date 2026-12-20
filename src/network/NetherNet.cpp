@@ -25,13 +25,13 @@
 namespace perlin {
 
     namespace {
-        std::pair<int, std::string> HttpRequest(const std::string& host, SignalingRoute route,
-                                                const std::string& verb, const std::string& path,
-                                                const std::string& body, const std::string& contentType,
-                                                int timeoutSecs = 15) {
-            http::Response r =
-                http::Request(host, route.port, route.https, verb, path, body, contentType, {}, timeoutSecs);
-            return {r.status, std::move(r.body)};
+        http::Response HttpRequest(const std::string& host, SignalingRoute route, const std::string& verb,
+                                   const std::string& path, const std::string& body,
+                                   const std::string& contentType, int timeoutSecs = 15) {
+            return http::Request(host, route.port, route.https, verb, path, body, contentType,
+                                 {{"Accept", verb == "GET" ? "application/json" : "application/sdp"},
+                                  {"User-Agent", "Perlin"}},
+                                 timeoutSecs);
         }
     }
 
@@ -54,12 +54,19 @@ namespace perlin {
             }
             cv.notify_all();
         }
-        bool Wait(std::atomic<bool>& flag, std::chrono::seconds timeout) {
+        bool Wait(std::atomic<bool>& flag, std::chrono::seconds timeout,
+                  const std::atomic<bool>* cancelled = nullptr) {
+            const auto end = std::chrono::steady_clock::now() + timeout;
             std::unique_lock lock(mutex);
-            cv.wait_for(lock, timeout, [&] {
-                return flag.load() || failed.load();
-            });
-            return flag.load() && !failed.load();
+            while (!flag.load() && !failed.load()) {
+                if (cancelled && cancelled->load())
+                    return false;
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= end)
+                    return false;
+                cv.wait_until(lock, cancelled ? std::min(end, now + std::chrono::milliseconds(100)) : end);
+            }
+            return flag.load() && !failed.load() && !(cancelled && cancelled->load());
         }
     };
 
@@ -118,8 +125,18 @@ namespace perlin {
     }
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
-                            std::string& error, int timeoutSecs) {
-        auto [status, body] = HttpRequest(host, route, "GET", "/v1/join", "", "", timeoutSecs);
+                            std::string& error, int timeoutSecs, const std::string& registration,
+                            bool* registered) {
+        bool usedRegistration = false;
+        auto response = nethernet::ProbeJoin(
+            [&](const std::string& path) {
+                return HttpRequest(host, route, "GET", path, "", "", timeoutSecs);
+            },
+            registration, usedRegistration);
+        if (registered)
+            *registered = usedRegistration;
+        const int status = response.status;
+        const auto& body = response.body;
         if (status == 0) {
             error = "HTTP connect failed (is the server running with transport=nethernet?)";
             return false;
@@ -145,7 +162,8 @@ namespace perlin {
     }
 
     bool NetherNet::Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity,
-                            int probeTimeout, const nethernet::JoinPreference& preference) {
+                            int probeTimeout, const nethernet::JoinPreference& preference,
+                            const std::atomic<bool>* cancelled) {
         Disconnect();
         receive = std::make_shared<ReceiveState>();
         lastError.clear();
@@ -155,7 +173,16 @@ namespace perlin {
             const auto elapsed = std::chrono::steady_clock::now() - started;
             return std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
         };
-        if (!Probe(host, route, serverInfo, lastError, probeTimeout))
+        std::random_device rd;
+        std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
+        uint64_t netId = rng();
+        if (netId == 0)
+            netId = 1;
+        NetherNetServerInfo initial{};
+        nethernet::ApplyJoinProfile(initial, preference);
+        const auto registrationPath = nethernet::JoinRegistrationPath(initial, netId);
+        bool registered = false;
+        if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered))
             return false;
         Log("startup", "NetherNet signaling route found after {} ms", elapsedMs());
         Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
@@ -166,12 +193,6 @@ namespace perlin {
         }
         Log("nethernet", "join profile: protocol {} version {} (advertised {} {})", serverInfo.protocol,
             serverInfo.version, serverInfo.advertisedProtocol, serverInfo.advertisedVersion);
-
-        std::random_device rd;
-        std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
-        uint64_t netId = rng();
-        if (netId == 0)
-            netId = 1;
 
         impl = std::make_unique<Impl>();
         try {
@@ -191,6 +212,11 @@ namespace perlin {
                 if (keep && state == rtc::PeerConnection::GatheringState::Complete)
                     sig->Set(sig->gatheringDone);
             });
+        impl->pc->onIceStateChange([sig = impl->signals](rtc::PeerConnection::IceState state) {
+            Log("nethernet", "direct ICE state {}", static_cast<int>(state));
+            if (state == rtc::PeerConnection::IceState::Failed)
+                sig->Fail("NetherNet ICE connectivity failed");
+        });
         impl->pc->onStateChange([sig = impl->signals,
                                  w = std::weak_ptr<int>(life)](rtc::PeerConnection::State state) {
             const auto keep = w.lock();
@@ -233,7 +259,8 @@ namespace perlin {
         impl->pc->setLocalDescription();
         Log("nethernet", "offer requested, gathering ICE...");
 
-        const bool gathered = impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(15));
+        const bool gathered =
+            impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(15), cancelled);
         if (!gathered) {
             lastError = "ICE gathering did not complete (no usable host candidates?)";
             Disconnect();
@@ -279,12 +306,16 @@ namespace perlin {
         Log("nethernet", "offer identity added ({} bytes)", offer.size());
 
         std::string netIdStr = std::to_string(netId);
-        const auto registration =
-            HttpRequest(host, route, "GET", nethernet::JoinRegistrationPath(serverInfo, netId), "", "", 5);
-        Log("nethernet", "join registration HTTP {}", registration.first);
+        if (!registered || registrationPath != nethernet::JoinRegistrationPath(serverInfo, netId)) {
+            const auto registration = HttpRequest(
+                host, route, "GET", nethernet::JoinRegistrationPath(serverInfo, netId), "", "", 5);
+            Log("nethernet", "join registration HTTP {}", registration.status);
+        }
         std::string wpath = "/v1/join/" + netIdStr;
         Log("nethernet", "offer ready ({} bytes), POSTing to /v1/join/{}...", offer.size(), netIdStr);
-        auto [status, answer] = HttpRequest(host, route, "POST", wpath, offer, "application/sdp");
+        auto reply = HttpRequest(host, route, "POST", wpath, offer, "application/sdp");
+        const int status = reply.status;
+        auto& answer = reply.body;
         Log("nethernet", "POST status {}, answer {} bytes", status, answer.size());
         if (status == 0) {
             lastError = "POST offer: HTTP connect failed";
@@ -324,10 +355,16 @@ namespace perlin {
         }
 
         Log("nethernet", "remote description set, waiting for datachannel...");
-        const bool openFlag = impl->signals->Wait(impl->signals->reliableOpen, std::chrono::seconds(8));
+        // Leave time for ICE retransmissions and DTLS/SCTP setup after a
+        // successful HTTP answer. Terminal peer events still wake immediately.
+        const bool openFlag =
+            impl->signals->Wait(impl->signals->reliableOpen, std::chrono::seconds(20), cancelled);
         if (!openFlag) {
-            lastError = "ReliableDataChannel never opened (ICE/DTLS failed; "
-                        "check server UDP reachability / firewall)";
+            const auto* why = impl->signals->reason.load();
+            lastError = cancelled && cancelled->load() ? "connection cancelled"
+                        : why ? why
+                              : "ReliableDataChannel timed out after 20s (check server UDP reachability)";
+            Log("nethernet", "channel setup stopped after {} ms: {}", elapsedMs(), lastError);
             Disconnect();
             return false;
         }

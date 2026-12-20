@@ -65,7 +65,8 @@ namespace perlin::gpu {
         conduit::buffer_handle recordBuffer, commands;
         conduit::bind_group_handle group;
         uint64_t capacity = 0;
-        std::vector<ChunkMeshStore::CullRecord> records;
+        std::vector<ChunkMeshStore::CullRecord> records, previous;
+        std::vector<CullColumn<ChunkMeshStore::Chunk>> ordered;
         std::vector<ChunkMeshStore::CullBucket> layerBuckets;
         std::array<std::vector<Bucket>, 3> buckets;
         uint64_t builtGeneration = ~0ull, builtCave = ~0ull;

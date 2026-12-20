@@ -156,11 +156,25 @@ namespace perlin {
         return true;
     }
 
+    bool Perlin::LinkLaunchWorld() {
+        if (args.worldPath.empty())
+            return true;
+        launchWorld = storage::LinkWorldFolder(args.worldPath, paths::DataDir() + "/linked-worlds");
+        if (!launchWorld.error.empty()) {
+            Log("world", "cannot open {}: {}", args.worldPath, launchWorld.error);
+            return false;
+        }
+        return true;
+    }
+
     void Perlin::StartInitialScreen() {
         if (!args.replayPath.empty())
             return;
         if (!PERLIN_ENV("PERLIN_PREVIEW")) {
-            if (args.server.empty())
+            if (!launchWorld.root.empty()) {
+                Log("world", "opening {} in singleplayer", args.worldPath);
+                JoinWorld({.folder = launchWorld.folder, .name = launchWorld.name}, launchWorld.root);
+            } else if (args.server.empty())
                 titleScreen.active = true;
             else if (args.server.starts_with("lan:"))
                 serverBrowser.JoinServer(args.server);
@@ -206,7 +220,7 @@ namespace perlin {
         renderer = platform->CreateRenderContext();
         if (!renderer)
             return false;
-        if (!StartControl())
+        if (!StartControl() || !LinkLaunchWorld())
             return false;
 
         workers = std::make_unique<ThreadPool>(
@@ -215,7 +229,7 @@ namespace perlin {
         Log("performance", "logical_cpus={} frame_workers={} vsync={} foreground_cap={}", HardwareThreads(),
             workers->Size(), options.vsync, options.EffectiveFpsCap());
         connectionWorker = std::make_unique<ThreadPool>(1, false, "perlin-connect");
-        if (!args.headless && args.replayPath.empty() && args.server.empty() &&
+        if (!args.headless && args.replayPath.empty() && args.server.empty() && args.worldPath.empty() &&
             !PERLIN_ENV("PERLIN_PREVIEW")) {
             Accounts().BackfillGamertags(Clock::now());
             serverBrowser.RefreshFeatured(false);
@@ -266,7 +280,9 @@ namespace perlin {
             },
             true);
         if (samplesWorker)
-            samplesWorker->TrySubmit([dir = options.bedrockSamplesDir] { BedrockSamples::CheckForRefresh(dir); });
+            samplesWorker->TrySubmit([dir = options.bedrockSamplesDir] {
+                BedrockSamples::CheckForRefresh(dir);
+            });
         workers->Submit([this] {
             if (MojangFonts::Ensure(paths::DataDir()))
                 fontsDownloaded = true;
@@ -610,10 +626,11 @@ namespace perlin {
         renderer->RequestScreenshot(dir + "/" + stamp + ".bmp");
     }
 
-    void Perlin::JoinWorld(const screen::WorldLaunch& world) {
+    void Perlin::JoinWorld(const screen::WorldLaunch& world, const std::string& root) {
         title.worldMessage.clear();
-        if (!world.fresh && screen::IsLegacyExternalWorld(std::filesystem::path(paths::DataDir()) /
-                                                          "singleplayer" / "worlds" / world.folder)) {
+        const std::string dir = root.empty() ? paths::DataDir() + "/singleplayer" : root;
+        if (!world.fresh &&
+            screen::IsLegacyExternalWorld(std::filesystem::path(dir) / "worlds" / world.folder)) {
             title.worldMessage = screen::kLegacyWorldMessage;
             titleScreen.signature.clear();
             return;
@@ -638,7 +655,6 @@ namespace perlin {
             }
             return out + "\"";
         };
-        const std::string dir = paths::DataDir() + "/singleplayer";
         std::string extra =
             ",\"world_folder\":" + quoted(world.folder) + ",\"level_name\":" + quoted(world.name);
         uint64_t seed = 0;

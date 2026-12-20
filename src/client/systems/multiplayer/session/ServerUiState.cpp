@@ -53,8 +53,21 @@ namespace perlin::session {
     }
 
     uint32_t ServerUiState::CommandsVersion() const {
-        std::lock_guard<std::mutex> lk(commandMutex);
-        return commandVersion;
+        return commandVersion.load(std::memory_order_acquire);
+    }
+
+    bool ServerUiState::TryCommands(std::vector<ui::CommandInfo>& out, uint32_t& version) const {
+        std::unique_lock lock(commandMutex, std::try_to_lock);
+        if (!lock.owns_lock())
+            return false;
+        out = commands;
+        version = commandVersion.load(std::memory_order_relaxed);
+        return true;
+    }
+
+    size_t ServerUiState::PlayerCount() const {
+        std::lock_guard lock(tabMutex);
+        return tabPlayers.size();
     }
 
     std::vector<ui::CommandInfo> ServerUiState::Commands() const {

@@ -426,8 +426,22 @@ namespace perlin::ui {
                         paint();
                 }
             }
-            if (rebuilt)
+            if (rebuilt) {
                 Reconcile(previous, d);
+                // Reconcile has transferred or released every handle. Keep a bounded
+                // second set of CPU vectors so a repaint can still compare against the first.
+                auto& spare = d.rendered.spare;
+                spare.clear();
+                size_t budget = 2 * 1024 * 1024;
+                for (auto& b : previous) {
+                    const size_t bytes = sizeof(b) + b.vertices.capacity() * sizeof(UiVertex) +
+                                         b.indices.capacity() * sizeof(uint32_t);
+                    if (bytes > budget || spare.size() >= d.rendered.batches.size())
+                        break;
+                    budget -= bytes;
+                    spare.push_back(std::move(b));
+                }
+            }
             UploadDoc(d);
         }
 

@@ -1,5 +1,6 @@
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
+#include <system_error>
 #include <algorithm>
 #include <cstdio>
 #include "util/Strings.hpp"
@@ -55,9 +56,17 @@ namespace perlin::screen {
         std::error_code e;
         std::filesystem::create_directories(dir, e);
         for (const auto& entry : std::filesystem::directory_iterator(dir, e)) {
-            const std::string ext = str::Lower(entry.path().extension().string());
+            // A name the process code page cannot hold (Windows before UTF-8 code pages) throws on
+            // conversion. Such a pack could not be opened by name either, so leave it out of the list.
+            std::string name, ext;
+            try {
+                name = entry.path().filename().string();
+                ext = str::Lower(entry.path().extension().string());
+            } catch (const std::system_error&) {
+                continue;
+            }
             if (entry.is_directory(e) || ext == ".zip" || (allowMcpack && ext == ".mcpack"))
-                packUi.foundCache.push_back(entry.path().filename().string());
+                packUi.foundCache.push_back(std::move(name));
         }
         std::ranges::sort(packUi.foundCache);
     }

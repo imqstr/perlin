@@ -52,6 +52,8 @@ namespace perlin::entity {
         float swimTime = 0;
         float glideTime = 0, yawSpeed = 0, standAmount = 0, sitAmount = 0, swimAmount = 0, lieAmount = 0,
               swellAmount = 0;
+        glm::vec3 glideVelocity{0};
+        bedrock::ElytraAnimation elytra;
         molang::Scope scope;
         // Reuse local bone transforms only when every float input matches.
         // Parent/world transforms and animation expressions still run every frame.
@@ -67,6 +69,10 @@ namespace perlin::entity {
         std::unordered_map<std::string, AnimStamp> animStart;
         uint32_t animEpoch = 0;
         std::unordered_map<std::string, attachable::ControllerPlayback> ctrl;
+        // Top-level controllers by their resolved id (an AnimRoute id, stable like animRoutes):
+        // skips building and hashing the "path + id" key for every controller every frame.
+        // Points into ctrl, whose elements never move; cleared with ctrl and animRoutes.
+        std::unordered_map<const std::string*, attachable::ControllerPlayback*> ctrlTop;
         // Short animation names (owned by the entity definition and the controllers, so their
         // addresses are stable until the assets reload, which clears every view) resolved to the
         // full id, controller and clip: RunAnimations repeated these string lookups every frame.

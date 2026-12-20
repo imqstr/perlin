@@ -899,11 +899,31 @@ namespace perlin::entity {
 }
 namespace perlin::entity {
     void EntityTracker::SetSleeping(uint64_t rid, bool sleeping, bool playerFlag) {
+        SetBedState(rid, playerFlag ? std::nullopt : std::optional(sleeping),
+                    playerFlag ? std::optional(sleeping) : std::nullopt, std::nullopt);
+    }
+
+    void EntityTracker::SetBedState(uint64_t rid, std::optional<bool> actorAsleep,
+                                    std::optional<bool> playerAsleep, std::optional<glm::ivec3> position) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it == entities.end())
+        Entity* e = FindLocked(rid);
+        if (!e)
             return;
-        (playerFlag ? it->second.sleepPlayer : it->second.sleepExt) = sleeping;
-        it->second.sleeping = it->second.sleepExt || it->second.sleepPlayer;
+        e->sleepExt = actorAsleep.value_or(e->sleepExt);
+        e->sleepPlayer = playerAsleep.value_or(e->sleepPlayer);
+        const bool asleep = e->sleepExt || e->sleepPlayer;
+        if (e->sleeping && !asleep)
+            e->bedPosition.reset();
+        else if (position)
+            e->bedPosition = position;
+        e->sleeping = asleep;
+    }
+
+    void EntityTracker::WakePlayer(uint64_t rid) {
+        std::lock_guard lock(mutex);
+        if (auto* e = FindLocked(rid); e && e->isPlayer) {
+            e->sleeping = e->sleepExt = e->sleepPlayer = false;
+            e->bedPosition.reset();
+        }
     }
 }

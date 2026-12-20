@@ -135,6 +135,10 @@ namespace perlin::ui {
         float actionBarAlpha = 0.0f;
         uint32_t actionBarSerial = 0;
         double actionBarAge = 0.0;
+        std::string tipText; // the last tip, kept after it fades
+        bool tipVisible = false;
+        uint32_t tipSerial = 0;
+        double tipAge = 0.0;
         std::string title;
         std::string subtitle;
         float titleAlpha = 0.0f;

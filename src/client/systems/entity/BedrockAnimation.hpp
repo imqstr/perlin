@@ -3,6 +3,15 @@
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
 #include <array>
+#include <vector>
+
+namespace perlin::attachable {
+    struct Quad;
+}
+
+namespace perlin {
+    struct CameraPose;
+}
 
 namespace perlin::entity::bedrock {
     float RiderRootYOffset(std::string_view mountType);
@@ -20,6 +29,30 @@ namespace perlin::entity::bedrock {
 
     molang::Scope PlayerRenderScope(const QueryContext& context, float attackTime, bool paperDoll);
     float CapeFlapAmount(glm::vec3 lag, float bodyYaw);
+    struct FlightRotation {
+        float pitch = 0;
+        float bank = 0;
+    };
+    FlightRotation GlidingRotation(float seconds, float pitch, float yaw, glm::vec2 velocity);
+
+    enum class ElytraMode { Resting, Gliding, Sneaking, Sleeping, Swimming };
+    attachable::BoneXform ElytraWingPose(ElytraMode mode, glm::vec2 speed, float swimAmount);
+
+    struct ElytraAnimation {
+        attachable::BoneXform Sample(const QueryContext& context, glm::vec2 speed);
+
+    private:
+        ElytraMode mode = ElytraMode::Resting;
+        attachable::BoneXform wing, outgoing;
+        double changed = 0;
+        double sampled = -1;
+    };
+
+    glm::dvec3 SleepingAnchor(glm::ivec3 bedHead, bool strawBed);
+    CameraPose SleepingCamera(glm::ivec3 bedHead, int direction, bool strawBed, float seconds);
+    float SleepingFade(float seconds);
+    glm::mat4 RiptideTransform(float pitch, double lifeTicks);
+    std::vector<attachable::Quad> RiptideEffect(double lifeTicks);
     struct SwimBlend {
         void Tick(const Entity& entity);
         float Sample(float partialTick) const;

@@ -75,7 +75,9 @@ namespace perlin::ui {
                     stem = it->path().stem().string();
                     extSize = ext.size();
                 }
-                std::string rel = fs::relative(it->path(), dir, ec).generic_string();
+                const auto relative = it->is_symlink(ec) ? fs::relative(it->path(), dir, ec)
+                                                         : it->path().lexically_relative(dir);
+                std::string rel = relative.generic_string();
                 if (ec || rel.size() < extSize)
                     continue;
                 rel.resize(rel.size() - extSize);
@@ -393,6 +395,7 @@ namespace perlin::ui {
         itemTextures.clear();
         sidecars.clear();
         sizeCache.clear();
+        preparedImages.clear();
         stemIndex.clear();
         stemIndexBuilt = false;
         itemTableLoaded = false;

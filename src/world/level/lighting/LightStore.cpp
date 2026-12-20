@@ -129,11 +129,15 @@ namespace perlin {
 
     LightStore& LightStore::For(Level& level, const LightRegistry& registry) {
         // Readers holding the level lock shared can get here together: create the store once.
-        static std::mutex creation;
         std::lock_guard lock(creation);
         if (!level.lightCache)
             level.lightCache = std::make_shared<LightStore>(registry);
         return *static_cast<LightStore*>(level.lightCache.get());
+    }
+
+    LightStore* LightStore::TryExisting(const Level& level) {
+        std::unique_lock lock(creation, std::try_to_lock);
+        return lock.owns_lock() ? static_cast<LightStore*>(level.lightCache.get()) : nullptr;
     }
 
     size_t LightStore::Bytes() const {
@@ -145,7 +149,8 @@ namespace perlin {
         return bytes;
     }
 
-    void LightStore::Prepare(const Level& level, const ChunkPos& pos, bool selfPresent, const Chunk* self) {
+    void LightStore::Prepare(const ChunkMap& chunks, const ChunkPos& pos, bool selfPresent,
+                             const Chunk* self) {
         Work& w = *work;
         for (int dz = 0; dz < 3; dz++)
             for (int dx = 0; dx < 3; dx++) {
@@ -165,9 +170,8 @@ namespace perlin {
                 // A neighbour takes part once it is lit itself. Until then it is as if it were not there (as a
                 // missing chunk is in the window), and it pulls this chunk's light in when it is lit.
                 const auto lit = columns.find(p);
-                const auto it = level.chunks.find(p);
-                if (lit == columns.end() || it == level.chunks.end() ||
-                    lit->second.version != it->second.version)
+                const auto it = chunks.find(p);
+                if (lit == columns.end() || it == chunks.end() || lit->second.version != it->second.version)
                     continue;
                 w.chunk[i] = &it->second;
                 w.col[i] = &lit->second;
@@ -347,7 +351,7 @@ namespace perlin {
             if (!level.chunks.contains(pos))
                 gone.push_back(pos);
         for (const ChunkPos& pos : gone)
-            Update(level, pos, nullptr);
+            Update(level.chunks, pos, nullptr);
         for (const auto& [pos, chunk] : level.chunks)
             Sync(level, pos);
     }
@@ -357,12 +361,12 @@ namespace perlin {
         const auto lit = columns.find(pos);
         if (it == level.chunks.end()) {
             if (lit != columns.end())
-                Update(level, pos, nullptr);
+                Update(level.chunks, pos, nullptr);
             return;
         }
         if (lit != columns.end() && lit->second.version == it->second.version)
             return;
-        Update(level, pos, &it->second);
+        Update(level.chunks, pos, &it->second);
     }
 
     void LightStore::CheckGeneration() {
@@ -375,13 +379,13 @@ namespace perlin {
         }
     }
 
-    void LightStore::Update(const Level& level, const ChunkPos& pos, const Chunk* now) {
+    void LightStore::Update(const ChunkMap& chunks, const ChunkPos& pos, const Chunk* now) {
         Column old;
         if (const auto lit = columns.find(pos); lit != columns.end()) {
             old = std::move(lit->second);
             columns.erase(lit);
         }
-        Prepare(level, pos, now != nullptr, now);
+        Prepare(chunks, pos, now != nullptr, now);
         Work& w = *work;
         // Opacity and emission are asked of the registry afresh for each update, as ChunkLighting does
         // for each window (its answers can change while names and packs load).
@@ -609,9 +613,103 @@ namespace perlin {
         }
     }
 
+    bool LightStore::ReadCurrentHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                                     ChunkLighting::Result& out) const {
+        if (registryGeneration != registry.Generation())
+            return false;
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx) {
+                const ChunkPos p{pos.x + dx, pos.z + dz};
+                const auto chunk = level.chunks.find(p);
+                const auto lit = columns.find(p);
+                if (chunk == level.chunks.end()
+                        ? lit != columns.end()
+                        : lit == columns.end() || lit->second.version != chunk->second.version)
+                    return false;
+            }
+        ExtractRows(pos, yLo, yHi, out);
+        return true;
+    }
+
+    void LightStore::ExtractMesh(Level& level, const LightRegistry& registry, const ChunkPos& pos, int yLo,
+                                 int yHi, ChunkLighting::Result& out) {
+        for (;;) {
+            std::shared_ptr<void> held;
+            {
+                std::shared_lock lock(level.mutex);
+                For(level, registry);
+                held = level.lightCache;
+            }
+            auto& store = *static_cast<LightStore*>(held.get());
+            std::lock_guard gate(store.storeMutex);
+            store.CheckGeneration();
+            ChunkMap snapshot;
+            std::vector<ChunkPos> removed, changed;
+            {
+                std::shared_lock lock(level.mutex);
+                if (level.lightCache != held)
+                    continue;
+                // Preserve ExtractHeld's ordering, including distant unloads.
+                const bool sweep = store.columns.size() > level.chunks.size() + 32;
+                if (sweep)
+                    for (const auto& entry : store.columns)
+                        if (!level.chunks.contains(entry.first))
+                            removed.push_back(entry.first);
+                for (int dz = -1; dz <= 1; ++dz)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const ChunkPos p{pos.x + dx, pos.z + dz};
+                        const auto chunk = level.chunks.find(p);
+                        const auto lit = store.columns.find(p);
+                        if (chunk == level.chunks.end()) {
+                            if (!sweep && lit != store.columns.end())
+                                removed.push_back(p);
+                        } else if (lit == store.columns.end() ||
+                                   lit->second.version != chunk->second.version) {
+                            changed.push_back(p);
+                        }
+                    }
+                // Each update reads one more ring. Clone shares immutable
+                // section storage until a writer edits that section.
+                const auto capture = [&](const ChunkPos& center) {
+                    for (int dz = -1; dz <= 1; ++dz)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const ChunkPos p{center.x + dx, center.z + dz};
+                            if (snapshot.contains(p))
+                                continue;
+                            const auto it = level.chunks.find(p);
+                            if (it != level.chunks.end())
+                                snapshot.emplace(p, it->second.Clone());
+                        }
+                };
+                for (const auto& p : removed)
+                    capture(p);
+                for (const auto& p : changed)
+                    capture(p);
+            }
+            for (const auto& p : removed)
+                store.Update(snapshot, p, nullptr);
+            for (const auto& p : changed)
+                store.Update(snapshot, p, &snapshot.at(p));
+            ++store.stats.extracts;
+            store.ExtractRows(pos, yLo, yHi, out);
+            return;
+        }
+    }
+
     void LightStore::Extract(const Level& level, const ChunkPos& pos, int yLo, int yHi,
                              ChunkLighting::Result& out) {
         std::lock_guard storeLock(storeMutex);
+        ExtractHeld(level, pos, yLo, yHi, out);
+    }
+
+    bool LightStore::ExtractLitOnly(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                                    ChunkLighting::Result& out) {
+        std::lock_guard storeLock(storeMutex);
+        return ExtractLitOnlyHeld(level, pos, yLo, yHi, out);
+    }
+
+    void LightStore::ExtractHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                                 ChunkLighting::Result& out) {
         CheckGeneration();
         // Chunks unloaded far from anything still meshed are never next to an extract again, so sweep them out
         // once the store holds noticeably more than the level does; otherwise a moving player leaves a trail.
@@ -621,7 +719,7 @@ namespace perlin {
                 if (!level.chunks.contains(p))
                     gone.push_back(p);
             for (const ChunkPos& p : gone)
-                Update(level, p, nullptr);
+                Update(level.chunks, p, nullptr);
         }
         // Gone chunks first (their light leaves the neighbours), then the centre and its neighbours. Light near
         // this chunk can only come from within 15 blocks, so these nine are all that matter.
@@ -629,7 +727,7 @@ namespace perlin {
             for (int dx = -1; dx <= 1; dx++) {
                 const ChunkPos p{pos.x + dx, pos.z + dz};
                 if (!level.chunks.contains(p) && columns.contains(p))
-                    Update(level, p, nullptr);
+                    Update(level.chunks, p, nullptr);
             }
         for (int dz = -1; dz <= 1; dz++)
             for (int dx = -1; dx <= 1; dx++)
@@ -638,9 +736,8 @@ namespace perlin {
         ExtractRows(pos, yLo, yHi, out);
     }
 
-    bool LightStore::ExtractLitOnly(const Level& level, const ChunkPos& pos, int yLo, int yHi,
-                                    ChunkLighting::Result& out) {
-        std::lock_guard storeLock(storeMutex);
+    bool LightStore::ExtractLitOnlyHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                                        ChunkLighting::Result& out) {
         CheckGeneration();
         bool current = true;
         for (int dz = -1; dz <= 1; dz++)
@@ -653,7 +750,7 @@ namespace perlin {
                     continue;
                 }
                 if (lit == columns.end())
-                    Update(level, p, &chunk->second); // never lit: nothing older to show
+                    Update(level.chunks, p, &chunk->second); // never lit: nothing older to show
                 else if (lit->second.version != chunk->second.version)
                     current = false;
             }

@@ -220,6 +220,25 @@ namespace perlin {
         return it == chunks.end() ? Chunk::DEFAULT_BIOME : it->second.GetBiome(x & 15, y, z & 15);
     }
 
+    std::array<uint8_t, 25> Level::BiomeNeighborhood(int x, int y, int z) const {
+        std::array<uint8_t, 25> result;
+        std::shared_lock lock(mutex);
+        size_t i = 0;
+        for (int dz = -2; dz <= 2; ++dz) {
+            const int bz = z + dz;
+            for (int dx = -2; dx <= 2;) {
+                const int bx = x + dx;
+                const auto it = chunks.find({bx >> 4, bz >> 4});
+                const int count = std::min(3 - dx, 16 - (bx & 15));
+                for (int n = 0; n < count; ++n)
+                    result[i++] = it == chunks.end() ? Chunk::DEFAULT_BIOME
+                                                     : it->second.GetBiome((bx & 15) + n, y, bz & 15);
+                dx += count;
+            }
+        }
+        return result;
+    }
+
     uint8_t Level::GetBiomeWithWeather(int x, int y, int z, std::optional<BiomeWeather>& climate) const {
         std::shared_lock lock(mutex);
         const auto it = chunks.find({x >> 4, z >> 4});
@@ -595,13 +614,19 @@ namespace perlin {
             Touch(pos, chunk);
     }
 
-    bool Level::DrainDirty(std::vector<DirtyChunk>& out, bool wait) {
-        std::unique_lock lock(mutex, std::defer_lock);
-        if (wait)
+    bool Level::DrainDirty(std::vector<DirtyChunk>& out, bool wait, size_t limit) {
+        std::shared_lock lock(mutex, std::defer_lock);
+        std::unique_lock consumer(drainMutex, std::defer_lock);
+        if (wait) {
             lock.lock();
-        else if (!lock.try_lock())
+            consumer.lock();
+        } else if (!lock.try_lock() || !consumer.try_lock())
             return false;
-        for (const ChunkPos& pos : dirty) {
+        const size_t count = std::min(limit, dirty.size());
+        out.reserve(out.size() + count);
+        for (size_t i = 0; i < count; ++i) {
+            const ChunkPos pos = dirty.front();
+            dirty.pop_front();
             const auto it = chunks.find(pos);
             DirtyChunk d;
             d.pos = pos;
@@ -617,7 +642,6 @@ namespace perlin {
             }
             out.push_back(d);
         }
-        dirty.clear();
         return true;
     }
 
@@ -694,6 +718,10 @@ namespace perlin {
 
     uint64_t Level::AreaVersion(int cx, int cz) const {
         std::shared_lock lock(mutex);
+        return AreaVersionHeld(cx, cz);
+    }
+
+    uint64_t Level::AreaVersionHeld(int cx, int cz) const {
         uint64_t h = 1469598103934665603ull;
         for (int dz = -1; dz <= 1; dz++)
             for (int dx = -1; dx <= 1; dx++) {

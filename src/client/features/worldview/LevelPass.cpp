@@ -131,7 +131,7 @@ namespace perlin::worldview {
         auto& preview = loop->preview;
         auto& handSky = loop->handSky;
         auto& handBlock = loop->handBlock;
-        if ((live || preview) &&
+        if ((live || preview) && !f.bedrockSleepTime &&
             (!replayCtl.Playing() || replayCtl.cameraMode == replay::CameraMode::Follow) &&
             camera.mode == PerspectiveMode::FirstPerson && !cameraDetached && options.showHud &&
             hudState.mode != ui::GameMode::Spectator && !deathOpen() && !uiAssets.VanillaRoot().empty()) {

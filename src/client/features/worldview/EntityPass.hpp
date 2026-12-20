@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include "client/features/debug/DebugOverlay.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/features/mods/ModHost.hpp"
@@ -65,6 +66,7 @@ namespace perlin::worldview {
 
     private:
         struct EntityLightEntry {
+            int x = 0, y = 0, z = 0;
             std::chrono::steady_clock::time_point at;
             glm::vec3 colour{1.0f};
             int sky = 0, block = 0;
@@ -110,7 +112,16 @@ namespace perlin::worldview {
         std::optional<entity::Entity>& dollSelf;
         replay::ReplayController& replayCtl;
 
-        std::unordered_map<int64_t, EntityLightEntry> entityLight;
+        // Four candidates per bucket bound lookup and eviction work on moving crowds.
+        std::vector<std::array<EntityLightEntry, 4>> entityLight{1024};
+        struct GroundSample {
+            uint64_t revision = 0;
+            int x = 0, y = 0, z = 0, top = 0;
+            bool valid = false;
+        };
+        std::vector<GroundSample> groundSamples{1024};
+        const Level* entityLightOwner = nullptr;
+        uint64_t entityLightEpoch = 0;
         bool bedrockEntityLighting = false;
         std::shared_ptr<const entity::SkinData> selfSkinData;
         std::string selfSkinKey;

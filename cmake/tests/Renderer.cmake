@@ -118,6 +118,7 @@ add_test(NAME ffmpeg_build_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CUR
 add_test(NAME hiz_batch_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/hiz_batch_selftest.py")
 add_test(NAME shader_filter_math_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/shader_filter_math_selftest.py")
 add_test(NAME shader_fast_paths_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/shader_fast_paths_selftest.py")
+add_test(NAME screen_tint_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/screen_tint_selftest.py")
 add_test(NAME performance_gate_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/performance_gate_selftest.py")
 
 add_executable(gpu_features_selftest
@@ -335,3 +336,6 @@ target_link_libraries(perlin_entity_scene PRIVATE Threads::Threads)
 target_compile_features(perlin_entity_scene PRIVATE cxx_std_23)
 add_test(NAME entity_scene_smoke COMMAND perlin_entity_scene)
 set_tests_properties(entity_scene_smoke PROPERTIES ENVIRONMENT "PERLIN_SCENE_TEST_ENTITIES=256;PERLIN_SCENE_TEST_STEPS=3")
+
+perlin_selftest(streaming_work_selftest tests/streaming_work_selftest.cpp)
+target_link_libraries(streaming_work_selftest PRIVATE Threads::Threads)

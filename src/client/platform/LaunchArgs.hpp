@@ -22,6 +22,10 @@ namespace perlin {
         bool exportRequested = false;
         bool keepRunning = false;
         std::string replayPath;
+        std::string worldPath;
+        // --size: the window's initial size, or the offscreen render size with --headless. 0 = default.
+        int width = 0;
+        int height = 0;
         std::string exportConfig;
         double headlessTimeout = 0;
         int controlPort = 0;

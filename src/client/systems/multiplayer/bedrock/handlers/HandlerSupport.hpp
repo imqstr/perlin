@@ -38,6 +38,7 @@ namespace perlin::handlers {
     std::optional<std::array<float, 3>> MetaRiderSeat(const MetadataDictionaryEntry& m);
     bool MetaRiderRotation(const MetadataDictionaryEntry& m, entity::BedrockRiderRotation& rotation);
     bool MetaInt(const MetadataDictionaryEntry& m, int64_t& out);
+    std::optional<glm::ivec3> MetaBedPosition(const MetadataDictionaryEntry& m);
 
     void ApplyMetadata(entity::EntityTracker& tracker, uint64_t rid,
                        const std::vector<MetadataDictionaryEntry>& metadata, bool playerSpawn = false);

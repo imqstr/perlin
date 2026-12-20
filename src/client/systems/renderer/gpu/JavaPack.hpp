@@ -1,5 +1,7 @@
 #pragma once
+#include "client/systems/renderer/gpu/PackBlockCache.hpp"
 #include "client/systems/renderer/gpu/PackMipPolicy.hpp"
+#include "client/systems/renderer/gpu/AtlasMipCache.hpp"
 #include "client/systems/renderer/gpu/GpuChunkCull.hpp"
 #include "client/systems/renderer/gpu/PackVisibilityPolicy.hpp"
 #include "client/systems/renderer/gpu/PackFrameWork.hpp"
@@ -91,7 +93,7 @@ namespace perlin::gpu {
         void SetDimension(const std::string& folder);
         void SetAtlas(const uint8_t* rgba, int tilePx, int tiles);
         bool AppendTiles(const uint8_t* rgba, int tilePx, int first, int tiles);
-        void UpdateTile(int tile, const uint8_t* rgba);
+        void UpdateTile(int tile, const uint8_t* rgba, const uint64_t* animationKey = nullptr);
         bool HasAtlas() const {
             return static_cast<bool>(atlas);
         }
@@ -241,6 +243,10 @@ namespace perlin::gpu {
             int cur = 0;
             bool used = false;
             bool asImage = false;
+            bool needsAlternate = false;
+            bool explicitFlip = false;
+            bool pendingClear = false;
+            std::array<float, 4> clearColor{};
             uint32_t w = 0, h = 0;
         };
         enum class Kind {
@@ -311,6 +317,8 @@ namespace perlin::gpu {
             bool debugCopy = false;
 
             std::vector<int> imageSlots;
+            bool mayUseBuffers = true;
+            bool mayWriteDepth = true;
             uint32_t imageMask = 0;
 
             bool compute = false;
@@ -328,6 +336,7 @@ namespace perlin::gpu {
             jshader::RhiCompute computeProgram;
         };
         struct PipeState {
+            bool compactLight = false;
             bool scene = true;
             std::array<conduit::format, 8> colors{};
             uint32_t colorCount = 0;
@@ -381,7 +390,7 @@ namespace perlin::gpu {
                                             conduit::texture_usage usage, const char* name, uint32_t mips = 1);
         conduit::sampler_handle SamplerFor(int id);
         void BuildBlockMap();
-        int PackBlockId(uint16_t palette);
+        PackBlock ResolveBlock(uint16_t palette);
 
         int PackEntityId(const std::string& bedrockType);
         int PackItemId(const std::string& bedrockItem);
@@ -409,8 +418,6 @@ namespace perlin::gpu {
         std::string AlphaFor(const std::string& progName, float defaultRef) const;
         std::string ComputeAlpha(const std::string& progName, float defaultRef) const;
         mutable std::unordered_map<std::string, std::string> alphaCache;
-        bool IsFluidBlock(uint16_t palette);
-        std::vector<uint8_t> fluidMap;
         const jshader::ProgramConfig* BlendConfigFor(const std::string& progName) const;
         Program* Finish(const std::string& key, const std::string& name, const Converted& c,
                         std::shared_ptr<jshader::ProgramSource> source);
@@ -460,7 +467,7 @@ namespace perlin::gpu {
         void ClearBuffers(conduit::command_list& list, const FrameParams& params);
         void DrawShadows(conduit::command_list& list);
         std::set<std::string> UsageProgramNames() const;
-        jshader::ShaderUsage CollectUsage() const;
+        jshader::ShaderUsage CollectUsage();
         void ApplyUsage(const jshader::ShaderUsage& usage);
         void CreateImplicitImages();
         conduit::texture_handle UploadStaticTexture(const char* name, uint32_t w, uint32_t h,
@@ -501,11 +508,12 @@ namespace perlin::gpu {
         void DrawTranslucent(conduit::command_list& list);
         void DrawTerrain(conduit::command_list& list);
         bool DrawLayers(conduit::command_list& list, const char* program,
-                        const std::vector<RenderLayer>& layers, bool translucent, bool shadow, int stage,
+                        std::initializer_list<RenderLayer> layers, bool translucent, bool shadow, int stage,
                         float alphaRef);
         bool DepthToEngine(conduit::command_list& list, const Output& out);
         bool engineDepthReady = false;
-        void CopyDepth(conduit::command_list& list, conduit::texture_handle src, conduit::texture_handle dst);
+        void CopyAttachment(conduit::command_list& list, conduit::texture_handle src,
+                            conduit::texture_handle dst);
 
         Gpu& gpu;
         ChunkMeshStore& meshes;
@@ -521,6 +529,7 @@ namespace perlin::gpu {
         bool haveViewFrustum = false;
         size_t shadowCulled = 0, shadowKeptChunks = 0;
         std::vector<conduit::texture_handle> staticTextures;
+        bool sharedDepthSnapshot = false;
         bool depthTexUsed[3] = {true, true, true};
         int shadowInterval = 1;
         int shadowSkipState = -1;
@@ -544,7 +553,7 @@ namespace perlin::gpu {
         jshader::BlockIdMatcher blockMatcher;
         std::unordered_map<std::string, int> entityIdMap, itemIdMap, entityIdCache, itemIdCache;
         int fluidIds[2] = {-1, -1};
-        std::vector<int16_t> paletteMap;
+        PackBlockCache paletteMap;
 
         Pool pool;
         std::unordered_map<std::string, std::shared_future<std::shared_ptr<Converted>>> pending;
@@ -644,6 +653,9 @@ namespace perlin::gpu {
         bool shadowCompositeTargets = false;
         bool shadowColorUsed[2] = {false, false};
         bool shadowUsed = false;
+        bool shadowTex1Used = false;
+        bool shadowReadsHistory = true;
+        bool sharedShadowSnapshot = false;
         conduit::texture_handle white, flatNormal, blackTex, noise;
         std::map<std::string, conduit::texture_handle> customTextures;
         std::map<std::string, int> customSamplers;
@@ -660,6 +672,9 @@ namespace perlin::gpu {
         uint32_t completedFrames = 0;
 
         conduit::texture_handle atlas;
+        // Java's alpha-weighted filter differs from the native terrain filter.
+        AnimatedMipCache animationMips{8u << 20};
+        std::mutex atlasLayoutMutex;
         int atlasTilePx = 16, atlasTiles = 0, gridCols = 1, gridRows = 1, atlasWidth = 0, atlasLevels = 1;
         int atlasCapacity = 0;
 
@@ -673,8 +688,8 @@ namespace perlin::gpu {
         bool HasGpuRuns(RenderLayer layer) const;
         void DrawGpuRuns(conduit::command_list& list, RenderLayer layer);
         std::array<std::vector<ChunkMeshStore::Run>, kRenderLayerCount> layerRuns;
-        std::array<std::vector<ChunkMeshStore::Run>, kRenderLayerCount> shadowRuns;
-        PackShadowRunCache shadowRunCache;
+        std::array<std::vector<ChunkMeshStore::Run>, kRenderLayerCount> shadowRuns, previousShadowRuns;
+        std::optional<PackShadowSelection> shadowRunCache;
         struct CachedIndirectRuns {
             uint64_t frame = ~0ull;
             uint32_t instances = 0;

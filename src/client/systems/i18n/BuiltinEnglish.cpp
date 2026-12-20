@@ -104,6 +104,23 @@ namespace perlin::i18n {
     "perlin.state.paused=Paused without the pause menu\n"
     "perlin.state.unpaused=Unpaused\n"
     "perlin.state.manual_crash=Manually triggered debug crash\n"
+    "perlin.disconnect.rejoin=Rejoin\n"
+    "perlin.disconnect.lost=Connection Lost\n"
+    "perlin.disconnect.lost_reason=The connection to the server was lost.\n"
+    "perlin.disconnect.title=Disconnected\n"
+    "perlin.disconnect.banned=Banned from Server\n"
+    "perlin.disconnect.no_reason=The server did not give a reason.\n"
+    "perlin.disconnect.failed=Unable to Connect\n"
+    "perlin.disconnect.code=Disconnect code %s\n"
+    "perlin.disconnect.outdated_client=Outdated Client\n"
+    "perlin.disconnect.outdated_server=Outdated Server\n"
+    "perlin.disconnect.outdated_client_reason=The server requires a newer Minecraft version.\n"
+    "perlin.disconnect.outdated_server_reason=The server requires an older Minecraft version.\n"
+    "perlin.disconnect.versions=Server %1$s · Client %2$s\n"
+    "perlin.disconnect.older_server_reason=The server reports Minecraft %1$s (protocol %2$s). Perlin uses %3$s (protocol %4$s). Try joining as %1$s? Some features may work differently.\n"
+    "perlin.disconnect.hint.id_conflict=Check whether this account is already connected.\n"
+    "perlin.disconnect.hint.version=Check which Minecraft versions the server accepts.\n"
+    "perlin.disconnect.hint.login=Sign in again and reconnect.\n"
             ;
     }
 }

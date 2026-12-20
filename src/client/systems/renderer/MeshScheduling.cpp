@@ -38,8 +38,8 @@ namespace perlin {
         // Only transfer newly completed results, never shift the entire deferred
         // queue back into the worker queue every frame.
         {
-            std::lock_guard lock(doneMutex);
-            if (!done.empty())
+            std::unique_lock lock(doneMutex, std::try_to_lock);
+            if (lock.owns_lock() && !done.empty())
                 drainedDone.swap(done);
         }
         for (auto& result : drainedDone)
@@ -53,7 +53,7 @@ namespace perlin {
         const uint64_t byteBudget = std::max<uint64_t>(
             1ull << 20, static_cast<uint64_t>(static_cast<double>(uploadBytes) * streamingPacer.Scale()));
         while (!pendingUploads.empty()) {
-            if (examined++ && (examined % 16 == 0) && RemainingMs() <= 0)
+            if (examined++ && (examined % 4 == 0) && RemainingMs() <= 0)
                 break;
             MeshResult& r = pendingUploads.front();
             // Never remove a replacement job's in-flight marker when an old
@@ -125,7 +125,8 @@ namespace perlin {
         inFlight.clear();
         demandView = {};
         streamingPacer.Reset();
-        dirtyDeferrals = 0;
+        dirtyDeferred = false;
+        farPositions.clear();
         evictionPending = true;
         queue.clear();
         queueHead = 0;
@@ -222,13 +223,13 @@ namespace perlin {
 
     void LevelRenderer::ApplyDirty(Level& level) {
         drained.clear();
-        // Leave the queue intact when the world is busy. Bound the deferral
-        // even when streaming writers keep reacquiring the lock.
-        if (!level.DrainDirty(drained, dirtyDeferrals >= 2)) {
-            ++dirtyDeferrals;
+        // A queued writer may hold up every new reader. Retry after uploads
+        // instead of switching to a blocking read after a run of busy frames.
+        const size_t limit = RemainingMs() < 0.5 ? 32 : 96;
+        drained.reserve(limit);
+        dirtyDeferred = !level.DrainDirty(drained, false, limit);
+        if (dirtyDeferred)
             return;
-        }
-        dirtyDeferrals = 0;
         if (drained.empty())
             return;
         touchedPositions.clear();
@@ -355,24 +356,35 @@ namespace perlin {
     }
 
     void LevelRenderer::EvictFarMeshes(bool force) {
-        // Installations already check Retain. Only a change to the view
-        // can move a retained column outside its bounds.
-        if (!force && !evictionPending)
-            return;
-        const auto now = std::chrono::steady_clock::now();
-        if (!force && now - lastEvict < std::chrono::milliseconds(750))
-            return;
-        lastEvict = now;
-        evictionPending = false;
-        farPositions.clear();
-        // The GPU may still contain a visible old mesh during an asset rebuild.
-        for (const ChunkPos& pos : shown)
-            if (!demandView.Retain(pos.x, pos.z))
-                farPositions.push_back(pos);
-        for (const auto& [pos, key] : meshKey)
-            if (!demandView.Retain(pos.x, pos.z) && !shown.contains(pos))
-                farPositions.push_back(pos);
-        for (const ChunkPos& pos : farPositions) {
+        // A teleport can strand thousands of meshes. Collect once, then
+        // distribute removals across frames. Explicit RD reductions still
+        // drain immediately before trimming the arena.
+        if (force || farPositions.empty()) {
+            if (!force && !evictionPending)
+                return;
+            const auto now = std::chrono::steady_clock::now();
+            if (!force && now - lastEvict < std::chrono::milliseconds(750))
+                return;
+            lastEvict = now;
+            evictionPending = false;
+            farPositions.clear();
+            for (const ChunkPos& pos : shown)
+                if (!demandView.Retain(pos.x, pos.z))
+                    farPositions.push_back(pos);
+            for (const auto& [pos, key] : meshKey)
+                if (!demandView.Retain(pos.x, pos.z) && !shown.contains(pos))
+                    farPositions.push_back(pos);
+        }
+        size_t examined = 0;
+        while (!farPositions.empty()) {
+            if (!force && (examined >= 64 || (examined && examined % 8 == 0 && RemainingMs() <= 0)))
+                break;
+            ++examined;
+            const ChunkPos pos = farPositions.back();
+            farPositions.pop_back();
+            // The camera may have returned while an eviction was queued.
+            if (demandView.Retain(pos.x, pos.z))
+                continue;
             if (const auto job = inFlight.find(pos); job != inFlight.end())
                 job->second->store(true, std::memory_order_relaxed);
             meshKey.erase(pos);
@@ -383,8 +395,8 @@ namespace perlin {
             remeshOutstanding.erase(pos);
             DropReuse(&pos);
         }
-        if (!farPositions.empty())
-            queueForce = true;
+        // Every removed position was outside demand. Existing priorities
+        // remain valid and Schedule already checks each pending key again.
     }
 
     void LevelRenderer::RebuildQueue(float camX, float camZ, const Frustum& frustum, uint64_t now) {
@@ -457,6 +469,11 @@ namespace perlin {
             urgentOnly = true;
         }
 
+        if (async) {
+            freeSlots = std::min(freeSlots, meshPool->TryAvailable());
+            if (!freeSlots)
+                return;
+        }
         const auto tnow = std::chrono::steady_clock::now();
         const double sinceBuild = std::chrono::duration<double, std::milli>(tnow - queueBuilt).count();
         const bool drained = queueHead >= queue.size();
@@ -471,8 +488,15 @@ namespace perlin {
         if (waking || queueRadius != EffectiveDistance() ||
             (queueForce && (smallQueue || sinceBuild > 40.0)) ||
             (drained && sinceBuild > (smallQueue ? 0.0 : 25.0)) ||
-            (moved && sinceBuild > (smallQueue ? 0.0 : 120.0)) || sinceBuild > (smallQueue ? 60.0 : 250.0))
+            (moved && sinceBuild > (smallQueue ? 0.0 : 120.0)) || sinceBuild > (smallQueue ? 60.0 : 250.0)) {
+            if (urgentOnly && wantKey.size() > 128 && !HasUrgentMesh(camChunkX, camChunkZ, [&](int x, int z) {
+                    const ChunkPos pos{x, z};
+                    const auto w = wantKey.find(pos);
+                    return w != wantKey.end() && w->second.Ready(nowMs) && !inFlight.contains(pos);
+                }))
+                return;
             RebuildQueue(camX, camZ, frustum, nowMs);
+        }
         if (queueHead >= queue.size())
             return;
 
@@ -485,7 +509,8 @@ namespace perlin {
             const auto start = std::chrono::steady_clock::now();
             size_t taken = 0;
             while (queueHead < queue.size() && taken < freeSlots) {
-                if (std::chrono::steady_clock::now() - start > std::chrono::milliseconds(6))
+                if (taken && (RemainingMs() <= 0 ||
+                              std::chrono::steady_clock::now() - start > std::chrono::milliseconds(6)))
                     break;
                 const Pending job = queue[queueHead++];
                 const auto w = wantKey.find(job.pos);
@@ -510,7 +535,6 @@ namespace perlin {
         // live library; do not hand them new work until it has run.
         if (customBuildDraining)
             return;
-        freeSlots = std::min(freeSlots, meshPool->Available());
         size_t admitted = 0;
         // Publish a few jobs at a time: workers can start immediately while
         // the render thread prepares the next group of snapshots.
@@ -777,6 +801,10 @@ namespace perlin {
             UploadFinishedMeshes();
         }
         EvictFarMeshes();
+        if (dirtyDeferred) {
+            frame::ProfileScope stage(frame::Profiler::MeshDemand);
+            ApplyDirty(*level);
+        }
         if (static const int probeRadius =
                 PERLIN_ENV("PERLIN_FILL_PROBE") ? std::atoi(PERLIN_ENV("PERLIN_FILL_PROBE")) : 0;
             probeRadius > 0)
@@ -787,6 +815,8 @@ namespace perlin {
 
     void LevelRenderer::CollectSpecials(float camX, float camZ, float range,
                                         std::vector<SpecialBlock>& out) const {
+        if (specials.empty())
+            return;
         const int reach = static_cast<int>(std::ceil(range / 16.0f)) + 1;
         const int cx = static_cast<int>(std::floor(camX / 16.0f)),
                   cz = static_cast<int>(std::floor(camZ / 16.0f));
@@ -822,39 +852,50 @@ namespace perlin {
     }
 
     void LevelRenderer::KeepReuse(const ChunkPos& pos, std::shared_ptr<MeshReuse> reuse) {
-        std::lock_guard lock(reuseMutex);
+        // Evicted meshes can release megabytes and return objects to a
+        // second pool. Destroy them after releasing the cache mutex.
+        static thread_local std::vector<std::shared_ptr<MeshReuse>> retired;
+        std::unique_lock lock(reuseMutex);
         if (reuse->generation != generation.load() || !reuseColumns)
             return;
         const size_t bytes = ReuseBytes(*reuse);
         if (bytes > reuseBudget)
             return;
-        std::erase_if(reuseCache, [&](const auto& e) {
-            if (e.first != pos)
-                return false;
-            reuseBytes -= ReuseBytes(*e.second);
-            return true;
-        });
+        for (auto it = reuseCache.begin(); it != reuseCache.end(); ++it) {
+            if (it->first == pos) {
+                reuseBytes -= ReuseBytes(*it->second);
+                retired.push_back(std::move(it->second));
+                reuseCache.erase(it);
+                break;
+            }
+        }
         while (!reuseCache.empty() &&
                (reuseCache.size() >= reuseColumns || bytes > reuseBudget - reuseBytes)) {
             reuseBytes -= ReuseBytes(*reuseCache.back().second);
+            retired.push_back(std::move(reuseCache.back().second));
             reuseCache.pop_back();
         }
         reuseCache.insert(reuseCache.begin(), {pos, std::move(reuse)});
         reuseBytes += bytes;
+        lock.unlock();
+        retired.clear();
     }
 
     void LevelRenderer::DropReuse(const ChunkPos* pos) {
+        std::shared_ptr<MeshReuse> removed;
+        decltype(reuseCache) all;
         std::lock_guard lock(reuseMutex);
         if (!pos) {
-            reuseCache.clear();
+            all.swap(reuseCache);
             reuseBytes = 0;
         } else {
-            std::erase_if(reuseCache, [&](const auto& e) {
-                if (e.first != *pos)
-                    return false;
-                reuseBytes -= ReuseBytes(*e.second);
-                return true;
-            });
+            for (auto it = reuseCache.begin(); it != reuseCache.end(); ++it)
+                if (it->first == *pos) {
+                    removed = std::move(it->second);
+                    reuseBytes -= ReuseBytes(*removed);
+                    reuseCache.erase(it);
+                    break;
+                }
         }
     }
 

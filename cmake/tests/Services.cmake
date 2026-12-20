@@ -88,6 +88,12 @@ perlin_selftest(cache_storage_selftest
     tests/cache_storage_selftest.cpp
     src/client/systems/storage/CacheStorage.cpp)
 
+perlin_selftest(window_size_selftest tests/window_size_selftest.cpp)
+
+perlin_selftest(linked_world_selftest
+    tests/linked_world_selftest.cpp
+    src/client/systems/storage/LinkedWorld.cpp)
+
 add_executable(storage_pack_metadata_selftest tests/storage_pack_metadata_selftest.cpp
     src/client/systems/storage/CacheStorage.cpp src/client/systems/storage/StoragePackMetadata.cpp
     src/client/systems/resources/PackInfo.cpp src/client/systems/resources/TextureLoader.cpp
@@ -100,6 +106,9 @@ add_test(NAME storage_pack_metadata_selftest COMMAND storage_pack_metadata_selft
 perlin_selftest(mod_card_layout_selftest tests/mod_card_layout_selftest.cpp)
 
 perlin_selftest(entity_visibility_selftest tests/entity_visibility_selftest.cpp)
+
+perlin_selftest(join_recovery_selftest tests/join_recovery_selftest.cpp
+    src/client/systems/multiplayer/SessionPolicy.cpp)
 
 add_executable(session_policy_selftest
     tests/session_policy_selftest.cpp

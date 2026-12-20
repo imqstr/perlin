@@ -36,6 +36,7 @@ namespace {
         GameSession session;
         std::vector<proto::ItemStackRequest> requests;
         std::vector<proto::Transaction> transactions;
+        std::vector<proto::MobEquipmentPacket> equipment;
         std::vector<uint32_t> packetIds;
         std::function<void()> duringUseSend;
 
@@ -51,6 +52,12 @@ namespace {
                     this->check.Check(ok, "outgoing inventory request decodes completely");
                     if (ok)
                         requests.insert(requests.end(), packet.requests.begin(), packet.requests.end());
+                } else if (id == proto::MobEquipmentPacket::kId) {
+                    proto::MobEquipmentPacket packet;
+                    const bool ok = proto::Read(stream, packet) && stream.remaining() == 0;
+                    this->check.Check(ok, "outgoing held item change decodes completely");
+                    if (ok)
+                        equipment.push_back(std::move(packet));
                 } else if (id == proto::InventoryTransactionPacket::kId) {
                     proto::InventoryTransactionPacket packet;
                     const bool ok = proto::Read(stream, packet) && stream.remaining() == 0;
@@ -515,6 +522,26 @@ namespace perlin::selftest {
             const auto v = rig.session.GetInventory();
             t.Check(v.hotbar[0].count == 8 && v.chest[0].count == 10,
                     "container contents arriving before open do not overwrite the player inventory");
+        }
+        for (int protocol : {944, 2193, kBedrockProtocol}) {
+            // The client builds this descriptor from the held stack without its net ID, like
+            // every NetworkItemStackDescriptor made from an ItemStack. Proxies that read the
+            // pre-26.40 ID layout reject an ID here and disconnect the player.
+            Rig rig(t, protocol);
+            rig.Slot(0, 4, Item(12, 8, 73));
+            rig.session.Inventory().SelectHotbarSlot(4);
+            t.Check(!rig.equipment.empty(), "selecting a hotbar slot sends the held item change");
+            if (!rig.equipment.empty()) {
+                const auto& sent = rig.equipment.back();
+                t.Check(sent.slot == 4 && sent.selectedSlot == 4 && sent.item.networkId == 12 &&
+                            sent.item.count == 8,
+                        "the held item change names the selected slot and its stack");
+                t.Check(!sent.item.hasStackId && !sent.item.stackId,
+                        "the held item change omits the stack's net ID");
+            }
+            const auto held = rig.session.GetInventory();
+            t.Check(held.selected == 4 && held.hotbar[4].count == 8,
+                    "omitting the net ID from the packet keeps the local stack");
         }
         return t.Finish();
     }

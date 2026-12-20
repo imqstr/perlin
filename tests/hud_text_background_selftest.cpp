@@ -38,5 +38,17 @@ int main() {
     check(action.size() == 1 && action.front().vars.at("$actionbar_text_background_alpha").NumberOr() == 0);
     const auto item = data.Factory("item_text_factory");
     check(item.size() == 1 && !item.front().vars.at("$show_text_background").BoolOr());
+    // Tips feed #tip_text, which resource packs parse (Geyser's optional pack draws its attack
+    // cooldown from it), and spawn the vanilla hud_tip_text control only while they show.
+    check(data.Factory("hud_tip_text_factory").empty());
+    state.tipText = "geyseropt:cooldown:crs:8";
+    state.tipVisible = true;
+    state.tipSerial = 3;
+    check(data.Global("#tip_text", value) && value.StringOrEmpty() == state.tipText);
+    const auto tips = data.Factory("hud_tip_text_factory");
+    check(tips.size() == 1 && tips.front().id == "hud_tip_text" && tips.front().identity == "tip:3");
+    state.tipVisible = false;
+    check(data.Factory("hud_tip_text_factory").empty());
+    check(data.Global("#tip_text", value) && value.StringOrEmpty() == state.tipText);
     std::cout << "HUD text background and text opacity checks passed\n";
 }

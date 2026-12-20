@@ -608,6 +608,7 @@ namespace perlin::gpu {
             deferred |= instance->ProgramEnabled(pass);
         config.particleOrder = jshader::EffectiveParticleOrder(config.particleOrder, deferred);
         stageTextureOverridesRetired.clear();
+        std::array<bool, jshader::kMaxColorTex> alternates{};
         const std::array<int, 1> defaultTargets{0};
         const std::map<int, bool> defaultFlips;
         for (const char* stage : {"begin", "shadowcomp", "prepare", "deferred", "composite"}) {
@@ -624,11 +625,16 @@ namespace perlin::gpu {
                 const std::span<const int> targets = source->hasDrawBuffersTag
                                                          ? std::span<const int>(source->drawBuffers)
                                                          : std::span<const int>(defaultTargets);
+                PlanPackAlternates(alternates, targets, flips);
                 PackFlipMask<jshader::kMaxColorTex>(targets, flips, &retired);
             }
             if (std::string_view(stage) == "composite")
                 stageTextureOverridesRetired.emplace("final", retired);
         }
+        for (const auto& [name, program] : config.programs)
+            PlanPackAlternates(alternates, std::span<const int>{}, program.flip);
+        for (size_t i = 0; i < alternates.size(); ++i)
+            bufs[i].needsAlternate = alternates[i];
         shadowCompositeTargets = false;
         for (const auto& n : instance->PassChain("shadowcomp")) {
             if (!instance->ProgramEnabled(n)) continue;
@@ -637,14 +643,18 @@ namespace perlin::gpu {
         }
         if (const auto* pre = config.Find("shadowcomp_pre"))
             shadowCompositeTargets |= !pre->flip.empty();
-        gpuTerrainEligible = config.frustumCulling && config.images.empty() && config.bufferObjects.empty() &&
-                             instance->GetDirectives().Number("countInstances", 1) == 1;
+        // Custom images and SSBOs elsewhere in the pack (BSL's and Complementary's lighting and
+        // voxel passes) do not matter here: GPU culling only changes which main-view terrain
+        // draws run, with the same bindings as the CPU path. The terrain programs themselves are
+        // rejected below if they write images, use atomics or declare a storage buffer.
+        gpuTerrainEligible = config.frustumCulling && instance->GetDirectives().Number("countInstances", 1) == 1;
         for (const char* n : {"gbuffers_terrain_solid", "gbuffers_terrain_cutout"}) {
             const auto program = instance->Program(n);
             if (!program || !program->found || program->HasTessellation() || !program->geometry.text.empty() ||
                 !program->compute.empty() || !jshader::DrawPartitionIndependent(program->vertex.text) ||
                 !jshader::DrawPartitionIndependent(program->fragment.text)) gpuTerrainEligible = false;
         }
+        Log("javapack", "gpu terrain culling {}", gpuTerrainEligible ? "eligible" : "not eligible (CPU culling)");
         ResetShadowState(cfg);
         timer.Lap("parsed config");
 

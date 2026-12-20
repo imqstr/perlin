@@ -5,6 +5,16 @@
 #include <cstdlib>
 
 namespace perlin {
+    // Urgent submissions admit centres within 40 blocks. Probe the local
+    // square before rebuilding a large backlog for a saturated mesh pool.
+    template <class Ready> bool HasUrgentMesh(int x, int z, Ready&& ready) {
+        for (int dx = -3; dx <= 3; ++dx)
+            for (int dz = -3; dz <= 3; ++dz)
+                if (ready(x + dx, z + dz))
+                    return true;
+        return false;
+    }
+
     // Keep the frame, network coordinator and driver runnable while decoding and
     // meshing. Decode count excludes its coordinating thread (which also works).
     struct RenderWorkerBudget {

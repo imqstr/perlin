@@ -33,6 +33,19 @@ int main() {
     CHECK(exact);
 
     std::mt19937 rng(77);
+    ScatterCoverage coverage;
+    {
+        ScatterWrite w{1, 0, 0, 15, 15, 2, 2, 0};
+        CHECK(!coverage.MayOverlap(w, true));
+        w.x = w.y = 16;
+        CHECK(coverage.MayOverlap(w, false));
+        w.width = 512;
+        CHECK(coverage.MayOverlap(w, false));
+        w.width = 1;
+        w.x = 500;
+        CHECK(coverage.MayOverlap(w, false));
+        CHECK(!coverage.MayOverlap(w, true));
+    }
     for (int round = 0; round < 200; ++round) {
         const uint32_t textures = 1 + rng() % 3, layers = 1 + rng() % 40, tile = 1u << (rng() % 6);
         const uint32_t mips = 1 + static_cast<uint32_t>(std::log2(tile));
@@ -65,6 +78,7 @@ int main() {
             bool overlaps = false;
             for (const ScatterWrite& other : writes)
                 overlaps = overlaps || ScatterWritesOverlap(w, other);
+            CHECK(coverage.MayOverlap(w, writes.empty()) || !overlaps);
             if (overlaps)
                 continue; // the renderer turns overlapping writes into ordinary copies
             w.texel = texels.size();

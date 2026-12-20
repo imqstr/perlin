@@ -114,9 +114,10 @@ namespace perlin::gpu {
         const ScatterWrite w{texture.value, mip, layer, x, y, width, height, scatterTexels.size()};
         if (eligible) {
             // Stores of one dispatch are unordered; overlapping writes keep their order as copies.
-            const bool overlaps = std::ranges::any_of(scatterWrites, [&](const ScatterWrite& other) {
-                return ScatterWritesOverlap(w, other);
-            });
+            const bool overlaps = scatterCoverage.MayOverlap(w, scatterWrites.empty()) &&
+                                  std::ranges::any_of(scatterWrites, [&](const ScatterWrite& other) {
+                                      return ScatterWritesOverlap(w, other);
+                                  });
             if (overlaps) {
                 DemoteScatter(texture.value);
                 eligible = false;

@@ -423,6 +423,10 @@ namespace perlin::screen {
         s.actionBarSerial = text.actionSerial;
         s.actionBarAge = actionTicks > 0 ? GameSession::TitleText::Elapsed(text.actionAt, now) / 20.0 : 0.0;
         s.actionBarAlpha = ui::ActionBarAlpha(actionTicks, static_cast<float>(actionTicks - actionRemaining));
+        s.tipText = text.tip;
+        s.tipVisible = text.TipRemaining(now) > 0;
+        s.tipSerial = text.tipSerial;
+        s.tipAge = s.tipVisible ? GameSession::TitleText::Elapsed(text.tipAt, now) / 20.0 : 0.0;
         s.title = titleTicks > 0 ? text.title : std::string{};
         s.titleSerial = text.titleSerial;
         s.titleAge = titleTicks > 0 ? GameSession::TitleText::Elapsed(text.titleAt, now) / 20.0 : 0.0;
@@ -809,21 +813,14 @@ namespace perlin::screen {
                                       dollScale * scale, clip);
         }
         if (inventory.IsOpen() && inventory.horse && live) {
-            std::vector<entity::Entity> all;
-            live->Entities().Snapshot(all);
             const int64_t mountRuntime = live->InventoryHorseEntity();
-            const entity::Entity* found = nullptr;
-            for (const entity::Entity& e : all)
-                if (static_cast<int64_t>(e.runtimeId) == mountRuntime ||
-                    (live->Movement().RidingUid() != 0 && e.uniqueId == live->Movement().RidingUid())) {
-                    found = &e;
-                    break;
-                }
-            if (found) {
+            const int64_t riding = live->Movement().RidingUid();
+            entity::Entity doll;
+            if (live->Entities().Find(static_cast<uint64_t>(mountRuntime), doll) ||
+                (riding != 0 && live->Entities().FindUnique(riding, doll))) {
                 const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
                 const float px = static_cast<float>((guiW - ui::kInvPanelW) / 2),
                             py = static_cast<float>((guiH - ui::kInvPanelH) / 2);
-                entity::Entity doll = *found;
                 doll.runtimeId = 0xFFFFFFFFFFFF0003ull;
                 doll.pos = {0.0, 0.0, 0.0};
                 doll.vehicleUid = 0;

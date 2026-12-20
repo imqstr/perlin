@@ -91,7 +91,23 @@ namespace perlin::session {
 
     bool LocalPlayerState::Sleeping() const {
         std::lock_guard lock(attrMutex);
+        return SleepingLocked();
+    }
+
+    bool LocalPlayerState::SleepingLocked() const {
         return (ownFlagWords[1] & proto::FlagsMetadataFlags2::Sleeping) != 0 || (ownPlayerFlags & 2) != 0;
+    }
+
+    std::optional<glm::ivec3> LocalPlayerState::BedPosition() const {
+        std::lock_guard lock(attrMutex);
+        return ownBedPosition;
+    }
+
+    void LocalPlayerState::WakeUp() {
+        std::lock_guard lock(attrMutex);
+        ownFlagWords[1] &= ~proto::FlagsMetadataFlags2::Sleeping;
+        ownPlayerFlags &= ~int64_t{2};
+        ownBedPosition.reset();
     }
 
     bool LocalPlayerState::ServerGliding() const {
@@ -172,6 +188,7 @@ namespace perlin::session {
         ownFlagWords = {};
         ownFlagWordsKnown = {};
         ownPlayerFlags = 0;
+        ownBedPosition.reset();
         inputLocks = 0;
         immobile = false;
         ownAttributes.clear();

@@ -1,6 +1,9 @@
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "client/application/PerlinFrame.hpp"
+#include "client/features/worldview/SleepingBed.hpp"
+#include "client/systems/attachable/AnimationStyle.hpp"
+#include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/ui/TenFont.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Log.hpp"
@@ -160,6 +163,47 @@ namespace perlin {
         camera.mode = mode;
         cameraDetached = true;
         (void)showSelf;
+    }
+
+    void Perlin::UpdateSleepingCamera(FrameContext& f) {
+        auto* live = f.live;
+        const double now = replayCtl.Playing() ? replayCtl.TimeMs() / 1000.0 : f.gameSeconds;
+        if (sleepSession != live || now < lastSleepFrame)
+            sleepStart = -1.0;
+        sleepSession = live;
+        lastSleepFrame = now;
+        if (!live || live->IsJava() || !options.bedrockAnimations ||
+            anim::ClassicFirstPerson(options.bedrockAnimations) || !live->Player().Sleeping()) {
+            sleepStart = -1.0;
+            return;
+        }
+        if (sleepStart < 0.0)
+            sleepStart = now;
+        if (camera.mode != PerspectiveMode::FirstPerson || cameraDetached || replayStudio.UsesEditorCamera())
+            return;
+
+        f.bedrockSleepTime = static_cast<float>(now - sleepStart);
+        const auto& state = player.State();
+        const auto bed = worldview::FindSleepingBed(
+            blockPalette, live->NetLevel(), {state.x, state.y, state.z}, live->Player().BedPosition(), true);
+        if (!bed)
+            return;
+
+        f.sleepPlayerView = CameraPose{{camera.x, camera.y, camera.z}, camera.yaw, camera.pitch};
+        cameraPlayerView[0] = camera.x;
+        cameraPlayerView[1] = camera.y;
+        cameraPlayerView[2] = camera.z;
+        cameraPlayerView[3] = camera.yaw;
+        cameraPlayerView[4] = camera.pitch;
+        cameraOverridden = true;
+        cameraDetached = true;
+        const auto view =
+            entity::bedrock::SleepingCamera(bed->head, bed->direction, bed->straw, *f.bedrockSleepTime);
+        camera.x = view.position.x;
+        camera.y = view.position.y;
+        camera.z = view.position.z;
+        camera.yaw = view.yaw;
+        camera.pitch = view.pitch;
     }
 
     void Perlin::UpdateServerCameraEffects() {

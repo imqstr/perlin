@@ -134,9 +134,23 @@ namespace perlin::handlers {
         return false;
     }
 
+    std::optional<glm::ivec3> MetaBedPosition(const MetadataDictionaryEntry& m) {
+        if (m.key != MetadataDictionaryEntryKey::PlayerBedPosition ||
+            m.type != MetadataDictionaryEntryType::Vec3I)
+            return std::nullopt;
+        const auto* inner = std::get_if<4>(&m.value);
+        const auto* pos = inner ? std::get_if<Vec3I>(inner) : nullptr;
+        if (pos &&
+            SaneWorldPos(static_cast<float>(pos->x), static_cast<float>(pos->y), static_cast<float>(pos->z)))
+            return glm::ivec3(pos->x, pos->y, pos->z);
+        return std::nullopt;
+    }
+
     void ApplyMetadata(entity::EntityTracker& tracker, uint64_t rid,
                        const std::vector<MetadataDictionaryEntry>& metadata, bool playerSpawn) {
         std::optional<int> variant, mark, color;
+        std::optional<bool> actorAsleep, playerAsleep;
+        std::optional<glm::ivec3> bedPosition;
         float boxWidth = -1.0f, boxHeight = -1.0f;
         static const bool debugTags = std::getenv("PERLIN_DEBUG_NAMETAGS") != nullptr;
         entity::BedrockRiderRotation ridingRotation;
@@ -177,6 +191,10 @@ namespace perlin::handlers {
                         tracker.SetAlwaysShowNameTag(rid, *show);
                 continue;
             }
+            if (const auto bed = MetaBedPosition(m)) {
+                bedPosition = bed;
+                continue;
+            }
             double n = 0;
             if (!MetaNumber(m, n))
                 continue;
@@ -193,11 +211,11 @@ namespace perlin::handlers {
                                                       : static_cast<uint64_t>(static_cast<int64_t>(n));
                 tracker.SetFlagsExtended(rid, ext);
                 tracker.SetCrawling(rid, ((ext >> 50) & 1ull) != 0);
-                tracker.SetSleeping(rid, ((ext >> 12) & 1ull) != 0);
+                actorAsleep = (ext & FlagsMetadataFlags2::Sleeping) != 0;
                 break;
             }
             case MetadataDictionaryEntryKey::PlayerFlags:
-                tracker.SetSleeping(rid, (static_cast<int64_t>(n) & 2) != 0, true);
+                playerAsleep = (static_cast<int64_t>(n) & 2) != 0;
                 break;
             case MetadataDictionaryEntryKey::Scale:
                 tracker.SetScale(rid, static_cast<float>(n));
@@ -258,6 +276,8 @@ namespace perlin::handlers {
 
         if (boxWidth >= 0.0f || boxHeight >= 0.0f)
             tracker.SetBoundingBox(rid, boxWidth, boxHeight);
+        if (actorAsleep || playerAsleep || bedPosition)
+            tracker.SetBedState(rid, actorAsleep, playerAsleep, bedPosition);
     }
 
     uint64_t MetaFlags(const std::vector<MetadataDictionaryEntry>& metadata) {

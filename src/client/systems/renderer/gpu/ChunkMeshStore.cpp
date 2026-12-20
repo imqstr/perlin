@@ -56,6 +56,19 @@ namespace perlin::gpu {
         const uint64_t rounded = (uint64_t{quads} + 4095u) & ~uint64_t{4095u};
         if (rounded > limit)
             return false;
+        // Grow the initialized portion independently of GPU capacity. A
+        // larger page must not regenerate and stage every preceding index.
+        if (pattern.Buffer() && rounded <= pattern.Capacity() / 6u) {
+            const uint32_t end = static_cast<uint32_t>(rounded);
+            constexpr uint64_t stride = 6u * sizeof(uint32_t);
+            auto* dst = gpu->StageBuffer(pattern, patternQuads * stride, (end - patternQuads) * stride);
+            if (!dst)
+                return false;
+            WriteQuadSuffix(dst, patternQuads, end);
+            patternQuads = end;
+            ++meshEpoch;
+            return true;
+        }
         uint64_t reserved = rounded;
         for (const Page& page : pages)
             if (page.live)
@@ -69,8 +82,12 @@ namespace perlin::gpu {
         const auto usage = gpu->SeparateIndexBuffers()
                                ? conduit::buffer_usage::index
                                : conduit::buffer_usage::index | conduit::buffer_usage::storage;
-        if (want > UINT32_MAX / 6 ||
-            !next.Create(dev, want * 6, sizeof(uint32_t), usage, "terrain quad indices"))
+        // Reserve at most 8 MiB ahead, with a tight fallback on small devices.
+        const uint32_t capacity = static_cast<uint32_t>(
+            std::min({limit, reserved, uint64_t{want} + (memoryPressure ? uint64_t{0} : uint64_t{344064})}));
+        if (!next.Create(dev, capacity * 6, sizeof(uint32_t), usage, "terrain quad indices") &&
+            (capacity == want ||
+             !next.Create(dev, want * 6, sizeof(uint32_t), usage, "terrain quad indices")))
             return false;
         gpu->MarkFreshBuffer(next.Buffer());
         auto* data = static_cast<uint8_t*>(

@@ -71,6 +71,7 @@ namespace perlin::audio {
         uint32_t loopCount = 0;
         bool bypassRangeCheck = false, distinct = false;
         std::optional<float> positionSeconds;
+        bool immediate = false;
     };
 
     struct StreamParams {
@@ -118,6 +119,7 @@ namespace perlin::audio {
         void StopName(const std::string& name);
         void StopAll();
         bool Active(uint64_t id) const;
+        bool TryActiveVoices(std::vector<uint64_t>& ids) const;
         void SetVolume(uint64_t id, float volume);
         void SetPitch(uint64_t id, float pitch);
         void FadeVolume(uint64_t id, float duration, float target);
@@ -151,6 +153,8 @@ namespace perlin::audio {
         std::vector<Voice> voices;
         std::vector<Stream> streams;
         uint32_t nextStream = 1;
+        // Listener updates must not wait for a full audio callback.
+        mutable std::mutex settingsMutex;
         Volumes volumes, modVolumes;
         glm::dvec3 listener{0.0};
         float listenerYaw = 0;

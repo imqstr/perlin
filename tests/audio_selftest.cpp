@@ -453,6 +453,8 @@ static void TestServerPlaybackControls() {
         voice.loop = true;
         const uint64_t id = engine.Start(voice);
         CHECK(id != 0 && engine.Active(id));
+        std::vector<uint64_t> activeIds;
+        CHECK(engine.TryActiveVoices(activeIds) && activeIds == std::vector<uint64_t>{id});
         CHECK(std::fabs(RenderPeak(engine, 1) - (0.5f) * kMixHeadroom) < 1e-6f);
         engine.SetVolume(id, 0.25f);
         CHECK(std::fabs(RenderPeak(engine, 1) - (0.125f) * kMixHeadroom) < 1e-6f);
@@ -481,6 +483,7 @@ static void TestServerPlaybackControls() {
         engine.SetScriptPaused(id, true);
         engine.Stop(id);
         CHECK(!engine.Active(id));
+        CHECK(engine.TryActiveVoices(activeIds) && activeIds.empty());
         CHECK(RenderPeak(engine, 1) == 0.0f && engine.Active() == 0);
     }
     {

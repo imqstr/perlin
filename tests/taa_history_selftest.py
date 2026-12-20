@@ -5,7 +5,8 @@ import random
 
 shader = (Path(__file__).resolve().parents[1] / 'src/shaders/slang/programs/taa.slang').read_text()
 assert 'bool history = u_taa.y > 0.5;' in shader
-assert 'float nearest = history ? fetchDepth(base) : 0.0;' in shader
+assert 'float centreDepth = history ? fetchDepth(base) : 0.0;' in shader
+assert 'float nearest = centreDepth;' in shader
 assert 'if (x != 0 || y != 0)' in shader
 assert shader.index('if (!ok)') < shader.index('vec3 mean = m1 / 9.0;')
 

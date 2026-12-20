@@ -97,7 +97,7 @@ namespace perlin::ui {
         struct Prepared;
         static std::unique_ptr<Prepared> Prepare(std::string data, std::string vanilla,
                                                  std::vector<std::string> server, uint32_t generation,
-                                                 uint64_t textureGeneration, int slot);
+                                                 uint64_t textureGeneration, int slot, bool prefetch);
         bool Publish(std::unique_ptr<Prepared> ready);
         bool Rebuild();
         bool PollRebuild();

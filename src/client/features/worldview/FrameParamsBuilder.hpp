@@ -24,7 +24,6 @@ namespace perlin::worldview {
     class FrameParamsBuilder {
     public:
         struct Deps {
-            ui::UiAssets& uiAssets;
             ServerPacks& serverPacks;
             debug::Overlay& debugOverlay;
             ModHost& modHost;
@@ -74,7 +73,6 @@ namespace perlin::worldview {
         void FillTimeAndTileParams(FrameContext& f);
         void FillLightmapParams(FrameContext& f);
 
-        ui::UiAssets& uiAssets;
         ServerPacks& serverPacks;
         debug::Overlay& debugOverlay;
         ModHost& modHost;
@@ -104,7 +102,6 @@ namespace perlin::worldview {
         std::function<bool()> menuOpen;
 
         std::chrono::steady_clock::time_point fogCheck = std::chrono::steady_clock::time_point{};
-        std::string hudPackKey;
         int once = 0;
         glm::vec3 lastCamera{0.0f};
         bool haveLastCamera = false;

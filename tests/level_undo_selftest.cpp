@@ -1,10 +1,67 @@
 #include <cassert>
+#include <mutex>
 #include <cstdio>
 #include <vector>
 #include <thread>
 #include "world/level/Level.hpp"
 using namespace perlin;
 int main() {
+    {
+        Level stream;
+        for (int i = 0; i < 300; ++i)
+            stream.EnsureChunk(i, 0);
+        std::vector<DirtyChunk> batch;
+        bool ok = false;
+        {
+            std::unique_lock writer(stream.mutex);
+            std::thread render([&] {
+                for (int frame = 0; frame < 16; ++frame)
+                    if (stream.DrainDirty(batch, false, 32))
+                        ok = true;
+            });
+            render.join();
+            if (ok || !batch.empty())
+                return 1;
+        }
+        {
+            std::shared_lock meshReader(stream.mutex);
+            std::thread render([&] {
+                ok = stream.DrainDirty(batch, false, 32);
+            });
+            render.join();
+        }
+        if (!ok || batch.size() != 32)
+            return 1;
+        stream.SetBlock(0, 70, 0, 4);
+        while (batch.size() < 301) {
+            const auto before = batch.size();
+            if (!stream.DrainDirty(batch, false, 32) || batch.size() == before || batch.size() > before + 32)
+                return 1;
+        }
+        if (batch.size() != 301 || batch.back().pos.x != 0)
+            return 1;
+        for (int i = 0; i < 300; ++i)
+            if (batch[i].pos.x != i || !batch[i].exists)
+                return 1;
+    }
+    {
+        Level level;
+        for (int z = -1; z <= 0; ++z)
+            for (int x = -1; x <= 0; ++x) {
+                level.EnsureChunk(x, z);
+                std::array<uint8_t, 4096> cells;
+                cells.fill(static_cast<uint8_t>(10 + 2 * x + z));
+                level.SetBiomeSubChunk(x, z, 4, cells.data());
+            }
+        for (int center : {-17, -1, 0, 1, 15, 16}) {
+            const auto ids = level.BiomeNeighborhood(center, 64, center);
+            size_t i = 0;
+            for (int z = center - 2; z <= center + 2; ++z)
+                for (int x = center - 2; x <= center + 2; ++x)
+                    if (ids[i++] != level.GetBiome(x, 64, z))
+                        return 1;
+        }
+    }
     Level lv;
     lv.EnableUndo(64u << 20);
     lv.SetEpoch(0);

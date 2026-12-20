@@ -37,7 +37,7 @@ namespace perlin::gpu {
     }
 
     uint64_t ChunkMeshStore::IndexBytes() const {
-        return static_cast<uint64_t>(patternQuads) * 6 * sizeof(uint32_t) +
+        return (pattern.Buffer() ? pattern.Bytes() : 0) +
                (localPattern.Buffer() ? uint64_t{kLocalIndexCount} * sizeof(uint16_t) : 0);
     }
 
@@ -182,12 +182,11 @@ namespace perlin::gpu {
     }
 
     void ChunkMeshStore::BuildCullRecords(RenderLayer layer, std::vector<CullRecord>& records,
-                                          std::vector<CullBucket>& buckets, bool caveCulling,
-                                          bool append) const {
+                                          std::vector<CullBucket>& buckets, bool caveCulling, bool append,
+                                          std::span<const CullColumn<Chunk>> ordered) const {
         if (!append)
             records.clear();
         buckets.clear();
-        const size_t base = records.size();
         const size_t slot = static_cast<size_t>(layer);
         const auto add = [&](const Chunk& g, bool lod) {
             if (g.page < 0 || !g.layerCount[slot])
@@ -215,27 +214,30 @@ namespace perlin::gpu {
                 }
                 if (lod)
                     r.flags |= 2u;
-                // The final shader record's reserved word can hold the page
-                // during sorting, then be cleared before upload. No second
-                // array of full records or layer-to-global copy is required.
-                r.pad = static_cast<uint32_t>(g.page);
                 records.push_back(r);
             }
         };
-        for (const auto& entry : chunks)
-            add(entry.second, false);
-        for (const auto& entry : lods)
-            add(entry.second, true);
-        std::sort(records.begin() + static_cast<std::ptrdiff_t>(base), records.end(),
-                  [](const CullRecord& a, const CullRecord& b) {
-                      return a.pad != b.pad ? a.pad < b.pad : a.first < b.first;
-                  });
-        for (size_t i = base; i < records.size(); ++i) {
-            CullRecord& r = records[i];
-            if (buckets.empty() || buckets.back().page != r.pad)
-                buckets.push_back({r.pad, static_cast<uint32_t>(i), 0});
-            buckets.back().count++;
-            r.pad = 0;
+        static thread_local std::vector<CullColumn<Chunk>> scratch;
+        if (ordered.empty()) {
+            OrderCullColumns(chunks, lods, scratch);
+            ordered = scratch;
+        }
+        for (const auto& column : ordered) {
+            const auto& g = *column.chunk;
+            if (!g.layerCount[slot])
+                continue;
+            const size_t first = records.size();
+            add(g, column.lod);
+            if (records.size() == first)
+                continue;
+            if (!g.contiguous[slot])
+                std::sort(records.begin() + static_cast<std::ptrdiff_t>(first), records.end(),
+                          [](const CullRecord& a, const CullRecord& b) {
+                              return a.first < b.first;
+                          });
+            if (buckets.empty() || buckets.back().page != column.page)
+                buckets.push_back({column.page, static_cast<uint32_t>(first), 0});
+            buckets.back().count += static_cast<uint32_t>(records.size() - first);
         }
     }
 

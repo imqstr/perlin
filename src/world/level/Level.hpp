@@ -228,7 +228,7 @@ namespace perlin {
             uint64_t incarnation = 0;
         };
         // A failed nonblocking attempt leaves both the queue and output untouched.
-        bool DrainDirty(std::vector<DirtyChunk>& out, bool wait = true);
+        bool DrainDirty(std::vector<DirtyChunk>& out, bool wait = true, size_t limit = SIZE_MAX);
         void MarkAllDirty();
         static uint64_t NowMs();
 
@@ -280,6 +280,8 @@ namespace perlin {
         bool HasChunk(int cx, int cz) const;
         bool ColumnReady(int cx, int cz) const;
         uint64_t AreaVersion(int cx, int cz) const;
+        // Caller holds mutex shared or exclusive.
+        uint64_t AreaVersionHeld(int cx, int cz) const;
         bool HasSectionAt(int x, int y, int z) const;
         // Appends only loaded columns outside the publisher square.
         void CollectOutsideChunks(int cx, int cz, int radius, std::vector<ChunkPos>& out) const;
@@ -305,6 +307,7 @@ namespace perlin {
                 ++biomeWeatherRevision;
             }
         }
+        std::array<uint8_t, 25> BiomeNeighborhood(int x, int y, int z) const;
         uint8_t GetBiomeWithWeather(int x, int y, int z, std::optional<BiomeWeather>& climate) const;
         std::optional<BiomeWeather> WeatherForBiome(uint8_t id) const {
             std::lock_guard lock(mutex);
@@ -363,7 +366,10 @@ namespace perlin {
         int FindBlockBelowPure(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept) const;
 
         std::unordered_map<ChunkPos, Chunk, ChunkPosHash> chunks;
-        std::vector<ChunkPos> dirty;
+        // Writers hold mutex exclusively. Drainers share it with mesh readers,
+        // and serialize access to dirty and Chunk::queued with drainMutex.
+        std::mutex drainMutex;
+        std::deque<ChunkPos> dirty;
         // Reader/writer: block reads (physics, rendering, the mesher's lighting) share it; chunk and
         // block writes take it exclusively, ahead of new readers. Lighting held it exclusively for
         // milliseconds while relighting columns, stalling every GetBlock on the render thread

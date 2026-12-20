@@ -382,19 +382,20 @@ namespace perlin {
 
     void ModHost::MergePluginCommands(GameSession* live) {
         auto& mm = deps.manager;
-        if (!live && modCommandsVersion == 0 && mm.CommandVersion() == 0)
-            return;
-        const uint32_t serverVersion = live ? live->ServerUi().CommandsVersion() : 0;
+        uint32_t serverVersion = live ? live->ServerUi().CommandsVersion() : 0;
         const uint64_t pluginVersion = mm.CommandVersion();
-        const std::string signature =
-            std::to_string(serverVersion) + ":" + std::to_string(pluginVersion) + ":" + (live ? "1" : "0");
-        if (signature == modCommandSig)
+        if (commandsPublished && commandSession == live && modCommandsVersion == serverVersion &&
+            pluginCommandsVersion == pluginVersion)
             return;
-        modCommandSig = signature;
-        modCommandsVersion = serverVersion;
         std::vector<ui::CommandInfo> list;
-        if (live)
-            list = live->ServerUi().Commands();
+        // If a packet is replacing the list, leave the previous completions
+        // intact and retry on the next frame without advancing the versions.
+        if (live && !live->ServerUi().TryCommands(list, serverVersion))
+            return;
+        commandSession = live;
+        commandsPublished = true;
+        modCommandsVersion = serverVersion;
+        pluginCommandsVersion = pluginVersion;
         for (const mods::PluginCommand& cmd : mm.Commands()) {
             ui::CommandInfo info;
             info.name = cmd.name;

@@ -84,8 +84,7 @@ namespace perlin::gpu {
         blockMatcher = {};
         entityIdMap.clear();
         itemIdMap.clear();
-        paletteMap.assign(65536, -2);
-        fluidMap.assign(65536, 0);
+        paletteMap.Reset();
         fluidIds[0] = fluidIds[1] = -1;
         if (!instance)
             return;
@@ -101,43 +100,21 @@ namespace perlin::gpu {
         fluidIds[1] = blockMatcher.Match(lava);
     }
 
-    int JavaPack::PackBlockId(uint16_t palette) {
-        if (paletteMap.empty())
-            return -1;
-        int16_t& slot = paletteMap[palette];
-        if (slot != -2)
-            return slot;
-        int result = -1;
-        if (blockName) {
-            const jshader::JavaBlock jb = jshader::ToJavaBlock(blockName(palette));
-            result = blockMatcher.Match(jb);
+    PackBlock JavaPack::ResolveBlock(uint16_t palette) {
+        return paletteMap.Get(palette, [&]() -> PackBlock {
+            if (!blockName)
+                return {};
+            auto block = jshader::ToJavaBlock(blockName(palette));
+            const bool fluid = block.name == "water" || block.name == "lava";
+            int result = blockMatcher.Match(block);
             if (result < 0) {
-
-                if (const char* alias = Alias(jb.name)) {
-                    jshader::JavaBlock old = jb;
-                    old.name = alias;
-                    result = blockMatcher.Match(old);
+                if (const char* alias = Alias(block.name)) {
+                    block.name = alias;
+                    result = blockMatcher.Match(block);
                 }
             }
-        }
-        slot = static_cast<int16_t>(std::clamp(result, -1, 32000));
-        return slot;
-    }
-
-    bool JavaPack::IsFluidBlock(uint16_t palette) {
-
-        if (fluidMap.size() < 65536)
-            return false;
-        uint8_t& slot = fluidMap[palette];
-        if (slot == 0) {
-            bool fluid = false;
-            if (blockName) {
-                const std::string n = jshader::ToJavaBlock(blockName(palette)).name;
-                fluid = n == "water" || n == "lava";
-            }
-            slot = fluid ? 2 : 1;
-        }
-        return slot == 2;
+            return {result, fluid};
+        });
     }
 
     int JavaPack::PackEntityId(const std::string& bedrockType) {
@@ -177,13 +154,8 @@ namespace perlin::gpu {
     void JavaPack::SetAtlas(const uint8_t* rgba, int tilePx, int tiles) {
         if (!rgba || tilePx <= 0 || tiles <= 0)
             return;
-        if (atlas) {
-            if (gpu.Api() != conduit::api::webgpu)
-                gpu.Dev().wait_idle();
-            owned.erase(std::remove(owned.begin(), owned.end(), atlas), owned.end());
-            gpu.DestroyTexture(atlas);
-            atlas = {};
-        }
+        animationMips.clear();
+        std::unique_lock layoutLock(atlasLayoutMutex);
         atlasTilePx = tilePx;
         atlasTiles = tiles;
         const int maxTex = static_cast<int>(gpu.Caps().limits.max_texture2d);
@@ -202,6 +174,7 @@ namespace perlin::gpu {
         atlasCapacity = gridRows * gridCols;
         const int W = gridCols * tilePx, H = gridRows * tilePx;
         atlasWidth = W;
+        layoutLock.unlock();
 
         int tileLevels = 0;
         while ((tilePx >> (tileLevels + 1)) >= 2 && tileLevels < 4)
@@ -247,7 +220,21 @@ namespace perlin::gpu {
         td.mips = static_cast<uint32_t>(levels.size());
         td.name = "pack atlas";
         td.usage = gpu.ScatterUsage();
-        atlas = gpu.CreateSampled(td);
+        // Refresh an unchanged allocation through the normal ordered upload
+        // path. Only replacing a live texture requires draining the device.
+        if (atlas) {
+            const auto* old = gpu.Dev().get_desc(atlas);
+            if (!old || old->width != td.width || old->height != td.height || old->mips != td.mips ||
+                old->format != td.format) {
+                if (gpu.Api() != conduit::api::webgpu)
+                    gpu.Dev().wait_idle();
+                owned.erase(std::remove(owned.begin(), owned.end(), atlas), owned.end());
+                gpu.DestroyTexture(atlas);
+                atlas = {};
+            }
+        }
+        if (!atlas)
+            atlas = gpu.CreateSampled(td);
         if (!atlas) {
             std::fprintf(stderr, "[javapack] atlas texture creation failed (%dx%d)\n", W, H);
             return;
@@ -269,31 +256,65 @@ namespace perlin::gpu {
         return true;
     }
 
-    void JavaPack::UpdateTile(int tile, const uint8_t* rgba) {
+    void JavaPack::UpdateTile(int tile, const uint8_t* rgba, const uint64_t* animationKey) {
         if (!atlas || !rgba || tile < 0 || tile >= atlasTiles)
             return;
         const int gx = tile % gridCols, gy = tile / gridCols;
-        std::vector<uint8_t> cur(rgba, rgba + static_cast<size_t>(atlasTilePx) * atlasTilePx * 4), next;
+        // Reuse the key already computed for the native tile. Cache only
+        // downsampled levels, leaving the base with the native atlas.
+        if (animationKey && atlasLevels > 1) {
+            const auto& chain = animationMips.Get(*animationKey, [&] {
+                TileMips result;
+                result.reserve(atlasLevels - 1);
+                const uint8_t* pixels = rgba;
+                int s = atlasTilePx;
+                for (int l = 1; l < atlasLevels; ++l) {
+                    const int smaller = std::max(1, s / 2);
+                    auto& next = result.emplace_back(static_cast<size_t>(smaller) * smaller * 4);
+                    BoxDown(pixels, s, s, s * 4, next.data(), smaller * 4);
+                    pixels = next.data();
+                    s = smaller;
+                }
+                return result;
+            });
+            for (int l = 0; l < atlasLevels; ++l) {
+                const auto s = static_cast<uint32_t>(std::max(1, atlasTilePx >> l));
+                gpu.ScatterTexture(atlas, 0, static_cast<uint32_t>(gx) * s, static_cast<uint32_t>(gy) * s, s,
+                                   s, l ? chain[l - 1].data() : rgba, 0, static_cast<uint32_t>(l));
+            }
+            return;
+        }
+        // ScatterTexture copies its input before returning. The base level
+        // already exists in the animation cache, so only downsampled levels
+        // need scratch storage.
+        static thread_local std::array<std::vector<uint8_t>, 2> scratch;
+        const uint8_t* pixels = rgba;
         int s = atlasTilePx;
         for (int l = 0; l < atlasLevels; l++) {
             // Animated tiles of one tick share a compute dispatch per mip (copies when unsupported).
             gpu.ScatterTexture(atlas, 0, static_cast<uint32_t>(gx * s), static_cast<uint32_t>(gy * s),
-                               static_cast<uint32_t>(s), static_cast<uint32_t>(s), cur.data(), 0,
+                               static_cast<uint32_t>(s), static_cast<uint32_t>(s), pixels, 0,
                                static_cast<uint32_t>(l));
             if (l + 1 >= atlasLevels)
                 break;
-            next.assign(static_cast<size_t>(s / 2) * (s / 2) * 4, 0);
-            BoxDown(cur.data(), s, s, s * 4, next.data(), (s / 2) * 4);
-            cur.swap(next);
-            s /= 2;
+            auto& next = scratch[l & 1];
+            const int smaller = std::max(1, s / 2);
+            next.resize(static_cast<size_t>(smaller) * smaller * 4);
+            BoxDown(pixels, s, s, s * 4, next.data(), smaller * 4);
+            pixels = next.data();
+            s = smaller;
         }
     }
 
     void JavaPack::Convert(const Tessellator& tess, std::vector<uint8_t>& out) {
         PackConvertContext context;
-        context.atlasTilePx = atlasTilePx;
-        context.gridCols = gridCols;
-        context.gridRows = gridRows;
+        context.compactLight = meshes.ExtensionBytes() == kCompactPackBytes;
+        {
+            std::lock_guard lock(atlasLayoutMutex);
+            context.atlasTilePx = atlasTilePx;
+            context.gridCols = gridCols;
+            context.gridRows = gridRows;
+        }
         context.separateAo = config.separateAo;
         context.oldLighting = config.oldLighting;
         context.noSkyLight = noSkyLight;
@@ -302,17 +323,14 @@ namespace perlin::gpu {
         for (size_t i = 0; i < fluidTiles.size(); i++)
             context.fluidTiles[i] = fluidTiles[i].load();
         context.fluidIds = {fluidIds[0], fluidIds[1]};
-        context.packBlockId = [this](uint16_t block) {
-            return PackBlockId(block);
-        };
-        context.isFluid = [this](uint16_t block) {
-            return IsFluidBlock(block);
+        context.resolveBlock = [this](uint16_t block) {
+            return ResolveBlock(block);
         };
         context.blockEmission = blockEmission;
         static const bool waterDebug = std::getenv("JSHADER_WATERDBG") != nullptr;
         if (waterDebug)
             context.traceTranslucent = [this](uint16_t block, int packId, uint32_t rgba) {
-                static int shown = 0;
+                static std::atomic<int> shown{0};
                 if (shown++ < 6)
                     std::fprintf(stderr,
                                  "[jshader] translucent quad block=%u name='%s' packId=%d rgba=%08x\n", block,

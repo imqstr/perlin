@@ -150,11 +150,12 @@ namespace perlin::ui::draw {
         class Drawer {
         public:
             Drawer(const Scene& scene, const HoverSet& hover, TextureSource& tex, Rendered& out)
-                : scene(scene), hover(hover), tex(tex), canvas(tex, out.batches), out(out),
+                : scene(scene), hover(hover), tex(tex), canvas(tex, out.batches, &out.spare), out(out),
                   device(std::max(1, tex.Device())) {}
 
             void Run() {
                 out.batches.clear();
+                out.batches.reserve(out.spare.size());
                 out.hits.clear();
                 out.shifts.clear();
                 out.usesHover = false;

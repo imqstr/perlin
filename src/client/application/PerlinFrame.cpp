@@ -379,12 +379,16 @@ namespace perlin {
         UpdateWorldIcon();
 
         UpdateCameraEffects();
+        UpdateSleepingCamera(f);
         view.SampleEyeEnvironment(f);
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
             Log("render", "first game frame: audio update");
 #endif
-        audioDirector.Update(f.live, detail::SecondsSince(loop->startedAt, f.frameStart), f.dt);
+        {
+            frame::ProfileScope profile(frame::Profiler::Audio);
+            audioDirector.Update(f.live, detail::SecondsSince(loop->startedAt, f.frameStart), f.dt);
+        }
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
             Log("render", "first game frame: view preparation");
@@ -782,13 +786,6 @@ namespace perlin {
                         return renderer->GeneratedFrameSlotReady();
                     });
         }
-        if (frame::Profiler::Get().Enabled()) {
-            if (const double gpuMs = renderer->LastGpuMs(); gpuMs >= 0)
-                frame::Profiler::Get().Add(frame::Profiler::Gpu, gpuMs);
-            if (frame::Profiler::Get().FinishFrame(frameStart))
-                MeshProfilePrint();
-        }
-
         if (f.localPaused)
             animationAt = frameStart; // texture animation stands still while paused
         const auto elapsedAnimationTicks = (frameStart - animationAt) / BlockLibrary::kAnimationTick;
@@ -796,8 +793,17 @@ namespace perlin {
             animationAt += elapsedAnimationTicks * BlockLibrary::kAnimationTick;
             animationStep += static_cast<uint64_t>(elapsedAnimationTicks);
             // Keep time advancing in menus, but upload only the current sample when the world returns.
-            if (platform::kOs != platform::Os::Android || f.live || loop->previewLevel)
+            if (platform::kOs != platform::Os::Android || f.live || loop->previewLevel) {
+                frame::ProfileScope profile(frame::Profiler::TileAnimation);
                 levelRenderer->TickAnimation(animationStep);
+            }
+        }
+
+        if (frame::Profiler::Get().Enabled()) {
+            if (const double gpuMs = renderer->LastGpuMs(); gpuMs >= 0)
+                frame::Profiler::Get().Add(frame::Profiler::Gpu, gpuMs);
+            if (frame::Profiler::Get().FinishFrame(frameStart))
+                MeshProfilePrint();
         }
 
         if (submitted)

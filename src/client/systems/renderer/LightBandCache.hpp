@@ -3,43 +3,58 @@
 #include "world/level/lighting/ChunkLighting.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
 
+#include <atomic>
+#include <memory>
 #include <chrono>
+#include <deque>
 #include <cstdint>
 #include <unordered_map>
 
 namespace perlin {
+    class ThreadPool;
     class LightBandCache {
     public:
         using TimePoint = std::chrono::steady_clock::time_point;
 
         explicit LightBandCache(const LightRegistry& registry) : registry(registry) {}
 
-        uint8_t At(Level& level, int bx, int by, int bz, TimePoint now);
+        uint8_t At(Level& level, int bx, int by, int bz, TimePoint now, ThreadPool* workers = nullptr);
 
-        // While a chunk mesher keeps the level's light store current (it relights changed chunks on
-        // its workers), a refresh of a cached band uses columns that are lit but out of date as they
-        // are instead of relighting them on the calling (render) thread. A band still out of date after
-        // kMaxDeferred is relit here anyway. New bands are always lit in full.
+        // When a mesh worker is active, prefer cached lighting even for
+        // first use. Keep the previous band (sky on first use) while waiting
+        // and retain a bounded fallback for chunks that never get meshed.
         void SetDeferRelight(bool defer) {
             deferRelight = defer;
         }
 
     private:
+        // A worker owns only a detached neighborhood and this result. It
+        // cannot access a destroyed renderer or an unloaded world.
+        struct Refresh {
+            uint64_t key, area;
+            int cx, cz;
+            ChunkLighting::Result lit;
+            std::atomic<bool> ready{false};
+        };
+        std::shared_ptr<Refresh> pending;
         struct Band {
             ChunkLighting::Result lit;
             TimePoint at;
             uint64_t counter = 0;
             uint64_t area = 0;
+            TimePoint retryAfter{};
             TimePoint staleSince{}; // first refresh that used out-of-date columns as they were
         };
         static constexpr std::chrono::milliseconds kMaxDeferred{1000};
 
         const LightRegistry& registry;
         std::unordered_map<uint64_t, Band> bands;
+        std::deque<uint64_t> insertionOrder;
         const Level* owner = nullptr;
         TimePoint budgetFrame{};
         int budget = 0;
         uint64_t lightGeneration = 0;
+        uint64_t levelGeneration = 0;
         bool deferRelight = false;
     };
 }

@@ -1,5 +1,7 @@
 #include "client/platform/LaunchArgs.hpp"
+#include "client/platform/WindowSize.hpp"
 #include "client/services/discord/DiscordRpc.hpp"
+#include "client/systems/storage/LinkedWorld.hpp"
 #include "util/Platform.hpp"
 
 #include <algorithm>
@@ -17,6 +19,8 @@ namespace perlin {
                 "Perlin options:\n"
                 "  --join <host:port>   server to join\n"
                 "  --join-lan <name>    discover and join a Bedrock LAN host by gamertag\n"
+                "  --world <dir>        open a Bedrock world folder (level.dat and db/) in singleplayer\n"
+                "  --size <WxH>         window size, or the offscreen render size with --headless (default 1280x720)\n"
                 "  --name <name>        offline player name\n"
                 "  --skin <png>         skin image (64x32, 64x64 or 128x128)\n"
                 "  --cape <png>         cape image (64x32)\n"
@@ -66,8 +70,26 @@ namespace perlin {
                 std::fprintf(stderr, "Invalid replay/headless option combination\n");
                 std::exit(2);
             }
+            if (!args.worldPath.empty()) {
+                if (!args.server.empty() || !args.replayPath.empty() || args.exportRequested ||
+                    args.benchmarkSeconds > 0) {
+                    std::fprintf(stderr,
+                                 "--world cannot be combined with --join, --join-lan, --replay, --export or "
+                                 "--benchmark\n");
+                    std::exit(2);
+                }
+#ifndef PERLIN_SINGLEPLAYER
+                std::fprintf(stderr, "--world needs a build with singleplayer (PERLIN_SINGLEPLAYER=ON)\n");
+                std::exit(2);
+#endif
+                const std::string error = storage::WorldFolderError(args.worldPath);
+                if (!error.empty()) {
+                    std::fprintf(stderr, "Invalid --world: %s\n", error.c_str());
+                    std::exit(2);
+                }
+            }
 #if defined(__EMSCRIPTEN__) || defined(PERLIN_MOBILE)
-            if (args.headless || !args.replayPath.empty()) {
+            if (args.headless || !args.replayPath.empty() || !args.worldPath.empty()) {
                 std::fprintf(stderr, "Batch launch options require a desktop build\n");
                 std::exit(2);
             }
@@ -121,7 +143,18 @@ namespace perlin {
                 args.hidden = true;
             } else if (arg == "--replay" && i + 1 < argc)
                 args.replayPath = argv[++i];
-            else if (arg == "--export-config" && i + 1 < argc) {
+            else if (arg == "--world" && i + 1 < argc)
+                args.worldPath = argv[++i];
+            else if (arg == "--size" && i + 1 < argc) {
+                const WindowSize size = ParseWindowSize(argv[++i]);
+                if (!size.Valid()) {
+                    std::fprintf(stderr, "Invalid --size (expected WxH, each side %d..%d): %s\n",
+                                 kMinWindowSide, kMaxWindowSide, argv[i]);
+                    std::exit(2);
+                }
+                args.width = size.width;
+                args.height = size.height;
+            } else if (arg == "--export-config" && i + 1 < argc) {
                 args.exportConfig = argv[++i];
                 args.exportRequested = true;
             } else if (arg == "--export")
@@ -135,7 +168,8 @@ namespace perlin {
                     std::fprintf(stderr, "Invalid headless timeout\n");
                     std::exit(2);
                 }
-            } else if (arg == "--replay" || arg == "--export-config" || arg == "--headless-timeout") {
+            } else if (arg == "--replay" || arg == "--world" || arg == "--size" || arg == "--export-config" ||
+                       arg == "--headless-timeout") {
                 std::fprintf(stderr, "Missing option value: %s\n", arg.c_str());
                 std::exit(2);
             } else if (arg == "--hidden")

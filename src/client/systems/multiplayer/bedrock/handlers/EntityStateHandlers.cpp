@@ -136,8 +136,16 @@ namespace perlin {
         });
 
         game.On<AnimatePacket>([&game](const AnimatePacket& p) {
-            if (p.actionId == AnimatePacketActionId::SwingArm &&
-                !(game.motionState.runtimeId != 0 && p.runtimeEntityId == game.motionState.runtimeId)) {
+            const auto ownId = game.motionState.runtimeId;
+            const bool self = ownId != 0 && p.runtimeEntityId == ownId;
+            if (p.actionId == AnimatePacketActionId::WakeUp) {
+                if (self)
+                    game.playerState.WakeUp();
+                else
+                    game.entities.WakePlayer(p.runtimeEntityId);
+                return;
+            }
+            if (p.actionId == AnimatePacketActionId::SwingArm && !self) {
                 std::optional<bool> offhand;
                 if (game.ServerProtocol() >= kAnimateHandProtocol && p.hand <= 1)
                     offhand = p.hand == 1;

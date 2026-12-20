@@ -34,6 +34,9 @@ namespace perlin {
         ~LevelRenderer();
 
         void Stop();
+        ThreadPool* LightingWorkers() const {
+            return meshPool && meshPool->Size() ? meshPool.get() : nullptr;
+        }
 
         void ReloadAssetsIfNeeded();
 
@@ -141,7 +144,7 @@ namespace perlin {
         StreamingPacer streamingPacer;
         bool uploadedLastFrame = false;
         bool evictionPending = true;
-        int dirtyDeferrals = 0;
+        bool dirtyDeferred = false;
         struct FillProbeState {
             std::chrono::steady_clock::time_point start{};
             int cx = 0, cz = 0;

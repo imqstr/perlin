@@ -45,7 +45,7 @@ namespace perlin {
             scanMs += ms(t);
             t = Clock::now();
             ui::BuildReport report;
-            auto tree = ui::BuildTree(library, "hud.hud_screen", ui::EngineRootVariables(), report);
+            auto tree = ui::BuildTree(library, "hud.hud_screen", ui::EngineRootVariables(), report, true);
             buildMs += ms(t);
             if (!tree) {
                 std::printf("[uibench] hud.hud_screen could not be built\n");
@@ -173,6 +173,107 @@ namespace perlin {
                     animRebuilt += c.rebuiltControls;
                 }
                 animMs += ms(start);
+                // Per-state probes: which in-game state changes force large rebuilds.
+                // PERLIN_UIBENCH_PROBES=1 prints the rebuilt controls and time for each.
+                if (r == 0 && std::getenv("PERLIN_UIBENCH_PROBES")) {
+                    double t0 = (30 + frames) / 60.0;
+                    const auto probe = [&](const char* name, const auto& step) {
+                        size_t rebuilt = 0;
+                        const auto begin = Clock::now();
+                        for (int frame = 0; frame < 60; ++frame) {
+                            t0 += 1.0 / 60.0;
+                            anim.now = t0;
+                            hud.tick++;
+                            step(frame);
+                            ui::EvaluateTree(*tree, data, animated, c, hud.guiW, hud.guiH);
+                            rebuilt += c.rebuiltControls;
+                        }
+                        std::printf("PROBE %-16s %.3f ms/frame, %zu rebuilt/frame, %zu reused\n", name, ms(begin) / 60.0,
+                                    rebuilt / 60, c.reusedControls);
+                    };
+                    probe("idle", [](int) {});
+                    probe("health", [&](int f) { hud.health = hud.displayHealth = 10.f + f % 10; });
+                    probe("food", [&](int f) { hud.food = 10 + f % 10; });
+                    probe("armor", [&](int f) { hud.armor = f % 20; });
+                    probe("xp_level", [&](int f) { hud.xpLevel = f; });
+                    probe("air", [&](int f) { hud.inWater = true; hud.air = 300 - f * 4; });
+                    hud.inWater = false;
+                    hud.air = 300;
+                    probe("slot", [&](int f) { hud.selectedSlot = f % 9; });
+                    probe("item_name", [&](int f) {
+                        hud.itemName = "Item " + std::to_string(f / 20);
+                        hud.itemNameAlpha = 1.f - (f % 20) / 20.f;
+                        hud.itemNameSerial = static_cast<uint32_t>(f / 20);
+                    });
+                    probe("actionbar_text", [&](int f) {
+                        hud.actionBar = "\u00a7eCoins: " + std::to_string(f);
+                        hud.actionBarAlpha = 1.f;
+                        hud.actionBarSerial = static_cast<uint32_t>(f);
+                    });
+                    probe("actionbar_fade", [&](int f) { hud.actionBarAlpha = 1.f - f / 60.f; });
+                    probe("title", [&](int f) {
+                        hud.title = "Round " + std::to_string(f / 10);
+                        hud.subtitle = "Go!";
+                        hud.titleAlpha = 1.f;
+                        hud.titleSerial = static_cast<uint32_t>(f / 10);
+                    });
+                    hud.title.clear();
+                    hud.titleAlpha = 0.f;
+                    probe("bossbar", [&](int f) {
+                        hud.bossBars.assign(1, {"Boss", 1.f - f / 60.f, 0, 0});
+                    });
+                    hud.bossBars.clear();
+                    probe("slot_overlay", [&](int f) {
+                        hud.slotOverlays.assign(1, {});
+                        hud.slotOverlays[0].slot = f % 9;
+                        hud.slotOverlays[0].text = std::to_string(f);
+                    });
+                    hud.slotOverlays.clear();
+                    for (int i = 0; i < 9; ++i) {
+                        hud.hotbar[i].name = i % 2 ? "minecraft:stone" : "minecraft:diamond_sword";
+                        hud.hotbar[i].count = 64;
+                    }
+                    probe("hotbar_count", [&](int f) { hud.hotbar[1].count = 64 - f % 60; });
+                    probe("effects_timer", [&](int f) {
+                        hud.effects.resize(3);
+                        for (int i = 0; i < 3; ++i) {
+                            hud.effects[i].id = i + 1;
+                            hud.effects[i].ticks = 6000 - f * 20;
+                        }
+                    });
+                    hud.effects.clear();
+                    probe("chat_open", [&](int f) { hud.chatOpen = (f / 10) % 2; });
+                    hud.chatOpen = false;
+                    probe("tab_list", [&](int f) {
+                        hud.tabOpen = true;
+                        hud.tabEntries.resize(20);
+                        for (int i = 0; i < 20; ++i)
+                            hud.tabEntries[i].name = "Player" + std::to_string(i);
+                        hud.tabEntries[f % 20].latency = f;
+                    });
+                    hud.tabOpen = false;
+                    hud.tabEntries.clear();
+                    // A busy server: 50 recent messages, newest first, one new message per frame.
+                    uint64_t nextId = 1;
+                    const auto pushMessage = [&]() {
+                        ui::HudState::RawChatMessage m;
+                        m.id = nextId;
+                        m.text = "\u00a77[" + std::to_string(nextId % 50) + "] Player" + std::to_string(nextId) +
+                                 "\u00a7r: gg that was close " + std::to_string(nextId);
+                        ++nextId;
+                        hud.rawChat.insert(hud.rawChat.begin(), std::move(m));
+                        if (hud.rawChat.size() > 50)
+                            hud.rawChat.pop_back();
+                    };
+                    for (int i = 0; i < 50; ++i)
+                        pushMessage();
+                    probe("chat_steady50", [&](int f) { for (auto& m : hud.rawChat) m.age += 1.0 / 60.0; });
+                    probe("chat_new_msg", [&](int f) {
+                        if (f % 6 == 0)
+                            pushMessage();
+                    });
+                    hud.rawChat.clear();
+                }
             }
         }
         // Server forms: the form screen's worker scans its own library and builds the form, its

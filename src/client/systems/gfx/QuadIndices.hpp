@@ -9,13 +9,19 @@
 namespace perlin {
     // Canonical winding used by terrain and ordinary (single-sided) model quads.
     // Supports mapped GPU staging memory without alignment assumptions.
-    inline void WriteQuadIndices(void* dst, uint32_t firstQuad, uint32_t endQuad) {
+    inline void WriteQuadSuffix(void* dst, uint32_t firstQuad, uint32_t endQuad) {
         auto* bytes = static_cast<uint8_t*>(dst);
         for (uint32_t q = firstQuad; q < endQuad; ++q) {
             const uint32_t b = q * 4;
             const uint32_t indices[6] = {b, b + 1, b + 2, b, b + 2, b + 3};
-            std::memcpy(bytes + size_t(q) * sizeof(indices), indices, sizeof(indices));
+            std::memcpy(bytes + size_t(q - firstQuad) * sizeof(indices), indices, sizeof(indices));
         }
+    }
+
+    inline void WriteQuadIndices(void* dst, uint32_t firstQuad, uint32_t endQuad) {
+        if (firstQuad < endQuad)
+            WriteQuadSuffix(static_cast<uint8_t*>(dst) + size_t(firstQuad) * 6 * sizeof(uint32_t), firstQuad,
+                            endQuad);
     }
 
     // Grow only on fallback paths, and initialize only the new suffix.

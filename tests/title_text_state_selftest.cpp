@@ -35,5 +35,9 @@ int main() {
     CHECK(s.subtitle.empty() && s.Total() == 100);
     s.Durations(-1, 0, 0, t + 9s);
     CHECK(s.fadeIn == 10 && s.stay == 0 && s.fadeOut == 0);
+    s.SetTip("geyseropt:cooldown:crs:8", t + 10s);
+    CHECK(s.TipRemaining(t + 10s) == 40 && s.actionBar.empty() && s.title.empty());
+    CHECK(s.Snapshot(t + 12s).TipRemaining(t + 12s) == 0);
+    CHECK(s.Snapshot(t + 12s).tip == "geyseropt:cooldown:crs:8");
     std::cout << "Title/subtitle/action bar packet lifetimes, expiry, clear, durations and reset passed\n";
 }

@@ -166,6 +166,18 @@ namespace perlin::gpu {
                                         const Converted& c, std::shared_ptr<jshader::ProgramSource> source) {
         auto p = std::make_unique<Program>();
         p->source = std::move(source);
+        if (p->source) {
+            const auto& frag = p->source->fragment.text;
+            p->mayWriteDepth = frag.contains("gl_FragDepth") || frag.contains("##") ||
+                               frag.contains("\\\n") || frag.contains("\\\r");
+        }
+        if (p->source && !config.bufferObjects.empty()) {
+            const auto& src = *p->source;
+            p->mayUseBuffers = PackMayUseBuffers(src.vertex.text) || PackMayUseBuffers(src.fragment.text) ||
+                               PackMayUseBuffers(src.geometry.text) ||
+                               PackMayUseBuffers(src.tessControl.text) ||
+                               PackMayUseBuffers(src.tessEvaluation.text);
+        }
         const jshader::RhiProgram& rp = c.program;
         const conduit::shader_format format =
             rp.kind == jshader::RhiShaderKind::SpirV  ? conduit::shader_format::spirv
@@ -657,7 +669,11 @@ namespace perlin::gpu {
         if (instance->ProgramExists("final") && instance->ProgramEnabled("final"))
             wants.push_back({"final", -2.0f, true});
 
-        const auto started = std::chrono::steady_clock::now();
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(1250);
+        bool progressed = false;
+        const auto canWork = [&] {
+            return !progressed || std::chrono::steady_clock::now() < deadline;
+        };
         int remaining = 0, done = 0, total = 0;
         std::string current;
         for (const Want& w : wants) {
@@ -674,15 +690,15 @@ namespace perlin::gpu {
                 done++;
                 continue;
             }
-            const bool overBudget =
-                std::chrono::steady_clock::now() - started > std::chrono::milliseconds(12);
-            if (!pending.contains(key) && overBudget) {
+            if (!canWork()) {
                 remaining++;
                 if (current.empty())
                     current = w.name;
                 continue;
             }
+            const bool scheduled = pending.contains(key);
             GetProgram(w.name, w.back, nullptr, nullptr, conduit::format::unknown, alpha);
+            progressed |= !scheduled || programs.contains(key);
             if (programs.contains(key)) {
                 done++;
             } else {
@@ -699,9 +715,11 @@ namespace perlin::gpu {
             for (size_t i = 0; i < src->compute.size(); ++i) {
                 ++total;
                 const std::string key = "cs:" + n + ":" + std::to_string(i);
-                if (!programs.contains(key) && (pending.contains(key) ||
-                    std::chrono::steady_clock::now() - started < std::chrono::milliseconds(12)))
+                if (!programs.contains(key) && canWork()) {
+                    const bool scheduled = pending.contains(key);
                     GetCompute(n, i);
+                    progressed |= !scheduled || programs.contains(key);
+                }
                 if (programs.contains(key)) ++done;
                 else { ++remaining; if (current.empty()) current = n; }
             }
@@ -764,7 +782,7 @@ namespace perlin::gpu {
         *b++ = static_cast<uint8_t>(st.depth);
         *b++ = static_cast<uint8_t>((st.depthTest ? 1 : 0) | (st.depthWrite ? 2 : 0) | (st.blend ? 4 : 0) |
                                     (st.cull ? 8 : 0) | (st.firstTargetOnly ? 16 : 0) |
-                                    (st.glintFallback ? 32 : 0));
+                                    (st.glintFallback ? 32 : 0) | (st.compactLight ? 64 : 0));
         *b++ = static_cast<uint8_t>(st.depthOp);
         *b++ = static_cast<uint8_t>(st.src);
         *b++ = static_cast<uint8_t>(st.dst);
@@ -787,14 +805,14 @@ namespace perlin::gpu {
                 frameIncomplete = true;
                 return conduit::pipeline_handle{};
             }
+            recentPipelines.put(k, h);
             return h;
         };
         conduit::pipeline_handle recent;
         if (recentPipelines.get(k, recent))
-            return checked(recent);
+            return recent;
         const auto it = pipelines.find(k);
         if (it != pipelines.end()) {
-            recentPipelines.put(k, it->second);
             return checked(it->second);
         }
         conduit::graphics_pipeline_desc gd;
@@ -819,18 +837,25 @@ namespace perlin::gpu {
         gd.layout = pipelineLayout;
         using namespace jshader;
         if (st.scene) {
-            gd.streams[0] = {kPackVertexBytes, conduit::vertex_step::vertex};
+            gd.streams[0] = {st.compactLight ? kCompactPackBytes : kPackVertexBytes,
+                             conduit::vertex_step::vertex};
             gd.stream_count = 1;
             const conduit::vertex_attribute_desc attrs[] = {
                 {static_cast<uint32_t>(kAttribPosition), 0, conduit::format::rgb32_float, kPos},
                 {static_cast<uint32_t>(kAttribColor0), 0, conduit::format::rgba8_unorm, kColor},
                 {static_cast<uint32_t>(kAttribTexCoord0), 0, conduit::format::rg32_float, kUv},
-                {static_cast<uint32_t>(kAttribTexCoord5), 0, conduit::format::rg32_float, kLight},
-                {static_cast<uint32_t>(kAttribNormal), 0, conduit::format::rgba16_float, kNormal},
-                {static_cast<uint32_t>(kAttribTexCoord2), 0, conduit::format::rg32_float, kEntity},
-                {static_cast<uint32_t>(kAttribTexCoord3), 0, conduit::format::rg32_float, kMid},
-                {static_cast<uint32_t>(kAttribTexCoord4), 0, conduit::format::rgba16_float, kMidBlock},
-                {static_cast<uint32_t>(kAttribTangent), 0, conduit::format::rgba16_float, kTangent}};
+                {static_cast<uint32_t>(kAttribTexCoord5), 0,
+                 st.compactLight ? conduit::format::rg16_float : conduit::format::rg32_float, kLight},
+                {static_cast<uint32_t>(kAttribNormal), 0, conduit::format::rgba16_float,
+                 PackOffsetFor(kNormal, st.compactLight)},
+                {static_cast<uint32_t>(kAttribTexCoord2), 0, conduit::format::rg32_float,
+                 PackOffsetFor(kEntity, st.compactLight)},
+                {static_cast<uint32_t>(kAttribTexCoord3), 0, conduit::format::rg32_float,
+                 PackOffsetFor(kMid, st.compactLight)},
+                {static_cast<uint32_t>(kAttribTexCoord4), 0, conduit::format::rgba16_float,
+                 PackOffsetFor(kMidBlock, st.compactLight)},
+                {static_cast<uint32_t>(kAttribTangent), 0, conduit::format::rgba16_float,
+                 PackOffsetFor(kTangent, st.compactLight)}};
             for (const conduit::vertex_attribute_desc& a : attrs)
                 gd.attributes[gd.attribute_count++] = a;
         } else {
@@ -924,7 +949,6 @@ namespace perlin::gpu {
             lastError = p.patchControlPoints ? "native tessellation pipeline could not be created"
                                             : "WebGPU shader pack pipeline could not be created";
         pipelines.emplace(k, h);
-        recentPipelines.put(k, h);
         return checked(h);
     }
 

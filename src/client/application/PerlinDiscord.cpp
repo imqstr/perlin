@@ -43,7 +43,7 @@ namespace perlin {
         if (session) {
             s.worldName = session->World().Name();
             s.playerName = session->PlayerName();
-            s.playerCount = static_cast<int>(session->ServerUi().PlayerList().size());
+            s.playerCount = static_cast<int>(session->ServerUi().PlayerCount());
         }
         if (const auto& lease = serverBrowser.FriendLease())
             s.friendWorldName = lease->worldName;

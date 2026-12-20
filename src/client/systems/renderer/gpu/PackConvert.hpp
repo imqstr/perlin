@@ -1,8 +1,10 @@
 #pragma once
+#include "client/systems/renderer/gpu/PackBlockCache.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/systems/renderer/gpu/PackVertex.hpp"
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -10,9 +12,8 @@
 
 namespace perlin::gpu {
 
-    inline uint16_t ToHalf(float f) {
-        uint32_t x;
-        std::memcpy(&x, &f, 4);
+    constexpr uint16_t ToHalf(float f) {
+        const uint32_t x = std::bit_cast<uint32_t>(f);
         const uint32_t sign = (x >> 16) & 0x8000u;
         int32_t exp = static_cast<int32_t>((x >> 23) & 0xFF) - 127 + 15;
         uint32_t mant = x & 0x7FFFFFu;
@@ -32,12 +33,14 @@ namespace perlin::gpu {
         int atlasTilePx = 16;
         int gridCols = 1;
         int gridRows = 1;
+        bool compactLight = false;
         bool separateAo = false;
         bool oldLighting = false;
         bool noSkyLight = false;
         bool dropBlockIds = false;
         std::array<int, 4> fluidTiles{-1, -1, -1, -1};
         std::array<int, 2> fluidIds{-1, -1};
+        std::function<PackBlock(uint16_t)> resolveBlock;
         std::function<int(uint16_t)> packBlockId;
         std::function<bool(uint16_t)> isFluid;
         std::function<int(uint16_t)> blockEmission;

@@ -4,7 +4,9 @@
 #include "client/systems/renderer/LightBandCache.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
+#include "world/level/lighting/LightStore.hpp"
 
+#include "util/ThreadPool.hpp"
 #include <memory>
 
 namespace {
@@ -112,12 +114,49 @@ namespace perlin::selftest {
             cache.SetDeferRelight(true);
             const auto now = start;
             const uint8_t first = cache.At(*level, 9, 64, 8, now);
-            t.Check(ChunkLighting::Result::Sky(first) == 15, "a new band is lit in full while deferring");
+            t.Check(ChunkLighting::Result::Sky(first) == 15 && !level->lightCache,
+                    "a cold deferred sample uses sky without allocating or relighting");
+            ChunkLighting::Result meshed;
+            LightStore::ExtractMesh(*level, selftest::G().lightRegistry, {0, 0}, 56, 87, meshed);
+            t.Equal(cache.At(*level, 9, 64, 8, now + 60ms), meshed.At(9, 64, 8),
+                    "a new band adopts the worker result on retry");
             level->SetBlock(8, 64, 8, blocks.lamp);
             cache.At(*level, 9, 64, 8, now + 500ms);
             const uint8_t bounded = cache.At(*level, 9, 64, 8, now + 2000ms);
             t.Check(ChunkLighting::Result::Block(bounded) >= 12,
                     "deferred relighting still reaches the band within its bound");
+        }
+        {
+            auto level = OpenLevel(1);
+            perlin::ThreadPool worker(1);
+            perlin::LightBandCache cache(selftest::G().lightRegistry);
+            cache.SetDeferRelight(true);
+            level->SetBlock(8, 64, 8, blocks.lamp);
+            cache.At(*level, 9, 64, 8, start, &worker);
+            t.Equal(cache.At(*level, 9, 64, 8, start + 2s, &worker), uint8_t{0xF0},
+                    "overdue light work defers to mesh pool");
+            // Submission may race the queue lock at worker startup.
+            uint8_t result = 0xf0;
+            for (int i = 0; i < 8 && result == 0xf0; ++i) {
+                worker.WaitIdle();
+                result = cache.At(*level, 9, 64, 8, start + 2100ms + i * 100ms, &worker);
+            }
+            t.Check(!level->lightCache && ChunkLighting::Result::Block(result) >= 12,
+                    "worker lights an unmeshed band without a shared store");
+            for (bool clear : {false, true}) {
+                perlin::LightBandCache stale(selftest::G().lightRegistry);
+                level->SetBlock(8, 64, 8, blocks.lamp);
+                stale.SetDeferRelight(true);
+                stale.At(*level, 9, 64, 8, start, &worker);
+                stale.At(*level, 9, 64, 8, start + 2s, &worker);
+                if (clear)
+                    level->Clear();
+                else
+                    level->SetBlock(8, 64, 8, 0);
+                worker.WaitIdle();
+                t.Equal(ChunkLighting::Result::Block(stale.At(*level, 9, 64, 8, start + 2100ms, &worker)), 0,
+                        "worker result is discarded after an edit or clear");
+            }
         }
         {
             auto level = OpenLevel(3);
@@ -142,6 +181,16 @@ namespace perlin::selftest {
             const uint8_t two = cache.At(*second, 9, 64, 8, start + 16ms);
             t.Check(ChunkLighting::Result::Block(two) >= 12,
                     "switching level drops the previous level's bands");
+        }
+        {
+            auto level = OpenLevel(1);
+            perlin::LightBandCache cache(selftest::G().lightRegistry);
+            level->SetBlock(8, 64, 8, blocks.lamp);
+            cache.At(*level, 9, 64, 8, start);
+            level->Clear();
+            level->EnsureChunk(0, 0);
+            const auto dark = cache.At(*level, 9, 64, 8, start + 1ms);
+            t.Equal(ChunkLighting::Result::Block(dark), 0, "clear invalidates bands before debounce");
         }
         return t.Finish();
     }

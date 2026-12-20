@@ -610,7 +610,10 @@ namespace perlin {
         constexpr auto kBlobDeadline = std::chrono::seconds(20);
         const auto now = std::chrono::steady_clock::now();
         {
-            std::lock_guard commitLock(commitMutex);
+            std::unique_lock commitLock(commitMutex, std::try_to_lock);
+            if (!commitLock.owns_lock())
+                return;
+            nextBlobSweep = now + std::chrono::milliseconds(100);
             loadOrder.Synchronize(game.netLevel.IngestGeneration());
             std::vector<std::tuple<int, int, int, int>> dropped;
             bool inlineCacheExpired = false;

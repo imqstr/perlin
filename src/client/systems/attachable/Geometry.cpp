@@ -975,10 +975,10 @@ namespace perlin::attachable {
         return nullptr;
     }
 
-    size_t WornPose::Skin(const Geometry& layer, const Pose& pose, bool elytra,
-                          std::vector<glm::mat4>& out) const {
+    size_t WornPose::Skin(const Geometry& layer, const Pose& pose, bool elytra, std::vector<glm::mat4>& out,
+                          const glm::mat4* root) const {
         ResolveMatrices(
-            layer, pose, Root(),
+            layer, pose, root ? root : Root(),
             [&](const std::string& name) {
                 return elytra ? nullptr : Find(name);
             },

@@ -11,12 +11,15 @@ namespace perlin {
     struct TitleTextState {
         using Clock = std::chrono::steady_clock;
         using Time = Clock::time_point;
-        std::string title, subtitle, actionBar;
-        Time titleAt{}, actionAt{};
+        // Tips keep their last text after they fade: resource packs read it through #tip_text.
+        std::string title, subtitle, actionBar, tip;
+        Time titleAt{}, actionAt{}, tipAt{};
         int fadeIn = 10, stay = 70, fadeOut = 20;
-        uint32_t serial = 0, titleSerial = 0, actionSerial = 0;
-        bool titleActive = false, actionActive = false;
+        uint32_t serial = 0, titleSerial = 0, actionSerial = 0, tipSerial = 0;
+        bool titleActive = false, actionActive = false, tipActive = false;
         static constexpr int ActionTicks = 60;
+        // The vanilla tip fades out over 2 seconds, then the control is destroyed.
+        static constexpr int TipTicks = 40;
         static double Elapsed(Time start, Time now) {
             return std::max(0.0, std::chrono::duration<double>(now - start).count() * 20.0);
         }
@@ -29,6 +32,9 @@ namespace perlin {
         double ActionRemaining(Time now) const {
             return actionActive ? std::max(0.0, ActionTicks - Elapsed(actionAt, now)) : 0.0;
         }
+        double TipRemaining(Time now) const {
+            return tipActive ? std::max(0.0, TipTicks - Elapsed(tipAt, now)) : 0.0;
+        }
         void Expire(Time now) {
             if (titleActive && TitleRemaining(now) <= 0) {
                 titleActive = false;
@@ -39,6 +45,8 @@ namespace perlin {
                 actionActive = false;
                 actionBar.clear();
             }
+            if (tipActive && TipRemaining(now) <= 0)
+                tipActive = false;
         }
         void SetTitle(std::string value, Time now) {
             Expire(now);
@@ -60,6 +68,14 @@ namespace perlin {
             actionActive = !actionBar.empty();
             ++serial;
             ++actionSerial;
+        }
+        void SetTip(std::string value, Time now) {
+            Expire(now);
+            tip = std::move(value);
+            tipAt = now;
+            tipActive = !tip.empty();
+            ++serial;
+            ++tipSerial;
         }
         void Clear(Time now) {
             Expire(now);
