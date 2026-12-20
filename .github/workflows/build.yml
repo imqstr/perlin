@@ -20,10 +20,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  queue: max
-
 env:
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
   DEPS_CACHE_VERSION: v5
@@ -1727,20 +1723,35 @@ jobs:
           path: site
 
   pages:
+    concurrency:
+      group: perlin-pages
+      queue: max
     needs: pages-package
     runs-on: ubuntu-24.04
     permissions:
       actions: read
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          echo "head=$head" >> "$GITHUB_OUTPUT"
       - id: deploy
+        if: steps.current.outputs.head == env.PERLIN_SOURCE_SHA
         uses: actions/deploy-pages@v5
 
   release:
+    concurrency:
+      # Share the previous workflow lock with builds already in flight.
+      group: ${{ github.workflow }}-${{ github.ref }}
+      queue: max
     # A failed dependency must not trigger GitHub's implicit success() guard.
     # Xbox attaches its package independently after the initial publication.
     if: ${{ !cancelled() && needs.publication.result == 'success' && needs.publication.outputs.tag != '' }}
@@ -1872,9 +1883,30 @@ jobs:
           open("release/altstore-source.json", "w").write(json.dumps(source, indent=2))
           PY
 
+      - name: Check publication order under the release lock
+        id: order
+        run: |
+          set -euo pipefail
+          latest=true
+          if [[ "$RELEASE_TAG" == nightly ]]; then
+            if git ls-remote --exit-code origin refs/tags/nightly > /dev/null; then
+              gh release download nightly --pattern downloads.json --dir live
+              previous=$(jq -er '.run | numbers' live/downloads.json)
+              if (( previous > GITHUB_RUN_NUMBER )); then latest=false; fi
+            else
+              [[ $? == 2 ]] || exit 1
+            fi
+          else
+            git ls-remote --tags --refs origin 'refs/tags/v*' > stable-tags
+            newest=$( { cut -f2 stable-tags | sed 's@refs/tags/@@'; echo "$RELEASE_TAG"; } |
+              grep -E '^v[0-9]+[.][0-9]+[.][0-9]+$' | sort -V | tail -1)
+            if [[ "$newest" != "$RELEASE_TAG" ]]; then latest=false; fi
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
       - name: Publish available nightly packages
         uses: softprops/action-gh-release@v2
-        if: env.RELEASE_TAG == 'nightly'
+        if: env.RELEASE_TAG == 'nightly' && steps.order.outputs.latest == 'true'
         with:
           tag_name: nightly
           target_commitish: ${{ env.PERLIN_SOURCE_SHA }}
@@ -1892,7 +1924,7 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           name: Perlin ${{ env.RELEASE_TAG }}
           target_commitish: ${{ env.PERLIN_SOURCE_SHA }}
-          make_latest: "true"
+          make_latest: ${{ steps.order.outputs.latest }}
           files: release/*
           fail_on_unmatched_files: true
           body_path: release-notes.md
@@ -1902,7 +1934,7 @@ jobs:
       # Remove missing-platform binaries (and old iOS metadata) rather than
       # advertising them as packages for the new commit. Preserve manual assets.
       - name: Remove stale managed release assets
-        if: env.RELEASE_TAG == 'nightly'
+        if: env.RELEASE_TAG == 'nightly' && steps.order.outputs.latest == 'true'
         run: |
           gh release view "$RELEASE_TAG" --json assets > previous-assets.json
           python3 tools/package/collect_release.py stale release previous-assets.json > stale-assets.txt
@@ -1912,7 +1944,7 @@ jobs:
           done < stale-assets.txt
 
       - name: Move the nightly tag
-        if: env.RELEASE_TAG == 'nightly'
+        if: env.RELEASE_TAG == 'nightly' && steps.order.outputs.latest == 'true'
         run: |
           git tag -f nightly "$PERLIN_SOURCE_SHA"
           git push -f origin refs/tags/nightly
@@ -1922,6 +1954,10 @@ jobs:
         run: python3 tools/package/nightly_history.py release
 
   publish-xbox:
+    concurrency:
+      # Share the previous workflow lock with builds already in flight.
+      group: ${{ github.workflow }}-${{ github.ref }}
+      queue: max
     needs: [publication, release, xbox]
     if: ${{ !cancelled() && needs.release.result == 'success' && needs.xbox.result == 'success' && needs.publication.outputs.tag != '' }}
     runs-on: ubuntu-24.04
@@ -1943,6 +1979,10 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "$RELEASE_TAG" --pattern downloads.json
+          if [[ "$RELEASE_TAG" == nightly && $(jq -er .run downloads.json) != "$GITHUB_RUN_NUMBER" ]]; then
+            echo "A newer nightly is live. Attach Xbox to the archive only."
+            exit 0
+          fi
           gh release view "$RELEASE_TAG" --json body --jq .body > release-notes.md
           python3 tools/package/attach_xbox.py
           gh release upload "$RELEASE_TAG" xbox/Perlin-xbox-x64.zip --clobber
@@ -1953,5 +1993,4 @@ jobs:
         continue-on-error: true
         if: env.RELEASE_TAG == 'nightly'
         run: |
-          cp downloads.json xbox/
-          python3 tools/package/nightly_history.py xbox
+          python3 tools/package/nightly_history.py xbox --attach-xbox
