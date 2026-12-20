@@ -35,6 +35,14 @@ int main() {
     CHECK(s.subtitle.empty() && s.Total() == 100);
     s.Durations(-1, 0, 0, t + 9s);
     CHECK(s.fadeIn == 10 && s.stay == 0 && s.fadeOut == 0);
+    const auto first = s.Snapshot(t + 9s);
+    for (int i = 0; i < 40; ++i)
+        s.SetTitle(std::to_string(i), t + 9s);
+    CHECK(!first.recentTitles && s.recentTitles && s.recentTitles->size() == 32);
+    CHECK(s.recentTitles->front() == "8" && s.recentTitles->back() == "39");
+    const auto burst = s.Snapshot(t + 9s);
+    s.Clear(t + 9s);
+    CHECK(!s.recentTitles && burst.recentTitles && burst.recentTitles->size() == 32);
     s.SetTip("geyseropt:cooldown:crs:8", t + 10s);
     CHECK(s.TipRemaining(t + 10s) == 40 && s.actionBar.empty() && s.title.empty());
     CHECK(s.Snapshot(t + 12s).TipRemaining(t + 12s) == 0);

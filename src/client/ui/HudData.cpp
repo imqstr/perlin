@@ -18,6 +18,74 @@ namespace perlin::ui {
         json::Value N(double v) {
             return json::Value(v);
         }
+
+        constexpr auto kTitleChannel = "#perlin_title_channel:"sv;
+
+        // Only specialize the literal substring filter. Other predicates continue
+        // to use the current packet and the regular JSON UI expression evaluator.
+        void RouteTitleChannel(Node& node, const std::string& expr, const std::string& saved) {
+            const std::string prefix =
+                "(not (#hud_title_text_string = " + saved + ") and not ((#hud_title_text_string - '";
+            constexpr auto suffix = "') = #hud_title_text_string))"sv;
+            if (!expr.starts_with(prefix) || !expr.ends_with(suffix) ||
+                expr.size() <= prefix.size() + suffix.size())
+                return;
+            const auto marker = expr.substr(prefix.size(), expr.size() - prefix.size() - suffix.size());
+            if (marker.find_first_of("'\\") != std::string::npos)
+                return;
+            for (size_t i = 0; i < node.bindings.size(); ++i) {
+                auto& binding = node.bindings[i];
+                const auto* name = binding.Find("binding_name");
+                if (!name || name->StringOrEmpty() != "#hud_title_text_string")
+                    continue;
+                const auto* dest = binding.Find("binding_name_override");
+                if (dest && dest->StringOrEmpty() != saved)
+                    continue;
+                if (!dest)
+                    binding.Set("binding_name_override", json::Value(std::string("#hud_title_text_string")));
+                binding.Set("binding_name", json::Value(std::string(kTitleChannel) + marker));
+                if (i < node.bindingSignatures.size())
+                    node.bindingSignatures[i] = binding.Dump();
+            }
+        }
+    }
+
+    // Packs multiplex HUD fields over a single title stream. A control that compares
+    // its saved value with that stream must only capture matching messages. Sampling
+    // the falling edge would replace the saved value with the next field's payload.
+    void PrepareHudBindings(Node& node) {
+        for (size_t i = 0; i < node.bindings.size(); ++i) {
+            auto& binding = node.bindings[i];
+            const auto* condition = binding.Find("binding_condition");
+            if (!condition || condition->StringOrEmpty() != "visibility_changed")
+                continue;
+            const auto* source = binding.Find("binding_name");
+            const auto* saved = binding.Find("binding_name_override");
+            if (!source || !saved || saved->StringOrEmpty().empty())
+                continue;
+            const auto& name = source->StringOrEmpty();
+            if (name != "#hud_title_text_string" && name != "#hud_subtitle_text_string" &&
+                name != "#hud_actionbar_text_string")
+                continue;
+            for (const auto& view : node.bindings) {
+                const auto* target = view.Find("target_property_name");
+                const auto* expr = view.Find("source_property_name");
+                if (!target || target->StringOrEmpty() != "#visible" || !expr ||
+                    view.Find("source_control_name") || !expr->StringOrEmpty().contains(name) ||
+                    !expr->StringOrEmpty().contains(saved->StringOrEmpty()))
+                    continue;
+                if (name == "#hud_title_text_string")
+                    RouteTitleChannel(node, expr->StringOrEmpty(), saved->StringOrEmpty());
+                binding.Set("binding_condition", json::Value(std::string("always_when_visible")));
+                if (i < node.bindingSignatures.size())
+                    node.bindingSignatures[i] = binding.Dump();
+                break;
+            }
+        }
+        for (auto& child : node.children)
+            PrepareHudBindings(*child);
+        if (node.gridTemplate)
+            PrepareHudBindings(*node.gridTemplate);
     }
 
     Vars EngineRootVariables() {
@@ -228,6 +296,15 @@ namespace perlin::ui {
             return set(json::Value(s.actionBar));
         if (name == "#tip_text"sv)
             return set(json::Value(s.tipText));
+        if (name.starts_with(kTitleChannel)) {
+            const auto marker = std::string_view(name).substr(kTitleChannel.size());
+            if (s.recentTitles && !s.title.empty() && !s.title.contains(marker)) {
+                for (auto it = s.recentTitles->rbegin(); it != s.recentTitles->rend(); ++it)
+                    if (it->contains(marker))
+                        return set(json::Value(*it));
+            }
+            return set(json::Value(s.title));
+        }
         if (name == "#hud_title_text_string"sv)
             return set(json::Value(s.title));
         if (name == "#hud_subtitle_text_string"sv)

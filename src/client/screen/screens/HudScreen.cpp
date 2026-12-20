@@ -428,6 +428,7 @@ namespace perlin::screen {
         s.tipSerial = text.tipSerial;
         s.tipAge = s.tipVisible ? GameSession::TitleText::Elapsed(text.tipAt, now) / 20.0 : 0.0;
         s.title = titleTicks > 0 ? text.title : std::string{};
+        s.recentTitles = text.recentTitles;
         s.titleSerial = text.titleSerial;
         s.titleAge = titleTicks > 0 ? GameSession::TitleText::Elapsed(text.titleAt, now) / 20.0 : 0.0;
         s.titleFadeIn = text.fadeIn;

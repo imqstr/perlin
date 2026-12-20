@@ -321,6 +321,7 @@ namespace perlin::ui {
             Log("ui", "missing control {}", missing);
         ready->tree = std::move(built);
         if (ready->tree) {
+            PrepareHudBindings(*ready->tree);
             BuildReport crossReport;
             ready->crosshair = BuildTree(library, "hud_crosshair.hud_crosshair_screen", EngineRootVariables(),
                                          crossReport, true);

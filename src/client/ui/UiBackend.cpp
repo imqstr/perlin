@@ -483,6 +483,11 @@ namespace perlin::ui {
             settled = false;
         }
 
+        bool Visible(int slot) const {
+            const auto& overlay = slots[kSlotOverlay].current;
+            return SlotVisible(slot, overlay ? overlay->document.scene.theme : Theme::None);
+        }
+
         void UpdateAll() {
             SyncWidgets();
             const uint32_t fontStamp = draw::FontStamp();
@@ -501,7 +506,7 @@ namespace perlin::ui {
             bool claimed = false;
             for (const int s : kUiInputSlots) {
                 Doc* d = slots[s].current.get();
-                if (!d)
+                if (!d || !Visible(s))
                     continue;
                 bool hover = !claimed && mouse;
                 Refresh(*d, !claimed, claimed, fontStamp);
@@ -881,7 +886,7 @@ namespace perlin::ui {
         impl->UpdateAll();
         for (const int s : kUiInputSlots) {
             Impl::Doc* d = impl->slots[s].current.get();
-            if (!d || !impl->mouse)
+            if (!d || !impl->mouse || !impl->Visible(s))
                 continue;
             int index = impl->Hit(*d);
             if (index < 0)
@@ -908,7 +913,7 @@ namespace perlin::ui {
         impl->RefreshPlayerHeads();
         impl->UpdateAll();
         for (const int s : kUiDrawSlots)
-            if (impl->slots[s].current)
+            if (impl->slots[s].current && impl->Visible(s))
                 impl->Submit(*impl->slots[s].current);
     }
 

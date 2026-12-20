@@ -17,6 +17,7 @@ namespace perlin::ui {
         const HudState& s;
     };
 
+    void PrepareHudBindings(Node& node);
     Vars EngineRootVariables();
 
     uint64_t HudSignature(const HudState& s);

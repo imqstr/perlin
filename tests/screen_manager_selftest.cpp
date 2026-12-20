@@ -76,6 +76,15 @@ int main() {
         struct Slot {
             int* current = nullptr;
         } active, exit;
+        for (auto theme : {Theme::Loading, Theme::Download, Theme::Disconnect, Theme::Title}) {
+            CHECK(!SlotVisible(kSlotDocument, theme));
+            CHECK(!SlotVisible(kSlotServer, theme));
+            CHECK(!SlotVisible(kSlotExit, theme));
+            CHECK(SlotVisible(kSlotOverlay, theme));
+        }
+        CHECK(SlotVisible(kSlotDocument, Theme::None));
+        CHECK(SlotVisible(kSlotDocument, Theme::Pause));
+        CHECK(SlotVisible(kSlotServer, Theme::Form));
         int visual = 7;
         active.current = &visual;
         CHECK(m.Open(form) && m.AnyCoveringOpen());

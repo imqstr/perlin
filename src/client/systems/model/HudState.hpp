@@ -3,6 +3,7 @@
 #include "client/systems/model/DialFrames.hpp"
 #include "client/systems/model/EffectData.hpp"
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -147,6 +148,7 @@ namespace perlin::ui {
         std::string title;
         std::string subtitle;
         float titleAlpha = 0.0f;
+        std::shared_ptr<const std::vector<std::string>> recentTitles;
         uint32_t titleSerial = 0;
         double titleAge = 0.0;
         int titleFadeIn = 10, titleStay = 70, titleFadeOut = 20;

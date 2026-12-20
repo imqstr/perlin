@@ -125,12 +125,19 @@ static int BackdropSelfTest() {
     {
         json::Value pack;
         std::string error;
-        check(json::Value::Parse(R"({
+        check(json::Value::Parse(R"pack({
             "namespace":"menu",
+            "store":{"type":"panel","property_bag":{"#saved":""},"bindings":[
+                {"binding_name":"#hud_title_text_string"},
+                {"binding_name":"#hud_title_text_string","binding_name_override":"#saved",
+                 "binding_condition":"visibility_changed"},
+                {"binding_type":"view","target_property_name":"#visible",
+                 "source_property_name":"(not (#hud_title_text_string = #saved) and not ((#hud_title_text_string - 'title:') = #hud_title_text_string))"}
+            ]},
             "fade":{"anim_type":"alpha","from":0,"to":1,"duration":1,"easing":"linear"},
             "slot":{"type":"panel","alpha":"@menu.fade"},
             "named":{"type":"label","text":"Named sword","localize":false}
-        })",
+        })pack",
                                  pack, error),
               "synthetic menu pack parses");
         auto library = jsonui::engine::UiLibrary::WithDocument({}, std::move(pack));
@@ -140,6 +147,28 @@ static int BackdropSelfTest() {
         ContainerAnimations animations;
         UiServices menu;
         animations.Bind(menu, *library);
+        auto store = BuildTree(*library, "menu.store", EngineRootVariables(), report);
+        check(store != nullptr, "title store compiles");
+        if (store) {
+            PrepareHudBindings(*store);
+            EvaluationCache fields;
+            const auto deliver = [&](const char* text, const char* expected) {
+                state.title = text;
+                ++state.titleSerial;
+                const auto* result = EvaluateTree(*store, data, menu, fields, state.guiW, state.guiH);
+                const auto* saved = result ? result->bag.Find("#saved") : nullptr;
+                check(saved && saved->StringOrEmpty() == expected, "title store isolates HUD fields");
+            };
+            deliver("title:first", "title:first");
+            deliver("event:storm", "title:first");
+            deliver("title:second", "title:second");
+            deliver("title:third", "title:third");
+            deliver("", "title:third");
+            state.recentTitles = std::make_shared<const std::vector<std::string>>(
+                std::vector<std::string>{"title:older", "title:burst", "event:next"});
+            deliver("event:next", "title:burst");
+            state.recentTitles.reset();
+        }
         EvaluationCache cache;
         const auto start = ContainerAnimations::Clock::time_point{} + std::chrono::seconds(1000);
         const auto sample = [&](int elapsed, float alpha) {
@@ -222,7 +251,8 @@ int main(int argc, char** argv) {
         state.bossBars.push_back({"native-title", 0.25f, 1, 0});
         if (data.CollectionSize("boss_bars") != 1 || HudSignature(state) == initial)
             return 1;
-        if (!data.CollectionValue("boss_bars", 0, "#bossName", value) || value.StringOrEmpty() != "native-title")
+        if (!data.CollectionValue("boss_bars", 0, "#bossName", value) ||
+            value.StringOrEmpty() != "native-title")
             return 1;
         if (!data.CollectionValue("boss_bars", 0, "#progress_percentage", value) || value.NumberOr() != 0.25)
             return 1;
