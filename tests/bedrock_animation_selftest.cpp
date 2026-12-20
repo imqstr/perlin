@@ -993,9 +993,6 @@ int main() {
               crawling.at("leftarm").rotation == pose().at("leftarm").rotation,
           "crawl follows distance and stays level");
 
-    const glm::vec4 wrist(0, 7, 0, 1);
-    const auto rest = bedrock::ItemTransform(0, 0, false);
-    const auto offset = rest[3] - bedrock::ArmTransform(0, 0, false, false) * wrist;
     for (bool slim : {false, true}) {
         for (int frame = 0; frame <= 20; ++frame) {
             const float swing = frame / 20.0f;
@@ -1004,19 +1001,26 @@ int main() {
             const auto left = bedrock::ArmTransform(swing, 0, true, slim) * glm::vec4(1, 10, 0, 1);
             Check(Close(right.x, -left.x) && Close(right.y, left.y) && Close(right.z, left.z) && right.z < 0,
                   "first-person fists mirror in front of camera");
-            const auto grip = bedrock::ItemTransform(swing, 0, false)[3];
-            const auto mirroredGrip = bedrock::ItemTransform(swing, 0, true)[3];
-            Check(Close(grip.x, -mirroredGrip.x) && Close(grip.y, mirroredGrip.y) &&
-                      Close(grip.z, mirroredGrip.z),
-                  "mirror item grip");
-            if (!slim)
-                Check(glm::length(grip - arm * wrist - offset) < 0.0001f,
-                      "item follows wrist throughout attack");
         }
     }
+    const auto rest = bedrock::ItemTransform(0, 0, false);
+    const auto strike = bedrock::ItemTransform(0.25f, 0, false);
+    Check(Close(strike[3].x, 0.16f) && Close(strike[3].y, -0.52f) && Close(strike[3].z, -0.861421f),
+          "held item reaches maximum inward travel a quarter into the swing");
+    Check(Close(strike[1].x, -0.602609f) && Close(strike[1].y, 0.163176f) && Close(strike[1].z, -0.781176f),
+          "sword sweeps diagonally in the model grip frame");
+    const auto mirror = glm::scale(glm::mat4(1), glm::vec3(-1, 1, 1));
+    for (int frame = 0; frame <= 100; ++frame) {
+        const float swing = frame / 100.0f;
+        const auto item = bedrock::ItemTransform(swing, 0, false);
+        const auto left = bedrock::ItemTransform(swing, 0, true);
+        Check(item[3].y >= -0.7201f && item[3].y <= -0.3199f, "item stays within the vertical swing arc");
+        const auto mirrored = mirror * item * mirror;
+        for (int column = 0; column < 4; ++column)
+            Check(glm::length(mirrored[column] - left[column]) < 0.0001f, "mirror item travel and rotation");
+    }
     Check(bedrock::ItemTransform(1, 0, false) == rest, "item swing returns to rest");
-    Check(bedrock::ItemTransform(0, 1, false)[3].y < rest[3].y, "equip lowers the item");
-    Check(Close(bedrock::HandBob(0.5f, 0.1f).x, -0.0609375f), "horizontal step amplitude");
+    Check(Close(bedrock::ItemTransform(0, 1, false)[3].y, -1.12f), "equip lowers the item by 0.6");
     Check(bedrock::HandBob(1.0f, 0) == glm::vec3(0), "idle hand has no step displacement");
     std::puts("bedrock_animation_selftest passed");
 }

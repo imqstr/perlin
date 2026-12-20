@@ -100,19 +100,26 @@ namespace perlin::entity::bedrock {
     }
 
     glm::mat4 ItemTransform(float attack, float equip, bool left) {
-        // Item models supply their own resting grip. Apply the change at the wrist
-        // so rotating the arm also carries the item around the shoulder.
-        static const glm::mat4 rest = ArmTransform(0, 0, false, false);
-        static const glm::mat3 inverseRest = glm::inverse(glm::mat3(rest));
-        const glm::mat4 arm = ArmTransform(attack, equip, false, false);
-        const glm::vec4 wrist(0, 7, 0, 1);
-        const glm::vec3 grip = glm::vec3(0.56f, -0.52f, -0.72f) + glm::vec3((arm - rest) * wrist);
-        const glm::mat3 turn = glm::mat3(arm) * inverseRest;
-        const glm::mat4 item = glm::translate(glm::mat4(1), grip) * glm::mat4(turn);
-        if (!left)
-            return item;
-        const glm::mat4 mirror = glm::scale(glm::mat4(1), glm::vec3(-1, 1, 1));
-        return mirror * item * mirror;
+        using physics::bds::CurrentSineEntry;
+        using physics::bds::SineIndex;
+        // Ordinary items swing in view space before the model's resting grip is applied.
+        // Bedrock's view X axis is reversed relative to ours, including yaw and roll.
+        const float side = left ? -1.0f : 1.0f;
+        const float t = attack > 0.0f && attack < 1.0f ? attack : 0.0f;
+        const auto sine = [](float angle) {
+            return CurrentSineEntry(SineIndex(angle * 10430.378f));
+        };
+        const float phase = std::sqrt(t) * pi;
+        const float arc = sine(phase);
+        const glm::vec3 grip(side * (0.56f - 0.4f * arc), -0.52f - 0.6f * equip + 0.2f * sine(2 * phase),
+                             -0.72f - 0.2f * sine(t * pi));
+        auto item = glm::translate(glm::mat4(1), grip);
+        // Swing in the 45-degree grip frame, then undo that basis since the
+        // first-person model supplies its own resting orientation.
+        item = glm::rotate(item, glm::radians(side * (45 - 20 * sine(t * t * pi))), glm::vec3(0, 1, 0));
+        item = glm::rotate(item, glm::radians(-side * 20 * arc), glm::vec3(0, 0, 1));
+        item = glm::rotate(item, glm::radians(-80 * arc), glm::vec3(1, 0, 0));
+        return glm::rotate(item, glm::radians(-side * 45), glm::vec3(0, 1, 0));
     }
 
     glm::vec2 FirstPersonSwapOffsets(glm::vec2 equip, std::string_view offhandItem, bool blocking) {
