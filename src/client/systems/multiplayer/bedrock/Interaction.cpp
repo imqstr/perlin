@@ -460,13 +460,6 @@ namespace perlin {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemUseOnEntity;
         TransactionTransactionDataCase1 a;
-        entity::Entity target;
-        if (!game.entities.Find(targetRuntimeId, target))
-            return false;
-        const auto& motion = game.motionState;
-        const Vec3F playerPos = motion.haveLastAuthPos ? Vec3F{motion.lastAuthPos[0], motion.lastAuthPos[1],
-                                                               motion.lastAuthPos[2]}
-                                                       : Vec3F{eye[0], eye[1] - kPlayerEyeHeight, eye[2]};
         {
             std::lock_guard lock(game.statusMutex);
             a.hotbarSlot = std::clamp(game.inventory.selected, 0, 8);
@@ -478,10 +471,8 @@ namespace perlin {
         a.hand = game.attackOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Attack;
-        a.playerPos = playerPos;
-        a.clickPos = {click[0] - static_cast<float>(target.pos.x),
-                      click[1] - static_cast<float>(target.pos.y),
-                      click[2] - static_cast<float>(target.pos.z)};
+        a.playerPos = V(eye);
+        a.clickPos = V(click);
         p.transaction.transactionData = a;
         return game.Send(p);
     }

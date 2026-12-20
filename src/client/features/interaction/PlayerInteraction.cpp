@@ -417,11 +417,10 @@ namespace perlin::interaction {
         double& breakClock = mining.breakClock;
         double& swingClock = mining.swingClock;
         const bool spear = !held.Empty() && held.name.ends_with("_spear");
-        const bool spearJab = spear;
         const bool attackHeld = inputManager.IsDown(Action::Attack) && !spear;
         const bool attackPressed = inputManager.Pressed(Action::Attack);
-        const bool spearJabReady = !spearJab || (!usingItem && !handRenderer.SpearJabActive());
-        if (attackPressed && (!spearJab || spearJabReady)) {
+        const bool spearJabReady = !spear || (!usingItem && !handRenderer.SpearJabActive());
+        if (attackPressed && spearJabReady) {
             const bool offAttack =
                 offhand::AttackOffhand(held, hudState.offhand, live && live->BedrockOffhandParity()) &&
                 aimHit.kind != AimHit::Kind::Block;
@@ -429,7 +428,7 @@ namespace perlin::interaction {
                 handRenderer.SwingOffhand();
             else {
                 handRenderer.Attack(options.hand, hudState.Survival());
-                if (spearJab)
+                if (spear)
                     handRenderer.SpearJab(held.name);
             }
             selfSwing++;
@@ -437,9 +436,9 @@ namespace perlin::interaction {
             if (live)
                 live->SetAttackOffhand(offAttack);
             if (live) {
-                if (!spearJab)
+                if (!spear)
                     live->Actions().SendSwingArm(aimHit.kind != AimHit::Kind::Block ? "attack" : "mine");
-                if (aimHit.kind == AimHit::Kind::None && !spearJab)
+                if (aimHit.kind == AimHit::Kind::None && !spear)
                     live->QueueInputFlag(InputFlag::MissedSwing);
                 entity::Entity attacked;
                 const bool mobBlocked = aimHit.kind == AimHit::Kind::Entity &&
@@ -448,7 +447,7 @@ namespace perlin::interaction {
                 const bool modIntercepted =
                     aimHit.kind == AimHit::Kind::Entity && !mobBlocked &&
                     dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity);
-                if (spearJab && !mobBlocked && !modIntercepted) {
+                if (spear && !mobBlocked && !modIntercepted) {
                     const double missDistance = PickRange(creative, static_cast<int>(input.ActiveDevice()));
                     glm::dvec3 point = aimHit.kind == AimHit::Kind::None
                                            ? glm::dvec3(eye) + AimDirection(f) * missDistance
@@ -480,7 +479,7 @@ namespace perlin::interaction {
         if (creative) {
             StopBreaking(live);
             breakDelayTicks = 0;
-            if (spearJab) {
+            if (spear) {
                 heldDestroy.Reset();
                 return;
             }

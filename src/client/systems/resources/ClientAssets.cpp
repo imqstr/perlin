@@ -138,14 +138,10 @@ namespace perlin::clientassets {
     bool Ready(const std::string& dataDir) {
         std::error_code ec;
         const fs::path dir = Directory(dataDir);
-        if (!fs::exists(dir / kMarker, ec) || !fs::is_regular_file(dir / "weather_rain.png", ec) ||
-            !fs::is_regular_file(dir / "weather_snow.png", ec))
-            return false;
-        const fs::path itemTextures = dir / "java" / "textures" / "item";
-        for (const char* spear : {"wooden", "stone", "copper", "iron", "golden", "diamond", "netherite"})
-            if (!fs::is_regular_file(itemTextures / (std::string(spear) + "_spear_in_hand.png"), ec))
-                return false;
-        return true;
+        // The spear textures are optional: a Java client jar from before spears has none, and
+        // requiring them would rebuild the assets on every launch. The marker forces one rebuild.
+        return fs::exists(dir / kMarker, ec) && fs::is_regular_file(dir / "weather_rain.png", ec) &&
+               fs::is_regular_file(dir / "weather_snow.png", ec);
     }
 
     bool BuildFromJar(const fs::path& jarPath, const std::string& dataDir) {
@@ -174,11 +170,8 @@ namespace perlin::clientassets {
             const std::string texture =
                 "assets/minecraft/textures/item/" + std::string(spear) + "_spear_in_hand.png";
             std::string bytes;
-            if (!jar.Raw(texture, bytes)) {
-                missing++;
-                Log("assets", "missing source for {}", texture);
-                continue;
-            }
+            if (!jar.Raw(texture, bytes))
+                continue; // jars from before spears
             std::ofstream out(itemTextures / (std::string(spear) + "_spear_in_hand.png"), std::ios::binary);
             out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
             if (out.good())

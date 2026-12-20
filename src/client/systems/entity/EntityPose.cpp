@@ -813,6 +813,7 @@ namespace perlin::entity {
                 armorPose.Capture(*geometry, layerWorlds);
             if (!allowCapeOnly) {
                 glm::vec3 pv;
+                // Item anchors come from every layer that has them; the arms from the first one.
                 if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "rightitem", v.itemR, pv)) {
                     v.itemR = v.itemR * glm::translate(glm::mat4(1.0f), pv);
                     v.hasItemR = true;
@@ -821,10 +822,6 @@ namespace perlin::entity {
                     v.itemL = v.itemL * glm::translate(glm::mat4(1.0f), pv);
                     v.hasItemL = true;
                 }
-            }
-            if (!allowCapeOnly && !v.hasArmR && !v.hasArmL) {
-                const glm::mat4 toJava = glm::scale(glm::mat4(1.0f), glm::vec3(16.0f, -16.0f, 16.0f));
-                glm::mat4 w;
                 if (!v.hasArmR && !v.hasArmL) {
                     const glm::mat4 toJava = glm::scale(glm::mat4(1.0f), glm::vec3(16.0f, -16.0f, 16.0f));
                     glm::mat4 w;
@@ -852,20 +849,12 @@ namespace perlin::entity {
                                          toParent * v.armL;
                         }
                     }
-                }
-                v.hasItemR =
-                    attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "rightitem", v.itemR, pv);
-                if (v.hasItemR)
-                    v.itemR = v.itemR * glm::translate(glm::mat4(1.0f), pv);
-                v.hasItemL =
-                    attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "leftitem", v.itemL, pv);
-                if (v.hasItemL)
-                    v.itemL = v.itemL * glm::translate(glm::mat4(1.0f), pv);
-                if (builtinPlayer && !e.javaEdition && !v.fp) {
-                    v.hasHeadItem =
-                        attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "head", v.headItem, pv);
-                    if (v.hasHeadItem)
-                        v.headItem = v.headItem * glm::translate(glm::mat4(1.0f), pv);
+                    if (builtinPlayer && !e.javaEdition && !v.fp) {
+                        v.hasHeadItem =
+                            attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "head", v.headItem, pv);
+                        if (v.hasHeadItem)
+                            v.headItem = v.headItem * glm::translate(glm::mat4(1.0f), pv);
+                    }
                 }
             }
             Layer layer;

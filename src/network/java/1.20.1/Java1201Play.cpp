@@ -37,7 +37,7 @@ namespace perlin::java::v763 {
                 {"knockback", 19},
                 {"fire_aspect", 20},
                 {"looting", 21},
-                {"sweeping", display + 41},
+                {"sweeping", display + 42},
                 {"efficiency", 32},
                 {"silk_touch", 33},
                 {"unbreaking", 34},
