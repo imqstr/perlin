@@ -119,7 +119,7 @@ namespace perlin {
         struct VanillaDefinitions {
             std::optional<json::Document> blocksDocument, terrainDocument, flipbookDocument;
             json::View blocks, terrainData;
-            std::unordered_map<std::string, json::View> flipbooks;
+            std::unordered_map<std::string, json::View> flipbooks, flipbooksByPath;
 
             bool Load(const std::string& vanillaRpRoot, bool prefetch,
                       const std::function<void(const std::string&)>& prefetchTextures) {
@@ -154,6 +154,13 @@ namespace perlin {
                     for (const json::View e : flipbookDocument->root().items())
                         if (e.isObject() && e["atlas_tile"].isString() && e["flipbook_texture"].isString())
                             flipbooks[e["atlas_tile"].str()] = e;
+                // Terrain aliases can use a different atlas name for the same strip.
+                // A shared strip (e.g. fire) needs an explicit name to select its sequence.
+                for (const auto& [name, def] : flipbooks) {
+                    const auto [it, inserted] = flipbooksByPath.emplace(def["flipbook_texture"].str(), def);
+                    if (!inserted)
+                        it->second = {};
+                }
             }
         };
 
@@ -257,7 +264,15 @@ namespace perlin {
         }
 
     private:
+        int FetchFlipbook(json::View def, std::string* resolvedPath);
         int Fetch(const std::string& path, std::string* resolvedPath = nullptr) {
+            if (const auto it = vanilla.flipbooksByPath.find(path);
+                it != vanilla.flipbooksByPath.end() && it->second) {
+                const int tile = FetchFlipbook(it->second, resolvedPath);
+                if (tile)
+                    lib.tileByPng.try_emplace(path, tile);
+                return tile;
+            }
             const int tile = lib.FetchTile(path, root);
             if (tile && resolvedPath)
                 *resolvedPath = path;
@@ -362,28 +377,32 @@ namespace perlin {
         return first;
     }
 
+    int TextureResolver::FetchFlipbook(json::View def, std::string* resolvedPath) {
+        BlockLibrary::Flipbook flipbook;
+        flipbook.atlasTile = def["atlas_tile"].str();
+        constexpr int maxInt = std::numeric_limits<int>::max();
+        const double ticks = def["ticks_per_frame"].number(1);
+        if (ticks >= 1 && ticks <= maxInt)
+            flipbook.ticksPerFrame = static_cast<int>(ticks);
+        flipbook.blendFrames = def["blend_frames"].boolean(true);
+        for (const json::View frame : def["frames"].items()) {
+            const double index = frame.number(-1);
+            if (index >= 0 && index <= maxInt && std::floor(index) == index)
+                flipbook.order.push_back(static_cast<int>(index));
+        }
+        const auto path = def["flipbook_texture"].str();
+        const int tile = lib.FetchTile(path, root, &flipbook);
+        if (tile && resolvedPath)
+            *resolvedPath = path;
+        return tile;
+    }
+
     int TextureResolver::Resolve(const std::string& texName, std::string* resolvedPath) {
         if (texName.starts_with("path:"))
             return Fetch(texName.substr(5), resolvedPath);
         if (const auto fb = vanilla.flipbooks.find(texName); fb != vanilla.flipbooks.end()) {
-            const json::View def = fb->second;
-            BlockLibrary::Flipbook flipbook;
-            flipbook.atlasTile = texName;
-            constexpr int maxInt = std::numeric_limits<int>::max();
-            const double ticks = def["ticks_per_frame"].number(1);
-            if (ticks >= 1 && ticks <= maxInt)
-                flipbook.ticksPerFrame = static_cast<int>(ticks);
-            flipbook.blendFrames = def["blend_frames"].boolean(true);
-            for (const json::View frame : def["frames"].items()) {
-                const double index = frame.number(-1);
-                if (index >= 0 && index <= maxInt && std::floor(index) == index)
-                    flipbook.order.push_back(static_cast<int>(index));
-            }
-            if (const int t = lib.FetchTile(def["flipbook_texture"].str(), root, &flipbook)) {
-                if (resolvedPath)
-                    *resolvedPath = def["flipbook_texture"].str();
-                return t;
-            }
+            if (const int tile = FetchFlipbook(fb->second, resolvedPath))
+                return tile;
         }
         if (!vanilla.terrainData.contains(texName))
             return ResolveUnlisted(texName, resolvedPath);

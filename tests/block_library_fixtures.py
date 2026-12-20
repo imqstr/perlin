@@ -139,9 +139,13 @@ if '--liquids' in sys.argv:
     write(rp + '/blocks.json', {
         'water': {'textures': {'up': 'still_water_grey', 'side': 'flowing_water_grey', 'down': 'still_water_grey'}},
         'lava': {'textures': {'up': 'still_lava', 'side': 'flowing_lava', 'down': 'still_lava'}},
+        'prismarine': {'textures': 'flattened_prismarine'},
+        'prismarine_stairs': {'textures': 'prismarine'},
         'fire': {'textures': {'up': 'fire_0', 'side': 'fire_1', 'down': 'fire_0'}},
     })
-    write(rp + '/textures/terrain_texture.json', {'texture_data': {}})
+    write(rp + '/textures/terrain_texture.json', {'texture_data': {
+        'flattened_prismarine': {'textures': 'textures/blocks/prismarine_rough'},
+    }})
     flipbooks = []
 
     def flipbook(name, path, **settings):
@@ -151,10 +155,11 @@ if '--liquids' in sys.argv:
     flipbook('flowing_water_grey', 'water_flow_grey', replicate=2)
     flipbook('still_lava', 'lava_still', ticks_per_frame=16, blend_frames=False)
     flipbook('flowing_lava', 'lava_flow', ticks_per_frame=10, replicate=2, blend_frames=False)
+    flipbook('prismarine', 'prismarine_rough', ticks_per_frame=300, frames=[0, 1, 0, 2])
     flipbook('fire_0', 'fire_shared', frames=[2, 0, 1])
     flipbook('fire_1', 'fire_shared', frames=[0, 1, 2])
     write(rp + '/textures/flipbook_textures.json', flipbooks)
-    for path in ('water_still_grey', 'water_flow_grey', 'lava_still', 'lava_flow', 'fire_shared'):
+    for path in ('water_still_grey', 'water_flow_grey', 'lava_still', 'lava_flow', 'fire_shared', 'prismarine_rough'):
         dim = 32 if 'flow' in path else 16
 
         def frame_pixel(x, y):

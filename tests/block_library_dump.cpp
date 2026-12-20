@@ -123,7 +123,9 @@ static int CheckLiquidRendering(BlockLibrary& lib, const std::string& vanillaRoo
     const auto* water = lib.LookByName("minecraft:water");
     const auto* lava = lib.LookByName("minecraft:lava");
     const auto* fire = lib.LookByName("minecraft:fire");
-    if (!water || !lava || !fire)
+    const auto* prismarine = lib.LookByName("minecraft:prismarine");
+    const auto* stairs = lib.LookByName("minecraft:prismarine_stairs");
+    if (!water || !lava || !fire || !prismarine || !stairs)
         return 1;
 
     const auto pixels = [&](int tile, uint8_t red) {
@@ -158,6 +160,14 @@ static int CheckLiquidRendering(BlockLibrary& lib, const std::string& vanillaRoo
     check(pixels(lava->top, 30) && pixels(lava->side, 30), "still lava advances at 16 ticks");
     animate(48);
     check(pixels(lava->top, 10) && pixels(fire->top, 50), "flipbook timelines wrap");
+
+    check(prismarine->top == stairs->top, "terrain aliases share the named prismarine animation");
+    animate(150);
+    check(pixels(prismarine->top, 20), "prismarine blends halfway after 150 ticks");
+    animate(300);
+    check(pixels(prismarine->top, 30), "prismarine reaches its second frame after 300 ticks");
+    animate(600);
+    check(pixels(prismarine->top, 10), "prismarine follows the authored frame order");
 
     BiomeTints tints;
     if (!tints.EnsureLoaded(vanillaRoot))
