@@ -64,7 +64,7 @@ namespace perlin::ui {
         const bool narrow = l.menuH > 30;
         Rect(d, 0, 0, l.guiW, l.menuH, "#191919", 2);
         hline(0, l.menuH - 1, l.guiW);
-        button("m_exit", 5, 4, 44, "Library");
+        button("m_exit", 5, 4, 44, "Exit");
         struct Tool {
             const char* id;
             const char* label;

@@ -219,7 +219,13 @@ namespace perlin::selftest {
             t.Check(r.controller.TimeMs() <= 100.0, "seeking moves the playhead to the start");
 
             r.studio.FinishRecording("test");
-            SimClock::ExitVirtual();
+            r.hud = std::make_unique<ui::Hud>();
+            r.input.OnKeyDown(Key::Escape);
+            r.inputManager.Poll();
+            r.studio.UpdateScreen(*r.hud, r.session.get(), r.host.width, r.host.height);
+            t.Check(!r.controller.Playing() && !r.studio.EditorVisible(), "Escape closes the replay editor");
+            t.Check(!SimClock::IsVirtual(), "leaving Studio restores the real clock");
+            t.Equal(r.host.Count("ReturnToReplayList"), 1, "Escape returns to the replay list once");
         }
         if (!file.empty()) {
             replay::Timeline timeline;

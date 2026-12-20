@@ -306,8 +306,10 @@ namespace perlin::replay {
                 e.sideDrag.Reset();
                 e.panning = false;
                 e.leftDown = input.IsMouseDown(Mouse::Left);
-            } else
+            } else if (e.cleanPreview)
                 togglePreview();
+            else
+                return EditorMenuHit(f, "m_exit");
             return false;
         }
         if (!replayUi.focused || input.TextMode() || e.drag || e.sideDrag.active || e.panning ||
