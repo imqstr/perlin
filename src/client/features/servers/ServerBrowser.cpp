@@ -153,7 +153,8 @@ namespace perlin::servers {
                 ui::ServerEntry e;
                 e.kind = ui::ServerEntry::Kind::Lan;
                 e.name = f.name;
-                const bool direct = !f.host.empty() && f.port > 0;
+                const bool hasExperience = !f.experienceId.empty();
+                const bool direct = !hasExperience && !f.host.empty() && f.port > 0;
                 if (direct) {
                     e.address = f.host + ":" + std::to_string(f.port);
                     e.pingable = true;
@@ -161,7 +162,9 @@ namespace perlin::servers {
                 } else {
                     e.address = "experience:" + f.experienceId;
                     e.pingable = false;
-                    e.note = f.ranked ? "Featured Experience" : "Creator Experience";
+                    e.note = !f.host.empty() && f.port > 0
+                                 ? f.host + ":" + std::to_string(f.port)
+                                 : (f.ranked ? "Featured Experience" : "Creator Experience");
                 }
                 if (f.playerCount >= 0) {
                     e.players = f.playerCount;
@@ -657,6 +660,10 @@ namespace perlin::servers {
                 Log("featured", "{} servers ({} logos) from the cache", cached.size(), logos);
                 std::lock_guard lock(tabMutex);
                 tabFeatured = FeaturedRows(uiAssets, cached);
+                featuredDirectFallback.clear();
+                for (const featured::Server& f : cached)
+                    if (!f.experienceId.empty() && !f.host.empty() && f.port > 0)
+                        featuredDirectFallback[f.experienceId] = f.host + ":" + std::to_string(f.port);
                 featuredPing = true;
                 tabDirty = true;
             }
@@ -668,7 +675,12 @@ namespace perlin::servers {
             xbox::Account acct(authPath);
             std::string error;
             std::vector<featured::Server> list;
-            const bool ok = acct.SignInSaved(error) && featured::List(acct, list, error);
+            featured::PlayerCountsCache countsCache;
+            {
+                std::lock_guard lock(tabMutex);
+                countsCache = featuredCountsCache;
+            }
+            const bool ok = acct.SignInSaved(error) && featured::List(acct, list, error, &countsCache);
             if (!ok) {
                 Log("featured", "{}", error);
                 featuredBusy = false;
@@ -681,7 +693,12 @@ namespace perlin::servers {
                     missing.push_back(&f);
             {
                 std::lock_guard lock(tabMutex);
+                featuredCountsCache = std::move(countsCache);
                 tabFeatured = FeaturedRows(uiAssets, list);
+                featuredDirectFallback.clear();
+                for (const featured::Server& f : list)
+                    if (!f.experienceId.empty() && !f.host.empty() && f.port > 0)
+                        featuredDirectFallback[f.experienceId] = f.host + ":" + std::to_string(f.port);
                 featuredPing = true;
                 tabDirty = true;
             }
@@ -799,7 +816,13 @@ namespace perlin::servers {
         const std::string label = name.empty() ? "server" : name;
         BeginLeaseJoin("Joining " + label + "...");
         const std::string authPath = activeAuthPath();
-        if (!tasks.Run([this, id, label, authPath] {
+        std::string directFallback;
+        {
+            std::lock_guard lock(tabMutex);
+            if (const auto it = featuredDirectFallback.find(id); it != featuredDirectFallback.end())
+                directFallback = it->second;
+        }
+        if (!tasks.Run([this, id, label, authPath, directFallback] {
                 xbox::Account acct(authPath);
                 std::string error;
                 featured::JoinAddress address;
@@ -826,6 +849,12 @@ namespace perlin::servers {
                     } else {
                         FailLeaseJoin("The server did not provide a valid connection address");
                     }
+                } else if (!directFallback.empty()) {
+                    Log("featured", "experience join failed for {} ({}), falling back to {}", id, error,
+                        directFallback);
+                    std::lock_guard lock(tabMutex);
+                    realmJoinAddress = directFallback;
+                    realmJoinReady = true;
                 } else {
                     FailLeaseJoin(error.empty() ? "Could not join " + label : error);
                 }

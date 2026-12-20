@@ -1,6 +1,7 @@
 #pragma once
 #include "network/XboxAuth.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -29,16 +30,26 @@ namespace perlin::featured {
         std::string worldName;
     };
 
+    struct PlayerCountsCache {
+        std::chrono::steady_clock::time_point fetchedAt{};
+        bool valid = false;
+        std::map<std::string, int> counts;
+    };
+
     bool IsValidExperienceId(std::string_view id);
     std::string NormalizeExperienceId(std::string_view id);
+    std::string NormalizeNetherNetId(std::string_view id);
     std::string ParseExperienceTarget(std::string_view target);
+    std::string BuildJoinRequestBody(std::string_view experienceId,
+                                     const std::map<std::string, int>& pingRegions = {});
 
     bool ParseDiscoveryBlob(const std::string& body, std::vector<Server>& out);
     bool ParsePlayerCounts(const std::string& body, std::map<std::string, int>& out);
     bool ParseJoinResponse(const std::string& body, JoinAddress& out);
 
-    bool List(xbox::Account& account, std::vector<Server>& out, std::string& error);
+    bool List(xbox::Account& account, std::vector<Server>& out, std::string& error,
+              PlayerCountsCache* countsCache = nullptr);
     bool JoinExperience(xbox::Account& account, const std::string& experienceId, JoinAddress& out,
-                        std::string& error);
+                        std::string& error, const std::map<std::string, int>& pingRegions = {});
 
 }

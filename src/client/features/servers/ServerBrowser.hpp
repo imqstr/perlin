@@ -2,6 +2,7 @@
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/ui/TitleModel.hpp"
+#include "network/Featured.hpp"
 #include "network/FriendWorld.hpp"
 #include "network/LanDiscovery.hpp"
 #include "util/TaskGroup.hpp"
@@ -97,6 +98,8 @@ namespace perlin::servers {
         uint64_t nextPingGeneration = 0;
         mutable std::mutex tabMutex;
         std::vector<ui::ServerEntry> tabLan, tabRealms, tabFriends, tabFeatured;
+        std::map<std::string, std::string> featuredDirectFallback;
+        featured::PlayerCountsCache featuredCountsCache;
         std::string tabLanMsg, tabRealmsMsg, tabFriendsMsg, tabJoinMsg, realmJoinAddress;
         bool tabDirty = false, realmJoinReady = false;
         std::atomic<bool> lanBusy{false}, realmsBusy{false}, friendsBusy{false}, realmJoinBusy{false};

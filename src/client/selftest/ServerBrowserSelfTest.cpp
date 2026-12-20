@@ -228,6 +228,11 @@ namespace perlin::selftest {
                         },
                         {
                             "ContentType": "3PP_V2.0",
+                            "Title": {"en-US": "Pascal Experience"},
+                            "DisplayProperties": {"ExperienceId": "11111111-2222-3333-4444-555555555555", "url": "legacy.example.test", "port": 19132}
+                        },
+                        {
+                            "ContentType": "3PP_V2.0",
                             "Title": {"en-US": "Duplicate OBO"},
                             "DisplayProperties": {"experienceId": "b7f5596c-e811-49ec-b318-80ff3c435d1d"}
                         },
@@ -242,15 +247,30 @@ namespace perlin::selftest {
             })";
             std::vector<featured::Server> parsed;
             t.Check(featured::ParseDiscoveryBlob(blob, parsed), "discovery blob parses cleanly");
-            t.Equal(parsed.size(), size_t{2}, "discovery keeps classic and creator entries and deduplicates");
-            if (parsed.size() == 2) {
+            t.Equal(parsed.size(), size_t{3}, "discovery keeps classic and creator entries and deduplicates");
+            if (parsed.size() == 3) {
                 t.Equal(parsed[0].name, std::string("Featured Classic"), "ranked server precedes creator");
                 t.Check(parsed[0].ranked && parsed[0].host == "play.classic.test" && parsed[0].port == 19132,
                         "ranked server preserves host and port");
                 t.Equal(parsed[1].name, std::string("OneBlockOnline"), "creator experience is preserved");
                 t.Check(!parsed[1].ranked && parsed[1].host.empty() && parsed[1].experienceId == id,
                         "creator experience keeps normalized experienceId without host");
+                t.Equal(parsed[2].name, std::string("Pascal Experience"), "PascalCase ExperienceId parses");
+                t.Equal(parsed[2].experienceId, std::string("11111111-2222-3333-4444-555555555555"),
+                        "PascalCase ExperienceId is normalized");
+                t.Equal(parsed[2].host, std::string("legacy.example.test"),
+                        "hybrid experience preserves fallback host");
             }
+
+            t.Equal(featured::BuildJoinRequestBody(id), "{\"experienceId\":\"" + id + "\"}",
+                    "join request body omits pingRegions when empty");
+            t.Equal(featured::BuildJoinRequestBody(id, {{"EastUs", 42}, {"WestEurope", 18}}),
+                    "{\"experienceId\":\"" + id + "\",\"pingRegions\":{\"EastUs\":42,\"WestEurope\":18}}",
+                    "join request body serializes pingRegions when provided");
+            t.Equal(featured::NormalizeNetherNetId("B7F5596CE81149ECB31880FF3C435D1D"), id,
+                    "32-hex netherNetId normalizes to canonical UUID");
+            t.Equal(featured::NormalizeNetherNetId("987654321"), std::string("987654321"),
+                    "numeric netherNetId is preserved");
 
             std::map<std::string, int> counts;
             t.Check(
