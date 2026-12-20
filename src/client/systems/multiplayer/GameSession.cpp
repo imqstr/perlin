@@ -148,8 +148,8 @@ namespace perlin {
     }
 
     net::context::Settings GameSession::PacketCodecSettings() const {
-        return {connectionState.serverProtocol.load(std::memory_order_relaxed),
-                connectionState.shieldItemId.load(std::memory_order_relaxed)};
+        std::lock_guard codecLock(connectionState.codecMutex);
+        return {connectionState.serverProtocol.load(), connectionState.shieldItemId.load()};
     }
 
     void GameSession::CancelConnect() noexcept {

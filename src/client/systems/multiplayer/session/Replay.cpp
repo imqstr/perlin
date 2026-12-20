@@ -15,8 +15,11 @@ namespace perlin {
         observers.replayMode = true;
         playerName = name;
         motionState.runtimeId = localRuntimeId;
-        connectionState.serverProtocol = protocol;
-        connectionState.shieldItemId = -1;
+        {
+            std::lock_guard codecLock(connectionState.codecMutex);
+            connectionState.serverProtocol = protocol;
+            connectionState.shieldItemId = -1;
+        }
         net::context::SetProtocol(protocol);
         state = State::InGame;
         netLevel.EnableUndo(static_cast<size_t>(768) << 20);

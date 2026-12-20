@@ -42,6 +42,9 @@ namespace perlin::session {
         std::atomic<bool> joinOlderServers{true};
         std::string versionOverride;
 
+        // PacketCodecSettings reads the protocol and the shield ID as one snapshot. A writer that
+        // changes both holds codecMutex; a write of one field alone cannot tear the pair.
+        mutable std::mutex codecMutex;
         std::atomic<int> serverProtocol{0};
         std::atomic<int32_t> shieldItemId{-1};
     };
