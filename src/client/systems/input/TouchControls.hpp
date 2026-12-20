@@ -99,6 +99,7 @@ namespace perlin {
         static void ReleaseBinding(Input& input, const Binding& binding);
         void Tap(Input& input, Action action);
         void ApplyStick(Input& input);
+        void SyncMode(Input& input);
         void ReleaseAll(Input& input);
         bool InHotbar(float x, float y, int& slot) const;
         Finger* Find(int64_t id);

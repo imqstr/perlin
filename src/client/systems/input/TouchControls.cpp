@@ -496,8 +496,22 @@ namespace perlin {
         aimFinger = -1;
     }
 
+    void TouchControls::SyncMode(Input& input) {
+        // An event can arrive between changing capture and the next Update.
+        // Release the old controls before assigning that event to the new mode.
+        const bool gameplay = Gameplay(input);
+        if (cancelPending || wasGameplay != gameplay) {
+            ReleaseAll(input);
+            wasGameplay = gameplay;
+            cancelPending = false;
+        }
+    }
+
     void TouchControls::ReleaseAll(Input& input) {
-        EndAim(input, false);
+        aimFinger = -1;
+        input.SetTouchHold(false);
+        input.EndTouchAim(0);
+        input.TakeTouchTaps();
         if (pendingPointerUp > 0) {
             pendingPointerUp = 0;
             input.OnMouseUp(Mouse::Left, false);
@@ -534,10 +548,7 @@ namespace perlin {
 
     void TouchControls::FingerDown(Input& input, int64_t id, float x, float y) {
         std::lock_guard lock(mutex);
-        if (cancelPending) {
-            ReleaseAll(input);
-            cancelPending = false;
-        }
+        SyncMode(input);
         Finger f;
         f.id = id;
         f.startX = f.lastX = x;
@@ -570,11 +581,17 @@ namespace perlin {
             fingers.push_back(f);
             return;
         }
-        if (!Gameplay(input)) {
+        if (!wasGameplay) {
             const bool havePointer = std::ranges::any_of(fingers, [](const Finger& o) {
                 return o.role == Role::Pointer;
             });
             if (!havePointer) {
+                // A quick tap keeps its press for one frame. A new gesture must
+                // start released, or Input will discard its down as a duplicate.
+                if (pendingPointerUp) {
+                    pendingPointerUp = 0;
+                    input.OnMouseUp(Mouse::Left, false);
+                }
                 f.role = Role::Pointer;
                 f.pressPending = true;
                 f.downAt = Clock::now();
@@ -642,13 +659,11 @@ namespace perlin {
 
     void TouchControls::FingerMove(Input& input, int64_t id, float x, float y, float dx, float dy) {
         std::lock_guard lock(mutex);
-        if (cancelPending) {
-            ReleaseAll(input);
-            cancelPending = false;
-        }
+        SyncMode(input);
         Finger* f = Find(id);
         if (!f)
             return;
+        const bool wasMoved = f->moved;
         const float fromStartX = x - f->startX, fromStartY = y - f->startY;
         if (fromStartX * fromStartX + fromStartY * fromStartY > kTapSlop * kTapSlop)
             f->moved = true;
@@ -670,7 +685,7 @@ namespace perlin {
                 input.OnMouseDown(Mouse::Left, false);
             }
             if (f->scrolling) {
-                Scroll(input, dy);
+                Scroll(input, wasMoved ? dy : fromStartY);
                 if (f->pointerParked && Clock::now() >= f->restoreAt) {
                     f->pointerParked = false;
                     input.OnMouseMove(x, y);
@@ -710,6 +725,10 @@ namespace perlin {
                                   y / static_cast<float>(std::max(1, height)), kAimForever);
                 if (f->holding || !f->moved)
                     break;
+                if (!wasMoved) {
+                    dx = fromStartX;
+                    dy = fromStartY;
+                }
             }
             input.OnMouseDelta(dx * kLookScale * state.sensitivity,
                                (state.invertY ? -dy : dy) * kLookScale * state.sensitivity);
@@ -732,10 +751,7 @@ namespace perlin {
 
     void TouchControls::FingerUp(Input& input, int64_t id, float x, float y) {
         std::lock_guard lock(mutex);
-        if (cancelPending) {
-            ReleaseAll(input);
-            cancelPending = false;
-        }
+        SyncMode(input);
         Finger* f = Find(id);
         if (!f)
             return;
@@ -777,19 +793,11 @@ namespace perlin {
 
     void TouchControls::Update(Input& input) {
         std::lock_guard lock(mutex);
-        if (cancelPending) {
-            ReleaseAll(input);
-            cancelPending = false;
-        }
+        SyncMode(input);
         FlushReleases(input, false);
         if (editing)
             return;
-        const bool gameplay = Gameplay(input);
-        if (wasGameplay != gameplay) {
-            wasGameplay = gameplay;
-            ReleaseAll(input);
-            return;
-        }
+        const bool gameplay = wasGameplay;
         if (gameplay && aimFinger >= 0) {
             if (Finger* f = Find(aimFinger);
                 f && f->aim && !f->holding && !f->moved &&

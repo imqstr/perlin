@@ -16,6 +16,48 @@ int main() {
     Input input;
     TouchState state;
     {
+        TouchControls controls;
+        Input in;
+        controls.SetViewport(1000, 1000);
+        controls.SetState(state);
+        controls.FingerDown(in, 1, 300, 300);
+        controls.FingerUp(in, 1, 300, 300);
+        controls.FingerDown(in, 2, 400, 300);
+        Check(!in.IsMouseDown(Mouse::Left), "previous tap carried into a new menu gesture");
+        controls.FingerUp(in, 2, 400, 300);
+        InputEvent event;
+        int presses = 0;
+        while (in.events.try_dequeue(event))
+            if (event.type == InputEvent::MouseDown)
+                ++presses;
+        Check(presses == 2, "rapid menu taps merged");
+        in.SetCaptured(true);
+        controls.FingerDown(in, 3, 222, 663);
+        controls.Update(in);
+        Check(!in.IsMouseDown(Mouse::Left) && in.IsKeyDown('W'), "first movement lost on gameplay entry");
+        controls.FingerUp(in, 3, 222, 663);
+        controls.FingerDown(in, 4, 500, 300);
+        controls.FingerMove(in, 4, 515, 300, 15, 0);
+        float dx = 0, dy = 0;
+        in.TakeMouseDelta(dx, dy);
+        Check(dx == 0 && dy == 0, "tap jitter moves camera");
+        controls.FingerMove(in, 4, 520, 300, 5, 0);
+        in.TakeMouseDelta(dx, dy);
+        Check(dx == 11 && dy == 0, "camera drag dropped the motion before the tap threshold");
+        controls.FingerUp(in, 4, 520, 300);
+        controls.FingerDown(in, 5, 500, 300);
+        controls.FingerUp(in, 5, 500, 300);
+        controls.Cancel(in);
+        Check(in.TakeTouchTaps() == 0, "cancel left an attack queued");
+        in.SetCaptured(false);
+        controls.FingerDown(in, 6, 300, 300);
+        controls.FingerMove(in, 6, 300, 284, 0, -16);
+        controls.Update(in);
+        controls.FingerMove(in, 6, 300, 264, 0, -20);
+        Check(in.TakeWheel() == -1, "scroll lost motion before the tap threshold");
+        controls.FingerUp(in, 6, 300, 264);
+    }
+    {
         TouchControls pad;
         Input padInput;
         pad.SetViewport(1000, 1000);
