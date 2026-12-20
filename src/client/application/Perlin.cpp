@@ -7,6 +7,7 @@
 #include "client/application/LaunchOverrides.hpp"
 #include "client/systems/storage/CacheStorage.hpp"
 #include "client/services/update/Updater.hpp"
+#include "network/Featured.hpp"
 #include "network/Http.hpp"
 #include "network/java/JavaTarget.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
@@ -176,7 +177,7 @@ namespace perlin {
                 JoinWorld({.folder = launchWorld.folder, .name = launchWorld.name}, launchWorld.root);
             } else if (args.server.empty())
                 titleScreen.active = true;
-            else if (args.server.starts_with("lan:"))
+            else if (args.server.starts_with("lan:") || !featured::ParseExperienceTarget(args.server).empty())
                 serverBrowser.JoinServer(args.server);
             else
                 Connect();

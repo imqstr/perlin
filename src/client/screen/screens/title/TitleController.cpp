@@ -443,14 +443,16 @@ namespace perlin::screen {
         if (ports.TakeFeaturedPing()) {
             std::vector<std::string> addresses;
             for (const ui::ServerEntry& e : title.featured)
-                addresses.push_back(e.address);
+                if (e.pingable)
+                    addresses.push_back(e.address);
             if (!addresses.empty())
                 ports.Ping(addresses);
         }
         for (ui::ServerEntry& e : title.servers)
             title::ApplyPingResult(e, ports.PingResult(e.address), true);
         for (ui::ServerEntry& e : title.featured)
-            title::ApplyPingResult(e, ports.PingResult(e.address), false);
+            if (e.pingable)
+                title::ApplyPingResult(e, ports.PingResult(e.address), false);
         RebuildSavedView();
     }
 

@@ -3,6 +3,7 @@
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/TestEnvironment.hpp"
+#include "network/Featured.hpp"
 
 #include <chrono>
 #include <future>
@@ -193,6 +194,111 @@ namespace perlin::selftest {
             }),
                     "realm join failure is reported");
             t.Equal(r.connected, 0, "realm join failure never connects");
+        }
+        {
+            const std::string id = "b7f5596c-e811-49ec-b318-80ff3c435d1d";
+            t.Equal(featured::ParseExperienceTarget("experience:" + id), id,
+                    "experience: prefix parses experience UUID");
+            t.Equal(featured::ParseExperienceTarget("gathering/" + id), id,
+                    "gathering/ prefix parses experience UUID");
+            t.Equal(featured::ParseExperienceTarget("minecraft://joinExperience?experienceId=" + id +
+                                                    "&worldId=0c57d518-f4d4-40ee-ad39-09bfab31f078"),
+                    id, "minecraft://joinExperience deep link parses experience UUID");
+            t.Check(
+                featured::ParseExperienceTarget("experience:00000000-0000-0000-0000-000000000000").empty(),
+                "nil experience UUID is rejected");
+            t.Check(featured::ParseExperienceTarget("play.example.net:19132").empty(),
+                    "ordinary server address is not treated as an experience target");
+
+            const std::string blob = R"({
+                "data": {
+                    "Items": [
+                        {
+                            "ContentType": "3PP_V2.0",
+                            "Title": {"NEUTRAL": "OneBlockOnline"},
+                            "Description": {"en-US": "Survive on one block"},
+                            "DisplayProperties": {"experienceId": "B7F5596C-E811-49EC-B318-80FF3C435D1D"},
+                            "Images": [{"Tag": "Icon", "Url": "https://cdn.example.test/obo.png"}]
+                        },
+                        {
+                            "ContentType": "3PP_V2.0",
+                            "Title": {"en-US": "Featured Classic"},
+                            "Description": {"en-US": "Classic partner"},
+                            "DisplayProperties": {"url": "play.classic.test", "port": 19132, "rank": 20}
+                        },
+                        {
+                            "ContentType": "3PP_V2.0",
+                            "Title": {"en-US": "Duplicate OBO"},
+                            "DisplayProperties": {"experienceId": "b7f5596c-e811-49ec-b318-80ff3c435d1d"}
+                        },
+                        {
+                            "ContentType": "3PP_V2.0",
+                            "IsHidden": true,
+                            "Title": {"en-US": "Hidden"},
+                            "DisplayProperties": {"experienceId": "81ac183c-1d09-44a2-b0b5-78abaf8c9877"}
+                        }
+                    ]
+                }
+            })";
+            std::vector<featured::Server> parsed;
+            t.Check(featured::ParseDiscoveryBlob(blob, parsed), "discovery blob parses cleanly");
+            t.Equal(parsed.size(), size_t{2}, "discovery keeps classic and creator entries and deduplicates");
+            if (parsed.size() == 2) {
+                t.Equal(parsed[0].name, std::string("Featured Classic"), "ranked server precedes creator");
+                t.Check(parsed[0].ranked && parsed[0].host == "play.classic.test" && parsed[0].port == 19132,
+                        "ranked server preserves host and port");
+                t.Equal(parsed[1].name, std::string("OneBlockOnline"), "creator experience is preserved");
+                t.Check(!parsed[1].ranked && parsed[1].host.empty() && parsed[1].experienceId == id,
+                        "creator experience keeps normalized experienceId without host");
+            }
+
+            std::map<std::string, int> counts;
+            t.Check(
+                featured::ParsePlayerCounts(
+                    R"({"result":[{"experienceId":"B7F5596C-E811-49EC-B318-80FF3C435D1D","playerCount":412}]})",
+                    counts),
+                "experience player counts parse cleanly");
+            t.Equal(counts[id], 412, "experience player count maps by normalized UUID");
+
+            featured::JoinAddress addr;
+            t.Check(
+                featured::ParseJoinResponse(
+                    R"({"result":{"networkProtocol":"NetherNet_JsonRpc","netherNetId":"987654321","destinationInfo":{"experienceName":"OneBlockOnline"}}})",
+                    addr),
+                "NetherNet_JsonRpc join response parses");
+            t.Equal(addr.protocol, std::string("NETHERNET_JSONRPC"), "protocol is normalized uppercase");
+            t.Equal(addr.netherNetId, std::string("987654321"), "netherNetId is extracted");
+            t.Equal(addr.worldName, std::string("OneBlockOnline"), "destination world name is extracted");
+
+            t.Check(
+                featured::ParseJoinResponse(
+                    R"({"result":{"networkProtocol":"NetherNet","ipV4Address":"203.0.113.10","port":19132}})",
+                    addr),
+                "NetherNet HTTP join response parses");
+            t.Equal(addr.protocol, std::string("NETHERNET"), "NetherNet protocol normalized");
+            t.Equal(addr.host, std::string("203.0.113.10"), "NetherNet host extracted");
+            t.Equal(addr.port, uint16_t{19132}, "NetherNet port extracted");
+
+            t.Check(
+                !featured::ParseJoinResponse(R"({"result":{"networkProtocol":"NetherNet_JsonRpc"}})", addr),
+                "NetherNet_JsonRpc without netherNetId is rejected");
+
+            Rig signedOut;
+            ui::TitleModel title;
+            signedOut.browser.JoinServer("experience:" + id);
+            signedOut.browser.Poll(title);
+            t.Check(title.joinMessage.find("Microsoft") != std::string::npos &&
+                        !signedOut.browser.LeaseJoining(),
+                    "signed-out experience join requires Microsoft sign-in");
+
+            Rig failing;
+            failing.microsoft = true;
+            failing.browser.JoinServer("experience:" + id);
+            t.Check(failing.WaitFor([&] {
+                return failing.browser.TakeLeaseJoinFailed();
+            }),
+                    "experience join failure is reported cleanly");
+            t.Equal(failing.connected, 0, "failed experience join never connects");
         }
         {
             Rig r;

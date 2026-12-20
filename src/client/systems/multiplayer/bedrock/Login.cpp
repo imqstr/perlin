@@ -237,7 +237,8 @@ namespace perlin {
         auto& connection = game.connectionState;
 
         const bool direct = !connection.friendLease && !injectedTransport;
-        const bool realm = connection.friendLease && connection.friendLease->realmId != 0;
+        const bool realm = connection.friendLease && (connection.friendLease->realmId != 0 ||
+                                                      !connection.friendLease->experienceId.empty());
         const bool embedded = injectedTransport && injectedTransport->IsLocalLoopback();
         std::string destination = host;
         uint16_t destinationPort = port;
@@ -246,11 +247,15 @@ namespace perlin {
             if (!RefreshRealm(destination, destinationPort))
                 return false;
         }
-        if (realm)
+        if (realm && connection.friendLease)
             connection.friendLease->realmClaimed = true;
-        const nethernet::JoinPreference preference{connection.serverProtocol.load(), connection.gameVersion,
-                                                   connection.protocolOverride, connection.versionOverride,
-                                                   transfer, false, reconnect};
+        const nethernet::JoinPreference preference{connection.serverProtocol.load(),
+                                                   connection.gameVersion,
+                                                   connection.protocolOverride,
+                                                   connection.versionOverride,
+                                                   transfer,
+                                                   false,
+                                                   reconnect};
         if (ConnectImpl(destination, destinationPort, preference))
             return true;
         if (game.Cancelled() || embedded)
@@ -279,7 +284,8 @@ namespace perlin {
             if (realm) {
                 if (!RefreshRealm(destination, destinationPort))
                     return false;
-                connection.friendLease->realmClaimed = true;
+                if (connection.friendLease)
+                    connection.friendLease->realmClaimed = true;
             }
             auto retry = preference;
             retry.transfer = transfer || realm;

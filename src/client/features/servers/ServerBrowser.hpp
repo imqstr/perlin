@@ -55,6 +55,7 @@ namespace perlin::servers {
 
         void JoinServer(const std::string& address);
         void JoinRealm(long long id);
+        void JoinExperience(const std::string& experienceId, const std::string& name = {});
         void JoinFriend(const ui::ServerEntry& entry);
         void JoinLanGame(const ui::ServerEntry& entry);
         void AddRealm(const std::string& code);
@@ -99,6 +100,7 @@ namespace perlin::servers {
         std::string tabLanMsg, tabRealmsMsg, tabFriendsMsg, tabJoinMsg, realmJoinAddress;
         bool tabDirty = false, realmJoinReady = false;
         std::atomic<bool> lanBusy{false}, realmsBusy{false}, friendsBusy{false}, realmJoinBusy{false};
+        std::atomic<bool> experienceJoinBusy{false};
         std::atomic<bool> featuredBusy{false}, featuredPing{false}, featuredCacheLoaded{false};
         std::atomic<bool> realmAddBusy{false}, realmAddedFlag{false};
         TimePoint realmAddedAt;

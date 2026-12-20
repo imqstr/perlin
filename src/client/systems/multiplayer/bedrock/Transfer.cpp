@@ -1,5 +1,6 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "util/ThreadPool.hpp"
+#include "network/Featured.hpp"
 #include "network/Realms.hpp"
 #include "util/Log.hpp"
 
@@ -52,7 +53,7 @@ namespace perlin {
                     std::string destination = host;
                     uint16_t destinationPort = port;
                     auto& lease = game.connectionState.friendLease;
-                    if (reconnect && lease && lease->realmId != 0) {
+                    if (reconnect && lease && (lease->realmId != 0 || !lease->experienceId.empty())) {
                         if (!RefreshRealm(destination, destinationPort))
                             return;
                     } else if (!reconnect && lease) {
@@ -79,19 +80,56 @@ namespace perlin {
 
     bool bedrock::Session::RefreshRealm(std::string& host, uint16_t& port) {
         auto& lease = game.connectionState.friendLease;
-        if (!lease || lease->realmId == 0)
+        if (!lease || (lease->realmId == 0 && lease->experienceId.empty()))
             return true;
         const int64_t id = lease->realmId;
+        const std::string experienceId = lease->experienceId;
         const std::string worldName = lease->worldName;
         if (!lease->realmRetired.exchange(true) && lease->signaling)
             lease->signaling->Close();
-        realms::Address address;
         std::string error;
+        if (!experienceId.empty()) {
+            featured::JoinAddress address;
+            if (!game.account || !featured::JoinExperience(*game.account, experienceId, address, error)) {
+                if (error.empty())
+                    error = "Could not refresh the experience connection";
+                game.SetDisconnectInfo(-1, error, true);
+                game.FailConnect(error);
+                return false;
+            }
+            const bool signaling =
+                address.protocol == "NETHERNET_JSONRPC" ||
+                (address.protocol == "NETHERNET" && address.host.empty() && !address.netherNetId.empty());
+            if (signaling) {
+                std::shared_ptr<friendworld::Lease> fresh;
+                const std::string label = !address.worldName.empty() ? address.worldName : worldName;
+                if (!friendworld::JoinRealm(*game.account, address.netherNetId, address.protocol,
+                                            kBedrockVersion, label, fresh, error)) {
+                    if (error.empty())
+                        error = "Could not reconnect to the experience";
+                    game.SetDisconnectInfo(-1, error, true);
+                    game.FailConnect(error);
+                    return false;
+                }
+                fresh->experienceId = experienceId;
+                lease = std::move(fresh);
+                host = address.netherNetId;
+                port = 0;
+            } else {
+                lease->Release();
+                lease.reset();
+                host = address.host;
+                port = address.port;
+            }
+            Log("featured", "refreshed experience join endpoint for {}", experienceId);
+            return true;
+        }
+        realms::Address address;
         std::shared_ptr<friendworld::Lease> fresh;
         if (!game.account || !realms::Join(*game.account, id, address, error) ||
             address.protocol == "DEFAULT" ||
-            !friendworld::JoinRealm(*game.account, address.host, address.protocol,
-                                    kBedrockVersion, worldName, fresh, error)) {
+            !friendworld::JoinRealm(*game.account, address.host, address.protocol, kBedrockVersion, worldName,
+                                    fresh, error)) {
             if (error.empty())
                 error = "Could not refresh the Realm connection";
             game.SetDisconnectInfo(-1, error, true);

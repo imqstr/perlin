@@ -115,6 +115,10 @@ namespace perlin {
                 args.server = discord::ServerFromUrl(arg);
                 continue;
             }
+            if (arg.starts_with("minecraft://")) {
+                args.server = arg;
+                continue;
+            }
             if (arg.starts_with("discord-"))
                 continue;
             if (arg == "--java-experiment") // Compatibility with old launch scripts.

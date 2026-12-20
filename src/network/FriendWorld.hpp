@@ -42,6 +42,7 @@ namespace perlin {
             int protocol = 0;
             bool localNetwork = false;
             int64_t realmId = 0;
+            std::string experienceId;
             std::atomic<bool> realmClaimed{false};
             std::atomic<bool> realmRetired{false};
             std::function<void()> leave;
