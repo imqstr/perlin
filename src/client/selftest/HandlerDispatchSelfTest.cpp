@@ -1170,8 +1170,11 @@ namespace perlin::selftest {
             start.runtimeEntityId = 7;
             start.entityId = 71;
             start.serverAuthoritativeInventory = true;
+            start.rewindHistorySize = 40;
             start.experiments.push_back({"offhand_parity", true});
             Inject(rig.session, start);
+            Check(rig.session.Movement().rewindHistorySize == 40,
+                  "StartGame sets the movement rewind window");
             Check(rig.session.BedrockOffhandParity(),
                   "StartGame negotiates offhand parity without a brand check");
             rig.Store(119, C::Offhand, 0, 7, 91);

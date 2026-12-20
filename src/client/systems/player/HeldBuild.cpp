@@ -14,6 +14,19 @@ namespace perlin::heldbuild {
         }
     }
 
+    std::optional<int> BridgeFace(glm::dvec3 look) {
+        if (look.y >= -0.7 || std::max(std::abs(look.x), std::abs(look.z)) < 1e-6)
+            return std::nullopt;
+        if (std::abs(look.x) > std::abs(look.z))
+            return look.x < 0 ? 4 : 5;
+        return look.z < 0 ? 2 : 3;
+    }
+
+    glm::dvec3 FaceCenter(const Target& target) {
+        const auto normal = kFaceNormal[std::clamp(target.face, 0, 5)];
+        return glm::dvec3(target.support) + glm::dvec3(0.5) + glm::dvec3(normal) * 0.5;
+    }
+
     int FacingFromVec(glm::vec3 v) {
         const float ax = std::fabs(v.x), ay = std::fabs(v.y), az = std::fabs(v.z);
 
@@ -83,16 +96,16 @@ namespace perlin::heldbuild {
         }
     }
 
-    int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking) const {
+    int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking, bool advancing) const {
         const float speedSq = SpeedSquared(moved);
-        const bool lineless = lastSnappable && !hasDirection;
+        const bool lineless = lastSnappable && !hasDirection && !advancing;
         float delay = 300.0f;
         if (!sneaking && !lastInteractive && !lineless)
             delay = speedSq > 0.0f ? std::min(900.0f / std::sqrt(speedSq), 180.0f) : 200.0f;
 
         // The first repeat after a click waits longer, so a click held a little past the repeat
         // interval places one block rather than two.
-        if (afterClick)
+        if (afterClick && !advancing)
             delay = std::max(delay, 350.0f);
         return static_cast<int64_t>(static_cast<int>(delay)) * 1000000;
     }
@@ -106,11 +119,18 @@ namespace perlin::heldbuild {
         lastAttemptTick = simulationTick;
 
         Target click;
-        if (hasDirection && lastSnappable) {
+        if (hit.block && hit.assist) {
+            // The ray misses the world by design. The supporting block advances under the player.
+            click = hit.target;
+            if (hasLastBuilt && click.support + kFaceNormal[std::clamp(click.face, 0, 5)] == lastBuilt)
+                return std::nullopt;
+            if (hasDirection && (click.support != lastBuilt || click.face != continueFacing))
+                hasDirection = false;
+        } else if (hasDirection && lastSnappable) {
             if (!SegmentHitsCell(eye, hit.point, nextBuild))
                 return std::nullopt;
             click = {nextBuild - direction, continueFacing};
-        } else if (hit.block && !hit.assist) {
+        } else if (hit.block) {
             click = hit.target;
             const float xy = velocity.x * velocity.x + velocity.y * velocity.y;
             if (lastSnappable && !hasDirection && hasLastBuilt &&
@@ -128,7 +148,12 @@ namespace perlin::heldbuild {
             click.face = 1;
         const glm::ivec3 cell =
             replaces ? click.support : click.support + kFaceNormal[std::clamp(click.face, 0, 5)];
-        const int64_t deadline = lastBuildNs + DelayNs(moved, sneaking);
+        // Once we have walked onto the last block, waiting out the initial click delay
+        // can take longer than walking across the entire block.
+        const bool advancing = hit.assist && hit.block && hasLastBuilt && lastSnappable &&
+                               click.support == lastBuilt && !sneaking && !replaces &&
+                               (moved.x != 0.0f || moved.z != 0.0f);
+        const int64_t deadline = lastBuildNs + DelayNs(moved, sneaking, advancing);
         if (deadline >= nowNs)
             return std::nullopt;
 

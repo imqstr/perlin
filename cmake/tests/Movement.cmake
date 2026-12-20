@@ -3,6 +3,8 @@ perlin_selftest(physics_selftest
     tests/physics/TestWorld.cpp tests/physics/FluidAndFlight.cpp tests/physics/WorldMovement.cpp
     ${PERLIN_PHYSICS_SOURCES})
 
+perlin_selftest(motion_replay_selftest tests/bedrock/movement/motion_replay_selftest.cpp)
+
 add_executable(player_correction_offset_selftest tests/player_correction_offset_selftest.cpp)
 target_include_directories(player_correction_offset_selftest PRIVATE src "${glm_SOURCE_DIR}")
 target_compile_features(player_correction_offset_selftest PRIVATE cxx_std_23)

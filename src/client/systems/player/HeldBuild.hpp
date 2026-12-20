@@ -38,7 +38,7 @@ namespace perlin::heldbuild {
                    bool fromRepeat);
 
     private:
-        int64_t DelayNs(glm::vec3 moved, bool sneaking) const;
+        int64_t DelayNs(glm::vec3 moved, bool sneaking, bool advancing) const;
 
         std::optional<uint64_t> lastAttemptTick;
         bool lastInteractive = false;
@@ -58,6 +58,8 @@ namespace perlin::heldbuild {
     };
 
     int FacingFromVec(glm::vec3 v);
+    std::optional<int> BridgeFace(glm::dvec3 look);
+    glm::dvec3 FaceCenter(const Target& target);
 
     bool IsSnappable(const std::string& blockName, const std::vector<physics::Box>& shape);
 

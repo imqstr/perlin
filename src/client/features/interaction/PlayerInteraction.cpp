@@ -151,7 +151,8 @@ namespace perlin::interaction {
         }
         if (input.TouchHold()) {
             if (touchHoldAction == Action::Count) {
-                touchHoldAction = aimHit.kind == AimHit::Kind::None ? Action::Use : Action::Attack;
+                touchHoldAction =
+                    aimHit.kind == AimHit::Kind::None || aimHit.buildAssist ? Action::Use : Action::Attack;
                 inputManager.Inject(touchHoldAction);
             }
             inputManager.Hold(touchHoldAction, now + std::chrono::milliseconds(120));
@@ -207,20 +208,22 @@ namespace perlin::interaction {
             const auto pickRules = !java                        ? PickRules::Bedrock
                                    : live->IsJavaModernCombat() ? PickRules::JavaModern
                                                                 : PickRules::Java189;
+            const glm::dvec3 look = AimDirection(f);
             aimHit = Raycast(
                 live ? live->NetLevel() : *previewLevel, &levelRenderer->Blocks(), aimEntities,
                 [&](const entity::Entity& e) {
                     const auto hb = entityRenderer.HitBox(e);
                     return glm::vec2(hb.first, hb.second);
                 },
-                eye, AimDirection(f),
+                eye, look,
                 java ? physics::java189::BlockReach(creative)
                      : PickRange(creative, static_cast<int>(input.ActiveDevice())),
                 entityReach, FluidAimFor(aimedItem.name), pickRules,
                 live && !java ? player.PartialTick() : 1.0);
 
-            const glm::dvec3 look(targeting::ViewVector(camera.yaw, camera.pitch));
-            if (!java && aimHit.kind == AimHit::Kind::None && look.y < -0.7 && !touchAim) {
+            if (const auto face = heldbuild::BridgeFace(look);
+                face && !java && !spectator && aimHit.kind == AimHit::Kind::None && !aimedItem.Empty() &&
+                aimedItem.blockRuntimeId != 0) {
                 const std::vector<entity::Entity> noEntities;
                 AimHit below = Raycast(
                     live ? live->NetLevel() : *previewLevel, &levelRenderer->Blocks(), noEntities,
@@ -229,8 +232,8 @@ namespace perlin::interaction {
                     },
                     eye, glm::dvec3(0.0, -1.0, 0.0), 2.0, 0.0);
                 if (below.kind == AimHit::Kind::Block) {
-                    below.face = std::fabs(look.x) > std::fabs(look.z) ? (look.x < 0.0 ? 4 : 5)
-                                                                       : (look.z < 0.0 ? 2 : 3);
+                    below.face = *face;
+                    below.point = heldbuild::FaceCenter({{below.bx, below.by, below.bz}, *face});
                     below.buildAssist = true;
                     aimHit = below;
                 }

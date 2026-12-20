@@ -432,6 +432,8 @@ namespace perlin {
             loading.gotSpawn = true;
             motion.serverTick = static_cast<uint64_t>(std::max<int64_t>(p.currentTick, 0));
             motion.authTick = motion.serverTick;
+            motion.rewindHistorySize = p.rewindHistorySize;
+            Log("bedrock", "movement rewind history={} ticks", motion.rewindHistorySize);
             world.dimensionId = static_cast<int>(p.dimension);
             world.rainTarget = p.rainLevel > 0.0f ? 1.0f : 0.0f;
             world.thunderTarget = p.lightningLevel > 0.0f ? 1.0f : 0.0f;

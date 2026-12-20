@@ -29,6 +29,7 @@ namespace perlin::session {
         int64_t uniqueId = 0;
         uint64_t authTick = 0;
         uint64_t serverTick = 0;
+        int32_t rewindHistorySize = 0;
         float lastAuthPos[3] = {0, 0, 0};
         float lastAuthHead[3] = {0, 0, 0};
         bool haveLastAuthPos = false;

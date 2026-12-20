@@ -58,7 +58,7 @@ namespace perlin::interaction {
             hit.target = {{aimHit.bx, aimHit.by, aimHit.bz}, aimHit.face};
             hit.point = aimHit.kind != AimHit::Kind::None && !aimHit.buildAssist
                             ? glm::vec3(aimHit.point)
-                            : buildEye + glm::normalize(camera.Direction()) *
+                            : buildEye + glm::vec3(AimDirection(f)) *
                                              static_cast<float>(
                                                  PickRange(creative, static_cast<int>(input.ActiveDevice())));
             const glm::vec3 velocity(static_cast<float>(player.State().vx),
@@ -78,8 +78,7 @@ namespace perlin::interaction {
             } else {
                 heldRepeat = true;
                 if (!hit.block || chosen->support != hit.target.support || chosen->face != hit.target.face)
-                    aimAt(chosen->support, chosen->face,
-                          hit.block ? glm::dvec3(aimHit.point) : glm::dvec3(chosen->support));
+                    aimAt(chosen->support, chosen->face, heldbuild::FaceCenter(*chosen));
             }
         }
         const bool ammoBlocked = !detail::HasAmmo(hudState, live, held.name);

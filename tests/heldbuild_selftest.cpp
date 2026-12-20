@@ -107,6 +107,48 @@ int main() {
         CHECK(!heldbuild::SegmentHitsCell({0.5f, 2, 0.5f}, {1, 0.5f, 0.5f}, {3, 0, 0}));
     }
 
+    {
+        constexpr int64_t ms = 1000000;
+        CHECK(heldbuild::BridgeFace({0.5, -0.8, 0.1}) == 5);
+        CHECK(heldbuild::BridgeFace({-0.5, -0.8, 0.1}) == 4);
+        CHECK(heldbuild::BridgeFace({0.1, -0.8, -0.5}) == 2);
+        CHECK(heldbuild::BridgeFace({0.1, -0.8, 0.5}) == 3);
+        CHECK(!heldbuild::BridgeFace({0, -1, 0}));
+        CHECK(!heldbuild::BridgeFace({0.9, -0.3, 0}));
+        CHECK(heldbuild::FaceCenter({{-5, 14, 8}, 5}) == glm::dvec3(-4, 14.5, 8.5));
+        CHECK(heldbuild::FaceCenter({{-5, 14, 8}, 2}) == glm::dvec3(-4.5, 14.5, 8));
+
+        heldbuild::HeldBuild bridge;
+        heldbuild::Hit edge{true, {{0, 0, 0}, 5}, {2, -1, 0.5f}, true};
+        const auto solid = [](glm::ivec3) {
+            return false;
+        };
+        const glm::vec3 step{0.25f, 0, 0};
+        bridge.Start(20, true);
+        bridge.Built(edge.target, {1, 0, 0}, true, false, 1000 * ms, false);
+        const auto advance = [&](int tick) {
+            return bridge.Next(edge, {edge.target.support.x + 0.5f, 2.62f, 0.5f}, step, step, false,
+                               tick * 50 * ms, tick, solid);
+        };
+        CHECK(!advance(23));
+        edge.target.support.x = 1;
+        auto second = advance(24);
+        CHECK(second && second->support == edge.target.support && second->face == 5);
+        if (second)
+            bridge.Built(*second, {2, 0, 0}, true, false, 1200 * ms, true);
+        CHECK(!advance(24));
+        CHECK(!advance(25));
+        edge.target.support.x = 2;
+        auto third = advance(28);
+        CHECK(third && third->support == edge.target.support && third->face == 5);
+        bridge.Stop();
+        bridge.Start(36, false);
+        edge.block = false;
+        CHECK(!advance(37));
+        edge.block = true;
+        CHECK(advance(45).has_value());
+    }
+
     CHECK(blockuse::IsReplaceableCell(true, 0, ""));
     CHECK(blockuse::IsReplaceableCell(true, 1, "minecraft:air"));
     CHECK(blockuse::IsReplaceableCell(true, 2, "minecraft:water"));

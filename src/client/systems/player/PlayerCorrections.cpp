@@ -1,4 +1,5 @@
 #include "client/systems/player/MovementState.hpp"
+#include "client/systems/player/MotionReplay.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
@@ -385,24 +386,15 @@ namespace perlin {
                     *teleportMotionBoundary);
             return;
         }
-        size_t first = history.size();
-        bool inserted = false;
-        if (!history.empty()) {
-            const uint64_t boundary = std::max(update.tick, history.front().tick);
-            for (size_t i = 0; i < history.size(); ++i) {
-                if (history[i].tick <= boundary)
-                    continue;
-                history[i].motion = update.velocity;
-                first = i;
-                inserted = true;
-                if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
-                    Log("move", "motion_replay stamp={} target={} records={}", update.tick, history[i].tick,
-                        history.size() - i);
-                break;
-            }
-        }
-        if (!inserted)
+        const size_t first = MotionReplayIndex(history, session.Movement().rewindHistorySize, update.tick);
+        if (first == history.size()) {
             futureMotion.push_back(update);
+            return;
+        }
+        history[first].motion = update.velocity;
+        if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
+            Log("move", "motion_replay stamp={} target={} records={}", update.tick, history[first].tick,
+                history.size() - first);
         ReplayFrom(session, first);
     }
 
