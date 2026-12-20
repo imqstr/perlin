@@ -105,6 +105,29 @@ int main() {
     ReleaseMeshes(resized, release);
     if (!alive.empty()) return 10;
     std::cout << "10,000 animated geometry changes: 31 initial allocations, 10,000 in-place updates\n";
+    // Two batches can share all sampled ranges but differ inside a text run.
+    std::vector<Batch> labels(2);
+    for (auto& label : labels) {
+        label.vertices.resize(256);
+        label.indices.resize(384);
+    }
+    labels[1].vertices[64].x = 1.f;
+    upload(labels);
+    const auto first = labels[0].mesh, second = labels[1].mesh;
+    auto swapped = labels;
+    std::swap(swapped[0], swapped[1]);
+    swapped[0].mesh = swapped[1].mesh = 0;
+    ReconcileMeshes(labels, swapped, release);
+    if (swapped[0].mesh != second || swapped[1].mesh != first)
+        return 11;
+    auto changed = swapped;
+    for (auto& label : changed) {
+        label.mesh = 0;
+        label.indices[80] = 3;
+    }
+    ReconcileMeshes(swapped, changed, release);
+    if (changed[0].mesh || changed[1].mesh || !alive.empty())
+        return 12;
     created = shiftedStart;
     std::cout << "10,000 scene replacements: max 31 active meshes, 0 after close, " << created
               << " uploads (vs 310,000)\n";

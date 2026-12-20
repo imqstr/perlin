@@ -22,6 +22,10 @@
 #include "client/ui/UiLayout.hpp"
 #include "client/screen/screens/books/BookScreen.hpp"
 
+namespace perlin {
+    struct Texture;
+}
+
 namespace perlin::ui {
     struct FormElement {
         enum class Kind {
@@ -176,7 +180,8 @@ namespace perlin::ui {
         std::string key;
     };
 
-    bool FormImageBytes(const std::string& url, std::string& out);
+    bool FormImageReady(const std::string& url);
+    bool LoadFormImage(const std::string& url, Texture& out);
     uint32_t FormImageVersion();
     bool FormDrag(FormModel& form, int index, float guiX);
     int FormSliderAt(const std::string& hoverId);

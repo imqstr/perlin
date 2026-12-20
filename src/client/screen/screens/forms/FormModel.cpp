@@ -156,8 +156,7 @@ namespace perlin::ui {
                 return path;
             }
             if (b.imageType == "url") {
-                std::string bytes;
-                if (FormImageBytes(b.imageData, bytes))
+                if (FormImageReady(b.imageData))
                     return "mcurl:" + b.imageData;
             }
             return {};

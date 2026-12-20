@@ -1,5 +1,6 @@
 #include "client/ui/SceneEmit.hpp"
-#include "client/screen/screens/forms/FormRoutes.hpp"
+#include "client/ui/FormRoutes.hpp"
+#include "client/ui/HudData.hpp"
 #include "client/systems/text/McFont.hpp"
 #include <iostream>
 
@@ -107,6 +108,36 @@ int main() {
             return Parse(R"({"anim_type":"alpha","duration":0.25,"from":0,"to":1,"next":"@test.decor"})");
         return json::Value{};
     };
+
+    {
+        // A transparent loading overlay must not keep an otherwise idle screen ticking.
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"({
+            "namespace":"test",
+            "screen":{"type":"panel","$use_loading_bars|default":true,"controls":[
+                {"loading":{"type":"panel","visible":"$use_loading_bars","alpha":0,
+                    "propagate_alpha":true,"controls":[
+                        {"bars":{"type":"image","anims":["@test.decor"]}}
+                    ]}}
+            ]}
+        })"));
+        auto vars = EngineRootVariables();
+        BuildReport report;
+        auto idle = BuildTree(*library, "test.screen", vars, report);
+        CHECK(idle);
+        auto result = perlin::ui::EvaluateTree(*idle, data, svc, 320, 240);
+        anim.now = 0.1;
+        result = perlin::ui::EvaluateTree(*idle, data, svc, 320, 240);
+        CHECK(result && !anim.animating);
+        vars["$use_loading_bars"] = json::Value(true);
+        auto active = BuildTree(*library, "test.screen", vars, report);
+        CHECK(active);
+        anim = {};
+        result = perlin::ui::EvaluateTree(*active, data, svc, 320, 240);
+        anim.now = 0.1;
+        result = perlin::ui::EvaluateTree(*active, data, svc, 320, 240);
+        CHECK(result && anim.animating);
+        anim = {};
+    }
     SceneEmitter emitter;
     {
         auto view = Make("view", "scroll_view", R"({"size":[120,100],"scroll_content":"paper"})");
@@ -157,8 +188,8 @@ int main() {
         CHECK(!fast.ProjectScroll(5));
     }
     {
-        auto label = Make("zero_scale", "label",
-                          R"({"size":[80,20],"text":"Invisible label","font_scale_factor":0})");
+        auto label =
+            Make("zero_scale", "label", R"({"size":[80,20],"text":"Invisible label","font_scale_factor":0})");
         auto layout = EvaluateTree(*label, data, svc, 320, 180);
         CHECK(layout);
         CHECK(!SceneHasText(emitter.Emit(*layout, 320, 180, EmitLayout::Screen), "Invisible label"));

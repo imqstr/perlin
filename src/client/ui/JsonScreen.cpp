@@ -294,13 +294,10 @@ namespace perlin::ui {
 
     const Node* JsonScreens::Tree(const std::string& reference, const Vars* rootVars) {
         std::string key = reference;
-        Vars vars = EngineRootVariables();
         if (rootVars) {
             std::map<std::string, std::string> ordered;
-            for (const auto& [name, value] : *rootVars) {
+            for (const auto& [name, value] : *rootVars)
                 ordered[name] = value.Dump();
-                vars[name] = value;
-            }
             for (const auto& [name, value] : ordered)
                 key += "|" + name + "=" + value;
         }
@@ -312,6 +309,10 @@ namespace perlin::ui {
             evalCache.Reset();
             trees.clear();
         }
+        Vars vars = EngineRootVariables();
+        if (rootVars)
+            for (const auto& [name, value] : *rootVars)
+                vars[name] = value;
         BuildReport report;
         auto built = BuildTree(library, reference, vars, report, true);
         if (!built) {

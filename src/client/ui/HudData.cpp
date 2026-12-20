@@ -65,7 +65,10 @@ namespace perlin::ui {
                                "$edu_ignore_cloud_storage",
                                "$supports_user_configured_safezone"})
             v[on] = json::Value(true);
-        for (const char* off : {"$is_console",
+        // Perlin owns loading screens. The base screen's transparent exit spinner
+        // otherwise keeps the HUD and every idle form animating indefinitely.
+        for (const char* off : {"$use_loading_bars",
+                                "$is_console",
                                 "$console_edition",
                                 "$pocket_edition",
                                 "$osx_edition",

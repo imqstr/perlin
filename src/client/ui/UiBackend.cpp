@@ -253,9 +253,7 @@ namespace perlin::ui {
                                                      bytes.size(), t)))
                     return none;
             } else if (source.starts_with("mcurl:")) {
-                std::string bytes;
-                if (!gImageSource || !gImageSource(source.substr(6), bytes) ||
-                    !LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), t))
+                if (!gImageSource || !gImageSource(source.substr(6), t))
                     return none;
             } else if (source.starts_with("mcfile:")) {
                 // an image file on disk (a world's preview); "#square..." after the path asks for its centre square,

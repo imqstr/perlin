@@ -1,4 +1,6 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
+#include "client/screen/screens/forms/FormImages.hpp"
+#include "util/FileIo.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 
@@ -68,6 +70,29 @@ int main(int argc, char** argv) {
     writePng(tmp / "packs/Fake 64x/textures/blocks/stone.png", 64, 64, 200, 10, 10);
     writePng(tmp / "packs/Fake 64x/textures/blocks/dirt.png", 64, 64, 10, 200, 10);
 
+    {
+        const auto png = file::Read((tmp / "packs/Fake 64x/textures/blocks/stone.png").string());
+        auto image = ui::PrepareFormImage(png);
+        CHECK(image.width == 64 && image.height == 64 && image.pixels.size() == 64 * 64 * 4);
+        CHECK(ui::PrepareFormImage("bad image").pixels.empty());
+        writePng(tmp / "wide.png", 1025, 1, 200, 10, 10);
+        CHECK(ui::PrepareFormImage(file::Read((tmp / "wide.png").string())).pixels.empty());
+        ui::PreparedFormImages cache(64 * 64 * 4);
+        const auto* pixels = image.pixels.data();
+        cache.Store("first", std::move(image));
+        cache.Store("second", ui::PrepareFormImage(png));
+        Texture out;
+        CHECK(!cache.Take("second", out));
+        CHECK(cache.Take("first", out) && out.pixels.data() == pixels);
+        CHECK(!cache.Take("first", out));
+        cache.Store("second", ui::PrepareFormImage(png));
+        CHECK(cache.Take("second", out) && out.pixels.front() == 200);
+        cache.Store("first", ui::PrepareFormImage(png));
+        cache.Clear();
+        CHECK(!cache.Take("first", out));
+        cache.Store("third", ui::PrepareFormImage(png));
+        CHECK(cache.Take("third", out));
+    }
     {
         mz_zip_archive zip{};
         const std::string zipPath = (tmp / "packs/Zipped.mcpack").string();

@@ -631,7 +631,7 @@ namespace perlin::screen {
                 auto candidate = std::make_unique<ui::Hud>();
                 candidate->SetJavaStyle(true);
                 if (candidate->Initialize(*renderer, vanillaRoot, paths::DataDir(), !vanillaUi)) {
-                    candidate->Overlay().SetImageSource(ui::FormImageBytes);
+                    candidate->Overlay().SetImageSource(ui::LoadFormImage);
                     hudBootstrap = !candidate->HasLevelUi();
                     hud = std::move(candidate);
                 } else {

@@ -9,6 +9,7 @@
 
 namespace perlin {
     class RenderContext;
+    struct Texture;
 }
 
 namespace perlin::ui {
@@ -22,7 +23,7 @@ namespace perlin::ui {
         bool Ready() const {
             return ready;
         }
-        using ImageSource = std::function<bool(const std::string& url, std::string& bytes)>;
+        using ImageSource = std::function<bool(const std::string& url, Texture& image)>;
         void SetImageSource(ImageSource source);
 
         void Resize(int guiW, int guiH, int scale);

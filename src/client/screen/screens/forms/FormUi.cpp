@@ -1,3 +1,4 @@
+#include "client/screen/screens/forms/FormImages.hpp"
 #include "client/screen/screens/forms/FormValues.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/screen/screens/forms/FormScreen.hpp"
@@ -52,21 +53,20 @@ namespace perlin::ui {
     namespace {
         std::mutex gImageMutex;
         std::map<std::string, std::string> gImages;
+        PreparedFormImages gPreparedImages;
         std::set<std::string> gImagePending;
         std::atomic<uint32_t> gImageVersion{0};
         uint64_t gImageEpoch = 0;
     }
     namespace {
         enum class ImageState { Pending, Ready, Failed };
-        ImageState EnsureFormImage(const std::string& url, std::string* out = nullptr) {
+        ImageState EnsureFormImage(const std::string& url) {
             uint64_t epoch;
             {
                 std::lock_guard lock(gImageMutex);
                 if (const auto it = gImages.find(url); it != gImages.end()) {
                     if (it->second.empty())
                         return ImageState::Failed;
-                    if (out)
-                        *out = it->second;
                     return ImageState::Ready;
                 }
                 if (!url.starts_with("http://") && !url.starts_with("https://"))
@@ -109,18 +109,37 @@ namespace perlin::ui {
                     if (body.empty())
                         body = std::move(stale); // an old icon beats none while offline
                 }
+                auto prepared = PrepareFormImage(body);
                 std::lock_guard lock(gImageMutex);
                 if (epoch != gImageEpoch)
                     return;
                 gImagePending.erase(url);
+                gPreparedImages.Store(url, std::move(prepared));
                 gImages[url] = std::move(body);
                 gImageVersion++;
             });
             return ImageState::Pending;
         }
     }
-    bool FormImageBytes(const std::string& url, std::string& out) {
-        return EnsureFormImage(url, &out) == ImageState::Ready;
+    bool FormImageReady(const std::string& url) {
+        return EnsureFormImage(url) == ImageState::Ready;
+    }
+
+    bool LoadFormImage(const std::string& url, Texture& out) {
+        if (!FormImageReady(url))
+            return false;
+        std::string bytes;
+        {
+            std::lock_guard lock(gImageMutex);
+            if (gPreparedImages.Take(url, out))
+                return true;
+            const auto it = gImages.find(url);
+            if (it == gImages.end() || it->second.empty())
+                return false;
+            bytes = it->second;
+        }
+        // Reloads and alternate sampling modes may request the same image again.
+        return LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), out);
     }
 
     uint32_t FormImageVersion() {
@@ -460,6 +479,7 @@ namespace perlin::ui {
         std::lock_guard lock(gImageMutex);
         ++gImageEpoch;
         gImages.clear();
+        gPreparedImages.Clear();
         gImagePending.clear();
         gImageVersion++;
     }
