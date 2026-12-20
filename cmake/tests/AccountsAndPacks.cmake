@@ -190,6 +190,11 @@ perlin_selftest(pack_terrain_color_selftest tests/pack_terrain_color_selftest.cp
 
 perlin_selftest(legacy_world_selftest tests/legacy_world_selftest.cpp)
 
+perlin_selftest(flat_world_selftest tests/flat_world_selftest.cpp
+    src/client/screen/screens/title/WorldLibrary.cpp src/client/ui/TextEdit.cpp src/util/NbtLE.cpp)
+target_include_directories(flat_world_selftest PRIVATE "${concurrentqueue_SOURCE_DIR}")
+target_link_libraries(flat_world_selftest PRIVATE miniz jsonui::jsonui)
+
 perlin_selftest(surface_resize_selftest tests/surface_resize_selftest.cpp)
 
 perlin_selftest(android_surface_selftest tests/android_surface_selftest.cpp)

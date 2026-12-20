@@ -27,6 +27,13 @@ namespace perlin::screen {
         {"The Void", "minecraft:air"},
     };
 
+    inline int FlatPresetIndex(const std::string& layers) {
+        for (size_t i = 0; i < std::size(kFlatPresets); ++i)
+            if (layers == kFlatPresets[i].layers)
+                return static_cast<int>(i);
+        return -1;
+    }
+
     struct FlatLayerRow {
         std::string block;
         int count = 1;

@@ -4,12 +4,15 @@
 #include "client/systems/bindings/Keys.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "util/NbtLE.hpp"
+#include "util/JsonValue.hpp"
 #include "util/Platform.hpp"
 
 #include <miniz.h>
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
+#include <cmath>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -28,6 +31,41 @@ namespace perlin::screen {
             for (char& c : s)
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             return s;
+        }
+
+        bool ValidLayerBlock(std::string_view block) {
+            return !block.empty() && std::ranges::all_of(block, [](unsigned char c) {
+                return std::isalnum(c) || c == ':' || c == '_' || c == '-' || c == '.' || c == '/';
+            });
+        }
+
+        // Perlite stores bottom-up block/count pairs, whereas the preset editor accepts count*block.
+        std::string SavedLayers(const std::string& text) {
+            json::Value layers;
+            std::string error;
+            if (!json::Value::Parse(text, layers, error))
+                return {};
+            const auto* blocks = layers.Find("block_layers");
+            if (!blocks)
+                return {};
+            std::string result;
+            int remaining = 384;
+            for (const auto& layer : blocks->ArrayOrEmpty()) {
+                const auto* block = layer.Find("block_name");
+                const auto* count = layer.Find("count");
+                const double amount = count ? count->NumberOr() : 0;
+                if (!block || !ValidLayerBlock(block->StringOrEmpty()) || amount < 1 || amount > remaining ||
+                    std::floor(amount) != amount)
+                    return {};
+                const int height = static_cast<int>(amount);
+                remaining -= height;
+                if (!result.empty())
+                    result += ',';
+                if (height > 1)
+                    result += std::to_string(height) + "*";
+                result += block->StringOrEmpty();
+            }
+            return result;
         }
 
         std::string ModeName(int gameType) {
@@ -168,6 +206,8 @@ namespace perlin::screen {
                 w.gameType = static_cast<int>(tag.Int("GameType", 0));
                 w.difficulty = static_cast<int>(tag.Int("Difficulty", 2));
                 w.generator = static_cast<int>(tag.Int("Generator", 1));
+                if (w.generator == 2)
+                    w.flatWorldLayers = tag.Str("FlatWorldLayers");
                 w.seed = tag.Int("RandomSeed", 0);
                 w.cheats = tag.Int("commandsEnabled", 0) != 0;
                 w.hardcore = tag.Int("IsHardcore", 0) != 0;
@@ -255,23 +295,19 @@ namespace perlin::screen {
             if (!item.empty()) {
                 FlatLayerRow row;
                 if (const size_t star = item.find('*'); star != std::string::npos) {
-                    const std::string n = item.substr(0, star);
-                    if (n.empty() || !std::all_of(n.begin(), n.end(), [](char c) {
-                            return std::isdigit(static_cast<unsigned char>(c));
-                        }))
+                    const char* end = item.data() + star;
+                    const auto parsed = std::from_chars(item.data(), end, row.count);
+                    if (parsed.ec != std::errc{} || parsed.ptr != end)
                         return {};
-                    row.count = std::atoi(n.c_str());
                     row.block = item.substr(star + 1);
                 } else {
                     row.block = item;
                 }
-                if (row.block.empty() || row.count < 1)
+                if (!ValidLayerBlock(row.block) || row.count < 1 || row.count > 384 - total)
                     return {};
                 if (!row.block.contains(':'))
                     row.block = "minecraft:" + row.block;
                 total += row.count;
-                if (total > 384)
-                    return {};
                 out.push_back(std::move(row));
             }
             if (comma == std::string::npos)
@@ -301,6 +337,9 @@ namespace perlin::screen {
         t.createDifficulty = from ? std::clamp(from->difficulty, 0, 3) : 2;
         t.createCheats = from ? from->cheats : false;
         t.createType = from && from->generator == 2 ? 1 : 0;
+        t.createFlatLayers = t.createType == 1 ? SavedLayers(from->flatWorldLayers) : std::string();
+        if (t.createFlatLayers.empty())
+            t.createFlatLayers = kFlatPresets[0].layers;
         t.createStructures = from ? from->structures : true;
         t.createBonus = false;
         t.createFolder = FolderFor(deps.worldsDir(), t.createName);
@@ -535,8 +574,7 @@ namespace perlin::screen {
         if (m.page == ui::TitlePage::SuperflatWorld) {
             constexpr int presets = static_cast<int>(std::size(kFlatPresets));
             if (hover == ui::kFlatPreset) {
-                m.flatPreset = (m.flatPreset + 1) % presets;
-                m.flatEdit = kFlatPresets[m.flatPreset].layers;
+                m.flatEdit = kFlatPresets[(FlatPresetIndex(m.flatEdit) + 1) % presets].layers;
             } else if (hover == ui::kFlatDone) {
                 if (!ParseFlatLayers(m.flatEdit).empty()) {
                     m.createFlatLayers = m.flatEdit;
@@ -605,6 +643,8 @@ namespace perlin::screen {
         s << "|c" << m.createTab << m.createFocus << m.createName << '|' << m.createSeed << '|'
           << m.createFolder << '|' << m.createMode << m.createDifficulty << m.createCheats << m.createType
           << m.createStructures << m.createBonus;
+        if (m.page == ui::TitlePage::SuperflatWorld)
+            s << "|flat" << m.flatEdit;
         s << "|e" << m.editWorldName << '|' << m.editWorldMessage;
         return s.str();
     }

@@ -62,6 +62,7 @@ namespace perlin::ui {
         int gameType = 0, difficulty = 2, generator = 1;
         bool cheats = false, structures = true, hardcore = false;
         bool legacyExternalSave = false;
+        std::string flatWorldLayers;
     };
 
     enum class TitlePage {
@@ -162,7 +163,6 @@ namespace perlin::ui {
         // Superflat layers in the game's preset text form, top layer last: "minecraft:bedrock,2*minecraft:dirt,..."
         std::string createFlatLayers = "minecraft:bedrock,2*minecraft:dirt,minecraft:grass_block";
         std::string flatEdit; // the text being edited on the Customize page
-        int flatPreset = 0;
         // Edit World
         std::string editWorldName, editWorldMessage;
 

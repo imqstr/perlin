@@ -659,10 +659,9 @@ namespace perlin::ui {
             else
                 Plain(b, 0, bottom + 2, w, "Total height: " + std::to_string(height) + " of 384", "ctr");
             Field(b, kFlatField, cx - 155, h - 70, 310, m.flatEdit, true, m.caret);
-            const int presets = static_cast<int>(std::size(screen::kFlatPresets));
-            const int preset = std::clamp(m.flatPreset, 0, presets - 1);
+            const int preset = screen::FlatPresetIndex(m.flatEdit);
             Btn(b, kFlatPreset, cx - 155, h - 46, 310,
-                std::string("Preset: ") + screen::kFlatPresets[preset].name);
+                std::string("Preset: ") + (preset < 0 ? "Custom" : screen::kFlatPresets[preset].name));
             Btn(b, layers.empty() ? "" : kFlatDone, cx - 155, h - 22, 150, "Done", layers.empty());
             Btn(b, kFlatCancel, cx + 5, h - 22, 150, "Cancel");
         }
