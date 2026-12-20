@@ -290,15 +290,21 @@ namespace perlin {
     }
 
     void BlockPalette::SetSequential(bool on) {
-        sequential.store(on, std::memory_order_release);
+        // The mutex orders this with BuildLayoutLocked, which refreshes the air id of a sequential
+        // palette. The air id is published before sequential turns on and cleared after it turns off,
+        // so a reader that acquires sequential == true never pairs it with an air id from another mode.
+        std::lock_guard<std::mutex> lk(mutex);
         int32_t air = -1;
         if (on) {
-            std::lock_guard<std::mutex> lk(mutex);
             const auto it = sequenceIndex.find(AirHash());
             if (it != sequenceIndex.end())
                 air = it->second;
+        } else {
+            sequential.store(false, std::memory_order_release);
         }
         sequentialAir.store(air, std::memory_order_release);
+        if (on)
+            sequential.store(true, std::memory_order_release);
     }
 
     uint64_t BlockPalette::NameSortKey(const std::string& name) {
@@ -702,8 +708,10 @@ namespace perlin {
         const int32_t hash = NetworkId(local);
         if (!sequential.load(std::memory_order_acquire))
             return hash;
-        if (local == 0 && sequentialAir.load(std::memory_order_acquire) >= 0)
-            return sequentialAir.load(std::memory_order_acquire);
+        if (local == 0) {
+            if (const int32_t air = sequentialAir.load(std::memory_order_acquire); air >= 0)
+                return air;
+        }
         std::lock_guard<std::mutex> lk(mutex);
         const auto it = sequenceIndex.find(hash);
         return it == sequenceIndex.end() ? hash : it->second;

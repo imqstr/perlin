@@ -22,6 +22,12 @@ int main(int argc, char** argv) {
     // Until the version deltas load, the blocks 1.26.70 retired still count.
     Check(palette.SequentialAir() == 18575, "undeclared blocks shifted sequential air");
     Check(palette.InternRuntime(18575) == 0, "sequential air rendered as a block");
+    Check(palette.RuntimeId(0) == 18575, "sequential air did not map back to its runtime ID");
+    palette.SetSequential(false);
+    Check(!palette.Sequential() && palette.SequentialAir() == -1, "leaving sequential mode kept its air ID");
+    Check(palette.RuntimeId(0) == palette.NetworkId(0), "hashed air did not use its network ID");
+    palette.SetSequential(true);
+    Check(palette.Sequential() && palette.SequentialAir() == 18575, "sequential air was not restored");
 
     const auto runtimeOf = [&](const char* name) {
         return palette.RuntimeId(palette.Intern(palette.FindHash(name, "", "")));
