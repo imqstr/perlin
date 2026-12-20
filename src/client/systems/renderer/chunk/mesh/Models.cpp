@@ -240,30 +240,18 @@ namespace perlin::mesh_detail {
             return true;
         }
 
-        bool Hidden(const ModelQuad& q, const QuadTexture& tex, bool flush) const {
-            const bool seeThrough = tex.alpha.translucent || tex.glass;
-            const int glassMode = m.library->GlassMode();
-            if (q.cull >= 0) {
-                const int* nb = kFaceNormal[q.cull];
-                const uint16_t neighbour = NeighbourId(nb[0], nb[1], nb[2]);
-                if (neighbour != 0 && m.cache.Occ(blk.x + nb[0], blk.y + nb[1], blk.z + nb[2]))
-                    return true;
-                if (neighbour != 0 && gCullInnerLeaves.load(std::memory_order_relaxed) &&
-                    IsLeafBlock(blk.id) && IsLeafBlock(neighbour))
-                    return true;
-                const bool same = neighbour == blk.id || (glassMode && neighbour != 0 &&
-                                                          m.library->Look(neighbour).side == tex.baseTile);
-                if (same && seeThrough)
-                    return true;
+        bool Hidden(const ModelQuad& q, const QuadTexture& tex, bool flush, uint16_t neighbour) const {
+            if (!tex.alpha.translucent && !tex.glass)
                 return false;
+            if (q.cull < 0) {
+                if (!flush)
+                    return false;
+                const int* nrm = kFaceNormal[q.dir];
+                neighbour = NeighbourId(nrm[0], nrm[1], nrm[2]);
             }
-            if (!flush || !seeThrough)
-                return false;
-            const int* nrm = kFaceNormal[q.dir];
-            const uint16_t neighbour = NeighbourId(nrm[0], nrm[1], nrm[2]);
             return neighbour != 0 &&
-                   (neighbour == blk.id ||
-                    (glassMode && tex.glass && m.library->Look(neighbour).side == tex.baseTile));
+                   (neighbour == blk.id || ((q.cull >= 0 || tex.glass) && m.library->GlassMode() &&
+                                            m.library->Look(neighbour).side == tex.baseTile));
         }
 
         void BuildCorners(int dir, bool flush, Corners& out) const {
@@ -310,7 +298,15 @@ namespace perlin::mesh_detail {
                 base = {0.63f, 0.63f, 0.63f};
             if (q.tint < 0 || q.tile)
                 return base;
-            const auto tint = m.BiomeTintFor(blk, texture, tile, q.dir == 1, &facts);
+            // A leaf cube typically repeats the same tinted texture on all six faces.
+            // Keep the result local to this block, including its exact biome blend.
+            if (lastTintTile != tile || lastTintTexture != q.tex || lastTintTop != (q.dir == 1)) {
+                lastTintTile = tile;
+                lastTintTexture = q.tex;
+                lastTintTop = q.dir == 1;
+                lastTint = m.BiomeTintFor(blk, texture, tile, lastTintTop, &facts);
+            }
+            const auto& tint = lastTint;
             if (tint[3])
                 return {tint[0], tint[1], tint[2]};
             const BlockAppearance* app = blk.app;
@@ -321,10 +317,13 @@ namespace perlin::mesh_detail {
 
         void EmitQuad(const ModelQuad& q) {
             // Most quads of a model face a full neighbour: drop those before looking at the texture.
+            uint16_t neighbour = 0;
             if (q.cull >= 0) {
                 const int* nb = kFaceNormal[q.cull];
-                if (NeighbourId(nb[0], nb[1], nb[2]) != 0 &&
-                    m.cache.Occ(blk.x + nb[0], blk.y + nb[1], blk.z + nb[2]))
+                neighbour = NeighbourId(nb[0], nb[1], nb[2]);
+                if (neighbour && (m.cache.Occ(blk.x + nb[0], blk.y + nb[1], blk.z + nb[2]) ||
+                                  (gCullInnerLeaves.load(std::memory_order_relaxed) && IsLeafBlock(blk.id) &&
+                                   IsLeafBlock(neighbour))))
                     return;
             }
             QuadTexture tex;
@@ -332,7 +331,7 @@ namespace perlin::mesh_detail {
                 return;
             ConnectGlass(q, tex);
             const bool flush = LiesOnFacePlane(q);
-            if (Hidden(q, tex, flush))
+            if (Hidden(q, tex, flush, neighbour))
                 return;
             const int dir = q.dir;
             int axis1, axis2;
@@ -394,6 +393,10 @@ namespace perlin::mesh_detail {
         float offset[3] = {0, 0, 0};
         bool have[12] = {};
         Corners corners[12];
+        int lastTintTile = -1;
+        uint16_t lastTintTexture = 0;
+        bool lastTintTop = false;
+        std::array<float, 4> lastTint{};
     };
 
     void BlockMesher::EmitModel(BlockCtx& blk) {

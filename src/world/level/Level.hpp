@@ -125,7 +125,8 @@ namespace perlin {
         }
         uint16_t Get(int x, int y, int z) const;
         // Pure predicate: uniform sections need only one classification.
-        int FindBlockBelowPure(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept) const;
+        int FindBlockBelowPure(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept,
+                               bool includeLiquid = false) const;
         void Set(int x, int y, int z, uint16_t id);
         uint16_t GetLiquid(int x, int y, int z) const;
         void SetLiquid(int x, int y, int z, uint16_t id);

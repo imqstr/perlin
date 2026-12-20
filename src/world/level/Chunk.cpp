@@ -255,8 +255,8 @@ namespace perlin {
         return s ? s->Block(Local(x, y, z)) : 0;
     }
 
-    int Chunk::FindBlockBelowPure(int x, int z, int fromY,
-                                  const std::function<bool(uint16_t)>& accept) const {
+    int Chunk::FindBlockBelowPure(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept,
+                                  bool includeLiquid) const {
         // Level supplies local x/z. Retain Get() semantics for other callers.
         int y = std::min(fromY, MIN_Y + HEIGHT - 1);
         if (x < 0 || x >= SIZE || z < 0 || z >= SIZE)
@@ -265,6 +265,14 @@ namespace perlin {
             const int section = (y - MIN_Y) >> 4;
             const int bottom = MIN_Y + section * 16;
             const auto& s = sections[section];
+            // Rain also stops at the secondary liquid layer, even in uniform air.
+            if (includeLiquid && s && !s->liquid.Empty()) {
+                int cell = Local(x, y, z);
+                for (; y >= bottom; --y, cell -= 256)
+                    if (s->liquid.Get(cell) || accept(s->Block(cell)))
+                        return y;
+                continue;
+            }
             if (!s || s->blocks.Empty()) {
                 if (accept(s ? s->uniform : 0))
                     return y;

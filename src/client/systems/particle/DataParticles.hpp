@@ -53,7 +53,9 @@ namespace perlin::particle {
         bool Spawn(const std::string& identifier, const glm::dvec3& at,
                    const std::string& molangVariables = {}, const std::string& preScript = {});
         void Update(float dt, const DataWorld& world);
-        void Collect(const CameraView& camera, const DataWorld& world, std::vector<CustomQuad>& out) const;
+        enum class Output { Append, Replace };
+        void Collect(const CameraView& camera, const DataWorld& world, std::vector<CustomQuad>& out,
+                     Output mode = Output::Append) const;
         size_t Count() const;
         void Clear();
 
@@ -107,8 +109,8 @@ namespace perlin::particle {
             bool expireOnContact = false;
 
             ExprPtr size[2];
-            std::string facing = "rotate_xyz";
-            int dirFacing = 0;
+            enum class Facing { Camera, Upright, XY, XZ, YZ, Direction };
+            Facing facing = Facing::Camera;
             float minSpeed = 0.01f;
             float texW = 16, texH = 16;
             ExprPtr uv[2], uvSize[2];

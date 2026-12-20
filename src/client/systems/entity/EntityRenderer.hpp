@@ -57,7 +57,8 @@ namespace perlin::entity {
             itemRenderer = items;
         }
         void ResolveSeats(std::vector<Entity>& entities, bool bedrockAnimations) const;
-        mutable std::unordered_set<int64_t> ridden; // entities with a passenger this frame
+        mutable std::unordered_map<int64_t, size_t>
+            ridden; // vehicle UID to frame index, or entities.size() if absent
         void Shutdown();
         void ClearCaches();
         void ResetReplayViews();

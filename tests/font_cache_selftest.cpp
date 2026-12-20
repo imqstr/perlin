@@ -18,6 +18,23 @@ int main() {
         std::cerr << "inherited font width or zero-copy row differs\n";
         return 1;
     }
+    const std::string label = "Player: \uE000";
+    const float original = font.Width(label);
+    if (font.Width(label, 2) != original * 2 || font.Width(label, 1, true) <= original)
+        return 1;
+    perlin::ui::McFont::SetJavaMetrics(true);
+    float javaWidth = 0;
+    for (size_t i = 0; i < label.size();) {
+        uint32_t cp;
+        if (!perlin::ui::McFont::Next(label, i, cp))
+            return 1;
+        javaWidth += font.Advance(cp);
+    }
+    if (font.Width(label) != javaWidth)
+        return 1;
+    perlin::ui::McFont::SetJavaMetrics(false);
+    if (font.Width(label) != original)
+        return 1;
     std::vector<uint8_t> detailed(1024 * 1024 * 4, 0);
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++) {
@@ -28,6 +45,10 @@ int main() {
             detailed[offset + 3] = (x % 4 == 1 && y % 4 == 1) ? 255 : 0;
         }
     font.AddGlyphPage(0xe0, detailed, 1024, 1024);
+    if (font.Width(label) != font.Width("Player: ") + 62) {
+        std::cerr << "stale width after resource pack glyph change\n";
+        return 1;
+    }
     const auto icon = font.Get(0xe000);
     if (icon.width != 64 || icon.height != 64 || icon.top != -28 || icon.left != 0 || icon.advance != 62 ||
         !icon.colored) {

@@ -60,11 +60,14 @@ namespace {
     }
 
     bool SameQuad(const perlin::particle::CustomQuad& a, const perlin::particle::CustomQuad& b) {
-        const auto f = [](float x) { return std::bit_cast<uint32_t>(x); };
-        return a.centre == b.centre && a.abgr == b.abgr && f(a.u0) == f(b.u0) && f(a.v0) == f(b.v0) &&
-               f(a.u1) == f(b.u1) && f(a.v1) == f(b.v1) && f(a.right.x) == f(b.right.x) &&
-               f(a.right.y) == f(b.right.y) && f(a.right.z) == f(b.right.z) && f(a.up.x) == f(b.up.x) &&
-               f(a.up.y) == f(b.up.y) && f(a.up.z) == f(b.up.z);
+        const auto f = [](float x) {
+            return std::bit_cast<uint32_t>(x);
+        };
+        return a.texture == b.texture && a.blend == b.blend && a.blockLight == b.blockLight &&
+               a.skyLight == b.skyLight && a.centre == b.centre && a.abgr == b.abgr && f(a.u0) == f(b.u0) &&
+               f(a.v0) == f(b.v0) && f(a.u1) == f(b.u1) && f(a.v1) == f(b.v1) &&
+               f(a.right.x) == f(b.right.x) && f(a.right.y) == f(b.right.y) && f(a.right.z) == f(b.right.z) &&
+               f(a.up.x) == f(b.up.x) && f(a.up.y) == f(b.up.y) && f(a.up.z) == f(b.up.z);
     }
 }
 
@@ -73,7 +76,8 @@ int main() {
     fs::remove_all(root);
     fs::create_directories(root / "particles");
     std::ofstream(root / "particles" / "batched.json") << Effect("test:batched", "");
-    std::ofstream(root / "particles" / "reference.json") << Effect("test:reference", " * (1 + math.random(0, 0))");
+    std::ofstream(root / "particles" / "reference.json")
+        << Effect("test:reference", " * (1 + math.random(0, 0))");
     perlin::particle::DataParticles batched, reference;
     batched.ConfigureNow({root.string()});
     reference.ConfigureNow({root.string()});
@@ -86,11 +90,12 @@ int main() {
         Check(batched.Spawn("test:batched", at, R"({"variable.extra": 2})"), "spawn batched");
         Check(reference.Spawn("test:reference", at, R"({"variable.extra": 2})"), "spawn reference");
     }
+    std::vector<perlin::particle::CustomQuad> a;
     for (int frame = 0; frame < 90; ++frame) {
         auto t0 = std::chrono::steady_clock::now();
         batched.Update(1.0f / 60, world);
-        std::vector<perlin::particle::CustomQuad> a, b;
-        batched.Collect(view, world, a);
+        std::vector<perlin::particle::CustomQuad> b;
+        batched.Collect(view, world, a, perlin::particle::DataParticles::Output::Replace);
         auto t1 = std::chrono::steady_clock::now();
         reference.Update(1.0f / 60, world);
         reference.Collect(view, world, b);

@@ -279,10 +279,12 @@ namespace perlin::entity {
             view.right = right;
             view.up = up;
             view.forward = forward;
-            static std::vector<particle::CustomQuad> custom;
-            custom.clear();
+            static thread_local std::vector<particle::CustomQuad> custom;
             if (haveCustom)
-                in.dataParticles->Collect(view, in.dataWorld, custom);
+                in.dataParticles->Collect(view, in.dataWorld, custom,
+                                          particle::DataParticles::Output::Replace);
+            else
+                custom.clear();
             if (haveFire) {
                 const int64_t tick = static_cast<int64_t>(std::floor(std::max(in.worldTicks, 0.0)));
 
@@ -367,12 +369,14 @@ namespace perlin::entity {
             }
             // Views refer to the completed custom vector, which is not
             // modified while grouping/submitting. Same lexical batch order.
-            std::map<std::pair<std::string_view, int>, Batch> grouped;
+            using Key = std::pair<std::string_view, int>;
+            std::map<Key, Batch> grouped;
+            auto current = grouped.end();
             for (const particle::CustomQuad& q : custom) {
-                Batch& b =
-                    grouped
-                        .try_emplace(std::make_pair(std::string_view(q.texture), q.blend), particleBatchPool)
-                        .first->second;
+                const Key key{q.texture, q.blend};
+                if (current == grouped.end() || current->first != key)
+                    current = grouped.try_emplace(key, particleBatchPool).first;
+                Batch& b = current->second;
                 const glm::vec3 c = glm::vec3(q.centre - base);
                 const glm::vec3 p0 = c - q.right - q.up, p1 = c + q.right - q.up, p2 = c + q.right + q.up,
                                 p3 = c - q.right + q.up;
@@ -483,11 +487,24 @@ namespace perlin::entity {
                                 std::cos(yawR) * std::cos(pitchR));
         const glm::vec3 right(-std::cos(yawR), 0.0f, -std::sin(yawR));
         const glm::vec3 up = glm::cross(right, forward);
-        std::stable_sort(tags.begin(), tags.end(), [&](const Tag& a, const Tag& b) {
-            const auto da = a.at - in.camera, db = b.at - in.camera;
-            return glm::dot(da, da) > glm::dot(db, db);
+        // Sort lightweight keys, leaving tag strings in place. Preserve insertion order on ties.
+        struct TagOrder {
+            double distanceSquared;
+            size_t index;
+        };
+        static thread_local std::vector<TagOrder> order;
+        order.clear();
+        order.reserve(tags.size());
+        for (size_t i = 0; i < tags.size(); ++i) {
+            const auto delta = tags[i].at - in.camera;
+            order.push_back({glm::dot(delta, delta), i});
+        }
+        std::sort(order.begin(), order.end(), [](const TagOrder& a, const TagOrder& b) {
+            return a.distanceSquared == b.distanceSquared ? a.index < b.index
+                                                          : a.distanceSquared > b.distanceSquared;
         });
-        for (const Tag& tag : tags) {
+        for (const auto& item : order) {
+            const Tag& tag = tags[item.index];
             const float kScale = tag.javaEdition ? 0.026666667f : 0.025f;
             static thread_local std::vector<std::string_view> rows;
             rows.clear();

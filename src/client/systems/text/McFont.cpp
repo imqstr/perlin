@@ -706,6 +706,24 @@ namespace perlin::ui {
 
     float McFont::Width(std::string_view s, float scale, bool bold) const {
         const bool java = JavaMetrics();
+        // HUD rows and nametags repeat across frames. Cache unscaled advances only,
+        // never glyphs or colors (obfuscation and formatting still render live).
+        struct Measurement {
+            std::string text;
+            uint32_t version = 0, revision = 0;
+            bool java = false, bold = false;
+            float width = 0;
+        };
+        Measurement* slot = nullptr;
+        if (s.size() >= 8 && s.size() <= 256 && this == &Instance()) {
+            static thread_local std::array<Measurement, 512> widths;
+            auto& entry = widths[std::hash<std::string_view>{}(s) % widths.size()];
+            if (entry.version == version && entry.revision == revision && entry.java == java &&
+                entry.bold == bold && entry.text == s)
+                return entry.width * scale;
+            slot = &entry;
+        }
+        const bool initialBold = bold;
         float width = 0;
         size_t i = 0;
         uint32_t cp;
@@ -724,6 +742,14 @@ namespace perlin::ui {
                                   ? static_cast<float>(cp == '\t' ? 4 : font189::CharWidth(cp))
                                   : static_cast<float>(Get(cp).advance);
             width += adv + (bold && adv > 0 ? 1.0f : 0.0f);
+        }
+        if (slot) {
+            slot->text.assign(s);
+            slot->version = version;
+            slot->revision = revision;
+            slot->java = java;
+            slot->bold = initialBold;
+            slot->width = width;
         }
         return width * scale;
     }

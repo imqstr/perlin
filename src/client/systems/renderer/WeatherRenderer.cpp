@@ -41,11 +41,11 @@ namespace perlin {
             return axes[(dz + radius) * side + dx + radius];
         }
 
-        uint32_t Pack(glm::vec3 rgb, float alpha) {
+        uint32_t PackRGB(glm::vec3 rgb) {
             const auto q = [](float v) {
                 return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
             };
-            return (q(alpha) << 24) | (q(rgb.z) << 16) | (q(rgb.y) << 8) | q(rgb.x);
+            return (q(rgb.z) << 16) | (q(rgb.y) << 8) | q(rgb.x);
         }
     }
 
@@ -185,17 +185,12 @@ namespace perlin {
                 const Chunk& chunk = found->second;
                 // The precipitation height is a whole-column heightmap. A roof
                 // more than 40 blocks above the player still blocks rain.
-                for (int y = Chunk::MIN_Y + Chunk::HEIGHT - 1; y >= Chunk::MIN_Y; --y) {
-                    if (!chunk.HasSection(y)) {
-                        y = (y & ~15);
-                        continue;
-                    }
-                    if (Blocks(level, chunk.Get(x & 15, y, z & 15)) ||
-                        chunk.GetLiquid(x & 15, y, z & 15) != 0) {
-                        top = y + 1;
-                        break;
-                    }
-                }
+                top = 1 + chunk.FindBlockBelowPure(
+                              x & 15, z & 15, Chunk::MIN_Y + Chunk::HEIGHT - 1,
+                              [&](uint16_t id) {
+                                  return Blocks(level, id);
+                              },
+                              true);
                 biome = chunk.GetBiome(
                     x & 15, std::clamp(std::max(top, camY), Chunk::MIN_Y, Chunk::MIN_Y + Chunk::HEIGHT - 1),
                     z & 15);
@@ -262,12 +257,23 @@ namespace perlin {
             }
             return glm::vec3(std::clamp(in.light, 0.0f, 1.0f));
         };
-        const auto rainLight = light(false), snowLight = light(true);
+        const auto rainRGB = PackRGB(light(false)), snowRGB = PackRGB(light(true));
+        const float time = static_cast<float>(gameTime & 131071) + partial;
         for (int dz = -radius; dz <= radius; dz++) {
+            // Each nonempty sheet is contained in this row, including its billboard padding.
+            const int z = cz + dz;
+            const unsigned planes =
+                in.frustum
+                    ? FrustumPlaneMask(in.frustum->planes, cx - radius - .25f,
+                                       static_cast<float>(camY - radius), z - .25f, cx + radius + 1.25f,
+                                       static_cast<float>(camY + radius), z + 1.25f)
+                    : 0;
+            if (planes == kFrustumOutside)
+                continue;
             for (int dx = -radius; dx <= radius; dx++) {
                 if (dx == 0 && dz == 0)
                     continue;
-                const int x = cx + dx, z = cz + dz;
+                const int x = cx + dx;
                 const Column& c = columns[weather_visuals::ColumnIndex(x, z)];
                 if (!c.assigned || c.x != x || c.z != z)
                     continue;
@@ -282,16 +288,17 @@ namespace perlin {
                 const float alpha = weather_visuals::Opacity(c.kind == 2, distSq, radius, in.rain);
                 if (alpha < 0.01f)
                     continue;
-                if (in.frustum && !in.frustum->Visible(x - .25f, static_cast<float>(yBottom), z - .25f,
-                                                       x + 1.25f, static_cast<float>(yTop), z + 1.25f))
+                if (planes &&
+                    !FrustumVisibleMasked(in.frustum->planes, planes, x - .25f, static_cast<float>(yBottom),
+                                          z - .25f, x + 1.25f, static_cast<float>(yTop), z + 1.25f))
                     continue;
                 const auto axis = SheetAxis(dx, dz);
                 const float ax = axis.x, az = axis.y;
-                const uint32_t color = Pack(c.kind == 2 ? snowLight : rainLight, alpha);
+                const uint32_t color =
+                    (c.kind == 2 ? snowRGB : rainRGB) | (static_cast<uint32_t>(alpha * 255.0f + 0.5f) << 24);
                 const float x0 = static_cast<float>(x + 0.5) - ax, x1 = static_cast<float>(x + 0.5) + ax;
                 const float z0 = static_cast<float>(z + 0.5) - az, z1 = static_cast<float>(z + 0.5) + az;
                 const float y0 = static_cast<float>(yBottom), y1 = static_cast<float>(yTop);
-                const float time = static_cast<float>(gameTime & 131071) + partial;
                 float uOffset = 0.0f, vOffset = 0.0f;
                 if (c.kind == 1) {
                     vOffset = weather_visuals::RainScroll(gameTime, partial, x, z, c.motion.rainSpeed);

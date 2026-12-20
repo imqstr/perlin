@@ -107,6 +107,18 @@ int main() {
     std::vector<perlin::particle::CustomQuad> quads;
     system.Collect(view, world, quads);
     Check(quads.size() == 12, "quad per particle");
+    using Output = perlin::particle::DataParticles::Output;
+    auto reused = quads;
+    reused.emplace_back();
+    reused.front().texture = "old";
+    reused.front().blockLight = 15;
+    reused.front().skyLight = 15;
+    system.Collect(view, world, reused, Output::Replace);
+    Check(reused.size() == quads.size() && reused.front().texture == quads.front().texture &&
+              reused.front().blockLight == -1 && reused.front().skyLight == -1,
+          "replace stale frame data");
+    system.Collect(view, world, reused);
+    Check(reused.size() == 2 * quads.size(), "default collection appends");
     perlin::Frustum outside{};
     outside.planes[0][0] = 1;
     outside.planes[0][3] = -10000;
@@ -114,6 +126,8 @@ int main() {
     std::vector<perlin::particle::CustomQuad> clipped;
     system.Collect(view, world, clipped);
     Check(clipped.empty() && system.Count() == 12, "offscreen particles keep simulating");
+    system.Collect(view, world, reused, Output::Replace);
+    Check(reused.empty(), "replace clears all culled quads");
     view.frustum = nullptr;
     Check(!quads.empty() && quads[0].texture == "textures/particle/test", "texture path");
     Check(!quads.empty() && quads[0].blend == 2, "blend material");

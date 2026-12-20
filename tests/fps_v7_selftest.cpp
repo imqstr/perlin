@@ -17,6 +17,24 @@
 using namespace perlin;
 int main() {
     std::mt19937 rng(845711);
+    // Reference the original precipitation scan, including liquid-only sections.
+    Chunk rain;
+    rain.SetLiquid(0, 110, 0, 3);
+    rain.Set(1, 150, 0, 5);
+    rain.SetLiquid(1, 147, 0, 3);
+    rain.Set(1, 130, 0, 2);
+    rain.Set(2, 300, 0, 2);
+    const auto blocksRain = [](uint16_t id) {
+        return id == 2;
+    };
+    for (int x = 0; x < 4; ++x)
+        for (int y = Chunk::MIN_Y; y < Chunk::MIN_Y + Chunk::HEIGHT; ++y) {
+            int top = y;
+            while (top >= Chunk::MIN_Y && !blocksRain(rain.Get(x, top, 0)) && !rain.GetLiquid(x, top, 0))
+                --top;
+            assert(rain.FindBlockBelowPure(x, 0, y, blocksRain, true) == top);
+        }
+    assert(rain.FindBlockBelowPure(1, 0, 319, blocksRain) == 130);
     Level level;
     std::array<uint16_t, 4096> cells;
     for (int cx = -2; cx <= 2; ++cx)

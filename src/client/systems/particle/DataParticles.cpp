@@ -314,12 +314,24 @@ namespace perlin::particle {
         }
         if (const Json* c = comp("particle_appearance_billboard")) {
             Vec(c->Find("size"), d.size, 2);
-            if (const Json* f = c->Find("facing_camera_mode"))
-                d.facing = f->StringOr(d.facing);
+            // Resolve the pack strings once, keeping explicit axis modes ahead of velocity.
+            if (const Json* f = c->Find("facing_camera_mode")) {
+                const auto mode = f->StringOr("rotate_xyz");
+                if (mode == "rotate_y" || mode == "lookat_y")
+                    d.facing = Def::Facing::Upright;
+                else if (mode == "emitter_transform_xy")
+                    d.facing = Def::Facing::XY;
+                else if (mode == "emitter_transform_xz")
+                    d.facing = Def::Facing::XZ;
+                else if (mode == "emitter_transform_yz")
+                    d.facing = Def::Facing::YZ;
+                else if (mode.starts_with("direction_"))
+                    d.facing = Def::Facing::Direction;
+            }
             if (const Json* dj = c->Find("direction")) {
-                if (const Json* m = dj->Find("mode"))
-                    d.dirFacing =
-                        m->StringOr("") == "custom" ? 2 : (m->StringOr("") == "derive_from_velocity" ? 1 : 0);
+                if (const Json* m = dj->Find("mode");
+                    m && d.facing == Def::Facing::Camera && m->StringOr("") == "derive_from_velocity")
+                    d.facing = Def::Facing::Direction;
                 if (const Json* m = dj->Find("min_speed_threshold"))
                     d.minSpeed = static_cast<float>(m->NumberOr(0.01));
             }
@@ -515,7 +527,7 @@ namespace perlin::particle {
         const auto& sym = ParticleSymbols();
         // A deque keeps earlier columns in place while later ones are added.
         thread_local std::deque<std::pair<molang::Symbol, std::vector<double>>> columns;
-        thread_local std::vector<double> zeros, scratch;
+        thread_local std::vector<double> zeros;
         columns.clear();
         zeros.assign(n, 0.0);
         scalarLanes.assign(n, 0);
@@ -526,15 +538,22 @@ namespace perlin::particle {
                     return it->second.data();
             std::vector<double> values(n, 0.0);
             const auto slot = std::find(sym.begin(), sym.end(), id);
+            // Gather only the requested field. Emitter variables are identical for
+            // consecutive particles belonging to the same live emitter.
+            const size_t field = static_cast<size_t>(slot - sym.begin());
             for (size_t k = 0; k < n; ++k) {
                 const Particle& p = particles[indices[k]];
+                if (field >= 6 && field < 12) {
+                    values[k] = field == 6 ? p.age : field == 7 ? p.lifetime : p.random[field - 8];
+                    continue;
+                }
+                if (k && !scalarLanes[k - 1] && particles[indices[k - 1]].emitter == p.emitter) {
+                    values[k] = values[k - 1];
+                    continue;
+                }
                 const Emitter& e = emitters[p.emitter].e;
-                if (slot != sym.end()) {
-                    const size_t i = static_cast<size_t>(slot - sym.begin());
-                    const double fields[12] = {e.age,       e.lifetime,  e.random[0],  e.random[1],
-                                               e.random[2], e.random[3], p.age,        p.lifetime,
-                                               p.random[0], p.random[1], p.random[2], p.random[3]};
-                    values[k] = fields[i];
+                if (field < 6) {
+                    values[k] = field == 0 ? e.age : field == 1 ? e.lifetime : e.random[field - 2];
                 } else if (const molang::Value* v = e.variables.Find(id)) {
                     if (v->IsNumber())
                         values[k] = v->n;
@@ -582,7 +601,8 @@ namespace perlin::particle {
         }
         results.resize(exprs.size());
         for (size_t i = 0; i < exprs.size(); ++i)
-            evaluate(*exprs[i], results[i], 0.0);
+            if (*exprs[i]) // missing slots use the caller's fallback directly
+                evaluate(*exprs[i], results[i], 0.0);
         return true;
     }
 
@@ -879,9 +899,10 @@ namespace perlin::particle {
         });
     }
 
-    void DataParticles::Collect(const CameraView& cam, const DataWorld& world,
-                                std::vector<CustomQuad>& out) const {
-        out.reserve(out.size() + particles.size());
+    void DataParticles::Collect(const CameraView& cam, const DataWorld& world, std::vector<CustomQuad>& out,
+                                Output mode) const {
+        size_t written = mode == Output::Append ? out.size() : 0;
+        out.reserve(written + particles.size());
         // Appearance expressions are evaluated per definition as batches over
         // every visible particle, without building a scope per particle.
         enum Slot { Size0, Size1, Uv0, Uv1, UvSize0, UvSize1, BaseUv0, BaseUv1, SizeUv0, SizeUv1, MaxFrame, Fps,
@@ -938,9 +959,6 @@ namespace perlin::particle {
                     return fallback;
                 return batched ? group->results[slot][row] : e->Number(scope);
             };
-            CustomQuad q;
-            q.centre = p.pos;
-            q.blend = d.blend;
             const float w = static_cast<float>(value(Size0, d.size[0], 0.1)),
                         h = static_cast<float>(value(Size1, d.size[1], 0.1));
             if (cam.frustum) {
@@ -949,22 +967,31 @@ namespace perlin::particle {
                 if (!cam.frustum->Visible(c.x - r, c.y - r, c.z - r, c.x + r, c.y + r, c.z + r))
                     continue;
             }
-            q.texture = d.texture;
+            // Reuse the owned texture path storage of surviving particles across frames.
+            if (written == out.size())
+                out.emplace_back();
+            CustomQuad& q = out[written++];
+            q.centre = p.pos;
+            q.blend = d.blend;
+            q.blockLight = q.skyLight = -1;
+            if (q.texture != d.texture)
+                q.texture = d.texture;
             glm::vec3 right = cam.right, up = cam.up;
-            const std::string& f = d.facing;
-            if (f == "rotate_y" || f == "lookat_y") {
+            const auto f = d.facing;
+            using Facing = Def::Facing;
+            if (f == Facing::Upright) {
                 right = glm::normalize(glm::vec3(cam.right.x, 0.0f, cam.right.z));
                 up = {0.0f, 1.0f, 0.0f};
-            } else if (f == "emitter_transform_xy") {
+            } else if (f == Facing::XY) {
                 right = {1, 0, 0};
                 up = {0, 1, 0};
-            } else if (f == "emitter_transform_xz") {
+            } else if (f == Facing::XZ) {
                 right = {1, 0, 0};
                 up = {0, 0, 1};
-            } else if (f == "emitter_transform_yz") {
+            } else if (f == Facing::YZ) {
                 right = {0, 0, 1};
                 up = {0, 1, 0};
-            } else if (f.starts_with("direction_") || d.dirFacing == 1) {
+            } else if (f == Facing::Direction) {
                 glm::vec3 v = glm::vec3(p.vel);
                 if (glm::dot(v, v) > d.minSpeed * d.minSpeed) {
                     up = glm::normalize(v);
@@ -972,8 +999,7 @@ namespace perlin::particle {
                     right = glm::dot(r, r) > 1e-8f ? glm::normalize(r) : cam.right;
                 }
             }
-            if (f != "emitter_transform_xy" && f != "emitter_transform_xz" && f != "emitter_transform_yz" &&
-                p.rotation != 0.0f) {
+            if (p.rotation != 0.0f && f != Facing::XY && f != Facing::XZ && f != Facing::YZ) {
                 const float c = std::cos(p.rotation), s = std::sin(p.rotation);
                 const glm::vec3 r2 = right * c + up * s, u2 = up * c - right * s;
                 right = r2;
@@ -1034,7 +1060,7 @@ namespace perlin::particle {
                 c = glm::vec4(glm::vec3(c) * world.light(p.pos), c.a);
             }
             q.abgr = Pack(c);
-            out.push_back(std::move(q));
         }
+        out.resize(written);
     }
 }

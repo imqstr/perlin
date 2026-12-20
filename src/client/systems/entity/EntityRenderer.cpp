@@ -91,20 +91,20 @@ namespace perlin::entity {
         ridden.clear();
         for (const Entity& e : entities)
             if (e.vehicleUid != 0)
-                ridden.insert(e.vehicleUid);
+                ridden.try_emplace(e.vehicleUid, entities.size());
         // Most frames have no mounted actors. Do not allocate an index in that case.
         if (ridden.empty())
             return;
-        std::unordered_map<int64_t, size_t> byUid;
-        byUid.reserve(entities.size());
+        // Only index requested vehicles, even when the lobby contains hundreds of actors.
         for (size_t i = 0; i < entities.size(); i++)
-            byUid[entities[i].uniqueId] = i;
+            if (auto it = ridden.find(entities[i].uniqueId); it != ridden.end())
+                it->second = i;
         const bool nativePlayers = bedrock::UsePlayerPose(false, false, bedrockAnimations);
         for (Entity& e : entities) {
             if (e.vehicleUid == 0)
                 continue;
-            const auto it = byUid.find(e.vehicleUid);
-            if (it == byUid.end())
+            const auto it = ridden.find(e.vehicleUid);
+            if (it == ridden.end() || it->second == entities.size())
                 continue;
             const Entity& v = entities[it->second];
             const bool rails = v.type.contains("boat") || v.type.contains("minecart");
