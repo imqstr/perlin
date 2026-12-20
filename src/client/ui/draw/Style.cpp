@@ -1,5 +1,6 @@
 #include "client/ui/draw/Style.hpp"
 
+#include <cstdint>
 #include <cstring>
 #include <string_view>
 
@@ -22,14 +23,32 @@ namespace perlin::ui::draw {
     }
 
     namespace {
+        // Each style checks many selectors against the same few class names.
+        // Reject absent initials cheaply, always verifying possible matches in full.
+        constexpr std::uint64_t InitialBit(char c) {
+            return std::uint64_t{1} << (static_cast<unsigned char>(c) & 63);
+        }
+
+        std::uint64_t ClassInitials(std::string_view classes) {
+            std::uint64_t mask = 0;
+            bool start = true;
+            for (char c : classes) {
+                if (start && c != ' ')
+                    mask |= InitialBit(c);
+                start = c == ' ';
+            }
+            return mask;
+        }
+
         struct Ctx {
             const SceneNode& n;
             const std::vector<const SceneNode*>& anc;
             const HoverSet& hover;
             Style& s;
+            const std::uint64_t initials = ClassInitials(n.cls);
 
             bool Has(const char* c) const {
-                return HasClass(n, c);
+                return (!*c || (initials & InitialBit(*c))) && HasClass(n, c);
             }
             const SceneNode* Ancestor(const char* c) const {
                 for (auto it = anc.rbegin(); it != anc.rend(); ++it)

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -20,10 +21,11 @@ namespace perlin::ui {
     namespace {
         std::string Num(float v) {
             char buffer[32];
-            if (std::fabs(v - std::round(v)) < 0.0005f)
-                std::snprintf(buffer, sizeof(buffer), "%d", static_cast<int>(std::lround(v)));
-            else
-                std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(v));
+            if (std::fabs(v - std::round(v)) < 0.0005f) {
+                const auto digits = std::to_chars(buffer, buffer + sizeof(buffer), static_cast<int>(std::lround(v)));
+                return std::string(buffer, digits.ptr);
+            }
+            std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(v));
             return buffer;
         }
 
@@ -31,9 +33,14 @@ namespace perlin::ui {
             const auto byte = [](float v) {
                 return std::clamp(static_cast<int>(std::lround(v * 255.0f)), 0, 255);
             };
-            char buffer[16];
-            std::snprintf(buffer, sizeof(buffer), "#%02x%02x%02x%02x", byte(r), byte(g), byte(b), byte(a));
-            return buffer;
+            constexpr char digits[] = "0123456789abcdef";
+            std::string color(9, '#');
+            size_t pos = 1;
+            for (const int channel : {byte(r), byte(g), byte(b), byte(a)}) {
+                color[pos++] = digits[channel >> 4];
+                color[pos++] = digits[channel & 15];
+            }
+            return color;
         }
 
         std::string ActiveCodes(const std::string& text) {
@@ -272,17 +279,19 @@ namespace perlin::ui {
         n.lineHeight = lineHeight;
         n.align = st.align;
         n.color = Hex(st.r, st.g, st.b, st.a);
-        std::string carry;
-        for (size_t i = 0; i < lines.size(); i++) {
-            if (i) {
+        n.runs = ParseFormatRuns(lines.front(), "", st.a);
+        if (lines.size() > 1) {
+            std::string carry = ActiveCodes(lines.front());
+            for (size_t i = 1; i < lines.size(); ++i) {
                 SceneRun br;
                 br.text = "\n";
                 n.runs.push_back(std::move(br));
+                carry += lines[i];
+                for (SceneRun& run : ParseFormatRuns(carry, "", st.a))
+                    n.runs.push_back(std::move(run));
+                if (i + 1 < lines.size())
+                    carry = ActiveCodes(carry);
             }
-            const std::string line = carry + lines[i];
-            for (SceneRun& run : ParseFormatRuns(line, "", st.a))
-                n.runs.push_back(std::move(run));
-            carry = ActiveCodes(line);
         }
         Builder().Add(std::move(n));
     }
@@ -1252,12 +1261,14 @@ namespace perlin::ui {
             SceneBuilder backdrop(out);
             kit::ContainerBackdrop(backdrop, guiW, guiH);
         }
-        if (layout == EmitLayout::Screen) {
-            kit::Append(out, chat);
-            kit::Append(out, hud);
+        auto& first = layout == EmitLayout::Screen ? chat : hud;
+        auto& second = layout == EmitLayout::Screen ? hud : chat;
+        if (out.empty() && (first.empty() || second.empty())) {
+            out = std::move(first.empty() ? second : first);
         } else {
-            kit::Append(out, hud);
-            kit::Append(out, chat);
+            out.reserve(out.size() + first.size() + second.size());
+            kit::Append(out, first);
+            kit::Append(out, second);
         }
         for (auto& [name, list] : sec)
             if (name != "chat_lines" && name != "chat_scroll" && name != "chat_input" && name != "chat_top" &&
