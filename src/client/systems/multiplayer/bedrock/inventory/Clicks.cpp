@@ -231,6 +231,9 @@ namespace perlin {
             game.inventory.selected = slot;
             packet.item = inventoryRaw[slot];
         }
+        // The client builds this descriptor from the held stack without its net ID.
+        packet.item.hasStackId = false;
+        packet.item.stackId.reset();
         packet.runtimeEntityId = game.motionState.runtimeId;
         packet.slot = static_cast<uint8_t>(slot);
         packet.selectedSlot = packet.slot;
