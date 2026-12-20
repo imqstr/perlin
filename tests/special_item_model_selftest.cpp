@@ -82,6 +82,31 @@ int main() {
         assert(b.hi.z < -0.3f);
     }
 
+    Entry statue;
+    statue.found = true;
+    statue.kind = Entry::Kind::Special;
+    statue.special = "copper_golem_statue";
+    statue.hasLocal = true;
+    statue.local =
+        glm::scale(glm::translate(glm::mat4(1), glm::vec3(0.5f, 1.5f, 0.5f)), glm::vec3(1, -1, -1));
+    statue.ground = Make({0, 0, 180}, {0, 0, 0}, 0.35f);
+    assert(perlin::ui::special::Build(statue, "minecraft:copper_golem_statue", parts));
+    const auto ground = perlin::itemdisplay::Pose(statue.ground, false);
+    const auto bounds = Measure(parts, ground);
+    assert(Near(bounds.lo.y, -0.35f) && bounds.hi.y > 0.17f);
+    // The antenna is four pixels wide, while the two feet span eight pixels.
+    float topWidth = 0, bottomWidth = 0;
+    for (const auto& quad : parts.front().quads) {
+        for (const auto& point : quad.p) {
+            const auto v = ground * glm::vec4(point, 1);
+            if (Near(v.y, bounds.hi.y))
+                topWidth = std::max(topWidth, std::abs(v.x));
+            if (Near(v.y, bounds.lo.y))
+                bottomWidth = std::max(bottomWidth, std::abs(v.x));
+        }
+    }
+    assert(topWidth > 0 && topWidth < bottomWidth && Near(bottomWidth, 0.35f * 4 / 16));
+
     Entry conduit;
     conduit.found = true;
     conduit.kind = Entry::Kind::Special;

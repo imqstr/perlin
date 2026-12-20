@@ -512,7 +512,10 @@ namespace perlin::ui::special {
         if (type == "copper_golem_statue") {
             const std::string texture = CopperGolemTexture(entry.Arg("texture"));
             const Def def = CopperGolemDef(texture.c_str());
-            EmitDef(def, kFloorPlacement, out);
+            // The statue item supplies its own origin and half-turn. Convert the
+            // model axes before applying it, leaving the placed block independent.
+            const auto placement = entry.hasLocal ? local * S(-1, -1, 1) * px : kFloorPlacement;
+            EmitDef(def, placement, out);
             return !out.empty();
         }
         return false;

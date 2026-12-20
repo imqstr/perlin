@@ -388,9 +388,14 @@ namespace perlin {
 
         const bool solid = model.block;
         const float kz = tabled ? groundDisplay.ground.scale.z : scale;
+        // A statue's feet are one model unit below its ground display pivot.
+        const float lift = model.special && groundDisplay.special == "copper_golem_statue" &&
+                                   groundDisplay.hasLocal && tabled
+                               ? size * scale
+                               : 0.25f * scale;
         glm::mat4 base =
             T(static_cast<float>(feet.x), static_cast<float>(feet.y), static_cast<float>(feet.z)) *
-            T(0.0f, yOff + 0.25f * scale, 0.0f) * Ry(spin) * S(size);
+            T(0.0f, yOff + lift, 0.0f) * Ry(spin) * S(size);
         if (!solid)
             base = base * T(0.0f, 0.0f, -0.09375f * static_cast<float>(copies - 1) * 0.5f * kz);
         for (int i = 0; i < copies; i++) {
