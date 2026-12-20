@@ -65,7 +65,7 @@
 void AppPlatform_SDL::SetFullscreen(bool fullscreen, perlin::display::FullscreenMode mode) {
 #if defined(PERLIN_UWP)
     (void)mode;
-    uwpFullscreenRequest.store(fullscreen ? 1 : 0, std::memory_order_release);
+    uwpFullscreenRequest.store(fullscreen ? 1 : 0);
     if (SDL_IsMainThread())
         SyncUwpFullscreen();
 #elif defined(PERLIN_MOBILE) || defined(__EMSCRIPTEN__)
@@ -82,11 +82,11 @@ void AppPlatform_SDL::SetFullscreen(bool fullscreen, perlin::display::Fullscreen
 
 bool AppPlatform_SDL::IsFullscreen() const {
 #ifdef PERLIN_UWP
-    return uwpFullscreen.load(std::memory_order_acquire);
+    return uwpFullscreen.load();
 #elif defined(PERLIN_MOBILE) || defined(__EMSCRIPTEN__)
     return false;
 #else
-    return desktopFullscreen.load(std::memory_order_acquire);
+    return desktopFullscreen.load();
 #endif
 }
 
@@ -113,8 +113,7 @@ namespace {
 void AppPlatform_SDL::SyncDesktopFullscreen() {
     if (!window || args.hidden || args.headless || !SDL_IsMainThread())
         return;
-    desktopFullscreen.store((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0,
-                            std::memory_order_release);
+    desktopFullscreen.store((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0);
     const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
     const char* driver = SDL_GetCurrentVideoDriver();
     const bool canSelectMode = driver && perlin::display::CanSelectNativeMode(driver);
@@ -185,8 +184,7 @@ void AppPlatform_SDL::SyncDesktopFullscreen() {
     }
     // SDL may apply the requested mode asynchronously. Normal resize events update
     // framebuffer dimensions and let the renderer rebuild the swapchain safely.
-    desktopFullscreen.store((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0,
-                            std::memory_order_release);
+    desktopFullscreen.store((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0);
     SyncWindowMetrics(true);
 }
 #endif
@@ -202,11 +200,11 @@ void AppPlatform_SDL::SetCursorCaptured(bool captured) {
     // Screens and mods request capture on the render thread. CoreWindow and
     // SDL video calls must run on the window-owning thread, without blocking
     // rendering or reporting success before native capture is applied.
-    uwpCaptureRequested.store(captured, std::memory_order_release);
+    uwpCaptureRequested.store(captured);
     if (SDL_IsMainThread())
         SyncUwpCursor();
 #else
-    cursorRequested.store(captured, std::memory_order_release);
+    cursorRequested.store(captured);
     if (SDL_IsMainThread())
         ApplyNativeCursorRequest();
 #endif
@@ -218,9 +216,9 @@ void AppPlatform_SDL::ApplyNativeCursorRequest() {
         return;
     auto& input = game->GetInput();
     const bool focused = WindowFocused(), minimized = WindowMinimized();
-    const bool want = perlin::platform::WantsNativeCapture(cursorRequested.load(std::memory_order_acquire),
-                                                           focused, minimized, input.TextMode(), touchMode,
-                                                           input.FreeCursor(), input.FocusPausePending());
+    const bool want =
+        perlin::platform::WantsNativeCapture(cursorRequested.load(), focused, minimized, input.TextMode(),
+                                             touchMode, input.FreeCursor(), input.FocusPausePending());
     nativeCaptureWanted = want;
     if (want != SDL_GetWindowRelativeMouseMode(window) && !(want && relativeUnavailable)) {
         std::optional<perlin::platform::CursorPosition> position;
@@ -310,7 +308,7 @@ void AppPlatform_SDL::SyncUwpWindowState() {
 void AppPlatform_SDL::SyncUwpFullscreen() {
     if (!window || args.hidden || !SDL_IsMainThread() || !WindowFocused() || WindowMinimized())
         return;
-    const int request = uwpFullscreenRequest.exchange(-1, std::memory_order_acq_rel);
+    const int request = uwpFullscreenRequest.exchange(-1);
     if (request < 0 || (request != 0) == uwpFullscreen.load())
         return;
     if (!SDL_SetWindowFullscreen(window, request != 0))
@@ -325,7 +323,7 @@ void AppPlatform_SDL::SyncUwpCursor() {
     auto& input = game->GetInput();
     const bool active = WindowFocused() && !WindowMinimized();
     const bool want = perlin::uwp::WantsRelative(
-        uwpCaptureRequested.load(std::memory_order_acquire), active,
+        uwpCaptureRequested.load(), active,
         input.TextMode() || input.FreeCursor() || input.FocusPausePending(), touchMode);
     if (want != uwpPreviousWant) {
         uwpPreviousWant = want;
