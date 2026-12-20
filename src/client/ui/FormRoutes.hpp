@@ -1,8 +1,30 @@
 #pragma once
 #include "jsonui/detail/JsonUi.hpp"
 #include <unordered_map>
+#include <unordered_set>
 
 namespace perlin::ui {
+    // A selector with one fixed factory entry hosts a whole alternative menu.
+    // Its title comes from the parent form factory, without a local #title_text binding.
+    inline bool IsFormMenuSelector(const jsonui::engine::Node& panel) {
+        if (panel.type != "collection_panel" || !panel.children.empty() || panel.factoryControls.size() != 1)
+            return false;
+        const auto* bag = panel.props.Find("property_bag");
+        const auto* ids = bag ? bag->Find("#collection_length") : nullptr;
+        if (!ids || ids->ArrayOrEmpty().size() != 1 ||
+            ids->ArrayOrEmpty().front().StringOrEmpty() != panel.factoryControls.front().first)
+            return false;
+        for (const auto& b : panel.bindings) {
+            const auto* target = b.Find("target_property_name");
+            if (!target || (target->StringOrEmpty() != "#visible" && target->StringOrEmpty() != "#enabled"))
+                continue;
+            const auto* source = b.Find("source_property_name");
+            if (!source || !source->StringOrEmpty().contains("#title_text"))
+                return false;
+        }
+        return true;
+    }
+
     // Precompute which alternative form panels can stay unexpanded. A panel
     // referenced from another route is still a data source when invisible.
     inline void PrepareFormRoutes(jsonui::engine::Node& root) {
@@ -47,12 +69,26 @@ namespace perlin::ui {
         }
         if (dynamic)
             return;
+        // A deferred template has no inspectable descendants. Keep it live if a named
+        // source might only be supplied by a control inside that template.
+        std::unordered_set<std::string_view> unresolved;
+        for (const auto& source : sources)
+            unresolved.insert(source.first);
+        if (!unresolved.empty()) {
+            auto resolve = [&](const Node& n) {
+                unresolved.erase(n.name);
+            };
+            walk(walk, root, resolve);
+        }
         for (auto& panel : root.children) {
             const auto& p = panel->props;
             if (!p.Find("visible") || p.Find("visible")->BoolOr(true) || !p.Find("enabled") ||
-                p.Find("enabled")->BoolOr(true) || !panel->factoryControls.empty() || panel->gridTemplate)
+                p.Find("enabled")->BoolOr(true) || panel->gridTemplate)
                 continue;
-            bool title = false, visibility = false, enabled = false, independent = true;
+            const bool selector = IsFormMenuSelector(*panel);
+            if (!selector && !panel->factoryControls.empty())
+                continue;
+            bool title = selector, visibility = false, enabled = false, independent = true;
             for (auto& b : panel->bindings) {
                 if (b.Find("source_control_name"))
                     independent = false;
@@ -72,6 +108,12 @@ namespace perlin::ui {
             };
             for (auto& child : panel->children)
                 walk(walk, *child, check);
+            for (const auto& f : panel->factoryControls) {
+                if (f.second)
+                    walk(walk, *f.second, check);
+                else if (!unresolved.empty())
+                    independent = false;
+            }
             panel->deferDisabledPanel = independent;
         }
     }

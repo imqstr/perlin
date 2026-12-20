@@ -138,6 +138,46 @@ int main() {
         CHECK(result && anim.animating);
         anim = {};
     }
+    {
+        // The form factory supplies the title. Only the matching selector should expand.
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "screen":{"type":"panel","controls":[{"slot@test.selector":{}}]},
+            "selector":{"type":"collection_panel","visible":false,"enabled":false,
+                "collection_name":"menus","property_bag":{"#collection_length":["item"],"#title_text":"other"},
+                "factory":{"name":"menus","control_ids":{"item":"@test.menu"}},
+                "bindings":[
+                    {"binding_type":"view","source_property_name":"(#title_text = 'market')","target_property_name":"#visible"},
+                    {"binding_type":"view","source_property_name":"(#title_text = 'market')","target_property_name":"#enabled"}
+                ]},
+            "menu":{"type":"panel","controls":[{"price":{"type":"label","text":"Price"}}]}
+        })json"));
+        BuildReport report;
+        auto screen = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+        CHECK(screen && screen->children.size() == 1);
+        auto& slot = *screen->children.front();
+        PrepareFormRoutes(*screen);
+        CHECK(slot.deferDisabledPanel);
+        auto hidden = perlin::ui::EvaluateTree(*screen, data, svc, 320, 240);
+        CHECK(hidden && hidden->kids.size() == 1 && hidden->kids.front()->kids.empty());
+        slot.props.Set("property_bag", Parse(R"({"#collection_length":["item"],"#title_text":"market"})"));
+        auto active = perlin::ui::EvaluateTree(*screen, data, svc, 320, 240);
+        CHECK(active && active->kids.size() == 1 && active->kids.front()->kids.size() == 1);
+        auto observer = Make("observer", "panel", "{}");
+        observer->bindings.push_back(Parse(
+            R"({"source_control_name":"price","source_property_name":"#text","target_property_name":"#text"})"));
+        screen->children.push_back(std::move(observer));
+        PrepareFormRoutes(*screen);
+        CHECK(!slot.deferDisabledPanel);
+        auto deferred = BuildTree(*library, "test.screen", EngineRootVariables(), report, true);
+        CHECK(deferred && deferred->children.size() == 1);
+        PrepareFormRoutes(*deferred);
+        CHECK(deferred->children.front()->deferDisabledPanel);
+        deferred->children.push_back(std::move(screen->children.back()));
+        PrepareFormRoutes(*deferred);
+        CHECK(!deferred->children.front()->deferDisabledPanel);
+        anim = {};
+    }
     SceneEmitter emitter;
     {
         auto view = Make("view", "scroll_view", R"({"size":[120,100],"scroll_content":"paper"})");
