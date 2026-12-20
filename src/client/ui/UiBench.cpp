@@ -1,6 +1,6 @@
 #include "client/ui/HudData.hpp"
 #include "client/ui/JsonUi.hpp"
-#include "client/screen/screens/forms/FormRoutes.hpp"
+#include "client/ui/FormRoutes.hpp"
 
 #include <chrono>
 #include <cstdio>

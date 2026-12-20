@@ -18,6 +18,8 @@ namespace perlin::attachable {
 
 namespace perlin {
     class BlockLibrary;
+    class ServerPacks;
+    class TexturePack;
 }
 
 namespace perlin::ui {
@@ -42,6 +44,7 @@ namespace perlin::ui {
 
     class UiAssets {
     public:
+        UiAssets();
         static UiAssets& Instance();
 
         void Configure(const std::string& vanillaRoot, const BlockLibrary* blocks);
@@ -103,6 +106,8 @@ namespace perlin::ui {
         // its "gui" display transform, as a kOverflowIconPx image with the slot in the middle.
         bool BakeSpecialIcon(const std::string& name, Texture& out, const std::string& headTexture = {});
 
+        ServerPacks& serverPacks;
+        TexturePack& texturePack;
         std::string root;
         const BlockLibrary* blocks = nullptr;
         std::mutex mutex;

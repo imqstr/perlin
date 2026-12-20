@@ -86,6 +86,8 @@ namespace perlin::ui {
                TexturePack::Instance().Generation();
     }
 
+    UiAssets::UiAssets() : serverPacks(ServerPacks::Instance()), texturePack(TexturePack::Instance()) {}
+
     UiAssets& UiAssets::Instance() {
         static UiAssets instance;
         return instance;
@@ -203,12 +205,12 @@ namespace perlin::ui {
 
     bool UiAssets::FindImage(const std::string& rel, Texture& out, bool includeVanilla) const {
         const auto candidates = UiImageCandidates(rel);
-        const auto dirs = ServerPacks::Instance().Directories();
+        const auto dirs = serverPacks.Directories();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             for (const auto& name : candidates)
                 if (MayHaveAsset(*it, name) && LoadTexture(*it + "/" + name, out))
                     return true;
-        auto& pack = TexturePack::Instance();
+        auto& pack = texturePack;
         if (pack.Active() && pack.LoadCandidates(candidates, out))
             return true;
         if (includeVanilla && !root.empty())
@@ -220,12 +222,12 @@ namespace perlin::ui {
 
     bool UiAssets::FindImageSize(const std::string& rel, int& w, int& h) const {
         const auto candidates = UiImageCandidates(rel);
-        const auto dirs = ServerPacks::Instance().Directories();
+        const auto dirs = serverPacks.Directories();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             for (const auto& name : candidates)
                 if (MayHaveAsset(*it, name) && ProbeTextureSize(*it + "/" + name, w, h))
                     return true;
-        auto& pack = TexturePack::Instance();
+        auto& pack = texturePack;
         if (pack.Active()) {
             Texture t; // packs can be archives: decode as FindImage does
             if (pack.LoadCandidates(candidates, t)) {
@@ -326,7 +328,7 @@ namespace perlin::ui {
         if (fs::path(base).extension().empty())
             base += ".png";
         const bool layered =
-            TexturePack::Instance().Active() || !ServerPacks::Instance().Directories().empty();
+            texturePack.Active() || !serverPacks.Directories().empty();
         if (!layered) {
             std::ifstream f(root + "/" + base, std::ios::binary);
             unsigned char b[24];
@@ -366,14 +368,14 @@ namespace perlin::ui {
             base.resize(base.size() - extension.size());
         std::string text;
         bool found = false;
-        const auto dirs = ServerPacks::Instance().Directories();
+        const auto dirs = serverPacks.Directories();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             if (MayHaveAsset(*it, base + ".json") && Slurp(*it + "/" + base + ".json", text)) {
                 found = true;
                 break;
             }
-        if (!found && TexturePack::Instance().Active()) {
-            const std::vector<std::string> layers = TexturePack::Instance().ReadTextLayers(base + ".json");
+        if (!found && texturePack.Active()) {
+            const std::vector<std::string> layers = texturePack.ReadTextLayers(base + ".json");
             if (!layers.empty()) {
                 text = layers.front();
                 found = true;
@@ -463,7 +465,7 @@ namespace perlin::ui {
     }
 
     void UiAssets::LoadItemTextureTable() {
-        const uint32_t generation = ServerPacks::Instance().Generation();
+        const uint32_t generation = serverPacks.Generation();
         if (itemTableLoaded && generation == itemTableGeneration)
             return;
         if (itemTableLoaded) {
@@ -474,7 +476,7 @@ namespace perlin::ui {
         itemTableLoaded = true;
         itemTableGeneration = generation;
         std::vector<std::string> files = {root + "/textures/item_texture.json"};
-        for (const std::string& dir : ServerPacks::Instance().Directories())
+        for (const std::string& dir : serverPacks.Directories())
             files.push_back(dir + "/textures/item_texture.json");
         for (const std::string& file : files) {
             std::string text;

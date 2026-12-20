@@ -31,6 +31,7 @@
 #include <vector>
 
 namespace perlin::ui {
+    class UiAssets;
     struct PauseScreenText {
         std::string title, back, options, quit, advancements, stats, feedback, bugs, lan, players, world,
             mods;
@@ -260,6 +261,7 @@ namespace perlin::screen {
         std::string& javaPackPending;
         replay::ReplayController& replay;
         TitleScreen& title;
+        ui::UiAssets& uiAssets;
         mods::ModManager& manager;
         mods::UiRequest& modRequest;
         std::function<void(const std::string&)> toggleMod;

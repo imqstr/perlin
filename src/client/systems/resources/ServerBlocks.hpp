@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/blocks/BlockTransform.hpp"
+#include "client/systems/resources/BlockTransform.hpp"
 #include "world/movement/PerlinBlockOffset.hpp"
 #include <array>
 #include <atomic>

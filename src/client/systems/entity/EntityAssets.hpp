@@ -2,7 +2,7 @@
 #include <future>
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/model/Molang.hpp"
 #include "client/systems/entity/Materials.hpp"
 
 #include <array>

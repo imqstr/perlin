@@ -193,7 +193,7 @@ namespace perlin::screen {
                 std::error_code ec;
                 const std::string stamp = std::to_string(static_cast<long long>(
                     std::filesystem::last_write_time(full, ec).time_since_epoch().count()));
-                auto& assets = ui::UiAssets::Instance();
+                auto& assets = services.uiAssets;
                 std::string& seen = packUi.modIconStamp[key];
                 if (seen != stamp) {
                     seen = stamp;

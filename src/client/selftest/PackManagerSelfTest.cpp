@@ -120,7 +120,7 @@ namespace {
         Write(base + "/" + geometryPath, stockGeometry);
         Write(base + "/render_controllers/test.json", stockController);
         Write(base + "/attachables/elytra.json", stockArmor);
-        auto& overlays = ServerPacks::Instance();
+        auto& overlays = selftest::G().serverPacks;
         overlays.Clear();
         entity::EntityAssets sync;
         sync.Configure(base);

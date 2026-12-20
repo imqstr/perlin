@@ -10,7 +10,7 @@
 #include "client/ui/ModCardLayout.hpp"
 namespace perlin::screen {
     void PauseScreen::UpdateModsPage(PauseFrame& f, const PackMenuInput& in) {
-        auto& assets = ui::UiAssets::Instance();
+        auto& assets = services.uiAssets;
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
         [[maybe_unused]] const float gx = in.gx, gy = in.gy, wheel = in.wheel;
         [[maybe_unused]] bool click = in.click;

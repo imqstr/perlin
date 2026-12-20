@@ -18,7 +18,7 @@
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
-#include "client/systems/entity/EntityScale.hpp"
+#include "client/systems/model/EntityScale.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/sprites/ItemData.hpp"

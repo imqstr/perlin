@@ -404,6 +404,7 @@ namespace perlin::ui {
 
     bool Hud::PollRebuild() {
         auto& packs = ServerPacks::Instance();
+        auto& texturePack = TexturePack::Instance();
         if (rebuildJob.valid()) {
             if (rebuildJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                 return false;
@@ -414,11 +415,12 @@ namespace perlin::ui {
                 Log("ui", "background HUD preparation failed: {}", e.what());
             }
             if (ready && !reloadRequested && !packs.Mounting() && ready->generation == packs.Generation() &&
-                ready->textureGeneration == TexturePack::Instance().Generation()) {
+                ready->textureGeneration == texturePack.Generation()) {
                 if (!ready->tree)
                     return false;
-                UiAssets::Instance().ClearItemCache();
-                UiAssets::Instance().LoadFont(dataDir);
+                auto& assets = UiAssets::Instance();
+                assets.ClearItemCache();
+                assets.LoadFont(dataDir);
                 backend.ReloadTextures();
                 return Publish(std::move(ready));
             }
@@ -430,7 +432,7 @@ namespace perlin::ui {
         auto server = packs.Directories();
         if (packs.Generation() != generation || packs.Mounting())
             return false;
-        const auto textureGeneration = TexturePack::Instance().Generation();
+        const auto textureGeneration = texturePack.Generation();
         reloadRequested = false;
         // A manual reload may already cover the generation waiting for debounce.
         if (generation == serverPackGeneration)
@@ -474,13 +476,14 @@ namespace perlin::ui {
 
         const double now = Now();
         bool rebuilt = false;
-        if (const uint32_t packs = ServerPacks::Instance().Generation(); packs != serverPackGeneration) {
+        auto& serverPacks = ServerPacks::Instance();
+        if (const uint32_t packs = serverPacks.Generation(); packs != serverPackGeneration) {
             serverPackGeneration = packs;
             serverPacksChangedAt = now;
         }
 
         if (serverPacksChangedAt >= 0.0 && now - serverPacksChangedAt > 0.3 &&
-            !ServerPacks::Instance().Mounting()) {
+            !serverPacks.Mounting()) {
             serverPacksChangedAt = -1.0;
             // A new generation can replace files in an existing extraction directory.
             reloadRequested = true;
@@ -521,15 +524,16 @@ namespace perlin::ui {
         // The viewport is checked separately above. Reuse the input fingerprint
         // instead of traversing chat, hotbar and scoreboard twice on every change.
         const uint64_t signature = incomingSignature;
+        const uint64_t currentFontVersion = uint64_t(McFont::Instance().Version()) + TenFont::Revision();
         if (!rebuilt && !resized && !animTick && signature == lastSignature &&
-            fontVersion == uint64_t(McFont::Instance().Version()) + TenFont::Revision() &&
+            fontVersion == currentFontVersion &&
             filterVersion == HudFilterVersion()) {
             backend.Update();
             return scale;
         }
         lastSignature = signature;
         lastAnimEval = now;
-        fontVersion = uint64_t(McFont::Instance().Version()) + TenFont::Revision();
+        fontVersion = currentFontVersion;
         filterVersion = HudFilterVersion();
 
         // Language, fonts and UI assets are read outside HudData; a change rebuilds every control.

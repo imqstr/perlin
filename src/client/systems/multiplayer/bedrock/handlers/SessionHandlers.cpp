@@ -1,6 +1,6 @@
 #include "client/systems/multiplayer/BlobCache.hpp"
 #include "util/Log.hpp"
-#include "client/systems/player/OffhandParity.hpp"
+#include "client/systems/model/OffhandParity.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 
 namespace perlin {

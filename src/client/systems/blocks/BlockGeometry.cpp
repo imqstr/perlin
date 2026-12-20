@@ -2,7 +2,7 @@
 #include <mutex>
 #include <iostream>
 #include "client/systems/blocks/BlockGeometry.hpp"
-#include "client/systems/blocks/BlockTransform.hpp"
+#include "client/systems/resources/BlockTransform.hpp"
 
 #include "util/Json.hpp"
 #include "world/level/block/BlockPalette.hpp"

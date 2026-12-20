@@ -25,6 +25,7 @@ namespace perlin::screen {
         std::function<void(const std::string& url)> openUrl;
         std::function<bool(const char* kind)> pickFile;
         ui::Hud& hud;
+        ui::UiAssets& uiAssets;
         GameSession* live;
         std::string& overlaySignature;
         // The auth file of the active Java account, or empty.

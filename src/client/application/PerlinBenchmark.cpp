@@ -1,6 +1,6 @@
 #include <cstdlib>
 #include "util/Env.hpp"
-#include "client/systems/diagnostics/SceneActors.hpp"
+#include "client/application/SceneActors.hpp"
 #include "client/application/PerlinFrame.hpp"
 #include "client/application/PerlinInternal.hpp"
 #include "client/services/update/Updater.hpp"

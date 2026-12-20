@@ -50,7 +50,7 @@ namespace perlin::ui {
         stemIndexBuilt = true;
         stemIndex.clear();
         namespace fs = std::filesystem;
-        const auto dirs = ServerPacks::Instance().Directories();
+        const auto dirs = serverPacks.Directories();
         for (auto layer = dirs.rbegin(); layer != dirs.rend(); ++layer) {
             const auto& dir = *layer;
             std::error_code ec;
@@ -159,7 +159,7 @@ namespace perlin::ui {
 
     const ItemSprite* UiAssets::Item(const std::string& key) {
         std::lock_guard lock(mutex);
-        if (itemTableLoaded && itemTableGeneration != ServerPacks::Instance().Generation()) {
+        if (itemTableLoaded && itemTableGeneration != serverPacks.Generation()) {
             items.clear();
             itemTextures.clear();
             itemTableLoaded = false;

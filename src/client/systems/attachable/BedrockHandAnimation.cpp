@@ -1,6 +1,6 @@
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/entity/EntityScale.hpp"
+#include "client/systems/model/EntityScale.hpp"
 #include "client/systems/model/EntityTracker.hpp"
 #include "world/movement/PerlinSineTable.hpp"
 #include <glm/gtc/matrix_transform.hpp>

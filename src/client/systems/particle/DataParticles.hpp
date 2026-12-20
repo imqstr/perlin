@@ -11,7 +11,7 @@
 
 #include <glm/glm.hpp>
 
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/model/Molang.hpp"
 
 namespace perlin {
     struct Frustum;

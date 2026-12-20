@@ -84,7 +84,7 @@ namespace perlin::screen {
             slot.stamp = stamp;
             slot.meta = ReadPackMeta(path, services.options.language);
             if (slot.meta.hasIcon)
-                ui::UiAssets::Instance().SetHead("pack:" + path, slot.meta.icon);
+                services.uiAssets.SetHead("pack:" + path, slot.meta.icon);
         }
         return slot.meta;
     }
@@ -381,7 +381,7 @@ namespace perlin::screen {
                     if (!inside(l.colX, l.RowY(i, packUi.shaderScroll), l.colW, 18.0f))
                         continue;
                     services.options.language = langs[static_cast<size_t>(i)].code;
-                    i18n::Lang::Get().Configure(ui::UiAssets::Instance().VanillaRoot(), paths::DataDir(),
+                    i18n::Lang::Get().Configure(services.uiAssets.VanillaRoot(), paths::DataDir(),
                                                 services.options.language);
                     services.options.Save();
                     this->signature.clear();

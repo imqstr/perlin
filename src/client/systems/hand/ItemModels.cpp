@@ -8,7 +8,7 @@
 #include "client/systems/resources/PlayerHeadTextures.hpp"
 #include "client/systems/hand/SpearAnimation.hpp"
 #include "client/systems/model/ClassicVisuals.hpp"
-#include "client/systems/player/OffhandParity.hpp"
+#include "client/systems/model/OffhandParity.hpp"
 
 #include "client/systems/sprites/ItemDisplay.hpp"
 #include "client/systems/sprites/SpecialItemModels.hpp"

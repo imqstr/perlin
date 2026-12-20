@@ -115,7 +115,7 @@ namespace perlin::screen {
         v.capeH = ch;
         v.slim = slim;
         v.yaw = yaw;
-        ui::UiAssets::Instance().SetHead(key, ui::RenderSkin3D(v, 108, 156));
+        deps.uiAssets.SetHead(key, ui::RenderSkin3D(v, 108, 156));
     }
 
     void WardrobeController::EnsureSkin(const std::string& path) {
@@ -308,7 +308,7 @@ namespace perlin::screen {
         }
         const auto& parts = deps.options.skinParts;
         const LoadedSkin& loaded = state.previewLoaded;
-        ui::UiAssets::Instance().EraseHead("ward:cur" + std::to_string(state.previewSerial));
+        deps.uiAssets.EraseHead("ward:cur" + std::to_string(state.previewSerial));
         state.previewSerial++;
         ui::SkinView v;
         v.skin = state.skin.empty() ? &steve.pixels : &loaded.skinRgba;
@@ -327,7 +327,7 @@ namespace perlin::screen {
         v.rightPants = parts.rightPants;
         v.hat = parts.hat;
         const float q = state.drag ? 1.5f : 3.0f;
-        ui::UiAssets::Instance().SetHead(
+        deps.uiAssets.SetHead(
             "ward:cur" + std::to_string(state.previewSerial),
             ui::RenderSkin3D(v, static_cast<int>(layout.prevW * q), static_cast<int>(layout.prevH * q)));
     }
@@ -443,7 +443,7 @@ namespace perlin::screen {
         skinDir = paths::DataDir() + "/skins";
         capeDir = paths::DataDir() + "/capes";
         RefreshListing();
-        haveSteve = ui::UiAssets::Instance().Image("textures/entity/steve.png", steve);
+        haveSteve = deps.uiAssets.Image("textures/entity/steve.png", steve);
         EnsureDefaultCards();
         const std::string defaultName = TrOr("perlin.wardrobe.default", "Default");
         const Cards cards = BuildCards(defaultName);

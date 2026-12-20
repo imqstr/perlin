@@ -28,7 +28,7 @@ namespace perlin::screen {
     void PauseScreen::UpdateStoragePage(PauseFrame& f, const PackMenuInput& in) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
         auto& m = storageUi;
-        auto& assets = ui::UiAssets::Instance();
+        auto& assets = services.uiAssets;
         const auto root = std::filesystem::path(paths::DataDir());
         const auto clearIcons = [&] {
             for (const auto& key : m.iconKeys)

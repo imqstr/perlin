@@ -194,6 +194,7 @@ namespace perlin::ui {
                 return info;
             }
             Texture t;
+            UiAssets& assets = UiAssets::Instance();
             if (source == "mc:white") {
                 t.width = t.height = 1;
                 t.pixels = {255, 255, 255, 255};
@@ -245,7 +246,7 @@ namespace perlin::ui {
                         packPath = "textures/ui/" + stem.substr(7, stem.size() - 11) + "_effect";
                     }
                     if (!packPath.empty())
-                        fromPack = UiAssets::Instance().PackImage(packPath, t);
+                        fromPack = assets.PackImage(packPath, t);
                 }
                 if (!fromPack && (!resources::Read(source.substr(6), bytes) ||
                                   !LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()),
@@ -278,10 +279,9 @@ namespace perlin::ui {
                     t.width = t.height = side;
                 }
             } else if (source.starts_with("mchead:")) {
-                if (!UiAssets::Instance().Head(source.substr(7), t))
+                if (!assets.Head(source.substr(7), t))
                     return none;
             } else if (source.starts_with("mcicon:")) {
-                UiAssets& assets = UiAssets::Instance();
                 if (!assets.BlocksReady()) {
                     if (!cacheKey)
                         return none;
@@ -289,7 +289,7 @@ namespace perlin::ui {
                 }
                 if (!assets.ItemIcon(source.substr(7), t))
                     return none;
-            } else if (!UiAssets::Instance().Image(source, t)) {
+            } else if (!assets.Image(source, t)) {
                 if (!cacheKey)
                     return none;
                 std::string tail = source;

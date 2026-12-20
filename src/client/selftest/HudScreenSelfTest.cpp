@@ -48,6 +48,7 @@ namespace {
                                     javaPackPending,
                                     replayCtl,
                                     titleScreen,
+                                    selftest::G().uiAssets,
                                     selftest::G().modManager,
                                     modUi,
                                     [](const std::string&) {},

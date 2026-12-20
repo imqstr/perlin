@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/model/Molang.hpp"
 #include "util/JsonValue.hpp"
 
 #include <glm/glm.hpp>

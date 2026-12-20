@@ -1,4 +1,4 @@
-#include "client/systems/player/OffhandParity.hpp"
+#include "client/systems/model/OffhandParity.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "world/movement/PerlinStatusEffect.hpp"

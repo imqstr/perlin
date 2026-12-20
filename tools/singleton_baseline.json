@@ -1,7 +1,7 @@
 {
   "client/application": 27,
   "client/features": 18,
-  "client/screen/screens": 19,
+  "client/screen/screens": 14,
   "client/selftest": 11,
   "client/systems/attachable": 1,
   "client/systems/blocks": 47,
@@ -15,11 +15,11 @@
   "client/systems/particle": 1,
   "client/systems/player": 2,
   "client/systems/preview": 9,
-  "client/systems/renderer": 47,
+  "client/systems/renderer": 46,
   "client/systems/resources": 6,
-  "client/systems/sprites": 19,
+  "client/systems/sprites": 11,
   "client/systems/text": 1,
-  "client/ui": 62,
+  "client/ui": 61,
   "world/level": 6,
   "world/movement": 1
 }

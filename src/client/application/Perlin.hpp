@@ -512,6 +512,7 @@ namespace perlin {
             packManager.JavaPackPending(),
             replayCtl,
             titleScreen,
+            uiAssets,
             mods::ModManager::Instance(),
             modUi,
             [this](const std::string& name) {

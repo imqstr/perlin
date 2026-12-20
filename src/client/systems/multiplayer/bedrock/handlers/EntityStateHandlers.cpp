@@ -1,7 +1,7 @@
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/Emote.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/model/Molang.hpp"
 #include "client/systems/multiplayer/InventorySlots.hpp"
 #include "util/Strings.hpp"
 

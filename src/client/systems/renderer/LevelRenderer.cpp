@@ -120,9 +120,10 @@ namespace perlin {
         const std::string root = options.bedrockSamplesDir + "/repo/resource_pack/";
         Texture sun, moon, clouds;
         auto& pack = TexturePack::Instance();
+        auto& serverPacks = ServerPacks::Instance();
 
         auto load = [&](const char* file, Texture& out) {
-            for (const std::string& dir : ServerPacks::Instance().Directories())
+            for (const std::string& dir : serverPacks.Directories())
                 if (LoadTexture(dir + "/" + file, out) && out.width > 0)
                     return true;
             if (pack.Load(file, out))
@@ -131,7 +132,7 @@ namespace perlin {
         };
         if (!crosshairLoaded) {
             const auto loadOverride = [&](const char* file, Texture& out) {
-                for (const std::string& dir : ServerPacks::Instance().Directories())
+                for (const std::string& dir : serverPacks.Directories())
                     if (LoadTexture(dir + "/" + file, out) && out.width > 0)
                         return true;
                 return pack.Load(file, out) && out.width > 0;
@@ -167,7 +168,7 @@ namespace perlin {
         }
 
         context.UploadSkyTextures(sun, moon, clouds);
-        customSky = sky::Load(ServerPacks::Instance().Directories());
+        customSky = sky::Load(serverPacks.Directories());
         context.UploadCustomSkyTextures(customSky.textures);
         for (Texture& t : customSky.textures)
             t = Texture{};

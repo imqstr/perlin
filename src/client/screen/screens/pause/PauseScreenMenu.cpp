@@ -210,7 +210,7 @@ namespace perlin::screen {
             storageUi.initialized = false;
             storageUi.drag.Reset();
             for (const auto& key : storageUi.iconKeys)
-                ui::UiAssets::Instance().EraseHead(key);
+                services.uiAssets.EraseHead(key);
             if (!storageUi.iconKeys.empty())
                 ++storageUi.iconRevision;
             storageUi.iconKeys.clear();
@@ -842,7 +842,7 @@ namespace perlin::screen {
         frame.guiH = guiH;
         WardrobeController controller(wardrobe, {services.options, services.activeAccountId,
                                                  services.setAccountSkin, services.openUrl, services.pickFile,
-                                                 hud, live, optionsUi.signature, services.activeJavaAuth,
+                                                 hud, services.uiAssets, live, optionsUi.signature, services.activeJavaAuth,
                                                  services.loadJavaWardrobe, services.applyJavaWardrobe});
         if (controller.Update(frame) == WardrobeController::Outcome::Done) {
             this->view = 0;
