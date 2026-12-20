@@ -134,6 +134,10 @@ namespace perlin {
                            options.GetKey(Action::MenuBack) == Binding::KeyboardKey(ev.key)) {
                     typed.push_back({false, Key::Escape, false, false});
                 }
+                // Fullscreen toggles from menus too; text never types this key.
+                if (ev.type == InputEvent::KeyDown && !rebinding &&
+                    options.GetKey(Action::Fullscreen) == Binding::KeyboardKey(ev.key))
+                    pressed.set(static_cast<size_t>(Action::Fullscreen));
                 continue;
             }
             if (ev.type == InputEvent::KeyDown) {

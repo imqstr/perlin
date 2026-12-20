@@ -13,6 +13,26 @@ namespace perlin::selftest {
             return std::fabs(a - b) < 0.00001f;
         };
         {
+            // Menus put the keyboard in text mode; the fullscreen key still toggles there.
+            Input input;
+            Options options;
+            InputManager manager(input, options);
+            input.SetTextMode(true);
+            const int fullscreen = options.GetKey(Action::Fullscreen).code;
+            input.OnKeyDown(fullscreen);
+            manager.Poll();
+            t.Check(manager.Pressed(Action::Fullscreen), "the fullscreen key toggles from menus");
+            input.OnKeyUp(fullscreen);
+            manager.BeginRebind(Action::Fullscreen);
+            input.OnKeyDown(fullscreen);
+            manager.Poll();
+            t.Check(!manager.Pressed(Action::Fullscreen), "rebinding a key does not toggle fullscreen");
+            input.OnKeyUp(fullscreen);
+            input.OnKeyDown(options.GetKey(Action::Forward).code);
+            manager.Poll();
+            t.Check(!manager.Pressed(Action::Forward), "other actions stay inactive while a menu has the keyboard");
+        }
+        {
             Input input;
             Options options;
             InputManager manager(input, options);
