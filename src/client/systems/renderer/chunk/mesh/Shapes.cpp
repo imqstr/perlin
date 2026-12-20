@@ -26,7 +26,7 @@ namespace perlin::mesh_detail {
 
     static void EmitBox(Tessellator& tess, const CellLight& light, TerrainLighting terrainLighting, float bx,
                         float by, float bz, float x0, float y0, float z0, float x1, float y1, float z1,
-                        int tTop, int tSide, int tBottom, float inset = 0.002f) {
+                        int tTop, int tSide, int tBottom, float inset = 0.002f, bool projectUV = false) {
         const float e = inset;
         x0 += e;
         y0 += e;
@@ -95,12 +95,25 @@ namespace perlin::mesh_detail {
                 v[3][1] = y1;
                 v[3][2] = Z;
             }
+            float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+            if (projectUV) {
+                // Use block-local coordinates so neighbouring pieces share a continuous tile.
+                // Tessellator takes clockwise faces when viewed from outside.
+                if ((axis == 2) == (dir > 0))
+                    std::swap(v[1], v[3]);
+                for (int i = 0; i < 4; ++i) {
+                    const auto [x, y, z] = v[i];
+                    const float u = axis == 0 ? (dir > 0 ? 1 - z : z) : (axis == 2 && dir < 0 ? 1 - x : x);
+                    const float t = axis == 1 ? (dir > 0 ? z : 1 - z) : 1 - y;
+                    uv[i][0] = u0 + u * (u1 - u0);
+                    uv[i][1] = v0 + t * (v1 - v0);
+                }
+            }
             for (auto& i : v) {
                 i[0] += bx;
                 i[1] += by;
                 i[2] += bz;
             }
-            float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
             float col[4][3] = {
                 {shade, shade, shade}, {shade, shade, shade}, {shade, shade, shade}, {shade, shade, shade}};
             tess.AddQuad(v, col, uv, false, light.block, light.sky);
@@ -195,22 +208,32 @@ namespace perlin::mesh_detail {
                 EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 6 / 16.0f, armY0, 0, 10 / 16.0f, armY1,
                         6 / 16.0f, ct, cs, cb);
         } else if (gi.wall) {
-            EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 5 / 16.0f, 0, 5 / 16.0f, 11 / 16.0f, 1,
-                    11 / 16.0f, ct, cs, cb);
-            const int h[4] = {gi.wallArm[0] >= 2 ? 16 : 14, gi.wallArm[1] >= 2 ? 16 : 14,
-                              gi.wallArm[2] >= 2 ? 16 : 14, gi.wallArm[3] >= 2 ? 16 : 14};
-            if (gi.wallArm[0])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 11 / 16.0f, 0, 5 / 16.0f, 1,
-                        h[0] / 16.0f, 11 / 16.0f, ct, cs, cb);
-            if (gi.wallArm[1])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 0, 0, 5 / 16.0f, 5 / 16.0f,
-                        h[1] / 16.0f, 11 / 16.0f, ct, cs, cb);
-            if (gi.wallArm[2])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 5 / 16.0f, 0, 11 / 16.0f, 1,
-                        h[2] / 16.0f, 11 / 16.0f, ct, cs, cb);
-            if (gi.wallArm[3])
-                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, 5 / 16.0f, 0, 0, 11 / 16.0f,
-                        h[3] / 16.0f, 11 / 16.0f, ct, cs, cb);
+            auto piece = [&](int x0, int z0, int x1, int z1, int height) {
+                EmitBox(tess, cellLight, terrainLighting, bx, by, bz, x0 / 16.0f, 0, z0 / 16.0f, x1 / 16.0f,
+                        height / 16.0f, z1 / 16.0f, ct, cs, cb, 0.0f, true);
+            };
+            const auto& [east, west, south, north] = gi.wallArm;
+            auto height = [](int arm) {
+                return arm == 2 ? 16 : 14;
+            };
+            if (!gi.wallPost && east && east == west && !north && !south) {
+                piece(0, 5, 16, 11, height(east));
+            } else if (!gi.wallPost && north && north == south && !east && !west) {
+                piece(5, 0, 11, 16, height(north));
+            } else {
+                const bool post = gi.wallPost || !(east || west || north || south);
+                const int edge = post ? 4 : 5;
+                piece(edge, edge, 16 - edge, 16 - edge,
+                      post ? 16 : height(std::max({east, west, south, north})));
+                if (east)
+                    piece(16 - edge, 5, 16, 11, height(east));
+                if (west)
+                    piece(0, 5, edge, 11, height(west));
+                if (south)
+                    piece(5, 16 - edge, 11, 16, height(south));
+                if (north)
+                    piece(5, 0, 11, edge, height(north));
+            }
         } else {
             float x0 = (1 + 2 * gi.cakeBites) / 16.0f;
             if (x0 < 0)

@@ -3,6 +3,7 @@
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -38,13 +39,22 @@ namespace {
         bool Prepare() const {
             if (!Write(root / "metadata/vanilladata_modules/mojang-blocks.json", R"({
                     "block_properties":[
+                        {"name":"wall_connection_type_east","type":"string","values":[{"value":"none"},{"value":"short"},{"value":"tall"}]},
+                        {"name":"wall_connection_type_north","type":"string","values":[{"value":"none"},{"value":"short"},{"value":"tall"}]},
+                        {"name":"wall_connection_type_south","type":"string","values":[{"value":"none"},{"value":"short"},{"value":"tall"}]},
+                        {"name":"wall_connection_type_west","type":"string","values":[{"value":"none"},{"value":"short"},{"value":"tall"}]},
+                        {"name":"wall_post_bit","type":"bool","values":[{"value":false},{"value":true}]},
                         {"name":"age","type":"int","values":[{"value":0}]},
                         {"name":"minecraft:connection_north","type":"bool","values":[{"value":true}]}],
                     "data_items":[
+                    {"name":"minecraft:test_wall","properties":[{"name":"wall_connection_type_east"},
+                    {"name":"wall_connection_type_north"},{"name":"wall_connection_type_south"},
+                    {"name":"wall_connection_type_west"},{"name":"wall_post_bit"}]},
                     {"name":"minecraft:netherrack"},{"name":"minecraft:soul_sand"},{"name":"minecraft:soul_soil"},
                     {"name":"minecraft:fire","properties":[{"name":"age"},{"name":"minecraft:connection_north"}]},
                     {"name":"minecraft:soul_fire","properties":[{"name":"age"}]}]})") ||
                 !Write(pack / "blocks.json", R"({
+                    "test_wall":{"textures":"ground"},
                     "netherrack":{"textures":"ground"},
                     "soul_sand":{"textures":"ground"},
                     "soul_soil":{"textures":"ground"},
@@ -78,6 +88,33 @@ namespace {
 
     uint16_t BlockId(const char* name) {
         return BlockPalette::Instance().Intern(BlockPalette::HashState(name, {}));
+    }
+
+    // A synthetic wall has no bundled model, forcing the procedural mesh path.
+    bool CheckWall(const Tessellator& mesh, int x, std::array<float, 3> min, std::array<float, 3> max) {
+        std::array<float, 3> lo{16, 16, 16}, hi{};
+        for (size_t i = 0; i < mesh.Quads().size(); ++i) {
+            const QuadInfo& quad = mesh.Quads()[i];
+            if (quad.bx != x || quad.by != 1 || quad.bz != 8)
+                continue;
+            const Vertex* face = &mesh.Vertices()[4 * i];
+            for (int j = 0; j < 4; ++j) {
+                const auto& a = face[j];
+                const auto& b = face[(j + 1) % 4];
+                const std::array<float, 3> pos{16 * (a.x - x), 16 * (a.y - 1), 16 * (a.z - 8)};
+                for (int k = 0; k < 3; ++k) {
+                    lo[k] = std::min(lo[k], pos[k]);
+                    hi[k] = std::max(hi[k], pos[k]);
+                }
+                // Each edge must span exactly its own length on the tile.
+                const float length = std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+                if (length == 0 || std::abs(length - std::hypot(a.u - b.u, a.v - b.v)) > 0.0001f)
+                    return false;
+                if (a.y != b.y && std::abs(a.v - (2 - a.y)) > 0.0001f)
+                    return false;
+            }
+        }
+        return lo == min && hi == max;
     }
 
     bool CheckFire(const Tessellator& mesh, const BlockLibrary& blocks, uint16_t fire, int x, int y, int z) {
@@ -150,6 +187,15 @@ int main() {
     const uint16_t fire = palette.Intern(
         BlockPalette::HashState("minecraft:fire", {{"age", age}, {"minecraft:connection_north", north}}));
     const uint16_t soulFire = palette.Intern(BlockPalette::HashState("minecraft:soul_fire", {{"age", age}}));
+    auto wall = [&](const char* east, const char* northArm, const char* south, const char* west, bool post) {
+        using Value = BlockPalette::StateValue;
+        return palette.Intern(BlockPalette::HashState(
+            "minecraft:test_wall", {{"wall_connection_type_east", {Value::String, 0, east}},
+                                    {"wall_connection_type_north", {Value::String, 0, northArm}},
+                                    {"wall_connection_type_south", {Value::String, 0, south}},
+                                    {"wall_connection_type_west", {Value::String, 0, west}},
+                                    {"wall_post_bit", {Value::Bool, post, {}}}}));
+    };
     Level level;
     level.EnsureChunk(-1, 0);
     level.SetBlock(-12, 0, 3, BlockId("minecraft:netherrack"));
@@ -159,11 +205,21 @@ int main() {
     level.SetBlock(-4, 0, 13, BlockId("minecraft:soul_sand"));
     level.SetBlock(-4, 1, 13, soulFire);
 
+    level.SetBlock(-12, 1, 8, wall("none", "none", "none", "none", true));
+    level.SetBlock(-9, 1, 8, wall("none", "short", "short", "none", false));
+    level.SetBlock(-6, 1, 8, wall("tall", "none", "none", "tall", false));
+    level.SetBlock(-3, 1, 8, wall("none", "none", "short", "tall", true));
+
     Tessellator::SetCaptureQuadInfo(true);
     Tessellator mesh;
     mesh.Begin();
     BuildChunkMesh(level, {-1, 0}, mesh, &blocks, nullptr);
     mesh.End();
+    if (!CheckWall(mesh, -12, {4, 0, 4}, {12, 16, 12}) || !CheckWall(mesh, -9, {5, 0, 0}, {11, 14, 16}) ||
+        !CheckWall(mesh, -6, {0, 0, 5}, {16, 16, 11}) || !CheckWall(mesh, -3, {0, 0, 4}, {12, 16, 16})) {
+        std::cerr << "Fallback wall geometry or texture scale is incorrect\n";
+        return 1;
+    }
     if (!CheckFire(mesh, blocks, fire, -12, 1, 3)) {
         std::cerr << "Ground fire did not match the Bedrock strips\n";
         return 1;
