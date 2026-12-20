@@ -31,7 +31,7 @@ namespace {
         }
         void RequestScreenshot(const std::string&) override {}
         void UploadCrosshair(const Texture&) override {}
-        void DrawHudCursor(float, float, float, float, int, float, float) override;
+        void DrawHudCursor(const ui::CursorLayers&) override;
         void UploadSkyTextures(const Texture&, const Texture&, const Texture&) override {}
         void UploadAtlas(const uint8_t*, int, int) override {}
         void UpdateAtlasRegion(int, const uint8_t*) override {}
@@ -54,7 +54,7 @@ namespace {
         void DrawChunkMeshes(const Frustum&, float, float) override {}
     };
 
-    void UiRenderer::DrawHudCursor(float, float, float, float, int, float, float) {}
+    void UiRenderer::DrawHudCursor(const ui::CursorLayers&) {}
 
     proto::ItemLegacy Item(int32_t id, std::string_view label = {}, uint8_t damage = 0) {
         proto::ItemLegacy item;

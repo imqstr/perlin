@@ -8,6 +8,7 @@ namespace perlin {
 }
 
 namespace perlin::ui {
+    inline constexpr int kBedrockCrosshairSize = 16;
     inline constexpr int kCrosshairSize = 15;
     inline constexpr int kAttackSize = 16;
 
@@ -24,7 +25,9 @@ namespace perlin::ui {
     };
 
     Texture CursorAtlas(const Texture& cursor, const Texture& track, const Texture& fill,
-                        const Texture& ready);
+                        const Texture& ready, const Texture& bedrock);
+    Texture BedrockCursorFromIcons(const Texture& icons);
+    CursorLayers BedrockCursorLayers(float centerX, float centerY, int scale);
     int AttackIndicator(float strength, bool slowAttack, bool livingTarget);
     CursorLayers BuildCursorLayers(float x, float y, float w, float h, int attack, float attackX,
                                    float attackY);

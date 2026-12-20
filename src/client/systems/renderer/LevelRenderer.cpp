@@ -138,17 +138,25 @@ namespace perlin {
                         return true;
                 return pack.Load(file, out) && out.width > 0;
             };
-            Texture cross, track, fill, ready;
+            Texture cross, track, fill, ready, bedrock;
             const std::string javaAssets = clientassets::Directory(paths::DataDir()) + "/";
-            if (!loadOverride("textures/ui/cross_hair.png", cross))
+            if (loadOverride("textures/ui/cross_hair.png", cross)) {
+                bedrock = cross;
+            } else {
                 LoadTexture(javaAssets + "crosshair.png", cross);
+                if (!LoadTexture(root + "textures/ui/cross_hair.png", bedrock) || bedrock.width <= 0) {
+                    Texture icons;
+                    if (LoadTexture(root + "textures/gui/icons.png", icons))
+                        bedrock = ui::BedrockCursorFromIcons(icons);
+                }
+            }
             if (!loadOverride("textures/ui/attack_track.png", track))
                 LoadTexture(javaAssets + "attack_track.png", track);
             if (!loadOverride("textures/ui/attack_fill.png", fill))
                 LoadTexture(javaAssets + "attack_fill.png", fill);
             if (!loadOverride("textures/ui/attack_ready.png", ready))
                 LoadTexture(javaAssets + "attack_ready.png", ready);
-            context.UploadCrosshair(ui::CursorAtlas(cross, track, fill, ready));
+            context.UploadCrosshair(ui::CursorAtlas(cross, track, fill, ready, bedrock));
             crosshairLoaded = true;
         }
         if (!load("textures/environment/sun.png", sun) ||

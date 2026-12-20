@@ -40,18 +40,19 @@ namespace perlin::ui {
         int Update(const HudState& state, int framebufferW, int framebufferH, int guiScaleOption);
         void Render();
 
-        bool Cursor(float& x, float& y, float& w, float& hgt, float& attackX, float& attackY) const {
+        bool Cursor(bool java, int attack, CursorLayers& layers) const {
             float dx = 0, dy = 0;
             if (!cursorValid || !FilterHudElement("cursor_renderer", dx, dy))
                 return false;
+            if (!java) {
+                layers = BedrockCursorLayers(cursorCenterX + dx, cursorCenterY + dy, scale);
+                return true;
+            }
             const float centerX = guiW * 0.5f + dx, centerY = guiH * 0.5f + dy;
             const auto rect = CrosshairRect(centerX, centerY, scale);
             const auto indicator = AttackIndicatorRect(centerX, centerY, scale);
-            attackX = indicator.x;
-            attackY = indicator.y;
-            x = rect.x;
-            y = rect.y;
-            w = hgt = rect.size;
+            layers =
+                BuildCursorLayers(rect.x, rect.y, rect.size, rect.size, attack, indicator.x, indicator.y);
             return true;
         }
         bool Ready() const {

@@ -8,8 +8,9 @@
 
 namespace perlin::ui {
     namespace {
-        // Store the cursor, track, fill and ready marker in consecutive strips.
-        constexpr int kAtlasHeight = 40;
+        // Keep the Java cursor and attack sprites together, followed by the full Bedrock tile.
+        constexpr int kBedrockRow = 40;
+        constexpr int kAtlasHeight = kBedrockRow + kBedrockCrosshairSize;
 
         bool Usable(const Texture& source) {
             return source.width > 0 && source.height > 0 &&
@@ -38,8 +39,37 @@ namespace perlin::ui {
         }
     }
 
+    Texture BedrockCursorFromIcons(const Texture& icons) {
+        if (!Usable(icons) || icons.width < kBedrockCrosshairSize)
+            return {};
+        const int size = icons.width / 16;
+        if (size > icons.height)
+            return {};
+        Texture cursor;
+        cursor.width = cursor.height = size;
+        cursor.pixels.resize(size_t(size) * size * 4);
+        for (int y = 0; y < size; ++y)
+            std::copy_n(icons.pixels.data() + size_t(y) * icons.width * 4, size * 4,
+                        cursor.pixels.data() + size_t(y) * size * 4);
+        return cursor;
+    }
+
+    CursorLayers BedrockCursorLayers(float centerX, float centerY, int scale) {
+        constexpr float half = kBedrockCrosshairSize / 2.f;
+        const float size = kBedrockCrosshairSize * scale;
+        CursorLayers result;
+        result.quads[result.count++] = {std::trunc(centerX - half) * scale,
+                                        std::trunc(centerY - half) * scale,
+                                        size,
+                                        size,
+                                        1.f,
+                                        float(kBedrockRow) / kAtlasHeight,
+                                        1.f};
+        return result;
+    }
+
     Texture CursorAtlas(const Texture& cursor, const Texture& track, const Texture& fill,
-                        const Texture& ready) {
+                        const Texture& ready, const Texture& bedrock) {
         // Java's crosshair is a 9-pixel plus on a transparent 15x15 sprite.
         static constexpr std::string_view vanilla[] = {
             "...............", "...............", "...............", ".......#.......",
@@ -66,7 +96,7 @@ namespace perlin::ui {
             "..###....#......", "..##............", "................", "................",
         };
 
-        const int width = std::max({cursor.width, track.width, fill.width, ready.width});
+        const int width = std::max({cursor.width, track.width, fill.width, ready.width, bedrock.width});
         const int scale = std::clamp(std::max((cursor.width + 14) / 15, (width + 15) / 16), 1, 64);
         Texture atlas;
         atlas.width = kAttackSize * scale;
@@ -77,6 +107,10 @@ namespace perlin::ui {
         PlaceSprite(atlas, 16, 16, 4, track, outline);
         PlaceSprite(atlas, 20, 16, 4, fill, progress);
         PlaceSprite(atlas, 24, 16, 16, ready, marker);
+        if (Usable(bedrock))
+            PlaceSprite(atlas, kBedrockRow, 16, 16, bedrock, nullptr);
+        else
+            PlaceSprite(atlas, kBedrockRow, 15, 15, {}, vanilla);
         return atlas;
     }
 
@@ -97,7 +131,8 @@ namespace perlin::ui {
         const float attackW = w * kAttackSize / kCrosshairSize;
         const float attackH = h * kAttackSize / kCrosshairSize;
         if (attack == kAttackReady) {
-            result.quads[result.count++] = {attackX, attackY, attackW, attackH, 1.f, 24.f / kAtlasHeight, 1.f};
+            result.quads[result.count++] = {
+                attackX, attackY, attackW, attackH, 1.f, 24.f / kAtlasHeight, 40.f / kAtlasHeight};
         } else {
             result.quads[result.count++] = {attackX, attackY, attackW, attackH / 4, 1.f,
                                             16.f / kAtlasHeight, 20.f / kAtlasHeight};

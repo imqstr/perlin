@@ -849,11 +849,11 @@ namespace perlin::screen {
                                           22.0f * scale, clip);
             }
         }
-        float cx, cy, cw, ch, attackX, attackY;
+        ui::CursorLayers cursor;
         if (options.showHud && !replayCtl.Playing() && !screens.AnyCoveringOpen() && !worldCovered() &&
             (camera.mode == PerspectiveMode::FirstPerson || options.thirdPersonCrosshair) &&
             hudState.mode != ui::GameMode::Spectator && !inputManager.Raw().TouchInteract() &&
-            hud->Cursor(cx, cy, cw, ch, attackX, attackY))
-            renderer->DrawHudCursor(cx, cy, cw, ch, hudState.javaAttackIndicator, attackX, attackY);
+            hud->Cursor(live && live->IsJava(), hudState.javaAttackIndicator, cursor))
+            renderer->DrawHudCursor(cursor);
     }
 }
