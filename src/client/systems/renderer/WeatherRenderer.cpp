@@ -259,15 +259,11 @@ namespace perlin {
         };
         const auto rainRGB = PackRGB(light(false)), snowRGB = PackRGB(light(true));
         const float time = static_cast<float>(gameTime & 131071) + partial;
+        unsigned planes = 0;
         for (int dz = -radius; dz <= radius; dz++) {
-            // Each nonempty sheet is contained in this row, including its billboard padding.
             const int z = cz + dz;
-            const unsigned planes =
-                in.frustum
-                    ? FrustumPlaneMask(in.frustum->planes, cx - radius - .25f,
-                                       static_cast<float>(camY - radius), z - .25f, cx + radius + 1.25f,
-                                       static_cast<float>(camY + radius), z + 1.25f)
-                    : 0;
+            if (in.frustum && (dz + radius) % weather_visuals::RowsPerGroup == 0)
+                planes = weather_visuals::RowGroupMask(in.frustum->planes, cx, camY, cz, radius, dz);
             if (planes == kFrustumOutside)
                 continue;
             for (int dx = -radius; dx <= radius; dx++) {

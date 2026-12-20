@@ -13,7 +13,33 @@ using namespace perlin::weather_visuals;
 static bool Near(float a, float b) {
     return std::abs(a - b) < 0.00001f;
 }
+static void CheckRowVisibility() {
+    // Sweep a slanted clipping plane across both complete and partial groups.
+    for (int radius = 3; radius <= MaxRadius; ++radius) {
+        for (int offset = -2 * radius; offset <= 2 * radius; ++offset) {
+            float planes[6][4] = {{0.5f, -0.25f, 1, static_cast<float>(offset)},
+                                  {-0.25f, 0.125f, -1, static_cast<float>(radius)}};
+            unsigned mask = 0;
+            for (int z = -radius; z <= radius; ++z) {
+                if ((z + radius) % RowsPerGroup == 0)
+                    mask = RowGroupMask(planes, 0, 0, 0, radius, z);
+                for (int x = -radius; x <= radius; ++x) {
+                    const float y0 = (x + z) / 2.0f;
+                    const float y1 = static_cast<float>(radius);
+                    const bool visible =
+                        perlin::FrustumVisible(planes, x - .25f, y0, z - .25f, x + 1.25f, y1, z + 1.25f);
+                    const bool grouped = mask != perlin::kFrustumOutside &&
+                                         perlin::FrustumVisibleMasked(planes, mask, x - .25f, y0, z - .25f,
+                                                                      x + 1.25f, y1, z + 1.25f);
+                    CHECK(visible == grouped);
+                }
+            }
+        }
+    }
+}
+
 int main() {
+    CheckRowVisibility();
     for (int centre : {-10000, -32, -1, 0, 31, 10000}) {
         bool used[perlin::weather_visuals::CacheSide * perlin::weather_visuals::CacheSide]{};
         for (int z = -15; z <= 15; ++z)

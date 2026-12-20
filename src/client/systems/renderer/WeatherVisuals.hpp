@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/gfx/FrustumPlanes.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
@@ -12,6 +13,14 @@ namespace perlin::weather_visuals {
     constexpr unsigned ColumnIndex(int x, int z) {
         return (static_cast<unsigned>(z) & (CacheSide - 1)) * CacheSide +
                (static_cast<unsigned>(x) & (CacheSide - 1));
+    }
+
+    // Three rows amortize plane tests without making the bounds too wide at radius five.
+    inline constexpr int RowsPerGroup = 3;
+    inline unsigned RowGroupMask(const float (&planes)[6][4], int cx, int cy, int cz, int radius, int dz) {
+        const int lastZ = cz + std::min(radius, dz + RowsPerGroup - 1);
+        return FrustumPlaneMask(planes, cx - radius - .25f, static_cast<float>(cy - radius), cz + dz - .25f,
+                                cx + radius + 1.25f, static_cast<float>(cy + radius), lastZ + 1.25f);
     }
 
     inline constexpr int TileWidth = 64, TileHeight = 256;
