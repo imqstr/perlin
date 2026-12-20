@@ -99,6 +99,11 @@ int main() {
     }
     CHECK(!perlin::ParseServerTarget("https://"));
     CHECK(!perlin::ParseServerTarget("example.org:0"));
+    CHECK(!perlin::ParseServerTarget("example.org:19132oops"));
+    CHECK(!perlin::ParseServerTarget("[::1]:19132abc"));
+    CHECK(!perlin::ParseServerTarget("example.org:"));
+    const auto maxPort = perlin::ParseServerTarget(" example.org:65535 ");
+    CHECK(maxPort && maxPort->gamePort == 65535);
     CHECK(perlin::Options{}.transport == "nethernet");
 
     if (failures) {

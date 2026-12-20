@@ -35,7 +35,7 @@ namespace perlin {
         portText = str::TrimView(portText);
         int value = 0;
         const auto [end, ec] = std::from_chars(portText.data(), portText.data() + portText.size(), value);
-        if (ec != std::errc() || end == portText.data() || value <= 0 || value > 65535)
+        if (ec != std::errc() || end != portText.data() + portText.size() || value <= 0 || value > 65535)
             return false;
         port = static_cast<uint16_t>(value);
         return !host.empty();
