@@ -1021,6 +1021,25 @@ namespace perlin::selftest {
                   "explicit cursor and player inventory updates cannot replace chest contents");
         }
         {
+            InventoryRig rig;
+            json::Value nbt;
+            std::string error;
+            Check(json::Value::Parse(R"({"id":"Chest","CustomName":"§bMenu"})", nbt, error),
+                  "parse named chest");
+            rig.session.BlockEntities().Set(3, 70, -5, nbt);
+            proto::ContainerOpenPacket open;
+            open.windowId = static_cast<proto::WindowID>(1);
+            open.windowType = proto::WindowType::Container;
+            open.coordinates = {3, 70, -5};
+            open.runtimeEntityId = -1;
+            Inject(rig.session, open);
+            const auto view = rig.session.GetInventory();
+            Check(view.chestCustomName == "§bMenu" && view.chestTitle == "container.chest",
+                  "block container keeps its custom title separate from the screen type");
+            rig.Open(proto::WindowType::Container);
+            Check(rig.session.GetInventory().chestCustomName.empty(), "next chest uses its default title");
+        }
+        {
             using C = proto::ContainerSlotType;
             InventoryRig rig;
             proto::VirtualContainerOpenPacket packet;

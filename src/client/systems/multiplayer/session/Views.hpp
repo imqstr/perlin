@@ -281,6 +281,7 @@ namespace perlin::session {
         bool virtualContainer = false;
         int chestSlots = 0;
         std::string chestTitle;
+        std::string chestCustomName;
 
         bool chestFitRows = false;
         int furnaceKind = -1;

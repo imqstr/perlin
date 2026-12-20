@@ -366,6 +366,15 @@ int main() {
     std::string error;
     Check(json::Value::Parse("{\"id\":\"Bed\",\"color\":3}", nbt, error), "invalid bed fixture");
     store.Set(0, 61, 1, nbt);
+    Check(json::Value::Parse(R"({"id":"Chest","CustomName":"§a§r§b§rShop"})", nbt, error),
+          "invalid named chest fixture");
+    store.Set(1, 61, 1, nbt);
+    BlockEntity chest;
+    Check(store.Get(1, 61, 1, chest) && chest.customName == "§a§r§b§rShop",
+          "chest title formatting was lost");
+    Check(json::Value::Parse(R"({"id":"Chest"})", nbt, error), "invalid unnamed chest fixture");
+    store.Set(1, 61, 1, nbt);
+    Check(store.Get(1, 61, 1, chest) && chest.customName.empty(), "replacement chest kept a stale name");
     std::vector<SpecialBlock> specials = {{0, 61, 0, foot}, {0, 61, 1, head}, {0, 317, 1, foot}};
     std::vector<entity::BlockEntityDraw> draws;
     entity::BuildBlockEntityDraws(specials, store, draws);

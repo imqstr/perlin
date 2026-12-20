@@ -231,9 +231,12 @@ namespace perlin::screen {
                                                     : 3;
                 v.chestItems.resize(inv.chest.size());
                 std::ranges::transform(inv.chest, v.chestItems.begin(), ToHudItem);
-                v.title =
-                    i18n::Tr(v.chestRows == 6 && inv.chestTitle == "container.chest" ? "container.chestDouble"
-                                                                                     : inv.chestTitle);
+                if (!inv.chestCustomName.empty())
+                    v.title = inv.chestCustomName;
+                else
+                    v.title = i18n::Tr(v.chestRows == 6 && inv.chestTitle == "container.chest"
+                                           ? "container.chestDouble"
+                                           : inv.chestTitle);
                 // Bedrock opens entity-owned containers (NPC shops, minecarts, boats) in
                 // small_chest_screen whatever their size; only a paired chest block gets the large
                 // screen. Server packs rely on it: Hive's shops are small_chest_screen variants chosen

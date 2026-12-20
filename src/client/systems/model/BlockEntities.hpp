@@ -18,6 +18,7 @@ namespace perlin {
 
     struct BlockEntity {
         std::string id;
+        std::string customName;
         int color = -1;
         SignFace front, back;
         bool waxed = false;

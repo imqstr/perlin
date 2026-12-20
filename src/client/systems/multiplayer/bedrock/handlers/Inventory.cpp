@@ -483,6 +483,7 @@ namespace perlin {
             slots.chestOpen = false;
             slots.virtualContainer = false;
             slots.chestFitRows = false;
+            slots.chestCustomName.clear();
             slots.furnaceKind = -1;
             items.chestWindow = -1;
             if (p.windowType == WindowType::Furnace || p.windowType == WindowType::BlastFurnace ||
@@ -545,6 +546,10 @@ namespace perlin {
                          game.entities.Find(static_cast<uint64_t>(p.runtimeEntityId), holder)) &&
                         !holder.nameTag.empty())
                         slots.chestTitle = holder.nameTag.substr(0, holder.nameTag.find('\n'));
+                } else if (wt != WindowType::MinecartChest && wt != WindowType::ChestBoat) {
+                    BlockEntity block;
+                    if (game.blockEntities.Get(p.coordinates.x, p.coordinates.y, p.coordinates.z, block))
+                        slots.chestCustomName = std::move(block.customName);
                 }
                 slots.chestOpen = true;
                 items.SetChestSizeLocked(27);
@@ -604,6 +609,7 @@ namespace perlin {
             game.inventory.furnaceKind = -1;
             items.chestSlotType = ContainerSlotType::VirtualContainer;
             game.inventory.chestTitle = p.title.empty() ? "container.chest" : p.title;
+            game.inventory.chestCustomName.clear();
             game.inventory.chestFitRows = true;
             game.inventory.chestOpen = true;
             game.inventory.virtualContainer = true;

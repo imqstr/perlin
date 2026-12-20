@@ -29,6 +29,8 @@ namespace perlin {
             be.rotation = static_cast<float>(static_cast<int>(rotation->NumberOr(0)) & 15) * 22.5f;
         if (const json::Value* id = nbt.Find("id"))
             be.id = id->StringOr("");
+        if (const auto* name = nbt.Find("CustomName"))
+            be.customName = name->StringOr("");
         if (const json::Value* c = nbt.Find("color"))
             be.color = static_cast<int>(c->NumberOr(-1));
         const json::Value* front = nbt.Find("FrontText");
