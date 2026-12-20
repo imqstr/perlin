@@ -1,4 +1,4 @@
-name: Queue nightlies
+name: Additional builds
 
 on:
   push:
@@ -20,18 +20,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Queue a separate build for each new commit, oldest first
+      - name: Queue intermediate nightlies
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          # Build runs directly on push for HEAD so GitHub includes the
+          # platform checks in the commit list. Never dispatch HEAD twice.
           if [[ "$BEFORE" == 0000000000000000000000000000000000000000 ]]; then
-            # Branch creation must not rebuild the entire history of main.
-            echo "$GITHUB_SHA" > "$RUNNER_TEMP/commits"
-          else
-            git rev-list --reverse --topo-order "$BEFORE..$GITHUB_SHA" > "$RUNNER_TEMP/commits"
+            exit 0
           fi
+          git rev-list --reverse --topo-order "$BEFORE..$GITHUB_SHA" > "$RUNNER_TEMP/commits"
           while read -r sha; do
+            [[ "$sha" != "$GITHUB_SHA" ]] || continue
             gh workflow run build.yml --ref main -f nightly_commit="$sha"
           done < "$RUNNER_TEMP/commits"
+
+  stable-version:
+    if: ${{ !github.event.deleted && !github.event.created }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate the version before dispatching a separate stable build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          python3 tools/package/release_version.py
+          if grep -q '^tag=v' "$GITHUB_OUTPUT"; then
+            gh workflow run build.yml --ref main -f nightly_commit="$GITHUB_SHA" -f stable_before="$BEFORE"
+          fi
