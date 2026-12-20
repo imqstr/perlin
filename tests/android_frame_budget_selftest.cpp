@@ -41,8 +41,7 @@ int main() {
                 return 9;
         }
     }
-    if (CustomBlockBudgetMs(true, true) != 8 || CustomBlockBudgetMs(false, true) != 2 ||
-        CustomBlockBudgetMs(true, false) != 40 || CustomBlockBudgetMs(false, false) != 6)
+    if (CustomBlockBudgetMs(true) != 8 || CustomBlockBudgetMs(false) != 2)
         return 10;
     return 0;
 }

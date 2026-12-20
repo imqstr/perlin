@@ -278,6 +278,7 @@ namespace perlin {
             localTextureReads.Clear();
             return false;
         }
+        const auto buildStart = std::chrono::steady_clock::now();
         ServerBlocks& serverBlocks = ServerBlocks::Instance();
         std::vector<CustomBlockDef> defs = serverBlocks.Take();
 
@@ -310,7 +311,6 @@ namespace perlin {
             const std::string shortName = AfterColon(d.name);
             return d.json.contains(".slab.") || (shortName.size() > 5 && shortName.ends_with("_slab"));
         };
-        const auto buildStart = std::chrono::steady_clock::now();
         const size_t slabCount =
             static_cast<size_t>(std::stable_partition(defs.begin(), defs.end(), isSlabSheet) - defs.begin());
         customBuildTotal.store(static_cast<int>(defs.size()));
@@ -322,7 +322,8 @@ namespace perlin {
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - buildStart)
                         .count() > budgetMs) {
                 ServerBlocks::Instance().Return(std::vector<CustomBlockDef>(
-                    defs.begin() + static_cast<std::ptrdiff_t>(defIndex), defs.end()));
+                    std::make_move_iterator(defs.begin() + static_cast<std::ptrdiff_t>(defIndex)),
+                    std::make_move_iterator(defs.end())));
                 defs.resize(defIndex);
                 break;
             }

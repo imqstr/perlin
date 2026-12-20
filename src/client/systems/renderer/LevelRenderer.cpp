@@ -90,8 +90,8 @@ namespace perlin {
             meshPool->Stop();
     }
 
-    void LevelRenderer::ConfigureLighting(const std::string& packDir) {
-        LightRegistry& registry = lightRegistry;
+    LevelRenderer::LightingAssets LevelRenderer::ReadLighting(const std::string& packDir,
+                                                              const std::string& blocksDir) {
         const std::string path = packDir + "/light.json";
         std::string rules = ReadText(path);
         if (rules.empty()) {
@@ -102,9 +102,14 @@ namespace perlin {
                 std::ofstream(path, std::ios::binary) << rules;
             }
         }
-        if (!rules.empty())
-            registry.LoadRules(rules);
-        registry.LoadBehaviorPack(options.bedrockSamplesDir + "/repo/behavior_pack/blocks");
+        return {std::move(rules), LightRegistry::ReadBehaviorPack(blocksDir)};
+    }
+
+    void LevelRenderer::ConfigureLighting(LightingAssets assets) {
+        LightRegistry& registry = lightRegistry;
+        if (!assets.rules.empty())
+            registry.LoadRules(assets.rules);
+        registry.ApplyBehaviorPack(std::move(assets.pack));
 
         registry.SetDerivedOpacity([this](uint16_t id) {
             return BlockLightOpacity(*LiveBlocks(), id);
@@ -287,12 +292,7 @@ namespace perlin {
             } else if (wantCustomBuild) {
                 customBuildDraining = false;
                 lastCustomBuild = now;
-#ifdef __ANDROID__
-                const bool lowMemory = platform::LowMemoryAndroid();
-#else
-                constexpr bool lowMemory = false;
-#endif
-                const double budget = platform::CustomBlockBudgetMs(fastBuild, lowMemory);
+                const double budget = platform::CustomBlockBudgetMs(fastBuild);
                 if (blocks->ApplyCustom(options.bedrockSamplesDir + "/repo/resource_pack", budget) &&
                     blocks->TilesLoaded() > uploadedTiles) {
                     const int tiles = blocks->TilesLoaded();
@@ -314,7 +314,7 @@ namespace perlin {
         if (assetJob.valid()) {
             if (assetJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                 return;
-            const AssetLoad result = assetJob.get();
+            AssetLoad result = assetJob.get();
             Log("startup", "asset pass: blocks {} ms, tints {} ms (in the background)", result.blocksMs,
                 result.tintsMs);
             if (PERLIN_ENV("PERLIN_PREVIEW"))
@@ -348,6 +348,8 @@ namespace perlin {
             uploadedTiles = 0;
             blocksOk = true;
             tintsOk = result.tintsOk;
+            if (!lightingConfigured)
+                ConfigureLighting(std::move(result.lighting));
         } else if (!assetsStale && blocks->Complete()) {
 
             blocksOk = true;
@@ -388,29 +390,32 @@ namespace perlin {
             }
 
             const bool hasServerPacks = serverPacks.HasServerPacks();
-            assetJob = std::async(std::launch::async, [lib = stagedBlocks, tints = stagedTints, packDir,
-                                                       vanillaDir, hasServerPacks, prioritize = fastBuild] {
-                if (!prioritize)
-                    LowerThreadPriority();
-                AssetLoad r;
-                const auto t0 = std::chrono::steady_clock::now();
-                r.blocksOk = lib->EnsureLoaded(packDir, vanillaDir);
+            assetJob = std::async(
+                std::launch::async,
+                [lib = stagedBlocks, tints = stagedTints, packDir, vanillaDir, hasServerPacks,
+                 prioritize = fastBuild, needLighting = !lightingConfigured,
+                 blocksDir = options.bedrockSamplesDir + "/repo/behavior_pack/blocks"] {
+                    if (!prioritize)
+                        LowerThreadPriority();
+                    AssetLoad r;
+                    const auto t0 = std::chrono::steady_clock::now();
+                    r.blocksOk = lib->EnsureLoaded(packDir, vanillaDir);
 
-                if (r.blocksOk)
-                    lib->ApplyCustom(vanillaDir);
-                const auto t1 = std::chrono::steady_clock::now();
-                r.tintsOk = r.blocksOk && tints->EnsureLoaded(vanillaDir, hasServerPacks);
-                const auto t2 = std::chrono::steady_clock::now();
-                r.blocksMs = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
-                r.tintsMs = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
-                return r;
-            });
+                    if (r.blocksOk)
+                        lib->ApplyCustom(vanillaDir);
+                    const auto t1 = std::chrono::steady_clock::now();
+                    r.tintsOk = r.blocksOk && tints->EnsureLoaded(vanillaDir, hasServerPacks);
+                    const auto t2 = std::chrono::steady_clock::now();
+                    r.blocksMs = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+                    r.tintsMs = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
+                    if (r.blocksOk && needLighting)
+                        r.lighting = ReadLighting(packDir, blocksDir);
+                    return r;
+                });
             return;
         }
         if (!blocksOk)
             return;
-        if (!lightingConfigured)
-            ConfigureLighting(packDir);
 
         const bool upload = !atlasUploaded || blocks->TilesLoaded() > uploadedTiles;
         if (!upload && !(tintsOk && !tintsWereReady))

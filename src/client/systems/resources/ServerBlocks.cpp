@@ -52,6 +52,10 @@ namespace perlin {
 
     void ServerBlocks::Return(std::vector<CustomBlockDef> rest) {
         std::lock_guard lock(mutex);
+        if (pending.empty()) {
+            pending.swap(rest);
+            return;
+        }
         pending.insert(pending.begin(), std::make_move_iterator(rest.begin()),
                        std::make_move_iterator(rest.end()));
     }

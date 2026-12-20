@@ -12,6 +12,7 @@
 #include "util/ThreadPool.hpp"
 #include "util/ReusableObjectPool.hpp"
 #include "world/level/Level.hpp"
+#include "world/level/lighting/LightRegistry.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 #include "client/systems/renderer/chunk/MeshDemandView.hpp"
 
@@ -193,7 +194,12 @@ namespace perlin {
         PosSet localBreaks;
         std::chrono::steady_clock::time_point lastCustomBuild{};
         std::chrono::steady_clock::time_point firstWaitAt;
-        void ConfigureLighting(const std::string& packDir);
+        struct LightingAssets {
+            std::string rules;
+            LightRegistry::BehaviorPack pack;
+        };
+        static LightingAssets ReadLighting(const std::string& packDir, const std::string& blocksDir);
+        void ConfigureLighting(LightingAssets assets);
         void LoadSkyTextures();
 
         uint32_t urgentTick = 0;
@@ -210,6 +216,7 @@ namespace perlin {
         }
 
         struct AssetLoad {
+            LightingAssets lighting;
             bool blocksOk = false, tintsOk = false;
             long long blocksMs = 0, tintsMs = 0;
         };

@@ -240,11 +240,11 @@ namespace perlin {
         generation.fetch_add(1, std::memory_order_acq_rel);
     }
 
-    void LightRegistry::LoadBehaviorPack(const std::string& blocksDir) {
+    LightRegistry::BehaviorPack LightRegistry::ReadBehaviorPack(const std::string& blocksDir) {
         namespace fs = std::filesystem;
         std::error_code ec;
         if (!fs::is_directory(blocksDir, ec))
-            return;
+            return {};
 
         std::unordered_map<std::string, int> emission, opacity;
         for (const auto& entry : fs::recursive_directory_iterator(blocksDir, ec)) {
@@ -279,9 +279,15 @@ namespace perlin {
                 read(permutation["components"]);
         }
 
+        return {std::move(emission), std::move(opacity), true};
+    }
+
+    void LightRegistry::ApplyBehaviorPack(BehaviorPack pack) {
+        if (!pack.available)
+            return;
         std::unique_lock lock(mutex);
-        packEmission = std::move(emission);
-        packOpacity = std::move(opacity);
+        packEmission = std::move(pack.emission);
+        packOpacity = std::move(pack.opacity);
         for (auto& slot : memo)
             slot.store(kUnresolved, std::memory_order_relaxed);
         generation.fetch_add(1, std::memory_order_acq_rel);

@@ -48,7 +48,12 @@ namespace perlin {
         static LightRegistry& Instance();
 
         void LoadRules(const std::string& jsonText);
-        void LoadBehaviorPack(const std::string& blocksDir);
+        struct BehaviorPack {
+            std::unordered_map<std::string, int> emission, opacity;
+            bool available = false;
+        };
+        static BehaviorPack ReadBehaviorPack(const std::string& blocksDir);
+        void ApplyBehaviorPack(BehaviorPack pack);
         void SetDerivedOpacity(OpacityFn fn);
         void SetOcclusion(OcclusionFn fn);
         void SetCustom(const std::string& name, int emission, int opacity);

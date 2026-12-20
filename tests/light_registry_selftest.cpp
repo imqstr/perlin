@@ -1,6 +1,7 @@
 #include "world/level/lighting/LightRegistry.hpp"
 
 #include <cstdio>
+#include <utility>
 
 using namespace perlin;
 
@@ -15,6 +16,17 @@ static int failures = 0;
 
 int main() {
     LightRegistry& registry = LightRegistry::Instance();
+    const auto initial = registry.Generation();
+    auto missing = LightRegistry::ReadBehaviorPack("");
+    CHECK(!missing.available);
+    CHECK(registry.Generation() == initial);
+    registry.ApplyBehaviorPack(std::move(missing));
+    CHECK(registry.Generation() == initial);
+    LightRegistry::BehaviorPack empty;
+    empty.available = true;
+    registry.ApplyBehaviorPack(std::move(empty));
+    CHECK(registry.Generation() == initial + 1);
+
     constexpr uint16_t kSlab = 7;
     constexpr uint16_t kTwin = 8;
     constexpr uint16_t kOpen = 9;

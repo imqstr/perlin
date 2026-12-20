@@ -10,11 +10,9 @@ namespace perlin::platform {
         return layers - tiles > spare ? tiles + spare : layers;
     }
 
-    constexpr double CustomBlockBudgetMs(bool loading, bool lowMemory) {
-        // The render thread still has to extract sheets, upload tiles and render the frame.
-        if (lowMemory)
-            return loading ? 8.0 : 2.0;
-        return loading ? 40.0 : 6.0;
+    constexpr double CustomBlockBudgetMs(bool loading) {
+        // Leave time for sheet extraction, atlas uploads and drawing on every platform.
+        return loading ? 8.0 : 2.0;
     }
 
     constexpr int AtlasBatchEnd(int uploaded, int tiles, int tilePx) {
