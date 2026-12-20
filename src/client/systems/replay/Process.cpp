@@ -47,6 +47,7 @@ namespace perlin::replay {
 #endif
 #include <windows.h>
 #else
+#include "util/BrokenPipe.hpp"
 #include <cerrno>
 #include <sys/types.h>
 #include <csignal>
@@ -270,11 +271,7 @@ namespace perlin::replay {
             error = "no command";
             return false;
         }
-        static bool sigpipeIgnored = [] {
-            std::signal(SIGPIPE, SIG_IGN);
-            return true;
-        }();
-        (void)sigpipeIgnored;
+        IgnoreBrokenPipeSignal();
         int outPipe[2] = {-1, -1}, inPipe[2] = {-1, -1};
         if (pipe(outPipe) != 0) {
             error = "pipe failed";

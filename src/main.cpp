@@ -5,6 +5,7 @@
 #include "client/selftest/SelfTests.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/renderer/chunk/MeshBench.hpp"
+#include "util/BrokenPipe.hpp"
 #include "util/Paths.hpp"
 
 #include <SDL3/SDL_main.h>
@@ -50,6 +51,7 @@ namespace {
 }
 
 int main(int argc, char** argv) {
+    perlin::IgnoreBrokenPipeSignal();
     TraceBoot("main reached");
     perlin::paths::RememberExecutablePath(argc > 0 ? argv[0] : nullptr);
     TraceBoot("executable path initialized");

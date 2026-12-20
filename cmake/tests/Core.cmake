@@ -198,6 +198,10 @@ target_include_directories(java_program_cache_selftest PRIVATE src "${glm_SOURCE
 target_compile_features(java_program_cache_selftest PRIVATE cxx_std_23)
 add_test(NAME java_program_cache_selftest COMMAND java_program_cache_selftest)
 
+if(UNIX AND NOT EMSCRIPTEN)
+    perlin_selftest(broken_pipe_selftest tests/broken_pipe_selftest.cpp)
+endif()
+
 add_executable(websocket_selftest
     tests/websocket_selftest.cpp
     src/util/WebSocket.cpp
