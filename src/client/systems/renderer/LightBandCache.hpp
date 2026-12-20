@@ -34,7 +34,11 @@ namespace perlin {
             uint64_t key, area;
             int cx, cz;
             ChunkLighting::Result lit;
+            // Stored with release after lit is written; load it with acquire before reading lit.
             std::atomic<bool> ready{false};
+            // Set when the worker task is destroyed, whether it ran or the pool discarded it. The
+            // worker stores ready first, so finished without ready means no result will arrive.
+            std::atomic<bool> finished{false};
         };
         std::shared_ptr<Refresh> pending;
         struct Band {

@@ -35,9 +35,8 @@ namespace perlin {
                     pending.reset();
                 }
             }
-            // A pool shutdown can discard a queued job. Only clear an
-            // orphan after acquiring its last reference and rechecking ready.
-            if (pending && pending.use_count() == 1 && !pending->ready.load(std::memory_order_acquire))
+            // A pool shutdown can discard a queued job, and a failed computation never sets ready.
+            if (pending && pending->finished.load() && !pending->ready.load(std::memory_order_acquire))
                 pending.reset();
             budgetFrame = now;
             budget = 2;
@@ -115,12 +114,16 @@ namespace perlin {
                         job->cz = cz;
                         job->key = key;
                         job->area = area;
-                        if (workers->TrySubmitImmediate([job, snapshot, band] {
-                                if (!ChunkLighting::Compute(*snapshot, {job->cx, job->cz}, band * 16 - 8,
-                                                            band * 16 + 23, job->lit))
-                                    return;
-                                job->ready.store(true, std::memory_order_release);
-                            }))
+                        std::shared_ptr<void> finishToken(nullptr, [job](void*) {
+                            job->finished.store(true);
+                        });
+                        if (workers->TrySubmitImmediate(
+                                [job, snapshot, band, token = std::move(finishToken)] {
+                                    if (!ChunkLighting::Compute(*snapshot, {job->cx, job->cz}, band * 16 - 8,
+                                                                band * 16 + 23, job->lit))
+                                        return;
+                                    job->ready.store(true, std::memory_order_release);
+                                }))
                             pending = std::move(job);
                     }
                     return retry();
