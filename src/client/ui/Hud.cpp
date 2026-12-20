@@ -1,3 +1,4 @@
+#include "client/ui/UiAnimation.hpp"
 #include "client/ui/AssetServices.hpp"
 #include "client/ui/Hud.hpp"
 #include "client/ui/ChatRows.hpp"
@@ -164,20 +165,7 @@ namespace perlin::ui {
         };
         services.anim = &animHost;
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
-            std::string full = ref;
-            if (!full.empty() && full[0] == '@')
-                full.erase(0, 1);
-            if (!full.contains('.'))
-                full = ns + "." + full;
-            const auto cached = animCache.find(full);
-            if (cached != animCache.end())
-                return cached->second;
-            BuildReport report;
-            json::Value props = json::Value::MakeObject();
-            if (auto node = BuildTree(*library, full, EngineRootVariables(), report))
-                props = node->props;
-            animCache[full] = props;
-            return props;
+            return ResolveAnimation(*library, animCache, ref, ns);
         };
         data = std::make_unique<HudData>(state);
         RegisterHudRenderers(emitter, state, services);

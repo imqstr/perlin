@@ -519,7 +519,8 @@ namespace perlin::screen {
         sig(v.offhand);
         sig(v.output);
         sig(v.cursor);
-        if (signature != this->signature || !hud.Overlay().HasOverlay()) {
+        if (signature != this->signature || !hud.Overlay().HasOverlay() ||
+            (useCustomLayout && this->chestUi.NeedsAnimationFrame())) {
             this->signature = signature;
             std::string error;
             ui::SceneDoc chestDoc;

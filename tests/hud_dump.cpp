@@ -1,4 +1,5 @@
 #include "client/ui/HudData.hpp"
+#include "client/ui/UiAnimation.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/TenFont.hpp"
@@ -121,6 +122,88 @@ static int BackdropSelfTest() {
     };
     layout("hud/scoreboard/title_background", 1.0f, true);
     layout("hud/hud_title/title_background", 0.0f, false);
+    {
+        json::Value pack;
+        std::string error;
+        check(json::Value::Parse(R"({
+            "namespace":"menu",
+            "fade":{"anim_type":"alpha","from":0,"to":1,"duration":1,"easing":"linear"},
+            "slot":{"type":"panel","alpha":"@menu.fade"},
+            "named":{"type":"label","text":"Named sword","localize":false}
+        })",
+                                 pack, error),
+              "synthetic menu pack parses");
+        auto library = jsonui::engine::UiLibrary::WithDocument({}, std::move(pack));
+        BuildReport report;
+        auto slot = BuildTree(*library, "menu.slot", EngineRootVariables(), report);
+        check(slot != nullptr, "synthetic animated slot compiles");
+        ContainerAnimations animations;
+        UiServices menu;
+        animations.Bind(menu, *library);
+        EvaluationCache cache;
+        const auto start = ContainerAnimations::Clock::time_point{} + std::chrono::seconds(1000);
+        const auto sample = [&](int elapsed, float alpha) {
+            animations.Sample(start + std::chrono::milliseconds(elapsed));
+            const auto* result = EvaluateTree(*slot, data, menu, cache, state.guiW, state.guiH);
+            check(result && std::abs(result->alpha - alpha) < 0.001f, "animated menu alpha");
+        };
+        auto named = BuildTree(*library, "menu.named", EngineRootVariables(), report);
+        check(named != nullptr, "static named slot compiles");
+        animations.Sample(start);
+        const auto* label = EvaluateTree(*named, data, menu, cache, state.guiW, state.guiH);
+        check(label && label->text == "Named sword" &&
+                  !animations.NeedsFrame(start + std::chrono::seconds(1)),
+              "static named items do not schedule animation updates");
+        cache.Reset();
+        animations.host = AnimHost{};
+        sample(0, 0.0f);
+        check(!animations.NeedsFrame(start + std::chrono::milliseconds(1)) &&
+                  animations.NeedsFrame(start + std::chrono::milliseconds(17)),
+              "active menu tracks schedule frames at most 60 times a second");
+        sample(500, 0.5f);
+        sample(1100, 1.0f);
+        check(!animations.NeedsFrame(start + std::chrono::seconds(2)), "settled menus stop updating");
+        cache.Reset();
+        animations.host = AnimHost{};
+        sample(2000, 0.0f);
+        check(animations.definitions.size() == 1, "reopen reuses animation definitions");
+    }
+    {
+        LNode bar;
+        bar.type = "custom";
+        bar.p.Set("renderer", json::Value(std::string("progress_bar_renderer")));
+        auto props = json::Value::MakeObject();
+        props.Set("is_durability", json::Value(true));
+        props.Set("drop_shadow", json::Value(false));
+        bar.p.Set("property_bag", props);
+        bar.bag.Set("#touch_progress_bar_visible", json::Value(true));
+        bar.bag.Set("#progress_bar_total_amount", json::Value(100.0));
+        bar.w = 20;
+        bar.h = 3;
+        bar.alpha = 0.5f;
+        for (const double remaining : {-1.0, 50.0, 130.0}) {
+            bar.bag.Set("#progress_bar_current_amount", json::Value(remaining));
+            scene = emitter.Emit(bar, state.guiW, state.guiH);
+            rects = backgrounds(scene);
+            check(rects.size() == (remaining < 0 ? 1 : 2), "durability fill is bounded");
+            check(rects.front()->w == 20 && rects.front()->h == 3, "durability uses layout dimensions");
+            if (remaining > 0)
+                check(rects.back()->w == (remaining > 100 ? 20 : 10),
+                      "durability fraction uses layout width");
+            for (const auto* rect : rects)
+                check(std::abs(std::stof(rect->alpha) - 0.5f) < 0.001f,
+                      "durability follows animated opacity");
+        }
+        props.Set("drop_shadow", json::Value(true));
+        props.Set("round_value", json::Value(true));
+        bar.p.Set("property_bag", std::move(props));
+        bar.bag.Set("#progress_bar_current_amount", json::Value(50.0));
+        scene = emitter.Emit(bar, state.guiW, state.guiH);
+        rects = backgrounds(scene);
+        check(rects.size() == 2 && rects.front()->w == 21 && rects.front()->h == 4 && rects.back()->w == 10 &&
+                  rects.back()->h == 3,
+              "shadow extends both axes before flooring");
+    }
     std::cout << "HUD renderer and JSON background checks passed\n";
     return 0;
 }

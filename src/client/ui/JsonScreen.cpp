@@ -9,6 +9,7 @@
 #include "client/ui/Hud.hpp"
 #include "client/ui/TenFont.hpp"
 #include "client/ui/HudData.hpp"
+#include "client/ui/UiAnimation.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/Paths.hpp"
@@ -133,19 +134,7 @@ namespace perlin::ui {
         };
         services.anim = &anim;
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
-            std::string full = ref;
-            if (!full.empty() && full[0] == '@')
-                full.erase(0, 1);
-            if (!full.contains('.'))
-                full = ns + "." + full;
-            if (auto cached = animCache.find(full); cached != animCache.end())
-                return cached->second;
-            BuildReport report;
-            json::Value props = json::Value::MakeObject();
-            if (auto node = BuildTree(library, full, EngineRootVariables(), report))
-                props = node->props;
-            animCache[full] = props;
-            return props;
+            return ResolveAnimation(library, animCache, ref, ns);
         };
         emitter.Register("inventory_item_renderer", [this](const LNode& n, SceneWriter& w) {
             const auto table = items.find(n.collection);

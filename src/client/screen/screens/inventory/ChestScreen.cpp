@@ -187,6 +187,16 @@ namespace perlin::ui {
             UiAssets& assets;
         };
 
+        bool HasAnimatedSlot(const LNode& n, const InventoryView& view) {
+            if (!n.visible)
+                return false;
+            if (n.type == "input_panel" && n.enabled && !SlotName(view, n.collection, n.index).empty())
+                return true;
+            return std::ranges::any_of(n.kids, [&](const auto& child) {
+                return HasAnimatedSlot(*child, view);
+            });
+        }
+
         const LNode* FindNode(const LNode& n, const std::string& id) {
             if (n.id == id)
                 return &n;
@@ -208,6 +218,7 @@ namespace perlin::ui {
     }
 
     ChestUi::ChestUi(UiAssets& assets) : assets(assets) {
+        animations.Bind(services, library);
         services.radioSelection = &radioSelection;
         services.factoryTemplate = [this](DeferredFactory& factory) {
             BuildReport report;
@@ -232,6 +243,8 @@ namespace perlin::ui {
     }
 
     void ChestUi::ResetInteraction() {
+        evalCache.Reset();
+        animations.host = AnimHost{};
         radioSelection.clear();
         scroll = 0;
         scrollDrag = {};
@@ -298,9 +311,10 @@ namespace perlin::ui {
         state = 0;
         key.clear();
         problem.clear();
+        evalCache.Reset();
+        animations = ContainerAnimations{};
         trees.clear();
         overriddenNamespaces.clear();
-        evalCache.Reset();
         contextualTree.reset();
         contextualKey.clear();
         library = UiLibrary{};
@@ -321,6 +335,7 @@ namespace perlin::ui {
         state = 1;
         dumped.clear();
         evalCache.Reset();
+        animations = ContainerAnimations{};
         contextualTree.reset();
         contextualKey.clear();
         std::vector<std::string> roots;
@@ -376,7 +391,6 @@ namespace perlin::ui {
             return false;
         const std::string context = screen + '\n' + view.title;
         if (contextualKey != context) {
-            evalCache.Reset();
             ResetInteraction();
             contextualKey = context;
             Vars vars = EngineRootVariables();
@@ -402,6 +416,7 @@ namespace perlin::ui {
         // Reuse unchanged slot controls. Item artwork, cursor and tooltip still read the live view.
         services.contentGeneration = (i18n::Lang::Get().Version() << 32) ^ assets.Generation() ^
                                      ((uint64_t(McFont::Instance().Version()) + TenFont::Revision()) << 8);
+        animations.Sample();
         const auto* root = EvaluateTree(*tree, data, services, evalCache, static_cast<float>(guiW),
                                         static_cast<float>(guiH));
         if (!root)
@@ -409,8 +424,11 @@ namespace perlin::ui {
         current = &view;
         doc = emitter.Emit(*root, static_cast<float>(guiW), static_cast<float>(guiH), EmitLayout::Chest);
         current = nullptr;
+        // A fade-in can hide every slot on its first frame. Validate once controls settle.
         if (!SceneHasId(doc, "k", true) && !SceneHasId(doc, "one:k", true) &&
-            !SceneHasId(doc, "radio:", true) && !SceneHasId(doc, "s0")) {
+            !SceneHasId(doc, "radio:", true) && !SceneHasId(doc, "s0") &&
+            !(animations.Active() && HasAnimatedSlot(*root, view))) {
+            animations.host.animating = false;
             problem = "the UI files produced no controls";
             return false;
         }

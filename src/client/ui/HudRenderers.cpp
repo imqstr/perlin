@@ -331,38 +331,24 @@ namespace perlin::ui {
             if (!total || !current || total->NumberOr() <= 0)
                 return;
             (void)s;
-            const double max = total->NumberOr();
-            const double damage = max - current->NumberOr();
-            const double ratio = std::max(0.0, (max - damage) / max);
-            const int width = static_cast<int>(std::lround(13.0 - damage * 13.0 / max));
-            const double h = ratio / 3.0 * 6.0;
-            const double f = h - std::floor(h);
-            double r = 0, g = 0, b = 0;
-            switch (static_cast<int>(h) % 6) {
-            case 0:
-                r = 1;
-                g = f;
-                b = 0;
-                break;
-            case 1:
-                r = 1 - f;
-                g = 1;
-                b = 0;
-                break;
-            case 2:
-                r = 0;
-                g = 1;
-                b = f;
-                break;
-            default:
-                r = 0;
-                g = 1;
-                b = 1;
-                break;
-            }
-            w.Rect(n.ax, n.ay, 13, 2, n.layer, 0, 0, 0, 1);
-            w.Rect(n.ax, n.ay, static_cast<float>(width), 1, n.layer + 1, static_cast<float>(r),
-                   static_cast<float>(g), static_cast<float>(b), 1);
+            const double ratio = std::clamp(current->NumberOr() / total->NumberOr(), 0.0, 1.0);
+            if (!std::isfinite(ratio) || n.w <= 0 || n.h <= 0 || n.alpha <= 0)
+                return;
+            const auto* shadow = bag->Find("drop_shadow");
+            const auto* round = bag->Find("round_value");
+            const float extent = shadow && shadow->BoolOr() ? 1.0f : 0.0f;
+            // The shadow extends both dimensions and participates in the fill calculation.
+            const float span = n.w + extent;
+            float width = static_cast<float>(span * ratio);
+            if (round && round->BoolOr())
+                width = std::floor(width);
+            if (extent > 0 && span - width < 1.0f)
+                width = span;
+            const float r = static_cast<float>(std::min(1.0, 2.0 * (1.0 - ratio)));
+            const float g = static_cast<float>(std::min(1.0, 2.0 * ratio));
+            w.Rect(n.ax, n.ay, span, n.h + extent, n.layer, 0, 0, 0, n.alpha);
+            if (width > 0)
+                w.Rect(n.ax, n.ay, width, n.h, n.layer + 1, r, g, 0, n.alpha);
         }
     }
 

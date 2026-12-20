@@ -4,6 +4,7 @@
 #include "client/ui/JsonUi.hpp"
 #include "client/ui/SceneEmit.hpp"
 #include "client/ui/UiLayout.hpp"
+#include "client/ui/UiAnimation.hpp"
 
 #include <atomic>
 #include <map>
@@ -33,6 +34,9 @@ namespace perlin::ui {
         bool Ready() const {
             return state.load() == 2;
         }
+        bool NeedsAnimationFrame() const {
+            return animations.NeedsFrame();
+        }
         bool CanBuild(std::string_view screen) const;
         bool Build(const InventoryView& view, const std::string& screen, int guiW, int guiH, SceneDoc& doc,
                    float (&panel)[4]);
@@ -47,6 +51,7 @@ namespace perlin::ui {
         std::unique_ptr<Node> contextualTree;
         std::string contextualKey;
         SceneEmitter emitter;
+        ContainerAnimations animations;
         UiServices services;
         EvaluationCache evalCache;
         HudState hudState;
