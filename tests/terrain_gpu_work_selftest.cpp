@@ -189,7 +189,8 @@ int main() {
                 return 16;
         }
     const uint64_t oldPagePattern = (16ull << 20) / 24 / 4 * 6 * 4;
-    if (meshes.IndexBytes() >= oldPagePattern)
+    constexpr uint64_t initialBudget = 2ull * 16384 * 6 * sizeof(uint32_t) + bytes;
+    if (meshes.IndexBytes() > initialBudget || meshes.IndexBytes() >= oldPagePattern)
         return 17;
     std::printf(
         "small-world index allocation: %llu bytes; old 16 MiB page would reserve at least %llu bytes\n",

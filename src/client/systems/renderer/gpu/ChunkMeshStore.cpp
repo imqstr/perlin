@@ -82,9 +82,9 @@ namespace perlin::gpu {
         const auto usage = gpu->SeparateIndexBuffers()
                                ? conduit::buffer_usage::index
                                : conduit::buffer_usage::index | conduit::buffer_usage::storage;
-        // Reserve at most 8 MiB ahead, with a tight fallback on small devices.
-        const uint32_t capacity = static_cast<uint32_t>(
-            std::min({limit, reserved, uint64_t{want} + (memoryPressure ? uint64_t{0} : uint64_t{344064})}));
+        // Limit spare capacity to one more growth step, capped at 8 MiB.
+        const uint64_t spare = memoryPressure ? 0 : std::min<uint64_t>(want, 344064);
+        const uint32_t capacity = static_cast<uint32_t>(std::min({limit, reserved, want + spare}));
         if (!next.Create(dev, capacity * 6, sizeof(uint32_t), usage, "terrain quad indices") &&
             (capacity == want ||
              !next.Create(dev, want * 6, sizeof(uint32_t), usage, "terrain quad indices")))
