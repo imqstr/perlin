@@ -6,6 +6,7 @@
 <p align="center">
   <a href="https://github.com/theperlinproject/perlin/releases">Download</a> &nbsp;&middot;&nbsp;
   <a href="https://theperlinproject.github.io/perlin/">Play in browser</a> &nbsp;&middot;&nbsp;
+  <a href="https://discord.gg/pVE3qvXaWb">Discord</a> &nbsp;&middot;&nbsp;
   <a href="https://github.com/theperlinproject/perlin/issues">Issues</a>
 </p>
 
