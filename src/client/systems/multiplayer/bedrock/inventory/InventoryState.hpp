@@ -38,9 +38,11 @@ namespace perlin::bedrock {
         struct PendingWindow {
             std::map<int, proto::ItemV4> slots;
             int size = 0;
+            bool whole = false;
             std::chrono::steady_clock::time_point at;
         };
         std::map<int, PendingWindow> pendingWindows;
+        void ApplyPendingWindowLocked();
         int chestWindow = -1;
         proto::ContainerSlotType chestSlotType = proto::ContainerSlotType::Container;
         // Session of the open 26.70 virtual container (VirtualContainerOpen), closed with

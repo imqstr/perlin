@@ -16,6 +16,11 @@ static int failures = 0;
 int main() {
     using C = proto::ContainerSlotType;
     using inventory::ResponseAddress;
+    CHECK(inventory::PendingSlotCount(27, 1, false, false) == 27);
+    CHECK(inventory::PendingSlotCount(27, 54, false, false) == 54);
+    CHECK(inventory::PendingSlotCount(27, 9, true, false) == 9);
+    CHECK(inventory::PendingSlotCount(27, 0, true, false) == 27);
+    CHECK(inventory::PendingSlotCount(3, 54, true, true) == 3);
     const inventory::ContainerState closed;
     const inventory::ContainerState chest{true, false, -1};
     const inventory::ContainerState shop{true, false, -1, 550};

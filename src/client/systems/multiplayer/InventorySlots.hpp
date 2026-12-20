@@ -15,6 +15,13 @@ namespace perlin::inventory {
         int chestSlots = kChestCount;
     };
 
+    // A single slot update establishes a lower bound, not the size of the whole window.
+    constexpr int PendingSlotCount(int current, int received, bool whole, bool furnace) {
+        if (furnace || received <= 0)
+            return current;
+        return whole || received > current ? received : current;
+    }
+
     constexpr int ResponseAddress(proto::ContainerSlotType type, int slot, const ContainerState& state) {
         using C = proto::ContainerSlotType;
         if (slot < 0 || slot > 255)

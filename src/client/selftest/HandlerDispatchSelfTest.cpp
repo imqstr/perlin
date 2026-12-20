@@ -1027,6 +1027,7 @@ namespace perlin::selftest {
             Check(json::Value::Parse(R"({"id":"Chest","CustomName":"§bMenu"})", nbt, error),
                   "parse named chest");
             rig.session.BlockEntities().Set(3, 70, -5, nbt);
+            rig.Store(1, proto::ContainerSlotType::Container, 0, 7, 42);
             proto::ContainerOpenPacket open;
             open.windowId = static_cast<proto::WindowID>(1);
             open.windowType = proto::WindowType::Container;
@@ -1034,6 +1035,8 @@ namespace perlin::selftest {
             open.runtimeEntityId = -1;
             Inject(rig.session, open);
             const auto view = rig.session.GetInventory();
+            Check(view.chestSlots == 27 && view.chest[0].count == 7,
+                  "a slot arriving before open does not shrink the chest");
             Check(view.chestCustomName == "§bMenu" && view.chestTitle == "container.chest",
                   "block container keeps its custom title separate from the screen type");
             rig.Open(proto::WindowType::Container);
@@ -1093,7 +1096,12 @@ namespace perlin::selftest {
              {proto::WindowType::Furnace, proto::WindowType::BlastFurnace, proto::WindowType::Smoker}) {
             using C = proto::ContainerSlotType;
             InventoryRig rig;
+            rig.Store(1, C::Container, 2, 5, 23);
+            rig.Store(1, C::Container, 8, 8, 24);
             rig.Open(type);
+            const auto initial = rig.session.GetInventory();
+            Check(initial.chestSlots == 3 && initial.chest[2].count == 5,
+                  "early furnace contents respect the three-slot window");
             for (int slot = 0; slot < 3; ++slot)
                 rig.Store(1, C::Container, slot, 4, 10 + slot);
             const C ingredient = type == proto::WindowType::BlastFurnace ? C::BlastFurnaceIngredient

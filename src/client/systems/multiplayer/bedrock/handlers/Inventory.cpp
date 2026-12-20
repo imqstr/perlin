@@ -23,6 +23,26 @@
 namespace perlin {
     using namespace proto;
 
+    void bedrock::InventoryState::ApplyPendingWindowLocked() {
+        auto held = pendingWindows.extract(chestWindow);
+        if (held.empty())
+            return;
+        const auto& pending = held.mapped();
+        if (std::chrono::steady_clock::now() - pending.at >= std::chrono::seconds(5))
+            return;
+        auto& slots = game.inventory;
+        const int size = inventory::PendingSlotCount(
+            slots.chestSlots, pending.size, pending.whole && !slots.virtualContainer, slots.furnaceKind >= 0);
+        SetChestSizeLocked(size);
+        for (const auto& [c, raw] : pending.slots) {
+            if (c >= size)
+                continue;
+            slots.chest[c] = ConvertItemStack(raw);
+            chestRaw[c] = raw;
+            ++itemSlotRevisions[inventory::kChest0 + c];
+        }
+    }
+
     void bedrock::InventoryState::StoreInventoryItems(WindowIDVarint window,
                                                       const std::optional<FullContainerName>& container,
                                                       int firstSlot, const std::vector<ItemV4>& items,
@@ -69,6 +89,7 @@ namespace perlin {
             if (whole || now - pending.at > std::chrono::seconds(5)) {
                 pending.slots.clear();
                 pending.size = 0;
+                pending.whole = whole;
             }
             if (whole)
                 pending.size =
@@ -498,6 +519,7 @@ namespace perlin {
                     slots.chest[c] = session::ItemStackInfo{};
                     items.chestRaw[c] = ItemV4{};
                 }
+                items.ApplyPendingWindowLocked();
                 std::lock_guard<std::mutex> lk(game.worldExtraMutex);
                 game.serverUi.windowData.erase(items.chestWindow);
             }
@@ -558,20 +580,7 @@ namespace perlin {
                 std::ranges::fill(slots.chest, session::ItemStackInfo{});
                 std::ranges::fill(items.chestRaw, ItemV4{});
                 // Contents that came before this open (some servers send them first).
-                if (auto held = items.pendingWindows.find(items.chestWindow);
-                    held != items.pendingWindows.end()) {
-                    if (std::chrono::steady_clock::now() - held->second.at < std::chrono::seconds(5)) {
-                        if (held->second.size > 0)
-                            items.SetChestSizeLocked(held->second.size);
-                        for (const auto& [c, raw] : held->second.slots) {
-                            slots.chest[c] = items.ConvertItemStack(raw);
-                            items.chestRaw[c] = raw;
-                        }
-                        Log("inventory", "window {}: applied {} item(s) sent before it opened",
-                            items.chestWindow, held->second.slots.size());
-                    }
-                    items.pendingWindows.erase(held);
-                }
+                items.ApplyPendingWindowLocked();
             }
             if (game.inventoryWindow.workbenchOpen) {
                 game.inventoryWindow.workbenchJustOpened = true;
@@ -623,17 +632,7 @@ namespace perlin {
                 items.chestRaw[c] = c < static_cast<int>(p.content.size()) ? p.content[c] : ItemV4{};
                 game.inventory.chest[c] = items.ConvertItemStack(items.chestRaw[c]);
             }
-            if (auto held = items.pendingWindows.find(items.chestWindow);
-                held != items.pendingWindows.end()) {
-                if (std::chrono::steady_clock::now() - held->second.at < std::chrono::seconds(5)) {
-                    items.SetChestSizeLocked(std::max(game.inventory.chestSlots, held->second.size));
-                    for (const auto& [c, raw] : held->second.slots) {
-                        game.inventory.chest[c] = items.ConvertItemStack(raw);
-                        items.chestRaw[c] = raw;
-                    }
-                }
-                items.pendingWindows.erase(held);
-            }
+            items.ApplyPendingWindowLocked();
         });
         game.On<VirtualContainerClosePacket>([&game](const VirtualContainerClosePacket& p) {
             auto& items = game.inventoryState;
