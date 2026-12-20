@@ -514,6 +514,15 @@ namespace perlin {
     }
 
     void Chunk::SetSection(int section, PreparedSection&& prepared) {
+        auto& slot = sections[section];
+        if (!slot && prepared.uniform == 0 && prepared.blocks.Empty() && prepared.liquid.Empty()) {
+            // Received air must remain distinguishable from a missing section.
+            // Alias static storage without a control block so snapshots never
+            // contend on one reference count. Ensure detaches on use_count() != 1.
+            static Section air;
+            slot = std::shared_ptr<Section>(std::shared_ptr<Section>{}, &air);
+            return;
+        }
         Section& s = Ensure(section);
         s.blocks = std::move(prepared.blocks);
         s.liquid = std::move(prepared.liquid);

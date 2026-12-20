@@ -51,6 +51,22 @@ int main() {
     layers = Chunk::PrepareSection(flat.data());
     check(layers.blocks.Get(4095) == 65535 && !layers.blocks.AllZero(1024, 3072),
           "last column difference disables flat storage");
+    Chunk column;
+    column.SetSection(0, Chunk::PreparedSection{});
+    column.SetSection(1, Chunk::PreparedSection{});
+    const auto snapshot = column.Clone();
+    const int bottom = Chunk::MIN_Y;
+    check(column.HasSection(bottom) && !column.HasSection(bottom + 32), "received air is present");
+    column.Set(0, bottom, 0, 7);
+    column.SetLiquid(1, bottom, 0, 9);
+    std::array<uint8_t, 4096> biomes;
+    biomes.fill(8);
+    column.SetBiomeSection(1, biomes.data());
+    check(column.Get(0, bottom, 0) == 7 && column.GetLiquid(1, bottom, 0) == 9 &&
+              column.GetBiome(0, bottom + 16, 0) == 8 && column.Get(0, bottom + 16, 0) == 0 &&
+              snapshot.Get(0, bottom, 0) == 0 && snapshot.GetLiquid(1, bottom, 0) == 0 &&
+              snapshot.GetBiome(0, bottom + 16, 0) == Chunk::DEFAULT_BIOME,
+          "air sections detach independently on block, liquid and biome writes");
     Cells16 compactCells;
     std::vector<uint16_t> two(4096, 5);
     two[10] = 9;
