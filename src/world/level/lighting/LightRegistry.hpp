@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
@@ -106,8 +107,14 @@ namespace perlin {
         mutable std::array<std::atomic<uint16_t>, 65536> memo;
         static constexpr uintptr_t kNoOcclusion = 1;
         mutable std::array<std::atomic<uintptr_t>, 65536> occlusion;
+        struct OcclusionBitsLess {
+            bool operator()(const FaceOcclusion& a, const FaceOcclusion& b) const;
+        };
+        const FaceOcclusion* Intern(const FaceOcclusion& computed) const;
         mutable std::mutex occlusionStoreMutex;
-        mutable std::vector<std::unique_ptr<FaceOcclusion>> occlusionStore;
+        // Holds every shape handed out by Occlusion. Callers keep the raw pointers, so entries are
+        // never erased; equal shapes share one entry.
+        mutable std::set<FaceOcclusion, OcclusionBitsLess> occlusionStore;
         OcclusionFn occlusionFn;
         mutable std::shared_mutex mutex;
         std::vector<Rule> emissionRules, opacityRules;

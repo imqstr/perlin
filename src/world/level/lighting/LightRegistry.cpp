@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -63,31 +64,42 @@ namespace perlin {
         generation.fetch_add(1, std::memory_order_acq_rel);
     }
 
+    bool LightRegistry::OcclusionBitsLess::operator()(const FaceOcclusion& a, const FaceOcclusion& b) const {
+        return std::memcmp(a.bits, b.bits, sizeof(a.bits)) < 0;
+    }
+
+    const FaceOcclusion* LightRegistry::Intern(const FaceOcclusion& computed) const {
+        std::lock_guard lock(occlusionStoreMutex);
+        return &*occlusionStore.insert(computed).first;
+    }
+
     const FaceOcclusion* LightRegistry::Occlusion(uint16_t id) const {
-        uintptr_t v = occlusion[id].load(std::memory_order_acquire);
-        if (v == kNoOcclusion)
+        // Acquire pairs with the release store at the end of this function: a reader that sees a
+        // pointer also sees the shape it points to.
+        const uintptr_t cached = occlusion[id].load(std::memory_order_acquire);
+        if (cached == kNoOcclusion)
             return nullptr;
-        if (v > kNoOcclusion)
-            return reinterpret_cast<const FaceOcclusion*>(v);
+        if (cached > kNoOcclusion)
+            return reinterpret_cast<const FaceOcclusion*>(cached);
         OcclusionFn fn;
+        uint64_t computedFor = 0;
         {
             std::shared_lock lock(mutex);
             fn = occlusionFn;
+            computedFor = generation.load();
         }
         if (!fn || id == 0)
             return nullptr;
-        auto fresh = std::make_unique<FaceOcclusion>();
-        if (!fn(id, *fresh)) {
-            occlusion[id].store(kNoOcclusion, std::memory_order_release);
-            return nullptr;
-        }
-        const FaceOcclusion* published = fresh.get();
-        {
-            std::lock_guard lock(occlusionStoreMutex);
-            occlusionStore.push_back(std::move(fresh));
-        }
-        occlusion[id].store(reinterpret_cast<uintptr_t>(published), std::memory_order_release);
-        return published;
+        FaceOcclusion computed;
+        const FaceOcclusion* result = fn(id, computed) ? Intern(computed) : nullptr;
+        // Every writer that clears the slots holds the exclusive lock and bumps the generation. Under
+        // the shared lock, an unchanged generation proves no clear happened while fn ran, so this
+        // result cannot overwrite a newer invalidation. A stale result is returned but not cached.
+        std::shared_lock lock(mutex);
+        if (generation.load() == computedFor)
+            occlusion[id].store(result ? reinterpret_cast<uintptr_t>(result) : kNoOcclusion,
+                                std::memory_order_release);
+        return result;
     }
 
     void LightRegistry::Invalidate() {
