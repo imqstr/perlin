@@ -704,7 +704,14 @@ namespace perlin::xbox {
                 return false;
             const std::string body = "{\"CreateAccount\":true,\"TitleId\":" + json::Quote(env.playFabTitle) +
                                      ",\"XboxToken\":" + json::Quote(XblHeader(xsts)) + "}";
-            const http::Response r = Post(u, body, "application/json");
+            // The account prewarm and a featured join use independent Account objects.
+            // PlayFab rejects concurrent LoginWithXbox writes for the same player.
+            static std::mutex loginMutex;
+            const auto response = [&] {
+                std::lock_guard lock(loginMutex);
+                return Post(u, body, "application/json");
+            };
+            const http::Response r = response();
             auto doc = json::Document::Parse(r.body);
             const json::View data = doc ? doc->root()["data"] : json::View();
             if (r.status != 200 || !data["SessionTicket"].isString()) {

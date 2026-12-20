@@ -90,7 +90,9 @@ namespace perlin {
         std::string error;
         if (!experienceId.empty()) {
             featured::JoinAddress address;
-            if (!game.account || !featured::JoinExperience(*game.account, experienceId, address, error)) {
+            xbox::ServiceInfo service;
+            if (!game.account || !game.account->ServiceSession(kBedrockVersion, service, error) ||
+                !featured::JoinExperience(service, experienceId, address, error)) {
                 if (error.empty())
                     error = "Could not refresh the experience connection";
                 game.SetDisconnectInfo(-1, error, true);
@@ -103,8 +105,8 @@ namespace perlin {
             if (signaling) {
                 std::shared_ptr<friendworld::Lease> fresh;
                 const std::string label = !address.worldName.empty() ? address.worldName : worldName;
-                if (!friendworld::JoinRealm(*game.account, address.netherNetId, address.protocol,
-                                            kBedrockVersion, label, fresh, error)) {
+                if (!friendworld::JoinSignaledWorld(service, address.netherNetId, address.protocol, label,
+                                                    fresh, error)) {
                     if (error.empty())
                         error = "Could not reconnect to the experience";
                     game.SetDisconnectInfo(-1, error, true);

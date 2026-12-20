@@ -826,7 +826,11 @@ namespace perlin::servers {
                 xbox::Account acct(authPath);
                 std::string error;
                 featured::JoinAddress address;
-                if (acct.SignInSaved(error) && featured::JoinExperience(acct, id, address, error)) {
+                // Discovery and signaling belong to one join. A second service login can
+                // race PlayFab or outlive the assigned endpoint.
+                xbox::ServiceInfo service;
+                if (acct.SignInSaved(error) && acct.ServiceSession(kBedrockVersion, service, error) &&
+                    featured::JoinExperience(service, id, address, error)) {
                     const bool signaling = address.protocol == "NETHERNET_JSONRPC" ||
                                            (address.protocol == "NETHERNET" && address.host.empty() &&
                                             !address.netherNetId.empty());
@@ -834,8 +838,8 @@ namespace perlin::servers {
                         SetJoinMessage("Connecting to " + label + "...");
                         std::shared_ptr<friendworld::Lease> lease;
                         const std::string worldName = !address.worldName.empty() ? address.worldName : label;
-                        if (friendworld::JoinRealm(acct, address.netherNetId, address.protocol,
-                                                   kBedrockVersion, worldName, lease, error)) {
+                        if (friendworld::JoinSignaledWorld(service, address.netherNetId, address.protocol,
+                                                           worldName, lease, error)) {
                             lease->experienceId = id;
                             std::lock_guard lock(tabMutex);
                             friendLeaseReady = std::move(lease);

@@ -380,7 +380,7 @@ namespace perlin::featured {
         return true;
     }
 
-    bool JoinExperience(xbox::Account& account, const std::string& experienceId, JoinAddress& out,
+    bool JoinExperience(const xbox::ServiceInfo& info, const std::string& experienceId, JoinAddress& out,
                         std::string& error, const std::map<std::string, int>& pingRegions) {
         out = {};
         const std::string id = NormalizeExperienceId(experienceId);
@@ -388,9 +388,6 @@ namespace perlin::featured {
             error = "invalid experience ID";
             return false;
         }
-        xbox::ServiceInfo info;
-        if (!account.ServiceSession(kBedrockVersion, info, error))
-            return false;
         const std::string host = GatheringsHost();
         const std::string body = BuildJoinRequestBody(id, pingRegions);
         const http::Response r =

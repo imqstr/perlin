@@ -181,3 +181,11 @@ perlin_selftest(winter_rendering_selftest
     src/client/systems/javashaders/ShaderUsage.cpp
     src/client/systems/javashaders/GlslTokens.cpp)
 perlin_selftest(pack_path_selftest tests/pack_path_selftest.cpp)
+
+if(TARGET juice-static)
+    get_target_property(juice_root juice-static SOURCE_DIR)
+    add_executable(ice_binding_selftest tests/ice_binding_selftest.c)
+    target_include_directories(ice_binding_selftest PRIVATE "${juice_root}/src" "${juice_root}/include/juice")
+    target_link_libraries(ice_binding_selftest PRIVATE juice-static)
+    add_test(NAME ice_binding_selftest COMMAND ice_binding_selftest)
+endif()

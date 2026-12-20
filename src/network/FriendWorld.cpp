@@ -11,6 +11,11 @@ namespace perlin::friendworld {
         error = "joining a friend's world isn't available in the browser";
         return false;
     }
+    bool JoinSignaledWorld(const xbox::ServiceInfo&, const std::string&, const std::string&,
+                           const std::string&, std::shared_ptr<Lease>&, std::string& error) {
+        error = "NetherNet signalling isn't available in the browser";
+        return false;
+    }
     bool JoinRealm(xbox::Account&, const std::string&, const std::string&, const std::string&,
                    const std::string&, std::shared_ptr<Lease>&, std::string& error) {
         error = "this Realm needs NetherNet signalling, which isn't available in the browser";
@@ -781,6 +786,13 @@ namespace perlin::friendworld {
         xbox::ServiceInfo service;
         if (!account.ServiceSession(gameVersion, service, error))
             return false;
+        return JoinSignaledWorld(service, address, protocol, realmName, out, error);
+    }
+
+    bool JoinSignaledWorld(const xbox::ServiceInfo& service, const std::string& address,
+                           const std::string& protocol, const std::string& realmName,
+                           std::shared_ptr<Lease>& out, std::string& error) {
+        out.reset();
         auto lease = std::make_shared<Lease>();
         const int type = protocol == "NETHERNET_JSONRPC" ? kConnectionJsonRpc : kConnectionWebSocket;
         if (!OpenSignaling(service, type, *lease, error))

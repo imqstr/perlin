@@ -49,7 +49,7 @@ namespace perlin::featured {
 
     bool List(xbox::Account& account, std::vector<Server>& out, std::string& error,
               PlayerCountsCache* countsCache = nullptr);
-    bool JoinExperience(xbox::Account& account, const std::string& experienceId, JoinAddress& out,
+    bool JoinExperience(const xbox::ServiceInfo& info, const std::string& experienceId, JoinAddress& out,
                         std::string& error, const std::map<std::string, int>& pingRegions = {});
 
 }
