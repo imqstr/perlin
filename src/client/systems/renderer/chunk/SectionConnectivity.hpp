@@ -52,6 +52,25 @@ namespace perlin::sectionvis {
         // Nonzero cells are opaque or already visited. No interior-only component can connect two
         // section faces, so only boundary cells need to start a flood fill.
         inline uint16_t Consume(Mask& seen) {
+            // A complete air layer joins all four sides. Only air at the ends
+            // reaches the bottom or top, and any solid layer separates those two.
+            bool anyAir = false;
+            bool anySolid = false;
+            for (int y = 0; y < kSide; ++y) {
+                const auto* layer = seen.data() + y * 256;
+                if (std::memcmp(layer, layer + 1, 255) != 0)
+                    break;
+                anyAir |= *layer == 0;
+                anySolid |= *layer != 0;
+                if (y == kSide - 1) {
+                    if (!anyAir)
+                        return 0;
+                    if (!anySolid)
+                        return kAllConnections;
+                    return kConnections[60 | (seen.front() == 0 ? 1 : 0)] |
+                           kConnections[60 | (seen.back() == 0 ? 2 : 0)];
+                }
+            }
             const auto open = std::count(seen.begin(), seen.end(), uint8_t{0});
             // Adjacent faces share 16 edge cells; opposite faces have 256 disjoint
             // straight columns. Fewer than 16 blocked cells cannot disconnect any pair.

@@ -253,6 +253,15 @@ int main(int argc, char** argv) {
             mask[8 + z * 16 + y * 256] = 1;
     Compare(mask, "opaque wall separates opposite X faces");
 
+    for (int first = 0; first < 16; ++first)
+        for (int last = first; last < 16; ++last) {
+            mask.fill(0);
+            std::fill(mask.begin() + first * 256, mask.begin() + (last + 1) * 256, 0xff);
+            Compare(mask, "horizontal slab separates the top and bottom");
+            mask[first * 256 + 255] = 0;
+            Compare(mask, "hole at the edge of a slab");
+        }
+
     std::mt19937 random(0xA2C418u);
     for (int density : {0, 1, 5, 20, 40, 50, 60, 80, 95, 99, 100})
         for (int n = 0; n < 64; n++) {
