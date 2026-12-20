@@ -122,7 +122,7 @@ namespace perlin::ui {
         size_t nodes = 0;
     };
 
-    Hud::Hud() = default;
+    Hud::Hud() : texturePack(TexturePack::Instance()) {}
     Hud::~Hud() = default;
 
     void Hud::WriteDefaults() {
@@ -188,7 +188,7 @@ namespace perlin::ui {
         if (keepVanilla && tree && builtPackDirsKnown && builtPackDirs.empty() && !reloadRequested &&
             !rebuildJob.valid() && serverPacksChangedAt < 0 &&
             serverPackGeneration == ServerPacks::Instance().Generation() &&
-            publishedTextureGeneration == TexturePack::Instance().Generation())
+            publishedTextureGeneration == texturePack.Generation())
             return true;
         if (probeLaunched) {
             changeProbe.wait();
@@ -409,12 +409,11 @@ namespace perlin::ui {
         auto& packs = ServerPacks::Instance();
         const auto generation = packs.Generation();
         return Publish(Prepare(dataDir, vanillaRoot, packs.Directories(), generation,
-                               TexturePack::Instance().Generation(), 1 - packUiSlot, false));
+                               texturePack.Generation(), 1 - packUiSlot, false));
     }
 
     bool Hud::PollRebuild() {
         auto& packs = ServerPacks::Instance();
-        auto& texturePack = TexturePack::Instance();
         if (rebuildJob.valid()) {
             if (rebuildJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                 return false;

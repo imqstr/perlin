@@ -1,4 +1,4 @@
-#include "client/systems/mods/PresentationOverrides.hpp"
+#include "client/ui/WidgetOverrides.hpp"
 #include "client/ui/UiBackend.hpp"
 #include "client/ui/OverlayTransition.hpp"
 
@@ -477,7 +477,7 @@ namespace perlin::ui {
                 d->unmodified.reset();
                 if (widgetRules) {
                     d->unmodified = std::make_unique<Scene>(d->document.scene);
-                    widgetRules->Apply(d->document.scene);
+                    ApplyWidgetOverrides(d->document.scene, *widgetRules);
                 }
             }
             settled = false;
@@ -533,7 +533,7 @@ namespace perlin::ui {
             current.document.scene = std::forward<S>(scene);
             if (widgetRules && (slotIndex == kSlotDocument || slotIndex == kSlotOverlay)) {
                 current.unmodified = std::make_unique<Scene>(current.document.scene);
-                widgetRules->Apply(current.document.scene);
+                ApplyWidgetOverrides(current.document.scene, *widgetRules);
             }
             settled = false;
             return true;

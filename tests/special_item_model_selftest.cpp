@@ -6,7 +6,6 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -45,6 +44,14 @@ namespace {
     }
 }
 
+#define CHECK(expr)                                                                                          \
+    do {                                                                                                     \
+        if (!(expr)) {                                                                                       \
+            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #expr);                                     \
+            return 1;                                                                                        \
+        }                                                                                                    \
+    } while (false)
+
 int main() {
     perlin::Texture icon;
     if (perlin::ui::special::VisibleIcon({255, 255, 255, 0}))
@@ -64,8 +71,8 @@ int main() {
     shield.local = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, -1.0f, -1.0f));
     shield.hasLocal = true;
     std::vector<perlin::ui::special::Part> parts;
-    assert(perlin::ui::special::Build(shield, "minecraft:shield", parts));
-    assert(parts.size() == 1 && parts[0].quads.size() == 12);
+    CHECK(perlin::ui::special::Build(shield, "minecraft:shield", parts));
+    CHECK(parts.size() == 1 && parts[0].quads.size() == 12);
 
     // ItemInHandRenderer.applyItemArmTransform at rest, then ItemTransform.apply.
     for (const bool left : {false, true}) {
@@ -76,10 +83,10 @@ int main() {
         std::printf("%s shield x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f\n", left ? "left" : "right", b.lo.x,
                     b.hi.x, b.lo.y, b.hi.y, b.lo.z, b.hi.z);
         // Held to the side and below the crosshair, in front of the camera.
-        assert(side * b.lo.x > 0.0f || side * b.hi.x > 0.0f);
-        assert(side * (b.lo.x + b.hi.x) * 0.5f > 0.3f);
-        assert(b.hi.y < 0.0f);
-        assert(b.hi.z < -0.3f);
+        CHECK(side * b.lo.x > 0.0f || side * b.hi.x > 0.0f);
+        CHECK(side * (b.lo.x + b.hi.x) * 0.5f > 0.3f);
+        CHECK(b.hi.y < 0.0f);
+        CHECK(b.hi.z < -0.3f);
     }
 
     Entry statue;
@@ -90,10 +97,10 @@ int main() {
     statue.local =
         glm::scale(glm::translate(glm::mat4(1), glm::vec3(0.5f, 1.5f, 0.5f)), glm::vec3(1, -1, -1));
     statue.ground = Make({0, 0, 180}, {0, 0, 0}, 0.35f);
-    assert(perlin::ui::special::Build(statue, "minecraft:copper_golem_statue", parts));
+    CHECK(perlin::ui::special::Build(statue, "minecraft:copper_golem_statue", parts));
     const auto ground = perlin::itemdisplay::Pose(statue.ground, false);
     const auto bounds = Measure(parts, ground);
-    assert(Near(bounds.lo.y, -0.35f) && bounds.hi.y > 0.17f);
+    CHECK(Near(bounds.lo.y, -0.35f) && bounds.hi.y > 0.17f);
     // The antenna is four pixels wide, while the two feet span eight pixels.
     float topWidth = 0, bottomWidth = 0;
     for (const auto& quad : parts.front().quads) {
@@ -105,7 +112,7 @@ int main() {
                 bottomWidth = std::max(bottomWidth, std::abs(v.x));
         }
     }
-    assert(topWidth > 0 && topWidth < bottomWidth && Near(bottomWidth, 0.35f * 4 / 16));
+    CHECK(topWidth > 0 && topWidth < bottomWidth && Near(bottomWidth, 0.35f * 4 / 16));
 
     Entry conduit;
     conduit.found = true;
@@ -113,26 +120,26 @@ int main() {
     conduit.special = "conduit";
     conduit.local = glm::translate(glm::mat4(1.0f), glm::vec3(0.5f));
     conduit.hasLocal = true;
-    assert(perlin::ui::special::Build(conduit, "minecraft:conduit", parts));
+    CHECK(perlin::ui::special::Build(conduit, "minecraft:conduit", parts));
     const Bounds c = Measure(parts, glm::mat4(1.0f));
-    assert(Near(c.lo.x, 5.0f / 16.0f) && Near(c.hi.x, 11.0f / 16.0f));
-    assert(Near(c.lo.y, 5.0f / 16.0f) && Near(c.hi.y, 11.0f / 16.0f));
+    CHECK(Near(c.lo.x, 5.0f / 16.0f) && Near(c.hi.x, 11.0f / 16.0f));
+    CHECK(Near(c.lo.y, 5.0f / 16.0f) && Near(c.hi.y, 11.0f / 16.0f));
 
     Entry chest;
     chest.found = true;
     chest.kind = Entry::Kind::Special;
     chest.special = "chest";
     chest.args["texture"] = "normal";
-    assert(perlin::ui::special::Build(chest, "minecraft:chest", parts));
+    CHECK(perlin::ui::special::Build(chest, "minecraft:chest", parts));
     const Bounds k = Measure(parts, glm::mat4(1.0f));
-    assert(Near(k.lo.x, 1.0f / 16.0f) && Near(k.hi.x, 15.0f / 16.0f));
-    assert(Near(k.lo.y, 0.0f) && Near(k.hi.y, 14.0f / 16.0f));
-    assert(Near(k.hi.z, 1.0f)); // the latch faces south
+    CHECK(Near(k.lo.x, 1.0f / 16.0f) && Near(k.hi.x, 15.0f / 16.0f));
+    CHECK(Near(k.lo.y, 0.0f) && Near(k.hi.y, 14.0f / 16.0f));
+    CHECK(Near(k.hi.z, 1.0f)); // the latch faces south
 
     // ModelPart.Cube: a 2x3x4 box at texOffs(10, 20) on a 64x64 texture.
     std::vector<perlin::attachable::Quad> quads;
     perlin::ui::special::AddJavaCube(quads, glm::mat4(1.0f), {0, 0, 0}, {2, 3, 4}, {10, 20}, {64, 64});
-    assert(quads.size() == 6);
+    CHECK(quads.size() == 6);
     const auto uvBounds = [](const perlin::attachable::Quad& q) {
         glm::vec2 lo(1e9f), hi(-1e9f);
         for (const glm::vec2& t : q.uv) {
@@ -145,11 +152,11 @@ int main() {
     };
     // down: (u+d, v)-(u+d+w, v+d); north: (u+d, v+d)-(u+d+w, v+d+h); south: (u+2d+w, v+d)-(u+2d+2w, v+d+h)
     auto [dl, dh] = uvBounds(quads[0]);
-    assert(Near(dl.x, 14) && Near(dl.y, 20) && Near(dh.x, 16) && Near(dh.y, 24));
+    CHECK(Near(dl.x, 14) && Near(dl.y, 20) && Near(dh.x, 16) && Near(dh.y, 24));
     auto [nl, nh] = uvBounds(quads[3]);
-    assert(Near(nl.x, 14) && Near(nl.y, 24) && Near(nh.x, 16) && Near(nh.y, 27));
+    CHECK(Near(nl.x, 14) && Near(nl.y, 24) && Near(nh.x, 16) && Near(nh.y, 27));
     auto [sl, sh] = uvBounds(quads[5]);
-    assert(Near(sl.x, 20) && Near(sl.y, 24) && Near(sh.x, 22) && Near(sh.y, 27));
-    assert(quads[3].n.z < -0.99f && quads[5].n.z > 0.99f);
+    CHECK(Near(sl.x, 20) && Near(sl.y, 24) && Near(sh.x, 22) && Near(sh.y, 27));
+    CHECK(quads[3].n.z < -0.99f && quads[5].n.z > 0.99f);
     std::puts("special item models passed");
 }

@@ -1,5 +1,7 @@
 #pragma once
-#include "client/ui/Scene.hpp"
+#include <cstdint>
+#include <string>
+#include <vector>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -29,42 +31,9 @@ namespace perlin::mods {
         "none",      "title",    "list",  "options", "keybinds",   "menu",    "pause",
         "inventory", "creative", "chest", "death",   "disconnect", "loading", "download",
         "credits",   "bed",      "form",  "hud",     "replay",     "plugin",  "server"};
-    static_assert(kSceneThemes.size() == static_cast<size_t>(ui::Theme::Server) + 1);
-
     struct WidgetOverrides {
         using Rules = std::vector<WidgetOverride>;
         std::map<std::string, Rules> owners;
-
-        void Apply(ui::Scene& scene) const {
-            auto theme = kSceneThemes[static_cast<size_t>(scene.theme)];
-            auto apply = [&](auto& self, std::vector<ui::SceneNode>& nodes) -> void {
-                std::erase_if(nodes, [&](ui::SceneNode& node) {
-                    if (!node.id.empty()) {
-                        for (const auto& [plugin, rules] : owners)
-                            for (const auto& patch : rules) {
-                                if (patch.id != node.id || (patch.theme != "*" && patch.theme != theme))
-                                    continue;
-                                if (patch.hidden)
-                                    return true;
-                                node.x += patch.dx;
-                                node.y += patch.dy;
-                                if (!patch.text.empty() &&
-                                    (node.kind == ui::SceneNode::Text || node.kind == ui::SceneNode::Label)) {
-                                    node.runs.resize(1);
-                                    node.runs[0].text = patch.text;
-                                    node.runs[0].colored.clear();
-                                }
-                            }
-                    }
-                    if (!node.children.empty())
-                        self(self, node.children);
-                    return false;
-                });
-            };
-            apply(apply, scene.nodes);
-            for (auto& [key, nodes] : scene.lists)
-                apply(apply, nodes);
-        }
     };
 
     class PresentationOverrides {

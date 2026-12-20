@@ -221,11 +221,12 @@ namespace perlin {
     }
 
     void LevelRenderer::ReloadAssetsIfNeeded(bool worldRequested) {
+        auto& texturePack = TexturePack::Instance();
         if (deferVanilla) {
             if (!worldRequested)
                 return;
             deferVanilla = false;
-            texturePackOpened = options.texturePacks.empty() && !TexturePack::Instance().Active();
+            texturePackOpened = options.texturePacks.empty() && !texturePack.Active();
         }
         ServerBlocks& serverBlocks = ServerBlocks::Instance();
         const ServerPacks& serverPacks = ServerPacks::Instance();
@@ -357,8 +358,7 @@ namespace perlin {
                 texturePackResolved = true;
                 if (!texturePackOpened) {
                     std::string error;
-                    TexturePack::Instance().OpenStack(paths::DataDir() + "/texturepacks",
-                                                      options.texturePacks, error);
+                    texturePack.OpenStack(paths::DataDir() + "/texturepacks", options.texturePacks, error);
                     if (!error.empty())
                         Log("textures", "{} (using default textures)", error);
                 }
@@ -370,7 +370,7 @@ namespace perlin {
             if (!stagedBlocks || stagedEpoch != assetEpoch) {
                 stagedBlocks = std::make_shared<BlockLibrary>();
                 stagedBlocks->SetFancy(options.fancyGraphics);
-                stagedBlocks->SetTexturePack(TexturePack::Instance().Active());
+                stagedBlocks->SetTexturePack(texturePack.Active());
                 stagedBlocks->SetGlassMode(blocks->GlassMode());
                 stagedBlocks->SetBetterGrass(blocks->BetterGrass());
                 stagedTints = std::make_shared<BiomeTints>();

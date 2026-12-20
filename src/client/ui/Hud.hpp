@@ -15,6 +15,7 @@
 
 namespace perlin {
     class RenderContext;
+    class TexturePack;
 }
 
 namespace perlin::ui {
@@ -97,6 +98,7 @@ namespace perlin::ui {
         }
 
     private:
+        TexturePack& texturePack;
         struct Prepared;
         static std::unique_ptr<Prepared> Prepare(std::string data, std::string vanilla,
                                                  std::vector<std::string> server, uint32_t generation,

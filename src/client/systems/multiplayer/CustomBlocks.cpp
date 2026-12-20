@@ -173,7 +173,8 @@ namespace perlin {
         palette.TruncateSequence();
         std::vector<BlockPalette::CustomRun> runs;
         std::string customDump = "{\n";
-        ServerBlocks::Instance().Reset();
+        auto& serverBlocks = ServerBlocks::Instance();
+        serverBlocks.Reset();
         LightRegistry::Instance().ClearCustom();
         for (const proto::BlockPropertiesEntry& entry : blocks) {
             json::Value nbt;
@@ -359,10 +360,10 @@ namespace perlin {
             if (collision.base.defined || !collision.permutations.empty() || collision.selection.defined ||
                 !collision.selectionPermutations.empty() || collision.friction >= 0.0f ||
                 collision.randomOffset || !collision.randomOffsetPermutations.empty())
-                ServerBlocks::Instance().SetCollision(entry.name, std::move(collision));
+                serverBlocks.SetCollision(entry.name, std::move(collision));
             if (emission >= 0 || dampening >= 0)
                 LightRegistry::Instance().SetCustom(entry.name, emission, dampening);
-            ServerBlocks::Instance().Add(std::move(def));
+            serverBlocks.Add(std::move(def));
         }
         palette.InsertCustomRuns(std::move(runs));
 

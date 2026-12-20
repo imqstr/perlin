@@ -175,7 +175,7 @@ namespace perlin {
             return Status::Ok;
         });
 
-        scope.Register(Op::BlockProps, [](CallContext&, abi::Reader& r, abi::Writer& w) {
+        scope.Register(Op::BlockProps, [blockPalette](CallContext&, abi::Reader& r, abi::Writer& w) {
             std::string name = r.str();
             if (!r.Ok() || name.empty() || name.size() > 128)
                 return Status::BadArguments;
@@ -190,7 +190,7 @@ namespace perlin {
             out.needsSupportBelow = destroy::NeedsSupportBelow(name);
             out.breaksWholeStack = destroy::BreaksWholeStack(name);
             out.displayName = ui::UiAssets::Instance().ItemName(name);
-            out.properties = BlockPalette::Instance().BlockProperties(name);
+            out.properties = blockPalette->BlockProperties(name);
             w.write(out);
             return Status::Ok;
         });

@@ -1,5 +1,5 @@
 #include "client/systems/gfx/Tessellator.hpp"
-#include "client/systems/mods/PresentationOverrides.hpp"
+#include "client/ui/WidgetOverrides.hpp"
 #include "world/movement/PerlinVerticalMotion.hpp"
 #include <cstdio>
 
@@ -29,17 +29,17 @@ int main() {
     CHECK(generation == overrides.Revision());
     auto original = overrides.Widgets();
     auto scene = source;
-    original->Apply(scene);
+    ui::ApplyWidgetOverrides(scene, *original);
     auto& label = scene.nodes.front().children.front();
     CHECK(label.x == 8 && label.y == 3 && label.runs.front().text == "Tools");
     overrides.SetWidgets("second", {{"*", "panel", true}});
-    overrides.Widgets()->Apply(scene);
+    ui::ApplyWidgetOverrides(scene, *overrides.Widgets());
     CHECK(scene.nodes.empty());
     overrides.SetWidgets("first", {});
     overrides.SetWidgets("second", {});
     CHECK(!overrides.Widgets());
     CHECK(source.nodes.front().children.front().runs.empty());
-    original->Apply(source);
+    ui::ApplyWidgetOverrides(source, *original);
     CHECK(source.nodes.front().children.front().x == 8);
 
     struct Input {
