@@ -125,6 +125,44 @@ int main() {
                             .payload = std::vector<uint8_t>(realmChunk, 42)});
     CHECK((result.chunks == std::vector<uint32_t>{5}));
     std::filesystem::remove_all(dir);
+    packs.Reset();
+    // Zeqa delays chunk 0 until every other chunk has been requested.
+    offer.size = 4778204;
+    CHECK(packs.Plan({offer}).size() == 1);
+    result =
+        packs.OnDataInfo({.packId = id, .maxChunkSize = realmChunk, .chunkCount = 47, .size = offer.size});
+    CHECK((result.chunks == std::vector<uint32_t>{0, 1, 2, 3, 4}));
+    for (uint32_t i = 1; i < 47; ++i) {
+        const auto length = i == 46 ? offer.size - 46 * realmChunk : realmChunk;
+        const proto::ResourcePackChunkDataPacket reply{
+            .packId = id, .chunkIndex = i, .payload = std::vector<uint8_t>(length, static_cast<uint8_t>(i))};
+        result = packs.OnChunk(reply);
+        if (i + 4 < 47)
+            CHECK(result.chunks == std::vector<uint32_t>{i + 4});
+        else
+            CHECK(result.chunks.empty());
+        CHECK(packs.OnChunk(reply).step == PackDownloader::Step::Ignore);
+        CHECK(packs.GetProgress().bytes == (i - 1) * realmChunk + length);
+    }
+    result = packs.OnChunk({.packId = id, .chunkIndex = 0, .payload = std::vector<uint8_t>(realmChunk, 0)});
+    CHECK(result.step == PackDownloader::Step::PackDone && packs.AllReceived());
+    CHECK(packs.GetProgress().bytes == offer.size);
+    std::ifstream saved(dir / (id + "_1.0.0.zip"), std::ios::binary);
+    for (int i = 0; i < 47; ++i) {
+        saved.seekg(i * realmChunk);
+        CHECK(saved.get() == i);
+    }
+    saved.close();
+    std::filesystem::remove_all(dir);
+    packs.Reset();
+    offer.size = 6;
+    CHECK(packs.Plan({offer}).size() == 1);
+    packs.OnDataInfo(info);
+    packs.OnChunk({.packId = id, .chunkIndex = 2, .payload = {1, 2, 3, 4}});
+    CHECK(packs.OnChunk({.packId = id, .chunkIndex = 1, .payload = {5, 6, 7}}).step ==
+          PackDownloader::Step::Failed);
+    CHECK(packs.GetProgress().bytes == 4);
+    std::filesystem::remove_all(dir);
     if (!failures)
         std::puts("pack_download_retry_selftest: ok");
     return failures != 0;

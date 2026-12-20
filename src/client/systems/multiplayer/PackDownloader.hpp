@@ -69,7 +69,7 @@ namespace perlin {
             // Large Realm chunks otherwise overwhelm a single SCTP stream.
             uint32_t window = 100;
             uint64_t size = 0;
-            uint64_t offeredSize = 0;
+            uint64_t received = 0;
             std::vector<uint8_t> hash;
             std::vector<uint8_t> data;
 

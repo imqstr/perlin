@@ -248,7 +248,6 @@ namespace perlin {
                 a.chunkCount = static_cast<uint32_t>(computed);
         }
         a.size = info.size;
-        a.offeredSize = offeredSizes[key];
         if (info.maxChunkSize > 0)
             a.window = std::clamp(512u * 1024u / info.maxChunkSize, 1u, 100u);
         expectedBytes += info.size;
@@ -282,7 +281,9 @@ namespace perlin {
 
     void PackDownloader::Refill(Active& a, Result& r) {
         r.packId = a.packId;
-        while (a.requested < a.chunkCount && a.requested - a.next < a.window)
+        // Zeqa sends chunk zero last. Buffered replies have already freed their
+        // request slots even though they cannot be appended to the archive yet.
+        while (a.requested < a.chunkCount && a.requested - a.next - a.held.size() < a.window)
             r.chunks.push_back(a.requested++);
         if (!r.chunks.empty())
             r.step = Step::RequestChunk;
@@ -327,38 +328,32 @@ namespace perlin {
             return r;
         Active& a = it->second;
 
-        if (chunk.chunkIndex < a.next || chunk.chunkIndex >= a.requested || chunk.chunkIndex >= a.chunkCount)
+        if (chunk.chunkIndex < a.next || chunk.chunkIndex >= a.requested || a.held.contains(chunk.chunkIndex))
             return r;
-        if (chunk.payload.size() > a.size || a.data.size() > a.size - chunk.payload.size()) {
+        if (chunk.payload.size() > a.size - a.received) {
             r.step = Step::Failed;
             r.message = "pack " + a.packId + " exceeded its announced size";
             return r;
         }
+        a.received += chunk.payload.size();
+        receivedBytes += chunk.payload.size();
+        requestedAt = Clock::now();
+        retryCount = 0;
         if (chunk.chunkIndex != a.next) {
-            if (chunk.chunkIndex < a.chunkCount)
-                a.held.emplace(chunk.chunkIndex, chunk.payload);
+            a.held.emplace(chunk.chunkIndex, chunk.payload);
             Refill(a, r);
             return r;
         }
         a.data.insert(a.data.end(), chunk.payload.begin(), chunk.payload.end());
-        receivedBytes += chunk.payload.size();
         a.next++;
         while (true) {
             auto held = a.held.find(a.next);
             if (held == a.held.end())
                 break;
-            if (held->second.size() > a.size - a.data.size()) {
-                r.step = Step::Failed;
-                r.message = "pack " + a.packId + " exceeded its announced size";
-                return r;
-            }
             a.data.insert(a.data.end(), held->second.begin(), held->second.end());
-            receivedBytes += held->second.size();
             a.held.erase(held);
             a.next++;
         }
-        requestedAt = std::chrono::steady_clock::now();
-        retryCount = 0;
         if (a.next < a.chunkCount) {
             Refill(a, r);
             return r;
@@ -375,7 +370,7 @@ namespace perlin {
             return r;
         }
         if (sizeMatches && hashMatches)
-            RecordCompleted(a.fileName, a.offeredSize, a.size);
+            RecordCompleted(a.fileName, offeredSizes.at(key), a.size);
         Log("packs", "{} saved as {} ({} bytes)", a.packId, a.fileName, a.data.size());
         downloaded++;
         donePacks++;
