@@ -109,3 +109,4 @@ perlin_selftest(java_grass_pack_selftest
     tests/java_grass_pack_selftest.cpp src/client/systems/resources/JavaPack.cpp)
 
 perlin_selftest(liquid_face_clip_selftest tests/liquid_face_clip_selftest.cpp)
+perlin_selftest(grass_side_base_selftest tests/grass_side_base_selftest.cpp)

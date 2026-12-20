@@ -5,6 +5,7 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "util/JsonValue.hpp"
 #include "client/systems/blocks/BiomeTints.hpp"
+#include "client/systems/blocks/GrassSideBase.hpp"
 #include <cstring>
 #include <map>
 #include <unordered_set>
@@ -593,9 +594,11 @@ namespace perlin {
             o[0] = b[0] = s[0];
             o[1] = b[1] = s[1];
             o[2] = b[2] = s[2];
-            o[3] = s[3] >= 128 ? 255 : 0;
-            b[3] = 255;
+            o[3] = s[3] >= kGrassMaskAlphaThreshold ? 255 : 0;
+            b[3] = s[3];
         }
+        TintGrassSideBase({atlas.data() + static_cast<size_t>(baseTile) * px * 4, px * 4},
+                          BiomeTints::kDefaultGrass);
         TileAlpha overlayAlpha;
         overlayAlpha.holes = true;
         SetAlpha(maskTile, overlayAlpha);
@@ -675,8 +678,7 @@ namespace perlin {
                 const auto* src = atlas.data() + static_cast<size_t>(app.side) * pixels * 4;
                 auto* dst = atlas.data() + static_cast<size_t>(base) * pixels * 4;
                 std::copy_n(src, pixels * 4, dst);
-                for (size_t i = 3; i < pixels * 4; i += 4)
-                    dst[i] = 255;
+                TintGrassSideBase({dst, pixels * 4}, BiomeTints::kDefaultGrass);
                 SetAlpha(base, TileAlpha{});
                 pathByTile[base] = baseKey;
                 tileByPng[baseKey] = base;
