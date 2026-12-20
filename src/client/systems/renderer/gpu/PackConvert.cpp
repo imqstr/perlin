@@ -131,15 +131,21 @@ namespace perlin::gpu {
                 c.translucent = IsTranslucentLayer(info->layer);
             }
             const uint16_t block = c.block;
-            c.packId = block && ctx.packBlockId ? ctx.packBlockId(block) : -1;
             const int tile = static_cast<int>(v[0].light >> 16);
             const bool water = tile >= 0 && (tile == ctx.fluidTiles[0] || tile == ctx.fluidTiles[1]);
             const bool lava = tile >= 0 && (tile == ctx.fluidTiles[2] || tile == ctx.fluidTiles[3]);
             if (water || lava) {
                 c.fluid = true;
                 c.packId = ctx.fluidIds[water ? 0 : 1];
-            } else if (block && ctx.isFluid) {
-                c.fluid = ctx.isFluid(block);
+            } else if (block && ctx.resolveBlock) {
+                const auto properties = ctx.resolveBlock(block);
+                c.packId = properties.id;
+                c.fluid = properties.fluid;
+            } else if (block) {
+                if (ctx.packBlockId)
+                    c.packId = ctx.packBlockId(block);
+                if (ctx.isFluid)
+                    c.fluid = ctx.isFluid(block);
             }
             if (block && ctx.blockEmission)
                 c.emission = static_cast<float>(std::clamp(ctx.blockEmission(block), 0, 15));

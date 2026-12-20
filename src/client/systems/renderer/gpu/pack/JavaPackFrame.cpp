@@ -138,9 +138,7 @@ namespace perlin::gpu {
                         return false;
                     }
                     b.needsAlternate = true;
-                    const std::vector<std::array<float, 4>> initial{b.clearColor};
-                    BeginPass(list, {b.tex[1]}, {}, b.w, b.h, false, &initial, "pack alternate clear");
-                    list.end_rendering();
+                    b.pendingClear = true;
                 }
                 const auto target = b.tex[1 - b.cur];
                 if (!b.used || !target || std::ranges::find(targets, target) != targets.end()) {
@@ -194,7 +192,21 @@ namespace perlin::gpu {
         std::memcpy(d.modelView, mv, sizeof(mv));
         d.viewHeight = static_cast<int>(rh);
         if (!BindUniforms(list, *p, d, false)) return false;
-        BeginPass(list, targets, {}, rw, rh, false, toBackbuffer ? &clears : nullptr, "pack pass");
+        // Keep the full attachment clear even for a scaled viewport, blend or discard.
+        // BeginPass treats a negative sentinel as LOAD for untouched MRT slots.
+        static thread_local std::vector<std::array<float, 4>> firstWrites;
+        firstWrites.clear();
+        if (!toBackbuffer && !shadowPass) {
+            for (size_t slot = 0; slot < p->attachments.size(); ++slot) {
+                Buffer& b = bufs[static_cast<size_t>(p->attachments[slot])];
+                if (b.pendingClear && targets[slot] == b.tex[1]) {
+                    firstWrites.resize(slot + 1, std::array<float, 4>{-1e30f, 0, 0, 0});
+                    firstWrites[slot] = b.clearColor;
+                    b.pendingClear = false;
+                }
+            }
+        }
+        BeginPass(list, targets, {}, rw, rh, false, toBackbuffer ? &clears : &firstWrites, "pack pass");
         if (vx || vy || vw != rw || vh != rh) {
             list.set_viewport({static_cast<float>(vx), static_cast<float>(vy), static_cast<float>(vw),
                                static_cast<float>(vh), 0.0f, 1.0f});

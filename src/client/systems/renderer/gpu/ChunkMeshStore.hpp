@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/FixedCullPlan.hpp"
 #include <array>
 #include <memory>
 #include <future>
@@ -95,8 +96,8 @@ namespace perlin::gpu {
             uint32_t page, first, count;
         };
         void BuildCullRecords(RenderLayer layer, std::vector<CullRecord>& records,
-                              std::vector<CullBucket>& buckets, bool caveCulling = true,
-                              bool append = false) const;
+                              std::vector<CullBucket>& buckets, bool caveCulling = true, bool append = false,
+                              std::span<const CullColumn<Chunk>> ordered = {}) const;
         uint64_t CaveEpoch() const {
             return caveEpoch;
         }

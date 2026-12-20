@@ -471,8 +471,11 @@ namespace perlin::gpu {
         ApplyUsage(CollectUsage());
         for (const auto& [name, program] : config.programs)
             for (const auto& [index, flip] : program.flip)
-                if (flip && index >= 0 && index < jshader::kMaxColorTex)
-                    bufs[static_cast<size_t>(index)].used = true;
+                if (flip && index >= 0 && index < jshader::kMaxColorTex) {
+                    auto& buffer = bufs[static_cast<size_t>(index)];
+                    buffer.used = true;
+                    buffer.explicitFlip = true;
+                }
         CreateImplicitImages();
         config.shadowEnabled = instance->ProgramExists("shadow") && instance->ProgramEnabled("shadow");
         if (config.shadowEnabled)

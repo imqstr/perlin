@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/PackBlockCache.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/systems/renderer/gpu/PackVertex.hpp"
 
@@ -39,6 +40,7 @@ namespace perlin::gpu {
         bool dropBlockIds = false;
         std::array<int, 4> fluidTiles{-1, -1, -1, -1};
         std::array<int, 2> fluidIds{-1, -1};
+        std::function<PackBlock(uint16_t)> resolveBlock;
         std::function<int(uint16_t)> packBlockId;
         std::function<bool(uint16_t)> isFluid;
         std::function<int(uint16_t)> blockEmission;

@@ -223,6 +223,14 @@ namespace perlin::audio {
         const std::string cacheKey = (javaFile ? "java:" : "") + file;
         if (const auto it = cache.find(cacheKey); it != cache.end())
             return it->second;
+        auto result = ResolveSound(file, javaFile, root, packRoots, localAssets);
+        StoreCached(cacheKey, result);
+        return result;
+    }
+
+    PcmPtr SoundSystem::ResolveSound(const std::string& file, bool javaFile, const std::string& root,
+                                     const std::vector<std::string>& packRoots,
+                                     const PackAssets& localAssets) {
         PcmPtr result;
         const fs::path relative(file);
         if (file.empty() || relative.has_root_path() || file.find_first_of("\\:") != std::string::npos ||
@@ -245,10 +253,7 @@ namespace perlin::audio {
                     return;
                 }
                 undecodable = true;
-                if (!warned[path + ":" + source]) {
-                    warned[path + ":" + source] = true;
-                    Log("audio", "cannot decode {} in {}: {}; trying the next source", path, source, error);
-                }
+                Log("audio", "cannot decode {} in {}: {}; trying the next source", path, source, error);
             }
         };
         const auto tryDirectory = [&](const std::string& directory) {
@@ -274,11 +279,8 @@ namespace perlin::audio {
             }
         if (!result && !root.empty())
             tryDirectory(root);
-        if (!result && !undecodable && !warned[file]) {
-            warned[file] = true;
+        if (!result && !undecodable)
             Log("audio", "sound file {} not found", file);
-        }
-        StoreCached(cacheKey, result);
         return result;
     }
 
@@ -304,47 +306,6 @@ namespace perlin::audio {
         }
     }
 
-    bool SoundSystem::FindSoundBytes(const std::string& file, bool javaFile, std::vector<uint8_t>& bytes,
-                                     std::string& extension) {
-        const fs::path relative(file);
-        if (file.empty() || relative.has_root_path() || file.find_first_of("\\:") != std::string::npos ||
-            std::ranges::any_of(relative, [](const fs::path& segment) {
-                return segment == "..";
-            }))
-            return false;
-        // Same search order as Load: pack directories, resource pack layers, the base root.
-        const auto trySource = [&](const auto& read) {
-            for (const char* ext : {".fsb", ".ogg", ".wav"}) {
-                const std::string path = relative.extension() == ext ? file : file + ext;
-                if (read(path, bytes)) {
-                    extension = ext;
-                    return true;
-                }
-            }
-            return false;
-        };
-        const auto tryDirectory = [&](const std::string& directory) {
-            return trySource([&](const std::string& path, std::vector<uint8_t>& out) {
-                return file::ReadBytes(fs::path(directory) / path, out);
-            });
-        };
-        if (!javaFile)
-            for (const auto& directory : packRoots)
-                if (tryDirectory(directory))
-                    return true;
-        if (localAssets.read)
-            for (uint32_t i = 0; i < localAssets.layerCount; ++i) {
-                const bool javaLayer = localAssets.javaLayer && localAssets.javaLayer(i);
-                if (javaFile && !javaLayer)
-                    continue;
-                if (trySource([&](const std::string& path, auto& out) {
-                        return localAssets.read(i, path, out);
-                    }))
-                    return true;
-            }
-        return !root.empty() && tryDirectory(root);
-    }
-
     void SoundSystem::PumpPending() {
         if (decoding.empty())
             return;
@@ -356,14 +317,7 @@ namespace perlin::audio {
             PcmPtr pcm = it->second.get();
             const std::string key = it->first;
             it = decoding.erase(it);
-            const bool javaFile = key.starts_with("java:");
-            const std::string file = javaFile ? key.substr(5) : key;
-            // A file that does not decode falls back to the full search, which
-            // tries the remaining formats and sources exactly as before.
-            if (!pcm)
-                pcm = Load(file, javaFile);
-            else
-                StoreCached(key, pcm);
+            StoreCached(key, pcm);
             const auto now = std::chrono::steady_clock::now();
             for (auto v = pendingVoices.begin(); v != pendingVoices.end();) {
                 if (v->key != key) {
@@ -442,32 +396,25 @@ namespace perlin::audio {
         PumpPending();
         Voice voice;
         const std::string cacheKey = (javaFile ? "java:" : "") + chosen->file;
-        // One-shot sounds that are not decoded yet decode in the background.
-        const bool oneShot = playback.loopCount == 0 && !playback.positionSeconds;
+        // A handle, seek, or loop requires a real voice immediately. Java
+        // hurt sounds also use the return value to select a missing-file fallback.
+        const bool oneShot = !playback.distinct && !playback.loopCount && !playback.positionSeconds &&
+                             !playback.immediate && definition != "game.player.hurt" &&
+                             definition != "game.player.die";
         bool deferred = false;
-        if (oneShot && !cache.contains(cacheKey)) {
+        if (background && oneShot && !cache.contains(cacheKey)) {
             if (!decoding.contains(cacheKey)) {
-                std::vector<uint8_t> bytes;
-                std::string extension;
-                if (FindSoundBytes(chosen->file, javaFile, bytes, extension))
-                    decoding.emplace(cacheKey, std::async(std::launch::async,
-                                                          [bytes = std::move(bytes), extension]() -> PcmPtr {
-                                                              auto pcm = std::make_shared<Pcm>();
-                                                              std::string error;
-                                                              if (!DecodeSound(bytes, extension, *pcm, &error))
-                                                                  return {};
-                                                              return pcm;
-                                                          })
-                                                   .share());
-            }
-            // Short sounds decode within a couple of milliseconds: start them now,
-            // exactly as before. Only slow decodes are left to finish in the background.
-            if (const auto job = decoding.find(cacheKey);
-                job != decoding.end() && job->second.wait_for(std::chrono::milliseconds(2)) == std::future_status::ready) {
-                PcmPtr pcm = job->second.get();
-                decoding.erase(job);
-                if (pcm)
-                    StoreCached(cacheKey, pcm);
+                std::packaged_task<PcmPtr()> task([file = chosen->file, javaFile, base = root,
+                                                   dirs = packRoots, assets = localAssets]() -> PcmPtr {
+                    try {
+                        return ResolveSound(file, javaFile, base, dirs, assets);
+                    } catch (...) {
+                        return {};
+                    }
+                });
+                auto ready = task.get_future().share();
+                if (decodeLane.Run(std::move(task)))
+                    decoding.emplace(cacheKey, std::move(ready));
             }
             deferred = decoding.contains(cacheKey);
         }

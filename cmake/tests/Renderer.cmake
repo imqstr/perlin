@@ -336,3 +336,6 @@ target_link_libraries(perlin_entity_scene PRIVATE Threads::Threads)
 target_compile_features(perlin_entity_scene PRIVATE cxx_std_23)
 add_test(NAME entity_scene_smoke COMMAND perlin_entity_scene)
 set_tests_properties(entity_scene_smoke PROPERTIES ENVIRONMENT "PERLIN_SCENE_TEST_ENTITIES=256;PERLIN_SCENE_TEST_STEPS=3")
+
+perlin_selftest(streaming_work_selftest tests/streaming_work_selftest.cpp)
+target_link_libraries(streaming_work_selftest PRIVATE Threads::Threads)

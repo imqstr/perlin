@@ -8,6 +8,8 @@
 #include <map>
 using namespace perlin::gpu;
 int main() {
+    for (unsigned mask = 0; mask < 16; ++mask)
+        assert(PackDeferClear(mask & 1, mask & 2, mask & 4, mask & 8) == (mask == 3));
     for (unsigned mask = 0; mask < 32; ++mask)
         assert(PackShareShadowDepth(mask & 1, mask & 2, mask & 4, mask & 8, mask & 16) ==
                (mask == 1 || mask == 25));

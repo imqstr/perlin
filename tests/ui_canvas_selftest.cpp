@@ -78,6 +78,22 @@ int main() {
     }
     Source source;
     std::vector<Batch> batches;
+    {
+        std::vector<Batch> pool(1);
+        pool.front().vertices.resize(40);
+        pool.front().indices.resize(60);
+        pool.front().texture = 91;
+        pool.front().glint = true;
+        const auto* v = pool.front().vertices.data();
+        const auto* i = pool.front().indices.data();
+        Canvas reused(source, batches, &pool);
+        reused.Quad(2, 0, 0, 10, 10, 0, 0, 1, 1, 0xffffffff);
+        const auto& batch = batches.at(0);
+        Check(batch.vertices.data() == v && batch.indices.data() == i && batch.vertices.size() == 4 &&
+                  batch.indices.size() == 6 && !batch.glint && batch.texture == 2,
+              "Recycled CPU storage without stale geometry or draw state");
+        batches.clear();
+    }
     Canvas c(source, batches);
     c.PushClip(0, 0, 220, 240);
     for (int i = 0; i < 150; ++i) {

@@ -381,12 +381,17 @@ namespace perlin::gpu {
                 instance->GetDirectives().Text("gdepthClearColor").empty())
                 c = {1.0f, 1.0f, 1.0f, 1.0f};
             b.clearColor = c;
+            b.pendingClear = false;
             for (int k = 0; k < 2; k++) {
                 const conduit::texture_handle t = b.tex[k];
                 // Image aliases have one physical texture, not two color attachments.
                 if (!t || (k == 1 && t == b.tex[0]))
                     continue;
 
+                if (PackDeferClear(cfg.clear, k == 1, b.asImage, b.explicitFlip)) {
+                    b.pendingClear = true;
+                    continue;
+                }
                 const bool clear = cfg.clear || PackNeedsClear(resetPackHistory,
                                                                gpu.StateOf(t) == conduit::state::undefined);
                 // A load/store-only render pass cannot change a persistent image.

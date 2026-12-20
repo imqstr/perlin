@@ -14,7 +14,7 @@
 
 namespace perlin::worldview {
     FrameParamsBuilder::FrameParamsBuilder(Deps d)
-        : uiAssets(d.uiAssets), serverPacks(d.serverPacks), debugOverlay(d.debugOverlay), modHost(d.modHost),
+        : serverPacks(d.serverPacks), debugOverlay(d.debugOverlay), modHost(d.modHost),
           replayStudio(d.replayStudio), view(d.view), options(d.options), renderer(d.renderer),
           levelRenderer(d.levelRenderer), hud(d.hud), hudState(d.hudState), fogDefs(d.fogDefs),
           fgActive(d.fgActive), camera(d.camera), player(d.player), blockLight(d.blockLight),
@@ -185,15 +185,8 @@ namespace perlin::worldview {
             if (std::chrono::steady_clock::now() - fogCheck > std::chrono::seconds(2)) {
                 fogCheck = std::chrono::steady_clock::now();
                 fogDefs.Configure(serverPacks.Directories());
-                std::string key;
-                for (const std::string& d : serverPacks.Directories())
-                    key += d + "|";
-                if (key != hudPackKey) {
-                    hudPackKey = key;
-                    uiAssets.ClearItemCache();
-                    if (hud)
-                        hud->Reload();
-                }
+                // Hud::Update already observes server pack generations. A second
+                // invalidation here discarded the newly prepared textures and item index.
             }
             const std::vector<std::string> fogStack = session->Camera().FogStack();
             if (!fogStack.empty()) {

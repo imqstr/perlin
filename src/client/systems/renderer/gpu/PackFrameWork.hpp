@@ -278,6 +278,12 @@ namespace perlin::gpu {
         return mask;
     }
 
+    // Only a normal draw can expose a non-aliased alternate without explicit
+    // flips. In that case its first render pass can perform its clear on load.
+    constexpr bool PackDeferClear(bool clearEveryFrame, bool alternate, bool image, bool explicitFlip) {
+        return clearEveryFrame && alternate && !image && !explicitFlip;
+    }
+
     constexpr bool PackNeedsClear(bool clearEveryFrame, bool undefined) {
         return clearEveryFrame || undefined;
     }

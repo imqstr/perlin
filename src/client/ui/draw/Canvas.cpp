@@ -18,8 +18,8 @@ namespace perlin::ui::draw {
         }
     }
 
-    Canvas::Canvas(TextureSource& textures, std::vector<Batch>& out)
-        : tex(textures), out(out), device(std::max(1, textures.Device())) {
+    Canvas::Canvas(TextureSource& textures, std::vector<Batch>& out, std::vector<Batch>* spare)
+        : tex(textures), out(out), spare(spare), device(std::max(1, textures.Device())) {
         scissors.push_back({false, {0, 0, 0, 0}});
     }
 
@@ -54,6 +54,14 @@ namespace perlin::ui::draw {
         }
         Batch b;
         b.bounds = box;
+        // Only CPU storage is reusable. Never inherit a mesh handle, bounds or draw state.
+        if (spare && out.size() < spare->size()) {
+            auto& old = (*spare)[out.size()];
+            b.vertices.swap(old.vertices);
+            b.indices.swap(old.indices);
+            b.vertices.clear();
+            b.indices.clear();
+        }
         b.vertices.reserve(4);
         b.indices.reserve(6);
         b.texture = texture;

@@ -1,4 +1,5 @@
 #include "client/systems/sprites/UiImagePath.hpp"
+#include "client/systems/sprites/PackFileLookup.hpp"
 #include "client/systems/model/DialFrames.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/sprites/ItemDisplay.hpp"
@@ -74,6 +75,12 @@ namespace perlin::ui {
         }
     }
 
+    static bool MayHaveAsset(const std::string& dir, const std::string& name) {
+        auto& packs = ServerPacks::Instance();
+        static thread_local PackFileLookup lookup;
+        return !packs.Extracted(dir) || lookup.MayExist(packs.Generation(), dir, name);
+    }
+
     static uint64_t TextureGeneration() {
         return (static_cast<uint64_t>(ServerPacks::Instance().Generation()) << 32) ^
                TexturePack::Instance().Generation();
@@ -86,8 +93,11 @@ namespace perlin::ui {
 
     void UiAssets::Configure(const std::string& vanillaRoot, const BlockLibrary* blockLibrary) {
         std::lock_guard lock(mutex);
-        if (root != vanillaRoot)
+        if (root != vanillaRoot) {
+            sizeCache.clear();
+            preparedImages.clear();
             RootGeneration().fetch_add(1, std::memory_order_release);
+        }
         root = vanillaRoot;
         blocks = blockLibrary;
         items.clear();
@@ -196,7 +206,7 @@ namespace perlin::ui {
         const auto dirs = ServerPacks::Instance().Directories();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             for (const auto& name : candidates)
-                if (LoadTexture(*it + "/" + name, out))
+                if (MayHaveAsset(*it, name) && LoadTexture(*it + "/" + name, out))
                     return true;
         auto& pack = TexturePack::Instance();
         if (pack.Active() && pack.LoadCandidates(candidates, out))
@@ -213,7 +223,7 @@ namespace perlin::ui {
         const auto dirs = ServerPacks::Instance().Directories();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             for (const auto& name : candidates)
-                if (ProbeTextureSize(*it + "/" + name, w, h))
+                if (MayHaveAsset(*it, name) && ProbeTextureSize(*it + "/" + name, w, h))
                     return true;
         auto& pack = TexturePack::Instance();
         if (pack.Active()) {
@@ -232,8 +242,54 @@ namespace perlin::ui {
         return false;
     }
 
+    void UiAssets::PrepareHudImages(const std::string& vanilla, const std::vector<std::string>& paths) {
+        // This object belongs to the worker. Never hold the live UI mutex during file IO.
+        root = vanilla;
+        preparedGeneration = TextureGeneration();
+        // The first custom icon can otherwise walk every downloaded texture
+        // directory while painting the hotbar under the shared asset mutex.
+        LoadItemTextureTable();
+        BuildStemIndex();
+        size_t remaining = 8 * 1024 * 1024;
+        for (const auto& path : paths) {
+            if (preparedGeneration != TextureGeneration())
+                return;
+            Sidecar(path);
+            int w = 0, h = 0;
+            if (!ImageSize(path, w, h) || w <= 0 || h <= 0 ||
+                static_cast<uint64_t>(w) * h > remaining / 4)
+                continue;
+            Texture t;
+            if (FindImage(path, t) && t.pixels.size() <= remaining) {
+                remaining -= t.pixels.size();
+                preparedImages.emplace(path, std::move(t));
+            }
+        }
+    }
+
+    void UiAssets::PublishHudImages(UiAssets& prepared) {
+        std::lock_guard lock(mutex);
+        if (prepared.root != root || prepared.preparedGeneration != TextureGeneration())
+            return;
+        sizeGeneration = sidecarGeneration = preparedGeneration = prepared.preparedGeneration;
+        sizeCache.swap(prepared.sizeCache);
+        sidecars.swap(prepared.sidecars);
+        preparedImages.swap(prepared.preparedImages);
+        itemTextures.swap(prepared.itemTextures);
+        itemTableLoaded = prepared.itemTableLoaded;
+        itemTableGeneration = prepared.itemTableGeneration;
+        stemIndex.swap(prepared.stemIndex);
+        stemIndexBuilt = prepared.stemIndexBuilt;
+    }
+
     bool UiAssets::Image(const std::string& rel, Texture& out) {
         std::lock_guard lock(mutex);
+        if (!preparedImages.empty() && preparedGeneration == TextureGeneration()) {
+            if (auto entry = preparedImages.extract(rel)) {
+                out = std::move(entry.mapped());
+                return true;
+            }
+        }
         return FindImage(rel, out);
     }
 
@@ -307,7 +363,7 @@ namespace perlin::ui {
         bool found = false;
         const auto dirs = ServerPacks::Instance().Directories();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
-            if (Slurp(*it + "/" + base + ".json", text)) {
+            if (MayHaveAsset(*it, base + ".json") && Slurp(*it + "/" + base + ".json", text)) {
                 found = true;
                 break;
             }

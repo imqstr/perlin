@@ -81,7 +81,8 @@ namespace perlin::audio {
                         break;
                 }
                 const PlaybackOptions playback{r.loopCount, r.serverInitiated || r.bypassListenerRangeCheck,
-                                               r.handle.has_value(), r.playbackPositionSeconds};
+                                               r.handle.has_value(), r.playbackPositionSeconds,
+                                               r.javaSource.has_value()};
                 uint64_t id = deps.sounds.PlayNamed(r.name, at, r.volume, r.pitch, !r.global, playback);
                 if (id == 0 && live.IsJava() && (r.name == "game.player.hurt" || r.name == "game.player.die"))
                     id = deps.sounds.PlayNamed("damage.hit", at, r.volume, r.pitch, !r.global, playback);
@@ -110,9 +111,10 @@ namespace perlin::audio {
                         if (sound.first == *r.javaSource && (r.name.empty() || sound.second == r.name))
                             deps.engine.Stop(voice);
                     }
-                } else if (r.stopAll)
+                } else if (r.stopAll) {
+                    deps.sounds.CancelPending();
                     deps.engine.StopAll();
-                else
+                } else
                     deps.sounds.Stop(r.name);
                 break;
             case GameSession::SoundRequest::Kind::Control: {
@@ -189,8 +191,8 @@ namespace perlin::audio {
 
     void AudioDirector::Update(GameSession* live, double now, float dt) {
         OpenOnce();
-        deps.sounds.PumpPending();
         if (soundSession != live) {
+            deps.sounds.CancelPending();
             for (const uint64_t voice : serverVoices)
                 deps.engine.Stop(voice);
             serverSounds.clear();
@@ -217,6 +219,7 @@ namespace perlin::audio {
         deps.sounds.Configure(root, deps.packDirectories(),
                               deps.packAssets ? deps.packAssets() : SoundSystem::PackAssets{});
         UpdateListener(live);
+        deps.sounds.PumpPending();
         const Camera& c = deps.camera;
         music.Update(now, live && deps.options.sound.music > 0.0f, [&] {
             const std::string event = live->GameType() == 1 ? "music.game.creative" : "music.game";

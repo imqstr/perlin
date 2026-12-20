@@ -53,6 +53,9 @@ namespace perlin::ui {
             return root;
         }
 
+        // A private workspace for HUD preparation. Only the render thread publishes it.
+        void PrepareHudImages(const std::string& vanilla, const std::vector<std::string>& paths);
+        void PublishHudImages(UiAssets& prepared);
         bool Image(const std::string& rel, Texture& out);
         bool PackImage(const std::string& rel, Texture& out);
         // A special item model's texture: a pack image, or a sheet the client extracted from the Java jar
@@ -113,6 +116,8 @@ namespace perlin::ui {
         bool langLoaded = false;
         uint32_t generation = 0;
         std::unordered_map<std::string, TextureSidecar> sidecars;
+        std::unordered_map<std::string, Texture> preparedImages;
+        uint64_t preparedGeneration = 0;
         uint64_t sidecarGeneration = 0, sizeGeneration = 0;
         std::unordered_map<std::string, std::pair<int, int>> sizeCache;
         std::unordered_map<std::string, std::string> stemIndex;

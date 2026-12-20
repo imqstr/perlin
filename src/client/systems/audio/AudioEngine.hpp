@@ -71,6 +71,7 @@ namespace perlin::audio {
         uint32_t loopCount = 0;
         bool bypassRangeCheck = false, distinct = false;
         std::optional<float> positionSeconds;
+        bool immediate = false;
     };
 
     struct StreamParams {

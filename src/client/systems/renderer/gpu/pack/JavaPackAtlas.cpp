@@ -84,8 +84,7 @@ namespace perlin::gpu {
         blockMatcher = {};
         entityIdMap.clear();
         itemIdMap.clear();
-        paletteMap.assign(65536, -2);
-        fluidMap.assign(65536, 0);
+        paletteMap.Reset();
         fluidIds[0] = fluidIds[1] = -1;
         if (!instance)
             return;
@@ -101,46 +100,21 @@ namespace perlin::gpu {
         fluidIds[1] = blockMatcher.Match(lava);
     }
 
-    int JavaPack::PackBlockId(uint16_t palette) {
-        if (paletteMap.empty())
-            return -1;
-        std::atomic_ref<int16_t> slot(paletteMap[palette]);
-        if (const auto cached = slot.load(std::memory_order_relaxed); cached != -2)
-            return cached;
-        int result = -1;
-        if (blockName) {
-            const jshader::JavaBlock jb = jshader::ToJavaBlock(blockName(palette));
-            result = blockMatcher.Match(jb);
+    PackBlock JavaPack::ResolveBlock(uint16_t palette) {
+        return paletteMap.Get(palette, [&]() -> PackBlock {
+            if (!blockName)
+                return {};
+            auto block = jshader::ToJavaBlock(blockName(palette));
+            const bool fluid = block.name == "water" || block.name == "lava";
+            int result = blockMatcher.Match(block);
             if (result < 0) {
-
-                if (const char* alias = Alias(jb.name)) {
-                    jshader::JavaBlock old = jb;
-                    old.name = alias;
-                    result = blockMatcher.Match(old);
+                if (const char* alias = Alias(block.name)) {
+                    block.name = alias;
+                    result = blockMatcher.Match(block);
                 }
             }
-        }
-        const auto id = static_cast<int16_t>(std::clamp(result, -1, 32000));
-        slot.store(id, std::memory_order_relaxed);
-        return id;
-    }
-
-    bool JavaPack::IsFluidBlock(uint16_t palette) {
-
-        if (fluidMap.size() < 65536)
-            return false;
-        std::atomic_ref<uint8_t> slot(fluidMap[palette]);
-        auto value = slot.load(std::memory_order_relaxed);
-        if (value == 0) {
-            bool fluid = false;
-            if (blockName) {
-                const std::string n = jshader::ToJavaBlock(blockName(palette)).name;
-                fluid = n == "water" || n == "lava";
-            }
-            value = fluid ? 2 : 1;
-            slot.store(value, std::memory_order_relaxed);
-        }
-        return value == 2;
+            return {result, fluid};
+        });
     }
 
     int JavaPack::PackEntityId(const std::string& bedrockType) {
@@ -349,11 +323,8 @@ namespace perlin::gpu {
         for (size_t i = 0; i < fluidTiles.size(); i++)
             context.fluidTiles[i] = fluidTiles[i].load();
         context.fluidIds = {fluidIds[0], fluidIds[1]};
-        context.packBlockId = [this](uint16_t block) {
-            return PackBlockId(block);
-        };
-        context.isFluid = [this](uint16_t block) {
-            return IsFluidBlock(block);
+        context.resolveBlock = [this](uint16_t block) {
+            return ResolveBlock(block);
         };
         context.blockEmission = blockEmission;
         static const bool waterDebug = std::getenv("JSHADER_WATERDBG") != nullptr;

@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/PackBlockCache.hpp"
 #include "client/systems/renderer/gpu/PackMipPolicy.hpp"
 #include "client/systems/renderer/gpu/AtlasMipCache.hpp"
 #include "client/systems/renderer/gpu/GpuChunkCull.hpp"
@@ -243,6 +244,8 @@ namespace perlin::gpu {
             bool used = false;
             bool asImage = false;
             bool needsAlternate = false;
+            bool explicitFlip = false;
+            bool pendingClear = false;
             std::array<float, 4> clearColor{};
             uint32_t w = 0, h = 0;
         };
@@ -387,7 +390,7 @@ namespace perlin::gpu {
                                             conduit::texture_usage usage, const char* name, uint32_t mips = 1);
         conduit::sampler_handle SamplerFor(int id);
         void BuildBlockMap();
-        int PackBlockId(uint16_t palette);
+        PackBlock ResolveBlock(uint16_t palette);
 
         int PackEntityId(const std::string& bedrockType);
         int PackItemId(const std::string& bedrockItem);
@@ -415,8 +418,6 @@ namespace perlin::gpu {
         std::string AlphaFor(const std::string& progName, float defaultRef) const;
         std::string ComputeAlpha(const std::string& progName, float defaultRef) const;
         mutable std::unordered_map<std::string, std::string> alphaCache;
-        bool IsFluidBlock(uint16_t palette);
-        std::vector<uint8_t> fluidMap;
         const jshader::ProgramConfig* BlendConfigFor(const std::string& progName) const;
         Program* Finish(const std::string& key, const std::string& name, const Converted& c,
                         std::shared_ptr<jshader::ProgramSource> source);
@@ -552,7 +553,7 @@ namespace perlin::gpu {
         jshader::BlockIdMatcher blockMatcher;
         std::unordered_map<std::string, int> entityIdMap, itemIdMap, entityIdCache, itemIdCache;
         int fluidIds[2] = {-1, -1};
-        std::vector<int16_t> paletteMap;
+        PackBlockCache paletteMap;
 
         Pool pool;
         std::unordered_map<std::string, std::shared_future<std::shared_ptr<Converted>>> pending;

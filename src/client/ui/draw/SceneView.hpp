@@ -21,6 +21,7 @@ namespace perlin::ui::draw {
 
     struct Rendered {
         std::vector<Batch> batches;
+        std::vector<Batch> spare;
         std::vector<Hit> hits;
         float panoSpan = 0;
         std::vector<Shift> shifts;

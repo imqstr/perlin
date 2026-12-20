@@ -265,7 +265,7 @@ namespace perlin {
         const Level* particleLevel = nullptr;
         FogDefs fogDefs;
         audio::AudioEngine audioEngine;
-        audio::SoundSystem sounds{audioEngine};
+        audio::SoundSystem sounds{audioEngine, true};
         std::unique_ptr<ThreadPool> workers;
         std::unique_ptr<ThreadPool> connectionWorker;
         std::unique_ptr<ThreadPool> samplesWorker;
@@ -933,8 +933,7 @@ namespace perlin {
                                                                       platform->isRunning = false;
                                                                   }}};
         worldview::FrameParamsBuilder frameParams{
-            worldview::FrameParamsBuilder::Deps{uiAssets,
-                                                serverPacks,
+            worldview::FrameParamsBuilder::Deps{serverPacks,
                                                 debugOverlay,
                                                 modHost,
                                                 replayStudio,

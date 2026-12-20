@@ -146,12 +146,14 @@ namespace perlin::gpu {
             return false;
         if (builtGeneration != meshes.MeshEpoch() || builtCaveEnabled != caveCulling ||
             (caveCulling && builtCave != meshes.CaveEpoch())) {
+            const bool rebuild = builtGeneration == ~0ull;
             builtGeneration = ~0ull;
-            cacheValid = false;
+            records.swap(previous);
             records.clear();
+            OrderCullColumns(meshes.ChunkMap(), meshes.LodMap(), ordered);
             layerBuckets.clear();
             for (size_t i = 0; i < kLayers.size(); ++i) {
-                meshes.BuildCullRecords(kLayers[i], records, layerBuckets, caveCulling, true);
+                meshes.BuildCullRecords(kLayers[i], records, layerBuckets, caveCulling, true, ordered);
                 buckets[i].clear();
                 // Conservative portable dispatch limit, including DX12's 65535 workgroups.
                 if (records.size() > 65535u * 64u)
@@ -159,17 +161,31 @@ namespace perlin::gpu {
                 for (const auto& b : layerBuckets)
                     buckets[i].push_back({b.page, b.first, b.count});
             }
+            const auto oldBuffer = recordBuffer;
             if (!Grow(std::max<uint64_t>(records.size(), 1), trimRequested))
                 return false;
             if (trimRequested && records.capacity() > 4 * std::max<size_t>(records.size(), 4096))
                 records.shrink_to_fit();
+            FixedCullWrites plan;
+            plan.Plan(previous, records, rebuild || recordBuffer != oldBuffer);
+            if (trimRequested) {
+                decltype(previous)().swap(previous);
+                decltype(ordered)().swap(ordered);
+            }
             trimRequested = false;
-            if (!records.empty()) {
-                const auto bytes = records.size() * sizeof(ChunkMeshStore::CullRecord);
-                void* out = gpu->StageBuffer(recordBuffer, conduit::state::shader_read_other, 0, bytes);
+            // The dispatch depends on the record bytes, record count and
+            // camera, not the mesh generation. Params below checks the count.
+            if (plan.count)
+                cacheValid = false;
+            constexpr auto stride = sizeof(ChunkMeshStore::CullRecord);
+            for (size_t i = 0; i < plan.count; ++i) {
+                const auto range = plan.ranges[i];
+                const auto bytes = (range.end - range.first) * stride;
+                void* out = gpu->StageBuffer(recordBuffer, conduit::state::shader_read_other,
+                                             range.first * stride, bytes);
                 if (!out)
                     return false;
-                std::memcpy(out, records.data(), bytes);
+                std::memcpy(out, records.data() + range.first, bytes);
             }
             builtGeneration = meshes.MeshEpoch();
             builtCave = meshes.CaveEpoch();

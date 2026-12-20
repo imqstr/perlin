@@ -22,6 +22,17 @@ namespace perlin {
             return dirs.size() > pinned.size();
         }
 
+        bool Extracted(const std::string& dir) const {
+            std::lock_guard lock(mutex);
+            for (const auto& local : pinned)
+                if (local == dir)
+                    return false;
+            for (const auto& mounted : dirs)
+                if (mounted == dir)
+                    return true;
+            return false;
+        }
+
         void AddDirectory(const std::string& directory);
         uint32_t Generation() const {
             return generation;

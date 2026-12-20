@@ -1,5 +1,6 @@
 #pragma once
 #include <deque>
+#include "util/TaskGroup.hpp"
 #include "client/systems/audio/AudioEngine.hpp"
 #include "client/systems/audio/SoundEvents.hpp"
 
@@ -29,7 +30,9 @@ namespace perlin::audio {
 
     class SoundSystem {
     public:
-        explicit SoundSystem(AudioEngine& engine) : engine(engine) {}
+        // Standalone callers that do not pump a frame loop need immediate playback.
+        explicit SoundSystem(AudioEngine& engine, bool background = false)
+            : engine(engine), background(background) {}
 
         struct PackAssets {
             uint64_t generation = 0;
@@ -80,7 +83,13 @@ namespace perlin::audio {
                             const glm::dvec3& position, float volumeScale = 1.0f);
         bool PlayEntityEvent(const std::string& entityType, const std::string& event,
                              const glm::dvec3& position, bool baby = false);
+        void CancelPending() {
+            pendingVoices.clear();
+        }
         void Stop(const std::string& name) {
+            std::erase_if(pendingVoices, [&](const auto& pending) {
+                return pending.definition == name;
+            });
             engine.StopName(name);
         }
 
@@ -107,13 +116,12 @@ namespace perlin::audio {
         std::string root;
         std::vector<std::string> packRoots;
         PackAssets localAssets;
-        // First plays of a sound used to read and fully decode it on the render
-        // thread (tens of milliseconds for a long Ogg file), so a burst of new
-        // sounds in combat froze the game. Files are still found and read here,
-        // in the same order, but one-shot sounds decode on a worker and their
-        // voices start once the samples are ready.
-        bool FindSoundBytes(const std::string& file, bool javaFile, std::vector<uint8_t>& bytes,
-                            std::string& extension);
+        // The application pack callbacks read a generation-checked singleton.
+        // Workers never capture this, the engine, or a pointer into a catalog.
+        bool background;
+        TaskGroup decodeLane{1};
+        static PcmPtr ResolveSound(const std::string& file, bool javaFile, const std::string& root,
+                                   const std::vector<std::string>& packRoots, const PackAssets& localAssets);
         void StoreCached(const std::string& key, const PcmPtr& pcm);
         struct PendingVoice {
             Voice voice;
