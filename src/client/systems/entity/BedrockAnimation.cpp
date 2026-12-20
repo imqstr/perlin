@@ -489,10 +489,8 @@ namespace perlin::entity::bedrock {
             pose["body"].rotation.y += twist;
             auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
             arm.x = aim - (crouch ? 27 : 0) + motion.armRotation.x;
-            if (!usingSpear && jab > 0 && jab < 1) {
-                pose["body"].rotation.y += 10.0f * std::sin(2.0f * pi * std::sqrt(jab));
+            if (!usingSpear && jab > 0 && jab < 1)
                 arm.x += glm::degrees(hand::spear::ThirdPersonAttackArm(jab)) - motion.armRotation.x;
-            }
             arm.y = side * (std::clamp(side * yaw, -60.0f, 45.0f) + motion.armRotation.y) - twist;
             arm.z += side * motion.armRotation.z;
             auto& grip = pose[left ? "leftitem" : "rightitem"];

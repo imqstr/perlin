@@ -804,6 +804,10 @@ int main() {
     Check(Close(offhandJab.at("body").rotation.y, -10) && jabGrip[true].reach < 0 &&
               offhandJab.at("rightarm").rotation == pose().at("rightarm").rotation,
           "an offhand spear jab extends its own grip without restarting the sword arm");
+    std::swap(player.mainHand, player.offHand);
+    const auto rightJab = bedrock::PlayerPose(c, peakTwist, false, false, false, &jabGrip);
+    Check(Close(rightJab.at("body").rotation.y, 10) && jabGrip[false].reach < 0,
+          "a right-hand spear jab applies the torso twist only once");
     player.mainHand.clear();
     player.offHand.clear();
     Check(pose(1).at("rightarm").rotation == pose().at("rightarm").rotation,
