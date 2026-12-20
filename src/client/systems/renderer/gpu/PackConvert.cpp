@@ -85,15 +85,16 @@ namespace perlin::gpu {
             return {v.x, v.y, v.z};
         }
 
-        Vec3 RawNormal(const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3) {
+        Vec3 RawNormal(const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3, bool& validFirst) {
             Vec3 n = Cross(p1 - p0, p2 - p0);
-            if (Dot(n, n) < 1e-12f)
+            validFirst = Dot(n, n) >= 1e-12f;
+            if (!validFirst)
                 n = Cross(p2 - p0, p3 - p0);
             const float len = Length(n);
             return len > 1e-8f ? -n / len : Vec3(0, 1, 0);
         }
 
-        Vec3 QuadTangent(const Vertex* v, const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& normal,
+        Vec3 QuadTangent(const Vertex* v, const Vec3& p0, const Vec3& p1, const Vec3& p2, bool validFirst,
                          float& handedness) {
             const Vec2 uv0(v[0].u, v[0].v), uv1(v[1].u, v[1].v), uv2(v[2].u, v[2].v);
             const Vec3 e1 = p1 - p0, e2 = p2 - p0;
@@ -103,24 +104,24 @@ namespace perlin::gpu {
             if (Dot(tangent, tangent) < 1e-12f)
                 tangent = Vec3(1, 0, 0);
             tangent = tangent * (1.0f / Length(tangent));
-            if (std::fabs(det) > 1e-8f) {
-                const Vec3 bitangent = (e2 * d1.x - e1 * d2.x) / det;
-                handedness = Dot(Cross(normal, tangent), bitangent) < 0.0f ? -1.0f : 1.0f;
-            }
+            // Clockwise faces use -cross(e1, e2), so the UV determinant gives
+            // the opposite sign. A collapsed first triangle has no orientation.
+            handedness = validFirst && det > 1e-8f ? -1.0f : 1.0f;
             return tangent;
         }
 
         QuadBasis ComputeBasis(const Vertex* v, const QuadInfo* info) {
             const Vec3 p0 = PositionOf(v[0]), p1 = PositionOf(v[1]), p2 = PositionOf(v[2]),
                        p3 = PositionOf(v[3]);
-            Vec3 n = RawNormal(p0, p1, p2, p3);
+            bool validFirst;
+            const Vec3 n = RawNormal(p0, p1, p2, p3, validFirst);
             const Vec3 centre = (p0 + p1 + p2 + p3) * 0.25f;
             const Vec3 blockOrigin = info ? Vec3(info->bx, info->by, info->bz) : Floor(centre - n * 0.01f);
             const Vec3 blockCentre = blockOrigin + Vec3(0.5f);
             // Tessellator uses clockwise front faces. The block centre is not a
             // valid normal reference for thin/inset or crossed model geometry.
             float handedness = 1.0f;
-            const Vec3 tangent = QuadTangent(v, p0, p1, p2, n, handedness);
+            const Vec3 tangent = QuadTangent(v, p0, p1, p2, validFirst, handedness);
             return {n, tangent, handedness, blockCentre};
         }
 

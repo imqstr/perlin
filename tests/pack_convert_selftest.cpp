@@ -36,7 +36,8 @@ namespace {
             const glm::vec3 p0(v[0].x, v[0].y, v[0].z), p1(v[1].x, v[1].y, v[1].z),
                 p2(v[2].x, v[2].y, v[2].z), p3(v[3].x, v[3].y, v[3].z);
             glm::vec3 n = glm::cross(p1 - p0, p2 - p0);
-            if (glm::dot(n, n) < 1e-12f)
+            const bool validFirst = glm::dot(n, n) >= 1e-12f;
+            if (!validFirst)
                 n = glm::cross(p2 - p0, p3 - p0);
             const float len = glm::length(n);
             n = len > 1e-8f ? -n / len : glm::vec3(0, 1, 0);
@@ -64,10 +65,11 @@ namespace {
             if (glm::dot(tangent, tangent) < 1e-12f)
                 tangent = glm::vec3(1, 0, 0);
             tangent = glm::normalize(tangent);
-            const float handedness = std::fabs(det) > 1e-8f && glm::dot(glm::cross(n, tangent),
-                                                                        (e2 * d1.x - e1 * d2.x) / det) < 0.0f
-                                         ? -1.0f
-                                         : 1.0f;
+            const float handedness =
+                validFirst && std::fabs(det) > 1e-8f &&
+                        glm::dot(glm::cross(n, tangent), (e2 * d1.x - e1 * d2.x) / det) < 0.0f
+                    ? -1.0f
+                    : 1.0f;
             int packId = block ? c.packBlockId(block) : -1;
             bool fluid = false;
             {
@@ -294,7 +296,14 @@ int main() {
             v.u = 1.0f - v.u;
         ConvertQuads(plate, info, noCallbacks, out);
         std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
-        Check((firstSign ^ tangent[3]) == 0x8000, "mirrored UV reverses tangent sign");
+        Check(firstSign == ToHalf(-1.0f) && tangent[3] == ToHalf(1.0f), "mirrored UV reverses tangent sign");
+        for (auto& v : plate)
+            v.u = 1.0f - v.u;
+        plate[2].x = (plate[0].x + plate[1].x) * 0.5f;
+        plate[2].z = plate[0].z;
+        ConvertQuads(plate, info, noCallbacks, out);
+        std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
+        Check(tangent[3] == ToHalf(1.0f), "collinear first triangle has stable fallback handedness");
     }
     Check(ToHalf(1.0f) == 0x3C00 && ToHalf(0.0f) == 0 && ToHalf(-2.0f) == 0xC000 && ToHalf(1e9f) == 0x7BFF,
           "half conversion");
