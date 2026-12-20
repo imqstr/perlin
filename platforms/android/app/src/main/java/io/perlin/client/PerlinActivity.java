@@ -57,6 +57,8 @@ public class PerlinActivity extends SDLActivity {
         try { new File(data, ".nomedia").createNewFile(); }
         catch (java.io.IOException e) { Log.w("Perlin", "could not create media exclusion marker", e); }
         super.onCreate(savedInstanceState);
+        if (mSurface != null)
+            mSurface.setOnCapturedPointerListener((view, event) -> CapturedMouse.forward(event));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);

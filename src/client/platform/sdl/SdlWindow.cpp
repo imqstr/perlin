@@ -264,8 +264,11 @@ void AppPlatform_SDL::SyncNativeCursorCapture() {
     if (relativeUnavailable) {
         if (nativeCaptured)
             SDL_HideCursor();
-        else
+        else {
             SDL_ShowCursor();
+            // A capture refusal only applies to this gameplay session.
+            relativeUnavailable = false;
+        }
     }
 #endif
     if (cursorCaptured != nativeCaptured) {

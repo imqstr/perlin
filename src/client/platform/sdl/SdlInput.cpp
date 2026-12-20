@@ -219,6 +219,7 @@ void AppPlatform_SDL::SetTouchMode(bool on) {
 #else
     if (on) {
         cursorReturn.reset();
+        nativeCaptureWanted = false;
         if (window && SDL_GetWindowRelativeMouseMode(window))
             SDL_SetWindowRelativeMouseMode(window, false);
         SyncNativeCursorCapture();
@@ -344,6 +345,7 @@ void AppPlatform_SDL::OnFocusLost(const SDL_Event& e, perlin::Input* input) {
     SyncUwpCursor();
 #else
     cursorReturn.reset();
+    nativeCaptureWanted = false;
     if (window && SDL_GetWindowRelativeMouseMode(window))
         SDL_SetWindowRelativeMouseMode(window, false);
     SyncNativeCursorCapture();
@@ -842,8 +844,13 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
             pointerShown = false;
 #endif
         if (input && e.wheel.which != SDL_TOUCH_MOUSEID) {
-            if (e.wheel.x != 0 || e.wheel.y != 0)
+            if (e.wheel.x != 0 || e.wheel.y != 0) {
+#ifdef __ANDROID__
+                // A wheel event can be the first indication that an OTG mouse is connected.
+                SetTouchMode(false);
+#endif
                 input->NoteDevice(perlin::InputDevice::Mouse);
+            }
             input->OnMouseWheel(e.wheel.y);
         }
         break;

@@ -148,6 +148,9 @@ target_link_libraries(mobile_import_selftest PRIVATE SDL3::SDL3)
 add_test(NAME mobile_import_selftest COMMAND mobile_import_selftest)
 add_test(NAME mobile_platform_selftest COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/mobile_platform_selftest.py")
+add_test(NAME android_mouse_selftest COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/android_mouse_selftest.py")
+set_tests_properties(android_mouse_selftest PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME android_storage_migration_selftest COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/android_storage_migration_selftest.py")
 set_tests_properties(android_storage_migration_selftest PROPERTIES SKIP_RETURN_CODE 77)
