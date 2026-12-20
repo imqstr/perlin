@@ -23,6 +23,22 @@ if(NOT TARGET conduit::conduit)
             ${_perlin_conduit_patch})
         unset(_perlin_conduit_patch)
         FetchContent_MakeAvailable(conduit)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CONDUIT_METAL AND NOT FETCHCONTENT_SOURCE_DIR_CONDUIT)
+            # Also handle already-populated FetchContent trees whose original
+            # patch command will not run again on a normal reconfigure.
+            set(_mailbox_patch "${CMAKE_CURRENT_LIST_DIR}/ConduitMetalMailbox.patch")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_mailbox_patch}")
+            execute_process(COMMAND git apply --reverse --check "${_mailbox_patch}"
+                WORKING_DIRECTORY "${conduit_SOURCE_DIR}" RESULT_VARIABLE _installed ERROR_QUIET)
+            if(NOT _installed EQUAL 0)
+                execute_process(COMMAND git apply "${_mailbox_patch}"
+                    WORKING_DIRECTORY "${conduit_SOURCE_DIR}" RESULT_VARIABLE _result ERROR_VARIABLE _err)
+                if(NOT _result EQUAL 0)
+                    message(WARNING "Conduit Metal mailbox unavailable for this revision: ${_err}")
+                endif()
+            endif()
+            target_include_directories(conduit PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../src/client/platform/macos")
+        endif()
     endif()
 endif()
 

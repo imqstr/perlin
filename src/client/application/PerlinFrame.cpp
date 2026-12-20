@@ -14,6 +14,9 @@
 #include <algorithm>
 #include <cmath>
 #include "util/Platform.hpp"
+#if defined(__APPLE__) && !defined(PERLIN_IOS)
+#include "client/platform/macos/MetalPresentation.hpp"
+#endif
 #include <functional>
 #include <ctime>
 #include <vector>
@@ -856,6 +859,10 @@ namespace perlin {
             debugOverlay.state.fps = static_cast<int>(
                 (static_cast<double>(frames) + static_cast<double>(generated)) / seconds + 0.5);
             debugOverlay.state.renderedFps = static_cast<int>(frames / seconds + 0.5);
+#if defined(__APPLE__) && !defined(PERLIN_IOS)
+            const int displayed = platform::MetalPresentation::TakeDisplayed();
+            debugOverlay.state.displayedFps = displayed < 0 ? -1 : static_cast<int>(displayed / seconds + 0.5);
+#endif
             int low = debugOverlay.state.fps;
             if (loop->frameMsCount >= 120) {
                 static thread_local std::vector<float> recent;

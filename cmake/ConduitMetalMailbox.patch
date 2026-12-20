@@ -1,0 +1,63 @@
+--- a/src/metal/metal_instance.mm
++++ b/src/metal/metal_instance.mm
+@@ -4,2 +4,5 @@
+ #import <CoreGraphics/CoreGraphics.h>
++#if TARGET_OS_OSX
++#include "MetalMailbox.hpp"
++#endif
+ #include <cstdio>
+@@ -15,2 +18,5 @@
+             ~swapchain_impl() override {
++#if TARGET_OS_OSX
++                mailbox_.Reset();
++#endif
+                 device_.wait_idle();
+@@ -61,2 +67,12 @@
+                 const autorelease_scope pool;
++#if TARGET_OS_OSX
++                if (present_mode_ == present_mode::immediate && desc_.allow_sampling) {
++                    if (auto texture = mailbox_.Acquire(layer_, width_, height_, drawable_)) {
++                        device_.set_surface_texture(handle_, texture);
++                        out.texture = handle_;
++                        out.index = counter_++ % image_count();
++                        return true;
++                    }
++                }
++#endif
+                 drawable_ = [layer_ nextDrawable];
+@@ -71,2 +87,19 @@
+             void present() override {
++#if TARGET_OS_OSX
++                if (drawable_)
++                    mailbox_.Track(drawable_);
++                if (present_mode_ == present_mode::immediate && desc_.allow_sampling) {
++                    const autorelease_scope pool;
++                    if (drawable_)
++                        present_drawable();
++                    else
++                        device_.set_surface_texture(handle_, nil);
++                    mailbox_.Submitted(layer_, device_.queue());
++                    return;
++                }
++#endif
++                present_drawable();
++            }
++
++            void present_drawable() {
+                 if (!drawable_)
+@@ -86,2 +119,5 @@
+             bool resize(uint32_t w, uint32_t h) override {
++#if TARGET_OS_OSX
++                mailbox_.Reset();
++#endif
+                 width_ = w;
+@@ -99,2 +135,3 @@
+ #if TARGET_OS_OSX
++                mailbox_.Reset();
+                 layer_.displaySyncEnabled = mode != present_mode::immediate;
+@@ -113,2 +150,5 @@
+             swapchain_desc desc_;
++#if TARGET_OS_OSX
++            perlin::platform::MetalMailbox mailbox_;
++#endif
+             CAMetalLayer* layer_ = nil;
