@@ -307,6 +307,14 @@ namespace perlin::ui::draw {
                         c.Bg(0xffffff, 128);
                 }
             }
+            if (c.Has("ghdr")) {
+                c.s.pointer = false;
+                c.Bg(0x000000, 96);
+            }
+            if (c.Has("gbg")) {
+                c.s.pointer = false;
+                c.Bg(0x000000, 64);
+            }
             if (c.Has("cnt"))
                 c.s.align = 2;
             if (c.Has("fxd"))

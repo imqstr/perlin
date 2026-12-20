@@ -656,7 +656,16 @@ namespace perlin::ui {
                 path = "textures/items/" + c;
             }
             Texture t;
-            if (!FindImage(path, t) && !FindImage("textures/items/spawn_eggs/" + c, t)) {
+            bool found = FindImage(path, t);
+            if (!found) {
+                for (const char* sub : {"spawn_eggs/", "candles/", "harness/", "spear/", "nautilus_armor/"}) {
+                    if (FindImage(std::string("textures/items/") + sub + c, t)) {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (!found) {
                 if (it == itemTextures.end() ||
                     !FindImage(it->second[static_cast<size_t>(
                                    std::clamp(aux, 0, static_cast<int>(it->second.size()) - 1))],

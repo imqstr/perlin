@@ -54,15 +54,10 @@ namespace perlin::ui {
             int x, y;
             CreativeSlotPos(id, survival, x, y);
             BeginSlot(b, id, px + x, py + y);
-            const char* background = nullptr;
-            if (kind == creative::CellKind::CollapsedGroup)
-                background = "textures/ui/recipe_book_light_button";
-            else if (kind == creative::CellKind::ExpandedGroup)
-                background = "textures/ui/recipe_book_dark_button_pressed";
+            if (kind == creative::CellKind::ExpandedGroup)
+                kit::Box(b, 1, 1, 16, 16, "ghdr", {}, "3");
             else if (kind == creative::CellKind::GroupItem)
-                background = "textures/ui/recipe_book_dark_button";
-            if (background)
-                kit::Image(b, 0, 0, 18, 18, background, "3");
+                kit::Box(b, 1, 1, 16, 16, "gbg", {}, "3");
             if (item.Empty() && iconIndex >= 0)
                 AddSprite(b, "ui_slot_icons.png", iconIndex * 16, 0, 16, 16, 1, 1);
             AddSlotItem(b, item, -1, 10);
@@ -109,9 +104,12 @@ namespace perlin::ui {
                                   : t == kCreativeSearchTab ? "textures/ui/magnifyingGlass"
                                                             : "textures/ui/inventory_icon";
             const bool inventory = t == kCreativeSurvivalTab;
-            SceneNode& node = kit::Image(tabs, static_cast<float>(px + x + (inventory ? 4 : 5)),
-                                         static_cast<float>(iy + (inventory ? 2 : 0)),
-                                         inventory ? 19.0f : 17.0f, inventory ? 13.0f : 17.0f, texture, "4");
+            const bool searchTab = t == kCreativeSearchTab;
+            const float iconW = inventory ? 19.0f : searchTab ? 16.0f : 17.0f;
+            const float iconH = inventory ? 13.0f : searchTab ? 16.0f : 17.0f;
+            SceneNode& node =
+                kit::Image(tabs, static_cast<float>(px + x + (inventory ? 4 : 5)),
+                           static_cast<float>(iy + (inventory ? 2 : 0)), iconW, iconH, texture, "4");
             node.cls = "ticon";
         }
 

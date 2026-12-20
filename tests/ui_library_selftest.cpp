@@ -116,7 +116,9 @@ int main() {
         SpawnEggTextureKey("zombified_piglin_spawn_egg") == "spawn_egg_zombified_piglin" &&
         SpawnEggTextureKey("tropical_fish_spawn_egg") == "spawn_egg_tropicalfish" &&
         SpawnEggTextureKey("zombie_spawn_egg") == "spawn_egg_zombie" &&
-        SpawnEggTextureKey("spyglass").empty();
+        SpawnEggTextureKey("spyglass").empty() && flatTexture("glass_pane") == "textures/blocks/glass" &&
+        flatTexture("light_gray_stained_glass_pane") == "textures/blocks/glass_silver" &&
+        flatTexture("red_stained_glass_pane") == "textures/blocks/glass_red";
     std::ofstream(dir / "pack/dynamic.json")
         << R"({"namespace":"dynamic","screen":{"type":"panel","$control":"button@dynamic.template","controls":[{"$control":{"size":[21,22]}}]},"template":{"type":"button","marker":"inherited","controls":[{"label":{"type":"label","text":"Play"}}]}})";
     UiLibrary lib3;

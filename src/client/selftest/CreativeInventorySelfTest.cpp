@@ -364,11 +364,40 @@ namespace perlin::selftest {
                                              "textures/ui/magnifyingGlass", "textures/ui/inventory_icon"},
                     "actual tab scene uses fixed Bedrock composite textures in UI order");
             for (const char* path :
-                 {"textures/ui/recipe_book_light_button", "textures/ui/recipe_book_dark_button_pressed",
-                  "textures/ui/recipe_book_dark_button", "textures/ui/recipe_book_expand_icon",
-                  "textures/ui/recipe_book_collapse_icon"})
+                 {"textures/ui/recipe_book_expand_icon", "textures/ui/recipe_book_collapse_icon"})
                 t.Check(std::ranges::find(images, path) != images.end(),
-                        "actual group scene exposes the corresponding native header/child texture");
+                        "actual group scene exposes the native expand/collapse indicator textures");
+            bool noBevelButtons = true;
+            bool expandedTintOk = false;
+            bool childTintOk = false;
+            bool searchIconNativeSize = false;
+            const auto checkGeometry = [&](const auto& self,
+                                           const std::vector<ui::SceneNode>& nodes) -> void {
+                for (const auto& node : nodes) {
+                    if (node.kind == ui::SceneNode::Image) {
+                        if (node.src == "textures/ui/recipe_book_light_button" ||
+                            node.src == "textures/ui/recipe_book_dark_button_pressed" ||
+                            node.src == "textures/ui/recipe_book_dark_button")
+                            noBevelButtons = false;
+                        if (node.src == "textures/ui/magnifyingGlass")
+                            searchIconNativeSize = node.w == 16.0f && node.h == 16.0f;
+                    } else if (node.kind == ui::SceneNode::Box) {
+                        if (node.cls == "ghdr" && node.x == 1.0f && node.y == 1.0f && node.w == 16.0f &&
+                            node.h == 16.0f)
+                            expandedTintOk = true;
+                        if (node.cls == "gbg" && node.x == 1.0f && node.y == 1.0f && node.w == 16.0f &&
+                            node.h == 16.0f)
+                            childTintOk = true;
+                    }
+                    self(self, node.children);
+                }
+            };
+            checkGeometry(checkGeometry, doc.scene.nodes);
+            t.Check(noBevelButtons,
+                    "creative group cells keep the uniform slot chrome without Bedrock bevels");
+            t.Check(expandedTintOk && childTintOk,
+                    "expanded group headers and children use flat inset slot tints");
+            t.Check(searchIconNativeSize, "search tab icon renders at its native 16x16 size");
         }
         net::context::SetProtocol(previousProtocol);
         return t.Finish();

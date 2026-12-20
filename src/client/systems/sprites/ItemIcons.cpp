@@ -53,35 +53,40 @@ namespace perlin::ui {
         const auto dirs = serverPacks.Directories();
         for (auto layer = dirs.rbegin(); layer != dirs.rend(); ++layer) {
             const auto& dir = *layer;
-            std::error_code ec;
-            const fs::path base = fs::path(dir) / "textures";
-            for (fs::recursive_directory_iterator it(base, fs::directory_options::skip_permission_denied, ec),
-                 end;
-                 !ec && it != end; it.increment(ec)) {
-                if (!it->is_regular_file(ec))
-                    continue;
-                const std::string name = it->path().filename().string();
-                constexpr std::string_view kSet = ".texture_set.json";
-                std::string stem;
-                size_t extSize = 0;
-                if (name.size() > kSet.size() &&
-                    name.compare(name.size() - kSet.size(), kSet.size(), kSet) == 0) {
-                    stem = name.substr(0, name.size() - kSet.size());
-                    extSize = kSet.size();
-                } else {
-                    const std::string ext = it->path().extension().string();
-                    if (ext != ".png" && ext != ".tga")
+            // Scan textures/items before textures/ so flat item icons win over block UV sheets
+            // sharing the same stem (e.g. candles).
+            const fs::path roots[2] = {fs::path(dir) / "textures" / "items", fs::path(dir) / "textures"};
+            for (const fs::path& base : roots) {
+                std::error_code ec;
+                for (fs::recursive_directory_iterator
+                         it(base, fs::directory_options::skip_permission_denied, ec),
+                     end;
+                     !ec && it != end; it.increment(ec)) {
+                    if (!it->is_regular_file(ec))
                         continue;
-                    stem = it->path().stem().string();
-                    extSize = ext.size();
+                    const std::string name = it->path().filename().string();
+                    constexpr std::string_view kSet = ".texture_set.json";
+                    std::string stem;
+                    size_t extSize = 0;
+                    if (name.size() > kSet.size() &&
+                        name.compare(name.size() - kSet.size(), kSet.size(), kSet) == 0) {
+                        stem = name.substr(0, name.size() - kSet.size());
+                        extSize = kSet.size();
+                    } else {
+                        const std::string ext = it->path().extension().string();
+                        if (ext != ".png" && ext != ".tga")
+                            continue;
+                        stem = it->path().stem().string();
+                        extSize = ext.size();
+                    }
+                    const auto relative = it->is_symlink(ec) ? fs::relative(it->path(), dir, ec)
+                                                             : it->path().lexically_relative(dir);
+                    std::string rel = relative.generic_string();
+                    if (ec || rel.size() < extSize)
+                        continue;
+                    rel.resize(rel.size() - extSize);
+                    stemIndex.emplace(std::move(stem), std::move(rel));
                 }
-                const auto relative = it->is_symlink(ec) ? fs::relative(it->path(), dir, ec)
-                                                         : it->path().lexically_relative(dir);
-                std::string rel = relative.generic_string();
-                if (ec || rel.size() < extSize)
-                    continue;
-                rel.resize(rel.size() - extSize);
-                stemIndex.emplace(std::move(stem), std::move(rel));
             }
         }
     }
