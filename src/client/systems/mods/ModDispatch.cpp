@@ -1,6 +1,7 @@
 #include "client/systems/mods/ModInternal.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -17,6 +18,17 @@
 
 namespace perlin::mods {
     using Clock = std::chrono::steady_clock;
+
+    namespace {
+        // Raises a profiling peak. The counters publish no other data, so relaxed ordering is
+        // enough; the exchange loop keeps a concurrent update or reset from being overwritten by a
+        // stale maximum. A failed exchange reloads current and retries only while value is larger.
+        void StoreMax(std::atomic<uint64_t>& peak, uint64_t value) {
+            uint64_t current = peak.load(std::memory_order_relaxed);
+            while (current < value &&
+                   !peak.compare_exchange_weak(current, value, std::memory_order_relaxed)) {}
+        }
+    }
 
     bool HostBridge::Call(ModManager::Plugin& plugin, WasmInstance::HostContext& ctx, const uint64_t* a,
                           uint32_t n, uint64_t* r) {
@@ -227,14 +239,12 @@ namespace perlin::mods {
         const auto observedNs = static_cast<uint64_t>(elapsed * 1000000.0);
         mod.observedEventNanos.fetch_add(observedNs, std::memory_order_relaxed);
         mod.observedEvents.fetch_add(1, std::memory_order_relaxed);
-        mod.observedPeakNanos.store(
-            std::max(mod.observedPeakNanos.load(std::memory_order_relaxed), observedNs),
-            std::memory_order_relaxed);
+        StoreMax(mod.observedPeakNanos, observedNs);
         if (mod.profileEnabled.load(std::memory_order_relaxed)) {
             const auto ns = static_cast<uint64_t>(elapsed * 1000000.0);
             mod.events.fetch_add(1, std::memory_order_relaxed);
             mod.eventNanos.fetch_add(ns, std::memory_order_relaxed);
-            mod.maxEventNanos.store(std::max(mod.maxEventNanos.load(), ns), std::memory_order_relaxed);
+            StoreMax(mod.maxEventNanos, ns);
         }
         if (!mod.job.error.empty()) {
             const std::string message = mod.job.error;
