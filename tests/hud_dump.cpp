@@ -156,7 +156,11 @@ int main(int argc, char** argv) {
     const std::string pack = argc > 1 ? argv[1] : "/tmp/pdata/Perlin/bedrock-samples/repo/resource_pack";
     const float W = argc > 2 ? std::atof(argv[2]) : 427, H = argc > 3 ? std::atof(argv[3]) : 240;
     UiLibrary lib;
-    lib.SetRoots({pack + "/ui"});
+    // HUD_PACK_UI: a resource pack's ui folder layered over vanilla, as server packs are.
+    std::vector<std::string> roots{pack + "/ui"};
+    if (const char* extra = std::getenv("HUD_PACK_UI"))
+        roots.insert(roots.begin(), extra);
+    lib.SetRoots(roots);
     if (!lib.Scan()) {
         std::fprintf(stderr, "no ui files\n");
         return 1;
@@ -196,6 +200,10 @@ int main(int argc, char** argv) {
     }
     if (argc > 4)
         state.itemName = argv[4], state.itemNameAlpha = 1;
+    if (const char* tip = std::getenv("HUD_TIP")) {
+        state.tipText = tip;
+        state.tipVisible = true;
+    }
     HudData data(state);
     UiServices services;
     services.textWidth = [](const std::string& t, float s, FontKind font) {

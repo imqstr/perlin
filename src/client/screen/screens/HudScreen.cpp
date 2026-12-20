@@ -421,6 +421,10 @@ namespace perlin::screen {
         s.actionBarSerial = text.actionSerial;
         s.actionBarAge = actionTicks > 0 ? GameSession::TitleText::Elapsed(text.actionAt, now) / 20.0 : 0.0;
         s.actionBarAlpha = ui::ActionBarAlpha(actionTicks, static_cast<float>(actionTicks - actionRemaining));
+        s.tipText = text.tip;
+        s.tipVisible = text.TipRemaining(now) > 0;
+        s.tipSerial = text.tipSerial;
+        s.tipAge = s.tipVisible ? GameSession::TitleText::Elapsed(text.tipAt, now) / 20.0 : 0.0;
         s.title = titleTicks > 0 ? text.title : std::string{};
         s.titleSerial = text.titleSerial;
         s.titleAge = titleTicks > 0 ? GameSession::TitleText::Elapsed(text.titleAt, now) / 20.0 : 0.0;

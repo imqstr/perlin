@@ -223,6 +223,8 @@ namespace perlin::ui {
             return set(N(s.titleAlpha));
         if (name == "#hud_actionbar_text_string"sv)
             return set(json::Value(s.actionBar));
+        if (name == "#tip_text"sv)
+            return set(json::Value(s.tipText));
         if (name == "#hud_title_text_string"sv)
             return set(json::Value(s.title));
         if (name == "#hud_subtitle_text_string"sv)
@@ -383,6 +385,13 @@ namespace perlin::ui {
                 f.age = s.actionBarAge;
                 items.push_back(std::move(f));
             }
+        } else if (name == "hud_tip_text_factory") {
+            if (s.visible && s.tipVisible && !s.tipText.empty()) {
+                FactoryItem f{"hud_tip_text", {}, {}, -1, {}, 0};
+                f.identity = "tip:" + std::to_string(s.tipSerial);
+                f.age = s.tipAge;
+                items.push_back(std::move(f));
+            }
         } else if (name == "hud_title_text_factory" || name == "hud_transition_image_factory") {
             if (s.visible && !s.title.empty()) {
                 FactoryItem f{name == "hud_title_text_factory" ? "hud_title_text" : "transition_image",
@@ -517,6 +526,9 @@ namespace perlin::ui {
         mixs(s.actionBar);
         mixq(s.actionBarAlpha);
         mix(s.actionBarSerial);
+        mixs(s.tipText);
+        mix(s.tipVisible);
+        mix(s.tipSerial);
         mixs(s.title);
         mixs(s.subtitle);
         mix(s.titleSerial);
