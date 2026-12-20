@@ -1,6 +1,7 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/screen/screens/forms/FormImages.hpp"
 #include "util/FileIo.hpp"
+#include "util/PackPath.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 
@@ -107,6 +108,20 @@ int main(int argc, char** argv) {
     }
     std::string error;
     TexturePack& pack = TexturePack::Instance();
+    {
+        const fs::path unicode = u8"\u00a7a Snow \u96ea \U0001f332.mcpack";
+        fs::copy_file(tmp / "packs/Zipped.mcpack", tmp / "packs" / unicode);
+        const std::string invalid("bad\0name", 8);
+        Texture loaded;
+        CHECK(pack.OpenStack((tmp / "packs").string(), {invalid, paths::PackName(unicode)}, error));
+        CHECK(!error.empty() && pack.Load("textures/blocks/dirt.png", loaded) && loaded.width == 64);
+        CHECK(!pack.OpenStack((tmp / "packs").string(), {invalid}, error));
+        CHECK(!error.empty() && !pack.Active());
+        const fs::path folder = u8"\u96ea";
+        fs::copy(tmp / "packs/Fake 64x", tmp / "packs" / folder, fs::copy_options::recursive);
+        CHECK(pack.Open((tmp / "packs").string(), paths::PackName(folder), error));
+        CHECK(pack.Load("textures/blocks/stone.png", loaded) && loaded.width == 64);
+    }
     CHECK(pack.Open((tmp / "packs").string(), "Fake 64x", error));
     CHECK(pack.Active());
     Texture probe;

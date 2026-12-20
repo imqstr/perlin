@@ -3,6 +3,7 @@
 #include "client/ui/draw/Color.hpp"
 
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -13,7 +14,8 @@ namespace perlin::ui::draw {
         bool hasBg = false;
         Color bg;
         Color color = Rgb(0xffffff);
-        std::string family = "minecraft-shadow";
+        // Borrowed from a scene node or a theme literal for the duration of painting.
+        std::string_view family = "minecraft-shadow";
         float size = 8;
         float line = 9;
         int align = 0;

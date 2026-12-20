@@ -180,3 +180,4 @@ perlin_selftest(winter_rendering_selftest
     src/client/systems/javashaders/Biomes.cpp
     src/client/systems/javashaders/ShaderUsage.cpp
     src/client/systems/javashaders/GlslTokens.cpp)
+perlin_selftest(pack_path_selftest tests/pack_path_selftest.cpp)

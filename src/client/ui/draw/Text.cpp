@@ -4,11 +4,12 @@
 #include "client/ui/TenFont.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
 namespace perlin::ui::draw {
-    Face FaceFromFamily(const std::string& family, float size, bool bold, bool italic) {
+    Face FaceFromFamily(std::string_view family, float size, bool bold, bool italic) {
         Face face;
         for (auto kind : kThemeFonts) {
             const std::string_view prefix = FontFamily(kind);
@@ -24,7 +25,7 @@ namespace perlin::ui::draw {
         face.italic = italic;
         face.size = std::max(size, 1.0f);
         if (const size_t at = family.rfind("-size-"); at != std::string::npos) {
-            const float requested = std::strtof(family.c_str() + at + 6, nullptr);
+            const float requested = std::strtof(std::string(family.substr(at + 6)).c_str(), nullptr);
             if (std::isfinite(requested) && requested > 0 && requested <= 4096)
                 face.size = requested;
         }
@@ -97,10 +98,20 @@ namespace perlin::ui::draw {
                          TextSink& sink) {
             const float s = f.size / 8.0f;
             const McFont& font = McFont::Instance();
-            size_t gi = 0;
+            // Populate the atlas before binding it, and decode common HUD runs once
+            // across the shadow, outline and main passes. Dynamic glyphs may be
+            // evicted during population, so never retain pointers to them.
+            std::array<uint32_t, 128> codepoints;
+            size_t count = 0, gi = 0;
             uint32_t gc;
-            while (McFont::Next(text, gi, gc))
+            while (McFont::Next(text, gi, gc)) {
+                if (count < codepoints.size())
+                    codepoints[count] = gc;
+                ++count;
                 font.Get(gc);
+            }
+            const bool cached = count <= codepoints.size();
+            const bool javaMetrics = McFont::JavaMetrics();
             const uint32_t texture = sink.Texture("mcfont:atlas#" + std::to_string(font.Version()));
             const float device = static_cast<float>(std::max(1, sink.Device()));
             // The layout and every colored run share the same fractional GUI scale.
@@ -113,7 +124,9 @@ namespace perlin::ui::draw {
                 float pen = 0;
                 size_t i = 0;
                 uint32_t cp;
-                while (McFont::Next(text, i, cp)) {
+                while (cached ? i < count : McFont::Next(text, i, cp)) {
+                    if (cached)
+                        cp = codepoints[i++];
                     const McFont::Glyph& g = font.Get(cp);
                     if (g.width > 0) {
                         const float gx = x + pen + ox + g.left * kGeo;
@@ -139,8 +152,7 @@ namespace perlin::ui::draw {
                         }
                     }
                     {
-                        const float adv =
-                            McFont::JavaMetrics() ? font.Advance(cp) : static_cast<float>(g.advance);
+                        const float adv = javaMetrics ? font.Advance(cp) : static_cast<float>(g.advance);
                         pen += (adv + (f.bold && adv > 0 ? 1.0f : 0.0f)) * kGeo;
                     }
                 }

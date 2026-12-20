@@ -12,12 +12,16 @@ int main() {
     assert(!mips.valid(a));
     mips.generated(a); mips.generated(a); mips.generated(b);
     assert(mips.valid(a) && mips.valid(b) && !mips.valid(recycled));
+    for (int i = 0; i < 100; ++i) {
+        mips.beginFrame(false);
+        assert(mips.valid(a) && mips.valid(b));
+    }
     mips.written(a);
     assert(!mips.valid(a) && mips.valid(b));
     mips.generated(a); mips.generated(recycled);
     mips.written(b);
     assert(mips.valid(a) && mips.valid(recycled) && !mips.valid(b));
-    mips.clear();
+    mips.beginFrame(true);
     assert(!mips.valid(a) && !mips.valid(recycled));
     mips.generated({}); assert(!mips.valid({}));
     assert(PackMipCount(1920, 1080, true, format_use::mip_blit) == 11);

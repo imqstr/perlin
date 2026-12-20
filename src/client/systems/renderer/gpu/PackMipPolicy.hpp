@@ -5,10 +5,14 @@
 #include <vector>
 #include <conduit/device.hpp>
 namespace perlin::gpu {
-    // Per-frame validity of mip chains. Every base-level write invalidates
+    // Validity of mip chains. Every base-level write invalidates
     // that texture; ping-pong buffers track independent versions.
     class PackMipValidity {
     public:
+        void beginFrame(bool reset) {
+            if (reset)
+                clear();
+        }
         bool valid(conduit::texture_handle h) const { return std::ranges::find(ready, h) != ready.end(); }
         void generated(conduit::texture_handle h) { if (h && !valid(h)) ready.push_back(h); }
         void written(conduit::texture_handle h) { std::erase(ready, h); }

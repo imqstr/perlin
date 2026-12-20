@@ -169,7 +169,9 @@ namespace perlin {
         size_t draws = 0;
         for (View v : stage.views)
             draws += views[static_cast<size_t>(v)].draws.size();
-        if (!draws && !stage.clearColor && !stage.clearDepth)
+        // A depth-only clear with no draws and no surviving depth has no
+        // consumer. Avoid loading and storing the entire screen color for it.
+        if (!draws && !stage.clearColor && (!stage.clearDepth || (stage.discardDepth && !stage.overwrite)))
             return;
         if (PERLIN_ENV("PERLIN_JAVA_DBG") && stage.toScreen) {
             static int s = 0;

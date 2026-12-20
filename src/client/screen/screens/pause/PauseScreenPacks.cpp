@@ -1,3 +1,4 @@
+#include "util/PackPath.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include <system_error>
@@ -56,12 +57,12 @@ namespace perlin::screen {
         std::error_code e;
         std::filesystem::create_directories(dir, e);
         for (const auto& entry : std::filesystem::directory_iterator(dir, e)) {
-            // A name the process code page cannot hold (Windows before UTF-8 code pages) throws on
-            // conversion. Such a pack could not be opened by name either, so leave it out of the list.
+            // Texture pack names round-trip through UTF-8 settings and native paths.
             std::string name, ext;
             try {
-                name = entry.path().filename().string();
-                ext = str::Lower(entry.path().extension().string());
+                name =
+                    allowMcpack ? paths::PackName(entry.path().filename()) : entry.path().filename().string();
+                ext = str::Lower(paths::PackName(entry.path().extension()));
             } catch (const std::system_error&) {
                 continue;
             }
@@ -73,18 +74,27 @@ namespace perlin::screen {
 
     const PackMeta& PauseScreen::PackMetaFor(const std::string& dir, const std::string& name) {
         const std::string path = dir + "/" + name;
-        std::error_code e;
-        const std::string stamp =
-            std::to_string(std::filesystem::is_directory(path, e) ? 0 : std::filesystem::file_size(path, e)) +
-            ":" +
-            std::to_string(
-                static_cast<long long>(std::filesystem::last_write_time(path, e).time_since_epoch().count()));
         auto& slot = packUi.metaCache[path];
-        if (slot.stamp != stamp) {
-            slot.stamp = stamp;
-            slot.meta = ReadPackMeta(path, services.options.language);
-            if (slot.meta.hasIcon)
-                services.uiAssets.SetHead("pack:" + path, slot.meta.icon);
+        std::string error;
+        if (!paths::TryPack(dir, name, error, [&](const std::filesystem::path& native) {
+                std::error_code e;
+                const std::string stamp =
+                    std::to_string(std::filesystem::is_directory(native, e)
+                                       ? 0
+                                       : std::filesystem::file_size(native, e)) +
+                    ":" +
+                    std::to_string(static_cast<long long>(
+                        std::filesystem::last_write_time(native, e).time_since_epoch().count()));
+                if (slot.stamp != stamp) {
+                    slot.stamp = stamp;
+                    slot.meta = ReadPackMeta(native, services.options.language);
+                    if (slot.meta.hasIcon)
+                        services.uiAssets.SetHead("pack:" + path, slot.meta.icon);
+                }
+                return true;
+            })) {
+            slot = {};
+            slot.meta.name = name;
         }
         return slot.meta;
     }

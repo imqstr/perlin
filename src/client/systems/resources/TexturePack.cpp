@@ -1,3 +1,4 @@
+#include "util/PackPath.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 
 #include "client/systems/resources/JavaPack.hpp"
@@ -92,7 +93,7 @@ namespace perlin {
                  !ec && it != end; it.increment(ec)) {
                 std::error_code entryError;
                 if (fs::is_regular_file(it->symlink_status(entryError)) && !entryError)
-                    files.push_back(it->path().lexically_relative(dir).generic_string());
+                    files.push_back(paths::PackName(it->path().lexically_relative(dir)));
             }
             std::ranges::sort(files);
             return files;
@@ -156,7 +157,7 @@ namespace perlin {
             using Layer = TexturePack::Impl::Layer;
             std::error_code ec;
             if (!fs::exists(source, ec)) {
-                error = "no such texture pack: " + source.generic_string();
+                error = "no such texture pack: " + paths::PackName(source);
                 return false;
             }
             const bool directory = fs::is_directory(source, ec);
@@ -167,7 +168,7 @@ namespace perlin {
                 files = FolderFiles(source);
             } else {
                 if (!OpenZipReader(first->zip, source, first->zipFile)) {
-                    error = "not a readable zip/mcpack archive: " + source.generic_string();
+                    error = "not a readable zip/mcpack archive: " + paths::PackName(source);
                     return false;
                 }
                 first->zipOpen = first->zipMode = true;
@@ -178,7 +179,7 @@ namespace perlin {
             }
             const auto roots = packroots::Discover(files);
             if (roots.empty()) {
-                error = "no supported resource-pack contents inside " + source.generic_string();
+                error = "no supported resource-pack contents inside " + paths::PackName(source);
                 return false;
             }
             std::vector<std::unique_ptr<Layer>> opened;
@@ -187,7 +188,7 @@ namespace perlin {
                 layer->label = name;
                 layer->java = root.java;
                 if (directory) {
-                    layer->folder = (source / root.prefix).generic_string();
+                    layer->folder = paths::PackName(source / paths::PackPath(root.prefix));
                     const std::string prefix = str::Lower(root.prefix);
                     for (const auto& path : files) {
                         const auto lower = str::Lower(path);
@@ -201,7 +202,7 @@ namespace perlin {
                 } else {
                     if (!layer->zipOpen) {
                         if (!OpenZipReader(layer->zip, source, layer->zipFile)) {
-                            error = "could not open supplementary pack layer: " + source.generic_string();
+                            error = "could not open supplementary pack layer: " + paths::PackName(source);
                             return false;
                         }
                         layer->zipOpen = layer->zipMode = true;
@@ -241,9 +242,15 @@ namespace perlin {
         });
         error.clear();
         impl->serverLoaded = false;
+        const auto mount = [&](const std::string& directory, const std::string& name,
+                               const std::string& label, std::string& message) {
+            return paths::TryPack(directory, name, message, [&](const fs::path& source) {
+                return OpenPackLayers(impl->layers, source, label, message);
+            });
+        };
         if (!impl->serverOverlay.empty()) {
             std::string one;
-            impl->serverLoaded = OpenPackLayers(impl->layers, fs::path(impl->serverOverlay), "server", one);
+            impl->serverLoaded = mount({}, impl->serverOverlay, "server", one);
             if (!impl->serverLoaded)
                 error += one;
         }
@@ -251,7 +258,7 @@ namespace perlin {
             if (name.empty())
                 continue;
             std::string one;
-            if (!OpenPackLayers(impl->layers, fs::path(packsDir) / name, name, one))
+            if (!mount(packsDir, name, name, one))
                 error += (error.empty() ? "" : "; ") + one;
         }
         return !impl->layers.empty();
@@ -561,7 +568,7 @@ namespace perlin {
         const auto found = l->folderIndex.find(str::Lower(rel));
         if (found == l->folderIndex.end())
             return false;
-        std::ifstream in(fs::path(l->folder) / found->second, std::ios::binary);
+        std::ifstream in(paths::PackPath(l->folder) / paths::PackPath(found->second), std::ios::binary);
         if (!in)
             return false;
         file::ReadRest(in, out);
@@ -600,7 +607,8 @@ namespace perlin {
                 const auto found = l->folderIndex.find(str::Lower(rel));
                 if (found == l->folderIndex.end())
                     continue;
-                std::ifstream in(fs::path(l->folder) / found->second, std::ios::binary);
+                std::ifstream in(paths::PackPath(l->folder) / paths::PackPath(found->second),
+                                 std::ios::binary);
                 if (!in)
                     continue;
                 out.emplace_back(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -637,11 +645,12 @@ namespace perlin {
                         out.push_back(path);
             } else if (!l->folder.empty()) {
                 std::error_code ec;
-                for (const auto& entry : fs::directory_iterator(fs::path(l->folder) / dirRel, ec))
+                for (const auto& entry :
+                     fs::directory_iterator(paths::PackPath(l->folder) / paths::PackPath(dirRel), ec))
                     if (entry.is_regular_file(ec)) {
                         const std::string rel =
                             (dirRel.empty() || dirRel.back() == '/' ? dirRel : dirRel + "/") +
-                            entry.path().filename().string();
+                            paths::PackName(entry.path().filename());
                         if (matches(str::Lower(rel)))
                             out.push_back(rel);
                     }
@@ -656,7 +665,7 @@ namespace perlin {
             if (path.size() > 240 || path.find_first_of("\\:") != std::string::npos ||
                 path.find('\0') != std::string::npos || path.front() == '/')
                 return false;
-            for (const auto& part : fs::path(path))
+            for (const auto& part : paths::PackPath(path))
                 if (part == ".." || part == "." || part.empty())
                     return false;
             return true;
@@ -665,7 +674,7 @@ namespace perlin {
         bool AssetPath(const fs::path& root, const std::string& rel, fs::path& out) {
             out = root;
             std::error_code ec;
-            for (const auto& part : fs::path(rel)) {
+            for (const auto& part : paths::PackPath(rel)) {
                 if (part.empty())
                     continue;
                 out /= part;
@@ -723,7 +732,8 @@ namespace perlin {
         }
         fs::path file;
         const auto found = l->folderIndex.find(str::Lower(path));
-        if (l->folder.empty() || found == l->folderIndex.end() || !AssetPath(l->folder, found->second, file))
+        if (l->folder.empty() || found == l->folderIndex.end() ||
+            !AssetPath(paths::PackPath(l->folder), found->second, file))
             return false;
         std::error_code ec;
         if (!fs::is_regular_file(file, ec) || ec)
@@ -771,13 +781,13 @@ namespace perlin {
                     return false;
         } else {
             fs::path folder;
-            if (l->folder.empty() || !AssetPath(l->folder, directory, folder))
+            if (l->folder.empty() || !AssetPath(paths::PackPath(l->folder), directory, folder))
                 return false;
             std::error_code ec;
             for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
                 if (it->symlink_status(ec).type() != fs::file_type::regular)
                     continue;
-                if (!add((directory.empty() ? "" : directory + "/") + it->path().filename().string()))
+                if (!add((directory.empty() ? "" : directory + "/") + paths::PackName(it->path().filename())))
                     return false;
             }
             if (ec)

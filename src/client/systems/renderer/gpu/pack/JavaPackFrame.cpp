@@ -283,19 +283,34 @@ namespace perlin::gpu {
 
     void JavaPack::CopyAttachment(conduit::command_list& list, conduit::texture_handle src,
                                   conduit::texture_handle dst) {
-        if (src == dst)
+        const AttachmentCopy copy{src, dst};
+        CopyAttachments(list, std::span(&copy, 1));
+    }
+
+    // Each group consists of independent surfaces. Transition the whole group
+    // once so D3D12 and Vulkan can schedule the copies behind one barrier batch.
+    void JavaPack::CopyAttachments(conduit::command_list& list, std::span<const AttachmentCopy> copies) {
+        if (copies.empty())
             return;
-        mipValidity.written(dst);
-        const Gpu::TextureTransition copies[] = {{src, conduit::state::copy_src},
-                                                 {dst, conduit::state::copy_dst}};
-        gpu.TransitionBatch(list, copies);
-        conduit::texture_copy c;
-        const conduit::texture_desc* sd = gpu.Dev().get_desc(src);
-        c.width = sd ? sd->width : width;
-        c.height = sd ? sd->height : height;
-        list.copy_texture(dst, src, std::span<const conduit::texture_copy>(&c, 1));
-        // The next use batches its own transition. In particular a cached
-        // shadow can go directly from copy destination to copy source.
+        static thread_local std::vector<Gpu::TextureTransition> transitions;
+        transitions.clear();
+        for (auto [src, dst] : copies) {
+            if (!src || !dst || src == dst)
+                continue;
+            transitions.push_back({src, conduit::state::copy_src});
+            transitions.push_back({dst, conduit::state::copy_dst});
+        }
+        gpu.TransitionBatch(list, transitions);
+        for (auto [src, dst] : copies) {
+            if (!src || !dst || src == dst)
+                continue;
+            mipValidity.written(dst);
+            conduit::texture_copy c{};
+            const auto* sd = gpu.Dev().get_desc(src);
+            c.width = sd ? sd->width : width;
+            c.height = sd ? sd->height : height;
+            list.copy_texture(dst, src, std::span<const conduit::texture_copy>(&c, 1));
+        }
     }
 
     bool JavaPack::DepthToEngine(conduit::command_list& list, const Output& out) {
@@ -526,7 +541,9 @@ namespace perlin::gpu {
 
     bool JavaPack::Record(conduit::command_list& list, const FrameParams& params, const Output& out) {
         engineDepthReady = false;
-        mipValidity.clear();
+        // Render attachments, copies and storage writes invalidate individual
+        // chains. Unchanged history and reused shadows survive frame boundaries.
+        mipValidity.beginFrame(resetPackHistory || params.teleported);
         lastError.clear();
         frameIncomplete = false;
         pipelinePending = false;
@@ -597,16 +614,18 @@ namespace perlin::gpu {
             return false;
         }
         // Preserve the last successful image in the physical main buffer.
-        // Each frame starts with the same main/alternate attachment mapping.
+        std::array<AttachmentCopy, jshader::kMaxColorTex + 2> history{};
+        size_t count = 0;
         for (size_t i = 0; i < bufs.size(); ++i) {
             const Buffer& b = bufs[i];
             if (!b.used || b.cur == 0 || config.color[i].clear)
                 continue;
-            CopyAttachment(list, b.tex[1], b.tex[0]);
+            history[count++] = {b.tex[1], b.tex[0]};
         }
         for (int i = 0; i < 2; ++i)
             if (shadowColorFlipped[i] && !config.shadowColorClear[i])
-                CopyAttachment(list, shadowColor[i], shadowColorAlt[i]);
+                history[count++] = {shadowColor[i], shadowColorAlt[i]};
+        CopyAttachments(list, std::span(history.data(), count));
         GpuMark(list, "depth to engine");
         engineDepthReady = DepthToEngine(list, out);
         ++completedFrames;

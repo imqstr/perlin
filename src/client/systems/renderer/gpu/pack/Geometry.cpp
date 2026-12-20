@@ -748,10 +748,10 @@ namespace perlin::gpu {
         const bool partial = shadowPartial && shadowCacheValid && shadowCacheDepth;
         if (partial) {
             GpuMark(list, "shadow cached");
-            CopyAttachment(list, shadowCacheDepth, shadowDepth);
-            for (int i = 0; i < 2; i++)
-                if (shadowColor[i] && shadowCacheColor[i])
-                    CopyAttachment(list, shadowCacheColor[i], shadowColor[i]);
+            const AttachmentCopy copies[] = {{shadowCacheDepth, shadowDepth},
+                                             {shadowCacheColor[0], shadowColor[0]},
+                                             {shadowCacheColor[1], shadowColor[1]}};
+            CopyAttachments(list, copies);
             shadowCacheAge++;
         } else {
             static thread_local std::vector<conduit::texture_handle> colors;
@@ -795,10 +795,10 @@ namespace perlin::gpu {
             DrawLayers(list, "shadow_solid", {RenderLayer::Solid}, false, true, 8, -1.0f);
         }
         if (!partial && shadowCacheOn && shadowSkipState == 1 && EnsureShadowCache()) {
-            CopyAttachment(list, shadowDepth, shadowCacheDepth);
-            for (int i = 0; i < 2; i++)
-                if (shadowColor[i] && shadowCacheColor[i])
-                    CopyAttachment(list, shadowColor[i], shadowCacheColor[i]);
+            const AttachmentCopy copies[] = {{shadowDepth, shadowCacheDepth},
+                                             {shadowColor[0], shadowCacheColor[0]},
+                                             {shadowColor[1], shadowCacheColor[1]}};
+            CopyAttachments(list, copies);
             shadowCacheValid = true;
             shadowCacheGeneration = meshes.Generation();
             shadowCacheAge = 0;

@@ -434,6 +434,13 @@ namespace perlin::ui::draw {
         s.nowrap = parent.nowrap;
         s.pre = parent.pre;
         s.pointer = parent.pointer;
+        if (n.cls.empty()) {
+            if (n.kind == SceneNode::Label && n.w > 0)
+                s.nowrap = false;
+            if (n.id == "tip" || n.id == "cursor" || n.id == "top")
+                s.pointer = false;
+            return s;
+        }
         Ctx c{n, anc, hover, s};
         if (c.Has("clip"))
             s.clip = true;

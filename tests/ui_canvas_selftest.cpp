@@ -31,7 +31,7 @@ namespace {
 
 // Deterministic text metrics keep the scene test independent of installed resource packs.
 namespace perlin::ui::draw {
-    Face FaceFromFamily(const std::string&, float, bool, bool) {
+    Face FaceFromFamily(std::string_view, float, bool, bool) {
         return {};
     }
     FontMetrics MetricsFor(const Face&) {
@@ -96,6 +96,11 @@ int main() {
     }
     Canvas c(source, batches);
     c.PushClip(0, 0, 220, 240);
+    c.Item("hidden", 5, -100, 16, 16, 1, false);
+    Check(source.reads == 0 && batches.empty(), "Clipped icon fetched a texture");
+    c.Item("overlap", 5, -18, 16, 16, 1, false);
+    Check(source.reads == 1 && batches.empty(), "Potentially visible oversized icon was skipped");
+    source.reads = 0;
     for (int i = 0; i < 150; ++i) {
         const float y = static_cast<float>(i * 20 - 600);
         c.Solid(0, y, 200, 18, {30, 60, 50, 230});

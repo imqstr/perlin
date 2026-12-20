@@ -267,7 +267,12 @@ namespace perlin::ui::draw {
                     Ctx c;
                     c.n = &n;
                     c.parent = parent;
-                    const auto& path = PathOf(parent);
+                    // HUD ancestor selectors exist only for link/button states.
+                    // Ordinary labels, images and rectangles inherit style directly.
+                    static const std::vector<const SceneNode*> emptyPath;
+                    const bool needsPath = scene.theme != Theme::Hud || HasClass(n, "ul") ||
+                                           HasClass(n, "hv") || HasClass(n, "df");
+                    const auto& path = needsPath ? PathOf(parent) : emptyPath;
                     const Style& ps = parent >= 0 ? arena[static_cast<size_t>(parent)].style : rootStyle;
                     c.style = ResolveStyle(scene.theme, n, ps, path, hover);
                     if (c.style.hoverDependent)

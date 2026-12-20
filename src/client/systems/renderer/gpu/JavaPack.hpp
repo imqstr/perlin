@@ -6,6 +6,7 @@
 #include "client/systems/renderer/gpu/PackVisibilityPolicy.hpp"
 #include "client/systems/renderer/gpu/PackFrameWork.hpp"
 #include <chrono>
+#include <span>
 #include "client/systems/javashaders/BlockStates.hpp"
 #include "client/systems/javashaders/FrameTracker.hpp"
 #include "client/systems/javashaders/PipelineConfig.hpp"
@@ -512,6 +513,10 @@ namespace perlin::gpu {
                         float alphaRef);
         bool DepthToEngine(conduit::command_list& list, const Output& out);
         bool engineDepthReady = false;
+        struct AttachmentCopy {
+            conduit::texture_handle source, destination;
+        };
+        void CopyAttachments(conduit::command_list& list, std::span<const AttachmentCopy> copies);
         void CopyAttachment(conduit::command_list& list, conduit::texture_handle src,
                             conduit::texture_handle dst);
 

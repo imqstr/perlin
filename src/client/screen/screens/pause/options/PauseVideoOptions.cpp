@@ -1,3 +1,4 @@
+#include "util/PackPath.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/javashaders/ShaderScreens.hpp"
@@ -354,9 +355,13 @@ namespace perlin::screen {
         m.Header("Available");
         std::vector<std::string> found;
         for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-            const std::string ext = entry.path().extension().string();
-            if (entry.is_directory(ec) || ext == ".zip" || ext == ".mcpack")
-                found.push_back(entry.path().filename().string());
+            try {
+                const std::string ext = paths::PackName(entry.path().extension());
+                if (entry.is_directory(ec) || ext == ".zip" || ext == ".mcpack")
+                    found.push_back(paths::PackName(entry.path().filename()));
+            } catch (const std::system_error&) {
+                continue;
+            }
         }
         std::ranges::sort(found);
         for (const std::string& name : found) {

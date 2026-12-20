@@ -143,6 +143,16 @@ namespace perlin::ui::draw {
     void Canvas::Item(const std::string& key, float x, float y, float w, float h, float alpha, bool glint) {
         if (key.empty() || w <= 0 || h <= 0 || alpha <= 0)
             return;
+        // Custom models can extend beyond the slot. Cull before requesting
+        // their CPU bake only if even the expanded, snapped bounds are clipped.
+        if (scissors.back().on && shift < 0) {
+            constexpr float margin =
+                float(ui::kOverflowIconPx - ui::kOverflowIconSlotPx) / (2.f * ui::kOverflowIconSlotPx);
+            const float mx = w * margin, my = h * margin;
+            if (Outside({Snap(x - mx), Snap(y - my), Snap((x - mx) + (w + 2 * mx)),
+                         Snap((y - my) + (h + 2 * my))}))
+                return;
+        }
         const TexInfo t = tex.Get("mcicon:" + key);
         if (!t.handle) {
             starved = true;

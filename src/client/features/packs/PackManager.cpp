@@ -1,3 +1,4 @@
+#include "util/PackPath.hpp"
 #include "client/systems/resources/BundledShaderPack.hpp"
 #include "client/features/packs/PackManager.hpp"
 #include "client/systems/audio/AudioEngine.hpp"
@@ -32,7 +33,7 @@ namespace perlin::packs {
           resetLevelScreens(std::move(d.resetLevelScreens)) {}
 
     namespace {
-        std::string TreeStamp(const std::string& path) {
+        std::string TreeStamp(const std::filesystem::path& path) {
             std::error_code ec;
             uint64_t h = 1469598103934665603ull;
             const auto mix = [&h](uint64_t v) {
@@ -284,19 +285,32 @@ namespace perlin::packs {
             HotStamps out;
             out.textureNames = texturePacks;
             out.shaderName = shaderPack;
-            for (const std::string& name : texturePacks)
-                out.tex += TreeStamp(paths::DataDir() + "/texturepacks/" + name) + ";";
+            for (const std::string& name : texturePacks) {
+                std::string stamp, error;
+                if (!paths::TryPack(paths::DataDir() + "/texturepacks", name, error, [&](const auto& path) {
+                        stamp = TreeStamp(path);
+                        return true;
+                    }))
+                    stamp = "invalid";
+                out.tex += stamp + ";";
+            }
             out.shader = "none";
             if (!shaderPack.empty()) {
-                const std::string root = paths::DataDir() + "/shaderpacks/" + shaderPack;
-                std::error_code isDir;
-                if (std::filesystem::is_directory(root, isDir)) {
-                    out.shader.clear();
-                    for (const char* sub : {"dxbc", "glsl", "spirv", "essl", "metal", "pack.json"})
-                        out.shader += TreeStamp(root + "/" + sub) + ";";
-                } else {
-                    out.shader = TreeStamp(root);
-                }
+                std::string error;
+                if (!paths::TryPack(paths::DataDir() + "/shaderpacks", shaderPack, error,
+                                    [&](const auto& root) {
+                                        std::error_code isDir;
+                                        if (std::filesystem::is_directory(root, isDir)) {
+                                            out.shader.clear();
+                                            for (const char* sub :
+                                                 {"dxbc", "glsl", "spirv", "essl", "metal", "pack.json"})
+                                                out.shader += TreeStamp(root / sub) + ";";
+                                        } else {
+                                            out.shader = TreeStamp(root);
+                                        }
+                                        return true;
+                                    }))
+                    out.shader = "invalid";
             }
             return out;
         };
