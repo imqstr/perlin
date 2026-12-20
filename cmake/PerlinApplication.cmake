@@ -40,6 +40,8 @@ elseif(WIN32)
     file(WRITE "${PERLIN_ICON_RC}" "101 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/platforms/windows/perlin.ico\"\n")
     set_source_files_properties("${PERLIN_ICON_RC}" PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/platforms/windows/perlin.ico")
     add_executable(Perlin WIN32 ${PERLIN_SOURCES} ${PERLIN_EMBED_SOURCE} ${PERLIN_EMBED_NAMES_SOURCE} "${PERLIN_ICON_RC}")
+    # Merged into the linker's manifest: UTF-8 becomes the process code page, so narrow paths are lossless.
+    target_sources(Perlin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/platforms/windows/perlin.manifest")
 elseif(PERLIN_IOS)
     add_executable(Perlin MACOSX_BUNDLE ${PERLIN_SOURCES} ${PERLIN_EMBED_SOURCE} ${PERLIN_EMBED_NAMES_SOURCE})
     set_target_properties(Perlin PROPERTIES
