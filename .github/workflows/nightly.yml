@@ -1,0 +1,37 @@
+name: Queue nightlies
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: queue-dev-nightlies
+  queue: max
+
+jobs:
+  dispatch:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Queue a separate build for each new commit, oldest first
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$BEFORE" == 0000000000000000000000000000000000000000 ]]; then
+            # Branch creation must not rebuild the entire history of main.
+            echo "$GITHUB_SHA" > "$RUNNER_TEMP/commits"
+          else
+            git rev-list --reverse --topo-order "$BEFORE..$GITHUB_SHA" > "$RUNNER_TEMP/commits"
+          fi
+          while read -r sha; do
+            gh workflow run build.yml --ref dev -f nightly_commit="$sha"
+          done < "$RUNNER_TEMP/commits"

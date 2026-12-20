@@ -12,5 +12,9 @@ namespace perlin::update {
     std::string LocalFileUrl(const std::filesystem::path& path);
     bool IsReleaseCommit(std::string_view commit);
     bool IsReleaseTag(std::string_view tag);
+    constexpr bool AlreadyInstalled(bool switchingChannel, bool sameCommit, double run, int installedRun) {
+        // Stable and nightly packages can share a commit, but have different feeds.
+        return (!switchingChannel && sameCommit) || (installedRun > 0 && run > 0 && run <= installedRun);
+    }
     bool VerifyPackage(const std::filesystem::path& path, std::string_view digest);
 }

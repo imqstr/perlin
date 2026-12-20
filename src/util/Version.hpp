@@ -1,7 +1,7 @@
 #pragma once
 
 #ifndef PERLIN_VERSION
-#define PERLIN_VERSION "1.0.0"
+#define PERLIN_VERSION "dev"
 #endif
 
 namespace perlin {

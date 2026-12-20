@@ -1,7 +1,7 @@
 # Downloads and packages
 
-Every build of `main` (the `nightly` release) and every `v*` tag publishes the same program in
-these shapes:
+The rolling nightly from `dev` and versioned releases from `main` use the
+following packages. See [publishing and update channels](auto-update.md).
 
 | File | What it is |
 |---|---|

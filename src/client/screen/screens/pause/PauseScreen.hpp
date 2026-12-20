@@ -293,6 +293,8 @@ namespace perlin::screen {
         std::function<display::FullscreenModes()> fullscreenModes = [] {
             return display::FullscreenModes{};
         };
+        std::function<std::string()> nightlyLabel;
+        std::function<void()> downloadNightly;
     };
 
     struct PackMenuInput {

@@ -586,7 +586,9 @@ namespace perlin {
             },
             [this] {
                 return platform->GetFullscreenModes();
-            }};
+            },
+            update::NightlyLabel,
+            update::DownloadNightly};
         screen::PauseScreen& pause = screens.Emplace<screen::PauseScreen>(
             screen::Id::Pause, screen::Traits{true}, screenHost, pauseHost);
         std::unique_ptr<GameSession> session;

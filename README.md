@@ -32,9 +32,9 @@ Perlin is actively developed. Compatibility and feature availability vary across
 
 Perlin targets Windows, macOS, Linux, FreeBSD, Android, iOS, and the web. Xbox Developer Mode, OpenBSD, and NetBSD are experimental ports.
 
-Download the latest available build from [Releases](https://github.com/theperlinproject/perlin/releases), or [play in your browser](https://theperlinproject.github.io/perlin/).
+Download the [stable release](https://github.com/theperlinproject/perlin/releases/latest) or [nightly build](https://github.com/theperlinproject/perlin/releases/tag/nightly), or [play in your browser](https://theperlinproject.github.io/perlin/).
 
-For 64-bit ARM Android phones and tablets, including the Galaxy S21 FE, download [the ARM64 APK (`Perlin.apk`)](https://github.com/theperlinproject/perlin/releases/download/nightly/Perlin.apk). The ARM32 and x86_64 APKs are for devices that need those architectures.
+For 64-bit ARM Android phones and tablets, including the Galaxy S21 FE, download [the ARM64 APK (`Perlin.apk`)](https://github.com/theperlinproject/perlin/releases/latest/download/Perlin.apk). The ARM32 and x86_64 APKs are for devices that need those architectures.
 
 ## The Perlin Project
 

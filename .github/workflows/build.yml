@@ -1,12 +1,16 @@
 name: Build
+run-name: ${{ inputs.nightly_commit && format('Nightly {0}', inputs.nightly_commit) || github.event.head_commit.message || github.ref_name }}
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
     inputs:
+      nightly_commit:
+        description: Commit on dev supplied by the nightly queue. Leave empty for a nonpublishing build.
+        required: false
+        type: string
       conduit_ref:
         description: Conduit branch, tag, or commit with native WindowsStore support (UWP only)
         required: false
@@ -17,14 +21,15 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  queue: max
 
 env:
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
   DEPS_CACHE_VERSION: v5
 
-  PERLIN_UPDATE_CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && 'stable' || 'nightly' }}
-  PERLIN_UPDATE_FLAGS: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && format('-DPERLIN_BUILD_COMMIT={0} -DPERLIN_UPDATE_REPO={1} -DPERLIN_BUNDLE_VERSION=1.0.{2} -DPERLIN_UPDATE_RUN={2} -DPERLIN_UPDATE_CHANNEL={3}', github.sha, github.repository, github.run_number, startsWith(github.ref, 'refs/tags/v') && 'stable' || 'nightly') || '' }}
+  PERLIN_SOURCE_SHA: ${{ inputs.nightly_commit || github.sha }}
+  PERLIN_UPDATE_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'stable' || 'nightly' }}
+  PERLIN_UPDATE_FLAGS: ${{ (github.event_name == 'push' || inputs.nightly_commit != '') && format('-DPERLIN_BUILD_COMMIT={0} -DPERLIN_UPDATE_REPO={1} -DPERLIN_BUNDLE_VERSION=1.0.{2} -DPERLIN_UPDATE_RUN={2} -DPERLIN_UPDATE_CHANNEL={3}', inputs.nightly_commit || github.sha, github.repository, github.run_number, github.ref == 'refs/heads/main' && 'stable' || 'nightly') || '' }}
   EMSDK_VERSION: 4.0.10
   OPENSSL_VERSION: openssl-3.0.15
   SDL_REF: release-3.4.18
@@ -38,7 +43,29 @@ env:
   PERLIN_FFMPEG_CACHE: ${{ github.workspace }}/.ffmpeg-cache
 
 jobs:
+  publication:
+    if: ${{ github.event_name != 'push' || !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ inputs.nightly_commit && '0' || '1' }}
+      - name: Verify the requested revision belongs to dev before using signing jobs
+        if: inputs.nightly_commit != ''
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/dev && "$PERLIN_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git merge-base --is-ancestor "$PERLIN_SOURCE_SHA" HEAD
+          git checkout --detach "$PERLIN_SOURCE_SHA"
+      - id: version
+        if: github.event_name == 'push' || inputs.nightly_commit != ''
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 tools/package/release_version.py
+
   native:
+    needs: publication
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
 
@@ -64,6 +91,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Restore pinned FFmpeg SDK
         id: ffmpeg-cache
         uses: actions/cache/restore@v4
@@ -362,7 +391,8 @@ jobs:
             for ($i = 1; $i -le 3; $i++) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep (20 * $i) }
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
-          $version = "1.0.${{ github.run_number }}"
+          $version = (Get-Content -Raw VERSION).Trim()
+          if ($env:PERLIN_UPDATE_CHANNEL -eq 'nightly') { $version += "-nightly.$env:GITHUB_RUN_NUMBER" }
           & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$env:GITHUB_WORKSPACE\dist" "/DOutputDir=$env:GITHUB_WORKSPACE\pkg" `
             "/DOutputName=Perlin-${{ matrix.name }}-setup" /DArch=x64 "/DAppUrl=https://github.com/${{ github.repository }}" platforms\windows\perlin.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -423,7 +453,7 @@ jobs:
         if: matrix.appimage
         run: |
           arch=$([ "${{ matrix.appimage }}" = aarch64 ] && echo arm64 || echo amd64)
-          sh tools/package/make-deb.sh dist "pkg/Perlin-${{ matrix.name }}.deb" "1.0.${{ github.run_number }}" "$arch"
+          sh tools/package/make-deb.sh dist "pkg/Perlin-${{ matrix.name }}.deb" "1:$(cat VERSION)+build.$GITHUB_RUN_NUMBER" "$arch"
           dpkg-deb --info "pkg/Perlin-${{ matrix.name }}.deb"
       - name: Upload Debian package
         if: matrix.appimage
@@ -471,10 +501,13 @@ jobs:
           if-no-files-found: error
 
   shader-pack:
+    needs: publication
     name: shader-pack
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -521,10 +554,13 @@ jobs:
           if-no-files-found: error
 
   windows-arm64:
+    needs: publication
     name: windows-arm64
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Restore pinned FFmpeg SDK
         id: ffmpeg-cache
         uses: actions/cache/restore@v4
@@ -657,7 +693,9 @@ jobs:
             for ($i = 1; $i -le 3; $i++) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep (20 * $i) }
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
-          & $iscc /Q "/DAppVersion=1.0.${{ github.run_number }}" "/DSourceDir=$env:GITHUB_WORKSPACE\dist" "/DOutputDir=$env:GITHUB_WORKSPACE\pkg" `
+          $version = (Get-Content -Raw VERSION).Trim()
+          if ($env:PERLIN_UPDATE_CHANNEL -eq 'nightly') { $version += "-nightly.$env:GITHUB_RUN_NUMBER" }
+          & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$env:GITHUB_WORKSPACE\dist" "/DOutputDir=$env:GITHUB_WORKSPACE\pkg" `
             /DOutputName=Perlin-windows-arm64-setup /DArch=arm64 "/DAppUrl=https://github.com/${{ github.repository }}" platforms\windows\perlin.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force portable | Out-Null
@@ -693,10 +731,12 @@ jobs:
 
   freebsd:
     name: freebsd-x64
-    needs: shader-pack
+    needs: [publication, shader-pack]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Restore pinned FFmpeg SDK
         id: ffmpeg-cache
         uses: actions/cache/restore@v4
@@ -723,7 +763,7 @@ jobs:
         uses: ./.github/actions/build-cache
         with:
           path: .ccache-bsd
-          key: cc-bsd-freebsd-14.3-x64-v1-${{ github.sha }}
+          key: cc-bsd-freebsd-14.3-x64-v1-${{ env.PERLIN_SOURCE_SHA }}
           restore-keys: cc-bsd-freebsd-14.3-x64-v1-
       - name: Build in FreeBSD
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # Last verified 14.3 image
@@ -779,10 +819,12 @@ jobs:
   openbsd:
     # Experimental native port. A failed build remains visible; release is independent.
     name: openbsd-x64
-    needs: shader-pack
+    needs: [publication, shader-pack]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Restore pinned FFmpeg SDK
         id: ffmpeg-cache
         uses: actions/cache/restore@v4
@@ -809,7 +851,7 @@ jobs:
         uses: ./.github/actions/build-cache
         with:
           path: .ccache-bsd
-          key: cc-bsd-openbsd-7.9-x64-v1-${{ github.sha }}
+          key: cc-bsd-openbsd-7.9-x64-v1-${{ env.PERLIN_SOURCE_SHA }}
           restore-keys: cc-bsd-openbsd-7.9-x64-v1-
       - name: Cache native openbsd OpenSSL
         uses: actions/cache@v4
@@ -861,10 +903,12 @@ jobs:
   netbsd:
     # Experimental native port. A failed build remains visible; release is independent.
     name: netbsd-x64
-    needs: shader-pack
+    needs: [publication, shader-pack]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Restore pinned FFmpeg SDK
         id: ffmpeg-cache
         uses: actions/cache/restore@v4
@@ -891,7 +935,7 @@ jobs:
         uses: ./.github/actions/build-cache
         with:
           path: .ccache-bsd
-          key: cc-bsd-netbsd-10.2-x64-v1-${{ github.sha }}
+          key: cc-bsd-netbsd-10.2-x64-v1-${{ env.PERLIN_SOURCE_SHA }}
           restore-keys: cc-bsd-netbsd-10.2-x64-v1-
       - name: Cache native netbsd OpenSSL
         uses: actions/cache@v4
@@ -973,6 +1017,7 @@ jobs:
           if-no-files-found: error
 
   flatpak:
+    needs: publication
     # Built straight on the runner. In the flatpak-github-actions container the SDK and runtimes
     # come preinstalled in the image's overlay filesystem, and whenever Flathub has a newer
     # build of them flatpak has to update them in place, which overlayfs refuses ("Invalid
@@ -984,6 +1029,8 @@ jobs:
       FLATPAK_USER_DIR: ${{ github.workspace }}/.flatpak-user
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Install flatpak-builder
         run: |
           sudo apt-get update || true
@@ -992,7 +1039,7 @@ jobs:
         uses: ./.github/actions/build-cache
         with:
           path: .flatpak-builder/ccache
-          key: flatpak-ccache-25.08-${{ github.sha }}
+          key: flatpak-ccache-25.08-${{ env.PERLIN_SOURCE_SHA }}
           restore-keys: flatpak-ccache-25.08-
       - name: Install the SDK and runtime
         run: |
@@ -1031,10 +1078,13 @@ jobs:
           if-no-files-found: error
 
   web:
+    needs: publication
     name: web
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Check embedded JavaScript before building
         run: node tests/web_embedded_js_selftest.mjs
       - name: Restore pinned FFmpeg SDK
@@ -1163,7 +1213,7 @@ jobs:
           cp build-web/perlin-*.js build-web/coi-sw.js build-web/perlin.css build-web/assets-manifest.json site/
           cp tools/web/serve.py tools/web/HOSTING.txt site/
 
-          printf '{"commit":"%s","run":%s}\n' "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" > site/version.json
+          printf '{"commit":"%s","run":%s}\n' "$PERLIN_SOURCE_SHA" "$GITHUB_RUN_NUMBER" > site/version.json
 
 
       - uses: actions/upload-artifact@v7
@@ -1173,6 +1223,7 @@ jobs:
           if-no-files-found: error
 
   android:
+    needs: publication
     name: android-${{ matrix.arch }}
     runs-on: ubuntu-24.04
     strategy:
@@ -1195,9 +1246,11 @@ jobs:
             openssl: android-x86_64
             asset: Perlin-android-x64.apk
     env:
-      PERLIN_ANDROID_PUBLISH: ${{ github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') }}
+      PERLIN_ANDROID_PUBLISH: ${{ github.event_name == 'push' || inputs.nightly_commit != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Restore pinned FFmpeg SDK
         id: ffmpeg-cache
         uses: actions/cache/restore@v4
@@ -1328,6 +1381,8 @@ jobs:
           PERLIN_KEY_PASSWORD: ${{ env.PERLIN_ANDROID_PUBLISH == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           chmod +x gradlew
+          version=$(cat "$GITHUB_WORKSPACE/VERSION")
+          if [ "$PERLIN_UPDATE_CHANNEL" = nightly ]; then version="$version-nightly.$GITHUB_RUN_NUMBER"; fi
           args=(
             -PsdlDir="$GITHUB_WORKSPACE/platforms/android/sdl"
             -PopensslBase="$GITHUB_WORKSPACE/ossl-android"
@@ -1337,8 +1392,8 @@ jobs:
             -Pabis="${{ matrix.abi }}"
             --build-cache
             -PappVersionCode="$GITHUB_RUN_NUMBER"
-            -PappVersionName="1.0.$GITHUB_RUN_NUMBER"
-            ${{ env.PERLIN_ANDROID_PUBLISH == 'true' && format('-PbuildCommit={0} -PupdateRepo={1} -PupdateChannel={2}', github.sha, github.repository, env.PERLIN_UPDATE_CHANNEL) || '' }}
+            -PappVersionName="$version"
+            ${{ env.PERLIN_ANDROID_PUBLISH == 'true' && format('-PbuildCommit={0} -PupdateRepo={1} -PupdateChannel={2}', inputs.nightly_commit || github.sha, github.repository, env.PERLIN_UPDATE_CHANNEL) || '' }}
           )
           if [ "$PERLIN_ANDROID_PUBLISH" != true ]; then
             args+=(-PallowDebugReleaseSigning=true)
@@ -1398,12 +1453,15 @@ jobs:
           if-no-files-found: error
 
   ios:
+    needs: publication
     name: ios
     runs-on: macos-15
     env:
       IOS_DEPLOYMENT_TARGET: "15.0"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Restore pinned FFmpeg SDK
         id: ffmpeg-cache
         uses: actions/cache/restore@v4
@@ -1524,6 +1582,7 @@ jobs:
           if-no-files-found: error
 
   xbox:
+    needs: publication
     name: xbox
     runs-on: windows-2025
     timeout-minutes: 120
@@ -1536,6 +1595,8 @@ jobs:
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-binary-uwp,readwrite
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
       - name: Resolve WindowsStore SDK and compiler cache identity
         id: uwp-toolchain
         shell: powershell
@@ -1675,18 +1736,20 @@ jobs:
   release:
     # A failed dependency must not trigger GitHub's implicit success() guard.
     # Wait for all platform jobs, but never publish a cancelled workflow.
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') }}
-    needs: [native, windows-arm64, freebsd, openbsd, netbsd, flatpak, web, android, ios, xbox]
+    if: ${{ !cancelled() && needs.publication.result == 'success' && needs.publication.outputs.tag != '' }}
+    needs: [publication, native, windows-arm64, freebsd, openbsd, netbsd, flatpak, web, android, ios, xbox]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'nightly' }}
+      RELEASE_TAG: ${{ needs.publication.outputs.tag }}
       BUILD_RESULTS: ${{ toJSON(needs) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
 
       # A platform may fail before uploading anything. A missing artifact group
       # is normal for a partial release; a failure to download an existing
@@ -1735,7 +1798,7 @@ jobs:
         run: |
           (cd release && sha256sum -- * > SHA256SUMS.txt)
           python3 tools/package/downloads_json.py release "$GITHUB_REPOSITORY" \
-            "$RELEASE_TAG" "$GITHUB_SHA" > release/downloads.json
+            "$RELEASE_TAG" "$PERLIN_SOURCE_SHA" > release/downloads.json
           cat release/downloads.json
 
       - name: Report platform results
@@ -1748,7 +1811,7 @@ jobs:
           results = json.loads(os.environ['BUILD_RESULTS'])
           failed = [name for name, item in results.items() if item['result'] != 'success']
           manifest = json.loads(Path('release/downloads.json').read_text())
-          text = [f"Automatic build of {os.environ['GITHUB_SHA']}.", ""]
+          text = [f"Automatic build of {os.environ['PERLIN_SOURCE_SHA']}.", ""]
           text += android_downloads(manifest)
           text += ["**Partial release:** some platform jobs did not succeed." if failed else "All platform jobs succeeded.",
                    "", "| Build job | Result |", "| --- | --- |"]
@@ -1774,7 +1837,7 @@ jobs:
           download_url = f'{base_url}/download/{os.environ["RELEASE_TAG"]}/Perlin.ipa'
           with open("release/Perlin.ipa", "rb") as ipa:
               digest = hashlib.file_digest(ipa, "sha256").hexdigest()
-          version = "1.0." + os.environ["GITHUB_RUN_NUMBER"]
+          version = open("VERSION").read().strip()
           source = {
               "name": "Perlin nightly" if nightly else "Perlin",
               "identifier": "io.perlin.client.source" if nightly else "io.perlin.client.source.stable",
@@ -1789,7 +1852,7 @@ jobs:
                       "version": version,
                       "date": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
                       "downloadURL": download_url,
-                      "buildVersion": version,
+                      "buildVersion": "1.0." + os.environ["GITHUB_RUN_NUMBER"],
                       "sha256": digest,
                       "size": int(sys.argv[1]),
                       "minOSVersion": "15.0",
@@ -1802,20 +1865,25 @@ jobs:
 
       - name: Publish available nightly packages
         uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/main'
+        if: env.RELEASE_TAG == 'nightly'
         with:
           tag_name: nightly
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ env.PERLIN_SOURCE_SHA }}
           name: Nightly build
           prerelease: true
+          make_latest: "false"
           files: release/*
           fail_on_unmatched_files: true
           body_path: release-notes.md
 
       - name: Publish available versioned packages
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.RELEASE_TAG != 'nightly'
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Perlin ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ env.PERLIN_SOURCE_SHA }}
+          make_latest: "true"
           files: release/*
           fail_on_unmatched_files: true
           body_path: release-notes.md
@@ -1825,6 +1893,7 @@ jobs:
       # Remove missing-platform binaries (and old iOS metadata) rather than
       # advertising them as packages for the new commit. Preserve manual assets.
       - name: Remove stale managed release assets
+        if: env.RELEASE_TAG == 'nightly'
         run: |
           gh release view "$RELEASE_TAG" --json assets > previous-assets.json
           python3 tools/package/collect_release.py stale release previous-assets.json > stale-assets.txt
@@ -1834,7 +1903,7 @@ jobs:
           done < stale-assets.txt
 
       - name: Move the nightly tag
-        if: github.ref == 'refs/heads/main'
+        if: env.RELEASE_TAG == 'nightly'
         run: |
-          git tag -f nightly "$GITHUB_SHA"
+          git tag -f nightly "$PERLIN_SOURCE_SHA"
           git push -f origin refs/tags/nightly

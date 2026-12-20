@@ -627,10 +627,21 @@ namespace perlin::screen {
         head(i18n::TrOr("perlin.options.header.app", "App"));
         m.Nav("Logs...", 14);
         m.rows.back().wide = true;
-        if (services.updateSupported())
+        const bool updates = services.updateSupported();
+        if (updates)
             m.Toggle(i18n::TrOr("perlin.options.autoUpdate", "Auto Update"), services.options.autoUpdate);
         m.Toggle("Hot Reload On Save", services.options.hotReload);
-        m.rows.back().wide = !services.updateSupported();
+        m.rows.back().wide = !updates;
+        if (updates && services.nightlyLabel && services.downloadNightly) {
+            const auto label = services.nightlyLabel();
+            if (!label.empty()) {
+                m.rows.push_back({label, "", -1.0f, [this](float, bool click) {
+                                      if (click)
+                                          services.downloadNightly();
+                                  }});
+                m.rows.back().wide = true;
+            }
+        }
 #ifndef __ANDROID__
         m.rows.push_back({i18n::TrOr("perlin.options.dataFolder", "Open Data Folder"), "", -1.0f,
                           [this](float, bool click) {

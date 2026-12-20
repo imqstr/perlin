@@ -16,6 +16,25 @@ release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
 
+version_spec = importlib.util.spec_from_file_location('release_version', ROOT / 'tools/package/release_version.py')
+versions = importlib.util.module_from_spec(version_spec)
+version_spec.loader.exec_module(versions)
+
+
+class ReleaseVersions(unittest.TestCase):
+    def test_channels(self):
+        self.assertEqual(versions.release_tag('main', '0.1.0\n', None), 'v0.1.0')
+        self.assertEqual(versions.release_tag('main', '0.1.0', '0.1.0\n'), '')
+        self.assertEqual(versions.release_tag('main', '0.10.0', '0.9.9'), 'v0.10.0')
+        self.assertEqual(versions.release_tag('dev', '0.1.0', '0.1.0'), 'nightly')
+        self.assertEqual(versions.release_tag('feature', '0.1.0', None), '')
+
+    def test_invalid_or_decreasing_versions(self):
+        for value in ('0.0.9', '0.01.1', 'v0.2.0', '0.1', '0.1.1-nightly', '0.1.1\ntag=nightly'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                versions.release_tag('main', value, '0.1.0')
+
+
 class ReleaseAssets(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

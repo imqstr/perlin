@@ -1,11 +1,34 @@
 # Nightly builds and auto update
 
-Every push to `main` builds all platforms and replaces the assets of the `nightly` release:
+## Publishing
 
-Published builds carry their commit, build sequence, and repository. Main follows
-the nightly channel. Tagged builds follow the latest versioned release. Each
-download is matched to its format and architecture and checked against the
-release's SHA-256 manifest before installation.
+The root `VERSION` file contains the public version in `MAJOR.MINOR.PATCH` form.
+To publish a stable release, change that one value on `main` (for example from
+`0.1.0` to `0.1.1`), commit and push. The Build workflow creates the matching
+`v0.1.1` tag and GitHub release. An unchanged value skips publication. A lower
+version or an existing tag fails the publication check.
+
+Push development commits to `dev`. Each new commit receives a separate Build
+run, including commits pushed together. Creating the branch queues only its tip.
+The rolling [nightly prerelease](https://github.com/theperlinproject/perlin/releases/tag/nightly)
+contains the latest published packages. Release notes list any missing platforms.
+Pull requests and manual builds without a nightly revision do not publish.
+
+The workflow run number keeps installer upgrades ordered across channels and the
+public version reset. Keep the existing Build workflow and Android signing key.
+
+## Choosing a channel
+
+Stable installations check stable releases. To try the latest nightly, open
+**Options → Perlin Settings → App → Download latest nightly**. The download
+works with Auto Update off. Return to the title screen to confirm installation.
+Closing a stable client without confirming leaves it on stable. Installed
+nightlies follow the nightly channel. Use a newer stable installer from
+[Releases](https://github.com/theperlinproject/perlin/releases/latest) to switch back.
+
+Published builds carry their commit, build sequence and repository. The native
+updater matches the package format and architecture and verifies the download
+against the release SHA-256 manifest. The web client opens the nightly release page.
 
 | Download | Update behavior |
 |---|---|

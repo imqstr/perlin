@@ -1,4 +1,7 @@
-set(PERLIN_BUNDLE_VERSION "${PROJECT_VERSION}" CACHE STRING "CFBundleShortVersionString / CFBundleVersion")
+# CI supplies a monotonic build identifier separately from the public version.
+if(NOT PERLIN_BUNDLE_VERSION)
+    set(PERLIN_BUNDLE_VERSION "${PROJECT_VERSION}")
+endif()
 # Only the window-title translation unit depends on the revision.
 set(PERLIN_BUILD_CHANNEL "" CACHE STRING "Window title ref override")
 set(PERLIN_TITLE_COMMIT "" CACHE STRING "Window title commit override")

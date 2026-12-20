@@ -64,7 +64,7 @@ class IdentityTests(unittest.TestCase):
 
     def test_workflow_separates_public_and_development_builds(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text().split('  android:\n', 1)[1].split('\n  ios:\n', 1)[0]
-        self.assertIn("github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')", workflow)
+        self.assertIn("github.event_name == 'push' || inputs.nightly_commit != ''", workflow)
         self.assertIn("if: env.PERLIN_ANDROID_PUBLISH == 'true'", workflow)
         self.assertIn('if [ "$PERLIN_ANDROID_PUBLISH" != true ]; then\n            args+=(-PallowDebugReleaseSigning=true)', workflow)
         self.assertIn('if [ "$PERLIN_ANDROID_PUBLISH" = true ]; then args+=(--require-pinned-cert); fi', workflow)

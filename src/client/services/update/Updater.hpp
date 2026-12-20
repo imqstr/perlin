@@ -18,6 +18,7 @@ namespace perlin::update {
         float progress = 0;
         std::string latest;
         std::string message;
+        bool manualNightly = false;
     };
 
     bool Supported();
@@ -28,6 +29,8 @@ namespace perlin::update {
 
     void Start(bool enabled);
     Status Current();
+    std::string NightlyLabel();
+    void DownloadNightly();
 
     bool InstallPending();
     bool Act();

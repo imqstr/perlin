@@ -42,6 +42,10 @@ int main() {
           "A commit used in a filesystem path must be a Git SHA");
     check(IsReleaseTag("nightly") && IsReleaseTag("v1.2.3-beta.1") && !IsReleaseTag("v1/../../unrelated"),
           "Only validated release tags may form asset URLs");
+    check(!AlreadyInstalled(true, true, 11, 10) && AlreadyInstalled(false, true, 11, 10),
+          "An explicit channel switch may repackage the same commit");
+    check(AlreadyInstalled(true, false, 9, 10) && AlreadyInstalled(false, false, 10, 10),
+          "Switching channels must not silently downgrade an installation");
     check(LocalFileUrl("relative/malicious.deb").empty(), "File URLs require an absolute path");
 #ifndef _WIN32
     check(LocalFileUrl("/tmp/perlin update/#test%.deb") == "file:///tmp/perlin%20update/%23test%25.deb",
