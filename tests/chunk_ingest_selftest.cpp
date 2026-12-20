@@ -233,6 +233,21 @@ namespace {
 }
 
 int main() {
+    {
+        ChunkCodec::BiomeCells biomes{};
+        size_t used = 0;
+        const uint8_t high[] = {1, 0x80, 4, 0xff};
+        Check(ChunkCodec::ParseBiomeStorage(high, sizeof(high), used, biomes, false) && used == 3 &&
+                  biomes.front() == 1 && biomes.back() == 1,
+              "uniform biome above 255 uses plains and leaves the next header");
+        Check(!ChunkCodec::ParseBiomeStorage(high, 2, used, biomes, true) && used == 0 &&
+                  biomes.front() == 1 && biomes.back() == 1,
+              "truncated uniform biome preserves previous cells");
+        const uint8_t negative[] = {1, 1};
+        Check(ChunkCodec::ParseBiomeStorage(negative, sizeof(negative), used, biomes, false) && used == 2 &&
+                  biomes.front() == 0 && biomes.back() == 0,
+              "negative uniform biome is clamped to zero");
+    }
     PaletteStorage uniform;
     ChunkCodec::CellIndices out;
     out.fill(0xabcd);

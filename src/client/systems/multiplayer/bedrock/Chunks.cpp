@@ -680,8 +680,14 @@ namespace perlin {
                     cz, st.bitsPerBlock, st.palette.size());
             return false;
         }
-        std::vector<uint16_t> local(st.palette.size());
-        for (size_t i = 0; i < local.size(); i++) {
+        std::array<uint16_t, 16> smallPalette;
+        std::vector<uint16_t> largePalette;
+        auto* local = smallPalette.data();
+        if (st.palette.size() > smallPalette.size()) {
+            largePalette.resize(st.palette.size());
+            local = largePalette.data();
+        }
+        for (size_t i = 0; i < st.palette.size(); i++) {
             local[i] = st.persistent ? game.blockPalette.Intern(st.palette[i])
                        : (st.palette[i] == 0 && !game.blockPalette.Sequential())
                            ? uint16_t(0)
@@ -696,7 +702,7 @@ namespace perlin {
         }
         if (uniform) {
             prepared.storage = Chunk::PreparedSection{};
-            prepared.storage.uniform = local.front();
+            prepared.storage.uniform = local[0];
         } else {
             // Palette indices and local IDs are both 16-bit. Translate in place to
             // keep two extra 8 KiB buffers off the decode thread's stack.

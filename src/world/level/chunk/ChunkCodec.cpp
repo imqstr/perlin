@@ -403,18 +403,23 @@ namespace perlin {
         // Biome palette values are numeric IDs, not persistent block-state NBT.
         if (!(data[0] & 1))
             return false;
+        const auto biomeId = [](int32_t biome) {
+            return static_cast<uint8_t>(biome < 0 ? 0 : biome > 255 ? 1 : biome);
+        };
+        // A zero-bit runtime storage is just its header and one numeric ID.
+        if (data[0] == 1) {
+            wire::Reader value(data + 1, size - 1);
+            int32_t biome = 0;
+            if (!value.ReadZigzag32(biome))
+                return false;
+            cells.fill(biomeId(biome));
+            consumed = size - value.Remaining();
+            return true;
+        }
         wire::Reader reader(data, size);
         PaletteStorage storage;
         if (!ParseStorage(reader, storage, nullptr))
             return false;
-        const auto biomeId = [](int32_t biome) {
-            return static_cast<uint8_t>(biome < 0 ? 0 : biome > 255 ? 1 : biome);
-        };
-        if (storage.bitsPerBlock == 0 && !storage.palette.empty()) {
-            cells.fill(biomeId(storage.palette.front()));
-            consumed = size - reader.Remaining();
-            return true;
-        }
         CellIndices indices;
         if (!ExpandIndices(storage, indices))
             return false;
