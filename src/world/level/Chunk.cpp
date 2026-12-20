@@ -54,6 +54,21 @@ namespace perlin {
         wide[static_cast<size_t>(cell)] = value;
     }
 
+    void Cells16::LoadLayers(const uint16_t* column) {
+        uint16_t ids[16];
+        size_t used = 0;
+        auto indices = std::make_unique_for_overwrite<uint8_t[]>(4096);
+        for (int y = 0; y < 16; ++y) {
+            const auto slot = std::find(ids, ids + used, column[y]) - ids;
+            if (static_cast<size_t>(slot) == used)
+                ids[used++] = column[y];
+            std::memset(indices.get() + y * 256, static_cast<int>(slot), 256);
+        }
+        palette.assign(ids, ids + used);
+        wide.reset();
+        narrow = std::move(indices);
+    }
+
     void Cells16::Load(const uint16_t* cells) {
         static thread_local std::vector<int16_t> slotOf(65536, -1);
         // A narrow palette cannot grow past 256 entries. Build it on
@@ -126,6 +141,11 @@ namespace perlin {
     }
 
     bool Cells16::AllZero(int cell, int n) const {
+        if (narrow && n > 0) {
+            const auto* start = narrow.get() + cell;
+            // Each palette value has a unique index, including air.
+            return palette[*start] == 0 && std::memcmp(start, start + 1, n - 1) == 0;
+        }
         for (int i = 0; i < n; i++)
             if (Get(cell + i) != 0)
                 return false;
@@ -223,6 +243,8 @@ namespace perlin {
         const auto& s = sections[static_cast<size_t>(section)];
         if (!s)
             return false;
+        if (!s->biomes)
+            return cells[0] == s->uniformBiome && std::memcmp(cells, cells + 1, 4095) == 0;
         for (int x = 0; x < 16; x++)
             for (int z = 0; z < 16; z++)
                 for (int y = 0; y < 16; y++)
@@ -459,6 +481,9 @@ namespace perlin {
         uint16_t local[4096];
         if (std::memcmp(cells, cells + 1, 4095 * sizeof(*cells)) == 0) {
             prepared.uniform = first;
+        } else if (std::memcmp(cells, cells + 16, (4096 - 16) * sizeof(*cells)) == 0) {
+            // In XZY order a flat section repeats the same vertical column 256 times.
+            prepared.blocks.LoadLayers(cells);
         } else {
             ToYzx(cells, local);
             prepared.blocks.Load(local);
@@ -514,9 +539,7 @@ namespace perlin {
     void Chunk::SetBiomeSection(int section, const uint8_t* cells) {
         Section& s = Ensure(section);
         const uint8_t first = cells[0];
-        if (std::all_of(cells, cells + 4096, [first](uint8_t v) {
-                return v == first;
-            })) {
+        if (std::memcmp(cells, cells + 1, 4095) == 0) {
             s.biomes.reset();
             s.uniformBiome = first;
             return;

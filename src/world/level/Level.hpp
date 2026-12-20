@@ -49,6 +49,7 @@ namespace perlin {
         void Fill(uint16_t value);
         void Set(int cell, uint16_t value);
         void Load(const uint16_t* cells);
+        void LoadLayers(const uint16_t* column);
         void CopyOut(int cell, int n, uint16_t* out) const;
         bool AllZero(int cell, int n) const;
         bool Equals(const Cells16& other) const;

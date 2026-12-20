@@ -39,6 +39,18 @@ int main() {
         std::snprintf(what, sizeof what, "%d distinct ids round-trip (%zu bytes)", distinct, c.Bytes());
         check(same, what);
     }
+    std::vector<uint16_t> flat(4096);
+    for (int i = 0; i < 4096; ++i)
+        flat[i] = (i % 16 < 4) ? 1 + (i % 16) % 3 : 0;
+    auto layers = Chunk::PrepareSection(flat.data());
+    bool exact = true;
+    for (int i = 0; i < 4096; ++i)
+        exact &= layers.blocks.Get(i) == flat[i / 256];
+    check(exact && layers.blocks.AllZero(1024, 3072), "flat layers preserve order and nonzero air index");
+    flat.back() = 65535;
+    layers = Chunk::PrepareSection(flat.data());
+    check(layers.blocks.Get(4095) == 65535 && !layers.blocks.AllZero(1024, 3072),
+          "last column difference disables flat storage");
     Cells16 compactCells;
     std::vector<uint16_t> two(4096, 5);
     two[10] = 9;

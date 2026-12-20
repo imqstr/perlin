@@ -407,12 +407,19 @@ namespace perlin {
         PaletteStorage storage;
         if (!ParseStorage(reader, storage, nullptr))
             return false;
+        const auto biomeId = [](int32_t biome) {
+            return static_cast<uint8_t>(biome < 0 ? 0 : biome > 255 ? 1 : biome);
+        };
+        if (storage.bitsPerBlock == 0 && !storage.palette.empty()) {
+            cells.fill(biomeId(storage.palette.front()));
+            consumed = size - reader.Remaining();
+            return true;
+        }
         CellIndices indices;
         if (!ExpandIndices(storage, indices))
             return false;
         for (size_t i = 0; i < cells.size(); ++i) {
-            const int32_t biome = storage.palette[indices[i]];
-            cells[i] = static_cast<uint8_t>(biome < 0 ? 0 : biome > 255 ? 1 : biome);
+            cells[i] = biomeId(storage.palette[indices[i]]);
         }
         consumed = size - reader.Remaining();
         return true;
