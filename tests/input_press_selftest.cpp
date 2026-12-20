@@ -45,6 +45,14 @@ int main() {
             return 1;
         auto options = Options::Load();
         CHECK(options.emotePages[0][0] == emotes::Id::Wave);
+        options.SetKey(Action::Jump, {});
+        options.SetKey(Action::Attack, {});
+        options.SetPadKey(Action::Jump, {});
+        options.Save();
+        const auto loaded = Options::Load();
+        CHECK(loaded.GetKey(Action::Jump).device == Binding::Device::None);
+        CHECK(loaded.GetKey(Action::Attack).device == Binding::Device::None);
+        CHECK(loaded.GetPadKey(Action::Jump).device == Binding::Device::None);
         options.emotePages = {};
         options.emotePages[0][7] = emotes::Id::Wave;
         options.emotePages.back()[3] = emotes::Id::Robot;

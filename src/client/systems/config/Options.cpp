@@ -466,7 +466,7 @@ namespace perlin {
             if (it == stored.keys.end())
                 continue;
             const Binding binding = Binding::Parse(it->second);
-            if (binding.device != Binding::Device::None)
+            if (binding.device != Binding::Device::None || it->second.empty())
                 o.keys[i] = binding;
         }
         for (size_t i = 0; i < kActionCount; i++) {
