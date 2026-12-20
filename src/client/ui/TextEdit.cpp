@@ -118,11 +118,15 @@ namespace perlin::ui {
         return true;
     }
 
-    void TextEdit::Insert(std::string& text, const std::string& add, const TextLimits& limits) {
+    void TextEdit::Insert(std::string& text, const std::string& add, const TextLimits& limits,
+                          bool coalesce) {
+        const size_t start = std::min(caret, anchor), end = std::max(caret, anchor);
+        const size_t retained = text.size() - (end - start);
         std::string clean;
         size_t chars = 0;
         for (size_t k = 0; k < text.size(); k++)
-            chars += Continuation(text[k]) ? 0 : 1;
+            if (k < start || k >= end)
+                chars += Continuation(text[k]) ? 0 : 1;
         for (size_t i = 0; i < add.size();) {
             uint32_t cp = 0;
             if (!DecodeUtf8(add, i, cp))
@@ -137,14 +141,16 @@ namespace perlin::ui {
                 continue;
             std::string one;
             AppendUtf8(one, cp);
-            if (text.size() + clean.size() + one.size() > limits.maxBytes || chars >= limits.maxChars)
+            if (retained + clean.size() + one.size() > limits.maxBytes || chars >= limits.maxChars)
                 break;
             clean += one;
             chars++;
         }
-        text.insert(caret, clean);
-        caret += clean.size();
-        anchor = caret;
+        if (clean.empty())
+            return;
+        Push(text, coalesce);
+        text.replace(start, end - start, clean);
+        caret = anchor = start + clean.size();
     }
 
     bool TextEdit::Apply(const InputManager::Typed& t, std::string& text, size_t& externalCaret,
@@ -172,9 +178,7 @@ namespace perlin::ui {
                 return false;
             std::string add;
             AppendUtf8(add, cp);
-            Push(text, true);
-            Erase(text);
-            Insert(text, add, limits);
+            Insert(text, add, limits, true);
         } else if (t.ctrl && t.key == 'A') {
             anchor = 0;
             caret = text.size();
@@ -190,11 +194,8 @@ namespace perlin::ui {
             }
         } else if (t.ctrl && t.key == 'V') {
             const std::string clip = gGetClipboard ? gGetClipboard() : std::string();
-            if (!clip.empty()) {
-                Push(text, false);
-                Erase(text);
-                Insert(text, clip, limits);
-            }
+            if (!clip.empty())
+                Insert(text, clip, limits, false);
         } else if (t.ctrl && ((t.key == 'Z' && !t.shift) || t.key == 'Y' || (t.key == 'Z' && t.shift))) {
             const bool isUndo = t.key == 'Z' && !t.shift;
             auto& from = isUndo ? undo : redo;

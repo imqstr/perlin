@@ -282,19 +282,11 @@ namespace perlin {
                     chat.SetPlayers(std::move(names));
                     playersAt = Clock::now();
                     chat.Open(inputManager.Pressed(Action::Chat) ? "" : "/", detail::MsNow());
-                    chatOpenedAt = Clock::now();
                     input.SetTextMode(true);
                 }
             } else {
-                auto typed = inputManager.TakeTyped();
-                if (Clock::now() - chatOpenedAt < std::chrono::milliseconds(150))
-                    typed.erase(std::remove_if(typed.begin(), typed.end(),
-                                               [](const InputManager::Typed& t) {
-                                                   return t.character &&
-                                                          (t.key == 't' || t.key == 'T' || t.key == '/');
-                                               }),
-                                typed.end());
-                const ui::ChatLog::Result r = chat.Type(typed, inputManager.Scroll());
+                // The opening key was polled before text mode was enabled.
+                const ui::ChatLog::Result r = chat.Type(inputManager.TakeTyped(), inputManager.Scroll());
                 if (live && !r.completion.empty())
                     live->javaScreens.RequestCompletion(r.completion);
                 if (r.send && modHost.InterceptOutgoing(live, r.text)) {

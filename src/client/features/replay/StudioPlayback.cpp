@@ -113,6 +113,7 @@ namespace perlin::replay {
             return;
         }
         FinishRecording("a replay was opened");
+        chat.Clear();
         replayCtl.DetachSession();
         Log("replay", "opening {} ({} chunks, {}s)", path, replayCtl.Meta().chunks.size(),
             replayCtl.DurationMs() / 1000);

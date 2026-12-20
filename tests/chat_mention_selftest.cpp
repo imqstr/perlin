@@ -136,6 +136,51 @@ int main() {
         rows.Fill(state, 1, 0);
         assert(state.chatTooltip.empty());
     }
+    {
+        TextEdit editor;
+        std::string name = "Steve";
+        TextLimits limits{.maxBytes = 5, .maxChars = 5, .accept = [](uint32_t c) {
+                              return c != ' ';
+                          }};
+        editor.Apply(key('A', true), name, limits);
+        editor.Apply(ch(' '), name, limits);
+        assert(name == "Steve");
+        std::string clip = "   ";
+        TextEdit::SetClipboard(
+            [&] {
+                return clip;
+            },
+            {});
+        editor.Apply(key('V', true), name, limits);
+        assert(name == "Steve");
+        clip = " A lex ";
+        editor.Apply(key('V', true), name, limits);
+        assert(name == "Alex");
+        editor.Apply(key('Z', true), name, limits);
+        assert(name == "Steve");
+        TextEdit::SetClipboard({}, {});
+    }
+    {
+        ChatLog session;
+        HudState state;
+        session.Open("/", 0);
+        assert(session.Type({ch('t'), ch('p'), key(Key::Enter)}, 0).text == "/tp");
+        session.Close();
+        session.AddMessage("Server A", 1);
+        session.Open("", 20);
+        assert(session.Type({ch('T'), ch('t'), ch('/'), key(Key::Enter)}, 0).text == "Tt/");
+        session.Close();
+        session.Open("", 30);
+        session.Fill(state, 500, 30);
+        assert(state.chatLines.size() == 1 && state.chatLines.front().text == "Server A");
+        session.Close();
+        session.Clear();
+        session.AddMessage("Server B", 500);
+        session.Open("", 40);
+        session.Fill(state, 500, 40);
+        assert(state.chatLines.size() == 1 && state.chatLines.front().text == "Server B");
+        assert(state.rawChat.size() == 1 && state.rawChat.front().text == "Server B");
+    }
     ChatLog chat;
     chat.SetPlayers(players);
     chat.SetLocalPlayer("Alice Smith");

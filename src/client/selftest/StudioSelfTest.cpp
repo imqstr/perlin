@@ -180,7 +180,9 @@ namespace perlin::selftest {
         if (!file.empty()) {
             Rig r;
             GameSession* original = r.session.get();
+            r.chat.AddMessage("Previous server", 1);
             r.studio.StartPlayback(file);
+            t.Check(r.chat.RecentLines(1).empty(), "a replay starts with a clean chat log");
             t.Check(r.controller.Playing(), "a valid replay opens");
             t.Equal(r.host.failure, std::string(), "a valid replay reports no failure");
             t.Equal(r.connectGeneration.load(), uint64_t{1},

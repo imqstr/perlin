@@ -209,7 +209,6 @@ namespace perlin {
                 }
                 chat.SetCommands(std::move(fake));
                 chat.Open(t, detail::MsNow());
-                chatOpenedAt = Clock::now() - std::chrono::seconds(5);
                 input.SetTextMode(true);
             }
         }

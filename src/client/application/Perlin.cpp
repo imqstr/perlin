@@ -536,6 +536,7 @@ namespace perlin {
             retiredSessions.push_back(std::move(session));
         }
         replayStudio.FinishRecording("the connection was reset");
+        chat.Clear();
         ConfigureSession(signaling);
         // Covers direct CLI joins and retries as well as the server browser.
         if (!inSingleplayer) {

@@ -377,7 +377,6 @@ namespace perlin {
             [this](std::vector<std::string>& l, std::vector<std::string>& r) {
                 modHost.ApplyModDebugLines(l, r);
             }}};
-        TimePoint chatOpenedAt;
         TimePoint playersAt;
         bool chatLeftDown = false;
 

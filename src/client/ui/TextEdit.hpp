@@ -43,7 +43,7 @@ namespace perlin::ui {
         void Attach(std::string& text);
         void Push(const std::string& text, bool coalesce);
         bool Erase(std::string& text);
-        void Insert(std::string& text, const std::string& add, const TextLimits& limits);
+        void Insert(std::string& text, const std::string& add, const TextLimits& limits, bool coalesce);
 
         const std::string* target = nullptr;
         std::string seen;
