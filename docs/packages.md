@@ -1,6 +1,6 @@
 # Downloads and packages
 
-The rolling nightly from `dev` and versioned releases from `main` use the
+The rolling nightly and versioned releases from `main` use the
 following packages. See [publishing and update channels](auto-update.md).
 
 | File | What it is |

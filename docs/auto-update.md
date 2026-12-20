@@ -5,11 +5,12 @@
 The root `VERSION` file contains the public version in `MAJOR.MINOR.PATCH` form.
 To publish a stable release, change that one value on `main` (for example from
 `0.1.0` to `0.1.1`), commit and push. The Build workflow creates the matching
-`v0.1.1` tag and GitHub release. An unchanged value skips publication. A lower
+`v0.1.1` tag and GitHub release. An unchanged value skips stable publication. A lower
 version or an existing tag fails the publication check.
 
-Push development commits to `dev`. Each new commit receives a separate Build
-run, including commits pushed together. Creating the branch queues only its tip.
+Every commit pushed to `main` gets its own nightly, including commits pushed
+together. A version bump also produces a separate stable build. The two
+builds follow their own update channels.
 The rolling [nightly prerelease](https://github.com/theperlinproject/perlin/releases/tag/nightly)
 contains the latest published packages. Release notes list any missing platforms.
 Pull requests and manual builds without a nightly revision do not publish.

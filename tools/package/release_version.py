@@ -12,12 +12,12 @@ def parse_version(text):
     return tuple(map(int, version.split('.')))
 
 
-def release_tag(branch, current, previous):
+def release_tag(branch, current, previous, *, nightly=False):
     version = parse_version(current)
-    if branch == 'dev':
-        return 'nightly'
     if branch != 'main':
         return ''
+    if nightly:
+        return 'nightly'
     if previous is not None:
         old = parse_version(previous)
         if version == old:
@@ -29,13 +29,14 @@ def release_tag(branch, current, previous):
 
 def main():
     branch = os.environ['GITHUB_REF_NAME']
-    before = os.environ['BEFORE']
+    before = os.environ.get('BEFORE', '')
+    nightly = bool(os.environ.get('NIGHTLY_COMMIT'))
     previous = None
-    if branch == 'main' and before != '0' * 40:
+    if branch == 'main' and not nightly and before != '0' * 40:
         subprocess.run(['git', 'fetch', '--depth=1', 'origin', before], check=True)
         if subprocess.check_output(['git', 'ls-tree', '--name-only', before, '--', 'VERSION']):
             previous = subprocess.check_output(['git', 'show', before + ':VERSION'], text=True)
-    tag = release_tag(branch, Path('VERSION').read_text(), previous)
+    tag = release_tag(branch, Path('VERSION').read_text(), previous, nightly=nightly)
     if tag.startswith('v'):
         existing = subprocess.check_output(['git', 'ls-remote', '--refs', 'origin', 'refs/tags/' + tag])
         if existing:

@@ -26,7 +26,9 @@ class ReleaseVersions(unittest.TestCase):
         self.assertEqual(versions.release_tag('main', '0.1.0\n', None), 'v0.1.0')
         self.assertEqual(versions.release_tag('main', '0.1.0', '0.1.0\n'), '')
         self.assertEqual(versions.release_tag('main', '0.10.0', '0.9.9'), 'v0.10.0')
-        self.assertEqual(versions.release_tag('dev', '0.1.0', '0.1.0'), 'nightly')
+        self.assertEqual(versions.release_tag('main', '0.1.0', None, nightly=True), 'nightly')
+        self.assertEqual(versions.release_tag('main', '0.1.1', '0.1.0', nightly=True), 'nightly')
+        self.assertEqual(versions.release_tag('dev', '0.1.0', None, nightly=True), '')
         self.assertEqual(versions.release_tag('feature', '0.1.0', None), '')
 
     def test_invalid_or_decreasing_versions(self):

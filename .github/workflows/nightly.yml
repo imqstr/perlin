@@ -2,14 +2,14 @@ name: Queue nightlies
 
 on:
   push:
-    branches: [dev]
+    branches: [main]
 
 permissions:
   contents: read
   actions: write
 
 concurrency:
-  group: queue-dev-nightlies
+  group: queue-main-nightlies
   queue: max
 
 jobs:
@@ -33,5 +33,5 @@ jobs:
             git rev-list --reverse --topo-order "$BEFORE..$GITHUB_SHA" > "$RUNNER_TEMP/commits"
           fi
           while read -r sha; do
-            gh workflow run build.yml --ref dev -f nightly_commit="$sha"
+            gh workflow run build.yml --ref main -f nightly_commit="$sha"
           done < "$RUNNER_TEMP/commits"
