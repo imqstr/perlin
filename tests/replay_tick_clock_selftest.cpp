@@ -64,12 +64,21 @@ int main() {
     CHECK(InterpolateReplayPose(a, 0, b, 601, 300).x == a.x);
     b.x = 100;
     CHECK(InterpolateReplayPose(a, 0, b, 50, 25).x == a.x);
+    CHECK(!perlin::SimClock::IsVirtual());
+    perlin::SimClock::Advance(1000);
+    CHECK(!perlin::SimClock::IsVirtual());
     perlin::SimClock::EnterVirtual();
+    CHECK(perlin::SimClock::IsVirtual());
     auto start = perlin::SimClock::Now();
+    CHECK(perlin::SimClock::Now() == start);
     perlin::SimClock::Advance(50);
+    perlin::SimClock::Advance(-5);
     CHECK(std::chrono::duration_cast<std::chrono::milliseconds>(perlin::SimClock::Now() - start).count() ==
           50);
     perlin::SimClock::ExitVirtual();
+    CHECK(!perlin::SimClock::IsVirtual());
+    const auto real = std::chrono::steady_clock::now();
+    CHECK(std::chrono::abs(perlin::SimClock::Now() - real) < std::chrono::seconds(1));
     std::puts(
         "replay tick clock: 30/60/240 FPS, irregular frames, pause, seek phase and pose interpolation passed");
 }
