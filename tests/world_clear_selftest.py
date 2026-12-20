@@ -35,9 +35,10 @@ for index in range(3):
 assert "rd.depth.load = stage.clearDepth ? conduit::load_op::clear : conduit::load_op::load;" in desc
 assert "rd.depth.clear_depth = gpu::DepthClearValue(StageReversed(stage));" in desc
 
-# A pass containing no draws still performs any requested clears.
+# A pass containing no draws still performs any requested color clear, and any
+# depth clear whose result survives the pass (a discarded depth has no consumer).
 run = function(recording, "void RenderContext_rhi::RunStage(", "void RenderContext_rhi::RecordStageDraws(")
-assert "if (!draws && !stage.clearColor && !stage.clearDepth)" in run
+assert "if (!draws && !stage.clearColor && (!stage.clearDepth || (stage.discardDepth && !stage.overwrite)))" in run
 
 # The occlusion split must preserve the clear in the first pass and load the
 # attachments in the continuation, and parallel recording must clear once.

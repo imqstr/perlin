@@ -17,7 +17,7 @@
   "client/systems/preview": 9,
   "client/systems/renderer": 46,
   "client/systems/resources": 6,
-  "client/systems/sprites": 11,
+  "client/systems/sprites": 10,
   "client/systems/text": 1,
   "client/ui": 61,
   "world/level": 6,
