@@ -67,6 +67,20 @@ int main() {
               snapshot.Get(0, bottom, 0) == 0 && snapshot.GetLiquid(1, bottom, 0) == 0 &&
               snapshot.GetBiome(0, bottom + 16, 0) == Chunk::DEFAULT_BIOME,
           "air sections detach independently on block, liquid and biome writes");
+    int lo = 11, hi = 22;
+    check(!snapshot.YRange(lo, hi) && lo == 11 && hi == 22, "empty column leaves bounds untouched");
+    check(column.YRange(lo, hi) && lo == bottom && hi == bottom, "single occupied layer at minimum Y");
+    const int top = bottom + Chunk::HEIGHT - 1;
+    column.Set(15, top, 15, 42);
+    check(column.YRange(lo, hi) && lo == bottom && hi == top, "opposite corners span the full column");
+    column.Set(15, top, 15, 0);
+    column.Set(0, bottom, 0, 0);
+    check(!column.YRange(lo, hi), "cleared sections and secondary liquids do not extend block bounds");
+    Chunk::PreparedSection solid;
+    solid.uniform = 42;
+    column.SetSection(7, std::move(solid));
+    check(column.YRange(lo, hi) && lo == bottom + 112 && hi == bottom + 127,
+          "uniform section includes both boundary layers");
     Cells16 compactCells;
     std::vector<uint16_t> two(4096, 5);
     two[10] = 9;

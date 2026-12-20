@@ -357,24 +357,34 @@ namespace perlin {
     }
 
     bool Chunk::YRange(int& lo, int& hi) const {
-        bool any = false;
-        for (int i = 0; i < SECTION_COUNT; i++) {
-            const auto& s = sections[i];
-            if (!s)
-                continue;
-            if (s->blocks.Empty() && s->uniform == 0)
-                continue;
-            for (int layer = 0; layer < 16; layer++) {
-                if (!s->blocks.Empty() && s->blocks.AllZero(layer * 256, 256))
+        // Interior layers cannot affect either bound. Search from each end,
+        // stopping the reverse scan at the first occupied layer already found.
+        const auto boundary = [&](int start, int step, int fallback) {
+            for (int i = start; i >= 0 && i < SECTION_COUNT; i += step) {
+                const auto& s = sections[i];
+                if (!s)
                     continue;
-                const int y = MIN_Y + i * 16 + layer;
-                if (!any)
-                    lo = y;
-                hi = y;
-                any = true;
+                const int base = MIN_Y + i * 16;
+                const int first = step > 0 ? 0 : 15;
+                if (s->blocks.Empty()) {
+                    if (s->uniform != 0)
+                        return base + first;
+                    continue;
+                }
+                for (int layer = first; layer >= 0 && layer < 16; layer += step) {
+                    const int y = base + layer;
+                    if (y == fallback || !s->blocks.AllZero(layer * 256, 256))
+                        return y;
+                }
             }
-        }
-        return any;
+            return fallback;
+        };
+        const int bottom = boundary(0, 1, MIN_Y - 1);
+        if (bottom < MIN_Y)
+            return false;
+        lo = bottom;
+        hi = boundary(SECTION_COUNT - 1, -1, bottom);
+        return true;
     }
 
     void Chunk::ReadColumn(int x, int z, int yLo, int yHi, uint16_t* blocks, uint8_t* biomes,
