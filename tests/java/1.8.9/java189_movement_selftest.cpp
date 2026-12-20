@@ -4,6 +4,7 @@
 #include "world/movement/java/1.20.1/Pistons.hpp"
 #include "network/java/JavaMovement.hpp"
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -926,7 +927,98 @@ static void TestPistonPlayer() {
     Check(player.x == 0.5, "honey does not carry an airborne player");
 }
 
+// Reference generated with the 1.8.9 JAR (3870888a). See docs/java189-movement-parity.md.
+static void TestJava189Traces() {
+    struct Course : World {
+        int floorId = 1, obstacle = 0;
+        uint16_t Raw(int x, int y, int z) const {
+            if (y == 0)
+                return floorId << 4;
+            if (y < 1)
+                return 0;
+            switch (obstacle) {
+            case 1:
+                return y <= 4 && (std::abs(x) == 2 || std::abs(z) == 2) ? 16 : 0;
+            case 44:
+            case 78:
+                return y == 1 && (x & 1) ? obstacle << 4 : 0;
+            case 171:
+                return y == 1 && (z & 1) ? obstacle << 4 : 0;
+            case -1:
+                return y == 3 ? 16 : 0;
+            default:
+                return y == 1 ? obstacle << 4 : 0;
+            }
+        }
+        BlockShape Query(int x, int y, int z) const override {
+            return LegacyCollision(Raw(x, y, z), x, y, z, [&](int a, int b, int c) {
+                return Raw(a, b, c);
+            });
+        }
+    };
+    struct Fixture {
+        const char* name;
+        int floorId, obstacle;
+        uint64_t expected;
+    };
+    constexpr Fixture fixtures[] = {
+        {"stone", 1, 0, 0x2190488e1ced3b53ULL},
+        {"ice", 79, 0, 0xe1b5b10bf7a3b474ULL},
+        {"slime", 165, 0, 0x98b53a24836e3d0fULL},
+        {"soul sand", 88, 0, 0x690fc89f0007a271ULL},
+        {"walls", 1, 1, 0x8f8bc0338df50e93ULL},
+        {"slabs", 1, 44, 0x55956603c1623e27ULL},
+        {"web", 1, 30, 0xced3dc40892c5951ULL},
+        {"water", 1, 9, 0xa0b36ee8229a13c0ULL},
+        {"lava", 1, 11, 0xf9f167935b0febbbULL},
+        {"carpet", 1, 171, 0x16fa3f31fcbc6318ULL},
+        {"one snow layer", 1, 78, 0x2190488e1ced3b53ULL},
+        {"low ceiling", 1, -1, 0xc728beb2285579ccULL},
+    };
+    for (const auto& fixture : fixtures) {
+        Course course;
+        course.floorId = fixture.floorId;
+        course.obstacle = fixture.obstacle;
+        auto state = Player();
+        MovementEncoder encoder;
+        MovementAttribute speed;
+        uint64_t trace = 14695981039346656037ULL;
+        const auto record = [&](uint64_t value) {
+            trace = (trace ^ value) * 1099511628211ULL;
+        };
+        PositionLook pose;
+        for (int tick = 0; tick < 1065; ++tick) {
+            // Hold the final pose for 65 more reports to cover stationary position refreshes.
+            if (tick < 1000) {
+                Controls input;
+                input.sprint = tick % 41 < 27;
+                speed.SetSprinting(input.sprint);
+                input.speed = speed.Speed();
+                state.yaw = tick * 17.125f - 380;
+                input.strafe = tick % 3 - 1;
+                input.forward = tick % 17 < 14 ? 1 : 0;
+                input.jump = tick % 19 < 7;
+                if (tick % 71 == 17)
+                    ApplyVelocity(state, {-.312625, .375125, .431125}, false);
+                if (tick % 97 == 33)
+                    ApplyVelocity(state, {.012f, .167f, -.111f}, true);
+                Tick(state, input, course);
+                for (double value : {state.x, state.y, state.z, state.vx, state.vy, state.vz})
+                    record(std::bit_cast<uint64_t>(value));
+                record(state.onGround);
+                pose = {{state.x, state.y, state.z}, state.yaw, static_cast<float>(tick % 120 - 60)};
+            }
+            Writer packet;
+            record(encoder.Encode(pose, state.onGround, packet));
+            for (auto byte : packet.bytes)
+                record(byte);
+        }
+        Check(trace == fixture.expected, fixture.name);
+    }
+}
+
 int main() {
+    TestJava189Traces();
     TestPistonShapes();
     TestPistonActions();
     TestPistonPlayer();

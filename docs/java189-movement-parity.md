@@ -79,3 +79,33 @@ as GLM. No authenticated Hypixel playtest was performed. Exact parity remains
 unverified for all block states, world-border transitions, vehicles, potion and
 fluid interactions, and all possible packet/input orderings. The original JAR
 is not distributed in the output.
+
+## Differential movement traces
+
+`TestJava189Traces` replays 12 courses against results recorded from the local
+Java 1.8.9 client JAR (SHA-1 `3870888a6c3d349d3771a3e9d16c9bf5e076b908`).
+The offline comparison matched all 12,000 simulation ticks and 12,780 movement
+reports, including 65 stationary reports at the end of each course.
+
+The reference used a client-side `adm` world with loaded columns, no other
+entities and metadata zero for each block in the test's course layout. A
+`wn` subclass enabled local simulation and supplied the jump input. Each tick
+set sprint, yaw, strafe (opposite sign to Perlin), forward and jump directly,
+then applied replacement and additive velocity through `pk.i` and `pk.g`.
+It called `pk.W` and `wn.m` for water handling and player travel. The resulting
+position, yaw, test pitch and ground flag were replayed on a separate `bew`
+instance with the local view enabled. Its `p()` method selected the movement
+packet. A recording connection serialized each packet into a buffer.
+
+For each course the test starts at 14695981039346656037 and updates the
+unsigned 64-bit accumulator with `(accumulator XOR value) * 1099511628211`.
+Each simulated tick contributes the raw double bits of X, Y, Z, VX, VY, VZ
+in order and the ground flag (0 or 1). Each report then contributes the
+packet ID (3 through 6) followed by each payload byte individually. The
+stationary tail contributes only reports. A single snow layer has no collision
+height, so its trace matches stone.
+
+These fixtures exercise physics and movement serialization with scripted
+inputs. They exclude input sampling, sprint activation decisions, packet
+arrival timing, transport framing, multiplayer server logic and other packet
+families. The Java classes are only needed to regenerate reference results.

@@ -27,6 +27,23 @@ static Slot Item(int id, int count, int damage = 0) {
 }
 
 static void Movement() {
+    // Payloads serialized by the 1.8.9 client JAR (3870888a), without packet IDs or framing.
+    const auto verify = [](PositionLook pose, bool ground, uint32_t id, const Bytes& payload) {
+        MovementEncoder encoder;
+        Writer packet;
+        Check(encoder.Encode(pose, ground, packet) == id && packet.bytes == payload,
+              "movement packet matches the Java 1.8.9 serializer");
+    };
+    verify({}, true, 0x03, Bytes{0x01});
+    verify({{-12.125, 64.5, 23.75}}, false, 0x04,
+           Bytes{0xc0, 0x28, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x50, 0x20, 0x00, 0x00,
+                 0x00, 0x00, 0x00, 0x40, 0x37, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+    verify({{}, -720.25f, 12.5f}, true, 0x05, Bytes{0xc4, 0x34, 0x10, 0x00, 0x41, 0x48, 0x00, 0x00, 0x01});
+    verify({{-12.125, 64.5, 23.75}, -720.25f, 12.5f}, false, 0x06,
+           Bytes{0xc0, 0x28, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x50, 0x20,
+                 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x37, 0xc0, 0x00, 0x00, 0x00,
+                 0x00, 0x00, 0xc4, 0x34, 0x10, 0x00, 0x41, 0x48, 0x00, 0x00, 0x00});
+
     MovementEncoder e;
     PositionLook p{{10.5, 64, -3.25}, 0, 0, 0};
     Writer w;
@@ -58,6 +75,8 @@ static void Movement() {
     Check(e.Encode(p, false, w) == 0x04, "post-teleport tick reports position");
     Writer steer;
     WriteSteer(steer, 0.98f, -0.294f, true, true);
+    Check(steer.bytes == Bytes{0x3f, 0x7a, 0xe1, 0x48, 0xbe, 0x96, 0x87, 0x2b, 0x03},
+          "C0C matches the Java 1.8.9 serializer");
     Reader sr{steer.bytes};
     Check(sr.F32() == 0.98f && sr.F32() == -0.294f && sr.U8() == 3 && !sr.Remaining(), "C0C layout");
     Writer look;
@@ -310,6 +329,18 @@ static void Predictions() {
     Check(InteractSucceeds("minecraft:cow", false, false, false, 0, 325, false, false), "milking");
     Check(AttackKnocksBack("minecraft:zombie", true) && !AttackKnocksBack("minecraft:zombie", false),
           "player targets");
+    Check(AttackKnocksBack("minecraft:fireball", false) &&
+              !AttackKnocksBack("minecraft:small_fireball", false) &&
+              !AttackKnocksBack("minecraft:wither_skull", false),
+          "only a deflectable fireball triggers attacker slowdown");
+    for (auto type : {"minecraft:arrow", "minecraft:snowball", "minecraft:egg", "minecraft:small_fireball",
+                      "minecraft:ender_pearl", "minecraft:wither_skull", "minecraft:eye_of_ender_signal",
+                      "minecraft:splash_potion", "minecraft:xp_bottle", "minecraft:fireworks_rocket",
+                      "minecraft:fishing_hook", "minecraft:xp_orb"})
+        Check(!PickRadius(type), "non-collidable entities cannot intercept a click");
+    Check(PickRadius("minecraft:fireball") == 1.0 && PickRadius("minecraft:player") == double(.1f) &&
+              PickRadius("minecraft:tnt") && PickRadius("minecraft:falling_block"),
+          "collidable targets use their Java collision border");
 }
 
 static void Text() {

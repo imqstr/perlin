@@ -204,6 +204,9 @@ namespace perlin::interaction {
             else if (bedrockSpear && !creative)
                 entityReach = 4.5;
             const glm::dvec3 eye = live ? player.AimEye() : glm::dvec3(camera.x, camera.y, camera.z);
+            const auto pickRules = !java                        ? PickRules::Bedrock
+                                   : live->IsJavaModernCombat() ? PickRules::JavaModern
+                                                                : PickRules::Java189;
             aimHit = Raycast(
                 live ? live->NetLevel() : *previewLevel, &levelRenderer->Blocks(), aimEntities,
                 [&](const entity::Entity& e) {
@@ -213,9 +216,8 @@ namespace perlin::interaction {
                 eye, AimDirection(f),
                 java ? physics::java189::BlockReach(creative)
                      : PickRange(creative, static_cast<int>(input.ActiveDevice())),
-                entityReach, FluidAimFor(aimedItem.name), java, live && !java ? player.PartialTick() : 1.0,
-                // 1.9+ removed the 0.1 hitbox margin; keeping it gave 1.12.2/1.20.1 extra reach.
-                java && live->IsJavaModernCombat() ? 0.0 : 0.1);
+                entityReach, FluidAimFor(aimedItem.name), pickRules,
+                live && !java ? player.PartialTick() : 1.0);
 
             const glm::dvec3 look(targeting::ViewVector(camera.yaw, camera.pitch));
             if (!java && aimHit.kind == AimHit::Kind::None && look.y < -0.7 && !touchAim) {

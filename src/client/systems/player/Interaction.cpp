@@ -1,5 +1,7 @@
 #include "client/systems/player/Interaction.hpp"
 
+#include "world/movement/java/1.8.9/Interaction.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -35,7 +37,8 @@ namespace perlin {
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                    const glm::dvec3& dirIn, double reach, double entityReach, FluidAim fluids,
-                   bool javaEdition, double actorPartialTick, double javaPickRadius) {
+                   PickRules rules, double actorPartialTick) {
+        const bool javaEdition = rules != PickRules::Bedrock;
         AimHit best;
         best.distance = javaEdition ? std::max(reach, entityReach) : reach;
         const double len = glm::length(dirIn);
@@ -123,13 +126,20 @@ namespace perlin {
                 if (d.x * d.x + d.y * d.y + d.z * d.z > maxSearchDistance * maxSearchDistance)
                     continue;
             }
+            double pad = targeting::PickRadius;
+            if (rules == PickRules::Java189) {
+                const auto radius = physics::java189::interact::PickRadius(e.type);
+                if (!radius)
+                    continue;
+                pad = *radius;
+            } else if (rules == PickRules::JavaModern) {
+                const bool fireball =
+                    e.type == "minecraft:fireball" || e.type == "minecraft:small_fireball" ||
+                    e.type == "minecraft:wither_skull" || e.type == "minecraft:dragon_fireball";
+                pad = fireball ? 1.0 : 0.0;
+            }
             const glm::vec2 wh = bounds(e);
             const double hw = wh.x * 0.5;
-            // Entity.getCollisionBorderSize / getPickRadius: 0.1 in 1.8.9, 0 from 1.9 on, and
-            // 1.0 for fireball-type projectiles in every version.
-            const bool fireball = e.type == "minecraft:fireball" || e.type == "minecraft:small_fireball" ||
-                                  e.type == "minecraft:wither_skull" || e.type == "minecraft:dragon_fireball";
-            const double pad = !javaEdition ? targeting::PickRadius : fireball ? 1.0 : javaPickRadius;
             const glm::dvec3 lo(feet.x - hw - pad, feet.y - pad, feet.z - hw - pad),
                 hi(feet.x + hw + pad, feet.y + wh.y + pad, feet.z + hw + pad);
             double t;

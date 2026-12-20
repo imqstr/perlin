@@ -29,10 +29,11 @@ namespace perlin {
     enum class FluidAim : uint8_t { None, Sources, Water };
     FluidAim FluidAimFor(const std::string& heldItem);
 
+    enum class PickRules : uint8_t { Bedrock, Java189, JavaModern };
     AimHit Raycast(const Level& level, const BlockLibrary* blocks,
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                    const glm::dvec3& direction, double reach, double entityReach = -1.0,
-                   FluidAim fluids = FluidAim::None, bool javaEdition = false, double actorPartialTick = 1.0,
-                   double javaPickRadius = 0.1);
+                   FluidAim fluids = FluidAim::None, PickRules rules = PickRules::Bedrock,
+                   double actorPartialTick = 1.0);
 }
