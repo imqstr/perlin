@@ -22,6 +22,7 @@ namespace {
         std::vector<std::string> calls;
         TitlePorts::AccountSnapshot snapshot;
         bool updateAvailable = false;
+        bool installing = false;
         bool pollAccounts = false;
         bool setActiveResult = true;
         std::vector<std::string> pinged;
@@ -134,6 +135,9 @@ namespace {
         UpdateInfo UpdateStatus() override {
             return {updateAvailable, "update"};
         }
+        bool InstallPending() override {
+            return installing;
+        }
         bool ActOnUpdate() override {
             Note("ActOnUpdate");
             return updateAvailable;
@@ -195,6 +199,15 @@ namespace perlin::selftest {
         }
         {
             Rig r;
+            r.ports.installing = true;
+            r.Click(ui::kTitleSingle);
+            r.Click(ui::kTitleMulti);
+            r.Click(ui::kTitleReplays);
+            r.Click(ui::kTitleUpdate);
+            t.Check(r.title.page == ui::TitlePage::Main && r.ports.Count("ActOnUpdate") == 0 &&
+                        r.ports.Count("JoinSingleplayer") == 0,
+                    "pending installation prevents gameplay and duplicate install actions");
+            r.ports.installing = false;
             r.Click(ui::kTitleSingle);
             t.Check(r.title.page == ui::TitlePage::CreateWorld,
                     "singleplayer with no worlds opens Create New World");

@@ -664,6 +664,12 @@ namespace perlin::screen {
             title.protocolOpen = false;
             return;
         }
+        // Committing an APK is asynchronous. Android stops this process when
+        // replacement finishes, so keep gameplay and duplicate installs out of that window.
+        if ((hover == ui::kTitleSingle || hover == ui::kTitleMulti || hover == ui::kTitleReplays ||
+             hover == ui::kTitleUpdate) &&
+            ports.InstallPending())
+            return;
         if (worldLibrary.Click(hover)) {
         } else if (replayLibrary.Click(hover)) {
         } else if (hover == ui::kTitleAccounts) {

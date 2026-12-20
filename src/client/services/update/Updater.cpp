@@ -615,6 +615,29 @@ namespace perlin::update {
         return s.status;
     }
 
+    bool InstallPending() {
+#if defined(__ANDROID__)
+        auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+        if (!env)
+            return false;
+        auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+        if (!activity)
+            return false;
+        jclass cls = env->GetObjectClass(activity);
+        jmethodID method = cls ? env->GetMethodID(cls, "updatePending", "()Z") : nullptr;
+        bool pending = method && env->CallBooleanMethod(activity, method);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            pending = false;
+        }
+        env->DeleteLocalRef(cls);
+        env->DeleteLocalRef(activity);
+        return pending;
+#else
+        return false;
+#endif
+    }
+
     bool Act() {
         const Status status = Current();
 #if defined(__EMSCRIPTEN__)

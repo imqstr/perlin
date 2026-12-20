@@ -167,6 +167,10 @@ namespace perlin {
         return info;
     }
 
+    bool TitlePortsImpl::InstallPending() {
+        return update::InstallPending();
+    }
+
     bool TitlePortsImpl::ActOnUpdate() {
         return update::Act();
     }

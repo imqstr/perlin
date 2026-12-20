@@ -29,6 +29,7 @@ namespace perlin::update {
     void Start(bool enabled);
     Status Current();
 
+    bool InstallPending();
     bool Act();
 
     void OnExit();
