@@ -1,5 +1,6 @@
 #include "client/screen/screens/title/ReplayLibrary.hpp"
 #include "client/systems/bindings/Keys.hpp"
+#include "client/systems/replay/Timeline.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "util/Paths.hpp"
 
@@ -7,6 +8,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <set>
 
 namespace perlin::screen {
     namespace fs = std::filesystem;
@@ -257,29 +259,60 @@ namespace perlin::screen {
 
     bool ReplayLibrary::Import(const std::string& source) {
         std::error_code ec;
-        replay::Metadata meta;
-        std::string error;
-        if (!replay::Reader::ReadMetadata(source, meta, nullptr, error)) {
-            deps.title.replayMessage = "Not a valid replay: " + error;
+        const auto reject = [&](const std::string& message) {
+            deps.title.replayMessage = message;
             deps.announce("\xC2\xA7"
-                          "cNot a valid replay: " +
-                          error);
+                          "c" +
+                          message);
             return false;
+        };
+        replay::Reader reader;
+        std::string error;
+        if (!reader.Open(source, error))
+            return reject("Not a valid replay: " + error);
+        const auto editor = reader.ReadFile("editor.json");
+        replay::Timeline timeline;
+        if (!editor.empty() && !replay::Timeline::FromJson(editor, timeline))
+            return reject("Could not import: invalid editor timeline");
+
+        const fs::path directory = replay::ReplayDirectory();
+        fs::create_directories(directory, ec);
+        if (ec)
+            return reject("Could not import: " + ec.message());
+        const auto stem = replay::SafeFileName(fs::path(source).stem().string());
+        fs::path dest, media;
+        for (int n = 1;; ++n) {
+            dest = directory / (stem + (n == 1 ? "" : "_" + std::to_string(n)) + replay::kExtension);
+            media = dest.string() + ".media";
+            if (fs::exists(dest, ec))
+                continue;
+            if (ec)
+                return reject("Could not import: " + ec.message());
+            if (!fs::exists(media, ec))
+                break;
         }
-        fs::create_directories(replay::ReplayDirectory(), ec);
-        fs::path dest =
-            fs::path(replay::ReplayDirectory()) / replay::SafeFileName(fs::path(source).stem().string());
-        dest += replay::kExtension;
-        for (int n = 2; fs::exists(dest, ec); n++) {
-            dest = fs::path(replay::ReplayDirectory()) /
-                   (replay::SafeFileName(fs::path(source).stem().string()) + "_" + std::to_string(n) +
-                    replay::kExtension);
+        if (ec)
+            return reject("Could not import: " + ec.message());
+
+        // Publish the archive only once all referenced clips are in place.
+        std::set<std::string> files;
+        for (const auto& clip : timeline.media)
+            files.insert(clip.file);
+        if (!files.empty() && !fs::create_directory(media, ec))
+            return reject("Could not create replay media directory");
+        const auto rollback = [&](const std::string& message) {
+            if (!files.empty())
+                fs::remove_all(media, ec);
+            return reject("Could not import: " + message);
+        };
+        for (const auto& file : files) {
+            const auto from = fs::path(source + ".media") / file;
+            if (!fs::is_regular_file(fs::symlink_status(from, ec)) ||
+                !fs::copy_file(from, media / file, fs::copy_options::none, ec))
+                return rollback("cannot copy media " + file);
         }
-        fs::copy_file(source, dest, fs::copy_options::none, ec);
-        if (ec) {
-            deps.title.replayMessage = "Could not import: " + ec.message();
-            return false;
-        }
+        if (!fs::copy_file(source, dest, fs::copy_options::none, ec))
+            return rollback(ec.message());
         deps.title.replayMessage = "Imported " + dest.filename().string();
         deps.announce("\xC2\xA7"
                       "aImported replay " +

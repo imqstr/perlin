@@ -3,6 +3,7 @@ add_executable(replay_library_test
     src/client/screen/screens/title/ReplayLibrary.cpp
     src/client/systems/replay/ReplayFormat.cpp
     src/client/systems/replay/ReplayController.cpp
+    src/client/systems/replay/Timeline.cpp
     src/util/JsonValue.cpp
     src/util/Paths.cpp)
 target_include_directories(replay_library_test PRIVATE src "${glm_SOURCE_DIR}" "${concurrentqueue_SOURCE_DIR}")

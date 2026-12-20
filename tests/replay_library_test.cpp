@@ -92,6 +92,42 @@ int main() {
     Check(!library.Click("no_such_control"), "unknown hover is not consumed");
     Check(played.empty() && opened.empty(), "no playback or url open without a selection");
 
+    replay::Metadata meta;
+    meta.name = "project";
+    replay::Recorder recorder;
+    std::string error;
+    fs::create_directories(root / "work");
+    const auto src = (root / "project.perlinreplay").string();
+    Check(recorder.Start((root / "work").string(), meta, {}, error), "start replay fixture");
+    recorder.Push(replay::Dir::ToClient, 9, std::vector<uint8_t>(3, 1));
+    Check(recorder.Stop(src, {}, error), "save replay fixture");
+    const fs::path dir = replay::ReplayDirectory();
+    Check(library.Import(src), "ordinary replay imports without media");
+    Check(!fs::exists(dir / "project.perlinreplay.media"), "no empty sidecar");
+    const fs::path media = src + ".media";
+    fs::create_directories(media);
+    std::ofstream(media / "clip.png") << "pixels";
+    std::ofstream(media / "unused.png") << "unused";
+    Check(replay::UpdateArchiveFile(src, "editor.json", R"({"media":[
+        {"file":"clip.png","start":0,"end":500},
+        {"file":"clip.png","start":500,"end":1000}]})",
+                                    error),
+          "add repeated media");
+    Check(library.Import(src), "import project with repeated clip");
+    const auto imported = dir / "project_2.perlinreplay.media";
+    std::string content;
+    std::ifstream(imported / "clip.png") >> content;
+    Check(content == "pixels" && fs::exists(dir / "project_2.perlinreplay"), "renamed project keeps media");
+    Check(!fs::exists(imported / "unused.png"), "unreferenced files stay outside library");
+    fs::create_directory(dir / "project_3.perlinreplay.media");
+    Check(library.Import(src) && fs::exists(dir / "project_4.perlinreplay.media/clip.png"),
+          "skip occupied media directory and keep source intact");
+    fs::remove(media / "clip.png");
+    Check(!library.Import(src) && title.replayMessage.find("clip.png") != std::string::npos,
+          "report missing clip");
+    Check(!fs::exists(dir / "project_5.perlinreplay") && !fs::exists(dir / "project_5.perlinreplay.media"),
+          "failed import leaves no project");
+
     fs::remove_all(root, ec);
     if (failures == 0)
         std::puts("replay_library_test: ok");
