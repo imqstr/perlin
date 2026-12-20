@@ -1,4 +1,4 @@
-#include "client/systems/player/OffhandParity.hpp"
+#include "client/systems/model/OffhandParity.hpp"
 #include "client/systems/player/OffhandRules.hpp"
 #include <cstdio>
 

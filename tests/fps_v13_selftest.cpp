@@ -1,4 +1,4 @@
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/model/Molang.hpp"
 #include "util/StableOwnerCompaction.hpp"
 #include <algorithm>
 #include <bit>

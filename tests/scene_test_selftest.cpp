@@ -2,7 +2,7 @@
 #undef NDEBUG
 #endif
 #include "client/systems/diagnostics/BenchmarkDriver.hpp"
-#include "client/systems/diagnostics/SceneActors.hpp"
+#include "client/application/SceneActors.hpp"
 #include <cassert>
 #include <iostream>
 #include <map>

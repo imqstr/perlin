@@ -1,7 +1,7 @@
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/model/Molang.hpp"
 #include "util/FileIo.hpp"
 
 #include <cmath>

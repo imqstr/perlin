@@ -1,5 +1,5 @@
 // Compare this program's stdout between the previous and current Molang evaluators.
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/model/Molang.hpp"
 #include <iostream>
 #include <iomanip>
 #include <string>

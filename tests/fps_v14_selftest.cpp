@@ -1,4 +1,4 @@
-#include "client/systems/attachable/Molang.hpp"
+#include "client/systems/model/Molang.hpp"
 #include "client/systems/renderer/gpu/DrawPartition.hpp"
 #include "client/systems/renderer/gpu/UniformStore.hpp"
 #include "client/systems/renderer/gpu/GpuCore.hpp"
