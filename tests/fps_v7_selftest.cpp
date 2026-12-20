@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include "world/level/Level.hpp"
+#include "client/features/worldview/ParticleBlockCache.hpp"
 #include "client/systems/renderer/DynamicLights.hpp"
 #include "util/BoundedVectorPool.hpp"
 #include <algorithm>
@@ -35,6 +36,25 @@ int main() {
             assert(rain.FindBlockBelowPure(x, 0, y, blocksRain, true) == top);
         }
     assert(rain.FindBlockBelowPure(1, 0, 319, blocksRain) == 130);
+    {
+        Level world;
+        worldview::ParticleBlockCache probes(world);
+        assert(probes.Get(-1, 70, -1) == 0);
+        world.EnsureChunk(-1, -1);
+        world.SetBlock(-1, 70, -1, 3);
+        world.SetBlock(-1, 198, -1, 7);
+        // Same cache slot, different height. A hit must compare the complete position.
+        for (int i = 0; i < 4; ++i) {
+            assert(probes.Get(-1, 70, -1) == 3);
+            assert(probes.Get(-1, 70, -1) == 3);
+            assert(probes.Get(-1, 198, -1) == 7);
+        }
+        world.SetBlock(-1, 198, -1, 0);
+        assert(probes.Get(-1, 198, -1) == 0);
+        assert(probes.Get(-1, 70, -1) == 3);
+        world.RemoveChunk(-1, -1);
+        assert(probes.Get(-1, 70, -1) == 0);
+    }
     Level level;
     std::array<uint16_t, 4096> cells;
     for (int cx = -2; cx <= 2; ++cx)

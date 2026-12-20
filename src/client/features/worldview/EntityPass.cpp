@@ -1,5 +1,6 @@
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
+#include "client/features/worldview/ParticleBlockCache.hpp"
 #include "client/features/worldview/SleepingBed.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
@@ -749,10 +750,10 @@ namespace perlin::worldview {
             const uint16_t id = entityLevel.GetBlock(x, y, z, loaded);
             return loaded ? id : uint16_t(0);
         };
+        ParticleBlockCache collisionBlocks(entityLevel);
         pw.solid = [&](int x, int y, int z) {
-            bool loaded = false;
-            const uint16_t id = entityLevel.GetBlock(x, y, z, loaded);
-            if (!loaded || id == 0)
+            const uint16_t id = collisionBlocks.Get(x, y, z);
+            if (id == 0)
                 return false;
             if (id >= solidById.size())
                 solidById.resize(static_cast<size_t>(id) + 256, -1);
@@ -886,7 +887,9 @@ namespace perlin::worldview {
                          hudState.mode != ui::GameMode::Spectator;
         ein.particles = &particleQuads;
         ein.dataParticles = &dataParticles;
-        ein.dataWorld = dataWorld;
+        // Only lighting is needed after simulation. The collision cache is local to this pass.
+        dataWorld.solid = {};
+        ein.dataWorld = std::move(dataWorld);
         ein.tilePixels = [this](int tile, std::vector<uint8_t>& rgba) {
             return levelRenderer->Blocks().TilePixels(tile, rgba);
         };
