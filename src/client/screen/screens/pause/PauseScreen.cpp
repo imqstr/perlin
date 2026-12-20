@@ -18,7 +18,7 @@ namespace perlin::ui {
         l.y.assign(rows.size(), 0.0f);
         l.rowW.assign(rows.size(), l.w);
         l.visible.assign(rows.size(), 1);
-        const float start = std::max(36.0f, static_cast<float>(guiH) / 6.0f - 12.0f);
+        const float start = l.titleY + 21.0f;
         const float cx = static_cast<float>(guiW) / 2.0f;
         float y = start;
         int col = 0;
@@ -107,7 +107,7 @@ namespace perlin::ui {
         doc.scene.theme = Theme::Options;
         SceneBuilder b(doc.scene.nodes);
         kit::Dim(b, static_cast<float>(guiW), static_cast<float>(guiH), 128);
-        kit::Heading(b, static_cast<float>(guiW), 15, title);
+        kit::Heading(b, static_cast<float>(guiW), l.titleY, title);
         for (int i = 0; i < l.count; i++) {
             const size_t k = static_cast<size_t>(i);
             const OptionsRow& row = rows[k];

@@ -162,6 +162,23 @@ namespace perlin::selftest {
         if (preview)
             return HudScreenPreview(t);
 
+        for (const int height : {270, 540, 1080}) {
+            std::vector<ui::OptionsRow> rows(38);
+            rows.front().wide = true;
+            rows[1].header = true;
+            const int width = height * 16 / 9;
+            const auto layout = ui::ComputeOptionsLayout(rows, width, height, 0);
+            t.Check(layout.listTop == 36 && layout.y.front() == layout.listTop && layout.visible.front(),
+                    "video options start just below the title at every GUI scale");
+            t.Check(layout.scrolling == (height < 1080), "options scroll when rows exceed the viewport");
+            const auto end = ui::ComputeOptionsLayout(rows, width, height, layout.maxScroll);
+            t.Check(end.visible.back() && end.y.back() + end.h <= end.doneY,
+                    "the last option is reachable above Done");
+            if (layout.scrolling)
+                t.Check(ui::OptionsScrollbar(layout, 0, width).top == layout.listTop && !end.visible.front(),
+                        "the scrollbar follows the list and scrolled rows clear the title");
+        }
+
         {
             Rig r;
             r.options.showHud = true;
