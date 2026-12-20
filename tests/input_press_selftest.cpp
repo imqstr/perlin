@@ -4,6 +4,7 @@
 
 #include "util/EnvVar.hpp"
 #include "util/Paths.hpp"
+#include "util/FileIo.hpp"
 #include <chrono>
 #include <filesystem>
 #include <cstdio>
@@ -61,6 +62,32 @@ int main() {
         options.emotePages = {};
         options.Save();
         CHECK(Options::Load().emotePages == options.emotePages);
+        const auto mainFile = root / "options.json";
+        const auto staging = root / "options.json.tmp";
+        const auto defaults = Options{};
+        CHECK(file::Write(mainFile, R"({"language":"fr_FR","unknownOption":1})"));
+        const auto partial = Options::Load();
+        CHECK(partial.language == "fr_FR");
+        CHECK(partial.fov == defaults.fov);
+        CHECK(partial.mouseSensitivity == defaults.mouseSensitivity);
+#ifndef PERLIN_MOBILE
+        CHECK(partial.resourcePackDir == (root / "resourcepacks").string());
+#endif
+        CHECK(file::Write(staging, R"({"language":"de_DE","fov":81})"));
+        CHECK(Options::Load().language == "fr_FR");
+        CHECK(file::Write(mainFile, R"({"language":"es_ES","mouseSensitivity":1.5,"fov":32,)"));
+        const auto recovered = Options::Load();
+        CHECK(recovered.language == "de_DE" && recovered.fov == 81);
+        CHECK(recovered.mouseSensitivity == defaults.mouseSensitivity);
+        fs::remove(mainFile);
+        CHECK(Options::Load().fov == 81);
+        CHECK(file::Write(staging, R"({"fov":31,)"));
+        CHECK(Options::Load().fov == defaults.fov);
+        // A failed replace must leave the destination untouched.
+        CHECK(fs::create_directory(mainFile));
+        options.Save();
+        CHECK(fs::is_directory(mainFile));
+        CHECK(!fs::exists(staging));
         fs::remove_all(root);
     }
 #endif

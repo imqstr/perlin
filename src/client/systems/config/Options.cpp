@@ -16,6 +16,7 @@
 #include "util/FileIo.hpp"
 
 #include <map>
+#include <mutex>
 
 namespace perlin {
     namespace {
@@ -187,6 +188,8 @@ namespace perlin {
     using stored::Stored;
 
     namespace {
+        std::mutex settingsMutex;
+
         std::string SettingsPath() {
             return paths::DataDir() + "/options.json";
         }
@@ -239,15 +242,7 @@ namespace perlin {
         o.resourcePackDir = dir + "/resourcepacks";
         o.bedrockSamplesDir = dir + "/bedrock-samples";
 
-        std::ifstream file(SettingsPath());
-        if (!file.good()) {
-            o.language = SystemLanguage();
-            return o;
-        }
-        std::string text;
-        file::ReadRest(file, text);
         o.language.clear(); // a settings file without a language takes the system's
-
         Stored stored{o.maxFps,
                       o.vsync,
                       o.eulaAccepted,
@@ -315,10 +310,25 @@ namespace perlin {
                       o.bloom,
                       o.renderer,
                       o.capePhysics};
-        auto parsed = json::Read<Stored>(text);
-        if (!parsed)
-            return o;
-        stored = std::move(*parsed);
+        {
+            std::lock_guard lock(settingsMutex);
+            const auto load = [&](const std::string& path) {
+                std::string text;
+                if (!file::Read(path, text) || text.empty())
+                    return false;
+                // Start each attempt from platform defaults. Failed reads may modify a prefix.
+                auto candidate = stored;
+                if (glz::read<glz::opts{.error_on_unknown_keys = false}>(candidate, text))
+                    return false;
+                stored = std::move(candidate);
+                return true;
+            };
+            const auto path = SettingsPath();
+            if (!load(path) && !load(path + ".tmp")) {
+                o.language = SystemLanguage();
+                return o;
+            }
+        }
 
         o.maxFps = stored.maxFps;
         o.vsync = stored.vsync;
@@ -680,20 +690,21 @@ namespace perlin {
         if (glz::write<glz::opts{.prettify = true}>(stored, out))
             return;
         paths::EnsureDir(paths::DataDir());
+        std::lock_guard lock(settingsMutex);
         const std::string path = SettingsPath();
         const std::string tmp = path + ".tmp";
-        {
-            std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
-            file << out;
-            file.flush();
-            if (!file)
+        std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
+        if (!file)
+            return;
+        file << out;
+        file.close();
+        std::error_code ec;
+        if (file) {
+            std::filesystem::rename(tmp, path, ec);
+            if (!ec)
                 return;
         }
-        std::error_code ec;
-        std::filesystem::rename(tmp, path, ec);
-        if (ec) {
-            std::filesystem::remove(path, ec);
-            std::filesystem::rename(tmp, path, ec);
-        }
+        // Never unlink the committed settings to retry a failed replacement.
+        std::filesystem::remove(tmp, ec);
     }
 }
