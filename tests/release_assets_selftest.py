@@ -13,12 +13,30 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/package'))
 import attach_xbox
+import nightly_history
 import collect_release as release
 
 
 version_spec = importlib.util.spec_from_file_location('release_version', ROOT / 'tools/package/release_version.py')
 versions = importlib.util.module_from_spec(version_spec)
 version_spec.loader.exec_module(versions)
+
+
+class NightlyHistory(unittest.TestCase):
+    def test_retention_and_late_xbox(self):
+        history = []
+        for run in range(1, 12):
+            manifest = dict(tag='nightly', run=run, commit='a' * 40, files=[
+                dict(name='Perlin.apk', url='https://github.com/x/y/releases/download/nightly/Perlin.apk')])
+            history = nightly_history.merge(history, manifest, '0.1.0', run, manifest['commit'])
+        self.assertEqual([item['run'] for item in history], list(range(11, 1, -1)))
+        self.assertTrue(history[0]['files'][0]['url'].endswith('/nightly-history/11-Perlin.apk'))
+        manifest['files'].append(dict(name='Perlin-xbox-x64.zip', url='/download/nightly/Perlin-xbox-x64.zip'))
+        history = nightly_history.merge(history, manifest, '0.1.0', 11, manifest['commit'])
+        self.assertEqual(len(history), 10)
+        self.assertEqual(len(history[0]['files']), 2)
+        with self.assertRaises(ValueError):
+            nightly_history.merge(history, manifest, '0.1.0', 11, 'b' * 40)
 
 
 class ReleaseVersions(unittest.TestCase):

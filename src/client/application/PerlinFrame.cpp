@@ -101,6 +101,7 @@ namespace perlin {
         }
         InitRenderThread();
         platform->OnRendererReady();
+        update::StartupComplete();
         Log("render", "render services initialized; entering frame loop");
 #ifdef __EMSCRIPTEN__
         RunWebMainLoop(

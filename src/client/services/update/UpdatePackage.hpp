@@ -16,5 +16,7 @@ namespace perlin::update {
         // Stable and nightly packages can share a commit, but have different feeds.
         return (!switchingChannel && sameCommit) || (installedRun > 0 && run > 0 && run <= installedRun);
     }
+    bool SwapPackage(const std::filesystem::path& root, const std::filesystem::path& files,
+                     const std::filesystem::path& backup, const std::filesystem::path& primary);
     bool VerifyPackage(const std::filesystem::path& path, std::string_view digest);
 }

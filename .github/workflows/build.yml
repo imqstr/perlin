@@ -37,6 +37,8 @@ env:
   NDK_VERSION: 27.2.12479018
   CMAKE_VERSION: 3.31.5
   CCACHE_BASEDIR: ${{ github.workspace }}
+  # Identical compilers on fresh runners can have different installation times.
+  CCACHE_COMPILERCHECK: content
   CCACHE_NOHASHDIR: "true"
   CCACHE_COMPRESS: "true"
   CCACHE_COMPRESSLEVEL: "6"
@@ -198,9 +200,9 @@ jobs:
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.ref == 'refs/heads/main' }}
+          save: ${{ inputs.nightly_commit != '' }}
           verbose: 1
-          key: ${{ matrix.name }}
+          key: native-${{ matrix.name }}
           # Avoid Homebrew building the LLVM dependency chain on Intel macOS.
           install: ${{ runner.os == 'macOS' && 'binary' || 'detect' }}
           max-size: ${{ matrix.cache_size || '500M' }}
@@ -250,6 +252,7 @@ jobs:
         run: |
           python tools/ci/retry_configure.py -- cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DPERLIN_REQUIRE_FFMPEG=ON \
             ${{ env.PERLIN_UPDATE_FLAGS }} \
             ${{ runner.os == 'macOS' && format('-DOPENSSL_ROOT_DIR={0}/ossl-mac -DCMAKE_DISABLE_FIND_PACKAGE_fmt=ON', github.workspace) || '' }}
@@ -539,7 +542,7 @@ jobs:
       - name: Set up shader compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.ref == 'refs/heads/main' }}
+          save: ${{ inputs.nightly_commit != '' }}
           verbose: 1
           key: shader-pack-linux-x64
           max-size: 400M
@@ -625,7 +628,7 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.ref == 'refs/heads/main' }}
+          save: ${{ inputs.nightly_commit != '' }}
           verbose: 1
           key: windows-arm64
           max-size: 500M
@@ -1117,7 +1120,7 @@ jobs:
         run: echo "CCACHE_COMPILERCHECK=string:emsdk-$EMSDK_VERSION" >> "$GITHUB_ENV"
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.ref == 'refs/heads/main' }}
+          save: ${{ inputs.nightly_commit != '' }}
           verbose: 1
           key: web
           max-size: 600M
@@ -1302,7 +1305,7 @@ jobs:
         run: echo "CCACHE_COMPILERCHECK=string:ndk-$NDK_VERSION-${{ matrix.abi }}" >> "$GITHUB_ENV"
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.ref == 'refs/heads/main' }}
+          save: ${{ inputs.nightly_commit != '' }}
           verbose: 1
           key: android-${{ matrix.arch }}
           max-size: 800M
@@ -1495,7 +1498,7 @@ jobs:
           brew uninstall --ignore-dependencies fmt || true
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.ref == 'refs/heads/main' }}
+          save: ${{ inputs.nightly_commit != '' }}
           verbose: 1
           key: ios
           install: binary
@@ -1527,7 +1530,7 @@ jobs:
           python3 tools/web/gen_manifest.py --repo bedrock-samples-index --out assets-manifest.json
       - name: Configure
         run: |
-          python tools/ci/retry_configure.py -- cmake -B build-ios -G Ninja -DCMAKE_BUILD_TYPE=Release -DPERLIN_REQUIRE_FFMPEG=ON \
+          python tools/ci/retry_configure.py -- cmake -B build-ios -G Ninja -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache -DCMAKE_BUILD_TYPE=Release -DPERLIN_REQUIRE_FFMPEG=ON \
               -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
               -DCMAKE_OSX_DEPLOYMENT_TARGET=${{ env.IOS_DEPLOYMENT_TARGET }} \
               -DPERLIN_IOS_DEPLOYMENT_TARGET=${{ env.IOS_DEPLOYMENT_TARGET }} \
@@ -1913,6 +1916,10 @@ jobs:
         run: |
           git tag -f nightly "$PERLIN_SOURCE_SHA"
           git push -f origin refs/tags/nightly
+      - name: Retain the ten latest downloadable nightlies
+        if: env.RELEASE_TAG == 'nightly'
+        continue-on-error: true
+        run: python3 tools/package/nightly_history.py release
 
   publish-xbox:
     needs: [publication, release, xbox]
@@ -1942,3 +1949,9 @@ jobs:
           gh release upload "$RELEASE_TAG" SHA256SUMS.txt --clobber
           gh release upload "$RELEASE_TAG" downloads.json --clobber
           gh release edit "$RELEASE_TAG" --notes-file release-notes.md
+      - name: Add Xbox to the matching archived nightly
+        continue-on-error: true
+        if: env.RELEASE_TAG == 'nightly'
+        run: |
+          cp downloads.json xbox/
+          python3 tools/package/nightly_history.py xbox

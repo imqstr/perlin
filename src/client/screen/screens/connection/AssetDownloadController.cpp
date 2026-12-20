@@ -6,7 +6,6 @@
 #include "client/ui/GuiViewport.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
-#include "util/Version.hpp"
 
 #include <algorithm>
 #include <chrono>

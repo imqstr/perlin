@@ -69,5 +69,20 @@ int main() {
     check(!VerifyPackage(file, expected), "Changed package contents must be rejected");
     fs::remove(file);
     check(!VerifyPackage(file, expected), "Missing packages must be rejected");
+    const auto root = file / "install", staged = file / "staged", backup = file / "backup";
+    fs::create_directories(root / "data");
+    fs::create_directories(staged);
+    std::ofstream(root / "Perlin") << "abc";
+    std::ofstream(root / "data" / "world") << "abc";
+    std::ofstream(staged / "Perlin") << "new";
+    fs::create_directory(staged / "data");
+    check(!SwapPackage(root, staged, backup, "Perlin"), "Reject packages containing portable data");
+    fs::remove(staged / "data");
+    check(SwapPackage(root, staged, backup, "Perlin"), "Install staged application");
+    check(VerifyPackage(backup / "Perlin", expected), "Retain the original binary");
+    check(SwapPackage(root, backup, file / "replaced", "Perlin"), "Restore the previous application");
+    check(VerifyPackage(root / "Perlin", expected), "Restore original bytes");
+    check(VerifyPackage(root / "data" / "world", expected), "Keep portable worlds unchanged");
+    fs::remove_all(file);
     return failures != 0;
 }

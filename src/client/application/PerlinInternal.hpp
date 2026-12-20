@@ -1,6 +1,5 @@
 #pragma once
 #include "client/systems/multiplayer/HudItemConvert.hpp"
-#include "util/Version.hpp"
 
 #include "client/systems/camera/CameraEffects.hpp"
 #include "client/systems/diagnostics/MemoryTrim.hpp"

@@ -125,12 +125,17 @@ namespace perlin::update {
             }
         }();
 
+        constexpr int kAutomatic = 0, kNightly = -1, kStableChoice = -2, kPrevious = -3, kHistory = -4;
         struct Shared {
             std::mutex mutex;
             Status status;
-            std::string releaseTag;
+            std::string downloadUrl, previousLabel;
+            int previousRun = 0, targetRun = 0, skipThrough = 0;
+            UpdateChoices history;
+            bool historyVisible = false, historyLoading = false;
+            std::string historyError;
             std::string digest;
-            fs::path payload;
+            fs::path payload, marker;
             std::atomic<bool> restart{false};
             std::atomic<bool> started{false};
         };
@@ -199,7 +204,7 @@ namespace perlin::update {
 
 #if !defined(__EMSCRIPTEN__)
 
-        fs::path InstallRoot() {
+        fs::path FindInstallRoot() {
             fs::path exe = paths::ExeDir();
 #if defined(__APPLE__)
             for (fs::path p = exe; p.has_parent_path() && p != p.parent_path(); p = p.parent_path())
@@ -207,6 +212,12 @@ namespace perlin::update {
                     return p.parent_path();
 #endif
             return exe;
+        }
+
+        const fs::path& InstallRoot() {
+            // /proc/self/exe follows the running binary into its backup directory.
+            static const auto root = FindInstallRoot();
+            return root;
         }
 
         fs::path StageRoot(Package package, bool stable) {
@@ -323,19 +334,55 @@ namespace perlin::update {
 #endif
         }
 
-        void Work(bool manualNightly) {
-            const bool stable = kStable && !manualNightly;
+        std::string HistoryUrl() {
+            return AssetUrl("nightly-history", "history.json");
+        }
+
+        bool LoadHistory(json::Value& history) {
+            const auto response = http::GetUrl(HistoryUrl(), {{"User-Agent", "Perlin-updater"}}, 15);
+            std::string error;
+            return response.status == 200 && json::Value::Parse(response.body, history, error) &&
+                   history.IsArray();
+        }
+
+        int RunOf(const json::Value& entry) {
+            const auto* run = entry.Find("run");
+            const double n = run && run->IsNumber() ? run->NumberOr() : 0;
+            return n > 0 && n <= 2100000000 && static_cast<int>(n) == n ? static_cast<int>(n) : 0;
+        }
+
+        void Work(int choice) {
+            const bool manual = choice != kAutomatic;
+            const bool stable = choice == kStableChoice || (!manual && kStable);
+            const bool archived = choice > 0;
             const Package package = CurrentPackage();
             const std::string asset = PackageAsset(package, kAsset);
-            const auto response = http::GetUrl(stable ? ReleasePage(true) + "/download/downloads.json"
-                                                      : AssetUrl("nightly", "downloads.json"),
-                                               {{"User-Agent", "Perlin-updater"}}, 15);
-            json::Value downloads;
-            std::string error;
-            if (response.status != 200 || !json::Value::Parse(response.body, downloads, error)) {
-                Set(State::Failed, "Could not check for updates");
-                return;
+            json::Value document;
+            const json::Value* selected = &document;
+            if (archived) {
+                if (!LoadHistory(document)) {
+                    Set(State::Failed, "Could not load nightly history");
+                    return;
+                }
+                selected = nullptr;
+                for (const auto& item : document.ArrayOrEmpty())
+                    if (RunOf(item) == choice)
+                        selected = &item;
+                if (!selected) {
+                    Set(State::Failed, "Nightly has expired");
+                    return;
+                }
+            } else {
+                const auto response = http::GetUrl(stable ? ReleasePage(true) + "/download/downloads.json"
+                                                          : AssetUrl("nightly", "downloads.json"),
+                                                   {{"User-Agent", "Perlin-updater"}}, 15);
+                std::string error;
+                if (response.status != 200 || !json::Value::Parse(response.body, document, error)) {
+                    Set(State::Failed, "Could not check for updates");
+                    return;
+                }
             }
+            const auto& downloads = *selected;
             const auto* commit = downloads.Find("commit");
             const auto* files = downloads.Find("files");
             const auto* release = downloads.Find("tag");
@@ -347,17 +394,18 @@ namespace perlin::update {
                 return;
             }
             const std::string& sha = commit->StringOrEmpty();
-            const auto* run = downloads.Find("run");
-            const double sequence = run && run->IsNumber() ? run->NumberOr() : 0;
-            if (manualNightly && kStable && sequence <= PERLIN_UPDATE_RUN) {
-                Set(State::Available, "Older nightly - open downloads");
+            const int sequence = RunOf(downloads);
+            if (!sequence) {
+                Set(State::Failed, "Invalid release build number");
                 return;
             }
-            if (AlreadyInstalled(manualNightly && kStable, sha == kCommit, sequence, PERLIN_UPDATE_RUN)) {
-                Set(State::UpToDate, manualNightly ? "No newer nightly" : "Up to date");
+            if (sequence == PERLIN_UPDATE_RUN ||
+                (!manual && (AlreadyInstalled(false, sha == kCommit, sequence, PERLIN_UPDATE_RUN) ||
+                             sequence <= State_().skipThrough))) {
+                Set(State::UpToDate, manual ? "Already installed" : "Up to date");
                 return;
             }
-            if (!stable && sha != LatestCommit()) {
+            if (!stable && !archived && sha != LatestCommit()) {
                 Set(State::Failed, "Nightly release is still publishing");
                 return;
             }
@@ -374,12 +422,19 @@ namespace perlin::update {
                 Set(State::Failed, "Update checksum is missing");
                 return;
             }
+            const auto url = archived ? AssetUrl("nightly-history", std::to_string(sequence) + "-" + asset)
+                                      : AssetUrl(release->StringOrEmpty(), asset);
             {
                 auto& shared = State_();
                 std::lock_guard lock(shared.mutex);
-                shared.releaseTag = release->StringOrEmpty();
+                shared.downloadUrl = url;
+                shared.targetRun = sequence;
                 shared.digest = digest->StringOrEmpty();
                 shared.status.latest = Short(sha);
+            }
+            if (manual && sequence < PERLIN_UPDATE_RUN && UsesInstaller(package)) {
+                Set(State::Available, "Older build - open download (OS restrictions apply)");
+                return;
             }
             if (package == Package::Ipa || package == Package::Xbox) {
                 Set(State::Available, package == Package::Ipa
@@ -388,7 +443,8 @@ namespace perlin::update {
                 return;
             }
 
-            const fs::path dir = StageRoot(package, stable) / (sha + "-" + asset);
+            const fs::path dir =
+                StageRoot(package, stable) / (std::to_string(sequence) + "-" + sha + "-" + asset);
             const fs::path archive = dir / asset;
             std::error_code ec;
             fs::create_directories(dir, ec);
@@ -398,7 +454,7 @@ namespace perlin::update {
             }
             if (!VerifyPackage(archive, digest->StringOrEmpty())) {
                 fs::remove(archive, ec);
-                if (!FetchPackage(AssetUrl(release->StringOrEmpty(), asset), archive)) {
+                if (!FetchPackage(url, archive)) {
                     Set(State::Failed, "Update download failed");
                     return;
                 }
@@ -429,64 +485,75 @@ namespace perlin::update {
             }
 #endif
             State_().payload = std::move(payload);
-            if (manualNightly)
-                Set(State::Ready, UsesInstaller(package) ? "Install nightly" : "Restart to install nightly");
+            if (manual)
+                Set(State::Ready,
+                    std::string(UsesInstaller(package) ? "Install " : "Restart to install ") +
+                        (stable ? release->StringOrEmpty() : "nightly #" + std::to_string(sequence)));
             else
                 Set(State::Ready, UsesInstaller(package) ? "Install update" : "Restart to update");
         }
 
-        bool Install(const fs::path& staged) {
-            std::error_code ec;
-            if (const std::string image = AppImagePath(); !image.empty()) {
+        fs::path BackupDir(int run) {
+            const auto image = AppImagePath();
+            const auto base =
+                image.empty() ? InstallRoot() / ".perlin-rollback" : fs::path(image + ".rollback");
+            return base / std::to_string(run);
+        }
 
+        fs::path PrimaryName() {
+            if (!AppImagePath().empty())
+                return "image";
+#if defined(__APPLE__)
+            for (fs::path p = paths::ExeDir(); p.has_parent_path() && p != p.parent_path();
+                 p = p.parent_path())
+                if (p.extension() == ".app")
+                    return p.filename();
+#endif
+            return fs::path(paths::ExePath()).filename();
+        }
+
+        bool Install(const fs::path& staged, int targetRun) {
+            if (targetRun <= 0 || targetRun == PERLIN_UPDATE_RUN)
+                return false;
+            const auto backup = BackupDir(targetRun);
+            const auto files = backup / "files";
+            std::error_code ec;
+            if (fs::exists(backup, ec)) {
+                if (!fs::is_regular_file(backup / "previous", ec))
+                    return false;
+                fs::remove_all(backup, ec);
+                if (ec)
+                    return false;
+            }
+            if (!fs::create_directories(backup, ec))
+                return false;
+            // Do not immediately reinstall a build the player just rolled back from.
+            const int skip =
+                targetRun < PERLIN_UPDATE_RUN ? std::max(State_().skipThrough, PERLIN_UPDATE_RUN) : 0;
+            std::ofstream meta(backup / "previous");
+            meta << PERLIN_UPDATE_RUN << ' ' << skip << '\n' << kVersion << ' ' << BuildLabel() << '\n';
+            meta.close();
+            if (!meta)
+                return false;
+            if (const std::string image = AppImagePath(); !image.empty()) {
+                if (!fs::create_directory(files, ec))
+                    return false;
+                fs::create_hard_link(image, files / "image", ec);
+                if (ec && !fs::copy_file(image, files / "image", ec))
+                    return false;
                 fs::rename(staged, image, ec);
                 if (ec)
-                    Log("update", "could not replace the AppImage");
-                else
-                    Log("update", "installed the update");
-                const bool installed = !ec;
-                if (installed)
-                    fs::remove_all(StageRoot(Package::AppImage, kStable), ec);
-                return installed;
+                    return false;
+                fs::remove_all(StageRoot(Package::AppImage, kStable), ec);
+            } else {
+                if (!SwapPackage(InstallRoot(), staged, files, PrimaryName()))
+                    return false;
+                fs::remove_all(StageRoot(Package::Archive, kStable), ec);
             }
-            const fs::path root = InstallRoot();
-            std::vector<std::pair<fs::path, fs::path>> moved;
-            bool ok = true;
-            std::vector<fs::path> items;
-            for (const fs::directory_entry& e : fs::directory_iterator(staged, ec))
-                items.push_back(e.path());
-            if (ec || items.empty())
-                return false;
-            for (const fs::path& item : items) {
-                const fs::path target = root / item.filename();
-                const fs::path aside = target.string() + std::string(kOldSuffix);
-                fs::remove_all(aside, ec);
-                if (fs::exists(target, ec)) {
-                    fs::rename(target, aside, ec);
-                    if (ec) {
-                        ok = false;
-                        break;
-                    }
-                }
-                fs::rename(item, target, ec);
-                if (ec) {
-                    fs::rename(aside, target, ec);
-                    ok = false;
-                    break;
-                }
-                moved.emplace_back(target, aside);
-            }
-            if (!ok)
-                for (const auto& [target, aside] : moved) {
-                    fs::remove_all(target, ec);
-                    fs::rename(aside, target, ec);
-                }
-            fs::remove_all(root / std::string(kStageDir), ec);
-            if (ok)
-                Log("update", "installed the update");
-            else
-                Log("update", "could not install the update; the old build stays");
-            return ok;
+            if (State_().previousRun)
+                fs::remove_all(BackupDir(PERLIN_UPDATE_RUN), ec);
+            Log("update", "installed build {} and retained build {}", targetRun, PERLIN_UPDATE_RUN);
+            return true;
         }
 
         void Relaunch() {
@@ -583,38 +650,86 @@ namespace perlin::update {
     std::string BuildLabel() {
         if (kCommit.empty())
             return "dev build";
-        return std::string(kVersion) + (kStable ? " stable " : " nightly ") + Short(kCommit);
+        return (kStable ? "stable " : "nightly ") + Short(kCommit);
     }
 
-    void OnStartup() {
+    bool RecoverySuggested() {
 #if !defined(__EMSCRIPTEN__)
-        if (kKind != Kind::Desktop || paths::ExeDir().empty())
-            return;
-        if (CurrentPackage() != Package::Archive)
-            return;
+        if (kKind != Kind::Desktop || !Supported() || std::getenv("PERLIN_NO_UPDATE") ||
+            PERLIN_UPDATE_RUN <= 0)
+            return false;
+        const Package package = CurrentPackage();
+        if (package != Package::Archive && package != Package::AppImage)
+            return false;
+        auto& shared = State_();
+        const auto backup = BackupDir(PERLIN_UPDATE_RUN);
         std::error_code ec;
-        for (const fs::directory_entry& e : fs::directory_iterator(InstallRoot(), ec))
-            if (e.path().filename().string().ends_with(std::string(kOldSuffix)))
-                fs::remove_all(e.path(), ec);
+        int previous = 0, skip = 0;
+        std::ifstream meta(backup / "previous");
+        if (!(meta >> previous >> skip) || previous <= 0 || previous == PERLIN_UPDATE_RUN ||
+            !fs::exists(backup / "files" / PrimaryName(), ec))
+            return false;
+        shared.previousRun = previous;
+        shared.skipThrough = skip;
+        std::getline(meta >> std::ws, shared.previousLabel);
+        shared.marker = backup / "starting";
+        int attempts = 0;
+        std::ifstream(shared.marker) >> attempts;
+        attempts = std::clamp(attempts, 0, 3);
+        std::ofstream(shared.marker) << attempts + 1;
+        return attempts >= 3;
+#else
+        return false;
+#endif
+    }
+
+    void StartupComplete() {
+        auto& marker = State_().marker;
+        if (!marker.empty()) {
+            std::error_code ec;
+            fs::remove(marker, ec);
+            marker.clear();
+        }
+    }
+
+    bool RecoverPrevious() {
+#if !defined(__EMSCRIPTEN__)
+        const int run = State_().previousRun;
+        if (run <= 0)
+            return false;
+        auto files = BackupDir(PERLIN_UPDATE_RUN) / "files";
+        if (!AppImagePath().empty())
+            files /= "image";
+        if (!Install(files, run)) {
+            Log("update", "could not restore the previous build");
+            return false;
+        }
+        Relaunch();
+        return true;
+#else
+        return false;
 #endif
     }
 
 #if !defined(__EMSCRIPTEN__)
-    static void BeginCheck(bool manualNightly) {
+    static void BeginCheck(int choice) {
         auto& shared = State_();
         {
             std::lock_guard lock(shared.mutex);
             const auto& status = shared.status;
-            if (status.state == State::Checking || status.state == State::Downloading ||
-                (status.manualNightly &&
-                 (status.state == State::Ready || status.state == State::Available)) ||
-                shared.restart)
+            if (status.state == State::Checking || status.state == State::Downloading || shared.restart)
                 return;
-            shared.status = {State::Checking, 0, {}, "Checking for updates...", manualNightly};
+            shared.downloadUrl.clear();
+            if (choice == kPrevious && shared.previousRun > 0) {
+                shared.targetRun = kPrevious;
+                shared.status = {State::Ready, 0, {}, "Restart to restore " + shared.previousLabel, true};
+                return;
+            }
+            shared.status = {State::Checking, 0, {}, "Checking for updates...", choice != kAutomatic};
         }
-        ProcessTasks().Run([manualNightly] {
+        ProcessTasks().Run([choice] {
             try {
-                Work(manualNightly);
+                Work(choice);
             } catch (const std::exception& e) {
                 Set(State::Failed, std::string("Update failed: ") + e.what());
             }
@@ -622,32 +737,110 @@ namespace perlin::update {
     }
 #endif
 
-    std::string NightlyLabel() {
+    UpdateChoices Choices() {
         if (std::getenv("PERLIN_NO_UPDATE"))
             return {};
-        const auto status = Current();
-        if (status.state == State::Checking)
-            return "Checking for updates...";
-        if (status.state == State::Downloading)
-            return status.message + " " + std::to_string(static_cast<int>(status.progress * 100)) + "%";
-        if (status.manualNightly) {
-            if (status.state == State::Available || status.state == State::Ready)
-                return "Nightly available on title screen";
-            if (status.state == State::UpToDate)
-                return status.message;
-            if (status.state == State::Failed)
-                return "Retry nightly download";
+        auto& shared = State_();
+        std::lock_guard lock(shared.mutex);
+        UpdateChoices rows{{0, "Installed: " + std::string(kVersion) + " " + BuildLabel() + " (#" +
+                                   std::to_string(PERLIN_UPDATE_RUN) + ")"}};
+        const auto& status = shared.status;
+        if (status.state == State::Checking || status.state == State::Downloading) {
+            rows.emplace_back(0, status.state == State::Checking
+                                     ? status.message
+                                     : status.message + " " +
+                                           std::to_string(static_cast<int>(status.progress * 100)) + "%");
+            return rows;
         }
-        return "Download latest nightly";
+        if (status.manual) {
+            if (status.state == State::Ready || status.state == State::Available)
+                rows.emplace_back(0, "Title screen: " + status.message);
+            else if (!status.message.empty())
+                rows.emplace_back(0, status.message);
+        }
+        if (shared.previousRun > 0)
+            rows.emplace_back(kPrevious, "Restore previous: " + shared.previousLabel);
+        if (!kStable)
+            rows.emplace_back(kStableChoice, "Return to stable");
+        rows.emplace_back(kNightly, "Download latest nightly");
+#ifdef __EMSCRIPTEN__
+        rows.emplace_back(kHistory, "Nightly history");
+#else
+        if (shared.historyLoading)
+            rows.emplace_back(0, "Loading nightly history...");
+        else if (!shared.historyError.empty())
+            rows.emplace_back(kHistory, shared.historyError);
+        else {
+            rows.emplace_back(kHistory, shared.historyVisible ? "Hide nightly history" : "Nightly history");
+            if (shared.historyVisible)
+                rows.insert(rows.end(), shared.history.begin(), shared.history.end());
+        }
+#endif
+        return rows;
     }
 
-    void DownloadNightly() {
-        if (!Supported() || std::getenv("PERLIN_NO_UPDATE"))
+    void Select(int choice) {
+        if (!choice || !Supported() || std::getenv("PERLIN_NO_UPDATE"))
             return;
-#if defined(__EMSCRIPTEN__)
-        SDL_OpenURL(ReleasePage(false).c_str());
+#ifdef __EMSCRIPTEN__
+        SDL_OpenURL((choice == kHistory
+                         ? "https://github.com/" + std::string(kRepo) + "/releases/tag/nightly-history"
+                         : ReleasePage(choice == kStableChoice))
+                        .c_str());
 #else
-        BeginCheck(true);
+        if (choice != kHistory) {
+            BeginCheck(choice);
+            return;
+        }
+        auto& shared = State_();
+        {
+            std::lock_guard lock(shared.mutex);
+            if (shared.historyLoading)
+                return;
+            if (shared.historyVisible) {
+                shared.historyVisible = false;
+                return;
+            }
+            shared.historyLoading = true;
+        }
+        ProcessTasks().Run([] {
+            UpdateChoices rows;
+            try {
+                json::Value history;
+                const auto asset = PackageAsset(CurrentPackage(), kAsset);
+                if (LoadHistory(history)) {
+                    for (const auto& entry : history.ArrayOrEmpty()) {
+                        const int run = RunOf(entry);
+                        const auto* commit = entry.Find("commit");
+                        const auto* files = entry.Find("files");
+                        if (!run || !commit || !IsReleaseCommit(commit->StringOrEmpty()) || !files ||
+                            !files->IsArray())
+                            continue;
+                        const bool available =
+                            std::ranges::any_of(files->ArrayOrEmpty(), [&](const json::Value& f) {
+                                const auto* name = f.Find("name");
+                                return name && name->StringOrEmpty() == asset;
+                            });
+                        if (!available)
+                            continue;
+                        const bool current = run == PERLIN_UPDATE_RUN;
+                        rows.emplace_back(current ? 0 : run, "Nightly #" + std::to_string(run) + " - " +
+                                                                 Short(commit->StringOrEmpty()) +
+                                                                 (current ? " (installed)" : ""));
+                        if (rows.size() == 10)
+                            break;
+                    }
+                }
+            } catch (const std::exception& e) {
+                Log("update", "nightly history unavailable: {}", e.what());
+            }
+            auto& state = State_();
+            std::lock_guard lock(state.mutex);
+            state.historyLoading = false;
+            state.historyVisible = !rows.empty();
+            state.historyError = rows.empty() ? "History unavailable - retry" : "";
+            state.history = std::move(rows);
+        });
 #endif
     }
 
@@ -662,7 +855,7 @@ namespace perlin::update {
         Set(State::Checking, "Checking for updates...");
         perlin_js_check_version();
 #else
-        BeginCheck(false);
+        BeginCheck(kAutomatic);
 #endif
     }
 
@@ -702,7 +895,8 @@ namespace perlin::update {
             perlin_js_reload_fresh();
 #else
         if (status.state == State::Available) {
-            SDL_OpenURL(ReleasePage(kStable && !status.manualNightly).c_str());
+            const auto& shared = State_();
+            SDL_OpenURL((shared.downloadUrl.empty() ? ReleasePage(kStable) : shared.downloadUrl).c_str());
             return false;
         }
         if (status.state != State::Ready)
@@ -744,7 +938,7 @@ namespace perlin::update {
             if (!url.empty() && SDL_OpenURL(url.c_str()))
                 return false;
 #endif
-            SDL_OpenURL(AssetUrl(shared.releaseTag, PackageAsset(package, kAsset)).c_str());
+            SDL_OpenURL(shared.downloadUrl.c_str());
             return false;
         }
         State_().restart = true;
@@ -758,11 +952,15 @@ namespace perlin::update {
         const Package package = CurrentPackage();
         const Status status = Current();
         if ((package != Package::Archive && package != Package::AppImage) || status.state != State::Ready ||
-            (status.manualNightly && !State_().restart))
+            (status.manual && !State_().restart))
             return;
+        if (State_().targetRun == kPrevious) {
+            RecoverPrevious();
+            return;
+        }
         if (package == Package::AppImage && !VerifyPackage(State_().payload, State_().digest))
             return;
-        if (Install(State_().payload) && State_().restart)
+        if (Install(State_().payload, State_().targetRun) && State_().restart)
             Relaunch();
 #endif
     }

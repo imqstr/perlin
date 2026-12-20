@@ -24,8 +24,23 @@ Stable installations check stable releases. To try the latest nightly, open
 **Options → Perlin Settings → App → Download latest nightly**. The download
 works with Auto Update off. Return to the title screen to confirm installation.
 Closing a stable client without confirming leaves it on stable. Installed
-nightlies follow the nightly channel. Use a newer stable installer from
-[Releases](https://github.com/theperlinproject/perlin/releases/latest) to switch back.
+nightlies follow the nightly channel. Choose **Return to stable** to switch back.
+**Nightly history** shows compatible packages from the ten most recent archived
+nightlies. The list fills as new builds publish. A missing platform is skipped.
+Xbox packages join their original build when available.
+
+Writable desktop ZIP installations and AppImages keep one previous installation
+after an in-game update. Choose **Restore previous** and confirm on the title
+screen. After three consecutive launches that fail before renderer startup,
+the next interactive launch offers recovery before loading the renderer.
+A rollback skips automatic updates through the build you rolled back from
+on clients with this feature. Turn off Auto Update to stay on an older build.
+
+Restoring the application does not restore world saves, packs, accounts or
+preferences. Back up worlds before opening them with an older client.
+For installer-managed versions, Perlin offers older packages for manual
+download. The OS may prevent downgrades, especially on Android and iOS.
+Perlin never uninstalls the app to force a downgrade.
 
 Published builds carry their commit, build sequence and repository. The native
 updater matches the package format and architecture and verifies the download

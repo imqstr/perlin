@@ -1,7 +1,6 @@
 #include "client/platform/Startup.hpp"
 #include "client/platform/crash/CrashHandler.hpp"
 #include "client/services/discord/DiscordRpc.hpp"
-#include "client/services/update/Updater.hpp"
 #include "client/systems/diagnostics/SampleProfiler.hpp"
 #include "util/GraphicsDebugger.hpp"
 #include "util/Paths.hpp"
@@ -117,8 +116,6 @@ namespace perlin::platform {
             });
 #endif
         std::printf("[boot] embedded resources registered\n");
-        if (kOs == Os::Web || !args.headless)
-            update::OnStartup();
         perlin::paths::EnsureDir(dataDir + "/texturepacks");
         perlin::paths::EnsureDir(dataDir + "/shaderpacks");
         const std::time_t now = std::time(nullptr);

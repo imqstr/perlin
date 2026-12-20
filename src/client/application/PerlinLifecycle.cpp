@@ -1,5 +1,4 @@
 #include "client/ui/GuiViewport.hpp"
-#include "util/Version.hpp"
 #include "client/application/PerlinInternal.hpp"
 #include "util/Log.hpp"
 #include "client/services/update/Updater.hpp"

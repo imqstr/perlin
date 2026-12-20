@@ -16,7 +16,10 @@ if(NOT EMSCRIPTEN)
     target_include_directories(Perlin PRIVATE "${httplib_SOURCE_DIR}" "${libdatachannel_SOURCE_DIR}/include")
 endif()
 
-target_compile_definitions(Perlin PRIVATE PERLIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}" PERLIN_VERSION="${PROJECT_VERSION}"
+# Keep version bumps out of the compiler command for unrelated objects.
+configure_file(cmake/ReleaseVersion.hpp.in generated/version/PerlinReleaseVersion.hpp @ONLY)
+target_include_directories(Perlin PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/version")
+target_compile_definitions(Perlin PRIVATE PERLIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     GLM_FORCE_DEPTH_ZERO_TO_ONE
     OPENSSL_SUPPRESS_DEPRECATED
 )

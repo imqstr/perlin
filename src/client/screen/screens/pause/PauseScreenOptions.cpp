@@ -632,14 +632,15 @@ namespace perlin::screen {
             m.Toggle(i18n::TrOr("perlin.options.autoUpdate", "Auto Update"), services.options.autoUpdate);
         m.Toggle("Hot Reload On Save", services.options.hotReload);
         m.rows.back().wide = !updates;
-        if (updates && services.nightlyLabel && services.downloadNightly) {
-            const auto label = services.nightlyLabel();
-            if (!label.empty()) {
-                m.rows.push_back({label, "", -1.0f, [this](float, bool click) {
-                                      if (click)
-                                          services.downloadNightly();
-                                  }});
-                m.rows.back().wide = true;
+        if (updates && services.updateChoices && services.selectUpdate) {
+            for (const auto& [id, label] : services.updateChoices()) {
+                m.rows.emplace_back(
+                    label, "", -1.0f,
+                    [this, id](float, bool click) {
+                        if (click && id)
+                            services.selectUpdate(id);
+                    },
+                    false, !id, true);
             }
         }
 #ifndef __ANDROID__
