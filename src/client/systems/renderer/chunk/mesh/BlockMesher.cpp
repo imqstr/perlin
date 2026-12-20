@@ -391,7 +391,7 @@ namespace perlin::mesh_detail {
                 return;
         }
         if (pass == 0) {
-            const uint16_t here = cache.Get(x, y, z);
+            const uint16_t here = id;
             const bool column = here != 0 && SpecialKind(here) == 4;
             id = cache.Liquid(x, y, z);
             if (column && library && (id == 0 || !IsLiquidId(library, id)))
@@ -402,9 +402,10 @@ namespace perlin::mesh_detail {
         if (id == 0)
             return;
         if (pass == 1 && textured) {
-            if (SpecialKind(id) == 4)
+            const int special = SpecialKind(id);
+            if (special == 4)
                 return;
-            if (const int special = SpecialKind(id); special && special != 4) {
+            if (special) {
                 tess.AddSpecial(baseX + x, y, baseZ + z, id);
                 if (special == 1 || special == 3 || special == 5)
                     return;
@@ -417,7 +418,6 @@ namespace perlin::mesh_detail {
                 id = ResolveDoor(id, cache.Get(x, oy, z), upperHalf);
         }
         tess.SetLayer(RenderLayer::Cutout);
-        const CellLight cellLight = OwnLight(x, y, z, id);
         const BlockAppearance* app = nullptr;
         if (textured)
             app = LookupApp(library, id);
@@ -442,6 +442,16 @@ namespace perlin::mesh_detail {
               bz = static_cast<float>(baseZ + z);
         tess.SetBlock(id, bx, by, bz);
 
+        const GeomInfo& gi = GeomFor(id);
+        // Model faces sample their own corner lighting and biome tints. Skip the
+        // fallback block light, biome name and tile hash on this path.
+        if (modelEntry && !(gi.fire && app) && !gi.endPortal) {
+            BlockCtx model{x, y, z, pass, id, app, modelEntry, {}, bx, by, bz, &kPlainsName, &gi, 0};
+            EmitModel(model);
+            return;
+        }
+
+        const CellLight cellLight = OwnLight(x, y, z, id);
         const std::string* biomeName = &kPlainsName;
         if (haveTints) {
             const auto biome = cache.Biome(x, y, z);
@@ -450,7 +460,6 @@ namespace perlin::mesh_detail {
                 name = tints->NameForId(biome);
             biomeName = &name;
         }
-        const GeomInfo& gi = GeomFor(id);
         uint32_t bhash = PosHash(baseX + x, y, baseZ + z);
 
         BlockCtx blk{x, y, z, pass, id, app, modelEntry, cellLight, bx, by, bz, biomeName, &gi, bhash};
@@ -475,12 +484,8 @@ namespace perlin::mesh_detail {
             tess.AddQuad(quad, col, uv, false, 15, 15);
             return;
         }
-        if (app && !modelEntry && (gi.stair || gi.fence || gi.wall || gi.cakeBites >= 0)) {
+        if (app && (gi.stair || gi.fence || gi.wall || gi.cakeBites >= 0)) {
             EmitStairLike(blk);
-            return;
-        }
-        if (modelEntry) {
-            EmitModel(blk);
             return;
         }
         if (app && app->shape == BlockAppearance::Shape::Flat) {
