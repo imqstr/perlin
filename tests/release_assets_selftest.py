@@ -11,9 +11,9 @@ import unittest
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('collect_release', ROOT / 'tools/package/collect_release.py')
-release = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(release)
+sys.path.insert(0, str(ROOT / 'tools/package'))
+import attach_xbox
+import collect_release as release
 
 
 version_spec = importlib.util.spec_from_file_location('release_version', ROOT / 'tools/package/release_version.py')
@@ -52,6 +52,22 @@ class ReleaseAssets(unittest.TestCase):
 
     def collect(self):
         return release.collect(self.packages, self.folders, self.out)
+
+    def test_late_xbox_package(self):
+        manifest = {'tag': 'nightly', 'commit': 'a' * 40, 'run': 17,
+                    'files': [{'name': 'Perlin.apk', 'sha256': 'x' * 64}]}
+        self.make_zip(attach_xbox.NAME, 'Perlin-xbox-x64.appx')
+        path = self.packages / attach_xbox.NAME
+        for tag, sha, run in [('nightly', 'b' * 40, 17), ('v0.1.0', 'a' * 40, 17), ('nightly', 'a' * 40, 18)]:
+            with self.assertRaisesRegex(ValueError, 'Release changed'):
+                attach_xbox.attach(manifest, path, 'example/perlin', tag, sha, run)
+        self.assertEqual(len(manifest['files']), 1)
+        for _ in range(2):
+            attach_xbox.attach(manifest, path, 'example/perlin', 'nightly', 'a' * 40, 17)
+        xbox, apk = manifest['files']
+        self.assertEqual(apk['sha256'], 'x' * 64)
+        self.assertEqual((xbox['platform'], xbox['arch'], xbox['kind']), ('xbox', 'x64', 'appx'))
+        self.assertEqual(xbox['url'], 'https://github.com/example/perlin/releases/download/nightly/' + path.name)
 
     def test_one_platform_without_web_or_symbols(self):
         self.make_zip('Perlin-linux-x64.zip')

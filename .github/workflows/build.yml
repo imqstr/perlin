@@ -1582,8 +1582,8 @@ jobs:
           if-no-files-found: error
 
   xbox:
-    needs: publication
     name: xbox
+    needs: publication
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -1699,8 +1699,10 @@ jobs:
           Compress-Archive -LiteralPath $files -DestinationPath 'dist/Perlin-xbox-x64.zip' -Force
       - uses: actions/upload-artifact@v7
         with:
+          # Keep this outside the initial release's Perlin*.* artifact selection.
+          name: xbox-sideload
           path: dist/Perlin-xbox-x64.zip
-          archive: false
+          compression-level: 0
           if-no-files-found: error
 
   pages-package:
@@ -1735,9 +1737,9 @@ jobs:
 
   release:
     # A failed dependency must not trigger GitHub's implicit success() guard.
-    # Wait for all platform jobs, but never publish a cancelled workflow.
+    # Xbox attaches its package independently after the initial publication.
     if: ${{ !cancelled() && needs.publication.result == 'success' && needs.publication.outputs.tag != '' }}
-    needs: [publication, native, windows-arm64, freebsd, openbsd, netbsd, flatpak, web, android, ios, xbox]
+    needs: [publication, native, windows-arm64, freebsd, openbsd, netbsd, flatpak, web, android, ios]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -1809,13 +1811,15 @@ jobs:
           from tools.package.collect_release import android_downloads
 
           results = json.loads(os.environ['BUILD_RESULTS'])
+          results.pop('publication', None)
           failed = [name for name, item in results.items() if item['result'] != 'success']
           manifest = json.loads(Path('release/downloads.json').read_text())
           text = [f"Automatic build of {os.environ['PERLIN_SOURCE_SHA']}.", ""]
           text += android_downloads(manifest)
-          text += ["**Partial release:** some platform jobs did not succeed." if failed else "All platform jobs succeeded.",
+          text += ["**Partial release:** some platform jobs did not succeed." if failed else "All initial platform jobs succeeded.",
                    "", "| Build job | Result |", "| --- | --- |"]
           text += [f"| {name} | {item['result']} |" for name, item in sorted(results.items())]
+          text += ["| xbox | Published separately if successful |"]
           text += ["", "Only packages uploaded by this workflow run are included. Missing platforms are not carried over from older releases.",
                    "", "Available packages:"] + [f"- `{entry['name']}`" for entry in manifest['files']]
           report = "\n".join(text) + "\n"
@@ -1907,3 +1911,32 @@ jobs:
         run: |
           git tag -f nightly "$PERLIN_SOURCE_SHA"
           git push -f origin refs/tags/nightly
+
+  publish-xbox:
+    needs: [publication, release, xbox]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.xbox.result == 'success' && needs.publication.outputs.tag != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.publication.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PERLIN_SOURCE_SHA }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: xbox-sideload
+          path: xbox
+      - name: Attach Xbox only to this run's release
+        run: |
+          set -euo pipefail
+          gh release download "$RELEASE_TAG" --pattern downloads.json
+          gh release view "$RELEASE_TAG" --json body --jq .body > release-notes.md
+          python3 tools/package/attach_xbox.py
+          gh release upload "$RELEASE_TAG" xbox/Perlin-xbox-x64.zip --clobber
+          gh release upload "$RELEASE_TAG" SHA256SUMS.txt --clobber
+          gh release upload "$RELEASE_TAG" downloads.json --clobber
+          gh release edit "$RELEASE_TAG" --notes-file release-notes.md
