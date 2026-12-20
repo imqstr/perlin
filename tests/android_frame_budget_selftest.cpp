@@ -1,0 +1,35 @@
+#include "util/AndroidFrameBudget.hpp"
+
+int main() {
+    using namespace perlin::platform;
+    AndroidFrameBudget budget;
+    const auto sample = [&](int frames, float dt, int cap = 0) {
+        int result = 0;
+        for (int i = 0; i < frames; ++i)
+            result = budget.Update(true, dt, cap);
+        return result;
+    };
+    if (sample(120, 0.016f) != 50 || sample(1, 2.0f) != 50 || sample(20, 0.050f, 20) != 50)
+        return 1;
+    budget.Update(false, 0, 0);
+    if (sample(20, 0.083f) != 40 || sample(20, 0.083f) != 33 || sample(60, 0.050f) != 33)
+        return 2;
+    if (sample(200, 0.016f) != 33 || sample(100, 0.016f) != 40 || sample(300, 0.016f) != 50)
+        return 3;
+    if (sample(60, 0.050f) == 50 || budget.Update(false, 0, 0) != 50)
+        return 4;
+    if (sample(120, 0.050f, 20) != 50)
+        return 5;
+
+    int uploaded = 0;
+    for (int i = 0; i < 21; ++i) {
+        const int next = AtlasBatchEnd(uploaded, 1296, 16);
+        if (next <= uploaded || next - uploaded > 64 || next > 1296)
+            return 6;
+        uploaded = next;
+    }
+    if (uploaded != 1296 || AtlasBatchEnd(0, 130, 128) != 4 || AtlasBatchEnd(0, 10, 1024) != 1 ||
+        AtlasBatchEnd(0, 0, 16) != 0)
+        return 7;
+    return 0;
+}

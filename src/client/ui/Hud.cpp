@@ -185,26 +185,35 @@ namespace perlin::ui {
         return built || allowEmpty;
     }
 
-    void Hud::UnloadLevelUi() {
-        if (probeLaunched) {
-            changeProbe.wait();
-            probeLaunched = false;
-        }
+    bool Hud::UnloadLevelUi(bool keepVanilla) {
         backend.UnloadDocuments();
         evalCache.Reset();
-        tree.reset();
-        crosshairTree.reset();
-        library = std::make_unique<UiLibrary>();
-        chatVisibilityExpressions.clear();
-        hudChatRows.reset();
-        openChatRows.reset();
         animHost = AnimHost{};
         animCache.clear();
         state = HudState{};
         lastSignature = lastIncomingSignature = 0;
         lastEmitDigest = 0;
         cursorValid = false;
+        lastItemNameSerial = 0;
+        // A pending file probe still owns a reference to the published library.
+        // Leave it running when keeping that library. PollRebuild will consume it.
+        if (keepVanilla && tree && builtPackDirsKnown && builtPackDirs.empty() && !reloadRequested &&
+            !rebuildJob.valid() && serverPacksChangedAt < 0 &&
+            serverPackGeneration == ServerPacks::Instance().Generation() &&
+            publishedTextureGeneration == TexturePack::Instance().Generation())
+            return true;
+        if (probeLaunched) {
+            changeProbe.wait();
+            probeLaunched = false;
+        }
+        tree.reset();
+        crosshairTree.reset();
+        library = std::make_unique<UiLibrary>();
+        chatVisibilityExpressions.clear();
+        hudChatRows.reset();
+        openChatRows.reset();
         reloadRequested = true;
+        return false;
     }
 
     void Hud::Shutdown() {
@@ -382,6 +391,7 @@ namespace perlin::ui {
         builtPackDirs = std::move(ready->server);
         builtPackDirsKnown = true;
         packUiSlot = ready->slot;
+        publishedTextureGeneration = ready->textureGeneration;
         serverPackGeneration = ready->generation;
         serverPacksChangedAt = -1.0;
         auto& font = McFont::Instance();

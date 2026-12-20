@@ -13,6 +13,7 @@
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/JsonScreen.hpp"
 #include "util/Paths.hpp"
+#include "util/AndroidPerformance.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -95,8 +96,12 @@ namespace perlin::packs {
 
         resetLevelScreens();
         jsonScreens.Reset();
-        if (hud)
-            hud->UnloadLevelUi();
+        bool keepVanilla = false;
+#ifdef __ANDROID__
+        keepVanilla = platform::LowMemoryAndroid() && options.texturePacks.empty() && !texturePack.Active() &&
+                      !serverPacks.Mounting() && !serverPacks.HasServerPacks();
+#endif
+        const bool keptHud = hud && hud->UnloadLevelUi(keepVanilla);
         if (levelRenderer) {
             levelRenderer->Stop();
             levelRenderer.reset();
@@ -109,6 +114,8 @@ namespace perlin::packs {
         if (renderer) {
             renderer->UnloadLevelResources();
             levelRenderer = std::make_unique<LevelRenderer>(*renderer, options);
+            if (keptHud)
+                levelRenderer->DeferVanillaAssets();
             levelRenderer->OnLibrarySwap([&assets = uiAssets](const BlockLibrary* library) {
                 if (!assets.VanillaRoot().empty())
                     assets.Configure(assets.VanillaRoot(), library);
@@ -118,10 +125,12 @@ namespace perlin::packs {
         const std::string vanilla = assets.VanillaRoot();
         assets.ClearLevelCache();
         assets.Configure(vanilla, levelRenderer ? &levelRenderer->Blocks() : nullptr);
-        mcFont.UnloadLevelResources();
-        i18n::Lang::Get().Invalidate();
         audioEngine.StopAll();
-        sounds.Configure({});
+        if (!keptHud) {
+            mcFont.UnloadLevelResources();
+            i18n::Lang::Get().Invalidate();
+            sounds.Configure({});
+        }
         hudState = {};
         stopHeldBuild();
     }
@@ -277,6 +286,11 @@ namespace perlin::packs {
     void PackManager::PollHotReload() {
         if (!options.hotReload)
             return;
+        if (options.texturePacks.empty() && options.shaderPack.empty() && !hotScan.valid()) {
+            hotTexStamp.clear();
+            hotShaderStamp.clear();
+            return;
+        }
         const auto now = Clock::now();
         if (now - hotPollAt < std::chrono::milliseconds(500))
             return;

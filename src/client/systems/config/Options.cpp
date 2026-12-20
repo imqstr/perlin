@@ -174,6 +174,7 @@ namespace perlin {
             bool upscalerUserSelected = false;
             int antiAliasing = -1; // absent in older options files
             bool joinOlderServers = true;
+            bool androidAdaptive = true;
             int renderResolution = -1; // migrate the old upscaler-only scale
             bool jumpTilt = false;
             display::FullscreenMode fullscreenMode{};
@@ -368,6 +369,7 @@ namespace perlin {
         o.emotePages = emotes::LoadPages(stored.emoteSlots);
         o.paperDoll = stored.paperDoll;
         o.paperDollAlways = stored.paperDollAlways;
+        o.androidAdaptive = stored.androidAdaptive;
         o.upscalerUserSelected = stored.upscalerUserSelected;
         o.upscaler = o.upscalerUserSelected ? stored.upscaler : "off";
         o.upscaleQuality = stored.upscaleQuality;
@@ -670,6 +672,7 @@ namespace perlin {
         stored.mouseWheelHotbar = mouseWheelHotbar;
         stored.antiAliasing = antialiasing::Clamp(antiAliasing);
         stored.upscalerUserSelected = upscalerUserSelected;
+        stored.androidAdaptive = androidAdaptive;
         stored.renderResolution = renderResolution;
         stored.jumpTilt = jumpTilt;
 

@@ -38,7 +38,10 @@ namespace perlin {
             return meshPool && meshPool->Size() ? meshPool.get() : nullptr;
         }
 
-        void ReloadAssetsIfNeeded();
+        void ReloadAssetsIfNeeded(bool worldRequested = true);
+        void DeferVanillaAssets() {
+            deferVanilla = true;
+        }
 
         void WaitAssetJob() {
             if (assetJob.valid())
@@ -287,6 +290,8 @@ namespace perlin {
 
         bool lightingConfigured = false;
         bool atlasUploaded = false;
+        bool firstAtlas = true;
+        bool deferVanilla = false;
         bool skyTexturesLoaded = false;
         sky::Set customSky;
         bool texturePackResolved = false;

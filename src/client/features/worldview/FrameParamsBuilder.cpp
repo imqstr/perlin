@@ -11,6 +11,7 @@
 #include <cmath>
 #include "util/Log.hpp"
 #include "util/Env.hpp"
+#include "util/AndroidPerformance.hpp"
 
 namespace perlin::worldview {
     FrameParamsBuilder::FrameParamsBuilder(Deps d)
@@ -435,6 +436,12 @@ namespace perlin::worldview {
         }
         int percent = options.renderResolution;
 #ifdef __ANDROID__
+        const bool adaptive = f.live && !exporting && !loop->previewLevel && !options.upscalerUserSelected &&
+                              options.shaderPack.empty() && percent == 50 && options.androidAdaptive &&
+                              platform::LowMemoryAndroid();
+        const int budget = androidBudget.Update(adaptive, f.javaSimulationDt, options.maxFps);
+        if (adaptive)
+            percent = budget;
         // Without terrain the scale alone would force an offscreen pass and a full-screen copy.
         if (!f.live && !loop->previewLevel && !options.upscalerUserSelected)
             percent = 100;

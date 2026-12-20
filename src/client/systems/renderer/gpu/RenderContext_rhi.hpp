@@ -181,6 +181,7 @@ namespace perlin {
         void DrawCustomSky(const glm::mat4& view, const glm::mat4& celestial);
         void DrawEndSky(const glm::mat4& view);
         void UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) override;
+        void UploadAtlasPrefix(const uint8_t* rgba, int tilePx, int count, int total) override;
         bool AppendAtlasTiles(const uint8_t* rgba, int tilePx, int first, int tiles) override;
         void UploadTileFlags(const std::vector<uint8_t>& flags) override;
         int MaxAtlasLayers(int tilePx) const override;

@@ -171,8 +171,8 @@ namespace perlin {
     }
 
     bool LevelRenderer::AssetsBusy() const {
-        return assetsStale || assetJob.valid() || serverPackReloadPending ||
-               BlockLibrary::CustomBuildTotal() > 0;
+        return (uploadedTiles > 0 && !atlasUploaded) || assetsStale || assetJob.valid() ||
+               serverPackReloadPending || BlockLibrary::CustomBuildTotal() > 0;
     }
 
     LevelRenderer::LoadStatus LevelRenderer::AssetStatus() const {
@@ -189,6 +189,8 @@ namespace perlin {
             s.message = "Preparing block textures and models";
         } else if (!atlasUploaded) {
             s.message = "Uploading textures";
+            if (blocks->TilesLoaded() > 0)
+                s.progress = static_cast<float>(uploadedTiles) / blocks->TilesLoaded();
         }
         return s;
     }

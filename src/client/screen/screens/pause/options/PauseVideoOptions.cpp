@@ -9,6 +9,7 @@
 
 #include "client/screen/screens/pause/options/OptionsModel.hpp"
 #include "client/systems/config/RenderResolution.hpp"
+#include "util/AndroidPerformance.hpp"
 #include "client/systems/config/AntiAliasing.hpp"
 
 namespace perlin::screen {
@@ -235,7 +236,15 @@ namespace perlin::screen {
             m.Slider("Internal Render Scale", std::to_string(percent) + "%", resolution::ToSlider(percent),
                      [&options](float f) {
                          options.renderResolution = resolution::FromSlider(f);
+#ifdef __ANDROID__
+                         options.androidAdaptive = false;
+#endif
                      });
+#ifdef __ANDROID__
+            if (percent == 50 && !options.upscalerUserSelected && options.shaderPack.empty() &&
+                platform::LowMemoryAndroid())
+                m.Toggle("Adaptive Render Scale", options.androidAdaptive);
+#endif
             const int aa = antialiasing::Clamp(options.antiAliasing);
             m.Slider("Anti-aliasing", aa == 0 ? "OFF" : std::to_string(aa), antialiasing::ToSlider(aa),
                      [&options](float f) {

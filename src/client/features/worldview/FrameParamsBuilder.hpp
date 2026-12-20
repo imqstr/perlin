@@ -1,4 +1,5 @@
 #pragma once
+#include "util/AndroidFrameBudget.hpp"
 #include <glm/gtc/type_ptr.hpp>
 #include "client/features/debug/DebugOverlay.hpp"
 #include "client/features/mods/ModHost.hpp"
@@ -105,6 +106,9 @@ namespace perlin::worldview {
         int once = 0;
         glm::vec3 lastCamera{0.0f};
         bool haveLastCamera = false;
+#ifdef __ANDROID__
+        platform::AndroidFrameBudget androidBudget;
+#endif
         float dynamic = 1.0f;
         double frameMs = 16.0;
         std::chrono::steady_clock::time_point lastChange = std::chrono::steady_clock::time_point{};

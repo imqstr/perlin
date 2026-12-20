@@ -534,9 +534,11 @@ namespace perlin {
         const char* bound = gpuMs < 0 ? "unknown" : gpuMs >= cpuMs * 0.9 ? "gpu" : "cpu";
         // Log checks its format string at compile time: numbers are rounded here, not with {:.1f}.
         char line[256];
-        std::snprintf(line, sizeof line, "fps %.1f frame %.2f ms cpu %.2f ms gpu %.2f ms bound %s low1%% %.1f res %dx%d",
-                      frames / seconds, frameMs, cpuMs, gpuMs, bound, slowest > 0 ? 1000.0 / slowest : 0.0,
-                      f.width, f.height);
+        std::snprintf(
+            line, sizeof line,
+            "fps %.1f frame %.2f ms cpu %.2f ms gpu %.2f ms bound %s low1%% %.1f res %dx%d scale %.0f%%",
+            frames / seconds, frameMs, cpuMs, gpuMs, bound, slowest > 0 ? 1000.0 / slowest : 0.0, f.width,
+            f.height, static_cast<double>(f.params.renderScale) * 100.0);
         Log("perf", "{} renderer {}", line, renderer->RendererName());
         w.frameMs.clear();
         w.gpuSum = 0;

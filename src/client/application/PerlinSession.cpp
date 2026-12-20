@@ -243,7 +243,7 @@ namespace perlin {
             live->RequestChunkRadiusNow();
         }
         levelRenderer->SetServerRadius(live ? live->Loading().GrantedRadius() : 0);
-        levelRenderer->ReloadAssetsIfNeeded();
+        levelRenderer->ReloadAssetsIfNeeded(session || loop->previewLevel || preview);
         packManager.PollJavaPack(live);
         packManager.PollJavaServerPack(live);
         ui::McFont::SetJavaMetrics(live && live->IsJava());

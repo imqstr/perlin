@@ -357,6 +357,9 @@ namespace perlin {
 
         virtual void UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) = 0;
 
+        virtual void UploadAtlasPrefix(const uint8_t* rgba, int tilePx, int count, int) {
+            UploadAtlas(rgba, tilePx, count);
+        }
         virtual bool AppendAtlasTiles(const uint8_t*, int, int, int) {
             return false;
         }

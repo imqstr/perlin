@@ -34,7 +34,7 @@ namespace perlin::ui {
             return tree != nullptr;
         }
         void Shutdown();
-        void UnloadLevelUi();
+        bool UnloadLevelUi(bool keepVanilla = false);
 
         int Update(const HudState& state, int framebufferW, int framebufferH, int guiScaleOption);
         void Render();
@@ -144,6 +144,7 @@ namespace perlin::ui {
         size_t rebuilds = 0;
         bool reloadRequested = false;
 
+        uint64_t publishedTextureGeneration = 0;
         uint32_t serverPackGeneration = 0;
         double serverPacksChangedAt = -1.0;
         bool dumped = false;

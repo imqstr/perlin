@@ -280,6 +280,10 @@ namespace perlin {
     }
 
     void RenderContext_rhi::UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) {
+        UploadAtlasPrefix(rgba, tilePx, tiles, tiles);
+    }
+
+    void RenderContext_rhi::UploadAtlasPrefix(const uint8_t* rgba, int tilePx, int tiles, int total) {
         if (!initialized || !rgba || tilePx <= 0 || tiles <= 0)
             return;
         DropQueuedDraws();
@@ -288,18 +292,20 @@ namespace perlin {
         atlasPageCap = std::min(limit, kAtlasPageLayers);
         const int capacity = limit >= kAtlasPageLayers ? kAtlasPageLayers * kAtlasMaxPages : limit;
         const int count = std::min(tiles, capacity);
-        const int pages = (count + atlasPageCap - 1) / atlasPageCap;
+        // Reserve the final page sizes once so appending a batch never re-uploads earlier layers.
+        const int reserved = std::clamp(total, count, capacity);
+        const int pages = (reserved + atlasPageCap - 1) / atlasPageCap;
         const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
         FreeAtlas();
         tileSize = tilePx;
         atlasTiles = 0;
         for (int page = 0; page < pages; page++) {
             const int first = page * atlasPageCap;
-            const int end = std::min(count, first + atlasPageCap);
+            const int end = std::min(reserved, first + atlasPageCap);
 
             if (!MakeAtlasPage(page, end - first, tilePx))
                 break;
-            atlasTiles = end;
+            atlasTiles = std::min(count, end);
         }
         if (!atlas.used)
             return;
@@ -313,6 +319,7 @@ namespace perlin {
                                  mips[l].data(), 0, static_cast<uint32_t>(l));
             }
         });
+        atlasSource.reserve(tileBytes * static_cast<size_t>(reserved));
         atlasSource.assign(rgba, rgba + tileBytes * static_cast<size_t>(atlasTiles));
         if (jpack) {
             jpack->SetAtlas(rgba, tilePx, atlasTiles);

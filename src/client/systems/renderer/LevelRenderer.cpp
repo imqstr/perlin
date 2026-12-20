@@ -5,6 +5,7 @@
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/ThreadPool.hpp"
 #include "util/AndroidPerformance.hpp"
+#include "util/AndroidFrameBudget.hpp"
 #include "util/Platform.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/systems/resources/ClientAssets.hpp"
@@ -203,11 +204,12 @@ namespace perlin {
     }
 
     bool LevelRenderer::AssetsCurrent() const {
-        return !assetsStale && !assetJob.valid() && !serverPackReloadPending &&
-               builtForPacks == ServerPacks::Instance().Generation();
+        return (atlasUploaded || uploadedTiles == 0) && !assetsStale && !assetJob.valid() &&
+               !serverPackReloadPending && builtForPacks == ServerPacks::Instance().Generation();
     }
 
     void LevelRenderer::ReloadResources(bool packsOpened) {
+        deferVanilla = false;
         assetsStale = true;
         texturePackOpened = packsOpened;
         assetEpoch++;
@@ -218,7 +220,13 @@ namespace perlin {
         skyTexturesLoaded = false;
     }
 
-    void LevelRenderer::ReloadAssetsIfNeeded() {
+    void LevelRenderer::ReloadAssetsIfNeeded(bool worldRequested) {
+        if (deferVanilla) {
+            if (!worldRequested)
+                return;
+            deferVanilla = false;
+            texturePackOpened = options.texturePacks.empty() && !TexturePack::Instance().Active();
+        }
         ServerBlocks& serverBlocks = ServerBlocks::Instance();
         const ServerPacks& serverPacks = ServerPacks::Instance();
         if (retiredBlocks && std::chrono::steady_clock::now() - retiredAt > std::chrono::seconds(10)) {
@@ -398,8 +406,29 @@ namespace perlin {
         // Late biome tints change meshed vertex colors, not the source tile images.
         tintsWereReady = tintsOk;
         if (upload) {
-            uploadedTiles = blocks->TilesLoaded();
-            context.UploadAtlas(blocks->AtlasPixels().data(), BlockLibrary::TilePx(), uploadedTiles);
+            const int tiles = blocks->TilesLoaded();
+            const int tilePx = BlockLibrary::TilePx();
+            const auto* pixels = blocks->AtlasPixels().data();
+            int end = tiles;
+#ifdef __ANDROID__
+            // Only stage the cold atlas. A hot replacement must remain atomic for existing meshes.
+            if (firstAtlas && platform::LowMemoryAndroid() && options.shaderPack.empty())
+                end = platform::AtlasBatchEnd(uploadedTiles, tiles, tilePx);
+#endif
+            if (firstAtlas && uploadedTiles > 0) {
+                if (!context.AppendAtlasTiles(pixels, tilePx, uploadedTiles, end)) {
+                    context.UploadAtlas(pixels, tilePx, tiles);
+                    end = tiles;
+                }
+            } else if (end < tiles) {
+                context.UploadAtlasPrefix(pixels, tilePx, end, tiles);
+            } else {
+                context.UploadAtlas(pixels, tilePx, tiles);
+            }
+            uploadedTiles = end;
+            if (end < tiles)
+                return;
+            firstAtlas = false;
             atlasUploaded = true;
         }
         InvalidateMeshes(!std::exchange(atlasLayoutChanged, false));

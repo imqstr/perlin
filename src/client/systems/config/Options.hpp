@@ -165,6 +165,7 @@ namespace perlin {
         std::string upscaleQuality = "quality";
         int upscaleSharpness = 50;
         int renderResolution = 100;
+        bool androidAdaptive = true;
         bool jumpTilt = false;
         int upscaleTargetFps = 0;
         std::string frameGen = "off";
