@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
+#include <utility>
 #include <concurrentqueue.h>
 
 namespace perlin {
@@ -30,12 +32,14 @@ namespace perlin {
         void OnMouseDown(int button, bool physical = true);
         void OnMouseUp(int button, bool physical = true);
         void OnMouseDelta(float dx, float dy) {
-            AtomicAdd(lookX, dx);
-            AtomicAdd(lookY, dy);
+            std::lock_guard lock(lookMutex);
+            lookX += dx;
+            lookY += dy;
         }
         void TakeMouseDelta(float& dx, float& dy) {
-            dx = lookX.exchange(0.0f, std::memory_order_relaxed);
-            dy = lookY.exchange(0.0f, std::memory_order_relaxed);
+            std::lock_guard lock(lookMutex);
+            dx = std::exchange(lookX, 0.0f);
+            dy = std::exchange(lookY, 0.0f);
         }
         void OnPadDown(int code);
         void OnPadUp(int code);
@@ -213,7 +217,9 @@ namespace perlin {
         std::atomic<bool> padCapture{false};
         std::atomic<float> padDeadzone{0.15f};
         std::atomic<float> mouseX{0}, mouseY{0};
-        std::atomic<float> lookX{0}, lookY{0};
+        // One mouse event moves both axes; the mutex keeps them in the same frame.
+        std::mutex lookMutex;
+        float lookX = 0, lookY = 0;
         std::atomic<float> mouseWheel{0}, otherWheel{0};
         std::atomic<bool> captured{false};
         std::atomic<bool> focusPause{false};
