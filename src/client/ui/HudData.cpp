@@ -599,6 +599,7 @@ namespace perlin::ui {
         for (const auto& l : s.chatLines) {
             mixs(l.text);
             mixq(l.alpha);
+            mixf(l.textOffset);
             if (!l.image.texture.empty()) {
                 mixs(l.image.texture);
                 mixf(l.image.x);
@@ -616,6 +617,11 @@ namespace perlin::ui {
             }
         }
         if (s.chatOpen) {
+            mixs(s.chatTooltip);
+            if (!s.chatTooltip.empty()) {
+                mix(s.chatTooltipX);
+                mix(s.chatTooltipY);
+            }
             mixs(s.chatInput);
             mixs(s.chatColors);
             mix(static_cast<uint64_t>(s.chatCaret));

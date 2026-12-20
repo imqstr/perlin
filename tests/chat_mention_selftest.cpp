@@ -2,7 +2,7 @@
 #undef NDEBUG
 #endif
 #include "client/ui/ChatLog.hpp"
-#include "client/ui/ChatImages.hpp"
+#include "client/ui/ChatRows.hpp"
 #include "client/ui/ChatMentions.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "client/systems/text/McFont.hpp"
@@ -75,7 +75,7 @@ int main() {
         rows.SetLayout({.width = 80});
         const std::string marker = "\uE001" + std::string(100, 'W');
         rows.AddMessage(marker, 1);
-        rows.SetVisibilityExpressions({}, TakeChatImages(message));
+        rows.SetChatPresentation({}, TakeChatRows(message));
         rows.Fill(state, 1, 0);
         assert(state.rawChat.front().text == marker);
         assert(state.chatLines.size() == 1 && state.chatLines.front().text.empty());
@@ -86,9 +86,55 @@ int main() {
         rows.Fill(state, 2, 0);
         assert(state.chatLines.size() == 2 && state.chatLines[1].image.width == 117);
         assert(state.chatLines[0].text == "x\uE001" && state.chatLines[0].image.texture.empty());
-        rows.SetVisibilityExpressions({});
+        rows.SetChatPresentation({});
         rows.Fill(state, 2, 0);
         assert(state.chatLines.size() > 2 && state.chatLines[1].image.texture.empty());
+    }
+    {
+        McFont::Instance().UseBuiltin();
+        Node message;
+        auto label = std::make_unique<Node>();
+        label->type = "label";
+        std::string error;
+        json::Value bindings;
+        assert(json::Value::Parse(R"({"visible":false,"text":"#hp_display"})", label->props, error));
+        assert(json::Value::Parse(R"UI([
+            {"binding_name":"#text"},
+            {"binding_type":"view","source_property_name":"(('%.1s' * #text) = '\u0001')","target_property_name":"#visible"},
+            {"binding_type":"view","source_property_name":"('§rLead ')","target_property_name":"#hp_lead"},
+            {"binding_type":"view","source_property_name":"('§aMoney Income')","target_property_name":"#hp_text"},
+            {"binding_type":"view","source_property_name":"(#hp_lead + #hp_text + '§r!')","target_property_name":"#hp_display"},
+            {"binding_type":"view","source_property_name":"('§rBreakdown\n§a42')","target_property_name":"#hp_hover"},
+            {"binding_type":"view","source_property_name":"('/gang')","target_property_name":"#hp_command"},
+            {"binding_type":"view","source_property_name":"#visible","target_property_name":"#hp_has_command"},
+            {"binding_type":"view","source_property_name":"#visible","target_property_name":"#hp_has_hover"}])UI",
+                                  bindings, error));
+        label->bindings = bindings.ArrayOrEmpty();
+        message.children.push_back(std::move(label));
+        ChatLog rows;
+        HudState state;
+        rows.SetChatPresentation({}, TakeChatRows(message));
+        rows.AddMessage("\1encoded metadata", 1);
+        rows.Fill(state, 1, 0);
+        assert(state.chatLines.size() == 1 && state.chatLines.front().text == "§rLead §aMoney Income§r!");
+        assert(state.chatTooltip.empty());
+        rows.Open("", 0);
+        const auto hover = [&](float x, float y) {
+            rows.DragHistory(240, x, y, false, false);
+            rows.Fill(state, 1, 0);
+            return state.chatTooltip;
+        };
+        assert(hover(5, 176).empty());
+        assert(hover(5 + McFont::Instance().Width("Lead "), 176) == "§rBreakdown\n§a42");
+        assert(state.chatLines.front().clicks.size() == 1 &&
+               state.chatLines.front().clicks.front().command == "/gang");
+        rows.SetLayout({.width = 45});
+        assert(hover(5, 176) == "§rBreakdown\n§a42");
+        assert(state.chatLines.size() > 1);
+        assert(hover(5, 181).empty());
+        rows.Close();
+        rows.Fill(state, 1, 0);
+        assert(state.chatTooltip.empty());
     }
     ChatLog chat;
     chat.SetPlayers(players);

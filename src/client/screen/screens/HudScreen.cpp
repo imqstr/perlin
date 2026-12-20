@@ -164,9 +164,9 @@ namespace perlin::screen {
             layout.width =
                 std::min(layout.width, std::max(40, static_cast<int>((lastGuiW - 8) / layout.scale)));
         if (hud)
-            chat.SetVisibilityExpressions(hud->ChatVisibilityExpressions(), hud->ChatImages(chat.IsOpen()));
+            chat.SetChatPresentation(hud->ChatVisibilityExpressions(), hud->ChatRows(chat.IsOpen()));
         else
-            chat.SetVisibilityExpressions({});
+            chat.SetChatPresentation({});
         chat.SetLayout(layout);
         chat.Fill(s, hudAnim.ticks, detail::MsNow(), pause.IsOpen() && pause.OnChatSettings());
         // While typing, the full list stands above the input bar at the bottom as usual; top

@@ -616,15 +616,17 @@ namespace perlin::ui {
                 for (const HudState::ChatLine::Click& c : l.clicks) {
                     const bool url = c.command.starts_with("url:");
                     if (url)
-                        w.Rect((4 + c.x) * sc, textTop + 8.0f * sc, c.w * sc, sc, 3, 0.33f, 0.55f, 1.0f, a);
+                        w.Rect((4 + l.textOffset + c.x) * sc, textTop + 8.0f * sc, c.w * sc, sc, 3, 0.33f,
+                               0.55f, 1.0f, a);
                     if ((url || c.command.starts_with("java:")) ? s.chatOpen : true)
-                        w.Link((4 + c.x) * sc, top, c.w * sc, lineH * sc, 4, c.command);
+                        w.Link((4 + l.textOffset + c.x) * sc, top, c.w * sc, lineH * sc, 4, c.command);
                 }
                 TextStyle st;
                 st.shadow = true;
                 st.a = a;
                 st.scale = sc;
-                w.Text(4 * sc, textTop, width * sc, 9 * sc, 2, {l.text}, st);
+                w.Text((4 + l.textOffset) * sc, textTop, (width - l.textOffset) * sc, 9 * sc, 2, {l.text},
+                       st);
             }
             w.EndSection("chat_lines");
             w.BeginSection();

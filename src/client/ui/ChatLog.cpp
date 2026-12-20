@@ -1,6 +1,6 @@
 #include <cstring>
 #include "client/ui/ChatLog.hpp"
-#include "client/ui/ChatImages.hpp"
+#include "client/ui/ChatRows.hpp"
 #include "client/ui/ChatMentions.hpp"
 #include "client/ui/UiExpr.hpp"
 #include "client/systems/text/FormatCodes.hpp"
@@ -163,11 +163,11 @@ namespace perlin::ui {
         Rewrap();
     }
 
-    void ChatLog::SetVisibilityExpressions(const std::vector<std::string>& expressions,
-                                           std::shared_ptr<const Node> images) {
-        if (expressions == visibilityExpressions && images == chatImages)
+    void ChatLog::SetChatPresentation(const std::vector<std::string>& expressions,
+                                      std::shared_ptr<const Node> rows) {
+        if (expressions == visibilityExpressions && rows == chatRows)
             return;
-        chatImages = std::move(images);
+        chatRows = std::move(rows);
         visibilityExpressions = expressions;
         Rewrap();
     }
@@ -183,14 +183,21 @@ namespace perlin::ui {
     }
 
     void ChatLog::AppendMessage(const Message& message) {
-        if (chatImages && message.actions.empty()) {
-            auto image = ResolveChatImage(*chatImages, message.raw, static_cast<float>(WrapWidth()));
-            if (!image.texture.empty()) {
+        if (chatRows && message.actions.empty()) {
+            auto row = ResolveChatRow(*chatRows, message.raw, static_cast<float>(WrapWidth()));
+            if (!row.text.empty()) {
+                std::vector<java::ChatAction> actions;
+                if (!row.tooltip.empty() || !row.command.empty())
+                    actions.push_back({row.begin, row.end, std::move(row.command)});
+                AppendWrapped(row.text, message.added, actions, row.tooltip, row.centered);
+                return;
+            }
+            if (!row.image.texture.empty()) {
                 if (scroll > 0)
                     ++scroll;
                 Line line{};
                 line.added = message.added;
-                line.image = std::move(image);
+                line.image = std::move(row.image);
                 lines.push_back(std::move(line));
                 return;
             }
@@ -200,7 +207,8 @@ namespace perlin::ui {
     }
 
     void ChatLog::AppendWrapped(const std::string& text, uint64_t tick,
-                                const std::vector<java::ChatAction>& actions) {
+                                const std::vector<java::ChatAction>& actions, const std::string& tooltip,
+                                bool centered) {
         const std::vector<std::string> urls = FindUrls(text);
         size_t urlAt = 0, urlPos = 0;
         std::vector<WrappedSourceRange> ranges;
@@ -209,7 +217,10 @@ namespace perlin::ui {
             const auto& piece = pieces[row];
             if (scroll > 0)
                 scroll++;
-            Line line{piece, tick, {}, {}, 0, false, {}, {}, {}};
+            Line line{};
+            line.text = piece;
+            line.added = tick;
+            line.centered = centered;
             size_t at = 0;
             while (urlAt < urls.size() && at < piece.size()) {
                 const std::string& u = urls[urlAt];
@@ -263,6 +274,8 @@ namespace perlin::ui {
                         line.actions.push_back(
                             {b - r.begin + r.carry, e - r.begin + r.carry, action.command});
                 }
+                if (!line.actions.empty())
+                    line.tooltip = tooltip;
                 std::erase_if(line.urls, [&](const auto& u) {
                     return std::ranges::any_of(line.actions, [&](const auto& a) {
                         return a.begin < u.end && a.end > u.begin;
@@ -298,6 +311,7 @@ namespace perlin::ui {
         cycling = false;
         colorsDirty = true;
         open = false;
+        pointerX = pointerY = -1;
         input.clear();
         caret = 0;
         scroll = 0;
@@ -641,6 +655,9 @@ namespace perlin::ui {
             historyDrag.Reset();
             return false;
         }
+        pointerX = x;
+        pointerY = y;
+        pointerGuiH = guiH;
         const int total = static_cast<int>(lines.size()), page = PageLines();
         const int range = std::max(0, total - page);
         const auto bar = ChatHistoryScrollbar(total, page, scroll, static_cast<float>(layout.lineHeight),
@@ -802,6 +819,7 @@ namespace perlin::ui {
     void ChatLog::Fill(HudState& s, uint64_t tick, uint64_t nowMs, bool preview) const {
         s.chatOpen = open;
         s.chatLines.clear();
+        s.chatTooltip.clear();
         size_t rawCount = 0;
         for (auto it = messages.rbegin(); it != messages.rend() && rawCount < 50; ++it) {
             if (it->added > tick)
@@ -840,6 +858,8 @@ namespace perlin::ui {
             HudState::ChatLine v;
             v.text = l.text;
             v.image = l.image;
+            if (l.centered)
+                v.textOffset = std::max(0.0f, (WrapWidth() - font.Width(l.text)) * 0.5f);
             v.alpha = d;
             v.row = i;
             if (l.fontVersion != (font.Version() ^ (McFont::JavaMetrics() ? 0x40000000u : 0u))) {
@@ -855,12 +875,26 @@ namespace perlin::ui {
                 for (const auto& action : l.actions) {
                     const float x = font.Width(l.text.substr(0, action.begin));
                     const float end = font.Width(l.text.substr(0, action.end));
-                    if (end > x)
+                    if (end > x && !action.command.empty())
                         l.urlClicks.push_back({x, end - x, action.command});
                 }
                 l.fontVersion = font.Version() ^ (McFont::JavaMetrics() ? 0x40000000u : 0u);
             }
             v.clicks = l.urlClicks;
+            if (open && !l.tooltip.empty()) {
+                const float y = (pointerGuiH - 60.0f - pointerY) / layout.scale;
+                const float x = pointerX / layout.scale - 4.0f - v.textOffset;
+                if (y > i * layout.lineHeight && y <= (i + 1) * layout.lineHeight) {
+                    for (const auto& action : l.actions) {
+                        if (x >= font.Width(l.text.substr(0, action.begin)) &&
+                            x < font.Width(l.text.substr(0, action.end))) {
+                            s.chatTooltip = l.tooltip;
+                            s.chatTooltipX = static_cast<int>(pointerX);
+                            s.chatTooltipY = static_cast<int>(pointerY);
+                        }
+                    }
+                }
+            }
             if (open) {
                 if (!l.coordinateClicksReady) {
                     for (const Coordinate& c : FindCoordinates(l.text)) {

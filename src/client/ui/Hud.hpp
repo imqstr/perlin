@@ -89,8 +89,8 @@ namespace perlin::ui {
         const std::vector<std::string>& ChatVisibilityExpressions() const {
             return chatVisibilityExpressions;
         }
-        const std::shared_ptr<const Node>& ChatImages(bool open) const {
-            return open || !hudChatImages ? openChatImages : hudChatImages;
+        const std::shared_ptr<const Node>& ChatRows(bool open) const {
+            return open || !hudChatRows ? openChatRows : hudChatRows;
         }
         bool Overrides(const std::string& ns) const {
             return tree && library->RootCount() > 3 && library->DefinedBefore(ns, library->RootCount() - 3);
@@ -111,7 +111,7 @@ namespace perlin::ui {
         std::future<std::unique_ptr<Prepared>> rebuildJob;
         int packUiSlot = 0;
         std::vector<std::string> chatVisibilityExpressions;
-        std::shared_ptr<const Node> hudChatImages, openChatImages;
+        std::shared_ptr<const Node> hudChatRows, openChatRows;
         std::vector<std::string> builtPackDirs;
         bool builtPackDirsKnown = false;
         std::unique_ptr<Node> tree;

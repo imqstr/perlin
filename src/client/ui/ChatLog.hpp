@@ -36,8 +36,8 @@ namespace perlin::ui {
             float backgroundAlpha = 0.5f;
         };
         void SetLayout(const Layout& next);
-        void SetVisibilityExpressions(const std::vector<std::string>& expressions,
-                                      std::shared_ptr<const Node> images = {});
+        void SetChatPresentation(const std::vector<std::string>& expressions,
+                                 std::shared_ptr<const Node> rows = {});
 
         void AddMessage(const std::string& text, uint64_t tick);
         void AddRichMessage(java::RichChat message, uint64_t tick);
@@ -115,6 +115,8 @@ namespace perlin::ui {
             mutable bool coordinateClicksReady = false;
             mutable std::vector<HudState::ChatLine::Click> urlClicks, coordinateClicks;
             ChatImage image;
+            std::string tooltip;
+            bool centered = false;
         };
         int WrapWidth() const {
             return std::max(1, static_cast<int>(layout.width / layout.scale));
@@ -123,7 +125,8 @@ namespace perlin::ui {
             return std::max(1, layout.focusedLines);
         }
         void AppendWrapped(const std::string& text, uint64_t tick,
-                           const std::vector<java::ChatAction>& actions = {});
+                           const std::vector<java::ChatAction>& actions = {}, const std::string& tooltip = {},
+                           bool centered = false);
         void Rewrap();
         void Insert(uint32_t codepoint);
         void Erase(bool forward, bool word);
@@ -153,7 +156,7 @@ namespace perlin::ui {
             std::vector<uint8_t> signature;
         };
         void AppendMessage(const Message& message);
-        std::shared_ptr<const Node> chatImages;
+        std::shared_ptr<const Node> chatRows;
         uint64_t messageId = 0;
         std::vector<std::string> visibilityExpressions;
         std::deque<Message> messages;
@@ -165,6 +168,7 @@ namespace perlin::ui {
         size_t caret = 0;
         int scroll = 0;
         ScrollbarDrag historyDrag;
+        float pointerX = -1, pointerY = -1, pointerGuiH = 0;
         bool open = false;
         uint64_t openedAt = 0;
     };

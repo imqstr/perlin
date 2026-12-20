@@ -1,6 +1,7 @@
 #include "client/ui/AssetServices.hpp"
 #include "client/ui/Hud.hpp"
-#include "client/ui/ChatImages.hpp"
+#include "client/ui/ChatRows.hpp"
+#include "client/ui/ItemTooltip.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/ui/GuiScale.hpp"
@@ -112,7 +113,7 @@ namespace perlin::ui {
         bool imagesReady = false;
         std::unique_ptr<Node> tree, crosshair;
         std::vector<std::string> server, rules;
-        std::shared_ptr<const Node> hudChatImages, openChatImages;
+        std::shared_ptr<const Node> hudChatRows, openChatRows;
         std::vector<std::pair<unsigned, Texture>> glyphs;
         uint32_t generation = 0;
         uint64_t textureGeneration = 0;
@@ -195,8 +196,8 @@ namespace perlin::ui {
         crosshairTree.reset();
         library = std::make_unique<UiLibrary>();
         chatVisibilityExpressions.clear();
-        hudChatImages.reset();
-        openChatImages.reset();
+        hudChatRows.reset();
+        openChatRows.reset();
         animHost = AnimHost{};
         animCache.clear();
         state = HudState{};
@@ -310,9 +311,9 @@ namespace perlin::ui {
                 continue;
             collectRules(collectRules, *label);
             if (std::string_view(ref) == "hud.chat_grid_item")
-                ready->hudChatImages = TakeChatImages(*label);
+                ready->hudChatRows = TakeChatRows(*label);
             else if (std::string_view(ref) == "chat.messages_text")
-                ready->openChatImages = TakeChatImages(*label);
+                ready->openChatRows = TakeChatRows(*label);
         }
         const double rulesMs = stage();
         BuildReport report;
@@ -376,8 +377,8 @@ namespace perlin::ui {
         library = std::move(ready->library);
         library->PublishFormatColors();
         chatVisibilityExpressions = std::move(ready->rules);
-        hudChatImages = std::move(ready->hudChatImages);
-        openChatImages = std::move(ready->openChatImages);
+        hudChatRows = std::move(ready->hudChatRows);
+        openChatRows = std::move(ready->openChatRows);
         builtPackDirs = std::move(ready->server);
         builtPackDirsKnown = true;
         packUiSlot = ready->slot;
@@ -592,6 +593,11 @@ namespace perlin::ui {
             lastEmitSignature = signature;
             document = emitter.Emit(*evaluated, guiW, guiH);
             AppendScreenAnimation(state, document);
+            if (state.chatOpen && !state.chatTooltip.empty()) {
+                SceneBuilder tooltip(document.scene.nodes);
+                AddTooltip(tooltip, {{state.chatTooltip}}, state.chatTooltipX, state.chatTooltipY,
+                           static_cast<int>(guiW), static_cast<int>(guiH));
+            }
         }
         std::string error;
         if (!backend.SetDocument(std::move(document), error)) {

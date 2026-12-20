@@ -161,6 +161,7 @@ namespace perlin::ui {
             };
             std::vector<Click> clicks;
             ChatImage image;
+            float textOffset = 0;
         };
         struct SubtitleLine {
             std::string text;
@@ -197,6 +198,8 @@ namespace perlin::ui {
         float chatBackgroundAlpha = 0.5f;
         bool chatAtTop = false;     // "Bottom Chat" off: the lines hang from the top left, newest last
         bool chatBelowDoll = false; // top chat leaves room for the paper doll (its option is on)
+        std::string chatTooltip;
+        int chatTooltipX = 0, chatTooltipY = 0;
         std::string chatInput;
         int chatCaret = 0;
         int chatSelStart = 0, chatSelEnd = 0;
