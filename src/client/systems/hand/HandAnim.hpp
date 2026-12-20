@@ -30,6 +30,8 @@ namespace perlin::hand {
                 return;
             time = -1;
             swinging = true;
+            if (offhand != off)
+                oAnim = anim = 0.0f;
             offhand = off;
         }
 
@@ -54,7 +56,9 @@ namespace perlin::hand {
 
         float Progress(float partial) const {
             float d = anim - oAnim;
-            if (d < 0.0f)
+            // Only a reset to zero wraps the swing. A duration change can also
+            // reduce the phase, but interpolating through 1 would overshoot it.
+            if (d < 0.0f && anim == 0.0f)
                 d += 1.0f;
             return oAnim + d * partial;
         }

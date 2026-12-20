@@ -409,9 +409,11 @@ namespace perlin::worldview {
         ein.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
         if (options.bedrockAnimations && !anim::ClassicThirdPerson(options.bedrockAnimations)) {
             const auto swing = handRenderer.BedrockSwing(f.partial);
-            ein.ownAttackTime = f.fpSelf && f.fpSelf->mainHand.ends_with("_spear")
-                                    ? handRenderer.SpearJabProgress(f.partial)
-                                    : swing.progress;
+            // Native first- and third-person poses share the active hand's modified
+            // swing clock. The separate spear jab timer ignores Bedrock effects.
+            const bool javaJab =
+                f.fpSelf && f.fpSelf->javaEdition && !swing.offhand && f.fpSelf->mainHand.ends_with("_spear");
+            ein.ownAttackTime = javaJab ? handRenderer.SpearJabProgress(f.partial) : swing.progress;
             ein.ownSwingDuration = swing.seconds;
             ein.ownAttackOffhand = swing.offhand;
         } else {

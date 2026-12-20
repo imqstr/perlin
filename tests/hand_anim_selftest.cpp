@@ -100,6 +100,29 @@ int main() {
     }
 
     {
+        hand::Swing swing;
+        swing.Start();
+        for (int tick = 0; tick < 5; ++tick)
+            swing.Tick(6);
+        // Changing to a longer duration mid-swing decreases the phase without wrapping.
+        swing.Tick(12);
+        CHECK(swing.Progress(1.0f) == swing.anim);
+        CHECK(swing.Progress(0.75f) <= swing.oAnim && swing.Progress(0.75f) >= swing.anim);
+    }
+    {
+        hand::Swing swing;
+        swing.Start();
+        for (int tick = 0; tick < 4; ++tick)
+            swing.Tick(6);
+        swing.Start(true);
+        CHECK(swing.offhand && swing.Progress(0.5f) == 0.0f);
+        swing.Tick(6);
+        CHECK(swing.Progress(0.5f) == 0.0f);
+        swing.Tick(6);
+        CHECK(swing.Progress(0.5f) == 0.5f / 6.0f);
+    }
+
+    {
 
         ui::HudItem shown = Stack("minecraft:stone", 64);
         int slot = 0;
