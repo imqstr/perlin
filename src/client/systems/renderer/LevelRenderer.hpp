@@ -187,6 +187,7 @@ namespace perlin {
         void RemeshWaiting();
         bool fastBuild = false;
         PosSet remeshOutstanding;
+        PosSet localBreaks;
         std::chrono::steady_clock::time_point lastCustomBuild{};
         std::chrono::steady_clock::time_point firstWaitAt;
         void ConfigureLighting(const std::string& packDir);

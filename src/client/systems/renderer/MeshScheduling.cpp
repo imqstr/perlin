@@ -45,6 +45,15 @@ namespace perlin {
         for (auto& result : drainedDone)
             pendingUploads.push_back(std::move(result));
         drainedDone.clear();
+        // A replacement for a broken block should get the first upload budget,
+        // including when the previous mesh was already waiting for upload.
+        if (!localBreaks.empty()) {
+            const auto next = std::ranges::find_if(pendingUploads, [&](const MeshResult& result) {
+                return localBreaks.contains(result.pos);
+            });
+            if (next != pendingUploads.end())
+                std::iter_swap(next, pendingUploads.begin());
+        }
         const uint32_t current = generation.load();
         const auto uploadStart = std::chrono::steady_clock::now();
         size_t uploaded = 0;
@@ -70,6 +79,8 @@ namespace perlin {
                     meshKey.erase(key);
                 DropReuse(&r.pos);
                 Recompute(r.pos);
+                if (localBreaks.contains(r.pos))
+                    queueForce = true;
                 pendingUploads.pop_front();
                 continue;
             }
@@ -90,6 +101,8 @@ namespace perlin {
             inFlight.erase(r.pos);
             if (wantKey.contains(r.pos))
                 queueForce = true;
+            else
+                localBreaks.erase(r.pos);
             context.UpdateChunkMesh(r.pos.x, r.pos.z, *r.mesh, r.key);
             shown.insert(r.pos);
             const double elapsed =
@@ -132,6 +145,7 @@ namespace perlin {
         queueHead = 0;
         queueForce = true;
         remeshOutstanding.clear();
+        localBreaks.clear();
         level.MarkAllDirty();
     }
 
@@ -208,10 +222,14 @@ namespace perlin {
                     request.Missing(self->second.readyAt);
             }
         request.Finish(self->second.streaming, self->second.firstSeen);
+        if (localBreaks.contains(pos))
+            request.earliest = 0;
         const auto built = meshKey.find(pos);
-        if (built != meshKey.end() && built->second == request.key)
+        if (built != meshKey.end() && built->second == request.key) {
             wantKey.erase(pos);
-        else {
+            if (!inFlight.contains(pos))
+                localBreaks.erase(pos);
+        } else {
             const auto [it, added] = wantKey.try_emplace(pos, request);
             if (!added && it->second.key == request.key && it->second.earliest == request.earliest)
                 return;
@@ -242,6 +260,11 @@ namespace perlin {
         }
         for (const DirtyChunk& d : drained) {
             if (d.exists) {
+                // Discard work started before the break. Let subsequent rebuilds
+                // reach the screen even if mining continues faster than meshing.
+                if (d.localBreak && demandView.Contains(d.pos.x, d.pos.z) &&
+                    localBreaks.insert(d.pos).second && inFlight.contains(d.pos))
+                    meshKey.erase(d.pos);
                 auto [it, added] = info.try_emplace(d.pos);
                 auto& old = it->second;
                 // A column depends only on its neighbors' border versions and
@@ -259,6 +282,7 @@ namespace perlin {
                     continue;
                 }
             } else {
+                localBreaks.erase(d.pos);
                 info.erase(d.pos);
                 specials.erase(d.pos);
                 meshKey.erase(d.pos);
@@ -307,6 +331,9 @@ namespace perlin {
         evictionPending = true;
         // Retained network columns are not pending mesh work. A one-column
         // camera movement only visits the newly admitted row spans.
+        std::erase_if(localBreaks, [&](const ChunkPos& pos) {
+            return !next.Contains(pos.x, pos.z);
+        });
         std::erase_if(wantKey, [&](const auto& e) {
             return !next.Contains(e.first.x, e.first.z);
         });
@@ -430,7 +457,8 @@ namespace perlin {
             const bool visible =
                 frustum.Visible(x0, static_cast<float>(Chunk::MIN_Y), z0, x0 + 16.0f,
                                 static_cast<float>(Chunk::MIN_Y + Chunk::HEIGHT), z0 + 16.0f);
-            queue.push_back({visible ? d : d + 1e9f, d, pos, request.key});
+            const float priority = localBreaks.contains(pos) ? -1.0f : visible ? d : d + 1e9f;
+            queue.push_back({priority, d, pos, request.key});
         }
         // Sleep only when every pending column is waiting on time. A dirty
         // notification or view change always overrides this deadline.
@@ -460,7 +488,7 @@ namespace perlin {
         size_t freeSlots = async ? (maxInFlight > inFlight.size() ? maxInFlight - inFlight.size() : 0) : 64;
         bool urgentOnly = false;
         if (!freeSlots && async) {
-            if ((++urgentTick & 3) != 0)
+            if (localBreaks.empty() && (++urgentTick & 3) != 0)
                 return;
             const size_t urgentLimit = maxInFlight + 3;
             if (inFlight.size() >= urgentLimit)
@@ -486,7 +514,7 @@ namespace perlin {
         const bool waking = drained && queueWakeMs && nowMs >= queueWakeMs;
         const bool smallQueue = wantKey.size() < 4096;
         if (waking || queueRadius != EffectiveDistance() ||
-            (queueForce && (smallQueue || sinceBuild > 40.0)) ||
+            (queueForce && (smallQueue || !localBreaks.empty() || sinceBuild > 40.0)) ||
             (drained && sinceBuild > (smallQueue ? 0.0 : 25.0)) ||
             (moved && sinceBuild > (smallQueue ? 0.0 : 120.0)) || sinceBuild > (smallQueue ? 60.0 : 250.0)) {
             if (urgentOnly && wantKey.size() > 128 && !HasUrgentMesh(camChunkX, camChunkZ, [&](int x, int z) {
@@ -518,6 +546,7 @@ namespace perlin {
                     !demandView.Contains(job.pos.x, job.pos.z))
                     continue;
                 taken++;
+                localBreaks.erase(job.pos);
                 meshKey[job.pos] = job.key;
                 wantKey.erase(job.pos);
                 Tessellator mesh;

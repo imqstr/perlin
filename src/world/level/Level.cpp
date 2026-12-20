@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <iterator>
 
 namespace perlin {
     void Level::Clear() {
@@ -588,7 +589,7 @@ namespace perlin {
         Retirer().Retire(chunks.extract(found));
         if (chunks.empty())
             loadedBounds = {};
-        dirty.push_back({cx, cz});
+        dirty.push_back({{cx, cz}});
         changeCounter++;
         return true;
     }
@@ -608,6 +609,20 @@ namespace perlin {
             }
     }
 
+    void Level::PrioritizeBreak(int x, int z) {
+        std::lock_guard lock(mutex);
+        const ChunkPos pos{x >> 4, z >> 4};
+        // A fresh edit is normally at the tail. Promote the existing notification
+        // even when an earlier edit already queued this column.
+        const auto entry = std::find_if(dirty.rbegin(), dirty.rend(), [&](const DirtyEntry& d) {
+            return d.pos == pos;
+        });
+        if (entry == dirty.rend() || entry->localBreak)
+            return;
+        dirty.erase(std::prev(entry.base()));
+        dirty.push_front({pos, true});
+    }
+
     void Level::MarkAllDirty() {
         std::lock_guard lock(mutex);
         for (auto& [pos, chunk] : chunks)
@@ -625,11 +640,12 @@ namespace perlin {
         const size_t count = std::min(limit, dirty.size());
         out.reserve(out.size() + count);
         for (size_t i = 0; i < count; ++i) {
-            const ChunkPos pos = dirty.front();
+            const auto [pos, localBreak] = dirty.front();
             dirty.pop_front();
             const auto it = chunks.find(pos);
             DirtyChunk d;
             d.pos = pos;
+            d.localBreak = localBreak;
             if (it != chunks.end()) {
                 it->second.queued = false;
                 d.exists = true;
@@ -672,7 +688,7 @@ namespace perlin {
         if (chunks.empty())
             loadedBounds = {};
         lodOnlyCount--;
-        dirty.push_back({cx, cz});
+        dirty.push_back({{cx, cz}});
         changeCounter++;
         return true;
     }

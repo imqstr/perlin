@@ -219,6 +219,7 @@ namespace perlin {
         uint64_t firstSeen = 0;
         uint64_t readyAt = 0;
         bool lodOnly = false;
+        bool localBreak = false;
     };
 
     class Level {
@@ -230,6 +231,7 @@ namespace perlin {
         // A failed nonblocking attempt leaves both the queue and output untouched.
         bool DrainDirty(std::vector<DirtyChunk>& out, bool wait = true, size_t limit = SIZE_MAX);
         void MarkAllDirty();
+        void PrioritizeBreak(int x, int z);
         static uint64_t NowMs();
 
         struct SnapshotCell {
@@ -353,7 +355,7 @@ namespace perlin {
         void Touch(const ChunkPos& pos, Chunk& chunk) {
             if (!chunk.queued) {
                 chunk.queued = true;
-                dirty.push_back(pos);
+                dirty.push_back({pos});
             }
         }
         void TouchNeighbors(int cx, int cz);
@@ -369,7 +371,11 @@ namespace perlin {
         // Writers hold mutex exclusively. Drainers share it with mesh readers,
         // and serialize access to dirty and Chunk::queued with drainMutex.
         std::mutex drainMutex;
-        std::deque<ChunkPos> dirty;
+        struct DirtyEntry {
+            ChunkPos pos;
+            bool localBreak = false;
+        };
+        std::deque<DirtyEntry> dirty;
         // Reader/writer: block reads (physics, rendering, the mesher's lighting) share it; chunk and
         // block writes take it exclusively, ahead of new readers. Lighting held it exclusively for
         // milliseconds while relighting columns, stalling every GetBlock on the render thread

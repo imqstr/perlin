@@ -385,9 +385,11 @@ namespace perlin::interaction {
         }
         if (live.IsJava()) {
             live.javaWorld.PredictBreak(x, y, z);
+            live.NetLevel().PrioritizeBreak(x, z);
             return; // Java server supplies changes to dependent blocks.
         }
         live.NetLevel().SetBlock(x, y, z, 0);
+        live.NetLevel().PrioritizeBreak(x, z);
         std::vector<std::pair<int, uint16_t>> clearedAbove;
         for (int up = 1; up <= 4; up++) {
             bool aboveLoaded = false;

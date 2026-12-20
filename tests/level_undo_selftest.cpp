@@ -7,6 +7,33 @@
 using namespace perlin;
 int main() {
     {
+        Level level;
+        level.EnsureChunk(-1, 0);
+        level.EnsureChunk(1, 0);
+        level.SetBlock(-1, 70, 0, 4);
+        level.SetBlock(16, 70, 0, 4);
+        std::vector<DirtyChunk> batch;
+        level.DrainDirty(batch);
+        batch.clear();
+        for (int i = 2; i < 302; ++i)
+            level.EnsureChunk(i, 0);
+        level.SetBlock(-1, 70, 0, 0);
+        level.SetBlock(16, 70, 0, 0);
+        level.PrioritizeBreak(-1, 0);
+        level.PrioritizeBreak(16, 0);
+        level.PrioritizeBreak(-1, 0);
+        if (!level.DrainDirty(batch, false, 2) || batch.size() != 2 || !batch[0].localBreak ||
+            !batch[1].localBreak || batch[0].pos.x != 1 || batch[1].pos.x != -1)
+            return 1;
+        level.SetBlock(-1, 70, 0, 4);
+        level.DrainDirty(batch);
+        if (batch.size() != 303 || batch.back().localBreak || batch.back().pos.x != -1)
+            return 1;
+        for (int i = 2; i < 302; ++i)
+            if (batch[i].localBreak || batch[i].pos.x != i)
+                return 1;
+    }
+    {
         Level stream;
         for (int i = 0; i < 300; ++i)
             stream.EnsureChunk(i, 0);

@@ -194,6 +194,7 @@ namespace perlin {
             context.ClearChunkMeshes();
             shown.clear();
         }
+        localBreaks.clear();
         wantKey.clear();
         demandView = {};
         queue.clear();
