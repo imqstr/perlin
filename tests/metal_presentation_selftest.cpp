@@ -1,7 +1,7 @@
-#include "client/platform/macos/MetalPresentation.hpp"
+#include "client/systems/renderer/gpu/MetalPresentation.hpp"
 
 int main() {
-    using perlin::platform::MetalPresentation;
+    using perlin::gpu::MetalPresentation;
     struct Legacy {
     } legacy;
     MetalPresentation::Configure(legacy);

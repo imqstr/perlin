@@ -2,7 +2,7 @@
 
 #include <atomic>
 
-namespace perlin::platform {
+namespace perlin::gpu {
     // The render thread samples these once per FPS interval. Metal delivers
     // presentation callbacks asynchronously, sometimes in the next interval.
     struct MetalPresentation {

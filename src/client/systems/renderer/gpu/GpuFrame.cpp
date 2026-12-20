@@ -3,7 +3,7 @@
 #include "render/UiPrimitives.hpp"
 #include "client/systems/renderer/gpu/GpuCore.hpp"
 #if defined(__APPLE__) && !defined(PERLIN_IOS)
-#include "client/platform/macos/MetalPresentation.hpp"
+#include "client/systems/renderer/gpu/MetalPresentation.hpp"
 #endif
 #include "util/GraphicsDebugger.hpp"
 #include "util/FrameIdSet.hpp"
@@ -545,7 +545,7 @@ namespace perlin::gpu {
         sc.hdr = settings.hdr;
         sc.allow_sampling = true;
 #if defined(__APPLE__) && !defined(PERLIN_IOS)
-        platform::MetalPresentation::Configure(sc);
+        MetalPresentation::Configure(sc);
 #endif
         swapchainLifetime = settings.windowLifetime;
         swapchain = device->create_swapchain(sc);
