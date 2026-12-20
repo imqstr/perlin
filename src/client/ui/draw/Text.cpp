@@ -108,7 +108,9 @@ namespace perlin::ui::draw {
                 if (count < codepoints.size())
                     codepoints[count] = gc;
                 ++count;
-                font.Get(gc);
+                // ASCII resolves entirely from the static sheet or fallback.
+                if (gc >= 0x80)
+                    font.Get(gc);
             }
             const bool cached = count <= codepoints.size();
             const bool javaMetrics = McFont::JavaMetrics();

@@ -1,5 +1,7 @@
 #pragma once
 #include <atomic>
+#include "client/systems/resources/ServerPacks.hpp"
+#include "client/systems/sprites/PackFileLookup.hpp"
 #include "client/systems/sprites/UiTextureMeta.hpp"
 #include <cstdint>
 #include "client/systems/resources/TextureLoader.hpp"
@@ -18,7 +20,6 @@ namespace perlin::attachable {
 
 namespace perlin {
     class BlockLibrary;
-    class ServerPacks;
     class TexturePack;
 }
 
@@ -59,6 +60,7 @@ namespace perlin::ui {
         // A private workspace for HUD preparation. Only the render thread publishes it.
         void PrepareHudImages(const std::string& vanilla, const std::vector<std::string>& paths);
         void PublishHudImages(UiAssets& prepared);
+        static bool DecodeEntityImage(const std::string& vanilla, const std::string& rel, Texture& out);
         bool Image(const std::string& rel, Texture& out);
         bool PackImage(const std::string& rel, Texture& out);
         // A special item model's texture: a pack image, or a sheet the client extracted from the Java jar
@@ -90,6 +92,11 @@ namespace perlin::ui {
         std::string ItemName(const std::string& identifier, int aux);
 
     private:
+        // Protected by the asset mutex, or private to the HUD preparation worker.
+        mutable ServerPacks::LookupSnapshot packRoots;
+        mutable PackFileLookup packFiles;
+        const std::vector<ServerPacks::LookupRoot>& ImageRoots() const;
+        bool MayHaveAsset(const ServerPacks::LookupRoot& dir, const std::string& name) const;
         bool ReadFile(const std::string& rel, std::string& out) const;
         bool FindImage(const std::string& rel, Texture& out, bool includeVanilla = true) const;
         // FindImage's lookup order, reading only image headers where the file is on disk.

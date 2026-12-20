@@ -246,7 +246,14 @@ namespace perlin {
             return false;
         const std::vector<uint8_t> blank(kLightmapBytes, 0);
         gpu.WriteTexture(lightmap.handle, 0, 0, 0, kLightmapSize, kLightmapSize, blank.data());
-        return CreateScreenTargets();
+        if (!CreateScreenTargets())
+            return false;
+        // Both native compute pipelines can compile synchronously on first use.
+        // Keep that cost out of the first player draw and its end-frame submission.
+        if (!offscreen && (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan) &&
+            EnsureSkinning())
+            EnsureSkinBatch();
+        return true;
     }
 
     void RenderContext_rhi::DestroyStaticResources() {

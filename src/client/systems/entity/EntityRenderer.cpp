@@ -18,7 +18,7 @@
 #include <cstdio>
 #include "util/Env.hpp"
 #include "util/ThreadPool.hpp"
-#include "client/systems/diagnostics/ProfileSettings.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
 #include "client/systems/model/EntityScale.hpp"
@@ -64,6 +64,7 @@ namespace perlin::entity {
 
     void EntityRenderer::Initialize(RenderContext& r) {
         renderer = &r;
+        decoding.Start();
     }
 
     glm::dvec3 EntityRenderer::SeatPosition(const Entity& v, bool playerRider) const {
@@ -260,7 +261,7 @@ namespace perlin::entity {
         particleSheet = 0;
         armorGlintTexture = 0;
         particleSheetTried = false;
-        decoding.clear(); // waits for decodes in flight: their results belong to the old packs
+        decoding.Clear();
         textures.clear();
         mapTextures.clear();
         skinTextures.clear();
@@ -323,6 +324,7 @@ namespace perlin::entity {
 
     void EntityRenderer::Shutdown() {
         ClearCaches();
+        decoding.Shutdown();
         renderer = nullptr;
     }
 
@@ -409,6 +411,7 @@ namespace perlin::entity {
     bool EntityRenderer::BeginFrame() {
         if (!renderer)
             return false;
+        decoding.BeginFrame();
         PruneSkinCaches();
         for (uint32_t skin : std::exchange(retiredSkins, {}))
             renderer->UiDestroySkin(skin);
@@ -842,6 +845,7 @@ namespace perlin::entity {
         const auto draw = [&](std::span<const Entity> actors, bool world) {
             if (actors.empty())
                 return;
+            frame::ProfileScope actorsScope(frame::Profiler::EntityActors);
             EntityProfileScope profile(2);
             const auto prepare = [&](const Entity& e) {
                 if (world) {
@@ -885,6 +889,7 @@ namespace perlin::entity {
                 // Tracking and pose evaluation (animation controllers, MoLang,
                 // render controllers, bone matrices) are isolated per view and run
                 // on the frame workers; draws are then submitted in actor order.
+                frame::ProfileScope poseScope(frame::Profiler::EntityPoses);
                 EntityProfileScope pose(6);
                 in.frameWorkers->ParallelFor(
                     actors.size(),
@@ -905,10 +910,12 @@ namespace perlin::entity {
         const SceneCounts counts{considered - beforeConsidered, drawn - beforeDrawn};
         shadowOnlyPass = false;
         {
+            frame::ProfileScope particlesScope(frame::Profiler::EntityParticles);
             EntityProfileScope profile(3);
             DrawParticles(in);
         }
         {
+            frame::ProfileScope labelsScope(frame::Profiler::EntityLabels);
             EntityProfileScope profile(4);
             DrawNametags(in);
         }

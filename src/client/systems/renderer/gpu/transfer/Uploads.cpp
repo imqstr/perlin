@@ -21,13 +21,13 @@ namespace perlin::gpu {
     using namespace conduit;
 
     namespace {
-        buffer_texture_copy ImageRegion(const Gpu::ImageWrite& w, const texture_desc& desc, uint64_t offset) {
+        buffer_texture_copy ImageRegion(const Gpu::ImageWrite& w, texture_dim dim, uint64_t offset) {
             buffer_texture_copy r{};
             r.buffer_offset = offset;
             r.buffer_row_pitch = w.rowBytes;
             r.mip = w.mip;
             r.layer = w.layer;
-            if (desc.dim == texture_dim::tex3d) {
+            if (dim == texture_dim::tex3d) {
                 r.z = w.layer;
                 r.layer = 0;
             }
@@ -38,9 +38,10 @@ namespace perlin::gpu {
             return r;
         }
 
+        // Atlas producers emit each layer with its entire mip chain in order.
         bool TextureWriteLess(const Gpu::ImageWrite* a, const Gpu::ImageWrite* b) {
-            return std::tie(a->texture.value, a->mip, a->layer, a->x, a->y) <
-                   std::tie(b->texture.value, b->mip, b->layer, b->x, b->y);
+            return std::tie(a->texture.value, a->layer, a->mip, a->x, a->y) <
+                   std::tie(b->texture.value, b->layer, b->mip, b->x, b->y);
         }
         // Each subresource is independent. The sweep handles large disjoint
         // atlas workloads without the old conservative 8192-comparison cutoff.
@@ -350,7 +351,7 @@ namespace perlin::gpu {
                     const auto* desc = task.dev->get_desc(tex);
                     for (size_t i = group.begin; i < group.finish; ++i) {
                         const auto& copy = task.images[i];
-                        regions.push_back(ImageRegion(*copy.write, *desc, copy.at));
+                        regions.push_back(ImageRegion(*copy.write, desc->dim, copy.at));
                     }
                     cmd.copy_buffer_to_texture(tex, task.source, regions);
                 } else {
@@ -491,10 +492,16 @@ namespace perlin::gpu {
         uint64_t align = std::max<uint64_t>(256, Caps().limits.copy_offset_alignment);
         // Both the staging batch start and its GPU base must preserve alignment
         // for formats with non-power-of-two texel sizes (e.g. RGB32).
-        for (const auto& w : imageWrites)
-            if (!w.staged)
-                if (const auto* td = device->get_desc(w.texture))
-                    align = std::lcm<uint64_t>(align, std::max(1u, FormatBytes(td->format)));
+        // Only query the device once per contiguous run. Atlas pages may contain
+        // thousands of writes with the same descriptor. Keep no device pointers.
+        texture_handle alignedTexture{};
+        for (const auto& w : imageWrites) {
+            if (w.staged || w.texture == alignedTexture)
+                continue;
+            alignedTexture = w.texture;
+            if (const auto* td = device->get_desc(w.texture))
+                align = std::lcm<uint64_t>(align, std::max(1u, FormatBytes(td->format)));
+        }
         constexpr uint64_t kBatchBytes = 32ull << 20;
         struct Batch {
             uint64_t begin, end;
@@ -574,11 +581,15 @@ namespace perlin::gpu {
                                               return device->get_desc(w.buffer) == nullptr;
                                           }),
                            bufferWrites.end());
-        imageWrites.erase(std::remove_if(imageWrites.begin(), imageWrites.end(),
-                                         [&](const ImageWrite& w) {
-                                             return device->get_desc(w.texture) == nullptr;
-                                         }),
-                          imageWrites.end());
+        texture_handle checked{};
+        bool validTexture = false;
+        std::erase_if(imageWrites, [&](const ImageWrite& w) {
+            if (w.texture != checked) {
+                checked = w.texture;
+                validTexture = device->get_desc(w.texture) != nullptr;
+            }
+            return !validTexture;
+        });
         static thread_local FrameIdSet seenBuffers;
         seenBuffers.Clear();
         for (const BufferWrite& w : bufferWrites) {
@@ -695,6 +706,8 @@ namespace perlin::gpu {
         // writes sharing a source and destination; never batch overlapping regions.
         std::array<buffer_texture_copy, 16> imageBatch{};
         size_t imageCount = 0;
+        texture_handle described{};
+        texture_dim dimension{};
         texture_handle imageTarget{};
         buffer_handle imageSource{};
         const auto emitImages = [&] {
@@ -709,10 +722,14 @@ namespace perlin::gpu {
             uint64_t at = w.source;
             if (!from && !stagingFor(w.source, from, at))
                 continue;
-            const auto* td = device->get_desc(w.texture);
-            if (!td)
-                continue;
-            const auto c = ImageRegion(w, *td, at);
+            if (described != w.texture) {
+                const auto* td = device->get_desc(w.texture);
+                if (!td)
+                    continue;
+                dimension = td->dim;
+                described = w.texture;
+            }
+            const auto c = ImageRegion(w, dimension, at);
             if (!orderedImages.empty() &&
                 std::binary_search(orderedImages.begin(), orderedImages.end(), w.texture.value)) {
                 emitImages();

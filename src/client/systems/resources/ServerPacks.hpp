@@ -1,5 +1,7 @@
 #pragma once
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -16,6 +18,28 @@ namespace perlin {
         };
         void Replace(const std::vector<PackRef>& packs);
         std::vector<std::string> Directories() const;
+
+        struct LookupRoot {
+            std::string path;
+            bool extracted;
+        };
+        struct LookupSnapshot {
+            uint32_t version = 0;
+            std::vector<LookupRoot> roots;
+        };
+
+        // A caller-owned snapshot avoids copying all paths and locking once per extension.
+        // Classify pinned folders by name even when they are interleaved with mounted packs.
+        void RefreshLookup(LookupSnapshot& snapshot) const {
+            if (snapshot.version == Generation())
+                return;
+            std::lock_guard lock(mutex);
+            snapshot.roots.clear();
+            snapshot.roots.reserve(dirs.size());
+            for (const auto& dir : dirs)
+                snapshot.roots.push_back({dir, std::find(pinned.begin(), pinned.end(), dir) == pinned.end()});
+            snapshot.version = generation.load();
+        }
 
         bool HasServerPacks() const {
             std::lock_guard lock(mutex);

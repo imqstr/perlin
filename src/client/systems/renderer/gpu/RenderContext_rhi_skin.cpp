@@ -399,6 +399,13 @@ namespace perlin {
                                                  conduit::state::shader_write});
             begun = true;
         };
+        conduit::pipeline_handle bound{};
+        const auto bind = [&](conduit::pipeline_handle pipeline) {
+            if (pipeline != bound) {
+                list.set_pipeline(pipeline);
+                bound = pipeline;
+            }
+        };
         const auto recordOne = [&](SkinJob& job) {
             conduit::bind_group_entry entries[4] = {};
             entries[0].binding = 0;
@@ -420,7 +427,7 @@ namespace perlin {
             if (!group)
                 return;
             begin();
-            list.set_pipeline(skinning.pipeline);
+            bind(skinning.pipeline);
             list.set_bind_group(0, group);
             if (!skinning.uniformParams)
                 list.push_constants(&job.params, sizeof(job.params));
@@ -465,7 +472,7 @@ namespace perlin {
             if (!group)
                 return false;
             begin();
-            list.set_pipeline(skinning.batchPipeline);
+            bind(skinning.batchPipeline);
             list.set_bind_group(0, group);
             list.dispatch((first.params.count + 63) / 64, static_cast<uint32_t>(batch.size()), 1);
             for (auto index : batch)

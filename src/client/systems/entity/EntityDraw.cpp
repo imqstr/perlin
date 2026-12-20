@@ -73,16 +73,6 @@ namespace perlin::entity {
             }
         }
 
-        void SplitEmissive(Texture& t, bool eyes) {
-            for (size_t i = 3; i < t.pixels.size(); i += 4) {
-                uint8_t& a = t.pixels[i];
-                const bool glow = a > 0 && a < 255;
-                a = glow ? 255 : eyes ? 0 : a;
-            }
-        }
-    }
-    namespace {
-
         bool FacesCamera(const std::string& type) {
             return type == "minecraft:snowball" || type == "minecraft:egg" ||
                    type == "minecraft:ender_pearl" || type == "minecraft:splash_potion" ||
@@ -233,57 +223,55 @@ namespace perlin::entity {
                 if (layer.material.colorMask)
                     std::snprintf(maskKey, sizeof(maskKey), "#mask%06x", layer.maskRgb & 0xFFFFFFu);
 
-                const auto fetch = [&](const char* split) {
-                    // One key buffer for every layer: no string is built per layer per frame.
-                    thread_local std::string key;
-                    key.assign(texturePath).append(maskKey).append(layer.uvAnim ? "#repeat" : "").append(split);
-                    if (const auto it = textures.find(key); it != textures.end())
-                        return it->second;
-                    auto job = decoding.find(key);
-                    if (job == decoding.end()) {
-                        // Decoding a texture the first time it is drawn stalled whole frames when a
-                        // server spawned many new entity types at once: decode it on a worker.
-                        const bool mask = layer.material.colorMask;
-                        const uint32_t maskRgb = layer.maskRgb;
-                        const std::string splitMode = split;
-                        job = decoding
-                                  .emplace(key, std::async(std::launch::async,
-                                                           [this, path = texturePath, mask, maskRgb, splitMode] {
-                                                               DecodedTexture d;
-                                                               Texture& t = d.texture;
-                                                               d.found = uiAssets.Image(path, t) && t.width > 0;
-                                                               if (!d.found)
-                                                                   return d;
-                                                               if (mask)
-                                                                   BakeColorMask(t, maskRgb);
-                                                               bool glow = splitMode.empty();
-                                                               for (size_t i = 3; !glow && i < t.pixels.size(); i += 4)
-                                                                   glow = t.pixels[i] > 0 && t.pixels[i] < 255;
-                                                               if (!splitMode.empty())
-                                                                   SplitEmissive(t, splitMode[1] == 'e');
-                                                               d.upload = glow || splitMode[1] != 'e';
-                                                               return d;
-                                                           }))
-                                  .first;
+                static thread_local std::string key, eyesKey;
+                key.assign(texturePath).append(maskKey).append(layer.uvAnim ? "#repeat" : "");
+                if (packSplit) {
+                    eyesKey.assign(key).append("#eyes");
+                    key.append("#body");
+                }
+                if (const auto it = textures.find(key); it != textures.end()) {
+                    texture = it->second;
+                    if (packSplit) {
+                        const auto eyes = textures.find(eyesKey);
+                        if (eyes != textures.end())
+                            eyesTexture = eyes->second;
                     }
-                    if (job->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-                        return uint32_t{0};
-                    DecodedTexture d = job->second.get();
-                    decoding.erase(job);
-                    uint32_t id = 0;
-                    if (d.found && d.upload)
-                        id = renderer->UiCreateTexture(d.texture.width, d.texture.height, d.texture.pixels.data(),
-                                                       false, layer.uvAnim);
-                    else if (!d.found && !warned[texturePath]) {
+                } else {
+                    DecodedTexture decoded;
+                    const bool ready = decoding.Poll(
+                        key,
+                        [path = texturePath, root = uiAssets.VanillaRoot(), mask = layer.material.colorMask,
+                         rgb = layer.maskRgb, packSplit] {
+                            DecodedTexture result;
+                            auto& t = result.body;
+                            result.found = ui::UiAssets::DecodeEntityImage(root, path, t) && t.width > 0;
+                            if (result.found) {
+                                if (mask)
+                                    BakeColorMask(t, rgb);
+                                if (packSplit)
+                                    result.SplitEmissive();
+                            }
+                            return result;
+                        },
+                        decoded);
+                    if (!ready)
+                        continue;
+                    const auto upload = [&](const Texture& t) {
+                        return renderer->UiCreateTexture(t.width, t.height, t.pixels.data(), false,
+                                                         layer.uvAnim);
+                    };
+                    if (decoded.found) {
+                        texture = upload(decoded.body);
+                        if (!decoded.eyes.pixels.empty())
+                            eyesTexture = upload(decoded.eyes);
+                    } else if (!warned[texturePath]) {
                         warned[texturePath] = true;
                         Log("entity", "texture {} not found", texturePath);
                     }
-                    textures.emplace(key, id);
-                    return id;
-                };
-                texture = fetch(packSplit ? "#body" : "");
-                if (packSplit)
-                    eyesTexture = fetch("#eyes");
+                    textures.emplace(key, texture);
+                    if (packSplit)
+                        textures.emplace(eyesKey, eyesTexture);
+                }
             }
             if (PERLIN_ENV("PERLIN_ENTITY_DEBUG") && !warned["draw:" + e.type + texturePath]) {
                 warned["draw:" + e.type + texturePath] = true;

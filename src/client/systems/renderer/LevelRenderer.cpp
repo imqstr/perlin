@@ -391,15 +391,17 @@ namespace perlin {
         if (!lightingConfigured)
             ConfigureLighting(packDir);
 
-        const bool changed =
-            !atlasUploaded || blocks->TilesLoaded() > uploadedTiles || (tintsOk && !tintsWereReady);
-        if (!changed)
+        const bool upload = !atlasUploaded || blocks->TilesLoaded() > uploadedTiles;
+        if (!upload && !(tintsOk && !tintsWereReady))
             return;
 
+        // Late biome tints change meshed vertex colors, not the source tile images.
         tintsWereReady = tintsOk;
-        uploadedTiles = blocks->TilesLoaded();
-        context.UploadAtlas(blocks->AtlasPixels().data(), BlockLibrary::TilePx(), blocks->TilesLoaded());
-        atlasUploaded = true;
+        if (upload) {
+            uploadedTiles = blocks->TilesLoaded();
+            context.UploadAtlas(blocks->AtlasPixels().data(), BlockLibrary::TilePx(), uploadedTiles);
+            atlasUploaded = true;
+        }
         InvalidateMeshes(!std::exchange(atlasLayoutChanged, false));
     }
 

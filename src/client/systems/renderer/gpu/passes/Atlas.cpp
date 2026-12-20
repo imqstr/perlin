@@ -17,7 +17,6 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
-#include <thread>
 #include <cstdio>
 #include "util/Log.hpp"
 #include "util/AndroidPerformance.hpp"
@@ -64,11 +63,21 @@ namespace perlin {
             mips.reserve(static_cast<size_t>(count));
             std::vector<uint8_t> level(static_cast<size_t>(tile) * tile * 4);
             bool anyClear = false;
+            bool allCovered = true;
             for (int y = 0; y < tile; y++) {
                 std::memcpy(level.data() + static_cast<size_t>(y) * tile * 4,
                             rgba + static_cast<size_t>(y) * stride, static_cast<size_t>(tile) * 4);
-                for (int x = 0; x < tile; x++)
-                    anyClear = anyClear || level[(static_cast<size_t>(y) * tile + x) * 4 + 3] == 0;
+                if (!anyClear) {
+                    const auto* row = level.data() + static_cast<size_t>(y) * tile * 4;
+                    for (int x = 0; x < tile; ++x) {
+                        const uint8_t alpha = row[x * 4 + 3];
+                        allCovered &= alpha > 128;
+                        if (!alpha) {
+                            anyClear = true;
+                            break;
+                        }
+                    }
+                }
             }
             if (anyClear) {
                 std::vector<uint8_t> bled = level;
@@ -115,8 +124,16 @@ namespace perlin {
                             (static_cast<size_t>(y * 2 + 1) * w + x * 2) * 4,
                             (static_cast<size_t>(y * 2 + 1) * w + x * 2 + 1) * 4,
                         };
-                        DownsampleAlphaAware(level.data(), idx,
-                                             next.data() + (static_cast<size_t>(y) * h + x) * 4);
+                        auto* dst = next.data() + (static_cast<size_t>(y) * h + x) * 4;
+                        // Four covered samples always remain covered after rounding.
+                        // Use the identical integer average for RGB and alpha at every level.
+                        if (allCovered) {
+                            for (int c = 0; c < 4; ++c)
+                                dst[c] = static_cast<uint8_t>((level[idx[0] + c] + level[idx[1] + c] +
+                                                               level[idx[2] + c] + level[idx[3] + c] + 2) / 4);
+                        } else {
+                            DownsampleAlphaAware(level.data(), idx, dst);
+                        }
                     }
                 mips.push_back(std::move(level));
                 level = std::move(next);
@@ -137,7 +154,7 @@ namespace perlin {
             const size_t stride = static_cast<size_t>(tilePx) * 4;
             const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
             size_t budget = 8u << 20;
-            unsigned workers = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+            unsigned workers = std::min(8u, HardwareThreads());
 #ifdef __ANDROID__
             // The render thread also builds tiles. Avoid seven extra stacks on an eight-core phone.
             if (platform::LowMemoryAndroid()) {
@@ -282,18 +299,20 @@ namespace perlin {
 
             if (!MakeAtlasPage(page, end - first, tilePx))
                 break;
-            const TexRec& rec = AtlasPage(page);
-            BuildMipsBounded(rgba, tilePx, first, end - first, [&](int tile, const gpu::TileMips& mips) {
-                for (size_t l = 0; l < mips.size(); l++) {
-                    const uint32_t w = static_cast<uint32_t>(std::max(1, tilePx >> static_cast<int>(l)));
-                    gpu.WriteTexture(rec.handle, static_cast<uint32_t>(tile - first), 0, 0, w, w,
-                                     mips[l].data(), 0, static_cast<uint32_t>(l));
-                }
-            });
             atlasTiles = end;
         }
         if (!atlas.used)
             return;
+        // A full upload used to create and join a new worker pool for every page.
+        // Only upload the successfully allocated prefix, in original layer order.
+        BuildMipsBounded(rgba, tilePx, 0, atlasTiles, [&](int tile, const gpu::TileMips& mips) {
+            const TexRec& rec = AtlasPage(tile / atlasPageCap);
+            for (size_t l = 0; l < mips.size(); ++l) {
+                const uint32_t w = static_cast<uint32_t>(std::max(1, tilePx >> static_cast<int>(l)));
+                gpu.WriteTexture(rec.handle, static_cast<uint32_t>(tile % atlasPageCap), 0, 0, w, w,
+                                 mips[l].data(), 0, static_cast<uint32_t>(l));
+            }
+        });
         atlasSource.assign(rgba, rgba + tileBytes * static_cast<size_t>(atlasTiles));
         if (jpack) {
             jpack->SetAtlas(rgba, tilePx, atlasTiles);

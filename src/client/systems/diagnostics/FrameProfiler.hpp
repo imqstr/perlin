@@ -46,6 +46,19 @@ namespace perlin::frame {
             Present,
             JavaPackRecord,
             TranslucentSort,
+            UiTextureLoad,
+            TerrainPage,
+            TerrainIndices,
+            EntityActors,
+            EntityPoses,
+            EntityParticles,
+            EntityLabels,
+            FrameUploads,
+            SkinDispatch,
+            CommandRecording,
+            FrameSubmit,
+            FrameCleanup,
+            PostSetup,
             kStages
         };
 
@@ -165,7 +178,20 @@ namespace perlin::frame {
                                                         "frame acquire",
                                                         "present",
                                                         "java pack record",
-                                                        "translucent sort"};
+                                                        "translucent sort",
+                                                        "ui texture load",
+                                                        "terrain page",
+                                                        "terrain indices",
+                                                        "entity actors",
+                                                        "entity poses",
+                                                        "entity particles",
+                                                        "entity labels",
+                                                        "frame uploads",
+                                                        "skin dispatch",
+                                                        "command recording",
+                                                        "frame submit",
+                                                        "frame cleanup",
+                                                        "post setup"};
         bool enabled = diagnostics::Profile().enabled;
         double total[kStages] = {};
         double worst[kStages] = {};

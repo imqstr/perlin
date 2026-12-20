@@ -14,6 +14,7 @@
 #include "client/ui/UiSprite.hpp"
 #include "client/ui/draw/SceneView.hpp"
 #include "client/ui/draw/Text.hpp"
+#include "client/ui/draw/Premultiply.hpp"
 #include "client/ui/draw/MeshLifetime.hpp"
 #include "util/Log.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
@@ -148,13 +149,7 @@ namespace perlin::ui {
                         atlas.data() +
                         (static_cast<size_t>(y + row) * static_cast<size_t>(f.AtlasWidth()) + x) * 4;
                     uint8_t* dst = fontScratch.data() + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
-                    for (int i = 0; i < w * 4; i += 4) {
-                        const unsigned a = src[i + 3];
-                        dst[i] = static_cast<uint8_t>((src[i] * a + 127) / 255);
-                        dst[i + 1] = static_cast<uint8_t>((src[i + 1] * a + 127) / 255);
-                        dst[i + 2] = static_cast<uint8_t>((src[i + 2] * a + 127) / 255);
-                        dst[i + 3] = static_cast<uint8_t>(a);
-                    }
+                    draw::PremultiplyRgba(dst, src, static_cast<size_t>(w));
                 }
                 renderer->UiUpdateTexture(handle, x, y, w, h, fontScratch.data(), w * 4);
             }
@@ -171,6 +166,7 @@ namespace perlin::ui {
 
         draw::TexInfo Load(const std::string& source, bool bilinear, bool grayscale,
                            const std::string* cacheKey) {
+            frame::ProfileScope loadScope(frame::Profiler::UiTextureLoad);
             draw::TexInfo none;
             if (source == "mchead:perlin:badge") {
                 std::vector<Texture> chain;
@@ -202,6 +198,12 @@ namespace perlin::ui {
                 const McFont& f = McFont::Instance();
                 t.width = f.AtlasWidth();
                 t.height = f.AtlasHeight();
+                if (!grayscale && !f.Atlas().empty()) {
+                    // Fuse the copy and conversion. Keep the large initial upload temporary.
+                    t.pixels.resize(f.Atlas().size());
+                    draw::PremultiplyRgba(t.pixels.data(), f.Atlas().data(), t.pixels.size() / 4);
+                    return Upload(t, bilinear);
+                }
                 t.pixels = f.Atlas();
             } else if (source.starts_with("mcvector:")) {
                 const auto separator = source.find('#', 9);

@@ -348,11 +348,16 @@ namespace perlin {
     bool RenderContext_rhi::EndFrame() {
         if (!initialized || !frameOpen)
             return false;
-        if (frameImageReady && frameTargetsReady)
+        if (frameImageReady && frameTargetsReady) {
+            frame::ProfileScope profile(frame::Profiler::PostSetup);
             RecordPost();
+        }
         frameOpen = false;
         const bool submitted = ExecuteFrame();
-        gpu.EndFrame();
+        {
+            frame::ProfileScope profile(frame::Profiler::FrameCleanup);
+            gpu.EndFrame();
+        }
 #if defined(_WIN32) && !defined(PERLIN_UWP)
         if (!offscreen && !startupFrameRecovery.Complete()) {
             using Action = gpu::StartupFrameRecovery::Action;
@@ -560,13 +565,21 @@ namespace perlin {
             (gpuCullFrame ? terrain.TryRecordEarlyAsync() : fixedCullFrame && fixedCull.TryRecordAsync());
         const bool editorFit = PrepareEditorPreview(image.texture);
         conduit::fence_op copyReady{};
-        gpu.FlushAtFrameStart(*list, &copyReady);
+        {
+            frame::ProfileScope profile(frame::Profiler::FrameUploads);
+            gpu.FlushAtFrameStart(*list, &copyReady);
+        }
         uint64_t pendingSkinVertices = 0;
         if (asyncCull && !packActive && !javaActive)
             for (const auto& job : skinning.jobs)
                 if (!job.recorded)
                     pendingSkinVertices += job.params.count;
-        RecordSkins(*list);
+        {
+            frame::ProfileScope profile(frame::Profiler::SkinDispatch);
+            RecordSkins(*list);
+        }
+        auto& profiler = frame::Profiler::Get();
+        const auto commandStart = profiler.Enabled() ? StageClock::now() : StageClock::time_point{};
         gpu::ModGpu::Screen modScreen;
         modScreen.color = image.texture;
         modScreen.width = gpu.TargetWidth();
@@ -982,13 +995,18 @@ namespace perlin {
                                 : -1;
         features.GpuEnd(*list, trialCpuMs);
         gpu.Transition(*list, image.texture, offscreen ? conduit::state::copy_src : conduit::state::present);
+        if (profiler.Enabled())
+            profiler.Add(frame::Profiler::CommandRecording, StageMs(StageClock::now() - commandStart).count());
         const auto submit = frame.measureFrameStages ? StageClock::now() : StageClock::time_point{};
-        gpu.FlushRings();
-        if (orderedGraphics.empty())
-            gpu.SubmitFrameGraphics(*list, copyReady);
-        else {
-            orderedGraphics.push_back(list);
-            gpu.SubmitFrameGraphics(orderedGraphics, copyReady);
+        {
+            frame::ProfileScope profile(frame::Profiler::FrameSubmit);
+            gpu.FlushRings();
+            if (orderedGraphics.empty())
+                gpu.SubmitFrameGraphics(*list, copyReady);
+            else {
+                orderedGraphics.push_back(list);
+                gpu.SubmitFrameGraphics(orderedGraphics, copyReady);
+            }
         }
         const double submitMs = frame.measureFrameStages ? StageMs(StageClock::now() - submit).count() : 0;
         CommitSkinFrame();

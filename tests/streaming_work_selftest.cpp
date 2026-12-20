@@ -5,6 +5,9 @@
 #include "client/systems/renderer/gpu/PackBlockCache.hpp"
 #include "client/systems/gfx/QuadIndices.hpp"
 #include "client/systems/sprites/PackFileLookup.hpp"
+#include "client/systems/renderer/gpu/ArenaMaintenancePolicy.hpp"
+#include "client/systems/resources/ServerPacks.hpp"
+#include "client/ui/draw/Premultiply.hpp"
 #include <cassert>
 #include <fstream>
 #include <random>
@@ -12,6 +15,52 @@
 
 using namespace perlin::gpu;
 int main() {
+    static_assert(SharedTerrainPageBytes(64ull << 20) == (32ull << 20));
+    static_assert(SharedTerrainPageBytes(16ull << 20) == (16ull << 20));
+    static_assert(PatternCapacity(16384, 262144, false, true) == 262144);
+    static_assert(PatternCapacity(16384, 262144, true, true) == 16384);
+    static_assert(PatternCapacity(16384, 262144, false, false) == 32768);
+    static_assert(PatternCapacity(400000, 500000, false, true) == 500000);
+    static_assert(PatternCapacity(16384, 1000000, false, true) * 24 <= (8ull << 20));
+
+    // A second reader must see the same priority order, including late local folders.
+    perlin::ServerPacks registry;
+    perlin::ServerPacks::LookupSnapshot roots;
+    registry.RefreshLookup(roots);
+    assert(roots.roots.empty());
+    registry.AddDirectory("low");
+    registry.RefreshLookup(roots);
+    assert(roots.roots.size() == 1 && !roots.roots.front().extracted);
+    const auto* stable = roots.roots.data();
+    registry.RefreshLookup(roots);
+    assert(stable == roots.roots.data());
+    registry.AddDirectory("high");
+    registry.RefreshLookup(roots);
+    assert(roots.roots.size() == 2 && roots.roots.back().path == "high");
+    assert(!roots.roots.back().extracted && roots.version == registry.Generation());
+
+    // Partially transparent and unaligned glyph rows, empty spans and incomplete tails.
+    for (size_t pixels = 0; pixels < 260; ++pixels) {
+        std::vector<uint8_t> input(2 + 4 * pixels, 0), expected = input;
+        for (size_t i = 0; i < pixels; ++i) {
+            if (i >= 32 && i < 64)
+                continue;
+            const size_t at = 1 + 4 * i;
+            const unsigned alpha = i % 256;
+            expected[at + 3] = input[at + 3] = static_cast<uint8_t>(alpha);
+            for (unsigned c = 0; c < 3; ++c) {
+                input[at + c] = static_cast<uint8_t>(255 - 31 * c);
+                expected[at + c] = static_cast<uint8_t>((input[at + c] * alpha + 127) / 255);
+            }
+        }
+        auto out = input;
+        std::fill(out.begin() + 1, out.end() - 1, 123);
+        perlin::ui::draw::PremultiplyRgba(out.data() + 1, input.data() + 1, pixels);
+        assert(out == expected);
+        perlin::ui::draw::PremultiplyRgba(input.data() + 1, input.data() + 1, pixels);
+        assert(input == expected);
+    }
+
     PackBlockCache palette;
     palette.Reset();
     std::vector<std::thread> workers;

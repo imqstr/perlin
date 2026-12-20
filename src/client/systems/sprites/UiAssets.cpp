@@ -75,10 +75,13 @@ namespace perlin::ui {
         }
     }
 
-    static bool MayHaveAsset(const std::string& dir, const std::string& name) {
-        auto& packs = ServerPacks::Instance();
-        static thread_local PackFileLookup lookup;
-        return !packs.Extracted(dir) || lookup.MayExist(packs.Generation(), dir, name);
+    const std::vector<ServerPacks::LookupRoot>& UiAssets::ImageRoots() const {
+        serverPacks.RefreshLookup(packRoots);
+        return packRoots.roots;
+    }
+
+    bool UiAssets::MayHaveAsset(const ServerPacks::LookupRoot& dir, const std::string& name) const {
+        return !dir.extracted || packFiles.MayExist(packRoots.version, dir.path, name);
     }
 
     static uint64_t TextureGeneration() {
@@ -205,10 +208,10 @@ namespace perlin::ui {
 
     bool UiAssets::FindImage(const std::string& rel, Texture& out, bool includeVanilla) const {
         const auto candidates = UiImageCandidates(rel);
-        const auto dirs = serverPacks.Directories();
+        const auto& dirs = ImageRoots();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             for (const auto& name : candidates)
-                if (MayHaveAsset(*it, name) && LoadTexture(*it + "/" + name, out))
+                if (MayHaveAsset(*it, name) && LoadTexture(it->path + "/" + name, out))
                     return true;
         auto& pack = texturePack;
         if (pack.Active() && pack.LoadCandidates(candidates, out))
@@ -222,10 +225,10 @@ namespace perlin::ui {
 
     bool UiAssets::FindImageSize(const std::string& rel, int& w, int& h) const {
         const auto candidates = UiImageCandidates(rel);
-        const auto dirs = serverPacks.Directories();
+        const auto& dirs = ImageRoots();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
             for (const auto& name : candidates)
-                if (MayHaveAsset(*it, name) && ProbeTextureSize(*it + "/" + name, w, h))
+                if (MayHaveAsset(*it, name) && ProbeTextureSize(it->path + "/" + name, w, h))
                     return true;
         auto& pack = texturePack;
         if (pack.Active()) {
@@ -274,6 +277,8 @@ namespace perlin::ui {
         if (prepared.root != root || prepared.preparedGeneration != TextureGeneration())
             return;
         sizeGeneration = sidecarGeneration = preparedGeneration = prepared.preparedGeneration;
+        std::swap(packRoots, prepared.packRoots);
+        std::swap(packFiles, prepared.packFiles);
         sizeCache.swap(prepared.sizeCache);
         sidecars.swap(prepared.sidecars);
         preparedImages.swap(prepared.preparedImages);
@@ -282,6 +287,14 @@ namespace perlin::ui {
         itemTableGeneration = prepared.itemTableGeneration;
         stemIndex.swap(prepared.stemIndex);
         stemIndexBuilt = prepared.stemIndexBuilt;
+    }
+
+    bool UiAssets::DecodeEntityImage(const std::string& vanilla, const std::string& rel, Texture& out) {
+        // Decoder threads own their directory caches. No file IO or pixel decoding
+        // while holding the live HUD's asset lock. The pack archive has its own lock.
+        static thread_local UiAssets reader;
+        reader.root = vanilla;
+        return reader.FindImage(rel, out);
     }
 
     bool UiAssets::Image(const std::string& rel, Texture& out) {
@@ -327,8 +340,7 @@ namespace perlin::ui {
         std::string base = rel;
         if (fs::path(base).extension().empty())
             base += ".png";
-        const bool layered =
-            texturePack.Active() || !serverPacks.Directories().empty();
+        const bool layered = texturePack.Active() || !ImageRoots().empty();
         if (!layered) {
             std::ifstream f(root + "/" + base, std::ios::binary);
             unsigned char b[24];
@@ -368,9 +380,10 @@ namespace perlin::ui {
             base.resize(base.size() - extension.size());
         std::string text;
         bool found = false;
-        const auto dirs = serverPacks.Directories();
+        const std::string metadata = base + ".json";
+        const auto& dirs = ImageRoots();
         for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
-            if (MayHaveAsset(*it, base + ".json") && Slurp(*it + "/" + base + ".json", text)) {
+            if (MayHaveAsset(*it, metadata) && Slurp(it->path + "/" + metadata, text)) {
                 found = true;
                 break;
             }

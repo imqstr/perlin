@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -62,7 +63,7 @@ namespace perlin::ui {
             if (added) {
                 try {
                     Read(parent, it->second);
-                } catch (const std::filesystem::filesystem_error&) {
+                } catch (const std::system_error&) {
                     return true;
                 }
             }

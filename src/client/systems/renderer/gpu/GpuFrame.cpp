@@ -173,7 +173,13 @@ namespace perlin::gpu {
         const uint32_t slot = FrameSlot();
         auto& chunks = rings[slot];
         auto& cursor = indexOnly ? indexRingCursor[slot] : ringCursor[slot];
-        for (uint32_t i = cursor; i < chunks.size(); i++) {
+        // A large terrain or atlas upload can leave usable tails behind the cursor.
+        // Visit them only on a miss, before allocating another mapped buffer.
+        const auto start = cursor;
+        for (size_t n = 0; n < chunks.size(); ++n) {
+            const size_t candidate = start + n;
+            const auto i = static_cast<uint32_t>(candidate < chunks.size() ? candidate
+                                                                          : candidate - chunks.size());
             RingChunk& r = chunks[i];
             if (r.indexOnly != indexOnly || r.sealed)
                 continue;
@@ -184,7 +190,8 @@ namespace perlin::gpu {
                 return {r.buffer, i, at, r.data + at};
             }
         }
-        if (!CreateRing(slot, bytes + align, indexOnly))
+        // The first slice starts at zero and already meets every offset alignment.
+        if (!CreateRing(slot, bytes, indexOnly))
             return {};
         RingChunk& r = chunks.back();
         r.used = bytes;

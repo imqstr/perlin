@@ -7,6 +7,7 @@
 #include "client/systems/renderer/gpu/ArenaEvacuation.hpp"
 #include "client/systems/renderer/gpu/ArenaMaintenancePolicy.hpp"
 #include "client/systems/gfx/QuadIndices.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -48,6 +49,7 @@ namespace perlin::gpu {
     bool ChunkMeshStore::EnsurePattern(uint32_t quads) {
         if (quads <= patternQuads && pattern.Buffer())
             return true;
+        frame::ProfileScope stage(frame::Profiler::TerrainIndices);
         if (quads > UINT32_MAX - 4095u)
             return false;
         // Grow with occupied ranges rather than the full reserved vertex page.
@@ -82,9 +84,10 @@ namespace perlin::gpu {
         const auto usage = gpu->SeparateIndexBuffers()
                                ? conduit::buffer_usage::index
                                : conduit::buffer_usage::index | conduit::buffer_usage::storage;
-        // Limit spare capacity to one more growth step, capped at 8 MiB.
-        const uint64_t spare = memoryPressure ? 0 : std::min<uint64_t>(want, 344064);
-        const uint32_t capacity = static_cast<uint32_t>(std::min({limit, reserved, want + spare}));
+        const bool sharedD3D = gpu->Api() == conduit::api::d3d12 &&
+                               gpu->Caps().adapter.type == conduit::adapter_type::integrated;
+        const auto capacity = static_cast<uint32_t>(
+            PatternCapacity(want, std::min(limit, reserved), memoryPressure, sharedD3D));
         if (!next.Create(dev, capacity * 6, sizeof(uint32_t), usage, "terrain quad indices") &&
             (capacity == want ||
              !next.Create(dev, want * 6, sizeof(uint32_t), usage, "terrain quad indices")))
@@ -300,12 +303,15 @@ namespace perlin::gpu {
     }
 
     int ChunkMeshStore::CreatePage(uint32_t minVerts, uint32_t stride) {
+        frame::ProfileScope stage(frame::Profiler::TerrainPage);
         uint64_t block = std::clamp(gpu->Settings().terrainPageBytes, kMinBlockBytes, kBlockBytes);
         {
             conduit::device& dev = gpu->Dev();
             const conduit::adapter_info& adapter = gpu->Caps().adapter;
             if (adapter.type != conduit::adapter_type::discrete || adapter.dedicated_vram < (3ull << 30))
                 block = std::min<uint64_t>(block, 64ull << 20);
+            if (gpu->Api() == conduit::api::d3d12 && adapter.type == conduit::adapter_type::integrated)
+                block = SharedTerrainPageBytes(block);
             const conduit::memory_budget budget = dev.query_memory_budget();
             if (budget.valid && budget.device_budget) {
                 const uint64_t free = budget.device_budget > budget.device_usage
