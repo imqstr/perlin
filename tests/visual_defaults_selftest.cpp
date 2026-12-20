@@ -17,6 +17,8 @@ namespace {
 int main() {
     using namespace perlin;
     const Options defaults;
+    Check(!defaults.damageTint, "Full-screen damage tint must be opt-in");
+    Check(defaults.entityDamageTint, "Entity hurt tint must remain enabled by default");
     Check(!defaults.bedrockAnimations, "Bedrock animations must be opt-in");
     Check(defaults.lightingStyle == "java", "Java lighting must be the default");
     Check(defaults.antiAliasing == 0, "Anti-aliasing must be off by default");

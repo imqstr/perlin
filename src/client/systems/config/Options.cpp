@@ -87,7 +87,7 @@ namespace perlin {
             std::string glass = "normal";
             bool thirdPersonNametag = false;
             int damageTilt = 100;
-            bool damageTint = true;
+            bool damageTint = false;
             bool entityDamageTint = true;
             std::string texturePack;
             bool shadows = true;
