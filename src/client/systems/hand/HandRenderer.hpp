@@ -188,6 +188,7 @@ namespace perlin {
             std::vector<Quad> quads;
             uint32_t texture = 0;
             bool block = false;
+            bool pendingBlockTexture = false;
             bool valid = false;
             // A Java special model (shield, chest, banner, ...): its quads already include the item
             // definition's transformation, and further textured pieces live in `parts`.

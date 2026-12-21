@@ -102,6 +102,7 @@ namespace perlin::entity {
         int64_t serverAnimationOwner = 0;
         std::vector<EntityRenderer::Layer> cachedLayers;
         uint64_t spawnSerial = 0, cachedSkinSerial = 0;
+        int cachedVariant = 0, cachedMarkVariant = 0;
         bool cachedClassic = true;
         CrowdPose crowdPose;
         bool cachedBuiltinPlayer = false;

@@ -588,8 +588,17 @@ namespace perlin {
         if (crossbowFrame >= 0)
             key += "|bedrock-crossbow-" + std::to_string(crossbowFrame);
         auto it = items.find(key);
-        if (it != items.end())
-            return it->second;
+        if (it != items.end()) {
+            if (!it->second.pendingBlockTexture)
+                return it->second;
+            // Server block faces may arrive after the first held-item draw.
+            const auto* current = assets.Item(item.Key());
+            if (!current || current->generic)
+                return it->second;
+            if (it->second.texture)
+                renderer->UiDestroyTexture(it->second.texture);
+            items.erase(it);
+        }
         const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
         Model model;
         if (context == itemdisplay::Context::Hand && item.name == "minecraft:spyglass" &&
@@ -652,6 +661,8 @@ namespace perlin {
         }
         if (!sprite)
             sprite = assets.Item(item.Key());
+        model.pendingBlockTexture = sprite && sprite->generic && itemId.contains(':') &&
+                                    !itemId.starts_with("minecraft:");
         if (!sprite || sprite->generic || sprite->fromBlock) {
             // ItemIcon gives the flat Java-style sprite for flat-kind items (lantern, chain) even when the
             // Bedrock id only resolved to a block.

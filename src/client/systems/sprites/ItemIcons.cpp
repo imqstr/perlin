@@ -174,7 +174,7 @@ namespace perlin::ui {
         if (it != items.end()) {
 
             if (it->second.generic && blocks && blocks->Ready() && unbuiltIcons.contains(key) &&
-                blocks->LookByName(key.substr(0, key.find_first_of(";@"))) != nullptr) {
+                blocks->LookByName(key.substr(0, key.find_first_of(";@!#"))) != nullptr) {
                 unbuiltIcons.erase(key);
                 items.erase(it);
                 it = items.end();

@@ -174,8 +174,8 @@ namespace perlin::ui {
                 if (binding == "#item_durability_current_amount")
                     return set(json::Value(static_cast<double>(std::max(0, item->maxDamage - item->aux))));
                 if (binding == "#item_storage_visible" || binding == "#inactive_item" ||
-                    binding == "#slot_selected" || binding == "#is_item_locked" ||
-                    binding == "#item_lock_cell_image_visible")
+                    binding == "#slot_selected" || binding == "#is_selected_slot" ||
+                    binding == "#is_item_locked" || binding == "#item_lock_cell_image_visible")
                     return set(json::Value(false));
                 if (binding == "#item_storage_total_amount" || binding == "#item_storage_current_amount")
                     return set(json::Value(0.0));

@@ -656,7 +656,8 @@ namespace perlin::entity {
         const bool classic = anim::ClassicThirdPerson(in.bedrockAnimations);
         const bool builtinPlayer = e.isPlayer && in.bedrockAnimations && !classic;
         if (v.cachedLayers.empty() || v.cachedClassic != classic || v.cachedSkinSerial != skinSerial ||
-            v.cachedBuiltinPlayer != builtinPlayer)
+            v.cachedBuiltinPlayer != builtinPlayer || v.cachedVariant != e.variant ||
+            v.cachedMarkVariant != e.markVariant)
             return false;
         if (in.paused)
             return true;
@@ -760,6 +761,8 @@ namespace perlin::entity {
             v.crowdPose.Capture(e, in.capePhysics);
         v.cachedScale = scale;
         v.cachedSkinSerial = skinSerial;
+        v.cachedVariant = e.variant;
+        v.cachedMarkVariant = e.markVariant;
         v.cachedClassic = classic;
         v.cachedBuiltinPlayer = builtinPlayer;
         v.cacheTime = in.time;
