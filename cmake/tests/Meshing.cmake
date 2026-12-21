@@ -81,6 +81,7 @@ perlin_add_mesher_test(perlin_meshbench tools/mesh_bench.cpp src/client/systems/
 add_test(NAME mesh_exactness COMMAND perlin_meshbench 2 1 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(mesh_exactness PROPERTIES PASS_REGULAR_EXPRESSION "RESULT mesh=" FAIL_REGULAR_EXPRESSION "FAIL")
 perlin_add_mesher_test(grass_biome_selftest tests/grass_biome_selftest.cpp)
+target_sources(grass_biome_selftest PRIVATE src/client/systems/renderer/FogDefs.cpp)
 add_test(NAME grass_biome_selftest COMMAND grass_biome_selftest)
 perlin_add_mesher_test(ground_fire_mesh_selftest tests/ground_fire_mesh_selftest.cpp)
 add_test(NAME ground_fire_mesh_selftest COMMAND ground_fire_mesh_selftest)

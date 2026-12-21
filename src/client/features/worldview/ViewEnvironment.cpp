@@ -220,7 +220,7 @@ namespace perlin::worldview {
         camera.thirdPersonDistance = ((dt * b) + x0) * e + target;
     }
 
-    void ViewEnvironment::SampleEyeEnvironment(FrameContext& f) {
+    void ViewEnvironment::SampleEyeEnvironment(FrameContext& f, bool samplePreview) {
         auto& frameStart = f.frameStart;
         auto& live = f.live;
         auto& underwater = f.underwater;
@@ -231,12 +231,14 @@ namespace perlin::worldview {
         auto& handSky = loop->handSky;
         auto& handBlock = loop->handBlock;
         bool inPortalNow = false;
-        if (live) {
+        const Level* eyeLevel = live ? &live->NetLevel() : (samplePreview ? previewLevel.get() : nullptr);
+        if (eyeLevel && levelRenderer) {
             const glm::vec3 e = camera.EyePosition();
             const int bx = static_cast<int>(std::floor(e.x)), by = static_cast<int>(std::floor(e.y)),
                       bz = static_cast<int>(std::floor(e.z));
-            const LevelCollision col(live->NetLevel(), &levelRenderer->Blocks());
+            const LevelCollision col(*eyeLevel, &levelRenderer->Blocks());
             const physics::BlockShape cell = col.Query(bx, by, bz);
+            f.eyeInPowderSnow = cell.powderSnow;
             if (cell.fluid == 1) {
                 const float top = col.Query(bx, by + 1, bz).fluid == 1 ? 1.0f : cell.fluidLevel;
                 underwater = e.y < static_cast<float>(by) + top;
@@ -251,9 +253,9 @@ namespace perlin::worldview {
                 eyeInLava = e.y < static_cast<float>(by) + top;
             }
             std::optional<BiomeWeather> serverClimate;
-            const uint8_t biomeId = live->NetLevel().GetBiomeWithWeather(bx, by, bz, serverClimate);
+            const uint8_t biomeId = eyeLevel->GetBiomeWithWeather(bx, by, bz, serverClimate);
             eyeBiome = levelRenderer->Tints().NameForId(biomeId);
-            const bool java = live->IsJava();
+            const bool java = live && live->IsJava();
             f.eyeClimate = ResolveWeatherClimateByName(serverClimate, &levelRenderer->Tints(), eyeBiome, java);
             f.eyePrecipitation = BiomeWeatherKind(*f.eyeClimate, by, java);
             {

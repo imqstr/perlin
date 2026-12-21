@@ -61,7 +61,7 @@ namespace perlin::worldview {
         const auto* tints = options.BedrockRendering() && levelRenderer && levelRenderer->Tints().Ready()
                                 ? &levelRenderer->Tints()
                                 : nullptr;
-        if (sessionReady && session) {
+        if ((sessionReady && session) || (loop->preview && tints)) {
             const std::string_view root =
                 tints ? std::string_view(tints->ResourceRoot()) : std::string_view{};
             if (root != fogRoot || std::chrono::steady_clock::now() - fogCheck > std::chrono::seconds(2)) {
@@ -75,12 +75,34 @@ namespace perlin::worldview {
                 // invalidation here discarded the newly prepared textures and item index.
             }
         }
+        f.biomeFog = {};
+        f.fogType = f.eyeInLava ? FogType::Lava : f.underwater ? FogType::Water : FogType::Air;
+        if (options.BedrockRendering()) {
+            if (f.eyeInLava && live && live->Camera().PlayerEffectsEnabled()) {
+                for (const auto& effect : live->GetEffects())
+                    if (effect.id == 12)
+                        f.fogType = FogType::LavaResistance;
+            } else if (f.eyeInPowderSnow) {
+                f.fogType = FogType::PowderSnow;
+            } else if (f.fogType == FogType::Air && rain > 0 && dimension == Dimension::Overworld &&
+                       f.eyePrecipitation != 0) {
+                f.fogType = FogType::Weather;
+            }
+        }
         if (tints) {
             const auto* biome = tints->Appearance(f.eyeBiome);
             if (biome && biome->sky)
                 envIn.biomeSkyColor = glm::make_vec3(biome->sky->data());
-            if (biome && !biome->fog.empty() && sessionReady && session)
-                envIn.biomeFogColor = fogDefs.Resolve({biome->fog}, 0).color;
+            if (biome && !biome->fog.empty() && ((sessionReady && session) || loop->preview)) {
+                f.biomeFog = fogDefs.Resolve({biome->fog}, f.fogType);
+                if (f.fogType == FogType::Air || f.fogType == FogType::Weather) {
+                    // Only the environment pass should apply time of day to biome air color.
+                    envIn.biomeFogColor = f.biomeFog.color;
+                    f.biomeFog.color.reset();
+                } else {
+                    envIn.biomeFogColor = fogDefs.Resolve({biome->fog}, FogType::Air).color;
+                }
+            }
         }
         env = SampleEnvironment(envIn);
         if (options.BedrockRendering() && dimension == Dimension::Overworld) {
@@ -213,18 +235,11 @@ namespace perlin::worldview {
                 fogInput.waterFogEndScale = 0.85f;
         }
         FogState fog = ComputeFog(env, fogInput);
-        if (sessionReady && session) {
-            auto fogStack = session->Camera().FogStack();
-            const bool cameraFog = !fogStack.empty();
-            if (options.BedrockRendering() && levelRenderer && levelRenderer->Tints().Ready()) {
-                const auto* biome = levelRenderer->Tints().Appearance(eyeBiome);
-                if (biome && !biome->fog.empty() && fogDefs.Has(biome->fog))
-                    fogStack.insert(fogStack.begin(), biome->fog);
-            }
-            if (!fogStack.empty()) {
-                const FogMedium m = fogDefs.Resolve(fogStack, fogInput.inLava       ? 2
-                                                              : fogInput.underwater ? 1
-                                                                                    : 0);
+        const bool connected = sessionReady && session;
+        if (connected || (preview && options.BedrockRendering())) {
+            const auto fogStack = connected ? session->Camera().FogStack() : std::vector<std::string>{};
+            if (!fogStack.empty() || f.biomeFog.color || f.biomeFog.start || f.biomeFog.end) {
+                const FogMedium m = fogDefs.Resolve(fogStack, f.fogType, f.biomeFog);
                 const float distance = static_cast<float>(fogInput.renderDistanceChunks * 16);
                 if (m.start && m.end) {
                     const float scale = m.relative ? distance : 1.0f;
@@ -232,8 +247,7 @@ namespace perlin::worldview {
                     fog.environmentalEnd = std::max(*m.end * scale, fog.environmentalStart + 0.01f);
                     fog.skyEnd = std::min(fog.skyEnd, std::max(fog.environmentalEnd, 1.0f));
                 }
-                // Air fog from the biome has already received daylight and weather above.
-                if (m.color && (cameraFog || fogInput.inLava || fogInput.underwater))
+                if (m.color)
                     fog.color = glm::vec4(*m.color, fog.color.w);
             } else if (live && static_cast<Dimension>(std::clamp(live->World().DimensionId(), 0, 2)) ==
                                    Dimension::Nether) {

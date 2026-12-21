@@ -473,7 +473,7 @@ namespace perlin {
 
         UpdateCameraEffects(f);
         UpdateSleepingCamera(f);
-        view.SampleEyeEnvironment(f);
+        view.SampleEyeEnvironment(f, options.BedrockRendering());
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
             Log("render", "first game frame: audio update");

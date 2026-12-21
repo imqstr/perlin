@@ -6,6 +6,7 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/renderer/DynamicLights.hpp"
 #include "client/systems/renderer/Environment.hpp"
+#include "client/systems/renderer/FogDefs.hpp"
 #include "world/level/BiomeWeather.hpp"
 
 #include <glm/glm.hpp>
@@ -44,7 +45,9 @@ namespace perlin {
         double gameSeconds = 0.0;
         bool earlyItemUse = false, blockedFoodUse = false;
         double worldTicks = frame::kNoonTick;
-        bool underwater = false, eyeInLava = false;
+        bool underwater = false, eyeInLava = false, eyeInPowderSnow = false;
+        FogType fogType = FogType::Air;
+        FogMedium biomeFog;
         std::string eyeBiome = "minecraft:plains";
         std::optional<BiomeWeather> eyeClimate;
         int eyePrecipitation = -1;

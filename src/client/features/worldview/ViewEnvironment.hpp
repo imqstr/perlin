@@ -38,7 +38,7 @@ namespace perlin::worldview {
 
         void UpdatePreviewWorld(FrameContext& f);
         void UpdateThirdPersonDistance(GameSession* live, float dt);
-        void SampleEyeEnvironment(FrameContext& f);
+        void SampleEyeEnvironment(FrameContext& f, bool samplePreview);
         void ResetForConnect() {
             lastDimId = -1;
             lastWorldSerial = 0;

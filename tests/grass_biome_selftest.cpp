@@ -1,6 +1,7 @@
 #include "client/systems/blocks/BiomeTints.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
+#include "client/systems/renderer/FogDefs.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "client/systems/renderer/chunk/mesh/BedrockPlants.hpp"
 #include "client/systems/resources/TexturePack.hpp"
@@ -511,6 +512,29 @@ int main() {
     const auto* appearance = javaTints.Appearance(cherry);
     Check(appearance && appearance->sky == TintRgb(0x66aaff) && appearance->fog == "fixture:mist",
           "client biome sky and fog are available to the Bedrock profile");
+    Fixture::Write(fixture.rp / "fogs/mist.json", R"({"minecraft:fog_settings":{
+        "description":{"identifier":"fixture:mist"},"distance":{
+          "air":{"fog_start":0.1,"fog_end":0.9,"render_distance_type":"render","fog_color":"#ff0000"},
+          "weather":{"fog_start":2,"fog_end":16,"render_distance_type":"fixed"},
+          "water":{"fog_end":12},"lava":{"fog_end":1},"lava_resistance":{"fog_end":4},
+          "powder_snow":{"fog_end":3}}}})");
+    Fixture::Write(fixture.rp / "fogs/server.json", R"({"minecraft:fog_settings":{
+        "description":{"identifier":"fixture:server"},"distance":{"air":{"fog_color":"#00ff00"}}}})");
+    FogDefs fogs;
+    fogs.Configure({rp});
+    const std::vector<std::string> mist{appearance ? appearance->fog : ""};
+    const auto air = fogs.Resolve(mist, FogType::Air);
+    const auto rain = fogs.Resolve(mist, FogType::Weather);
+    Check(air.relative && air.end == 0.9f && air.color == glm::vec3(1, 0, 0), "wrong biome air fog");
+    Check(!rain.relative && rain.start == 2 && rain.end == 16 && rain.color == air.color,
+          "weather did not override biome air distances");
+    const auto camera = fogs.Resolve({"fixture:server"}, FogType::Air, air);
+    Check(camera.relative && camera.end == air.end && camera.color == glm::vec3(0, 1, 0),
+          "camera fog lost inherited biome distances");
+    Check(
+        fogs.Resolve(mist, FogType::Lava).end == 1 && fogs.Resolve(mist, FogType::LavaResistance).end == 4 &&
+            fogs.Resolve(mist, FogType::Water).end == 12 && fogs.Resolve(mist, FogType::PowderSnow).end == 3,
+        "wrong fluid or powder snow fog");
     Check(javaTints.Water(cherry) == TintRgb(0x2266ff) && javaTints.WaterOpacity(cherry) == 0.4f,
           "water uses the biome surface color and opacity");
     Check(javaTints.Foliage(cherry, true) == TintRgb(0x338822), "Bedrock foliage ignores Java tint tables");
