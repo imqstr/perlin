@@ -105,6 +105,35 @@ int main() {
     store.SetI(ids[0], &replacement, 1);
     CHECK(store.Revision(direct) == store.Version());
 
+    // Compare the entire slice, including gaps and overlapping reflected members.
+    for (unsigned trial = 0; trial < 400; ++trial) {
+        conduit::program_info layout{};
+        layout.uniform_bytes = 256;
+        std::array<uint8_t, 256> expected{}, actual;
+        actual.fill(0xcd);
+        for (unsigned j = 0; j < 16; ++j) {
+            const size_t id = rng() % uniforms;
+            const uint32_t size = trial % 2 ? 16 : 4 * (1 + rng() % 16);
+            const uint32_t offset = trial % 2 ? 16 * j : 4 * (rng() % ((256 - size) / 4 + 1));
+            layout.uniforms.push_back({names[id], offset, size});
+            std::memcpy(expected.data() + offset, store.Get(ids[id]), size);
+        }
+        store.ForgetBinders();
+        store.Write(store.For(layout, 0), actual.data());
+        CHECK(actual == expected);
+    }
+    // A wide ID range falls back to the full reduction without a large index.
+    for (int i = 0; i < 1200; ++i)
+        store.Id("extra" + std::to_string(i));
+    conduit::program_info sparse{};
+    sparse.uniform_bytes = 8;
+    sparse.uniforms.push_back({names[0], 0, 4});
+    sparse.uniforms.push_back({"extra1199", 4, 4});
+    const auto& wide = store.For(sparse, 1);
+    CHECK(store.Revision(wide) == store.Version());
+    store.SetI("extra1199", 42);
+    CHECK(store.Revision(wide) == store.Version());
+
     Matrix p{}, v{};
     for (unsigned i = 0; i < 4; ++i)
         p.m[i][i] = v.m[i][i] = 1.0f;

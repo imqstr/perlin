@@ -15,6 +15,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -112,7 +113,21 @@ namespace perlin::gpu {
         std::array<conduit::texture_handle, kTextureSlots> texture{};
         std::array<SamplerKind, kTextureSlots> sampler{};
         bool indexedAtlas = false;
-        bool operator==(const TextureSet& o) const = default;
+        bool operator==(const TextureSet& o) const {
+            // Fixed-size comparisons inline on mobile. Compare each array separately
+            // so that no padding between fields participates in the cache key.
+            static_assert(std::has_unique_object_representations_v<conduit::texture_handle>);
+            static_assert(kTextureSlots % 16 == 0);
+            if (texture[0] != o.texture[0] || indexedAtlas != o.indexedAtlas)
+                return false;
+            for (size_t i = 0; i < kTextureSlots; i += 16)
+                if (std::memcmp(texture.data() + i, o.texture.data() + i, 16 * sizeof(texture[0])) != 0)
+                    return false;
+            for (size_t i = 0; i < kTextureSlots; i += 16)
+                if (std::memcmp(sampler.data() + i, o.sampler.data() + i, 16 * sizeof(sampler[0])) != 0)
+                    return false;
+            return true;
+        }
     };
 
     struct TextureSetHash {

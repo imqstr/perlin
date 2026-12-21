@@ -85,7 +85,11 @@ namespace perlin::gpu {
         };
         struct Binder {
             std::vector<Entry> entries;
-            std::vector<int> usedIds;
+            // Index a bounded window of the store's dense IDs. Unusually sparse
+            // programs and manually assembled binders use the full reduction.
+            std::vector<uint64_t> dependencies;
+            size_t firstWord = 0;
+            bool fullyWritten = false;
             uint32_t bytes = 0;
             mutable uint64_t checked = 0, revision = 0;
             mutable uint32_t builtinMask = 0;
@@ -110,16 +114,25 @@ namespace perlin::gpu {
             if (b.bytes == 0 && b.entries.empty() && program.uniform_bytes) {
                 b.bytes = program.uniform_bytes;
                 b.entries.reserve(program.uniforms.size());
-                b.usedIds.reserve(program.uniforms.size());
+                size_t first = values.size(), last = 0;
+                uint32_t covered = 0;
                 for (const conduit::uniform_member& m : program.uniforms) {
 
                     const uint32_t bytes = std::min<uint32_t>(m.bytes, kMaxFloats * 4);
                     const int id = Id(m.name);
                     b.entries.push_back({id, m.offset, bytes});
-                    b.usedIds.push_back(id);
+                    first = std::min(first, static_cast<size_t>(id));
+                    last = std::max(last, static_cast<size_t>(id));
+                    if (m.offset == covered)
+                        covered += bytes;
                 }
-                std::ranges::sort(b.usedIds);
-                b.usedIds.erase(std::unique(b.usedIds.begin(), b.usedIds.end()), b.usedIds.end());
+                b.fullyWritten = covered == b.bytes;
+                b.firstWord = first / 64;
+                if (!b.entries.empty() && last / 64 - b.firstWord < 16) {
+                    b.dependencies.resize(last / 64 - b.firstWord + 1);
+                    for (const Entry& e : b.entries)
+                        b.dependencies[e.id / 64 - b.firstWord] |= uint64_t{1} << (e.id % 64);
+                }
             }
             return b;
         }
@@ -132,12 +145,14 @@ namespace perlin::gpu {
                 // Most draws change only a few uniforms. Scan recent writes
                 // newest first, rather than revisiting a large reflection list.
                 // Fall back to the original revision reduction after a long gap.
-                if (b.checked != 0 && !b.usedIds.empty() && changes <= recent.size() &&
-                    changes * std::bit_width(b.usedIds.size()) < b.entries.size()) {
+                if (b.checked != 0 && !b.dependencies.empty() && changes <= recent.size() &&
+                    changes < b.entries.size()) {
                     for (uint64_t n = 0; n < changes; ++n) {
                         const uint64_t v = version - n;
-                        if (std::binary_search(b.usedIds.begin(), b.usedIds.end(),
-                                               recent[v % recent.size()])) {
+                        const size_t id = static_cast<size_t>(recent[v % recent.size()]);
+                        const size_t word = id / 64 - b.firstWord;
+                        if (word < b.dependencies.size() &&
+                            (b.dependencies[word] & (uint64_t{1} << (id % 64)))) {
                             b.revision = v;
                             break;
                         }
@@ -154,7 +169,8 @@ namespace perlin::gpu {
         }
 
         void Write(const Binder& b, uint8_t* dst) const {
-            std::memset(dst, 0, b.bytes);
+            if (!b.fullyWritten)
+                std::memset(dst, 0, b.bytes);
             for (const Entry& e : b.entries)
                 std::memcpy(dst + e.offset, values[static_cast<size_t>(e.id)].data(), e.bytes);
         }

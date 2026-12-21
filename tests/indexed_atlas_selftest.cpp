@@ -11,6 +11,20 @@ using namespace conduit;
 using namespace perlin::gpu;
 int main() {
     assert(GpuSettings{}.indexedAtlas);
+    TextureSet key;
+    for (size_t i = 0; i < kTextureSlots; ++i) {
+        auto other = key;
+        assert(other == key);
+        other.texture[i].value ^= 0x80000000u;
+        assert(other != key);
+        key = other;
+        other.sampler[i] = SamplerKind::LinearMipClamp;
+        assert(other != key);
+        key = other;
+    }
+    auto indexedKey = key;
+    indexedKey.indexedAtlas = true;
+    assert(indexedKey != key);
     device_caps caps{};
     unsigned policies = 0;
     for (auto backend : {api::none, api::vulkan, api::d3d12, api::d3d11, api::metal, api::webgpu, api::gles})
