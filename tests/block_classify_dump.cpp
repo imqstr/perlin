@@ -164,6 +164,31 @@ int main(int argc, char** argv) {
             return 13;
         }
     }
+    BlockGeometry geometry;
+    const auto pack = std::filesystem::path(argv[4]).parent_path() / "data/held_block";
+    const auto fetch = [](const std::string&, const std::string&) {
+        return 7;
+    };
+    geometry.AddCustom("test:chest", R"({
+        "components": {
+            "minecraft:geometry": "geometry.test.held",
+            "minecraft:material_instances": {"*": {"texture": "test"}}
+        },
+        "permutations": [{
+            "condition": "q.block_state('test:facing') == 2",
+            "components": {"minecraft:geometry": "minecraft:geometry.full_block"}
+        }]
+    })",
+                       {pack.string()}, "", fetch);
+    palette.LearnState(19890, "test:chest", {{"test:facing", {BlockPalette::StateValue::Int, 2, {}}}});
+    const auto held = geometry.ItemQuads("test:chest", customId);
+    if (held.size() != 12 || held.front().tile != 7 || geometry.ItemQuads("test:chest", 0).size() != 12 ||
+        geometry.ItemQuads("test:chest", missing).size() != 12 ||
+        geometry.ItemQuads("test:chest", 19890).size() != 6 ||
+        !geometry.ItemQuads("test:flat_item", customId).empty()) {
+        std::fprintf(stderr, "held blocks must use their own geometry and matching state\n");
+        return 14;
+    }
     std::printf("block_classify %s\n", actual);
     return 0;
 }

@@ -6,6 +6,7 @@
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/resources/PlayerHeadTextures.hpp"
+#include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/hand/SpearAnimation.hpp"
 #include "client/systems/model/ClassicVisuals.hpp"
 #include "client/systems/model/OffhandParity.hpp"
@@ -575,6 +576,10 @@ namespace perlin {
         // Java picks a different model per display context for some items (the trident and spyglass are
         // flat on the ground, the raised shield is shield_blocking), so the context is part of the key.
         std::string key = item.Key();
+        const bool custom = item.name.contains(':') && !item.name.starts_with("minecraft:");
+        // A sprite cached while server geometry is loading must not hide the finished mesh.
+        if (custom && (!assets.BlocksReady() || ServerBlocks::Instance().Pending()))
+            key += "|loading-blocks";
         if (bedrockRendering)
             key += "|bedrock-rendering";
         if (!item.headTexture.empty() && playerheads::Available(item.headTexture))
@@ -619,7 +624,7 @@ namespace perlin {
         const bool flatKind =
             flatBed || flatBedrock || (display.found && display.kind == itemdisplay::Entry::Kind::Flat);
         Texture itemAtlas;
-        if (!bedrockRendering && !flatKind && assets.ItemMesh(item.name, model.quads, itemAtlas)) {
+        if ((custom || (!bedrockRendering && !flatKind)) && assets.ItemMesh(item, model.quads, itemAtlas)) {
             model.texture =
                 renderer->UiCreateTexture(itemAtlas.width, itemAtlas.height, itemAtlas.pixels.data(), false);
             if (model.texture) {
@@ -663,8 +668,7 @@ namespace perlin {
         }
         if (!sprite)
             sprite = assets.Item(item.Key());
-        model.pendingBlockTexture = sprite && sprite->generic && itemId.contains(':') &&
-                                    !itemId.starts_with("minecraft:");
+        model.pendingBlockTexture = sprite && sprite->generic && custom;
         if (!sprite || sprite->generic || (!bedrockRendering && sprite->fromBlock)) {
             // ItemIcon gives the flat Java-style sprite for flat-kind items (lantern, chain) even when the
             // Bedrock id only resolved to a block.

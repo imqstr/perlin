@@ -45,6 +45,7 @@ namespace perlin {
         }
 
         const ModelEntry* Find(uint16_t localId);
+        std::vector<ModelQuad> ItemQuads(const std::string& name, uint32_t runtimeId);
 
     private:
         struct Cube {
@@ -98,6 +99,7 @@ namespace perlin {
         void CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const;
         static void ReadPolyMesh(json::View mesh, Bone& bone);
         std::vector<ModelQuad> Bake(const Geometry& g, const Components& c) const;
+        const Geometry* ResolveGeometry(const std::string& identifier) const;
 
         std::unordered_map<std::string, Geometry> geometries;
         std::unordered_map<std::string, Block> blocks;

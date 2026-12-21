@@ -832,6 +832,35 @@ namespace perlin {
         byId.clear();
     }
 
+    const BlockGeometry::Geometry* BlockGeometry::ResolveGeometry(const std::string& identifier) const {
+        auto it = geometries.find(identifier);
+        if (it == geometries.end() && identifier.starts_with("minecraft:"))
+            it = geometries.find(identifier.substr(10));
+        if (it == geometries.end())
+            it = geometries.find("minecraft:" + identifier);
+        return it == geometries.end() ? nullptr : &it->second;
+    }
+
+    std::vector<ModelQuad> BlockGeometry::ItemQuads(const std::string& name, uint32_t runtimeId) {
+        if (runtimeId) {
+            auto& palette = BlockPalette::Instance();
+            const auto local = palette.InternRuntime(static_cast<int32_t>(runtimeId));
+            if (palette.Name(local) == name) {
+                if (const auto* entry = Find(local))
+                    return entry->quads;
+            }
+        }
+        // Some stacks omit the runtime ID or carry an unrelated block state.
+        std::shared_lock lock(mutex);
+        const auto block = blocks.find(name);
+        if (block == blocks.end() || !block->second.base.hasGeometry)
+            return {};
+        const auto& base = block->second.base;
+        if (const auto* geometry = ResolveGeometry(base.geometry))
+            return Bake(*geometry, base);
+        return {};
+    }
+
     const ModelEntry* BlockGeometry::Find(uint16_t localId) {
         std::shared_lock readLock(mutex);
         if (blocks.empty())
@@ -881,15 +910,10 @@ namespace perlin {
                 }
             }
             if (eff.hasGeometry) {
-                auto git = geometries.find(eff.geometry);
-                if (git == geometries.end() && eff.geometry.starts_with("minecraft:"))
-                    git = geometries.find(eff.geometry.substr(10));
-                if (git == geometries.end())
-                    git = geometries.find("minecraft:" + eff.geometry);
-                if (git != geometries.end()) {
+                if (const auto* geometry = ResolveGeometry(eff.geometry)) {
                     ModelEntry entry;
                     entry.direct = true;
-                    entry.quads = Bake(git->second, eff);
+                    entry.quads = Bake(*geometry, eff);
                     constexpr size_t kMaxQuadsPerBlock = 160;
                     if (entry.quads.size() > kMaxQuadsPerBlock) {
                         static std::mutex reportMutex;

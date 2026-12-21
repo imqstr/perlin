@@ -471,18 +471,13 @@ namespace perlin::ui {
         }
     }
 
-    bool UiAssets::ItemMesh(const std::string& name, std::vector<attachable::Quad>& out, Texture& atlas) {
+    bool UiAssets::ItemMesh(const HudItem& item, std::vector<attachable::Quad>& out, Texture& atlas) {
         out.clear();
         if (!blocks || !blocks->Ready())
             return false;
         const BlockModels& models = blocks->Models();
-        // The inventory models are keyed by Java item id (Bedrock's snow is Java's snow_block, ...).
-        const std::string javaName = itemdisplay::JavaItemName(str::StripAnyNamespace(name));
-        const ModelEntry* entry = models.FindItem(javaName);
-        if (!entry)
-            return false;
-        // Tinted faces (leaves, grass) take Java's item colour, baked into their own atlas slot.
-        const uint32_t tintRgb = JavaItemTint(javaName);
+        std::vector<ModelQuad> customQuads;
+        uint32_t tintRgb = 0;
 
         // The atlas includes only the textures actually used by this item,
         // instead of allocating a full terrain atlas for every held model.
@@ -490,10 +485,8 @@ namespace perlin::ui {
         std::vector<int> usedSlots;
         std::unordered_map<int, size_t> tileSlots;
         std::vector<std::pair<const ModelQuad*, int>> faces;
-        for (const auto& group : entry->groups) {
-            if (group.empty())
-                continue;
-            for (const ModelQuad& q : models.Variant(group.front().variant)) {
+        const auto collect = [&](const auto& quads) {
+            for (const ModelQuad& q : quads) {
                 const bool tinted = q.tint >= 0 && !q.tile;
                 // No known item colour: keep the tinted sprite path rather than draw grey foliage.
                 if (tinted && !tintRgb)
@@ -510,6 +503,21 @@ namespace perlin::ui {
                 }
                 faces.emplace_back(&q, key);
             }
+            return true;
+        };
+        if (item.name.contains(':') && !item.name.starts_with("minecraft:")) {
+            customQuads = blocks->Geometry().ItemQuads(item.name, item.blockRuntimeId);
+            if (!collect(customQuads))
+                return false;
+        } else {
+            const std::string javaName = itemdisplay::JavaItemName(str::StripAnyNamespace(item.name));
+            const ModelEntry* entry = models.FindItem(javaName);
+            if (!entry)
+                return false;
+            tintRgb = JavaItemTint(javaName);
+            for (const auto& group : entry->groups)
+                if (!group.empty() && !collect(models.Variant(group.front().variant)))
+                    return false;
         }
         if (faces.empty() || usedSlots.empty())
             return false;
