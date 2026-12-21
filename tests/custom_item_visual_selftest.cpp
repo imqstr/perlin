@@ -7,6 +7,14 @@
 
 using namespace perlin;
 int main() {
+    static_assert(itemvisual::RetryGenericIcon("minecraft:grass_block", false));
+    static_assert(itemvisual::RetryGenericIcon("minecraft:grass", false));
+    static_assert(!itemvisual::RetryGenericIcon("minecraft:missing", true));
+    static_assert(itemvisual::RetryGenericIcon("server:custom_block", true));
+    assert(itemvisual::BlockAppearanceKey("minecraft:grass;0") == "minecraft:grass_block");
+    assert(itemvisual::BlockAppearanceKey("grass") == "minecraft:grass_block");
+    assert(itemvisual::BlockAppearanceKey("minecraft:short_grass") == "minecraft:short_grass");
+    assert(itemvisual::BlockAppearanceKey("server:grass#123") == "server:grass");
     const auto parse = [](std::string_view source) {
         json::Value value;
         std::string error;

@@ -174,7 +174,7 @@ namespace perlin::ui {
         if (it != items.end()) {
 
             if (it->second.generic && blocks && blocks->Ready() && unbuiltIcons.contains(key) &&
-                blocks->LookByName(key.substr(0, key.find_first_of(";@!#"))) != nullptr) {
+                blocks->LookByName(itemvisual::BlockAppearanceKey(key)) != nullptr) {
                 unbuiltIcons.erase(key);
                 items.erase(it);
                 it = items.end();
@@ -279,7 +279,7 @@ namespace perlin::ui {
             }
         }
         if (!flat && blocks && blocks->Ready()) {
-            const BlockAppearance* a = id.contains(':') ? blocks->LookByName(id) : nullptr;
+            const BlockAppearance* a = blocks->LookByName(itemvisual::BlockAppearanceKey(id));
             if (!a && !blockIcon.empty())
                 a = blocks->LookByName(blockIcon);
             if (!a)
@@ -387,7 +387,7 @@ namespace perlin::ui {
                 Log("items", "no texture found for {}{}, using a generic icon", id,
                     (customItem ? " (icon '" + custom.icon + "')" : std::string()));
             MakeGenericIcon(id, sprite);
-            if ((id.contains(':') && !id.starts_with("minecraft:")) || !blocks || !blocks->Ready())
+            if (itemvisual::RetryGenericIcon(id, blocks && blocks->Ready()))
                 unbuiltIcons.insert(key);
         }
         auto inserted = items.emplace(key, std::move(sprite)).first;

@@ -7,6 +7,7 @@
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/resources/PlayerHeadTextures.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
+#include "client/systems/resources/ItemVisualDefinition.hpp"
 #include "client/systems/hand/SpearAnimation.hpp"
 #include "client/systems/model/ClassicVisuals.hpp"
 #include "client/systems/model/OffhandParity.hpp"
@@ -598,7 +599,7 @@ namespace perlin {
         if (it != items.end()) {
             if (!it->second.pendingBlockTexture)
                 return it->second;
-            // Server block faces may arrive after the first held-item draw.
+            // Block faces may arrive after the first held-item draw.
             const auto* current = assets.Item(item.Key());
             if (!current || current->generic)
                 return it->second;
@@ -668,7 +669,8 @@ namespace perlin {
         }
         if (!sprite)
             sprite = assets.Item(item.Key());
-        model.pendingBlockTexture = sprite && sprite->generic && custom;
+        model.pendingBlockTexture =
+            sprite && sprite->generic && itemvisual::RetryGenericIcon(item.name, assets.BlocksReady());
         if (!sprite || sprite->generic || (!bedrockRendering && sprite->fromBlock)) {
             // ItemIcon gives the flat Java-style sprite for flat-kind items (lantern, chain) even when the
             // Bedrock id only resolved to a block.
