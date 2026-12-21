@@ -72,7 +72,7 @@ namespace perlin::interaction {
                                    bool loaded = false;
                                    const uint16_t id = live->NetLevel().GetBlock(p.x, p.y, p.z, loaded);
                                    return blockuse::IsReplaceableCell(loaded, id, blockPalette.Name(id));
-                               });
+                               }, creative);
             if (!chosen) {
                 useAim.kind = AimHit::Kind::None;
             } else {

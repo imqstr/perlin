@@ -49,22 +49,22 @@ int main() {
         build.Start(20, true);
         build.Built({1, 0, 0}, true, false, 1000 * ms, false);
 
-        // The first repeat after a click waits at least 350 ms, so one press places one block.
+        // Without a line the delay is 300 ms. An early poll must not consume the tick.
+        CHECK(!build.Next(hit, eye, movement, movement, false, 1300 * ms - 1, 26, solid));
         CHECK(!build.Next(hit, eye, movement, movement, false, 1300 * ms, 26, solid));
-        CHECK(!build.Next(hit, eye, movement, movement, false, 1350 * ms, 26, solid));
-        const auto repeat = build.Next(hit, eye, movement, movement, false, 1350 * ms + 1, 27, solid);
+        const auto repeat = build.Next(hit, eye, movement, movement, false, 1300 * ms + 1, 26, solid);
         CHECK(repeat && repeat->support == glm::ivec3(1, 0, 0) && repeat->face == 5);
         if (repeat)
-            build.Built({2, 0, 0}, true, false, 1350 * ms + 1, true);
+            build.Built({2, 0, 0}, true, false, 1300 * ms + 1, true);
 
-        CHECK(!build.Next(hit, eye, movement, movement, false, 1550 * ms, 27, solid));
+        CHECK(!build.Next(hit, eye, movement, movement, false, 1310 * ms, 26, solid));
 
         hit.point = {3.5f, 0.5f, 0.5f};
-        CHECK(!build.Next(hit, eye, movement, movement, false, 1530 * ms, 28, solid));
-        const auto line = build.Next(hit, eye, movement, movement, false, 1531 * ms, 29, solid);
+        CHECK(!build.Next(hit, eye, movement, movement, false, 1480 * ms, 28, solid));
+        const auto line = build.Next(hit, eye, movement, movement, false, 1481 * ms, 29, solid);
         CHECK(line && line->support == glm::ivec3(2, 0, 0) && line->face == 5);
         if (line)
-            build.Built({3, 0, 0}, true, false, 1531 * ms, true);
+            build.Built({3, 0, 0}, true, false, 1481 * ms, true);
         hit.point = {1, 0.5f, 0.5f};
         CHECK(!build.Next(hit, eye, movement, movement, false, 2050 * ms, 30, solid));
         build.Stop();
@@ -172,8 +172,28 @@ int main() {
 
         // If placement is rejected (e.g. body collision), the proposed line must not
         // lock later attempts onto a block that was never placed.
+        hit.target.face = 3;
+        hit.point = {1.5f, 0.5f, 1};
         const auto retry = build.Next(hit, eye, {}, {}, false, 1000 * ms, 20, solid);
         CHECK(retry && retry->support == hit.target.support && retry->face == hit.target.face);
+    }
+
+    for (bool creative : {false, true}) {
+        constexpr int64_t ms = 1000000;
+        heldbuild::HeldBuild build;
+        const heldbuild::Hit hit{true, {{1, 0, 0}, 5}, {2, 0.5f, 0.5f}, true};
+        const glm::vec3 step{0.6f, 0, 0}; // 12 blocks/s
+        const auto solid = [](glm::ivec3) { return false; };
+        build.Start(20, true);
+        build.Built({1, 0, 0}, true, false, 1000 * ms, false);
+        const auto poll = [&](int64_t now) {
+            return build.Next(hit, {1.5f, 2, 0.5f}, step, step, false, now, 22, solid, creative);
+        };
+        const auto deadline = (1000 + (creative ? 75 : 100)) * ms;
+        CHECK(!poll(deadline - 1));
+        CHECK(!poll(deadline));
+        CHECK(poll(deadline + 1));
+        CHECK(!poll(deadline + 2));
     }
 
     CHECK(blockuse::IsReplaceableCell(true, 0, ""));

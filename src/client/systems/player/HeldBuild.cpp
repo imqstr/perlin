@@ -96,27 +96,24 @@ namespace perlin::heldbuild {
         }
     }
 
-    int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking, bool advancing) const {
+    int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking, bool advancing, bool creative) const {
         const float speedSq = SpeedSquared(moved);
         const bool lineless = lastSnappable && !hasDirection && !advancing;
         float delay = 300.0f;
         if (!sneaking && !lastInteractive && !lineless)
             delay = speedSq > 0.0f ? std::min(900.0f / std::sqrt(speedSq), 180.0f) : 200.0f;
 
-        // The first repeat after a click waits longer, so a click held a little past the repeat
-        // interval places one block rather than two.
-        if (afterClick && !advancing)
-            delay = std::max(delay, 350.0f);
+        if (!creative)
+            delay = std::max(delay, 100.0f);
         return static_cast<int64_t>(static_cast<int>(delay)) * 1000000;
     }
 
     std::optional<Target> HeldBuild::Next(const Hit& hit, glm::vec3 eye, glm::vec3 velocity, glm::vec3 moved,
                                           bool sneaking, int64_t nowNs, uint64_t simulationTick,
-                                          const std::function<bool(glm::ivec3)>& canBuildOver) {
+                                          const std::function<bool(glm::ivec3)>& canBuildOver, bool creative) {
         pendingLine = false;
         if (lastAttemptTick == simulationTick)
             return std::nullopt;
-        lastAttemptTick = simulationTick;
 
         Target click;
         if (hit.block && hit.assist) {
@@ -151,10 +148,11 @@ namespace perlin::heldbuild {
         const bool advancing = hit.assist && hit.block && hasLastBuilt && lastSnappable &&
                                click.support == lastBuilt && !sneaking && !replaces &&
                                (moved.x != 0.0f || moved.z != 0.0f);
-        const int64_t deadline = lastBuildNs + DelayNs(moved, sneaking, advancing);
+        const int64_t deadline = lastBuildNs + DelayNs(moved, sneaking, advancing, creative);
         if (deadline >= nowNs)
             return std::nullopt;
 
+        lastAttemptTick = simulationTick;
         nextBuildNs = SpeedSquared(moved) > 0.0f ? std::max(deadline, nowNs - 180000000) : nowNs;
         pendingLine = !sneaking && lastSnappable && hasLastBuilt;
         return click;
@@ -178,7 +176,6 @@ namespace perlin::heldbuild {
         lastBuilt = cell;
         hasLastBuilt = true;
         lastBuildNs = fromRepeat ? nextBuildNs : nowNs;
-        afterClick = !fromRepeat;
         pendingLine = false;
     }
 }
