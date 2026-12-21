@@ -15,6 +15,7 @@
 #include "client/ui/TextEdit.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "util/Env.hpp"
+#include "util/Platform.hpp"
 #include "util/Log.hpp"
 #include <optional>
 
@@ -101,6 +102,21 @@ namespace perlin::screen {
         if (!this->IsOpen())
             return;
         bool close = false;
+        const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
+        const auto guiButtons = host.inputManager.TakeGuiButtons();
+        if constexpr (platform::kMobile) {
+            // Handle taps before any slot, outside-drop or creative inventory action.
+            // Both edges of a short tap can arrive in the same frame.
+            const ui::InventoryCloseButton bounds(guiW);
+            for (const auto& event : guiButtons) {
+                if (event.type == InputEvent::MouseDown && event.key == Mouse::Left &&
+                    bounds.Contains(event.x / static_cast<float>(scale),
+                                    event.y / static_cast<float>(scale))) {
+                    close = true;
+                    break;
+                }
+            }
+        }
         this->workbench =
             live ? live->WorkbenchOpen() : (preview && PERLIN_ENV("PERLIN_PREVIEW_WORKBENCH") != nullptr);
         this->horse = live && live->HorseOpen();
@@ -134,7 +150,7 @@ namespace perlin::screen {
         const bool anvilTyping = javaScreen && javaScreen->kind == ui::kJavaAnvil && javaScreen->anvilFocused;
         wantsKeyboard = searching || anvilTyping;
         for (const auto& t : host.inputManager.TakeTyped()) {
-            if (now - this->openedAt < std::chrono::milliseconds(150))
+            if (close || now - this->openedAt < std::chrono::milliseconds(150))
                 continue;
             if (!t.character && t.key == Key::Escape)
                 close = true;
@@ -407,7 +423,6 @@ namespace perlin::screen {
             }
         }
 
-        const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
         std::string jsonScreen = this->chestScreen;
         if (v.virtualContainer && this->chestUi.CanBuild("virtual_container.virtual_container_screen"))
             jsonScreen = "virtual_container.virtual_container_screen";
@@ -531,12 +546,14 @@ namespace perlin::screen {
                 if (!this->chestProblem.empty())
                     Log("chest", "json ui: {}, using the built-in layout", this->chestProblem);
             }
-            if (this->jsonPanel && !hud.Overlay().SetOverlay(chestDoc, error)) {
+            if (this->jsonPanel &&
+                !hud.Overlay().SetOverlay(ui::WithInventoryClose(std::move(chestDoc), guiW), error)) {
                 Log("chest", "{}, using the built-in layout", error);
                 this->jsonPanel = false;
             }
             if (!this->jsonPanel)
-                hud.Overlay().SetOverlay(ui::BuildInventoryScreen(v, guiW, guiH), error);
+                hud.Overlay().SetOverlay(
+                    ui::WithInventoryClose(ui::BuildInventoryScreen(v, guiW, guiH), guiW), error);
             hud.Overlay().MouseMove(gx, gy);
             hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
             this->hoverId = hud.Overlay().OverlayHover();
@@ -584,7 +601,7 @@ namespace perlin::screen {
                                  x > this->panel[0] + this->panel[2] || y > this->panel[1] + this->panel[3]
                            : x < px || y < py || x > px + ui::InventoryPanelW(v) || y > py + ph;
             };
-            for (const auto& event : host.inputManager.TakeGuiButtons()) {
+            for (const auto& event : guiButtons) {
                 const float x = event.x / static_cast<float>(scale), y = event.y / static_cast<float>(scale);
                 if (event.type != InputEvent::MouseMove && event.key == Mouse::Left && this->jsonPanel &&
                     (scrollCaptured || this->chestUi.ScrollPointer(x, y, event.type == InputEvent::MouseDown,

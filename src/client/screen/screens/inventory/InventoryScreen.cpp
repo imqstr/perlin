@@ -1,6 +1,7 @@
 #include "client/ui/UiExperiments.hpp"
 #include "client/screen/screens/inventory/InventoryScreen.hpp"
 #include "util/Resources.hpp"
+#include "util/Platform.hpp"
 
 #include "client/systems/model/EffectData.hpp"
 #include "client/systems/text/FormatCodes.hpp"
@@ -642,6 +643,18 @@ namespace perlin::ui {
             }
             Text(b, px + 8, py + (v.javaKind == kJavaHopper ? 40 : 72), i18n::Tr("container.inventory"));
         }
+    }
+
+    SceneDoc WithInventoryClose(SceneDoc doc, int guiW) {
+        if constexpr (platform::kMobile) {
+            const InventoryCloseButton bounds(guiW);
+            SceneBuilder b(doc.scene.nodes);
+            auto& button =
+                kit::Button(b, "inventory-close", bounds.x, bounds.y, bounds.size, kit::Plain("X"));
+            button.h = bounds.size;
+            button.z = "60";
+        }
+        return doc;
     }
 
     SceneDoc BuildInventoryScreen(const InventoryView& v, int guiW, int guiH) {

@@ -349,7 +349,8 @@ namespace perlin::screen {
         if (signature != creative.signature || !hud.Overlay().HasOverlay()) {
             creative.signature = signature;
             std::string error;
-            hud.Overlay().SetOverlay(ui::BuildCreativeScreen(v, guiW, guiH), error);
+            hud.Overlay().SetOverlay(ui::WithInventoryClose(ui::BuildCreativeScreen(v, guiW, guiH), guiW),
+                                     error);
             hud.Overlay().MouseMove(gx, gy);
         }
         if (needRefresh)

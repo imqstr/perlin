@@ -80,6 +80,15 @@ namespace perlin::ui {
                          kJavaAnvil = 8, kJavaBeacon = 9, kJavaVillager = 10, kJavaHorse = 11;
     inline constexpr int kBookCols = 5, kBookRows = 4;
 
+    struct InventoryCloseButton {
+        static constexpr int size = 24;
+        int x, y = 6;
+        explicit InventoryCloseButton(int guiW) : x(guiW - size - 6) {}
+        bool Contains(float px, float py) const {
+            return px >= x && px < x + size && py >= y && py < y + size;
+        }
+    };
+    SceneDoc WithInventoryClose(SceneDoc doc, int guiW);
     SceneDoc BuildInventoryScreen(const InventoryView& view, int guiW, int guiH);
     void AddInventoryCursor(SceneBuilder& builder, const InventoryView& view);
     void AddInventoryTooltip(SceneBuilder& builder, const InventoryView& view, int guiW, int guiH);

@@ -262,7 +262,8 @@ namespace perlin::screen {
         if (signature != javaSignature || !hud.Overlay().HasOverlay()) {
             javaSignature = signature;
             std::string error;
-            hud.Overlay().SetOverlay(ui::BuildJavaCreativeScreen(v, guiW, guiH), error);
+            hud.Overlay().SetOverlay(ui::WithInventoryClose(ui::BuildJavaCreativeScreen(v, guiW, guiH), guiW),
+                                     error);
             hud.Overlay().MouseMove(gx, gy);
         }
         hud.Overlay().MoveOverlayElement("cursor", static_cast<int>(gx) - 8, static_cast<int>(gy) - 8);
