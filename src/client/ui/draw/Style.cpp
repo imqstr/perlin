@@ -308,6 +308,16 @@ namespace perlin::ui::draw {
                 c.Bg(0x808080);
         }
 
+        // A JSON UI button shows its hover_control only while hovered and its default_control otherwise.
+        void ButtonStates(Ctx& c) {
+            c.OnlyOnHover("hv", "bt");
+            if (c.Has("df")) {
+                c.s.hoverDependent = true;
+                if (c.Hot(c.Ancestor("bt")))
+                    c.s.hidden = true;
+            }
+        }
+
         void Slots(Ctx& c, bool inventory) {
             if (c.Has("label")) {
                 c.s.family = "minecraft";
@@ -348,6 +358,7 @@ namespace perlin::ui::draw {
                 c.s.line = 10;
             if (c.n.id == "tip" || c.n.id == "cursor" || c.n.id == "top")
                 c.s.pointer = false;
+            ButtonStates(c);
         }
 
         void Engine(Ctx& c) {
@@ -365,12 +376,7 @@ namespace perlin::ui::draw {
             if (c.Has("bt"))
                 c.s.pointer = true;
             c.OnlyOnHover("ul", "link");
-            c.OnlyOnHover("hv", "bt");
-            if (c.Has("df")) {
-                c.s.hoverDependent = true;
-                if (c.Hot(c.Ancestor("bt")))
-                    c.s.hidden = true;
-            }
+            ButtonStates(c);
         }
 
         void Misc(Ctx& c, Theme theme) {

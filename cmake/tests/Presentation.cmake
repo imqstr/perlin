@@ -96,6 +96,31 @@ target_include_directories(form_entrance_selftest PRIVATE src "${stb_SOURCE_DIR}
 target_compile_features(form_entrance_selftest PRIVATE cxx_std_23)
 add_test(NAME form_entrance_selftest COMMAND form_entrance_selftest)
 
+add_executable(json_chest_parity_selftest
+    tests/json_chest_parity_selftest.cpp
+    src/util/JsonValue.cpp
+
+    ${PERLIN_JSON_UI_SOURCES}
+    ${PERLIN_UI_LAYOUT_SOURCES}
+    src/client/systems/text/McFont.cpp
+    src/client/systems/text/FontProviderTables.cpp
+    src/client/ui/TenFont.cpp
+    src/client/ui/SceneEmit.cpp
+    src/client/ui/SceneKit.cpp
+    src/client/ui/Scene.cpp
+    src/client/ui/draw/Style.cpp
+    src/client/ui/draw/Color.cpp
+    src/client/systems/text/FormatCodes.cpp
+    src/client/ui/HudData.cpp
+    src/client/systems/model/EffectData.cpp
+    src/client/systems/i18n/Lang.cpp
+    src/client/systems/resources/ServerPackRegistry.cpp
+    src/client/systems/i18n/BuiltinEnglish.cpp
+    src/util/Resources.cpp src/util/Paths.cpp)
+target_include_directories(json_chest_parity_selftest PRIVATE src "${stb_SOURCE_DIR}")
+target_compile_features(json_chest_parity_selftest PRIVATE cxx_std_23)
+add_test(NAME json_chest_parity_selftest COMMAND json_chest_parity_selftest)
+
 perlin_selftest(form_interaction_selftest tests/form_interaction_selftest.cpp src/util/JsonValue.cpp)
 
 add_executable(block_box_definition_selftest tests/block_box_definition_selftest.cpp

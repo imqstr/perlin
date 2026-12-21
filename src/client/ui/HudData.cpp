@@ -205,6 +205,13 @@ namespace perlin::ui {
         return v;
     }
 
+    Vars ChestTitleVariables(const std::string& title) {
+        Vars vars = EngineRootVariables();
+        vars["$container_title"] = json::Value(title);
+        vars["$localize_title"] = json::Value(false);
+        return vars;
+    }
+
     bool HudData::Global(const std::string& name, json::Value& out) const {
         const bool survival = s.Survival();
         const bool spectator = s.mode == GameMode::Spectator;

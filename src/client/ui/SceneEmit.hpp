@@ -148,6 +148,12 @@ namespace perlin::ui {
         void SetSlotNamer(std::function<std::string(const LNode&)> namer) {
             slotNamer = std::move(namer);
         }
+        // Whether the last emission gave slot `name` a visible hover_text control, which is what
+        // draws an item tooltip in Bedrock. Names that were not slots report true.
+        bool SlotShowsHoverText(const std::string& name) const {
+            const auto it = slotHoverText.find(name);
+            return it == slotHoverText.end() || it->second;
+        }
         void SetElements(std::unordered_map<std::string, std::string> map) {
             elements = std::move(map);
         }
@@ -227,6 +233,7 @@ namespace perlin::ui {
         std::string viewportName;
         ScrollThumb thumb, fallbackThumb;
         std::function<std::string(const LNode&)> slotNamer;
+        std::unordered_map<std::string, bool> slotHoverText;
         bool inSlot = false;
         std::unordered_map<std::string, std::string> elements;
         const LNode* grouped = nullptr;

@@ -1061,6 +1061,18 @@ namespace perlin::ui {
         out.TranslateY(-delta);
     }
 
+    namespace {
+        bool HasHoverText(const LNode& n) {
+            if (!n.visible)
+                return false;
+            if (n.type == "custom" && n.Str("renderer") == "hover_text_renderer")
+                return true;
+            return std::ranges::any_of(n.kids, [](const auto& kid) {
+                return HasHoverText(*kid);
+            });
+        }
+    }
+
     void SceneEmitter::VisitPlaced(const LNode& n, SceneWriter& out) {
         // Only reject bounded paint. Labels, overflowing children, slot mappings and
         // interaction targets can extend beyond a nominal control rectangle.
@@ -1080,9 +1092,8 @@ namespace perlin::ui {
                 inSlot = true;
                 Visit(n, out);
                 inSlot = false;
-                out.BeginBox(n.ax + 1, n.ay + 1, n.w - 2, n.h - 2, TopLayer(n) + 100, "hl", "", false);
                 out.EndBox();
-                out.EndBox();
+                slotHoverText[slot] = HasHoverText(n);
                 return;
             }
         }
@@ -1240,6 +1251,7 @@ namespace perlin::ui {
         sliderTracks.clear();
         SceneWriter writer;
         unknown.clear();
+        slotHoverText.clear();
         viewportName.clear();
         scrollClip = nullptr;
         scrollSpeed = 16;

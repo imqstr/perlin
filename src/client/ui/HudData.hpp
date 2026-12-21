@@ -19,6 +19,8 @@ namespace perlin::ui {
 
     void PrepareHudBindings(Node& node);
     Vars EngineRootVariables();
+    // Bedrock fills $container_title with the container's raw name: there is no title binding.
+    Vars ChestTitleVariables(const std::string& title);
 
     uint64_t HudSignature(const HudState& s);
 }

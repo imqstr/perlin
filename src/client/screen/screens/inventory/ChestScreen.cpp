@@ -109,10 +109,6 @@ namespace perlin::ui {
             ChestData(const InventoryView& view, UiAssets& assets) : v(view), assets(assets) {}
 
             bool Global(const std::string& name, json::Value& out) const override {
-                if (name == "#container_title") {
-                    out = json::Value(v.title);
-                    return true;
-                }
                 if (name == "#furnace_arrow_ratio" || name == "#furnace_flame_ratio") {
                     out = json::Value(static_cast<double>(name == "#furnace_arrow_ratio" ? v.cook : v.burn));
                     return true;
@@ -367,9 +363,7 @@ namespace perlin::ui {
                 state = 2;
                 return;
             }
-            Vars vars = EngineRootVariables();
-            vars["$container_title"] = json::Value(std::string("#container_title"));
-            vars["$localize_title"] = json::Value(false);
+            Vars vars = ChestTitleVariables(std::string());
             for (const char* screen : kScreens) {
                 BuildReport report;
                 if (auto tree = BuildTree(library, std::string("chest.") + screen, vars, report, true))
@@ -393,13 +387,9 @@ namespace perlin::ui {
         if (contextualKey != context) {
             ResetInteraction();
             contextualKey = context;
-            Vars vars = EngineRootVariables();
-            vars["$container_title"] = json::Value(std::string("#container_title"));
-            vars["$localize_title"] = json::Value(false);
-            const Vars bindings{{"#container_title", json::Value(view.title)}};
             BuildReport report;
             const std::string reference = screen.contains('.') ? screen : "chest." + screen;
-            contextualTree = BuildTree(library, reference, vars, report, true, &bindings);
+            contextualTree = BuildTree(library, reference, ChestTitleVariables(view.title), report, true);
         }
         const Node* tree = contextualTree.get();
         if (!tree && !screen.contains('.')) {
@@ -435,7 +425,8 @@ namespace perlin::ui {
         SceneBuilder cursor(doc.scene.lists["cursor"]);
         AddInventoryCursor(cursor, view);
         SceneBuilder tooltip(doc.scene.lists["tooltip"]);
-        AddInventoryTooltip(tooltip, view, guiW, guiH);
+        if (emitter.SlotShowsHoverText(view.hoveredId))
+            AddInventoryTooltip(tooltip, view, guiW, guiH);
         ui::kit::TopLayer(doc.scene.nodes, static_cast<float>(guiW), static_cast<float>(guiH), "1000",
                           doc.scene.lists["cursor"], doc.scene.lists["tooltip"]);
 
