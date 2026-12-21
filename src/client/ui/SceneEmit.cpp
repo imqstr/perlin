@@ -426,7 +426,26 @@ namespace perlin::ui {
         st.align = n.Str("text_alignment", "left");
         st.linePadding = jsonui::detail::label_number(n.p, "line_padding", 0.f) * scale;
         st.font = TenFont::Resolve(ParseFontKind(n.Str("font_type")));
-        out.Text(n.ax, n.ay, n.w, n.h, n.layer, n.lines, st);
+        float y = n.ay;
+        // A pack can show one line of a padded multiline label per clipping panel.
+        // Smooth uses bitmap glyphs here, whose ascent differs from the original font.
+        // Keep the intended line inside its window without moving the hit box or scroll port.
+        if (labelClip && st.font == FontKind::Bitmap && n.Str("font_type") == "smooth" &&
+            st.linePadding > 0 && n.Bool("allow_clipping", true)) {
+            const float glyph = 8.f * scale;
+            const float step = 10.f * scale + st.linePadding;
+            const float height = labelClip->h;
+            if (height >= glyph && height < step) {
+                const float center = labelClip->ay + height * 0.5f;
+                const float row = std::round((center - y - (glyph + st.linePadding) * 0.5f) / step);
+                if (row >= 0 && row < static_cast<float>(n.lines.size())) {
+                    const float top = y + row * step;
+                    if (top < labelClip->ay || top + glyph > labelClip->ay + height)
+                        y = center - glyph * 0.5f - row * step;
+                }
+            }
+        }
+        out.Text(n.ax, y, n.w, n.h, n.layer, n.lines, st);
     }
 
     namespace {
@@ -1201,12 +1220,16 @@ namespace perlin::ui {
         const bool clipFlag = n.Bool("clips_children", false) && n.type != "button" && !n.kids.empty();
         if (clipFlag && (n.w <= 0 || n.h <= 0))
             return;
-        const bool clips = clipFlag;
-        if (clips)
+        const auto* previousClip = labelClip;
+        if (clipFlag) {
+            labelClip = &n;
             out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, "", "", true, 0.0f, {}, true);
+        }
         VisitChildren(n, out);
-        if (clips)
+        if (clipFlag) {
             out.EndBox();
+            labelClip = previousClip;
+        }
     }
 
     SceneDoc SceneEmitter::Emit(const LNode& root, float guiW, float guiH, EmitLayout layout) {

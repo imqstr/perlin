@@ -413,6 +413,8 @@ namespace perlin {
         if (session->IsJava() && edition && !edition->linkedId.empty() &&
             (loadedSkin.hasSkin() || loadedSkin.hasCape()))
             session->javaPlayer.SetLocalAppearance(true);
+        if (!session->IsJava())
+            ApplyDefaultSkin(loadedSkin, uiAssets.VanillaRoot());
         session->SetSkin(std::move(loadedSkin));
     }
 

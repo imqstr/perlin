@@ -133,6 +133,19 @@ static void TestSkins() {
     SkinConfig cfg;
     CHECK(LoadSkinConfig(cfg, out, err) && !out.hasSkin() && !out.hasCape());
 
+    fs::create_directories(dir / "textures/entity");
+    WritePng((dir / "textures/entity/steve.png").string(), 64, 64, Gradient(64, 64));
+    WritePng((dir / "textures/entity/alex.png").string(), 128, 128, Gradient(128, 128));
+    LoadedSkin standard;
+    ApplyDefaultSkin(standard, dir.string());
+    CHECK(standard.hasSkin() && standard.skinWidth == 64 && !standard.skinId.empty());
+    LoadedSkin slim;
+    slim.slimArms = true;
+    slim.capeRgba = {1, 2, 3, 4};
+    const auto cape = slim.capeRgba;
+    ApplyDefaultSkin(slim, dir.string());
+    CHECK(slim.skinWidth == 128 && slim.slimArms && slim.capeRgba == cape);
+
     cfg.skinPath = (dir / "skin64.png").string();
     cfg.capePath = (dir / "cape.png").string();
     cfg.slimArms = true;
@@ -141,6 +154,8 @@ static void TestSkins() {
     CHECK(out.capeWidth == 64 && out.capeHeight == 32 && out.capeRgba.size() == 64 * 32 * 4);
     CHECK(out.slimArms && !out.skinId.empty() && !out.capeId.empty());
     const std::string id64 = out.skinId;
+    ApplyDefaultSkin(out, dir.string());
+    CHECK(out.skinId == id64 && out.skinWidth == 64 && out.hasCape());
 
     cfg.skinPath = (dir / "skin128.png").string();
     CHECK(LoadSkinConfig(cfg, out, err) && out.skinWidth == 128 && out.skinHeight == 128 &&

@@ -204,6 +204,7 @@ namespace perlin::ui {
         float contentHeight = 0, viewportHeight = 0;
         float scrollSpeed = 16;
         const LNode* scrollClip = nullptr;
+        const LNode* labelClip = nullptr;
         bool cullScrolledText = true;
         struct RowIndex {
             std::vector<float> prefixBottom, suffixTop;

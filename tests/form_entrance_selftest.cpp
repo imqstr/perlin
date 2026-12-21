@@ -179,6 +179,21 @@ int main() {
         anim = {};
     }
     SceneEmitter emitter;
+    for (const int row : {0, 1}) {
+        auto window = Make("window", "panel", R"({"size":[100,9],"clips_children":true})");
+        const auto props =
+            std::string(
+                R"({"font_type":"smooth","text":"First\nSecond","size":[90,38],"line_padding":10,"anchor_from":"top_left","anchor_to":"top_left","offset":[0,)") +
+            std::to_string(-5 - 20 * row) + "]}";
+        window->children.push_back(Make("caption", "label", props.c_str()));
+        auto layout = EvaluateTree(*window, data, svc, 100, 9);
+        CHECK(layout);
+        auto doc = emitter.Emit(*layout, 100, 9, EmitLayout::Screen);
+        CHECK(doc.scene.nodes.size() == 1 && doc.scene.nodes.front().children.size() == 1);
+        const auto& text = doc.scene.nodes.front().children.front();
+        const float y = text.y + row * text.lineHeight;
+        CHECK(y >= 0 && y + 8 <= 9);
+    }
     {
         auto view = Make("view", "scroll_view", R"({"size":[120,100],"scroll_content":"paper"})");
         auto stack = Make(

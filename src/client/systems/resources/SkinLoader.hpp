@@ -36,6 +36,8 @@ namespace perlin {
 
     bool LoadSkinConfig(const SkinConfig& config, LoadedSkin& out, std::string& error);
 
+    void ApplyDefaultSkin(LoadedSkin& skin, const std::string& vanillaRoot);
+
     std::vector<uint8_t> UpgradeLegacySkin(const std::vector<uint8_t>& rgba64x32);
 
     // Bedrock's alpha cleanup for a classic skin before drawing it (see persona::SkinValidator::validateAlpha)

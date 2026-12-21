@@ -172,6 +172,8 @@ namespace perlin::screen {
         options.slimArms = loaded.slimArms;
         options.Save();
         if (deps.live) {
+            if (!deps.live->IsJava())
+                ApplyDefaultSkin(loaded, deps.uiAssets.VanillaRoot());
             deps.live->SetSkin(std::move(loaded));
             deps.live->SendSkinUpdate();
         }

@@ -289,6 +289,35 @@ namespace perlin::handlers {
         return 0;
     }
 
+    namespace {
+        bool IsPlaceholderAtlas(const std::vector<uint8_t>& rgba) {
+            // Peak substitutes this opaque blue atlas and an empty geometry document.
+            // Match the exact placeholder, not arbitrary single-colour player skins.
+            for (size_t i = 0; i < rgba.size(); i += 4)
+                if (rgba[i] != 0x76 || rgba[i + 1] != 0x9a || rgba[i + 2] != 0xc6 || rgba[i + 3] != 255)
+                    return false;
+            return true;
+        }
+
+        bool HasSlimArmLayout(const entity::SkinData& skin) {
+            // Some servers report wide arms even for a three-pixel texture. Require
+            // both complete arm strips and transparent spare columns before overriding.
+            if (skin.skinWidth != skin.skinHeight || (skin.skinWidth != 64 && skin.skinWidth != 128))
+                return false;
+            const int scale = skin.skinWidth / 64;
+            const auto arm = [&](int x, int y) {
+                for (int row = y * scale; row < (y + 12) * scale; ++row)
+                    for (int col = x * scale; col < (x + 16) * scale; ++col) {
+                        const auto alpha = skin.skinRgba[(row * skin.skinWidth + col) * 4 + 3];
+                        if ((alpha >= 16) != (col < (x + 14) * scale))
+                            return false;
+                    }
+                return true;
+            };
+            return arm(40, 20) && arm(32, 52);
+        }
+    }
+
     std::shared_ptr<const entity::SkinData> ConvertSkin(const Skin& s) {
         auto out = std::make_shared<entity::SkinData>();
         out->persona = s.persona;
@@ -321,6 +350,18 @@ namespace perlin::handlers {
                 patchGeometry = name->StringOr("");
         out->slim = out->slim || patchGeometry == "geometry.humanoid.customSlim";
         out->geometryName = patchGeometry;
+        if (!s.persona && (patchGeometry.empty() || patchGeometry == "geometry.humanoid.custom")) {
+            if (out->skinWidth == 64 && out->skinHeight == 64 && s.geometryData.size() <= 2 &&
+                IsPlaceholderAtlas(out->skinRgba)) {
+                // Use the ordinary missing-skin path for both the player and the tab list.
+                out->skinWidth = out->skinHeight = 0;
+                out->skinRgba.clear();
+            }
+            if (out->slim || HasSlimArmLayout(*out)) {
+                out->slim = true;
+                out->geometryName = "geometry.humanoid.customSlim";
+            }
+        }
         if (!s.geometryData.empty() && s.geometryData.contains("geometry")) {
             out->geometryJson = s.geometryData;
             if (out->geometryName.empty())

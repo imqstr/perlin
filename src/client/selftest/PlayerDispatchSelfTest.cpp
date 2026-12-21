@@ -120,6 +120,36 @@ namespace perlin::selftest::handler {
             converted = handlers::ConvertSkin(skin);
             Check(converted->geometryName == "geometry.test.short" && converted->skinHeight == 32,
                   "geometry patch naming a resource-pack rig survives without inline geometry");
+            {
+                proto::Skin remote{};
+                remote.armSize = proto::SkinArmSize::Wide;
+                remote.skinResourcePack = R"({"geometry":{"default":"geometry.humanoid.custom"}})";
+                remote.geometryData = "{}";
+                remote.skinData.width = remote.skinData.height = 64;
+                for (int i = 0; i < 64 * 64; ++i)
+                    remote.skinData.data.insert(remote.skinData.data.end(), {0x76, 0x9a, 0xc6, 0xff});
+                Check(handlers::ConvertSkin(remote)->skinRgba.empty(),
+                      "empty server placeholder uses default skin");
+                remote.skinData.data[0] = 0;
+                Check(handlers::ConvertSkin(remote)->skinRgba == remote.skinData.data,
+                      "preserve a real skin");
+                for (int y = 0; y < 12; ++y)
+                    for (int x = 0; x < 2; ++x) {
+                        remote.skinData.data[((20 + y) * 64 + 54 + x) * 4 + 3] = 0;
+                        remote.skinData.data[((52 + y) * 64 + 46 + x) * 4 + 3] = 0;
+                    }
+                const auto thin = handlers::ConvertSkin(remote);
+                Check(thin->slim && thin->geometryName == "geometry.humanoid.customSlim",
+                      "matching slim arm strips override generic wide metadata");
+                remote.skinData.data[(20 * 64 + 54) * 4 + 3] = 255;
+                Check(!handlers::ConvertSkin(remote)->slim, "ambiguous arm pixels keep wide geometry");
+                remote.armSize = proto::SkinArmSize::Slim;
+                Check(handlers::ConvertSkin(remote)->geometryName == "geometry.humanoid.customSlim",
+                      "explicit slim arms override generic geometry");
+                remote.skinResourcePack = R"({"geometry":{"default":"geometry.test.custom"}})";
+                Check(handlers::ConvertSkin(remote)->geometryName == "geometry.test.custom",
+                      "keep a custom rig even with slim arms");
+            }
             const char* classicPatches[] = {
                 "",
                 "{",

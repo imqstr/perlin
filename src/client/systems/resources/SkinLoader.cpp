@@ -137,6 +137,25 @@ namespace perlin {
         }
     }
 
+    void ApplyDefaultSkin(LoadedSkin& skin, const std::string& vanillaRoot) {
+        if (skin.hasSkin() || vanillaRoot.empty())
+            return;
+        // Only use the installed vanilla assets. Server packs must never supply
+        // the skin we send to another server.
+        SkinConfig config;
+        config.skinPath =
+            vanillaRoot + (skin.slimArms ? "/textures/entity/alex.png" : "/textures/entity/steve.png");
+        config.slimArms = skin.slimArms;
+        LoadedSkin fallback;
+        std::string error;
+        if (!LoadSkinConfig(config, fallback, error))
+            return;
+        skin.skinWidth = fallback.skinWidth;
+        skin.skinHeight = fallback.skinHeight;
+        skin.skinRgba = std::move(fallback.skinRgba);
+        skin.skinId = std::move(fallback.skinId);
+    }
+
     bool LoadSkinConfig(const SkinConfig& config, LoadedSkin& out, std::string& error) {
         out = {};
         out.slimArms = config.slimArms;
