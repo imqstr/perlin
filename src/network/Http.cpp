@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <iostream>
 #include <mutex>
@@ -305,11 +306,63 @@ namespace perlin::http {
     }
 #endif
 
+    namespace {
+        using NativeClient = std::unique_ptr<httplib::ClientImpl>;
+
+        NativeClient MakeClient(const std::string& host, uint16_t port, bool tls) {
+            if (!tls)
+                return std::make_unique<httplib::ClientImpl>(host, port);
+            auto client = std::make_unique<httplib::SSLClient>(host, port);
+            UseSystemCa(*client);
+            return client;
+        }
+
+        // cpp-httplib exposes socket setup to derived clients. Use its virtual
+        // connection routine on a fresh, exclusively owned client, including
+        // the normal SSLClient certificate and hostname checks. Send no HTTP.
+        struct SocketSetup : httplib::ClientImpl {
+            static bool Prepare(httplib::ClientImpl& client) {
+                if (!client.is_valid())
+                    return false;
+                auto connectSocket = &SocketSetup::ensure_socket_connection;
+                auto socket = &SocketSetup::socket_;
+                httplib::Error error = httplib::Error::Success;
+                return (client.*connectSocket)(client.*socket, error);
+            }
+        };
+    }
+
     struct Session::Connection {
         std::string host;
         uint16_t port = 0;
         bool tls = false;
-        std::unique_ptr<httplib::ClientImpl> client;
+        NativeClient client;
+        std::future<NativeClient> pending;
+
+        void PrepareNext() {
+            try {
+                pending = std::async(std::launch::async,
+                                     [name = host, number = port, secure = tls]() -> NativeClient {
+                                         auto next = MakeClient(name, number, secure);
+                                         next->set_connection_timeout(2);
+                                         next->set_read_timeout(2);
+                                         next->set_write_timeout(2);
+                                         if (!SocketSetup::Prepare(*next))
+                                             return {};
+                                         return next;
+                                     });
+            } catch (const std::system_error&) {
+                // Thread unavailable: open the next request normally.
+            }
+        }
+
+        NativeClient TakePrepared() {
+            try {
+                return pending.get();
+            } catch (const std::exception&) {
+                return {};
+            }
+        }
     };
 
     Session::Session() : connection(std::make_unique<Connection>()) {}
@@ -349,22 +402,29 @@ namespace perlin::http {
         };
         if (connection) {
             auto& current = *connection;
-            if (!current.client || host != current.host || port != current.port || tls != current.tls) {
-                current = {host, port, tls, nullptr};
-                if (tls) {
-                    auto client = std::make_unique<httplib::SSLClient>(host, port);
-                    UseSystemCa(*client);
-                    current.client = std::move(client);
-                } else {
-                    current.client = std::make_unique<httplib::ClientImpl>(host, port);
-                }
+            if (host != current.host || port != current.port || tls != current.tls)
+                current = {host, port, tls, {}, {}};
+            if (current.pending.valid()) {
+                current.client = current.TakePrepared();
+                // Registration already has its socket. Only prepare the next
+                // handshake here. The offer still waits for the GET response.
+                if (current.client && method == "GET")
+                    current.PrepareNext();
             }
+            if (!current.client)
+                current.client = MakeClient(host, port, tls);
             // Only keep the socket between GETs and the final offer. Let the HTTP library
             // handle Connection: close. Never replay a POST on a stale connection.
             current.client->set_keep_alive(method == "GET");
             auto response = run(*current.client);
-            if (!response.status || method != "GET")
-                current.client.reset();
+            if (!response.status || method != "GET") {
+                current = {};
+            } else if (response.status == 200 && !current.client->is_socket_open() &&
+                       !current.pending.valid()) {
+                // Some signaling endpoints close every connection. Hide the next
+                // handshake behind account sign-in and ICE gathering.
+                current.PrepareNext();
+            }
             return response;
         }
         if (tls) {
