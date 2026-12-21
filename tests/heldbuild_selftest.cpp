@@ -113,7 +113,12 @@ int main() {
         CHECK(heldbuild::BridgeFace({-0.5, -0.8, 0.1}) == 4);
         CHECK(heldbuild::BridgeFace({0.1, -0.8, -0.5}) == 2);
         CHECK(heldbuild::BridgeFace({0.1, -0.8, 0.5}) == 3);
-        CHECK(!heldbuild::BridgeFace({0, -1, 0}));
+        CHECK(heldbuild::BridgeFace({0, -1, 0}) == 3);
+        CHECK(heldbuild::BridgeFace({-1e-8, -1, 0}) == 4);
+        CHECK(heldbuild::BridgeFace({0.5, -0.8, -0.5}) == 2);
+        CHECK(heldbuild::BridgeFace({0.500000001, -0.8, 0.5}) == 3);
+        CHECK(!heldbuild::BridgeFace({0.5, -0.7f, 0}));
+        CHECK(heldbuild::BridgeFace({0.5, std::nextafter(-0.7f, -1.0f), 0}) == 5);
         CHECK(!heldbuild::BridgeFace({0.9, -0.3, 0}));
         CHECK(heldbuild::FaceCenter({{-5, 14, 8}, 5}) == glm::dvec3(-4, 14.5, 8.5));
         CHECK(heldbuild::FaceCenter({{-5, 14, 8}, 2}) == glm::dvec3(-4.5, 14.5, 8));

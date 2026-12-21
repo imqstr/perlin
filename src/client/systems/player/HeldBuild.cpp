@@ -15,11 +15,13 @@ namespace perlin::heldbuild {
     }
 
     std::optional<int> BridgeFace(glm::dvec3 look) {
-        if (look.y >= -0.7 || std::max(std::abs(look.x), std::abs(look.z)) < 1e-6)
+        // Bedrock compares float components and resolves horizontal ties along Z.
+        const glm::vec3 direction(look);
+        if (!(direction.y < -0.7f))
             return std::nullopt;
-        if (std::abs(look.x) > std::abs(look.z))
-            return look.x < 0 ? 4 : 5;
-        return look.z < 0 ? 2 : 3;
+        if (std::abs(direction.x) > std::abs(direction.z))
+            return direction.x < 0 ? 4 : 5;
+        return direction.z < 0 ? 2 : 3;
     }
 
     glm::dvec3 FaceCenter(const Target& target) {
@@ -105,7 +107,10 @@ namespace perlin::heldbuild {
 
         if (!creative)
             delay = std::max(delay, 100.0f);
-        return static_cast<int64_t>(static_cast<int>(delay)) * 1000000;
+        // Scale after the survival floor and before truncating to whole milliseconds.
+        constexpr float ticksPerSecond = static_cast<float>(1.0 / physics::kTickSeconds);
+        constexpr float multiplier = 20.0f / ticksPerSecond;
+        return static_cast<int64_t>(static_cast<int>(delay * multiplier)) * 1000000;
     }
 
     std::optional<Target> HeldBuild::Next(const Hit& hit, glm::vec3 eye, glm::vec3 velocity, glm::vec3 moved,

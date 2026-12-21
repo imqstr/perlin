@@ -232,8 +232,8 @@ namespace perlin::interaction {
                     },
                     eye, glm::dvec3(0.0, -1.0, 0.0), 2.0, 0.0);
                 if (below.kind == AimHit::Kind::Block) {
+                    // Keep the downward ray’s contact point for placement and only redirect the face.
                     below.face = *face;
-                    below.point = heldbuild::FaceCenter({{below.bx, below.by, below.bz}, *face});
                     below.buildAssist = true;
                     aimHit = below;
                 }
