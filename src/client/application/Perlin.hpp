@@ -1,4 +1,5 @@
 #pragma once
+#include "client/ui/Notifications.hpp"
 #include "client/features/debug/DebugOverlay.hpp"
 #include "client/ui/HudAnimation.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
@@ -416,6 +417,8 @@ namespace perlin {
             bool shown = false;
             std::string signature;
         } serverLayer;
+        ui::Notifications notifications;
+        uint64_t notificationGeneration = 0;
         struct Toast {
             std::string text, title, message;
             TimePoint at;
@@ -692,7 +695,7 @@ namespace perlin {
             [this] {
                 return args.headless;
             },
-            &packManager.Lights()}};
+            &packManager.Lights(), &notifications}};
         struct FrameLocals {
             bool anyShotDone = false;
             int anyShotFrames = 0;

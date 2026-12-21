@@ -1,3 +1,6 @@
+#include "client/ui/UiExperiments.hpp"
+#include "client/ui/StartupScreen.hpp"
+#include "client/systems/sprites/PerlinBadge.hpp"
 #include "util/AndroidPerformance.hpp"
 #include "util/BuildTitle.hpp"
 #include <algorithm>
@@ -239,6 +242,54 @@ namespace {
     }
 }
 
+void AppPlatform_SDL::StartupProgress(int percent) {
+#if !defined(PERLIN_MOBILE) && !defined(PERLIN_UWP) && !defined(__EMSCRIPTEN__)
+    if (!window || args.hidden || args.headless || !perlin::ui::UiExperiments())
+        return;
+    // Use native software framebuffers only. Creating an SDL renderer here
+    // can replace the native surface expected by Conduit.
+    const char* driver = SDL_GetCurrentVideoDriver();
+    if (!driver || (SDL_strcmp(driver, "windows") && SDL_strcmp(driver, "x11")))
+        return;
+    if (percent < 0) {
+        if (SDL_WindowHasSurface(window))
+            SDL_DestroyWindowSurface(window);
+        return;
+    }
+    const char* hint = SDL_GetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION);
+    const std::string previous = hint ? hint : "";
+    if (!SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0"))
+        return;
+    SDL_Surface* target = SDL_GetWindowSurface(window);
+    if (previous.empty())
+        SDL_ResetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION);
+    else
+        SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, previous.c_str());
+    if (!target)
+        return;
+    const auto& badge = perlin::ui::PerlinBadgeSource();
+    perlin::ui::StartupScreen(target->w, target->h, percent, [&](perlin::ui::StartupRect r, bool white, bool logo) {
+        const SDL_Rect rect{r.x, r.y, r.w, r.h};
+        if (logo) {
+            if (badge.pixels.empty())
+                return;
+            auto* src = SDL_CreateSurfaceFrom(badge.width, badge.height, SDL_PIXELFORMAT_RGBA32,
+                                              const_cast<unsigned char*>(badge.pixels.data()), badge.width * 4);
+            if (src) {
+                SDL_BlitSurfaceScaled(src, nullptr, target, &rect, SDL_SCALEMODE_LINEAR);
+                SDL_DestroySurface(src);
+            }
+        } else {
+            const Uint8 v = white ? 255 : 20;
+            SDL_FillSurfaceRect(target, &rect, SDL_MapSurfaceRGB(target, v, v, v));
+        }
+    });
+    SDL_UpdateWindowSurface(window);
+#else
+    (void)percent;
+#endif
+}
+
 bool AppPlatform_SDL::Initialize() {
     if (args.headless) {
         // The offscreen target has no window to follow: its extent is fixed for the whole run.
@@ -354,6 +405,7 @@ bool AppPlatform_SDL::Initialize() {
 #if defined(SDL_PLATFORM_WIN32) && !defined(PERLIN_UWP)
     EnsureStartupWindowVisible("created", true);
 #endif
+    StartupProgress(3);
     ApplyWindowIcon(window);
     {
         std::ifstream marker(perlin::paths::DataDir() + "/gpu-hang.txt");

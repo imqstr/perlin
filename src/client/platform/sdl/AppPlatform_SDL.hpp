@@ -32,6 +32,7 @@ public:
     void Run() override;
     void Shutdown() override;
     void PumpFrame() override;
+    void StartupProgress(int percent) override;
 #if defined(_WIN32) && !defined(PERLIN_UWP)
     void OnRendererReady() override {
         startupRendererReady.store(true, std::memory_order_release);

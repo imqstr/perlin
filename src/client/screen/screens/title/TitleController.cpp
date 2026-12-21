@@ -8,6 +8,8 @@
 #include "client/ui/GuiViewport.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "util/Env.hpp"
+#include "util/BuildTitle.hpp"
+#include "client/ui/UiExperiments.hpp"
 #include "util/Log.hpp"
 #include "util/Version.hpp"
 
@@ -128,7 +130,9 @@ namespace perlin::screen {
         title.selected = -1;
         title.scroll = 0;
         title::LoadServers(title.servers, options.server);
-        title.version = std::string("Perlin ") + kVersion + " (" + ports.BuildLabel() + ")";
+        title.version = ui::UiExperiments()
+                            ? build::WindowTitle(kVersion, PERLIN_BUILD_CHANNEL, PERLIN_TITLE_COMMIT)
+                            : std::string("Perlin ") + kVersion + " (" + ports.BuildLabel() + ")";
         title.copyright = "Not affiliated with Mojang AB.";
         if (titleScreen.returnToServers) {
             titleScreen.returnToServers = false;

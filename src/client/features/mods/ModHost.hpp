@@ -1,4 +1,5 @@
 #pragma once
+#include "client/ui/Notifications.hpp"
 #include "perlin_abi.h"
 #if PERLIN_API_REVISION >= 9
 #include "host/PluginDataCodec.hpp"
@@ -125,6 +126,7 @@ namespace perlin {
             std::function<replay::Studio&()> studio;
             std::function<bool()> headless;
             LightRegistry* lighting = nullptr;
+            ui::Notifications* notifications = nullptr;
         };
 
         explicit ModHost(Deps d) : deps(std::move(d)) {}

@@ -207,6 +207,8 @@ namespace perlin {
         moodycamel::ConcurrentQueue<InputEvent> events;
 
     private:
+        friend class InputManager;
+        std::atomic<bool> consumedPrimary{false};
         std::atomic<bool> keys[256]{};
         std::atomic<bool> buttons[8]{};
         std::atomic<bool> pad[64]{};

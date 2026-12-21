@@ -1,4 +1,6 @@
 #include "client/systems/input/TouchControls.hpp"
+#include "client/ui/UiExperiments.hpp"
+#include "client/ui/draw/ButtonPalette.hpp"
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/input/TouchLayout.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
@@ -207,6 +209,28 @@ namespace perlin {
             }
         };
 
+        // Sample the opaque centre of the white disc. Non-overlapping strips
+        // preserve the user's touch opacity on every part of the button.
+        void Plate(Mesh& mesh, float x, float y, float w, float h, float k, bool down, float alpha) {
+            using namespace ui::draw::button;
+            auto rect = [&](float l, float t, float r, float b, uint32_t rgb) {
+                const auto color = Pack((rgb >> 16) / 255.f, ((rgb >> 8) & 255) / 255.f,
+                                        (rgb & 255) / 255.f, alpha);
+                mesh.Quad(l, t, r, b, .25f, .5f, .25f, .5f, color);
+            };
+            const float top = y + (down ? 2 * k : 0), bottom = y + h, right = x + w;
+            const float lower = bottom - (down ? 2 * k : 3 * k);
+            rect(x, top, right, top + k, border);
+            rect(x, bottom - k, right, bottom, border);
+            rect(x, top + k, x + k, bottom - k, border);
+            rect(right - k, top + k, right, bottom - k, border);
+            rect(x + k, top + k, right - k, top + 2 * k, rim);
+            rect(x + k, top + 2 * k, x + 2 * k, lower, rim);
+            rect(right - 2 * k, top + 2 * k, right - k, lower, rim);
+            rect(x + 2 * k, top + 2 * k, right - 2 * k, lower, face);
+            rect(x + k, lower, right - k, bottom - k, down ? rim : shadow);
+        }
+
         void Disc(Mesh& m, float cx, float cy, float r, uint32_t color, bool ring) {
             const float u0 = ring ? 0.5f : 0.0f, u1 = ring ? 1.0f : 0.5f;
             m.Quad(cx - r, cy - r, cx + r, cy + r, u0, 0.0f, u1, 1.0f, color);
@@ -295,7 +319,8 @@ namespace perlin {
         }
 
         const float u = static_cast<float>(std::min(width, height));
-        Mesh discs, text, top, guiTop, guiFull, ring;
+        const bool themed = ui::UiExperiments() && discTexture;
+        Mesh discs, text, top, guiTop, guiFull, ring, inventoryPlate;
         std::vector<Mesh> icons(SpriteCount);
         auto icon = [&](int sprite, float cx, float cy, float halfW, float halfH, float alpha) {
             icons[sprite].Quad(cx - halfW, cy - halfH, cx + halfW, cy + halfH, 0.0f, 0.0f, 1.0f, 1.0f,
@@ -437,10 +462,12 @@ namespace perlin {
                     icon(HotbarEndCap, x0 + 20.5f * k, y0 + 11.0f * k, 0.5f * k, 11.0f * k, 1.0f);
                 const float bx = x0 + 10.0f * k, by = y0 + 11.0f * k;
                 const int b = active ? InvButtonP : InvButton;
-                if (have(b))
+                if (themed)
+                    Plate(inventoryPlate, bx - 8 * k, by - 8 * k, 16 * k, 16 * k, k, active, alpha);
+                else if (have(b))
                     nine(b, bx - 8.0f * k, by - 8.0f * k, bx + 8.0f * k, by + 8.0f * k, k, 0.45f);
                 if (have(Elipses))
-                    icon(Elipses, bx, by, 7.0f * k, 2.0f * k, 0.65f);
+                    icon(Elipses, bx, by + (themed ? (active ? k : -k) : 0), 7.0f * k, 2.0f * k, 0.65f);
                 if (editing && editSelected == i)
                     Disc(discs, l.cx, l.cy, l.r * 1.25f, Pack(1, 1, 0.3f, 0.95f), true);
                 continue;
@@ -449,8 +476,12 @@ namespace perlin {
                 i == Pause || i == Chat || i == Perspective || i == Debug || i == HideHud || i == Players;
             if (topBar && topTexture) {
                 const float fa = alpha * dim(l.hidden);
-                const bool gui = guiTexture && (i == Pause || i == Chat);
-                if (gui) {
+                const bool bevel = themed && (i != Pause || have(PauseIcon)) &&
+                                   (i != Chat || have(ChatIcon));
+                const bool gui = !bevel && guiTexture && (i == Pause || i == Chat);
+                if (bevel) {
+                    Plate(discs, l.cx - l.r, l.cy - l.r, 2 * l.r, 2 * l.r, l.r / 9, active, fa);
+                } else if (gui) {
                     const float u0 = (i == Chat ? 0.5f : 0.0f) + (active ? 0.25f : 0.0f);
                     guiTop.Quad(l.cx - l.r, l.cy - l.r, l.cx + l.r, l.cy + l.r, u0, 0.0f, u0 + 0.25f, 1.0f,
                                 Pack(1, 1, 1, fa));
@@ -458,7 +489,8 @@ namespace perlin {
                     frame(l, active, i == Perspective, fa);
                 }
                 const float k = l.r * 2.0f / static_cast<float>(std::max(1, topH));
-                const float cy = l.cy - 1.5f * k;
+                const float shift = bevel ? (active ? 1.f : -1.f) * l.r / 9 : 0.f;
+                const float cy = bevel ? l.cy + shift : l.cy - 1.5f * k;
                 const auto glyphAt = [&](int g) {
                     if (!have(g))
                         return;
@@ -474,14 +506,33 @@ namespace perlin {
                     if (!gui)
                         glyphAt(ChatIcon);
                     break;
+                case Perspective:
+                    if (bevel) {
+                        // The original perspective sprite includes a grey frame.
+                        const float unit = l.r / 9;
+                        const auto eye = [&](int x, int y, int w, int h) {
+                            discs.Quad(l.cx + x * unit, cy + y * unit, l.cx + (x + w) * unit,
+                                       cy + (y + h) * unit, .25f, .5f, .25f, .5f, Pack(1, 1, 1, fa));
+                        };
+                        eye(-3, -4, 6, 1);
+                        eye(-3, 3, 6, 1);
+                        for (int x : {-5, 3}) {
+                            eye(x, -3, 2, 1);
+                            eye(x, 2, 2, 1);
+                        }
+                        eye(-6, -2, 1, 4);
+                        eye(5, -2, 1, 4);
+                        eye(-2, -2, 4, 4);
+                    }
+                    break;
                 case Players:
                     glyphAt(PlayersIcon);
                     break;
                 case Debug:
-                    inked("F3", l.cx, l.cy - 0.5f * k, k, dim(l.hidden));
+                    inked("F3", l.cx, l.cy + shift - 0.5f * k, k, dim(l.hidden));
                     break;
                 case HideHud:
-                    inked("F1", l.cx, l.cy - 0.5f * k, k, dim(l.hidden));
+                    inked("F1", l.cx, l.cy + shift - 0.5f * k, k, dim(l.hidden));
                     break;
                 default:
                     break;
@@ -615,7 +666,9 @@ namespace perlin {
             for (const ToolBox& b : boxes) {
                 const float cx = b.x + b.w * 0.5f, cy = b.y + b.h * 0.5f;
                 const float k = b.h / 20.0f;
-                if (guiSheetFull) {
+                if (themed) {
+                    Plate(discs, b.x, b.y, b.w, b.h, k, false, 1.f);
+                } else if (guiSheetFull) {
                     const float tw = static_cast<float>(guiSheetW), th = static_cast<float>(guiSheetH);
                     const float s = tw / 256.0f;
                     const float v0 = 66.0f * s / th, v1 = 86.0f * s / th;
@@ -655,8 +708,11 @@ namespace perlin {
         submit(top, topTexture);
         submit(guiTop, guiTexture);
         submit(guiFull, guiSheetFull);
-        for (int i = 0; i < SpriteCount; i++)
+        for (int i = 0; i < SpriteCount; i++) {
+            if (i == InvButton)
+                submit(inventoryPlate, discTexture);
             submit(icons[i], sprites[i].id);
+        }
         submit(text, fontTexture);
         if (!ring.vertices.empty() && discTexture) {
             const uint32_t id =

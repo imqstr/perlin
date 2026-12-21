@@ -1,4 +1,5 @@
 #pragma once
+#include "client/ui/Notifications.hpp"
 #include "client/ui/Scene.hpp"
 
 #include <chrono>
@@ -54,6 +55,9 @@ namespace perlin::ui {
             return SetServerLayer(doc.scene, error);
         }
         void ClearServerLayer();
+        Notifications::Target RenderNotification(Notifications::Frame frame, float pointerX, float pointerY,
+                                                  bool titleFooter);
+        void SetPrimaryDown(bool down);
         bool HasPluginLayer() const;
         bool HasOverlay() const;
         void MoveOverlayElement(const char* id, int guiX, int guiY);

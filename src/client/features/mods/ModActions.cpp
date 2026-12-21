@@ -176,6 +176,10 @@ namespace perlin {
             const int32_t ms = r.get<int32_t>();
             if (!r.Ok() || text.size() > 256)
                 return Status::BadArguments;
+            if (ui::UiExperiments() && deps.notifications) {
+                deps.notifications->Push("Plugin", text, ui::NoticeKind::Plugin, ms);
+                return Status::Ok;
+            }
             modToastText = text;
             modToastUntil =
                 std::chrono::steady_clock::now() + std::chrono::milliseconds(std::clamp(ms, 100, 30000));

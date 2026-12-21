@@ -26,6 +26,7 @@ namespace perlin::ui::draw {
         float panoSpan = 0;
         std::vector<Shift> shifts;
         bool usesHover = false;
+        bool primaryDown = false;
         bool starved = false;
         uint32_t fontStamp = 0;
     };

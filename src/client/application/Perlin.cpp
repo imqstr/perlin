@@ -202,9 +202,12 @@ namespace perlin {
             });
         // clang-format on
 #endif
+        platform->StartupProgress(12);
         LoadConfiguration();
         BedrockSamples::PrepareStartup(options.bedrockSamplesDir);
+        platform->StartupProgress(24);
         StartMods();
+        platform->StartupProgress(36);
         LoadAccounts();
 
         const bool firstSetup = !options.eulaAccepted;
@@ -218,6 +221,7 @@ namespace perlin {
         if (args.replayPath.empty() && (!args.headless || args.login || !args.server.empty()))
             PrewarmSignIn();
 
+        platform->StartupProgress(48);
         renderer = platform->CreateRenderContext();
         if (!renderer)
             return false;
@@ -235,11 +239,13 @@ namespace perlin {
             Accounts().BackfillGamertags(Clock::now());
             serverBrowser.RefreshFeatured(false);
         }
+        platform->StartupProgress(55);
         StartAssetDownloads();
         if (!args.headless)
             BuildDiscordService();
         RegisterScreens();
         StartInitialScreen();
+        platform->StartupProgress(-1);
         renderRunning = true;
 #ifdef __EMSCRIPTEN__
         RenderThreadMain();

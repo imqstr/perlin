@@ -15,6 +15,7 @@
 #include "client/ui/UiSprite.hpp"
 #include "client/ui/draw/SceneView.hpp"
 #include "client/ui/draw/Text.hpp"
+#include "client/ui/draw/NotificationCard.hpp"
 #include "client/ui/draw/Premultiply.hpp"
 #include "client/ui/draw/MeshLifetime.hpp"
 #include "util/Log.hpp"
@@ -70,11 +71,24 @@ namespace perlin::ui {
             std::unique_ptr<Doc> current;
         };
         Slot slots[kUiDrawSlots.size()];
+        struct Card {
+            Doc doc;
+            draw::CardSize size{};
+            uint64_t serial = 0;
+            bool java = false, titleFooter = false;
+        };
+        std::unique_ptr<Card> notification;
+        void ClearNotification() {
+            if (notification) {
+                DestroyMeshes(notification->doc);
+                notification.reset();
+            }
+        }
         ExitVisualLifetime exitLifetime;
         std::unordered_map<std::string, draw::TexInfo> textures;
         std::unordered_map<std::string, std::pair<float, float>> moves;
         float mx = 0, my = 0;
-        bool mouse = false;
+        bool mouse = false, primaryDown = false;
         uint32_t glintTexture = 0;
         std::string fontKey;
         uint32_t fontRevision = 0;
@@ -396,6 +410,11 @@ namespace perlin::ui {
                 rebuilt = true;
                 Rebuild(d);
             };
+            if (d.rendered.primaryDown != primaryDown) {
+                d.rendered.primaryDown = primaryDown;
+                if (d.rendered.usesHover && !d.hover.empty())
+                    d.dirty = true;
+            }
             if (d.dirty) {
                 paint();
                 d.renderW = guiW;
@@ -666,6 +685,7 @@ namespace perlin::ui {
         }
 
         void DropTextures() {
+            ClearNotification();
             missing.clear();
             retries = 0;
             retryCount = 0;
@@ -802,6 +822,13 @@ namespace perlin::ui {
             impl->moves[id] = {static_cast<float>(guiX), static_cast<float>(guiY)};
     }
 
+    void UiBackend::SetPrimaryDown(bool down) {
+        if (!impl || impl->primaryDown == down)
+            return;
+        impl->primaryDown = down;
+        impl->settled = false;
+    }
+
     void UiBackend::MouseMove(float guiX, float guiY) {
         if (!impl)
             return;
@@ -915,6 +942,62 @@ namespace perlin::ui {
         for (const int s : kUiDrawSlots)
             if (impl->slots[s].current && impl->Visible(s))
                 impl->Submit(*impl->slots[s].current);
+    }
+
+    Notifications::Target UiBackend::RenderNotification(Notifications::Frame frame, float pointerX,
+                                                        float pointerY, bool titleFooter) {
+        if (!impl)
+            return {};
+        auto& ui = *impl;
+        const int bottom = titleFooter ? 16 : 6;
+        const int availableH = ui.guiH - bottom - 6;
+        if (!frame.card || ui.guiW < 84 || availableH < 42) {
+            ui.ClearNotification();
+            return {};
+        }
+        if (!ui.notification)
+            ui.notification = std::make_unique<Impl::Card>();
+        auto& card = *ui.notification;
+        auto& doc = card.doc;
+        if (card.serial != frame.card->serial || doc.renderW != ui.guiW || doc.renderH != ui.guiH ||
+            doc.renderScale != ui.scale || doc.rendered.fontStamp != draw::FontStamp() ||
+            card.java != McFont::JavaMetrics() || card.titleFooter != titleFooter) {
+            auto previous = std::move(doc.rendered.batches);
+            doc.rendered.batches.clear();
+            draw::Canvas canvas(ui, doc.rendered.batches);
+            card.size = draw::BuildNotification(canvas, *frame.card, ui.guiW - 12, availableH);
+            card.titleFooter = titleFooter;
+            ui.Reconcile(previous, doc);
+            doc.upload = true;
+            card.serial = canvas.Starved() ? 0 : frame.card->serial;
+            card.java = McFont::JavaMetrics();
+            doc.renderW = ui.guiW;
+            doc.renderH = ui.guiH;
+            doc.renderScale = ui.scale;
+            doc.rendered.fontStamp = draw::FontStamp();
+        }
+        ui.UploadDoc(doc);
+        const float scale = static_cast<float>(ui.scale);
+        const float x = std::round((ui.guiW - (card.size.width + 6) * (1.f - frame.offset)) * scale);
+        const float y = (ui.guiH - card.size.height - bottom) * scale;
+        auto target = card.size.DismissTarget(frame.card->serial, x, y, scale);
+        const bool hover = target.Contains(pointerX, pointerY);
+        for (const auto& batch : doc.rendered.batches) {
+            if (!batch.mesh)
+                continue;
+            if (batch.shift == 1 && !hover)
+                continue;
+            const bool timer = batch.shift == 0;
+            UiDraw draw;
+            draw.mesh = batch.mesh;
+            draw.texture = batch.texture;
+            draw.model[0] = scale * (timer ? frame.remaining : 1.f);
+            draw.model[5] = scale;
+            draw.model[12] = x + (timer ? 2 * scale : 0);
+            draw.model[13] = y;
+            ui.renderer->UiSubmit(UiLayer::Top, draw);
+        }
+        return target;
     }
 
     void UiBackend::UnloadDocuments() {

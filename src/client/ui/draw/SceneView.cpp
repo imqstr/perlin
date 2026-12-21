@@ -1,4 +1,6 @@
+#include "client/ui/draw/ButtonPalette.hpp"
 #include "client/ui/draw/SceneView.hpp"
+#include "client/ui/UiExperiments.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -192,6 +194,7 @@ namespace perlin::ui::draw {
                 Style style;
                 std::vector<Line> measuredLines;
                 float ax = 0, ay = 0, w = 0, h = 0;
+                bool bevel = false;
                 bool hasInheritedClip = false;
                 std::array<float, 4> inheritedClip{};
             };
@@ -200,6 +203,7 @@ namespace perlin::ui::draw {
                 int z;
             };
 
+            const bool experiments = UiExperiments();
             const Scene& scene;
             const HoverSet& hover;
             TextureSource& tex;
@@ -267,6 +271,21 @@ namespace perlin::ui::draw {
                     Ctx c;
                     c.n = &n;
                     c.parent = parent;
+                    if (experiments) {
+                        // Title buttons and forms contain separate layers of legacy artwork.
+                        // Keep their text, icons, tooltips and original hit regions.
+                        if (parent >= 0 && arena[parent].bevel) {
+                            if (n.src.starts_with("mcres:ui_menu_btn") || HasClass(n, "rim") ||
+                                HasClass(n, "face") || HasClass(n, "shade") || HasClass(n, "edge"))
+                                continue;
+                        }
+                        if (n.kind == SceneNode::Box && !n.children.empty() && n.w >= 5 && n.h >= 7) {
+                            c.bevel = HasClass(n, "bevel") || n.children.front().src.starts_with("mcres:ui_menu_btn") ||
+                                      (scene.theme == Theme::Form && HasClass(n, "btn"));
+                            if (c.bevel)
+                                out.usesHover = true;
+                        }
+                    }
                     // HUD ancestor selectors exist only for link/button states.
                     // Ordinary labels, images and rectangles inherit style directly.
                     static const std::vector<const SceneNode*> emptyPath;
@@ -281,6 +300,10 @@ namespace perlin::ui::draw {
                         continue;
                     c.ax = ox + n.x;
                     c.ay = oy + n.y;
+                    if (experiments && parent >= 0 && out.primaryDown &&
+                        (arena[parent].bevel || arena[parent].n->kind == SceneNode::Button) &&
+                        Hot(arena[parent].n) && !HasClass(*arena[parent].n, "off") && !HasClass(n, "tip"))
+                        c.ay += 2;
                     Measure(c);
                     // Independent clipping and z-order for JSON UI clip containers.
                     // Other scene contexts still use their scoped clips while painting.
@@ -422,7 +445,36 @@ namespace perlin::ui::draw {
                     PopPaintClip();
             }
 
+            // The four solid regions reproduce the supplied 16x16 button slices at
+            // any width, sharing the white atlas texel and the same draw batch.
+            void Bevel(float x, float y, float w, float h, bool hot, bool down, bool off) {
+                const auto border = Rgb(button::border);
+                const bool raised = hot && !down;
+                const auto rim = Rgb(off ? button::disabledRim : raised ? button::hoverRim : button::rim);
+                const auto face = Rgb(off ? button::disabledFace : raised ? button::hoverFace : button::face);
+                if (down) {
+                    canvas.Solid(x, y + 2, w, h - 2, border);
+                    canvas.Solid(x + 1, y + 3, w - 2, h - 4, rim);
+                    canvas.Solid(x + 2, y + 4, w - 4, h - 6, face);
+                } else {
+                    canvas.Solid(x, y, w, h, border);
+                    canvas.Solid(x + 1, y + 1, w - 2, h - 2, Rgb(hot && !off ? button::hoverShadow : button::shadow));
+                    canvas.Solid(x + 1, y + 1, w - 2, h - 4, rim);
+                    canvas.Solid(x + 2, y + 2, w - 4, h - 5, face);
+                }
+            }
+
             void PaintBox(const Ctx& c) {
+                if (c.bevel) {
+                    const bool off = HasClass(*c.n, "off");
+                    const bool hot = !off && Hot(c.n);
+                    Bevel(c.ax, c.ay, c.w, c.h, hot, hot && out.primaryDown, off);
+                    if (!off && HasClass(*c.n, "on"))
+                        canvas.Solid(c.ax + 2, c.ay + (hot && out.primaryDown ? 4 : 2), c.w - 4, 1, Rgb(0x80c65a));
+                    if (HasClass(*c.n, "focus"))
+                        canvas.Solid(c.ax + 2, c.ay + 2, 1, c.h - 5, Rgb(0xffffff));
+                    return;
+                }
                 const Style& s = c.style;
                 if (s.hasBg)
                     canvas.Solid(c.ax, c.ay, c.w, c.h, s.bg);
@@ -496,8 +548,37 @@ namespace perlin::ui::draw {
                 canvas.Gradient(c.ax, c.ay, c.w, c.h, vertical, ca, cb);
             }
 
+            // Replace only stock JSON UI button backplates. Custom artwork, icons
+            // and button sprites used as standalone decorations keep their texture.
+            bool PaintStockButton(const Ctx& c) {
+                std::string_view name = c.n->src;
+                if (!name.starts_with("textures/ui/button_") || c.w < 5 || c.h < 7)
+                    return false;
+                name.remove_prefix(std::string_view("textures/ui/button_").size());
+                if (name.ends_with(".png"))
+                    name.remove_suffix(4);
+                const bool off = name == "locked" || name == "disabled";
+                if (!off && name != "default" && name != "hover" && name != "pressed" &&
+                    name != "light" && name != "light_hover" && name != "light_pressed" &&
+                    name != "dark" && name != "dark_hover" && name != "dark_pressed" &&
+                    name != "borderless_light" && name != "borderless_lightpressed")
+                    return false;
+                for (int i = c.parent; i >= 0; i = arena[i].parent) {
+                    const auto* owner = arena[i].n;
+                    if (!HasClass(*owner, "bt"))
+                        continue;
+                    const bool hot = !off && Hot(owner);
+                    out.usesHover = true;
+                    Bevel(c.ax, c.ay, c.w, c.h, hot, hot && out.primaryDown, off);
+                    return true;
+                }
+                return false;
+            }
+
             void PaintImage(const Ctx& c) {
                 const SceneNode& n = *c.n;
+                if (experiments && PaintStockButton(c))
+                    return;
                 ImageSpec spec;
                 spec.src = n.src;
                 spec.x = c.ax;
@@ -624,12 +705,15 @@ namespace perlin::ui::draw {
                 // top of their line, so the baseline sits one ascent below it.
                 const bool explicitLabel = c.n->kind == SceneNode::Text;
                 const float baselineLine = s.line;
+                const bool footer = experiments && scene.theme == Theme::Title && HasClass(*c.n, "footer");
                 for (const Line& line : lines) {
                     float x = c.ax + offX;
                     if (s.align == 1)
                         x += (blockW - line.width) * 0.5f;
                     else if (s.align == 2)
                         x += blockW - line.width;
+                    if (footer && line.width > 0)
+                        canvas.Solid(x - 2, top - 1, line.width + 4, 11, Rgb(0, 115));
                     const float baseline =
                         explicitLabel ? top + m.ascent
                                       : top + (baselineLine - (m.ascent + m.descent)) * 0.5f + m.ascent;
@@ -689,8 +773,22 @@ namespace perlin::ui::draw {
                 label.align = 1;
                 label.nowrap = true;
                 label.color = off ? Rgb(0xa0a0a0) : Rgb(0xffffff);
-                const bool useSprites = scene.sprites || tex.Get("mcres:ui_menu_btn.png").handle != 0;
-                if (useSprites) {
+                const bool bevel = experiments && w >= 5 && h >= 7;
+                const bool down = bevel && !off && hot && out.primaryDown;
+                const bool useSprites = !bevel && (scene.sprites || tex.Get("mcres:ui_menu_btn.png").handle);
+                if (bevel) {
+                    if (slider) {
+                        canvas.Solid(x, y, w, h, Rgb(button::border));
+                        canvas.Solid(x + 1, y + 1, w - 2, h - 2, Rgb(button::shadow));
+                        Bevel(x + n.knob, y, 8, h, hot, down, off);
+                    } else {
+                        Bevel(x, y, w, h, hot, down, off);
+                        if (on && !off) {
+                            canvas.Solid(x + 2, y + (down ? 4 : 2), w - 4, 1, Rgb(0x80c65a));
+                            label.color = Rgb(0xbaff94);
+                        }
+                    }
+                } else if (useSprites) {
                     ImageSpec spec;
                     spec.src = off || slider ? "mcres:ui_menu_btn_off.png"
                                : hot         ? "mcres:ui_menu_btn_hi.png"
@@ -744,10 +842,11 @@ namespace perlin::ui::draw {
                 }
                 if (w > 4 && h > 4) {
                     PushPaintClip(x + 2, y + 2, x + w - 2, y + h - 2);
-                    PaintText(c, label, 2, 6, w - 4, n.runs);
+                    const float top = bevel ? std::floor((h - 8) / 2) : 6;
+                    PaintText(c, label, 2, top + (down && !slider ? 2 : 0), w - 4, n.runs);
                     PopPaintClip();
                 }
-                if (slider && !useSprites) {
+                if (slider && !bevel && !useSprites) {
                     const float kx = x + n.knob;
                     canvas.Solid(kx, y, 8, 20, Rgb(0x000000));
                     canvas.Solid(kx + 1, y + 1, 6, 16, Rgb(hot ? 0xbdbdbd : 0xaaaaaa));

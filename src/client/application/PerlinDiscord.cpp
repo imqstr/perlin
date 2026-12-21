@@ -9,6 +9,10 @@ namespace perlin {
             serverBrowser.JoinServer(address);
         };
         hooks.notify = [this](const std::string& title, const std::string& message) {
+            if (ui::UiExperiments()) {
+                notifications.Push(title, message, ui::NoticeKind::Social);
+                return;
+            }
             toast.title = title;
             toast.message = message;
             toast.text = title + "\n" + message;

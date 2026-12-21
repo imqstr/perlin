@@ -63,6 +63,7 @@ namespace perlin {
     }
 
     void Input::ReleaseAll() {
+        consumedPrimary = false;
         SetPadMove(0, 0);
         SetPadLook(0, 0);
         SetTouchMove(0, 0);
@@ -78,6 +79,6 @@ namespace perlin {
         return keys[key & 0xFF];
     }
     bool Input::IsMouseDown(int button) const {
-        return buttons[button & 7];
+        return buttons[button & 7] && (button != 0 || !consumedPrimary);
     }
 }

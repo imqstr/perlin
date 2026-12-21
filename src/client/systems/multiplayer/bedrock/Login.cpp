@@ -605,7 +605,7 @@ namespace perlin {
                 game.serverUi.toasts.push_back(
                     {"Older server", "This server runs Minecraft " + game.connectionState.gameVersion +
                                          ", older than Perlin's " + kBedrockVersion +
-                                         ". Some things may not work."});
+                                         ". Some things may not work.", true});
             }
         }
         net::context::SetProtocol(game.connectionState.serverProtocol);

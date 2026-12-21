@@ -110,6 +110,8 @@ perlin_selftest(ui_canvas_selftest tests/ui_canvas_selftest.cpp
     src/client/ui/draw/Canvas.cpp src/client/ui/draw/Color.cpp
     src/client/ui/draw/Style.cpp src/client/ui/draw/SceneView.cpp)
 target_include_directories(ui_canvas_selftest PRIVATE "${glm_SOURCE_DIR}")
+add_test(NAME ui_button_experiment_selftest COMMAND ui_canvas_selftest)
+set_tests_properties(ui_button_experiment_selftest PROPERTIES ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 
 perlin_selftest(ddui_state_selftest
     tests/ddui_state_selftest.cpp
@@ -299,3 +301,7 @@ perlin_selftest(material_selftest
     src/client/systems/gfx/MaterialDb.cpp
     src/client/systems/entity/Materials.cpp
     src/util/JsonValue.cpp)
+
+perlin_selftest(notification_selftest tests/notification_selftest.cpp)
+add_test(NAME notification_experiment_selftest COMMAND notification_selftest)
+set_tests_properties(notification_experiment_selftest PROPERTIES ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")

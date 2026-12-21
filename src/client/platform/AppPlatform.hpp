@@ -40,6 +40,8 @@ public:
     }
 
     virtual void PumpFrame() {}
+    // Main thread only. A negative value releases native drawing before GPU startup.
+    virtual void StartupProgress(int) {}
     // Called on the render thread; native window work must be deferred to the event thread.
     virtual void OnRendererReady() {}
 

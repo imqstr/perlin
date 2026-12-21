@@ -1,3 +1,4 @@
+#include "client/ui/UiExperiments.hpp"
 #include "client/screen/screens/inventory/InventoryScreen.hpp"
 #include "util/Resources.hpp"
 
@@ -357,6 +358,13 @@ namespace perlin::ui {
         }
         void MenuButton(SceneBuilder& b, int x, int y, int width, const std::string& id,
                         const std::string& label, bool selected = false) {
+            if (UiExperiments()) {
+                auto& button = kit::Button(b, id, x, y, width, kit::Plain(label));
+                button.h = 14;
+                if (selected)
+                    button.cls += " on";
+                return;
+            }
             kit::Begin(b, x, y, width, 14, "slot", id, "5");
             kit::Rect(b, 0, 0, width, 14, "#454545", "1");
             kit::Rect(b, 1, 1, width - 2, 12, selected ? "#afdc92" : "#dedede", "2");
@@ -550,27 +558,41 @@ namespace perlin::ui {
                          i18n::TrOr("block.minecraft.beacon.secondary", "Secondary Power"),
                      "3");
                 for (const auto& btn : j.beacon) {
-                    kit::Begin(b, static_cast<float>(px + btn.x), static_cast<float>(py + btn.y), 22, 22,
-                               "bb", "bb" + std::to_string(btn.id), "3");
-                    AddSprite(b, "ui_beacon_buttons.png",
-                              !btn.enabled   ? 22
-                              : btn.selected ? 66
-                                             : 0,
-                              0, 22, 22, 0, 0);
+                    if (UiExperiments()) {
+                        const char* style = !btn.enabled ? "bb bevel off" : btn.selected ? "bb bevel on" : "bb bevel";
+                        kit::Begin(b, px + btn.x, py + btn.y, 22, 22, style, "bb" + std::to_string(btn.id), "3");
+                    } else {
+                        kit::Begin(b, static_cast<float>(px + btn.x), static_cast<float>(py + btn.y), 22, 22,
+                                   "bb", "bb" + std::to_string(btn.id), "3");
+                        AddSprite(b, "ui_beacon_buttons.png",
+                                  !btn.enabled   ? 22
+                                  : btn.selected ? 66
+                                                 : 0,
+                                  0, 22, 22, 0, 0);
+                    }
                     EffectInfo info;
                     if (GetEffectInfo(btn.effect, info))
                         kit::Image(b, 2, 2, 18, 18, "mcres:effect_" + std::string(info.texture) + ".png",
                                    "4");
                     b.End();
                 }
-                kit::Begin(b, static_cast<float>(px + 164), static_cast<float>(py + 107), 22, 22, "bb", "bc",
-                           "3");
-                AddSprite(b, "ui_beacon_buttons.png", j.beaconConfirm ? 0 : 22, 0, 22, 22, 0, 0);
+                if (UiExperiments()) {
+                    kit::Begin(b, px + 164, py + 107, 22, 22, j.beaconConfirm ? "bb bevel" : "bb bevel off",
+                               "bc", "3");
+                } else {
+                    kit::Begin(b, static_cast<float>(px + 164), static_cast<float>(py + 107), 22, 22, "bb", "bc",
+                               "3");
+                    AddSprite(b, "ui_beacon_buttons.png", j.beaconConfirm ? 0 : 22, 0, 22, 22, 0, 0);
+                }
                 AddSprite(b, "ui_beacon_marks.png", 0, 0, 18, 18, 2, 2);
                 b.End();
-                kit::Begin(b, static_cast<float>(px + 190), static_cast<float>(py + 107), 22, 22, "bb", "bx",
-                           "3");
-                AddSprite(b, "ui_beacon_buttons.png", 0, 0, 22, 22, 0, 0);
+                if (UiExperiments()) {
+                    kit::Begin(b, px + 190, py + 107, 22, 22, "bb bevel", "bx", "3");
+                } else {
+                    kit::Begin(b, static_cast<float>(px + 190), static_cast<float>(py + 107), 22, 22, "bb", "bx",
+                               "3");
+                    AddSprite(b, "ui_beacon_buttons.png", 0, 0, 22, 22, 0, 0);
+                }
                 AddSprite(b, "ui_beacon_marks.png", 18, 0, 18, 18, 2, 2);
                 b.End();
                 return;
@@ -755,14 +777,26 @@ namespace perlin::ui {
         const int btnX = wb ? px + 5 : px + 104, btnY = wb ? py + 34 : py + 61;
         SceneBuilder bookButton(doc.scene.lists["bookbutton"]);
         if (SupportsCraftingBook(v)) {
-            kit::Begin(bookButton, static_cast<float>(btnX), static_cast<float>(btnY), 20, 18, "rbtn", "rb",
-                       "6");
-            kit::Begin(bookButton, 0, 0, 0, 0, "rn");
-            AddSprite(bookButton, "ui_recipe_button.png", 0, 0, 20, 18, 0, 0);
-            bookButton.End();
-            kit::Begin(bookButton, 0, 0, 0, 0, "rh");
-            AddSprite(bookButton, "ui_recipe_button.png", 0, 18, 20, 18, 0, 0);
-            bookButton.End();
+            if (UiExperiments()) {
+                kit::Begin(bookButton, btnX, btnY, 20, 18, "rbtn bevel", "rb", "6");
+                // The vanilla sprite bakes its button frame into the icon.
+                for (int x : {4, 10}) {
+                    kit::Rect(bookButton, x, 4, 6, 9, "#4c8b51", "1");
+                    kit::Rect(bookButton, x + 1, 4, 5, 7, "#e6edcf", "2");
+                    for (int y : {6, 8})
+                        kit::Rect(bookButton, x + 2, y, 3, 1, "#859477", "3");
+                }
+                kit::Rect(bookButton, 9, 5, 1, 9, "#396340", "4");
+            } else {
+                kit::Begin(bookButton, static_cast<float>(btnX), static_cast<float>(btnY), 20, 18, "rbtn", "rb",
+                           "6");
+                kit::Begin(bookButton, 0, 0, 0, 0, "rn");
+                AddSprite(bookButton, "ui_recipe_button.png", 0, 0, 20, 18, 0, 0);
+                bookButton.End();
+                kit::Begin(bookButton, 0, 0, 0, 0, "rh");
+                AddSprite(bookButton, "ui_recipe_button.png", 0, 18, 20, 18, 0, 0);
+                bookButton.End();
+            }
             bookButton.End();
         }
 

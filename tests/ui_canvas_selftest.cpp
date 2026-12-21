@@ -1,3 +1,4 @@
+#include "client/ui/UiExperiments.hpp"
 #include "client/ui/draw/SceneView.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include "client/ui/GuiScale.hpp"
@@ -153,4 +154,60 @@ int main() {
     RenderScene(scene, {}, source, 320, 240, out);
     Check(measurements == 2 && HitTest(out, 1, 1) < 0 && HitTest(out, 51, 1) == 0,
           "Stale label geometry after a scene change");
+
+    scene.theme = Theme::Title;
+    label.cls = "txt footer";
+    RenderScene(scene, {}, source, 320, 240, out);
+    if (!UiExperiments())
+        Check(out.batches.empty(), "Footer background outside experiment");
+    if (UiExperiments()) {
+        Check(out.batches.size() == 1 && out.batches[0].bounds.left == 48 &&
+              out.batches[0].bounds.right == 88, "Footer backing must fit measured text");
+        for (auto theme : {Theme::Title, Theme::Options, Theme::Form, Theme::Inventory, Theme::Hud}) {
+            Scene buttons;
+            buttons.theme = theme;
+            auto& button = buttons.nodes.emplace_back();
+            button.cls = "btn";
+            button.w = 200;
+            button.h = 20;
+            if (theme == Theme::Options)
+                button.kind = SceneNode::Button;
+            else {
+                auto& art = button.children.emplace_back();
+                if (theme == Theme::Title) {
+                    art.kind = SceneNode::Image;
+                    art.src = "mcres:ui_menu_btn.png";
+                } else if (theme == Theme::Inventory) {
+                    button.cls = "rbtn bevel";
+                    button.h = 18;
+                } else if (theme == Theme::Hud) {
+                    button.cls = "bt";
+                    art.kind = SceneNode::Image;
+                    art.src = "textures/ui/button_default";
+                    art.w = 200;
+                    art.h = 20;
+                } else
+                    art.cls = "rim";
+            }
+            for (int state = 0; state < 3; ++state) {
+                HoverSet hover;
+                if (state)
+                    hover.insert(&button);
+                out.primaryDown = state == 2;
+                RenderScene(buttons, hover, source, 320, 240, out);
+                Check(out.batches.size() == 1 && out.usesHover, "Button must batch and respond to hover");
+                const auto& v = out.batches.front().vertices;
+                Check(v.size() == (state == 2 ? 12 : 16), "Incorrect bevel layer count");
+                Check(v.front().y == (state == 2 ? 2 : 0), "Pressed edge offset");
+                Check(v.front().abgr == PackPremultiplied(Rgb(0x090a0e)), "Button outline");
+                if (state != 2)
+                    Check(v[4].abgr == PackPremultiplied(Rgb(state == 1 ? 0x242832 : 0x151821)),
+                          "Button bottom shadow");
+                Check(v[v.size() - 8].abgr == PackPremultiplied(Rgb(state == 1 ? 0x727984 : 0x555b65)),
+                      "Button rim");
+                Check(v.back().abgr == PackPremultiplied(Rgb(state == 1 ? 0x3e434b : 0x282c33)),
+                      "Button face colour");
+            }
+        }
+    }
 }

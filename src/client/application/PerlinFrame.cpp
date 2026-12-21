@@ -1,3 +1,6 @@
+#include "client/ui/UiExperiments.hpp"
+#include "client/ui/StartupScreen.hpp"
+#include "client/systems/sprites/PerlinBadge.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "client/application/PerlinFrame.hpp"
@@ -135,6 +138,56 @@ namespace perlin {
             renderer->SetForcedSize(1280, 720);
             renderer->SetExportTarget(true);
         }
+        // No synthetic delay. Present at actual milestones, then hand the
+        // next frame to the normal title, world or connection screen.
+        uint32_t badge = 0;
+        const auto startup = [&](int percent) {
+            if (!ui::UiExperiments() || args.headless || args.hidden || platform->WindowMinimized() ||
+                !renderer->FrameSlotReady())
+                return;
+            FrameParams params{};
+            for (int i = 0; i < 16; i += 5)
+                params.view[i] = params.projection[i] = params.viewProjection[i] = params.skyViewProjection[i] = 1.f;
+            params.shadowQuality = options.shadowQuality;
+            params.shadowDistance = options.shadowDistance;
+            renderer->BeginFrame(params);
+            int width = 0, height = 0;
+            renderer->FramebufferSize(width, height);
+            if (!badge) {
+                const auto& image = ui::PerlinBadgeSource();
+                if (!image.pixels.empty())
+                    badge = renderer->UiCreateTexture(image.width, image.height, image.pixels.data(), true);
+            }
+            std::vector<UiVertex> quads;
+            quads.reserve(256);
+            auto flush = [&](bool logo) {
+                if (quads.empty())
+                    return;
+                UiDraw draw;
+                draw.mesh = renderer->UiCreateFrameQuadMesh(quads.data(), static_cast<uint32_t>(quads.size()));
+                draw.texture = logo ? badge : 0;
+                draw.premultiplied = false;
+                if (draw.mesh)
+                    renderer->UiSubmit(UiLayer::Top, draw);
+                quads.clear();
+            };
+            ui::StartupScreen(width, height, percent, [&](ui::StartupRect r, bool white, bool logo) {
+                if (logo && !badge)
+                    return;
+                if (logo)
+                    flush(false);
+                const float x = r.x, y = r.y, right = r.x + r.w, bottom = r.y + r.h;
+                const uint32_t color = white || logo ? 0xffffffffu : 0xff141414u;
+                const UiVertex vertices[] = {{x, y, 0, color, 0, 0}, {right, y, 0, color, 1, 0},
+                                             {right, bottom, 0, color, 1, 1}, {x, bottom, 0, color, 0, 1}};
+                quads.insert(quads.end(), vertices, vertices + 4);
+                if (logo)
+                    flush(true);
+            });
+            flush(false);
+            renderer->EndFrame();
+        };
+        startup(72);
         renderReady = true;
         StartSampleProfiler();
         Log("diagnostics",
@@ -155,9 +208,13 @@ namespace perlin {
             if (!root.empty())
                 assets.Configure(root, library);
         });
+        startup(88);
         handRenderer.Initialize(*renderer);
         entityRenderer.Initialize(*renderer);
         entityRenderer.SetItemRenderer(&handRenderer);
+        startup(100);
+        if (badge)
+            renderer->UiDestroyTexture(badge);
 
         camera.fov = options.fov;
         camera.nearPlane = 0.05f;
@@ -664,6 +721,9 @@ namespace perlin {
                 payload.write(event);
                 return mouseMods.Dispatch(abi::Event::MouseButton, payload, 5.0);
             });
+        } else if (ui::UiExperiments() && notifications.dismiss.serial &&
+                   (!input.Captured() || input.TextMode() || input.FreeCursor() || screens.AnyCoveringOpen())) {
+            inputManager.Poll({}, [&](float x, float y) { return notifications.DismissAt(x, y); });
         } else {
             inputManager.Poll();
         }

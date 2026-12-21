@@ -48,6 +48,12 @@ namespace perlin {
     }
 
     void Perlin::UpdateServerLayer(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
+        if (ui::UiExperiments()) {
+            const auto generation = connectGeneration.load();
+            if (!live || generation != notificationGeneration)
+                notifications.ResetServer();
+            notificationGeneration = generation;
+        }
         const auto hide = [&] {
             if (!serverLayer.shown)
                 return;
@@ -62,7 +68,12 @@ namespace perlin {
         if (!toast.text.empty() && now - toast.at > std::chrono::seconds(4))
             toast.text.clear();
         ui::ServerLayerData data;
-        if (toast.text.empty()) {
+        if (ui::UiExperiments()) {
+            GameSession::ServerToast t;
+            if (!notifications.Full() && live->TakeToast(t) && !modHost.DispatchModToast(t.title, t.message))
+                notifications.Push(std::move(t.title), std::move(t.message),
+                                   t.warning ? ui::NoticeKind::Warning : ui::NoticeKind::Info);
+        } else if (toast.text.empty()) {
             GameSession::ServerToast t;
             if (live->TakeToast(t) && !modHost.DispatchModToast(t.title, t.message)) {
                 toast.text = t.title + "\n" + t.message;

@@ -34,11 +34,16 @@ namespace perlin {
                 renderer->UiSubmit(UiLayer::Gui, draw);
             }
         }
+        notifications.dismiss = {};
         hudScreen.EnsureUi(f);
         if (hud) {
             int fbW = 0, fbH = 0;
             renderer->FramebufferSize(fbW, fbH);
             frame::ProfileScope hudScope(frame::Profiler::Hud);
+            const bool pointerUi = ui::UiExperiments() && (!input.Captured() || input.TextMode() ||
+                                                           input.FreeCursor() || !live || screens.AnyCoveringOpen());
+            if (ui::UiExperiments())
+                hud->Overlay().SetPrimaryDown(pointerUi && input.IsMouseDown(0));
             hud->Update(hudState, fbW, fbH, replayStudio.GuiScaleOption(fbW, fbH));
             if (pause.optionsUi.touchEditing) {
                 if (!pause.optionsUi.touchEditHidden) {
@@ -115,6 +120,12 @@ namespace perlin {
                 uiClickWasDown = pressed;
             }
             hudScreen.Present(f, fbW, fbH);
+            if (ui::UiExperiments() && !pause.optionsUi.touchEditing && !replayStudio.Exporting() &&
+                (!live || (options.showHud && hudState.visible && !death.IsOpen() && !WorldCovered())))
+                notifications.dismiss = hud->Overlay().RenderNotification(
+                    notifications.Tick(ui::Notifications::Clock::now()),
+                    pointerUi ? input.MouseX() : -1.f, pointerUi ? input.MouseY() : -1.f,
+                    titleUp && title.page == ui::TitlePage::Main);
             if (emoteScreen.IsOpen() && dollSelf)
                 emoteScreen.DrawPreview(entityRenderer, *dollSelf,
                                         std::chrono::duration<double>(f.frameStart - loop->startedAt).count(),

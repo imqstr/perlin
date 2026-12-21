@@ -38,7 +38,10 @@ if(_perlin_commit MATCHES "^[0-9a-fA-F]+$")
 else()
     set(_perlin_commit "")
 endif()
-set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/client/platform/sdl/AppPlatform_SDL.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
+set_property(SOURCE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/platform/sdl/AppPlatform_SDL.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/screen/screens/title/TitleController.cpp"
+    APPEND PROPERTY COMPILE_DEFINITIONS
     "PERLIN_BUILD_CHANNEL=\"${_perlin_channel}\"" "PERLIN_TITLE_COMMIT=\"${_perlin_commit}\"")
 
 # Optional upstream snapshot hint. No network access is required for local builds.

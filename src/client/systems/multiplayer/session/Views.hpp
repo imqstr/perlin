@@ -56,6 +56,7 @@ namespace perlin::session {
 
     struct ServerToast {
         std::string title, message;
+        bool warning = false;
     };
 
     struct InventoryUiOptions {

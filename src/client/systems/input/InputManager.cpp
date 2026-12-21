@@ -31,7 +31,7 @@ namespace perlin {
             }
     }
 
-    void InputManager::Poll(const MouseButtonFilter& mouseFilter) {
+    void InputManager::Poll(const MouseButtonFilter& mouseFilter, const PrimaryFilter& primaryFilter) {
         pressed.reset();
         ctrlPressed.reset();
         InputEvent ev;
@@ -45,6 +45,16 @@ namespace perlin {
                 const bool down = ev.type == InputEvent::MouseDown;
                 if (!down)
                     polledButtons.reset(ev.key);
+                // A top-layer control owns the whole click, including held-state polling.
+                if (ev.key == 0) {
+                    if (!down && input.consumedPrimary.exchange(false))
+                        continue;
+                    if (down && primaryFilter && primaryFilter(ev.x, ev.y)) {
+                        input.consumedPrimary = true;
+                        polledButtons.reset(0);
+                        continue;
+                    }
+                }
                 // Observation/cancellation before gameplay dispatch. A rejected press cannot
                 // become a held repeat, even across frames. Releases always clear state.
                 const bool cancel = mouseFilter && ev.physicalMouse && !grabMouse && !input.TextMode() &&

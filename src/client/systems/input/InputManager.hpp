@@ -24,7 +24,8 @@ namespace perlin {
         InputManager(Input& input, Options& options) : input(input), options(options) {}
 
         using MouseButtonFilter = std::function<bool(int, bool, float, float)>;
-        void Poll(const MouseButtonFilter& mouseFilter = {});
+        using PrimaryFilter = std::function<bool(float, float)>;
+        void Poll(const MouseButtonFilter& mouseFilter = {}, const PrimaryFilter& primaryFilter = {});
         bool InjectedDown(Action action) const;
 
         bool IsDown(Action action) const;

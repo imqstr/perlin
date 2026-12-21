@@ -145,6 +145,14 @@ int main() {
         Options options;
         InputManager manager(input, options);
         input.SetTextMode(true);
+        input.OnMouseMove(90, 70);
+        input.OnMouseDown(Mouse::Left);
+        manager.Poll({}, [](float x, float y) { return x == 90 && y == 70; });
+        CHECK(!input.IsMouseDown(Mouse::Left));
+        CHECK(manager.TakeGuiButtons().empty());
+        input.OnMouseUp(Mouse::Left);
+        manager.Poll();
+        CHECK(manager.TakeGuiButtons().empty());
         input.OnMouseMove(12, 34);
         input.OnKeyDown(Key::Shift);
         input.OnMouseDown(Mouse::Left);
