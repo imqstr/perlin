@@ -6,7 +6,8 @@ namespace perlin::interaction {
     struct InteractionTestAccess {
         static void Hotbar(Player& player, FrameContext& frame);
         static void BlockUse(Player& player, FrameContext& frame, const View& view, const ui::HudItem& held);
-        static void BreakTick(Player& player, FrameContext& frame, const ui::HudItem& held);
+        static void BreakTick(Player& player, FrameContext& frame, const ui::HudItem& held,
+                              double elapsed = 0.05);
         static void ReadyUseRepeat(Player& player);
     };
 }

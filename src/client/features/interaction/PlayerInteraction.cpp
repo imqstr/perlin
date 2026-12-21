@@ -526,6 +526,7 @@ namespace perlin::interaction {
         if (live && attackHeld && !live->World().Adventure().immutableWorld &&
             aimHit.kind == AimHit::Kind::Block) {
             const bool newTarget = !breaking || aimHit.bx != bkx || aimHit.by != bky || aimHit.bz != bkz;
+            bool startingAuthoritativeBreak = false;
             if (newTarget && breakDelayTicks > 0 && !breaking) {
             } else if (newTarget && dispatchModInteract(abi::InteractKind::StartBreak, aimHit.bx, aimHit.by,
                                                         aimHit.bz, aimHit.face, 0)) {
@@ -547,6 +548,7 @@ namespace perlin::interaction {
                         bkFace = aimHit.face;
                         breaking = true;
                         breakProgress = 0.0f;
+                        startingAuthoritativeBreak = live->ServerAuthoritativeBlockBreaking();
                         breakClock = customHardness == 0.0f ? tickSeconds : std::min(breakClock, tickSeconds);
                         hitTicks = 0;
                         live->Actions().SendBreakAction(0, bkx, bky, bkz, bkFace);
@@ -559,9 +561,7 @@ namespace perlin::interaction {
                 if (present && cur == 0)
                     StopBreaking(live);
             }
-            while (breaking && breakClock >= tickSeconds) {
-                breakClock -= tickSeconds;
-                SwingHand();
+            while (breaking && (startingAuthoritativeBreak || breakClock >= tickSeconds)) {
                 bool loaded = false;
                 const uint16_t id = live->NetLevel().GetBlock(bkx, bky, bkz, loaded);
                 const std::string blockName = loaded ? blockPalette.Name(id) : std::string();
@@ -584,6 +584,19 @@ namespace perlin::interaction {
                     }
                     step = destroy::ProgressPerTick(destroy::Lookup(blockName, customHardness), c);
                 }
+                // StartBreak marks time zero. Only instant breaks can finish in that input.
+                // Idle time or time spent on a previous target cannot count towards this block.
+                if (startingAuthoritativeBreak && step < 0.99999f) {
+                    breakClock = 0.0;
+                    live->EndBlockActionTick();
+                    break;
+                }
+                // Chaining one-tick blocks still consumes one tick per block at high frame rates.
+                if (breakClock < tickSeconds)
+                    break;
+                breakClock -= tickSeconds;
+                startingAuthoritativeBreak = false;
+                SwingHand();
                 if (!live->ServerAuthoritativeBlockBreaking())
                     live->Actions().SendBreakAction(18, bkx, bky, bkz, bkFace);
                 else

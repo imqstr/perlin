@@ -26,7 +26,8 @@ namespace perlin {
                     if (it != changes.crackStates.end())
                         changes.crackStates.erase(it);
                 } else {
-                    if (it == changes.crackStates.end()) {
+                    const bool fresh = it == changes.crackStates.end();
+                    if (fresh) {
                         if (bx == changes.lastClearedCrack[0] && by == changes.lastClearedCrack[1] &&
                             bz == changes.lastClearedCrack[2] &&
                             now - changes.lastClearedAt < std::chrono::milliseconds(750))
@@ -37,9 +38,8 @@ namespace perlin {
                             return;
                     }
                     session::BlockChanges::CrackState* c =
-                        it != changes.crackStates.end() ? &*it : &changes.crackStates.emplace_back();
-                    if (it == changes.crackStates.end() ||
-                        c->since == std::chrono::steady_clock::time_point{}) {
+                        fresh ? &changes.crackStates.emplace_back() : &*it;
+                    if (fresh || c->since == std::chrono::steady_clock::time_point{}) {
                         c->x = bx;
                         c->y = by;
                         c->z = bz;

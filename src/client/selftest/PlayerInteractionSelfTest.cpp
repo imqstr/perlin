@@ -25,8 +25,9 @@ namespace perlin::interaction {
         player.UpdateBlockUse(frame, held, false);
     }
 
-    void InteractionTestAccess::BreakTick(Player& player, FrameContext& frame, const ui::HudItem& held) {
-        player.mining.breakClock += 0.05;
+    void InteractionTestAccess::BreakTick(Player& player, FrameContext& frame, const ui::HudItem& held,
+                                          double elapsed) {
+        player.mining.breakClock += elapsed;
         player.UpdateBlockBreaking(frame, held, false);
     }
 
@@ -279,19 +280,39 @@ namespace perlin::selftest {
             FrameContext f;
             f.live = &session;
             r.Press(Action::Attack);
-            const auto mine = [&](int x) {
+            const auto mine = [&](int x, double elapsed = 0.05) {
                 auto& aim = r.interactionPlayer.aimHit;
                 aim.kind = AimHit::Kind::Block;
                 aim.bx = x;
                 aim.by = 64;
                 aim.bz = 2;
                 aim.face = 1;
-                interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, f, held);
+                interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, f, held, elapsed);
                 bool loaded = false;
                 return session.NetLevel().GetBlock(x, 64, 2, loaded) == 0 && loaded;
             };
+            const auto endStone = registerBlock("minecraft:end_stone");
+            for (int x : {9, 11})
+                session.NetLevel().SetBlock(x, 64, 2, endStone);
+            held.name = "minecraft:stone_pickaxe";
+            held.count = 1;
+            held.enchants = {{15, 1}};
+            t.Check(!mine(9, 2.0) && !r.interactionPlayer.localCrack.active,
+                    "starting a server-authoritative break does not spend the idle tick");
+            for (int tick = 1; tick < 15; ++tick)
+                t.Check(!mine(9), "Efficiency I stone pickaxe needs 15 elapsed ticks on end stone");
+            t.Check(mine(9), "end stone breaks on the fifteenth elapsed tick");
+            for (int tick = 0; tick < 5; ++tick)
+                t.Check(!mine(11), "held attack waits through the break delay");
+            for (int tick = 1; tick < 15; ++tick)
+                t.Check(!mine(11), "the next end stone takes the same number of ticks");
+            t.Check(mine(11), "held attack completes the second end stone after 15 ticks");
+            for (int tick = 0; tick < 5; ++tick)
+                mine(7);
+            held = {};
             t.Check(mine(2), "a torch breaks in a single Survival tick");
-            t.Check(mine(4), "holding attack breaks the next one-tick block on the next tick");
+            t.Check(!mine(4, 0.004), "a short render frame cannot chain another instant block");
+            t.Check(mine(4, 0.0461), "holding attack breaks the next one-tick block on the next tick");
             grounded.onGround = false;
             MovementProtocolTestAccess::Place(r.player, grounded);
             r.hudState.inWater = true;
