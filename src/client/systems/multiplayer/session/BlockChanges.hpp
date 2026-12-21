@@ -24,6 +24,7 @@ namespace perlin::session {
 
         struct CrackState {
             int x = 0, y = 0, z = 0;
+            uint16_t targetBlock = 0;
             double progress = 0.0;
             double perSecond = 0.0;
             std::chrono::steady_clock::time_point since;

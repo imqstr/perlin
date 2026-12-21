@@ -27,19 +27,29 @@ namespace perlin {
                         changes.crackStates.erase(it);
                 } else {
                     const bool fresh = it == changes.crackStates.end();
+                    // A speed update belongs to an existing break, never to the block
+                    // placed after it or to an already cancelled break.
+                    if (fresh && p.event == LevelEventPacketEvent::BlockBreakSpeed)
+                        return;
+                    bool present = false;
+                    const uint16_t cur = game.netLevel.GetBlock(bx, by, bz, present);
+                    if (!present || !cur ||
+                        (!fresh && it->targetBlock != cur &&
+                         p.event == LevelEventPacketEvent::BlockBreakSpeed)) {
+                        if (!fresh)
+                            changes.crackStates.erase(it);
+                        return;
+                    }
                     if (fresh) {
                         if (bx == changes.lastClearedCrack[0] && by == changes.lastClearedCrack[1] &&
                             bz == changes.lastClearedCrack[2] &&
                             now - changes.lastClearedAt < std::chrono::milliseconds(750))
                             return;
-                        bool present = false;
-                        const uint16_t cur = game.netLevel.GetBlock(bx, by, bz, present);
-                        if (present && cur == 0)
-                            return;
                     }
                     session::BlockChanges::CrackState* c =
                         fresh ? &changes.crackStates.emplace_back() : &*it;
-                    if (fresh || c->since == std::chrono::steady_clock::time_point{}) {
+                    if (fresh || c->targetBlock != cur || p.event == LevelEventPacketEvent::BlockStartBreak) {
+                        c->targetBlock = cur;
                         c->x = bx;
                         c->y = by;
                         c->z = bz;

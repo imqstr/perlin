@@ -390,6 +390,31 @@ namespace perlin::selftest {
             t.Check(brokeStone, "the held attack finishes ordinary Survival mining");
             for (int tick = 0; tick < 4; ++tick)
                 t.Check(!mine(8), "multi-tick Survival mining retains its post-break delay");
+            // The server can finish an ore before local prediction. The next ray may already
+            // point through it at a different block, even before the mouse release arrives.
+            r.Idle();
+            mine(7);
+            r.Press(Action::Attack);
+            session.NetLevel().SetBlock(13, 64, 2, stone);
+            session.NetLevel().SetBlock(14, 64, 2, torch);
+            mine(13);
+            mine(13);
+            session.NetLevel().SetBlock(13, 64, 2, 0);
+            t.Check(!mine(14) && !r.interactionPlayer.localCrack.active,
+                    "server removal must not immediately mine the next block");
+            r.Idle();
+            mine(14);
+            r.Press(Action::Attack);
+            t.Check(mine(14), "a new attack can break the adjacent block immediately");
+            r.Idle();
+            mine(7);
+            r.Press(Action::Attack);
+            session.NetLevel().SetBlock(15, 64, 2, stone);
+            mine(15);
+            mine(15);
+            session.NetLevel().SetBlock(15, 64, 2, torch);
+            t.Check(!mine(15) && !r.interactionPlayer.localCrack.active,
+                    "a replacement at the same coordinates cannot inherit a pending break");
             RegisterCustomBlocks({});
             t.Check(!G().serverBlocks.MiningHardness("test:mine_ore"),
                     "world replacement clears custom mining data");

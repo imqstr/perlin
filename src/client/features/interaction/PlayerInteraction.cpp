@@ -526,22 +526,41 @@ namespace perlin::interaction {
             breakClock -= tickSeconds;
             --breakDelayTicks;
         }
+        // The server can finish a break before local prediction. Check the original cell
+        // before following the ray through the new hole, including frames with no hit.
+        const auto interrupted = [&](uint16_t id, bool loaded) {
+            if (loaded && id == mining.targetBlock)
+                return false;
+            StopBreaking(live);
+            breakClock = 0.0;
+            breakDelayTicks = 5;
+            return true;
+        };
+        if (live && attackHeld && breaking) {
+            bool loaded = false;
+            const auto id = live->NetLevel().GetBlock(bkx, bky, bkz, loaded);
+            if (interrupted(id, loaded))
+                return;
+        }
         if (live && attackHeld && !live->World().Adventure().immutableWorld &&
             aimHit.kind == AimHit::Kind::Block) {
             const bool newTarget = !breaking || aimHit.bx != bkx || aimHit.by != bky || aimHit.bz != bkz;
             bool startingAuthoritativeBreak = false;
-            if (newTarget && breakDelayTicks > 0 && !breaking) {
-            } else if (newTarget && dispatchModInteract(abi::InteractKind::StartBreak, aimHit.bx, aimHit.by,
-                                                        aimHit.bz, aimHit.face, 0)) {
-            } else if (newTarget) {
+            if (newTarget && breaking)
                 StopBreaking(live);
+            if (newTarget && breakDelayTicks == 0 &&
+                !dispatchModInteract(abi::InteractKind::StartBreak, aimHit.bx, aimHit.by, aimHit.bz,
+                                     aimHit.face, 0)) {
                 if (ExtinguishTargetFire(*live, aimHit.bx, aimHit.by, aimHit.bz, aimHit.face)) {
                     live->EndBlockActionTick();
                     breakClock = 0.0;
                     breakDelayTicks = 5;
                 } else {
-                    const std::string targetName =
-                        BlockNameAt(*live, blockPalette, aimHit.bx, aimHit.by, aimHit.bz);
+                    bool loaded = false;
+                    const auto target = live->NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
+                    if (!loaded || !target)
+                        return;
+                    const std::string targetName = blockPalette.Name(target);
                     const auto customHardness = serverBlocks.MiningHardness(targetName);
                     if (MayStartBreaking(*live, held, targetName) &&
                         destroy::Lookup(targetName, customHardness).hardness >= 0.0f) {
@@ -549,6 +568,7 @@ namespace perlin::interaction {
                         bky = aimHit.by;
                         bkz = aimHit.bz;
                         bkFace = aimHit.face;
+                        mining.targetBlock = target;
                         breaking = true;
                         breakProgress = 0.0f;
                         startingAuthoritativeBreak = live->ServerAuthoritativeBlockBreaking();
@@ -558,16 +578,12 @@ namespace perlin::interaction {
                     }
                 }
             }
-            if (breaking) {
-                bool present = false;
-                const uint16_t cur = live->NetLevel().GetBlock(bkx, bky, bkz, present);
-                if (present && cur == 0)
-                    StopBreaking(live);
-            }
             while (breaking && (startingAuthoritativeBreak || breakClock >= tickSeconds)) {
                 bool loaded = false;
                 const uint16_t id = live->NetLevel().GetBlock(bkx, bky, bkz, loaded);
-                const std::string blockName = loaded ? blockPalette.Name(id) : std::string();
+                if (interrupted(id, loaded))
+                    return;
+                const std::string blockName = blockPalette.Name(id);
                 const auto customHardness = serverBlocks.MiningHardness(blockName);
                 float step = 0.0f;
                 if (!blockName.empty() && blockName != "minecraft:air") {

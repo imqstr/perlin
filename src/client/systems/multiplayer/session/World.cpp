@@ -210,6 +210,12 @@ namespace perlin {
                 ++it;
                 continue;
             }
+            bool loaded = false;
+            const auto current = netLevel.GetBlock(it->x, it->y, it->z, loaded);
+            if (!loaded || current != it->targetBlock) {
+                it = blockChanges.crackStates.erase(it);
+                continue;
+            }
             const double raw = it->progress + it->perSecond * age;
             if (raw > 1.25) {
                 it = blockChanges.crackStates.erase(it);

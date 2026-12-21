@@ -44,7 +44,7 @@ namespace perlin::interaction {
         double breakClock = 0, useClock = 0, swingClock = 0;
         std::string javaItem;
         int javaSlot = -1, javaEfficiency = 0;
-        uint16_t javaBlock = 0;
+        uint16_t targetBlock = 0;
     };
 
     // Click state shared by Java sessions.
