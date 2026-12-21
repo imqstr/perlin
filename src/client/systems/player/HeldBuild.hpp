@@ -32,13 +32,15 @@ namespace perlin::heldbuild {
 
         std::optional<Target> Next(const Hit& hit, glm::vec3 eye, glm::vec3 velocity, glm::vec3 moved,
                                    bool sneaking, int64_t nowNs, uint64_t simulationTick,
-                                   const std::function<bool(glm::ivec3)>& canBuildOver);
+                                   const std::function<bool(glm::ivec3)>& canBuildOver ,
+                                   bool survival = true);
+                                   
 
         void Built(const Target& clicked, glm::ivec3 cell, bool snappable, bool interactive, int64_t nowNs,
                    bool fromRepeat);
 
     private:
-        int64_t DelayNs(glm::vec3 moved, bool sneaking) const;
+        int64_t DelayNs(glm::vec3 moved, bool sneaking , bool survival) const;
 
         std::optional<uint64_t> lastAttemptTick;
         bool lastInteractive = false;
