@@ -296,7 +296,6 @@ public class PerlinActivity extends SDLActivity {
             for (PackageInstaller.SessionInfo info : installer.getMySessions()) {
                 if (info.isSealed() && getPackageName().equals(info.getAppPackageName())) {
                     Log.i("Perlin", "Waiting for APK installation session " + info.getSessionId());
-                    runOnUiThread(() -> Toast.makeText(this, R.string.update_pending, Toast.LENGTH_SHORT).show());
                     return true;
                 }
             }

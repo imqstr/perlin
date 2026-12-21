@@ -200,14 +200,26 @@ namespace perlin::selftest {
         {
             Rig r;
             r.ports.installing = true;
-            r.Click(ui::kTitleSingle);
-            r.Click(ui::kTitleMulti);
-            r.Click(ui::kTitleReplays);
+            r.ports.updateAvailable = true;
             r.Click(ui::kTitleUpdate);
-            t.Check(r.title.page == ui::TitlePage::Main && r.ports.Count("ActOnUpdate") == 0 &&
-                        r.ports.Count("JoinSingleplayer") == 0,
-                    "pending installation prevents gameplay and duplicate install actions");
-            r.ports.installing = false;
+            t.Equal(r.ports.Count("ActOnUpdate"), 0, "pending installation prevents duplicate installs");
+            r.Click(ui::kTitleReplays);
+            t.Check(r.title.page == ui::TitlePage::Replays, "pending installation allows replays");
+        }
+        {
+            Rig r;
+            r.ports.installing = true;
+            r.Click(ui::kTitleMulti);
+            t.Check(r.title.page == ui::TitlePage::Servers, "pending installation allows multiplayer");
+        }
+        {
+            Rig r;
+            r.ports.installing = true;
+            r.Click(ui::kTitleSingle);
+            t.Check(r.title.page == ui::TitlePage::CreateWorld, "pending installation allows singleplayer");
+        }
+        {
+            Rig r;
             r.Click(ui::kTitleSingle);
             t.Check(r.title.page == ui::TitlePage::CreateWorld,
                     "singleplayer with no worlds opens Create New World");
