@@ -74,8 +74,7 @@ namespace perlin::ui {
         left.push_back(d.version);
         left.push_back(
             T("perlin.debug.fps",
-              {N(d.fps) + (d.displayedFps >= 0 && d.fps == d.renderedFps ? " fps rendered (" : " fps (") +
-                   (d.displayedFps >= 0 ? N(d.displayedFps) + " displayed, " : std::string()) +
+              {N(d.fps) + " fps (" +
                    (d.renderedFps > 0 && d.renderedFps < d.fps ? N(d.renderedFps) + " rendered, "
                                                                : std::string()) +
                    T("perlin.debug.low", {N(d.lowFps)}) + ")",
