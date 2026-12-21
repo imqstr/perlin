@@ -193,6 +193,25 @@ namespace perlin::selftest {
                             std::fabs(live(false) - .12f) < 1e-6f,
                         "sprint toggles do not duplicate Speed I after a server-adjusted base");
             }
+            for (const int delay : {0, 1, 2}) {
+                Rig rig(protocol);
+                rig.Seed();
+                const auto adjusted = Attribute("minecraft:movement", .12f, .12f);
+                const auto live = [&](bool sprinting) {
+                    return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
+                                                              rig.session.GetEffects());
+                };
+                rig.Update({adjusted}, 0);
+                for (int i = 0; i < delay; ++i) {
+                    t.Check(std::fabs(live(false) - .12f) < 1e-6f, "the new default applies immediately");
+                    rig.Update({adjusted}, 0);
+                }
+                rig.Effect(1, 0, 0);
+                const float expected = delay < 2 ? .12f : .144f;
+                t.Check(std::fabs(live(true) - expected * 1.3f) < 1e-6f &&
+                            std::fabs(live(false) - expected) < 1e-6f,
+                        "only a recent default change can account for an incoming Speed I effect");
+            }
             for (const bool attributeFirst : {true, false}) {
                 Rig rig(protocol);
                 rig.Seed();

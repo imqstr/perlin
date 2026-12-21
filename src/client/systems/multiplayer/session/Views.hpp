@@ -121,6 +121,8 @@ namespace perlin::session {
         std::array<float, 3> base{};
         std::array<float, 2> limits{};
         float value = 0.1f;
+        float previousDefault = 0.0f;
+        int pendingDefaultFrames = 0;
     };
 
     struct AttributeUpdate {

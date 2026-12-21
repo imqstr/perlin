@@ -124,17 +124,12 @@ namespace perlin {
             return effect == effects.end() ? 0 : effect->amplifier + 1;
         }
 
-        void MatchEffectsInMovementDefault(GameSession::MovementAttributeState& state,
-                                           const PlayerAttributesEntry& entry,
+        void MatchEffectsInMovementDefault(GameSession::MovementAttributeState& state, float currentDefault,
                                            std::span<const GameSession::EffectState> effects) {
-            if (!state.known || !entry.modifiers.empty() || entry.current != entry.default_ ||
-                entry.default_ == state.base[2])
+            if (!state.pendingDefaultFrames)
                 return;
-
-            // A server can send an effect and its adjusted default in the
-            // same tick. The base change must account for the new effects.
             auto speedEffects = state.speedEffects;
-            float expected = state.base[2];
+            float expected = state.previousDefault;
             for (size_t i = 0; i < speedEffects.size(); ++i) {
                 const auto& modifier = physics::bds::kEffectSpeedModifiers[i];
                 const int level = SpeedEffectLevel(effects, modifier);
@@ -143,8 +138,11 @@ namespace perlin {
                     speedEffects[i].level = level;
                 }
             }
-            if (expected != state.base[2] && std::nextafter(expected, entry.default_) == entry.default_)
-                state.speedEffects = speedEffects;
+            if (expected != state.previousDefault) {
+                if (std::nextafter(expected, currentDefault) == currentDefault)
+                    state.speedEffects = speedEffects;
+                state.pendingDefaultFrames = 0;
+            }
         }
     }
 
@@ -181,7 +179,15 @@ namespace perlin {
     void GameSession::ApplyMovementAttribute(MovementAttributeState& state,
                                              const PlayerAttributesEntry& entry,
                                              std::span<const EffectState> activeEffects) {
-        MatchEffectsInMovementDefault(state, entry, activeEffects);
+        // An adjusted default and its effect can straddle a movement tick. Keep the
+        // old base through the next prediction only. Repeated snapshots do not extend it.
+        if (!state.known || !entry.modifiers.empty() || entry.current != entry.default_) {
+            state.pendingDefaultFrames = 0;
+        } else if (entry.default_ != state.base[2]) {
+            state.previousDefault = state.base[2];
+            state.pendingDefaultFrames = 2;
+        }
+        MatchEffectsInMovementDefault(state, entry.default_, activeEffects);
         const auto sprint = std::ranges::find_if(state.modifiers, IsSprintModifier);
         const auto previousSprint =
             sprint == state.modifiers.end() ? std::nullopt : std::make_optional(*sprint);
@@ -272,6 +278,11 @@ namespace perlin {
             std::array<float, 2> limits = state.limits;
             return physics::RecalculateAttribute(state.base, values, value, limits);
         };
+        if (state.pendingDefaultFrames) {
+            MatchEffectsInMovementDefault(state, state.base[2], effects);
+            if (state.pendingDefaultFrames)
+                --state.pendingDefaultFrames;
+        }
         bool effectsChanged = false;
         for (size_t i = 0; i < physics::bds::kEffectSpeedModifiers.size(); ++i) {
             const auto& modifier = physics::bds::kEffectSpeedModifiers[i];
