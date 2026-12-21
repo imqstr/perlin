@@ -65,6 +65,8 @@ namespace {
             "behavior_pack/entities",
             "resource_pack/sounds",
             "resource_pack/biomes",
+            "resource_pack/fogs",
+            "resource_pack/particles",
         };
         return dirs;
     }

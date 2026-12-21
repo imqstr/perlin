@@ -23,7 +23,9 @@ namespace {
     void WriteSnapshot(const fs::path& repo, const std::string& sha) {
         for (const char* file : {"resource_pack/blocks.json", "resource_pack/textures/terrain_texture.json",
                                  "metadata/vanilladata_modules/mojang-blocks.json", "resource_pack/ui/hud_screen.json",
-                                 "resource_pack/textures/ui/hotbar_0.png", "behavior_pack/blocks/example.json"}) {
+                                 "resource_pack/textures/ui/hotbar_0.png", "behavior_pack/blocks/example.json",
+                                 "resource_pack/biomes/test.json", "resource_pack/fogs/test.json",
+                                 "resource_pack/particles/test.json"}) {
             const auto path = repo / file;
             fs::create_directories(path.parent_path());
             std::ofstream(path) << sha;
@@ -104,6 +106,16 @@ int main() {
     Require(samples::ReadRevision(root / ".previous-repo") == oldSha, "backup missing");
     Require(!samples::NeedsRefresh(true, newSha, "") && !samples::NeedsRefresh(true, newSha, newSha),
             "offline or unchanged revision requires download");
+    // A previous client downloaded the same revision without fog or particles.
+    fs::remove_all(root / ".previous-repo");
+    fs::remove_all(root / "repo/resource_pack/fogs");
+    fs::remove_all(root / "repo/resource_pack/particles");
+    Require(BedrockSamples::Available(dir), "missing optional effects broke offline startup");
+    WriteSnapshot(root / ".refresh/repo", newSha);
+    BedrockSamples::PrepareStartup(dir);
+    Require(fs::exists(root / "repo/resource_pack/fogs/test.json") &&
+                fs::exists(root / "repo/resource_pack/particles/test.json"),
+            "same revision did not upgrade a legacy rendering cache");
     workers.Stop();
     fs::remove_all(root);
     std::puts("warm startup, legacy markers, nonblocking check, background download, cancellation, staging and activation passed");
