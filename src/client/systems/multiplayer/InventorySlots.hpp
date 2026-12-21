@@ -1,5 +1,6 @@
 #pragma once
 #include "protocol/Types.hpp"
+#include <string_view>
 
 namespace perlin::inventory {
 
@@ -7,6 +8,21 @@ namespace perlin::inventory {
                          kPlayerSlots = 56, kHorse0 = 56, kHorseCount = 17, kChest0 = 73, kChestCount = 54,
                          kMaxContainerSlots = 1024, kStackRequestSlots = 256,
                          kTotal = kChest0 + kMaxContainerSlots;
+
+    inline proto::StackRequestSlotInfo OutputSource(const proto::ItemStackRequest& request,
+                                                    std::string_view serverBrand) {
+        using C = proto::ContainerSlotType;
+        using A = proto::ItemStackRequestActionsEntryTypeId;
+        // Perlite validates slot 50 against the action that produced it. Other Bedrock
+        // servers use the shared created-item container for both kinds of output.
+        const bool recipe = !request.actions.empty() && request.actions.front().typeId == A::CraftRecipe;
+        proto::StackRequestSlotInfo source;
+        source.slotType.containerId =
+            recipe && serverBrand == "Perlite" ? C::CraftingOutput : C::CreativeOutput;
+        source.slot = 50;
+        source.stackId = request.requestId;
+        return source;
+    }
 
     struct ContainerState {
         bool chestOpen = false;
