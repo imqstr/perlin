@@ -1214,6 +1214,21 @@ namespace perlin::selftest {
                   "offhand swap uses an inventory transaction even when preview offhand is enabled");
         }
         {
+            GameSession session;
+            proto::StartGamePacket start;
+            start.dayCycleStopTime = 1727838;
+            start.currentTick = 0;
+            Inject(session, start);
+            double ticks = 0;
+            Check(session.World().GetTicks(ticks) && ticks >= 1727838 && ticks < 1727938,
+                  "StartGame seeds daylight even when the simulation tick is zero");
+            proto::SetTimePacket time;
+            time.time = 18000;
+            Inject(session, time);
+            Check(session.World().GetTicks(ticks) && ticks >= 18000 && ticks < 18100,
+                  "SetTime replaces the initial daylight estimate");
+        }
+        {
             using C = proto::ContainerSlotType;
             InventoryRig rig;
             proto::StartGamePacket start;

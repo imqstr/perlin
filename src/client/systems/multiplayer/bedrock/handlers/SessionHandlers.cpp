@@ -451,8 +451,14 @@ namespace perlin {
             }
             Log("bedrock", "time: dayCycleStopTime={} currentTick={}", p.dayCycleStopTime, p.currentTick);
             double known = 0.0;
-            if (!game.worldState.GetTicks(known) && p.currentTick > 0)
-                game.NoteTime(p.currentTick);
+            // Seed the sky until SetTime or SyncWorldClocks arrives. The simulation tick
+            // can be unrelated to the daylight cycle, especially on server transfers.
+            if (!game.worldState.GetTicks(known)) {
+                if (p.dayCycleStopTime >= 0)
+                    game.NoteTime(p.dayCycleStopTime);
+                else if (p.currentTick > 0)
+                    game.NoteTime(p.currentTick);
+            }
             RequestChunkRadius();
             SendLoadingScreen(true);
             loading.startGameSeen = true;
