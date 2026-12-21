@@ -49,17 +49,20 @@ namespace perlin {
         // ports. The route that answers is kept for the join.
         static bool Probe(const std::string& host, SignalingRoute& route, NetherNetServerInfo& info,
                           std::string& error, int timeoutSecs, const std::string& registration = {},
-                          bool* registered = nullptr, http::Session* signaling = nullptr) {
+                          bool* registered = nullptr, http::Session* signaling = nullptr,
+                          nethernet::JoinGate* gate = nullptr) {
             const auto candidates = SignalingCandidates(route);
             std::string firstError;
             for (size_t i = 0; i < candidates.size(); ++i) {
                 const SignalingRoute candidate = candidates[i];
                 const bool last = i + 1 == candidates.size();
                 if (ProbeAt(host, candidate, info, error, last ? timeoutSecs : std::min(timeoutSecs, 3),
-                            registration, registered, signaling)) {
+                            registration, registered, signaling, gate)) {
                     route = candidate;
                     return true;
                 }
+                if (gate && gate->rejected)
+                    return false;
                 if (firstError.empty())
                     firstError = error;
             }
@@ -71,7 +74,8 @@ namespace perlin {
             return ProbeAt(host, {port, 0, false}, info, error, timeoutSecs);
         }
 
-        bool Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity,
+        using ResolveIdentity = std::function<const ClientIdentity*()>;
+        bool Connect(const std::string& host, SignalingRoute route, const ResolveIdentity& resolveIdentity,
                      int probeTimeout, const nethernet::JoinPreference& preference = {},
                      const std::atomic<bool>* cancelled = nullptr);
         bool ConnectFriend(friendworld::Lease& lease, const ClientIdentity& identity);
@@ -111,7 +115,8 @@ namespace perlin {
     private:
         static bool ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
                             std::string& error, int timeoutSecs, const std::string& registration = {},
-                            bool* registered = nullptr, http::Session* signaling = nullptr);
+                            bool* registered = nullptr, http::Session* signaling = nullptr,
+                            nethernet::JoinGate* gate = nullptr);
         void OnReliableMessage(const uint8_t* data, size_t size);
         void OnUnreliableMessage(const uint8_t* data, size_t size);
 

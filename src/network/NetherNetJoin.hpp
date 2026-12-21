@@ -1,6 +1,7 @@
 #pragma once
 #include "network/Transport.hpp"
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string_view>
 
@@ -84,11 +85,29 @@ namespace perlin::nethernet {
         return "/v1/join?version=" + profile.version + "&protocol=" + std::to_string(profile.protocol) +
                "&platform=1&id=" + std::to_string(id);
     }
+    // A public advertisement can be fetched while the account signs in. Resolve the
+    // identity once, before any registration (including the 400/403 fallback).
+    struct JoinGate {
+        std::function<bool()> finish;
+        bool rejected = false;
+
+        bool Ready() {
+            if (finish) {
+                rejected = !finish();
+                finish = {};
+            }
+            return !rejected;
+        }
+    };
+
     // Some endpoints require the client profile even on the initial GET. Only
     // use a real connection's registration, never create one for a list ping.
-    template <typename Get> auto ProbeJoin(Get&& get, const std::string& registration, bool& registered) {
+    template <typename Get>
+    auto ProbeJoin(Get&& get, const std::string& registration, bool& registered, JoinGate* gate = nullptr) {
         registered = false;
         auto response = get("/v1/join");
+        if (gate && !gate->Ready())
+            return decltype(response){};
         if ((response.status == 400 || response.status == 403) && !registration.empty()) {
             response = get(registration);
             registered = response.status >= 200 && response.status < 300;

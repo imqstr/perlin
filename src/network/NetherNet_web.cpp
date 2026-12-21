@@ -86,7 +86,7 @@ namespace perlin {
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
                             std::string& error, int timeoutSecs, const std::string& registration,
-                            bool* registered, http::Session*) {
+                            bool* registered, http::Session*, nethernet::JoinGate*) {
         bool usedRegistration = false;
         auto r = nethernet::ProbeJoin(
             [&](const std::string& path) {
@@ -140,9 +140,13 @@ namespace perlin {
         return false;
     }
 
-    bool NetherNet::Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity,
-                            int probeTimeout, const nethernet::JoinPreference& preference,
-                            const std::atomic<bool>* cancelled) {
+    bool NetherNet::Connect(const std::string& host, SignalingRoute route,
+                            const ResolveIdentity& resolveIdentity, int probeTimeout,
+                            const nethernet::JoinPreference& preference, const std::atomic<bool>* cancelled) {
+        const auto* resolved = resolveIdentity();
+        if (!resolved)
+            return false;
+        const auto& identity = *resolved;
         Disconnect();
         receive = std::make_shared<ReceiveState>();
         lastError.clear();

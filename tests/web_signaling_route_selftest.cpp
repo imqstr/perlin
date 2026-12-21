@@ -21,6 +21,31 @@ int main() {
     info.protocol = 2225;
     info.version = "1.26.60";
     const auto registration = perlin::nethernet::JoinRegistrationPath(info, 15699385870366490501ULL);
+    for (bool signedIn : {false, true}) {
+        for (int status : {200, 400, 403, 500}) {
+            bool registered = true;
+            int requests = 0;
+            int resolutions = 0;
+            perlin::nethernet::JoinGate gate{[&] {
+                expect(requests, 1);
+                ++resolutions;
+                return signedIn;
+            }};
+            const auto response = perlin::nethernet::ProbeJoin(
+                [&](const std::string& path) {
+                    expect(resolutions, requests == 0 ? 0 : 1);
+                    expect(path, requests++ ? registration : std::string("/v1/join"));
+                    return perlin::http::Response{requests == 1 ? status : 200, {}, {}, {}};
+                },
+                registration, registered, &gate);
+            const bool retry = signedIn && (status == 400 || status == 403);
+            expect(response.status, !signedIn ? 0 : (retry ? 200 : status));
+            expect(requests, retry ? 2 : 1);
+            expect(registered, retry);
+            expect(gate.Ready(), signedIn);
+            expect(resolutions, 1);
+        }
+    }
     for (int status : {200, 400, 403, 404, 500}) {
         bool registered = false;
         int requests = 0;

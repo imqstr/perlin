@@ -129,13 +129,13 @@ namespace perlin {
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
                             std::string& error, int timeoutSecs, const std::string& registration,
-                            bool* registered, http::Session* signaling) {
+                            bool* registered, http::Session* signaling, nethernet::JoinGate* gate) {
         bool usedRegistration = false;
         auto response = nethernet::ProbeJoin(
             [&](const std::string& path) {
                 return HttpRequest(signaling, host, route, "GET", path, "", "", timeoutSecs);
             },
-            registration, usedRegistration);
+            registration, usedRegistration, gate);
         if (registered)
             *registered = usedRegistration;
         const int status = response.status;
@@ -164,9 +164,9 @@ namespace perlin {
         receive->Unreliable(data, size);
     }
 
-    bool NetherNet::Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity,
-                            int probeTimeout, const nethernet::JoinPreference& preference,
-                            const std::atomic<bool>* cancelled) {
+    bool NetherNet::Connect(const std::string& host, SignalingRoute route,
+                            const ResolveIdentity& resolveIdentity, int probeTimeout,
+                            const nethernet::JoinPreference& preference, const std::atomic<bool>* cancelled) {
         Disconnect();
         receive = std::make_shared<ReceiveState>();
         lastError.clear();
@@ -184,12 +184,18 @@ namespace perlin {
         NetherNetServerInfo initial{};
         nethernet::ApplyJoinProfile(initial, preference);
         const auto registrationPath = nethernet::JoinRegistrationPath(initial, netId);
+        const ClientIdentity* resolved = nullptr;
+        nethernet::JoinGate gate{[&] {
+            resolved = resolveIdentity();
+            return resolved != nullptr;
+        }};
         http::Session signaling;
         bool registered = false;
         if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered,
-                   &signaling))
+                   &signaling, &gate))
             return false;
-        Log("startup", "NetherNet signaling route found after {} ms", elapsedMs());
+        const auto& identity = *resolved;
+        Log("startup", "NetherNet signaling route and authentication ready after {} ms", elapsedMs());
         Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
             serverInfo.version);
         if (!nethernet::ApplyJoinProfile(serverInfo, preference)) {

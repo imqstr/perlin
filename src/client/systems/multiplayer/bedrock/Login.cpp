@@ -518,9 +518,17 @@ namespace perlin {
             }
         }
         Log("perlin", "connecting to {}:{} transport=nethernet", host, port);
-        if (!FinishAuthentication() || game.Cancelled())
+        bool authFailed = false;
+        const auto resolveIdentity = [&]() -> const ClientIdentity* {
+            if (!FinishAuthentication() || game.Cancelled()) {
+                authFailed = true;
+                return nullptr;
+            }
+            TraceJoin("authentication ready");
+            return game.identity.get();
+        };
+        if ((!direct || game.Cancelled()) && !resolveIdentity())
             return false;
-        TraceJoin("authentication ready");
         if (injectedTransport) {
             net = std::move(injectedTransport);
         } else {
@@ -535,8 +543,10 @@ namespace perlin {
             auto nether = std::make_unique<NetherNet>();
             if (!(game.connectionState.friendLease
                       ? nether->ConnectFriend(*game.connectionState.friendLease, *game.identity)
-                      : nether->Connect(host, route, *game.identity, 10, preference,
+                      : nether->Connect(host, route, resolveIdentity, 10, preference,
                                         &game.connectionState.cancelled))) {
+                if (authFailed)
+                    return false;
                 game.lastError = "transport: NetherNet: " + nether->LastError();
                 game.SetDisconnectInfo(-1, game.lastError, true);
                 game.state = GameSession::State::Failed;
