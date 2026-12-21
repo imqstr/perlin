@@ -42,6 +42,97 @@ namespace {
 int main() {
     McFont::Instance().UseBuiltin();
     {
+        // A slot action starts a cursor effect without changing the retained layout.
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "screen":{"type":"panel","size":[100,80],"collection_name":"container_items","controls":[
+                {"slot":{"type":"input_panel","collection_index":0,"size":[20,20],"controls":[
+                    {"button":{"type":"button","button_mappings":[
+                        {"from_button_id":"button.menu_select","to_button_id":"button.container_take_all_place_all","mapping_type":"pressed"},
+                        {"from_button_id":"button.menu_secondary_select","to_button_id":"button.container_take_half_place_one","mapping_type":"pressed"}
+                    ]}}
+                ]}},
+                {"ring":{"type":"image","texture":"textures/ring","size":[14,14],"follows_cursor":true,
+                    "alpha":0,"anims":["@test.delay"],"animation_reset_name":"button.ring_end"}}
+            ]}
+        })json"));
+        BuildReport report;
+        auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+        CHECK(tree);
+        ChestItems data;
+        AnimHost anim;
+        UiServices svc;
+        svc.anim = &anim;
+        svc.animDef = [](const std::string& ref, const std::string&) {
+            if (ref == "@test.delay")
+                return Parse(
+                    R"({"anim_type":"alpha","from":0,"to":0,"duration":0.001,"play_event":"button.container_take_all_place_all","next":"@test.show"})");
+            if (ref == "@test.show")
+                return Parse(R"({"anim_type":"alpha","from":1,"to":1,"duration":0.04,"next":"@test.hide"})");
+            return Parse(
+                R"({"anim_type":"alpha","from":0,"to":0,"duration":0.001,"end_event":"button.ring_end"})");
+        };
+        EvaluationCache cache;
+        SceneEmitter emitter;
+        emitter.SetSlotNamer([](const LNode& n) {
+            return n.type == "input_panel" ? "k" + std::to_string(n.index) : std::string();
+        });
+        auto frame = [&](double time, float x, float y) {
+            anim.now = time;
+            const auto* root = EvaluateTree(*tree, data, svc, cache, 100, 80);
+            emitter.SetPointer(x, y);
+            return emitter.Emit(*root, 100, 80, EmitLayout::Chest);
+        };
+        auto ring = [](const SceneDoc& doc) -> const SceneNode* {
+            for (const auto& node : doc.scene.nodes)
+                if (node.src == "textures/ring")
+                    return &node;
+            return nullptr;
+        };
+        CHECK(!ring(frame(1, 50, 40)));
+        CHECK(!emitter.PointerMoved(10, 10));
+        CHECK(anim.observedEvents.contains("button.container_take_all_place_all"));
+        CHECK(!emitter.FirePointerAction(anim, "k1", false));
+        CHECK(emitter.FirePointerAction(anim, "k0", true));
+        CHECK(anim.events.contains("button.container_take_half_place_one"));
+        CHECK(!ring(frame(2, 50, 40)));
+        for (double t : {3., 4.}) {
+            anim.now = t;
+            CHECK(emitter.FirePointerAction(anim, "k0", false));
+            auto doc = frame(t + .02, 30, 25);
+            CHECK(ring(doc) && ring(doc)->x == 23 && ring(doc)->y == 18);
+            CHECK(emitter.PointerMoved(60, 40));
+            doc = frame(t + .03, 60, 40);
+            CHECK(ring(doc) && ring(doc)->x == 53 && ring(doc)->y == 33);
+            CHECK(!ring(frame(t + .1, 60, 40)));
+        }
+    }
+    {
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "screen":{"type":"panel","size":[100,80],"controls":[
+                {"bounds":{"type":"panel","size":[40,30],"controls":[
+                    {"follower":{"type":"panel","size":[10,10],"follows_cursor_inside_parent":true,
+                        "controls":[{"child":{"type":"image","texture":"textures/probe","size":[6,6]}}]}},
+                    {"sibling":{"type":"image","texture":"textures/static","size":[4,4]}}
+                ]}}
+            ]}
+        })json"));
+        BuildReport report;
+        auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+        CHECK(tree);
+        auto root = EvaluateTree(*tree, ChestItems{}, UiServices{}, 100, 80);
+        CHECK(root);
+        SceneEmitter emitter;
+        emitter.SetPointer(-10, 90);
+        const auto doc = emitter.Emit(*root, 100, 80, EmitLayout::Chest);
+        const auto& nodes = doc.scene.nodes;
+        CHECK(nodes.size() >= 2);
+        const auto& child = nodes[nodes.size() - 2];
+        CHECK(child.src == "textures/probe" && child.x == 32 && child.y == 47);
+        CHECK(nodes.back().src == "textures/static" && nodes.back().x == 48 && nodes.back().y == 38);
+    }
+    {
         // $container_title is the raw container name, so packs can switch layouts on it.
         auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
             "namespace":"chest",

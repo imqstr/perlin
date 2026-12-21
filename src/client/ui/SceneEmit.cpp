@@ -621,9 +621,41 @@ namespace perlin::ui {
         }
     }
 
+    bool SceneEmitter::FirePointerAction(AnimHost& host, const std::string& command, bool secondary) const {
+        const auto it = pointerActions.find(command);
+        if (it == pointerActions.end())
+            return false;
+        const auto& action = secondary ? it->second.secondary : it->second.primary;
+        if (action.empty())
+            return false;
+        host.Fire(action);
+        return true;
+    }
+
     void SceneEmitter::VisitButton(const LNode& n, SceneWriter& out) {
         const bool enabled = n.enabled;
         const std::string command = enabled ? ButtonCommand(n) : std::string();
+        if (const auto* mappings = n.Get("button_mappings");
+            emitLayout == EmitLayout::Chest && !command.empty() && mappings) {
+            auto& actions = pointerActions[command];
+            for (const auto& mapping : mappings->ArrayOrEmpty()) {
+                if (!PointerButtonMapping(mapping))
+                    continue;
+                const auto* mode = mapping.Find("mapping_type");
+                if (mode && mode->StringOrEmpty() == "double_pressed")
+                    continue;
+                const auto* to = mapping.Find("to_button_id");
+                const auto* from = mapping.Find("from_button_id");
+                if (!to || to->StringOrEmpty().empty() || to->StringOrEmpty().starts_with('$'))
+                    continue;
+                const std::string_view source = from ? from->StringOrEmpty() : std::string_view{};
+                if (source == "button.menu_secondary_select" && actions.secondary.empty())
+                    actions.secondary = to->StringOrEmpty();
+                else if ((source.empty() || source == "button.menu_select" || source == "button.menu_ok") &&
+                         actions.primary.empty())
+                    actions.primary = to->StringOrEmpty();
+            }
+        }
         const std::string defName = n.Str("default_control"), hoverName = n.Str("hover_control"),
                           pressedName = n.Str("pressed_control"), lockedName = n.Str("locked_control");
         const bool hasLocked = !enabled && !lockedName.empty() && FindKid(n, lockedName) != nullptr;
@@ -1034,6 +1066,44 @@ namespace perlin::ui {
     void SceneEmitter::Visit(const LNode& n, SceneWriter& out) {
         if (!n.visible || (n.alpha <= 0 && n.descendantAlpha <= 0))
             return;
+        // A slot, clip or named layer can visit the same control again inside its wrapper.
+        if (parent == &n)
+            return VisitProjected(n, out);
+        const auto* outer = parent;
+        parent = &n;
+        if (outer && emitLayout == EmitLayout::Chest && (n.alpha > 0 || !n.kids.empty()) &&
+            (n.Bool("follows_cursor", false) || n.Bool("follows_cursor_inside_parent", false))) {
+            followsPointer = true;
+            // Substitute the pointer for the parent anchor. The evaluated position already
+            // includes anchor_to, authored offsets and the current animation sample.
+            const auto anchor = n.Str("anchor_from");
+            const float fx = anchor.ends_with("left") || anchor == "left_middle"     ? 0.f
+                             : anchor.ends_with("right") || anchor == "right_middle" ? 1.f
+                                                                                     : .5f;
+            const float fy = anchor.starts_with("top") ? 0.f : anchor.starts_with("bottom") ? 1.f : .5f;
+            const float px = outer->ax + shiftX, py = outer->ay + shiftY;
+            float dx = pointerX - (px + outer->w * fx);
+            float dy = pointerY - (py + outer->h * fy);
+            if (n.Bool("follows_cursor_inside_parent", false)) {
+                const float left = outer->ax - n.ax, top = outer->ay - n.ay;
+                dx = std::clamp(dx, left, left + std::max(0.f, outer->w - n.w));
+                dy = std::clamp(dy, top, top + std::max(0.f, outer->h - n.h));
+            }
+            const float oldX = shiftX, oldY = shiftY;
+            shiftX += dx;
+            shiftY += dy;
+            out.Translate(dx, dy);
+            VisitProjected(n, out);
+            out.Translate(-dx, -dy);
+            shiftX = oldX;
+            shiftY = oldY;
+        } else {
+            VisitProjected(n, out);
+        }
+        parent = outer;
+    }
+
+    void SceneEmitter::VisitProjected(const LNode& n, SceneWriter& out) {
         // A pack can put the named content beside the viewport instead of under it.
         // Clip that content to its own port and leave sibling chrome stationary.
         const auto portFor = []<typename Node>(const Node& node) -> const LNode* {
@@ -1249,6 +1319,8 @@ namespace perlin::ui {
             ClearScrollIndex();
         contentDelta = 0;
         emitLayout = layout;
+        followsPointer = false;
+        pointerActions.clear();
         sliderTracks.clear();
         SceneWriter writer;
         unknown.clear();

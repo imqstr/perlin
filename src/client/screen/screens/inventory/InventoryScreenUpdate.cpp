@@ -535,7 +535,7 @@ namespace perlin::screen {
         sig(v.output);
         sig(v.cursor);
         if (signature != this->signature || !hud.Overlay().HasOverlay() ||
-            (useCustomLayout && this->chestUi.NeedsAnimationFrame())) {
+            (useCustomLayout && this->chestUi.NeedsAnimationFrame(gx, gy))) {
             this->signature = signature;
             std::string error;
             ui::SceneDoc chestDoc;
@@ -619,6 +619,8 @@ namespace perlin::screen {
                 if (event.type == InputEvent::MouseDown) {
                     if (this->dragButton != 0)
                         continue;
+                    if (this->jsonPanel)
+                        this->chestUi.PointerAction(id, isRight);
                     if (id == "close") {
                         this->closeClicked = true;
                         break;
@@ -682,6 +684,8 @@ namespace perlin::screen {
         const bool fresh = now - this->openedAt > std::chrono::milliseconds(v.javaEdition ? 0 : 150);
         const bool leftEdge = left && !this->leftDown, rightEdge = right && !this->rightDown;
         if (live && fresh) {
+            if (this->jsonPanel && this->dragButton == 0 && (leftEdge || rightEdge))
+                this->chestUi.PointerAction(this->hoverId, !leftEdge);
             const bool slotTarget = this->hoverAddr >= 0 && this->hoverAddr != ui::kInvAddrOutput;
             if (this->dragButton == 0 && (leftEdge || rightEdge) && !v.cursor.Empty() && slotTarget &&
                 !host.input.IsKeyDown(Key::Shift)) {

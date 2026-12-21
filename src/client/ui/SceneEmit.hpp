@@ -69,6 +69,10 @@ namespace perlin::ui {
                       bool inheritedClip = false, std::string_view animatedWidgetPath = {});
         void EndBox();
         void Append(const std::vector<SceneNode>& nodes);
+        void Translate(float dx, float dy) {
+            ox -= dx;
+            oy -= dy;
+        }
         void TranslateY(float delta) {
             oy -= delta;
         }
@@ -145,6 +149,14 @@ namespace perlin::ui {
         const std::vector<std::string>& UnknownRenderers() const {
             return unknown;
         }
+        void SetPointer(float x, float y) {
+            pointerX = x;
+            pointerY = y;
+        }
+        bool PointerMoved(float x, float y) const {
+            return followsPointer && (x != pointerX || y != pointerY);
+        }
+        bool FirePointerAction(AnimHost& host, const std::string& command, bool secondary) const;
         void SetSlotNamer(std::function<std::string(const LNode&)> namer) {
             slotNamer = std::move(namer);
         }
@@ -189,7 +201,15 @@ namespace perlin::ui {
 
     private:
         EmitLayout emitLayout = EmitLayout::Hud;
+        float pointerX = 0, pointerY = 0, shiftX = 0, shiftY = 0;
+        bool followsPointer = false;
+        const LNode* parent = nullptr;
+        struct PointerActions {
+            std::string primary, secondary;
+        };
+        std::unordered_map<std::string, PointerActions> pointerActions;
         void Visit(const LNode& n, SceneWriter& out);
+        void VisitProjected(const LNode& n, SceneWriter& out);
         void EmitImage(const LNode& n, SceneWriter& out);
         void EmitLabel(const LNode& n, SceneWriter& out);
         void VisitButton(const LNode& n, SceneWriter& out);

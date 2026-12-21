@@ -34,8 +34,9 @@ namespace perlin::ui {
         bool Ready() const {
             return state.load() == 2;
         }
-        bool NeedsAnimationFrame() const {
-            return animations.NeedsFrame();
+        void PointerAction(const std::string& command, bool secondary);
+        bool NeedsAnimationFrame(float x, float y) const {
+            return emitter.PointerMoved(x, y) || animations.NeedsFrame();
         }
         bool CanBuild(std::string_view screen) const;
         bool Build(const InventoryView& view, const std::string& screen, int guiW, int guiH, SceneDoc& doc,

@@ -247,6 +247,14 @@ namespace perlin::ui {
         ++interactionRevision;
     }
 
+    void ChestUi::PointerAction(const std::string& command, bool secondary) {
+        if (animations.host.observedEvents.empty())
+            return;
+        animations.Sample();
+        if (emitter.FirePointerAction(animations.host, command, secondary))
+            ++interactionRevision;
+    }
+
     bool ChestUi::SelectTab(std::string_view command) {
         if (!SelectRadio(command, radioSelection))
             return false;
@@ -402,6 +410,7 @@ namespace perlin::ui {
         if (!root)
             return false;
         current = &view;
+        emitter.SetPointer(view.mouseX, view.mouseY);
         doc = emitter.Emit(*root, static_cast<float>(guiW), static_cast<float>(guiH), EmitLayout::Chest);
         current = nullptr;
         // A fade-in can hide every slot on its first frame. Validate once controls settle.
