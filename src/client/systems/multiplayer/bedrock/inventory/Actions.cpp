@@ -92,9 +92,6 @@ namespace perlin {
         } else if (a >= inventory::kWork0 && a < inventory::kPlayerSlots) {
             type = C::CraftingInput;
             slot = 32 + a - inventory::kWork0;
-        } else if (a == inventory::kOutput) {
-            type = C::CreativeOutput;
-            slot = 50;
         } else if (a == inventory::kCursor) {
             type = C::Cursor;
             slot = 0;
@@ -149,7 +146,10 @@ namespace perlin {
         a.typeId = type;
         a.legacyTypeId = LegacyActionId(type);
         a.count = static_cast<uint8_t>(n);
-        items.StackAddress(a.source, src, sourceRaw);
+        if (src == inventory::kOutput)
+            a.source = inventory::OutputSource(request, items.game.ServerBrand());
+        else
+            items.StackAddress(a.source, src, sourceRaw);
         items.StackAddress(a.destination, dst, destinationRaw);
         request.actions.push_back(a);
         if (destinationInfo.Empty()) {

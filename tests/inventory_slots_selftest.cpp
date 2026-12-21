@@ -51,6 +51,22 @@ int main() {
     CHECK(ResponseAddress(C::CraftingInput, 40, closed) == inventory::kWork0 + 8);
     CHECK(ResponseAddress(C::CraftingInput, 41, closed) == -1);
     CHECK(ResponseAddress(C::CreativeOutput, 50, closed) == inventory::kOutput);
+    CHECK(ResponseAddress(C::CraftingOutput, 50, closed) == inventory::kOutput);
+    using A = proto::ItemStackRequestActionsEntryTypeId;
+    proto::ItemStackRequest request;
+    request.requestId = -7;
+    request.actions.emplace_back().typeId = A::CraftRecipe;
+    request.actions.emplace_back().typeId = A::ResultsDeprecated;
+    request.actions.emplace_back().typeId = A::Consume;
+    const auto output = inventory::OutputSource(request, "Perlite");
+    CHECK(output.slotType.containerId == C::CraftingOutput && output.slot == 50 && output.stackId == -7);
+    CHECK(!output.slotType.dynamicContainerId);
+    CHECK(inventory::OutputSource(request, "vanilla").slotType.containerId == C::CreativeOutput);
+    request.actions.emplace_back().typeId = A::Place;
+    CHECK(inventory::OutputSource(request, "Perlite").slotType.containerId == C::CraftingOutput);
+    request.actions.clear();
+    request.actions.emplace_back().typeId = A::CraftCreative;
+    CHECK(inventory::OutputSource(request, "Perlite").slotType.containerId == C::CreativeOutput);
 
     for (const C type : {C::Container, C::Shulker, C::Barrel}) {
         CHECK(ResponseAddress(type, 0, closed) == -1);
