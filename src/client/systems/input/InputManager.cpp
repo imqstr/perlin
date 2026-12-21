@@ -138,7 +138,8 @@ namespace perlin {
                 if (ev.type == InputEvent::Char)
                     typed.push_back({true, ev.key, false});
                 else if (ev.type == InputEvent::KeyDown || ev.type == InputEvent::KeyRepeat)
-                    typed.push_back({false, ev.key, ev.ctrl, ev.shift, -1, ev.type == InputEvent::KeyRepeat});
+                    typed.push_back(
+                        {false, ev.key, ev.ctrl || ev.command, ev.shift, -1, ev.type == InputEvent::KeyRepeat});
                 if (ev.type == InputEvent::MouseDown && ev.key >= Mouse::Middle) {
                     if (ev.key != Mouse::Middle)
                         typed.push_back(

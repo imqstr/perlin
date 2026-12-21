@@ -1,21 +1,27 @@
 #include "client/systems/input/Input.hpp"
 
 namespace perlin {
+    void Input::QueueKey(InputEvent::Type type, int key) {
+        InputEvent event{type, key, 0, 0, false, IsKeyDown(Key::Shift), IsKeyDown(Key::Control)};
+#ifdef __APPLE__
+        // Command may already be released by the time the UI polls this event.
+        event.command = IsKeyDown(Key::LeftWin) || IsKeyDown(Key::RightWin);
+#endif
+        events.enqueue(event);
+    }
+
     void Input::OnKeyDown(int key) {
         keys[key & 0xFF] = true;
-        events.enqueue({InputEvent::KeyDown, key, 0, 0, false, IsKeyDown(Key::Shift),
-                        IsKeyDown(Key::Control)});
+        QueueKey(InputEvent::KeyDown, key);
     }
 
     void Input::OnKeyUp(int key) {
         keys[key & 0xFF] = false;
-        events.enqueue({InputEvent::KeyUp, key, 0, 0, false, IsKeyDown(Key::Shift),
-                        IsKeyDown(Key::Control)});
+        QueueKey(InputEvent::KeyUp, key);
     }
 
     void Input::OnKeyRepeat(int key) {
-        events.enqueue({InputEvent::KeyRepeat, key, 0, 0, false, IsKeyDown(Key::Shift),
-                        IsKeyDown(Key::Control)});
+        QueueKey(InputEvent::KeyRepeat, key);
     }
 
     void Input::OnChar(int codepoint) {

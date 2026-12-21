@@ -17,6 +17,7 @@ namespace perlin {
         bool physicalMouse = false;
         bool shift = false;
         bool ctrl = false;
+        bool command = false;
     };
 
     inline void AtomicAdd(std::atomic<float>& target, float value) {
@@ -211,6 +212,7 @@ namespace perlin {
         moodycamel::ConcurrentQueue<InputEvent> events;
 
     private:
+        void QueueKey(InputEvent::Type type, int key);
         friend class InputManager;
         std::atomic<bool> consumedPrimary{false};
         std::atomic<bool> menuTap{false};

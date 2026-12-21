@@ -36,6 +36,30 @@ namespace {
 }
 
 int main() {
+    // Release the modifier before polling, as can happen with a quick paste.
+    for (int modifier : {Key::Control, Key::LeftWin, Key::RightWin}) {
+        Input input;
+        Options options;
+        InputManager manager(input, options);
+        input.SetTextMode(true);
+        input.OnKeyDown(modifier);
+        input.OnKeyDown('V');
+        input.OnKeyUp('V');
+        input.OnKeyUp(modifier);
+        input.OnKeyDown('V');
+        manager.Poll();
+        const auto typed = manager.TakeTyped();
+        CHECK(typed.size() == 3);
+        if (typed.size() == 3) {
+#ifdef __APPLE__
+            CHECK(typed[1].ctrl);
+#else
+            CHECK(typed[1].ctrl == (modifier == Key::Control));
+#endif
+            CHECK(typed[1].key == 'V' && !typed[1].character);
+            CHECK(!typed[2].ctrl);
+        }
+    }
 #ifndef PERLIN_UWP
     {
         namespace fs = std::filesystem;
