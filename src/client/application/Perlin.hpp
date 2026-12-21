@@ -183,7 +183,7 @@ namespace perlin {
         void BeginFrame(FrameContext& f);
         void ImportDroppedFiles();
         void UpdateLook(FrameContext& f);
-        void UpdateCameraEffects();
+        void UpdateCameraEffects(FrameContext& f);
         void UpdateSleepingCamera(FrameContext& f);
         void RestorePlayerCamera();
         void TrackDamage();

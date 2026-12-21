@@ -121,7 +121,7 @@ namespace perlin {
         camera.pitch = cameraPlayerView[4];
     }
 
-    void Perlin::UpdateCameraEffects() {
+    void Perlin::UpdateCameraEffects(FrameContext& f) {
         if (replayStudio.UsesEditorCamera()) {
             cameraDetached = false;
             cameraModeForced = false;
@@ -129,9 +129,13 @@ namespace perlin {
             camera.mode = PerspectiveMode::FirstPerson;
             return;
         }
+        const CameraPose playerView{{camera.x, camera.y, camera.z}, camera.yaw, camera.pitch};
         UpdateServerCameraEffects();
-        if (cameraDetached)
+        if (cameraDetached) {
+            // The server camera can fly independently of the local player's model.
+            f.playerViewBeforeOverride = playerView;
             return;
+        }
         const glm::vec3 eye(camera.x, camera.y, camera.z);
         const float yaw = camera.yaw, pitch = camera.pitch;
         const float fov = camera.fov;
@@ -189,7 +193,7 @@ namespace perlin {
         if (!bed)
             return;
 
-        f.sleepPlayerView = CameraPose{{camera.x, camera.y, camera.z}, camera.yaw, camera.pitch};
+        f.playerViewBeforeOverride = CameraPose{{camera.x, camera.y, camera.z}, camera.yaw, camera.pitch};
         cameraPlayerView[0] = camera.x;
         cameraPlayerView[1] = camera.y;
         cameraPlayerView[2] = camera.z;

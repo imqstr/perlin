@@ -207,10 +207,10 @@ namespace perlin::worldview {
         }
         glm::vec3 selfEye(camera.x, camera.y, camera.z);
         float selfYaw = camera.yaw, selfPitch = camera.pitch;
-        if (f.sleepPlayerView) {
-            selfEye = f.sleepPlayerView->position;
-            selfYaw = f.sleepPlayerView->yaw;
-            selfPitch = f.sleepPlayerView->pitch;
+        if (f.playerViewBeforeOverride) {
+            selfEye = f.playerViewBeforeOverride->position;
+            selfYaw = f.playerViewBeforeOverride->yaw;
+            selfPitch = f.playerViewBeforeOverride->pitch;
         } else {
             modHost.DetachedPlayerView(selfEye, selfYaw, selfPitch);
         }

@@ -71,6 +71,21 @@ namespace {
                   actors[1].Has(entity::flag::Riding) && actors[1].yaw == actor.headYaw,
               "without seat metadata, the native pose preserves the player's server position");
 
+        entity::Entity carrier = actor;
+        carrier.vehicleUid = 0;
+        carrier.pos = {-29.5, 42.87, 8.5};
+        carrier.prevPos = {-7.5, 47.37, -1.5};
+        entity::Entity tnt;
+        tnt.type = "minecraft:tnt";
+        tnt.vehicleUid = carrier.uniqueId;
+        for (bool native : {false, true}) {
+            actors = {carrier, tnt};
+            renderer.ResolveSeats(actors, native);
+            Check(glm::distance(actors[1].pos, glm::dvec3(-29.5, 44, 8.5)) < 0.0001 &&
+                      glm::distance(actors[1].prevPos, glm::dvec3(-7.5, 48.5, -1.5)) < 0.0001,
+                  "player-carried TNT follows the projectile centre above full blocks and slabs");
+        }
+
         SetEntityDataPacket data;
         data.runtimeEntityId = 9;
         auto& seat = data.metadata.emplace_back();

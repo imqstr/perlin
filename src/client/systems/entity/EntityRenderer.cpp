@@ -132,6 +132,13 @@ namespace perlin::entity {
                 const double height = rider.shulker && v.type == "minecraft:minecart" ? 0.1875 : rider.offset;
                 e.pos = v.pos + glm::dvec3(0, height, 0);
                 e.prevPos = v.prevPos + glm::dvec3(0, height, 0);
+            } else if (!e.javaEdition && v.isPlayer && e.type == "minecraft:tnt" && !e.riderSeatOffset) {
+                // A player acting as a projectile carrier tracks the centre of
+                // primed TNT at eye level. DrawWorldBlock expects its feet.
+                constexpr double halfHeight = 0.98 / 2.0;
+                const glm::dvec3 offset(0, kPlayerEye - halfHeight, 0);
+                e.pos = v.pos + offset;
+                e.prevPos = v.prevPos + offset;
             } else if (nativeRider) {
                 e.riderRootYOffset = bedrock::RiderRootYOffset(v.type);
                 e.yaw = e.riderRotation.BodyYaw(v.yaw, e.headYaw);

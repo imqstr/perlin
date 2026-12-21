@@ -471,7 +471,7 @@ namespace perlin {
         UpdateBenchmark(f);
         UpdateWorldIcon();
 
-        UpdateCameraEffects();
+        UpdateCameraEffects(f);
         UpdateSleepingCamera(f);
         view.SampleEyeEnvironment(f);
 #if defined(_WIN32) || defined(PERLIN_UWP)
