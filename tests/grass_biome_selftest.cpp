@@ -518,7 +518,7 @@ int main() {
     BuildChunkMesh(javaLevel, {0, 0}, mesh, &blocks, &javaTints, nullptr, TerrainLighting::BedrockStyle);
     mesh.End();
     Check(CheckQuads(mesh, 4, 0, 4, -1, 0x448822, 2), "Bedrock style uses the client biome grass tint");
-    const auto near = [](float a, float b) {
+    const auto closeEnough = [](float a, float b) {
         return std::abs(a - b) < 0.00001f;
     };
     const auto checkCross = [&](int x, int y, int z, float cx, float bottom, float cz, int tile) {
@@ -530,8 +530,8 @@ int main() {
             ++count;
             for (int k = 0; k < 4; ++k) {
                 const auto& v = mesh.Vertices()[4 * i + k];
-                Check(near(std::abs(v.x - cx), 0.45f) && near(std::abs(v.z - cz), 0.45f) &&
-                          (near(v.y, bottom) || near(v.y, bottom + 1)),
+                Check(closeEnough(std::abs(v.x - cx), 0.45f) && closeEnough(std::abs(v.z - cz), 0.45f) &&
+                          (closeEnough(v.y, bottom) || closeEnough(v.y, bottom + 1)),
                       "wrong Bedrock plant vertex");
                 Check(static_cast<int>(v.light >> 16) == tile, "wrong Bedrock plant texture");
             }
@@ -549,10 +549,11 @@ int main() {
     checkCross(12, 1, 12, 12.75f, 1, 12.35f, tall.top);
     using namespace mesh_detail;
     const auto flower = BedrockPlantOffset(BedrockPlant("minecraft:poppy"), 4, 0, 4);
-    Check(near(flower.x, -0.11666667f) && near(flower.z, 0.11666667f) && flower.y == 0,
+    Check(closeEnough(flower.x, -0.11666667f) && closeEnough(flower.z, 0.11666667f) && flower.y == 0,
           "flowers should only shift horizontally");
     const auto fern = BedrockPlantOffset(BedrockPlant("minecraft:fern"), -5, 4, 8);
-    Check(near(fern.x, -0.01666667f) && near(fern.y, -0.05333333f) && near(fern.z, -0.25f),
+    Check(closeEnough(fern.x, -0.01666667f) && closeEnough(fern.y, -0.05333333f) &&
+              closeEnough(fern.z, -0.25f),
           "wrong fern offset at negative coordinates");
     Check(BedrockPlant("fixture:short_grass") == PlantPlacement::None, "custom plant was overridden");
     Check(javaTints.Grass(cherry) == TintRgb(0xb6db61), "Bedrock meshing leaves the Java palette intact");
