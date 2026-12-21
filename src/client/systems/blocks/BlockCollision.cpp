@@ -308,7 +308,10 @@ namespace perlin {
         const bool foreign = ownName.contains(':') && !ownName.starts_with("minecraft:");
         Info info;
         bool voxelShaped = false;
-        if (!chosen) {
+        if (chosen) {
+            // A custom block can have an empty collision shape and still be selectable.
+            info.shape.isAir = false;
+        } else {
             std::vector<Box> voxel;
             if (foreign && VoxelShapeRegistry::Instance().Find(ownName, voxel) && !voxel.empty()) {
 

@@ -1,6 +1,7 @@
 #include "util/EnvVar.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
+#include "client/systems/resources/ServerBlocks.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
@@ -145,6 +146,23 @@ int main(int argc, char** argv) {
     if (!world.Selection(1, 64, 1, boxes) || boxes.empty()) {
         std::fprintf(stderr, "a learned stone block must become targetable\n");
         return 12;
+    }
+    constexpr int32_t customId = 19889;
+    palette.LearnName(customId, "test:chest");
+    CustomBlockCollision chest;
+    chest.base = {true, {{1.f / 16, 0, 1.f / 16, 15.f / 16, 14.f / 16, 15.f / 16}}};
+    chest.selection = chest.base;
+    level.SetBlock(1, 64, 1, palette.InternRuntime(customId));
+    for (bool solid : {true, false}) {
+        if (!solid)
+            chest.base.boxes.clear();
+        ServerBlocks::Instance().SetCollision("test:chest", chest);
+        const auto shape = world.QueryTerrain(1, 64, 1);
+        if (shape.isAir || shape.Empty() == solid || !world.Selection(1, 64, 1, boxes) || boxes.size() != 1 ||
+            boxes[0].x0 != 1.0 / 16 || boxes[0].y1 != 14.0 / 16 || boxes[0].z1 != 15.0 / 16) {
+            std::fprintf(stderr, "a custom block must retain its selection box independently of collision\n");
+            return 13;
+        }
     }
     std::printf("block_classify %s\n", actual);
     return 0;
