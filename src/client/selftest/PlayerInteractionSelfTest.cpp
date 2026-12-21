@@ -28,7 +28,7 @@ namespace perlin::interaction {
     void InteractionTestAccess::BreakTick(Player& player, FrameContext& frame, const ui::HudItem& held,
                                           double elapsed) {
         player.mining.breakClock += elapsed;
-        player.UpdateBlockBreaking(frame, held, false);
+        player.UpdateBlockBreaking(frame, held, frame.live && frame.live->GameType() == 1);
     }
 
     void InteractionTestAccess::ReadyUseRepeat(Player& player) {
@@ -222,6 +222,58 @@ namespace perlin::selftest {
             r.interactionPlayer.localCrack.active = true;
             r.interactionPlayer.StopBreaking(nullptr);
             t.Check(!r.interactionPlayer.localCrack.active, "stopping breaking clears the local crack");
+        }
+        {
+            InteractionRig r;
+            GameSession session;
+            session.BeginReplayMode("creative-breaking", 7, kBedrockProtocol);
+            MovementProtocolTestAccess::Initialize(session);
+            proto::SetPlayerGameTypePacket mode;
+            mode.gamemode = static_cast<decltype(mode.gamemode)>(1);
+            session.InjectIncoming(mode.kId, net::Encode(mode));
+            auto& palette = G().blockPalette;
+            const auto hash = BlockPalette::HashState("minecraft:stone", {});
+            palette.LearnName(hash, "minecraft:stone");
+            session.NetLevel().EnsureChunk(0, 0);
+            session.NetLevel().SetBlock(2, 64, 3, palette.Intern(hash));
+            int destroys = 0, predictions = 0;
+            session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+                net::ReadStream stream(body.data(), body.size());
+                if (id == proto::PlayerActionPacket::kId) {
+                    proto::PlayerActionPacket packet;
+                    t.Check(proto::Read(stream, packet), "decode creative player action");
+                    if (packet.action == proto::Action::CreativePlayerDestroyBlock) {
+                        ++destroys;
+                        t.Check(packet.runtimeEntityId == 7 && packet.position.x == 2 &&
+                                    packet.position.y == 64 && packet.position.z == 3 && packet.face == 1,
+                                "creative destroy identifies the player, block and face");
+                    }
+                } else if (id == proto::PlayerAuthInputPacket::kId) {
+                    proto::PlayerAuthInputPacket packet;
+                    t.Check(proto::Read(stream, packet), "decode creative movement");
+                    if (packet.blockAction)
+                        for (const auto& entry : *packet.blockAction) {
+                            t.Check(entry.action != proto::Action::CreativePlayerDestroyBlock,
+                                    "creative destroy stays out of the movement action list");
+                            if (entry.action == proto::Action::PredictBreak)
+                                ++predictions;
+                        }
+                }
+            });
+            FrameContext frame;
+            frame.live = &session;
+            auto& aim = r.interactionPlayer.aimHit;
+            aim.kind = AimHit::Kind::Block;
+            aim.bx = 2;
+            aim.by = 64;
+            aim.bz = 3;
+            aim.face = 1;
+            r.Press(Action::Attack);
+            interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame, {}, 0.05);
+            session.Actions().SendMove({});
+            session.SetSentTap({});
+            t.Equal(destroys, 1, "creative attack sends one standalone destroy action");
+            t.Equal(predictions, 1, "creative attack retains server-authoritative prediction");
         }
         {
             InteractionRig r;

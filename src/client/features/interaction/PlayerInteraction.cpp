@@ -340,6 +340,9 @@ namespace perlin::interaction {
             return false;
         if (ExtinguishTargetFire(live, x, y, z, face))
             return true;
+        if (!live.IsJava())
+            live.Actions().SendBreakAction(static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock),
+                                           x, y, z, face);
         live.Actions().SendBreakAction(0, x, y, z, face);
         if (live.ServerAuthoritativeBlockBreaking()) {
             live.Actions().SendBreakAction(27, x, y, z, face);

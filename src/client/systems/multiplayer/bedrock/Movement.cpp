@@ -212,7 +212,9 @@ namespace perlin {
     bool bedrock::Interactions::SendBreakAction(uint32_t action, int bx, int by, int bz, int face) {
         auto& motion = game.motionState;
 
-        if (!game.ServerAuthoritativeBlockBreaking()) {
+        // Creative destroy is a standalone PlayerAction even with server-authoritative breaking.
+        if (action == static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock) ||
+            !game.ServerAuthoritativeBlockBreaking()) {
             if (action == 26 || action == 27)
                 return true;
             proto::PlayerActionPacket actionPacket;
