@@ -115,16 +115,21 @@ namespace {
                     {"name":"minecraft:tall_grass","serialization_id":"tile.tall_grass",
                      "properties":[{"name":"upper_block_bit"}]}]})");
             Write(rp / "blocks.json", R"({
-                "grass":{"textures":{"up":"grass_top","down":"dirt","side":"grass_side"}},
+                "grass":{"textures":{"up":"grass_top","down":"dirt","side":"grass_side"},
+                    "carried_textures":{"up":"grass_carried","down":"dirt","side":"held_side"}},
                 "short_grass":{"textures":"short_grass"},
                 "bush":{"textures":"bush"},
                 "tall_grass":{"textures":{"up":"tall_grass_top","down":"tall_grass_bottom","side":"sunflower_additional"}}})");
             Write(rp / "textures/terrain_texture.json", R"({"texture_data":{
                 "grass_side":{"textures":{"path":"textures/blocks/grass_side","overlay_color":"#df6827"}},
+                "held_side":{"textures":{"path":"textures/blocks/grass_side","overlay_color":"#00ff00"}},
                 "short_grass":{"textures":"textures/blocks/tallgrass"},
                 "bush":{"textures":"textures/blocks/bush"},
                 "tall_grass_top":{"textures":"textures/blocks/double_plant_grass_top"},
                 "tall_grass_bottom":{"textures":"textures/blocks/double_plant_grass_bottom"}}})");
+            Texture("textures/blocks/grass_carried.png", 16, [](int, int) {
+                return 0xff79c05a;
+            });
             Texture("textures/blocks/grass_top.png", 16, [](int, int) {
                 return 0xffcdcdcd;
             });
@@ -229,6 +234,19 @@ int main() {
     mesh.End();
     const auto& ground = blocks.Look(grass);
     const auto& tall = blocks.Look(tallLower);
+    const auto& held = ground.carriedFaces;
+    Check(held[0] == ground.bottom && held[1] && held[1] != ground.top && held[2] != ground.side,
+          "carried grass must use its own top and sides with dirt below");
+    Check(held[2] == held[3] && held[3] == held[4] && held[4] == held[5], "inconsistent carried sides");
+    std::vector<uint8_t> sidePixels;
+    Check(blocks.TilePixels(held[2], sidePixels) && sidePixels.size() >= 4 && sidePixels[0] == 0 &&
+              sidePixels[1] == 205 && sidePixels[2] == 0 && sidePixels[3] == 255,
+          "carried overlay should use the pack colour without modifying the terrain mask");
+    const auto cube = BlockGeometry::CarriedCube(held);
+    Check(cube.size() == 6, "missing held cube faces");
+    for (size_t i = 0; i < cube.size(); ++i)
+        Check(cube[i].tile == held[i] && cube[i].dir == i && cube[i].tint == -1, "wrong held face");
+    Check(BlockGeometry::CarriedCube({1, 2, 0, 4, 5, 6}).empty(), "partial cube must use fallback");
     Check(CheckQuads(mesh, 4, 0, 4, ground.top, 0x92bc58, 1), "wrong tint on grass block top");
     Check(CheckQuads(mesh, 4, 0, 4, ground.overlayTile, 0x92bc58, 4), "wrong tint on grass side overlay");
     Check(CheckQuads(mesh, 4, 0, 4, ground.side, 0xffffff, 4), "grass side dirt took the biome tint");

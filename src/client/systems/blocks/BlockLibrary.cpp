@@ -260,6 +260,7 @@ namespace perlin {
             : lib(library), root(vanillaRoot), vanilla(vanilla) {}
 
         int Resolve(const std::string& texName, std::string* resolvedPath = nullptr);
+        int ResolveCarried(const std::string& name);
         bool ApplyJavaGrassSide(BlockAppearance& app, const std::string& path) {
             return lib.ApplyJavaGrassSide(app, root, path);
         }
@@ -284,6 +285,7 @@ namespace perlin {
         void NoteOverlay(const json::View& e, int tile);
         void RememberBaseTint(const std::string& texName, const json::View& entry);
 
+        std::unordered_map<std::string, int> carriedTiles;
         BlockLibrary& lib;
         const std::string& root;
         const VanillaDefinitions& vanilla;
@@ -296,6 +298,7 @@ namespace perlin {
             : lib(library), textures(textures), vanilla(vanilla), local(local) {}
 
         std::optional<BlockAppearance> Build(const std::string& name) const;
+        void ResolveCarriedFaces(const std::string& name, BlockAppearance& app) const;
 
     private:
         struct VanillaFlags {
@@ -412,6 +415,55 @@ namespace perlin {
         if (entry.isString())
             return Fetch(entry.str(), resolvedPath);
         return ResolveListed(entry, resolvedPath);
+    }
+
+    int TextureResolver::ResolveCarried(const std::string& name) {
+        if (name.empty())
+            return 0;
+        auto [it, inserted] = carriedTiles.try_emplace(name, 0);
+        if (!inserted)
+            return it->second;
+        const int tile = Resolve(name);
+        if (!tile)
+            return 0;
+        const auto texture = vanilla.terrainData[name]["textures"];
+        const std::string overlay = texture["overlay_color"].str();
+        if (overlay.empty())
+            return it->second = tile;
+
+        // Carried grass can share the world's alpha mask but has its own fixed overlay colour.
+        unsigned r, g, b;
+        if (lib.nextTile >= lib.MaxTiles() || overlay.size() != 7 ||
+            sscanf(overlay.c_str(), "#%02x%02x%02x", &r, &g, &b) != 3)
+            return 0;
+        const int tinted = lib.NewTile();
+        const size_t bytes = static_cast<size_t>(lib.tilePx) * lib.tilePx * 4;
+        auto* dst = lib.atlas.data() + tinted * bytes;
+        std::copy_n(lib.atlas.data() + tile * bytes, bytes, dst);
+        TintGrassSideBase({dst, bytes}, {r / 255.0f, g / 255.0f, b / 255.0f});
+        return it->second = tinted;
+    }
+
+    void AppearanceBuilder::ResolveCarriedFaces(const std::string& name, BlockAppearance& app) const {
+        if (app.shape != BlockAppearance::Shape::Cube || !name.starts_with("minecraft:"))
+            return;
+        const auto carried = vanilla.blocks[VanillaKey(name, name.substr(10))]["carried_textures"];
+        if (carried.isString()) {
+            app.carriedFaces.fill(textures.ResolveCarried(carried.str()));
+            return;
+        }
+        if (!carried.isObject())
+            return;
+        constexpr const char* faces[] = {"down", "up", "north", "south", "west", "east"};
+        for (size_t i = 0; i < app.carriedFaces.size(); ++i) {
+            const auto face = carried[faces[i]];
+            const auto key = i >= 2 && !face.isString() ? carried["side"] : face;
+            app.carriedFaces[i] = textures.ResolveCarried(key.str());
+            if (!app.carriedFaces[i]) {
+                app.carriedFaces.fill(0);
+                return;
+            }
+        }
     }
 
     std::string AppearanceBuilder::VanillaKey(const std::string& name, const std::string& bare) const {
@@ -965,10 +1017,13 @@ namespace perlin {
         lastFileMisses = 0;
         stallStreak = 0;
         BuildGlassVariants();
-        complete = true;
-        ready = true;
         AverageCarriedColours(textures);
         TintWaterAppearances(vanillaRpRoot);
+        // Keep terrain tile indices stable and publish only after all item faces are available.
+        for (auto& [name, app] : appearances)
+            builder.ResolveCarriedFaces(name, app);
+        complete = true;
+        ready = true;
         {
             std::lock_guard lock(lookMutex);
             std::ranges::fill(localLook, nullptr);

@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/blocks/BlockModels.hpp"
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -45,6 +46,7 @@ namespace perlin {
         }
 
         const ModelEntry* Find(uint16_t localId);
+        static std::vector<ModelQuad> CarriedCube(const std::array<int, 6>& tiles);
         std::vector<ModelQuad> ItemQuads(const std::string& name, uint32_t runtimeId);
 
     private:

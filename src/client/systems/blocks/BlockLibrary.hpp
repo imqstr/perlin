@@ -42,6 +42,7 @@ namespace perlin {
         Shape shape = Shape::Cube;
         bool cutout = false;
         std::string texTop, texSide, texBottom;
+        std::array<int, 6> carriedFaces{}; // down, up, north, south, west, east
     };
 
     class AppearanceBuilder;

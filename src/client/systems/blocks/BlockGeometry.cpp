@@ -841,6 +841,24 @@ namespace perlin {
         return it == geometries.end() ? nullptr : &it->second;
     }
 
+    std::vector<ModelQuad> BlockGeometry::CarriedCube(const std::array<int, 6>& tiles) {
+        if (std::ranges::find(tiles, 0) != tiles.end())
+            return {};
+        std::vector<ModelQuad> faces(tiles.size());
+        for (size_t f = 0; f < tiles.size(); ++f) {
+            auto& quad = faces[f];
+            quad.dir = quad.shadeDir = static_cast<uint8_t>(f);
+            quad.tint = quad.cull = -1;
+            quad.tile = tiles[f];
+            for (int i = 0; i < 4; ++i) {
+                std::copy_n(kFaceVerts[f][i], 3, quad.pos[i]);
+                quad.uv[i][0] = i >= 2 ? 16.0f : 0.0f;
+                quad.uv[i][1] = i == 1 || i == 2 ? 16.0f : 0.0f;
+            }
+        }
+        return faces;
+    }
+
     std::vector<ModelQuad> BlockGeometry::ItemQuads(const std::string& name, uint32_t runtimeId) {
         if (runtimeId) {
             auto& palette = BlockPalette::Instance();

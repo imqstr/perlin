@@ -73,9 +73,9 @@ namespace perlin::ui {
         bool ItemTextureFrame(const std::string& key, size_t frame, Texture& out);
         bool BlocksReady();
         bool ItemIcon(const std::string& key, Texture& out);
-        // A Java inventory model or a server block mesh with its own compact texture atlas.
+        // An inventory model, carried cube or server mesh with a compact texture atlas.
         // Used for held and dropped blocks; unlike ItemIcon, it keeps 3D geometry.
-        bool ItemMesh(const HudItem& item, std::vector<attachable::Quad>& out, Texture& atlas);
+        bool ItemMesh(const HudItem& item, bool bedrock, std::vector<attachable::Quad>& out, Texture& atlas);
         bool HasHead(const std::string& key);
         void SetHead(const std::string& key, Texture head);
         void EraseHead(const std::string& key);

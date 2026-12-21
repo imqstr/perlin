@@ -471,7 +471,8 @@ namespace perlin::ui {
         }
     }
 
-    bool UiAssets::ItemMesh(const HudItem& item, std::vector<attachable::Quad>& out, Texture& atlas) {
+    bool UiAssets::ItemMesh(const HudItem& item, bool bedrock, std::vector<attachable::Quad>& out,
+                            Texture& atlas) {
         out.clear();
         if (!blocks || !blocks->Ready())
             return false;
@@ -507,6 +508,13 @@ namespace perlin::ui {
         };
         if (item.name.contains(':') && !item.name.starts_with("minecraft:")) {
             customQuads = blocks->Geometry().ItemQuads(item.name, item.blockRuntimeId);
+            if (!collect(customQuads))
+                return false;
+        } else if (bedrock) {
+            const auto* appearance = blocks->LookByName(itemvisual::BlockAppearanceKey(item.name));
+            if (!appearance || !appearance->carriedFaces[0])
+                return false;
+            customQuads = BlockGeometry::CarriedCube(appearance->carriedFaces);
             if (!collect(customQuads))
                 return false;
         } else {

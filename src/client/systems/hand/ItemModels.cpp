@@ -625,7 +625,7 @@ namespace perlin {
         const bool flatKind =
             flatBed || flatBedrock || (display.found && display.kind == itemdisplay::Entry::Kind::Flat);
         Texture itemAtlas;
-        if ((custom || (!bedrockRendering && !flatKind)) && assets.ItemMesh(item, model.quads, itemAtlas)) {
+        if ((custom || !flatKind) && assets.ItemMesh(item, bedrockRendering, model.quads, itemAtlas)) {
             model.texture =
                 renderer->UiCreateTexture(itemAtlas.width, itemAtlas.height, itemAtlas.pixels.data(), false);
             if (model.texture) {
