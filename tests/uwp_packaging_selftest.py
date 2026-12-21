@@ -37,7 +37,7 @@ assert "if: github.event_name != 'pull_request'" in uwp_job
 assert 'Sign pull request package with development certificate' in uwp_job
 assert 'dist/Perlin-xbox-x64.zip' in uwp_job and 'name: xbox-sideload' in uwp_job
 assert 'needs: [publication, native, windows-arm64, flatpak, web, android, ios]' in workflow
-for platform in ('xbox', 'freebsd', 'openbsd', 'netbsd'):
+for platform in ('xbox', 'freebsd', 'openbsd', 'netbsd', 'macos-x64'):
     assert f'needs: [publication, release, {platform}]' in workflow
     assert f"needs.release.result == 'success' && needs.{platform}.result == 'success'" in workflow
 assert 'perlin_uwp_stage' in (root / 'platforms/xbox/Build-Uwp.ps1').read_text()

@@ -89,6 +89,29 @@ class ReleaseAssets(unittest.TestCase):
         self.assertEqual((xbox['platform'], xbox['arch'], xbox['kind']), ('xbox', 'x64', 'appx'))
         self.assertEqual(xbox['url'], 'https://github.com/example/perlin/releases/download/nightly/' + path.name)
 
+    def test_late_intel_mac_release_and_rollback(self):
+        manifest = dict(tag='nightly', commit='a' * 40, run=17, files=[])
+        self.packages.rename(self.root / 'optional')
+        self.packages = self.root / 'optional'
+        self.make_zip('Perlin-macos-x64.zip')
+        (self.packages / 'Perlin-macos-x64.dmg').write_bytes(b'disk image')
+        (self.root / 'downloads.json').write_text(json.dumps(manifest))
+        notes = self.root / 'release-notes.md'
+        notes.write_text('| macos-x64 | Published separately if successful |\nAvailable packages:\n')
+        env = dict(os.environ, OPTIONAL_PLATFORM='macos-x64', RELEASE_TAG='nightly',
+                   GITHUB_REPOSITORY='example/perlin', PERLIN_SOURCE_SHA=manifest['commit'],
+                   GITHUB_RUN_NUMBER='17')
+        for _ in range(2):
+            subprocess.run([sys.executable, attach_optional.__file__], cwd=self.root, env=env, check=True)
+        live = json.loads((self.root / 'downloads.json').read_text())
+        self.assertEqual([f['name'] for f in live['files']], ['Perlin-macos-x64.dmg', 'Perlin-macos-x64.zip'])
+        self.assertIn('| macos-x64 | success |', notes.read_text())
+        for f in live['files']:
+            self.assertEqual(notes.read_text().count(f['name']), 1)
+            self.assertIn(f['sha256'], (self.root / 'SHA256SUMS.txt').read_text())
+        history = nightly_history.merge([], live, '0.1.0', 17, manifest['commit'])
+        self.assertEqual([f['name'] for f in history[0]['files']], ['Perlin-macos-x64.zip'])
+
     def test_independent_late_packages(self):
         manifest = dict(tag='nightly', commit='a' * 40, run=17, files=[])
         for platform in ('openbsd', 'xbox', 'freebsd', 'netbsd'):

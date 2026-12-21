@@ -108,11 +108,8 @@ jobs:
             snapshot: true
           - name: macos-arm64
             os: macos-15
-          - name: macos-x64
-            os: macos-15-intel
-            snapshot: true
 
-    steps:
+    steps: &native-steps
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.PERLIN_SOURCE_SHA }}
@@ -437,6 +434,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload
+        if: matrix.name != 'macos-x64'
         uses: actions/upload-artifact@v7
         with:
           path: pkg/Perlin-${{ matrix.name }}.zip
@@ -506,8 +504,18 @@ jobs:
         env:
           MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
         run: sh tools/package/make-dmg.sh dist "pkg/Perlin-${{ matrix.name }}.dmg"
+      - name: Upload Intel Mac packages for independent publication
+        if: matrix.name == 'macos-x64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-x64-sideload
+          path: |
+            pkg/Perlin-macos-x64.zip
+            pkg/Perlin-macos-x64.dmg
+          compression-level: 0
+          if-no-files-found: error
       - name: Upload macOS disk image
-        if: runner.os == 'macOS'
+        if: matrix.name == 'macos-arm64'
         uses: actions/upload-artifact@v7
         with:
           path: pkg/Perlin-${{ matrix.name }}.dmg
@@ -564,6 +572,28 @@ jobs:
           path: pkg/Perlin-${{ matrix.name }}.AppImage
           archive: false
           if-no-files-found: error
+
+  macos-x64:
+    permissions:
+      contents: read
+      actions: read
+    needs: publication
+    name: ${{ matrix.name }}
+    concurrency:
+      group: build-native-${{ matrix.name }}-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-x64
+            os: macos-15-intel
+            cache_size: 500M
+            appimage: ""
+            snapshot: true
+    steps: *native-steps
 
   shader-pack:
     needs: publication
@@ -1931,7 +1961,7 @@ jobs:
                    "", "| Build job | Result |", "| --- | --- |"]
           text += [f"| {name} | {item['result']} |" for name, item in sorted(results.items())]
           text += [f"| {platform} | Published separately if successful |"
-                   for platform in ("xbox", "freebsd", "openbsd", "netbsd")]
+                   for platform in ("xbox", "freebsd", "openbsd", "netbsd", "macos-x64")]
           text += ["", "Only packages uploaded by this workflow run are included. Missing platforms are not carried over from older releases.",
                    "", "Available packages:"] + [f"- `{entry['name']}`" for entry in manifest['files']]
           report = "\n".join(text) + "\n"
@@ -2083,7 +2113,11 @@ jobs:
           fi
           gh release view "$RELEASE_TAG" --json body --jq .body > release-notes.md
           python3 tools/package/attach_optional.py
-          gh release upload "$RELEASE_TAG" "optional/Perlin-$OPTIONAL_PLATFORM-x64.zip" --clobber
+          packages=("optional/Perlin-$OPTIONAL_PLATFORM-x64.zip")
+          if [[ "$OPTIONAL_PLATFORM" == macos-x64 ]]; then
+            packages=(optional/Perlin-macos-x64.zip optional/Perlin-macos-x64.dmg)
+          fi
+          gh release upload "$RELEASE_TAG" "${packages[@]}" --clobber
           gh release upload "$RELEASE_TAG" SHA256SUMS.txt --clobber
           gh release upload "$RELEASE_TAG" downloads.json --clobber
           gh release edit "$RELEASE_TAG" --notes-file release-notes.md
@@ -2125,6 +2159,18 @@ jobs:
     permissions: *attachment-permissions
     env:
       OPTIONAL_PLATFORM: netbsd
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.publication.outputs.tag }}
+    steps: *attachment-steps
+
+  publish-macos-x64:
+    concurrency: *release-lock
+    needs: [publication, release, macos-x64]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.macos-x64.result == 'success' && needs.publication.outputs.tag != '' }}
+    runs-on: ubuntu-24.04
+    permissions: *attachment-permissions
+    env:
+      OPTIONAL_PLATFORM: macos-x64
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ needs.publication.outputs.tag }}
     steps: *attachment-steps
