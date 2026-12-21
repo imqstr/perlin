@@ -125,7 +125,14 @@ namespace perlin {
         bool perlinBadges = true;
         int backgroundFps = 30;
         bool customSkies = true;
+        std::string renderingStyle = "java";
         std::string lightingStyle = "java";
+        bool BedrockRendering() const {
+            return renderingStyle == "bedrock";
+        }
+        bool BedrockLighting() const {
+            return BedrockRendering() || lightingStyle == "bedrock";
+        }
         bool bedrockAnimations = false;
         bool fovEffects = true;
         // Join servers on an older Minecraft version with the protocol they speak.

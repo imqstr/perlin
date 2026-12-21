@@ -147,6 +147,9 @@ namespace perlin {
                              bool thirdPerson);
         bool DrawBedrockRanged(const ui::HudItem& item, const glm::mat4& model, const glm::vec3& light,
                                float usedTicks, bool thirdPerson);
+        void SetBedrockRendering(bool enabled) {
+            bedrockRendering = enabled;
+        }
         void SetWorldShadowOnly(bool on) {
             worldShadowOnly = on;
         }
@@ -306,6 +309,7 @@ namespace perlin {
         std::vector<uint32_t> pendingMeshes;
         std::vector<uint32_t> worldMeshes;
         bool worldPass = false;
+        bool bedrockRendering = false;
         bool worldShadowOnly = false;
         std::string currentItem;
         int8_t packBlockLight = -1, packSkyLight = -1;

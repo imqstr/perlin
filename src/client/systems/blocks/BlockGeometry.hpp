@@ -21,6 +21,11 @@ namespace perlin {
         friend struct MesherTestAccess;
 
     public:
+        struct MaterialLighting {
+            bool dimming = true;
+            float aoExponent = -1.0f;
+        };
+
         using FetchFn = std::function<int(const std::string& relPath, const std::string& root)>;
 
         void ScanPack(const std::string& packRoot, const std::string& blocksDir, const FetchFn& fetch);
@@ -77,7 +82,7 @@ namespace perlin {
             std::string geometry;
             bool hasMaterials = false;
             std::unordered_map<std::string, int> tiles;
-            std::unordered_map<std::string, bool> dimming;
+            std::unordered_map<std::string, MaterialLighting> lighting;
 
             std::unordered_map<std::string, std::string> paths;
             std::unordered_map<std::string, int> cells;

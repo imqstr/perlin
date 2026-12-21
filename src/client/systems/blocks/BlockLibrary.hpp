@@ -28,6 +28,7 @@ namespace perlin {
         std::vector<int> varTop, varSide, varBottom;
         int sideTile[4] = {0, 0, 0, 0};
         float overlayFrac = 0;
+        float ambientOcclusionExponent = 1.0f;
         int overlayTile = 0;
         float tintR = 1, tintG = 1, tintB = 1;
         bool tintTop = false;

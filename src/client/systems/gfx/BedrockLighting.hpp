@@ -15,6 +15,12 @@ namespace perlin {
         return glm::length(unitNormal * dimming);
     }
 
+    struct BedrockSky {
+        float angle;
+        glm::vec4 horizon;
+    };
+    BedrockSky SampleBedrockSky(double ticks);
+
     struct BedrockLightingInputs {
         Dimension dimension = Dimension::Overworld;
         double worldTicks = 6000.0;

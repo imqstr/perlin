@@ -106,18 +106,12 @@ namespace perlin::particle {
     }
 
     void DataParticles::Configure(const std::vector<std::string>& dirs) {
+        requestedDirs = dirs;
         if (pending.valid()) {
-            if (pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-                return;
-            Loaded loaded = pending.get();
-            if (loaded.changed && loaded.key != key) {
-                key = std::move(loaded.key);
-                defs = std::move(loaded.defs);
-                emitters.clear();
-                particles.clear();
-            }
+            PollConfiguration();
             return;
         }
+        loadingDirs = dirs;
         pending = std::async(std::launch::async, [dirs, current = key] {
             Loaded loaded;
             loaded.key = PackKey(dirs);
@@ -130,13 +124,29 @@ namespace perlin::particle {
         });
     }
 
+    void DataParticles::PollConfiguration() {
+        if (!pending.valid() || pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        Loaded loaded = pending.get();
+        if (loadingDirs != requestedDirs) {
+            // The profile or server changed while the previous scan was in flight.
+            Configure(requestedDirs);
+            return;
+        }
+        if (loaded.changed && loaded.key != key) {
+            key = std::move(loaded.key);
+            defs = std::move(loaded.defs);
+            emitters.clear();
+            particles.clear();
+        }
+    }
+
     void DataParticles::ConfigureNow(const std::vector<std::string>& dirs) {
-        if (pending.valid())
-            pending.wait();
         Configure(dirs);
-        if (pending.valid())
+        while (pending.valid()) {
             pending.wait();
-        Configure(dirs);
+            PollConfiguration();
+        }
     }
 
     void DataParticles::LoadDirectory(const std::string& dir, DefMap& out) {

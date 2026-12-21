@@ -17,6 +17,8 @@ namespace perlin {
         std::array<float, 3> dryFoliage = {0, 0, 0};
         std::array<float, 3> water = {0, 0, 0};
         std::optional<float> waterOpacity;
+        std::optional<std::array<float, 3>> sky;
+        std::string fog;
         bool hasGrass = false;
         bool packGrass = false;
         bool swampGrass = false, shadedGrass = false;
@@ -38,27 +40,40 @@ namespace perlin {
         bool Ready() const {
             return ready.load(std::memory_order_acquire);
         }
+        const BiomeColorRule* Appearance(const std::string& biome) const {
+            auto it = rules.find(biome);
+            return it == rules.end() ? nullptr : &it->second;
+        }
+        const std::string& ResourceRoot() const {
+            return resourceRoot;
+        }
         bool UsesVanillaGrassBlend() const {
             return vanillaGrassBlend;
         }
 
         std::array<float, 3> MapAverage(const std::string& mapName) const;
 
-        std::array<float, 3> Grass(const std::string& biomeName, int x = 0, int z = 0) const;
-        bool GrassVariesWithPosition(const std::string& biomeName) const;
+        std::array<float, 3> Grass(const std::string& biomeName, int x = 0, int z = 0,
+                                   bool bedrock = false) const;
+        bool GrassVariesWithPosition(const std::string& biomeName, bool bedrock = false) const;
         static constexpr auto kDefaultGrass = TintRgb(0x91bd59);
-        std::array<float, 3> Foliage(const std::string& biomeName) const;
-        std::array<float, 3> DryFoliage(const std::string& biomeName) const;
-        std::array<float, 3> FoliageFor(FoliageTintKind kind, const std::string& biomeName) const {
+        std::array<float, 3> Foliage(const std::string& biomeName, bool bedrock = false) const;
+        std::array<float, 3> DryFoliage(const std::string& biomeName, bool bedrock = false) const;
+        std::array<float, 3> FoliageFor(FoliageTintKind kind, const std::string& biomeName,
+                                        bool bedrock = false) const {
             switch (kind) {
             case FoliageTintKind::Evergreen:
+                if (bedrock && mapAvg.contains("evergreen"))
+                    return MapAverage("evergreen");
                 return TintRgb(kJavaEvergreen);
             case FoliageTintKind::Birch:
+                if (bedrock && mapAvg.contains("birch"))
+                    return MapAverage("birch");
                 return TintRgb(kJavaBirch);
             case FoliageTintKind::Biome:
-                return Foliage(biomeName);
+                return Foliage(biomeName, bedrock);
             case FoliageTintKind::Dry:
-                return DryFoliage(biomeName);
+                return DryFoliage(biomeName, bedrock);
             default:
                 return {1, 1, 1};
             }
@@ -80,6 +95,7 @@ namespace perlin {
         int IdForName(const std::string& name) const;
 
     private:
+        std::string resourceRoot;
         const BiomeColorRule* WaterRule(const std::string& biomeName) const;
         std::array<float, 3> SampleMap(const std::vector<uint8_t>& rgb, float temperature,
                                        float downfall) const;

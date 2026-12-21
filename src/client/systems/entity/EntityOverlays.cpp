@@ -322,7 +322,14 @@ namespace perlin::entity {
         }
         if (outlineFirstPiece == static_cast<size_t>(-1))
             outlineFirstPiece = pieces.size();
+        double halfWidth = in.lineWidthPx * 0.5 * pixel;
         for (const Line& l : pieces) {
+            if (lineIndex == outlineFirstPiece && in.bedrockOutline) {
+                const auto center = (in.outlineLo + in.outlineHi) * 0.5;
+                const float distance = static_cast<float>(glm::distance(center, in.camera));
+                const float factor = (distance - 2.0f) * 0.5f;
+                halfWidth = factor > 3.0f ? 0.001f : 0.003f / std::max(1.0f, factor);
+            }
             const float layer = lineIndex++ >= outlineFirstPiece ? 0.99975586f : 1.0f;
             const glm::vec3 a = glm::vec3(l.a - in.camera) * layer, b = glm::vec3(l.b - in.camera) * layer;
             const glm::vec3 dir = b - a;
@@ -333,8 +340,8 @@ namespace perlin::entity {
             glm::vec3 side = glm::cross(dir, mid);
             if (glm::length(side) < 1e-8f)
                 continue;
-            const float halfA = static_cast<float>(in.lineWidthPx * l.width * 0.5 * pixel * glm::length(a));
-            const float halfB = static_cast<float>(in.lineWidthPx * l.width * 0.5 * pixel * glm::length(b));
+            const float halfA = static_cast<float>(halfWidth * l.width * glm::length(a));
+            const float halfB = static_cast<float>(halfWidth * l.width * glm::length(b));
             const glm::vec3 sideDir = glm::normalize(side);
             const glm::vec3 along = dir / length;
             const glm::vec3 p0 = a - along * halfA, p1 = b + along * halfB;

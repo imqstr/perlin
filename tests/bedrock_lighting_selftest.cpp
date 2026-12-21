@@ -28,6 +28,10 @@ int main() {
         }
     };
 
+    const auto sky = perlin::SampleBedrockSky(6000);
+    check(sky.angle == 0.0f && sky.horizon.a == 0.0f, "noon has no horizon glow");
+    check(perlin::SampleBedrockSky(-6000).angle == perlin::SampleBedrockSky(18000).angle,
+          "negative world times wrap to the same sky");
     perlin::BedrockLightingInputs inputs;
     inputs.brightness = 0.0f;
     const auto noon = Build(inputs);

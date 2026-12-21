@@ -311,7 +311,7 @@ namespace perlin {
                                   const std::string& packRoot, const BlockGeometry::FetchFn& fetch,
                                   std::string& geometryOut, bool& hasGeometry, bool& hasMaterials,
                                   std::unordered_map<std::string, int>& tiles,
-                                  std::unordered_map<std::string, bool>& dimming,
+                                  std::unordered_map<std::string, BlockGeometry::MaterialLighting>& lighting,
                                   std::unordered_map<std::string, std::string>& paths, bool& hasTransform,
                                   float* rot, float* trans, float* scale) {
         const json::View g = comps["minecraft:geometry"];
@@ -347,7 +347,13 @@ namespace perlin {
                         paths[key] = "textures/blocks/" + bare;
                 }
                 tiles[key] = tile;
-                dimming[key] = m.value["face_dimming"].boolean(true);
+                auto& light = lighting[key];
+                light.dimming = m.value["face_dimming"].boolean(true);
+                const auto ao = m.value["ambient_occlusion"];
+                if (ao.isBool())
+                    light.aoExponent = ao.boolean() ? 1.0f : 0.0f;
+                else if (ao.isNumber())
+                    light.aoExponent = std::max(0.0f, ao.real());
             }
             if (mi["mappings"].isObject())
                 for (const auto m : mi["mappings"].members()) {
@@ -356,7 +362,7 @@ namespace perlin {
                     const auto target = tiles.find(m.value.str());
                     if (target != tiles.end() && !tiles.contains(m.key)) {
                         tiles[m.key] = target->second;
-                        dimming[m.key] = dimming[m.value.str()];
+                        lighting[m.key] = lighting[m.value.str()];
                         if (const auto path = paths.find(m.value.str()); path != paths.end())
                             paths[m.key] = path->second;
                     }
@@ -441,13 +447,13 @@ namespace perlin {
             Block block;
             ParseComponentSet(def["components"], terrain, packRoot, fetch, block.base.geometry,
                               block.base.hasGeometry, block.base.hasMaterials, block.base.tiles,
-                              block.base.dimming, block.base.paths, block.base.hasTransform, block.base.rot,
+                              block.base.lighting, block.base.paths, block.base.hasTransform, block.base.rot,
                               block.base.trans, block.base.scale);
             bool any = block.base.hasGeometry;
             for (const json::View p : def["permutations"].items()) {
                 Components c;
                 if (ParseComponentSet(p["components"], terrain, packRoot, fetch, c.geometry, c.hasGeometry,
-                                      c.hasMaterials, c.tiles, c.dimming, c.paths, c.hasTransform, c.rot,
+                                      c.hasMaterials, c.tiles, c.lighting, c.paths, c.hasTransform, c.rot,
                                       c.trans, c.scale)) {
                     any = any || c.hasGeometry;
                     block.perms.emplace_back(p["condition"].str(), std::move(c));
@@ -648,8 +654,11 @@ namespace perlin {
                     q.tint = -1;
                     q.cull = -1;
                     q.light = 0;
-                    auto dit = c.dimming.find(mat);
-                    q.shade = (dit == c.dimming.end() || dit->second) ? 1 : 0;
+                    const auto light = c.lighting.find(tit->first);
+                    if (light != c.lighting.end())
+                        q.aoExponent = light->second.aoExponent;
+                    auto dit = c.lighting.find(mat);
+                    q.shade = (dit == c.lighting.end() || dit->second.dimming) ? 1 : 0;
                     float cu[4] = {u0, u0, u1, u1}, cv[4] = {v0, v1, v1, v0};
 
                     if (const int turns = cube.boxUv ? 0 : cube.faces[f].rotation) {
@@ -714,8 +723,10 @@ namespace perlin {
                 q.tint = -1;
                 q.cull = -1;
                 q.light = 0;
-                const auto dit = c.dimming.find("*");
-                q.shade = (dit == c.dimming.end() || dit->second) ? 1 : 0;
+                const auto dit = c.lighting.find("*");
+                if (dit != c.lighting.end())
+                    q.aoExponent = dit->second.aoExponent;
+                q.shade = (dit == c.lighting.end() || dit->second.dimming) ? 1 : 0;
                 for (int i = 0; i < 4; i++) {
                     float p[3] = {poly.pos[i][0], poly.pos[i][1], poly.pos[i][2]};
                     for (const Bone* b : chain)
@@ -802,13 +813,13 @@ namespace perlin {
         Block block;
         ParseComponentSet(root["components"], customTerrain, textureRoot, fetch, block.base.geometry,
                           block.base.hasGeometry, block.base.hasMaterials, block.base.tiles,
-                          block.base.dimming, block.base.paths, block.base.hasTransform, block.base.rot,
+                          block.base.lighting, block.base.paths, block.base.hasTransform, block.base.rot,
                           block.base.trans, block.base.scale);
         bool any = block.base.hasGeometry;
         for (const json::View p : root["permutations"].items()) {
             Components c;
             if (ParseComponentSet(p["components"], customTerrain, textureRoot, fetch, c.geometry,
-                                  c.hasGeometry, c.hasMaterials, c.tiles, c.dimming, c.paths, c.hasTransform,
+                                  c.hasGeometry, c.hasMaterials, c.tiles, c.lighting, c.paths, c.hasTransform,
                                   c.rot, c.trans, c.scale)) {
                 any = any || c.hasGeometry;
                 block.perms.emplace_back(p["condition"].str(), std::move(c));
@@ -857,8 +868,8 @@ namespace perlin {
                     }
                     for (const auto& [k, v] : comp.cells)
                         eff.cells[k] = v;
-                    for (const auto& [k, v] : comp.dimming)
-                        eff.dimming[k] = v;
+                    for (const auto& [k, v] : comp.lighting)
+                        eff.lighting[k] = v;
                 }
                 if (comp.hasTransform) {
                     eff.hasTransform = true;

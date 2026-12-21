@@ -102,6 +102,7 @@ namespace perlin::worldview {
         std::atomic<bool>& sessionReady;
         std::function<bool()> menuOpen;
 
+        std::string fogRoot;
         std::chrono::steady_clock::time_point fogCheck = std::chrono::steady_clock::time_point{};
         int once = 0;
         glm::vec3 lastCamera{0.0f};

@@ -466,13 +466,24 @@ namespace perlin::worldview {
         if (interaction.aimHit.kind == AimHit::Kind::Block &&
             (options.showHud || (preview && PERLIN_ENV("PERLIN_PREVIEW_AIM")))) {
             ein.outline = true;
+            ein.bedrockOutline = options.BedrockRendering();
+            if (ein.bedrockOutline)
+                ein.outlineColor = 0xff000000u;
             if (const auto color = modHost.ModOutline()) {
                 ein.outlineColor = *color;
                 ein.outline = (*color >> 24) != 0;
             }
             ein.outlineLo = interaction.aimHit.boxLo;
             ein.outlineHi = interaction.aimHit.boxHi;
-            ein.outlineShape = interaction.aimHit.shape;
+            if (ein.bedrockOutline) {
+                // Bedrock outlines one enclosing box. Keep ray hits and collision shapes unchanged.
+                for (const auto& [lo, hi] : interaction.aimHit.shape) {
+                    ein.outlineLo = glm::min(ein.outlineLo, lo);
+                    ein.outlineHi = glm::max(ein.outlineHi, hi);
+                }
+            } else {
+                ein.outlineShape = interaction.aimHit.shape;
+            }
         }
         return ein;
     }
@@ -533,7 +544,7 @@ namespace perlin::worldview {
 
     void EntityPass::AttachEntityLighting(FrameContext& f, Level& entityLevel,
                                           entity::EntityRenderer::FrameIn& ein) {
-        const bool bedrock = options.lightingStyle == "bedrock";
+        const bool bedrock = options.BedrockLighting();
         const auto epoch = entityLevel.clearCounter.load(std::memory_order_relaxed);
         if (bedrock != bedrockEntityLighting || entityLightOwner != &entityLevel ||
             epoch != entityLightEpoch) {
@@ -777,6 +788,16 @@ namespace perlin::worldview {
         dataWorld.solid = pw.solid;
         dataWorld.light = pw.light;
         dataWorld.lightLevels = pw.lightLevels;
+        if (bedrockParticles != options.BedrockRendering() ||
+            std::chrono::steady_clock::now() - dataParticleCheck > std::chrono::seconds(2)) {
+            bedrockParticles = options.BedrockRendering();
+            dataParticleCheck = std::chrono::steady_clock::now();
+            auto dirs = serverPacks.Directories();
+            if (bedrockParticles && !uiAssets.VanillaRoot().empty())
+                dirs.insert(dirs.begin(), uiAssets.VanillaRoot());
+            dataParticles.Configure(dirs);
+        }
+        dataParticles.PollConfiguration();
         if (live) {
             size_t javaBudget = 4096;
             for (const GameSession::ParticleEvent& pe : live->TakeParticles()) {
@@ -847,13 +868,7 @@ namespace perlin::worldview {
             particles.Tick(pw, glm::dvec3(camera.x, camera.y, camera.z));
         if (particleClock > 0.2)
             particleClock = 0;
-        {
-            if (std::chrono::steady_clock::now() - dataParticleCheck > std::chrono::seconds(2)) {
-                dataParticleCheck = std::chrono::steady_clock::now();
-                dataParticles.Configure(serverPacks.Directories());
-            }
-            dataParticles.Update(f.localPaused ? 0.0f : std::min(dt, 0.1f), dataWorld);
-        }
+        dataParticles.Update(f.localPaused ? 0.0f : std::min(dt, 0.1f), dataWorld);
         particleQuads.clear();
         pw.frustum = ein.frustum;
         particles.Collect(static_cast<float>(particleClock / 0.05), pw, particleQuads,

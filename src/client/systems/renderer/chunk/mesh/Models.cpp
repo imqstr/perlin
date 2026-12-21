@@ -63,7 +63,7 @@ namespace perlin::mesh_detail {
         if (glm::dot(normal, glm::vec3(axis[0], axis[1], axis[2])) < 0.0f)
             normal = -normal;
         const Dimension dimension =
-            terrainLighting == TerrainLighting::BedrockNether ? Dimension::Nether : Dimension::Overworld;
+            UsesNetherLighting(terrainLighting) ? Dimension::Nether : Dimension::Overworld;
         return BedrockFaceDimming(normal / std::sqrt(lengthSquared), dimension);
     }
 
@@ -370,6 +370,7 @@ namespace perlin::mesh_detail {
                     bl = std::max(bl, static_cast<float>(q.light));
                     sk = std::max(sk, static_cast<float>(q.light));
                 }
+                ao = MaterialOcclusion(ao, blk.app, m.terrainLighting, q.aoExponent);
                 vertexAo[k] = ao;
                 const float shade = ao * dirShade;
                 col[k][0] = base[0] * shade;

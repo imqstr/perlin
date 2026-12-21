@@ -258,7 +258,14 @@ namespace perlin::mesh_detail {
         }
 
         void EmitWaterFaces() {
-            const auto water = [](Style s) {
+            const bool biomeWater = liquidKind == 1 && m.haveTints && UsesBedrockStyle(m.terrainLighting);
+            const auto color = biomeWater ? m.tints->Water(*blk.biomeName) : std::array<float, 3>{};
+            const auto water = [&](Style s) {
+                if (biomeWater) {
+                    s.r = color[0];
+                    s.g = color[1];
+                    s.b = color[2];
+                }
                 s.tinted = true;
                 return s;
             };
@@ -281,7 +288,8 @@ namespace perlin::mesh_detail {
             if (app && app->overlayFrac > 0 && app->overlayTile && !blk.gi->slab && styleTop.tinted &&
                 tileSide)
                 overlay = {app->overlayTile, styleTop.r, styleTop.g, styleTop.b};
-            if (library() && library()->BetterGrass() && tileTop && tileSide && styleTop.tinted &&
+            if (!UsesBedrockStyle(m.terrainLighting) && library() && library()->BetterGrass() && tileTop &&
+                tileSide && styleTop.tinted &&
                 (overlay.tile || (blk.gi->grass && !blk.gi->grassPlant && !blk.gi->slab))) {
                 overlay.tile = 0;
                 EmitFace(MakeFace(1, 0, 0, tileTop, styleTop, kShadeX, cPx, px));
@@ -521,7 +529,7 @@ namespace perlin::mesh_detail {
                     const int a = f.cells[i][axis1] - origin[axis1] > 0 ? 1 : 0;
                     const int b = f.cells[i][axis2] - origin[axis2] > 0 ? 1 : 0;
                     const CornerShade& corner = shades[a][b];
-                    ao[i] = corner.ao;
+                    ao[i] = MaterialOcclusion(corner.ao, blk.app, m.terrainLighting);
                     lt[i][0] = corner.block;
                     lt[i][1] = corner.sky;
                 }

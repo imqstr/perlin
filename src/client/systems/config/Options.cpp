@@ -163,6 +163,7 @@ namespace perlin {
             bool nametagBackground = true;
             bool nametagShadow = false;
             bool customSkies = true;
+            std::string renderingStyle = "java";
             std::string lightingStyle = "java";
             bool clouds = true;
             bool perlinBadges = true;
@@ -553,6 +554,7 @@ namespace perlin {
         o.nametagBackground = stored.nametagBackground;
         o.nametagShadow = stored.nametagShadow;
         o.customSkies = stored.customSkies;
+        o.renderingStyle = stored.renderingStyle == "bedrock" ? "bedrock" : "java";
         o.lightingStyle = stored.lightingStyle == "bedrock" ? "bedrock" : "java";
         o.bedrockAnimations = stored.bedrockAnimations;
         o.attackIndicator = stored.attackIndicator == "off" || stored.attackIndicator == "hotbar"
@@ -671,6 +673,7 @@ namespace perlin {
         stored.nametagBackground = nametagBackground;
         stored.nametagShadow = nametagShadow;
         stored.customSkies = customSkies;
+        stored.renderingStyle = renderingStyle;
         stored.lightingStyle = lightingStyle;
         stored.bedrockAnimations = bedrockAnimations;
         stored.attackIndicator = attackIndicator;

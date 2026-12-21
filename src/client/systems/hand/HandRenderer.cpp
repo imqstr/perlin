@@ -374,7 +374,7 @@ namespace perlin {
         const float bobOffs = hash(1) * 2.0f * kPi;
         const itemdisplay::Entry& groundDisplay =
             itemdisplay::Lookup(item.name, item.aux, itemdisplay::Context::Ground);
-        const bool tabled = groundDisplay.found && groundDisplay.ground.present;
+        const bool tabled = !bedrockRendering && groundDisplay.found && groundDisplay.ground.present;
         const float scale = tabled ? groundDisplay.ground.scale.y : (model.block ? 0.25f : 0.5f);
         const float display = model.block ? 3.0f / 16.0f : 2.0f / 16.0f;
         const float yOff = std::sin(age / 10.0f + bobOffs) * 0.1f + 0.1f;

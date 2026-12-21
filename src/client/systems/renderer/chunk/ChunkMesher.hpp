@@ -10,7 +10,15 @@ namespace perlin {
     class BlockLibrary;
     class BiomeTints;
 
-    enum class TerrainLighting { Java, Bedrock, BedrockNether };
+    enum class TerrainLighting { Java, Bedrock, BedrockNether, BedrockStyle, BedrockStyleNether };
+
+    constexpr bool UsesBedrockStyle(TerrainLighting lighting) {
+        return lighting == TerrainLighting::BedrockStyle || lighting == TerrainLighting::BedrockStyleNether;
+    }
+
+    constexpr bool UsesNetherLighting(TerrainLighting lighting) {
+        return lighting == TerrainLighting::BedrockNether || lighting == TerrainLighting::BedrockStyleNether;
+    }
 
     int BlockLightOpacity(BlockLibrary& library, uint16_t id);
     bool BlockFaceOcclusion(uint16_t id, FaceOcclusion& out);

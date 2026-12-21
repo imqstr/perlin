@@ -771,7 +771,10 @@ namespace perlin {
         if (!level)
             return;
         TerrainLighting desiredLighting = TerrainLighting::Java;
-        if (options.lightingStyle == "bedrock")
+        if (options.BedrockRendering())
+            desiredLighting = dimension == Dimension::Nether ? TerrainLighting::BedrockStyleNether
+                                                             : TerrainLighting::BedrockStyle;
+        else if (options.BedrockLighting())
             desiredLighting =
                 dimension == Dimension::Nether ? TerrainLighting::BedrockNether : TerrainLighting::Bedrock;
         if (desiredLighting != terrainLighting) {

@@ -96,6 +96,10 @@ int main() {
   }
 })";
     perlin::particle::DataParticles system;
+    system.Configure({root.string()});
+    system.ConfigureNow({});
+    Check(!system.Has("test:burst"), "switching profiles discards a pending pack scan");
+    system.Configure({});
     system.ConfigureNow({root.string()});
     Check(system.Has("test:burst"), "definition loaded");
     Check(!system.Has("test:missing"), "missing definition");

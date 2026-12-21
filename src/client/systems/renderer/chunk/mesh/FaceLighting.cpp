@@ -2,7 +2,7 @@
 
 namespace perlin::mesh_detail {
     float VerticalFaceShade(TerrainLighting lighting, bool up) {
-        if (lighting == TerrainLighting::BedrockNether)
+        if (UsesNetherLighting(lighting))
             return BedrockVerticalFaceDimming(Dimension::Nether, up);
         return up ? kShadeTop : kShadeBottom;
     }

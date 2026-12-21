@@ -70,12 +70,19 @@ int main() {
             fs::path(paths::DataDir()) != root)
             return 1;
         auto options = Options::Load();
+        CHECK(options.renderingStyle == "java" && !options.BedrockLighting());
+        options.renderingStyle = "bedrock";
+        options.Save();
+        const auto styled = Options::Load();
+        CHECK(styled.BedrockRendering() && styled.BedrockLighting() && styled.lightingStyle == "java");
+        options.renderingStyle = "java";
         CHECK(options.emotePages[0][0] == emotes::Id::Wave);
         options.SetKey(Action::Jump, {});
         options.SetKey(Action::Attack, {});
         options.SetPadKey(Action::Jump, {});
         options.Save();
         const auto loaded = Options::Load();
+        CHECK(!loaded.BedrockRendering() && !loaded.BedrockLighting());
         CHECK(loaded.GetKey(Action::Jump).device == Binding::Device::None);
         CHECK(loaded.GetKey(Action::Attack).device == Binding::Device::None);
         CHECK(loaded.GetPadKey(Action::Jump).device == Binding::Device::None);
@@ -90,6 +97,11 @@ int main() {
         const auto mainFile = root / "options.json";
         const auto staging = root / "options.json.tmp";
         const auto defaults = Options{};
+        CHECK(file::Write(mainFile, R"({"lightingStyle":"bedrock"})"));
+        const auto legacy = Options::Load();
+        CHECK(legacy.renderingStyle == "java" && legacy.BedrockLighting());
+        CHECK(file::Write(mainFile, R"({"renderingStyle":"unknown"})"));
+        CHECK(Options::Load().renderingStyle == "java");
         CHECK(file::Write(mainFile, R"({"language":"fr_FR","unknownOption":1})"));
         const auto partial = Options::Load();
         CHECK(partial.language == "fr_FR");

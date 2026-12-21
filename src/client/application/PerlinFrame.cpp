@@ -486,6 +486,7 @@ namespace perlin {
         if (startupTrace)
             Log("render", "first game frame: view preparation");
 #endif
+        handRenderer.SetBedrockRendering(options.BedrockRendering());
         frameParams.PrepareView(f);
         // Never synthesize loading screens, inventories, menus, or unfocused windows.
         const bool frameGenSafe = (f.live || loop->previewLevel) && FrameGenScreenSafe();

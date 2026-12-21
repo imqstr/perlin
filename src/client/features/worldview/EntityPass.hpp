@@ -134,6 +134,7 @@ namespace perlin::worldview {
         std::vector<entity::BlockEntityDraw> blockEntityDraws;
         std::vector<int8_t> solidById;
         double burstClock = 0;
+        bool bedrockParticles = false;
         std::chrono::steady_clock::time_point dataParticleCheck{};
         double nextRainSound = 0.0;
     };

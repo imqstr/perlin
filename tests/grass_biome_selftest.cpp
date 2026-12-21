@@ -457,6 +457,12 @@ int main() {
             Check(CheckQuads(mesh, 4, 0, 4, look.top, 0x92bc58, 5), "Better Grass failed with Java textures");
             Check(CheckQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 0),
                   "Better Grass left side overlays");
+            mesh.Begin();
+            BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints, nullptr, TerrainLighting::BedrockStyle);
+            mesh.End();
+            Check(CheckQuads(mesh, 4, 0, 4, look.side, 0xffffff, 4),
+                  "Bedrock style should keep the dirt below the grass mask");
+            Check(packed.BetterGrass() == 1, "Bedrock style must preserve the Java grass setting");
         }
     };
     checkPack({"LegacyGrass"}, 16, 0xff9b6532, 0xffb0b0b0, false, true);
@@ -472,6 +478,13 @@ int main() {
     TexturePack::Instance().Close();
     Fixture::Write(fixture.root / "metadata/vanilladata_modules/mojang-biomes.json", R"({"data_items":[
         {"id":1,"name":"minecraft:plains"}, {"id":192,"name":"minecraft:cherry_grove"}]})");
+    Fixture::Write(fixture.rp / "biomes/cherry_grove.client_biome.json", R"({"minecraft:client_biome":{
+        "description":{"identifier":"minecraft:cherry_grove"},
+        "components":{"minecraft:grass_appearance":{"color":"#448822"},
+                      "minecraft:foliage_appearance":{"color":"#338822"},
+                      "minecraft:water_appearance":{"surface_color":"#2266ff","surface_opacity":0.4},
+                      "minecraft:sky_color":{"sky_color":"#66aaff"},
+                      "minecraft:fog_appearance":{"fog_identifier":"fixture:mist"}}}})");
     BiomeTints javaTints;
     Check(javaTints.EnsureLoaded(rp) && !javaTints.UsesVanillaGrassBlend(),
           "Java biome blending not selected");
@@ -481,11 +494,24 @@ int main() {
     javaLevel.SetBlock(8, 0, 8, id("minecraft:bush"));
     biomes.fill(192);
     javaLevel.SetBiomeSubChunk(0, 0, 0, biomes.data());
+    javaLevel.SetBiomeSubChunk(0, 0, -1, biomes.data());
     mesh.Begin();
     BuildChunkMesh(javaLevel, {0, 0}, mesh, &blocks, &javaTints);
     mesh.End();
     Check(CheckQuads(mesh, 4, 0, 4, -1, 0xb6db61, 2), "short grass lacks Java cherry tint");
     Check(CheckQuads(mesh, 8, 0, 8, -1, 0xb6db61, 2), "bush lacks Java cherry tint");
 
+    const std::string cherry = "minecraft:cherry_grove";
+    const auto* appearance = javaTints.Appearance(cherry);
+    Check(appearance && appearance->sky == TintRgb(0x66aaff) && appearance->fog == "fixture:mist",
+          "client biome sky and fog are available to the Bedrock profile");
+    Check(javaTints.Water(cherry) == TintRgb(0x2266ff) && javaTints.WaterOpacity(cherry) == 0.4f,
+          "water uses the biome surface color and opacity");
+    Check(javaTints.Foliage(cherry, true) == TintRgb(0x338822), "Bedrock foliage ignores Java tint tables");
+    mesh.Begin();
+    BuildChunkMesh(javaLevel, {0, 0}, mesh, &blocks, &javaTints, nullptr, TerrainLighting::BedrockStyle);
+    mesh.End();
+    Check(CheckQuads(mesh, 4, 0, 4, -1, 0x448822, 2), "Bedrock style uses the client biome grass tint");
+    Check(javaTints.Grass(cherry) == TintRgb(0xb6db61), "Bedrock meshing leaves the Java palette intact");
     return failures ? 1 : 0;
 }

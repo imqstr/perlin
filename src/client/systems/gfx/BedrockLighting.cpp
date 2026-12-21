@@ -58,6 +58,11 @@ namespace perlin {
         }
     }
 
+    BedrockSky SampleBedrockSky(double ticks) {
+        const float angle = CelestialAngle(ticks);
+        return {angle * (2.0f * Pi), HorizonColor(angle)};
+    }
+
     void BedrockDarknessFade::Tick(int remainingTicks) {
         if (remainingTicks == 0) {
             *this = {};

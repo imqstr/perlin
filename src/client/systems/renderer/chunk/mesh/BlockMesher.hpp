@@ -198,6 +198,18 @@ namespace perlin::mesh_detail {
         return known ? 0.2f : 1.0f;
     }
 
+    inline float MaterialOcclusion(float ao, const BlockAppearance* app, TerrainLighting lighting,
+                                   float materialExponent = -1.0f) {
+        if (!UsesBedrockStyle(lighting))
+            return ao;
+        const float exponent = materialExponent >= 0.0f ? materialExponent
+                               : app                    ? app->ambientOcclusionExponent
+                                                        : 1.0f;
+        if (exponent == 0.0f)
+            return 1.0f;
+        return exponent == 1.0f ? ao : std::pow(ao, exponent);
+    }
+
     class BlockMesher {
     public:
         BlockMesher(Tessellator& tess, const BlockCache& cache, BlockLibrary* library, BiomeTints* tints,

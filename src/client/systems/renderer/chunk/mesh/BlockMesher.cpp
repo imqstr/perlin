@@ -130,16 +130,17 @@ namespace perlin::mesh_detail {
     std::array<float, 4> BlockMesher::BiomeTintForRaw(const BlockCtx& blk, const std::string& biomeName,
                                                       const std::string& tex, int tile, bool isTop) {
         const BlockAppearance* app = blk.app;
+        const bool bedrock = UsesBedrockStyle(terrainLighting);
         (void)isTop;
         if (app && (blk.gi->grassPlant || IsGrassTintTexture(tex) ||
                     (library && IsGrassTintTexture(library->TilePathOf(tile)))))
-            return GrassTint(haveTints ? tints->Grass(biomeName) : BiomeTints::kDefaultGrass);
+            return GrassTint(haveTints ? tints->Grass(biomeName, 0, 0, bedrock) : BiomeTints::kDefaultGrass);
         if (app && (TexHas(tex, "leaf") || TexHas(tex, "leaves") || TexHas(tex, "vine") ||
                     TexHas(app->texTop, "leaves") || TexHas(app->texTop, "leaf"))) {
             const auto kind = blk.gi->foliage;
             if (kind != FoliageTintKind::Other) {
-                const auto c =
-                    haveTints ? tints->FoliageFor(kind, biomeName) : JavaFoliageFallback(kind, biomeName);
+                const auto c = haveTints ? tints->FoliageFor(kind, biomeName, bedrock)
+                                         : JavaFoliageFallback(kind, biomeName);
                 return {c[0], c[1], c[2], 1};
             }
         }
@@ -152,30 +153,30 @@ namespace perlin::mesh_detail {
         if (IsLavaTex(tex))
             return {1, 1, 1, 1};
         if (TexHas(tex, "leaf_litter")) {
-            const auto c = tints->DryFoliage(biomeName);
+            const auto c = tints->DryFoliage(biomeName, bedrock);
             return {c[0], c[1], c[2], 1};
         }
         if (library && library->SaturationOf(tile) > 0.25f)
             return {1, 1, 1, 1};
         if (TexHas(tex, "vine") && !TexHas(tex, "cave_vines") && !TexHas(tex, "twisting") &&
             !TexHas(tex, "weeping")) {
-            auto c = tints->Foliage(biomeName);
+            auto c = tints->Foliage(biomeName, bedrock);
             return {c[0], c[1], c[2], 1};
         }
         if (TexHas(tex, "leaves") || TexHas(tex, "leaf")) {
             if (TexHas(tex, "birch")) {
-                const auto c = TintRgb(kJavaBirch);
+                const auto c = tints->FoliageFor(FoliageTintKind::Birch, biomeName, bedrock);
                 return {c[0], c[1], c[2], 1};
             }
             if (TexHas(tex, "spruce") || TexHas(tex, "evergreen")) {
-                const auto c = TintRgb(kJavaEvergreen);
+                const auto c = tints->FoliageFor(FoliageTintKind::Evergreen, biomeName, bedrock);
                 return {c[0], c[1], c[2], 1};
             }
-            auto c = tints->Foliage(biomeName);
+            auto c = tints->Foliage(biomeName, bedrock);
             return {c[0], c[1], c[2], 1};
         }
         if (app->useCarriedColor) {
-            auto c = tints->Foliage(biomeName);
+            auto c = tints->Foliage(biomeName, bedrock);
             return {c[0], c[1], c[2], 1};
         }
         return {app->tintR, app->tintG, app->tintB, 0};
@@ -240,7 +241,7 @@ namespace perlin::mesh_detail {
             std::string& name = biomeNames[biome->id];
             if (name.empty())
                 name = tints->NameForId(biome->id);
-            const auto tint = tints->Grass(name, baseX + x, baseZ + z);
+            const auto tint = tints->Grass(name, baseX + x, baseZ + z, UsesBedrockStyle(terrainLighting));
             const float weight = static_cast<float>(biome->count) / 27.0f;
             for (int c = 0; c < 3; ++c)
                 color[c] += tint[c] * weight;
@@ -305,7 +306,7 @@ namespace perlin::mesh_detail {
             if (!varies) {
                 if (name.empty())
                     name = tints->NameForId(biome);
-                varies = tints->GrassVariesWithPosition(name) ? 1 : -1;
+                varies = tints->GrassVariesWithPosition(name, UsesBedrockStyle(terrainLighting)) ? 1 : -1;
             }
             if (varies < 0)
                 return nullptr;
@@ -317,7 +318,8 @@ namespace perlin::mesh_detail {
             // Every biome selecting the swamp map shares the same position-only sample.
             auto& tint = swampGrass[BlockCache::BiomeColumn(sx, sz)];
             if (!tint)
-                tint = GrassTint(tints->Grass(name, baseX + sx, baseZ + sz));
+                tint =
+                    GrassTint(tints->Grass(name, baseX + sx, baseZ + sz, UsesBedrockStyle(terrainLighting)));
             return &*tint;
         };
         std::array<float, 4> sum{0, 0, 0, 0};

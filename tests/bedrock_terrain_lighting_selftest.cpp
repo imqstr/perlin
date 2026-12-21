@@ -1,5 +1,5 @@
 #include "client/systems/gfx/Tessellator.hpp"
-#include "client/systems/renderer/chunk/ChunkMesher.hpp"
+#include "client/systems/renderer/chunk/mesh/BlockMesher.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
@@ -37,6 +37,16 @@ namespace {
 }
 
 int main() {
+    BlockAppearance appearance{};
+    appearance.ambientOcclusionExponent = 2.0f;
+    using mesh_detail::MaterialOcclusion;
+    if (MaterialOcclusion(0.5f, &appearance, TerrainLighting::Java) != 0.5f ||
+        MaterialOcclusion(0.5f, &appearance, TerrainLighting::Bedrock) != 0.5f ||
+        MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyle) != 0.25f ||
+        MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyle, 0.0f) != 1.0f) {
+        std::fprintf(stderr, "wrong material or profile ambient occlusion override\n");
+        return 1;
+    }
     Level level;
     level.EnsureChunk(0, 0);
     auto& palette = BlockPalette::Instance();
@@ -46,8 +56,10 @@ int main() {
     std::optional<TerrainLighting> previous;
     for (TerrainLighting lighting :
          {TerrainLighting::Java, TerrainLighting::BedrockNether, TerrainLighting::BedrockNether,
-          TerrainLighting::Bedrock, TerrainLighting::Java}) {
-        const bool nether = lighting == TerrainLighting::BedrockNether;
+          TerrainLighting::Bedrock, TerrainLighting::BedrockStyle, TerrainLighting::BedrockStyleNether,
+          TerrainLighting::Java}) {
+        const bool nether =
+            lighting == TerrainLighting::BedrockNether || lighting == TerrainLighting::BedrockStyleNether;
         const auto mesh = Build(level, reuse, lighting);
         if (!CheckHorizontalFace(*mesh, kBlockY + 1, nether ? 0.9f : 1.0f) ||
             !CheckHorizontalFace(*mesh, kBlockY, nether ? 0.9f : 0.5f)) {

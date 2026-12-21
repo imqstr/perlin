@@ -55,7 +55,8 @@ namespace perlin {
         const LightRegistry& lights = LightRegistry::Instance();
         bool textured = library && library->Ready();
         bool haveTints = tints && tints->Ready();
-        const bool blendGrass = textured && haveTints && tints->UsesVanillaGrassBlend();
+        const bool blendGrass =
+            textured && haveTints && (UsesBedrockStyle(terrainLighting) || tints->UsesVanillaGrassBlend());
 
         static thread_local BlockCache cache;
         int yLo = 0, yHi = 0;

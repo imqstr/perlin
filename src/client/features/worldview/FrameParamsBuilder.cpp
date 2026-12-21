@@ -7,6 +7,7 @@
 #include "client/features/worldview/FrameParamsBuilder.hpp"
 #include "client/ui/GuiScale.hpp"
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/gtc/constants.hpp>
 #include <algorithm>
 #include <cmath>
 #include "util/Log.hpp"
@@ -57,7 +58,37 @@ namespace perlin::worldview {
         if (live)
             envIn.dimension = static_cast<Dimension>(std::clamp(live->World().DimensionId(), 0, 2));
         dimension = envIn.dimension;
+        const auto* tints = options.BedrockRendering() && levelRenderer && levelRenderer->Tints().Ready()
+                                ? &levelRenderer->Tints()
+                                : nullptr;
+        if (sessionReady && session) {
+            const std::string_view root =
+                tints ? std::string_view(tints->ResourceRoot()) : std::string_view{};
+            if (root != fogRoot || std::chrono::steady_clock::now() - fogCheck > std::chrono::seconds(2)) {
+                fogCheck = std::chrono::steady_clock::now();
+                fogRoot = root;
+                auto dirs = serverPacks.Directories();
+                if (!fogRoot.empty())
+                    dirs.insert(dirs.begin(), fogRoot);
+                fogDefs.Configure(dirs);
+                // Hud::Update already observes server pack generations. A second
+                // invalidation here discarded the newly prepared textures and item index.
+            }
+        }
+        if (tints) {
+            const auto* biome = tints->Appearance(f.eyeBiome);
+            if (biome && biome->sky)
+                envIn.biomeSkyColor = glm::make_vec3(biome->sky->data());
+            if (biome && !biome->fog.empty() && sessionReady && session)
+                envIn.biomeFogColor = fogDefs.Resolve({biome->fog}, 0).color;
+        }
         env = SampleEnvironment(envIn);
+        if (options.BedrockRendering() && dimension == Dimension::Overworld) {
+            const auto sky = SampleBedrockSky(worldTicks);
+            env.sunAngle = env.starAngle = sky.angle;
+            env.moonAngle = sky.angle + glm::pi<float>();
+            env.sunriseColor = sky.horizon;
+        }
         const bool playerEffects = !live || live->Camera().PlayerEffectsEnabled();
 
         glm::mat4 cameraBob(1.0f), handBob(1.0f), jumpMatrix(1.0f);
@@ -183,13 +214,13 @@ namespace perlin::worldview {
         }
         FogState fog = ComputeFog(env, fogInput);
         if (sessionReady && session) {
-            if (std::chrono::steady_clock::now() - fogCheck > std::chrono::seconds(2)) {
-                fogCheck = std::chrono::steady_clock::now();
-                fogDefs.Configure(serverPacks.Directories());
-                // Hud::Update already observes server pack generations. A second
-                // invalidation here discarded the newly prepared textures and item index.
+            auto fogStack = session->Camera().FogStack();
+            const bool cameraFog = !fogStack.empty();
+            if (options.BedrockRendering() && levelRenderer && levelRenderer->Tints().Ready()) {
+                const auto* biome = levelRenderer->Tints().Appearance(eyeBiome);
+                if (biome && !biome->fog.empty() && fogDefs.Has(biome->fog))
+                    fogStack.insert(fogStack.begin(), biome->fog);
             }
-            const std::vector<std::string> fogStack = session->Camera().FogStack();
             if (!fogStack.empty()) {
                 const FogMedium m = fogDefs.Resolve(fogStack, fogInput.inLava       ? 2
                                                               : fogInput.underwater ? 1
@@ -201,7 +232,8 @@ namespace perlin::worldview {
                     fog.environmentalEnd = std::max(*m.end * scale, fog.environmentalStart + 0.01f);
                     fog.skyEnd = std::min(fog.skyEnd, std::max(fog.environmentalEnd, 1.0f));
                 }
-                if (m.color)
+                // Air fog from the biome has already received daylight and weather above.
+                if (m.color && (cameraFog || fogInput.inLava || fogInput.underwater))
                     fog.color = glm::vec4(*m.color, fog.color.w);
             } else if (live && static_cast<Dimension>(std::clamp(live->World().DimensionId(), 0, 2)) ==
                                    Dimension::Nether) {
@@ -544,7 +576,10 @@ namespace perlin::worldview {
         params.cloud.rangeChunks = graphics.cloudRange;
         std::copy_n(glm::value_ptr(cloudColor), 4, params.cloud.color);
         params.cloud.height = env.cloudHeight;
-        params.cloud.gameTicks = std::chrono::duration<double>(frameStart - startedAt).count() * 20.0;
+        // The cloud pass applies the common 0.03 multiplier after the Bedrock tick divisor.
+        params.cloud.gameTicks = options.BedrockRendering()
+                                     ? f.gameSeconds * 20.0 / 1.5
+                                     : std::chrono::duration<double>(frameStart - startedAt).count() * 20.0;
         if (!f.live && !loop->preview) {
             static constexpr float kIdle[4] = {0.075f, 0.078f, 0.086f, 1.0f};
             params.sky.enabled = false;
@@ -643,7 +678,7 @@ namespace perlin::worldview {
             return;
         }
 
-        const bool bedrock = options.lightingStyle == "bedrock";
+        const bool bedrock = options.BedrockLighting();
         float nightVision = 0.0f;
         if (sessionReady && session && session->Camera().PlayerEffectsEnabled()) {
             bool active = false;

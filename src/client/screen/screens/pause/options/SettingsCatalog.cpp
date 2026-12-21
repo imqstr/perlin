@@ -281,6 +281,7 @@ namespace perlin::screen {
             o.glass = saved.glass;
             o.clouds = saved.clouds;
             o.cloudRange = saved.cloudRange;
+            o.renderingStyle = saved.renderingStyle;
             o.lightingStyle = saved.lightingStyle;
             o.shadowQuality = saved.shadowQuality;
             o.shadowDistance = saved.shadowDistance;

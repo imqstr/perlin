@@ -18,6 +18,8 @@ namespace perlin {
         float pos[4][3];
         float uv[4][2];
         int tile = 0;
+        // A negative value inherits the block's ambient occlusion exponent.
+        float aoExponent = -1.0f;
     };
 
     struct ModelEntry {

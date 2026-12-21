@@ -734,6 +734,8 @@ namespace perlin {
             return std::nullopt;
 
         BlockAppearance app;
+        if (flags.ambientOcclusion && vit["ambient_occlusion_exponent"].isNumber())
+            app.ambientOcclusionExponent = std::max(0.0f, vit["ambient_occlusion_exponent"].real());
         const bool grassBlock = bare == "grass_block" || bare == "grass";
         std::string sidePath;
         ResolveFaces(app, names, bare, ov.isObject(), grassBlock ? &sidePath : nullptr);

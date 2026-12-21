@@ -46,6 +46,7 @@ namespace perlin::particle {
     class DataParticles {
     public:
         void Configure(const std::vector<std::string>& packDirs);
+        void PollConfiguration();
         // Loads synchronously; for tools and tests that need the definitions now.
         void ConfigureNow(const std::vector<std::string>& packDirs);
         bool Has(const std::string& identifier) const;
@@ -173,6 +174,7 @@ namespace perlin::particle {
             DefMap defs;
         };
         std::future<Loaded> pending;
+        std::vector<std::string> loadingDirs, requestedDirs;
         void Prepare(molang::Scope& scope, const Emitter& e, const Particle* p) const;
         // Evaluates expressions for particles of one definition as
         // structure-of-arrays batches. Returns false when the definition must
