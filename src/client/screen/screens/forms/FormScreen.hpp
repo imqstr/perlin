@@ -136,7 +136,11 @@ namespace perlin::ui {
         const SceneEmitter::ScrollThumb& Thumb() const {
             return emitter.Thumb();
         }
+        bool SelectTab(std::string_view command) {
+            return SelectRadio(command, radioSelection);
+        }
         void BeginForm() {
+            radioSelection.clear();
             lastBuildDigest = 0;
             emitter.ClearScrollIndex();
             SetWidgetInput({}, false);
@@ -167,6 +171,7 @@ namespace perlin::ui {
         SceneEmitter emitter;
         FormContentGate buttonValidation, textValidation;
         UiServices services;
+        std::unordered_map<std::string, int> radioSelection;
         std::string hoveredWidget;
         Vars widgetInput;
         bool widgetPressed = false;

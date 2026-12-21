@@ -179,6 +179,38 @@ int main() {
         anim = {};
     }
     SceneEmitter emitter;
+    {
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"({
+            "namespace":"test",
+            "cards":{"type":"panel","size":[160,80],"controls":[
+                {"kit":{"type":"toggle","size":[60,40],"toggle_name":"kits","radio_toggle_group":true,
+                    "toggle_group_forced_index":3,"toggle_group_default_selected":0}},
+                {"pane":{"type":"button","size":[80,20],"collection_name":"form_buttons","collection_index":0,
+                    "button_mappings":[{"to_button_id":"button.form_button_click","mapping_type":"pressed"}],
+                    "bindings":[{"binding_type":"view","source_control_name":"kit",
+                        "source_property_name":"#toggle_state","target_property_name":"#visible"}]}}
+            ]}
+        })"));
+        auto vars = EngineRootVariables();
+        BuildReport report;
+        auto root = BuildTree(*library, "test.cards", vars, report);
+        CHECK(root);
+        std::unordered_map<std::string, int> selection;
+        auto services = svc;
+        services.radioSelection = &selection;
+        EvaluationCache cache;
+        const auto build = [&] {
+            auto* layout = EvaluateTree(*root, data, services, cache, 160, 80);
+            return emitter.Emit(*layout, 160, 80, EmitLayout::Screen);
+        };
+        const auto initial = build();
+        CHECK(SceneHasId(initial, "radio:3:kits") && !SceneHasId(initial, "fb:0"));
+        CHECK(!SelectRadio("fb:0", selection) && !SelectRadio("radio:-1:kits", selection));
+        CHECK(SelectRadio("radio:3:kits", selection));
+        CHECK(SceneHasId(build(), "fb:0"));
+        selection.clear();
+        CHECK(!SceneHasId(build(), "fb:0"));
+    }
     for (const int row : {0, 1}) {
         auto window = Make("window", "panel", R"({"size":[100,9],"clips_children":true})");
         const auto props =

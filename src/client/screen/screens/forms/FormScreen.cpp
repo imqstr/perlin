@@ -411,7 +411,8 @@ namespace perlin::screen {
             }
             if (!hover.empty()) {
                 this->signature.clear();
-                if (ui::FormClick(model, hover, response))
+                const bool localSelection = engine && ui.SelectTab(hover);
+                if (!localSelection && ui::FormClick(model, hover, response))
                     return respondAndClose(&response);
             }
 

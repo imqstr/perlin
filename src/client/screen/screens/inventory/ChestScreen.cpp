@@ -6,6 +6,7 @@
 
 #include "client/systems/resources/TexturePack.hpp"
 #include "client/ui/Hud.hpp"
+#include "client/ui/FormInteraction.hpp"
 #include "client/ui/HudData.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/ui/ItemTooltip.hpp"
@@ -15,7 +16,6 @@
 #include "util/Paths.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -248,18 +248,8 @@ namespace perlin::ui {
     }
 
     bool ChestUi::SelectTab(std::string_view command) {
-        if (!command.starts_with("radio:"))
+        if (!SelectRadio(command, radioSelection))
             return false;
-        command.remove_prefix(6);
-        const size_t split = command.find(':');
-        if (split == std::string_view::npos || split + 1 == command.size())
-            return false;
-        int index = 0;
-        const auto end = command.data() + split;
-        const auto result = std::from_chars(command.data(), end, index);
-        if (result.ec != std::errc{} || result.ptr != end || index < 0)
-            return false;
-        radioSelection.insert_or_assign(std::string(command.substr(split + 1)), index);
         scroll = 0;
         scrollDrag = {};
         ++interactionRevision;

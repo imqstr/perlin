@@ -458,6 +458,7 @@ namespace perlin::ui {
     }
 
     void FormUi::Reset() {
+        radioSelection.clear();
         SetWidgetInput({}, false);
         if (worker.joinable())
             worker.join();
@@ -603,6 +604,7 @@ namespace perlin::ui {
             return false; // Built-in modal preserves both response buttons.
         }
         const Node& screen = wantModal ? *modalTree : *tree;
+        services.radioSelection = form.type == FormModel::Type::Simple ? &radioSelection : nullptr;
         services.scrollOffset = scroll;
         services.contentGeneration = (i18n::Lang::Get().Version() << 32) ^ UiAssets::Instance().Generation() ^
                                      (uint64_t(McFont::Instance().Version()) + TenFont::Revision()) << 8;

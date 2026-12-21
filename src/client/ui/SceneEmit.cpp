@@ -711,7 +711,8 @@ namespace perlin::ui {
             if (std::string name = n.Str(key); !name.empty())
                 states.push_back(std::move(name));
         std::string command = WidgetCommand(n);
-        if (emitLayout == EmitLayout::Chest && n.enabled && n.Bool("radio_toggle_group", false)) {
+        if (emitLayout != EmitLayout::Hud && n.enabled && n.Bool("radio_toggle_group", false) &&
+            (emitLayout == EmitLayout::Chest || n.Str("toggle_name") != "custom_dropdown_radio_toggle")) {
             const auto* binding = n.bag.Find("#toggle_index");
             const int index = binding ? static_cast<int>(binding->NumberOr(-1)) : -1;
             const auto group = n.Str("toggle_name");
