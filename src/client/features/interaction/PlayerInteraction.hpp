@@ -217,6 +217,9 @@ namespace perlin::interaction {
         bool useItemOffhand = false;
 
         std::chrono::steady_clock::time_point lastUseSent{};
+        // Fresh presses can still try a block while the Bedrock air-use timer runs.
+        static constexpr auto kBedrockAirUseDelay = std::chrono::milliseconds(200);
+        std::chrono::steady_clock::time_point nextBedrockAirUse{};
         uint64_t javaNextUseTick = 0;
         uint64_t lastBuildAt = 0;
         glm::ivec3 lastBuildCell{0, -1000, 0};

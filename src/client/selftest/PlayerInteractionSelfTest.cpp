@@ -34,6 +34,7 @@ namespace perlin::interaction {
     void InteractionTestAccess::ReadyUseRepeat(Player& player) {
         player.mining.useClock = 0.2;
         player.lastUseSent = {};
+        player.nextBedrockAirUse = {};
     }
 }
 namespace perlin::selftest {
@@ -438,6 +439,7 @@ namespace perlin::selftest {
             r.hudState.hotbar[0].count = 1;
             r.Press(Action::Use);
             f = FrameContext{};
+            f.frameStart += std::chrono::milliseconds(250);
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
             t.Check(!f.blockedFoodUse && r.interactionPlayer.usingItem,
@@ -505,6 +507,7 @@ namespace perlin::selftest {
             session.TickItemCooldowns();
             r.Press(Action::Use);
             f = FrameContext{};
+            f.frameStart += std::chrono::milliseconds(250);
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
             t.Check(f.earlyItemUse && r.interactionPlayer.usingItem,
@@ -562,9 +565,12 @@ namespace perlin::selftest {
                         release->actionType == proto::TransactionTransactionDataCase2ActionType::Consume;
                 }
             });
+            std::chrono::steady_clock::time_point now{};
             const auto frame = [&] {
                 r.inputManager.Poll();
                 FrameContext context;
+                context.frameStart = now;
+                now += std::chrono::milliseconds(50);
                 context.live = &session;
                 context.dt = 0.05f;
                 r.interactionPlayer.UpdateEatingAndDrinking(context, session);

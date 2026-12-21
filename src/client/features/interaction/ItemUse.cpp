@@ -249,13 +249,16 @@ namespace perlin::interaction {
             }
             const bool continueAirUse = useHeld && repeatReady && (java || useConsumed || repeatAirUse);
             if ((usePressed || continueAirUse) && !useRestartBlocked && !earlyItemUse && !blockedFoodUse &&
-                live && holdsItem && use == blockuse::Use::Nothing && !interactedEntity && !intoBody &&
+                (java || f.frameStart >= nextBedrockAirUse) && live && holdsItem &&
+                use == blockuse::Use::Nothing && !interactedEntity && !intoBody &&
                 !dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0)) {
                 const bool wet =
                     held.name == "minecraft:trident" && (player.State().inWater || RainingOnPlayer(*live));
                 const bool heldUse = !brush && !ammoBlocked && live->CanStartUsingHeldItem(wet) &&
                                      (held.name == "minecraft:crossbow" || HeldUseDuration(held, *live) != 0);
                 const bool onCooldown = live->HeldItemUseOnCooldown();
+                if (!java)
+                    nextBedrockAirUse = f.frameStart + kBedrockAirUseDelay;
                 const bool sent = live->Actions().SendUseItemInAir(eyeF, heldUse);
                 if (sent && !onCooldown && held.name == "minecraft:firework_rocket")
                     player.UseFirework();
@@ -418,10 +421,11 @@ namespace perlin::interaction {
         const bool spearUse = bedrock::FindSpear(name) && !useRestartBlocked &&
                               live.CanStartUsingHeldItem(false) && !live.HeldItemUseOnCooldown();
         if (use && !usingItem && (eating || bowDraw || shieldUse || spearUse) && !aimInteracts &&
-            inputManager.Pressed(Action::Use) &&
+            inputManager.Pressed(Action::Use) && f.frameStart >= nextBedrockAirUse &&
             !dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0)) {
             const float eye[3] = {static_cast<float>(camera.x), static_cast<float>(camera.y),
                                   static_cast<float>(camera.z)};
+            nextBedrockAirUse = f.frameStart + kBedrockAirUseDelay;
             earlyItemUse = live.Actions().SendUseItemInAir(eye, true);
             usingItem = earlyItemUse && !live.HeldItemUseOnCooldown();
             if (usingItem)

@@ -126,6 +126,7 @@ namespace {
         int attempts = 0, releases = 0, starts = 0, entityUses = 0;
         int blockAttempts = 0, blockStarts = 0, blockStops = 0;
         std::optional<proto::PlayerAuthInputPacket> lastMovement;
+        std::chrono::steady_clock::time_point now{};
         bool decoded = true;
 
         UseRig() {
@@ -138,7 +139,8 @@ namespace {
             int16_t id = 10;
             for (const char* name : {"minecraft:crossbow", "minecraft:arrow", "minecraft:trident",
                                      "minecraft:apple", "minecraft:stone", "minecraft:ender_pearl",
-                                     "minecraft:wind_charge", "minecraft:bow", "minecraft:snowball"}) {
+                                     "minecraft:wind_charge", "minecraft:bow", "minecraft:snowball",
+                                     "minecraft:diamond_pickaxe"}) {
                 proto::ItemstatesEntry item;
                 item.name = name;
                 item.runtimeId = id++;
@@ -206,10 +208,27 @@ namespace {
             held.count = item.count;
         }
 
+        void AimAtSand() {
+            auto& palette = selftest::G().blockPalette;
+            const auto sandHash = BlockPalette::HashState("minecraft:sand", {});
+            palette.LearnName(sandHash, "minecraft:sand");
+            session.NetLevel().EnsureChunk(0, 0);
+            session.NetLevel().SetBlock(1, 64, 1, palette.Intern(sandHash));
+            auto& aim = interactionPlayer.aimHit;
+            aim.kind = AimHit::Kind::Block;
+            aim.bx = 1;
+            aim.by = 64;
+            aim.bz = 1;
+            aim.face = 1;
+            aim.point = {1.5, 65, 1.5};
+        }
+
         void Frame(bool blockUse = true) {
             inputManager.Poll();
             FrameContext frame;
             frame.live = &session;
+            frame.frameStart = now;
+            now += std::chrono::milliseconds(50);
             frame.dt = 0.05f;
             interactionPlayer.UpdateEatingAndDrinking(frame, session);
             MovementProtocolTestAccess::Tick(player, session, inputManager, camera, air);
@@ -222,6 +241,26 @@ namespace {
 
 namespace perlin::selftest {
     void CheckHeldItemUse(Checker& t) {
+        {
+            UseRig r;
+            r.Held(EnchantedUseItem(19, 0, 0), "minecraft:diamond_pickaxe");
+            r.AimAtSand();
+            const auto press = [&] {
+                r.input.OnMouseDown(Mouse::Right);
+                r.Frame();
+                r.input.OnMouseUp(Mouse::Right);
+                r.Frame();
+            };
+            press();
+            t.Check(r.decoded && r.blockAttempts == 1 && r.attempts == 1,
+                    "an unhandled block permits a pickaxe air-use fallback");
+            press();
+            t.Check(r.decoded && r.blockAttempts == 2 && r.attempts == 1,
+                    "a fresh press after 100 ms can try a block but cannot repeat air use");
+            press();
+            t.Check(r.decoded && r.blockAttempts == 3 && r.attempts == 2,
+                    "a blocked fallback does not extend the 200 ms air-use delay");
+        }
         {
             UseRig r;
             proto::ItemV4 horn;
@@ -249,18 +288,7 @@ namespace perlin::selftest {
         {
             UseRig r;
             r.Held(EnchantedUseItem(UseRig::kBrushRuntimeId, 0, 0), "minecraft:brush");
-            auto& palette = G().blockPalette;
-            const auto sandHash = BlockPalette::HashState("minecraft:sand", {});
-            palette.LearnName(sandHash, "minecraft:sand");
-            r.session.NetLevel().EnsureChunk(0, 0);
-            r.session.NetLevel().SetBlock(1, 64, 1, palette.Intern(sandHash));
-            auto& aim = r.interactionPlayer.aimHit;
-            aim.kind = AimHit::Kind::Block;
-            aim.bx = 1;
-            aim.by = 64;
-            aim.bz = 1;
-            aim.face = 1;
-            aim.point = {1.5, 65, 1.5};
+            r.AimAtSand();
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
             t.Check(r.interactionPlayer.usingItem && r.blockStarts == 1 && r.blockAttempts == 1 &&
@@ -270,7 +298,7 @@ namespace perlin::selftest {
                 r.Frame();
             t.Check(r.interactionPlayer.usingItem && r.blockAttempts == 1 && r.starts == 1,
                     "the brush stays active through repeated strokes");
-            aim.kind = AimHit::Kind::None;
+            r.interactionPlayer.aimHit.kind = AimHit::Kind::None;
             r.Frame();
             t.Check(r.decoded && !r.interactionPlayer.usingItem && r.blockStops == 1 && r.releases == 1,
                     "losing the target stops brush use until a block is targeted again");
@@ -403,6 +431,12 @@ namespace perlin::selftest {
                     "letting go releases the use the server is now tracking");
 
             serverFlags(7, false);
+            r.input.OnMouseDown(Mouse::Right);
+            r.Frame();
+            t.Check(r.attempts == 3 && !r.interactionPlayer.usingItem,
+                    "releasing food does not bypass the air-use delay on a quick re-press");
+            r.input.OnMouseUp(Mouse::Right);
+            r.Frame();
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
             t.Check(r.attempts == 4 && r.interactionPlayer.usingItem,
