@@ -184,6 +184,17 @@ namespace perlin::entity {
 
         void Receive(Entity& e, const glm::dvec3& next, float pitch, float yaw, float headYaw,
                      EntityTracker::MoveKind kind, uint64_t ticks, bool forceCompletion, bool onGround) {
+            if (e.isPlayer && !e.javaEdition) {
+                // Some servers send only movement for sprint jumps. Compare wire positions
+                // before interpolation, so a delayed render frame cannot hide a landing.
+                if (onGround || kind != EntityTracker::MoveKind::Lerp || e.vehicleUid ||
+                    e.Has(flag::Riding | flag::Swimming | flag::Gliding | flag::SpinAttack))
+                    e.jumpGait = false;
+                else if (e.onGround) {
+                    const double rise = next.y - (e.haveNet ? e.netPos.y : e.pos.y);
+                    e.jumpGait = e.Has(flag::Sprinting) && rise > 0.025 && rise <= 1.5;
+                }
+            }
             e.haveNet = true;
             e.netPos = next;
             e.netPitch = pitch;

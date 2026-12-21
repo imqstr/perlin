@@ -233,6 +233,33 @@ namespace {
         Inject(session, jump);
         Check(session.Entities().Find(8, actor) && actor.jumpSerial == 2,
               "successive Bedrock jumps remain distinguishable");
+
+        session.Entities().SetFlags(8, entity::flag::Sprinting);
+        MovePlayerPacket move;
+        move.runtimeId = 8;
+        move.mode = MovePlayerPacketMode::Normal;
+        for (int i = 0; i < 3; ++i) {
+            move.position = {float(i), 65.62f, 0};
+            move.onGround = true;
+            Inject(session, move);
+            Check(session.Entities().Find(8, actor) && !actor.jumpGait, "landing ends the jump gait");
+            move.position.y += 0.42f;
+            move.onGround = false;
+            Inject(session, move);
+            Check(session.Entities().Find(8, actor) && actor.jumpGait && actor.jumpSerial == 2,
+                  "sprint takeoff is visible without a new jump event");
+        }
+        move.onGround = true;
+        Inject(session, move);
+        move.onGround = false;
+        move.position.y -= 0.3f;
+        Inject(session, move);
+        Check(session.Entities().Find(8, actor) && !actor.jumpGait, "running off a ledge is not a jump");
+        move.mode = MovePlayerPacketMode::Teleport;
+        move.teleport.emplace();
+        move.position.y += 4;
+        Inject(session, move);
+        Check(session.Entities().Find(8, actor) && !actor.jumpGait, "teleport clears inferred jump gait");
     }
 
     void ProjectilePackets() {

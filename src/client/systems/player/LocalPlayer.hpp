@@ -64,6 +64,9 @@ namespace perlin {
         uint64_t TeleportSerial() const {
             return teleportSerial;
         }
+        bool JumpGait() const {
+            return jumpGait && !state.onGround && !flying;
+        }
         uint32_t JumpSerial() const {
             return jumpSerial;
         }
@@ -275,6 +278,7 @@ namespace perlin {
         uint64_t tickCounter = 0;
         uint64_t teleportSerial = 0;
         uint32_t jumpSerial = 0;
+        bool jumpGait = false;
         double travelDistance = 0.0;
         double tickTravelDistance = 0.0;
 

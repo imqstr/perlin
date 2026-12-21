@@ -310,6 +310,7 @@ namespace perlin {
         if (!initialised) {
             javaBoatRuntime = 0;
             state = {};
+            jumpGait = false;
             state.x = pose.x;
             state.y = pose.y;
             state.z = pose.z;

@@ -542,7 +542,8 @@ namespace perlin::entity::bedrock {
         }
         const float input =
             horizontal > 0 ? std::min(0.4f, horizontal * 1.6f) : std::min(0.2f, std::abs(bodyTurn) * 0.02f);
-        const float modifier = (hurt || e.Has(flag::Onfire) ? 1.5f : 1.0f) * (jumping ? 0.35f : 1.0f);
+        const bool airborneJump = jumping || (!e.onGround && e.jumpGait);
+        const float modifier = (hurt || e.Has(flag::Onfire) ? 1.5f : 1.0f) * (airborneJump ? 0.35f : 1.0f);
         previousSpeed = speed;
         speed = speed * 0.6f + modifier * input;
         distance += speed;

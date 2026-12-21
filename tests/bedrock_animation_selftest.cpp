@@ -226,7 +226,25 @@ int main() {
     Check(Close(gait.Sample(1).speed, 0.25056f), "walking momentum fades when the player stops");
 
     gait.Reset(0);
+    walker.onGround = false;
+    walker.jumpGait = true;
     walker.jumpSerial = 1;
+    gait.Reset(walker.jumpSerial);
+    gait.Tick(walker, 0.3f, 0, false);
+    Check(Close(gait.Sample(1).speed, 0.14f), "reopening the view mid-jump preserves the airborne gait");
+    for (int jump = 0; jump < 3; ++jump) {
+        walker.onGround = true;
+        gait.Tick(walker, 0.3f, 0, false);
+        const auto landing = gait.Sample(1);
+        walker.onGround = false;
+        gait.Tick(walker, 0.3f, 0, false);
+        Check(Close(gait.Sample(0).speed, landing.speed) && Close(gait.Sample(0).distance, landing.distance) &&
+                  Close(gait.Sample(1).speed, landing.speed * 0.6f + 0.14f),
+              "chained sprint jumps interpolate from landing without restarting the stride");
+    }
+    walker.jumpGait = false;
+    walker.onGround = true;
+    gait.Reset(0);
     gait.Tick(walker, 0.1f, 0, false);
     walker.onGround = false;
     gait.Tick(walker, 0.2f, 0, false);

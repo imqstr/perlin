@@ -238,6 +238,7 @@ namespace perlin::entity {
         }
         float yaw = 0, pitch = 0, headYaw = 0;
         bool onGround = true;
+        bool jumpGait = false;
         uint64_t flags = 0;
         uint64_t flagsExtended = 0;
         bool flagsKnown = false;

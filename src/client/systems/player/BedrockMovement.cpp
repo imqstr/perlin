@@ -563,7 +563,12 @@ namespace perlin {
             f.push_back(Flag::JumpCurrentRaw);
             f.push_back(Flag::WantUp);
         }
+        // Preserve actual takeoff across camera changes and frames spanning multiple ticks.
+        if (before.onGround || state.onGround || flying || rideLock || gliding || tickTeleport ||
+            state.inWater || state.inLava || state.onClimbable)
+            jumpGait = false;
         if (jumpInitiated) {
+            jumpGait = true;
             f.push_back(Flag::StartJumping);
             ++jumpSerial;
         }

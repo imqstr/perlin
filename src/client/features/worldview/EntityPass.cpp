@@ -232,6 +232,7 @@ namespace perlin::worldview {
         self.swingSerial = interaction.selfSwing;
         self.hurtSerial = live ? live->Player().HurtCount() : 0;
         self.jumpSerial = player.JumpSerial();
+        self.jumpGait = player.JumpGait() && !replayCtl.Playing();
         const int heldSlot = std::clamp(hudState.selectedSlot, 0, 8);
         const auto& held = hudState.hotbar[heldSlot];
         self.mainHand = held.name;

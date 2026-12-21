@@ -244,6 +244,30 @@ namespace perlin::selftest {
                 Rig rig(protocol);
                 rig.world.floor = true;
                 rig.Place(0, true);
+                // The sprint crosses the north edge of the spawn column on tick two.
+                MovementProtocolTestAccess::SettleColumn(rig.session, 0, -1);
+                MovementProtocolTestAccess::SettleColumn(rig.session, 0, -2);
+                const auto key = rig.options.GetKey(Action::Jump).code;
+                rig.input.OnKeyDown(rig.options.GetKey(Action::Forward).code);
+                rig.input.OnKeyDown(rig.options.GetKey(Action::Sprint).code);
+                unsigned takeoffs = 0;
+                for (int tick = 0; tick < 40; ++tick) {
+                    if (tick % 2 == 0)
+                        rig.input.OnKeyDown(key);
+                    else
+                        rig.input.OnKeyUp(key);
+                    const auto& packet = rig.Step(t);
+                    takeoffs += Has(packet, proto::InputData::StartJumping);
+                    t.Check(rig.player.JumpGait() == !rig.player.State().onGround,
+                            "sprint jump gait follows flight through repeated jump presses");
+                }
+                t.Check(takeoffs >= 2 && takeoffs == rig.player.JumpSerial(),
+                        "only real takeoffs advance the jump animation serial");
+            }
+            {
+                Rig rig(protocol);
+                rig.world.floor = true;
+                rig.Place(0, true);
                 rig.Effect(27, 0, -1);
                 rig.Effect(8, 1, 100);
                 rig.input.OnKeyDown(rig.options.GetKey(Action::Jump).code);
