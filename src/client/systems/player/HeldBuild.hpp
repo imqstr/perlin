@@ -37,7 +37,7 @@ namespace perlin::heldbuild {
         void Built(glm::ivec3 cell, bool snappable, bool interactive, int64_t nowNs, bool fromRepeat);
 
     private:
-        int64_t DelayNs(glm::vec3 moved, bool sneaking, bool advancing, bool creative) const;
+        int64_t DelayNs(glm::vec3 moved, bool sneaking, bool creative) const;
 
         std::optional<uint64_t> lastAttemptTick;
         bool lastInteractive = false;

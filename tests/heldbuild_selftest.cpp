@@ -132,25 +132,35 @@ int main() {
         bridge.Start(20, true);
         bridge.Built({1, 0, 0}, true, false, 1000 * ms, false);
         const auto advance = [&](int tick) {
-            return bridge.Next(edge, {edge.target.support.x + 0.5f, 2.62f, 0.5f}, step, step, false,
-                               tick * 50 * ms, tick, solid);
+            return bridge.Next(edge, {1.5f, 2.62f, 0.5f}, step, step, false, tick * 50 * ms, tick, solid);
         };
+        // Walking onto an assisted support cannot start a line, even after 300 ms.
         CHECK(!advance(23));
         edge.target.support.x = 1;
-        auto second = advance(24);
+        CHECK(!advance(24));
+        CHECK(!advance(27));
+        edge.assist = false;
+        auto second = advance(27);
         CHECK(second && second->support == edge.target.support && second->face == 5);
         if (second)
-            bridge.Built({2, 0, 0}, true, false, 1200 * ms, true);
-        CHECK(!advance(24));
-        CHECK(!advance(25));
-        edge.target.support.x = 2;
-        auto third = advance(28);
-        CHECK(third && third->support == edge.target.support && third->face == 5);
+            bridge.Built({2, 0, 0}, true, false, 1350 * ms, true);
+        CHECK(!advance(27));
+
+        // An assisted hit must neither redirect nor clear a locked line.
+        edge.assist = true;
+        edge.target = {{1, 0, 0}, 3};
+        edge.point = {1.5f, 1, 0.5f};
+        CHECK(!advance(31));
+        edge.point = {3.5f, 0.5f, 0.5f};
+        const auto third = advance(31);
+        CHECK(third && third->support == glm::ivec3(2, 0, 0) && third->face == 5);
         bridge.Stop();
         bridge.Start(36, false);
         edge.block = false;
         CHECK(!advance(37));
         edge.block = true;
+        CHECK(!advance(45));
+        edge.assist = false;
         CHECK(advance(45).has_value());
     }
 
@@ -186,11 +196,11 @@ int main() {
     for (bool creative : {false, true}) {
         constexpr int64_t ms = 1000000;
         heldbuild::HeldBuild build;
-        const heldbuild::Hit hit{true, {{1, 0, 0}, 5}, {2, 0.5f, 0.5f}, true};
+        const heldbuild::Hit hit{true, {{1, 0, 0}, 5}, {2, 0.5f, 0.5f}};
         const glm::vec3 step{0.6f, 0, 0}; // 12 blocks/s
         const auto solid = [](glm::ivec3) { return false; };
         build.Start(20, true);
-        build.Built({1, 0, 0}, true, false, 1000 * ms, false);
+        build.Built({1, 0, 0}, false, false, 1000 * ms, false);
         const auto poll = [&](int64_t now) {
             return build.Next(hit, {1.5f, 2, 0.5f}, step, step, false, now, 22, solid, creative);
         };

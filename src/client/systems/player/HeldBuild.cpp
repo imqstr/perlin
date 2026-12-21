@@ -98,9 +98,9 @@ namespace perlin::heldbuild {
         }
     }
 
-    int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking, bool advancing, bool creative) const {
+    int64_t HeldBuild::DelayNs(glm::vec3 moved, bool sneaking, bool creative) const {
         const float speedSq = SpeedSquared(moved);
-        const bool lineless = lastSnappable && !hasDirection && !advancing;
+        const bool lineless = lastSnappable && !hasDirection;
         float delay = 300.0f;
         if (!sneaking && !lastInteractive && !lineless)
             delay = speedSq > 0.0f ? std::min(900.0f / std::sqrt(speedSq), 180.0f) : 200.0f;
@@ -121,18 +121,12 @@ namespace perlin::heldbuild {
             return std::nullopt;
 
         Target click;
-        if (hit.block && hit.assist) {
-            // The ray misses the world by design. The supporting block advances under the player.
-            click = hit.target;
-            if (hasLastBuilt && click.support + kFaceNormal[std::clamp(click.face, 0, 5)] == lastBuilt)
-                return std::nullopt;
-            if (hasDirection && (click.support != lastBuilt || click.face != continueFacing))
-                hasDirection = false;
-        } else if (hasDirection && lastSnappable) {
+        // A locked line follows the ray, even when the hit underneath is assisted.
+        if (hasDirection && lastSnappable) {
             if (!SegmentHitsCell(eye, hit.point, nextBuild))
                 return std::nullopt;
             click = {lastBuilt, continueFacing};
-        } else if (hit.block) {
+        } else if (hit.block && !hit.assist) {
             click = hit.target;
             const float xy = velocity.x * velocity.x + velocity.y * velocity.y;
             if (lastSnappable && !hasDirection && hasLastBuilt &&
@@ -148,12 +142,7 @@ namespace perlin::heldbuild {
         const bool replaces = canBuildOver(click.support);
         if (replaces)
             click.face = 1;
-        // Once we have walked onto the last block, waiting out the initial click delay
-        // can take longer than walking across the entire block.
-        const bool advancing = hit.assist && hit.block && hasLastBuilt && lastSnappable &&
-                               click.support == lastBuilt && !sneaking && !replaces &&
-                               (moved.x != 0.0f || moved.z != 0.0f);
-        const int64_t deadline = lastBuildNs + DelayNs(moved, sneaking, advancing, creative);
+        const int64_t deadline = lastBuildNs + DelayNs(moved, sneaking, creative);
         if (deadline >= nowNs)
             return std::nullopt;
 
