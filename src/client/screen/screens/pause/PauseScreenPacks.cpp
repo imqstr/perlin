@@ -310,7 +310,7 @@ namespace perlin::screen {
         if (clicked && !barUsed && gy >= layout.buttonY && gy < layout.buttonY + 20.0f) {
             if (gx >= layout.doneX && gx < layout.doneX + layout.buttonW) {
                 logUi = {};
-                optionsUi.page = 4;
+                optionsUi.page = panelSaved ? 0 : 4;
                 optionsUi.signature.clear();
                 f.hud.Overlay().ClearOverlay();
                 leftDown = f.down;

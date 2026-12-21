@@ -1,4 +1,5 @@
 #pragma once
+#include "options/SettingsPanel.hpp"
 #include "client/screen/OverlayScreen.hpp"
 #include "client/ui/Scene.hpp"
 #include "client/ui/JavaAdvancements.hpp"
@@ -312,9 +313,15 @@ namespace perlin::screen {
         Claim Update(Frame& frame) override;
         void UpdatePauseScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         bool OnChatSettings() const {
-            return view == 1 && optionsUi.page == 12;
+            return view == 1 && (optionsUi.page == 12 ||
+                (panelSaved && optionsUi.page == 0 && panel.page == settings::Page::Chat));
         }
 
+        settings::State panel;
+        std::unique_ptr<Options> panelSaved;
+        void BuildSettingsPanel(OptionsModel&, PauseFrame&);
+        void UpdateSettingsPanel(OptionsModel&, PauseFrame&);
+        void RestorePanelPage(settings::Page, const Options&, PauseFrame&);
         bool previewOpened = false, players = false;
         int view = 0;
         WardrobeState wardrobe;

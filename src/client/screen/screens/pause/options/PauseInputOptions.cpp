@@ -25,6 +25,7 @@ namespace perlin::screen {
         m.Volume("soundCategory.player", "Players", services.options.sound.player);
         m.Volume("soundCategory.ambient", "Ambient/Environment", services.options.sound.ambient);
         m.Volume("soundCategory.voice", "Voice/Speech", services.options.sound.voice);
+        m.Group(settings::Page::Accessibility, "Audio");
         m.Toggle(i18n::TrOr("options.showSubtitles", "Show Subtitles"), services.options.sound.subtitles);
     }
 
@@ -164,6 +165,7 @@ namespace perlin::screen {
                              }
                          }};
             reset.wide = true;
+            reset.reset = true;
             m.rows.push_back(reset);
         }
     }
@@ -325,6 +327,7 @@ namespace perlin::screen {
                  services.options.skinParts.rightPants);
         m.Toggle(i18n::TrOr("options.modelPart.hat", "Hat"), services.options.skinParts.hat);
         m.Toggle("3D Skins", services.options.skins3d);
+        m.Group(settings::Page::Hud, "Paper Doll");
         m.Toggle("Show Paperdoll", services.options.paperDoll);
         m.Toggle("Always Show Paperdoll", services.options.paperDollAlways);
         m.Slider("Paperdoll Scale", Percent(services.options.paperDollScale),
@@ -332,6 +335,7 @@ namespace perlin::screen {
                      services.options.paperDollScale =
                          std::round((0.5f + std::clamp(f, 0.0f, 1.0f) * 2.0f) * 20.0f) / 20.0f;
                  });
+        m.Group(settings::Page::Appearance, "Hand");
         m.Header("Hand");
         m.Toggle(i18n::TrOr("options.showHand", "Show Hand"), services.options.hand.show);
         m.Toggle(i18n::TrOr("perlin.options.bobHand", "Hand Bobbing"), services.options.hand.bobHand);
@@ -394,6 +398,7 @@ namespace perlin::screen {
                                   services.options.Save();
                               }
                           }});
+        m.rows.back().reset = true;
     }
 
     void PauseScreen::BuildKeyBindsOptions(OptionsModel& m, PauseFrame& f) {

@@ -1,3 +1,4 @@
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
@@ -39,6 +40,13 @@ namespace perlin::screen {
             this->signature.clear();
             optionsUi.signature.clear();
             hud.Overlay().ClearOverlay();
+        }
+        if (!this->IsOpen() || this->view == 0) {
+            if (panelSaved) {
+                panelSaved.reset();
+                panel = {};
+                optionsUi.drag = optionsUi.typingRow = -1;
+            }
         }
         if (!this->IsOpen() && services.title.options && services.title.active) {
             host.screens.Open(*this);
@@ -104,6 +112,31 @@ namespace perlin::screen {
                     optionsUi.signature.clear();
                     continue;
                 }
+                if (ui::UiExperiments() && view == 1 && optionsUi.page == 0) {
+                    panel.refresh = {};
+                    if (!t.character && t.ctrl && t.key == 'F') {
+                        panel.focused = true;
+                        continue;
+                    }
+                    if (panel.focused) {
+                        if (!t.character && (t.key == Key::Escape || t.key == Key::Enter)) {
+                            if (t.key == Key::Escape) {
+                                panel.search.clear();
+                                optionsUi.scroll = 0;
+                            }
+                            panel.focused = false;
+                        } else if (ui::TextEdit::Focused().Apply(t, panel.search, ui::TextLimits{.maxBytes = 96})) {
+                            optionsUi.scroll = 0;
+                            optionsUi.drag = -1;
+                        }
+                        continue;
+                    }
+                    if (!t.character && t.key == Key::Escape && !panel.search.empty()) {
+                        panel.search.clear();
+                        optionsUi.scroll = 0;
+                        continue;
+                    }
+                }
                 if (this->view == 4) {
                     ui::TextEdit::Focused().Apply(t, packUi.modSearch, ui::TextLimits{.maxBytes = 40});
                 }
@@ -122,8 +155,8 @@ namespace perlin::screen {
                         services.commitTexturePacks();
                         services.options.Save();
                         packUi.shaderPendingInit = false;
-                        optionsUi.page = optionsUi.page == 14   ? 4
-                                         : optionsUi.page == 5  ? 3
+                        optionsUi.page = optionsUi.page == 14   ? (panelSaved ? 0 : 4)
+                                         : optionsUi.page == 5  ? (panelSaved ? 0 : 3)
                                          : optionsUi.page == 10 ? 8
                                                                 : 0;
                         optionsUi.sub = 0;
@@ -677,6 +710,12 @@ namespace perlin::screen {
             rowAction.push_back(1000 + static_cast<int>(k));
         }
         const ui::KeybindLayout kl = ui::ComputeKeybindLayout(static_cast<int>(rows.size()), guiW, guiH);
+        if (panel.keyTarget >= 0) {
+            auto it = std::find(rowAction.begin(), rowAction.end(), panel.keyTarget);
+            if (it != rowAction.end())
+                optionsUi.kbScroll = std::max(0.f, (static_cast<float>(it - rowAction.begin()) - 1) * kl.pitch);
+            panel.keyTarget = -1;
+        }
         if (optionsUi.bindCapture < 0)
             optionsUi.kbScroll =
                 std::clamp(optionsUi.kbScroll - host.inputManager.Scroll() * 20.0f, 0.0f, kl.maxScroll);
@@ -798,7 +837,7 @@ namespace perlin::screen {
                 optionsUi.signature.clear();
             } else if (inside(kl.doneX, kl.doneY, kl.doneW, 20.0f)) {
                 services.options.Save();
-                optionsUi.page = 3;
+                optionsUi.page = panelSaved ? 0 : 3;
                 optionsUi.kbScroll = 0;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();

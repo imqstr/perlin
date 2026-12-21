@@ -167,6 +167,8 @@ namespace perlin {
         int renderResolution = 100;
         bool androidAdaptive = true;
         bool jumpTilt = false;
+        unsigned hiddenParticleKinds = 0;
+        bool packParticles = true;
         int upscaleTargetFps = 0;
         std::string frameGen = "off";
         bool skins3d = false;

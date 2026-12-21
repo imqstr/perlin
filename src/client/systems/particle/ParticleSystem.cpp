@@ -907,10 +907,11 @@ namespace perlin::particle {
         }
     }
 
-    void ParticleSystem::Collect(float partial, const WorldAccess& world, std::vector<Quad>& out) const {
+    void ParticleSystem::Collect(float partial, const WorldAccess& world, std::vector<Quad>& out,
+                                 unsigned hiddenKinds) const {
         out.reserve(out.size() + particles.size());
         for (const Particle& p : particles) {
-            if (p.delay > 0)
+            if (p.delay > 0 || (hiddenKinds & (1u << static_cast<unsigned>(p.kind))))
                 continue;
 
             Quad q;

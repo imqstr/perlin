@@ -302,6 +302,7 @@ perlin_selftest(material_selftest
     src/client/systems/entity/Materials.cpp
     src/util/JsonValue.cpp)
 
+perlin_selftest(settings_panel_selftest tests/settings_panel_selftest.cpp)
 perlin_selftest(notification_selftest tests/notification_selftest.cpp)
 add_test(NAME notification_experiment_selftest COMMAND notification_selftest)
 set_tests_properties(notification_experiment_selftest PROPERTIES ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")

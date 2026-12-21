@@ -83,7 +83,8 @@ namespace perlin::particle {
         void AddJavaCrit(uint32_t entity, const glm::dvec3& feet, float width, float height, bool enchanted);
         void AddTotemEmitter(const glm::dvec3& at);
         void Tick(const WorldAccess& world, const glm::dvec3& around);
-        void Collect(float partial, const WorldAccess& world, std::vector<Quad>& out) const;
+        void Collect(float partial, const WorldAccess& world, std::vector<Quad>& out,
+                     unsigned hiddenKinds = 0) const;
 
         size_t Count() const {
             return particles.size();

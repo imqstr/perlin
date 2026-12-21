@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/systems/i18n/Lang.hpp"
+#include "SettingsPanel.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -40,6 +41,10 @@ namespace perlin::screen {
         std::string icon;
         bool formatted;
         bool numericInput = true;
+        settings::Page category = settings::Page::Video;
+        std::string section, description, keywords;
+        bool action = false, reset = false;
+        bool toggle = false, choice = false;
     };
 
     struct OptionsModel {
@@ -48,6 +53,15 @@ namespace perlin::screen {
         std::string title = i18n::TrOr("options.title", "Options");
         std::function<void(int)> navigate;
 
+        // Group tags are independent of localized text and invisible to the classic layout.
+        bool panel = false;
+        void Group(settings::Page page, const char* name) {
+            if (panel) {
+                Header(name);
+                rows.back().category = page;
+                rows.back().section = name;
+            }
+        }
         void Header(const std::string& label) {
             OptRow row{label, "", -1.0f, [](float, bool) {}};
             row.header = true;
@@ -58,12 +72,14 @@ namespace perlin::screen {
                                 if (click)
                                     go(page);
                             }});
+            rows.back().action = true;
         }
         void Toggle(const std::string& label, bool& ref) {
             rows.push_back({label, options_detail::OnOff(ref), -1.0f, [&ref](float, bool click) {
                                 if (click)
                                     ref = !ref;
                             }});
+            rows.back().toggle = true;
         }
         void Slider(const std::string& label, const std::string& value, float fraction,
                     std::function<void(float)> set) {
@@ -86,6 +102,7 @@ namespace perlin::screen {
                                         at = i;
                                 ref = values[(at + 1) % values.size()].first;
                             }});
+            rows.back().choice = true;
         }
         void Volume(const char* key, const char* fallback, float& ref) {
             Slider(i18n::TrOr(key, fallback),

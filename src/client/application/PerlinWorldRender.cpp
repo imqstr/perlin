@@ -102,7 +102,9 @@ namespace perlin {
 #ifdef PERLIN_MOBILE
                     if (inventory.IsOpen() && inventory.wantsKeyboard)
                         keyboard = true;
-                    if (pause.IsOpen() && pause.optionsUi.bindCapture < 0 && pause.optionsUi.typingRow >= 0)
+                    if (pause.IsOpen() && pause.optionsUi.bindCapture < 0 &&
+                        (pause.optionsUi.typingRow >= 0 || (pause.view == 1 && pause.optionsUi.page == 0 &&
+                                                           pause.panel.focused)))
                         keyboard = true;
 #else
                     if (inventory.IsOpen() && inventory.creative.tab == ui::kCreativeSearchTab)
@@ -144,7 +146,8 @@ namespace perlin {
                     } else if (scope.screenId == Id::Pause) {
                         scope.page = pause.view;
                         if (pause.view == 1)
-                            scope.detail = pause.optionsUi.page;
+                            scope.detail = pause.optionsUi.page == 0 ? 100u + static_cast<uint32_t>(pause.panel.page)
+                                                                    : pause.optionsUi.page;
                     } else if (scope.screenId == Id::Form)
                         scope.detail = form.model.id;
                     scope.inWorld = live && !scope.Hud() && !titleScreen.active;

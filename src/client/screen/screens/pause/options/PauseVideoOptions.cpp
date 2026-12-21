@@ -59,6 +59,7 @@ namespace perlin::screen {
                      options.gamma, [&options](float f) {
                          options.gamma = Snap(f, 100.0f);
                      });
+            m.Group(settings::Page::Animations, "Enchantment Glint");
             m.Slider(i18n::TrOr("options.glintSpeed", "Glint Speed"), Percent(options.glintSpeed),
                      options.glintSpeed, [&options](float f) {
                          options.glintSpeed = Snap(f, 100.0f);
@@ -67,6 +68,7 @@ namespace perlin::screen {
                      options.glintStrength, [&options](float f) {
                          options.glintStrength = Snap(f, 100.0f);
                      });
+            m.Group(settings::Page::Hud, "Menus");
             m.Slider(i18n::TrOr("options.accessibility.menu_background_blurriness", "Menu Blur"),
                      std::to_string(options.menuBlur), static_cast<float>(options.menuBlur) / 10.0f,
                      [&options](float f) {
@@ -75,6 +77,7 @@ namespace perlin::screen {
         }
 
         void AddVideoWorld(OptionsModel& m, Options& options, GameSession* live) {
+            m.Group(settings::Page::Video, "World");
             m.Header("World");
             const int maxDistance = platform::RenderDistanceLimit(128);
             const auto distanceToSlider = [maxDistance](int d) {
@@ -100,6 +103,9 @@ namespace perlin::screen {
                              }
                          }
                      });
+            // Numeric probing must never send a sequence of live radius requests.
+            if (m.panel && live) m.rows.back().numericInput = false;
+            m.Group(settings::Page::Quality, "Terrain");
             m.Toggle(i18n::TrOr("options.graphics.fancy", "Fancy Graphics"), options.fancyGraphics);
             m.Toggle("Better Grass", options.betterGrass);
             m.Toggle("Cull Inner Leaves", options.cullInnerLeaves);
@@ -116,6 +122,7 @@ namespace perlin::screen {
                          options.cloudRange =
                              2 + static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 126.0f));
                      });
+            m.Group(settings::Page::Perlin, "Network");
             m.Toggle(i18n::TrOr("perlin.options.joinOlderServers", "Join Older Servers"),
                      options.joinOlderServers);
             if (live)
@@ -123,6 +130,7 @@ namespace perlin::screen {
         }
 
         void AddVideoLighting(OptionsModel& m, Options& options) {
+            m.Group(settings::Page::Quality, "Lighting & Shadows");
             m.Header("Lighting & Shadows");
             m.Choice("Lighting Style", options.lightingStyle, {{"java", "Java"}, {"bedrock", "Bedrock"}});
             {
@@ -156,6 +164,7 @@ namespace perlin::screen {
         }
 
         void AddVideoCamera(OptionsModel& m, Options& options) {
+            m.Group(settings::Page::Animations, "Camera");
             m.Header("Camera");
             m.Toggle("Bedrock Animations", options.bedrockAnimations);
             m.Toggle(i18n::TrOr("options.viewBobbing", "View Bobbing"), options.hand.viewBobbing);
@@ -178,6 +187,7 @@ namespace perlin::screen {
             m.Toggle(i18n::TrOr("perlin.options.damageTint", "Damage Tint"), options.damageTint);
             m.Toggle(i18n::TrOr("perlin.options.entityDamageTint", "Entity Hurt Tint"),
                      options.entityDamageTint);
+            m.Group(settings::Page::Hud, "In Game");
             m.Toggle(i18n::TrOr("perlin.options.thirdCrosshair", "Third Person Crosshair"),
                      options.thirdPersonCrosshair);
             m.Choice(i18n::TrOr("options.attackIndicator", "Attack Indicator"), options.attackIndicator,
@@ -194,6 +204,7 @@ namespace perlin::screen {
         }
 
         void AddVideoZoom(OptionsModel& m, Options& options) {
+            m.Group(settings::Page::Mouse, "Zoom");
             m.Header("Zoom");
             auto& z = options.zoom;
             m.Slider("Zoom Level", Percent(z.level),
@@ -231,7 +242,8 @@ namespace perlin::screen {
         }
 
         void AddVideoPerformance(OptionsModel& m, Options& options) {
-            m.Header("Performance");
+            m.Group(settings::Page::Performance, "Rendering");
+            if (!m.panel) m.Header("Performance");
             const int percent = resolution::Clamp(options.renderResolution);
             m.Slider("Internal Render Scale", std::to_string(percent) + "%", resolution::ToSlider(percent),
                      [&options](float f) {
@@ -250,6 +262,7 @@ namespace perlin::screen {
                      [&options](float f) {
                          options.antiAliasing = antialiasing::FromSlider(f);
                      });
+            m.Group(settings::Page::Performance, "Upscaling");
             static constexpr const char* upscaleIds[] = {"off", "bilinear", "bicubic", "fsr1", "temporal"};
             static constexpr const char* upscaleNames[] = {"OFF", "Bilinear", "Bicubic", "FSR 1.0",
                                                            "Temporal"};

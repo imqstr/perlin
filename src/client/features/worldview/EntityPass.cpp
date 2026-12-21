@@ -1,3 +1,4 @@
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
 #include "client/features/worldview/ParticleBlockCache.hpp"
@@ -854,7 +855,8 @@ namespace perlin::worldview {
         }
         particleQuads.clear();
         pw.frustum = ein.frustum;
-        particles.Collect(static_cast<float>(particleClock / 0.05), pw, particleQuads);
+        particles.Collect(static_cast<float>(particleClock / 0.05), pw, particleQuads,
+                          ui::UiExperiments() ? options.hiddenParticleKinds : 0u);
         fireSprites.clear();
         for (const entity::Entity& burner : entities) {
             const bool selfBurning = burner.isSelf && hudState.burning;
@@ -886,7 +888,7 @@ namespace perlin::worldview {
         ein.screenFire = hudState.burning && playerEffects && (ein.firstPerson || detachedPlayerEffects) &&
                          hudState.mode != ui::GameMode::Spectator;
         ein.particles = &particleQuads;
-        ein.dataParticles = &dataParticles;
+        ein.dataParticles = !ui::UiExperiments() || options.packParticles ? &dataParticles : nullptr;
         // Only lighting is needed after simulation. The collision cache is local to this pass.
         dataWorld.solid = {};
         ein.dataWorld = std::move(dataWorld);

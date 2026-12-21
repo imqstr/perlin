@@ -790,26 +790,14 @@ namespace perlin::ui {
         const int btnX = wb ? px + 5 : px + 104, btnY = wb ? py + 34 : py + 61;
         SceneBuilder bookButton(doc.scene.lists["bookbutton"]);
         if (SupportsCraftingBook(v)) {
-            if (UiExperiments()) {
-                kit::Begin(bookButton, btnX, btnY, 20, 18, "rbtn bevel", "rb", "6");
-                // The vanilla sprite bakes its button frame into the icon.
-                for (int x : {4, 10}) {
-                    kit::Rect(bookButton, x, 4, 6, 9, "#4c8b51", "1");
-                    kit::Rect(bookButton, x + 1, 4, 5, 7, "#e6edcf", "2");
-                    for (int y : {6, 8})
-                        kit::Rect(bookButton, x + 2, y, 3, 1, "#859477", "3");
-                }
-                kit::Rect(bookButton, 9, 5, 1, 9, "#396340", "4");
-            } else {
-                kit::Begin(bookButton, static_cast<float>(btnX), static_cast<float>(btnY), 20, 18, "rbtn", "rb",
-                           "6");
-                kit::Begin(bookButton, 0, 0, 0, 0, "rn");
-                AddSprite(bookButton, "ui_recipe_button.png", 0, 0, 20, 18, 0, 0);
-                bookButton.End();
-                kit::Begin(bookButton, 0, 0, 0, 0, "rh");
-                AddSprite(bookButton, "ui_recipe_button.png", 0, 18, 20, 18, 0, 0);
-                bookButton.End();
-            }
+            kit::Begin(bookButton, static_cast<float>(btnX), static_cast<float>(btnY), 20, 18, "rbtn", "rb",
+                       "6");
+            kit::Begin(bookButton, 0, 0, 0, 0, "rn");
+            AddSprite(bookButton, "ui_recipe_button.png", 0, 0, 20, 18, 0, 0);
+            bookButton.End();
+            kit::Begin(bookButton, 0, 0, 0, 0, "rh");
+            AddSprite(bookButton, "ui_recipe_button.png", 0, 18, 20, 18, 0, 0);
+            bookButton.End();
             bookButton.End();
         }
 

@@ -1,3 +1,4 @@
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/javashaders/ShaderScreens.hpp"
@@ -21,8 +22,26 @@ namespace perlin::screen {
             optionsUi.signature.clear();
             optionsUi.bindCapture = -1;
         };
+        const bool redesigned = ui::UiExperiments() && this->view == 1 && optionsUi.page == 0;
+        if (redesigned && panelSaved && !down && !leftDown && !panel.focused && !optionsUi.rightDown &&
+            !host.input.IsMouseDown(Mouse::Right) && optionsUi.typingRow < 0 && !host.inputManager.Scroll() &&
+            panel.lastX == mx && panel.lastY == my && guiW == panel.lastWidth && guiH == panel.lastHeight &&
+            now < panel.refresh && !optionsUi.signature.empty() && hud.Overlay().HasOverlay()) {
+            hud.Overlay().MouseMove(mx / scale, my / scale);
+            hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
+            return;
+        }
+        if (redesigned) {
+            panel.refresh = now + std::chrono::milliseconds(250);
+            panel.lastX = mx;
+            panel.lastY = my;
+            panel.lastWidth = guiW;
+            panel.lastHeight = guiH;
+        }
         const auto buildModel = [&](OptionsModel& m) {
-            if (this->view == 3)
+            if (redesigned)
+                BuildSettingsPanel(m, f);
+            else if (this->view == 3)
                 BuildWorldOptions(m, f);
             else if (this->view == 4)
                 BuildModsOptions(m, f);
@@ -120,7 +139,10 @@ namespace perlin::screen {
                     valueAt(hi, vHi);
                     const float best = std::abs(vHi - target) <= std::abs(vLo - target) ? hi : lo;
                     m.rows[row].apply(best, false);
-                    services.options.Save();
+                    if (redesigned)
+                        panel.changed.set(static_cast<size_t>(m.rows[row].category));
+                    else
+                        services.options.Save();
                 } else {
                     m.rows[row].apply(original, false);
                 }
@@ -136,6 +158,9 @@ namespace perlin::screen {
         }
         if (optionsUi.typingRow >= 0)
             m.rows[static_cast<size_t>(optionsUi.typingRow)].value = "> " + optionsUi.typingText + "_ <";
+
+        if (redesigned)
+            return UpdateSettingsPanel(m, f);
 
         std::vector<ui::OptionsRow> view;
         for (const OptRow& r : m.rows) {
@@ -564,6 +589,7 @@ namespace perlin::screen {
                              services.options.chat = ChatSettings{};
                      }};
         reset.wide = true;
+        reset.reset = true;
         m.rows.push_back(reset);
     }
 
@@ -574,7 +600,7 @@ namespace perlin::screen {
         const auto head = [&](const std::string& text) {
             m.Header(text);
         };
-        head(i18n::TrOr("perlin.options.header.graphics", "Graphics"));
+        if (!m.panel) head(i18n::TrOr("perlin.options.header.graphics", "Graphics"));
         {
             std::vector<std::pair<std::string, std::string>> apis = {
                 {"auto", platform::kOs == platform::Os::Android ? "Auto (OpenGL ES)" : "Auto"}};
@@ -594,7 +620,9 @@ namespace perlin::screen {
             const std::string label =
                 apis[at].second +
                 (services.options.renderer != services.runningRenderer ? " (restart to apply)" : "");
-            m.Slider("Renderer", label, last ? static_cast<float>(at) / static_cast<float>(last) : 0.0f,
+            if (m.panel) {
+                m.Choice("Renderer", services.options.renderer, std::move(apis));
+            } else m.Slider("Renderer", label, last ? static_cast<float>(at) / static_cast<float>(last) : 0.0f,
                      [this, apis, last](float f) {
                          services.options.renderer =
                              apis[static_cast<size_t>(
@@ -603,6 +631,7 @@ namespace perlin::screen {
                      });
             m.rows.back().wide = true;
         }
+        m.Group(settings::Page::Perlin, "Network");
         head(i18n::TrOr("perlin.options.header.network", "Network"));
         m.rows.push_back({i18n::TrOr("perlin.options.versionMismatchAsk", "Ask On Version Mismatch"),
                           OnOff(!services.options.versionMismatchNoAsk), -1.0f, [this](float, bool click) {

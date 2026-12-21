@@ -178,6 +178,8 @@ namespace perlin {
             bool androidAdaptive = true;
             int renderResolution = -1; // migrate the old upscaler-only scale
             bool jumpTilt = false;
+            unsigned hiddenParticleKinds = 0;
+            bool packParticles = true;
             display::FullscreenMode fullscreenMode{};
             bool bedrockAnimations = false;
             std::string attackIndicator = "crosshair";
@@ -387,6 +389,8 @@ namespace perlin {
         o.renderResolution =
             resolution::FromStored(stored.renderResolution, stored.upscaleCustom, o.upscaler != "off");
         o.jumpTilt = stored.jumpTilt;
+        o.hiddenParticleKinds = stored.hiddenParticleKinds;
+        o.packParticles = stored.packParticles;
         o.upscaleTargetFps = std::clamp(stored.upscaleTargetFps, 0, 360);
         if (o.upscaler == "taa") {
             o.upscaler = "temporal";
@@ -685,6 +689,8 @@ namespace perlin {
         stored.androidAdaptive = androidAdaptive;
         stored.renderResolution = renderResolution;
         stored.jumpTilt = jumpTilt;
+        stored.hiddenParticleKinds = hiddenParticleKinds;
+        stored.packParticles = packParticles;
 
         std::string out;
         if (glz::write<glz::opts{.prettify = true}>(stored, out))
