@@ -38,6 +38,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 public class PerlinActivity extends SDLActivity {
+    private final CapturedMouse capturedMouse = new CapturedMouse();
     static volatile boolean alive = false;
 
     @Override
@@ -58,7 +59,7 @@ public class PerlinActivity extends SDLActivity {
         catch (java.io.IOException e) { Log.w("Perlin", "could not create media exclusion marker", e); }
         super.onCreate(savedInstanceState);
         if (mSurface != null)
-            mSurface.setOnCapturedPointerListener((view, event) -> CapturedMouse.forward(event));
+            mSurface.setOnCapturedPointerListener((view, event) -> capturedMouse.forward(event));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -127,6 +128,13 @@ public class PerlinActivity extends SDLActivity {
                 }
             }
         });
+    }
+
+    @Override
+    public void onPointerCaptureChanged(boolean hasCapture) {
+        if (!hasCapture)
+            capturedMouse.release();
+        super.onPointerCaptureChanged(hasCapture);
     }
 
     @Override
