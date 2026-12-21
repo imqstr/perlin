@@ -367,8 +367,8 @@ namespace perlin {
                 if (EvaluateBlockCondition(condition, id))
                     info.shape.randomOffset = offset;
         }
-        if (!chosen && id != 0 && info.shape.Empty() && info.shape.fluid == 0 && !info.shape.climbable &&
-            !info.shape.web && !info.shape.powderSnow && !info.shape.berryBush &&
+        if (!chosen && !info.shape.isAir && info.shape.Empty() && info.shape.fluid == 0 &&
+            !info.shape.climbable && !info.shape.web && !info.shape.powderSnow && !info.shape.berryBush &&
             info.shape.scaffoldingStability < 0) {
             std::vector<Box> boxes;
             if (VoxelShapeRegistry::Instance().Find(BlockPalette::Instance().Name(id), boxes) &&
@@ -689,14 +689,11 @@ namespace perlin {
         BlockShape& s = info.shape;
         if (id == 0)
             return info;
-        s.isAir = false;
-
+        // A missing network state resolves to air. Keep the ID so a later definition can resolve it.
         std::string n = BlockPalette::Instance().Name(id);
-        if (n.empty()) {
-            Add(s, 0, 0, 0, 1, 1, 1);
-            info.full = true;
+        if (n.empty())
             return info;
-        }
+        s.isAir = false;
         if (n.starts_with("minecraft:"))
             n.erase(0, 10);
 

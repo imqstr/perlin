@@ -114,6 +114,28 @@ int main(int argc, char** argv) {
                      actual);
         return 1;
     }
+    palette.SetSequential(false);
+    constexpr int32_t missing = 19888;
+    const auto unknown = palette.InternRuntime(missing);
+    Level level;
+    level.EnsureChunk(0, 0);
+    level.SetBlock(1, 64, 1, unknown);
+    LevelCollision world(level, nullptr);
+    const auto air = world.QueryTerrain(1, 64, 1);
+    if (!palette.Name(unknown).empty() || !air.isAir || !air.Empty()) {
+        std::fprintf(stderr, "an unknown block in a loaded chunk must behave like air\n");
+        return 8;
+    }
+    if (world.QueryTerrain(16, 64, 1).Empty()) {
+        std::fprintf(stderr, "unloaded chunks must still block movement\n");
+        return 9;
+    }
+    palette.LearnName(missing, "minecraft:stone");
+    const auto stone = world.QueryTerrain(1, 64, 1);
+    if (stone.isAir || stone.Empty()) {
+        std::fprintf(stderr, "learning a solid block must replace the temporary air collision\n");
+        return 10;
+    }
     std::printf("block_classify %s\n", actual);
     return 0;
 }
