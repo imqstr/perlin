@@ -820,31 +820,18 @@ namespace perlin {
                     firstOverlay = i;
                     break;
                 }
+            const bool colorOnly = gpu::ColorOnlyUpscale(
+                plan, frame.antiAliasing, javaActive || packActive || PackRunning() || frame.modPost.enabled,
+                generate);
             for (size_t i = 0; i < stages.size(); i++) {
                 Stage& s = stages[i];
                 s.discardDepth = false;
                 if (s.kind != Stage::Kind::Pass || !s.target.depth || (generate && i < firstOverlay))
                     continue;
-                bool decided = false;
-                for (size_t j = i + 1; j < stages.size() && !decided; j++) {
-                    const Stage& n = stages[j];
-                    if (n.kind == Stage::Kind::Occlusion) {
-                        decided = true;
-                        continue;
-                    }
-                    if (n.kind == Stage::Kind::Copy) {
-                        decided = n.copySrc == s.target.depth || n.copyDst == s.target.depth;
-                        continue;
-                    }
-                    if (n.target.depth == s.target.depth) {
-                        s.discardDepth = n.clearDepth;
-                        decided = true;
-                    } else if (s.target.depth != screenDepth) {
-                        decided = true;
-                    }
-                }
-                if (!decided && s.target.depth == screenDepth)
-                    s.discardDepth = true;
+                const bool transient =
+                    s.target.depth == screenDepth || (colorOnly && s.target.depth == post.worldDepth);
+                s.discardDepth = gpu::DiscardAfterPass(std::span<const Stage>(stages).subspan(i + 1),
+                                                       s.target.depth, transient);
             }
         }
         // Preserve the last world depth attachment until UnderHud runs, before hand depth clears.

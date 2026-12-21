@@ -10,6 +10,36 @@
 using namespace perlin;
 
 int main() {
+    struct Plan {
+        bool active = true, scaled = true, temporal = false, sceneCopy = false, finalAA = false;
+    };
+    static_assert(gpu::ColorOnlyUpscale(Plan{}, 0, false, false));
+    static_assert(!gpu::ColorOnlyUpscale(Plan{.temporal = true}, 0, false, false));
+    static_assert(!gpu::ColorOnlyUpscale(Plan{.sceneCopy = true}, 0, false, false));
+    static_assert(!gpu::ColorOnlyUpscale(Plan{.finalAA = true}, 0, false, false));
+    static_assert(!gpu::ColorOnlyUpscale(Plan{}, 2, false, false));
+    static_assert(!gpu::ColorOnlyUpscale(Plan{}, 0, true, false));
+    static_assert(!gpu::ColorOnlyUpscale(Plan{}, 0, false, true));
+    struct Stage {
+        enum class Kind { Pass, Copy, Occlusion } kind = Kind::Pass;
+        struct {
+            int depth = 0;
+        } target;
+        int copySrc = 0, copyDst = 0;
+        bool clearDepth = false;
+    };
+    constexpr Stage output[] = {{}, {.target = {2}}};
+    constexpr Stage reload[] = {{}, {.target = {1}}};
+    constexpr Stage clear[] = {{}, {.target = {1}, .clearDepth = true}};
+    constexpr Stage copy[] = {{}, {.kind = Stage::Kind::Copy, .copySrc = 1}};
+    constexpr Stage cull[] = {{}, {.kind = Stage::Kind::Occlusion}};
+    static_assert(gpu::DiscardAfterPass(std::span<const Stage>(output), 1, true));
+    static_assert(!gpu::DiscardAfterPass(std::span<const Stage>(output), 1, false));
+    static_assert(!gpu::DiscardAfterPass(std::span<const Stage>(reload), 1, true));
+    static_assert(gpu::DiscardAfterPass(std::span<const Stage>(clear), 1, true));
+    static_assert(!gpu::DiscardAfterPass(std::span<const Stage>(copy), 1, true));
+    static_assert(!gpu::DiscardAfterPass(std::span<const Stage>(cull), 1, true));
+
     struct LegacyTextureDesc {
         float unrelated = 42.0f;
     };

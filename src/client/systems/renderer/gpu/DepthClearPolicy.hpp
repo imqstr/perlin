@@ -1,6 +1,35 @@
 #pragma once
 
+#include <span>
+
 namespace perlin::gpu {
+    // A scaled world can finish on the tile when post-processing only needs color.
+    // Copies and later attachment loads are tracked separately in the stage list.
+    template <class Plan>
+    constexpr bool ColorOnlyUpscale(const Plan& plan, int antiAliasing, bool customPipeline,
+                                    bool generate) noexcept {
+        return plan.active && plan.scaled && !plan.temporal && !plan.sceneCopy && !plan.finalAA &&
+               !antiAliasing && !customPipeline && !generate;
+    }
+
+    template <class Stage, class Handle>
+    constexpr bool DiscardAfterPass(std::span<const Stage> following, Handle depth, bool transient) {
+        for (const Stage& next : following) {
+            if (next.kind == Stage::Kind::Occlusion)
+                return false;
+            if (next.kind == Stage::Kind::Copy) {
+                if (next.copySrc == depth || next.copyDst == depth)
+                    return false;
+                continue;
+            }
+            if (next.target.depth == depth)
+                return next.clearDepth;
+            if (!transient)
+                return false;
+        }
+        return transient;
+    }
+
     constexpr float DepthClearValue(bool reversed) noexcept {
         return reversed ? 0.0f : 1.0f;
     }
