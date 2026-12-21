@@ -283,6 +283,8 @@ namespace perlin::screen {
             o.cloudRange = saved.cloudRange;
             o.renderingStyle = saved.renderingStyle;
             o.lightingStyle = saved.lightingStyle;
+            o.bedrockLightingStyle = saved.bedrockLightingStyle;
+            o.bedrockBetterGrass = saved.bedrockBetterGrass;
             o.shadowQuality = saved.shadowQuality;
             o.shadowDistance = saved.shadowDistance;
             o.shadowEntities = saved.shadowEntities;

@@ -127,11 +127,19 @@ namespace perlin {
         bool customSkies = true;
         std::string renderingStyle = "java";
         std::string lightingStyle = "java";
+        std::string bedrockLightingStyle = "bedrock";
+        bool bedrockBetterGrass = false;
         bool BedrockRendering() const {
             return renderingStyle == "bedrock";
         }
+        std::string& ActiveLightingStyle() {
+            return BedrockRendering() ? bedrockLightingStyle : lightingStyle;
+        }
+        bool& ActiveBetterGrass() {
+            return BedrockRendering() ? bedrockBetterGrass : betterGrass;
+        }
         bool BedrockLighting() const {
-            return BedrockRendering() || lightingStyle == "bedrock";
+            return (BedrockRendering() ? bedrockLightingStyle : lightingStyle) == "bedrock";
         }
         bool bedrockAnimations = false;
         bool fovEffects = true;

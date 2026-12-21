@@ -232,7 +232,7 @@ namespace perlin {
                 });
             }
         }
-        levelRenderer->SetBetterGrass(options.betterGrass ? 1 : 0);
+        levelRenderer->SetBetterGrass(options.ActiveBetterGrass() ? 1 : 0);
         levelRenderer->SetGlassMode(options.glass == "connected"        ? 1
                                     : options.glass == "connectedClear" ? 2
                                     : options.glass == "clear"          ? 3

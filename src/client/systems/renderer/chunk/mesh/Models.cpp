@@ -46,7 +46,7 @@ namespace perlin::mesh_detail {
     float ModelFaceShade(const ModelQuad& q, bool flush, TerrainLighting terrainLighting) {
         if (!q.shade)
             return 1.0f;
-        if (terrainLighting == TerrainLighting::Java)
+        if (UsesJavaLighting(terrainLighting))
             return kFaceShade[q.shadeDir];
 
         const float axisShade =

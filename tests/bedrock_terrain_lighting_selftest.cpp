@@ -43,6 +43,7 @@ int main() {
     if (MaterialOcclusion(0.5f, &appearance, TerrainLighting::Java) != 0.5f ||
         MaterialOcclusion(0.5f, &appearance, TerrainLighting::Bedrock) != 0.5f ||
         MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyle) != 0.25f ||
+        MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyleJavaLighting) != 0.5f ||
         MaterialOcclusion(0.5f, &appearance, TerrainLighting::BedrockStyle, 0.0f) != 1.0f) {
         std::fprintf(stderr, "wrong material or profile ambient occlusion override\n");
         return 1;
@@ -57,7 +58,7 @@ int main() {
     for (TerrainLighting lighting :
          {TerrainLighting::Java, TerrainLighting::BedrockNether, TerrainLighting::BedrockNether,
           TerrainLighting::Bedrock, TerrainLighting::BedrockStyle, TerrainLighting::BedrockStyleNether,
-          TerrainLighting::Java}) {
+          TerrainLighting::BedrockStyleJavaLighting, TerrainLighting::Java}) {
         const bool nether =
             lighting == TerrainLighting::BedrockNether || lighting == TerrainLighting::BedrockStyleNether;
         const auto mesh = Build(level, reuse, lighting);

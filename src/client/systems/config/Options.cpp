@@ -165,6 +165,8 @@ namespace perlin {
             bool customSkies = true;
             std::string renderingStyle = "java";
             std::string lightingStyle = "java";
+            std::string bedrockLightingStyle = "bedrock";
+            bool bedrockBetterGrass = false;
             bool clouds = true;
             bool perlinBadges = true;
             int backgroundFps = 30;
@@ -556,6 +558,8 @@ namespace perlin {
         o.customSkies = stored.customSkies;
         o.renderingStyle = stored.renderingStyle == "bedrock" ? "bedrock" : "java";
         o.lightingStyle = stored.lightingStyle == "bedrock" ? "bedrock" : "java";
+        o.bedrockLightingStyle = stored.bedrockLightingStyle == "java" ? "java" : "bedrock";
+        o.bedrockBetterGrass = stored.bedrockBetterGrass;
         o.bedrockAnimations = stored.bedrockAnimations;
         o.attackIndicator = stored.attackIndicator == "off" || stored.attackIndicator == "hotbar"
                                 ? stored.attackIndicator
@@ -675,6 +679,8 @@ namespace perlin {
         stored.customSkies = customSkies;
         stored.renderingStyle = renderingStyle;
         stored.lightingStyle = lightingStyle;
+        stored.bedrockLightingStyle = bedrockLightingStyle;
+        stored.bedrockBetterGrass = bedrockBetterGrass;
         stored.bedrockAnimations = bedrockAnimations;
         stored.attackIndicator = attackIndicator;
         stored.clouds = clouds;

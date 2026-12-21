@@ -200,7 +200,7 @@ namespace perlin::mesh_detail {
 
     inline float MaterialOcclusion(float ao, const BlockAppearance* app, TerrainLighting lighting,
                                    float materialExponent = -1.0f) {
-        if (!UsesBedrockStyle(lighting))
+        if (!UsesBedrockStyle(lighting) || UsesJavaLighting(lighting))
             return ao;
         const float exponent = materialExponent >= 0.0f ? materialExponent
                                : app                    ? app->ambientOcclusionExponent

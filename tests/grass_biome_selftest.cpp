@@ -460,9 +460,14 @@ int main() {
             mesh.Begin();
             BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints, nullptr, TerrainLighting::BedrockStyle);
             mesh.End();
+            Check(CheckQuads(mesh, 4, 0, 4, look.side, 0xffffff, 0),
+                  "Better Grass must also replace the dirt side in Bedrock style");
+            packed.SetBetterGrass(0);
+            mesh.Begin();
+            BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints, nullptr, TerrainLighting::BedrockStyle);
+            mesh.End();
             Check(CheckQuads(mesh, 4, 0, 4, look.side, 0xffffff, 4),
-                  "Bedrock style should keep the dirt below the grass mask");
-            Check(packed.BetterGrass() == 1, "Bedrock style must preserve the Java grass setting");
+                  "disabling Better Grass restores the dirt side in Bedrock style");
         }
     };
     checkPack({"LegacyGrass"}, 16, 0xff9b6532, 0xffb0b0b0, false, true);

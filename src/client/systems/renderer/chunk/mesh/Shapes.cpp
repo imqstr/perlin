@@ -329,7 +329,7 @@ namespace perlin::mesh_detail {
             tess.AddQuad(px, scol, uvS, false, cellLight.block, cellLight.sky);
         if (cache.Get(x - 1, y, z) == 0)
             tess.AddQuad(nx, scol, uvS, false, cellLight.block, cellLight.sky);
-        if (terrainLighting != TerrainLighting::Java)
+        if (!UsesJavaLighting(terrainLighting))
             for (auto& c : scol)
                 for (int channel = 0; channel < 3; ++channel)
                     c[channel] = baseRGB[channel] * kShadeZ;

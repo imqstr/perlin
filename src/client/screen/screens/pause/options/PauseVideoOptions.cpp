@@ -107,8 +107,7 @@ namespace perlin::screen {
             if (m.panel && live) m.rows.back().numericInput = false;
             m.Group(settings::Page::Quality, "Terrain");
             m.Toggle(i18n::TrOr("options.graphics.fancy", "Fancy Graphics"), options.fancyGraphics);
-            if (!options.BedrockRendering())
-                m.Toggle("Better Grass", options.betterGrass);
+            m.Toggle("Better Grass", options.ActiveBetterGrass());
             m.Toggle("Cull Inner Leaves", options.cullInnerLeaves);
             m.Toggle(i18n::TrOr("perlin.options.customSkies", "Custom Skies"), options.customSkies);
             m.Choice("Glass", options.glass,
@@ -134,8 +133,8 @@ namespace perlin::screen {
             m.Group(settings::Page::Quality, "Lighting & Shadows");
             m.Header("Lighting & Shadows");
             m.Choice("Rendering Style", options.renderingStyle, {{"java", "Java"}, {"bedrock", "Bedrock"}});
-            if (!options.BedrockRendering())
-                m.Choice("Lighting Style", options.lightingStyle, {{"java", "Java"}, {"bedrock", "Bedrock"}});
+            m.Choice("Lighting Style", options.ActiveLightingStyle(),
+                     {{"java", "Java"}, {"bedrock", "Bedrock"}});
             {
                 static const char* const kQuality[5] = {"Off", "Low", "Medium", "High", "Ultra"};
                 m.Slider("Shadow Quality", kQuality[std::clamp(options.shadowQuality, 0, 4)],

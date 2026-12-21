@@ -288,8 +288,7 @@ namespace perlin::mesh_detail {
             if (app && app->overlayFrac > 0 && app->overlayTile && !blk.gi->slab && styleTop.tinted &&
                 tileSide)
                 overlay = {app->overlayTile, styleTop.r, styleTop.g, styleTop.b};
-            if (!UsesBedrockStyle(m.terrainLighting) && library() && library()->BetterGrass() && tileTop &&
-                tileSide && styleTop.tinted &&
+            if (library() && library()->BetterGrass() && tileTop && tileSide && styleTop.tinted &&
                 (overlay.tile || (blk.gi->grass && !blk.gi->grassPlant && !blk.gi->slab))) {
                 overlay.tile = 0;
                 EmitFace(MakeFace(1, 0, 0, tileTop, styleTop, kShadeX, cPx, px));

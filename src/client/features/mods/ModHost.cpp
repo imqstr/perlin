@@ -362,7 +362,7 @@ namespace perlin {
             boolean("thirdPersonCrosshair", deps.options.thirdPersonCrosshair);
             boolean("thirdPersonNametag", deps.options.thirdPersonNametag);
             integer("menuBlur", deps.options.menuBlur, 0, 10);
-            boolean("betterGrass", deps.options.betterGrass);
+            boolean("betterGrass", deps.options.ActiveBetterGrass());
             boolean("showHud", deps.options.showHud);
             choice("glass", deps.options.glass, {"normal", "connected", "connectedClear", "clear"});
             choice("dynamicLights", deps.options.dynamicLights, {"off", "fast", "fancy"});
