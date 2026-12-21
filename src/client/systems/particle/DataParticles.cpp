@@ -756,6 +756,9 @@ namespace perlin::particle {
                 return false;
             // A manual emitter has no autonomous emission rate. The event is its trigger.
             Live& live = emitters.back();
+            // Instant events with zero active time still fire at creation. Run the normal
+            // update once so the count expression sees the emitter's initialized variables.
+            live.e.eventBurst = live.e.def->rateKind == 0 && live.e.lifetime == 0.0;
             if (live.e.def->rateKind == 2) {
                 SpawnOne(live);
                 live.e.done = true;
@@ -869,7 +872,7 @@ namespace perlin::particle {
             e.age += dt;
             bool active = true;
             if (d.lifeKind == 0) {
-                active = before < e.lifetime;
+                active = before < e.lifetime || e.eventBurst;
             } else if (d.lifeKind == 1) {
                 const double on = d.activeTime ? d.activeTime->Number(scope) : 10.0;
                 const double off = d.sleepTime ? d.sleepTime->Number(scope) : 0.0;

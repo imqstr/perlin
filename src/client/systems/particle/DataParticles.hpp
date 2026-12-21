@@ -141,6 +141,7 @@ namespace perlin::particle {
             double spawnDebt = 0;
             bool done = false;
             bool fired = false;
+            bool eventBurst = false;
             float random[4] = {0, 0, 0, 0};
             molang::VariableTable variables;
             int alive = 0;

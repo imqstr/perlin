@@ -100,6 +100,12 @@ int main() {
       "components":{"minecraft:emitter_rate_manual":{"max_particles":1},
         "minecraft:particle_lifetime_expression":{"max_lifetime":1},
         "minecraft:particle_appearance_billboard":{"size":[0.1,0.1]}}}})";
+    std::ofstream(root / "particles" / "goo.json") << R"({
+      "particle_effect":{"description":{"identifier":"minecraft:sulfur_cube_goo"},
+      "components":{"minecraft:emitter_rate_instant":{"num_particles":2},
+        "minecraft:emitter_lifetime_once":{"active_time":0},
+        "minecraft:particle_lifetime_expression":{"max_lifetime":1},
+        "minecraft:particle_appearance_billboard":{"size":[0.1,0.1]}}}})";
     perlin::particle::DataParticles system;
     system.Configure({root.string()});
     system.ConfigureNow({});
@@ -110,6 +116,12 @@ int main() {
     Check(!system.Has("test:missing"), "missing definition");
     Check(!system.SpawnBedrockEvent(2001, {}, 0), "block breaks stay on the terrain path");
     Check(!system.SpawnBedrockEvent(0x4005, {}, 0), "missing smoke definition falls back");
+    Check(system.SpawnBedrockEvent(0x4000 + 101, {}, 0), "instant event selects its emitter");
+    system.Update(0.05f, {});
+    Check(system.Count() == 2, "zero-duration emitter fires its initial burst");
+    system.Update(0.05f, {});
+    Check(system.Count() == 2, "zero-duration emitter does not repeat");
+    system.Clear();
     Check(system.SpawnBedrockEvent(0x4014, {10, 64, 10}, 0), "numeric heart event selects its emitter");
     system.Update(0.05f, {});
     Check(system.Count() == 1, "manual event emits exactly once");
