@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace perlin {
     struct BlockClassifyProbe {
@@ -126,6 +127,11 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "an unknown block in a loaded chunk must behave like air\n");
         return 8;
     }
+    std::vector<physics::Box> boxes{{0, 0, 0, 1, 1, 1}};
+    if (world.Selection(1, 64, 1, boxes) || !boxes.empty()) {
+        std::fprintf(stderr, "an unknown block must not intercept the targeting ray\n");
+        return 11;
+    }
     if (world.QueryTerrain(16, 64, 1).Empty()) {
         std::fprintf(stderr, "unloaded chunks must still block movement\n");
         return 9;
@@ -135,6 +141,10 @@ int main(int argc, char** argv) {
     if (stone.isAir || stone.Empty()) {
         std::fprintf(stderr, "learning a solid block must replace the temporary air collision\n");
         return 10;
+    }
+    if (!world.Selection(1, 64, 1, boxes) || boxes.empty()) {
+        std::fprintf(stderr, "a learned stone block must become targetable\n");
+        return 12;
     }
     std::printf("block_classify %s\n", actual);
     return 0;

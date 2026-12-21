@@ -294,6 +294,9 @@ namespace perlin {
         if (QueryMain(x, y, z).fluid != 0)
             return false;
         const Info& info = Lookup(id, blocks);
+        // Unresolved runtime IDs behave as air even when their local ID is nonzero.
+        if (info.shape.isAir)
+            return false;
         if (info.selectionDefined) {
             out = info.selection;
             if (info.selectionUsesOffset) {
