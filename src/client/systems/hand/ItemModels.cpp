@@ -570,8 +570,7 @@ namespace perlin {
 
     const HandRenderer::Model& HandRenderer::ItemModel(const ui::HudItem& item, itemdisplay::Context context,
                                                        int crossbowFrame) {
-        auto& assets = ui::UiAssets::Instance();
-        if (assets.Generation() != itemGeneration) {
+        if (uiAssets.Generation() != itemGeneration) {
             UnloadLevelResources();
         }
         // Java picks a different model per display context for some items (the trident and spyglass are
@@ -579,7 +578,7 @@ namespace perlin {
         std::string key = item.Key();
         const bool custom = item.name.contains(':') && !item.name.starts_with("minecraft:");
         // A sprite cached while server geometry is loading must not hide the finished mesh.
-        if (custom && (!assets.BlocksReady() || ServerBlocks::Instance().Pending()))
+        if (custom && (!uiAssets.BlocksReady() || ServerBlocks::Instance().Pending()))
             key += "|loading-blocks";
         if (bedrockRendering)
             key += "|bedrock-rendering";
@@ -600,7 +599,7 @@ namespace perlin {
             if (!it->second.pendingBlockTexture)
                 return it->second;
             // Block faces may arrive after the first held-item draw.
-            const auto* current = assets.Item(item.Key());
+            const auto* current = uiAssets.Item(item.Key());
             if (!current || current->generic)
                 return it->second;
             if (it->second.texture)
@@ -613,7 +612,7 @@ namespace perlin {
             BuildSpyglassModel(model))
             return items.emplace(key, std::move(model)).first->second;
         if (!flatBed && display.found && display.kind == itemdisplay::Entry::Kind::Special &&
-            BuildSpecialModel(item, display, assets, model))
+            BuildSpecialModel(item, display, uiAssets, model))
             return items.emplace(key, std::move(model)).first->second;
         // Use the actual Java inventory mesh for block items. The legacy
         // synthetic cube/post/stair meshes below remain a fallback for packs
@@ -625,7 +624,7 @@ namespace perlin {
         const bool flatKind =
             flatBed || flatBedrock || (display.found && display.kind == itemdisplay::Entry::Kind::Flat);
         Texture itemAtlas;
-        if ((custom || !flatKind) && assets.ItemMesh(item, bedrockRendering, model.quads, itemAtlas)) {
+        if ((custom || !flatKind) && uiAssets.ItemMesh(item, bedrockRendering, model.quads, itemAtlas)) {
             model.texture =
                 renderer->UiCreateTexture(itemAtlas.width, itemAtlas.height, itemAtlas.pixels.data(), false);
             if (model.texture) {
@@ -639,7 +638,8 @@ namespace perlin {
         const ui::ItemSprite* sprite = nullptr;
         if (crossbowFrame > 0) {
             Texture frame;
-            if (assets.ItemTextureFrame("crossbow_pulling", static_cast<size_t>(crossbowFrame - 1), frame)) {
+            if (uiAssets.ItemTextureFrame("crossbow_pulling", static_cast<size_t>(crossbowFrame - 1),
+                                          frame)) {
                 baked.ok = true;
                 baked.w = frame.width;
                 baked.h = frame.height;
@@ -650,7 +650,7 @@ namespace perlin {
                     crossbowFrame == 5   ? "minecraft:crossbow_firework"
                     : crossbowFrame == 4 ? "minecraft:crossbow_arrow"
                                          : "minecraft:crossbow_pulling_" + std::to_string(crossbowFrame - 1);
-                const ui::ItemSprite* fallback = assets.Item(fallbackName);
+                const ui::ItemSprite* fallback = uiAssets.Item(fallbackName);
                 if (fallback && !fallback->generic)
                     sprite = fallback;
             }
@@ -658,7 +658,7 @@ namespace perlin {
         if (!bedrockRendering && !sprite && display.found && display.kind == itemdisplay::Entry::Kind::Flat &&
             !display.model.empty()) {
             Texture displayTexture;
-            if (assets.ModelTexture("textures/" + display.model, displayTexture) &&
+            if (uiAssets.ModelTexture("textures/" + display.model, displayTexture) &&
                 displayTexture.width > 0 && displayTexture.height > 0 && !displayTexture.pixels.empty()) {
                 baked.ok = true;
                 baked.w = displayTexture.width;
@@ -668,14 +668,14 @@ namespace perlin {
             }
         }
         if (!sprite)
-            sprite = assets.Item(item.Key());
+            sprite = uiAssets.Item(item.Key());
         model.pendingBlockTexture =
-            sprite && sprite->generic && itemvisual::RetryGenericIcon(item.name, assets.BlocksReady());
+            sprite && sprite->generic && itemvisual::RetryGenericIcon(item.name, uiAssets.BlocksReady());
         if (!sprite || sprite->generic || (!bedrockRendering && sprite->fromBlock)) {
             // ItemIcon gives the flat Java-style sprite for flat-kind items (lantern, chain) even when the
             // Bedrock id only resolved to a block.
             Texture icon;
-            if (assets.ItemIcon(item.Key(), icon) && icon.width > 0 && !icon.pixels.empty() &&
+            if (uiAssets.ItemIcon(item.Key(), icon) && icon.width > 0 && !icon.pixels.empty() &&
                 (flatKind || !sprite || sprite->generic || !sprite->block)) {
                 baked.ok = true;
                 baked.w = icon.width;

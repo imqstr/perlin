@@ -77,6 +77,14 @@ void perlin::MesherTestAccess::Dump(BlockLibrary& lib, int attempts) {
                     a->tintBottom, a->carriedTex.c_str(), a->useCarriedColor, a->hasCarriedRGB, a->carriedR,
                     a->carriedG, a->carriedB, static_cast<int>(a->shape), a->cutout, a->texTop.c_str(),
                     a->texSide.c_str(), a->texBottom.c_str());
+    for (const auto& [name, app] : sorted) {
+        const auto& faces = app->carriedFaces;
+        if (std::ranges::any_of(faces, [](int tile) {
+                return tile != 0;
+            }))
+            std::printf("C %s %d %d %d %d %d %d\n", name.c_str(), faces[0], faces[1], faces[2], faces[3],
+                        faces[4], faces[5]);
+    }
     for (const auto& [k, v] : std::map<std::string, int>(lib.tileByPng.begin(), lib.tileByPng.end()))
         std::printf("P %s %d\n", k.c_str(), v);
     for (const auto& [k, v] : std::map<int, std::string>(lib.pathByTile.begin(), lib.pathByTile.end()))

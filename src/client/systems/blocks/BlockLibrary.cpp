@@ -294,8 +294,8 @@ namespace perlin {
     class AppearanceBuilder {
     public:
         AppearanceBuilder(BlockLibrary& library, TextureResolver& textures, const VanillaDefinitions& vanilla,
-                          const LocalDefinitions& local)
-            : lib(library), textures(textures), vanilla(vanilla), local(local) {}
+                          const LocalDefinitions& local, const BlockPalette& palette)
+            : lib(library), textures(textures), vanilla(vanilla), local(local), palette(palette) {}
 
         std::optional<BlockAppearance> Build(const std::string& name) const;
         void ResolveCarriedFaces(const std::string& name, BlockAppearance& app) const;
@@ -322,6 +322,7 @@ namespace perlin {
         TextureResolver& textures;
         const VanillaDefinitions& vanilla;
         const LocalDefinitions& local;
+        const BlockPalette& palette;
     };
 
     void TextureResolver::NoteOverlay(const json::View& e, int tile) {
@@ -479,7 +480,7 @@ namespace perlin {
                     break;
                 }
         if (!blocks.contains(vkey)) {
-            const std::string rpKey = BlockPalette::Instance().ResourcePackKey(name);
+            const std::string rpKey = palette.ResourcePackKey(name);
             if (!rpKey.empty() && blocks.contains(rpKey))
                 vkey = rpKey;
         }
@@ -591,7 +592,6 @@ namespace perlin {
                                                           const std::string& bare, const FaceNames& names,
                                                           const VanillaFlags& flags) const {
         using Shape = BlockAppearance::Shape;
-        BlockPalette& palette = BlockPalette::Instance();
         const bool perFace = names.PerFace();
         bool flat = palette.BlockHasProperty(name, "height");
         if (!flat && !perFace && flags.carried && palette.BlockHasProperty(name, "growth"))
@@ -966,7 +966,8 @@ namespace perlin {
             return false;
         if (!EnsureNameTables(vanillaRpRoot))
             return false;
-        const std::vector<std::string> allNames = BlockPalette::Instance().AllNames();
+        const auto& palette = BlockPalette::Instance();
+        const std::vector<std::string> allNames = palette.AllNames();
 
         LocalDefinitions local;
         local.Load(perlinPackDir);
@@ -977,7 +978,7 @@ namespace perlin {
         }
 
         TextureResolver textures(*this, vanillaRpRoot, vanilla);
-        const AppearanceBuilder builder(*this, textures, vanilla, local);
+        const AppearanceBuilder builder(*this, textures, vanilla, local, palette);
         appearances["minecraft:air"] = BlockAppearance{};
         int noTexture = 0;
         for (const std::string& name : allNames) {
@@ -1020,8 +1021,12 @@ namespace perlin {
         AverageCarriedColours(textures);
         TintWaterAppearances(vanillaRpRoot);
         // Keep terrain tile indices stable and publish only after all item faces are available.
-        for (auto& [name, app] : appearances)
-            builder.ResolveCarriedFaces(name, app);
+        // Resolving item faces can allocate tiles. Use the same sorted palette order
+        // as terrain so the atlas does not depend on the hash table implementation.
+        for (const auto& name : allNames) {
+            if (auto it = appearances.find(name); it != appearances.end())
+                builder.ResolveCarriedFaces(name, it->second);
+        }
         complete = true;
         ready = true;
         {
