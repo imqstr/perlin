@@ -50,6 +50,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      lane: ${{ github.event_name == 'push' && github.run_attempt == 1 && 'main' || (inputs.nightly_commit && !inputs.stable_before && 'archive') || github.run_id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,9 +76,17 @@ jobs:
           NIGHTLY_COMMIT: ${{ !inputs.stable_before && env.PERLIN_SOURCE_SHA || '' }}
         run: python3 tools/package/release_version.py
 
+  # Supersede work per platform, never cancel a release mid-upload. Archive
+  # dispatches cannot displace main, and stable/manual/PR jobs are run-scoped.
   native:
+    permissions:
+      contents: read
+      actions: read
     needs: publication
     name: ${{ matrix.name }}
+    concurrency:
+      group: build-native-${{ matrix.name }}-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -90,15 +99,18 @@ jobs:
             os: ubuntu-24.04
             appimage: x86_64
             cache_size: 1G
+            snapshot: true
 
           - name: linux-arm64
             os: ubuntu-24.04-arm
             appimage: aarch64
             cache_size: 1500M
+            snapshot: true
           - name: macos-arm64
             os: macos-15
           - name: macos-x64
             os: macos-15-intel
+            snapshot: true
 
     steps:
       - uses: actions/checkout@v4
@@ -207,12 +219,42 @@ jobs:
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.event_name == 'push' }}
+          save: ${{ github.event_name == 'push' && !matrix.snapshot }}
+          restore: ${{ !matrix.snapshot }}
           verbose: 1
           key: native-${{ matrix.name }}
           # Avoid Homebrew building the LLVM dependency chain on Intel macOS.
           install: ${{ runner.os == 'macOS' && 'binary' || 'detect' }}
           max-size: ${{ matrix.cache_size || '500M' }}
+
+      # Large object caches compete with all SDKs for the repository cache quota.
+      # Only consume snapshots produced by this workflow's own main pushes.
+      - name: Restore recent native compiler snapshot
+        id: snapshot
+        if: matrix.snapshot
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT: compiler-${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          cache_dir=$(ccache --get-config cache_dir)
+          [[ -n "$cache_dir" && "$cache_dir" != / ]] || exit 1
+          echo "dir=$cache_dir" >> "$GITHUB_OUTPUT"
+          api="repos/$GITHUB_REPOSITORY/actions"
+          candidates=$(gh api "$api/artifacts?name=$SNAPSHOT&per_page=20" --jq '
+            .artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and
+            .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id')
+          for run in $candidates; do
+            trusted=$(gh api "$api/runs/$run" --jq '.event == "push" and .path == ".github/workflows/build.yml" and .head_branch == "main"')
+            [[ "$trusted" == true ]] || continue
+            gh run download "$run" -n "$SNAPSHOT" -D "$RUNNER_TEMP/snapshot"
+            mkdir -p "$cache_dir"
+            cp -R "$RUNNER_TEMP/snapshot/." "$cache_dir/"
+            ccache --zero-stats
+            break
+          done
 
       - name: Use the clang-cl that ships with Visual Studio
         if: runner.os == 'Windows'
@@ -278,6 +320,17 @@ jobs:
         env:
           NINJA_STATUS: "[%f/%t] %r running, %es elapsed: "
         run: python tools/ci/build_logged.py --log build/native-build.log -- cmake --build build --config Release --parallel ${{ matrix.name == 'macos-arm64' && '3' || '' }} -- -k 0
+
+      - name: Save short-lived native compiler snapshot
+        if: github.event_name == 'push' && matrix.snapshot && steps.snapshot.outputs.dir != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiler-${{ matrix.name }}
+          path: ${{ steps.snapshot.outputs.dir }}
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
 
       - name: Upload complete failed build log
         if: failure() && steps.native-build.outcome == 'failure'
@@ -515,6 +568,9 @@ jobs:
   shader-pack:
     needs: publication
     name: shader-pack
+    concurrency:
+      group: build-shader-pack-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -568,6 +624,9 @@ jobs:
   windows-arm64:
     needs: publication
     name: windows-arm64
+    concurrency:
+      group: build-windows-arm64-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -744,6 +803,9 @@ jobs:
   freebsd:
     name: freebsd-x64
     needs: [publication, shader-pack]
+    concurrency:
+      group: build-freebsd-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -824,14 +886,17 @@ jobs:
           key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with:
+          name: freebsd-sideload
           path: pkg/Perlin-freebsd-x64.zip
-          archive: false
           if-no-files-found: error
 
   openbsd:
     # Experimental native port. A failed build remains visible; release is independent.
     name: openbsd-x64
     needs: [publication, shader-pack]
+    concurrency:
+      group: build-openbsd-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -908,14 +973,17 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
+          name: openbsd-sideload
           path: pkg/Perlin-openbsd-x64.zip
-          archive: false
           if-no-files-found: error
 
   netbsd:
     # Experimental native port. A failed build remains visible; release is independent.
     name: netbsd-x64
     needs: [publication, shader-pack]
+    concurrency:
+      group: build-netbsd-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1024,8 +1092,8 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with:
+          name: netbsd-sideload
           path: pkg/Perlin-netbsd-x64.zip
-          archive: false
           if-no-files-found: error
 
   flatpak:
@@ -1036,6 +1104,9 @@ jobs:
     # cross-device link"); that is why it failed only now and then. Here they live in a user
     # installation on the runner's own disk.
     name: flatpak-x64
+    concurrency:
+      group: build-flatpak-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     env:
       FLATPAK_USER_DIR: ${{ github.workspace }}/.flatpak-user
@@ -1092,6 +1163,9 @@ jobs:
   web:
     needs: publication
     name: web
+    concurrency:
+      group: build-web-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1237,6 +1311,9 @@ jobs:
   android:
     needs: publication
     name: android-${{ matrix.arch }}
+    concurrency:
+      group: build-android-${{ matrix.arch }}-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -1467,6 +1544,9 @@ jobs:
   ios:
     needs: publication
     name: ios
+    concurrency:
+      group: build-ios-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: macos-15
     env:
       IOS_DEPLOYMENT_TARGET: "15.0"
@@ -1596,6 +1676,9 @@ jobs:
   xbox:
     name: xbox
     needs: publication
+    concurrency:
+      group: build-xbox-${{ needs.publication.outputs.lane }}
+      cancel-in-progress: true
     runs-on: windows-2025
     timeout-minutes: 120
     env:
@@ -1759,15 +1842,16 @@ jobs:
         uses: actions/deploy-pages@v5
 
   release:
-    concurrency:
-      # Share the previous workflow lock with builds already in flight.
-      group: ${{ github.workflow }}-${{ github.ref }}
+    concurrency: &release-lock
+      # Keep the existing nightly lock during rollout. Stable tags have a separate queue.
+      group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.stable_before && '-stable' || '' }}
       queue: max
     # A failed dependency must not trigger GitHub's implicit success() guard.
-    # Xbox attaches its package independently after the initial publication.
-    if: ${{ !cancelled() && needs.publication.result == 'success' && needs.publication.outputs.tag != '' }}
-    needs: [publication, native, windows-arm64, freebsd, openbsd, netbsd, flatpak, web, android, ios]
-    runs-on: ubuntu-24.04
+    # Never publish an incomplete superseded build. Platform failures still allow partial releases.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') && needs.publication.result == 'success' && needs.publication.outputs.tag != '' }}
+    needs: [publication, native, windows-arm64, flatpak, web, android, ios]
+    # Keep the initial publication off the busy x64 build pool.
+    runs-on: ubuntu-24.04-arm
     permissions:
       actions: read
       contents: write
@@ -1846,7 +1930,8 @@ jobs:
           text += ["**Partial release:** some platform jobs did not succeed." if failed else "All initial platform jobs succeeded.",
                    "", "| Build job | Result |", "| --- | --- |"]
           text += [f"| {name} | {item['result']} |" for name, item in sorted(results.items())]
-          text += ["| xbox | Published separately if successful |"]
+          text += [f"| {platform} | Published separately if successful |"
+                   for platform in ("xbox", "freebsd", "openbsd", "netbsd")]
           text += ["", "Only packages uploaded by this workflow run are included. Missing platforms are not carried over from older releases.",
                    "", "Available packages:"] + [f"- `{entry['name']}`" for entry in manifest['files']]
           report = "\n".join(text) + "\n"
@@ -1969,43 +2054,77 @@ jobs:
         run: python3 tools/package/nightly_history.py release
 
   publish-xbox:
-    concurrency:
-      # Share the previous workflow lock with builds already in flight.
-      group: ${{ github.workflow }}-${{ github.ref }}
-      queue: max
+    concurrency: *release-lock
     needs: [publication, release, xbox]
     if: ${{ !cancelled() && needs.release.result == 'success' && needs.xbox.result == 'success' && needs.publication.outputs.tag != '' }}
     runs-on: ubuntu-24.04
-    permissions:
+    permissions: &attachment-permissions
       actions: read
       contents: write
     env:
+      OPTIONAL_PLATFORM: xbox
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ needs.publication.outputs.tag }}
-    steps:
+    steps: &attachment-steps
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.PERLIN_SOURCE_SHA }}
       - uses: actions/download-artifact@v8
         with:
-          name: xbox-sideload
-          path: xbox
-      - name: Attach Xbox only to this run's release
+          name: ${{ env.OPTIONAL_PLATFORM }}-sideload
+          path: optional
+      - name: Attach package only to this run's release
         run: |
           set -euo pipefail
           gh release download "$RELEASE_TAG" --pattern downloads.json
           if [[ "$RELEASE_TAG" == nightly && $(jq -er .run downloads.json) != "$GITHUB_RUN_NUMBER" ]]; then
-            echo "A newer nightly is live. Attach Xbox to the archive only."
+            echo "A newer nightly is live. Attach package to the archive only."
             exit 0
           fi
           gh release view "$RELEASE_TAG" --json body --jq .body > release-notes.md
-          python3 tools/package/attach_xbox.py
-          gh release upload "$RELEASE_TAG" xbox/Perlin-xbox-x64.zip --clobber
+          python3 tools/package/attach_optional.py
+          gh release upload "$RELEASE_TAG" "optional/Perlin-$OPTIONAL_PLATFORM-x64.zip" --clobber
           gh release upload "$RELEASE_TAG" SHA256SUMS.txt --clobber
           gh release upload "$RELEASE_TAG" downloads.json --clobber
           gh release edit "$RELEASE_TAG" --notes-file release-notes.md
-      - name: Add Xbox to the matching archived nightly
+      - name: Add package to the matching archived nightly
         continue-on-error: true
         if: env.RELEASE_TAG == 'nightly'
         run: |
-          python3 tools/package/nightly_history.py xbox --attach-xbox
+          python3 tools/package/nightly_history.py optional --attach
+
+  publish-freebsd:
+    concurrency: *release-lock
+    needs: [publication, release, freebsd]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.freebsd.result == 'success' && needs.publication.outputs.tag != '' }}
+    runs-on: ubuntu-24.04
+    permissions: *attachment-permissions
+    env:
+      OPTIONAL_PLATFORM: freebsd
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.publication.outputs.tag }}
+    steps: *attachment-steps
+
+  publish-openbsd:
+    concurrency: *release-lock
+    needs: [publication, release, openbsd]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.openbsd.result == 'success' && needs.publication.outputs.tag != '' }}
+    runs-on: ubuntu-24.04
+    permissions: *attachment-permissions
+    env:
+      OPTIONAL_PLATFORM: openbsd
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.publication.outputs.tag }}
+    steps: *attachment-steps
+
+  publish-netbsd:
+    concurrency: *release-lock
+    needs: [publication, release, netbsd]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.netbsd.result == 'success' && needs.publication.outputs.tag != '' }}
+    runs-on: ubuntu-24.04
+    permissions: *attachment-permissions
+    env:
+      OPTIONAL_PLATFORM: netbsd
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.publication.outputs.tag }}
+    steps: *attachment-steps

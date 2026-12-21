@@ -12,7 +12,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/package'))
-import attach_xbox
+import attach_optional
 import nightly_history
 import collect_release as release
 
@@ -76,18 +76,32 @@ class ReleaseAssets(unittest.TestCase):
     def test_late_xbox_package(self):
         manifest = {'tag': 'nightly', 'commit': 'a' * 40, 'run': 17,
                     'files': [{'name': 'Perlin.apk', 'sha256': 'x' * 64}]}
-        self.make_zip(attach_xbox.NAME, 'Perlin-xbox-x64.appx')
-        path = self.packages / attach_xbox.NAME
+        self.make_zip(attach_optional.package_name('xbox'), 'Perlin-xbox-x64.appx')
+        path = self.packages / attach_optional.package_name('xbox')
         for tag, sha, run in [('nightly', 'b' * 40, 17), ('v0.1.0', 'a' * 40, 17), ('nightly', 'a' * 40, 18)]:
             with self.assertRaisesRegex(ValueError, 'Release changed'):
-                attach_xbox.attach(manifest, path, 'example/perlin', tag, sha, run)
+                attach_optional.attach(manifest, path, 'example/perlin', tag, sha, run)
         self.assertEqual(len(manifest['files']), 1)
         for _ in range(2):
-            attach_xbox.attach(manifest, path, 'example/perlin', 'nightly', 'a' * 40, 17)
+            attach_optional.attach(manifest, path, 'example/perlin', 'nightly', 'a' * 40, 17)
         xbox, apk = manifest['files']
         self.assertEqual(apk['sha256'], 'x' * 64)
         self.assertEqual((xbox['platform'], xbox['arch'], xbox['kind']), ('xbox', 'x64', 'appx'))
         self.assertEqual(xbox['url'], 'https://github.com/example/perlin/releases/download/nightly/' + path.name)
+
+    def test_independent_late_packages(self):
+        manifest = dict(tag='nightly', commit='a' * 40, run=17, files=[])
+        for platform in ('openbsd', 'xbox', 'freebsd', 'netbsd'):
+            name = f'Perlin-{platform}-x64.zip'
+            self.make_zip(name)
+            for _ in range(2):
+                attach_optional.attach(manifest, self.packages / name, 'example/perlin',
+                                       'nightly', 'a' * 40, 17)
+        self.assertEqual([f['platform'] for f in manifest['files']],
+                         ['freebsd', 'netbsd', 'openbsd', 'xbox'])
+        with self.assertRaisesRegex(ValueError, 'Unexpected optional'):
+            attach_optional.attach(manifest, self.packages / 'Perlin-linux-x64.zip',
+                                   'example/perlin', 'nightly', 'a' * 40, 17)
 
     def test_one_platform_without_web_or_symbols(self):
         self.make_zip('Perlin-linux-x64.zip')

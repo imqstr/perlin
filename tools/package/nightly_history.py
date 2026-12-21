@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from attach_xbox import attach, NAME
+from attach_optional import attach, package_name
 from collect_release import MANAGED_PACKAGES
 
 TAG = 'nightly-history'
@@ -33,7 +33,7 @@ def main():
     root = Path(sys.argv[1])
     run = int(os.environ['GITHUB_RUN_NUMBER'])
     commit = os.environ['PERLIN_SOURCE_SHA']
-    xbox = '--attach-xbox' in sys.argv
+    optional = '--attach' in sys.argv
     api = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/releases'
     if subprocess.run(['gh', 'release', 'view', TAG], stdout=subprocess.DEVNULL).returncode:
         gh('create', TAG, '--target', commit, '--prerelease', '--latest=false',
@@ -48,11 +48,12 @@ def main():
         if index.name in assets:
             gh('download', TAG, '--pattern', index.name, '--dir', work)
             history = json.loads(index.read_text())
-        if xbox:
+        if optional:
             manifest = next((item for item in history if item['run'] == run), None)
             if manifest is None:
                 return
-            attach(manifest, root / NAME, os.environ['GITHUB_REPOSITORY'], 'nightly', commit, run)
+            attach(manifest, root / package_name(os.environ['OPTIONAL_PLATFORM']),
+                    os.environ['GITHUB_REPOSITORY'], 'nightly', commit, run)
         else:
             manifest = json.loads((root / 'downloads.json').read_text())
         current = merge(history, manifest, Path('VERSION').read_text().strip(), run, commit)
