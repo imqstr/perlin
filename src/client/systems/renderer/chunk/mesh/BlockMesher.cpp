@@ -447,7 +447,12 @@ namespace perlin::mesh_detail {
         const GeomInfo& gi = GeomFor(id);
         // Model faces sample their own corner lighting and biome tints. Skip the
         // fallback block light, biome name and tile hash on this path.
-        if (modelEntry && !(gi.fire && app) && !gi.endPortal) {
+        // Use the pack's crossed planes and cell light for Bedrock plants. Keep
+        // custom geometry and the sunflower's additional head faces.
+        const bool plantCross = gi.plant != PlantPlacement::None && gi.plant != PlantPlacement::Sunflower &&
+                                UsesBedrockStyle(terrainLighting) && app && (app->side || app->top) &&
+                                (!modelEntry || !modelEntry->direct);
+        if (modelEntry && !plantCross && !(gi.fire && app) && !gi.endPortal) {
             BlockCtx model{x, y, z, pass, id, app, modelEntry, {}, bx, by, bz, &kPlainsName, &gi, 0};
             EmitModel(model);
             return;
@@ -498,7 +503,7 @@ namespace perlin::mesh_detail {
             EmitWall(blk);
             return;
         }
-        if (app && app->shape == BlockAppearance::Shape::Cross) {
+        if (plantCross || (app && app->shape == BlockAppearance::Shape::Cross)) {
             EmitCross(blk);
             return;
         }

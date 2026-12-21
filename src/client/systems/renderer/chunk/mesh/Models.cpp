@@ -71,7 +71,22 @@ namespace perlin::mesh_detail {
     public:
         ModelEmitter(BlockMesher& mesher, BlockCtx& blk, const ModelEntry& entry)
             : m(mesher), blk(blk), entry(entry), models(mesher.library->Models()) {
-            if (entry.offset) {
+            if (!entry.direct && blk.gi->plant != PlantPlacement::None &&
+                UsesBedrockStyle(m.terrainLighting)) {
+                // The sunflower head and stem share the light of the plant cell.
+                nativePlant = true;
+                const auto light = m.OwnLight(blk.x, blk.y, blk.z, blk.id);
+                for (int i = 0; i < 2; ++i)
+                    for (int j = 0; j < 2; ++j) {
+                        corners[0].ao[i][j] = 1.0f;
+                        corners[0].block[i][j] = light.block;
+                        corners[0].sky[i][j] = light.sky;
+                    }
+                const auto delta = BedrockPlantOffset(blk.gi->plant, m.baseX + blk.x, blk.y, m.baseZ + blk.z);
+                offset[0] = delta.x;
+                offset[1] = delta.y;
+                offset[2] = delta.z;
+            } else if (entry.offset) {
                 const int bamboo = BambooKind(blk.id);
                 if (bamboo == 1 || bamboo == 2) {
                     const auto delta =
@@ -336,11 +351,11 @@ namespace perlin::mesh_detail {
             const int dir = q.dir;
             int axis1, axis2;
             FaceAxes(kFaceNormal[dir], axis1, axis2);
-            const Corners& light = CornersFor(dir, flush);
+            const Corners& light = nativePlant ? corners[0] : CornersFor(dir, flush);
             const std::array<float, 3> base = BaseColor(q, tex.tile);
             float u0, v0, u1, v1;
             BlockLibrary::TileUV(tex.tile, u0, v0, u1, v1);
-            const float dirShade = ModelFaceShade(q, flush, m.terrainLighting);
+            const float dirShade = nativePlant ? 1.0f : ModelFaceShade(q, flush, m.terrainLighting);
             float pos[4][3], col[4][3], uv[4][2], lt[4][2], vertexAo[4];
             for (int k = 0; k < 4; k++) {
                 const int i = kVertexOrder[k];
@@ -391,6 +406,7 @@ namespace perlin::mesh_detail {
         BlockCtx& blk;
         const ModelEntry& entry;
         const BlockModels& models;
+        bool nativePlant = false;
         float offset[3] = {0, 0, 0};
         bool have[12] = {};
         Corners corners[12];

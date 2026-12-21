@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/chunk/mesh/BedrockPlants.hpp"
 #include <unordered_set>
 #include <mutex>
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
@@ -85,6 +86,7 @@ namespace perlin::mesh_detail {
         bool flammable = false;
         bool grass = false;
         bool grassPlant = false;
+        PlantPlacement plant = PlantPlacement::None;
         FoliageTintKind foliage = FoliageTintKind::Other;
     };
     struct CellLight {

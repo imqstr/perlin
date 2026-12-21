@@ -669,7 +669,12 @@ namespace perlin::mesh_detail {
             tile = PickTile(app->varTop, app->top, static_cast<uint32_t>(y) & 3u);
             tex = app->texTop;
         }
+        const bool nativePlant = gi.plant != PlantPlacement::None && UsesBedrockStyle(terrainLighting);
         if (gi.dblPlant) {
+            if (nativePlant && !gi.upper && app->bottom) {
+                tile = PickTile(app->varBottom, app->bottom, bhash);
+                tex = app->texBottom;
+            }
             if (gi.upper && app->top) {
                 tile = PickTile(app->varTop, app->top, bhash);
                 tex = app->texTop;
@@ -688,7 +693,7 @@ namespace perlin::mesh_detail {
         }
         float u0, v0uv, u1, v1uv;
         BlockLibrary::TileUV(tile, u0, v0uv, u1, v1uv);
-        if (!gi.kelp && ((bhash >> 3) & 1)) {
+        if (!nativePlant && !gi.kelp && ((bhash >> 3) & 1)) {
             float t = u0;
             u0 = u1;
             u1 = t;
@@ -701,7 +706,14 @@ namespace perlin::mesh_detail {
             i[2] = baseRGB[2];
         }
         float ox, oy, oz;
-        PlantOffset(baseX + x, baseZ + z, tex, gi.dblPlant, ox, oy, oz);
+        if (nativePlant) {
+            const auto delta = BedrockPlantOffset(gi.plant, baseX + x, y, baseZ + z);
+            ox = delta.x;
+            oy = delta.y;
+            oz = delta.z;
+        } else {
+            PlantOffset(baseX + x, baseZ + z, tex, gi.dblPlant, ox, oy, oz);
+        }
         const float lo = 0.05f, hi = 0.95f;
         const float px = bx + ox, py = by + oy, pz = bz + oz;
         float va[4][3] = {{px + lo, py, pz + hi},

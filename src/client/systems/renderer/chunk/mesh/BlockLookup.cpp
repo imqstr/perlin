@@ -45,6 +45,7 @@ namespace perlin::mesh_detail {
                 }
                 g.kelp = nm == "minecraft:kelp" || nm == "minecraft:kelp_plant";
                 g.grassPlant = JavaGrassPlant(nm);
+                g.plant = BedrockPlant(nm);
                 g.grass = JavaGrassBlock(nm) || g.grassPlant;
                 g.foliage = JavaFoliageKind(nm);
                 static const char* kBurn[] = {
