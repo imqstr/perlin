@@ -166,6 +166,8 @@ target_include_directories(input_press_selftest PRIVATE src "${concurrentqueue_S
 target_link_libraries(input_press_selftest PRIVATE glaze::glaze Threads::Threads SDL3::SDL3)
 target_compile_features(input_press_selftest PRIVATE cxx_std_23)
 add_test(NAME input_press_selftest COMMAND input_press_selftest)
+add_test(NAME input_experiment_press_selftest COMMAND input_press_selftest)
+set_tests_properties(input_experiment_press_selftest PROPERTIES ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 
 perlin_selftest(offhand_parity_selftest tests/offhand_parity_selftest.cpp)
 

@@ -125,7 +125,7 @@ namespace perlin::screen {
         const float x = gui.ToGui(host.input.MouseX()), y = gui.ToGui(host.input.MouseY());
         hud.Overlay().MouseMove(x, y);
         hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
-        const bool down = host.input.IsMouseDown(0);
+        const bool down = host.input.MenuPrimaryDown();
         if (!down && leftDown && now - openedAt > std::chrono::milliseconds(150)) {
             leftDown = down;
             const std::string id = hud.Overlay().OverlayHover();

@@ -1,6 +1,9 @@
 #pragma once
 #include "client/ui/UiExperiments.hpp"
+#include "client/screen/Screen.hpp"
 #include <algorithm>
+#include <optional>
+#include <iterator>
 #include <chrono>
 #include <cstdint>
 #include <deque>
@@ -12,11 +15,22 @@ namespace perlin::ui {
     struct Notification {
         std::string title, body;
         NoticeKind kind = NoticeKind::Info;
-        int durationMs = 4000;
+        static constexpr int DefaultDurationMs = 5000;
+        int durationMs = DefaultDurationMs;
         uint64_t serial = 0;
     };
 
-    // One active card. Waiting messages get their full lifetime when displayed.
+    // A missing screen denotes the gameplay HUD. Pages distinguish screens
+    // sharing the same controller, such as the title and server list.
+    struct NoticeScope {
+        std::optional<screen::Id> screenId;
+        int page = 0;
+        uint32_t detail = 0;
+        bool inWorld = false;
+        bool operator==(const NoticeScope&) const = default;
+        bool Hud() const { return !screenId; }
+    };
+
     class Notifications {
     public:
         using Clock = std::chrono::steady_clock;
@@ -33,44 +47,75 @@ namespace perlin::ui {
         };
         Target dismiss;
         bool DismissAt(float x, float y) {
-            if (!dismiss.Contains(x, y) || queue.empty() || queue.front().serial != dismiss.serial)
+            if (!dismiss.Contains(x, y) || dismiss.serial != active)
+                return false;
+            auto it = std::find_if(queue.begin(), queue.end(), [&](const Entry& e) {
+                return e.card.serial == active;
+            });
+            if (it == queue.end() || !it->scope || it->scope->Hud())
                 return false;
             dismiss = {};
-            queue.pop_front();
-            started = false;
+            queue.erase(it);
+            active = 0;
             return true;
         }
-        bool Full() const { return queue.size() >= 8; }
-        void Push(std::string title, std::string body, NoticeKind kind = NoticeKind::Info, int ms = 4000) {
+        bool Full() const {
+            return queue.size() >= 8 && std::count_if(queue.begin(), queue.end(), OnHud) >= 8;
+        }
+        void Push(std::string title, std::string body, NoticeKind kind = NoticeKind::Info,
+                  int ms = Notification::DefaultDurationMs) {
             if (title.empty() && body.empty())
                 return;
-            if (Full())
-                queue.erase(queue.begin() + 1);
-            queue.push_back({std::move(title), std::move(body), kind, std::clamp(ms, 100, 30000), ++serial});
+            const bool server = kind == NoticeKind::Warning || kind == NoticeKind::Info;
+            // Server messages always belong to gameplay, even when a menu covers it.
+            // Other producers run before screen selection finishes for this frame.
+            if (server && Full()) {
+                const auto first = std::find_if(queue.begin(), queue.end(), OnHud);
+                queue.erase(std::find_if(std::next(first), queue.end(), OnHud));
+            }
+            if (queue.size() >= 32)
+                queue.erase(queue.begin() + (queue.front().card.serial == active ? 1 : 0));
+            queue.push_back({{std::move(title), std::move(body), kind, std::clamp(ms, 100, 30000), ++serial},
+                             server ? std::optional{NoticeScope{}} : std::nullopt, {}});
+            pending |= !server;
         }
         void ResetServer() {
-            const auto server = [](const Notification& item) {
-                return item.kind == NoticeKind::Info || item.kind == NoticeKind::Warning;
-            };
-            if (!queue.empty() && server(queue.front()))
-                started = false;
-            std::erase_if(queue, server);
+            std::erase_if(queue, [](const Entry& e) {
+                return e.scope && (e.scope->Hud() || e.scope->inWorld);
+            });
         }
-        Frame Tick(Clock::time_point now) {
-            if (queue.empty())
+        bool Empty() const { return queue.empty(); }
+        Frame Tick(Clock::time_point now, NoticeScope scope = {}, bool visible = true) {
+            dismiss = {};
+            if (pending) {
+                for (auto& e : queue)
+                    if (!e.scope)
+                        e.scope = scope;
+                pending = false;
+            }
+            // Only charge time to the card that was actually on screen.
+            if (active) {
+                auto prior = std::find_if(queue.begin(), queue.end(), [&](const Entry& e) {
+                    return e.card.serial == active;
+                });
+                if (prior != queue.end()) {
+                    prior->elapsed += std::max(now - last, Clock::duration::zero());
+                    if (prior->elapsed >= std::chrono::milliseconds(prior->card.durationMs))
+                        queue.erase(prior);
+                }
+                active = 0;
+            }
+            if (!visible)
                 return {};
-            if (started && now - start >= std::chrono::milliseconds(queue.front().durationMs)) {
-                queue.pop_front();
-                started = false;
-                if (queue.empty())
-                    return {};
-            }
-            if (!started) {
-                start = now;
-                started = true;
-            }
-            const auto& card = queue.front();
-            const float elapsed = std::max(0.f, std::chrono::duration<float, std::milli>(now - start).count());
+            const auto entry = std::find_if(queue.begin(), queue.end(), [&](const Entry& e) {
+                return e.scope == scope;
+            });
+            if (entry == queue.end())
+                return {};
+            const auto& card = entry->card;
+            active = card.serial;
+            last = now;
+            const float elapsed = std::chrono::duration<float, std::milli>(entry->elapsed).count();
             const float duration = static_cast<float>(card.durationMs);
             const float enter = std::min(240.f, duration * .25f);
             const float exit = std::min(170.f, duration * .2f);
@@ -78,9 +123,15 @@ namespace perlin::ui {
             return {&card, travel * travel * travel, std::clamp(1.f - elapsed / duration, 0.f, 1.f)};
         }
     private:
-        std::deque<Notification> queue;
-        Clock::time_point start{};
-        uint64_t serial = 0;
-        bool started = false;
+        struct Entry {
+            Notification card;
+            std::optional<NoticeScope> scope;
+            Clock::duration elapsed{};
+        };
+        static bool OnHud(const Entry& e) { return e.scope && e.scope->Hud(); }
+        std::deque<Entry> queue;
+        Clock::time_point last{};
+        uint64_t serial = 0, active = 0;
+        bool pending = false;
     };
 }

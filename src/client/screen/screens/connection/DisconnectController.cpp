@@ -224,7 +224,7 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(mx / static_cast<float>(scale), my / static_cast<float>(scale));
         hud.UpdateOverlay(fbW, fbH, options.guiScale);
 
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.MenuPrimaryDown();
         if (!down && disconnect.leftDown && now - disconnect.openedAt > std::chrono::milliseconds(300) &&
             !preview) {
             const std::string hover = hud.Overlay().OverlayHover();

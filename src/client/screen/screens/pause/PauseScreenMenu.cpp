@@ -172,7 +172,7 @@ namespace perlin::screen {
         const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
         const glm::vec2 pointer = screen::PointerOrPreview(host.input);
         float mx = pointer.x, my = pointer.y;
-        bool down = host.input.IsMouseDown(0);
+        bool down = host.input.MenuPrimaryDown();
         if (const char* spec = PERLIN_ENV("PERLIN_PREVIEW_CLICK")) {
             const double elapsed = std::chrono::duration<double>(now - this->openedAt).count();
             std::string rest = spec;

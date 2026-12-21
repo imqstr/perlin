@@ -202,13 +202,15 @@ namespace perlin {
             });
         // clang-format on
 #endif
-        platform->StartupProgress(12);
+        platform->StartupProgress(ui::StartupStage::Storage);
         LoadConfiguration();
+        platform->StartupProgress(ui::StartupStage::Configuration);
         BedrockSamples::PrepareStartup(options.bedrockSamplesDir);
-        platform->StartupProgress(24);
+        platform->StartupProgress(ui::StartupStage::Samples);
         StartMods();
-        platform->StartupProgress(36);
+        platform->StartupProgress(ui::StartupStage::Mods);
         LoadAccounts();
+        platform->StartupProgress(ui::StartupStage::Accounts);
 
         const bool firstSetup = !options.eulaAccepted;
         if (!AcceptEula())
@@ -221,10 +223,11 @@ namespace perlin {
         if (args.replayPath.empty() && (!args.headless || args.login || !args.server.empty()))
             PrewarmSignIn();
 
-        platform->StartupProgress(48);
+        platform->StartupProgress(ui::StartupStage::SignIn);
         renderer = platform->CreateRenderContext();
         if (!renderer)
             return false;
+        platform->StartupProgress(ui::StartupStage::Context);
         if (!StartControl() || !LinkLaunchWorld())
             return false;
 
@@ -239,13 +242,15 @@ namespace perlin {
             Accounts().BackfillGamertags(Clock::now());
             serverBrowser.RefreshFeatured(false);
         }
-        platform->StartupProgress(55);
+        platform->StartupProgress(ui::StartupStage::Workers);
         StartAssetDownloads();
         if (!args.headless)
             BuildDiscordService();
+        platform->StartupProgress(ui::StartupStage::Services);
         RegisterScreens();
         StartInitialScreen();
-        platform->StartupProgress(-1);
+        platform->StartupProgress(ui::StartupStage::Screens);
+        platform->ReleaseStartupSurface();
         renderRunning = true;
 #ifdef __EMSCRIPTEN__
         RenderThreadMain();

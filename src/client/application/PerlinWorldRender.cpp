@@ -43,7 +43,7 @@ namespace perlin {
             const bool pointerUi = ui::UiExperiments() && (!input.Captured() || input.TextMode() ||
                                                            input.FreeCursor() || !live || screens.AnyCoveringOpen());
             if (ui::UiExperiments())
-                hud->Overlay().SetPrimaryDown(pointerUi && input.IsMouseDown(0));
+                hud->Overlay().SetPrimaryDown(pointerUi && input.MenuPrimaryDown());
             hud->Update(hudState, fbW, fbH, replayStudio.GuiScaleOption(fbW, fbH));
             if (pause.optionsUi.touchEditing) {
                 if (!pause.optionsUi.touchEditHidden) {
@@ -120,12 +120,42 @@ namespace perlin {
                 uiClickWasDown = pressed;
             }
             hudScreen.Present(f, fbW, fbH);
-            if (ui::UiExperiments() && !pause.optionsUi.touchEditing && !replayStudio.Exporting() &&
-                (!live || (options.showHud && hudState.visible && !death.IsOpen() && !WorldCovered())))
+            if (ui::UiExperiments()) {
+                ui::NoticeScope scope{};
+                if (!notifications.Empty()) {
+                    using screen::Id;
+                    scope.screenId = screens.FrameOwner();
+                    // Some overlays update without claiming the frame.
+                    if (asset.IsOpen())
+                        scope.screenId = Id::Asset;
+                    else if (!scope.screenId) {
+                        for (Id id : {Id::Credits, Id::Death, Id::Form, Id::Inventory, Id::Pause,
+                                      Id::Bed, Id::Chat, Id::Emotes}) {
+                            if (screens.IsOpen(id)) {
+                                scope.screenId = id;
+                                break;
+                            }
+                        }
+                    }
+                    if (scope.screenId == Id::Title) {
+                        scope.page = static_cast<int>(title.page);
+                        if (title.page == ui::TitlePage::Servers)
+                            scope.detail = static_cast<uint32_t>(title.tab);
+                    } else if (scope.screenId == Id::Pause) {
+                        scope.page = pause.view;
+                        if (pause.view == 1)
+                            scope.detail = pause.optionsUi.page;
+                    } else if (scope.screenId == Id::Form)
+                        scope.detail = form.model.id;
+                    scope.inWorld = live && !scope.Hud() && !titleScreen.active;
+                }
+                const bool visible = !pause.optionsUi.touchEditing && !replayStudio.Exporting() &&
+                                     (!scope.Hud() || (live && options.showHud && hudState.visible && !WorldCovered()));
+                const auto card = notifications.Tick(ui::Notifications::Clock::now(), scope, visible);
                 notifications.dismiss = hud->Overlay().RenderNotification(
-                    notifications.Tick(ui::Notifications::Clock::now()),
-                    pointerUi ? input.MouseX() : -1.f, pointerUi ? input.MouseY() : -1.f,
+                    card, !scope.Hud(), pointerUi ? input.MouseX() : -1.f, pointerUi ? input.MouseY() : -1.f,
                     titleUp && title.page == ui::TitlePage::Main);
+            }
             if (emoteScreen.IsOpen() && dollSelf)
                 emoteScreen.DrawPreview(entityRenderer, *dollSelf,
                                         std::chrono::duration<double>(f.frameStart - loop->startedAt).count(),

@@ -62,6 +62,7 @@ namespace perlin::ui {
             bool hitValid = false;
             float hitX = 0, hitY = 0;
             int hitIndex = -1;
+            std::chrono::steady_clock::time_point pressUntil{};
             bool hoverValid = false;
             float hoverX = 0, hoverY = 0;
             int renderW = -1, renderH = -1, renderScale = -1;
@@ -75,7 +76,7 @@ namespace perlin::ui {
             Doc doc;
             draw::CardSize size{};
             uint64_t serial = 0;
-            bool java = false, titleFooter = false;
+            bool java = false, titleFooter = false, menuCard = false;
         };
         std::unique_ptr<Card> notification;
         void ClearNotification() {
@@ -410,8 +411,18 @@ namespace perlin::ui {
                 rebuilt = true;
                 Rebuild(d);
             };
-            if (d.rendered.primaryDown != primaryDown) {
-                d.rendered.primaryDown = primaryDown;
+            // Keep a short tap visible across fast frames, without delaying actions
+            // or applying a released press to another button or a replacement scene.
+            bool pressed = primaryDown && claimMouse && mouse;
+            if (pressed && !d.rendered.primaryDown)
+                d.pressUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(75);
+            if (!pressed && d.rendered.primaryDown && claimMouse && mouse && !d.hover.empty() &&
+                mx == d.hoverX && my == d.hoverY && std::chrono::steady_clock::now() < d.pressUntil) {
+                pressed = true;
+                settled = false;
+            }
+            if (d.rendered.primaryDown != pressed) {
+                d.rendered.primaryDown = pressed;
                 if (d.rendered.usesHover && !d.hover.empty())
                     d.dirty = true;
             }
@@ -472,6 +483,7 @@ namespace perlin::ui {
         uint64_t widgetRevision = 0;
         std::shared_ptr<const mods::WidgetOverrides> widgetRules;
         static void Invalidate(Doc& doc) {
+            doc.pressUntil = {};
             doc.hover.clear();
             doc.hitValid = false;
             doc.hoverValid = false;
@@ -944,7 +956,7 @@ namespace perlin::ui {
                 impl->Submit(*impl->slots[s].current);
     }
 
-    Notifications::Target UiBackend::RenderNotification(Notifications::Frame frame, float pointerX,
+    Notifications::Target UiBackend::RenderNotification(Notifications::Frame frame, bool menuCard, float pointerX,
                                                         float pointerY, bool titleFooter) {
         if (!impl)
             return {};
@@ -961,11 +973,13 @@ namespace perlin::ui {
         auto& doc = card.doc;
         if (card.serial != frame.card->serial || doc.renderW != ui.guiW || doc.renderH != ui.guiH ||
             doc.renderScale != ui.scale || doc.rendered.fontStamp != draw::FontStamp() ||
-            card.java != McFont::JavaMetrics() || card.titleFooter != titleFooter) {
+            card.java != McFont::JavaMetrics() || card.titleFooter != titleFooter ||
+            card.menuCard != menuCard) {
             auto previous = std::move(doc.rendered.batches);
             doc.rendered.batches.clear();
             draw::Canvas canvas(ui, doc.rendered.batches);
-            card.size = draw::BuildNotification(canvas, *frame.card, ui.guiW - 12, availableH);
+            card.size = draw::BuildNotification(canvas, *frame.card, ui.guiW - 12, availableH, menuCard);
+            card.menuCard = menuCard;
             card.titleFooter = titleFooter;
             ui.Reconcile(previous, doc);
             doc.upload = true;

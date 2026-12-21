@@ -64,6 +64,7 @@ namespace perlin {
 
     void Input::ReleaseAll() {
         consumedPrimary = false;
+        menuTap = false;
         SetPadMove(0, 0);
         SetPadLook(0, 0);
         SetTouchMove(0, 0);

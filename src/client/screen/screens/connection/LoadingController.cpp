@@ -231,7 +231,7 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(mx / static_cast<float>(scale), my / static_cast<float>(scale));
         hud.UpdateOverlay(fbW, fbH, options.guiScale);
 
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.MenuPrimaryDown();
         if (!down && loading.leftDown && !preview &&
             now - loading.openedAt > std::chrono::milliseconds(300) &&
             hud.Overlay().OverlayHover() == ui::kLoadingCancelId) {

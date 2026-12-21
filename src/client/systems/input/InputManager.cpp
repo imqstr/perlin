@@ -1,4 +1,5 @@
 #include "client/systems/input/InputManager.hpp"
+#include "client/ui/UiExperiments.hpp"
 #include "util/Utf8.hpp"
 
 #include <algorithm>
@@ -32,6 +33,7 @@ namespace perlin {
     }
 
     void InputManager::Poll(const MouseButtonFilter& mouseFilter, const PrimaryFilter& primaryFilter) {
+        bool menuPress = false;
         pressed.reset();
         ctrlPressed.reset();
         InputEvent ev;
@@ -118,6 +120,9 @@ namespace perlin {
                     continue;
                 }
             }
+            if (ev.type == InputEvent::MouseDown && ev.key == Mouse::Left &&
+                (input.TextMode() || input.FreeCursor() || !input.Captured()))
+                menuPress = true;
             if (input.TextMode()) {
                 if ((ev.type == InputEvent::MouseDown || ev.type == InputEvent::MouseUp) &&
                     (ev.key == Mouse::Left || ev.key == Mouse::Right))
@@ -160,6 +165,8 @@ namespace perlin {
                 Dispatch(Binding::PadButton(ev.key));
         }
 
+        if (ui::UiExperiments())
+            input.menuTap.store(menuPress, std::memory_order_relaxed);
         for (int button = 0; button < 8; button++)
             if (!input.IsMouseDown(button))
                 polledButtons.reset(button);

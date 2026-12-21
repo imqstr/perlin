@@ -55,7 +55,7 @@ namespace perlin::ui {
             return SetServerLayer(doc.scene, error);
         }
         void ClearServerLayer();
-        Notifications::Target RenderNotification(Notifications::Frame frame, float pointerX, float pointerY,
+        Notifications::Target RenderNotification(Notifications::Frame frame, bool menuCard, float pointerX, float pointerY,
                                                   bool titleFooter);
         void SetPrimaryDown(bool down);
         bool HasPluginLayer() const;

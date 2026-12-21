@@ -133,61 +133,69 @@ namespace perlin {
 #endif
     }
 
+    bool Perlin::PresentStartup(int percent) {
+        if (!ui::UiExperiments() || args.headless || args.hidden || platform->WindowMinimized() ||
+            !renderer->FrameSlotReady())
+            return false;
+        FrameParams params{};
+        for (int i = 0; i < 16; i += 5)
+            params.view[i] = params.projection[i] = params.viewProjection[i] = params.skyViewProjection[i] = 1.f;
+        params.shadowQuality = options.shadowQuality;
+        params.shadowDistance = options.shadowDistance;
+        renderer->BeginFrame(params);
+        int width = 0, height = 0;
+        renderer->FramebufferSize(width, height);
+        if (!startupBadge) {
+            const auto& image = ui::StartupBadge();
+            if (!image.pixels.empty())
+                startupBadge = renderer->UiCreateTexture(image.width, image.height, image.pixels.data(), true);
+        }
+        std::vector<UiVertex> quads;
+        quads.reserve(256);
+        bool submitted = false;
+        auto flush = [&](bool logo) {
+            if (quads.empty())
+                return;
+            UiDraw draw;
+            draw.mesh = renderer->UiCreateFrameQuadMesh(quads.data(), static_cast<uint32_t>(quads.size()));
+            draw.texture = logo ? startupBadge : 0;
+            draw.premultiplied = false;
+            if (draw.mesh) {
+                renderer->UiSubmit(UiLayer::Top, draw);
+                submitted = true;
+            }
+            quads.clear();
+        };
+        ui::StartupScreen(width, height, percent, [&](ui::StartupRect r, bool white, bool logo) {
+            if (logo && !startupBadge)
+                return;
+            if (logo)
+                flush(false);
+            const float x = r.x, y = r.y, right = r.x + r.w, bottom = r.y + r.h;
+            const uint32_t color = white || logo ? 0xffffffffu : 0xff141414u;
+            const UiVertex vertices[] = {{x, y, 0, color, 0, 0}, {right, y, 0, color, 1, 0},
+                                         {right, bottom, 0, color, 1, 1}, {x, bottom, 0, color, 0, 1}};
+            quads.insert(quads.end(), vertices, vertices + 4);
+            if (logo)
+                flush(true);
+        });
+        flush(false);
+        renderer->EndFrame();
+        return submitted;
+    }
+
     void Perlin::InitRenderThread() {
         if (args.hidden && !args.headless) {
             renderer->SetForcedSize(1280, 720);
             renderer->SetExportTarget(true);
         }
-        // No synthetic delay. Present at actual milestones, then hand the
-        // next frame to the normal title, world or connection screen.
-        uint32_t badge = 0;
-        const auto startup = [&](int percent) {
-            if (!ui::UiExperiments() || args.headless || args.hidden || platform->WindowMinimized() ||
-                !renderer->FrameSlotReady())
-                return;
-            FrameParams params{};
-            for (int i = 0; i < 16; i += 5)
-                params.view[i] = params.projection[i] = params.viewProjection[i] = params.skyViewProjection[i] = 1.f;
-            params.shadowQuality = options.shadowQuality;
-            params.shadowDistance = options.shadowDistance;
-            renderer->BeginFrame(params);
-            int width = 0, height = 0;
-            renderer->FramebufferSize(width, height);
-            if (!badge) {
-                const auto& image = ui::PerlinBadgeSource();
-                if (!image.pixels.empty())
-                    badge = renderer->UiCreateTexture(image.width, image.height, image.pixels.data(), true);
-            }
-            std::vector<UiVertex> quads;
-            quads.reserve(256);
-            auto flush = [&](bool logo) {
-                if (quads.empty())
-                    return;
-                UiDraw draw;
-                draw.mesh = renderer->UiCreateFrameQuadMesh(quads.data(), static_cast<uint32_t>(quads.size()));
-                draw.texture = logo ? badge : 0;
-                draw.premultiplied = false;
-                if (draw.mesh)
-                    renderer->UiSubmit(UiLayer::Top, draw);
-                quads.clear();
-            };
-            ui::StartupScreen(width, height, percent, [&](ui::StartupRect r, bool white, bool logo) {
-                if (logo && !badge)
-                    return;
-                if (logo)
-                    flush(false);
-                const float x = r.x, y = r.y, right = r.x + r.w, bottom = r.y + r.h;
-                const uint32_t color = white || logo ? 0xffffffffu : 0xff141414u;
-                const UiVertex vertices[] = {{x, y, 0, color, 0, 0}, {right, y, 0, color, 1, 0},
-                                             {right, bottom, 0, color, 1, 1}, {x, bottom, 0, color, 0, 1}};
-                quads.insert(quads.end(), vertices, vertices + 4);
-                if (logo)
-                    flush(true);
-            });
-            flush(false);
-            renderer->EndFrame();
+        const bool showSplash = ui::UiExperiments() && !args.hidden && !args.headless &&
+                                titleScreen.active && !PERLIN_ENV("PERLIN_PREVIEW") && !args.controlPort;
+        const auto startup = [&](ui::StartupStage stage) {
+            if (showSplash)
+                PresentStartup(platform->startupMeter.Sample(stage));
         };
-        startup(72);
+        startup(ui::StartupStage::Graphics);
         renderReady = true;
         StartSampleProfiler();
         Log("diagnostics",
@@ -208,13 +216,14 @@ namespace perlin {
             if (!root.empty())
                 assets.Configure(root, library);
         });
-        startup(88);
+        startup(ui::StartupStage::Level);
         handRenderer.Initialize(*renderer);
+        startup(ui::StartupStage::Hand);
         entityRenderer.Initialize(*renderer);
         entityRenderer.SetItemRenderer(&handRenderer);
-        startup(100);
-        if (badge)
-            renderer->UiDestroyTexture(badge);
+        startup(ui::StartupStage::Entities);
+        if (showSplash)
+            startupUntil = Clock::now() + std::chrono::milliseconds(1200);
 
         camera.fov = options.fov;
         camera.nearPlane = 0.05f;
@@ -276,6 +285,11 @@ namespace perlin {
     }
 
     void Perlin::TearDownRenderThread() {
+        if (startupBadge) {
+            renderer->UiDestroyTexture(startupBadge);
+            startupBadge = 0;
+        }
+        startupUntil = {};
         audioEngine.Close();
         StopSampleProfiler();
         entityRenderer.Shutdown();
@@ -305,13 +319,32 @@ namespace perlin {
     }
 
     void Perlin::FrameStep() {
+#ifndef __EMSCRIPTEN__
+        performance::SyncCriticalThread();
+#endif
+        if (startupUntil != TimePoint{}) {
+            // Keep servicing the platform. Never wait for a fence or lock the event thread.
+            if (Clock::now() < startupUntil && !platform->WindowMinimized() && !input.IsMouseDown(0)) {
+                const int percent = platform->startupMeter.Sample(ui::StartupStage::Ready);
+                if (PresentStartup(percent) && percent == 100)
+                    startupUntil = Clock::now();
+                platform->PumpFrame();
+#ifndef __EMSCRIPTEN__
+                std::this_thread::sleep_for(std::chrono::milliseconds(8));
+#endif
+                loop->previous = Clock::now();
+                return;
+            }
+            startupUntil = {};
+            if (startupBadge) {
+                renderer->UiDestroyTexture(startupBadge);
+                startupBadge = 0;
+            }
+        }
 #if defined(_WIN32) || defined(PERLIN_UWP)
         const bool startupTrace = loop->frameCounter == 0;
         if (startupTrace)
             Log("render", "first game frame: begin");
-#endif
-#ifndef __EMSCRIPTEN__
-        performance::SyncCriticalThread();
 #endif
         if (!PumpBatch())
             return;

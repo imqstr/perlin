@@ -242,7 +242,14 @@ namespace {
     }
 }
 
-void AppPlatform_SDL::StartupProgress(int percent) {
+void AppPlatform_SDL::ReleaseStartupSurface() {
+#if !defined(PERLIN_MOBILE) && !defined(PERLIN_UWP) && !defined(__EMSCRIPTEN__)
+    if (window && perlin::ui::UiExperiments() && SDL_WindowHasSurface(window))
+        SDL_DestroyWindowSurface(window);
+#endif
+}
+
+void AppPlatform_SDL::StartupProgress(perlin::ui::StartupStage stage) {
 #if !defined(PERLIN_MOBILE) && !defined(PERLIN_UWP) && !defined(__EMSCRIPTEN__)
     if (!window || args.hidden || args.headless || !perlin::ui::UiExperiments())
         return;
@@ -251,23 +258,24 @@ void AppPlatform_SDL::StartupProgress(int percent) {
     const char* driver = SDL_GetCurrentVideoDriver();
     if (!driver || (SDL_strcmp(driver, "windows") && SDL_strcmp(driver, "x11")))
         return;
-    if (percent < 0) {
-        if (SDL_WindowHasSurface(window))
-            SDL_DestroyWindowSurface(window);
-        return;
-    }
     const char* hint = SDL_GetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION);
     const std::string previous = hint ? hint : "";
-    if (!SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0"))
+    if (!SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0")) {
+        if (stage == perlin::ui::StartupStage::Window)
+            perlin::Log("ui", "software splash unavailable, waiting for GPU");
         return;
+    }
     SDL_Surface* target = SDL_GetWindowSurface(window);
     if (previous.empty())
         SDL_ResetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION);
     else
         SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, previous.c_str());
-    if (!target)
+    if (!target) {
+        perlin::Log("ui", "startup surface unavailable: {}", SDL_GetError());
         return;
-    const auto& badge = perlin::ui::PerlinBadgeSource();
+    }
+    const auto& badge = perlin::ui::StartupBadge();
+    const int percent = startupMeter.Sample(stage);
     perlin::ui::StartupScreen(target->w, target->h, percent, [&](perlin::ui::StartupRect r, bool white, bool logo) {
         const SDL_Rect rect{r.x, r.y, r.w, r.h};
         if (logo) {
@@ -284,13 +292,19 @@ void AppPlatform_SDL::StartupProgress(int percent) {
             SDL_FillSurfaceRect(target, &rect, SDL_MapSurfaceRGB(target, v, v, v));
         }
     });
-    SDL_UpdateWindowSurface(window);
+    if (!SDL_UpdateWindowSurface(window))
+        perlin::Log("ui", "startup surface update failed: {}", SDL_GetError());
+    else if (stage == perlin::ui::StartupStage::Window)
+        perlin::Log("ui", "native splash presented on {}", driver);
+    SDL_PumpEvents();
 #else
-    (void)percent;
+    (void)stage;
 #endif
 }
 
 bool AppPlatform_SDL::Initialize() {
+    perlin::Log("ui", "PERLIN_UI_EXPERIMENTS={} (startup splash and experimental buttons)",
+                perlin::ui::UiExperiments() ? 1 : 0);
     if (args.headless) {
         // The offscreen target has no window to follow: its extent is fixed for the whole run.
         const perlin::WindowSize size = StartSize(args);
@@ -405,7 +419,7 @@ bool AppPlatform_SDL::Initialize() {
 #if defined(SDL_PLATFORM_WIN32) && !defined(PERLIN_UWP)
     EnsureStartupWindowVisible("created", true);
 #endif
-    StartupProgress(3);
+    StartupProgress(perlin::ui::StartupStage::Window);
     ApplyWindowIcon(window);
     {
         std::ifstream marker(perlin::paths::DataDir() + "/gpu-hang.txt");

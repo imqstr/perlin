@@ -153,6 +153,10 @@ namespace perlin {
 
         bool IsKeyDown(int key) const;
         bool IsMouseDown(int button) const;
+        // Preserve a complete tap between two renders for menu widgets only.
+        bool MenuPrimaryDown() const {
+            return IsMouseDown(0) || menuTap.load(std::memory_order_relaxed);
+        }
         float MouseX() const {
             return mouseX.load(std::memory_order_relaxed);
         }
@@ -209,6 +213,7 @@ namespace perlin {
     private:
         friend class InputManager;
         std::atomic<bool> consumedPrimary{false};
+        std::atomic<bool> menuTap{false};
         std::atomic<bool> keys[256]{};
         std::atomic<bool> buttons[8]{};
         std::atomic<bool> pad[64]{};

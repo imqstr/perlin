@@ -18,7 +18,8 @@ namespace perlin::ui::draw {
 
     // The card has its own retained batches. The last batch is the timer,
     // scaled from its left edge without rebuilding the glyphs or the HUD.
-    inline CardSize BuildNotification(Canvas& c, const Notification& item, int availableW, int availableH) {
+    inline CardSize BuildNotification(Canvas& c, const Notification& item, int availableW, int availableH,
+                                      bool menuCard) {
         c.SetLayer(UiLayer::Top);
         const auto& font = McFont::Instance();
         const int width = std::min(204, availableW);
@@ -44,7 +45,7 @@ namespace perlin::ui::draw {
         std::string title = StripFormatCodes(item.title);
         std::replace(title.begin(), title.end(), '\n', ' ');
         title = fit(title.empty() ? "Perlin" : title, true, false);
-        const bool dismissible = availableH >= 61;
+        const bool dismissible = menuCard && availableH >= 61;
         const int footer = dismissible ? 19 : 0;
         const int limit = std::clamp((availableH - 29 - footer) / 10, 1, 6);
         std::vector<std::string> lines;

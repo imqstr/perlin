@@ -1,3 +1,4 @@
+#include "client/ui/UiExperiments.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/input/InputManager.hpp"
@@ -149,6 +150,7 @@ int main() {
         input.OnMouseDown(Mouse::Left);
         manager.Poll({}, [](float x, float y) { return x == 90 && y == 70; });
         CHECK(!input.IsMouseDown(Mouse::Left));
+        CHECK(!input.MenuPrimaryDown());
         CHECK(manager.TakeGuiButtons().empty());
         input.OnMouseUp(Mouse::Left);
         manager.Poll();
@@ -162,6 +164,8 @@ int main() {
         input.OnMouseDown(Mouse::Right);
         input.OnMouseUp(Mouse::Right);
         manager.Poll();
+        CHECK(!input.IsMouseDown(Mouse::Left));
+        CHECK(input.MenuPrimaryDown() == ui::UiExperiments());
         auto events = manager.TakeGuiButtons();
         CHECK(events.size() == 5);
         if (events.size() == 5) {
@@ -171,6 +175,8 @@ int main() {
             CHECK(events[3].key == Mouse::Right && events[4].type == InputEvent::MouseUp);
         }
         CHECK(manager.TakeGuiButtons().empty());
+        manager.Poll();
+        CHECK(!input.MenuPrimaryDown());
         input.RequestFocusPause();
         input.ReleaseAll();
         manager.Poll();

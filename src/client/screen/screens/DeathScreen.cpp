@@ -112,7 +112,7 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(gui.ToGui(pointer.x), gui.ToGui(pointer.y));
         hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
 
-        const bool down = host.input.IsMouseDown(0);
+        const bool down = host.input.MenuPrimaryDown();
         if (PERLIN_ENV("PERLIN_PREVIEW_MOUSE") && !hoverLogged) {
             hoverLogged = true;
             Log("ui", "death screen hover: '{}'", hud.Overlay().OverlayHover());

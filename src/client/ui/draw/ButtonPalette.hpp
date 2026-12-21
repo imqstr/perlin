@@ -4,13 +4,13 @@
 
 namespace perlin::ui::draw::button {
     // Logical pixels from the three cool-charcoal button states.
-    inline constexpr uint32_t border = 0x090a0e;
-    inline constexpr uint32_t rim = 0x555b65;
-    inline constexpr uint32_t face = 0x282c33;
-    inline constexpr uint32_t shadow = 0x151821;
-    inline constexpr uint32_t hoverRim = 0x727984;
-    inline constexpr uint32_t hoverFace = 0x3e434b;
-    inline constexpr uint32_t hoverShadow = 0x242832;
-    inline constexpr uint32_t disabledRim = 0x343943;
-    inline constexpr uint32_t disabledFace = 0x1d2027;
+    inline constexpr uint32_t border = 0x08090b;
+    inline constexpr uint32_t rim = 0x505359;
+    inline constexpr uint32_t face = 0x232529;
+    inline constexpr uint32_t shadow = 0x121316;
+    inline constexpr uint32_t hoverRim = 0x6c7076;
+    inline constexpr uint32_t hoverFace = 0x383b40;
+    inline constexpr uint32_t hoverShadow = 0x202226;
+    inline constexpr uint32_t disabledRim = 0x323439;
+    inline constexpr uint32_t disabledFace = 0x191b1e;
 }

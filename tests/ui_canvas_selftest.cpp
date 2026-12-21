@@ -158,11 +158,8 @@ int main() {
     scene.theme = Theme::Title;
     label.cls = "txt footer";
     RenderScene(scene, {}, source, 320, 240, out);
-    if (!UiExperiments())
-        Check(out.batches.empty(), "Footer background outside experiment");
+    Check(out.batches.empty(), "Footer should draw only text");
     if (UiExperiments()) {
-        Check(out.batches.size() == 1 && out.batches[0].bounds.left == 48 &&
-              out.batches[0].bounds.right == 88, "Footer backing must fit measured text");
         for (auto theme : {Theme::Title, Theme::Options, Theme::Form, Theme::Inventory, Theme::Hud}) {
             Scene buttons;
             buttons.theme = theme;
@@ -199,13 +196,13 @@ int main() {
                 const auto& v = out.batches.front().vertices;
                 Check(v.size() == (state == 2 ? 12 : 16), "Incorrect bevel layer count");
                 Check(v.front().y == (state == 2 ? 2 : 0), "Pressed edge offset");
-                Check(v.front().abgr == PackPremultiplied(Rgb(0x090a0e)), "Button outline");
+                Check(v.front().abgr == PackPremultiplied(Rgb(0x08090b)), "Button outline");
                 if (state != 2)
-                    Check(v[4].abgr == PackPremultiplied(Rgb(state == 1 ? 0x242832 : 0x151821)),
+                    Check(v[4].abgr == PackPremultiplied(Rgb(state == 1 ? 0x202226 : 0x121316)),
                           "Button bottom shadow");
-                Check(v[v.size() - 8].abgr == PackPremultiplied(Rgb(state == 1 ? 0x727984 : 0x555b65)),
+                Check(v[v.size() - 8].abgr == PackPremultiplied(Rgb(state == 1 ? 0x6c7076 : 0x505359)),
                       "Button rim");
-                Check(v.back().abgr == PackPremultiplied(Rgb(state == 1 ? 0x3e434b : 0x282c33)),
+                Check(v.back().abgr == PackPremultiplied(Rgb(state == 1 ? 0x383b40 : 0x232529)),
                       "Button face colour");
             }
         }

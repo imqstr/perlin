@@ -1,8 +1,38 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 
 namespace perlin::ui {
+    enum class StartupStage {
+        Window, Storage, Configuration, Samples, Mods, Accounts, SignIn, Context,
+        Workers, Services, Screens, Graphics, Level, Hand, Entities, Ready
+    };
+
+    // The main thread hands this state to the render thread at launch.
+    // Cap frame time so blocking initialization cannot skip the animation.
+    class StartupMeter {
+        using Clock = std::chrono::steady_clock;
+        Clock::time_point previous{};
+        double shown = 0;
+        bool started = false;
+
+    public:
+        int Sample(StartupStage stage, Clock::time_point now = Clock::now()) {
+            const double target = 100.0 * int(stage) / int(StartupStage::Ready);
+            const double dt = started ? std::clamp(std::chrono::duration<double>(now - previous).count(),
+                                                   0.0, 0.032) : 0.0;
+            started = true;
+            previous = now;
+            const double delta = std::max(0.0, target - shown);
+            const double speed = std::min(360.0, 70.0 + 20.0 * shown);
+            shown += std::min(speed * dt, delta * (1.0 - std::exp(-22.0 * dt)));
+            if (delta < 0.25 && target >= shown)
+                shown = target;
+            return static_cast<int>(shown);
+        }
+    };
+
     struct StartupRect {
         int x, y, w, h;
     };
@@ -12,16 +42,16 @@ namespace perlin::ui {
         if (w < 32 || h < 32)
             return;
         const int side = std::min(w, h);
-        const int size = std::max(8, side / 5);
+        const int size = std::max(8, side / 6);
         const int line = std::clamp(side / 360, 1, 4);
-        const int width = std::min(w * 3 / 5, side);
+        const int width = std::min(w * 3 / 5, side * 4 / 5);
         const int height = std::max(6 * line, side / 48);
-        // Anchor the badge independently of bar thickness and digit count.
-        const int px = std::max(1, side / 200);
-        const int logoY = (h - size) / 2;
+        // Center the whole stack, including the fixed-height percentage row.
+        const int px = std::max(1, side / 220);
+        const int gap = std::max(1, side / 15);
+        const int logoY = (h - size - gap - height - 13 * px) / 2;
         const int x = (w - width) / 2;
-        const int barCenter = (h * 71 + 50) / 100;
-        const int y = std::max(logoY + size + 1, std::min(barCenter - height / 2, h - height - 14 * px));
+        const int y = logoY + size + gap;
         percent = std::clamp(percent, 0, 100);
         const int fill = static_cast<int>(std::lround((width - 4 * line) * (percent / 100.f)));
         draw(StartupRect{0, 0, w, h}, false, false);

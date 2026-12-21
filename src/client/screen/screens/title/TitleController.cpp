@@ -70,7 +70,7 @@ namespace perlin::screen {
         SyncTitleServers();
         LoadTitleLogo(now);
         const glm::vec2 pointer = screen::PointerOrPreview(input);
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.MenuPrimaryDown();
         if (dragPage != title.page) {
             listDrag.Reset();
             dragPage = title.page;

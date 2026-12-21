@@ -267,7 +267,7 @@ namespace perlin::screen {
             }
         }
         const auto typed = host.inputManager.TakeTyped();
-        const bool down = host.input.IsMouseDown(0);
+        const bool down = host.input.MenuPrimaryDown();
         std::vector<json::Value> prior;
         if (ddui && (down || leftDown || !typed.empty()))
             for (const auto& e : model.elements)
@@ -324,7 +324,7 @@ namespace perlin::screen {
         // Rebuild on hover entry/exit as well as while an authored track is running.
         if (engine && ui.HasAnimatedWidgets() && hud.Overlay().HasOverlay()) {
             hud.Overlay().MouseMove(gui.ToGui(host.input.MouseX()), gui.ToGui(host.input.MouseY()));
-            if (ui.SetWidgetInput(hud.Overlay().OverlayHoveredAnimatedWidget(), host.input.IsMouseDown(0)))
+            if (ui.SetWidgetInput(hud.Overlay().OverlayHoveredAnimatedWidget(), host.input.MenuPrimaryDown()))
                 this->signature.clear();
         } else {
             ui.SetWidgetInput({}, false);

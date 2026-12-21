@@ -303,7 +303,7 @@ namespace perlin::ui::draw {
                     if (experiments && parent >= 0 && out.primaryDown &&
                         (arena[parent].bevel || arena[parent].n->kind == SceneNode::Button) &&
                         Hot(arena[parent].n) && !HasClass(*arena[parent].n, "off") && !HasClass(n, "tip"))
-                        c.ay += 2;
+                        c.ay += 1;
                     Measure(c);
                     // Independent clipping and z-order for JSON UI clip containers.
                     // Other scene contexts still use their scoped clips while painting.
@@ -705,15 +705,12 @@ namespace perlin::ui::draw {
                 // top of their line, so the baseline sits one ascent below it.
                 const bool explicitLabel = c.n->kind == SceneNode::Text;
                 const float baselineLine = s.line;
-                const bool footer = experiments && scene.theme == Theme::Title && HasClass(*c.n, "footer");
                 for (const Line& line : lines) {
                     float x = c.ax + offX;
                     if (s.align == 1)
                         x += (blockW - line.width) * 0.5f;
                     else if (s.align == 2)
                         x += blockW - line.width;
-                    if (footer && line.width > 0)
-                        canvas.Solid(x - 2, top - 1, line.width + 4, 11, Rgb(0, 115));
                     const float baseline =
                         explicitLabel ? top + m.ascent
                                       : top + (baselineLine - (m.ascent + m.descent)) * 0.5f + m.ascent;
@@ -843,7 +840,7 @@ namespace perlin::ui::draw {
                 if (w > 4 && h > 4) {
                     PushPaintClip(x + 2, y + 2, x + w - 2, y + h - 2);
                     const float top = bevel ? std::floor((h - 8) / 2) : 6;
-                    PaintText(c, label, 2, top + (down && !slider ? 2 : 0), w - 4, n.runs);
+                    PaintText(c, label, 2, top + (down && !slider ? 1 : 0), w - 4, n.runs);
                     PopPaintClip();
                 }
                 if (slider && !bevel && !useSprites) {
