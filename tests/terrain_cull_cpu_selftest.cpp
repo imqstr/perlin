@@ -131,7 +131,83 @@ namespace {
     }
 }
 
+// Execute the generated Slang kernel directly. Test every occupancy mask
+// against all 27 camera regions, including sparse and subdivided runs.
+static bool CheckSectionCommands() {
+    GlobalParams_0 g{};
+    SectionRecord_0 r{};
+    r.first_0 = 36;
+    r.maxX_0 = r.maxY_0 = r.maxZ_0 = 16;
+    g.records_0 = {&r, 1};
+    Vector<uint32_t, 2> bucket{0, 32};
+    g.buckets_0 = {&bucket, 1};
+    uint32_t counts[4]{}, words[160]{};
+    g.counts_0 = {counts, 4};
+    g.commandsEarly_0 = {words, 160};
+    CullParams_0 params{};
+    params.recordCount_0 = 1;
+    g.params_0 = &params;
+    PushData_0 push{};
+    push.bucketCount_0 = 1;
+    g.push_0 = &push;
+    ComputeVaryingInput vi{};
+    vi.endGroupID = {1, 1, 1};
+    for (unsigned region = 0; region < 27; ++region) {
+        unsigned mask = 8;
+        for (unsigned axis = 0, value = region; axis < 3; ++axis, value /= 3) {
+            const unsigned side = value % 3;
+            params.camera_0[axis] = 24.0f * side - 16.0f;
+            if (side != 0)
+                mask |= 1u << axis;
+            if (side != 2)
+                mask |= 1u << (6 - axis);
+        }
+        for (unsigned occupied = 0; occupied < 128; ++occupied) {
+            for (unsigned mode = 0; mode < 8; ++mode) {
+                const bool local = mode & 1;
+                params.options_0 = 1u | (local ? 8u : 0u);
+                unsigned total = 0;
+                for (unsigned i = 0; i < 7; ++i) {
+                    const unsigned size = 6 * (i + 1) + ((mode & 2) ? 98298 : 0);
+                    r.faces_0[i] = (occupied & (1u << i)) ? size : 0;
+                    total += r.faces_0[i];
+                }
+                r.flags_0 = (mode & 4) ? 0u : (total << 8) | (occupied << 1);
+                counts[0] = 0;
+                csMain(&vi, nullptr, &g);
+                unsigned offset = r.first_0, run = 0, draws = 0;
+                for (unsigned i = 0; i <= 7; ++i) {
+                    const unsigned n = i < 7 ? r.faces_0[i] : 0;
+                    if (mask & (1u << i))
+                        run += n;
+                    else if (n || i == 7) {
+                        while (run) {
+                            const unsigned count = local && run > 98298 ? 98298 : run;
+                            const unsigned first = offset - run;
+                            const auto* command = words + draws * 5;
+                            if (draws >= counts[0] || command[0] != count || command[1] != 1 ||
+                                command[2] != (local ? 0 : first) ||
+                                command[3] != (local ? first / 6 * 4 : 0) || command[4] != 0)
+                                return false;
+                            ++draws;
+                            run -= count;
+                        }
+                    }
+                    offset += n;
+                }
+                if (draws != counts[0])
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
 int main(int argc, char** argv) {
+    if (!CheckSectionCommands()) {
+        std::fprintf(stderr, "section command mismatch\n");
+        return 1;
+    }
     if (argc < 2) {
         std::fprintf(stderr, "usage: terrain_cull_cpu_selftest <pack>\n");
         return 2;

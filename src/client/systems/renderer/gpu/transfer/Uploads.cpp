@@ -237,11 +237,15 @@ namespace perlin::gpu {
         // Tiny batches cost more in queue submits than a graphics-list upload.
         if (next - start < kMinAsyncBytes)
             return;
+        const bool release = !bRelease.empty() || !iRelease.empty();
+        const bool sharedD3D = Api() == api::d3d12 && Caps().adapter.type == adapter_type::integrated;
+        if (InlineLiveBatch(sharedD3D, release, next - start))
+            return;
         if (next > slot.size) {
             if (slot.used)
                 return;
             buffer_desc bd{};
-            bd.size = std::min(limit, std::max<uint64_t>(2ull << 20, AlignUp(next, 1ull << 20)));
+            bd.size = TransferCapacity(next, slot.size, limit);
             bd.usage = buffer_usage::copy_src;
             bd.memory = memory_class::upload;
             bd.name = "live transfer staging";
@@ -261,7 +265,6 @@ namespace perlin::gpu {
         // is still running. A mixed batch otherwise waits for ALL live releases
         // before starting even its independent copies. Split only substantial
         // workloads: one extra submit is not worthwhile for small fresh writes.
-        const bool release = !bRelease.empty() || !iRelease.empty();
         uint64_t freshBytes = 0, liveBytes = 0;
         for (const auto& c : bCopies)
             (c.live ? liveBytes : freshBytes) += c.write->bytes;

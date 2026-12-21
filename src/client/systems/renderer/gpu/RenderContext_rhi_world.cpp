@@ -741,7 +741,13 @@ namespace perlin {
             // Keep their measurements separate from the much cheaper stock shader.
             const bool nativeRay =
                 softwareRayTracing && (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan);
-            const bool supported = (nativeRay || (gpu.Api() == conduit::api::vulkan && !packActive)) &&
+            // Stock D3D12 shares the precise clip transform with terrain_depth.
+            // Start single-pass and only switch after measured wins on this device.
+            const bool stockD3D = gpu.Api() == conduit::api::d3d12 && !nativeRay && !packActive &&
+                                  !features.On(gpu::GpuFeatures::Occlusion) &&
+                                  gpu.Caps().features.timestamp_queries && !frame.frameGenRequested &&
+                                  !PERLIN_ENV("PERLIN_NO_TERRAIN_PREPASS");
+            const bool supported = (nativeRay || stockD3D || (gpu.Api() == conduit::api::vulkan && !packActive)) &&
                                    !javaActive && !PackRunning() &&
                                    ProgramIndex(Program::TerrainDepth) >= 0 &&
                                    gpu::SafeModeLevel().load() == 0;
@@ -753,7 +759,7 @@ namespace perlin {
                                                         views[static_cast<size_t>(View::World)].h));
             tuner.BeginFrame(canMeasure ? TunerSceneKey() : 0, canMeasure);
             terrainPrepass =
-                tuner.Choose(gpu::Tunable::TerrainPrepass, supported, !gpu::GpuFeatures::TileBased(profile));
+                tuner.Choose(gpu::Tunable::TerrainPrepass, supported, !stockD3D && !gpu::GpuFeatures::TileBased(profile));
             tunerSample = tuner.Sample();
         }
         DrawLayer(RenderLayer::Solid, Program::TerrainSolid, View::World);

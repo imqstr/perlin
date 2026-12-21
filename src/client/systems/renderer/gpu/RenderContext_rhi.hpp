@@ -374,6 +374,7 @@ namespace perlin {
         // compute drivers can leave every entity invisible while the world draws.
         // PERLIN_GPU_ENTITIES=1 keeps the GPU paths.
         bool CpuEntityFallback() const;
+        void ResetSkinScratch();
         void BeginSkinFrame();
         void RecordSkins(conduit::command_list& list);
         void CommitSkinFrame();

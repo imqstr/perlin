@@ -1,6 +1,7 @@
 #include "world/level/chunk/ViewDistance.hpp"
 #include "client/systems/renderer/gpu/ChunkMeshStore.hpp"
 #include "util/Env.hpp"
+#include "client/systems/renderer/gpu/SafeMode.hpp"
 #include "client/systems/renderer/gpu/TerrainVertexPacking.hpp"
 #include "client/systems/renderer/gpu/TerrainGather.hpp"
 #include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
@@ -21,9 +22,74 @@ namespace perlin::gpu {
     namespace {
         constexpr uint64_t kBlockBytes = 256ull << 20;
         constexpr uint64_t kMinBlockBytes = 16ull << 20;
+
+        bool Ready(const std::future<Arena>& task) {
+            return task.valid() && task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+        }
+
+        Arena TakeArena(std::future<Arena>& task) {
+            try {
+                return task.get();
+            } catch (const std::exception&) {
+                // A failed speculative allocation must not abort a frame or shutdown.
+                return {};
+            }
+        }
+    }
+
+    void ChunkMeshStore::PrefetchTerrain() {
+        if (!gpu || extBytes || trimFrames || memoryPressure || SafeModeLevel().load() ||
+            gpu->Api() != conduit::api::d3d12 || gpu->Settings().validation ||
+            gpu->Caps().adapter.type != conduit::adapter_type::integrated ||
+            PERLIN_ENV("PERLIN_NO_TERRAIN_PREFETCH"))
+            return;
+        const bool wantIndices = !pattern.Buffer() && !nextIndices.valid();
+        const bool wantVertices = !nextVertices.valid() && std::ranges::none_of(pages, [](const Page& p) {
+            return p.live && !p.retiring && p.vb.Unused();
+        });
+        if (!wantVertices && !wantIndices)
+            return;
+        auto* device = &gpu->Dev();
+        const auto budget = device->query_memory_budget();
+        if (!TerrainPrefetchBudget(budget.valid, budget.device_budget, budget.device_usage))
+            return;
+        // Only device resource creation runs on workers. Publication, transitions,
+        // uploads and destruction remain ordered on the render thread.
+        try {
+            if (wantVertices)
+                nextVertices = std::async(std::launch::async, [device] {
+                    Arena arena;
+                    arena.Create(*device, static_cast<uint32_t>(SharedTerrainPageBytes(kBlockBytes)), 1,
+                                 conduit::buffer_usage::vertex | conduit::buffer_usage::storage,
+                                 "chunk vertices");
+                    return arena;
+                });
+            if (wantIndices)
+                nextIndices = std::async(std::launch::async, [device] {
+                    Arena arena;
+                    constexpr uint32_t quads = SharedTerrainPatternQuads(kHalfPositionVertexBytes);
+                    arena.Create(*device, quads * 6, sizeof(uint32_t),
+                                 conduit::buffer_usage::index | conduit::buffer_usage::storage,
+                                 "terrain quad indices");
+                    return arena;
+                });
+        } catch (const std::exception&) {
+            // Thread creation is optional. The normal allocation path remains available.
+        }
+    }
+
+    void ChunkMeshStore::DiscardPrefetch(bool wait) {
+        for (auto* task : {&nextVertices, &nextIndices}) {
+            if (!task->valid() || (!wait && !Ready(*task)))
+                continue;
+            auto unused = TakeArena(*task);
+            if (unused.Buffer())
+                unused.Destroy(gpu->Dev());
+        }
     }
 
     void ChunkMeshStore::Shutdown() {
+        DiscardPrefetch(true);
         Clear();
         if (!gpu)
             return;
@@ -88,7 +154,15 @@ namespace perlin::gpu {
                                gpu->Caps().adapter.type == conduit::adapter_type::integrated;
         const auto capacity = static_cast<uint32_t>(
             PatternCapacity(want, std::min(limit, reserved), memoryPressure, sharedD3D));
-        if (!next.Create(dev, capacity * 6, sizeof(uint32_t), usage, "terrain quad indices") &&
+        if (Ready(nextIndices)) {
+            auto warm = TakeArena(nextIndices);
+            if (warm.Buffer() && warm.Capacity() >= capacity * 6 && !memoryPressure && !trimFrames)
+                next = std::move(warm);
+            else if (warm.Buffer())
+                warm.Destroy(dev);
+        }
+        if (!next.Buffer() &&
+            !next.Create(dev, capacity * 6, sizeof(uint32_t), usage, "terrain quad indices") &&
             (capacity == want ||
              !next.Create(dev, want * 6, sizeof(uint32_t), usage, "terrain quad indices")))
             return false;
@@ -166,6 +240,7 @@ namespace perlin::gpu {
     }
 
     void ChunkMeshStore::DropPages() {
+        DiscardPrefetch(true);
         trimFrames = trimCopyDelay = residencyTick = memoryProbeTick = 0;
         memoryPressure = false;
         chunks.clear();
@@ -227,6 +302,7 @@ namespace perlin::gpu {
     }
 
     void ChunkMeshStore::ReleaseGpu() {
+        DiscardPrefetch(true);
         meshEpoch++;
         const auto drop = [&](Arena& a) {
             if (a.Buffer()) {
@@ -327,6 +403,14 @@ namespace perlin::gpu {
             const uint32_t verts =
                 static_cast<uint32_t>(std::min<uint64_t>(block / perVertex, 0x7ffffffcu)) & ~3u;
             const uint32_t vCap = std::max(verts, (minVerts + 3u) & ~3u);
+            if (!extBytes && !memoryPressure && !trimFrames && Ready(nextVertices) &&
+                uint64_t(vCap) * stride <= SharedTerrainPageBytes(kBlockBytes)) {
+                p.vb = TakeArena(nextVertices);
+                if (p.vb.Buffer()) {
+                    p.vb.SetUnusedLayout(vCap, stride);
+                    break;
+                }
+            }
             if (BuildPage(gpu->Dev(), vCap, extBytes, stride, p))
                 break;
             if (block <= kMinBlockBytes)
@@ -387,7 +471,10 @@ namespace perlin::gpu {
                 return true;
         }
         const int created = CreatePage(v, stride);
-        return created >= 0 && tryPage(pages[static_cast<size_t>(created)], created);
+        if (created < 0 || !tryPage(pages[static_cast<size_t>(created)], created))
+            return false;
+        PrefetchTerrain();
+        return true;
     }
 
     void ChunkMeshStore::RequestTrim() {
@@ -541,13 +628,32 @@ namespace perlin::gpu {
             const auto b = gpu->Dev().query_memory_budget();
             memoryPressure = TerrainMemoryPressure(memoryPressure, b.valid, b.device_budget, b.device_usage);
         }
+        if (trimming || memoryPressure)
+            DiscardPrefetch(false);
+        if (pattern.Buffer() && Ready(nextIndices)) {
+            auto unused = TakeArena(nextIndices);
+            if (unused.Buffer())
+                unused.Destroy(gpu->Dev());
+        }
         const int idleFrames = static_cast<int>(TerrainIdleFrames(trimming, memoryPressure, gpu->Frames()));
+        // Retain one spare shared-memory page through short streaming gaps.
+        // Explicit trims and budget pressure always take precedence.
+        bool keepSpare = !nextVertices.valid() && !pages.empty() && !trimming && !memoryPressure &&
+                         gpu->Api() == conduit::api::d3d12 &&
+                         gpu->Caps().adapter.type == conduit::adapter_type::integrated;
         size_t liveCount = 0;
         for (const Page& p : pages)
             liveCount += p.live ? 1 : 0;
         for (Page& p : pages) {
             if (!p.live)
                 continue;
+            if (keepSpare && !p.retiring && p.vb.Unused() &&
+                uint64_t(p.vb.Capacity()) * (p.vb.ElementBytes() + extBytes) <=
+                    SharedTerrainPageBytes(kBlockBytes)) {
+                keepSpare = false;
+                p.emptyFrames = 0;
+                continue;
+            }
             if (!TerrainPageReclaimable(p.vb.Unused(), liveCount, trimming, memoryPressure, p.retiring)) {
                 p.emptyFrames = 0;
                 continue;

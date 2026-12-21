@@ -49,11 +49,18 @@ assert "if (i) pass.colors[c].load = conduit::load_op::load;" in parallel
 assert "if (i) pass.depth.load = conduit::load_op::load;" in parallel
 
 # No cached tuning decision or optional screen draw can turn off the world
-# clear. The experimental prepass is limited to the tested stock Vulkan path.
+# clear. Depth trials must preserve the same attachment contract.
 for name in ("worldFillFrame", "fillClear", "DrawBackgroundFill", "Tunable::WorldFill"):
     assert name not in post + recording + world + frame + header + tuner, name
-# The stock path stays Vulkan-only; native software ray tracing has its own D3D12/Vulkan clip.
+# D3D12 stock trials require timestamps, no occlusion split, and single-pass fallback.
+gate = function(world, "const bool stockD3D =", "const bool supported =")
+for condition in ("gpu.Api() == conduit::api::d3d12", "!nativeRay", "!packActive",
+                  "!features.On(gpu::GpuFeatures::Occlusion)", "gpu.Caps().features.timestamp_queries",
+                  "!frame.frameGenRequested", '!PERLIN_ENV("PERLIN_NO_TERRAIN_PREPASS")'):
+    assert condition in gate
+assert "supported, !stockD3D && !gpu::GpuFeatures::TileBased(profile)" in " ".join(world.split())
+assert "gpu::SafeModeLevel().load() == 0" in function(world, "const bool supported = (nativeRay", "const bool canMeasure =")
 assert re.search(r"const bool nativeRay =\s*softwareRayTracing && \(gpu\.Api\(\) == conduit::api::d3d12 \|\| gpu\.Api\(\) == conduit::api::vulkan\);", world)
-assert re.search(r"const bool supported = \(nativeRay \|\| \(gpu\.Api\(\) == conduit::api::vulkan && !packActive\)\) &&\s*!javaActive && !PackRunning\(\)", world)
+assert re.search(r"const bool supported = \(nativeRay \|\| stockD3D \|\| \(gpu\.Api\(\) == conduit::api::vulkan && !packActive\)\) &&\s*!javaActive && !PackRunning\(\)", world)
 assert "const bool canMeasure = supported &&" in " ".join(world.split())
 print("world_clear_selftest: direct, offscreen, empty, split and parallel clear contracts OK")

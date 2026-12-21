@@ -20,10 +20,6 @@
 namespace perlin::gpu {
     using namespace conduit;
     namespace upload {
-        uint64_t AlignUp(uint64_t v, uint64_t a) {
-            return a ? (v + a - 1) / a * a : v;
-        }
-
         // The transfer path owns these resources only at the frame-start boundary.
         // Exclude writable GPU resources and resources with unknown ownership.
         bool TransferReadState(state s) {
@@ -511,7 +507,7 @@ namespace perlin::gpu {
             if (slot.used)
                 return;
             buffer_desc bd;
-            bd.size = std::min(limit, std::max<uint64_t>(2ull << 20, AlignUp(needed, 1ull << 20)));
+            bd.size = TransferCapacity(needed, slot.size, limit);
             bd.usage = buffer_usage::copy_src;
             bd.memory = memory_class::upload;
             bd.name = "exclusive copy queue staging";

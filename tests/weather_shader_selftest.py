@@ -17,9 +17,16 @@ with tempfile.TemporaryDirectory() as temp:
     shader = (root / 'out' / 'weather.slang').read_text()
     assert 'rdBase(v_texcoord0) * v_color0' in shader
     assert 'color.a < u_uiParams.x' in shader and 'discard' in shader
-    assert 'mix(color.rgb, v_fog.rgb, v_fog.a)' in shader
+    assert 'mix(color.rgb, u_fogColor.rgb, v_fogAmount)' in shader
     assert 'color.a *=' not in shader
     assert 'rdOcclusion' not in shader
+    for name in ('entity', 'particle', 'particle_instances', 'nametag', 'ui', 'entity_glint'):
+        stage = (root / 'out' / (name + '.slang')).read_text()
+        assert 'output.v_light' not in stage
+        assert ('glintC =' in stage) == (name == 'entity_glint')
+        assert ('output.v_fogAmount' in stage) == (name in ('entity', 'particle', 'particle_instances'))
+        assert stage.count('nointerpolation vec4 v_uiParams') == 2
+        assert stage.count('nointerpolation vec4 v_uiOverlay') == 2
     # All generated terrain stages must consume the CPU's conservative bound.
     for name in ('terrain_solid', 'terrain_cutout', 'terrain_translucent'):
         terrain = (root / 'out' / (name + '.slang')).read_text()

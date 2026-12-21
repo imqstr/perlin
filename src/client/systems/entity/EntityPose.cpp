@@ -385,7 +385,7 @@ namespace perlin::entity {
         // attachment transforms. Stock skeletons are not a valid bind pose for
         // arbitrary player geometry.
         const attachable::Geometry* playerGeometry = nullptr;
-        const attachable::GeometryLibrary* playerGeometryLibrary = nullptr;
+        GeometryEntry<attachable::GeometryLibrary>* library = nullptr;
         if (e.isPlayer && e.skin) {
             const SkinData& s = *e.skin;
             const std::string name =
@@ -393,17 +393,15 @@ namespace perlin::entity {
             {
                 std::lock_guard lock(sharedMutex);
                 skinOwners[s.serial] = e.skin;
-                if (!s.geometryJson.empty() && !s.legacyUpgraded) {
-                    auto& library = skinGeometry[s.serial];
-                    if (!library) {
-                        library = std::make_unique<attachable::GeometryLibrary>();
-                        library->Load(s.geometryJson);
-                    }
-                    playerGeometryLibrary = library.get();
-                }
+                if (!s.geometryJson.empty() && !s.legacyUpgraded)
+                    library = &skinGeometry[s.serial];
             }
-            if (playerGeometryLibrary)
-                playerGeometry = playerGeometryLibrary->Find(name);
+            if (library) {
+                std::call_once(library->ready, [&] {
+                    library->value.Load(s.geometryJson);
+                });
+                playerGeometry = library->value.Find(name);
+            }
             if (!playerGeometry && !name.empty())
                 playerGeometry = assets.Geometry(name, builtinPlayer);
             if (s.legacyUpgraded && playerGeometry && playerGeometry->textureHeight == 32)
@@ -768,12 +766,16 @@ namespace perlin::entity {
             bool voxelizedSkin = false;
             if (in.skins3d && classicRig && geometry == bindGeometry && e.skin && texKey == "default" &&
                 !e.skin->skinRgba.empty() && geometry && glm::distance(e.pos, in.playerPos) < 16.0) {
-                std::lock_guard lock(sharedMutex);
-                auto& voxel = voxelGeometry[builtinPlayer][e.skin->serial];
-                if (!voxel)
-                    voxel = std::make_unique<attachable::Geometry>(attachable::VoxelizeSkinLayers(
-                        *geometry, e.skin->skinRgba.data(), e.skin->skinWidth, e.skin->skinHeight));
-                geometry = voxel.get();
+                GeometryEntry<attachable::Geometry>* voxel;
+                {
+                    std::lock_guard lock(sharedMutex);
+                    voxel = &voxelGeometry[builtinPlayer][e.skin->serial];
+                }
+                std::call_once(voxel->ready, [&] {
+                    voxel->value = attachable::VoxelizeSkinLayers(
+                        *geometry, e.skin->skinRgba.data(), e.skin->skinWidth, e.skin->skinHeight);
+                });
+                geometry = &voxel->value;
                 voxelizedSkin = true;
             }
             bool physicsCape = false;
@@ -1112,8 +1114,8 @@ namespace perlin::entity {
                 if (!found)
                     continue;
                 const attachable::Geometry* geometry = assets.Geometry(geometryId, nativeArmor);
-                if (!geometry && !nativeArmor && playerGeometryLibrary)
-                    geometry = playerGeometryLibrary->Find(geometryId);
+                if (!geometry && !nativeArmor && library)
+                    geometry = library->value.Find(geometryId);
                 if (!geometry) {
                     if (WarnOnce("armor:" + geometryId))
                         Log("entity", "armour geometry {} not found", geometryId);

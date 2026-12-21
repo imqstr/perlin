@@ -402,6 +402,12 @@ namespace perlin::particle {
         const auto allConstant = [&](const auto& expressions) {
             return std::ranges::all_of(expressions, constant);
         };
+        if (allConstant(d.size) && d.curves.empty()) {
+            const auto extent = [](const ExprPtr& x) {
+                return x ? std::abs(static_cast<float>(x->ConstantValue())) : 0.1f;
+            };
+            d.fixedRadius = extent(d.size[0]) + extent(d.size[1]) + 0.125f;
+        }
         d.constantMotion = d.curves.empty() && constant(d.particleExpire) && allConstant(d.relPos) &&
                            allConstant(d.accel) && constant(d.drag) && constant(d.collideRadius) &&
                            constant(d.rotAccel) && constant(d.rotDrag);
@@ -528,15 +534,24 @@ namespace perlin::particle {
         // A deque keeps earlier columns in place while later ones are added.
         thread_local std::deque<std::pair<molang::Symbol, std::vector<double>>> columns;
         thread_local std::vector<double> zeros;
-        columns.clear();
+        // Retain column storage across groups. Only the current prefix is live.
+        size_t used = 0;
+        const auto acquire = [&](molang::Symbol id) -> std::vector<double>& {
+            if (used == columns.size())
+                columns.emplace_back();
+            auto& entry = columns[used++];
+            entry.first = id;
+            entry.second.resize(n);
+            return entry.second;
+        };
         zeros.assign(n, 0.0);
         scalarLanes.assign(n, 0);
         const auto column = [&](molang::Symbol id) -> const double* {
             // Latest definition wins: curves shadow emitter variables.
-            for (auto it = columns.rbegin(); it != columns.rend(); ++it)
-                if (it->first == id)
-                    return it->second.data();
-            std::vector<double> values(n, 0.0);
+            for (size_t i = used; i > 0; --i)
+                if (columns[i - 1].first == id)
+                    return columns[i - 1].second.data();
+            auto& values = acquire(id);
             const auto slot = std::find(sym.begin(), sym.end(), id);
             // Gather only the requested field. Emitter variables are identical for
             // consecutive particles belonging to the same live emitter.
@@ -557,12 +572,15 @@ namespace perlin::particle {
                 } else if (const molang::Value* v = e.variables.Find(id)) {
                     if (v->IsNumber())
                         values[k] = v->n;
-                    else
+                    else {
+                        values[k] = 0;
                         scalarLanes[k] = 1;
+                    }
+                } else {
+                    values[k] = 0;
                 }
             }
-            columns.emplace_back(id, std::move(values));
-            return columns.back().second.data();
+            return values.data();
         };
         const auto evaluate = [&](const ExprPtr& e, std::vector<double>& out, double fallback) {
             out.resize(n);
@@ -585,19 +603,18 @@ namespace perlin::particle {
             e->EvaluateColumns(cols, out);
         };
         for (const Curve& c : d.curves) {
-            std::vector<double> input, range;
+            thread_local std::vector<double> input, range, nodes;
             evaluate(c.range, range, 1.0);
             evaluate(c.input, input, 0.0);
-            std::vector<double> nodes(c.nodes.size());
+            nodes.resize(c.nodes.size());
             for (size_t i = 0; i < nodes.size(); ++i)
                 nodes[i] = c.nodes[i]->ConstantValue();
-            std::vector<double> values(n);
+            auto& values = acquire(c.symbol);
             for (size_t k = 0; k < n; ++k) {
                 const double t = range[k] != 0.0 ? input[k] / range[k] : 0.0;
                 values[k] = CurveValue(c.type, static_cast<int>(nodes.size()), t,
                                        [&](int i) { return nodes[static_cast<size_t>(i)]; });
             }
-            columns.emplace_back(c.symbol, std::move(values));
         }
         results.resize(exprs.size());
         for (size_t i = 0; i < exprs.size(); ++i)
@@ -920,10 +937,26 @@ namespace perlin::particle {
             g.indices.clear();
             g.batched = false;
         }
+        constexpr uint32_t hidden = UINT32_MAX;
         rowOf.assign(particles.size(), 0);
         for (size_t index = 0; index < particles.size(); ++index) {
             const Particle& p = particles[index];
-            if (p.emitter >= emitters.size() || emitters[p.emitter].id != p.emitterId || p.def->constantAppearance)
+            if (p.emitter >= emitters.size() || emitters[p.emitter].id != p.emitterId) {
+                rowOf[index] = hidden;
+                continue;
+            }
+            // Cull fixed-size billboards before gathering expression columns.
+            // Dynamic sizes and scripted curves keep the original evaluation order.
+            const float radius = p.def->fixedRadius;
+            if (cam.frustum && radius >= 0) {
+                const glm::vec3 c(p.pos);
+                if (!cam.frustum->Visible(c.x - radius, c.y - radius, c.z - radius, c.x + radius,
+                                          c.y + radius, c.z + radius)) {
+                    rowOf[index] = hidden;
+                    continue;
+                }
+            }
+            if (p.def->constantAppearance)
                 continue;
             auto& g = groups[p.def];
             rowOf[index] = static_cast<uint32_t>(g.indices.size());
@@ -946,7 +979,7 @@ namespace perlin::particle {
         molang::Scope scope;
         for (size_t index = 0; index < particles.size(); ++index) {
             const Particle& p = particles[index];
-            if (p.emitter >= emitters.size() || emitters[p.emitter].id != p.emitterId)
+            if (rowOf[index] == hidden)
                 continue;
             const Def& d = *p.def;
             const Group* group = d.constantAppearance ? nullptr : &groups[p.def];
@@ -961,7 +994,7 @@ namespace perlin::particle {
             };
             const float w = static_cast<float>(value(Size0, d.size[0], 0.1)),
                         h = static_cast<float>(value(Size1, d.size[1], 0.1));
-            if (cam.frustum) {
+            if (cam.frustum && !(d.fixedRadius >= 0)) {
                 const float r = std::abs(w) + std::abs(h) + .125f;
                 const glm::vec3 c(p.pos);
                 if (!cam.frustum->Visible(c.x - r, c.y - r, c.z - r, c.x + r, c.y + r, c.z + r))

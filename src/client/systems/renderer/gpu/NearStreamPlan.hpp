@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/TerrainRecordSummary.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -31,6 +32,7 @@ namespace perlin::gpu {
             Invalidate();
             bounds.resize(buckets);
             for (auto& b : bounds) {
+                b.limitValid = false;
                 b.count = 0;
                 b.finite = true;
                 b.indices.clear();
@@ -120,6 +122,49 @@ namespace perlin::gpu {
             }
         }
 
+        // ExecuteIndirect takes an upper bound even when a count buffer is
+        // provided. Avoid advertising the full page twice for split streams.
+        template <class Record> void UpdateCommandBounds(std::span<const Record> records) {
+            if (!valid || !frameValid || !lastSplit)
+                return;
+            for (size_t i = 0; i < bounds.size(); ++i) {
+                auto& b = bounds[i];
+                if (!mayNear[i] || !mayFar[i] || !b.finite)
+                    continue;
+                const auto* camera = lastCamera.data();
+                if (b.limitValid && Distance(b.anchor, b.anchor, camera) <= 16.f)
+                    continue;
+                b.limitValid = false;
+                if (!std::isfinite(camera[0]) || !std::isfinite(camera[1]) || !std::isfinite(camera[2]))
+                    continue;
+                uint64_t close = 0, distant = 0;
+                for (uint32_t index : b.indices) {
+                    const auto& r = records[index];
+                    const float d2 = Distance({r.minX, r.minY, r.minZ}, {r.maxX, r.maxY, r.maxZ}, camera);
+                    const auto commands = TerrainRecordCommandBound(r.flags, r.faces);
+                    // Distance to a box changes by at most the camera movement.
+                    // Allow four blocks of travel plus one for rounding at 40.
+                    if (d2 <= 45.f * 45.f)
+                        close += commands;
+                    if (d2 >= 35.f * 35.f)
+                        distant += commands;
+                }
+                b.nearLimit = static_cast<uint32_t>(std::min<uint64_t>(close, UINT32_MAX));
+                b.farLimit = static_cast<uint32_t>(std::min<uint64_t>(distant, UINT32_MAX));
+                b.anchor = lastCamera;
+                b.limitValid = true;
+            }
+        }
+
+        uint32_t CommandLimit(uint32_t bucket, bool nearStream, uint32_t full) const {
+            if (!valid || !frameValid || !lastSplit || bucket >= bounds.size() || !mayNear[bucket] ||
+                !mayFar[bucket])
+                return full;
+            const auto& b = bounds[bucket];
+            const auto limit = nearStream ? b.nearLimit : b.farLimit;
+            return b.limitValid && limit ? std::min(limit, full) : full;
+        }
+
         // A streaming frame may replace records again immediately. Use the
         // original one-pass planner while edits are arriving; do not build
         // and discard the more expensive spatial index on every mesh upload.
@@ -169,7 +214,9 @@ namespace perlin::gpu {
             std::array<float, 3> lo{}, hi{}, maxLo{}, minHi{};
             std::vector<uint32_t> indices;
             size_t count = 0;
-            bool finite = true;
+            std::array<float, 3> anchor{};
+            uint32_t nearLimit = 0, farLimit = 0;
+            bool finite = true, limitValid = false;
         };
         static float Distance(const std::array<float, 3>& lo, const std::array<float, 3>& hi,
                               const float c[3]) {

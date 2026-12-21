@@ -223,6 +223,14 @@ namespace perlin {
         frameSurfaceReady =
             gpu.PrepareSurface(static_cast<uint32_t>(std::max(0, w)), static_cast<uint32_t>(std::max(0, h)),
                                drawable, nativeChanged);
+        // These are CPU references and scratch arrays only. Reclaim them
+        // while the previous submission is still running. GPU allocations
+        // and mapped ring reuse remain behind the frame-slot fence.
+        {
+            frame::ProfileScope cleanup(frame::Profiler::FrameCleanup);
+            ReleaseFrameMeshes();
+            ResetSkinScratch();
+        }
         using StageClock = std::chrono::steady_clock;
         const auto begin = params.measureFrameStages ? StageClock::now() : StageClock::time_point{};
         {
@@ -244,7 +252,6 @@ namespace perlin {
         frameTargetFormat = gpu.TargetFormat();
         frameTargetsReady = CreateScreenTargets();
         FinishReadbacks();
-        ReleaseFrameMeshes();
         BeginSkinFrame();
         // Uniform-ring entries are keyed by the monotonic device frame number.
         gpuCullFrame = fixedCullFrame = false;
@@ -498,6 +505,45 @@ namespace perlin {
         parallelDrawPasses = parallelDrawCommands = 0;
         conduit::swapchain::image image{};
         bool acquired = frameImageReady;
+        // These operations touch only the completed CPU draw arrays. Do them
+        // while the presentation queue drains, before waiting for a back buffer.
+        const bool noBatch = !features.On(gpu::GpuFeatures::GpuUi);
+        const bool cullEnabled = features.On(gpu::GpuFeatures::EntityCull);
+        const size_t candidates = views[static_cast<size_t>(View::Entity)].draws.size() +
+                                  views[static_cast<size_t>(View::Late)].draws.size();
+        const bool forceGpu = gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITY_CULL")) ||
+                              gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITIES"));
+        const bool indirectUi = UseMultiDraw() && gpu.Caps().features.draw_indirect_first_instance;
+        const bool cpuCull = cullEnabled && (CpuEntityFallback() || !indirectUi || noBatch ||
+                                             gpu::PreferCpuCull(candidates, gpu::kCpuEntityDraws, forceGpu));
+        const bool noCull = !cullEnabled || cpuCull;
+        size_t entityDrawsIn = 0;
+        if (acquired) {
+            frame::ProfileScope prep(frame::Profiler::CommandRecording);
+            if (cpuCull) {
+                const Frustum f = Frustum::FromViewProjection(glm::make_mat4(frame.viewProjection));
+                for (View v : {View::Entity, View::Late}) {
+                    auto& draws = views[static_cast<size_t>(v)].draws;
+                    // Custom shaders may displace geometry. Only reject bounded
+                    // built-in draws, and preserve the order of everything else.
+                    std::erase_if(draws, [&](const DrawCall& d) {
+                        return d.builtinInstances && d.cullable && gpu::SphereOutside(f.planes, d.bounds);
+                    });
+                }
+            }
+            if (!noBatch && !PERLIN_ENV("PERLIN_NO_INSTANCE_COALESCE")) {
+                CoalesceUiInstances(View::Entity, indirectUi && !noCull);
+                CoalesceUiInstances(View::Late, indirectUi && !noCull);
+                for (View v : {View::Hand, View::Gui, View::HudDoll, View::Debug, View::Doll, View::Top,
+                               View::ExportUi})
+                    CoalesceUiInstances(v);
+            }
+            static const bool noGrouping = PERLIN_ENV("PERLIN_NO_DRAW_GROUPING") != nullptr;
+            entityDrawsIn = views[static_cast<size_t>(View::Entity)].draws.size();
+            // Runtime shader packs may observe draw order; keep it for them.
+            if (!noBatch && !noGrouping && !javaActive && !packActive && !PackRunning())
+                GroupOpaqueDraws(View::Entity);
+        }
         if (acquired && frameAcquireEarly)
             image = frameImage;
         else if (acquired) {
@@ -596,40 +642,6 @@ namespace perlin {
                 fixedCull.Record(*list);
         }
         {
-            const bool noBatch = !features.On(gpu::GpuFeatures::GpuUi);
-            const bool cullEnabled = features.On(gpu::GpuFeatures::EntityCull);
-            const size_t candidates = views[static_cast<size_t>(View::Entity)].draws.size() +
-                                      views[static_cast<size_t>(View::Late)].draws.size();
-            const bool forceGpu = gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITY_CULL")) ||
-                                  gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITIES"));
-            const bool indirectUi = UseMultiDraw() && gpu.Caps().features.draw_indirect_first_instance;
-            const bool cpuCull =
-                cullEnabled && (CpuEntityFallback() || !indirectUi || noBatch ||
-                                gpu::PreferCpuCull(candidates, gpu::kCpuEntityDraws, forceGpu));
-            const bool noCull = !cullEnabled || cpuCull;
-            if (cpuCull) {
-                const Frustum f = Frustum::FromViewProjection(glm::make_mat4(frame.viewProjection));
-                for (View v : {View::Entity, View::Late}) {
-                    auto& draws = views[static_cast<size_t>(v)].draws;
-                    // Custom shaders may displace geometry. Only reject bounded
-                    // built-in draws, and preserve the order of everything else.
-                    std::erase_if(draws, [&](const DrawCall& d) {
-                        return d.builtinInstances && d.cullable && gpu::SphereOutside(f.planes, d.bounds);
-                    });
-                }
-            }
-            if (!noBatch && !PERLIN_ENV("PERLIN_NO_INSTANCE_COALESCE")) {
-                CoalesceUiInstances(View::Entity, indirectUi && !noCull);
-                CoalesceUiInstances(View::Late, indirectUi && !noCull);
-                for (View v : {View::Hand, View::Gui, View::HudDoll, View::Debug, View::Doll, View::Top,
-                               View::ExportUi})
-                    CoalesceUiInstances(v);
-            }
-            static const bool noGrouping = PERLIN_ENV("PERLIN_NO_DRAW_GROUPING") != nullptr;
-            const size_t entityDrawsIn = views[static_cast<size_t>(View::Entity)].draws.size();
-            // Runtime shader packs may observe draw order; keep it for them.
-            if (!noBatch && !noGrouping && !javaActive && !packActive && !PackRunning())
-                GroupOpaqueDraws(View::Entity);
             if (!noBatch && indirectUi) {
                 size_t worldDraws = views[static_cast<size_t>(View::Entity)].draws.size() +
                                     views[static_cast<size_t>(View::Late)].draws.size();

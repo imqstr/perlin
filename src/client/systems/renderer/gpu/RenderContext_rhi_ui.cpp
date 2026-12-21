@@ -680,20 +680,22 @@ namespace perlin {
             state.srcColor = state.srcAlpha = conduit::blend_factor::src_alpha;
             state.dstColor = state.dstAlpha = conduit::blend_factor::one;
         }
-        state.cull = draw.cull == CullMode::Back    ? conduit::cull_mode::back
-                     : draw.cull == CullMode::Front ? conduit::cull_mode::front
-                                                    : conduit::cull_mode::none;
+        // The quad includes both windings. For one-sided rasterization exactly
+        // one survives per triangle, so emit one winding with culling off.
+        // Materials that blended both sides retain their original two passes.
+        const uint32_t indexCount = draw.cull == CullMode::None ? 12u : 6u;
+        state.cull = conduit::cull_mode::none;
         state.alphaToCoverage = draw.alphaToCoverage;
 
         const gpu::RingSlice verts = gpu.Ring(4 * 3 * sizeof(float), 4);
-        const gpu::RingSlice inds = gpu.IndexRing(12 * sizeof(uint32_t), 4);
+        const gpu::RingSlice inds = gpu.IndexRing(indexCount * sizeof(uint32_t), 4);
         const gpu::RingSlice instances = gpu.Ring(quads.size() * sizeof(ParticleInstance), 4);
         if (!verts.data || !inds.data || !instances.data)
             return false;
         constexpr float corners[12] = {0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0};
         constexpr uint32_t indices[12] = {0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2};
         std::memcpy(verts.data, corners, sizeof(corners));
-        std::memcpy(inds.data, indices, sizeof(indices));
+        std::memcpy(inds.data, indices, indexCount * sizeof(uint32_t));
         for (size_t i = 0; i < quads.size(); ++i)
             std::memcpy(instances.data + i * sizeof(ParticleInstance), &quads[i].geometry,
                         sizeof(ParticleInstance));
@@ -716,7 +718,7 @@ namespace perlin {
             dc.instanceOffset = instances.offset;
             dc.instanceCount = static_cast<uint32_t>(quads.size());
             dc.compactParticles = true;
-            Push(view, dc, v, &i, conduit::index_type::u32, 0, 12);
+            Push(view, dc, v, &i, conduit::index_type::u32, 0, indexCount);
         }
         ResetBindings();
         return ready;
@@ -921,6 +923,7 @@ namespace perlin {
         inst.material[0] = world && domain != DrawMaterial::Nametag ? 1.0f : 0.0f;
         inst.material[1] = draw.glintOffset[0];
         inst.material[2] = draw.glintOffset[1];
+        inst.material[3] = domain == DrawMaterial::Nametag ? draw.nametagOpacity : 1.0f;
         float worldBounds[4] = {0, 0, 0, -1};
         // GUI, hand, doll and clipped draws never enter the world culler.
         if (world && !draw.scissor && mesh.bounds[3] >= 0.0f) {

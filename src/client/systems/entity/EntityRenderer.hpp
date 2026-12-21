@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/entity/NametagLayout.hpp"
 #include <unordered_set>
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/entity/TextureDecodes.hpp"
@@ -338,6 +339,7 @@ namespace perlin::entity {
         void DrawShadow(const glm::dvec3& pos, float radius, float strength, const FrameIn& in);
         uint32_t shadowTexture = 0;
         struct Tag {
+            uint64_t runtimeId = 0;
             std::string text;
             glm::dvec3 at;
             bool sneaking = false;
@@ -345,6 +347,7 @@ namespace perlin::entity {
             bool javaEdition = false;
         };
         std::vector<Tag> tags;
+        std::vector<NametagLayout> tagLayouts;
         void DrawNametags(const FrameIn& in);
         uint32_t TextureByPath(const std::string& path);
         void DrawPainting(const Entity& e, const FrameIn& in);
@@ -388,8 +391,14 @@ namespace perlin::entity {
         std::unordered_map<uint64_t, uint32_t> skinTextures, capeTextures, capeModelTextures;
         std::unordered_map<uint64_t, std::weak_ptr<const SkinData>> skinOwners;
         void PruneSkinCaches();
-        std::unordered_map<uint64_t, std::unique_ptr<attachable::GeometryLibrary>> skinGeometry;
-        std::array<std::unordered_map<uint64_t, std::unique_ptr<attachable::Geometry>>, 2> voxelGeometry;
+        // Map nodes survive rehash. Only the render thread erases them,
+        // between worker batches, so unrelated skins can initialize in parallel.
+        template <class T> struct GeometryEntry {
+            std::once_flag ready;
+            T value;
+        };
+        std::unordered_map<uint64_t, GeometryEntry<attachable::GeometryLibrary>> skinGeometry;
+        std::array<std::unordered_map<uint64_t, GeometryEntry<attachable::Geometry>>, 2> voxelGeometry;
         attachable::GeometryLibrary capeGeometries;
         bool capeGeometriesTried = false;
         std::vector<uint32_t> pendingMeshes;

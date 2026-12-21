@@ -108,6 +108,7 @@ namespace perlin {
         enum class PackKind : uint8_t { Auto, Clouds, Lightning, BeaconBeam, Line, Glowing, BlockText };
         PackKind packKind = PackKind::Auto;
         uint32_t firstIndex = 0, indexCount = 0; // GUI/Top: zero count means entire mesh
+        float nametagOpacity = 1.0f;
     };
 
     struct FrameParams {

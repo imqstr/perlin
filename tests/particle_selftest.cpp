@@ -179,6 +179,9 @@ int main() {
         reference.Update(0.025f, world);
         Check(fast.Count() == reference.Count(), "constant particle count");
         std::vector<perlin::particle::CustomQuad> a, b;
+        // Sweep the same clip plane across fixed and expression-sized particles.
+        outside.planes[0][3] = 6.0f - static_cast<float>(frame);
+        view.frustum = frame % 2 ? &outside : nullptr;
         fast.Collect(view, world, a);
         reference.Collect(view, world, b);
         Check(a.size() == b.size(), "constant quad count");

@@ -127,6 +127,14 @@ namespace perlin::gpu {
     };
 
     class Arena {
+        friend class ChunkMeshStore;
+        // A prefetched vertex buffer has no layout or live allocations yet.
+        // Its GPU descriptor is byte-addressed, so only the CPU allocator changes.
+        void SetUnusedLayout(uint32_t count, uint32_t stride) {
+            ranges.Reset(count);
+            elementBytes = stride;
+        }
+
     public:
         bool Create(conduit::device& device, uint32_t elements, uint32_t elementBytes,
                     conduit::buffer_usage usage, const char* name);

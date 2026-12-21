@@ -217,7 +217,7 @@ namespace perlin {
         skinning.freeSlots.push_back((skin & kSkinSlotMask) - 1);
     }
 
-    void RenderContext_rhi::BeginSkinFrame() {
+    void RenderContext_rhi::ResetSkinScratch() {
         static const bool noHistory = PERLIN_ENV("PERLIN_NO_SKIN_HISTORY") != nullptr;
         skinning.historyEnabled =
             !noHistory && (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan);
@@ -228,6 +228,9 @@ namespace perlin {
         skinning.poseBytes.Reset();
         skinning.cpuBudget.Reset();
         skinning.palettes.Reset();
+    }
+
+    void RenderContext_rhi::BeginSkinFrame() {
         const uint64_t previous = skinning.used;
         skinning.used = 0;
         if (!skinning.pipeline)

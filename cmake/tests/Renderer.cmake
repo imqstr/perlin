@@ -351,3 +351,5 @@ target_sources(streaming_work_selftest PRIVATE src/client/systems/resources/Serv
 target_link_libraries(streaming_work_selftest PRIVATE Threads::Threads)
 
 perlin_selftest(metal_presentation_selftest tests/metal_presentation_selftest.cpp)
+
+perlin_selftest(crowd_render_selftest tests/crowd_render_selftest.cpp)

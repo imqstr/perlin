@@ -22,7 +22,7 @@ def nearest(q, footprint):
 
 
 point_checks = 0
-patterns = [0, 0, 0, 0]
+patterns = [0] * 8
 for i in range(180000):
     size = 2 ** rng.randrange(1, 11)
     # Exercise seams, both sides of zero, and repeated coordinates.
@@ -52,6 +52,10 @@ for i in range(180000):
             pattern = 2
         elif safe[0] and edge[1] < .125 * step - .0078125:
             pattern = 3
+        elif safe[1] and .125 * step + .0078125 < edge[0] < .375 * step - .0078125:
+            pattern = 4 if uv[0] * dim % 1 < .5 else 5
+        elif safe[0] and .125 * step + .0078125 < edge[1] < .375 * step - .0078125:
+            pattern = 6 if uv[1] * dim % 1 < .5 else 7
     patterns[pattern] += 1
     for d in (dim, max(1, dim // 2)):
         a, b, c, e = [address(tuple(u + t / size for u, t in zip(uv, tap)), d) for tap in taps]
@@ -61,9 +65,15 @@ for i in range(180000):
             assert a == c and b == e
         elif pattern == 3:
             assert a == e and b == c
+        if pattern >= 2:
+            second = e if pattern == 4 else c if pattern == 5 else b
+            reconstructed = (a, a if pattern in (4, 5) else second,
+                             second if pattern & 1 else a, second if pattern in (2, 4, 7) else a)
+            assert reconstructed == (a, b, c, e)
 assert point_checks > 10000 and min(patterns) > 100
 print(f'{point_checks} guarded point cases; 180000 RGSS cases; patterns={patterns}')
-print(f'RGSS modeled reads: {4*patterns[0]+patterns[1]+4*(patterns[2]+patterns[3])} -> {4*patterns[0]+patterns[1]+2*(patterns[2]+patterns[3])}')
+reads = 4*patterns[0] + patterns[1] + 2*sum(patterns[2:])
+print(f'RGSS modeled reads: {reads + 2*sum(patterns[4:])} -> {reads}')
 
 vs = '$input a_position\n$output v_layer, v_color0\nvoid main() { gl_Position = vec4(a_position, 1.0); v_layer = 2.0; v_color0 = vec4(1.0); }'
 fs = '$input v_layer, v_color0\nvoid main() { gl_FragColor = v_color0 * v_layer; }'

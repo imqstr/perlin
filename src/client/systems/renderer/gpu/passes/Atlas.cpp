@@ -293,6 +293,7 @@ namespace perlin {
     void RenderContext_rhi::UploadAtlasPrefix(const uint8_t* rgba, int tilePx, int tiles, int total) {
         if (!initialized || !rgba || tilePx <= 0 || tiles <= 0)
             return;
+        meshes.PrefetchTerrain();
         DropQueuedDraws();
         animatedTiles.clear();
         const int limit = std::max<int>(1, static_cast<int>(gpu.Caps().limits.max_texture_layers));

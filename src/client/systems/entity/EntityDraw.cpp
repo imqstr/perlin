@@ -334,15 +334,18 @@ namespace perlin::entity {
                             const glm::mat4& m = layer.bones[b];
                             if (!box.used || m[3][3] == 0.0f)
                                 continue;
-                            for (int c = 0; c < 8; c++) {
-                                const glm::vec3 corner((c & 1) ? box.hi.x : box.lo.x,
-                                                       (c & 2) ? box.hi.y : box.lo.y,
-                                                       (c & 4) ? box.hi.z : box.lo.z);
-                                const glm::vec3 w = glm::vec3(m * glm::vec4(corner, 1.0f));
-                                lo = any ? glm::min(lo, w) : w;
-                                hi = any ? glm::max(hi, w) : w;
-                                any = true;
+                            // Each output axis reaches its extrema at the sum of the
+                            // independent column extrema, including mirrored bones.
+                            glm::vec3 lower(m[3]), upper(m[3]);
+                            for (int axis = 0; axis < 3; ++axis) {
+                                const glm::vec3 a = glm::vec3(m[axis]) * box.lo[axis];
+                                const glm::vec3 b = glm::vec3(m[axis]) * box.hi[axis];
+                                lower += glm::min(a, b);
+                                upper += glm::max(a, b);
                             }
+                            lo = any ? glm::min(lo, lower) : lower;
+                            hi = any ? glm::max(hi, upper) : upper;
+                            any = true;
                         }
                         if (any) {
                             const glm::vec3 centre = (lo + hi) * 0.5f;

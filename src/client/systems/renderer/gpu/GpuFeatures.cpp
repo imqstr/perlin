@@ -88,7 +88,10 @@ namespace perlin::gpu {
         out[EntityCull] = p.firstInstance && !software;
         const bool desktop = p.type == conduit::adapter_type::discrete ||
                              (p.type == conduit::adapter_type::integrated && !TileBased(p));
-        out[Occlusion] = desktop && !software && !TileBased(p);
+        // The extra depth pyramid and late pass compete with terrain on Intel UMA.
+        // Keep face, entity and indirect culling. Explicit overrides still apply.
+        const bool intelUma = p.vendor == 0x8086 && p.type == conduit::adapter_type::integrated;
+        out[Occlusion] = desktop && !software && !TileBased(p) && !intelUma;
         return out[Occlusion] ? Level::GpuDrivenOcclusion : Level::GpuDriven;
     }
 

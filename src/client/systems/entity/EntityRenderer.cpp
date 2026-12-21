@@ -255,6 +255,7 @@ namespace perlin::entity {
             for (uint32_t m : pendingMeshes)
                 renderer->UiDestroyMesh(m);
         }
+        tagLayouts.clear();
         particleTiles.clear();
         particleBatchPool.Clear();
         particleIdleFrames = 0;
@@ -307,15 +308,14 @@ namespace perlin::entity {
                 }
             }
             if (const auto geometry = skinGeometry.find(serial); geometry != skinGeometry.end()) {
-                if (geometry->second)
-                    geometry->second->ForEach([&](const auto& g) {
-                        ForgetSkinGeometry(&g);
-                    });
+                geometry->second.value.ForEach([&](const auto& g) {
+                    ForgetSkinGeometry(&g);
+                });
                 skinGeometry.erase(geometry);
             }
             for (auto& cache : voxelGeometry)
                 if (const auto geometry = cache.find(serial); geometry != cache.end()) {
-                    ForgetSkinGeometry(geometry->second.get());
+                    ForgetSkinGeometry(&geometry->second.value);
                     cache.erase(geometry);
                 }
             it = skinOwners.erase(it);
@@ -482,7 +482,7 @@ namespace perlin::entity {
                                                                       : e.NameTagText();
         if (label.empty())
             return;
-        if (std::getenv("PERLIN_DEBUG_NAMETAGS") != nullptr) {
+        if (PERLIN_ENV("PERLIN_DEBUG_NAMETAGS") != nullptr) {
             static std::unordered_set<std::string> seen;
             if (seen.size() > 20000)
                 seen.clear();
@@ -498,6 +498,7 @@ namespace perlin::entity {
         }
         const auto hb = HitBox(e);
         Tag t;
+        t.runtimeId = e.runtimeId;
         t.text = label;
         if (!java && !e.scoreTag.empty() && (!style || style->nameTag == 0) && t.text != e.scoreTag &&
             !t.text.ends_with("\n" + e.scoreTag) && !t.text.ends_with("\n§r" + e.scoreTag))
@@ -631,6 +632,18 @@ namespace perlin::entity {
         return !std::exchange(seen, true);
     }
 
+    static bool CrowdEligible(const Entity& e, const EntityRenderer::FrameIn& in) {
+        if (e.isSelf || e.javaEdition || e.type != "minecraft:player" || in.replay || e.dying || e.sleeping ||
+            e.crawling || e.spectator || e.vehicleUid || e.emote.id != emotes::Id::None ||
+            e.Has(flag::Riding | flag::Gliding | flag::Swimming | flag::SpinAttack | flag::UsingItem) ||
+            !e.serverAnimations.empty() || !e.molangVariables.empty() || !e.mainHandHeadTexture.empty() ||
+            !e.offHandHeadTexture.empty() || (in.modBones && in.modBones->contains(e.runtimeId)))
+            return false;
+        return std::ranges::all_of(e.armor, [](const auto& item) {
+            return item.empty() || item == "minecraft:air";
+        });
+    }
+
     bool EntityRenderer::PoseReusable(const Entity& e, const View& v, const FrameIn& in, double dist2) const {
         const uint64_t skinSerial = e.skin ? e.skin->serial : 0;
         const bool classic = anim::ClassicThirdPerson(in.bedrockAnimations);
@@ -641,7 +654,24 @@ namespace perlin::entity {
         if (in.paused)
             return true;
         const double age = in.time - v.cacheTime;
-        const double reuseFor = builtinPlayer ? 0.0 : LayerReuseSeconds(e, dist2);
+        if (e.isPlayer && !e.javaEdition && !in.replay && !e.isSelf) {
+            const bool eligible = v.attackTime == 0 && !v.wasUsing && CrowdEligible(e, in);
+            if (eligible != v.crowdPose.valid)
+                return false;
+            if (eligible) {
+                if (!v.crowdPose.Matches(e, in.capePhysics))
+                    return false;
+                if (builtinPlayer || (dist2 > 36 && dist2 <= 48 * 48))
+                    return SamePoseSample(e.runtimeId, dist2, v.cacheTime, in.time);
+            } else if (builtinPlayer) {
+                return false;
+            }
+        } else if (builtinPlayer) {
+            return false;
+        }
+        if (age < 0)
+            return false;
+        const double reuseFor = LayerReuseSeconds(e, dist2);
         return reuseFor > 0.0 && age < reuseFor;
     }
 
@@ -718,6 +748,9 @@ namespace perlin::entity {
             return;
         }
         DrawStyledLayers(e, v, layers, scale, style, in);
+        v.crowdPose.valid = false;
+        if (e.isPlayer && v.attackTime == 0 && !v.wasUsing && CrowdEligible(e, in))
+            v.crowdPose.Capture(e, in.capePhysics);
         v.cachedScale = scale;
         v.cachedSkinSerial = skinSerial;
         v.cachedClassic = classic;
@@ -817,6 +850,12 @@ namespace perlin::entity {
     void EntityRenderer::ReportProfile() {
         if (!EntityProfileEnabled())
             return;
+        static const bool reportModes = [] {
+            Log("profile", "crowd pose sampling active, shared nametag meshes, actors={}, particle_draw={}",
+                !PERLIN_ENV("PERLIN_NO_ACTORS"), !PERLIN_ENV("PERLIN_NO_PARTICLE_DRAW"));
+            return true;
+        }();
+        (void)reportModes;
         // Every 120 frames, or every 5 seconds when the frame rate is low.
         static auto since = std::chrono::steady_clock::now();
         if (++gEntityProfFrames < 120 && std::chrono::steady_clock::now() - since < std::chrono::seconds(5))
@@ -904,15 +943,20 @@ namespace perlin::entity {
             for (size_t i = 0; i < actors.size(); ++i)
                 RenderEntity(actors[i], in, preparedActors[i], advance && parallel(i));
         };
-        draw(entities, true);
+        // Isolate actor work before tracking, pose evaluation, skinning and labels.
+        const bool actorsEnabled = !PERLIN_ENV("PERLIN_NO_ACTORS");
+        if (actorsEnabled)
+            draw(entities, true);
         const auto beforeConsidered = considered, beforeDrawn = drawn;
-        draw(sceneActors, false);
+        if (actorsEnabled)
+            draw(sceneActors, false);
         const SceneCounts counts{considered - beforeConsidered, drawn - beforeDrawn};
         shadowOnlyPass = false;
         {
             frame::ProfileScope particlesScope(frame::Profiler::EntityParticles);
             EntityProfileScope profile(3);
-            DrawParticles(in);
+            if (!PERLIN_ENV("PERLIN_NO_PARTICLE_DRAW"))
+                DrawParticles(in);
         }
         {
             frame::ProfileScope labelsScope(frame::Profiler::EntityLabels);
@@ -942,7 +986,8 @@ namespace perlin::entity {
                 for (const FrameIn::ModLine& l : *in.modLines)
                     lines.push_back({l.a, l.b, l.colour, l.width});
             DrawModMeshes(in);
-            DrawAttachedMeshes(entities, in);
+            if (actorsEnabled)
+                DrawAttachedMeshes(entities, in);
             if (in.chunkBorders)
                 QueueChunkBorders(in);
             if (hasHooks)

@@ -795,7 +795,6 @@ namespace perlin {
     }
 
     void RenderContext_rhi::SetFrameUniforms(const FrameParams& params) {
-        uni.Set("u_camera", params.cameraPosition, 3);
         uni.Set("u_fogColor", params.fogColor, 4);
         const float env[4] = {params.environmentalFogStart, params.environmentalFogEnd,
                               params.renderDistanceFogStart, params.renderDistanceFogEnd};
@@ -828,6 +827,9 @@ namespace perlin {
         const float held[4] = {params.heldLight, 0.0f, 0.0f, 0.0f};
         uni.Set("u_heldLight", held, 4);
         const int dynCount = params.dynMode ? std::clamp(params.dynCount, 0, 8) : 0;
+        const float camera[4] = {params.cameraPosition[0], params.cameraPosition[1], params.cameraPosition[2],
+                                 gpu::DynamicLightRadiusSquared(params.dynLights, dynCount)};
+        uni.Set("u_camera", camera, 4);
         const float dyn[4] = {static_cast<float>(params.dynMode), static_cast<float>(dynCount),
                               params.waterSurfaceAbove,
                               gpu::DynamicLightUpperBytes(params.dynLights, dynCount)};

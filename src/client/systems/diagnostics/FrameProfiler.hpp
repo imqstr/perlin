@@ -59,6 +59,8 @@ namespace perlin::frame {
             FrameSubmit,
             FrameCleanup,
             PostSetup,
+            DeviceBegin,
+            SurfaceAcquire,
             kStages
         };
 
@@ -191,7 +193,9 @@ namespace perlin::frame {
                                                         "command recording",
                                                         "frame submit",
                                                         "frame cleanup",
-                                                        "post setup"};
+                                                        "post setup",
+                                                        "device begin",
+                                                        "surface acquire"};
         bool enabled = diagnostics::Profile().enabled;
         double total[kStages] = {};
         double worst[kStages] = {};

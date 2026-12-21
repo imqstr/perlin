@@ -127,6 +127,7 @@ namespace perlin::gpu {
         void Remove(bool lod, int cx, int cz);
         void ReleaseEmptyPages();
         void RequestTrim();
+        void PrefetchTerrain();
         void RecordTrimCopies(conduit::command_list& list);
 
         void Select(const Frustum& frustum, float camX, float camY, float camZ, int cullRadius,
@@ -262,6 +263,8 @@ namespace perlin::gpu {
         static int64_t Key(int cx, int cz) {
             return (static_cast<int64_t>(cx) << 32) | static_cast<uint32_t>(cz);
         }
+        std::future<Arena> nextVertices, nextIndices;
+        void DiscardPrefetch(bool wait);
         int CreatePage(uint32_t minVerts, uint32_t stride);
         bool EnsurePattern(uint32_t quads);
         std::array<QuadUploadRanges, 2> SortQuads(SortCache& sc, float x, float y, float z) const;

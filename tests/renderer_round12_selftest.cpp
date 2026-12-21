@@ -34,6 +34,7 @@ static float DynamicLevel(const float (&lights)[8][4], int count, const float (&
 
 static void LightingTest(std::mt19937& rng) {
     unsigned before = 0, after = 0;
+    unsigned rejected = 0;
     uint64_t loopsBefore = 0, loopsAfter = 0;
     for (int j = 0; j < 200000; ++j) {
         float lights[8][4]{};
@@ -59,17 +60,29 @@ static void LightingTest(std::mt19937& rng) {
             v = float(int(rng() % 257) - 128) / 8;
         if (count && j % 7 == 0)
             std::copy_n(lights[0], 3, p);
+        const float bound = DynamicLightRadiusSquared(lights, count);
+        if (j % 4 == 1)
+            p[0] *= 16;
+        if (j % 4 == 2 && bound > 0) {
+            p[0] = std::nextafter(std::sqrt(bound), j % 8 == 2 ? 0.f : 1.e20f);
+            p[1] = p[2] = 0;
+        }
+        const float d2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+        const bool outside = bound > 0 && d2 > bound;
         const bool oldGate = enabled && light < 240;
         const bool newGate = enabled && light < DynamicLightUpperBytes(lights, count);
         const float oldLevel = oldGate ? DynamicLevel(lights, count, p) : 0;
-        const float newLevel = newGate ? DynamicLevel(lights, count, p) : 0;
+        rejected += newGate && outside;
+        const float newLevel = newGate && !outside ? DynamicLevel(lights, count, p) : 0;
         assert(std::max(light, oldLevel * 16) == std::max(light, newLevel * 16));
         assert(std::max(light, std::floor(oldLevel) * 16) == std::max(light, std::floor(newLevel) * 16));
         before += oldGate;
         after += newGate;
         loopsBefore += oldGate ? count : 0;
-        loopsAfter += newGate ? count : 0;
+        loopsAfter += newGate && !outside ? count : 0;
     }
+    assert(rejected > 0);
+    std::cout << rejected << " additional range rejections\n";
     std::cout << "200,000 light cases (400,000 output comparisons); evaluations " << before << " -> " << after
               << ", source iterations " << loopsBefore << " -> " << loopsAfter << '\n';
 }

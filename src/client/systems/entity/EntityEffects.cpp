@@ -503,152 +503,174 @@ namespace perlin::entity {
             return a.distanceSquared == b.distanceSquared ? a.index < b.index
                                                           : a.distanceSquared > b.distanceSquared;
         });
+        constexpr size_t slots = 256;
+        if (tagLayouts.empty())
+            tagLayouts.resize(slots);
+        NametagLayout overflow;
+        UiDraw styles[2][2];
+        StyleFromMaterial(styles[0][0], "name_tag_depth_tested");
+        StyleFromMaterial(styles[0][1], "name_tag");
+        StyleFromMaterial(styles[1][0], "name_text_depth_tested");
+        StyleFromMaterial(styles[1][1], "name_tag_text");
         for (const auto& item : order) {
             const Tag& tag = tags[item.index];
             const float kScale = tag.javaEdition ? 0.026666667f : 0.025f;
-            static thread_local std::vector<std::string_view> rows;
-            rows.clear();
-            const std::string_view label = tag.text;
-            for (size_t start = 0;;) {
-                const size_t nl = label.find('\n', start);
-                rows.push_back(label.substr(start, nl == std::string::npos ? std::string::npos : nl - start));
-                if (nl == std::string::npos)
-                    break;
-                start = nl + 1;
-            }
-            static thread_local std::vector<UiVertex> bgV, glyphV, badgeV;
-            static thread_local std::vector<uint32_t> bgI, textI, glyphI, badgeI;
-            badgeV.clear();
-            badgeI.clear();
-            int badgeRow = -1;
-            if (!tag.badgeName.empty() && badgeTexture) {
-                const std::string want = str::Lower(tag.badgeName);
-                for (size_t r = 0; r < rows.size() && badgeRow < 0; r++) {
-                    std::string plain;
-                    for (size_t i = 0; i < rows[r].size(); i++) {
-                        if (rows[r][i] == '\xC2' && i + 1 < rows[r].size() && rows[r][i + 1] == '\xA7') {
-                            i += 2;
-                            continue;
-                        }
-                        if (rows[r][i] == '\xA7') {
-                            i++;
-                            continue;
-                        }
-                        plain += rows[r][i];
-                    }
-                    if (str::Lower(plain).contains(want))
-                        badgeRow = static_cast<int>(r);
-                }
-                if (badgeRow < 0)
-                    badgeRow = static_cast<int>(rows.size()) - 1;
-            }
-            bgV.clear();
-            glyphV.clear();
-            bgI.clear();
-            textI.clear();
-            glyphI.clear();
-            const auto corner = [&](float x, float y) {
-                return right * (x * kScale) + up * (-y * kScale);
-            };
-
-            const auto quad = [&](std::vector<UiVertex>& vv, std::vector<uint32_t>& ii, float x0, float y0,
-                                  float x1, float y1, float u0, float v0, float u1, float v1, uint32_t color,
-                                  float slantTop = 0.0f, float slantBottom = 0.0f) {
-                const uint32_t base = static_cast<uint32_t>(vv.size());
-                const glm::vec3 p0 = corner(x0 + slantBottom, y1), p1 = corner(x1 + slantBottom, y1),
-                                p2 = corner(x1 + slantTop, y0), p3 = corner(x0 + slantTop, y0);
-                vv.push_back({p0.x, p0.y, p0.z, color, u0, v1});
-                vv.push_back({p1.x, p1.y, p1.z, color, u1, v1});
-                vv.push_back({p2.x, p2.y, p2.z, color, u1, v0});
-                vv.push_back({p3.x, p3.y, p3.z, color, u0, v0});
-                for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
-                    ii.push_back(base + i);
-            };
-
-            ui::FormatState style;
-            for (size_t row = 0; row < rows.size(); row++) {
-                const std::string_view text = rows[row];
-                const float rowY = (static_cast<float>(row) - static_cast<float>(rows.size() - 1)) * 10.0f;
-
-                const bool badge = static_cast<int>(row) == badgeRow;
-                constexpr float kBadge = 8.0f, kBadgeGap = 1.5f;
-                const float textWidth = font.Width(text, 1.0f, style.bold);
-                const float width = textWidth + (badge ? kBadge + kBadgeGap : 0.0f);
-                const float left = -width * 0.5f;
-                if (badge)
-                    quad(badgeV, badgeI, left, rowY - 0.5f, left + kBadge, rowY + 7.5f, 0.0f, 0.0f, 1.0f,
-                         1.0f, 0xFFFFFFFFu);
-
-                const bool joinsNext = row + 1 < rows.size() && !rows[row + 1].empty();
-                if (!text.empty() && in.nametagBackground)
-                    quad(bgV, bgI, left - 1.0f, rowY - 1.0f, left + width + 1.0f,
-                         rowY + (joinsNext ? 9.0f : 8.0f), 0, 0, 0, 0, PackColor(glm::vec3(0.0f), 0.25f));
-                float pen = left + (badge ? kBadge + kBadgeGap : 0.0f);
-                for (size_t i = 0; i < text.size();) {
-                    uint32_t cp = 0;
-                    if (!ui::McFont::Next(text, i, cp))
+            // Keep short labels in billboard space. Slot collisions only cause
+            // a rebuild. Long server-provided strings use frame-local storage.
+            auto& layout = tag.text.size() <= 256 && tag.badgeName.size() <= 128
+                               ? tagLayouts[tag.runtimeId % slots]
+                               : overflow;
+            const NametagLayout::Key key{font.Version(), font.Revision(), font.JavaMetrics(),
+                                         in.nametagBackground, in.nametagShadow};
+            const std::string empty;
+            const auto& badgeName = badgeTexture ? tag.badgeName : empty;
+            auto& bgV = layout.bgV;
+            auto& glyphV = layout.glyphV;
+            auto& badgeV = layout.badgeV;
+            if (!layout.Matches(key, tag.text, badgeName)) {
+                bool dynamic = false;
+                static thread_local std::vector<std::string_view> rows;
+                rows.clear();
+                const std::string_view label = tag.text;
+                for (size_t start = 0;;) {
+                    const size_t nl = label.find('\n', start);
+                    rows.push_back(
+                        label.substr(start, nl == std::string::npos ? std::string::npos : nl - start));
+                    if (nl == std::string::npos)
                         break;
-                    if (cp == 0xA7) {
-                        uint32_t code = 0;
-                        if (ui::McFont::Next(text, i, code))
-                            style.Apply(code);
-                        continue;
-                    }
-                    if (cp < 0x20)
-                        continue;
-                    const ui::McFont::Glyph& g = font.Get(style.obfuscated ? font.Obfuscated(cp) : cp);
-                    if (g.width > 0) {
-                        const uint32_t rgb = style.hasColor ? style.rgb : 0xFFFFFFu;
-                        const glm::vec3 col =
-                            glm::vec3(static_cast<float>((rgb >> 16) & 0xFF),
-                                      static_cast<float>((rgb >> 8) & 0xFF), static_cast<float>(rgb & 0xFF)) /
-                            255.0f;
-                        const float y0 = rowY + g.top, y1 = y0 + g.height;
-                        const float slantTop = style.italic ? 1.0f - 0.25f * (y0 - rowY) : 0.0f,
-                                    slantBottom = style.italic ? 1.0f - 0.25f * (y1 - rowY) : 0.0f;
-
-                        for (int pass = 0; pass < (style.bold ? 2 : 1); pass++) {
-                            const float x0 = pen + g.left + static_cast<float>(pass);
-                            if (in.nametagShadow)
-                                quad(glyphV, glyphI, x0 + 1.0f, y0 + 1.0f, x0 + 1.0f + g.width, y1 + 1.0f,
-                                     g.u0, g.v0, g.u1, g.v1,
-                                     PackColor(g.colored ? glm::vec3(0.25f) : col * 0.25f), slantTop,
-                                     slantBottom);
-                            quad(glyphV, textI, x0, y0, x0 + g.width, y1, g.u0, g.v0, g.u1, g.v1,
-                                 PackColor(g.colored ? glm::vec3(1.0f) : col), slantTop, slantBottom);
+                    start = nl + 1;
+                }
+                static thread_local std::vector<UiVertex> foreground;
+                badgeV.clear();
+                int badgeRow = -1;
+                if (!tag.badgeName.empty() && badgeTexture) {
+                    const std::string want = str::Lower(tag.badgeName);
+                    for (size_t r = 0; r < rows.size() && badgeRow < 0; r++) {
+                        std::string plain;
+                        for (size_t i = 0; i < rows[r].size(); i++) {
+                            if (rows[r][i] == '\xC2' && i + 1 < rows[r].size() && rows[r][i + 1] == '\xA7') {
+                                i += 2;
+                                continue;
+                            }
+                            if (rows[r][i] == '\xA7') {
+                                i++;
+                                continue;
+                            }
+                            plain += rows[r][i];
                         }
+                        if (str::Lower(plain).contains(want))
+                            badgeRow = static_cast<int>(r);
                     }
-                    pen += static_cast<float>(g.advance) + (style.bold ? 1.0f : 0.0f);
+                    if (badgeRow < 0)
+                        badgeRow = static_cast<int>(rows.size()) - 1;
                 }
+                bgV.clear();
+                glyphV.clear();
+                foreground.clear();
+                const auto corner = [&](float x, float y) {
+                    return glm::vec3(x, -y, 0.0f);
+                };
+
+                const auto quad = [&](std::vector<UiVertex>& vv, float x0, float y0, float x1, float y1,
+                                      float u0, float v0, float u1, float v1, uint32_t color,
+                                      float slantTop = 0.0f, float slantBottom = 0.0f) {
+                    const glm::vec3 p0 = corner(x0 + slantBottom, y1), p1 = corner(x1 + slantBottom, y1),
+                                    p2 = corner(x1 + slantTop, y0), p3 = corner(x0 + slantTop, y0);
+                    vv.push_back({p0.x, p0.y, p0.z, color, u0, v1});
+                    vv.push_back({p1.x, p1.y, p1.z, color, u1, v1});
+                    vv.push_back({p2.x, p2.y, p2.z, color, u1, v0});
+                    vv.push_back({p3.x, p3.y, p3.z, color, u0, v0});
+                };
+
+                ui::FormatState style;
+                for (size_t row = 0; row < rows.size(); row++) {
+                    const std::string_view text = rows[row];
+                    const float rowY =
+                        (static_cast<float>(row) - static_cast<float>(rows.size() - 1)) * 10.0f;
+
+                    const bool badge = static_cast<int>(row) == badgeRow;
+                    constexpr float kBadge = 8.0f, kBadgeGap = 1.5f;
+                    const float textWidth = font.Width(text, 1.0f, style.bold);
+                    const float width = textWidth + (badge ? kBadge + kBadgeGap : 0.0f);
+                    const float left = -width * 0.5f;
+                    if (badge)
+                        quad(badgeV, left, rowY - 0.5f, left + kBadge, rowY + 7.5f, 0.0f, 0.0f, 1.0f, 1.0f,
+                             0xFFFFFFFFu);
+
+                    const bool joinsNext = row + 1 < rows.size() && !rows[row + 1].empty();
+                    if (!text.empty() && in.nametagBackground)
+                        quad(bgV, left - 1.0f, rowY - 1.0f, left + width + 1.0f,
+                             rowY + (joinsNext ? 9.0f : 8.0f), 0, 0, 0, 0, PackColor(glm::vec3(0.0f), 0.25f));
+                    float pen = left + (badge ? kBadge + kBadgeGap : 0.0f);
+                    for (size_t i = 0; i < text.size();) {
+                        uint32_t cp = 0;
+                        if (!ui::McFont::Next(text, i, cp))
+                            break;
+                        if (cp == 0xA7) {
+                            uint32_t code = 0;
+                            if (ui::McFont::Next(text, i, code))
+                                style.Apply(code);
+                            continue;
+                        }
+                        if (cp < 0x20)
+                            continue;
+                        dynamic |= style.obfuscated;
+                        const ui::McFont::Glyph& g = font.Get(style.obfuscated ? font.Obfuscated(cp) : cp);
+                        if (g.width > 0) {
+                            const uint32_t rgb = style.hasColor ? style.rgb : 0xFFFFFFu;
+                            const glm::vec3 col = glm::vec3(static_cast<float>((rgb >> 16) & 0xFF),
+                                                            static_cast<float>((rgb >> 8) & 0xFF),
+                                                            static_cast<float>(rgb & 0xFF)) /
+                                                  255.0f;
+                            const float y0 = rowY + g.top, y1 = y0 + g.height;
+                            const float slantTop = style.italic ? 1.0f - 0.25f * (y0 - rowY) : 0.0f,
+                                        slantBottom = style.italic ? 1.0f - 0.25f * (y1 - rowY) : 0.0f;
+
+                            for (int pass = 0; pass < (style.bold ? 2 : 1); pass++) {
+                                const float x0 = pen + g.left + static_cast<float>(pass);
+                                if (in.nametagShadow)
+                                    quad(glyphV, x0 + 1.0f, y0 + 1.0f, x0 + 1.0f + g.width, y1 + 1.0f, g.u0,
+                                         g.v0, g.u1, g.v1,
+                                         PackColor(g.colored ? glm::vec3(0.25f) : col * 0.25f), slantTop,
+                                         slantBottom);
+                                quad(in.nametagShadow ? foreground : glyphV, x0, y0, x0 + g.width, y1, g.u0,
+                                     g.v0, g.u1, g.v1, PackColor(g.colored ? glm::vec3(1.0f) : col), slantTop,
+                                     slantBottom);
+                            }
+                        }
+                        pen += static_cast<float>(g.advance) + (style.bold ? 1.0f : 0.0f);
+                    }
+                }
+                if (in.nametagShadow)
+                    FinishNametagGlyphs(glyphV, foreground);
+                layout.key = key;
+                layout.badge = badgeName;
+                if (dynamic)
+                    layout.text.clear();
+                else
+                    layout.text = tag.text;
             }
-            FinishNametagGlyphs(glyphI, textI);
             glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(tag.at.x, tag.at.y, tag.at.z));
-            static thread_local std::vector<UiVertex> faded;
-            const auto submit = [&](const std::vector<UiVertex>& vv, const std::vector<uint32_t>& ii,
-                                    uint32_t texture, bool seeThrough, float alpha) -> uint32_t {
-                if (vv.empty())
+            model[0] = glm::vec4(right * kScale, 0.0f);
+            model[1] = glm::vec4(up * kScale, 0.0f);
+            model[2] = glm::vec4(-forward * kScale, 0.0f);
+            const auto upload = [&](const std::vector<UiVertex>& vertices) -> uint32_t {
+                if (vertices.empty())
                     return 0;
-                const UiVertex* source = vv.data();
-                if (alpha != 1.0f) {
-                    faded.assign(vv.begin(), vv.end());
-                    for (UiVertex& v : faded) {
-                        const uint32_t a = static_cast<uint32_t>(static_cast<float>(v.abgr >> 24) * alpha);
-                        v.abgr = (v.abgr & 0x00FFFFFFu) | (a << 24);
-                    }
-                    source = faded.data();
-                }
-                const uint32_t mesh = renderer->UiCreateFrameMesh(
-                    source, static_cast<uint32_t>(vv.size()), ii.data(), static_cast<uint32_t>(ii.size()));
+                const uint32_t mesh =
+                    renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
+                if (mesh)
+                    pendingMeshes.push_back(mesh);
+                return mesh;
+            };
+            const auto submit = [&](uint32_t mesh, uint32_t texture, bool seeThrough) {
                 if (!mesh)
-                    return 0;
-                pendingMeshes.push_back(mesh);
-                UiDraw draw;
+                    return;
+                UiDraw draw = styles[texture != 0][seeThrough];
                 draw.mesh = mesh;
                 draw.texture = texture;
                 std::copy_n(&model[0][0], 16, draw.model);
                 draw.premultiplied = false;
-                StyleFromMaterial(draw, texture ? (seeThrough ? "name_tag_text" : "name_text_depth_tested")
-                                                : (seeThrough ? "name_tag" : "name_tag_depth_tested"));
                 draw.blend = 1;
                 draw.customBlend = false;
                 draw.alphaCutoff = 0.004f;
@@ -657,41 +679,36 @@ namespace perlin::entity {
                 draw.depthFunc = DepthFunc::LessEqual;
                 draw.depthWrite = false;
                 draw.emissive = 2;
+                if (texture)
+                    draw.nametagOpacity =
+                        NametagLayout::TextOpacity(tag.sneaking, tag.javaEdition, seeThrough);
                 renderer->UiSubmit(UiLayer::WorldLate, draw);
-                return mesh;
             };
-            const uint32_t backgroundMesh = submit(bgV, bgI, 0, !tag.sneaking, 1.0f);
-            constexpr float faint = 32.0f / 255.0f;
+            // Both visibility passes use the same mesh. Only instance data changes.
+            const uint32_t backgroundMesh = upload(bgV);
+            const uint32_t glyphMesh = upload(glyphV);
+            const uint32_t badgeMesh = upload(badgeV);
+            submit(backgroundMesh, 0, !tag.sneaking);
             if (!tag.sneaking) {
-                submit(glyphV, glyphI, fontTexture, true, faint);
-                submit(badgeV, badgeI, badgeTexture, true, faint);
+                submit(glyphMesh, fontTexture, true);
+                submit(badgeMesh, badgeTexture, true);
             }
-            const float opacity = tag.sneaking ? (tag.javaEdition ? faint : 0.5f) : 1.0f;
-            submit(glyphV, glyphI, fontTexture, false, opacity);
-            submit(badgeV, badgeI, badgeTexture, false, opacity);
-            if (in.nametagDepth && !bgV.empty()) {
-                // The depth-only pass uses the exact same background vertices and indices.
-                const uint32_t mesh =
-                    backgroundMesh
-                        ? backgroundMesh
-                        : renderer->UiCreateFrameMesh(bgV.data(), static_cast<uint32_t>(bgV.size()),
-                                                      bgI.data(), static_cast<uint32_t>(bgI.size()));
-                if (mesh) {
-                    if (!backgroundMesh)
-                        pendingMeshes.push_back(mesh);
-                    UiDraw draw;
-                    draw.mesh = mesh;
-                    draw.material = DrawMaterial::Nametag;
-                    std::copy_n(&model[0][0], 16, draw.model);
-                    draw.premultiplied = false;
-                    draw.blend = 0;
-                    draw.colorWrite = false;
-                    draw.alphaWrite = false;
-                    draw.depth = true;
-                    draw.depthWrite = true;
-                    draw.alphaCutoff = 0.004f;
-                    renderer->UiSubmit(UiLayer::WorldLate, draw);
-                }
+            submit(glyphMesh, fontTexture, false);
+            submit(badgeMesh, badgeTexture, false);
+            if (in.nametagDepth && backgroundMesh) {
+                const uint32_t mesh = backgroundMesh;
+                UiDraw draw;
+                draw.mesh = mesh;
+                draw.material = DrawMaterial::Nametag;
+                std::copy_n(&model[0][0], 16, draw.model);
+                draw.premultiplied = false;
+                draw.blend = 0;
+                draw.colorWrite = false;
+                draw.alphaWrite = false;
+                draw.depth = true;
+                draw.depthWrite = true;
+                draw.alphaCutoff = 0.004f;
+                renderer->UiSubmit(UiLayer::WorldLate, draw);
             }
         }
         tags.clear();

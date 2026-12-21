@@ -57,9 +57,13 @@ int main() {
     p.type = conduit::adapter_type::integrated;
     p.vendor = 0x8086;
     p.name = "Intel(R) UHD Graphics 620";
+    Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::GpuDriven,
+          "intel integrated avoids the depth pyramid by default");
+    Check(on[GpuFeatures::GpuCull] && !on[GpuFeatures::Occlusion] && on[GpuFeatures::FaceCull] &&
+              on[GpuFeatures::EntityCull] && on[GpuFeatures::GpuUi], "other culling remains available");
+    p.type = conduit::adapter_type::discrete;
     Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::GpuDrivenOcclusion,
-          "intel integrated is eligible for adaptive occlusion");
-    Check(on[GpuFeatures::GpuCull] && on[GpuFeatures::Occlusion], "intel integrated can use occlusion");
+          "Intel discrete remains eligible for occlusion");
 
     p = Desktop();
     p.type = conduit::adapter_type::integrated;

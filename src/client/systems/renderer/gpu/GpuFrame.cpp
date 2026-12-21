@@ -12,6 +12,7 @@
 #include <filesystem>
 
 #include "util/Log.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/renderer/gpu/SafeMode.hpp"
 #include <algorithm>
 #include <unordered_set>
@@ -234,7 +235,11 @@ namespace perlin::gpu {
     }
 
     void Gpu::BeginFrame() {
-        device->begin_frame();
+        ReclaimUploadMemory();
+        {
+            frame::ProfileScope slot(frame::Profiler::DeviceBegin);
+            device->begin_frame();
+        }
         if (device->lost()) {
             const FrameNote& note = LastFrameNote();
             Log("gpu",
@@ -248,7 +253,6 @@ namespace perlin::gpu {
             device->destroy(g);
         retiredGroups.clear();
         const uint32_t slot = FrameSlot();
-        ReclaimUploadMemory();
         if (slot < transferSlots.size()) {
             auto& transfer = transferSlots[slot];
             const bool oversized = transfer.size > (2ull << 20) && transfer.used <= transfer.size / 4;
@@ -376,6 +380,7 @@ namespace perlin::gpu {
             out.index = 0;
             return true;
         }
+        frame::ProfileScope surface(frame::Profiler::SurfaceAcquire);
         const bool ok = swapchain && swapchain->acquire(out) && out.texture;
         surfaceResize.Acquired(ok, settings.api == api::vulkan || settings.api == api::webgpu);
         if (!ok)

@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/entity/CrowdPose.hpp"
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
@@ -102,6 +103,7 @@ namespace perlin::entity {
         std::vector<EntityRenderer::Layer> cachedLayers;
         uint64_t spawnSerial = 0, cachedSkinSerial = 0;
         bool cachedClassic = true;
+        CrowdPose crowdPose;
         bool cachedBuiltinPlayer = false;
         float cachedScale = 1.0f;
         glm::vec3 axisScale{1.0f};

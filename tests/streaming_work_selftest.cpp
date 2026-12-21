@@ -15,7 +15,36 @@
 
 using namespace perlin::gpu;
 int main() {
-    static_assert(SharedTerrainPageBytes(64ull << 20) == (32ull << 20));
+    for (uint64_t a : {0, 1, 3, 4, 12, 16, 24, 48, 64, 128, 192, 256, 512, 65536}) {
+        for (uint64_t v = 0; v < 131073; ++v)
+            assert(upload::AlignUp(v, a) == (a ? ((v + a - 1) / a) * a : v));
+    }
+    constexpr uint64_t mib = 1ull << 20;
+    static_assert(upload::InlineLiveBatch(true, true, mib));
+    static_assert(!upload::InlineLiveBatch(true, true, 2 * mib));
+    static_assert(!upload::InlineLiveBatch(false, true, mib));
+    static_assert(!upload::InlineLiveBatch(true, false, mib));
+    for (uint64_t limit : {mib / 2, 3 * mib, 16 * mib, 64 * mib}) {
+        uint64_t previous = 0;
+        unsigned allocations = 0;
+        for (uint64_t n = 1; n <= limit; n += 4096) {
+            if (n <= previous)
+                continue;
+            previous = upload::TransferCapacity(n, previous, limit);
+            assert(previous >= n && previous <= limit && previous - n <= 4 * mib);
+            ++allocations;
+        }
+        assert(allocations <= 19);
+    }
+    static_assert(SharedTerrainPatternQuads(20) == 212992);
+    static_assert(SharedTerrainPatternQuads(28) <= SharedTerrainPatternQuads(20));
+    static_assert(SharedTerrainPatternQuads(0) == 0);
+    static_assert(!TerrainPrefetchBudget(false, 512ull << 20, 0));
+    static_assert(!TerrainPrefetchBudget(true, 512ull << 20, 600ull << 20));
+    static_assert(!TerrainPrefetchBudget(true, 512ull << 20, 430ull << 20));
+    static_assert(!TerrainPrefetchBudget(true, 2048ull << 20, 1900ull << 20));
+    static_assert(TerrainPrefetchBudget(true, 512ull << 20, 400ull << 20));
+    static_assert(SharedTerrainPageBytes(64ull << 20) == (16ull << 20));
     static_assert(SharedTerrainPageBytes(16ull << 20) == (16ull << 20));
     static_assert(PatternCapacity(16384, 262144, false, true) == 262144);
     static_assert(PatternCapacity(16384, 262144, true, true) == 16384);

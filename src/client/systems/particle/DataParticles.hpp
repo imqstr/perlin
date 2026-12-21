@@ -127,6 +127,7 @@ namespace perlin::particle {
             bool hasGradient = false;
             bool lit = true;
             bool valid = false;
+            float fixedRadius = -1.0f;
             bool constantMotion = false, constantAppearance = false;
         };
 
