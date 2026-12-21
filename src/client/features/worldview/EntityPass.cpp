@@ -828,6 +828,11 @@ namespace perlin::worldview {
                         continue;
                     if (!dataParticles.Spawn(pe.name, at, pe.molang))
                         particles.SpawnNamed(pe.name, at);
+                } else if (bedrockParticles && (!ui::UiExperiments() || options.packParticles) &&
+                           dataParticles.SpawnBedrockEvent(pe.event, at, pe.data)) {
+                    continue;
+                } else if (bedrockParticles && pe.event == 0x4014) {
+                    particles.Spawn(particle::Kind::Heart, at);
                 } else if (pe.event == 2001 || pe.event == 2021 || pe.event == 16404) {
                     const int bx = static_cast<int>(std::floor(pe.x)),
                               by = static_cast<int>(std::floor(pe.y)),

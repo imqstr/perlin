@@ -688,6 +688,101 @@ namespace perlin::particle {
         return true;
     }
 
+    bool DataParticles::SpawnBedrockEvent(int event, const glm::dvec3& at, int data) {
+        // Level events with the particle flag carry a particle type, not a block ID.
+        if (event >= 0x4000 && event < 0x4100) {
+            static constexpr auto identifiers = [] {
+                std::array<const char*, 256> ids{};
+                ids[2] = "minecraft:basic_bubble_particle_manual";
+                ids[5] = "minecraft:basic_smoke_particle";
+                ids[6] = "minecraft:explosion_manual";
+                ids[7] = "minecraft:water_evaporation_manual";
+                ids[8] = "minecraft:basic_flame_particle";
+                ids[9] = "minecraft:candle_flame_particle";
+                ids[11] = "minecraft:basic_smoke_particle";
+                ids[13] = "minecraft:rising_border_dust_particle";
+                ids[20] = "minecraft:heart_particle";
+                ids[22] = "minecraft:mycelium_dust_particle";
+                ids[24] = "minecraft:mob_portal";
+                ids[26] = "minecraft:water_splash_particle_manual";
+                ids[28] = "minecraft:water_drip_particle";
+                ids[29] = "minecraft:lava_drip_particle";
+                ids[30] = "minecraft:honey_drip_particle";
+                ids[31] = "minecraft:stalactite_water_drip_particle";
+                ids[32] = "minecraft:stalactite_lava_drip_particle";
+                ids[39] = "minecraft:rain_splash_particle";
+                ids[40] = "minecraft:villager_angry";
+                ids[41] = "minecraft:villager_happy";
+                ids[48] = "minecraft:endrod";
+                ids[49] = "minecraft:dragon_breath_lingering";
+                ids[51] = "minecraft:totem_manual";
+                ids[60] = "minecraft:bubble_column_up_particle";
+                ids[61] = "minecraft:bubble_column_down_particle";
+                ids[63] = "minecraft:shulker_bullet";
+                ids[64] = "minecraft:bleach";
+                ids[66] = "minecraft:mycelium_dust_particle";
+                ids[67] = "minecraft:falling_border_dust_particle";
+                ids[68] = "minecraft:campfire_smoke_particle";
+                ids[69] = "minecraft:campfire_tall_smoke_particle";
+                ids[70] = "minecraft:dragon_breath_fire";
+                ids[71] = "minecraft:dragon_breath_trail";
+                ids[72] = "minecraft:blue_flame_particle";
+                ids[73] = "minecraft:soul_particle";
+                ids[74] = "minecraft:obsidian_tear_particle";
+                ids[75] = "minecraft:portal_reverse_particle";
+                ids[76] = "minecraft:snowflake_particle";
+                ids[77] = "minecraft:vibration_signal";
+                ids[79] = "minecraft:spore_blossom_shower_particle";
+                ids[80] = "minecraft:spore_blossom_ambient_particle";
+                ids[81] = "minecraft:wax_particle";
+                ids[82] = "minecraft:electric_spark_particle";
+                ids[83] = "minecraft:shriek_particle";
+                ids[84] = "minecraft:sculk_soul_particle";
+                ids[85] = "minecraft:sonic_explosion";
+                ids[87] = "minecraft:cherry_leaves_particle";
+                ids[88] = "minecraft:dust_plume";
+                ids[89] = "minecraft:white_smoke_particle";
+                ids[95] = "minecraft:pale_oak_leaves_particle";
+                ids[98] = "minecraft:green_flame_particle";
+                ids[101] = "minecraft:sulfur_cube_goo";
+                ids[102] = "minecraft:orange_poplar_leaves_particle";
+                ids[103] = "minecraft:red_poplar_leaves_particle";
+                ids[104] = "minecraft:yellow_poplar_leaves_particle";
+                ids[105] = "minecraft:ice_ball_break_particle";
+                return ids;
+            }();
+            const char* id = identifiers[event - 0x4000];
+            if (!id || !Spawn(id, at))
+                return false;
+            // A manual emitter has no autonomous emission rate. The event is its trigger.
+            Live& live = emitters.back();
+            if (live.e.def->rateKind == 2) {
+                SpawnOne(live);
+                live.e.done = true;
+            }
+            return true;
+        }
+        switch (event) {
+        case 2019:
+            return Spawn("minecraft:egg_destroy_emitter", at + glm::dvec3(0.5, 0, 0.5));
+        case 2020:
+            return Spawn("minecraft:ice_evaporation_emitter", at);
+        case 2022:
+            return Spawn("minecraft:knockback_roar_particle", at);
+        case 3610:
+            return Spawn("minecraft:breeze_wind_explosion_emitter", at);
+        case 3614:
+            return Spawn("minecraft:wind_explosion_emitter", at);
+        case 3611:
+        case 3615:
+            return Spawn(event == 3611 ? "minecraft:trial_spawner_detection"
+                                       : "minecraft:trial_spawner_detection_charged",
+                         at, R"({"variable.player_count":)" + std::to_string(data) + "}");
+        default:
+            return false;
+        }
+    }
+
     void DataParticles::SpawnOne(Live& live) {
         Emitter& e = live.e;
         const Def& d = *e.def;

@@ -95,6 +95,11 @@ int main() {
     }
   }
 })";
+    std::ofstream(root / "particles" / "heart.json") << R"({
+      "particle_effect":{"description":{"identifier":"minecraft:heart_particle"},
+      "components":{"minecraft:emitter_rate_manual":{"max_particles":1},
+        "minecraft:particle_lifetime_expression":{"max_lifetime":1},
+        "minecraft:particle_appearance_billboard":{"size":[0.1,0.1]}}}})";
     perlin::particle::DataParticles system;
     system.Configure({root.string()});
     system.ConfigureNow({});
@@ -103,6 +108,12 @@ int main() {
     system.ConfigureNow({root.string()});
     Check(system.Has("test:burst"), "definition loaded");
     Check(!system.Has("test:missing"), "missing definition");
+    Check(!system.SpawnBedrockEvent(2001, {}, 0), "block breaks stay on the terrain path");
+    Check(!system.SpawnBedrockEvent(0x4005, {}, 0), "missing smoke definition falls back");
+    Check(system.SpawnBedrockEvent(0x4014, {10, 64, 10}, 0), "numeric heart event selects its emitter");
+    system.Update(0.05f, {});
+    Check(system.Count() == 1, "manual event emits exactly once");
+    system.Clear();
     Check(system.Spawn("test:burst", {10, 64, 10}), "spawn");
     perlin::particle::DataWorld world;
     system.Update(0.05f, world);

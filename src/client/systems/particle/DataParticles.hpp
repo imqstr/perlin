@@ -53,6 +53,7 @@ namespace perlin::particle {
 
         bool Spawn(const std::string& identifier, const glm::dvec3& at,
                    const std::string& molangVariables = {}, const std::string& preScript = {});
+        bool SpawnBedrockEvent(int event, const glm::dvec3& at, int data);
         void Update(float dt, const DataWorld& world);
         enum class Output { Append, Replace };
         void Collect(const CameraView& camera, const DataWorld& world, std::vector<CustomQuad>& out,
