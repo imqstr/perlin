@@ -870,14 +870,10 @@ namespace perlin::entity {
                     return;
                 layer.texture = tp->second;
             }
-            std::vector<std::pair<std::string, bool>> explicitVisibility;
-            bool defaultVisible = true;
-            std::vector<std::pair<std::string, bool>> rules;
+            std::vector<std::pair<std::string_view, bool>> rules;
             rules.reserve(rc->parts.size());
             for (const auto& part : rc->parts)
                 rules.emplace_back(part.pattern, part.visible ? part.visible->Eval(scope).Truthy() : true);
-            (void)explicitVisibility;
-            (void)defaultVisible;
             const auto worn = [&](int slot) {
                 return !e.armor[slot].empty() && e.armor[slot] != "minecraft:air";
             };
@@ -901,7 +897,7 @@ namespace perlin::entity {
                                   visible = on;
                           return visible;
                       });
-            std::vector<std::pair<std::string, std::string>> materialRules;
+            std::vector<std::pair<std::string_view, std::string>> materialRules;
             for (const auto& r : rc->materials) {
                 if (!r.value)
                     continue;
@@ -909,7 +905,7 @@ namespace perlin::entity {
                 materialRules.emplace_back(r.pattern, str::Lower(AfterDot(mv.isString ? mv.s : "default")));
             }
             const auto materialOf = [&](const std::string& bone) {
-                std::string key = "default";
+                std::string_view key = "default";
                 for (const auto& [pattern, material] : materialRules)
                     if (policy::BoneMatches(pattern, bone))
                         key = material;
@@ -918,11 +914,14 @@ namespace perlin::entity {
             std::vector<std::string> groups;
             if (materialRules.empty())
                 groups.push_back("default");
+            // Last match wins. Evaluate every expression above even for a final wildcard.
+            else if (!geometry->bones.empty() && materialRules.back().first == "*")
+                groups.push_back(materialRules.back().second);
             else
                 for (const auto& bone : geometry->bones) {
-                    const std::string key = materialOf(bone.name);
+                    const auto key = materialOf(bone.name);
                     if (std::ranges::find(groups, key) == groups.end())
-                        groups.push_back(key);
+                        groups.emplace_back(key);
                 }
             if (rc->hasColor) {
                 for (int i = 0; i < 4; i++) {
@@ -980,7 +979,7 @@ namespace perlin::entity {
                         e.type, controllerId, geometryId, layer.texture, group, skin->vertices.size() / 4,
                         geometry->bones.size());
                 }
-                Layer copy = layer;
+                Layer copy = single ? std::move(layer) : layer;
                 const auto named = def->materials.find(group);
                 copy.material =
                     assets.Material(named != def->materials.end() ? named->second : group, builtinPlayer);

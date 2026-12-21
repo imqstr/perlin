@@ -37,7 +37,7 @@ namespace perlin {
         world.clearColor = world.clearDepth = true;
         const float clear[4] = {params.fogColor[0], params.fogColor[1], params.fogColor[2], 1.0f};
         std::memcpy(world.clear, clear, sizeof(clear));
-        stages.push_back(world);
+        stages.push_back(std::move(world));
     }
 
     void RenderContext_rhi::PlanOverlayStages() {
@@ -46,11 +46,11 @@ namespace perlin {
         // The HUD paper doll is drawn after the rest of the HUD and before the debug screen;
         // SplitOverlayStages gives it a depth buffer of its own on the frames that draw it.
         hand.views = {View::Hand, View::Gui, View::HudDoll, View::Debug};
-        stages.push_back(hand);
+        stages.push_back(std::move(hand));
         Stage top;
         top.toScreen = top.useScreenDepth = top.clearDepth = true;
         top.views = {View::Doll, View::Top, View::ExportUi};
-        stages.push_back(top);
+        stages.push_back(std::move(top));
     }
 
     void RenderContext_rhi::SplitOverlayStages() {
@@ -158,12 +158,12 @@ namespace perlin {
         std::memcpy(opaque.clear, clear, sizeof(float) * 4);
         if (JavaChainReady()) {
             opaque.views = {View::World, View::Entity};
-            stages.push_back(opaque);
+            stages.push_back(std::move(opaque));
             post.sceneValid = true;
             views[static_cast<size_t>(View::Late)].colorCount = 2;
         } else if (plan.sceneCopy) {
             opaque.views = {View::World, View::Entity};
-            stages.push_back(opaque);
+            stages.push_back(std::move(opaque));
             Stage copyColor;
             copyColor.kind = Stage::Kind::Copy;
             copyColor.copySrc = post.worldColor;
@@ -175,15 +175,15 @@ namespace perlin {
             copyDepth.copySrc = post.worldDepth;
             copyDepth.copyDst = post.sceneDepth;
             copyDepth.copyDepth = true;
-            stages.push_back(copyDepth);
+            stages.push_back(std::move(copyDepth));
             Stage late;
             late.target = world;
             late.views = {View::Late};
-            stages.push_back(late);
+            stages.push_back(std::move(late));
             post.sceneValid = true;
         } else {
             opaque.views = {View::World, View::Entity, View::Late};
-            stages.push_back(opaque);
+            stages.push_back(std::move(opaque));
             post.sceneValid = false;
         }
     }
@@ -197,14 +197,13 @@ namespace perlin {
                        {View::Bloom3, 3, false}, {View::Bloom4, 2, true},  {View::Bloom5, 1, true},
                        {View::Bloom6, 0, true}};
         for (const auto& pass : kBloom) {
-            Stage s;
+            Stage& s = stages.emplace_back();
             s.target.color = post.bloom[pass.target];
             s.target.w = post.bloomW[pass.target];
             s.target.h = post.bloomH[pass.target];
             s.target.colorFormat = colorFormat;
             s.views = {pass.view};
             s.clearColor = !pass.additive;
-            stages.push_back(s);
             ViewData& vd = views[static_cast<size_t>(pass.view)];
             vd.colorFormat = colorFormat;
             vd.depthFormat = conduit::format::unknown;
@@ -212,14 +211,13 @@ namespace perlin {
     }
 
     void RenderContext_rhi::PlanBlurStage(const Target& world, conduit::format colorFormat) {
-        Stage s;
+        Stage& s = stages.emplace_back();
         s.target.color = post.hist[1 - post.read];
         s.target.w = world.w;
         s.target.h = world.h;
         s.target.colorFormat = colorFormat;
         s.views = {View::Blur};
         s.overwrite = true;
-        stages.push_back(s);
         ViewData& vd = views[static_cast<size_t>(View::Blur)];
         vd.colorFormat = colorFormat;
         vd.depthFormat = conduit::format::unknown;
@@ -250,7 +248,7 @@ namespace perlin {
             return;
         }
         const auto addPass = [&](int target, View view) {
-            Stage s;
+            Stage& s = stages.emplace_back();
             s.toScreen = target < 0;
             if (!s.toScreen)
                 s.target.color = post.up[target];
@@ -259,7 +257,6 @@ namespace perlin {
             s.target.colorFormat = s.toScreen ? screenFormat : colorFormat;
             s.views = {view};
             s.overwrite = true;
-            stages.push_back(s);
             ViewData& vd = views[static_cast<size_t>(view)];
             vd.colorFormat = s.target.colorFormat;
             vd.depthFormat = conduit::format::unknown;
@@ -274,7 +271,7 @@ namespace perlin {
         out.toScreen = true;
         out.views = {View::BlurOut};
         out.overwrite = true;
-        stages.push_back(out);
+        stages.push_back(std::move(out));
         ViewData& vd = views[static_cast<size_t>(View::BlurOut)];
         vd.colorFormat = gpu.TargetFormat();
         vd.depthFormat = conduit::format::unknown;
@@ -496,7 +493,7 @@ namespace perlin {
         plan.finalAA = aa;
         const uint32_t W = static_cast<uint32_t>(width), H = static_cast<uint32_t>(height);
         const auto add = [&](View view, int target) {
-            Stage s;
+            Stage& s = stages.emplace_back();
             s.views = {view};
             s.overwrite = true;
             ViewData& vd = views[static_cast<size_t>(view)];
@@ -511,7 +508,6 @@ namespace perlin {
                 s.target.h = H;
                 s.target.colorFormat = kPostColor;
             }
-            stages.push_back(s);
         };
         if (filter) {
             add(View::Up0, (sharpen || aa) ? 0 : -1);

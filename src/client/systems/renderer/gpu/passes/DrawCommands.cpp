@@ -387,8 +387,8 @@ namespace perlin {
                        d.uniformChunk, d.uniformOffset};
         };
         std::unordered_map<Key, uint32_t, KeyHash> groupOf;
-        std::vector<uint32_t> group, start;
-        std::vector<DrawCall> sorted;
+        static thread_local std::vector<uint32_t> group, start;
+        static thread_local std::vector<DrawCall> sorted;
         for (size_t i = 0; i < draws.size();) {
             if (!draws[i].reorderable && !draws[i].afterOpaque) {
                 ++i;
@@ -418,6 +418,13 @@ namespace perlin {
                     ++start[it->second];
                 }
                 // Opaque groups first, in first-seen order, then group 0.
+                // Subtracting one maps group zero to UINT32_MAX.
+                if (std::ranges::is_sorted(group, {}, [](uint32_t id) {
+                        return id - 1u;
+                    })) {
+                    i = end;
+                    continue;
+                }
                 uint32_t at = 0;
                 for (size_t g = 1; g < start.size(); ++g)
                     at += std::exchange(start[g], at);
@@ -606,8 +613,9 @@ namespace perlin {
         const bool counted = gpu.Caps().features.draw_indirect_count && CountedIndirect();
         const uint32_t indirectLimit = gpu.Caps().limits.max_indirect_draw_count;
         // Built-in shaders do not consume draw ID. Runtime shader packs may do so.
-        const bool merge = !javaActive && !packActive && !PackRunning() && !counted && UseMultiDraw() &&
-                           !PERLIN_ENV("PERLIN_NO_INDIRECT_MERGE") && !diagnostics::Profile().views;
+        const bool merge = draws.size() > 1 && !javaActive && !packActive && !PackRunning() && !counted &&
+                           UseMultiDraw() && !PERLIN_ENV("PERLIN_NO_INDIRECT_MERGE") &&
+                           !diagnostics::Profile().views;
         static const char* skipPipe = std::getenv("PERLIN_SKIP_PIPE");
         static const bool gpuMarkers = gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_MARKERS"));
         const char* activeMarker = nullptr;

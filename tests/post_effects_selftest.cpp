@@ -64,6 +64,14 @@ namespace {
 }
 
 int main() {
+    Check(BloomPartialCutoff(0.82f, false) == 0.0f, "HDR must retain all bloom samples");
+    for (int i = 0; i <= 1024; ++i) {
+        const float threshold = 0.82f - 0.12f * (i / 1024.0f);
+        const float cutoff = BloomPartialCutoff(threshold, true);
+        // Worst case for every rejected channel, including all-white corners.
+        const float brightest = std::nextafter(cutoff, 0.0f) + (1.0f + 1.0f + 1.0f + 1.0f) * 0.03125f;
+        Check(cutoff > 0.0f && (brightest - threshold) + kBloomKnee <= 0.0f, "bloom rejection bound");
+    }
     std::mt19937 rng(31337);
     std::uniform_real_distribution<float> unit(0.0f, 1.2f);
     for (int trial = 0; trial < 50000; trial++) {

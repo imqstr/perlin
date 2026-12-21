@@ -3,6 +3,14 @@
 
 namespace perlin::gpu {
 
+    inline constexpr float kBloomKnee = 0.18f;
+
+    // The four remaining UNORM taps contribute at most 4/32 per channel.
+    // Leave a margin for float rounding at the soft knee. Zero disables rejection.
+    constexpr float BloomPartialCutoff(float threshold, bool unorm) noexcept {
+        return unorm ? threshold - kBloomKnee - 0.125f - 0.0001f : 0.0f;
+    }
+
     struct PostEffectInputs {
         int width = 0;
         int height = 0;

@@ -1,3 +1,4 @@
+#include "client/systems/renderer/gpu/TerrainIndexPattern.hpp"
 #include "client/systems/renderer/gpu/PackVisibilityPolicy.hpp"
 #include "client/systems/renderer/gpu/PostEffects.hpp"
 #include "client/systems/renderer/gpu/SafeMode.hpp"
@@ -393,6 +394,10 @@ namespace perlin {
             }
         }
         const auto localIndices = runs.empty() ? conduit::buffer_handle{} : CpuTerrainLocalIndices();
+        const bool gather = !multi && runs.size() >= 3 && gpu.Api() == conduit::api::metal && !javaActive &&
+                            !packActive && !PackRunning() && gpu::SafeModeLevel().load() == 0 &&
+                            builtinPrograms[static_cast<size_t>(program)];
+        uint32_t budget = gather ? 32768 : 0;
         for (size_t i = 0; i < runs.size();) {
             size_t j = i + 1;
             while (multi && j < runs.size() && runs[j].page == runs[i].page)
@@ -403,8 +408,29 @@ namespace perlin {
                 i = j;
                 continue;
             }
-            PushTerrainRuns(view, *selected, meshes.Vertices(page), meshes.Indices(page, layer),
-                            localIndices, runs.subspan(i, j - i), multi);
+            const auto vb = meshes.Vertices(page);
+            const auto ib = meshes.Indices(page, layer);
+            if (budget && vb && ib) {
+                const auto batch = gpu::GatherableRuns(runs.subspan(i), meshes.PatternIndices(), budget);
+                if (batch.runs >= 3) {
+                    const auto slice = gpu.IndexRing(batch.indices * sizeof(uint32_t), 4);
+                    if (slice.data) {
+                        gpu::GatherQuadIndices(slice.data, runs.subspan(i, batch.runs));
+                        DrawCall dc = *selected;
+                        dc.vertices = vb;
+                        dc.indices = slice.buffer;
+                        dc.indexOffset = slice.offset;
+                        dc.indexType = conduit::index_type::u32;
+                        dc.count = batch.indices;
+                        views[static_cast<size_t>(view)].draws.push_back(dc);
+                        budget -= batch.indices;
+                        i += batch.runs;
+                        continue;
+                    }
+                    budget = 0;
+                }
+            }
+            PushTerrainRuns(view, *selected, vb, ib, localIndices, runs.subspan(i, j - i), multi);
             i = j;
         }
         if (prepass) {

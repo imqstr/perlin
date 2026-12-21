@@ -1,5 +1,7 @@
 #pragma once
+#include "client/systems/gfx/QuadIndices.hpp"
 #include <algorithm>
+#include <span>
 #include <cstdint>
 #include <cstddef>
 
@@ -25,6 +27,32 @@ namespace perlin::gpu {
     constexpr bool BatchCpuTerrainRuns(size_t count, bool multi, bool dx12, uint32_t limit) noexcept {
         return multi && count >= (dx12 ? 4u : 2u) && count <= limit;
     }
+    // Metal has no multi-draw on this path. Gather only small runs in submission
+    // order, with a bounded upload. Never include the gaps between visible runs.
+    struct QuadBatch {
+        size_t runs = 0;
+        uint32_t indices = 0;
+    };
+    template <class Run>
+    constexpr QuadBatch GatherableRuns(std::span<const Run> runs, uint32_t patternSize, uint32_t budget) {
+        QuadBatch batch;
+        for (const auto& r : runs) {
+            if (r.page != runs.front().page || !r.count || r.count > 768 || r.count % 6 || r.first % 6 ||
+                uint64_t{r.first} + r.count > patternSize || r.count > budget - batch.indices)
+                break;
+            batch.indices += r.count;
+            ++batch.runs;
+        }
+        return batch;
+    }
+
+    template <class Run> void GatherQuadIndices(uint8_t* dst, std::span<const Run> runs) {
+        for (const auto& r : runs) {
+            WriteQuadSuffix(dst, r.first / 6, (r.first + r.count) / 6);
+            dst += r.count * sizeof(uint32_t);
+        }
+    }
+
     // Upper bound for any partition of total indices into at most runs nonempty ranges.
     constexpr uint32_t LocalRunBound(uint32_t total, uint32_t runs) noexcept {
         return total && runs ? runs + (total - 1) / kLocalIndexCount : 0;

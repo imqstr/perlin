@@ -2,6 +2,7 @@
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
+#include <span>
 #include <string_view>
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/model/SpearTiming.hpp"
@@ -223,12 +224,16 @@ namespace perlin::entity {
                 if (layer.material.colorMask)
                     std::snprintf(maskKey, sizeof(maskKey), "#mask%06x", layer.maskRgb & 0xFFFFFFu);
 
-                static thread_local std::string key, eyesKey;
-                key.assign(texturePath).append(maskKey).append(layer.uvAnim ? "#repeat" : "");
-                if (packSplit) {
-                    eyesKey.assign(key).append("#eyes");
-                    key.append("#body");
+                static thread_local std::string variant, eyesKey;
+                const bool decorated = layer.material.colorMask || layer.uvAnim || packSplit;
+                if (decorated) {
+                    variant.assign(texturePath).append(maskKey).append(layer.uvAnim ? "#repeat" : "");
+                    if (packSplit) {
+                        eyesKey.assign(variant).append("#eyes");
+                        variant.append("#body");
+                    }
                 }
+                const std::string& key = decorated ? variant : texturePath;
                 if (const auto it = textures.find(key); it != textures.end()) {
                     texture = it->second;
                     if (packSplit) {
@@ -284,8 +289,8 @@ namespace perlin::entity {
             }
             if (!texture)
                 continue;
-            static thread_local std::vector<UiVertex> vertices;
-            vertices.clear();
+            static thread_local std::vector<UiVertex> scratch;
+            std::span<const UiVertex> vertices;
             const float layerHurt = layer.material.hurtTint ? hurt : 0.0f;
             const bool fullbright = layer.material.emissive == 2;
             const glm::vec3 tint(layerTint[0], layerTint[1], layerTint[2]);
@@ -384,13 +389,13 @@ namespace perlin::entity {
                         std::memcmp(cached.values.data(), poseKey.data(), sizeof(poseKey)) == 0 &&
                         std::memcmp(cached.bones.data(), layer.bones.data(),
                                     layer.bones.size() * sizeof(glm::mat4)) == 0;
-                    if (hit) {
-                        vertices = cached.vertices;
-                    } else {
+                    auto& output = cacheable ? cached.vertices : scratch;
+                    if (!hit) {
+                        output.clear();
                         const auto start = cpuSkin ? std::chrono::steady_clock::now()
                                                    : std::chrono::steady_clock::time_point{};
                         const size_t quadCount = skin.vertices.size() / 4;
-                        vertices.reserve(skin.vertices.size());
+                        output.reserve(skin.vertices.size());
                         for (size_t qi = 0; qi < quadCount; qi++) {
                             const SkinVertex* sv = &skin.vertices[qi * 4];
                             if (sv->bone >= layer.bones.size())
@@ -404,15 +409,14 @@ namespace perlin::entity {
                                 colorFor(len > 1e-6f ? posed / len : glm::vec3(0.0f, 1.0f, 0.0f));
                             for (int k = 0; k < 4; k++) {
                                 const glm::vec3 p = glm::vec3(m * glm::vec4(sv[k].x, sv[k].y, sv[k].z, 1.0f));
-                                vertices.push_back({p.x, p.y, p.z, color,
-                                                    sv[k].u * layer.uvScale[0] + layer.uvOffset[0],
-                                                    sv[k].v * layer.uvScale[1] + layer.uvOffset[1]});
+                                output.push_back({p.x, p.y, p.z, color,
+                                                  sv[k].u * layer.uvScale[0] + layer.uvOffset[0],
+                                                  sv[k].v * layer.uvScale[1] + layer.uvOffset[1]});
                             }
                         }
                         if (cacheable) {
                             cached.values = poseKey;
                             cached.bones = layer.bones;
-                            cached.vertices = vertices;
                             cached.shade = layer.material.faceShading;
                             cached.flat = flat;
                             cached.valid = true;
@@ -426,16 +430,19 @@ namespace perlin::entity {
                                                           static_cast<uint64_t>(ns));
                         }
                     }
+                    vertices = output;
                 }
             } else {
-                vertices.reserve(layer.quads.size() * 4);
+                scratch.clear();
+                scratch.reserve(layer.quads.size() * 4);
                 for (const attachable::Quad& q : layer.quads) {
                     const uint32_t color = colorFor(q.n);
                     for (int i = 0; i < 4; i++)
-                        vertices.push_back({q.p[i].x, q.p[i].y, q.p[i].z, color,
-                                            q.uv[i].x * layer.uvScale[0] + layer.uvOffset[0],
-                                            q.uv[i].y * layer.uvScale[1] + layer.uvOffset[1]});
+                        scratch.push_back({q.p[i].x, q.p[i].y, q.p[i].z, color,
+                                           q.uv[i].x * layer.uvScale[0] + layer.uvOffset[0],
+                                           q.uv[i].y * layer.uvScale[1] + layer.uvOffset[1]});
                 }
+                vertices = scratch;
             }
             if (!mesh && !vertices.empty())
                 mesh =

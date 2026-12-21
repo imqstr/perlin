@@ -47,22 +47,28 @@ namespace perlin {
     void RenderContext_rhi::RecordBloom(float strength) {
         const float threshold = 0.82f - 0.12f * std::clamp(strength, 0.0f, 1.0f);
         const float W = static_cast<float>(std::max(1, width)), H = static_cast<float>(std::max(1, height));
+        uni.Vec4("u_post", 0.0f, kOrigin, 0.0f, 0.0f);
+        const bool bounded = post.worldFormat == conduit::format::rgba8_unorm &&
+                             builtinPrograms[static_cast<size_t>(Program::Bloom)] && !PackRunning();
+        const float cutoff = gpu::BloomPartialCutoff(threshold, bounded);
+        const int paramsId = uni.Id("u_bloomParams");
+        const int texelId = uni.Id("u_bloomTexel");
         const auto pass = [&](View view, int target, conduit::texture_handle source, float sourceScale,
                               float mode, bool additive) {
-            uni.Vec4("u_post", 0.0f, kOrigin, 0.0f, 0.0f);
-            uni.Vec4("u_bloomParams", mode, threshold, 0.18f, 0.0f);
+            const float params[4] = {mode, threshold, gpu::kBloomKnee, 0.0f};
+            uni.Set(paramsId, params, 4);
             const bool fromWorld = source == post.worldColor && plan.scaled;
             const bool exactTent = additive && mode == 2.0f && target + 1 < 4 &&
                                    static_cast<float>(post.bloomW[target + 1]) * sourceScale == W &&
                                    static_cast<float>(post.bloomH[target + 1]) * sourceScale == H;
-            uni.Vec4("u_bloomTexel",
-                     fromWorld ? 1.0f / static_cast<float>(std::max(1, plan.w)) : sourceScale / W,
-                     fromWorld ? 1.0f / static_cast<float>(std::max(1, plan.h)) : sourceScale / H, 0.0f,
-                     exactTent ? 1.0f : 0.0f);
+            const float texel[4] = {
+                fromWorld ? 1.0f / static_cast<float>(std::max(1, plan.w)) : sourceScale / W,
+                fromWorld ? 1.0f / static_cast<float>(std::max(1, plan.h)) : sourceScale / H,
+                view == View::Bloom0 ? cutoff : 0.0f, exactTent ? 1.0f : 0.0f};
+            uni.Set(texelId, texel, 4);
             BindTexture("s_cur", source, gpu::SamplerKind::LinearClamp);
             FullscreenPass(view, Program::Bloom, kPostColor, post.bloomW[target], post.bloomH[target],
                            additive);
-            ResetBindings();
         };
         pass(View::Bloom0, 0, post.worldColor, 1.0f, 0.0f, false);
         pass(View::Bloom1, 1, post.bloom[0], 2.0f, 1.0f, false);
@@ -107,7 +113,6 @@ namespace perlin {
         uni.Vec4("u_raysColor", 1.0f, 0.92f - 0.18f * warm, 0.82f - 0.36f * warm, 1.0f);
         BindTexture("s_cur", post.bloom[1], gpu::SamplerKind::LinearClamp);
         FullscreenPass(View::Bloom6, Program::Bloom, kPostColor, post.bloomW[0], post.bloomH[0], true);
-        ResetBindings();
     }
 
     conduit::texture_handle RenderContext_rhi::RecordUpscale(conduit::texture_handle source, uint32_t sourceW,
@@ -125,7 +130,6 @@ namespace perlin {
                      static_cast<float>(H));
             BindTexture("s_cur", from, gpu::SamplerKind::LinearClamp);
             FullscreenPass(view, Program::Upscale, output ? gpu.TargetFormat() : kPostColor, W, H, false);
-            ResetBindings();
         };
         if (!plan.temporal) {
             post.upHistoryValid = false;
@@ -168,7 +172,6 @@ namespace perlin {
                     gpu::SamplerKind::PointClamp);
         BindTexture("s_hist", post.up[read], gpu::SamplerKind::LinearClamp);
         FullscreenPass(View::Up0, Program::Temporal, kPostColor, W, H, false);
-        ResetBindings();
         post.upHistory = write;
         post.upHistoryValid = true;
         if (!sharpen)
@@ -206,9 +209,8 @@ namespace perlin {
         const float now = params.timeSeconds;
         const float dt = std::clamp(now - post.lastTime, 1.0f / 480.0f, 0.1f);
         post.lastTime = now;
-        float weight = std::pow(0.95f * intensity, dt * 60.0f);
-        if (!post.histValid || menuPx > 0.01f)
-            weight = 0.0f;
+        const float weight =
+            plan.blur && post.histValid && !(menuPx > 0.01f) ? std::pow(0.95f * intensity, dt * 60.0f) : 0.0f;
         const int write = 1 - post.read;
 
         const auto blurKernel = gpu::BuildMenuBlurKernel(menuPx);
@@ -249,7 +251,6 @@ namespace perlin {
             if (plan.bloom)
                 BindTexture("s_bloom", post.bloom[0], gpu::SamplerKind::LinearClamp);
             FullscreenPass(view, Program::Post, fmt, outW, outH, false);
-            ResetBindings();
         };
 
         conduit::texture_handle shown = post.worldColor;
