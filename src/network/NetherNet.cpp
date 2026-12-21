@@ -5,7 +5,7 @@
 #include "network/NetherNetJoin.hpp"
 
 #include "network/FriendWorld.hpp"
-#include "network/Http.hpp"
+#include "network/HttpSession.hpp"
 
 #include <rtc/rtc.hpp>
 
@@ -25,12 +25,15 @@
 namespace perlin {
 
     namespace {
-        http::Response HttpRequest(const std::string& host, SignalingRoute route, const std::string& verb,
-                                   const std::string& path, const std::string& body,
+        http::Response HttpRequest(http::Session* signaling, const std::string& host, SignalingRoute route,
+                                   const std::string& verb, const std::string& path, const std::string& body,
                                    const std::string& contentType, int timeoutSecs = 15) {
-            return http::Request(host, route.port, route.https, verb, path, body, contentType,
-                                 {{"Accept", verb == "GET" ? "application/json" : "application/sdp"},
-                                  {"User-Agent", "Perlin"}},
+            const std::map<std::string, std::string> headers{
+                {"Accept", verb == "GET" ? "application/json" : "application/sdp"}, {"User-Agent", "Perlin"}};
+            if (signaling)
+                return signaling->Request(host, route.port, route.https, verb, path, body, contentType,
+                                          headers, timeoutSecs);
+            return http::Request(host, route.port, route.https, verb, path, body, contentType, headers,
                                  timeoutSecs);
         }
     }
@@ -126,11 +129,11 @@ namespace perlin {
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
                             std::string& error, int timeoutSecs, const std::string& registration,
-                            bool* registered) {
+                            bool* registered, http::Session* signaling) {
         bool usedRegistration = false;
         auto response = nethernet::ProbeJoin(
             [&](const std::string& path) {
-                return HttpRequest(host, route, "GET", path, "", "", timeoutSecs);
+                return HttpRequest(signaling, host, route, "GET", path, "", "", timeoutSecs);
             },
             registration, usedRegistration);
         if (registered)
@@ -181,8 +184,10 @@ namespace perlin {
         NetherNetServerInfo initial{};
         nethernet::ApplyJoinProfile(initial, preference);
         const auto registrationPath = nethernet::JoinRegistrationPath(initial, netId);
+        http::Session signaling;
         bool registered = false;
-        if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered))
+        if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered,
+                   &signaling))
             return false;
         Log("startup", "NetherNet signaling route found after {} ms", elapsedMs());
         Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
@@ -303,20 +308,21 @@ namespace perlin {
             return false;
         }
         offer.swap(identified);
-        Log("nethernet", "offer identity added ({} bytes)", offer.size());
+        Log("startup", "NetherNet ICE offer ready after {} ms", elapsedMs());
 
         std::string netIdStr = std::to_string(netId);
         if (!registered || registrationPath != nethernet::JoinRegistrationPath(serverInfo, netId)) {
-            const auto registration = HttpRequest(
-                host, route, "GET", nethernet::JoinRegistrationPath(serverInfo, netId), "", "", 5);
-            Log("nethernet", "join registration HTTP {}", registration.status);
+            const auto registration =
+                HttpRequest(&signaling, host, route, "GET",
+                            nethernet::JoinRegistrationPath(serverInfo, netId), "", "", 5);
+            Log("startup", "NetherNet registration HTTP {} after {} ms", registration.status, elapsedMs());
         }
         std::string wpath = "/v1/join/" + netIdStr;
         Log("nethernet", "offer ready ({} bytes), POSTing to /v1/join/{}...", offer.size(), netIdStr);
-        auto reply = HttpRequest(host, route, "POST", wpath, offer, "application/sdp");
+        auto reply = HttpRequest(&signaling, host, route, "POST", wpath, offer, "application/sdp");
         const int status = reply.status;
         auto& answer = reply.body;
-        Log("nethernet", "POST status {}, answer {} bytes", status, answer.size());
+        Log("startup", "NetherNet offer HTTP {} after {} ms ({} bytes)", status, elapsedMs(), answer.size());
         if (status == 0) {
             lastError = "POST offer: HTTP connect failed";
             Disconnect();

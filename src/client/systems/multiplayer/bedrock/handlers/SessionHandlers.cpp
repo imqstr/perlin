@@ -153,6 +153,7 @@ namespace perlin {
 
     void bedrock::Session::BindSessionPackets() {
         game.On<NetworkSettingsPacket>([this](const NetworkSettingsPacket& p) {
+            TraceJoin("network settings received");
             ConfigureCompression(p.compressionThreshold, static_cast<uint16_t>(p.compressionAlgorithm));
             Log("bedrock", "NetworkSettings threshold={} algorithm={}", p.compressionThreshold,
                 compressAlgorithm);
@@ -189,6 +190,7 @@ namespace perlin {
                     loading.initializedSent = false;
                     loading.spawnPlacementPending = false;
                     loading.spawnSeen = true;
+                    TraceJoin("spawn permission received");
                     loading.spawnAt = std::chrono::steady_clock::now();
                     Log("bedrock", "PlayerSpawn -> waiting for local terrain before initialising (repeat={})",
                         loading.repeatSpawn);
@@ -254,6 +256,7 @@ namespace perlin {
 
         game.On<ResourcePackStackPacket>([this](const ResourcePackStackPacket& packet) {
             Log("bedrock", "ResourcePackStack ({} entries)", packet.resourcePacks.size());
+            TraceJoin("resource pack stack received");
             packs.SetStack(packet.resourcePacks);
             // Apply only the authoritative stack before acknowledging it.
             // Previously the download order could override seasonal assets.
@@ -464,6 +467,7 @@ namespace perlin {
             loading.startGameSeen = true;
             loading.spawnPoseConfirmed = false;
             loading.spawnPlacementPending = false;
+            TraceJoin("StartGame handled");
             loading.startGameAt = std::chrono::steady_clock::now();
             game.state = GameSession::State::InGame;
             Log("bedrock", "StartGame handled -> waiting for PlayerSpawn");

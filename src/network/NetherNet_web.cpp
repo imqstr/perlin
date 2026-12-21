@@ -86,7 +86,7 @@ namespace perlin {
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
                             std::string& error, int timeoutSecs, const std::string& registration,
-                            bool* registered) {
+                            bool* registered, http::Session*) {
         bool usedRegistration = false;
         auto r = nethernet::ProbeJoin(
             [&](const std::string& path) {

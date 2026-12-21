@@ -42,6 +42,9 @@ namespace perlin::bedrock {
         bool SendLoadingScreen(bool start, std::optional<uint32_t> id = std::nullopt);
         bool ConnectWithRetry(const std::string& host, uint16_t port, bool transfer, bool reconnect = false);
         bool ConnectImpl(const std::string& host, uint16_t port, const nethernet::JoinPreference& preference);
+        void TraceJoin(const char* stage) const;
+        std::chrono::steady_clock::time_point joinStarted{};
+        bool firstTerrainReceived = false;
         bool FinishAuthentication();
         void BeginTransfer();
         void ResetForTransfer();

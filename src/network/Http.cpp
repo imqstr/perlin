@@ -1,4 +1,4 @@
-#include "network/Http.hpp"
+#include "network/HttpSession.hpp"
 #include <httplib.h>
 
 #include <atomic>
@@ -305,10 +305,21 @@ namespace perlin::http {
     }
 #endif
 
+    struct Session::Connection {
+        std::string host;
+        uint16_t port = 0;
+        bool tls = false;
+        std::unique_ptr<httplib::ClientImpl> client;
+    };
+
+    Session::Session() : connection(std::make_unique<Connection>()) {}
+    Session::~Session() = default;
+
     static Response OpenSslRequest(const std::string& host, uint16_t port, bool tls,
                                    const std::string& method, const std::string& path,
                                    const std::string& body, const std::string& contentType,
-                                   const std::map<std::string, std::string>& extra, int timeoutSecs) {
+                                   const std::map<std::string, std::string>& extra, int timeoutSecs,
+                                   Session::Connection* connection = nullptr) {
         auto run = [&](auto& cli) -> Response {
             cli.set_connection_timeout(timeoutSecs);
             cli.set_read_timeout(timeoutSecs);
@@ -336,6 +347,26 @@ namespace perlin::http {
             }
             return out;
         };
+        if (connection) {
+            auto& current = *connection;
+            if (!current.client || host != current.host || port != current.port || tls != current.tls) {
+                current = {host, port, tls, nullptr};
+                if (tls) {
+                    auto client = std::make_unique<httplib::SSLClient>(host, port);
+                    UseSystemCa(*client);
+                    current.client = std::move(client);
+                } else {
+                    current.client = std::make_unique<httplib::ClientImpl>(host, port);
+                }
+            }
+            // Only keep the socket between GETs and the final offer. Let the HTTP library
+            // handle Connection: close. Never replay a POST on a stale connection.
+            current.client->set_keep_alive(method == "GET");
+            auto response = run(*current.client);
+            if (!response.status || method != "GET")
+                current.client.reset();
+            return response;
+        }
         if (tls) {
             httplib::SSLClient cli(host, port);
             UseSystemCa(cli);
@@ -345,13 +376,15 @@ namespace perlin::http {
         return run(cli);
     }
 
-    Response Request(const std::string& host, uint16_t port, bool tls, const std::string& method,
-                     const std::string& path, const std::string& body, const std::string& contentType,
-                     const std::map<std::string, std::string>& extra, int timeoutSecs) {
+    static Response RequestImpl(Session::Connection* connection, const std::string& host, uint16_t port,
+                                bool tls, const std::string& method, const std::string& path,
+                                const std::string& body, const std::string& contentType,
+                                const std::map<std::string, std::string>& extra, int timeoutSecs) {
 #if defined(_WIN32)
         if (tls && g_preferWinHttp.load())
             return WinHttpRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs);
-        Response r = OpenSslRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs);
+        Response r =
+            OpenSslRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs, connection);
         if (!tls || r.status != 0)
             return r;
         Response w = WinHttpRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs);
@@ -380,16 +413,32 @@ namespace perlin::http {
                 return native;
             Log("http", "{} {}{} failed over Android's network stack: {}", method, host,
                 path.substr(0, path.find('?')), native.error);
-            Response fallback =
-                OpenSslRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs);
+            Response fallback = OpenSslRequest(host, port, tls, method, path, body, contentType, extra,
+                                               timeoutSecs, connection);
             if (fallback.status != 0 && !s_reportedFallback.exchange(true))
                 Log("http", "OpenSSL reached {} where Android's network stack did not", host);
             return fallback.status != 0 ? fallback : native;
         }
-        return OpenSslRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs);
+        return OpenSslRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs,
+                              connection);
 #else
-        return OpenSslRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs);
+        return OpenSslRequest(host, port, tls, method, path, body, contentType, extra, timeoutSecs,
+                              connection);
 #endif
+    }
+
+    Response Request(const std::string& host, uint16_t port, bool tls, const std::string& method,
+                     const std::string& path, const std::string& body, const std::string& contentType,
+                     const std::map<std::string, std::string>& extra, int timeoutSecs) {
+        return RequestImpl(nullptr, host, port, tls, method, path, body, contentType, extra, timeoutSecs);
+    }
+
+    Response Session::Request(const std::string& host, uint16_t port, bool tls, const std::string& method,
+                              const std::string& path, const std::string& body,
+                              const std::string& contentType, const std::map<std::string, std::string>& extra,
+                              int timeoutSecs) {
+        return RequestImpl(connection.get(), host, port, tls, method, path, body, contentType, extra,
+                           timeoutSecs);
     }
 
     Response GetUrlSystemFirst(const std::string& url, const std::map<std::string, std::string>& headers,

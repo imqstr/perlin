@@ -353,6 +353,8 @@ namespace perlin::servers {
         }
         SetJoinMessage({});
         ReleaseFriendLease();
+        // Joining a selected server no longer needs background LAN discovery.
+        cancelLanScan = true;
         options.server = address;
         options.Save();
         hideTitle();
@@ -392,6 +394,7 @@ namespace perlin::servers {
         if (tab == T::Lan) {
             if (lanBusy.exchange(true))
                 return;
+            cancelLanScan = false;
             {
                 std::lock_guard lock(tabMutex);
                 tabLan.clear();
@@ -412,7 +415,7 @@ namespace perlin::servers {
                         session = lanSession;
                     }
                     if (session) {
-                        for (int i = 0; i < 4; i++) {
+                        for (int i = 0; i < 4 && !cancelLanScan; i++) {
                             session->Scan();
                             std::this_thread::sleep_for(std::chrono::milliseconds(400));
                         }
@@ -475,7 +478,7 @@ namespace perlin::servers {
                     std::mutex foundMutex;
                     std::atomic<size_t> next{0};
                     const auto worker = [&] {
-                        for (size_t i = next++; i < hosts.size(); i = next++) {
+                        for (size_t i = next++; i < hosts.size() && !cancelLanScan; i = next++) {
                             NetherNetServerInfo info;
                             std::string why;
                             if (!NetherNet::ProbeLocal(hosts[i], 19132, info, why, 1))
@@ -510,7 +513,7 @@ namespace perlin::servers {
                     } else {
                         std::vector<std::thread> pool;
                         pool.reserve(concurrency);
-                        for (size_t i = 0; i < concurrency; i++)
+                        for (size_t i = 0; i < concurrency && !cancelLanScan; i++)
                             pool.emplace_back(worker);
                         for (std::thread& t : pool)
                             t.join();

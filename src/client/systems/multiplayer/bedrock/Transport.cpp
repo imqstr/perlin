@@ -158,6 +158,11 @@ namespace perlin {
                 Log("net", "first {} (id {}, {} bytes)", proto::PacketName(id), id, body.size());
         }
 
+        if (!injected && !firstTerrainReceived &&
+            (id == proto::LevelChunkPacket::kId || id == proto::SubchunkPacket::kId)) {
+            firstTerrainReceived = true;
+            TraceJoin("first terrain packet");
+        }
         packetlog::Record(false, id, body.data(), body.size());
         if (id == proto::LevelChunkPacket::kId || id == proto::SubchunkPacket::kId ||
             id == proto::ClientCacheMissResponsePacket::kId || id == proto::UpdateBlockPacket::kId ||

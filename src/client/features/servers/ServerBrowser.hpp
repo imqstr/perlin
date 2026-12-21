@@ -102,6 +102,7 @@ namespace perlin::servers {
         featured::PlayerCountsCache featuredCountsCache;
         std::string tabLanMsg, tabRealmsMsg, tabFriendsMsg, tabJoinMsg, realmJoinAddress;
         bool tabDirty = false, realmJoinReady = false;
+        std::atomic<bool> cancelLanScan{false};
         std::atomic<bool> lanBusy{false}, realmsBusy{false}, friendsBusy{false}, realmJoinBusy{false};
         std::atomic<bool> experienceJoinBusy{false};
         std::atomic<bool> featuredBusy{false}, featuredPing{false}, featuredCacheLoaded{false};

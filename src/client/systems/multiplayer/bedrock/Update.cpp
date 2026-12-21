@@ -40,6 +40,7 @@ namespace perlin {
                 session::TerrainFootprintReady(current.x, current.z, 0.5, [&](int cx, int cz) {
                     return game.ColumnSettled(cx, cz) && game.netLevel.ColumnReady(cx, cz);
                 })) {
+                TraceJoin("spawn columns ready");
                 loading.spawnPlacementPending = false;
                 Log("bedrock", "spawn terrain ready at ({},{},{})", current.x, current.y, current.z);
             }

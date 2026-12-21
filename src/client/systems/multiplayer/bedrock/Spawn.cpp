@@ -73,6 +73,7 @@ namespace perlin {
         Log("bedrock", "SetLocalPlayerAsInitialized");
         if (!game.Send(p))
             return false;
+        TraceJoin("spawn acknowledged");
         game.loadProgress.initializedSent = true;
         return true;
     }

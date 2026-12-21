@@ -359,6 +359,14 @@ namespace perlin {
         return true;
     }
 
+    void bedrock::Session::TraceJoin(const char* stage) const {
+        if (joinStarted == std::chrono::steady_clock::time_point{})
+            return;
+        const auto elapsed = std::chrono::steady_clock::now() - joinStarted;
+        Log("startup", "Bedrock {} after {} ms", stage,
+            std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+    }
+
     bool bedrock::Session::ConnectImpl(const std::string& host, uint16_t port,
                                        const nethernet::JoinPreference& preference) {
         auto& stats = game.networkStats;
@@ -393,6 +401,8 @@ namespace perlin {
         game.ResetLocalPlayer();
         ChunkCodec::ResetDimensions();
         game.lastError.clear();
+        joinStarted = std::chrono::steady_clock::now();
+        firstTerrainReceived = false;
         game.state = GameSession::State::Connecting;
         stats.diagLostLogged = false;
         game.ResetMovementProtocolState();
@@ -510,6 +520,7 @@ namespace perlin {
         Log("perlin", "connecting to {}:{} transport=nethernet", host, port);
         if (!FinishAuthentication() || game.Cancelled())
             return false;
+        TraceJoin("authentication ready");
         if (injectedTransport) {
             net = std::move(injectedTransport);
         } else {
@@ -618,6 +629,7 @@ namespace perlin {
             game.state = GameSession::State::Failed;
             return false;
         }
+        TraceJoin("network settings requested");
         game.state = GameSession::State::WaitingNetworkSettings;
         if (!FinishAuthentication())
             return false;
