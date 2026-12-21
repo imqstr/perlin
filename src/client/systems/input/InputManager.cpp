@@ -1,5 +1,5 @@
 #include "client/systems/input/InputManager.hpp"
-#include "client/ui/UiExperiments.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "util/Utf8.hpp"
 
 #include <algorithm>

@@ -978,7 +978,7 @@ namespace perlin::ui {
             auto previous = std::move(doc.rendered.batches);
             doc.rendered.batches.clear();
             draw::Canvas canvas(ui, doc.rendered.batches);
-            card.size = draw::BuildNotification(canvas, *frame.card, ui.guiW - 12, availableH, menuCard);
+            card.size = draw::BuildNotification(canvas, *frame.card, ui.guiW - 12, availableH, menuCard, ui.Font());
             card.menuCard = menuCard;
             card.titleFooter = titleFooter;
             ui.Reconcile(previous, doc);

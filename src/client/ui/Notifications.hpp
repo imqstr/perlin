@@ -1,6 +1,5 @@
 #pragma once
-#include "client/ui/UiExperiments.hpp"
-#include "client/screen/Screen.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include <algorithm>
 #include <optional>
 #include <iterator>
@@ -9,6 +8,10 @@
 #include <deque>
 #include <string>
 #include <utility>
+
+namespace perlin::screen {
+    enum class Id : uint8_t;
+}
 
 namespace perlin::ui {
     enum class NoticeKind { Info, Warning, Social, Plugin };

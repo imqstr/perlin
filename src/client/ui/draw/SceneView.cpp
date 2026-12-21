@@ -1,6 +1,6 @@
-#include "client/ui/draw/ButtonPalette.hpp"
+#include "client/systems/model/ButtonPalette.hpp"
 #include "client/ui/draw/SceneView.hpp"
-#include "client/ui/UiExperiments.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 
 #include <algorithm>
 #include <climits>

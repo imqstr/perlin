@@ -8,7 +8,7 @@
 
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/ui/SceneKit.hpp"
-#include "client/ui/UiExperiments.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "client/screen/screens/title/WorldLibrary.hpp"
 

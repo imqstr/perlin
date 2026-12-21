@@ -1,5 +1,5 @@
 #pragma once
-#include "client/ui/draw/ButtonPalette.hpp"
+#include "client/systems/model/ButtonPalette.hpp"
 #include "client/ui/Notifications.hpp"
 #include "client/ui/draw/Canvas.hpp"
 #include "client/systems/text/WrapFormattedText.hpp"
@@ -19,9 +19,8 @@ namespace perlin::ui::draw {
     // The card has its own retained batches. The last batch is the timer,
     // scaled from its left edge without rebuilding the glyphs or the HUD.
     inline CardSize BuildNotification(Canvas& c, const Notification& item, int availableW, int availableH,
-                                      bool menuCard) {
+                                      bool menuCard, const McFont& font) {
         c.SetLayer(UiLayer::Top);
-        const auto& font = McFont::Instance();
         const int width = std::min(204, availableW);
         const int inset = width >= 132 ? 32 : 8;
         const int content = width - inset - 8;

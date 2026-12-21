@@ -9,7 +9,7 @@
 #include "client/ui/TextEdit.hpp"
 #include "util/Env.hpp"
 #include "util/BuildTitle.hpp"
-#include "client/ui/UiExperiments.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "util/Log.hpp"
 #include "util/Version.hpp"
 

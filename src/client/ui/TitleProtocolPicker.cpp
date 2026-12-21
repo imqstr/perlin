@@ -1,4 +1,4 @@
-#include "client/ui/UiExperiments.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/TitleProtocolPicker.hpp"
 
 namespace perlin::ui {

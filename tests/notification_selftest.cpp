@@ -1,6 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
+#include "client/screen/Screen.hpp"
 #include "client/ui/Notifications.hpp"
 #include "client/ui/StartupScreen.hpp"
 #include <array>
