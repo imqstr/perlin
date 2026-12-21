@@ -21,6 +21,26 @@ int main() {
     if (sample(120, 0.050f, 20) != 50)
         return 5;
 
+    static_assert(AndroidFrameBudget::Available(100, false, false));
+    static_assert(AndroidFrameBudget::Available(50, false, false));
+    static_assert(!AndroidFrameBudget::Available(75, false, false));
+    static_assert(!AndroidFrameBudget::Available(100, true, false));
+    static_assert(!AndroidFrameBudget::Available(100, false, true));
+    const auto native = [&](int frames, float dt, int cap = 0) {
+        int result = 0;
+        for (int i = 0; i < frames; ++i)
+            result = budget.Update(true, dt, cap, 100);
+        return result;
+    };
+    if (native(120, 0.05f, 20) != 100 || native(1, 0.5f) != 100 || native(20, 0.05f) != 100)
+        return 11;
+    if (native(12, 0.05f) != 85 || native(32, 0.05f) != 70 || native(120, 0.05f) != 50)
+        return 12;
+    if (native(1400, 0.016f) != 100 || native(40, 0.05f) != 85)
+        return 13;
+    if (budget.Update(false, 0, 0, 75) != 75 || native(1, 0.016f) != 100 || sample(1, 0.016f) != 50)
+        return 14;
+
     int uploaded = 0;
     for (int i = 0; i < 21; ++i) {
         const int next = AtlasBatchEnd(uploaded, 1296, 16);

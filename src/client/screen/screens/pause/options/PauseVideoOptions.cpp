@@ -9,7 +9,7 @@
 
 #include "client/screen/screens/pause/options/OptionsModel.hpp"
 #include "client/systems/config/RenderResolution.hpp"
-#include "util/AndroidPerformance.hpp"
+#include "util/AndroidFrameBudget.hpp"
 #include "client/systems/config/AntiAliasing.hpp"
 
 namespace perlin::screen {
@@ -255,8 +255,8 @@ namespace perlin::screen {
 #endif
                      });
 #ifdef __ANDROID__
-            if (percent == 50 && !options.upscalerUserSelected && options.shaderPack.empty() &&
-                platform::LowMemoryAndroid())
+            if (platform::AndroidFrameBudget::Available(percent, options.upscalerUserSelected,
+                                                        !options.shaderPack.empty()))
                 m.Toggle("Adaptive Render Scale", options.androidAdaptive);
 #endif
             const int aa = antialiasing::Clamp(options.antiAliasing);

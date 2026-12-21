@@ -27,15 +27,26 @@ namespace perlin::platform {
     // Limit changes to sustained load. Each transition reallocates the world targets.
     class AndroidFrameBudget {
     public:
-        int Update(bool active, float seconds, int cap) {
-            if (!active) {
+        static constexpr bool Available(int scale, bool userUpscaler, bool shaderPack) {
+            return (scale == 100 || scale == 50) && !userUpscaler && !shaderPack;
+        }
+
+        int Update(bool active, float seconds, int cap, int scale = 50) {
+            if (!active || scale != ceiling) {
                 *this = {};
-                return 50;
+                ceiling = scale;
+                if (!active)
+                    return scale;
             }
+            // RAM size says little about fill rate. Start at the configured resolution
+            // and only use the sub-50% steps for the existing 50% mobile profile.
+            constexpr int levels[] = {100, 85, 70, 60, 50, 40, 33};
+            const int start = scale == 100 ? 0 : 4;
+            const int limit = scale == 100 ? 4 : 2;
             // Ignore resume gaps and isolated loading stalls.
             if (!(seconds > 0 && seconds <= 0.25f)) {
                 ResetWindow();
-                return percent;
+                return levels[start + step];
             }
             const float target = 1.0f / (cap > 0 && cap < 30 ? cap : 30);
             elapsed += seconds;
@@ -46,11 +57,13 @@ namespace perlin::platform {
                 ++fast;
             if (elapsed >= 1.5f && frames >= 8) {
                 if (slow * 3 >= frames * 2) {
-                    percent = percent == 50 ? 40 : 33;
+                    if (step < limit)
+                        ++step;
                     fastWindows = 0;
                 } else if (fast * 5 >= frames * 4) {
                     if (++fastWindows >= 3) {
-                        percent = percent == 33 ? 40 : 50;
+                        if (step > 0)
+                            --step;
                         fastWindows = 0;
                     }
                 } else {
@@ -58,7 +71,7 @@ namespace perlin::platform {
                 }
                 ResetWindow();
             }
-            return percent;
+            return levels[start + step];
         }
 
     private:
@@ -66,7 +79,7 @@ namespace perlin::platform {
             elapsed = 0;
             frames = slow = fast = 0;
         }
-        int percent = 50;
+        int ceiling = 50, step = 0;
         int frames = 0, slow = 0, fast = 0, fastWindows = 0;
         float elapsed = 0;
     };
