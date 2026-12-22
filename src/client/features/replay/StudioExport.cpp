@@ -155,6 +155,62 @@ namespace perlin::replay {
         host.FramebufferSize(w, h);
     }
 
+    void Studio::ExportJob::ConfigureEncoder(const ffmpeg::Catalog& catalog) {
+        settings = replay::ffmpeg::Settings{};
+        settings.ffmpegPath = catalog.available ? catalog.path : std::string();
+        settings.container = cfg.container;
+        settings.codec = cfg.codec;
+        settings.encoderOverride = cfg.encoderOverride;
+        settings.muxerOverride = cfg.muxerOverride;
+        settings.width = outW;
+        settings.height = outH;
+        settings.inputWidth = renderW;
+        settings.inputHeight = renderH;
+        settings.fps = cfg.fps;
+        settings.crf = cfg.crf;
+        settings.bitrateKbps = cfg.bitrateKbps;
+        settings.preset = cfg.preset;
+        settings.pixelFormat = cfg.pixelFormat;
+        settings.transparent = cfg.transparent;
+        settings.extraArgs = cfg.extraArgs;
+        settings.gifColors = cfg.gifColors;
+    }
+
+    bool Studio::ExportJob::StartEncoder(const ffmpeg::Catalog& catalog, bool imageSequence,
+                                         std::string& status) {
+        settings.automaticHardware = cfg.automaticHardware;
+        const std::string hardware = ffmpeg::ProbeHardwareEncoder(settings, catalog);
+        if (!hardware.empty()) {
+            settings.encoderOverride = hardware;
+            Log("export", "Using hardware encoder {}", hardware);
+        }
+
+        if (imageSequence && cfg.container == "png" &&
+            (!catalog.available || !catalog.HasEncoder("png") || !catalog.HasMuxer("image2"))) {
+            useFfmpeg = false;
+            return true;
+        }
+        if (!catalog.available && cfg.container != "builtin") {
+            status = "ffmpeg is needed for this format (Advanced tab), or pick PNG sequence";
+            return false;
+        }
+        encoder = std::make_unique<ffmpeg::Encoder>();
+        std::string error;
+        bool started = encoder->Start(settings, catalog, error);
+        if (!started && !hardware.empty()) {
+            settings.encoderOverride.clear();
+            encoder = std::make_unique<ffmpeg::Encoder>();
+            started = encoder->Start(settings, catalog, error);
+        }
+        if (!started) {
+            encoder.reset();
+            status = error;
+            return false;
+        }
+        useFfmpeg = true;
+        return true;
+    }
+
     bool Studio::ExportStart(const ExportRequest& req) {
         ExportJob& j = exportJob;
         if (j.active)
@@ -181,10 +237,8 @@ namespace perlin::replay {
         const std::string replayName = replayCtl.Meta().name.empty() ? "replay" : replayCtl.Meta().name;
         j.cfg = cfg;
         j.screenshot = req.screenshot;
-        j.error.clear();
         j.encoder.reset();
         j.useFfmpeg = false;
-        j.imageSeq = false;
         const int ssaa = std::clamp(cfg.ssaa, 1, kMaxExportSsaa);
         int outW = std::clamp(cfg.width, kMinExportSide, kMaxExportSide),
             outH = std::clamp(cfg.height, kMinExportSide, kMaxExportSide);
@@ -192,14 +246,13 @@ namespace perlin::replay {
             outW = Even(outW);
             outH = Even(outH);
         }
-        int renderW = outW * ssaa, renderH = outH * ssaa;
-        while ((renderW > kMaxExportSide || renderH > kMaxExportSide) && ssaa > 1)
-            return ExportStart([&] {
-                ExportRequest r = req;
-                r.cfg.ssaa = ssaa - 1;
-                return r;
-            }());
+        const int renderW = outW * ssaa, renderH = outH * ssaa;
         if (renderW > kMaxExportSide || renderH > kMaxExportSide) {
+            if (ssaa > 1) {
+                ExportRequest fallback = req;
+                fallback.cfg.ssaa = ssaa - 1;
+                return ExportStart(fallback);
+            }
             exportUi.status = "Resolution too large (max 16384)";
             return false;
         }
@@ -243,35 +296,17 @@ namespace perlin::replay {
             }
             j.outPath = replay::UniquePath(dir + "/" + j.name + ".png", false);
         } else {
-            replay::ffmpeg::Settings& fs2 = j.fs;
-            fs2 = replay::ffmpeg::Settings{};
-            fs2.ffmpegPath = exportUi.cat.available ? exportUi.cat.path : std::string();
-            fs2.container = cfg.container;
-            fs2.codec = cfg.codec;
-            fs2.encoderOverride = cfg.encoderOverride;
-            fs2.muxerOverride = cfg.muxerOverride;
-            fs2.width = outW;
-            fs2.height = outH;
-            fs2.inputWidth = renderW;
-            fs2.inputHeight = renderH;
-            fs2.fps = cfg.fps;
-            fs2.crf = cfg.crf;
-            fs2.bitrateKbps = cfg.bitrateKbps;
-            fs2.preset = cfg.preset;
-            fs2.pixelFormat = cfg.pixelFormat;
-            fs2.transparent = cfg.transparent;
-            fs2.extraArgs = cfg.extraArgs;
-            fs2.gifColors = cfg.gifColors;
+            j.ConfigureEncoder(exportUi.cat);
+            auto& settings = j.settings;
             const std::string ext = !cfg.extensionOverride.empty() ? cfg.extensionOverride : cont->ext;
-            j.imageSeq = cont->imageSequence;
-            if (j.imageSeq) {
+            if (cont->imageSequence) {
                 const std::string seqDir = replay::UniquePath(dir + "/" + j.name, true);
                 fs::create_directories(seqDir, ec);
                 j.outPath = seqDir;
-                fs2.outputPath = seqDir + "/" + j.name + "_%05d." + ext;
+                settings.outputPath = seqDir + "/" + j.name + "_%05d." + ext;
             } else {
                 j.outPath = replay::UniquePath(dir + "/" + j.name + "." + ext, false);
-                fs2.outputPath = j.outPath;
+                settings.outputPath = j.outPath;
             }
             // Use the embedded encoder for ordinary video. Only media graphs
             // currently need the optional external tool.
@@ -292,8 +327,8 @@ namespace perlin::replay {
                         catalog = external;
                 }
             }
-            fs2.ffmpegPath = catalog.path;
-            fs2.duration = static_cast<double>(j.total) / cfg.fps;
+            settings.ffmpegPath = catalog.path;
+            settings.duration = static_cast<double>(j.total) / cfg.fps;
             if (!activeMedia.empty()) {
                 if (catalog.builtin || !catalog.available || cont->imageSequence ||
                     cfg.container == "builtin" || cfg.container == "gif" || cfg.container == "webp" ||
@@ -328,41 +363,11 @@ namespace perlin::replay {
                         const auto info = RunCapture({catalog.path, "-hide_banner", "-i", input.path});
                         input.hasAudio = info.find("Audio:") != std::string::npos;
                     }
-                    fs2.media.push_back(std::move(input));
+                    settings.media.push_back(std::move(input));
                 }
             }
-            fs2.automaticHardware = cfg.automaticHardware;
-            const std::string hardware = ffmpeg::ProbeHardwareEncoder(fs2, catalog);
-            if (!hardware.empty()) {
-                fs2.encoderOverride = hardware;
-                Log("export", "Using hardware encoder {}", hardware);
-            }
-            const bool builtin = cfg.container == "builtin";
-            const bool pngFallback =
-                j.imageSeq && cfg.container == "png" &&
-                (!catalog.available || !catalog.HasEncoder("png") || !catalog.HasMuxer("image2"));
-            if (pngFallback) {
-                j.useFfmpeg = false;
-            } else {
-                if (!catalog.available && !builtin) {
-                    exportUi.status = "ffmpeg is needed for this format (Advanced tab), or pick PNG sequence";
-                    return false;
-                }
-                j.encoder = std::make_unique<replay::ffmpeg::Encoder>();
-                std::string error;
-                bool started = j.encoder->Start(fs2, catalog, error);
-                if (!started && !hardware.empty()) {
-                    fs2.encoderOverride.clear();
-                    j.encoder = std::make_unique<ffmpeg::Encoder>();
-                    started = j.encoder->Start(fs2, catalog, error);
-                }
-                if (!started) {
-                    j.encoder.reset();
-                    exportUi.status = error;
-                    return false;
-                }
-                j.useFfmpeg = true;
-            }
+            if (!j.StartEncoder(catalog, cont->imageSequence, exportUi.status))
+                return false;
         }
 
         j.savedHideHud = replayUi.hideHud;

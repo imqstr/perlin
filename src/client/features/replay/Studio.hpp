@@ -326,11 +326,11 @@ namespace perlin::replay {
         } exportUi;
         struct ExportJob {
             bool offscreen = false, targetInitialized = false;
-            bool active = false, screenshot = false, useFfmpeg = true, imageSeq = false;
+            bool active = false, screenshot = false, useFfmpeg = true;
             replay::ExportConfig cfg;
-            replay::ffmpeg::Settings fs;
+            ffmpeg::Settings settings;
             std::unique_ptr<replay::ffmpeg::Encoder> encoder;
-            std::string outPath, name, error;
+            std::string outPath, name;
             int renderW = 0, renderH = 0, outW = 0, outH = 0;
             double startMs = 0, endMs = 0, targetMs = 0, stepMs = 0;
             long long frame = 0, total = 0;
@@ -366,6 +366,10 @@ namespace perlin::replay {
             std::vector<std::vector<uint8_t>> recycled;
             double savedSpeed = 1, savedTimeMs = 0;
             replay::CameraMode savedMode = replay::CameraMode::Free;
+
+            void ConfigureEncoder(const ffmpeg::Catalog& catalog);
+            bool StartEncoder(const ffmpeg::Catalog& catalog, bool imageSequence, std::string& status);
+
             ~ExportJob() {
                 {
                     std::lock_guard lk(capMutex);
