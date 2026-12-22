@@ -200,10 +200,10 @@ namespace perlin::screen {
         v.mouseY = gy;
 
         const bool left = host.input.IsMouseDown(Mouse::Left), right = host.input.IsMouseDown(Mouse::Right);
-        const bool fresh = now - this->openedAt > std::chrono::milliseconds(v.javaEdition ? 0 : 150);
+        const bool acceptsPointer = AcceptsPointer(now, v.javaEdition);
         const int px = (guiW - ui::kCreativeW) / 2, py = (guiH - ui::kCreativeH) / 2;
         const bool leftEdge = left && !this->leftDown, rightEdge = right && !this->rightDown;
-        if (live && fresh && (leftEdge || rightEdge)) {
+        if (live && acceptsPointer && (leftEdge || rightEdge)) {
             int clickedTab = -1;
             if (leftEdge)
                 for (int t = 0; t < ui::kCreativeTabs; t++) {
@@ -257,24 +257,25 @@ namespace perlin::screen {
             } else if (hoverId == "del") {
                 live->Inventory().DestroyCursor();
             } else if (this->hoverAddr >= 0) {
-                if (host.dispatchSlotClick(this->hoverAddr, rightEdge, host.input.IsKeyDown(Key::Shift))) {
-                } else if (host.input.IsKeyDown(Key::Shift))
-                    live->Inventory().ShiftClick(this->hoverAddr);
-                else if (!v.cursor.Empty() && this->hoverAddr != ui::kInvAddrOutput &&
-                         this->dragButton == 0) {
-                    this->dragButton = leftEdge ? 1 : 2;
-                    this->dragSlots.assign(1, this->hoverAddr);
-                } else
-                    live->Inventory().ClickSlot(this->hoverAddr, rightEdge);
-            } else if (v.cursor.Empty() == false && (gx < px - 30 || gx > px + ui::kCreativeW + 30 ||
-                                                     gy < py - 30 || gy > py + ui::kCreativeH + 30)) {
+                if (!host.dispatchSlotClick(this->hoverAddr, rightEdge, host.input.IsKeyDown(Key::Shift))) {
+                    if (host.input.IsKeyDown(Key::Shift))
+                        live->Inventory().ShiftClick(this->hoverAddr);
+                    else if (!v.cursor.Empty() && this->hoverAddr != ui::kInvAddrOutput &&
+                             this->dragButton == 0) {
+                        this->dragButton = leftEdge ? 1 : 2;
+                        this->dragSlots.assign(1, this->hoverAddr);
+                    } else
+                        live->Inventory().ClickSlot(this->hoverAddr, rightEdge);
+                }
+            } else if (!v.cursor.Empty() && (gx < px - 30 || gx > px + ui::kCreativeW + 30 || gy < py - 30 ||
+                                             gy > py + ui::kCreativeH + 30)) {
                 live->Inventory().DropCursor(!rightEdge);
             }
         }
         bool needRefresh = leftEdge || rightEdge || (!left && this->dragButton != 0);
         const bool middle = host.input.IsMouseDown(Mouse::Middle);
         const bool middleEdge = middle && !this->middleDown;
-        if (live && fresh) {
+        if (live && acceptsPointer) {
             const bool slotTarget = this->hoverAddr >= 0 && this->hoverAddr != ui::kInvAddrOutput;
             if (middleEdge) {
                 if (!hoverId.empty() && hoverId[0] == 'g') {
@@ -311,7 +312,7 @@ namespace perlin::screen {
                     this->dragSlots.clear();
                 }
             }
-            if (middleEdge || middle)
+            if (middle)
                 needRefresh = true;
         }
         this->middleDown = middle;

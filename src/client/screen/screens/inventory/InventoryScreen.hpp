@@ -4,8 +4,11 @@
 #include "client/screen/Frame.hpp"
 #include "client/screen/screens/inventory/ChestScreen.hpp"
 #include "client/screen/screens/inventory/InventoryView.hpp"
+#include "client/screen/screens/inventory/CreativeScroll.hpp"
+#include "client/systems/multiplayer/java/shared/CreativeClick.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
+#include <array>
 #include <chrono>
 #include <set>
 #include <string>
@@ -17,7 +20,7 @@ namespace perlin::screen {
         bool dollVisible = false;
         float scroll = 0.0f;
         bool dragging = false;
-        float dragOffset = 7.5f;
+        float dragOffset = creative_scroll::kThumbCenter;
         std::string search, signature;
         std::set<size_t> expandedGroups;
     };
@@ -40,19 +43,36 @@ namespace perlin::screen {
         std::string hoverId;
         bool workbench = false, book = false, horse = false, chest = false;
         bool recipeFilter = false;
-        std::chrono::steady_clock::time_point mountAsk;
+        TimePoint mountAsk;
         int dragButton = 0;
         std::vector<int> dragSlots;
         int bookPage = 0;
         int menuPage = 0;
         std::vector<GameSession::RecipeEntry> recipeAll;
-        std::chrono::steady_clock::time_point recipeAt;
+        TimePoint recipeAt;
         float panel[4] = {};
         bool jsonPanel = false, closeClicked = false;
         std::string chestScreen, chestProblem;
         ui::ChestUi chestUi;
 
     private:
+        // Opening consumes queued input. Keyboard and pointer events have
+        // different boundaries at the end of the opening delay.
+        static constexpr auto kOpeningDelay = std::chrono::milliseconds(150);
+
+        bool AcceptsPointer(TimePoint now, bool javaEdition) const {
+            const auto delay = javaEdition ? std::chrono::milliseconds::zero() : kOpeningDelay;
+            return now - openedAt > delay;
+        }
+
+        bool MatchesBinding(const InputManager::Typed& event, Action action) const {
+            const Binding& binding = host.options.GetKey(action);
+            if (event.mouse >= 0)
+                return binding.device == Binding::Device::Mouse && binding.code == event.mouse;
+            return !event.character && binding.device == Binding::Device::Keyboard &&
+                   event.key == binding.code;
+        }
+
         void UpdateInventory(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         void UpdateCreative(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         void UpdateJavaCreative(ui::Hud& hud, GameSession& live, int fbW, int fbH);
@@ -66,7 +86,7 @@ namespace perlin::screen {
         std::vector<int> javaShown;
         int javaLoadedTab = -1;
         std::vector<GameSession::ItemStackInfo> javaTabItems;
-        std::array<GameSession::ItemStackInfo, 12> javaTabIcons;
+        std::array<GameSession::ItemStackInfo, java::creative::kTabCount> javaTabIcons;
 
         const Host& host;
         TimePoint lastWarm{};

@@ -72,7 +72,7 @@ namespace perlin::screen {
                 this->chestUi.Warm(host.serverPackDirectories());
             }
         }
-        if ((!this->IsOpen() && (workbenchOpened || horseOpened || chestOpened) ||
+        if (((!this->IsOpen() && (workbenchOpened || horseOpened || chestOpened)) ||
              (chestOpened && live && !live->IsJava())) &&
             !host.screens.IsOpen(Id::Death)) {
             if (chestOpened && live && !live->IsJava())
@@ -131,31 +131,27 @@ namespace perlin::screen {
         const bool creativeMode = (live || preview) && host.hudState.mode == ui::GameMode::Creative &&
                                   !this->workbench && !this->horse && !this->chest;
         const bool searching =
-            creativeMode && (live && live->IsJava() ? javaTab == 5 : creative.tab == ui::kCreativeSearchTab);
+            creativeMode && (live && live->IsJava() ? javaTab == java::creative::kSearchTab
+                                                    : creative.tab == ui::kCreativeSearchTab);
         if (host.screens.IsOpen(Id::Death) || (live && live->Inventory().TakeServerClose()))
             close = true;
         if (this->closeClicked) {
             this->closeClicked = false;
             close = true;
         }
-        const auto typedIs = [&](const InputManager::Typed& t, Action a) {
-            const Binding& b = host.options.GetKey(a);
-            if (t.mouse >= 0)
-                return b.device == Binding::Device::Mouse && b.code == t.mouse;
-            return !t.character && b.device == Binding::Device::Keyboard && t.key == b.code;
-        };
         std::optional<session::JavaScreenView> javaScreen;
         if (live && live->IsJava())
             javaScreen = live->javaScreens.Snapshot();
         const bool anvilTyping = javaScreen && javaScreen->kind == ui::kJavaAnvil && javaScreen->anvilFocused;
         wantsKeyboard = searching || anvilTyping;
         for (const auto& t : host.inputManager.TakeTyped()) {
-            if (close || now - this->openedAt < std::chrono::milliseconds(150))
+            if (close || now - this->openedAt < kOpeningDelay)
                 continue;
             if (!t.character && t.key == Key::Escape)
                 close = true;
-            else if (creativeMode && live && live->IsJava() && JavaCreativeKey(*live, t)) {
-            } else if (anvilTyping) {
+            else if (creativeMode && live && live->IsJava() && JavaCreativeKey(*live, t))
+                continue;
+            else if (anvilTyping) {
                 // GuiRepair.keyTyped: every key the focused GuiTextField handles renames.
                 std::string text = javaScreen->anvilText;
                 ui::TextLimits limits{.maxBytes = 120, .maxChars = 30, .accept = [](uint32_t c) {
@@ -163,19 +159,20 @@ namespace perlin::screen {
                                       }};
                 if (ui::TextEdit::Focused().Apply(t, text, limits))
                     live->javaScreens.EditAnvilName(text);
-                else if (typedIs(t, Action::Inventory))
+                else if (MatchesBinding(t, Action::Inventory))
                     close = true;
             } else if (searching &&
-                       ui::TextEdit::Focused().Apply(t, creative.search, ui::TextLimits{.maxBytes = 50})) {
-            } else if (typedIs(t, Action::Inventory) && !searching)
+                       ui::TextEdit::Focused().Apply(t, creative.search, ui::TextLimits{.maxBytes = 50}))
+                continue;
+            else if (MatchesBinding(t, Action::Inventory) && !searching)
                 close = true;
-            else if (typedIs(t, Action::Drop) && live && this->hoverAddr >= 0)
+            else if (MatchesBinding(t, Action::Drop) && live && this->hoverAddr >= 0)
                 live->Inventory().DropSlot(this->hoverAddr, t.ctrl);
-            else if (typedIs(t, Action::SwapOffhand) && live && this->hoverAddr >= 0)
+            else if (MatchesBinding(t, Action::SwapOffhand) && live && this->hoverAddr >= 0)
                 live->Inventory().SwapOffhand(this->hoverAddr);
             else if (live && this->hoverAddr >= 0) {
                 for (int h = 0; h < 9; h++)
-                    if (typedIs(t, static_cast<Action>(static_cast<int>(Action::Hotbar1) + h))) {
+                    if (MatchesBinding(t, static_cast<Action>(static_cast<int>(Action::Hotbar1) + h))) {
                         live->Inventory().HotbarKey(this->hoverAddr, h);
                         break;
                     }
@@ -681,9 +678,9 @@ namespace perlin::screen {
             this->rightDown = right;
             return;
         }
-        const bool fresh = now - this->openedAt > std::chrono::milliseconds(v.javaEdition ? 0 : 150);
+        const bool acceptsPointer = AcceptsPointer(now, v.javaEdition);
         const bool leftEdge = left && !this->leftDown, rightEdge = right && !this->rightDown;
-        if (live && fresh) {
+        if (live && acceptsPointer) {
             if (this->jsonPanel && this->dragButton == 0 && (leftEdge || rightEdge))
                 this->chestUi.PointerAction(this->hoverId, !leftEdge);
             const bool slotTarget = this->hoverAddr >= 0 && this->hoverAddr != ui::kInvAddrOutput;

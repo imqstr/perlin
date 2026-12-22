@@ -56,12 +56,6 @@ namespace perlin::screen {
     }
 
     bool InventoryScreen::JavaCreativeKey(GameSession& live, const InputManager::Typed& t) {
-        const auto is = [&](Action a) {
-            const Binding& b = host.options.GetKey(a);
-            if (t.mouse >= 0)
-                return b.device == Binding::Device::Mouse && b.code == t.mouse;
-            return !t.character && b.device == Binding::Device::Keyboard && t.key == b.code;
-        };
         const bool hoverSlot = !hoverId.empty() && hoverId != "del" && hoverId[0] != 't' &&
                                hoverId != "scroll" && hoverId != "sbar";
         if (!hoverSlot)
@@ -74,14 +68,14 @@ namespace perlin::screen {
             return false;
         // GuiContainer.checkHotbarKeys: only with an empty cursor.
         for (int h = 0; h < creativeMenu::kHotbarSize; h++)
-            if (is(static_cast<Action>(static_cast<int>(Action::Hotbar1) + h))) {
+            if (MatchesBinding(t, static_cast<Action>(static_cast<int>(Action::Hotbar1) + h))) {
                 if (inv.cursor.Empty())
                     live.javaScreens.ClickCreative(javaTab, target.kind, target.index, h, creativeMenu::Swap);
                 return true;
             }
         if (javaTab == creativeMenu::kSearchTab)
             return false; // the search field takes every other key
-        if (is(Action::Drop)) {
+        if (MatchesBinding(t, Action::Drop)) {
             live.javaScreens.ClickCreative(javaTab, target.kind, target.index, t.ctrl ? 1 : 0,
                                            creativeMenu::Drop);
             return true;
