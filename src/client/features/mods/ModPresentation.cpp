@@ -4,6 +4,7 @@
 #include "client/systems/mods/ModManager.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
+#include "world/level/Dimension.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -72,7 +73,6 @@ namespace perlin {
         if (Clock::now() >= until)
             return;
         if (!f.enabled) {
-
             fog.environmentalStart = fog.renderDistanceStart = 1e6f;
             fog.environmentalEnd = fog.renderDistanceEnd = 1e6f + 1.0f;
             return;
@@ -89,7 +89,7 @@ namespace perlin {
     }
 
     int ModHost::ModFrameLimit(int fps) const {
-        auto& hooks = const_cast<ModHooks&>(modHooks);
+        const auto& hooks = modHooks;
         std::lock_guard lock(hooks.mutex);
         if (hooks.frame.empty())
             return fps;
@@ -111,7 +111,9 @@ namespace perlin {
         if (!mm.Wants(abi::Event::Interact))
             return false;
         abi::Writer w;
-        w.write(abi::EventInteract{kind, x, y, z, static_cast<abi::Face>(std::clamp(face, 0, 5)), entity});
+        const int blockFace =
+            std::clamp(face, static_cast<int>(abi::Face::Down), static_cast<int>(abi::Face::East));
+        w.write(abi::EventInteract{kind, x, y, z, static_cast<abi::Face>(blockFace), entity});
         return mm.Dispatch(abi::Event::Interact, w, 20.0);
     }
 
@@ -282,7 +284,7 @@ namespace perlin {
         if (Clock::now() >= modHooks.time.first)
             return false;
 
-        worldTicks = std::floor(worldTicks / 24000.0) * 24000.0 + modHooks.time.second.timeOfDay;
+        worldTicks = std::floor(worldTicks / kTicksPerDay) * kTicksPerDay + modHooks.time.second.timeOfDay;
         return true;
     }
 
@@ -318,13 +320,21 @@ namespace perlin {
         if (v.fields.has(F::LeftHanded))
             hand.leftHanded = v.leftHanded;
         if (v.fields.has(F::Arm)) {
-            hand.armX = v.armX, hand.armY = v.armY, hand.armZ = v.armZ;
-            hand.armRotX = v.armRotX, hand.armRotY = v.armRotY, hand.armRotZ = v.armRotZ;
+            hand.armX = v.armX;
+            hand.armY = v.armY;
+            hand.armZ = v.armZ;
+            hand.armRotX = v.armRotX;
+            hand.armRotY = v.armRotY;
+            hand.armRotZ = v.armRotZ;
             hand.armScale = v.armScale;
         }
         if (v.fields.has(F::Item)) {
-            hand.itemX = v.itemX, hand.itemY = v.itemY, hand.itemZ = v.itemZ;
-            hand.itemRotX = v.itemRotX, hand.itemRotY = v.itemRotY, hand.itemRotZ = v.itemRotZ;
+            hand.itemX = v.itemX;
+            hand.itemY = v.itemY;
+            hand.itemZ = v.itemZ;
+            hand.itemRotX = v.itemRotX;
+            hand.itemRotY = v.itemRotY;
+            hand.itemRotZ = v.itemRotZ;
             hand.itemScale = v.itemScale;
         }
         return hand;
@@ -522,6 +532,11 @@ namespace perlin {
                 if (b.def.screen == screen && (screen != abi::Screen::Custom || b.plugin == owner))
                     buttons.push_back(b);
         }
+        const auto containsPointer = [&mx, &my](const ModHooks::Button& button) {
+            const auto& bounds = button.def;
+            return mx >= bounds.x && mx < static_cast<float>(bounds.x) + bounds.width && my >= bounds.y &&
+                   my < static_cast<float>(bounds.y) + bounds.height;
+        };
         static bool wasDown = false;
         const bool down = deps.input.IsMouseDown(0);
         const bool clicked = down && !wasDown;
@@ -545,13 +560,14 @@ namespace perlin {
                         it = buttons.begin();
                     modHooks.customFocus = it->def.id;
                 }
-                if (clicked)
-                    for (const auto& b : buttons)
-                        if (mx >= b.def.x && mx < float(b.def.x) + b.def.width && my >= b.def.y &&
-                            my < float(b.def.y) + b.def.height) {
-                            modHooks.customFocus = b.def.id;
+                if (clicked) {
+                    for (const auto& button : buttons) {
+                        if (containsPointer(button)) {
+                            modHooks.customFocus = button.def.id;
                             break;
                         }
+                    }
+                }
                 focused = modHooks.customFocus;
                 activate = action && !modHooks.customActivateDown && !clicked;
                 modHooks.customTabDown = tab;
@@ -560,11 +576,11 @@ namespace perlin {
         }
         bool fired = false;
         for (const ModHooks::Button& b : buttons) {
-            const bool hover = mx >= b.def.x && mx < float(b.def.x) + b.def.width && my >= b.def.y &&
-                               my < float(b.def.y) + b.def.height;
+            const bool hover = containsPointer(b);
             const bool hasFocus = screen == abi::Screen::Custom && focused == b.def.id;
             modScreenButtons.push_back({b.def, hover || hasFocus});
-            if ((hover && clicked || hasFocus && activate) && (!fired || screen != abi::Screen::Custom)) {
+            const bool pressed = (hover && clicked) || (hasFocus && activate);
+            if (pressed && (!fired || screen != abi::Screen::Custom)) {
                 fired = true;
                 abi::Writer w;
                 w.write(abi::EventScreenButton{b.def.id});
