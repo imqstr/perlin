@@ -1,5 +1,7 @@
 #pragma once
 
+#include "client/systems/renderer/chunk/SectionFaces.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -11,13 +13,13 @@ namespace perlin::gpu {
     // Transpose each column's 15 face pairs at mesh upload. Missing sections
     // have no blocked pairs, including the padding above and below a mesh.
     struct CaveColumn {
-        std::array<uint32_t, 15> blocked{};
+        std::array<uint32_t, sectionvis::kPairCount> blocked{};
         unsigned count = 0;
         void Append(uint16_t connections) {
             if (count == 32)
                 return;
             const uint32_t bit = 1u << count++;
-            if ((connections & 0x7fff) != 0x7fff)
+            if ((connections & sectionvis::kAllConnections) != sectionvis::kAllConnections)
                 for (unsigned i = 0; i < blocked.size(); ++i)
                     if (!(connections & (1u << i)))
                         blocked[i] |= bit;
@@ -31,7 +33,7 @@ namespace perlin::gpu {
                 return 0;
             if (a > b)
                 std::swap(a, b);
-            const int pair = a * (11 - a) / 2 + b - a - 1;
+            const int pair = sectionvis::PairIndex(a, b);
             return column ? ~(column->blocked[pair] << shift) : ~0u;
         }
     };
@@ -104,19 +106,22 @@ namespace perlin::gpu {
                         return;
                     }
                     const auto links = connectivity(col);
-                    const int entryX = x < sx ? 5 : 4;
-                    const int entryZ = z < sz ? 3 : 2;
-                    const auto lateral = [&](int exit) {
+                    using sectionvis::Face;
+                    const Face entryX = x < sx ? Face::East : Face::West;
+                    const Face entryZ = z < sz ? Face::South : Face::North;
+                    const auto lateral = [&](Face exit) {
                         return seed | (fromX & links.Links(entryX, exit)) |
                                (fromZ & links.Links(entryZ, exit));
                     };
-                    const uint32_t vertical = links.Links(0, 1);
-                    const uint32_t up = Vertical<true>(lateral(1) & above, vertical) & valid;
-                    const uint32_t down = Vertical<false>(lateral(0) & below, vertical);
-                    const auto exits = [&](int exit) {
-                        return lateral(exit) | (up & links.Links(0, exit)) | (down & links.Links(1, exit));
+                    const uint32_t vertical = links.Links(Face::Down, Face::Up);
+                    const uint32_t up = Vertical<true>(lateral(Face::Up) & above, vertical) & valid;
+                    const uint32_t down = Vertical<false>(lateral(Face::Down) & below, vertical);
+                    const auto exits = [&](Face exit) {
+                        return lateral(exit) | (up & links.Links(Face::Down, exit)) |
+                               (down & links.Links(Face::Up, exit));
                     };
-                    faces[col] = {exits(4), exits(5), exits(2), exits(3)};
+                    faces[col] = {exits(Face::West), exits(Face::East), exits(Face::North),
+                                  exits(Face::South)};
                     reached[col] = direct | up | down;
                 });
             });
