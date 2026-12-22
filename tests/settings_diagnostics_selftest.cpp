@@ -137,11 +137,22 @@ namespace {
         CHECK(tail.truncated && tail.text.size() == diagnostics::kLogSnapshotBytes);
         put(std::string_view("a\0b", 3));
         CHECK(diagnostics::ReadLogSnapshot(path).text == "a?b");
+        tail = diagnostics::ReadLogSnapshot(path, 0);
+        CHECK(tail.available && tail.truncated && tail.text.empty());
+        put("x\xc3\xa9Z\n");
+        CHECK(diagnostics::ReadLogSnapshot(path, 3).text == "Z\n");
+        CHECK(diagnostics::ReadLogSnapshot(path, 4).text == "\xc3\xa9Z\n");
+
+        const auto fixedWidth = [](uint32_t) {
+            return 1.0f;
+        };
+        const auto tabs = diagnostics::WrapLog("x\t\x01", 3.0f, fixedWidth);
+        CHECK(tabs.size() == 2 && tabs[0] == "x  " && tabs[1] == "  ?");
+        const auto carriageReturn = diagnostics::WrapLog("x\r", 1.0f, fixedWidth);
+        CHECK(carriageReturn.size() == 1 && carriageReturn[0] == "x");
         auto lines = diagnostics::WrapLog("ab\r\n\xc3\xa9"
                                           "cd\n",
-                                          2.0f, [](uint32_t) {
-                                              return 1.0f;
-                                          });
+                                          2.0f, fixedWidth);
         CHECK(lines.size() == 4 && lines[0] == "ab" &&
               lines[1] == "\xc3\xa9"
                           "c" &&
