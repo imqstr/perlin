@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/ui/TextFieldRuns.hpp"
 #include "SettingsView.hpp"
@@ -103,7 +104,7 @@ namespace perlin::screen {
                 };
                 if (button(l.right - l.button)) {
                     services.options.Save();
-                    view = 0;
+                    view = pause_view::kMenu;
                     signature.clear();
                     optionsUi.signature.clear();
                     hud.Overlay().ClearOverlay();
@@ -149,7 +150,8 @@ namespace perlin::screen {
             m.rows[optionsUi.drag].apply(v.Fraction(x), false);
         }
 
-        if (view != 1 || optionsUi.page != 0 || optionsUi.touchEditing || !IsOpen()) {
+        if (view != pause_view::kOptions || optionsUi.page != options_page::kMain || optionsUi.touchEditing ||
+            !IsOpen()) {
             optionsUi.drag = -1;
             optionsUi.signature.clear();
             return;

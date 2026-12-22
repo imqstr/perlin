@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
@@ -22,7 +23,8 @@ namespace perlin::screen {
             optionsUi.signature.clear();
             optionsUi.bindCapture = -1;
         };
-        const bool redesigned = ui::UiExperiments() && this->view == 1 && optionsUi.page == 0;
+        const bool redesigned = ui::UiExperiments() && this->view == pause_view::kOptions &&
+                                optionsUi.page == options_page::kMain;
         if (redesigned && panelSaved && !down && !leftDown && !panel.focused && !optionsUi.rightDown &&
             !host.input.IsMouseDown(Mouse::Right) && optionsUi.typingRow < 0 && !host.inputManager.Scroll() &&
             panel.lastX == mx && panel.lastY == my && guiW == panel.lastWidth && guiH == panel.lastHeight &&
@@ -41,33 +43,34 @@ namespace perlin::screen {
         const auto buildModel = [&](OptionsModel& m) {
             if (redesigned)
                 BuildSettingsPanel(m, f);
-            else if (this->view == 3)
+            else if (this->view == pause_view::kWorld)
                 BuildWorldOptions(m, f);
-            else if (this->view == 4)
+            else if (this->view == pause_view::kMods)
                 BuildModsOptions(m, f);
-            else if (optionsUi.page == 0)
+            else if (optionsUi.page == options_page::kMain)
                 BuildMainOptions(m, f);
-            else if (optionsUi.page == 1)
+            else if (optionsUi.page == options_page::kVideo)
                 BuildVideoOptions(m, f);
-            else if (optionsUi.page == 7)
+            else if (optionsUi.page == options_page::kResourcePacks)
                 BuildResourcePacksOptions(m, f);
-            else if (optionsUi.page == 8)
+            else if (optionsUi.page == options_page::kShaderPacks)
                 BuildShaderPacksOptions(m, f);
-            else if (optionsUi.page == 2)
+            else if (optionsUi.page == options_page::kSound)
                 BuildSoundOptions(m, f);
-            else if (optionsUi.page == 3)
+            else if (optionsUi.page == options_page::kControls)
                 BuildControlsOptions(m, f);
-            else if (optionsUi.page == 11)
+            else if (optionsUi.page == options_page::kModSettings)
                 BuildModSettingsOptions(m, f);
-            else if (optionsUi.page == 10 && services.renderer && services.renderer->JavaShaderPackActive())
+            else if (optionsUi.page == options_page::kShaderSettings && services.renderer &&
+                     services.renderer->JavaShaderPackActive())
                 BuildJavaShaderSettingsOptions(m, f);
-            else if (optionsUi.page == 10)
+            else if (optionsUi.page == options_page::kShaderSettings)
                 BuildShaderSettingsOptions(m, f);
-            else if (optionsUi.page == 9)
+            else if (optionsUi.page == options_page::kSkin)
                 BuildSkinOptions(m, f);
-            else if (optionsUi.page == 4)
+            else if (optionsUi.page == options_page::kPerlin)
                 BuildPerlinOptions(m, f);
-            else if (optionsUi.page == 12)
+            else if (optionsUi.page == options_page::kChat)
                 BuildChatOptions(m, f);
             else
                 BuildKeyBindsOptions(m, f);
@@ -176,8 +179,9 @@ namespace perlin::screen {
             }
             row.icon = r.icon;
             row.formatted = r.formatted;
-            if ((optionsUi.page == 11 && this->view == 1) ||
-                (optionsUi.page == 10 && services.renderer && services.renderer->JavaShaderPackActive())) {
+            if ((optionsUi.page == options_page::kModSettings && this->view == pause_view::kOptions) ||
+                (optionsUi.page == options_page::kShaderSettings && services.renderer &&
+                 services.renderer->JavaShaderPackActive())) {
                 const size_t idx = view.size();
                 if (idx < packUi.modRowTips.size())
                     row.tip = packUi.modRowTips[idx];
@@ -334,16 +338,19 @@ namespace perlin::screen {
                 if (inside(layout.doneX, layout.doneY, layout.doneW, layout.h) && optionsUi.drag < 0 &&
                     !optionsUi.scrollDrag) {
                     services.options.Save();
-                    if (this->view == 1 && optionsUi.page == 11) {
+                    if (this->view == pause_view::kOptions && optionsUi.page == options_page::kModSettings) {
                         services.manager.SettingsClosed(services.modRequest.settingsFor);
-                        this->view = 4;
-                        optionsUi.page = 0;
+                        this->view = pause_view::kMods;
+                        optionsUi.page = options_page::kMain;
                         optionsUi.sub = 0;
-                    } else if (this->view == 1 && optionsUi.page != 0) {
-                        optionsUi.page = optionsUi.page == 5 ? 3 : optionsUi.page == 10 ? 8 : 0;
+                    } else if (this->view == pause_view::kOptions && optionsUi.page != options_page::kMain) {
+                        optionsUi.page =
+                            optionsUi.page == options_page::kKeyBindings      ? options_page::kControls
+                            : optionsUi.page == options_page::kShaderSettings ? options_page::kShaderPacks
+                                                                              : options_page::kMain;
                         optionsUi.sub = 0;
                     } else {
-                        this->view = 0;
+                        this->view = pause_view::kMenu;
                         this->signature.clear();
                     }
                     optionsUi.signature.clear();
@@ -537,16 +544,16 @@ namespace perlin::screen {
                      services.options.fov = std::round(30.0f + std::clamp(f, 0.0f, 1.0f) * 80.0f);
                  });
         m.rows.back().wide = true;
-        m.Nav(i18n::TrOr("perlin.wardrobe.skinCustomization", "Skin Customization..."), 9);
-        m.Nav(i18n::TrOr("options.sounds.title", "Music & Sounds..."), 2);
-        m.Nav(i18n::TrOr("options.videoTitle", "Video Settings..."), 1);
-        m.Nav(i18n::TrOr("options.controls", "Controls..."), 3);
-        m.Nav(i18n::TrOr("options.language", "Language..."), 6);
-        m.Nav(i18n::TrOr("options.chat", "Chat Settings..."), 12);
-        m.Nav(i18n::TrOr("resourcePack.title", "Resource Packs..."), 7);
-        m.Nav(i18n::TrOr("perlin.shaderPacks", "Shader Packs..."), 8);
-        m.Nav(i18n::TrOr("perlin.options.perlin", "Perlin Settings..."), 4);
-        m.Nav(i18n::TrOr("perlin.options.storage", "Storage..."), 13);
+        m.Nav(i18n::TrOr("perlin.wardrobe.skinCustomization", "Skin Customization..."), options_page::kSkin);
+        m.Nav(i18n::TrOr("options.sounds.title", "Music & Sounds..."), options_page::kSound);
+        m.Nav(i18n::TrOr("options.videoTitle", "Video Settings..."), options_page::kVideo);
+        m.Nav(i18n::TrOr("options.controls", "Controls..."), options_page::kControls);
+        m.Nav(i18n::TrOr("options.language", "Language..."), options_page::kLanguage);
+        m.Nav(i18n::TrOr("options.chat", "Chat Settings..."), options_page::kChat);
+        m.Nav(i18n::TrOr("resourcePack.title", "Resource Packs..."), options_page::kResourcePacks);
+        m.Nav(i18n::TrOr("perlin.shaderPacks", "Shader Packs..."), options_page::kShaderPacks);
+        m.Nav(i18n::TrOr("perlin.options.perlin", "Perlin Settings..."), options_page::kPerlin);
+        m.Nav(i18n::TrOr("perlin.options.storage", "Storage..."), options_page::kStorage);
     }
 
     void PauseScreen::BuildChatOptions(OptionsModel& m, PauseFrame&) {
@@ -656,7 +663,7 @@ namespace perlin::screen {
             }
         }
         head(i18n::TrOr("perlin.options.header.app", "App"));
-        m.Nav("Logs...", 14);
+        m.Nav("Logs...", options_page::kLogs);
         m.rows.back().wide = true;
         const bool updates = services.updateSupported();
         if (updates)

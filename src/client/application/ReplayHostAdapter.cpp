@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/application/ReplayHostAdapter.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/ScreenManager.hpp"
@@ -50,8 +51,8 @@ namespace perlin {
     void ReplayHostAdapter::OpenPauseOptions(std::chrono::steady_clock::time_point now) {
         screen::PauseScreen& pause = deps.pause;
         deps.screens.Open(pause);
-        pause.view = 1;
-        pause.optionsUi.page = 0;
+        pause.view = pause_view::kOptions;
+        pause.optionsUi.page = options_page::kMain;
         pause.optionsUi.sub = 0;
         pause.openedAt = now;
         pause.signature.clear();

@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/PauseNavigation.hpp"
 #include "options/SettingsPanel.hpp"
 #include "client/screen/OverlayScreen.hpp"
 #include "client/ui/Scene.hpp"
@@ -313,8 +314,9 @@ namespace perlin::screen {
         Claim Update(Frame& frame) override;
         void UpdatePauseScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         bool OnChatSettings() const {
-            return view == 1 && (optionsUi.page == 12 ||
-                                 (panelSaved && optionsUi.page == 0 && panel.page == settings::Page::Chat));
+            return view == pause_view::kOptions && (optionsUi.page == options_page::kChat ||
+                                                    (panelSaved && optionsUi.page == options_page::kMain &&
+                                                     panel.page == settings::Page::Chat));
         }
 
         settings::State panel;
@@ -323,11 +325,11 @@ namespace perlin::screen {
         void UpdateSettingsPanel(OptionsModel&, PauseFrame&);
         void RestorePanelPage(settings::Page, const Options&, PauseFrame&);
         bool previewOpened = false, players = false;
-        int view = 0;
+        int view = pause_view::kMenu;
         WardrobeState wardrobe;
 
         struct OptionsMenu {
-            int drag = -1, page = 0, sub = 0;
+            int drag = -1, page = options_page::kMain, sub = 0;
             std::string dragLabel;
             int bindCapture = -1, controlsTab = 0, bindDevice = 0;
             bool bindWasCapturing = false;

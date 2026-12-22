@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "util/PackPath.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
@@ -39,10 +40,10 @@ namespace perlin::screen {
         services.commitTexturePacks();
         services.options.Save();
         packUi.shaderPendingInit = false;
-        if (this->view == 4)
-            this->view = 0;
+        if (this->view == pause_view::kMods)
+            this->view = pause_view::kMenu;
         else
-            optionsUi.page = 0;
+            optionsUi.page = options_page::kMain;
         optionsUi.signature.clear();
         this->signature.clear();
         f.hud.Overlay().ClearOverlay();
@@ -106,20 +107,20 @@ namespace perlin::screen {
         in.gy = f.my / scale;
         in.click = f.down && !this->leftDown && f.clickReady;
         in.wheel = host.inputManager.Scroll() * 20.0f;
-        const int page = view == 1 ? optionsUi.page : -2;
+        const int page = view == pause_view::kOptions ? optionsUi.page : -2;
         if (packUi.scrollPage != page || !f.down) {
             packUi.scrollA.Reset();
             packUi.scrollB.Reset();
             storageUi.drag.Reset();
         }
         packUi.scrollPage = page;
-        if (this->view == 1 && optionsUi.page == 7)
+        if (this->view == pause_view::kOptions && optionsUi.page == options_page::kResourcePacks)
             UpdateResourcePackPage(f, in);
-        else if (this->view == 1 && optionsUi.page == 6)
+        else if (this->view == pause_view::kOptions && optionsUi.page == options_page::kLanguage)
             UpdateLanguagePage(f, in);
-        else if (this->view == 1 && optionsUi.page == 8)
+        else if (this->view == pause_view::kOptions && optionsUi.page == options_page::kShaderPacks)
             UpdateShaderPackPage(f, in);
-        else if (this->view == 1 && optionsUi.page == 13)
+        else if (this->view == pause_view::kOptions && optionsUi.page == options_page::kStorage)
             UpdateStoragePage(f, in);
         else
             UpdateModsPage(f, in);
@@ -310,7 +311,7 @@ namespace perlin::screen {
         if (clicked && !barUsed && gy >= layout.buttonY && gy < layout.buttonY + 20.0f) {
             if (gx >= layout.doneX && gx < layout.doneX + layout.buttonW) {
                 logUi = {};
-                optionsUi.page = panelSaved ? 0 : 4;
+                optionsUi.page = panelSaved ? options_page::kMain : options_page::kPerlin;
                 optionsUi.signature.clear();
                 f.hud.Overlay().ClearOverlay();
                 leftDown = f.down;
@@ -517,7 +518,7 @@ namespace perlin::screen {
             } else if (inside(l.settingsX, l.row1Y, l.btnW1, 20.0f)) {
                 apply();
                 packUi.shaderPendingInit = false;
-                optionsUi.page = 10;
+                optionsUi.page = options_page::kShaderSettings;
                 optionsUi.sub = 0;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();

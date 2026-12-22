@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModViews.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
@@ -44,11 +45,11 @@ namespace perlin {
             return s.workbench ? abi::Screen::Workbench : abi::Screen::Inventory;
         if (s.pause) {
             switch (s.pauseView) {
-            case 1:
+            case pause_view::kOptions:
                 return abi::Screen::Options;
-            case 4:
+            case pause_view::kMods:
                 return abi::Screen::Mods;
-            case 5:
+            case pause_view::kWardrobe:
                 return abi::Screen::Wardrobe;
             default:
                 return abi::Screen::Pause;

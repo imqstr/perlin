@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/application/PerlinFrame.hpp"
@@ -105,7 +106,8 @@ namespace perlin {
                         keyboard = true;
                     if (pause.IsOpen() && pause.optionsUi.bindCapture < 0 &&
                         (pause.optionsUi.typingRow >= 0 ||
-                         (pause.view == 1 && pause.optionsUi.page == 0 && pause.panel.focused)))
+                         (pause.view == pause_view::kOptions && pause.optionsUi.page == options_page::kMain &&
+                          pause.panel.focused)))
                         keyboard = true;
 #else
                     if (inventory.IsOpen() && inventory.creative.tab == ui::kCreativeSearchTab)
@@ -146,8 +148,8 @@ namespace perlin {
                             scope.detail = static_cast<uint32_t>(title.tab);
                     } else if (scope.screenId == Id::Pause) {
                         scope.page = pause.view;
-                        if (pause.view == 1)
-                            scope.detail = pause.optionsUi.page == 0
+                        if (pause.view == pause_view::kOptions)
+                            scope.detail = pause.optionsUi.page == options_page::kMain
                                                ? 100u + static_cast<uint32_t>(pause.panel.page)
                                                : pause.optionsUi.page;
                     } else if (scope.screenId == Id::Form)

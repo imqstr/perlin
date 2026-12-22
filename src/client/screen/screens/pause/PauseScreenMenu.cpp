@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
@@ -31,17 +32,17 @@ namespace perlin::screen {
             this->view = services.modRequest.openView;
             optionsUi.page = services.modRequest.openPage;
             optionsUi.sub = 0;
-            if (this->view == 5)
+            if (this->view == pause_view::kWardrobe)
                 this->wardrobe.init = false;
-            if (optionsUi.page == 11 && !services.modRequest.settingsFor.empty())
+            if (optionsUi.page == options_page::kModSettings && !services.modRequest.settingsFor.empty())
                 packUi.modSelected = services.modRequest.settingsFor;
-            services.modRequest.openView = -1;
-            services.modRequest.openPage = 0;
+            services.modRequest.openView = pause_view::kNoRequest;
+            services.modRequest.openPage = options_page::kMain;
             this->signature.clear();
             optionsUi.signature.clear();
             hud.Overlay().ClearOverlay();
         }
-        if (!this->IsOpen() || this->view == 0) {
+        if (!this->IsOpen() || this->view == pause_view::kMenu) {
             if (panelSaved) {
                 panelSaved.reset();
                 panel = {};
@@ -51,10 +52,10 @@ namespace perlin::screen {
         if (!this->IsOpen() && services.title.options && services.title.active) {
             host.screens.Open(*this);
             this->view = services.title.openView;
-            services.title.openView = 1;
-            if (this->view == 5)
+            services.title.openView = pause_view::kOptions;
+            if (this->view == pause_view::kWardrobe)
                 this->wardrobe.init = false;
-            optionsUi.page = 0;
+            optionsUi.page = options_page::kMain;
             optionsUi.sub = 0;
             this->openedAt = now;
             this->signature.clear();
@@ -68,13 +69,14 @@ namespace perlin::screen {
             this->previewOpened = true;
             host.screens.Open(*this);
             this->view = PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")
-                             ? (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x77   ? 3
-                                : PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x6d ? 4
-                                : PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x64 ? 5
-                                                                                  : 1)
-                             : 0;
-            optionsUi.page =
-                PERLIN_ENV("PERLIN_PREVIEW_OPTIONS") ? std::atoi(PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")) : 0;
+                             ? (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x77   ? pause_view::kWorld
+                                : PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x6d ? pause_view::kMods
+                                : PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x64 ? pause_view::kWardrobe
+                                                                                  : pause_view::kOptions)
+                             : pause_view::kMenu;
+            optionsUi.page = PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")
+                                 ? std::atoi(PERLIN_ENV("PERLIN_PREVIEW_OPTIONS"))
+                                 : options_page::kMain;
             this->openedAt = now;
             this->signature.clear();
             host.inputManager.TakeTyped();
@@ -83,7 +85,7 @@ namespace perlin::screen {
         } else if (!this->IsOpen() && !live && !preview && host.inputManager.Pressed(Action::Pause)) {
             host.captureCursor(false);
         }
-        if (this->view != 5 || !this->IsOpen())
+        if (this->view != pause_view::kWardrobe || !this->IsOpen())
             this->wardrobe.init = false;
         if (!this->IsOpen()) {
             if (logUi.initialized)
@@ -112,7 +114,8 @@ namespace perlin::screen {
                     optionsUi.signature.clear();
                     continue;
                 }
-                if (ui::UiExperiments() && view == 1 && optionsUi.page == 0) {
+                if (ui::UiExperiments() && view == pause_view::kOptions &&
+                    optionsUi.page == options_page::kMain) {
                     panel.refresh = {};
                     if (!t.character && t.ctrl && t.key == 'F') {
                         panel.focused = true;
@@ -138,34 +141,37 @@ namespace perlin::screen {
                         continue;
                     }
                 }
-                if (this->view == 4) {
+                if (this->view == pause_view::kMods) {
                     ui::TextEdit::Focused().Apply(t, packUi.modSearch, ui::TextLimits{.maxBytes = 40});
                 }
                 if (!t.character && t.key == Key::Escape &&
                     now - this->openedAt > std::chrono::milliseconds(100)) {
-                    if (this->view == 1 && optionsUi.page == 11) {
+                    if (this->view == pause_view::kOptions && optionsUi.page == options_page::kModSettings) {
                         services.manager.SettingsClosed(services.modRequest.settingsFor);
-                        this->view = 4;
-                        optionsUi.page = 0;
+                        this->view = pause_view::kMods;
+                        optionsUi.page = options_page::kMain;
                         optionsUi.sub = 0;
                         optionsUi.signature.clear();
                         hud.Overlay().ClearOverlay();
-                    } else if (this->view == 1 && optionsUi.page != 0) {
-                        if (optionsUi.page == 14)
+                    } else if (this->view == pause_view::kOptions && optionsUi.page != options_page::kMain) {
+                        if (optionsUi.page == options_page::kLogs)
                             logUi = {};
                         services.commitTexturePacks();
                         services.options.Save();
                         packUi.shaderPendingInit = false;
-                        optionsUi.page = optionsUi.page == 14   ? (panelSaved ? 0 : 4)
-                                         : optionsUi.page == 5  ? (panelSaved ? 0 : 3)
-                                         : optionsUi.page == 10 ? 8
-                                                                : 0;
+                        optionsUi.page = optionsUi.page == options_page::kLogs
+                                             ? (panelSaved ? options_page::kMain : options_page::kPerlin)
+                                         : optionsUi.page == options_page::kKeyBindings
+                                             ? (panelSaved ? options_page::kMain : options_page::kControls)
+                                         : optionsUi.page == options_page::kShaderSettings
+                                             ? options_page::kShaderPacks
+                                             : options_page::kMain;
                         optionsUi.sub = 0;
                         optionsUi.kbScroll = 0;
                         optionsUi.signature.clear();
                         hud.Overlay().ClearOverlay();
-                    } else if (this->view != 0) {
-                        if (this->view == 7 && live) {
+                    } else if (this->view != pause_view::kMenu) {
+                        if (this->view == pause_view::kJavaAdvancements && live) {
                             if (live->IsJava1122())
                                 live->javaScreens.SelectAdvancementTab(std::nullopt);
                             else
@@ -173,7 +179,7 @@ namespace perlin::screen {
                         }
 
                         services.options.Save();
-                        this->view = 0;
+                        this->view = pause_view::kMenu;
                         optionsUi.signature.clear();
                         this->signature.clear();
                         hud.Overlay().ClearOverlay();
@@ -182,10 +188,11 @@ namespace perlin::screen {
                     }
                 }
             }
-        if ((services.title.options || services.replay.Playing()) && this->IsOpen() && this->view == 0)
+        if ((services.title.options || services.replay.Playing()) && this->IsOpen() &&
+            this->view == pause_view::kMenu)
             resume = true;
         if (resume) {
-            if (this->view == 7 && live) {
+            if (this->view == pause_view::kJavaAdvancements && live) {
                 if (live->IsJava1122())
                     live->javaScreens.SelectAdvancementTab(std::nullopt);
                 else
@@ -195,7 +202,7 @@ namespace perlin::screen {
                 services.title.options = false;
                 services.title.signature.clear();
             }
-            this->view = 0;
+            this->view = pause_view::kMenu;
             hud.Overlay().ClearOverlay();
             host.screens.Close(*this);
             if (!host.chat.IsOpen() && !host.screens.IsOpen(Id::Death) && !host.screens.IsOpen(Id::Inventory))
@@ -228,19 +235,19 @@ namespace perlin::screen {
         }
         const bool clickReady = now - this->openedAt > std::chrono::milliseconds(150);
         PauseFrame f{hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady};
-        if (this->view == 1 && optionsUi.page == 14)
+        if (this->view == pause_view::kOptions && optionsUi.page == options_page::kLogs)
             return UpdateLogsPage(f);
         if (logUi.initialized)
             logUi = {};
-        if (this->view == 1 && optionsUi.page == 5)
+        if (this->view == pause_view::kOptions && optionsUi.page == options_page::kKeyBindings)
             return UpdateKeybindPage(f);
-        if (this->view == 5)
+        if (this->view == pause_view::kWardrobe)
             return UpdateWardrobe(f);
-        if (this->view == 7 && live && live->IsJava1122())
+        if (this->view == pause_view::kJavaAdvancements && live && live->IsJava1122())
             return UpdateJavaAdvancements(f);
-        if (this->view == 6 || this->view == 7)
+        if (this->view == pause_view::kJavaStatistics || this->view == pause_view::kJavaAdvancements)
             return UpdateJavaStatistics(f);
-        if (this->view != 1 || optionsUi.page != 13) {
+        if (this->view != pause_view::kOptions || optionsUi.page != options_page::kStorage) {
             storageUi.initialized = false;
             storageUi.drag.Reset();
             for (const auto& key : storageUi.iconKeys)
@@ -249,11 +256,13 @@ namespace perlin::screen {
                 ++storageUi.iconRevision;
             storageUi.iconKeys.clear();
         }
-        if ((this->view == 1 &&
-             (optionsUi.page == 6 || optionsUi.page == 7 || optionsUi.page == 8 || optionsUi.page == 13)) ||
-            this->view == 4)
+        if ((this->view == pause_view::kOptions &&
+             (optionsUi.page == options_page::kLanguage || optionsUi.page == options_page::kResourcePacks ||
+              optionsUi.page == options_page::kShaderPacks || optionsUi.page == options_page::kStorage)) ||
+            this->view == pause_view::kMods)
             return UpdatePackMenu(f);
-        if (this->view == 1 || this->view == 3 || this->view == 4)
+        if (this->view == pause_view::kOptions || this->view == pause_view::kWorld ||
+            this->view == pause_view::kMods)
             return UpdateOptionsMenu(f);
         UpdatePauseMenu(f);
     }
@@ -263,7 +272,7 @@ namespace perlin::screen {
         if (services.title.options) {
             services.title.options = false;
             services.title.signature.clear();
-            this->view = 0;
+            this->view = pause_view::kMenu;
             host.screens.Close(*this);
             hud.Overlay().ClearOverlay();
             return;
@@ -340,17 +349,18 @@ namespace perlin::screen {
             } else if (hover == ui::kPauseQuitId && !preview) {
                 services.leaveToServerList(hud);
             } else if (hover == "advancements" && t.showAdvancements) {
-                this->view = 7;
+                this->view = pause_view::kJavaAdvancements;
                 advancementTab.clear();
                 advancementScroll = 0;
                 advancementDrag.Reset();
                 this->signature.clear();
                 hud.Overlay().ClearOverlay();
             } else if (t.showJavaStats && (hover == "javastats" || hover == "javaadvancements")) {
-                this->view = hover == "javastats" ? 6 : 7;
+                this->view =
+                    hover == "javastats" ? pause_view::kJavaStatistics : pause_view::kJavaAdvancements;
                 javaStatsScroll = 0;
                 javaStatsDrag.Reset();
-                if (this->view == 6)
+                if (this->view == pause_view::kJavaStatistics)
                     live->javaScreens.RequestStatistics();
                 else {
                     advancementPanel = {};
@@ -366,20 +376,20 @@ namespace perlin::screen {
             } else if (hover == ui::kPauseBugsId) {
                 services.openUrl("https://github.com/theselauraproject/perlin/issues/new?labels=bug");
             } else if (hover == ui::kPauseWardrobeId) {
-                this->view = 5;
+                this->view = pause_view::kWardrobe;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();
             } else if (hover == ui::kPauseModsId) {
-                this->view = 4;
+                this->view = pause_view::kMods;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();
             } else if (hover == ui::kPauseWorldId) {
-                this->view = 3;
+                this->view = pause_view::kWorld;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();
             } else if (hover == ui::kPauseOptionsId) {
-                this->view = 1;
-                optionsUi.page = 0;
+                this->view = pause_view::kOptions;
+                optionsUi.page = options_page::kMain;
                 optionsUi.sub = 0;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();
@@ -391,11 +401,11 @@ namespace perlin::screen {
     void PauseScreen::UpdateJavaStatistics(PauseFrame& f) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
         if (!live || !live->IsJava()) {
-            view = 0;
+            view = pause_view::kMenu;
             signature.clear();
             return;
         }
-        if (view == 7)
+        if (view == pause_view::kJavaAdvancements)
             return UpdateAdvancementTree(f);
 
         std::vector<ui::ListRow> rows;
@@ -431,7 +441,7 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(mx / float(scale), my / float(scale));
         hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
         if (!dragged && !down && leftDown && clickReady && hud.Overlay().OverlayHover() == "listdone") {
-            view = 0;
+            view = pause_view::kMenu;
             signature.clear();
             hud.Overlay().ClearOverlay();
         }
@@ -461,7 +471,7 @@ namespace perlin::screen {
             const auto hover = overlay.OverlayHover();
             if (hover == "listdone") {
                 f.live->javaScreens.SetAdvancementsOpen(false);
-                view = 0;
+                view = pause_view::kMenu;
                 signature.clear();
                 overlay.ClearOverlay();
                 advancementPanel = {};
@@ -478,7 +488,7 @@ namespace perlin::screen {
     void PauseScreen::UpdateJavaAdvancements(PauseFrame& f) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
         if (!live || !live->IsJava1122()) {
-            view = 0;
+            view = pause_view::kMenu;
             signature.clear();
             return;
         }
@@ -564,7 +574,7 @@ namespace perlin::screen {
             const auto hover = hud.Overlay().OverlayHover();
             if (hover == "listdone") {
                 live->javaScreens.SelectAdvancementTab(std::nullopt);
-                view = 0;
+                view = pause_view::kMenu;
                 signature.clear();
                 hud.Overlay().ClearOverlay();
             } else {
@@ -839,7 +849,7 @@ namespace perlin::screen {
                 optionsUi.signature.clear();
             } else if (inside(kl.doneX, kl.doneY, kl.doneW, 20.0f)) {
                 services.options.Save();
-                optionsUi.page = panelSaved ? 0 : 3;
+                optionsUi.page = panelSaved ? options_page::kMain : options_page::kControls;
                 optionsUi.kbScroll = 0;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();
@@ -886,7 +896,7 @@ namespace perlin::screen {
                        services.pickFile, hud, services.uiAssets, live, optionsUi.signature,
                        services.activeJavaAuth, services.loadJavaWardrobe, services.applyJavaWardrobe});
         if (controller.Update(frame) == WardrobeController::Outcome::Done) {
-            this->view = 0;
+            this->view = pause_view::kMenu;
             this->signature.clear();
             optionsUi.signature.clear();
             hud.Overlay().ClearOverlay();

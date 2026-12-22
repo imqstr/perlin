@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include <algorithm>
@@ -249,8 +250,8 @@ namespace perlin::screen {
             } else if (detail.valid && detail.hasSettings &&
                        inside(l.settingsX, l.detailBtnY - 1.0f, l.settingsW, 20.0f)) {
                 services.modRequest.settingsFor = packUi.modSelected;
-                this->view = 1;
-                optionsUi.page = 11;
+                this->view = pause_view::kOptions;
+                optionsUi.page = options_page::kModSettings;
                 optionsUi.sub = 0;
                 optionsUi.signature.clear();
                 hud.Overlay().ClearOverlay();

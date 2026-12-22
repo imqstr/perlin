@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/ui/Notifications.hpp"
 #include "perlin_abi.h"
 #if PERLIN_API_REVISION >= 9
@@ -67,7 +68,7 @@ namespace perlin {
         struct ScreenFlags {
             bool death = false, inventory = false, workbench = false, pause = false, disconnect = false,
                  editor = false;
-            int pauseView = 0;
+            int pauseView = pause_view::kMenu;
         };
         struct FrameStats {
             int fps = 0;

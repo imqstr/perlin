@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/screen/screens/title/TitleController.hpp"
 #include "network/java/JavaTarget.hpp"
 #include "client/ui/TitleProtocolPicker.hpp"
@@ -195,7 +196,7 @@ namespace perlin::screen {
                 ports.AddPreviewAccounts();
             title.page = ui::TitlePage::Accounts;
         } else if (page == "mods" || page == "wardrobe") {
-            titleScreen.openView = page == "mods" ? 4 : 5;
+            titleScreen.openView = page == "mods" ? pause_view::kMods : pause_view::kWardrobe;
             titleScreen.options = true;
         }
     }
@@ -716,11 +717,11 @@ namespace perlin::screen {
             showPage(ui::TitlePage::Servers);
             OpenServerTab(ui::ServerTab::Lan);
         } else if (hover == ui::kTitleOptions) {
-            OpenTitleOptions(1);
+            OpenTitleOptions(pause_view::kOptions);
         } else if (hover == ui::kTitleMods) {
-            OpenTitleOptions(4);
+            OpenTitleOptions(pause_view::kMods);
         } else if (hover == ui::kTitleWardrobe) {
-            OpenTitleOptions(5);
+            OpenTitleOptions(pause_view::kWardrobe);
         } else if (hover == ui::kTitleQuit) {
             ports.Quit();
         } else if (hover == ui::kServerJoin) {

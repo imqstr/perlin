@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/particle/ParticleSystem.hpp"
 #include "client/ui/SettingInfo.hpp"
@@ -113,7 +114,7 @@ namespace perlin::screen {
                 m.rows.back().keywords = lang.code + " locale translation";
             }
             if (m.rows.back().header)
-                m.Nav("Language...", 6);
+                m.Nav("Language...", options_page::kLanguage);
         }
         const auto binding = [&](int device, int index, std::string name, const std::string& key) {
             m.rows.emplace_back(std::move(name), key.empty() ? "Unbound" : key, -1.f,
@@ -122,7 +123,7 @@ namespace perlin::screen {
                                         return;
                                     optionsUi.bindDevice = device;
                                     optionsUi.bindCapture = -1;
-                                    optionsUi.page = 5;
+                                    optionsUi.page = options_page::kKeyBindings;
                                     panel.keyTarget = index;
                                     optionsUi.signature.clear();
                                 });
@@ -154,11 +155,11 @@ namespace perlin::screen {
         }
         if (wants(Page::Shaders)) {
             m.Group(Page::Shaders, "Shaders");
-            m.Nav("Manage Shader Packs", 8);
+            m.Nav("Manage Shader Packs", options_page::kShaderPacks);
             m.rows.back().keywords =
                 "vibrant visuals path tracing built in java shader pack settings " + opts.shaderPack;
             if (!opts.shaderPack.empty()) {
-                m.Nav("Shader Pack Settings", 10);
+                m.Nav("Shader Pack Settings", options_page::kShaderSettings);
                 // Keep the pack's own editor for profiles, dependencies and reloads.
                 if (!query.empty()) {
                     auto& terms = m.rows.back().keywords;
@@ -177,14 +178,14 @@ namespace perlin::screen {
         }
         if (wants(Page::Resources)) {
             m.Group(Page::Resources, "Textures");
-            m.Nav("Manage Resource Packs", 7);
+            m.Nav("Manage Resource Packs", options_page::kResourcePacks);
             m.rows.back().keywords = "texture packs active available import";
             for (const auto& pack : opts.texturePacks)
                 m.rows.back().keywords += " " + pack;
         }
         if (wants(Page::Storage)) {
             m.Group(Page::Storage, "Local Data");
-            m.Nav("Manage Storage", 13);
+            m.Nav("Manage Storage", options_page::kStorage);
             m.rows.back().keywords = "cache worlds delete downloads size disk";
         }
         if (wants(Page::World)) {

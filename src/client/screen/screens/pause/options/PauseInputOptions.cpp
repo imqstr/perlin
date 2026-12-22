@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/javashaders/ShaderScreens.hpp"
@@ -49,7 +50,7 @@ namespace perlin::screen {
             m.rows.push_back({label, "", -1.0f, [this, device](float, bool click) {
                                   if (click) {
                                       optionsUi.bindDevice = device;
-                                      optionsUi.page = 5;
+                                      optionsUi.page = options_page::kKeyBindings;
                                       optionsUi.sub = 0;
                                       optionsUi.signature.clear();
                                       optionsUi.bindCapture = -1;
@@ -306,7 +307,7 @@ namespace perlin::screen {
             {i18n::TrOr("perlin.wardrobe", "Wardrobe..."), "", -1.0f, [this, &hud](float, bool click) {
                  if (click) {
                      services.options.Save();
-                     this->view = 5;
+                     this->view = pause_view::kWardrobe;
                      optionsUi.signature.clear();
                      hud.Overlay().ClearOverlay();
                  }

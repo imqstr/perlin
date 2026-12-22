@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
@@ -421,26 +422,26 @@ namespace perlin {
             const auto screen = r.read<abi::Screen>();
             if (!r.Ok())
                 return Status::BadArguments;
-            int view = 0;
+            int view = pause_view::kMenu;
             switch (screen) {
             case abi::Screen::Pause:
-                view = 0;
+                view = pause_view::kMenu;
                 break;
             case abi::Screen::Options:
-                view = 1;
+                view = pause_view::kOptions;
                 break;
             case abi::Screen::Mods:
-                view = 4;
+                view = pause_view::kMods;
                 break;
             case abi::Screen::Wardrobe:
-                view = 5;
+                view = pause_view::kWardrobe;
                 break;
             default:
                 return Status::BadArguments;
             }
             scope.PostMain([this, view] {
                 deps.uiRequest.openView = view;
-                deps.uiRequest.openPage = 0;
+                deps.uiRequest.openPage = options_page::kMain;
                 deps.uiRequest.settingsFor.clear();
             });
             return Status::Ok;
@@ -455,8 +456,8 @@ namespace perlin {
             if (!deps.manager.HasSettings(target))
                 return Status::NotFound;
             scope.PostMain([this, target] {
-                deps.uiRequest.openView = 1;
-                deps.uiRequest.openPage = 11;
+                deps.uiRequest.openView = pause_view::kOptions;
+                deps.uiRequest.openPage = options_page::kModSettings;
                 deps.uiRequest.settingsFor = target;
             });
             return Status::Ok;

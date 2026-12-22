@@ -1,3 +1,4 @@
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/StartupScreen.hpp"
 #include "client/systems/sprites/PerlinBadge.hpp"
@@ -808,9 +809,10 @@ namespace perlin {
             const std::string ext = str::Lower(src.extension().string());
             if (replayStudio.ImportMedia(dropped))
                 continue;
-            const bool onShaders = pause.IsOpen() && pause.view == 1 && pause.optionsUi.page == 8;
-            const bool onWardrobe = pause.IsOpen() && pause.view == 5 && ext == ".png";
-            const bool onMods = pause.IsOpen() && pause.view == 4;
+            const bool onShaders = pause.IsOpen() && pause.view == pause_view::kOptions &&
+                                   pause.optionsUi.page == options_page::kShaderPacks;
+            const bool onWardrobe = pause.IsOpen() && pause.view == pause_view::kWardrobe && ext == ".png";
+            const bool onMods = pause.IsOpen() && pause.view == pause_view::kMods;
             const bool dropIsCape = str::Lower(src.filename().string()).contains("cape");
             const char* sub = onWardrobe         ? (dropIsCape ? "capes" : "skins")
                               : ext == ".mcpack" ? "texturepacks"
