@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
         const auto updated = EncodeLocalActor(kLocalActorIdBase, false, a);
         actors.OnToClient(kLocalActorRecord, updated);
         auto state = actors.Snapshot();
-        CHECK(state.back().id == kLocalActorRecord && state.back().body == updated);
+        CHECK(!state.empty() && state.back().id == kLocalActorRecord && state.back().body == updated);
         actors.OnToClient(kLocalActorRecord, EncodeLocalActor(kLocalActorIdBase, true));
         state = actors.Snapshot();
         CHECK(std::none_of(state.begin(), state.end(), [](const Record& r) {
@@ -194,6 +194,18 @@ int main(int argc, char** argv) {
         }
         CHECK(withPacks.Meta().chunks.size() == chunkCount);
         withPacks.Close();
+
+        // Removing the pack index must leave the separate pack payload intact.
+        CHECK(UpdateArchiveFile(file, "packs.json", "", error));
+        ReplayController withoutPacks;
+        CHECK(withoutPacks.Open(file, error));
+        CHECK(withoutPacks.StoredPacks().empty());
+        CHECK(withoutPacks.ReadArchiveFile("packs/pack.zip") == "PK-fake-pack-bytes");
+        withoutPacks.Close();
+        CHECK(AddArchiveFiles(file, {{"packs/pack.zip", "", "replacement"}}, error));
+        Reader replaced;
+        CHECK(replaced.Open(file, error));
+        CHECK(replaced.ReadFile("packs/pack.zip") == "replacement");
     }
 
     fs::remove_all(base, ec);
