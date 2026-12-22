@@ -101,6 +101,7 @@ target_include_directories(creative_catalog_order_smoke PRIVATE src)
 target_compile_features(creative_catalog_order_smoke PRIVATE cxx_std_23)
 add_test(NAME creative_catalog_order_smoke COMMAND creative_catalog_order_smoke)
 
+perlin_selftest(inventory_book_policy_selftest tests/inventory_book_policy_selftest.cpp)
 perlin_selftest(creative_scroll_selftest tests/creative_scroll_selftest.cpp)
 perlin_selftest(creative_catalog_selftest tests/creative_catalog_selftest.cpp)
 
