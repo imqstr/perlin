@@ -2,6 +2,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <map>
@@ -19,6 +20,11 @@
 namespace perlin::mods {
     namespace fs = std::filesystem;
     using Clock = std::chrono::steady_clock;
+
+    inline constexpr uint32_t kMaxBatchCalls = 64;
+    inline constexpr uint32_t kMaxTaskInputBytes = 65536;
+    inline constexpr uint8_t kGrabMouse = 1;
+    inline constexpr uint8_t kGrabKeyboard = 2;
 
     inline thread_local const void* tlsPlugin = nullptr;
     inline constexpr const char* kRevoked = "plugin revoked";

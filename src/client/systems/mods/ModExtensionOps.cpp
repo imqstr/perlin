@@ -1,6 +1,12 @@
 #include "client/systems/mods/ModInternal.hpp"
 #include <algorithm>
 namespace perlin::mods {
+    namespace {
+        constexpr size_t kMaxQueuedTasks = 16;
+        constexpr size_t kMaxPublishedServices = 32;
+        constexpr size_t kMaxListedServices = 1024;
+    }
+
     void ModManager::RegisterExtensionOps() {
         using abi::Op;
         using abi::Status;
@@ -9,14 +15,15 @@ namespace perlin::mods {
             return Status::Ok;
         });
         Handle<Op::AsyncTaskSubmit>([](CallContext& ctx, const abi::AsyncWork& req) {
-            if (!req.id || req.input.size() > 65536)
+            if (!req.id || req.input.size() > kMaxTaskInputBytes)
                 return Status::BadArguments;
             auto& mod = *static_cast<Plugin*>(ctx.user);
             if (!mod.subs.Has(abi::Event::AsyncTask))
                 return Status::Unavailable;
             std::lock_guard lock(mod.job.mutex);
             auto& tasks = mod.job.tasks;
-            if (tasks.size() >= 16 || std::ranges::find(tasks, req.id, &abi::AsyncWork::id) != tasks.end())
+            if (tasks.size() >= kMaxQueuedTasks ||
+                std::ranges::find(tasks, req.id, &abi::AsyncWork::id) != tasks.end())
                 return Status::Failed;
             tasks.push_back(req);
             return Status::Ok;
@@ -24,12 +31,10 @@ namespace perlin::mods {
         Handle<Op::AsyncTaskCancel>([](CallContext& ctx, const abi::AsyncTaskCancelRequest& req) {
             auto& job = static_cast<Plugin*>(ctx.user)->job;
             std::lock_guard lock(job.mutex);
-            return std::erase_if(job.tasks,
-                                 [&](const auto& task) {
-                                     return task.id == req.id;
-                                 })
-                       ? Status::Ok
-                       : Status::NotFound;
+            const auto removed = std::erase_if(job.tasks, [&](const auto& task) {
+                return task.id == req.id;
+            });
+            return removed ? Status::Ok : Status::NotFound;
         });
         const auto valid = [](const std::string& s) {
             return !s.empty() && s.size() <= 128 && std::ranges::all_of(s, [](unsigned char c) {
@@ -44,7 +49,7 @@ namespace perlin::mods {
                 return Status::BadArguments;
             std::lock_guard lock(mutex);
             auto& services = static_cast<Plugin*>(ctx.user)->reg.services;
-            if (!services.contains(req.name) && services.size() >= 32)
+            if (!services.contains(req.name) && services.size() >= kMaxPublishedServices)
                 return Status::Failed;
             services[req.name] = req;
             return Status::Ok;
@@ -61,7 +66,7 @@ namespace perlin::mods {
                 if (mod->loaded && !mod->revoked) {
                     for (const auto& [name, service] : mod->reg.services)
                         if (req.name.empty() || req.name == name) {
-                            if (out.services.size() >= 1024)
+                            if (out.services.size() >= kMaxListedServices)
                                 return out;
                             out.services.push_back({mod->name, service});
                         }

@@ -13,9 +13,9 @@ namespace perlin::mods {
         bool mouse = false, keyboard = false;
         for (const auto& mod : mods)
             if (mod->loaded && !mod->revoked && !mod->stuck) {
-                const uint8_t g = mod->reg.grab.load();
-                mouse = mouse || (g & 1);
-                keyboard = keyboard || (g & 2);
+                const uint8_t grabs = mod->reg.grab.load();
+                mouse = mouse || (grabs & kGrabMouse);
+                keyboard = keyboard || (grabs & kGrabKeyboard);
             }
         grabMouse = mouse;
         grabKeyboard = keyboard;
@@ -68,20 +68,21 @@ namespace perlin::mods {
                 return static_cast<int32_t>(abi::Status::Unavailable);
             }
         }
-        if (op == static_cast<uint32_t>(abi::Op::AsyncTaskSubmit) && inLen > 65536 + 8)
+        constexpr size_t taskHeaderBytes = sizeof(abi::AsyncWork::id) + sizeof(uint32_t);
+        if (opId == abi::Op::AsyncTaskSubmit && inLen > kMaxTaskInputBytes + taskHeaderBytes)
             return static_cast<int32_t>(abi::Status::BadArguments);
-        if (op == static_cast<uint32_t>(abi::Op::AudioVoiceStart) && outCap < sizeof(uint64_t))
+        if (opId == abi::Op::AudioVoiceStart && outCap < sizeof(uint64_t))
             return -(abi::kNeedMoreBase + static_cast<int32_t>(sizeof(uint64_t)));
         // The apply batch has a fixed-size reply; reject undersized buffers before
         // invoking any operation so the SDK's resize/retry cannot repeat mutations.
-        if (op == static_cast<uint32_t>(abi::Op::BatchApply)) {
-            if (inLen < 4 || inLen > abi::kGfxMaxBytes)
+        if (opId == abi::Op::BatchApply) {
+            if (inLen < sizeof(uint32_t) || inLen > abi::kGfxMaxBytes)
                 return static_cast<int32_t>(abi::Status::BadArguments);
             uint32_t count = 0;
             std::memcpy(&count, in, sizeof(count));
-            if (count > 64)
+            if (count > kMaxBatchCalls)
                 return static_cast<int32_t>(abi::Status::BadArguments);
-            const uint32_t needed = 4 + count * 4;
+            const uint32_t needed = sizeof(count) + count * sizeof(abi::Status);
             if (outCap < needed)
                 return -(abi::kNeedMoreBase + static_cast<int32_t>(needed));
         }
@@ -95,7 +96,7 @@ namespace perlin::mods {
                              opId != abi::Op::PluginProfileGet && opId != abi::Op::PluginProfileReset &&
                              opId != abi::Op::PluginProfileEnable;
         const auto started = profile ? Clock::now() : Clock::time_point{};
-        const abi::Status status = InvokeOp(static_cast<abi::Op>(op), ctx, reader, writer);
+        const abi::Status status = InvokeOp(opId, ctx, reader, writer);
         if (profile) {
             mod.hostCalls.fetch_add(1, std::memory_order_relaxed);
             mod.hostNanos.fetch_add(

@@ -297,7 +297,7 @@ namespace perlin::mods {
                 return abi::Status::BadArguments;
             std::lock_guard lock(mutex);
             static_cast<Plugin*>(ctx.user)->reg.grab =
-                static_cast<uint8_t>((mouse ? 1 : 0) | (keyboard ? 2 : 0));
+                static_cast<uint8_t>((mouse ? kGrabMouse : 0) | (keyboard ? kGrabKeyboard : 0));
             RefreshGrabs();
             return abi::Status::Ok;
         });
