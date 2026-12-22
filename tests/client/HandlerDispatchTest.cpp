@@ -203,6 +203,44 @@ namespace {
         EXPECT_TRUE(commands[2].aliases.empty());
     }
 
+    TEST(HandlerDispatch, BlockExplosions) {
+        using namespace perlin;
+        bedrock::GameSession session;
+        session.BeginReplayMode("block explosion", 7, kBedrockProtocol);
+        const auto tag = [](uint8_t type, const std::string& name, auto value) {
+            net::Nbt nbt;
+            net::WriteStream out(nbt.bytes);
+            out.u8(type);
+            uint32_t length = static_cast<uint32_t>(name.size());
+            out.varint(length);
+            nbt.bytes.insert(nbt.bytes.end(), name.begin(), name.end());
+            if constexpr (std::is_same_v<decltype(value), float>)
+                out.le(value);
+            else
+                out.zigzag(value);
+            return nbt;
+        };
+        proto::LevelEventGenericPacket packet;
+        packet.eventId = 2026;
+        packet.nbt = {tag(5, "originX", 10.5f), tag(5, "originY", 64.0f),  tag(5, "originZ", -3.5f),
+                      tag(5, "pos0x", 9.0f),    tag(5, "pos0y", 63.0f),    tag(5, "pos0z", -4.0f),
+                      tag(5, "pos1x", 11.0f),   tag(5, "pos1y", 62.0f),    tag(5, "pos1z", -2.0f),
+                      tag(5, "radius", 4.0f),   tag(3, "size", int32_t{2})};
+        Inject(session, packet);
+        const auto events = session.Events().TakeParticles();
+        ASSERT_EQ(events.size(), 1u);
+        ASSERT_TRUE(events[0].explosion);
+        EXPECT_EQ(events[0].explosion->radius, 4.0f);
+        EXPECT_EQ(events[0].explosion->origin, glm::dvec3(10.5, 64.0, -3.5));
+        EXPECT_EQ(events[0].explosion->blocks,
+                  (std::vector<glm::dvec3>{{9.0, 63.0, -4.0}, {11.0, 62.0, -2.0}}));
+        packet.nbt = {tag(5, "pos4000000000x", 1.0f), tag(5, "x", 1.0f), tag(3, "size", int32_t{-5})};
+        Inject(session, packet);
+        packet.eventId = 2025;
+        Inject(session, packet);
+        EXPECT_TRUE(session.Events().TakeParticles().empty()) << "malformed or other events add nothing";
+    }
+
     TEST(HandlerDispatch, HeldMapPackets) {
         using namespace perlin;
         constexpr int64_t mapId = -0x5012345678LL;

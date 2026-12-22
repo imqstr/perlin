@@ -7,6 +7,7 @@
 #include "client/systems/hud/MapMarker.hpp"
 #include "client/systems/hud/StoredItem.hpp"
 #include "client/systems/multiplayer/session/VehicleCorrection.hpp"
+#include "client/systems/particle/BlockExplosion.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaWorldEvents.hpp"
 #include "protocol/Packets.hpp"
@@ -157,6 +158,7 @@ namespace perlin::session {
         std::string molang;
         std::optional<java::ParticleBurst> javaBurst;
         std::optional<uint32_t> javaCriticalTarget;
+        std::optional<particle::BlockExplosion> explosion;
     };
 
     struct PendingPlace {

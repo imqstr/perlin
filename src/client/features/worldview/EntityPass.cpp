@@ -492,6 +492,11 @@ namespace perlin::worldview {
                                                  glm::dvec3(camera.x, camera.y, camera.z), javaBudget);
                     continue;
                 }
+                if (pe.explosion) {
+                    if (!dataParticles.SpawnBlockExplosion(*pe.explosion))
+                        particles.SpawnBlockExplosion(*pe.explosion);
+                    continue;
+                }
                 const glm::dvec3 at(pe.x, pe.y, pe.z);
                 if (pe.event == 0) {
                     if (player.Gliding() && pe.name.contains("firework"))

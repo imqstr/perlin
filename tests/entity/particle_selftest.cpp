@@ -116,7 +116,54 @@ protected:
         "minecraft:emitter_lifetime_once":{"active_time":0},
         "minecraft:particle_lifetime_expression":{"max_lifetime":1},
         "minecraft:particle_appearance_billboard":{"size":[0.1,0.1]}}}})";
+        std::ofstream(root / "particles" / "large.json") << R"({
+      "particle_effect":{"description":{"identifier":"minecraft:large_explosion"},
+      "components":{"minecraft:emitter_rate_instant":{"num_particles":1},
+        "minecraft:emitter_lifetime_once":{},
+        "minecraft:particle_lifetime_expression":{"max_lifetime":1},
+        "minecraft:particle_appearance_billboard":{"size":[1,1]}}}})";
+        std::ofstream(root / "particles" / "huge.json") << R"({
+      "particle_effect":{"description":{"identifier":"minecraft:huge_explosion_emitter"},
+      "components":{"minecraft:emitter_rate_steady":{"spawn_rate":20,"max_particles":50},
+        "minecraft:emitter_lifetime_looping":{"active_time":0.1},
+        "minecraft:particle_lifetime_expression":{"max_lifetime":1},
+        "minecraft:particle_appearance_billboard":{"size":[1,1]}}}})";
+        std::ofstream(root / "particles" / "puff.json") << R"({
+      "particle_effect":{"description":{"identifier":"minecraft:explosion_particle"},
+      "components":{"minecraft:emitter_initialization":{
+          "creation_expression":"variable.velocity ?? { variable.velocity.x = 100.0; };"},
+        "minecraft:emitter_rate_instant":{"num_particles":1},
+        "minecraft:emitter_lifetime_once":{},
+        "minecraft:particle_initial_speed":["variable.velocity.x * 10","variable.velocity.y * 10",
+          "variable.velocity.z * 10"],
+        "minecraft:particle_motion_dynamic":{},
+        "minecraft:particle_lifetime_expression":{"max_lifetime":1},
+        "minecraft:particle_appearance_billboard":{"size":[1,1]}}}})";
+        WriteTinted("ash", R"({"gradient":{"0.0":["variable.color.r","variable.color.g * 0.5",0,0]},
+            "interpolant":0})");
+        WriteTinted("fade", R"({"gradient":{"0.0":["variable.color.r",0,0,1],
+            "1.0":[0,0,"variable.color.r",1]},"interpolant":"0.5"})");
+        WriteTinted(
+            "grow", "[1,1,1,1]",
+            R"("minecraft:particle_initialization":{"per_render_expression":"variable.size = 0.25;"},)",
+            "variable.size");
     }
+    void WriteTinted(const std::string& name, const std::string& color, const std::string& extra = "",
+                     const std::string& size = "0.5") {
+        std::ofstream(root / "particles" / (name + ".json"))
+            << R"({"particle_effect":{"description":{"identifier":"test:)" << name
+            << R"(","basic_render_parameters":{"material":"particles_alpha","texture":"t"}},"components":{
+                "minecraft:emitter_rate_instant":{"num_particles":1},
+                "minecraft:emitter_lifetime_once":{},
+                "minecraft:particle_lifetime_expression":{"max_lifetime":1},
+                "minecraft:particle_appearance_billboard":{"size":[")"
+            << size << R"(",0.5]},)" << extra << R"("minecraft:particle_appearance_tinting":{"color":)"
+            << color << "}}}}";
+    }
+    // As servers send them: r and g of variable.color are 1.
+    static constexpr const char* kServerColor =
+        R"([{"name":"variable.color","value":{"type":"member_array","value":[
+        {"name":".r","value":{"type":"float","value":1.0}},{"name":".g","value":{"type":"float","value":1.0}}]}}])";
     const fs::path root = fs::temp_directory_path() / "perlin_particle_selftest";
 };
 
@@ -142,6 +189,79 @@ TEST_F(ParticleTest, EmittersStartAndStop) {
     system.Update(0.05f, {});
     EXPECT_EQ(system.Count(), 1) << "manual event emits exactly once";
     system.Clear();
+}
+
+TEST_F(ParticleTest, ExplosionEventsSelectTheirEffects) {
+    perlin::particle::DataParticles system;
+    system.ConfigureNow({root.string()});
+    EXPECT_TRUE(system.SpawnBedrockEvent(0x4010, {}, 0));
+    system.Update(0.05f, {});
+    EXPECT_EQ(system.Count(), 1u);
+    system.Clear();
+    EXPECT_TRUE(system.SpawnBedrockEvent(0x4011, {}, 0));
+    for (int i = 0; i < 6; ++i)
+        system.Update(0.05f, {});
+    EXPECT_EQ(system.Count(), 2u) << "one explosion does not loop forever";
+}
+
+TEST_F(ParticleTest, ExpressionsTintAndSizeParticles) {
+    perlin::particle::DataParticles system;
+    system.ConfigureNow({root.string()});
+    const auto only = [&](const char* effect) {
+        system.Clear();
+        EXPECT_TRUE(system.Spawn(effect, {}, kServerColor));
+        system.Update(0.05f, {});
+        std::vector<perlin::particle::CustomQuad> drawn;
+        system.Collect({}, {}, drawn);
+        EXPECT_EQ(drawn.size(), 1u) << effect;
+        return drawn.empty() ? perlin::particle::CustomQuad{} : drawn[0];
+    };
+    EXPECT_EQ(only("test:ash").abgr, 0xFF0080FFu)
+        << "a tint reads the colours of the server and stays opaque";
+    EXPECT_EQ(only("test:fade").abgr, 0xFF800080u) << "stops with expressions blend";
+    EXPECT_EQ(only("test:grow").right.x, 0.25f) << "an expression sets the size for each frame";
+}
+
+TEST_F(ParticleTest, BlockExplosionsPushTheirPuffsAway) {
+    perlin::particle::DataParticles system;
+    system.ConfigureNow({root.string()});
+    perlin::particle::BlockExplosion explosion;
+    explosion.origin = {0.5, 64.5, 0.5};
+    explosion.radius = 4;
+    explosion.blocks = {{4, 64, 0}, {-4, 64, 0}};
+    EXPECT_TRUE(system.SpawnBlockExplosion(explosion));
+    system.Update(0.05f, {});
+    std::vector<perlin::particle::CustomQuad> before, after;
+    system.Collect({}, {}, before);
+    system.Update(0.05f, {});
+    system.Collect({}, {}, after);
+    ASSERT_EQ(before.size(), 2u) << "one puff for each block";
+    ASSERT_EQ(after.size(), 2u);
+    for (size_t i = 0; i < before.size(); ++i) {
+        const double side = before[i].centre.x < 0.5 ? -1 : 1;
+        EXPECT_GT((after[i].centre.x - before[i].centre.x) * side, 0) << "puffs move away from the centre";
+        EXPECT_LT(std::abs(before[i].centre.x - 0.5), 3) << "puffs start halfway to the block";
+    }
+}
+
+TEST_F(ParticleTest, CrowdedScenesDropOnlyTheirOldestEmitters) {
+    perlin::particle::DataParticles system;
+    system.ConfigureNow({root.string()});
+    for (int i = 0; i < 3000; ++i)
+        system.Spawn("test:ash", {static_cast<double>(i), 0, 0}, kServerColor);
+    system.Update(0.05f, {});
+    std::vector<perlin::particle::CustomQuad> crowd;
+    system.Collect({}, {}, crowd);
+    EXPECT_GE(crowd.size(), 512u);
+    EXPECT_LE(crowd.size(), 1024u);
+    EXPECT_TRUE(std::ranges::any_of(crowd, [](const auto& quad) {
+        return quad.centre.x == 2999;
+    })) << "the newest effect stays";
+    const size_t alive = system.Count();
+    for (int i = 0; i < 300; ++i)
+        system.Spawn("test:ash", {static_cast<double>(i), 5, 0}, kServerColor);
+    system.Update(0.05f, {});
+    EXPECT_GE(system.Count(), std::min<size_t>(alive, 700)) << "the particles of the others stay";
 }
 
 TEST_F(ParticleTest, BurstMovesAndExpires) {
