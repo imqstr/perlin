@@ -7,13 +7,14 @@ namespace perlin::jshader {
         float nearPlane, farPlane;
     };
 
-    inline ProjectionRange PackProjectionRange(float cameraNear, float cameraFar, float c, float d) {
+    inline ProjectionRange PackProjectionRange(float cameraNear, float cameraFar, float projectionScaleZ,
+                                               float projectionOffsetZ) {
         if (std::isfinite(cameraNear) && std::isfinite(cameraFar) && cameraNear > 0 && cameraFar > cameraNear)
             return {cameraNear, cameraFar};
         // GL perspective matrix fallback for callers that lack camera metadata.
-        if (std::isfinite(c) && std::isfinite(d) && c < -1.0f) {
-            const float nearPlane = d / (c - 1.0f);
-            const float farPlane = d / (c + 1.0f);
+        if (std::isfinite(projectionScaleZ) && std::isfinite(projectionOffsetZ) && projectionScaleZ < -1.0f) {
+            const float nearPlane = projectionOffsetZ / (projectionScaleZ - 1.0f);
+            const float farPlane = projectionOffsetZ / (projectionScaleZ + 1.0f);
             if (std::isfinite(nearPlane) && std::isfinite(farPlane) && nearPlane > 0 && farPlane > nearPlane)
                 return {nearPlane, farPlane};
         }
