@@ -34,6 +34,14 @@ int main() {
     using perlin::interaction::RepeatsAirUse;
     static_assert(RepeatsAirUse("minecraft:ender_pearl"));
     static_assert(RepeatsAirUse("minecraft:wind_charge"));
+    for (const auto name : {"minecraft:snowball", "minecraft:egg", "minecraft:blue_egg",
+                            "minecraft:brown_egg", "minecraft:ender_eye", "minecraft:experience_bottle",
+                            "minecraft:splash_potion", "minecraft:lingering_potion", "minecraft:trident"}) {
+        if (!RepeatsAirUse(name)) {
+            std::cerr << "Missing repeated air use for " << name << '\n';
+            return 1;
+        }
+    }
     static_assert(!RepeatsAirUse("minecraft:crossbow"));
     static_assert(!RepeatsAirUse("custom:wind_charge"));
     static_assert(!RepeatsAirUse(""));

@@ -80,6 +80,7 @@ namespace perlin::interaction {
         if (newSlot >= 0 && newSlot != hudState.selectedSlot) {
             // A selection change cancels ItemInUse; it is not a manual release
             // of a charged weapon and must not trigger a Riptide launch.
+            const bool retainUse = repeatAirUse && inputManager.IsDown(Action::Use);
             StopHeldItemUse();
             hudState.selectedSlot = newSlot;
             if (!live) {
@@ -91,15 +92,8 @@ namespace perlin::interaction {
                 handRenderer.CancelSpearJab();
             live->Inventory().SelectHotbarSlot(newSlot);
 
-            // A held button can throw from the new stack once the existing air-use delay expires.
-            const auto& selected = hudState.hotbar[newSlot];
-            if (!live->IsJava() && inputManager.IsDown(Action::Use) && !inputManager.Pressed(Action::Use) &&
-                !selected.Empty() && RepeatsAirUse(selected.name)) {
-                repeatAirUse = true;
-                useItemName = selected.name;
-                useItemSlot = newSlot;
-                useItemOffhand = false;
-            }
+            // The retained input belongs to the hand, not the stack that started it.
+            repeatAirUse = retainUse && !live->IsJava() && !inputManager.Pressed(Action::Use);
         }
     }
 
@@ -440,20 +434,24 @@ namespace perlin::interaction {
         const bool spear = !held.Empty() && held.name.ends_with("_spear");
         const bool attackHeld = inputManager.IsDown(Action::Attack) && !spear;
         const bool attackPressed = inputManager.Pressed(Action::Attack);
-        const bool spearJabReady = !spear || (!usingItem && !handRenderer.SpearJabActive());
-        if (attackPressed && spearJabReady) {
+        if (attackPressed && (!spear || !usingItem)) {
             const bool offAttack =
                 offhand::AttackOffhand(held, hudState.offhand, live && live->BedrockOffhandParity()) &&
                 aimHit.kind != AimHit::Kind::Block;
-            if (offAttack)
-                handRenderer.SwingOffhand();
-            else {
-                handRenderer.Attack(options.hand, hudState.Survival());
-                if (spear)
-                    handRenderer.SpearJab(held.name);
-            }
-            selfSwing++;
-            swingClock = 0;
+            const auto swing = [&] {
+                if (offAttack)
+                    handRenderer.SwingOffhand();
+                else {
+                    handRenderer.Attack(options.hand, hudState.Survival());
+                    if (spear)
+                        handRenderer.SpearJab(held.name);
+                }
+                selfSwing++;
+                swingClock = 0;
+            };
+            const bool bedrockJab = spear && live && !live->IsJava();
+            if (!bedrockJab)
+                swing();
             if (live)
                 live->SetAttackOffhand(offAttack);
             if (live) {
@@ -484,9 +482,14 @@ namespace perlin::interaction {
                         const float directionF[3] = {static_cast<float>(direction.x),
                                                      static_cast<float>(direction.y),
                                                      static_cast<float>(direction.z)};
+                        // Cooldown is reported in the transaction. Only the swing is conditional.
+                        const bool onCooldown = live->ItemAttackOnCooldown(held.name);
                         live->Actions().SendSpearAttack(eyeF, directionF);
-                        if (!live->ItemAttackOnCooldown(held.name))
+                        nextBedrockAirUse = f.frameStart + kBedrockAirUseDelay;
+                        if (!onCooldown) {
+                            swing();
                             live->Actions().SendSwingArm("attack");
+                        }
                     }
                 } else if (aimHit.kind == AimHit::Kind::Entity && !mobBlocked && !modIntercepted) {
                     const float click[3] = {static_cast<float>(aimHit.point.x),

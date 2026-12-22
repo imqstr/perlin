@@ -123,7 +123,8 @@ namespace {
                 return {};
             }
         } air;
-        int spearAttacks = 0;
+        int spearAttacks = 0, swings = 0;
+        bool attackOnCooldown = false;
         int attempts = 0, releases = 0, starts = 0, entityUses = 0;
         int blockAttempts = 0, blockStarts = 0, blockStops = 0;
         std::optional<proto::PlayerAuthInputPacket> lastMovement;
@@ -172,7 +173,11 @@ namespace {
                     decoded &= proto::Read(stream, packet) && stream.remaining() == 0;
                     if (const auto* use =
                             std::get_if<proto::TransactionUseItem>(&packet.transaction.transactionData)) {
-                        spearAttacks += use->actionType == proto::TransactionUseItemActionType::Attack;
+                        if (use->actionType == proto::TransactionUseItemActionType::Attack) {
+                            ++spearAttacks;
+                            attackOnCooldown =
+                                use->clientCooldownState == proto::TransactionUseItemClientCooldownState::On;
+                        }
                         attempts += use->actionType == proto::TransactionUseItemActionType::ClickAir;
                         blockAttempts += use->actionType == proto::TransactionUseItemActionType::ClickBlock;
                     }
@@ -180,6 +185,8 @@ namespace {
                         packet.transaction.transactionType == proto::TransactionTransactionType::ItemRelease;
                     entityUses += packet.transaction.transactionType ==
                                   proto::TransactionTransactionType::ItemUseOnEntity;
+                } else if (id == proto::AnimatePacket::kId) {
+                    ++swings;
                 } else if (id == proto::PlayerAuthInputPacket::kId) {
                     proto::PlayerAuthInputPacket packet;
                     decoded &= proto::Read(stream, packet) && stream.remaining() == 0;
@@ -265,12 +272,36 @@ namespace perlin::selftest {
             };
             jab();
             select(Action::Hotbar1);
+            t.Check(r.handRenderer.SpearJabActive(), "reselecting the same slot keeps the jab active");
             jab();
-            t.Check(r.decoded && r.spearAttacks == 1, "reselecting the same slot keeps the jab active");
+            t.Check(r.decoded && r.spearAttacks == 2, "a running jab animation cannot suppress an attack");
             select(Action::Hotbar2);
             select(Action::Hotbar1);
             jab();
-            t.Check(r.decoded && r.spearAttacks == 2, "a spear jab after a mace swap reaches the server");
+            t.Check(r.decoded && r.spearAttacks == 3, "a spear jab after a mace swap reaches the server");
+        }
+        {
+            UseRig r;
+            constexpr auto spear = "minecraft:netherite_spear";
+            proto::ItemRegistryPacket registry;
+            registry.itemstates.push_back(CooldownItem(spear, 20, "jab", "attack"));
+            r.session.InjectIncoming(registry.kId, net::Encode(registry));
+            r.Held(EnchantedUseItem(20, 0, 0), spear);
+            const proto::ClientStartItemCooldownPacket cooldown{"jab", 10};
+            r.session.InjectIncoming(cooldown.kId, net::Encode(cooldown));
+            FrameContext frame;
+            frame.live = &r.session;
+            r.Press(Action::Attack);
+            interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame, r.hudState.hotbar[0]);
+            t.Check(r.decoded && r.spearAttacks == 1 && r.attackOnCooldown,
+                    "an attack on cooldown reaches the server with its cooldown state");
+            t.Check(r.swings == 0 && !r.handRenderer.SpearJabActive() && r.interactionPlayer.selfSwing == 0,
+                    "a blocked jab plays no local swing and sends no animation");
+            r.Idle();
+            r.Held(EnchantedUseItem(18, 0, 0), "minecraft:snowball");
+            r.input.OnMouseDown(Mouse::Right);
+            r.Frame();
+            t.Check(r.attempts == 0, "a jab starts the shared air-use delay even on cooldown");
         }
         {
             UseRig r;
@@ -562,6 +593,40 @@ namespace perlin::selftest {
             r.Frame(false);
             t.Check(!r.interactionPlayer.usingItem && r.releases == 1,
                     "manual release still cancels a retained negative-duration use exactly once");
+        }
+        for (const std::string component : {"minecraft:throwable", "minecraft:legacy_trigger_on_use"}) {
+            UseRig r;
+            proto::ItemRegistryPacket registry;
+            auto custom = CooldownItem("test:repeat", 26, "custom");
+            auto& bytes = custom.nbt.bytes;
+            bytes.resize(bytes.size() - 2);
+            bytes.insert(bytes.end(), {10, static_cast<uint8_t>(component.size())});
+            bytes.insert(bytes.end(), component.begin(), component.end());
+            bytes.insert(bytes.end(), {0, 0, 0});
+            registry.itemstates.push_back(std::move(custom));
+            r.session.InjectIncoming(registry.kId, net::Encode(registry));
+            r.Held(EnchantedUseItem(26, 0, 0), "test:repeat");
+            r.input.OnMouseDown(Mouse::Right);
+            r.Frame();
+            r.now = std::chrono::steady_clock::time_point{} + std::chrono::milliseconds(199);
+            r.Frame();
+            t.Check(r.attempts == 1, "a component item waits for the air-use deadline");
+            r.Frame();
+            t.Check(r.attempts == 2, "a component item repeats without a hardcoded identifier");
+        }
+        {
+            UseRig r;
+            r.hudState.selectedSlot = 1;
+            r.Held(EnchantedUseItem(19, 0, 0), "minecraft:diamond_pickaxe");
+            r.hudState.selectedSlot = 0;
+            r.Held(EnchantedUseItem(18, 0, 0), "minecraft:snowball");
+            r.input.OnMouseDown(Mouse::Right);
+            r.Frame();
+            r.input.OnMouseWheel(-1);
+            for (int i = 0; i < 10; ++i)
+                r.Frame();
+            t.Check(r.hudState.selectedSlot == 1 && r.attempts == 2,
+                    "the retained snowball input uses the newly selected item once, then stops");
         }
         for (bool wheel : {true, false}) {
             UseRig r;

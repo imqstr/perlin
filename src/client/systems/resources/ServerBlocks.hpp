@@ -53,6 +53,7 @@ namespace perlin {
         // Native ComponentItem defaults to .35 without UseModifiers, but to
         // 1.0 when that component exists and omits movement_modifier.
         float useMovementModifier = 0.35f;
+        bool repeatsAirUse = false;
     };
 
     class ServerBlocks {

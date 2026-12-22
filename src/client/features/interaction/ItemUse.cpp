@@ -155,7 +155,9 @@ namespace perlin::interaction {
                 intoBody = true;
             }
         }
-        if (!usingItem && (usePressed || (useHeld && repeatReady))) {
+        const bool retainedAirUse = !java && useHeld && repeatAirUse && use == blockuse::Use::Nothing &&
+                                    f.frameStart >= nextBedrockAirUse;
+        if (!usingItem && (usePressed || (useHeld && repeatReady) || retainedAirUse)) {
             if (java)
                 javaNextUseTick = player.TickCount() + 4;
             lastUseSent = detail::Clock::now();
@@ -250,7 +252,7 @@ namespace perlin::interaction {
                     audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
                 }
             }
-            const bool continueAirUse = useHeld && repeatReady && (java || useConsumed || repeatAirUse);
+            const bool continueAirUse = retainedAirUse || (useHeld && repeatReady && (java || useConsumed));
             if ((usePressed || continueAirUse) && !useRestartBlocked && !earlyItemUse && !blockedFoodUse &&
                 (java || f.frameStart >= nextBedrockAirUse) && live && holdsItem &&
                 use == blockuse::Use::Nothing && !interactedEntity && !intoBody &&
@@ -268,15 +270,18 @@ namespace perlin::interaction {
                 usingItem = sent && heldUse && !onCooldown;
                 if (usingItem)
                     BeginHeldItemUse(held, *live);
-                if (sent && RepeatsAirUse(held.name)) {
-                    const auto inventory = live->GetEquipment();
-                    const auto& remaining = offhandUse
-                                                ? inventory.offhand
-                                                : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
-                    repeatAirUse = !remaining.Empty() && remaining.name == held.name;
-                    useItemName = held.name;
-                    useItemSlot = hudState.selectedSlot;
-                    useItemOffhand = offhandUse;
+                repeatAirUse = false;
+                if (sent && !java && !usingItem) {
+                    CustomItemDef custom;
+                    const bool repeatable = RepeatsAirUse(held.name) ||
+                                            (serverBlocks.Item(held.name, custom) && custom.repeatsAirUse);
+                    if (repeatable) {
+                        const auto inventory = live->GetEquipment();
+                        const auto& remaining = offhandUse
+                                                    ? inventory.offhand
+                                                    : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
+                        repeatAirUse = !remaining.Empty() && remaining.name == held.name;
+                    }
                 }
             }
         }
@@ -577,7 +582,9 @@ namespace perlin::interaction {
         // relevant-user-data comparison returns true and its continuity check
         // explicitly excludes aux/durability. Count changes refresh the copied
         // stack; only an empty stack cancels it.
-        if ((usingItem || useConsumed || repeatAirUse) &&
+        if (held.Empty())
+            repeatAirUse = false;
+        if ((usingItem || useConsumed) &&
             (held.Empty() || held.name != useItemName ||
              (!useItemOffhand && hudState.selectedSlot != useItemSlot) || offhandUse != useItemOffhand)) {
             if (live && brushingBlock)

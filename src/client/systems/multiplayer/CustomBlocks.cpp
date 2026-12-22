@@ -114,6 +114,8 @@ namespace perlin {
                 continue;
             CustomItemDef def;
             def.name = item.name;
+            def.repeatsAirUse =
+                FindKey(nbt, "minecraft:throwable") || FindKey(nbt, "minecraft:legacy_trigger_on_use");
             def.maxStack = itemvisual::PositiveLimit(FindKey(nbt, "item_properties"), "max_stack_size", 255);
             if (!def.maxStack)
                 def.maxStack =

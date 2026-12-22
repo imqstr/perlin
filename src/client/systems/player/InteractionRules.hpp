@@ -8,7 +8,11 @@
 
 namespace perlin::interaction {
     constexpr bool RepeatsAirUse(std::string_view item) {
-        return item == "minecraft:ender_pearl" || item == "minecraft:wind_charge";
+        return item == "minecraft:ender_pearl" || item == "minecraft:wind_charge" ||
+               item == "minecraft:snowball" || item == "minecraft:egg" || item == "minecraft:blue_egg" ||
+               item == "minecraft:brown_egg" || item == "minecraft:ender_eye" ||
+               item == "minecraft:experience_bottle" || item == "minecraft:splash_potion" ||
+               item == "minecraft:lingering_potion" || item == "minecraft:trident";
     }
 
     inline bool ListsDestroyableBlock(std::span<const std::string> canDestroy, std::string_view blockName) {
