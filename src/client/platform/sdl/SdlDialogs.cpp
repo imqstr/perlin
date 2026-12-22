@@ -48,7 +48,7 @@
 #include <iostream>
 #include <thread>
 #include "util/Log.hpp"
-#ifdef PERLIN_MOBILE
+#if defined(PERLIN_MOBILE) || defined(__EMSCRIPTEN__)
 #include "client/platform/sdl/MobileImport.hpp"
 #endif
 #include "util/FileIo.hpp"
@@ -326,7 +326,7 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
     });
 #elif defined(__EMSCRIPTEN__)
     gWebPicker = this;
-    const std::string prefix = kind == "cape" ? "cape_" : kind == "skin" ? "skin_" : "import_";
+    const auto prefix = perlin::platform::ImportPrefix(kind);
     perlin_js_pick_file(kind == "replay_media" ? "image/*,audio/*,video/*"
                         : image                ? "image/png"
                                                : ".zip,.mcpack,.mcaddon,.mcworld,.mctemplate,.wasm,.png",
