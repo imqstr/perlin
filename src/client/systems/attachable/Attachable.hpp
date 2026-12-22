@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/entity/RenderController.hpp"
+#include "client/systems/attachable/RenderController.hpp"
 
 #include <functional>
 #include <map>

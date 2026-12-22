@@ -5,7 +5,7 @@
 #include <iostream>
 #include <cstdlib>
 #include "client/systems/entity/EntityQuery.hpp"
-#include "client/systems/entity/PropertyQuery.hpp"
+#include "client/systems/model/PropertyQuery.hpp"
 
 #include <algorithm>
 #include <cmath>

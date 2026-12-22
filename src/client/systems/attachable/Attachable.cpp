@@ -1,6 +1,6 @@
 #include "client/systems/attachable/Attachable.hpp"
-#include "client/systems/entity/GeometryPolicy.hpp"
-#include "client/systems/entity/PropertyQuery.hpp"
+#include "client/systems/attachable/BonePattern.hpp"
+#include "client/systems/model/PropertyQuery.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "util/Strings.hpp"
 #include "util/FileIo.hpp"

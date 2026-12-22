@@ -1,4 +1,4 @@
-#include "client/systems/entity/RenderController.hpp"
+#include "client/systems/attachable/RenderController.hpp"
 #include "util/Strings.hpp"
 
 namespace perlin::entity {
