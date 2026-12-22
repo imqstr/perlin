@@ -402,7 +402,8 @@ namespace perlin::worldview {
         {
             const std::vector<ShaderSetting>& packSettingList = shaderPackCache.Settings(options.shaderPack);
             for (const ShaderSetting& st : packSettingList) {
-                if (st.slot < 0 || st.slot >= static_cast<int>(sizeof(params.packSettings) / sizeof(params.packSettings[0])))
+                if (st.slot < 0 ||
+                    st.slot >= static_cast<int>(sizeof(params.packSettings) / sizeof(params.packSettings[0])))
                     continue;
                 const auto found = options.shaderSettings.find(st.id);
                 params.packSettings[st.slot] = static_cast<float>(
@@ -497,7 +498,7 @@ namespace perlin::worldview {
         if (replayStudio.Exporting()) {
             // Export resolution is independent of the live window and its performance settings.
             params.renderScale = 1.0f;
-            params.upscaler = 0;
+            params.upscaler = upscaler::kOff;
             params.frameGen = 1;
             params.frameGenRequested = false;
         } else {
