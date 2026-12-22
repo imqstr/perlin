@@ -335,17 +335,26 @@ namespace perlin::entity {
             emitPiece(kHead, 3, -1.0f);
         }
 
-        void EmitSkull(std::map<std::string, OverlayMeshBatch>& skulls, const BlockEntityDraw& d,
-                       const Placement& at, const glm::vec3& light, bool packLit, double worldTicks) {
-            const glm::vec3& base = at.base;
-            const SkullModelDef& def = SkullModelFor(d.skull);
-            const bool banner = def.flagPart >= 0;
+        float LidRotation(const BlockEntityDraw& d) {
+            return -d.lid * 1.5707963f;
+        }
+
+        glm::mat4 SkullPlacement(const BlockEntityDraw& d, glm::vec3 base) {
             glm::mat4 place =
                 glm::translate(glm::mat4(1.0f), base + glm::vec3(0.5f, d.onWall ? 0.25f : 0.0f, 0.5f));
             place = glm::rotate(place, -(d.yaw + 180.0f) * kDeg, glm::vec3(0, 1, 0));
             if (d.onWall)
                 place = glm::translate(place, glm::vec3(0.0f, 0.0f, 0.25f));
             place = glm::scale(place, glm::vec3(-1.0f / 16.0f, -1.0f / 16.0f, 1.0f / 16.0f));
+            return place;
+        }
+
+        void EmitSkull(std::map<std::string, OverlayMeshBatch>& skulls, const BlockEntityDraw& d,
+                       const Placement& at, const glm::vec3& light, bool packLit, double worldTicks) {
+            const glm::vec3& base = at.base;
+            const SkullModelDef& def = SkullModelFor(d.skull);
+            const bool banner = def.flagPart >= 0;
+            const glm::mat4 place = SkullPlacement(d, base);
             float flagXRot = 0.0f;
             if (banner) {
                 const double t =
@@ -354,7 +363,7 @@ namespace perlin::entity {
                 flagXRot = (-0.0125f + 0.01f * std::cos(6.2831853f * phase)) * 3.14159265f;
             }
             if (def.lidPart >= 0)
-                flagXRot = -d.lid * 1.5707963f;
+                flagXRot = LidRotation(d);
             const auto emitBox = [&](OverlayMeshBatch& batch, const SkullBox& b, float extraGrow,
                                      const glm::vec3& tint) {
                 const glm::mat4 m = place * SkullPartMatrix(def, b.part, flagXRot);
@@ -516,6 +525,71 @@ namespace perlin::entity {
             emit(d.front, d.frontColor, d.frontGlow, true, frontZ);
             emit(d.back, d.backColor, d.backGlow, false, backZ);
         }
+    }
+
+    bool BuildChestCrackMesh(const std::vector<BlockEntityDraw>& draws, glm::ivec3 target, MeshBatch& mesh) {
+        for (const auto& d : draws) {
+            if (d.kind != BlockEntityDraw::Kind::Skull || d.origin.y != target.y)
+                continue;
+            const auto delta = d.origin - glm::dvec3(target);
+            if (std::abs(delta.x) + std::abs(delta.z) > 1)
+                continue;
+            const auto& def = SkullModelFor(d.skull);
+            if (def.lidPart < 0)
+                continue;
+
+            // Both halves share one model. Work in block-local coordinates so the
+            // small depth offset survives even far from the world origin.
+            const auto place = SkullPlacement(d, glm::vec3(delta));
+            const bool second = delta.x != 0 || delta.z != 0;
+            if (second) {
+                const glm::vec3 centre(place * glm::vec4(16, 0, 0, 1));
+                if (def.boxes.front().w <= 16 || std::abs(centre.x - 0.5f) > 0.01f ||
+                    std::abs(centre.z - 0.5f) > 0.01f)
+                    continue;
+            }
+            for (const auto& box : def.boxes) {
+                const auto posed = place * SkullPartMatrix(def, box.part, LidRotation(d));
+                const auto rest = SkullPartMatrix(def, box.part);
+                const auto closed = place * rest;
+                glm::vec3 lo(box.x, box.y, box.z), hi = lo + glm::vec3(box.w, box.h, box.d);
+                // The seam is not an exposed face. Clip the latch as well as the lid.
+                const float seam = 8.0f - rest[3].x;
+                const bool cutLeft = second && lo.x < seam, cutRight = !second && hi.x > seam;
+                if (cutLeft)
+                    lo.x = seam;
+                if (cutRight)
+                    hi.x = seam;
+                if (hi.x <= lo.x)
+                    continue;
+                for (int axis = 0; axis < 3; ++axis) {
+                    const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+                    for (int side : {0, 1}) {
+                        if (axis == 0 && (side ? cutRight : cutLeft))
+                            continue;
+                        const auto start = static_cast<uint32_t>(mesh.vertices.size());
+                        for (int corner : {0, 1, 3, 2}) {
+                            glm::vec3 p = lo;
+                            p[axis] = side ? hi[axis] : lo[axis];
+                            p[u] = (corner & 1) ? hi[u] : lo[u];
+                            p[v] = (corner & 2) ? hi[v] : lo[v];
+                            // Project once in the closed pose so the pattern follows the lid.
+                            const glm::vec3 q(closed * glm::vec4(p, 1));
+                            const float a = std::abs(closed[axis].x) > std::abs(closed[axis].z) ? q.z : q.x;
+                            const float b = axis == 1 ? q.z : 1 - q.y;
+                            constexpr float offset = 0.002f * 16; // model pixels
+                            p[axis] += side ? offset : -offset;
+                            const glm::vec3 pos(posed * glm::vec4(p, 1));
+                            mesh.vertices.push_back({pos.x, pos.y, pos.z, 0xffffffffu, a, b});
+                        }
+                        for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+                            mesh.indices.push_back(start + (side ? (4 - i) % 4 : i));
+                    }
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     const char* SkullBlockName(const std::string& texture) {

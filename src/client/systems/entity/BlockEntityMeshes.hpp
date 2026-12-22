@@ -64,6 +64,8 @@ namespace perlin::entity {
         bool signTextAvailable = false;
     };
 
+    bool BuildChestCrackMesh(const std::vector<BlockEntityDraw>& draws, glm::ivec3 target, MeshBatch& mesh);
+
     BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
                                                const BlockEntityScene& scene);
 

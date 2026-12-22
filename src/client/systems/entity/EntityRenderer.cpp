@@ -1032,7 +1032,6 @@ namespace perlin::entity {
                         lines.push_back({point(low, y), point(high, y), 0x8055aaffu, 1.5f});
                 }
             }
-            DrawCracks(in);
             outlineLineStart = lines.size();
             if (in.outline) {
                 if (!in.outlineShape.empty())

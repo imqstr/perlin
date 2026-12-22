@@ -714,7 +714,9 @@ namespace perlin::entity {
         tags.clear();
     }
 
-    void EntityRenderer::DrawCracks(const FrameIn& in) {
+    void EntityRenderer::DrawCracks(const FrameIn& in, const std::vector<BlockEntityDraw>& draws) {
+        if (!renderer)
+            return;
         for (const auto& c : in.cracks) {
             const std::string path =
                 "textures/environment/destroy_stage_" + std::to_string(std::clamp(c.stage, 0, 9));
@@ -732,8 +734,9 @@ namespace perlin::entity {
             if (glm::dot(d, d) > 48.0 * 48.0)
                 continue;
             const uint32_t white = 0xFFFFFFFFu;
-            std::vector<UiVertex> v;
-            std::vector<uint32_t> idx;
+            MeshBatch damage;
+            auto& v = damage.vertices;
+            auto& idx = damage.indices;
             const auto face = [&](glm::vec3 a, glm::vec3 b, glm::vec3 cc, glm::vec3 dd) {
                 const glm::vec3 n = glm::abs(glm::cross(b - a, dd - a));
                 const auto uv = [&](glm::vec3 p) {
@@ -751,16 +754,18 @@ namespace perlin::entity {
                 for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
                     idx.push_back(base + i);
             };
-            const std::vector<std::array<float, 6>> fullCube{{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}};
-            for (const std::array<float, 6>& b : c.boxes.empty() ? fullCube : c.boxes) {
-                const float x0 = b[0] - 0.002f, y0 = b[1] - 0.002f, z0 = b[2] - 0.002f;
-                const float x1 = b[3] + 0.002f, y1 = b[4] + 0.002f, z1 = b[5] + 0.002f;
-                face({x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1});
-                face({x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}, {x0, y0, z0});
-                face({x1, y1, z0}, {x0, y1, z0}, {x0, y0, z0}, {x1, y0, z0});
-                face({x0, y1, z1}, {x1, y1, z1}, {x1, y0, z1}, {x0, y0, z1});
-                face({x0, y1, z0}, {x0, y1, z1}, {x0, y0, z1}, {x0, y0, z0});
-                face({x1, y1, z1}, {x1, y1, z0}, {x1, y0, z0}, {x1, y0, z1});
+            if (!BuildChestCrackMesh(draws, {c.x, c.y, c.z}, damage)) {
+                const std::vector<std::array<float, 6>> fullCube{{0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}};
+                for (const std::array<float, 6>& b : c.boxes.empty() ? fullCube : c.boxes) {
+                    const float x0 = b[0] - 0.002f, y0 = b[1] - 0.002f, z0 = b[2] - 0.002f;
+                    const float x1 = b[3] + 0.002f, y1 = b[4] + 0.002f, z1 = b[5] + 0.002f;
+                    face({x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1});
+                    face({x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}, {x0, y0, z0});
+                    face({x1, y1, z0}, {x0, y1, z0}, {x0, y0, z0}, {x1, y0, z0});
+                    face({x0, y1, z1}, {x1, y1, z1}, {x1, y0, z1}, {x0, y0, z1});
+                    face({x0, y1, z0}, {x0, y1, z1}, {x0, y0, z1}, {x0, y0, z0});
+                    face({x1, y1, z1}, {x1, y1, z0}, {x1, y0, z0}, {x1, y0, z1});
+                }
             }
             const uint32_t mesh = renderer->UiCreateFrameMesh(v.data(), static_cast<uint32_t>(v.size()),
                                                               idx.data(), static_cast<uint32_t>(idx.size()));

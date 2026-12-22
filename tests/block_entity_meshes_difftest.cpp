@@ -602,6 +602,42 @@ namespace {
                (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(perlin::UiVertex)) == 0);
     }
 
+    void CheckChestCracks() {
+        pe::BlockEntityDraw chest;
+        chest.kind = pe::BlockEntityDraw::Kind::Skull;
+        const glm::ivec3 pos(128, 64, -32);
+        chest.origin = pos;
+        chest.skull = 14;
+        pe::MeshBatch closed, open, adjacent;
+        if (!pe::BuildChestCrackMesh({chest}, pos, closed) || closed.vertices.size() != 72 ||
+            pe::BuildChestCrackMesh({chest}, pos + glm::ivec3(1, 0, 0), adjacent))
+            Fail("single chest body, lid, latch and neighbour", 0);
+        chest.lid = 1;
+        if (!pe::BuildChestCrackMesh({chest}, pos, open) || open.vertices.size() != closed.vertices.size() ||
+            Same(open.vertices, closed.vertices))
+            Fail("open chest pose", 0);
+        else
+            for (size_t i = 0; i < open.vertices.size(); ++i)
+                if (open.vertices[i].u != closed.vertices[i].u || open.vertices[i].v != closed.vertices[i].v)
+                    Fail("cracks move with the lid", 0);
+
+        chest.skull = 21;
+        chest.lid = 0;
+        int direction = 0;
+        for (glm::ivec3 step : {glm::ivec3(1, 0, 0), glm::ivec3(0, 0, 1),
+                                glm::ivec3(-1, 0, 0), glm::ivec3(0, 0, -1)}) {
+            chest.yaw = 90.0f * direction++;
+            for (const auto& target : {pos, pos + step}) {
+                pe::MeshBatch half;
+                if (!pe::BuildChestCrackMesh({chest}, target, half) || half.vertices.size() != 60)
+                    Fail("double chest has no internal seam", direction);
+                for (const auto& v : half.vertices)
+                    if (v.x < -0.003f || v.x > 1.003f || v.z < -0.003f || v.z > 1.003f)
+                        Fail("cracks confined to mined half", direction);
+            }
+        }
+    }
+
     bool gObf = false;
     std::string RandText(std::mt19937& g) {
         static const char* const pieces[] = {"Hello",
@@ -628,6 +664,7 @@ namespace {
 }
 
 int main() {
+    CheckChestCracks();
     perlin::ui::McFont::Instance().UseBuiltin();
     long compared = 0, nonEmptyBeds = 0, nonEmptySkulls = 0, nonEmptyText = 0;
     for (int seed = 1; seed <= 400; seed++) {

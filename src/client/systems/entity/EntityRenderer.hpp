@@ -207,6 +207,7 @@ namespace perlin::entity {
         };
         SceneCounts Render(const std::vector<Entity>& entities, const FrameIn& in,
                            std::span<const Entity> sceneActors = {});
+        void DrawCracks(const FrameIn& in, const std::vector<BlockEntityDraw>& draws);
         void RenderBlockEntities(const std::vector<BlockEntityDraw>& draws, const FrameIn& in);
         uint32_t MapTexture(int64_t id, int width, int height, const std::vector<uint32_t>& pixels,
                             uint64_t revision);
@@ -423,7 +424,6 @@ namespace perlin::entity {
         std::vector<Line> lines;
         void AddBox(const glm::dvec3& lo, const glm::dvec3& hi, uint32_t colour, float width = 1.0f);
         void AddShapeOutline(const std::vector<std::pair<glm::dvec3, glm::dvec3>>& boxes, uint32_t colour);
-        void DrawCracks(const FrameIn& in);
         size_t outlineLineStart = 0;
         void DrawLines(const FrameIn& in);
         std::string loadedRoot;

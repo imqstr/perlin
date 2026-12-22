@@ -492,27 +492,6 @@ namespace perlin::worldview {
         auto& live = f.live;
         const auto crackAt = [&](int x, int y, int z, int stage) {
             entity::EntityRenderer::FrameIn::Crack crack{x, y, z, stage, {}};
-            if (live) {
-                bool loaded = false;
-                const std::string name = blockPalette.Name(live->NetLevel().GetBlock(x, y, z, loaded));
-                if (loaded && name.starts_with("minecraft:") && name.ends_with("chest")) {
-                    std::array<float, 6> box{1.0f / 16, 0.0f, 1.0f / 16, 15.0f / 16, 14.0f / 16, 15.0f / 16};
-                    BlockEntity be;
-                    if (live->BlockEntities().Get(x, y, z, be) && be.paired && be.pairX - x >= -1 &&
-                        be.pairX - x <= 1 && be.pairZ - z >= -1 && be.pairZ - z <= 1) {
-                        if (be.pairX == x + 1)
-                            box[3] = 1.0f;
-                        else if (be.pairX == x - 1)
-                            box[0] = 0.0f;
-                        if (be.pairZ == z + 1)
-                            box[5] = 1.0f;
-                        else if (be.pairZ == z - 1)
-                            box[2] = 0.0f;
-                    }
-                    crack.boxes.push_back(box);
-                    return crack;
-                }
-            }
             if (live && levelRenderer) {
                 std::vector<physics::Box> boxes;
                 if (LevelCollision(live->NetLevel(), &levelRenderer->Blocks()).Selection(x, y, z, boxes))
@@ -672,6 +651,9 @@ namespace perlin::worldview {
                                               blockEntityDraws);
                 entityRenderer.RenderBlockEntities(blockEntityDraws, ein);
             }
+            // Opaque block entities must write depth before the damage overlay.
+            if (!ein.cracks.empty())
+                entityRenderer.DrawCracks(ein, blockEntityDraws);
         }
     }
 
