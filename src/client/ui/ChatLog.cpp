@@ -438,6 +438,31 @@ namespace perlin::ui {
     }
 
     namespace {
+        struct CommandArgument {
+            std::string_view name;
+            size_t index = 0;
+        };
+
+        // Completion counts space-separated words. Coloring groups quoted and nested arguments.
+        CommandArgument ArgumentContext(std::string_view input, size_t wordStart) {
+            CommandArgument context;
+            size_t offset = 1; // Skip the slash.
+            while (offset < wordStart) {
+                while (offset < wordStart && input[offset] == ' ')
+                    ++offset;
+                const size_t begin = offset;
+                while (offset < wordStart && input[offset] != ' ')
+                    ++offset;
+                if (offset == begin)
+                    break;
+                if (context.name.empty())
+                    context.name = input.substr(begin, offset - begin);
+                else
+                    ++context.index;
+            }
+            return context;
+        }
+
         bool Matches(const std::string& candidateLower, const std::string& prefixLower) {
             if (candidateLower.starts_with(prefixLower))
                 return true;
@@ -467,66 +492,54 @@ namespace perlin::ui {
             }
             return;
         }
-        const size_t sp = caret > 0 ? input.find_last_of(' ', caret - 1) : std::string::npos;
-        const size_t ws = sp == std::string::npos ? 1 : sp + 1;
-        if (ws > caret)
+        const size_t space = input.find_last_of(' ', caret - 1);
+        const size_t wordStart = space == std::string::npos ? 1 : space + 1;
+        if (wordStart > caret)
             return;
-        suggestWordStart = ws;
-        const std::string prefix = str::Lower(input.substr(ws, caret - ws));
+        suggestWordStart = wordStart;
+        const std::string prefix = str::Lower(input.substr(wordStart, caret - wordStart));
         if (serverCompletion)
             return;
         std::vector<std::string> found;
-        if (ws == 1) {
-            for (const CommandInfo& c : commands)
-                if (Matches(str::Lower(c.name), prefix))
-                    found.push_back(c.name);
+        if (wordStart == 1) {
+            for (const CommandInfo& command : commands)
+                if (Matches(str::Lower(command.name), prefix))
+                    found.push_back(command.name);
         } else {
-            std::vector<std::string> tokens;
-            {
-                size_t i = 1;
-                while (i < ws) {
-                    while (i < ws && input[i] == ' ')
-                        i++;
-                    const size_t b = i;
-                    while (i < ws && input[i] != ' ')
-                        i++;
-                    if (i > b)
-                        tokens.push_back(input.substr(b, i - b));
-                }
-            }
-            if (tokens.empty())
+            const auto context = ArgumentContext(input, wordStart);
+            if (context.name.empty())
                 return;
-            const size_t argIndex = tokens.size() - 1;
-            const std::string name = str::Lower(tokens[0]);
+            const auto name = str::Lower(std::string(context.name));
             std::set<std::string> seen;
-            for (const CommandInfo& c : commands) {
-                if (str::Lower(c.name) != name)
+            const auto offer = [&](const std::string& value) {
+                if (Matches(str::Lower(value), prefix) && seen.insert(value).second)
+                    found.push_back(value);
+            };
+            for (const CommandInfo& command : commands) {
+                if (str::Lower(command.name) != name)
                     continue;
-                for (const auto& overload : c.overloads) {
-                    if (argIndex >= overload.size())
+                for (const auto& overload : command.overloads) {
+                    if (context.index >= overload.size())
                         continue;
-                    const CommandParam& p = overload[argIndex];
+                    const CommandParam& parameter = overload[context.index];
                     if (hint.empty())
-                        hint = p.optional ? "[" + p.name + "]" : "<" + p.name + ">";
-                    auto offer = [&](const std::string& v) {
-                        if (Matches(str::Lower(v), prefix) && seen.insert(v).second)
-                            found.push_back(v);
-                    };
-                    for (const std::string& v : p.values)
-                        offer(v);
-                    if (p.target) {
-                        for (const char* sel : {"@s", "@p", "@a", "@r", "@e", "@initiator"})
-                            offer(sel);
-                        for (const std::string& pl : players)
-                            offer(!pl.contains(' ') ? pl : "\"" + pl + "\"");
-                    }
+                        hint = parameter.optional ? "[" + parameter.name + "]" : "<" + parameter.name + ">";
+                    for (const auto& value : parameter.values)
+                        offer(value);
+                    if (!parameter.target)
+                        continue;
+                    for (const char* selector : {"@s", "@p", "@a", "@r", "@e", "@initiator"})
+                        offer(selector);
+                    for (const auto& player : players)
+                        offer(!player.contains(' ') ? player : "\"" + player + "\"");
                 }
             }
         }
         std::ranges::sort(found, [&](const std::string& a, const std::string& b) {
-            const bool pa = str::Lower(a).starts_with(prefix), pb = str::Lower(b).starts_with(prefix);
-            if (pa != pb)
-                return pa;
+            const bool directA = str::Lower(a).starts_with(prefix);
+            const bool directB = str::Lower(b).starts_with(prefix);
+            if (directA != directB)
+                return directA;
             return str::Lower(a) < str::Lower(b);
         });
         if (found.size() > kMaxCommandSuggestions)
@@ -688,61 +701,67 @@ namespace perlin::ui {
         return r;
     }
 
+    namespace {
+        size_t CommandWordEnd(std::string_view input, size_t offset) {
+            int depth = 0;
+            bool quoted = false;
+            while (offset < input.size() && (quoted || depth > 0 || input[offset] != ' ')) {
+                const char ch = input[offset++];
+                if (ch == '"')
+                    quoted = !quoted;
+                else if (!quoted && (ch == '[' || ch == '{'))
+                    ++depth;
+                else if (!quoted && (ch == ']' || ch == '}') && depth > 0)
+                    --depth;
+            }
+            return offset;
+        }
+
+        void ColorCommand(const std::string& input, const std::vector<CommandInfo>& commands,
+                          std::string& colors) {
+            constexpr std::string_view argumentColors = "bead6";
+            constexpr char invalid = 'c';
+            const size_t start = std::min(input.find_first_not_of(' ', 1), input.size());
+            size_t offset = CommandWordEnd(input, start);
+            const std::string name = str::Lower(input.substr(start, offset - start));
+            size_t maxArgs = 0;
+            bool known = commands.empty();
+            for (const auto& command : commands) {
+                if (str::Lower(command.name) != name)
+                    continue;
+                known = true;
+                for (const auto& overload : command.overloads)
+                    maxArgs = std::max(maxArgs, overload.size());
+            }
+            if (!known) {
+                std::fill(colors.begin() + 1, colors.end(), invalid);
+                return;
+            }
+            size_t index = 0;
+            while (offset < input.size()) {
+                const size_t begin = input.find_first_not_of(' ', offset);
+                if (begin == std::string::npos)
+                    break;
+                offset = CommandWordEnd(input, begin);
+                const char color = !commands.empty() && index >= maxArgs
+                                       ? invalid
+                                       : argumentColors[index % argumentColors.size()];
+                std::fill(colors.begin() + begin, colors.begin() + offset, color);
+                ++index;
+            }
+        }
+    }
+
     void ChatLog::UpdateColors() const {
         if (!colorsDirty)
             return;
         colorsDirty = false;
         inputColors.assign(input.size(), 'r');
-        if (!input.empty() && input[0] == '/') {
-            size_t i = 1;
-            const auto word = [&] {
-                const size_t b = i;
-                int depth = 0;
-                bool quote = false;
-                while (i < input.size() && (quote || depth > 0 || input[i] != ' ')) {
-                    const char ch = input[i];
-                    if (ch == '"')
-                        quote = !quote;
-                    else if (!quote && (ch == '[' || ch == '{'))
-                        depth++;
-                    else if (!quote && (ch == ']' || ch == '}') && depth > 0)
-                        depth--;
-                    i++;
-                }
-                return std::pair<size_t, size_t>(b, i);
-            };
-            while (i < input.size() && input[i] == ' ')
-                i++;
-            const auto head = word();
-            const std::string name = str::Lower(input.substr(head.first, head.second - head.first));
-            size_t maxArgs = 0;
-            bool known = commands.empty();
-            for (const CommandInfo& ci : commands)
-                if (str::Lower(ci.name) == name) {
-                    known = true;
-                    for (const auto& o : ci.overloads)
-                        maxArgs = std::max(maxArgs, o.size());
-                }
-            static const char kCycle[5] = {'b', 'e', 'a', 'd', '6'};
-            if (!known) {
-                for (size_t k = 1; k < input.size(); k++)
-                    inputColors[k] = 'c';
-            } else {
-                size_t index = 0;
-                while (i < input.size()) {
-                    while (i < input.size() && input[i] == ' ')
-                        i++;
-                    if (i >= input.size())
-                        break;
-                    const auto arg = word();
-                    const char col = (!commands.empty() && index >= maxArgs) ? 'c' : kCycle[index % 5];
-                    for (size_t k = arg.first; k < arg.second; k++)
-                        inputColors[k] = col;
-                    index++;
-                }
-            }
+        if (input.starts_with('/')) {
+            ColorCommand(input, commands, inputColors);
+            return;
         }
-        if (open && !input.empty() && input.front() != '/' && input.contains('@')) {
+        if (open && input.contains('@')) {
             for (size_t i = 0; i < input.size(); ++i) {
                 if (input[i] != '@' || !mentions::Boundary(input, i))
                     continue;
