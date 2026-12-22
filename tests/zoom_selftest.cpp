@@ -5,7 +5,26 @@
 #include <cassert>
 #include <cmath>
 using namespace perlin;
+
+static void CheckCinematicRelease() {
+    ZoomSettings settings;
+    settings.inSeconds = settings.outSeconds = 0.0f;
+    settings.level = 0.25f;
+    Zoom zoom(settings);
+
+    // With no elapsed frame time, all scaled motion stays in the smoothing pool.
+    const auto held = zoom.Update(0.0f, true, 0.0f, {8.0f, -4.0f});
+    assert(zoom.Active() && held.yaw == 0.0f && held.pitch == 0.0f);
+    const auto released = zoom.Update(0.0f, false, 0.0f, {1.0f, 2.0f});
+    assert(!zoom.Active());
+    assert(std::abs(released.yaw - 3.0f) < 1e-5f);
+    assert(std::abs(released.pitch - 1.0f) < 1e-5f);
+    const auto next = zoom.Update(0.016f, false, 0.0f, {});
+    assert(next.yaw == 0.0f && next.pitch == 0.0f);
+}
+
 int main() {
+    CheckCinematicRelease();
     ZoomSettings cfg;
     Zoom zoom(cfg);
     for (float base : {70.f, 90.f, 45.f, 110.f}) {
