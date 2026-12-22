@@ -9,6 +9,7 @@
 #include <chrono>
 #include <filesystem>
 #include <cstdio>
+#include <utility>
 
 using namespace perlin;
 
@@ -22,6 +23,39 @@ static int failures = 0;
     } while (0)
 
 namespace {
+    void CheckDeviceCodeBounds() {
+        Input input;
+        input.OnKeyDown(0x141);
+        CHECK(input.IsKeyDown('A'));
+        input.OnKeyUp('A');
+        CHECK(!input.IsKeyDown(0x141));
+
+        input.OnMouseDown(7);
+        CHECK(input.IsMouseDown(7) && input.IsMouseDown(15));
+        input.OnMouseUp(15);
+        CHECK(input.IsMouseDown(7));
+        input.OnMouseUp(7);
+        CHECK(!input.IsMouseDown(7));
+        input.OnMouseDown(8);
+        CHECK(!input.IsMouseDown(Mouse::Left));
+
+        input.OnPadDown(63);
+        CHECK(input.IsPadDown(63));
+        input.OnPadUp(-1);
+        CHECK(input.IsPadDown(63) && !input.IsPadDown(-1));
+        input.OnPadDown(64);
+        CHECK(!input.IsPadDown(64) && !input.IsPadDown(0));
+
+        InputEvent event;
+        for (const auto& [type, code] :
+             {std::pair{InputEvent::KeyDown, 0x141}, std::pair{InputEvent::KeyUp, int('A')},
+              std::pair{InputEvent::MouseDown, 7}, std::pair{InputEvent::MouseUp, 7},
+              std::pair{InputEvent::PadDown, 63}}) {
+            CHECK(input.events.try_dequeue(event) && event.type == type && event.key == code);
+        }
+        CHECK(!input.events.try_dequeue(event));
+    }
+
     // The use-button decision a frame makes: a press starts a use, and a held button that was not
     // pressed this frame is a held repeat.
     struct Frame {
@@ -36,6 +70,7 @@ namespace {
 }
 
 int main() {
+    CheckDeviceCodeBounds();
     // Release the modifier before polling, as can happen with a quick paste.
     for (int modifier : {Key::Control, Key::LeftWin, Key::RightWin}) {
         Input input;
