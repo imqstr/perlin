@@ -1,13 +1,12 @@
 #pragma once
 
-#include <algorithm>
-#include <type_traits>
 #include <charconv>
-#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <type_traits>
 
 namespace perlin::bench {
     enum class Scene {
@@ -49,9 +48,9 @@ namespace perlin::bench {
         {Scene::Labels, "labels", "PERLIN_SCENE_TEST_LABELS", 16, 2048},
         {Scene::Combined, "combined", "PERLIN_SCENE_TEST_COMBINED", 64, 4096}};
     inline std::string_view SceneName(Scene id) {
-        for (const auto& p : presets)
-            if (id == p.id)
-                return p.name;
+        for (const auto& preset : presets)
+            if (id == preset.id)
+                return preset.name;
         return {};
     }
 

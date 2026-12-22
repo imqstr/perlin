@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
+#include <numbers>
 #include <numeric>
 
 namespace perlin::bench {
@@ -85,24 +87,22 @@ namespace perlin::bench {
         return stats;
     }
 
-    Pose PathAt(double t) {
-
-        constexpr double kPi = 3.14159265358979323846;
+    Pose PathAt(double elapsedSeconds) {
         constexpr double radius = 96.0, speed = 8.0;
-        const double angle = t * speed / radius;
-        Pose p;
-        p.x = radius * std::sin(angle);
-        p.z = radius - radius * std::cos(angle);
-        p.y = 24.0 + 12.0 * std::sin(t * 0.21);
+        const double angle = elapsedSeconds * speed / radius;
+        Pose pose;
+        pose.x = radius * std::sin(angle);
+        pose.z = radius - radius * std::cos(angle);
+        pose.y = 24.0 + 12.0 * std::sin(elapsedSeconds * 0.21);
 
         const double dx = std::cos(angle), dz = std::sin(angle);
-        p.yaw = static_cast<float>(std::atan2(dz, dx) * 180.0 / kPi + 25.0 * std::sin(t * 0.37));
-        p.pitch = static_cast<float>(-12.0 - 10.0 * std::sin(t * 0.29));
-        return p;
+        pose.yaw = static_cast<float>(std::atan2(dz, dx) * 180.0 / std::numbers::pi +
+                                      25.0 * std::sin(elapsedSeconds * 0.37));
+        pose.pitch = static_cast<float>(-12.0 - 10.0 * std::sin(elapsedSeconds * 0.29));
+        return pose;
     }
 
-    Pose ScenePose(Scene id, double t) {
-        constexpr double pi = 3.141592653589793;
+    Pose ScenePose(Scene id, double elapsedSeconds) {
         const auto turn = [](double degrees) {
             return static_cast<float>(std::remainder(degrees, 360.0));
         };
@@ -110,29 +110,37 @@ namespace perlin::bench {
         case Scene::Horizon:
             return {0, 84, 0, 0, -18};
         case Scene::Flight:
-            return {256 * std::sin(t * .125), 70 + 32 * std::sin(t * .25), 256 * (1 - std::cos(t * .125)),
-                    turn(t * .125 * 180 / pi), -22};
+            return {256 * std::sin(elapsedSeconds * .125), 70 + 32 * std::sin(elapsedSeconds * .25),
+                    256 * (1 - std::cos(elapsedSeconds * .125)),
+                    turn(elapsedSeconds * .125 * 180 / std::numbers::pi), -22};
         case Scene::Stream:
-            return {64 * t, 64, 64 * std::sin(t * .3), turn(16 * std::cos(t * .3)), -18};
+            return {64 * elapsedSeconds, 64, 64 * std::sin(elapsedSeconds * .3),
+                    turn(16 * std::cos(elapsedSeconds * .3)), -18};
         case Scene::Spin:
-            return {0, 56, 0, turn(180 * t), static_cast<float>(-22 + 18 * std::sin(t))};
+            return {0, 56, 0, turn(180 * elapsedSeconds),
+                    static_cast<float>(-22 + 18 * std::sin(elapsedSeconds))};
         case Scene::Warp: {
             // Revisit old centers as well as requesting new columns.
             constexpr int offsets[][2] = {{0, 0}, {512, 0}, {512, 512}, {-512, 512}, {0, 0}, {-512, -512}};
-            const auto& offset = offsets[static_cast<int>(t / 4) % 6];
-            return {double(offset[0]), 96, double(offset[1]), turn(t * 30), -32};
+            constexpr int secondsPerWarp = 4;
+            constexpr int waypointCount = static_cast<int>(std::size(offsets));
+            const auto& offset = offsets[static_cast<int>(elapsedSeconds / secondsPerWarp) % waypointCount];
+            return {double(offset[0]), 96, double(offset[1]), turn(elapsedSeconds * 30), -32};
         }
         case Scene::Dive:
-            return {24 * std::sin(t * .6), 18 + 68 * std::cos(t * .6), 24 * std::cos(t * .6),
-                    turn(-t * .6 * 180 / pi), static_cast<float>(-52 * std::sin(t * .6))};
+            return {24 * std::sin(elapsedSeconds * .6), 18 + 68 * std::cos(elapsedSeconds * .6),
+                    24 * std::cos(elapsedSeconds * .6), turn(-elapsedSeconds * .6 * 180 / std::numbers::pi),
+                    static_cast<float>(-52 * std::sin(elapsedSeconds * .6))};
         case Scene::Storm:
-            return {24 * t, 27, 32 * std::sin(t * .4), turn(25 * std::cos(t * .4)), -13};
+            return {24 * elapsedSeconds, 27, 32 * std::sin(elapsedSeconds * .4),
+                    turn(25 * std::cos(elapsedSeconds * .4)), -13};
         case Scene::Combined:
-            return {28 * t, 51, 24 * std::sin(t * .25), turn(12 * std::cos(t * .25)), -18};
+            return {28 * elapsedSeconds, 51, 24 * std::sin(elapsedSeconds * .25),
+                    turn(12 * std::cos(elapsedSeconds * .25)), -18};
         case Scene::Swarm:
-            return {0, 48, 0, turn(65 * t), -12};
+            return {0, 48, 0, turn(65 * elapsedSeconds), -12};
         case Scene::None:
-            return PathAt(t);
+            return PathAt(elapsedSeconds);
         default:
             return {0, 48, 0, 0, -18};
         }
