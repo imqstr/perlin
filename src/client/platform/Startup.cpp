@@ -1,4 +1,5 @@
 #include "client/platform/Startup.hpp"
+#include "client/services/discord/DiscordLaunch.hpp"
 #include "client/platform/crash/CrashHandler.hpp"
 #include "client/services/discord/DiscordRpc.hpp"
 #include "client/systems/diagnostics/SampleProfiler.hpp"
@@ -112,7 +113,7 @@ namespace perlin::platform {
             perlin::ProcessTasks().Run([] {
                 const std::string exe = perlin::paths::ExePath();
                 perlin::discord::RegisterUrlScheme("perlin", exe);
-                perlin::discord::RegisterLaunch("1568359857915039784", exe);
+                perlin::discord::RegisterLaunch(perlin::discord::kApplicationId, exe);
             });
 #endif
         std::printf("[boot] embedded resources registered\n");

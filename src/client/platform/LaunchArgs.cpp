@@ -1,4 +1,5 @@
 #include "client/platform/LaunchArgs.hpp"
+#include "client/services/discord/DiscordLaunch.hpp"
 #include "client/platform/WindowSize.hpp"
 #include "client/services/discord/DiscordRpc.hpp"
 #include "client/systems/storage/LinkedWorld.hpp"
@@ -175,7 +176,7 @@ namespace perlin {
                 std::exit(2);
             }
 
-            if (arg.starts_with("perlin://")) {
+            if (arg.starts_with(discord::kLaunchUrlPrefix)) {
                 args.server = discord::ServerFromUrl(arg);
                 continue;
             }

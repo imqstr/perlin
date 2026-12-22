@@ -1,4 +1,5 @@
 #include "client/systems/model/PauseNavigation.hpp"
+#include "client/services/discord/DiscordLaunch.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/StartupScreen.hpp"
 #include "client/systems/sprites/PerlinBadge.hpp"
@@ -799,7 +800,7 @@ namespace perlin {
         namespace fsys = std::filesystem;
         for (const std::string& dropped : platform->TakeDropped()) {
 
-            if (dropped.starts_with("perlin://")) {
+            if (dropped.starts_with(discord::kLaunchUrlPrefix)) {
                 if (const std::string server = discord::ServerFromUrl(dropped); !server.empty())
                     serverBrowser.JoinServer(server);
                 continue;

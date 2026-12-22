@@ -1,4 +1,5 @@
 #include "client/services/discord/DiscordRpc.hpp"
+#include "client/services/discord/DiscordLaunch.hpp"
 #include "util/UrlHandlerRegistration.hpp"
 
 #include <cctype>
@@ -465,10 +466,9 @@ namespace perlin::discord {
     }
 
     std::string ServerFromUrl(const std::string& url) {
-        constexpr const char* kScheme = "perlin://";
-        if (url.size() <= 9 || url.compare(0, 9, kScheme) != 0)
+        if (url.size() <= kLaunchUrlPrefix.size() || !url.starts_with(kLaunchUrlPrefix))
             return {};
-        std::string rest = url.substr(9);
+        std::string rest = url.substr(kLaunchUrlPrefix.size());
         if (const size_t q = rest.find_first_of("?#"); q != std::string::npos) {
 
             const std::string query = rest.substr(q + 1);

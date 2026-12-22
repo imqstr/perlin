@@ -1,4 +1,5 @@
 #include "client/services/discord/DiscordService.hpp"
+#include "client/services/discord/DiscordLaunch.hpp"
 
 #include "util/Log.hpp"
 #include "util/Paths.hpp"
@@ -12,9 +13,7 @@
 
 namespace perlin::services {
     namespace {
-        constexpr const char* kApplicationId = "1568359857915039784";
         constexpr const char* kInviteUrl = "https://discord.gg/pVE3qvXaWb";
-        constexpr const char* kJoinPrefix = "perlin1:";
 
         class RpcLink final : public DiscordService::Link {
         public:
@@ -82,9 +81,9 @@ namespace perlin::services {
     }
 
     std::optional<std::string> JoinTarget(const std::string& secret) {
-        if (!secret.starts_with(kJoinPrefix))
+        if (!secret.starts_with(discord::kJoinPrefix))
             return std::nullopt;
-        const std::string address = secret.substr(std::char_traits<char>::length(kJoinPrefix));
+        const std::string address = secret.substr(std::char_traits<char>::length(discord::kJoinPrefix));
         std::string host;
         uint16_t port = 0;
         if (!IsSafeAddress(address) || !ParseServerAddress(BareAddress(address), host, port) ||
@@ -149,7 +148,7 @@ namespace perlin::services {
             p.partyId = "perlin-" + std::to_string(PartyHash(s.server));
             p.partySize = std::max<int>(1, s.playerCount);
             p.partyMax = std::max(p.partySize, s.maxPlayers > 0 ? s.maxPlayers : p.partySize + 1);
-            p.joinSecret = kJoinPrefix + s.server;
+            p.joinSecret = discord::kJoinPrefix + s.server;
         } else {
             p.buttons.emplace_back("Discord", config.inviteUrl);
         }
@@ -158,7 +157,7 @@ namespace perlin::services {
 
     DiscordService::Config DiscordService::RealConfig(std::string version) {
         Config c;
-        c.applicationId = kApplicationId;
+        c.applicationId = discord::kApplicationId;
         c.inviteUrl = kInviteUrl;
         c.version = std::move(version);
         c.executablePath = paths::ExePath();
@@ -166,7 +165,7 @@ namespace perlin::services {
             return discord::Supported();
         };
         c.connect = [] {
-            return std::unique_ptr<Link>(new RpcLink(kApplicationId));
+            return std::unique_ptr<Link>(new RpcLink(discord::kApplicationId));
         };
         c.registerLaunch = [](const std::string& id, const std::string& exe) {
             discord::RegisterLaunch(id, exe);
@@ -181,7 +180,7 @@ namespace perlin::services {
     }
 
     void DiscordService::HandleJoin(const std::string& secret, const Snapshot& s) {
-        if (!secret.starts_with(kJoinPrefix))
+        if (!secret.starts_with(discord::kJoinPrefix))
             return;
         const std::optional<std::string> address = JoinTarget(secret);
         if (!address) {
