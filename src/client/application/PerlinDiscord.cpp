@@ -35,24 +35,24 @@ namespace perlin {
         settings.join = options.discordJoin;
         settings.showServer = options.discordShowServer;
 
-        services::DiscordService::Snapshot s;
-        s.hasSession = session != nullptr;
-        s.inMenus = !session || titleScreen.active;
-        s.singleplayer = inSingleplayer;
-        s.friendWorld = serverBrowser.FriendLease() != nullptr;
-        s.loadingDone = loading.done;
-        s.server = options.server;
-        s.connectGeneration = connectGeneration.load();
-        { s.realmAddress = serverBrowser.RealmAddress(); }
+        services::DiscordService::Snapshot snapshot;
+        snapshot.hasSession = session != nullptr;
+        snapshot.inMenus = !session || titleScreen.active;
+        snapshot.singleplayer = inSingleplayer;
+        snapshot.friendWorld = serverBrowser.FriendLease() != nullptr;
+        snapshot.loadingDone = loading.done;
+        snapshot.server = options.server;
+        snapshot.connectGeneration = connectGeneration.load();
+        snapshot.realmAddress = serverBrowser.RealmAddress();
         if (session) {
-            s.worldName = session->World().Name();
-            s.playerName = session->PlayerName();
-            s.playerCount = static_cast<int>(session->ServerUi().PlayerCount());
+            snapshot.worldName = session->World().Name();
+            snapshot.playerName = session->PlayerName();
+            snapshot.playerCount = static_cast<int>(session->ServerUi().PlayerCount());
         }
         if (const auto& lease = serverBrowser.FriendLease())
-            s.friendWorldName = lease->worldName;
+            snapshot.friendWorldName = lease->worldName;
         if (const ui::ServerEntry ping = serverBrowser.PingResult(options.server); ping.maxPlayers > 0)
-            s.maxPlayers = ping.maxPlayers;
-        service->Tick(now, settings, s);
+            snapshot.maxPlayers = ping.maxPlayers;
+        service->Tick(now, settings, snapshot);
     }
 }

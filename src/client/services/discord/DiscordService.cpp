@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cstdio>
 #include <ctime>
+#include <string_view>
 
 namespace perlin::services {
     namespace {
@@ -36,45 +37,52 @@ namespace perlin::services {
         };
     }
     bool IsPrivateHost(const std::string& host) {
-        std::string h = host;
-        std::transform(h.begin(), h.end(), h.begin(), [](unsigned char c) {
+        std::string lowerHost = host;
+        std::transform(lowerHost.begin(), lowerHost.end(), lowerHost.begin(), [](unsigned char c) {
             return std::tolower(c);
         });
-        if (h.empty() || h == "localhost" || h.ends_with(".local") || h.ends_with(".lan"))
+        if (lowerHost.empty() || lowerHost == "localhost" || lowerHost.ends_with(".local") ||
+            lowerHost.ends_with(".lan"))
             return true;
-        if (h.contains(':'))
-            return h == "::1" || h == "::" || h.starts_with("fe80:") || h.starts_with("fc") ||
-                   h.starts_with("fd");
-        unsigned a = 0, b = 0, c = 0, d = 0;
+        if (lowerHost.contains(':'))
+            return lowerHost == "::1" || lowerHost == "::" || lowerHost.starts_with("fe80:") ||
+                   lowerHost.starts_with("fc") || lowerHost.starts_with("fd");
+        unsigned first = 0, second = 0, third = 0, fourth = 0;
         char tail = 0;
-        if (std::sscanf(h.c_str(), "%u.%u.%u.%u%c", &a, &b, &c, &d, &tail) == 4) {
-            return a == 10 || a == 127 || a == 0 || (a == 169 && b == 254) ||
-                   (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
-                   (a == 100 && b >= 64 && b <= 127);
+        if (std::sscanf(lowerHost.c_str(), "%u.%u.%u.%u%c", &first, &second, &third, &fourth, &tail) == 4) {
+            return first == 10 || first == 127 || first == 0 || (first == 169 && second == 254) ||
+                   (first == 172 && second >= 16 && second <= 31) || (first == 192 && second == 168) ||
+                   (first == 100 && second >= 64 && second <= 127);
         }
-        return !h.contains('.') && !h.contains(':');
+        return !lowerHost.contains('.') && !lowerHost.contains(':');
     }
 
-    bool IsSafeAddress(const std::string& s) {
-        return !s.empty() && s.size() <= 260 && std::ranges::all_of(s, [](unsigned char c) {
-            return std::isalnum(c) || c == '.' || c == '-' || c == ':' || c == '[' || c == ']' || c == '_' ||
-                   c == '/';
-        });
+    bool IsSafeAddress(const std::string& address) {
+        constexpr size_t maxAddressBytes = 260;
+        return !address.empty() && address.size() <= maxAddressBytes &&
+               std::ranges::all_of(address, [](unsigned char c) {
+                   return std::isalnum(c) || c == '.' || c == '-' || c == ':' || c == '[' || c == ']' ||
+                          c == '_' || c == '/';
+               });
     }
 
-    uint32_t PartyHash(const std::string& s) {
-        uint32_t h = 2166136261u;
-        for (unsigned char c : s)
-            h = (h ^ c) * 16777619u;
-        return h;
+    uint32_t PartyHash(const std::string& address) {
+        constexpr uint32_t fnvOffsetBasis = 2166136261u;
+        constexpr uint32_t fnvPrime = 16777619u;
+        uint32_t hash = fnvOffsetBasis;
+        for (unsigned char c : address)
+            hash = (hash ^ c) * fnvPrime;
+        return hash;
     }
 
     std::string BareAddress(const std::string& address) {
+        constexpr std::string_view httpsPrefix = "https://";
+        constexpr std::string_view httpPrefix = "http://";
         std::string bare = address;
-        if (bare.starts_with("https://"))
-            bare.erase(0, 8);
-        else if (bare.starts_with("http://"))
-            bare.erase(0, 7);
+        if (bare.starts_with(httpsPrefix))
+            bare.erase(0, httpsPrefix.size());
+        else if (bare.starts_with(httpPrefix))
+            bare.erase(0, httpPrefix.size());
         while (!bare.empty() && bare.back() == '/')
             bare.pop_back();
         return bare;
@@ -94,83 +102,83 @@ namespace perlin::services {
 
     discord::Presence BuildPresence(const DiscordService::Config& config,
                                     const DiscordService::Settings& settings,
-                                    const DiscordService::Snapshot& s, int64_t sinceUnix) {
-        discord::Presence p;
-        p.largeImage = "perlin";
-        p.largeText = std::string("Perlin ") + config.version;
-        p.startUnix = sinceUnix;
+                                    const DiscordService::Snapshot& snapshot, int64_t sinceUnix) {
+        discord::Presence presence;
+        presence.largeImage = "perlin";
+        presence.largeText = std::string("Perlin ") + config.version;
+        presence.startUnix = sinceUnix;
 
-        if (s.inMenus) {
-            p.details = "In the menus";
-            p.buttons.emplace_back("Discord", config.inviteUrl);
-            return p;
+        if (snapshot.inMenus) {
+            presence.details = "In the menus";
+            presence.buttons.emplace_back("Discord", config.inviteUrl);
+            return presence;
         }
 
-        const bool realm =
-            !s.friendWorld && !s.singleplayer && !s.realmAddress.empty() && s.server == s.realmAddress;
-        const bool direct = !s.friendWorld && !s.singleplayer && !realm;
+        const bool realm = !snapshot.friendWorld && !snapshot.singleplayer &&
+                           !snapshot.realmAddress.empty() && snapshot.server == snapshot.realmAddress;
+        const bool direct = !snapshot.friendWorld && !snapshot.singleplayer && !realm;
         std::string host;
         uint16_t port = 0;
-        const std::string bare = BareAddress(s.server);
+        const std::string bare = BareAddress(snapshot.server);
         const bool parsed = direct && ParseServerAddress(bare, host, port);
-        const bool publicServer = parsed && !IsPrivateHost(host) && IsSafeAddress(s.server);
+        const bool publicServer = parsed && !IsPrivateHost(host) && IsSafeAddress(snapshot.server);
         const bool showServer = publicServer && settings.showServer;
 
-        std::string world = str::Trim(str::StripFormatting(s.worldName));
-        if (world.empty() && s.friendWorld)
-            world = str::Trim(str::StripFormatting(s.friendWorldName));
-        std::string where;
+        std::string world = str::Trim(str::StripFormatting(snapshot.worldName));
+        if (world.empty() && snapshot.friendWorld)
+            world = str::Trim(str::StripFormatting(snapshot.friendWorldName));
+        std::string location;
         if (!world.empty())
-            where = world;
+            location = world;
         else if (showServer)
-            where = "on " + bare;
-        else if (s.singleplayer)
-            where = "In singleplayer";
-        else if (s.friendWorld)
-            where = "In a friend's world";
+            location = "on " + bare;
+        else if (snapshot.singleplayer)
+            location = "In singleplayer";
+        else if (snapshot.friendWorld)
+            location = "In a friend's world";
         else if (realm)
-            where = "On a Realm";
+            location = "On a Realm";
         else
-            where = "On a server";
+            location = "On a server";
 
-        const std::string name = str::Trim(str::StripFormatting(s.playerName));
-        if (!s.loadingDone) {
-            p.details = "Joining a world";
-            p.state = where;
+        const std::string name = str::Trim(str::StripFormatting(snapshot.playerName));
+        if (!snapshot.loadingDone) {
+            presence.details = "Joining a world";
         } else {
-            p.details = name.empty() ? std::string("Playing") : "Playing as " + name;
-            p.state = where;
+            presence.details = name.empty() ? std::string("Playing") : "Playing as " + name;
         }
+        presence.state = location;
         if (showServer && !world.empty())
-            p.largeText = bare + " - Perlin " + config.version;
+            presence.largeText = bare + " - Perlin " + config.version;
 
-        if (showServer && settings.join && s.loadingDone) {
-            p.partyId = "perlin-" + std::to_string(PartyHash(s.server));
-            p.partySize = std::max<int>(1, s.playerCount);
-            p.partyMax = std::max(p.partySize, s.maxPlayers > 0 ? s.maxPlayers : p.partySize + 1);
-            p.joinSecret = discord::kJoinPrefix + s.server;
+        if (showServer && settings.join && snapshot.loadingDone) {
+            presence.partyId = "perlin-" + std::to_string(PartyHash(snapshot.server));
+            presence.partySize = std::max<int>(1, snapshot.playerCount);
+            presence.partyMax = std::max(
+                presence.partySize, snapshot.maxPlayers > 0 ? snapshot.maxPlayers : presence.partySize + 1);
+            presence.joinSecret = discord::kJoinPrefix + snapshot.server;
         } else {
-            p.buttons.emplace_back("Discord", config.inviteUrl);
+            presence.buttons.emplace_back("Discord", config.inviteUrl);
         }
-        return p;
+        return presence;
     }
 
     DiscordService::Config DiscordService::RealConfig(std::string version) {
-        Config c;
-        c.applicationId = discord::kApplicationId;
-        c.inviteUrl = kInviteUrl;
-        c.version = std::move(version);
-        c.executablePath = paths::ExePath();
-        c.supported = [] {
+        Config result;
+        result.applicationId = discord::kApplicationId;
+        result.inviteUrl = kInviteUrl;
+        result.version = std::move(version);
+        result.executablePath = paths::ExePath();
+        result.supported = [] {
             return discord::Supported();
         };
-        c.connect = [] {
+        result.connect = [] {
             return std::unique_ptr<Link>(new RpcLink(discord::kApplicationId));
         };
-        c.registerLaunch = [](const std::string& id, const std::string& exe) {
+        result.registerLaunch = [](const std::string& id, const std::string& exe) {
             discord::RegisterLaunch(id, exe);
         };
-        return c;
+        return result;
     }
 
     DiscordService::DiscordService(Config cfg, Hooks h) : config(std::move(cfg)), hooks(std::move(h)) {}
@@ -179,7 +187,7 @@ namespace perlin::services {
         link.reset();
     }
 
-    void DiscordService::HandleJoin(const std::string& secret, const Snapshot& s) {
+    void DiscordService::HandleJoin(const std::string& secret, const Snapshot& snapshot) {
         if (!secret.starts_with(discord::kJoinPrefix))
             return;
         const std::optional<std::string> address = JoinTarget(secret);
@@ -187,19 +195,21 @@ namespace perlin::services {
             Log("discord", "ignored a Discord join with an unusable address");
             return;
         }
-        if (s.hasSession && !s.friendWorld && !s.singleplayer && s.server == *address)
+        if (snapshot.hasSession && !snapshot.friendWorld && !snapshot.singleplayer &&
+            snapshot.server == *address)
             return;
         Log("discord", "joining {} from Discord", *address);
         if (hooks.joinServer)
             hooks.joinServer(*address);
     }
 
-    void DiscordService::Tick(Clock::time_point now, const Settings& settings, const Snapshot& s) {
+    void DiscordService::Tick(Clock::time_point now, const Settings& settings, const Snapshot& snapshot) {
         if (!config.supported || !config.supported())
             return;
         if (now < nextUpdate)
             return;
-        nextUpdate = now + std::chrono::seconds(1);
+        constexpr auto presenceInterval = std::chrono::seconds(1);
+        nextUpdate = now + presenceInterval;
         if (!settings.presence) {
             link.reset();
             return;
@@ -214,17 +224,18 @@ namespace perlin::services {
         }
         link->SetAutoAccept(settings.join);
         while (auto secret = link->TakeJoin())
-            HandleJoin(*secret, s);
+            HandleJoin(*secret, snapshot);
         while (auto request = link->TakeAccepted())
             if (hooks.notify)
                 hooks.notify("Discord", request->username + " is joining you");
 
-        if (s.connectGeneration != generation) {
-            generation = s.connectGeneration;
+        // Discord displays a Unix timestamp, independent of the monotonic refresh interval.
+        if (snapshot.connectGeneration != generation) {
+            generation = snapshot.connectGeneration;
             since = static_cast<int64_t>(std::time(nullptr));
         }
         if (since == 0)
             since = static_cast<int64_t>(std::time(nullptr));
-        link->Set(BuildPresence(config, settings, s, since));
+        link->Set(BuildPresence(config, settings, snapshot, since));
     }
 }
