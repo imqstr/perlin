@@ -68,6 +68,48 @@ int main() {
     for (const auto* invalid : {"1*stone,2147483647*dirt", "4294967297*dirt", "1*2*stone", "stone\""})
         test.Check(screen::ParseFlatLayers(invalid).empty(), "reject invalid or oversized layers");
     test.Check(screen::ParseFlatLayers("383*stone,dirt").size() == 2, "full height world is valid");
+    const auto spaced = screen::ParseFlatLayers(" , bedrock,  2*dirt , , custom:grass ;biome");
+    test.Check(screen::ServerFlatLayers(spaced) == "minecraft:bedrock*1,minecraft:dirt*2,custom:grass*1",
+               "ignore empty layers, outer spaces and the biome suffix");
+    test.Check(screen::ParseFlatLayers("2* dirt").empty(), "reject spaces inside a layer");
+    test.Check(screen::ParseFlatLayers("384*stone,dirt").empty(), "reject layers above the height limit");
+    test.Check(screen::WorldLibrary::FolderFor(root.string(), "  CoM1. ") == "_CoM1_",
+               "escape reserved device names after trimming");
+    test.Check(screen::WorldLibrary::FolderFor(root.string(), "A/B:C") == "A_B_C",
+               "replace reserved path characters");
+
+    model.page = ui::TitlePage::Worlds;
+    library.Click(ui::kWorldCreate);
+    model.createCheats = true;
+    model.createDifficulty = 1;
+    library.Click(ui::kCreateMode);
+    library.Click(ui::kCreateDifficulty);
+    library.Click(ui::kCreateCheats);
+    library.Click(ui::kCreateDone);
+    test.Check(launch.hardcore && launch.gameMode == 0 && !launch.cheats && launch.difficulty == 3,
+               "hardcore launches as survival on hard without cheats");
+    test.Check(model.createDifficulty == 1 && !model.createCheats, "hardcore ignores disabled controls");
+    library.Click(ui::kCreateMode);
+    library.Click(ui::kCreateDone);
+    test.Check(!launch.hardcore && launch.gameMode == 1 && launch.cheats && launch.difficulty == 1,
+               "creative restores the selected difficulty and enables cheats");
+    library.Click(ui::kCreateMode);
+    library.Click(ui::kCreateDone);
+    test.Check(launch.gameMode == 2 && !launch.cheats, "adventure follows creative");
+    library.Click(ui::kCreateMode);
+    library.Click(ui::kCreateDone);
+    test.Check(launch.gameMode == 0 && !launch.hardcore, "mode cycle returns to survival");
+    if (!model.worlds.empty()) {
+        for (int savedMode : {0, 1, 2, 3, 6}) {
+            model.page = ui::TitlePage::Worlds;
+            model.worldSelected = 0;
+            model.worlds.front().gameType = savedMode;
+            library.Click(ui::kWorldRecreate);
+            library.Click(ui::kCreateDone);
+            test.Check(launch.gameMode == (savedMode <= 2 ? savedMode : 0) && !launch.hardcore,
+                       "a saved spectator is recreated in survival, never hardcore");
+        }
+    }
     fs::remove_all(root);
     return test.Finish();
 }
