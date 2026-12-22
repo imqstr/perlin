@@ -56,54 +56,52 @@ namespace {
         CHECK(!input.events.try_dequeue(event));
     }
 
-    // The use-button decision a frame makes: a press starts a use, and a held button that was not
-    // pressed this frame is a held repeat.
     struct Frame {
         bool press = false;
         bool repeat = false;
     };
 
-    Frame Sample(const InputManager& manager) {
+    Frame SampleUseButton(const InputManager& manager) {
         const bool pressed = manager.Pressed(Action::Use);
         return {pressed, manager.IsDown(Action::Use) && !pressed};
     }
-}
 
-int main() {
-    CheckDeviceCodeBounds();
-    // Release the modifier before polling, as can happen with a quick paste.
-    for (int modifier : {Key::Control, Key::LeftWin, Key::RightWin}) {
-        Input input;
-        Options options;
-        InputManager manager(input, options);
-        input.SetTextMode(true);
-        input.OnKeyDown(modifier);
-        input.OnKeyDown('V');
-        input.OnKeyUp('V');
-        input.OnKeyUp(modifier);
-        input.OnKeyDown('V');
-        manager.Poll();
-        const auto typed = manager.TakeTyped();
-        CHECK(typed.size() == 3);
-        if (typed.size() == 3) {
+    void CheckPasteModifiers() {
+        // Release the modifier before polling, as can happen with a quick paste.
+        for (int modifier : {Key::Control, Key::LeftWin, Key::RightWin}) {
+            Input input;
+            Options options;
+            InputManager manager(input, options);
+            input.SetTextMode(true);
+            input.OnKeyDown(modifier);
+            input.OnKeyDown('V');
+            input.OnKeyUp('V');
+            input.OnKeyUp(modifier);
+            input.OnKeyDown('V');
+            manager.Poll();
+            const auto typed = manager.TakeTyped();
+            CHECK(typed.size() == 3);
+            if (typed.size() == 3) {
 #ifdef __APPLE__
-            CHECK(typed[1].ctrl);
+                CHECK(typed[1].ctrl);
 #else
-            CHECK(typed[1].ctrl == (modifier == Key::Control));
+                CHECK(typed[1].ctrl == (modifier == Key::Control));
 #endif
-            CHECK(typed[1].key == 'V' && !typed[1].character);
-            CHECK(!typed[2].ctrl);
+                CHECK(typed[1].key == 'V' && !typed[1].character);
+                CHECK(!typed[2].ctrl);
+            }
         }
     }
+
 #ifndef PERLIN_UWP
-    {
+    bool CheckOptionPersistence() {
         namespace fs = std::filesystem;
         const auto root = fs::temp_directory_path() /
                           ("perlin-emote-settings-" +
                            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         if (!fs::create_directory(root) || !env::Set("PERLIN_DATA_DIR", root.string()) ||
             fs::path(paths::DataDir()) != root)
-            return 1;
+            return false;
         auto options = Options::Load();
         CHECK(options.renderingStyle == "java" && !options.BedrockLighting());
         options.renderingStyle = "bedrock";
@@ -173,9 +171,11 @@ int main() {
         CHECK(fs::is_directory(mainFile));
         CHECK(!fs::exists(staging));
         fs::remove_all(root);
+        return true;
     }
 #endif
-    {
+
+    void CheckTextModeBindings() {
         Input input;
         Options options;
         InputManager manager(input, options);
@@ -197,7 +197,8 @@ int main() {
         manager.Poll();
         CHECK(manager.Pressed(Action::Emotes));
     }
-    {
+
+    void CheckDropModifiers() {
         Input input;
         Options options;
         options.SetKey(Action::Sprint, Binding::KeyboardKey('R'));
@@ -224,7 +225,7 @@ int main() {
         CHECK(typed.size() >= 2 && typed[1].ctrl);
     }
 
-    {
+    void CheckMenuPointerEvents() {
         Input input;
         Options options;
         InputManager manager(input, options);
@@ -267,68 +268,72 @@ int main() {
         manager.Poll();
         CHECK(input.FocusPausePending() && input.TakeFocusPause() && !input.TakeFocusPause());
     }
-    {
-        Input input;
-        Options options;
-        InputManager manager(input, options);
-        manager.Poll();
-        input.OnMouseDown(Mouse::Right);
-        const Frame clickedAfterPoll = Sample(manager);
-        CHECK(!clickedAfterPoll.press && !clickedAfterPoll.repeat);
-        manager.Poll();
-        const Frame next = Sample(manager);
-        CHECK(next.press && !next.repeat);
-        manager.Poll();
-        const Frame held = Sample(manager);
-        CHECK(!held.press && held.repeat);
-        input.OnMouseUp(Mouse::Right);
-        CHECK(!manager.IsDown(Action::Use));
-        manager.Poll();
-        CHECK(!manager.IsDown(Action::Use) && !manager.Pressed(Action::Use));
-    }
-    {
-        Input input;
-        Options options;
-        InputManager manager(input, options);
-        int presses = 0, repeats = 0;
-        for (int frame = 0; frame < 6; frame++) {
+
+    void CheckUseButtonPolling() {
+        {
+            Input input;
+            Options options;
+            InputManager manager(input, options);
             manager.Poll();
-            if (frame == 2)
-                input.OnMouseDown(Mouse::Right);
-            if (frame == 5)
-                input.OnMouseUp(Mouse::Right);
-            const Frame f = Sample(manager);
-            presses += f.press;
-            repeats += f.repeat;
+            input.OnMouseDown(Mouse::Right);
+            const Frame clickedAfterPoll = SampleUseButton(manager);
+            CHECK(!clickedAfterPoll.press && !clickedAfterPoll.repeat);
+            manager.Poll();
+            const Frame next = SampleUseButton(manager);
+            CHECK(next.press && !next.repeat);
+            manager.Poll();
+            const Frame held = SampleUseButton(manager);
+            CHECK(!held.press && held.repeat);
+            input.OnMouseUp(Mouse::Right);
+            CHECK(!manager.IsDown(Action::Use));
+            manager.Poll();
+            CHECK(!manager.IsDown(Action::Use) && !manager.Pressed(Action::Use));
         }
-        CHECK(presses == 1);
-        CHECK(repeats == 1);
+        {
+            Input input;
+            Options options;
+            InputManager manager(input, options);
+            int presses = 0, repeats = 0;
+            for (int frame = 0; frame < 6; frame++) {
+                manager.Poll();
+                if (frame == 2)
+                    input.OnMouseDown(Mouse::Right);
+                if (frame == 5)
+                    input.OnMouseUp(Mouse::Right);
+                const Frame f = SampleUseButton(manager);
+                presses += f.press;
+                repeats += f.repeat;
+            }
+            CHECK(presses == 1);
+            CHECK(repeats == 1);
+        }
+        {
+            Input input;
+            Options options;
+            InputManager manager(input, options);
+            input.OnMouseDown(Mouse::Right);
+            input.OnMouseUp(Mouse::Right);
+            manager.Poll();
+            CHECK(manager.Pressed(Action::Use) && !manager.IsDown(Action::Use));
+        }
+        {
+            Input input;
+            Options options;
+            InputManager manager(input, options);
+            input.OnMouseDown(Mouse::Right);
+            manager.Poll();
+            CHECK(manager.IsDown(Action::Use));
+            input.ReleaseAll();
+            manager.Poll();
+            CHECK(!manager.IsDown(Action::Use));
+            input.OnMouseDown(Mouse::Right);
+            CHECK(!manager.IsDown(Action::Use));
+            manager.Poll();
+            CHECK(manager.Pressed(Action::Use) && manager.IsDown(Action::Use));
+        }
     }
-    {
-        Input input;
-        Options options;
-        InputManager manager(input, options);
-        input.OnMouseDown(Mouse::Right);
-        input.OnMouseUp(Mouse::Right);
-        manager.Poll();
-        CHECK(manager.Pressed(Action::Use) && !manager.IsDown(Action::Use));
-    }
-    {
-        Input input;
-        Options options;
-        InputManager manager(input, options);
-        input.OnMouseDown(Mouse::Right);
-        manager.Poll();
-        CHECK(manager.IsDown(Action::Use));
-        input.ReleaseAll();
-        manager.Poll();
-        CHECK(!manager.IsDown(Action::Use));
-        input.OnMouseDown(Mouse::Right);
-        CHECK(!manager.IsDown(Action::Use));
-        manager.Poll();
-        CHECK(manager.Pressed(Action::Use) && manager.IsDown(Action::Use));
-    }
-    {
+
+    void CheckAttackPolling() {
         Input input;
         Options options;
         InputManager manager(input, options);
@@ -340,7 +345,7 @@ int main() {
         CHECK(manager.IsDown(Action::Forward));
     }
 
-    {
+    void CheckMouseFilters() {
         Input input;
         Options options;
         InputManager manager(input, options);
@@ -394,7 +399,8 @@ int main() {
         CHECK(downs == before && !manager.Pressed(Action::Attack));
         CHECK(manager.TakePluginInput().size() == 1);
     }
-    {
+
+    void CheckInjectedSprint() {
         Input input;
         Options options;
         InputManager manager(input, options);
@@ -412,6 +418,22 @@ int main() {
         manager.Hold(Action::Sprint, {});
         CHECK(!manager.InjectedDown(Action::Sprint));
     }
+}
+
+int main() {
+    CheckDeviceCodeBounds();
+    CheckPasteModifiers();
+#ifndef PERLIN_UWP
+    if (!CheckOptionPersistence())
+        return 1;
+#endif
+    CheckTextModeBindings();
+    CheckDropModifiers();
+    CheckMenuPointerEvents();
+    CheckUseButtonPolling();
+    CheckAttackPolling();
+    CheckMouseFilters();
+    CheckInjectedSprint();
 
     std::printf(failures ? "%d FAILED\n" : "input press self-tests passed\n", failures);
     return failures ? 1 : 0;
