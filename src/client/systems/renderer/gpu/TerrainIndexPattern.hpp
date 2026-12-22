@@ -29,7 +29,14 @@ namespace perlin::gpu {
         const size_t minimumBatchSize = dx12 ? 4u : 2u;
         return multi && count >= minimumBatchSize && count <= limit;
     }
-    // Metal has no multi-draw on this path. Gather only small runs in submission
+    // ES 3.2 guarantees base-vertex drawing. Keep indirect commands unchanged
+    // because some ES multi-draw extensions reserve the base-vertex field.
+    constexpr bool LocalGlesTerrainRun(uint32_t version, size_t runs, uint32_t first, uint32_t count) {
+        const auto major = (version >> 22) & 127u;
+        const auto minor = (version >> 12) & 1023u;
+        return runs == 1 && (major > 3 || (major == 3 && minor >= 2)) && CanUseLocalCpuRun(first, count);
+    }
+    // Without native multi-draw, gather only small runs in submission
     // order, with a bounded upload. Never include the gaps between visible runs.
     struct QuadBatch {
         size_t runs = 0;

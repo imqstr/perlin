@@ -27,6 +27,7 @@
 #include <cstdio>
 #include "util/Log.hpp"
 #include "util/AndroidPerformance.hpp"
+#include "util/Platform.hpp"
 #include "util/ThreadPool.hpp"
 
 namespace perlin {
@@ -393,11 +394,15 @@ namespace perlin {
                 views[static_cast<size_t>(view)].draws.push_back(dc);
             }
         }
-        const auto localIndices = runs.empty() ? conduit::buffer_handle{} : CpuTerrainLocalIndices();
-        const bool gather = !multi && runs.size() >= 3 && gpu.Api() == conduit::api::metal && !javaActive &&
-                            !packActive && !PackRunning() && gpu::SafeModeLevel().load() == 0 &&
-                            builtinPrograms[static_cast<size_t>(program)];
-        uint32_t budget = gather ? 32768 : 0;
+        auto localIndices = runs.empty() ? conduit::buffer_handle{} : CpuTerrainLocalIndices();
+        const bool androidGl = platform::kOs == platform::Os::Android && gpu.Api() == conduit::api::gles;
+        const bool canGather = !multi && runs.size() >= 3;
+        const bool stock = !runs.empty() && (androidGl || (canGather && gpu.Api() == conduit::api::metal)) &&
+                           !javaActive && !packActive && !PackRunning() && gpu::SafeModeLevel().load() == 0 &&
+                           builtinPrograms[static_cast<size_t>(program)];
+        bool tryLocal = androidGl && stock && !PERLIN_ENV("PERLIN_NO_CPU_LOCAL_INDICES");
+        // Bound transient index uploads to 32 KiB per layer on mobile.
+        uint32_t budget = canGather && stock ? (androidGl ? 8192u : 32768u) : 0;
         for (size_t i = 0; i < runs.size();) {
             size_t j = i + 1;
             while (multi && j < runs.size() && runs[j].page == runs[i].page)
@@ -430,7 +435,14 @@ namespace perlin {
                     budget = 0;
                 }
             }
-            PushTerrainRuns(view, *selected, vb, ib, localIndices, runs.subspan(i, j - i), multi);
+            if (tryLocal && gpu::LocalGlesTerrainRun(gpu.Caps().adapter.api_version, j - i, runs[i].first,
+                                                     runs[i].count)) {
+                if (meshes.EnsureLocalPattern())
+                    localIndices = meshes.LocalIndices();
+                tryLocal = false;
+            }
+            const auto pattern = androidGl && j - i > 1 ? conduit::buffer_handle{} : localIndices;
+            PushTerrainRuns(view, *selected, vb, ib, pattern, runs.subspan(i, j - i), multi);
             i = j;
         }
         if (prepass) {

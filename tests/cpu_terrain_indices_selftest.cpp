@@ -16,6 +16,14 @@ namespace {
         uint32_t page, first, count;
     };
 
+    constexpr uint32_t es32 = (3u << 22) | (2u << 12);
+    static_assert(LocalGlesTerrainRun(es32, 1, 600000, kLocalIndexCount));
+    static_assert(!LocalGlesTerrainRun(0, 1, 0, 6));
+    static_assert(!LocalGlesTerrainRun(es32 - 1, 1, 0, 6));
+    static_assert(!LocalGlesTerrainRun(es32, 2, 0, 6));
+    static_assert(!LocalGlesTerrainRun(es32, 1, 0, kLocalIndexCount + 6));
+    static_assert(!LocalGlesTerrainRun(es32, 1, 1, 6));
+
     int CheckLocalRuns(std::mt19937& rng) {
         if (CanUseLocalCpuRun(1, 6) || CanUseLocalCpuRun(0, 0) || CanUseLocalCpuRun(0, 7) ||
             CanUseLocalCpuRun(0, kLocalIndexCount + 6) || CanUseLocalCpuRun(UINT32_MAX - 3, 12))
