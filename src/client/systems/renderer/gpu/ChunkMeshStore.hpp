@@ -315,6 +315,7 @@ namespace perlin::gpu {
         float sortX = 0, sortY = 0, sortZ = 0;
         bool sortKnown = false, sortSettled = false;
         uint64_t sortEpoch = 0;
+        TranslucentNeighborhood sortNeighborhood;
         uint32_t patternQuads = 0;
         std::vector<std::pair<Arena, int>> retiredPatterns;
         std::unordered_map<int64_t, Chunk> chunks;
