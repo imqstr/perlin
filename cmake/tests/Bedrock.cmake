@@ -110,6 +110,7 @@ perlin_selftest(creative_scroll_selftest tests/creative_scroll_selftest.cpp)
 perlin_selftest(creative_catalog_selftest tests/creative_catalog_selftest.cpp)
 
 perlin_selftest(recipe_unlocks_selftest tests/recipe_unlocks_selftest.cpp)
+target_link_libraries(recipe_unlocks_selftest PRIVATE perlin_protocol)
 
 add_executable(bridge2193_selftest tests/bridge2193_selftest.cpp)
 target_link_libraries(bridge2193_selftest PRIVATE perlin_protocol)
