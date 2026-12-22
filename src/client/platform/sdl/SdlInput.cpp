@@ -1,7 +1,6 @@
 #include "client/platform/sdl/AppPlatform_SDL.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/bindings/Keys.hpp"
-#include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/input/Input.hpp"
 #include "util/Log.hpp"
 
@@ -14,7 +13,6 @@
 #include <iterator>
 #include <map>
 #include <string>
-#include <vector>
 
 namespace {
     constexpr float kTriggerThreshold = 0.4f;
@@ -206,52 +204,6 @@ void AppPlatform_SDL::MovePointer(float dx, float dy) {
     pointerX = std::clamp(pointerX.load() + dx, 0.0f, std::max(0.0f, w - 1.0f));
     pointerY = std::clamp(pointerY.load() + dy, 0.0f, std::max(0.0f, h - 1.0f));
     game->GetInput().OnMouseMove(pointerX, pointerY);
-}
-
-void AppPlatform_SDL::DrawPointerOverlay(perlin::RenderContext& renderer) {
-    if (!pointerShown || !game || !game->GetInput().TextMode())
-        return;
-    if (!pointerTexture) {
-
-        static const char* const kArrow[19] = {"X...........", "XX..........", "XWX.........", "XWWX........",
-                                               "XWWWX.......", "XWWWWX......", "XWWWWWX.....", "XWWWWWWX....",
-                                               "XWWWWWWWX...", "XWWWWWWWWX..", "XWWWWWWWWWX.", "XWWWWWWXXXXX",
-                                               "XWWWXWWX....", "XWWX.XWWX...", "XWX..XWWX...", "XX....XWWX..",
-                                               "X.....XWWX..", ".......XWWX.", "........XX.."};
-        std::vector<uint8_t> px(12 * 19 * 4, 0);
-        for (int y = 0; y < 19; y++)
-            for (int x = 0; x < 12; x++) {
-                uint8_t* p = &px[static_cast<size_t>(y * 12 + x) * 4];
-                const char c = kArrow[y][x];
-                const uint8_t v = c == 'W' ? 255 : 0;
-                p[0] = p[1] = p[2] = v;
-                p[3] = c == '.' ? 0 : 255;
-            }
-        pointerTexture = renderer.UiCreateTexture(12, 19, px.data(), false);
-    }
-    const float s = std::max(1.0f, std::round(static_cast<float>(FramebufferExtent().height) / 360.0f));
-    const float x0 = pointerX, y0 = pointerY, x1 = x0 + 12.0f * s, y1 = y0 + 19.0f * s;
-    const perlin::UiVertex v[4] = {{x0, y0, 0.0f, 0xFFFFFFFFu, 0.0f, 0.0f},
-                                   {x1, y0, 0.0f, 0xFFFFFFFFu, 1.0f, 0.0f},
-                                   {x1, y1, 0.0f, 0xFFFFFFFFu, 1.0f, 1.0f},
-                                   {x0, y1, 0.0f, 0xFFFFFFFFu, 0.0f, 1.0f}};
-    const uint32_t idx[6] = {0, 1, 2, 0, 2, 3};
-    if (const uint32_t mesh = renderer.UiCreateFrameMesh(v, 4, idx, 6)) {
-        perlin::UiDraw draw;
-        draw.mesh = mesh;
-        draw.texture = pointerTexture;
-        draw.premultiplied = true;
-        renderer.UiSubmit(perlin::UiLayer::Top, draw);
-        renderer.UiDestroyMesh(mesh);
-    }
-}
-
-void AppPlatform_SDL::DrawTouchOverlay(perlin::RenderContext& renderer) {
-    if ((!touchMode && !touch.Editing()) || !game)
-        return;
-    const auto pixels = FramebufferExtent();
-    touch.SetViewport(pixels.width, pixels.height);
-    touch.Draw(renderer, touch.Gameplay(game->GetInput()));
 }
 
 void AppPlatform_SDL::SyncPointer(float x, float y, perlin::Input& input) {
