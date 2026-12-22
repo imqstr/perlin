@@ -1,4 +1,6 @@
 #include "util/Log.hpp"
+#include "util/Strings.hpp"
+#include <unordered_set>
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 
 namespace perlin {
@@ -216,10 +218,26 @@ namespace perlin {
             using VT = AvailableCommandsPacketCommandDataEntryOverloadsEntryParametersEntryValueType;
             std::vector<ui::CommandInfo> list;
             list.reserve(p.commandData.size());
+            // Command aliases index a hard enum. Reserve real names first so a shortcut never
+            // shadows another command or duplicates the canonical name in its own enum.
+            std::unordered_set<std::string> names;
+            for (const auto& command : p.commandData)
+                names.insert(str::Lower(command.name));
+            std::vector<bool> usedAliases(p.enums.size());
             for (const auto& c : p.commandData) {
                 ui::CommandInfo info;
                 info.name = c.name;
                 info.description = c.description;
+                if (c.alias >= 0 && static_cast<size_t>(c.alias) < p.enums.size() && !usedAliases[c.alias]) {
+                    usedAliases[c.alias] = true;
+                    for (const auto index : p.enums[c.alias].values) {
+                        if (index >= p.enumValues.size())
+                            continue;
+                        const auto& alias = p.enumValues[index];
+                        if (!alias.empty() && names.insert(str::Lower(alias)).second)
+                            info.aliases.push_back(alias);
+                    }
+                }
                 for (const auto& o : c.overloads) {
                     std::vector<ui::CommandParam> params;
                     for (const auto& a : o.parameters) {

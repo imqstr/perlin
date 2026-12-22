@@ -514,6 +514,25 @@ namespace {
 namespace perlin::selftest {
     int HandlerDispatch() {
         handler::CheckLoginAndPlayer();
+        {
+            GameSession session;
+            session.BeginReplayMode("command aliases", 7, kBedrockProtocol);
+            proto::AvailableCommandsPacket packet;
+            packet.enumValues = {"joinfriend", "jf", "JF", "queue", "q"};
+            packet.enums = {{"joinfriendAliases", {0, 1, 2, 3, 99}}, {"queueAliases", {3, 4}}};
+            packet.commandData.resize(3);
+            packet.commandData[0].name = "joinfriend";
+            packet.commandData[0].alias = 0;
+            packet.commandData[1].name = "queue";
+            packet.commandData[1].alias = 1;
+            packet.commandData[2].name = "help";
+            packet.commandData[2].alias = -1;
+            Inject(session, packet);
+            const auto commands = session.ServerUi().Commands();
+            Check(commands.size() == 3 && commands[0].aliases == std::vector<std::string>{"jf"} &&
+                      commands[1].aliases == std::vector<std::string>{"q"} && commands[2].aliases.empty(),
+                  "command aliases exclude duplicates, canonical names and invalid enum values");
+        }
         MountedPlayerPackets();
         HeldMapPackets();
         ProjectilePackets();
