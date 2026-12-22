@@ -9,10 +9,12 @@ namespace perlin::gpu {
         PostEffects fx;
         const float scale = in.disableUpscale ? 1.0f : std::clamp(in.renderScale, 0.25f, 1.0f);
         fx.scaled = scale < 0.999f;
-        fx.w = fx.scaled ? std::max(32, static_cast<int>(std::lround(static_cast<float>(in.width) * scale)))
-                         : in.width;
-        fx.h = fx.scaled ? std::max(32, static_cast<int>(std::lround(static_cast<float>(in.height) * scale)))
-                         : in.height;
+        const auto scaledExtent = [scale](int pixels) {
+            constexpr int minimumPixels = 32;
+            return std::max(minimumPixels, static_cast<int>(std::lround(static_cast<float>(pixels) * scale)));
+        };
+        fx.w = fx.scaled ? scaledExtent(in.width) : in.width;
+        fx.h = fx.scaled ? scaledExtent(in.height) : in.height;
         fx.temporal = !in.disableUpscale && in.upscaler == upscaler::kTemporal && in.hasTemporalProgram;
         fx.bloom = in.bloom > 0.001f && !in.disableBloom && in.hasBloomProgram;
         fx.blur = (in.motionBlur > 0.001f || in.menuBlur > 0.01f) && !in.disableBlur && in.hasPostProgram;
@@ -32,32 +34,35 @@ namespace perlin::gpu {
     }
 
     float Halton(uint32_t index, uint32_t base) {
-        float f = 1.0f, r = 0.0f;
+        float digitWeight = 1.0f;
+        float value = 0.0f;
         while (index > 0) {
-            f /= static_cast<float>(base);
-            r += f * static_cast<float>(index % base);
+            digitWeight /= static_cast<float>(base);
+            value += digitWeight * static_cast<float>(index % base);
             index /= base;
         }
-        return r;
+        return value;
     }
 
-    TemporalJitter JitterFor(uint32_t frameIndex, int w, int h, bool originBottom) {
-        const uint32_t index = (frameIndex % 16) + 1;
-        TemporalJitter j;
-        j.x = Halton(index, 2) - 0.5f;
-        j.y = Halton(index, 3) - 0.5f;
+    TemporalJitter JitterFor(uint32_t frameIndex, int width, int height, bool originBottom) {
+        constexpr uint32_t sequenceLength = 16;
+        const uint32_t index = (frameIndex % sequenceLength) + 1;
+        TemporalJitter jitter;
+        jitter.x = Halton(index, 2) - 0.5f;
+        jitter.y = Halton(index, 3) - 0.5f;
         const float ySign = originBottom ? 1.0f : -1.0f;
-        j.clip[0] = 2.0f * j.x / static_cast<float>(w);
-        j.clip[1] = 2.0f * j.y / static_cast<float>(h);
-        j.uv[0] = j.x / static_cast<float>(w);
-        j.uv[1] = ySign * j.y / static_cast<float>(h);
-        return j;
+        jitter.clip[0] = 2.0f * jitter.x / static_cast<float>(width);
+        jitter.clip[1] = 2.0f * jitter.y / static_cast<float>(height);
+        jitter.uv[0] = jitter.x / static_cast<float>(width);
+        jitter.uv[1] = ySign * jitter.y / static_cast<float>(height);
+        return jitter;
     }
 
-    void ApplyJitter(float m[16], float ox, float oy) {
-        for (int c = 0; c < 4; c++) {
-            m[c * 4 + 0] += ox * m[c * 4 + 3];
-            m[c * 4 + 1] += oy * m[c * 4 + 3];
+    void ApplyJitter(float matrix[16], float offsetX, float offsetY) {
+        for (int column = 0; column < 4; ++column) {
+            const int start = column * 4;
+            matrix[start] += offsetX * matrix[start + 3];
+            matrix[start + 1] += offsetY * matrix[start + 3];
         }
     }
 
