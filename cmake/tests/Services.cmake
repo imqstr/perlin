@@ -10,6 +10,8 @@ perlin_selftest(lan_signaling_selftest
     src/network/LanDiscoveryWire.cpp)
 target_link_libraries(lan_signaling_selftest PRIVATE OpenSSL::Crypto)
 
+perlin_selftest(web_offer_compatibility_selftest tests/web_offer_compatibility_selftest.cpp)
+perlin_selftest(web_frame_schedule_selftest tests/web_frame_schedule_selftest.cpp)
 perlin_selftest(web_signaling_route_selftest tests/web_signaling_route_selftest.cpp)
 find_program(PERLIN_TEST_NODE NAMES node nodejs)
 if(PERLIN_TEST_NODE)

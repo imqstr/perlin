@@ -206,6 +206,10 @@ target_include_directories(render_bench PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(render_bench PRIVATE glaze::glaze miniz perlin_gpu)
 target_include_directories(render_bench BEFORE PRIVATE tests/stubs src "${glm_SOURCE_DIR}")
 
+perlin_selftest(web_wgsl_resources_selftest tests/web_wgsl_resources_selftest.cpp
+    tools/web/shader-translator/WgslResources.cpp)
+target_include_directories(web_wgsl_resources_selftest PRIVATE tools/web/shader-translator)
+
 add_executable(mod_presentation_selftest tests/mod_presentation_selftest.cpp src/client/systems/gfx/Tessellator.cpp)
 target_include_directories(mod_presentation_selftest BEFORE PRIVATE tests/stubs src "${glm_SOURCE_DIR}")
 target_compile_features(mod_presentation_selftest PRIVATE cxx_std_23)
