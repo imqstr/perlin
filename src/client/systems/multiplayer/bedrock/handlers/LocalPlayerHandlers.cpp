@@ -55,7 +55,8 @@ namespace perlin {
         game.On<DeathInfoPacket>([&game](const DeathInfoPacket& p) {
             auto& player = game.playerState;
 
-            const std::string text = ui::FormatTextPacket(2, true, std::string(), p.cause, p.messages);
+            const std::string text = ui::FormatTextPacket(static_cast<int>(TextPacketType::Translation), true,
+                                                          std::string(), p.cause, p.messages);
             Log("bedrock", "death_info {} -> {}", p.cause, text);
             std::lock_guard<std::mutex> lk(player.deathMutex);
             player.deathCause = text;

@@ -292,11 +292,11 @@ namespace perlin {
         });
 
         game.OnPartial<TextPacket>([this](const TextPacket& t) {
-            const int type = static_cast<int>(t.type);
-            if (type == 3 || type == 4 || type == 5)
+            if (t.type == TextPacketType::Popup || t.type == TextPacketType::JukeboxPopup ||
+                t.type == TextPacketType::Tip)
                 return;
-            const std::string line =
-                ui::FormatTextPacket(type, t.needsTranslation, t.sourceName, t.message, t.parameters);
+            const std::string line = ui::FormatTextPacket(static_cast<int>(t.type), t.needsTranslation,
+                                                          t.sourceName, t.message, t.parameters);
             if (line.empty())
                 return;
             Log("chat", "{}", line);

@@ -1,5 +1,6 @@
 #include "client/systems/text/ChatFormat.hpp"
 #include "client/systems/i18n/Lang.hpp"
+#include "protocol/Types.hpp"
 #include "util/JsonValue.hpp"
 
 #include <cctype>
@@ -164,22 +165,22 @@ namespace perlin::ui {
 
     std::string FormatTextPacket(int type, bool needsTranslation, const std::string& source,
                                  const std::string& message, const std::vector<std::string>& parameters) {
+        using proto::TextPacketType;
         switch (type) {
-        case 1:
-
+        case static_cast<int>(TextPacketType::Chat):
             if (source.empty())
                 return message;
             return Translate("chat.type.text", {source, message});
-        case 7:
+        case static_cast<int>(TextPacketType::Whisper):
             return Translate("commands.message.display.incoming", {source, message});
-        case 8:
+        case static_cast<int>(TextPacketType::Announcement):
             return Translate("chat.type.announcement",
                              {source.empty() ? i18n::Tr("perlin.chat.server") : source, message});
-        case 9:
-        case 10:
-        case 11:
+        case static_cast<int>(TextPacketType::JsonWhisper):
+        case static_cast<int>(TextPacketType::Json):
+        case static_cast<int>(TextPacketType::JsonAnnouncement):
             return FormatRawText(message);
-        case 2:
+        case static_cast<int>(TextPacketType::Translation):
             return Translate(message, parameters);
         default:
             return needsTranslation ? Translate(message, parameters) : message;
