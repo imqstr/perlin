@@ -12,14 +12,16 @@
 using namespace perlin::jshader;
 
 namespace {
-    int failures = 0;
+    struct Checks {
+        int failures = 0;
 
-    void Check(bool ok, const std::string& what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what.c_str());
-            failures++;
+        void operator()(bool ok, const std::string& what) {
+            if (!ok) {
+                std::printf("FAIL %s\n", what.c_str());
+                failures++;
+            }
         }
-    }
+    };
 
     struct Reference {
         bool colorTex[kMaxColorTex] = {};
@@ -29,74 +31,75 @@ namespace {
         bool image[kMaxColorTex] = {};
     };
 
-    Reference ReferenceScan(const std::string& t) {
-        Reference r;
-        const size_t n = t.size();
-        for (size_t i = 0; i < n;) {
-            const unsigned char c = static_cast<unsigned char>(t[i]);
+    Reference ReferenceScan(const std::string& text) {
+        Reference reference;
+        const size_t size = text.size();
+        for (size_t i = 0; i < size;) {
+            const unsigned char c = static_cast<unsigned char>(text[i]);
             if (!(std::isalpha(c) || c == '_')) {
                 i++;
                 continue;
             }
-            size_t e = i + 1;
-            while (e < n && (std::isalnum(static_cast<unsigned char>(t[e])) || t[e] == '_'))
-                e++;
-            const size_t len = e - i;
-            if (len >= 5 && len <= 12) {
-                const char* w = t.data() + i;
+            size_t end = i + 1;
+            while (end < size && (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '_'))
+                end++;
+            const size_t length = end - i;
+            if (length >= 5 && length <= 12) {
+                const char* word = text.data() + i;
                 const auto digits = [&](size_t prefix) {
-                    return len > prefix && std::all_of(w + prefix, w + len, [](char d) {
+                    return length > prefix && std::all_of(word + prefix, word + length, [](char d) {
                                return d >= '0' && d <= '9';
                            });
                 };
-                if (len > 8 && std::strncmp(w, "colortex", 8) == 0 && digits(8)) {
-                    const int idx = std::atoi(std::string(w + 8, len - 8).c_str());
-                    if (idx < kMaxColorTex)
-                        r.colorTex[idx] = true;
-                } else if (len == 5 && std::strncmp(w, "gaux", 4) == 0 && w[4] >= '1' && w[4] <= '4') {
-                    r.colorTex[3 + (w[4] - '0')] = true;
-                } else if (len > 11 && std::strncmp(w, "shadowcolor", 11) == 0 && digits(11)) {
-                    const int idx = std::atoi(std::string(w + 11, len - 11).c_str());
-                    if (idx < 2) {
-                        r.shadowColor[idx] = true;
-                        r.shadow = true;
+                if (length > 8 && std::strncmp(word, "colortex", 8) == 0 && digits(8)) {
+                    const int index = std::atoi(std::string(word + 8, length - 8).c_str());
+                    if (index < kMaxColorTex)
+                        reference.colorTex[index] = true;
+                } else if (length == 5 && std::strncmp(word, "gaux", 4) == 0 && word[4] >= '1' &&
+                           word[4] <= '4') {
+                    reference.colorTex[3 + (word[4] - '0')] = true;
+                } else if (length > 11 && std::strncmp(word, "shadowcolor", 11) == 0 && digits(11)) {
+                    const int index = std::atoi(std::string(word + 11, length - 11).c_str());
+                    if (index < 2) {
+                        reference.shadowColor[index] = true;
+                        reference.shadow = true;
                     }
-                } else if (len == 6 && std::strncmp(w, "gcolor", 6) == 0) {
-                    r.colorTex[0] = true;
-                } else if (len == 6 && std::strncmp(w, "gdepth", 6) == 0) {
-                    r.colorTex[1] = true;
-                } else if (len == 7 && std::strncmp(w, "gnormal", 7) == 0) {
-                    r.colorTex[2] = true;
-                } else if (len == 9 && std::strncmp(w, "composite", 9) == 0) {
-                    r.colorTex[3] = true;
-                } else if (len == 11 && std::strncmp(w, "shadowcolor", 11) == 0) {
-                    r.shadowColor[0] = true;
-                    r.shadow = true;
-                } else if ((len == 9 && std::strncmp(w, "shadowtex", 9) == 0) ||
-                           ((len == 10 || len == 12) && std::strncmp(w, "shadowtex", 9) == 0 &&
-                            (w[9] == '0' || w[9] == '1')) ||
-                           (len == 6 && std::strncmp(w, "shadow", 6) == 0)) {
-                    r.shadow = true;
+                } else if (length == 6 && std::strncmp(word, "gcolor", 6) == 0) {
+                    reference.colorTex[0] = true;
+                } else if (length == 6 && std::strncmp(word, "gdepth", 6) == 0) {
+                    reference.colorTex[1] = true;
+                } else if (length == 7 && std::strncmp(word, "gnormal", 7) == 0) {
+                    reference.colorTex[2] = true;
+                } else if (length == 9 && std::strncmp(word, "composite", 9) == 0) {
+                    reference.colorTex[3] = true;
+                } else if (length == 11 && std::strncmp(word, "shadowcolor", 11) == 0) {
+                    reference.shadowColor[0] = true;
+                    reference.shadow = true;
+                } else if ((length == 9 && std::strncmp(word, "shadowtex", 9) == 0) ||
+                           ((length == 10 || length == 12) && std::strncmp(word, "shadowtex", 9) == 0 &&
+                            (word[9] == '0' || word[9] == '1')) ||
+                           (length == 6 && std::strncmp(word, "shadow", 6) == 0)) {
+                    reference.shadow = true;
                 }
             }
-            i = e;
+            i = end;
         }
-        r.depth1 = t.find("depthtex1") != std::string::npos;
-        r.depth2 = t.find("depthtex2") != std::string::npos;
-        for (size_t at = t.find("colorimg"); at != std::string::npos; at = t.find("colorimg", at + 8)) {
-            if (at > 0 && (std::isalnum(static_cast<unsigned char>(t[at - 1])) || t[at - 1] == '_'))
+        reference.depth1 = text.find("depthtex1") != std::string::npos;
+        reference.depth2 = text.find("depthtex2") != std::string::npos;
+        for (size_t at = text.find("colorimg"); at != std::string::npos; at = text.find("colorimg", at + 8)) {
+            if (at > 0 && (std::isalnum(static_cast<unsigned char>(text[at - 1])) || text[at - 1] == '_'))
                 continue;
-            size_t e = at + 8;
-            while (e < t.size() && std::isdigit(static_cast<unsigned char>(t[e])))
-                e++;
-            if (e == at + 8 ||
-                (e < t.size() && (std::isalnum(static_cast<unsigned char>(t[e])) || t[e] == '_')))
+            size_t end = at + 8;
+            while (end < text.size() && std::isdigit(static_cast<unsigned char>(text[end])))
+                end++;
+            if (end == at + 8 || (end < text.size() &&
+                                  (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '_')))
                 continue;
-            const int idx = std::atoi(t.substr(at + 8, e - at - 8).c_str());
-            if (idx >= 0 && idx < kMaxColorTex)
-                r.image[idx] = true;
+            const int index = std::atoi(text.substr(at + 8, end - at - 8).c_str());
+            if (index >= 0 && index < kMaxColorTex)
+                reference.image[index] = true;
         }
-        return r;
+        return reference;
     }
 
     bool Same(const Reference& r, const ShaderUsage& u) {
@@ -108,17 +111,18 @@ namespace {
                r.shadow == u.shadow && r.depth1 == u.depthTex1 && r.depth2 == u.depthTex2;
     }
 
-    void Differential(const std::string& text, const std::string& label) {
-        Check(Same(ReferenceScan(text), ScanShaderText(text)), "matches original: " + label);
+    void Differential(Checks& check, const std::string& text, const std::string& label) {
+        check(Same(ReferenceScan(text), ScanShaderText(text)), "matches original: " + label);
     }
 }
 
 int main() {
-    Check(!ScanShaderText("uniform sampler2D shadowtex0HW, shadowcolor0;").shadowTex1, "single shadow depth");
+    Checks check;
+    check(!ScanShaderText("uniform sampler2D shadowtex0HW, shadowcolor0;").shadowTex1, "single shadow depth");
     for (const char* name : {"shadowtex1", "shadowtex1HW", "watershadow", "shadowtex ## N"}) {
         auto merged = ScanShaderText("shadow");
         merged.Merge(ScanShaderText(name));
-        Check(merged.shadowTex1, name);
+        check(merged.shadowTex1, name);
     }
     const std::vector<std::string> corpus = {
         "",
@@ -135,7 +139,7 @@ int main() {
         "colortex8colortex9 colortex3\ncolortex4;colortex5",
     };
     for (size_t i = 0; i < corpus.size(); i++)
-        Differential(corpus[i], "corpus " + std::to_string(i));
+        Differential(check, corpus[i], "corpus " + std::to_string(i));
 
     const std::vector<std::string> vocabulary = {
         "colortex", "gaux", "gcolor", "gdepth", "shadowcolor", "shadowtex", "shadow", "colorimg",
@@ -147,22 +151,22 @@ int main() {
         const int pieces = static_cast<int>(rng() % 12);
         for (int p = 0; p < pieces; p++)
             text += vocabulary[rng() % vocabulary.size()];
-        Differential(text, "fuzz '" + text + "'");
-        if (failures > 10)
+        Differential(check, text, "fuzz '" + text + "'");
+        if (check.failures > 10)
             break;
     }
 
     const ShaderUsage water = ScanShaderText("uniform sampler2DShadow watershadow;");
-    Check(water.shadow, "watershadow is recognised (intentional fix: original never matched it)");
-    Check(!ScanShaderText("uniform sampler2D noise;").shadow, "unrelated source does not use shadows");
+    check(water.shadow, "watershadow requires shadow resources");
+    check(!ScanShaderText("uniform sampler2D noise;").shadow, "unrelated source does not use shadows");
 
     ShaderUsage merged;
     merged.Merge(ScanShaderText("colortex2"));
     merged.Merge(ScanShaderText("colorimg4 depthtex1"));
-    Check(merged.colorTex[2] && merged.colorImage[4] && merged.depthTex1 && !merged.depthTex2,
+    check(merged.colorTex[2] && merged.colorImage[4] && merged.depthTex1 && !merged.depthTex2,
           "merge accumulates");
 
-    if (failures == 0)
+    if (check.failures == 0)
         std::printf("shader_usage_selftest OK\n");
-    return failures == 0 ? 0 : 1;
+    return check.failures == 0 ? 0 : 1;
 }

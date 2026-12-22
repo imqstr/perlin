@@ -8,12 +8,15 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 using namespace perlin::jshader::glsl;
 
 namespace {
-    int failures = 0;
-    double fastMs = 0, slowMs = 0;
+    struct Results {
+        int failures = 0;
+        double fastMs = 0, slowMs = 0;
+    };
 
     bool Same(const std::vector<ImageDecl>& a, const std::vector<ImageDecl>& b) {
         if (a.size() != b.size())
@@ -24,24 +27,25 @@ namespace {
         return true;
     }
 
-    size_t Compare(const std::string& text, const std::string& what) {
+    size_t Compare(Results& results, const std::string& text, const std::string& what) {
         const auto t0 = std::chrono::steady_clock::now();
         const auto fast = FindImageDeclarations(text);
         const auto t1 = std::chrono::steady_clock::now();
         const auto slow = FindImageDeclarationsSlow(text);
         const auto t2 = std::chrono::steady_clock::now();
-        fastMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
-        slowMs += std::chrono::duration<double, std::milli>(t2 - t1).count();
+        results.fastMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
+        results.slowMs += std::chrono::duration<double, std::milli>(t2 - t1).count();
         if (!Same(fast, slow)) {
             std::printf("FAIL %s: %zu declarations vs %zu from the whole-text regex\n", what.c_str(),
                         fast.size(), slow.size());
-            failures++;
+            results.failures++;
         }
         return slow.size();
     }
 }
 
 int main(int argc, char** argv) {
+    Results results;
     const char* cases[] = {
         "layout(rgba8) uniform image2D colorimg0;",
         "void main(){}\nlayout (r32ui) uniform uimage3D voxel_img;\n",
@@ -58,30 +62,30 @@ int main(int argc, char** argv) {
     };
     size_t found = 0;
     for (const char* c : cases)
-        found += Compare(c, c);
+        found += Compare(results, c, c);
     if (found < 11) {
         std::printf("FAIL synthetic cases found only %zu declarations\n", found);
-        failures++;
+        results.failures++;
     }
     if (argc > 1) {
         size_t files = 0, decls = 0;
-        for (const auto& e : std::filesystem::recursive_directory_iterator(argv[1])) {
-            if (!e.is_regular_file())
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(argv[1])) {
+            if (!entry.is_regular_file())
                 continue;
-            const std::string ext = e.path().extension().string();
+            const std::string ext = entry.path().extension().string();
             if (ext != ".glsl" && ext != ".fsh" && ext != ".vsh" && ext != ".csh" && ext != ".gsh" &&
                 ext != ".inc")
                 continue;
-            std::ifstream in(e.path(), std::ios::binary);
-            std::stringstream ss;
-            ss << in.rdbuf();
-            decls += Compare(ss.str(), e.path().string());
+            std::ifstream in(entry.path(), std::ios::binary);
+            std::stringstream source;
+            source << in.rdbuf();
+            decls += Compare(results, source.str(), entry.path().string());
             files++;
         }
         std::printf("%zu files, %zu declarations: fast %.1f ms, whole-text regex %.1f ms\n", files, decls,
-                    fastMs, slowMs);
+                    results.fastMs, results.slowMs);
     }
-    std::printf("%s\n",
-                failures ? "glsl image declaration selftest FAILED" : "glsl image declaration selftest ok");
-    return failures ? 1 : 0;
+    std::printf("%s\n", results.failures ? "glsl image declaration selftest FAILED"
+                                         : "glsl image declaration selftest ok");
+    return results.failures ? 1 : 0;
 }
