@@ -14,6 +14,7 @@ add_test(NAME render_capture_policy_selftest COMMAND render_capture_policy_selft
 perlin_selftest(ui_label_selftest tests/ui_label_selftest.cpp)
 
 perlin_selftest(strings_selftest tests/strings_selftest.cpp)
+perlin_selftest(file_io_selftest tests/file_io_selftest.cpp)
 
 perlin_selftest(android_frame_budget_selftest tests/android_frame_budget_selftest.cpp)
 
