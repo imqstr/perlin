@@ -268,8 +268,7 @@ namespace perlin {
     }
 
     void RenderContext_rhi::PlanPost(const FrameParams& params) {
-        const conduit::format colorFormat =
-            javaActive ? conduit::format::rgba16_float : conduit::format::rgba8_unorm;
+        const conduit::format colorFormat = WorldColorFormat(javaActive);
         plan = PostPlan{};
         stages.clear();
         shadowStages.clear();
