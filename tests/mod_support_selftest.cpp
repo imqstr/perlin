@@ -74,6 +74,25 @@ int main() {
     const std::string truncated = good.substr(0, good.size() - 4);
     Expect(EmbeddedManifest(WriteTemp("trunc.wasm", truncated)).empty(), "truncated section");
 
+    const std::string maxManifest(64u << 10, 'm');
+    Expect(EmbeddedManifest(WriteTemp(
+               "limit.wasm", kHeader + CustomSection("perlin_manifest", maxManifest))) == maxManifest,
+           "manifest at the byte limit");
+    Expect(EmbeddedManifest(
+               WriteTemp("over.wasm", kHeader + CustomSection("perlin_manifest", maxManifest + "x")))
+               .empty(),
+           "manifest one byte over the limit");
+
+    std::string sections = kHeader;
+    for (int i = 0; i < 255; ++i)
+        sections += CustomSection("other", "");
+    const auto manifestSection = CustomSection("perlin_manifest", manifest);
+    Expect(EmbeddedManifest(WriteTemp("last.wasm", sections + manifestSection)) == manifest,
+           "manifest in the last inspected section");
+    Expect(EmbeddedManifest(WriteTemp("later.wasm", sections + CustomSection("other", "") + manifestSection))
+               .empty(),
+           "manifest beyond the section scan limit");
+
     const std::string huge = kHeader + CustomSection("perlin_manifest", std::string(70u << 10, 'x'));
     Expect(EmbeddedManifest(WriteTemp("huge.wasm", huge)).empty(), "manifest over the size cap is ignored");
 
