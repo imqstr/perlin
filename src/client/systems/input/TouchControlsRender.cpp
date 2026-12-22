@@ -365,7 +365,9 @@ namespace perlin {
         constexpr int retryFrames = 600;
         constexpr int longRetryFrames = 1 << 30;
         constexpr int failureLimit = 3;
-        if (sprites.empty())
+        TouchAtlas atlas;
+        const bool initial = sprites.empty();
+        if (initial)
             sprites.resize(SpriteCount);
         for (int i = 0; i < SpriteCount; i++) {
             Sprite& sprite = sprites[i];
@@ -389,6 +391,7 @@ namespace perlin {
                 image.pixels[k + 1] = static_cast<unsigned char>((image.pixels[k + 1] * a + 127) / 255);
                 image.pixels[k + 2] = static_cast<unsigned char>((image.pixels[k + 2] * a + 127) / 255);
             }
+            buttonsValid = false;
             sprite.w = image.width;
             sprite.h = image.height;
             if (i == GuiSheet && !guiTexture && image.width >= kGuiSize && image.height >= kGuiSize) {
@@ -414,12 +417,24 @@ namespace perlin {
                 sprite.id = guiSheetFull ? guiSheetFull : 1;
                 continue;
             }
+            if (initial && atlas.Add(image.width, image.height, image.pixels.data(), sprite.region))
+                continue;
             sprite.id = renderer.UiCreateTexture(image.width, image.height, image.pixels.data(), false);
+        }
+        if (atlas.Data()) {
+            const auto id = renderer.UiCreateTexture(TouchAtlas::side, TouchAtlas::side, atlas.Data(), false);
+            for (auto& sprite : sprites) {
+                if (!sprite.region.x)
+                    continue;
+                sprite.id = id;
+                if (!id)
+                    sprite.region = {};
+            }
         }
     }
 
     void TouchControls::Draw(RenderContext& renderer, bool visible) {
-        std::lock_guard lock(mutex);
+        std::unique_lock lock(mutex);
         if ((!visible && !editing) || width <= 0 || height <= 0)
             return;
 
@@ -435,7 +450,57 @@ namespace perlin {
 
         const float u = static_cast<float>(std::min(width, height));
         const bool themed = ui::UiExperiments() && discTexture;
-        Mesh discs, text, top, guiTop, guiFull, ring, inventoryPlate;
+        Mesh ring;
+        if (!editing && state.interaction != kCrosshairInteraction && state.circle && aimFinger >= 0) {
+            for (const Finger& f : fingers) {
+                if (f.id != aimFinger || !f.aim)
+                    continue;
+                const float hold = std::max(0.05f, state.holdDelay);
+                const float progress =
+                    f.holding
+                        ? 1.0f
+                        : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - f.downAt)
+                                             .count() /
+                                         hold,
+                                     0.0f, 1.0f);
+                const float fill = f.moved && !f.holding ? 0.0f : progress;
+                AppendAimRing(ring, f.lastX, f.lastY, u, state.circleSize, fill);
+            }
+        }
+
+        // Aiming changes independently of the buttons. Keep the ring transient
+        // and last in draw order, including when a finger is held still.
+        const auto submitButtons = [&] {
+            for (const auto& button : buttonDraws) {
+                UiDraw draw;
+                draw.mesh = button.mesh;
+                draw.texture = button.texture;
+                draw.premultiplied = true;
+                renderer.UiSubmit(UiLayer::Top, draw);
+            }
+        };
+        const bool cacheable = !editing && (state.dpad || !stickActive);
+        const ButtonVisuals visuals{down,
+                                    dpadDir,
+                                    stickActive,
+                                    state.flying,
+                                    state.inWater,
+                                    state.riding,
+                                    themed,
+                                    ui::McFont::JavaMetrics(),
+                                    state.opacity,
+                                    discTexture,
+                                    fontTexture,
+                                    fontSync.version,
+                                    fontSync.revision};
+        if (cacheable && buttonsValid && buttonOwner == &renderer && visuals == renderedButtons) {
+            lock.unlock();
+            submitButtons();
+            SubmitMesh(renderer, ring, discTexture, TouchBlend::Invert);
+            return;
+        }
+
+        Mesh discs, text, top, guiTop, guiFull, inventoryPlate;
         std::vector<Mesh> icons(SpriteCount);
         auto icon = [&](int sprite, float cx, float cy, float halfW, float halfH, float alpha) {
             icons[sprite].Quad(cx - halfW, cy - halfH, cx + halfW, cy + halfH, 0.0f, 0.0f, 1.0f, 1.0f,
@@ -722,23 +787,6 @@ namespace perlin {
                 Disc(discs, l.cx, l.cy, l.r * 1.12f, Pack(1, 1, 0.3f, 0.95f), true);
         }
 
-        if (!editing && state.interaction != kCrosshairInteraction && state.circle && aimFinger >= 0) {
-            for (const Finger& f : fingers) {
-                if (f.id != aimFinger || !f.aim)
-                    continue;
-                const float hold = std::max(0.05f, state.holdDelay);
-                const float progress =
-                    f.holding
-                        ? 1.0f
-                        : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - f.downAt)
-                                             .count() /
-                                         hold,
-                                     0.0f, 1.0f);
-                const float fill = f.moved && !f.holding ? 0.0f : progress;
-                AppendAimRing(ring, f.lastX, f.lastY, u, state.circleSize, fill);
-            }
-        }
-
         if (editing) {
             ToolBox boxes[kToolCount];
             const char* selName = SelectedName();
@@ -770,16 +818,75 @@ namespace perlin {
                   std::max(1.0f, std::floor(u / 220.0f)), 1.0f);
         }
 
-        SubmitMesh(renderer, discs, discTexture);
-        SubmitMesh(renderer, top, topTexture);
-        SubmitMesh(renderer, guiTop, guiTexture);
-        SubmitMesh(renderer, guiFull, guiSheetFull);
+        if (buttonOwner == &renderer)
+            for (const auto& old : buttonDraws)
+                renderer.UiDestroyMesh(old.mesh);
+        buttonDraws.clear();
+        buttonOwner = &renderer;
+        renderedButtons = visuals;
+        buttonsValid = cacheable;
+        auto button = [&](const Mesh& mesh, uint32_t texture) {
+            if (mesh.vertices.empty() || !texture)
+                return;
+            if (!buttonsValid) {
+                SubmitMesh(renderer, mesh, texture);
+                return;
+            }
+            const auto id =
+                renderer.UiCreateMesh(mesh.vertices.data(), static_cast<uint32_t>(mesh.vertices.size()),
+                                      mesh.indices.data(), static_cast<uint32_t>(mesh.indices.size()));
+            if (!id) {
+                // Preserve draw order if persistent mesh space runs out mid-batch.
+                submitButtons();
+                buttonsValid = false;
+                SubmitMesh(renderer, mesh, texture);
+                return;
+            }
+            buttonDraws.push_back({id, texture});
+        };
+        button(discs, discTexture);
+        button(top, topTexture);
+        button(guiTop, guiTexture);
+        button(guiFull, guiSheetFull);
+        Mesh batch;
+        uint32_t sheet = 0;
+        const auto flush = [&] {
+            button(batch, sheet);
+            batch.vertices.clear();
+            batch.indices.clear();
+        };
         for (int i = 0; i < SpriteCount; i++) {
-            if (i == InvButton)
-                SubmitMesh(renderer, inventoryPlate, discTexture);
-            SubmitMesh(renderer, icons[i], sprites[i].id);
+            if (i == InvButton && !inventoryPlate.vertices.empty()) {
+                flush();
+                button(inventoryPlate, discTexture);
+            }
+            const auto& iconMesh = icons[i];
+            if (iconMesh.vertices.empty())
+                continue;
+            const auto& sprite = sprites[i];
+            if (sprite.id != sheet) {
+                flush();
+                sheet = sprite.id;
+            }
+            if (!sprite.region.x) {
+                button(iconMesh, sprite.id);
+                continue;
+            }
+            const auto first = static_cast<uint32_t>(batch.vertices.size());
+            for (auto vertex : iconMesh.vertices) {
+                vertex.u = (sprite.region.x + vertex.u * sprite.w) / TouchAtlas::side;
+                vertex.v = (sprite.region.y + vertex.v * sprite.h) / TouchAtlas::side;
+                batch.vertices.push_back(vertex);
+            }
+            for (auto index : iconMesh.indices)
+                batch.indices.push_back(first + index);
         }
-        SubmitMesh(renderer, text, fontTexture);
+        flush();
+        button(text, fontTexture);
+        const bool pending = buttonsValid;
+        lock.unlock();
+        if (pending)
+            submitButtons();
         SubmitMesh(renderer, ring, discTexture, TouchBlend::Invert);
     }
 }

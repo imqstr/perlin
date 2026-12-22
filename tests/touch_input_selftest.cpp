@@ -70,7 +70,38 @@ static void CheckEditorTools() {
     Check(controls.TakeEditResult(edited) && edited.empty(), "reset kept saved positions");
 }
 
+static void CheckTouchAtlas() {
+    touchlayout::TouchAtlas atlas;
+    touchlayout::TouchAtlas::Region regions[9];
+    std::vector<uint8_t> pixels(64 * 64 * 4);
+    for (int i = 0; i < 9; ++i) {
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 64; ++x) {
+                auto* pixel = pixels.data() + (y * 64 + x) * 4;
+                pixel[0] = i;
+                pixel[1] = x;
+                pixel[2] = y;
+                pixel[3] = 127;
+            }
+        Check(atlas.Add(64, 64, pixels.data(), regions[i]), "touch atlas rejected a fitting icon");
+    }
+    touchlayout::TouchAtlas::Region extra;
+    Check(!atlas.Add(65, 1, pixels.data(), extra), "oversized icon should stay standalone");
+    Check(!atlas.Add(64, 64, pixels.data(), extra), "full atlas should reject another icon");
+    for (int i = 0; i < 9; ++i) {
+        const auto [left, top] = regions[i];
+        for (int y = -1; y <= 64; ++y)
+            for (int x = -1; x <= 64; ++x) {
+                const auto* pixel = atlas.Data() + ((top + y) * atlas.side + left + x) * 4;
+                Check(pixel[0] == i && pixel[1] == std::clamp(x, 0, 63) && pixel[2] == std::clamp(y, 0, 63) &&
+                          pixel[3] == 127,
+                      "touch icon or clamped border corrupted");
+            }
+    }
+}
+
 int main() {
+    CheckTouchAtlas();
     CheckPadCorners();
     CheckEditorTools();
     TouchControls touch;

@@ -185,7 +185,7 @@ namespace perlin {
         auto& height = f.height;
         auto& live = f.live;
         auto& preview = loop->preview;
-        TouchState touchState;
+        TouchState touchState{.bindings = options.keys};
         touchState.flying = player.Flying();
         touchState.inWater = player.InWater() && !player.State().onGround;
         touchState.riding = live && live->Movement().RidingUid() != 0;
@@ -207,8 +207,6 @@ namespace perlin {
         touchState.circle = options.touchCircle;
         touchState.sensitivity = options.touchSensitivity;
         touchState.layout = options.touchLayout;
-        for (size_t a = 0; a < kActionCount; a++)
-            touchState.bindings[a] = options.GetKey(static_cast<Action>(a));
         platform->SetTouchState(touchState);
         std::map<std::string, TouchPlace> edited;
         if (platform->TakeTouchLayout(edited)) {

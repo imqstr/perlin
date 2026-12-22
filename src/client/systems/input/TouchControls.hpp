@@ -3,6 +3,7 @@
 #include "client/systems/bindings/TouchState.hpp"
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/input/TouchLayout.hpp"
+#include "client/systems/input/TouchAtlas.hpp"
 
 #include <array>
 #include <chrono>
@@ -88,6 +89,7 @@ namespace perlin {
         struct Sprite {
             uint32_t id = 0;
             int w = 0, h = 0;
+            touchlayout::TouchAtlas::Region region;
             int nextTry = 0;
             int tries = 0;
         };
@@ -161,5 +163,21 @@ namespace perlin {
         bool stickSprint = false;
         void UpdateDpad(Input& input, float x, float y);
         ui::FontTexture fontSync;
+
+        struct ButtonVisuals {
+            std::array<bool, ButtonCount> pressed;
+            int direction;
+            bool stick, flying, inWater, riding, themed, javaFont;
+            float opacity;
+            uint32_t disc, font, fontVersion, fontRevision;
+            bool operator==(const ButtonVisuals&) const = default;
+        };
+        struct ButtonDraw {
+            uint32_t mesh, texture;
+        };
+        ButtonVisuals renderedButtons{};
+        bool buttonsValid = false;
+        RenderContext* buttonOwner = nullptr;
+        std::vector<ButtonDraw> buttonDraws;
     };
 }

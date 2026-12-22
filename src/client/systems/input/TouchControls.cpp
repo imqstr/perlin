@@ -126,6 +126,7 @@ namespace perlin {
     }
 
     void TouchControls::BuildLayout() {
+        buttonsValid = false;
         const float shortAxis = static_cast<float>(std::min(width, height));
         const float screenWidth = static_cast<float>(width);
         const float screenHeight = static_cast<float>(height);
