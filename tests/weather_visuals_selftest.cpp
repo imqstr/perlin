@@ -1,4 +1,7 @@
 #include "client/systems/renderer/WeatherVisuals.hpp"
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -38,8 +41,7 @@ static void CheckRowVisibility() {
     }
 }
 
-int main() {
-    CheckRowVisibility();
+static void CheckColumnCache() {
     for (int centre : {-10000, -32, -1, 0, 31, 10000}) {
         bool used[perlin::weather_visuals::CacheSide * perlin::weather_visuals::CacheSide]{};
         for (int z = -15; z <= 15; ++z)
@@ -49,6 +51,9 @@ int main() {
                 used[slot] = true;
             }
     }
+}
+
+static void CheckOpacityAndFog() {
     CHECK(Near(Opacity(false, 0, 10, 1), 1));
     CHECK(Near(Opacity(true, 0, 10, 1), 0.8f));
     CHECK(Near(Opacity(false, 100, 10, 1), 0.5f));
@@ -59,6 +64,9 @@ int main() {
     CHECK(Near(RainFog(1, 0, true), 0));
     CHECK(Near(RainFog(0.5f, 6, true), 0.2f));
     CHECK(Near(RainFog(1, 15, false), 0));
+}
+
+static void CheckRainAnimation() {
     CHECK(Near(RainScroll(32, 0.5f, 0, 0, 0), -3.046875f));
     CHECK(Near(RainScroll(64, 0.5f, 0, 0, 0), -6.046875f));
     CHECK(Near(RainScroll(32, 0, 0, 0, 0.4f) - RainScroll(31, 0, 0, 0, 0.4f), -3.4f / 32));
@@ -70,6 +78,9 @@ int main() {
                                                       255u)) /
                              32 * 3.25f,
                          32.0f)));
+}
+
+static void CheckFallbackTiles() {
     // An offline fallback must be sparse and have finite drops, not opaque
     // columns or stretched strips. Check across the repeating seam as well.
     for (bool snow : {false, true}) {
@@ -91,7 +102,31 @@ int main() {
         CHECK(active > 0 && active < TileWidth * TileHeight * (snow ? 0.015f : 0.035f));
         CHECK(largestRun <= (snow ? 3 : 40));
     }
+}
+
+static void CheckColumnRandomness() {
     CHECK(ColumnSeed(0, 0) == 0);
     CHECK(ColumnSeed(-30000000, 30000000) == 0xf1fcd200u);
+    JavaRandom random;
+    random.SetSeed(-17);
+    const double first = random.NextGaussian();
+    random.SetSeed(-17);
+    CHECK(random.NextGaussian() == first);
+    for (bool snow : {false, true}) {
+        const auto initial = SampleMotion(-117, 567, snow);
+        const auto repeated = SampleMotion(-117, 567, snow);
+        CHECK(initial.rainSpeed == repeated.rainSpeed);
+        CHECK(initial.u == repeated.u && initial.uDrift == repeated.uDrift);
+        CHECK(initial.v == repeated.v && initial.vDrift == repeated.vDrift);
+    }
+}
+
+int main() {
+    CheckRowVisibility();
+    CheckColumnCache();
+    CheckOpacityAndFog();
+    CheckRainAnimation();
+    CheckFallbackTiles();
+    CheckColumnRandomness();
     std::puts("weather visuals selftest passed");
 }
