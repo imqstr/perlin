@@ -27,7 +27,7 @@ namespace perlin::ui {
         float clipRatio = 1.0f;
         float r = 1, g = 1, b = 1, alpha = 1;
         bool keepRatio = false, cover = false, clipPixelPerfect = false;
-        bool bilinear = false, grayscale = false;
+        bool bilinear = false, grayscale = false, cursorEffect = false;
         float baseW = 0, baseH = 0;
         std::string id;
     };
@@ -156,7 +156,8 @@ namespace perlin::ui {
         bool PointerMoved(float x, float y) const {
             return followsPointer && (x != pointerX || y != pointerY);
         }
-        bool FirePointerAction(AnimHost& host, const std::string& command, bool secondary) const;
+        // The returned mapping remains valid until the next emission, even without animation listeners.
+        std::string_view FirePointerAction(AnimHost* host, const std::string& command, bool secondary) const;
         void SetSlotNamer(std::function<std::string(const LNode&)> namer) {
             slotNamer = std::move(namer);
         }

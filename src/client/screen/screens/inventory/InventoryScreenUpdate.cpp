@@ -641,8 +641,14 @@ namespace perlin::screen {
                 if (event.type == InputEvent::MouseDown) {
                     if (this->dragButton != 0)
                         continue;
-                    if (this->jsonPanel)
-                        this->chestUi.PointerAction(id, isRight);
+                    // Only a physical press on an open container cell can drop its stack. Never
+                    // let pack mappings turn a player inventory or hotbar click into a drop.
+                    if (this->jsonPanel && this->chestUi.PointerAction(id, isRight) == "button.drop_all" &&
+                        addr >= ui::kInvAddrChest && validSlot(addr)) {
+                        if (!host.dispatchSlotClick(addr, isRight, event.shift))
+                            live->Inventory().DropSlot(addr, true);
+                        continue;
+                    }
                     if (id == "close") {
                         this->closeClicked = true;
                         break;

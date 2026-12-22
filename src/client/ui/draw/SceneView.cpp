@@ -201,6 +201,7 @@ namespace perlin::ui::draw {
             struct Entry {
                 int idx;
                 int z;
+                bool hoveredSlot;
             };
 
             const bool experiments = UiExperiments();
@@ -330,7 +331,10 @@ namespace perlin::ui::draw {
                     c.z = ZOf(n);
                     arena.push_back(std::move(c));
                     const int idx = static_cast<int>(arena.size()) - 1;
-                    list.push_back({idx, arena.back().z});
+                    // Equally layered slots share a grid. Paint the active cell last so its
+                    // hover artwork can extend over neighbours without changing their hit boxes.
+                    const bool hoveredSlot = scene.theme == Theme::Chest && n.cls == "slot" && Hot(&n);
+                    list.push_back({idx, arena.back().z, hoveredSlot});
                     if (!n.children.empty() && !CreatesContext(arena.back()))
                         Collect(idx, n.children, arena.back().ax, arena.back().ay, list);
                 }
@@ -338,7 +342,9 @@ namespace perlin::ui::draw {
 
             void Paint(std::vector<Entry>& list) {
                 const auto less = [](const Entry& a, const Entry& b) {
-                    return (a.z == INT_MIN ? 0 : a.z) < (b.z == INT_MIN ? 0 : b.z);
+                    const int az = a.z == INT_MIN ? 0 : a.z;
+                    const int bz = b.z == INT_MIN ? 0 : b.z;
+                    return az == bz ? a.hoveredSlot < b.hoveredSlot : az < bz;
                 };
                 if (!std::is_sorted(list.begin(), list.end(), less))
                     std::stable_sort(list.begin(), list.end(), less);

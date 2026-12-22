@@ -236,6 +236,13 @@ namespace perlin::ui {
         BindAssetServices(services);
         RegisterHudRenderers(emitter, hudState, services);
         emitter.Register("inventory_item_renderer", [this](const LNode& n, SceneWriter& w) {
+            // The selected item is a global cursor binding, even inside a collection row.
+            // AddInventoryCursor already draws it above the menu.
+            if (n.src && std::ranges::any_of(n.src->bindings, [](const auto& binding) {
+                    const auto* name = binding.Find("binding_name");
+                    return name && name->StringOrEmpty() == "#inventory_selected_item";
+                }))
+                return;
             const HudItem* item = current ? SlotItem(*current, n.collection, n.index) : nullptr;
             if (item && !item->Empty())
                 w.Item(n.ax, n.ay, n.w, n.h, n.layer, item->Key(), n.alpha, item->enchanted);
@@ -260,12 +267,15 @@ namespace perlin::ui {
         ++interactionRevision;
     }
 
-    void ChestUi::PointerAction(const std::string& command, bool secondary) {
-        if (animations.host.observedEvents.empty())
-            return;
-        animations.Sample();
-        if (emitter.FirePointerAction(animations.host, command, secondary))
+    std::string_view ChestUi::PointerAction(const std::string& command, bool secondary) {
+        const bool animate = !animations.host.observedEvents.empty();
+        if (animate)
+            animations.Sample();
+        const auto action =
+            emitter.FirePointerAction(animate ? &animations.host : nullptr, command, secondary);
+        if (animate && !action.empty())
             ++interactionRevision;
+        return action;
     }
 
     bool ChestUi::SelectTab(std::string_view command) {

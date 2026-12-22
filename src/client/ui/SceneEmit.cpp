@@ -95,6 +95,8 @@ namespace perlin::ui {
             n.keep = "cover";
         else if (st.keepRatio)
             n.keep = "1";
+        if (st.cursorEffect)
+            n.cls = "cursor-effect";
         n.id = st.id;
         Builder().Add(std::move(n));
     }
@@ -344,6 +346,8 @@ namespace perlin::ui {
         if (texture.empty() || texture == "loading" || texture[0] == '$' || texture[0] == '#')
             return;
         ImageStyle st;
+        st.cursorEffect = emitLayout == EmitLayout::Chest &&
+                          (n.Bool("follows_cursor", false) || n.Bool("follows_cursor_inside_parent", false));
         if (const json::Value* uv = n.Get("uv"); uv && uv->IsArray() && uv->ArrayOrEmpty().size() >= 2) {
             st.u = static_cast<float>(uv->ArrayOrEmpty()[0].NumberOr(0));
             st.v = static_cast<float>(uv->ArrayOrEmpty()[1].NumberOr(0));
@@ -449,6 +453,18 @@ namespace perlin::ui {
     }
 
     namespace {
+        // Ordinary slots also bind drop_all to a keyboard shortcut. Only an explicit menu
+        // press on a container item should route a pointer click through that action.
+        bool ChestDropPress(const LNode& n, const json::Value& mapping) {
+            const auto* from = mapping.Find("from_button_id");
+            const auto* mode = mapping.Find("mapping_type");
+            return n.collection == "container_items" && n.index >= 0 && from && mode &&
+                   mode->StringOrEmpty() == "pressed" &&
+                   (from->StringOrEmpty() == "button.menu_select" ||
+                    from->StringOrEmpty() == "button.menu_ok" ||
+                    from->StringOrEmpty() == "button.menu_secondary_select");
+        }
+
         std::string ButtonCommand(const LNode& n) {
             const json::Value* maps = n.Get("button_mappings");
             if (!maps || !maps->IsArray())
@@ -487,6 +503,8 @@ namespace perlin::ui {
                 if (!to || !to->IsString() || n.index < 0)
                     continue;
                 const bool autoPlace = to->StringOrEmpty() == "button.container_auto_place_one";
+                if (to->StringOrEmpty() == "button.drop_all" && ChestDropPress(n, m))
+                    return "k" + std::to_string(n.index);
                 if (!autoPlace && to->StringOrEmpty() != "button.container_take_all_place_all")
                     continue;
                 if (n.collection == "container_items" || n.collection == "virtual_container_items")
@@ -621,15 +639,15 @@ namespace perlin::ui {
         }
     }
 
-    bool SceneEmitter::FirePointerAction(AnimHost& host, const std::string& command, bool secondary) const {
+    std::string_view SceneEmitter::FirePointerAction(AnimHost* host, const std::string& command,
+                                                     bool secondary) const {
         const auto it = pointerActions.find(command);
         if (it == pointerActions.end())
-            return false;
+            return {};
         const auto& action = secondary ? it->second.secondary : it->second.primary;
-        if (action.empty())
-            return false;
-        host.Fire(action);
-        return true;
+        if (host && !action.empty())
+            host->Fire(action);
+        return action;
     }
 
     void SceneEmitter::VisitButton(const LNode& n, SceneWriter& out) {
@@ -647,6 +665,8 @@ namespace perlin::ui {
                 const auto* to = mapping.Find("to_button_id");
                 const auto* from = mapping.Find("from_button_id");
                 if (!to || to->StringOrEmpty().empty() || to->StringOrEmpty().starts_with('$'))
+                    continue;
+                if (to->StringOrEmpty() == "button.drop_all" && !ChestDropPress(n, mapping))
                     continue;
                 const std::string_view source = from ? from->StringOrEmpty() : std::string_view{};
                 if (source == "button.menu_secondary_select" && actions.secondary.empty())
@@ -1133,6 +1153,15 @@ namespace perlin::ui {
     }
 
     namespace {
+        // Layout panels can inherit a collection row used only for bindings. Wrapping one as
+        // a slot would swallow all the actual cells and merge their hover controls.
+        bool ContainsSlotPanel(const LNode& n) {
+            return std::ranges::any_of(n.kids, [](const auto& kid) {
+                return (kid->type == "input_panel" && kid->index >= 0 && !kid->collection.empty()) ||
+                       ContainsSlotPanel(*kid);
+            });
+        }
+
         bool HasHoverText(const LNode& n) {
             if (!n.visible)
                 return false;
@@ -1158,7 +1187,7 @@ namespace perlin::ui {
             n.id == activeEdit->placeholder)
             return;
         if (slotNamer && !inSlot && n.enabled) {
-            if (const std::string slot = slotNamer(n); !slot.empty()) {
+            if (const std::string slot = slotNamer(n); !slot.empty() && !ContainsSlotPanel(n)) {
                 out.BeginBox(n.ax, n.ay, n.w, n.h, TopLayer(n), "slot", slot, false);
                 inSlot = true;
                 Visit(n, out);

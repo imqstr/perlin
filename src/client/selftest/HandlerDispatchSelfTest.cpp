@@ -1087,6 +1087,23 @@ namespace perlin::selftest {
         {
             using C = proto::ContainerSlotType;
             InventoryRig rig;
+            rig.Open(proto::WindowType::Container);
+            rig.Store(1, C::Container, 1, 7, 42);
+            rig.Store(0, C::HotbarAndInventory, 1, 4, 43);
+            rig.session.Inventory().DropSlot(inventory::kChest0 + 1, true);
+            Check(rig.requests.size() == 1 && rig.requests.front().actions.size() == 1,
+                  "one menu drop produces a single action");
+            if (!rig.requests.empty() && !rig.requests.front().actions.empty()) {
+                const auto& action = rig.requests.front().actions.front();
+                Check(action.typeId == proto::ItemStackRequestActionsEntryTypeId::Drop &&
+                          action.source.slotType.containerId == C::Container && action.source.slot == 1 &&
+                          action.source.stackId == 42 && action.count == 7,
+                      "menu drop uses the selected chest stack, not the matching hotbar slot");
+            }
+        }
+        {
+            using C = proto::ContainerSlotType;
+            InventoryRig rig;
             proto::VirtualContainerOpenPacket packet;
             packet.windowId = static_cast<decltype(packet.windowId)>(2);
             packet.sessionId = 42;

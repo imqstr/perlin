@@ -323,6 +323,9 @@ namespace perlin::ui::draw {
                 if (c.Hot(slot) && button->w == slot->w && button->h == slot->h)
                     hot = true;
             }
+            // Hover artwork may extend across another cell. It must not hold the pointer there.
+            if (showOnHover && c.Ancestor("slot"))
+                c.s.pointer = false;
             if (showOnHover != hot)
                 c.s.hidden = true;
         }
@@ -362,7 +365,7 @@ namespace perlin::ui::draw {
                 c.s.align = 2;
             if (c.Has("fxd"))
                 c.Text(0x7f7f7f);
-            if (c.Has("ticon"))
+            if (c.Has("ticon") || c.Has("cursor-effect"))
                 c.s.pointer = false;
             if (theme == Theme::Inventory) {
                 c.OnlyOnHover("rh", "rbtn");

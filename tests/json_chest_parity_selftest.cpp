@@ -97,15 +97,16 @@ int main() {
         CHECK(!ring(frame(1, 50, 40)));
         CHECK(!emitter.PointerMoved(10, 10));
         CHECK(anim.observedEvents.contains("button.container_take_all_place_all"));
-        CHECK(!emitter.FirePointerAction(anim, "k1", false));
-        CHECK(emitter.FirePointerAction(anim, "k0", true));
+        CHECK(emitter.FirePointerAction(&anim, "k1", false).empty());
+        CHECK(emitter.FirePointerAction(&anim, "k0", true) == "button.container_take_half_place_one");
         CHECK(anim.events.contains("button.container_take_half_place_one"));
         CHECK(!ring(frame(2, 50, 40)));
         for (double t : {3., 4.}) {
             anim.now = t;
-            CHECK(emitter.FirePointerAction(anim, "k0", false));
+            CHECK(emitter.FirePointerAction(&anim, "k0", false) == "button.container_take_all_place_all");
             auto doc = frame(t + .02, 30, 25);
             CHECK(ring(doc) && ring(doc)->x == 23 && ring(doc)->y == 18);
+            CHECK(!draw::ResolveStyle(Theme::Chest, *ring(doc), draw::Style{}, {}, {}).pointer);
             CHECK(emitter.PointerMoved(60, 40));
             doc = frame(t + .03, 60, 40);
             CHECK(ring(doc) && ring(doc)->x == 53 && ring(doc)->y == 33);
@@ -197,6 +198,51 @@ int main() {
         CHECK(!HasClassAnywhere(doc.scene.nodes, "hl"));
     }
     {
+        // A menu can read its page from a marker stack and nest interactive slots under that row.
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "screen":{"type":"panel","collection_name":"container_items","collection_index":46,"controls":[
+                {"root":{"type":"input_panel","controls":[
+                    {"tile":{"type":"input_panel","collection_index":1,"size":[48,48],"controls":[
+                        {"button":{"type":"button","button_mappings":[
+                            {"from_button_id":"button.menu_select","to_button_id":"button.drop_all","mapping_type":"pressed"},
+                            {"from_button_id":"button.menu_secondary_select","to_button_id":"button.drop_all","mapping_type":"pressed"}
+                        ]}}
+                    ]}},
+                    {"normal":{"type":"input_panel","collection_index":0,"size":[18,18],"controls":[
+                        {"button":{"type":"button","button_mappings":[
+                            {"from_button_id":"button.menu_select","to_button_id":"button.drop_all","mapping_type":"released"},
+                            {"from_button_id":"button.menu_inventory_drop_all","to_button_id":"button.drop_all","mapping_type":"pressed"},
+                            {"from_button_id":"button.menu_select","to_button_id":"button.container_take_all_place_all","mapping_type":"pressed"}
+                        ]}}
+                    ]}}
+                ]}}
+            ]}
+        })json"));
+        BuildReport report;
+        auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+        CHECK(tree);
+        ChestItems data;
+        UiServices svc;
+        auto layout = EvaluateTree(*tree, data, svc, 120, 80);
+        CHECK(layout);
+        SceneEmitter emitter;
+        emitter.SetSlotNamer([](const LNode& n) {
+            return n.type == "input_panel" ? "k" + std::to_string(n.index) : std::string();
+        });
+        const auto doc = emitter.Emit(*layout, 120, 80, EmitLayout::Chest);
+        CHECK(!SceneHasId(doc, "k46"));
+        CHECK(SceneHasId(doc, "k1") && SceneHasId(doc, "k0"));
+        CHECK(!emitter.SlotShowsHoverText("k1"));
+        AnimHost anim;
+        CHECK(emitter.FirePointerAction(&anim, "k1", false) == "button.drop_all");
+        CHECK(anim.events.contains("button.drop_all"));
+        CHECK(emitter.FirePointerAction(nullptr, "k1", false) == "button.drop_all");
+        CHECK(emitter.FirePointerAction(&anim, "k1", true) == "button.drop_all");
+        CHECK(emitter.FirePointerAction(&anim, "k0", false) == "button.container_take_all_place_all");
+        CHECK(anim.events.contains("button.container_take_all_place_all"));
+    }
+    {
         // Built-in chests also outline empty cells without intercepting clicks.
         SceneNode slot, highlight;
         slot.cls = "slot";
@@ -219,7 +265,8 @@ int main() {
         const draw::Style parent;
         const std::vector<const SceneNode*> ancestors{&slot, &button};
         const draw::HoverSet overItem{&slot, &item};
-        CHECK(!draw::ResolveStyle(Theme::Chest, hover, parent, ancestors, overItem).hidden);
+        const auto artwork = draw::ResolveStyle(Theme::Chest, hover, parent, ancestors, overItem);
+        CHECK(!artwork.hidden && !artwork.pointer);
         CHECK(draw::ResolveStyle(Theme::Chest, rest, parent, ancestors, overItem).hidden);
         CHECK(!draw::ResolveStyle(Theme::Chest, hover, parent, ancestors, {&slot}).hidden);
         CHECK(draw::ResolveStyle(Theme::Chest, hover, parent, ancestors, {}).hidden);

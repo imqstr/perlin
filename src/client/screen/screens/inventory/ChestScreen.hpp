@@ -34,7 +34,7 @@ namespace perlin::ui {
         bool Ready() const {
             return state.load() == 2;
         }
-        void PointerAction(const std::string& command, bool secondary);
+        std::string_view PointerAction(const std::string& command, bool secondary);
         bool NeedsAnimationFrame(float x, float y) const {
             return emitter.PointerMoved(x, y) || animations.NeedsFrame();
         }
