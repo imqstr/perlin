@@ -157,6 +157,18 @@ namespace perlin::ui {
         return prefix + (args.empty() ? key : Substitute(key, args));
     }
 
+    std::string FormatLoreLine(const std::string& line) {
+        const auto first = line.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos || line[first] != '{')
+            return line;
+        json::Value value;
+        std::string error;
+        if (!json::Value::Parse(line, value, error))
+            return line;
+        const auto* raw = value.Find("rawtext");
+        return raw && raw->IsArray() ? RawNode(*raw) : line;
+    }
+
     std::string FormatRawText(const std::string& text) {
         const size_t first = text.find_first_not_of(" \t\r\n");
         if (first == std::string::npos || (text[first] != '{' && text[first] != '['))

@@ -1,4 +1,5 @@
 #include "client/screen/screens/ScreenModels.hpp"
+#include "client/screen/screens/inventory/InventoryBindings.hpp"
 
 #include <algorithm>
 
@@ -108,8 +109,7 @@ namespace perlin::ui {
             row["#item_lock"] = json::Value(false);
             row["#item_lock_in_slot"] = json::Value(false);
             row["#item_lock_in_inventory"] = json::Value(false);
-            row["#hover_text"] =
-                json::Value(has ? (item.customName.empty() ? item.name : item.customName) : std::string());
+            row["#hover_text"] = json::Value(InventoryHoverText(item, item.name));
             row["#is_hovered"] = json::Value(false);
             return row;
         }

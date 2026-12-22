@@ -1,4 +1,5 @@
 #include "client/screen/screens/inventory/CreativeScroll.hpp"
+#include "client/screen/screens/inventory/InventoryBindings.hpp"
 #include "client/screen/screens/books/BookLayout.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/GuiViewport.hpp"
@@ -511,6 +512,8 @@ namespace perlin::screen {
                          (it.enchanted ? "g" : "") + std::to_string(it.enchants.size()) +
                          (it.hasColor ? std::to_string(it.color) : "") + "d" +
                          std::to_string(ui::DialFrame(it.name)) + ";";
+            if (useCustomLayout)
+                ui::AppendInventoryTextSignature(signature, it);
         };
         for (const auto& it : v.slots)
             sig(it);
@@ -532,7 +535,8 @@ namespace perlin::screen {
             signature += "K" + std::to_string(v.chestRows) + ":" + std::to_string(v.chestSlotCount) + v.title;
             for (const auto& it : v.chestItems) {
                 sig(it);
-                signature += std::to_string(it.customName.size()) + ":" + it.customName;
+                if (!useCustomLayout)
+                    signature += std::to_string(it.customName.size()) + ":" + it.customName;
             }
         }
         if (v.furnace >= 0)

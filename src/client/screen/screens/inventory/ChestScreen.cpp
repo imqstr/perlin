@@ -1,4 +1,5 @@
 #include "client/ui/SceneKit.hpp"
+#include "client/screen/screens/inventory/InventoryBindings.hpp"
 #include "client/screen/screens/inventory/ChestScreen.hpp"
 #include "util/Resources.hpp"
 #include "client/ui/AssetServices.hpp"
@@ -109,6 +110,13 @@ namespace perlin::ui {
             ChestData(const InventoryView& view, UiAssets& assets) : v(view), assets(assets) {}
 
             bool Global(const std::string& name, json::Value& out) const override {
+                if (SupportsCraftingBook(v)) {
+                    const auto layout = v.bookOpen ? InventoryLayout::RecipeBook : InventoryLayout::Survival;
+                    if (const auto flag = InventoryLayoutFlag(name, layout)) {
+                        out = json::Value(*flag);
+                        return true;
+                    }
+                }
                 if (name == "#furnace_arrow_ratio" || name == "#furnace_flame_ratio") {
                     out = json::Value(static_cast<double>(name == "#furnace_arrow_ratio" ? v.cook : v.burn));
                     return true;
@@ -153,8 +161,9 @@ namespace perlin::ui {
                 if (binding == "#hover_text") {
                     if (empty)
                         return set(json::Value(std::string()));
-                    return set(json::Value(item->customName.empty() ? assets.ItemName(item->name, item->aux)
-                                                                    : item->customName));
+                    const auto name =
+                        item->customName.empty() ? assets.ItemName(item->name, item->aux) : std::string{};
+                    return set(json::Value(InventoryHoverText(*item, name)));
                 }
                 if (binding == "#item_id_aux" || binding == "#item_renderer_data")
                     return set(json::Value(empty ? 0.0 : 1.0));

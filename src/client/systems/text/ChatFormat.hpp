@@ -9,4 +9,5 @@ namespace perlin::ui {
                                     const std::vector<std::string>& parameters);
     std::string Translate(const std::string& key, const std::vector<std::string>& parameters);
     std::string FormatRawText(const std::string& json);
+    std::string FormatLoreLine(const std::string& line);
 }

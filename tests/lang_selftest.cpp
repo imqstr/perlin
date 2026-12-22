@@ -1,3 +1,4 @@
+#include "client/screen/screens/inventory/InventoryBindings.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/text/ChatFormat.hpp"
 #include "util/FileIo.hpp"
@@ -43,8 +44,56 @@ static void CheckChatFormatting() {
     CHECK(FormatRawText(R"({"text":"A","score":{"name":"B"},"selector":"C"})") == "ABC");
 }
 
+static void CheckInventoryLayout() {
+    using perlin::ui::InventoryLayout;
+    using perlin::ui::InventoryLayoutFlag;
+
+    CHECK(InventoryLayoutFlag("#is_survival_layout", InventoryLayout::Survival) == true);
+    CHECK(InventoryLayoutFlag("#is_creative_layout", InventoryLayout::Survival) == false);
+    CHECK(InventoryLayoutFlag("#is_recipe_book_layout", InventoryLayout::Survival) == false);
+    CHECK(InventoryLayoutFlag("#is_recipe_book_layout", InventoryLayout::RecipeBook) == true);
+    CHECK(InventoryLayoutFlag("#is_creative_layout", InventoryLayout::RecipeBook) == false);
+    CHECK(!InventoryLayoutFlag("#unknown", InventoryLayout::Survival).has_value());
+}
+
+static void CheckInventoryHoverText() {
+    Lang::Get().LoadFromText("name=Player\n");
+    using perlin::ui::HudItem;
+    using perlin::ui::InventoryHoverText;
+
+    HudItem item;
+    item.name = "minecraft:stick";
+    CHECK(InventoryHoverText(item, "Stick").empty());
+    item.count = 1;
+    CHECK(InventoryHoverText(item, "Stick") == "Stick");
+    item.customName = "§6Wand";
+    item.lore = {"§rFirst", "", R"({"rawtext":[{"translate":"name"},{"text":"!"}]})"};
+    CHECK(InventoryHoverText(item, "Stick") == "§6Wand\n§5§o§rFirst\n§5§o\n§5§oPlayer!");
+    item.lore = {"{not JSON", R"({"text":"literal"})"};
+    CHECK(InventoryHoverText(item, "Stick") == "§6Wand\n§5§o{not JSON\n§5§o{\"text\":\"literal\"}");
+
+    const auto signature = [](const HudItem& first, const HudItem& second) {
+        std::string result;
+        AppendInventoryTextSignature(result, first);
+        AppendInventoryTextSignature(result, second);
+        return result;
+    };
+    HudItem other = item;
+    other.lore[0] = "{new data";
+    CHECK(signature(item, other) != signature(other, item));
+    other = item;
+    other.customName = "§6Book";
+    CHECK(signature(item, other) != signature(other, item));
+    item.lore = {"ab", "c"};
+    other = item;
+    other.lore = {"a", "bc"};
+    CHECK(signature(item, other) != signature(other, item));
+}
+
 int main(int argc, char** argv) {
     CheckChatFormatting();
+    CheckInventoryLayout();
+    CheckInventoryHoverText();
     CHECK(Lang::Format("%s joined the game", {"Steve"}) == "Steve joined the game");
     CHECK(Lang::Format("%2$s then %1$s", {"a", "b"}) == "b then a");
     CHECK(Lang::Format("Downloading packs %1", {"1/2"}) == "Downloading packs 1/2");
