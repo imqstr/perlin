@@ -1,6 +1,9 @@
 #include "client/systems/multiplayer/MoveInput.hpp"
 
+#include <array>
+#include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <limits>
 
 namespace {
