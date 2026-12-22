@@ -8,30 +8,38 @@
 
 namespace perlin::bench {
     namespace {
-        double Percentile(const std::vector<double>& sorted, double p) {
+        double Percentile(const std::vector<double>& sorted, double fraction) {
             if (sorted.empty())
                 return 0.0;
-            const double at = p * static_cast<double>(sorted.size() - 1);
-            const size_t lo = static_cast<size_t>(std::floor(at));
-            const size_t hi = std::min(sorted.size() - 1, lo + 1);
-            const double f = at - static_cast<double>(lo);
-            return sorted[lo] * (1.0 - f) + sorted[hi] * f;
+            const double position = fraction * static_cast<double>(sorted.size() - 1);
+            const size_t lower = static_cast<size_t>(std::floor(position));
+            const size_t upper = std::min(sorted.size() - 1, lower + 1);
+            const double weight = position - static_cast<double>(lower);
+            return sorted[lower] * (1.0 - weight) + sorted[upper] * weight;
         }
 
-        double LowFps(const std::vector<double>& sortedMs, double fraction) {
+        size_t SlowFrameCount(size_t frames, double fraction) {
+            return std::max<size_t>(1, static_cast<size_t>(std::ceil(frames * fraction)));
+        }
+
+        // The legacy low FPS fields average individual rates. The slowest-frame fields
+        // report the rate over the same tail's combined duration.
+        double MeanFrameRate(const std::vector<double>& sortedMs, double fraction) {
             if (sortedMs.empty())
                 return 0.0;
-            const size_t n = std::max<size_t>(1, static_cast<size_t>(std::ceil(sortedMs.size() * fraction)));
-            double fps = 0;
-            for (size_t i = sortedMs.size() - n; i < sortedMs.size(); i++)
-                fps += sortedMs[i] > 0 ? 1000.0 / sortedMs[i] : 0.0;
-            return fps / static_cast<double>(n);
+            const size_t count = SlowFrameCount(sortedMs.size(), fraction);
+            double sum = 0;
+            for (size_t i = sortedMs.size() - count; i < sortedMs.size(); ++i)
+                sum += sortedMs[i] > 0 ? 1000.0 / sortedMs[i] : 0.0;
+            return sum / static_cast<double>(count);
         }
-        double SlowestFps(const std::vector<double>& sortedMs, double fraction) {
-            const size_t n = std::max<size_t>(1, static_cast<size_t>(std::ceil(sortedMs.size() * fraction)));
-            const double total = std::accumulate(sortedMs.end() - n, sortedMs.end(), 0.0);
-            return total > 0 ? 1000.0 * n / total : 0.0;
+
+        double RateOverSlowFrames(const std::vector<double>& sortedMs, double fraction) {
+            const size_t count = SlowFrameCount(sortedMs.size(), fraction);
+            const double totalMs = std::accumulate(sortedMs.end() - count, sortedMs.end(), 0.0);
+            return totalMs > 0 ? 1000.0 * count / totalMs : 0.0;
         }
+
         std::string Num(double v, int digits = 2) {
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%.*f", digits, std::isfinite(v) ? v : 0.0);
@@ -40,41 +48,41 @@ namespace perlin::bench {
     }
 
     Stats Compute(std::vector<double> frameMs, size_t generatedFrames, std::vector<double> shownIntervals) {
-        Stats s;
-        std::erase_if(frameMs, [](double v) {
-            return !(v > 0.0) || !std::isfinite(v);
-        });
-        s.frames = frameMs.size();
+        const auto invalidInterval = [](double milliseconds) {
+            return !(milliseconds > 0.0) || !std::isfinite(milliseconds);
+        };
+        Stats stats;
+        std::erase_if(frameMs, invalidInterval);
+        stats.frames = frameMs.size();
         if (frameMs.empty())
-            return s;
-        const double total = std::accumulate(frameMs.begin(), frameMs.end(), 0.0);
-        s.seconds = total / 1000.0;
-        s.averageFps = total > 0 ? 1000.0 * static_cast<double>(frameMs.size()) / total : 0.0;
+            return stats;
+        const double totalMs = std::accumulate(frameMs.begin(), frameMs.end(), 0.0);
+        stats.seconds = totalMs / 1000.0;
+        stats.averageFps = totalMs > 0 ? 1000.0 * static_cast<double>(frameMs.size()) / totalMs : 0.0;
         auto& sorted = frameMs;
         std::ranges::sort(sorted);
-        s.bestMs = sorted.front();
-        s.worstMs = sorted.back();
-        s.medianMs = Percentile(sorted, 0.5);
-        s.p95Ms = Percentile(sorted, 0.95);
-        s.p99Ms = Percentile(sorted, 0.99);
-        s.low1Fps = LowFps(sorted, 0.01);
-        s.low01Fps = LowFps(sorted, 0.001);
-        s.slowest1Fps = SlowestFps(sorted, 0.01);
-        s.slowest01Fps = SlowestFps(sorted, 0.001);
+        stats.bestMs = sorted.front();
+        stats.worstMs = sorted.back();
+        stats.medianMs = Percentile(sorted, 0.5);
+        stats.p95Ms = Percentile(sorted, 0.95);
+        stats.p99Ms = Percentile(sorted, 0.99);
+        stats.low1Fps = MeanFrameRate(sorted, 0.01);
+        stats.low01Fps = MeanFrameRate(sorted, 0.001);
+        stats.slowest1Fps = RateOverSlowFrames(sorted, 0.01);
+        stats.slowest01Fps = RateOverSlowFrames(sorted, 0.001);
         for (double ms : frameMs)
-            if (ms > 2.0 * s.medianMs && ms > 33.3)
-                s.hitches++;
-        s.generatedFrames = generatedFrames;
-        std::erase_if(shownIntervals, [](double v) {
-            return !(v > 0.0) || !std::isfinite(v);
-        });
+            if (ms > 2.0 * stats.medianMs && ms > 33.3)
+                stats.hitches++;
+        stats.generatedFrames = generatedFrames;
+        std::erase_if(shownIntervals, invalidInterval);
         if (!shownIntervals.empty()) {
             std::sort(shownIntervals.begin(), shownIntervals.end());
-            s.shownIntervalMedianMs = Percentile(shownIntervals, 0.5);
-            s.shownIntervalP95Ms = Percentile(shownIntervals, 0.95);
+            stats.shownIntervalMedianMs = Percentile(shownIntervals, 0.5);
+            stats.shownIntervalP95Ms = Percentile(shownIntervals, 0.95);
         }
-        s.shownFps = total > 0 ? 1000.0 * static_cast<double>(frameMs.size() + generatedFrames) / total : 0.0;
-        return s;
+        stats.shownFps =
+            totalMs > 0 ? 1000.0 * static_cast<double>(frameMs.size() + generatedFrames) / totalMs : 0.0;
+        return stats;
     }
 
     Pose PathAt(double t) {
