@@ -24,6 +24,7 @@ namespace perlin::weather_visuals {
     }
 
     inline constexpr int TileWidth = 64, TileHeight = 256;
+    inline constexpr uint32_t ScrollTickMask = 131071u;
     inline constexpr float AlphaCutoff = 0.1f;
 
     // Java 26.3 clamps squared distance before interpolating to 0.5.
@@ -62,13 +63,19 @@ namespace perlin::weather_visuals {
     }
     // Java int arithmetic wraps modulo 2^32, including negative world coordinates.
     inline uint32_t ColumnSeed(int x, int z) {
-        const uint32_t a = static_cast<uint32_t>(x), b = static_cast<uint32_t>(z);
-        return (a * a * 3121u + a * 45238971u) ^ (b * b * 418711u + b * 13761u);
+        const uint32_t columnX = static_cast<uint32_t>(x), columnZ = static_cast<uint32_t>(z);
+        return (columnX * columnX * 3121u + columnX * 45238971u) ^
+               (columnZ * columnZ * 418711u + columnZ * 13761u);
     }
     class JavaRandom {
+        static constexpr uint64_t multiplier = 0x5DEECE66Dull;
+        static constexpr uint64_t increment = 0xBull;
+        static constexpr int stateBits = 48;
+        static constexpr uint64_t stateMask = (1ull << stateBits) - 1;
+
     public:
         void SetSeed(int64_t seed) {
-            state = (static_cast<uint64_t>(seed) ^ 0x5DEECE66Dull) & ((1ull << 48) - 1);
+            state = (static_cast<uint64_t>(seed) ^ multiplier) & stateMask;
             haveGaussian = false;
         }
         float NextFloat() {
@@ -97,8 +104,8 @@ namespace perlin::weather_visuals {
 
     private:
         int32_t Next(int bits) {
-            state = (state * 0x5DEECE66Dull + 0xBull) & ((1ull << 48) - 1);
-            return static_cast<int32_t>(static_cast<int64_t>(state) >> (48 - bits));
+            state = (state * multiplier + increment) & stateMask;
+            return static_cast<int32_t>(static_cast<int64_t>(state) >> (stateBits - bits));
         }
         uint64_t state = 0;
         bool haveGaussian = false;
@@ -124,12 +131,13 @@ namespace perlin::weather_visuals {
         return motion;
     }
     inline float RainScroll(int64_t tick, float partial, int x, int z, float random) {
-        const uint32_t a = static_cast<uint32_t>(x), b = static_cast<uint32_t>(z);
-        const uint32_t phase = a * a * 3121u + a * 45238971u + b * b * 418711u + b * 13761u;
+        const uint32_t columnX = static_cast<uint32_t>(x), columnZ = static_cast<uint32_t>(z);
+        const uint32_t phase =
+            columnX * columnX * 3121u + columnX * 45238971u + columnZ * columnZ * 418711u + columnZ * 13761u;
         // Preserve continuous scrolling between ticks. Reducing time modulo
         // 32 *before* multiplying by the random speed causes visible jumps.
         const float time =
-            static_cast<float>((static_cast<uint32_t>(tick) & 131071u) + (phase & 255u)) + partial;
+            static_cast<float>((static_cast<uint32_t>(tick) & ScrollTickMask) + (phase & 255u)) + partial;
         return std::fmod(-time / 32.0f * (3.0f + random), 32.0f);
     }
     // Rain density follows unmodified sky exposure, not time-of-day light or
