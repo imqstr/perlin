@@ -2,9 +2,9 @@
 
 #include "util/JsonValue.hpp"
 
-#include <cstdint>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <optional>
@@ -26,8 +26,7 @@ namespace perlin::itemcooldown {
         return "minecraft:" + std::string(category);
     }
 
-    // These four items override Item::getCooldownCategory in the matched client.
-    // Definition-shaped registry data can supply further categories.
+    // The registry can supply additional cooldowns beyond the built-in overrides.
     inline std::optional<Definition> BuiltinDefinition(std::string_view name) {
         if (name == "minecraft:ender_pearl")
             return Definition{"ender_pearl", Type::Use, 20};
@@ -58,10 +57,10 @@ namespace perlin::itemcooldown {
                 return std::nullopt;
         }
         if (const json::Value* duration = component->Find("duration"); duration && duration->IsNumber()) {
-            // The native getter multiplies its float seconds by20, then
-            // truncates toward zero. Malformed/out-of-range values retain the
-            // default rather than invoking an undefined C++ conversion.
-            const float ticks = static_cast<float>(duration->NumberOr(0)) * 20.0f;
+            // Match the client by rounding to float seconds before scaling and
+            // truncating. Out-of-range durations keep the default.
+            constexpr float kTicksPerSecond = 20.0f;
+            const float ticks = static_cast<float>(duration->NumberOr(0)) * kTicksPerSecond;
             if (std::isfinite(ticks) && static_cast<double>(ticks) >= std::numeric_limits<int32_t>::min() &&
                 static_cast<double>(ticks) <= std::numeric_limits<int32_t>::max())
                 out.durationTicks = static_cast<int32_t>(ticks);
