@@ -1,6 +1,7 @@
 #include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/features/mods/ModsInternal.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/player/Interaction.hpp"
@@ -14,11 +15,6 @@
 
 namespace perlin {
     namespace {
-        using Clock = std::chrono::steady_clock;
-
-        Clock::time_point After(int32_t ticks) {
-            return Clock::now() + std::chrono::milliseconds(std::clamp(ticks, 1, 200) * 50);
-        }
 
         bool Finite(double v) {
             return std::isfinite(v);
@@ -397,7 +393,8 @@ namespace perlin {
                 modRev2.detachActive = false;
             modRev2.detachPlugin = ctx.plugin;
             modRev2.detach = s;
-            modRev2.detachUntil = s.mode == abi::CameraMode::Attached ? Clock::time_point{} : After(s.ticks);
+            modRev2.detachUntil =
+                s.mode == abi::CameraMode::Attached ? Clock::time_point{} : mods::OverrideExpiry(s.ticks);
             return Status::Ok;
         });
 
@@ -513,7 +510,7 @@ namespace perlin {
             if (!r.Ok() || d.bones.size() > 128)
                 return Status::BadArguments;
             ModRev2::BoneSet set;
-            set.until = After(d.ticks);
+            set.until = mods::OverrideExpiry(d.ticks);
             set.bones.reserve(d.bones.size());
             for (const abi::BonePoseEntry& b : d.bones) {
                 for (const float v : {b.rx, b.ry, b.rz, b.px, b.py, b.pz, b.sx, b.sy, b.sz})
@@ -569,7 +566,8 @@ namespace perlin {
                     d.thirdPerson == abi::AnimationStyle::Default)
                     modRev2.styles.erase(ctx.plugin);
                 else
-                    modRev2.styles[ctx.plugin] = {d.ticks > 0 ? After(d.ticks) : Clock::time_point::max(), d};
+                    modRev2.styles[ctx.plugin] = {
+                        d.ticks > 0 ? mods::OverrideExpiry(d.ticks) : Clock::time_point::max(), d};
             }
             PumpModRev2();
             return Status::Ok;

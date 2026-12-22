@@ -2,6 +2,7 @@
 #include "client/features/mods/ModsInternal.hpp"
 #include "network/NetherNet.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
@@ -16,12 +17,7 @@
 
 namespace perlin {
     namespace {
-        using Clock = std::chrono::steady_clock;
         namespace fs = std::filesystem;
-
-        Clock::time_point After(int32_t ticks) {
-            return Clock::now() + std::chrono::milliseconds(std::clamp(ticks, 1, 200) * 50);
-        }
 
         constexpr size_t kMaxMeshVertices = 60000;
         constexpr size_t kMaxEntityRules = 512;
@@ -126,7 +122,7 @@ namespace perlin {
             if (!r.Ok() || !std::isfinite(f.start) || !std::isfinite(f.end))
                 return Status::BadArguments;
             std::lock_guard lock(modHooks.mutex);
-            modHooks.fog = {After(f.ticks), f};
+            modHooks.fog = {mods::OverrideExpiry(f.ticks), f};
             return Status::Ok;
         });
 
@@ -136,7 +132,7 @@ namespace perlin {
                 return Status::BadArguments;
             t.vignette = std::clamp(t.vignette, 0.0f, 1.0f);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.tint = {After(t.ticks), t};
+            modHooks.tint = {mods::OverrideExpiry(t.ticks), t};
             return Status::Ok;
         });
 
@@ -157,7 +153,7 @@ namespace perlin {
             auto& mine = modHooks.entities[ctx.plugin];
             if (!mine.contains(key) && mine.size() >= kMaxEntityRules)
                 return Status::Failed;
-            mine[key] = {After(o.ticks), std::move(o)};
+            mine[key] = {mods::OverrideExpiry(o.ticks), std::move(o)};
             return Status::Ok;
         });
 
@@ -170,7 +166,7 @@ namespace perlin {
                 if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z))
                     return Status::BadArguments;
             std::lock_guard lock(modHooks.mutex);
-            modHooks.meshes[ctx.plugin + "/" + m.id] = {After(m.ticks), std::move(m)};
+            modHooks.meshes[ctx.plugin + "/" + m.id] = {mods::OverrideExpiry(m.ticks), std::move(m)};
             return Status::Ok;
         });
 
@@ -189,7 +185,7 @@ namespace perlin {
                 return Status::BadArguments;
             d.timeOfDay = std::clamp(d.timeOfDay, 0, 23999);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.time = {d.enabled ? After(d.ticks) : Clock::time_point{}, d};
+            modHooks.time = {d.enabled ? mods::OverrideExpiry(d.ticks) : Clock::time_point{}, d};
             return Status::Ok;
         });
 
@@ -200,7 +196,7 @@ namespace perlin {
             d.rain = std::clamp(d.rain, 0.0f, 1.0f);
             d.thunder = std::clamp(d.thunder, 0.0f, 1.0f);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.weather = {d.enabled ? After(d.ticks) : Clock::time_point{}, d};
+            modHooks.weather = {d.enabled ? mods::OverrideExpiry(d.ticks) : Clock::time_point{}, d};
             return Status::Ok;
         });
 
@@ -209,7 +205,7 @@ namespace perlin {
             if (!r.Ok())
                 return Status::BadArguments;
             std::lock_guard lock(modHooks.mutex);
-            modHooks.outline = {After(d.ticks), d};
+            modHooks.outline = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
 
@@ -231,7 +227,7 @@ namespace perlin {
                              &d.itemY, &d.itemZ, &d.itemRotX, &d.itemRotY, &d.itemRotZ})
                 *v = std::clamp(*v, -360.0f, 360.0f);
             std::lock_guard lock(modHooks.mutex);
-            modHooks.viewModel = {After(d.ticks), d};
+            modHooks.viewModel = {mods::OverrideExpiry(d.ticks), d};
             return Status::Ok;
         });
 
@@ -248,7 +244,7 @@ namespace perlin {
             if (!modHooks.attachedMeshes.contains(key) &&
                 modHooks.attachedMeshes.size() >= kMaxAttachedMeshes)
                 return Status::Failed;
-            modHooks.attachedMeshes[key] = {After(m.ticks), std::move(m)};
+            modHooks.attachedMeshes[key] = {mods::OverrideExpiry(m.ticks), std::move(m)};
             return Status::Ok;
         });
 

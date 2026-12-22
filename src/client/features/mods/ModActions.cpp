@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <thread>
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 #if PERLIN_API_REVISION >= 8
 #include <perlin/peer_api.hpp>
 #endif
@@ -79,9 +80,9 @@ namespace perlin {
             const abi::InputOverrideState s = r.read<abi::InputOverrideState>();
             if (!r.Ok())
                 return Status::BadArguments;
-            const auto until = std::chrono::steady_clock::now() +
-                               std::chrono::milliseconds(std::clamp(s.ticks, 0, 200) * 50);
-            const auto epoch = std::chrono::steady_clock::time_point{};
+            const auto until =
+                Clock::now() + mods::kHostTick * std::clamp(s.ticks, 0, mods::kMaxOverrideTicks);
+            const auto epoch = TimePoint{};
             deps.inputManager.Hold(Action::Forward, s.forward > 0.3f ? until : epoch);
             deps.inputManager.Hold(Action::Back, s.forward < -0.3f ? until : epoch);
             deps.inputManager.Hold(Action::Right, s.strafe > 0.3f ? until : epoch);

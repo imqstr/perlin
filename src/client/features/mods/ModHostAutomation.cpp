@@ -1,5 +1,6 @@
 #include "world/level/lighting/LightStore.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 #include "perlin_abi.h"
 #include "client/features/replay/Studio.hpp"
 #include "world/level/Level.hpp"
@@ -268,7 +269,7 @@ namespace perlin {
             const auto range = [](float v, float lo, float hi) {
                 return std::isfinite(v) && v >= lo && v <= hi;
             };
-            return p.ticks >= 0 && p.ticks <= 72000 && range(p.brightness, -1, 1) &&
+            return p.ticks >= 0 && p.ticks <= mods::kMaxPostEffectTicks && range(p.brightness, -1, 1) &&
                    range(p.contrast, 0, 4) && range(p.saturation, 0, 4) && range(p.gamma, .1f, 4) &&
                    range(p.tintStrength, 0, 1) && range(p.vignette, 0, 1) &&
                    range(p.vignetteRadius, 0, 1.4f) && range(p.blur, 0, 64) && range(p.grayscale, 0, 1) &&
@@ -683,7 +684,7 @@ namespace perlin {
             if (!deps.renderer || !deps.renderer->SupportsModPostEffect())
                 return Status::Unavailable;
             extension.effects[ctx.plugin] = {
-                q.ticks ? Clock::now() + std::chrono::milliseconds(50ll * q.ticks) : TimePoint::max(), q};
+                q.ticks ? Clock::now() + mods::kHostTick * q.ticks : TimePoint::max(), q};
             return Status::Ok;
         });
         scope.Handle<Op::PostEffectGet>([this](CallContext& ctx) {

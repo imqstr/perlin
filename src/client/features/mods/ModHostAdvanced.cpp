@@ -1,5 +1,6 @@
 #include "client/features/mods/ModsInternal.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -12,11 +13,6 @@
 
 namespace perlin {
     namespace {
-        using Clock = std::chrono::steady_clock;
-
-        Clock::time_point After(int32_t ticks) {
-            return Clock::now() + std::chrono::milliseconds(std::clamp(ticks, 1, 200) * 50);
-        }
 
         constexpr size_t kMaxLinesPerPlugin = 20000;
 
@@ -48,7 +44,7 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
             modAdv.camera = s;
-            modAdv.cameraUntil = After(s.ticks);
+            modAdv.cameraUntil = mods::OverrideExpiry(s.ticks);
             return Status::Ok;
         });
 
@@ -134,7 +130,7 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
             modAdv.pose = p;
-            modAdv.poseUntil = After(p.ticks);
+            modAdv.poseUntil = mods::OverrideExpiry(p.ticks);
             return Status::Ok;
         });
 
@@ -144,7 +140,7 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
             auto& set = modAdv.lines[ctx.plugin];
-            set.until = After(in.ticks);
+            set.until = mods::OverrideExpiry(in.ticks);
             set.lines.clear();
             for (const abi::WorldLine& l : in.lines) {
                 if (set.lines.size() >= kMaxLinesPerPlugin)
@@ -161,7 +157,7 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
             auto& set = modAdv.lines[ctx.plugin];
-            set.until = After(in.ticks);
+            set.until = mods::OverrideExpiry(in.ticks);
             set.lines.clear();
             for (abi::WorldBox b : in.boxes) {
                 if (set.lines.size() + 12 > kMaxLinesPerPlugin)
@@ -233,7 +229,8 @@ namespace perlin {
             if (!r.Ok() || in.ids.size() > 4096)
                 return Status::BadArguments;
             std::lock_guard lock(modAdv.mutex);
-            (in.outgoing ? modAdv.outDrops : modAdv.drops)[ctx.plugin] = {After(in.ticks), in.ids};
+            (in.outgoing ? modAdv.outDrops : modAdv.drops)[ctx.plugin] = {mods::OverrideExpiry(in.ticks),
+                                                                          in.ids};
             return Status::Ok;
         });
 

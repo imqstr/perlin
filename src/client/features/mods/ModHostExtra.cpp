@@ -1,6 +1,7 @@
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/features/mods/ModsInternal.hpp"
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModTiming.hpp"
 
 #include "client/features/mods/ModHostGpu.hpp"
 #include "client/systems/mods/ModManager.hpp"
@@ -132,7 +133,7 @@ namespace perlin {
                 }
                 ModExtra::Overlay o;
                 o.forever = d.ticks == 0;
-                o.until = Clock::now() + std::chrono::milliseconds(std::clamp(d.ticks, 0, 72000) * 50);
+                o.until = Clock::now() + mods::kHostTick * std::clamp(d.ticks, 0, mods::kMaxOverlayTicks);
                 o.data = std::move(d);
                 modExtra.overlays[key] = std::move(o);
             }
