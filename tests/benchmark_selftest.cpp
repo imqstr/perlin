@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 using namespace perlin::bench;
 
@@ -16,45 +18,50 @@ namespace {
     bool Near(double a, double b, double eps = 1e-6) {
         return std::fabs(a - b) <= eps;
     }
-}
 
-int main() {
-
-    std::vector<double> ms(990, 10.0);
-    ms.insert(ms.end(), 10, 40.0);
-    const Stats s = Compute(ms);
-    Check(s.frames == 1000, "frame count");
-    Check(Near(s.averageFps, 1000.0 * 1000.0 / (990 * 10.0 + 400.0)), "average fps");
-    Check(Near(s.low1Fps, 25.0), "1% low");
-    Check(Near(s.low01Fps, 25.0), "0.1% low");
-    Check(Near(s.medianMs, 10.0), "median");
-    Check(Near(s.worstMs, 40.0) && Near(s.bestMs, 10.0), "extremes");
-    Check(s.hitches == 10, "hitches");
-    Check(Compute({}).frames == 0, "empty");
-
-    Settings set;
-    set.seconds = 2.0;
-    set.warmupSeconds = 1.0;
-    Run run(set);
-    Check(run.Current() == Phase::Joining, "starts joining");
-    run.Frame(0.016);
-    Check(run.FrameTimes().empty(), "nothing before spawn");
-    run.Spawned(100, 64, -20);
-    int frames = 0;
-    while (run.Current() != Phase::Done && frames < 10000) {
-        const Pose p = run.Frame(0.01);
-        Check(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.yaw), "pose finite");
-        frames++;
+    void CheckFrameRates() {
+        std::vector<double> ms(990, 10.0);
+        ms.insert(ms.end(), 10, 40.0);
+        const Stats s = Compute(ms);
+        Check(s.frames == 1000, "frame count");
+        Check(Near(s.averageFps, 1000.0 * 1000.0 / (990 * 10.0 + 400.0)), "average fps");
+        Check(Near(s.low1Fps, 25.0), "1% low");
+        Check(Near(s.low01Fps, 25.0), "0.1% low");
+        Check(Near(s.medianMs, 10.0), "median");
+        Check(Near(s.worstMs, 40.0) && Near(s.bestMs, 10.0), "extremes");
+        Check(s.hitches == 10, "hitches");
+        Check(Compute({}).frames == 0, "empty");
     }
-    Check(run.Current() == Phase::Done, "finishes");
-    Check(run.FrameTimes().size() >= 198 && run.FrameTimes().size() <= 202, "records two seconds");
 
-    const Pose a = PathAt(0.0), b = PathAt(0.01);
-    Check(Near(a.x, 0.0) && Near(a.z, 0.0) && a.y > 10.0, "path start");
-    Check(std::fabs(a.x - b.x) < 0.2 && std::fabs(a.z - b.z) < 0.2, "path continuous");
-    Check(a.pitch < 0.0f, "looks down");
+    Settings ShortRunSettings() {
+        Settings settings;
+        settings.seconds = 2.0;
+        settings.warmupSeconds = 1.0;
+        return settings;
+    }
 
-    {
+    void CheckCameraPath() {
+        Run run(ShortRunSettings());
+        Check(run.Current() == Phase::Joining, "starts joining");
+        run.Frame(0.016);
+        Check(run.FrameTimes().empty(), "nothing before spawn");
+        run.Spawned(100, 64, -20);
+        int frames = 0;
+        while (run.Current() != Phase::Done && frames < 10000) {
+            const Pose p = run.Frame(0.01);
+            Check(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.yaw), "pose finite");
+            frames++;
+        }
+        Check(run.Current() == Phase::Done, "finishes");
+        Check(run.FrameTimes().size() >= 198 && run.FrameTimes().size() <= 202, "records two seconds");
+
+        const Pose a = PathAt(0.0), b = PathAt(0.01);
+        Check(Near(a.x, 0.0) && Near(a.z, 0.0) && a.y > 10.0, "path start");
+        Check(std::fabs(a.x - b.x) < 0.2 && std::fabs(a.z - b.z) < 0.2, "path continuous");
+        Check(a.pitch < 0.0f, "looks down");
+    }
+
+    void CheckGeneratedFrames() {
         // frame generation: generated frames count toward what was shown, never toward real frames
         const Stats g = Compute(std::vector<double>(100, 20.0), 100);
         Check(g.frames == 100 && Near(g.averageFps, 50.0), "real fps unchanged by generated frames");
@@ -62,7 +69,7 @@ int main() {
         Check(Summary(g).find("100 fps shown") != std::string::npos, "summary names shown fps");
         Check(Summary(Compute(std::vector<double>(10, 20.0))).find("shown") == std::string::npos,
               "summary quiet without frame generation");
-        Run fg(set);
+        Run fg(ShortRunSettings());
         fg.Frame(0.01, 3);
         fg.Spawned(0, 64, 0);
         while (fg.Current() != Phase::Done)
@@ -71,7 +78,7 @@ int main() {
               "generated frames counted only while recording");
     }
 
-    {
+    void CheckSkippedSubmissions() {
         Settings skipped;
         skipped.warmupSeconds = 0.0;
         skipped.seconds = 0.5;
@@ -88,7 +95,7 @@ int main() {
               "a trailing submission stall is included in the benchmark duration");
     }
 
-    {
+    void CheckWarmupBoundary() {
         Settings boundary;
         boundary.warmupSeconds = 1.0;
         boundary.seconds = 1.0;
@@ -102,6 +109,9 @@ int main() {
         r.Frame(0.4);
         Check(r.Current() == Phase::Done && Near(Compute(r.FrameTimes()).seconds, 1.0),
               "exact measured span");
+    }
+
+    void CheckTelemetry() {
         Telemetry t;
         t.Observe(1280, 720, 1, 8, 8, 50, 4, true, true);
         t.Observe(1024, 720, .8f, 6, 6, 60, 5, false, false);
@@ -109,6 +119,9 @@ int main() {
                   t.shaderNotReadyFrames == 1 && t.minEffectiveDistance == 6 && t.minGrantedDistance == 6 &&
                   t.meshedAtStart == 50 && t.meshedAtEnd == 60 && t.peakPending == 5,
               "telemetry detects invalid comparison conditions");
+    }
+
+    void CheckLowFrameRateDefinitions() {
         std::vector<double> varied(198, 5);
         varied.push_back(20);
         varied.push_back(100);
@@ -116,18 +129,32 @@ int main() {
         Check(Near(stats.slowest1Fps, 1000.0 / 60.0) && Near(stats.low1Fps, 30),
               "conventional and legacy low FPS definitions");
     }
-    const std::string json = ToJson(Report{});
-    Check(json.find("\"frame_generation\"") != std::string::npos &&
-              json.find("\"shown_fps\"") != std::string::npos,
-          "json frame generation fields");
-    Check(json.find("\"low_1_percent_fps\"") != std::string::npos, "json fields");
-    Check(json.find("frame_times_ms") != std::string::npos && json.find("telemetry") != std::string::npos,
-          "v2 report fields");
-    Check(json.find("hiz_dispatches") != std::string::npos &&
-              json.find("local_index_frames") != std::string::npos &&
-              json.find("late_sky_frames") != std::string::npos &&
-              json.find("bloom_masked_frames") != std::string::npos,
-          "GPU workload counters");
+
+    void CheckReportFields() {
+        const std::string json = ToJson(Report{});
+        Check(json.find("\"frame_generation\"") != std::string::npos &&
+                  json.find("\"shown_fps\"") != std::string::npos,
+              "json frame generation fields");
+        Check(json.find("\"low_1_percent_fps\"") != std::string::npos, "json fields");
+        Check(json.find("frame_times_ms") != std::string::npos && json.find("telemetry") != std::string::npos,
+              "timing and telemetry fields");
+        Check(json.find("hiz_dispatches") != std::string::npos &&
+                  json.find("local_index_frames") != std::string::npos &&
+                  json.find("late_sky_frames") != std::string::npos &&
+                  json.find("bloom_masked_frames") != std::string::npos,
+              "GPU workload counters");
+    }
+}
+
+int main() {
+    CheckFrameRates();
+    CheckCameraPath();
+    CheckGeneratedFrames();
+    CheckSkippedSubmissions();
+    CheckWarmupBoundary();
+    CheckTelemetry();
+    CheckLowFrameRateDefinitions();
+    CheckReportFields();
     std::printf("%s\n", failures ? "benchmark selftest FAILED" : "benchmark selftest ok");
     return failures ? 1 : 0;
 }
