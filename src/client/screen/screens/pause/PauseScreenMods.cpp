@@ -10,6 +10,37 @@
 #include "client/ui/Scene.hpp"
 #include "client/ui/ModCardLayout.hpp"
 namespace perlin::screen {
+    namespace {
+        std::string ModBadge(const mods::ModInfo& info, int& color) {
+            const std::string state = info.needsApproval ? std::string("approval")
+                                      : info.enabled     ? info.state
+                                                         : std::string("disabled");
+            if (state == "running")
+                color = ui::mod_badge::kRunning;
+            else if (state == "disabled")
+                color = ui::mod_badge::kDisabled;
+            else if (state == "loading")
+                color = ui::mod_badge::kLoading;
+            else
+                color = ui::mod_badge::kAttention;
+            if (state == "running")
+                return i18n::TrOr("perlin.mods.running", "Running");
+            if (state == "singleplayer")
+                return i18n::TrOr("perlin.mods.singleplayer", "Singleplayer");
+            if (state == "unsupported target")
+                return i18n::TrOr("perlin.mods.unsupported_target", "Unsupported target");
+            if (state == "disabled")
+                return i18n::TrOr("perlin.mods.disabled", "Disabled");
+            if (state == "approval")
+                return i18n::TrOr("perlin.mods.approval", "Needs approval");
+            if (state == "loading")
+                return i18n::TrOr("perlin.mods.loading", "Loading");
+            if (state == "unresponsive")
+                return i18n::TrOr("perlin.mods.stuck", "Stuck");
+            return i18n::TrOr("perlin.mods.error", "Error");
+        }
+    }
+
     void PauseScreen::UpdateModsPage(PauseFrame& f, const PackMenuInput& in) {
         auto& assets = services.uiAssets;
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
@@ -39,27 +70,6 @@ namespace perlin::screen {
                 continue;
             shown.push_back(&info);
         }
-        const auto badgeFor = [&](const mods::ModInfo& info, int& color) {
-            const std::string state = info.needsApproval ? std::string("approval")
-                                      : info.enabled     ? info.state
-                                                         : std::string("disabled");
-            color = state == "running" ? 2 : state == "disabled" ? 3 : state == "loading" ? 0 : 1;
-            if (state == "running")
-                return i18n::TrOr("perlin.mods.running", "Running");
-            if (state == "singleplayer")
-                return i18n::TrOr("perlin.mods.singleplayer", "Singleplayer");
-            if (state == "unsupported target")
-                return i18n::TrOr("perlin.mods.unsupported_target", "Unsupported target");
-            if (state == "disabled")
-                return i18n::TrOr("perlin.mods.disabled", "Disabled");
-            if (state == "approval")
-                return i18n::TrOr("perlin.mods.approval", "Needs approval");
-            if (state == "loading")
-                return i18n::TrOr("perlin.mods.loading", "Loading");
-            if (state == "unresponsive")
-                return i18n::TrOr("perlin.mods.stuck", "Stuck");
-            return i18n::TrOr("perlin.mods.error", "Error");
-        };
         const auto iconFor = [&](const mods::ModInfo& info) {
             if (info.iconPath.empty())
                 return std::string("mchead:mod:default");
@@ -89,7 +99,7 @@ namespace perlin::screen {
             e.name = info->displayName.empty() ? info->name : info->displayName;
             e.desc = info->description.empty() ? i18n::TrOr("perlin.mods.noDescription", "A WebAssembly mod.")
                                                : info->description;
-            e.badge = badgeFor(*info, e.badgeColor);
+            e.badge = ModBadge(*info, e.badgeColor);
             e.icon = iconFor(*info);
             entries.push_back(e);
         }
