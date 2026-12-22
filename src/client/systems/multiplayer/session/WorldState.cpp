@@ -1,7 +1,17 @@
 #include "client/systems/multiplayer/session/WorldState.hpp"
 #include "util/SimClock.hpp"
+#include "world/level/Dimension.hpp"
 
 namespace perlin::session {
+
+    namespace {
+        constexpr int kMillisecondsPerTick = 50;
+
+        int64_t WholeTicks(SimClock::clock::duration elapsed) {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count() /
+                   kMillisecondsPerTick;
+        }
+    }
 
     std::string WorldState::Name() const {
         std::lock_guard lock(settingsMutex);
@@ -64,9 +74,12 @@ namespace perlin::session {
         std::lock_guard lock(timeMutex);
         if (timeTotal < 0)
             return false;
+        // Rendering uses the fractional tick. The day counter and pause
+        // transitions only account for completed ticks.
         double advance = 0.0;
         if (ClockRunning() && timeAt.time_since_epoch().count() != 0)
-            advance = std::chrono::duration<double, std::milli>(SimClock::Now() - timeAt).count() / 50.0;
+            advance = std::chrono::duration<double, std::milli>(SimClock::Now() - timeAt).count() /
+                      kMillisecondsPerTick;
         outTicks = static_cast<double>(timeTotal) + advance;
         return true;
     }
@@ -75,13 +88,10 @@ namespace perlin::session {
         std::lock_guard lock(timeMutex);
         if (timeTotal < 0)
             return false;
-        int64_t adv =
-            ClockRunning()
-                ? std::chrono::duration_cast<std::chrono::milliseconds>(SimClock::Now() - timeAt).count() / 50
-                : 0;
-        int64_t total = timeTotal + adv;
-        outDay = total / 24000;
-        outTicksOfDay = static_cast<int>(total % 24000);
+        const int64_t elapsedTicks = ClockRunning() ? WholeTicks(SimClock::Now() - timeAt) : 0;
+        const int64_t total = timeTotal + elapsedTicks;
+        outDay = total / kTicksPerDay;
+        outTicksOfDay = static_cast<int>(total % kTicksPerDay);
         return true;
     }
 
@@ -92,7 +102,7 @@ namespace perlin::session {
     void WorldState::CommitElapsedTicks() {
         const auto now = SimClock::Now();
         if (timeTotal >= 0 && ClockRunning() && timeAt.time_since_epoch().count() != 0)
-            timeTotal += std::chrono::duration_cast<std::chrono::milliseconds>(now - timeAt).count() / 50;
+            timeTotal += WholeTicks(now - timeAt);
         timeAt = now;
     }
 }

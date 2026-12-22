@@ -2,6 +2,7 @@
 #include "util/Log.hpp"
 #include "util/Env.hpp"
 #include "util/SimClock.hpp"
+#include "world/level/Dimension.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include <mutex>
 
@@ -80,13 +81,13 @@ namespace perlin {
     }
 
     void GameSession::NoteModChunk(bool loaded, int x, int z) const {
-        auto& mm = mods::ModManager::Instance();
+        auto& manager = mods::ModManager::Instance();
         const abi::Event event = loaded ? abi::Event::ChunkLoaded : abi::Event::ChunkUnloaded;
-        if (!mm.Wants(event))
+        if (!manager.Wants(event))
             return;
-        abi::Writer w;
-        w.write(abi::EventChunk{x, z, static_cast<abi::Dimension>(worldState.dimensionId.load())});
-        mm.Queue(event, std::move(w));
+        abi::Writer payload;
+        payload.write(abi::EventChunk{x, z, static_cast<abi::Dimension>(worldState.dimensionId.load())});
+        manager.Queue(event, std::move(payload));
     }
 
     bool GameSession::ColumnSettled(int cx, int cz) const {
@@ -126,9 +127,10 @@ namespace perlin {
         return entities;
     }
 
-    void GameSession::SetChunkRadius(int r) {
-        loadProgress.chunkRadius =
-            platform::kAndroidArm32 ? std::clamp(r, 2, platform::kAndroidArm32MaxRenderDistance) : r;
+    void GameSession::SetChunkRadius(int radius) {
+        loadProgress.chunkRadius = platform::kAndroidArm32
+                                       ? std::clamp(radius, 2, platform::kAndroidArm32MaxRenderDistance)
+                                       : radius;
     }
 
     void GameSession::RequestChunkRadiusNow() {
@@ -140,16 +142,16 @@ namespace perlin {
         bedrockSession.RequestChunkRadius();
     }
 
-    void GameSession::SetNearRadius(int r) {
-        chunkPipeline.nearRadius = r;
+    void GameSession::SetNearRadius(int radius) {
+        chunkPipeline.nearRadius = radius;
     }
 
     int GameSession::NearRadius() const {
         return chunkPipeline.nearRadius;
     }
 
-    void GameSession::SetMaxViewDistance(int r) {
-        loadProgress.maxViewDistance = r;
+    void GameSession::SetMaxViewDistance(int radius) {
+        loadProgress.maxViewDistance = radius;
     }
 
     void GameSession::NoteBrokenSupport(int x, int y, int z, std::vector<std::pair<int, uint16_t>> above) {
@@ -157,15 +159,15 @@ namespace perlin {
         blockChanges.brokenSupports.push_back({x, y, z, std::move(above), std::chrono::steady_clock::now()});
     }
 
-    void GameSession::NoteTime(int64_t v) {
+    void GameSession::NoteTime(int64_t ticks) {
         std::lock_guard lock(worldState.timeMutex);
-        worldState.timeTotal = v >= 0 ? v : ((v % 24000) + 24000) % 24000;
+        worldState.timeTotal = ticks >= 0 ? ticks : ((ticks % kTicksPerDay) + kTicksPerDay) % kTicksPerDay;
         worldState.timeAt = SimClock::Now();
     }
 
-    void GameSession::NoteClock(int64_t time, bool paused) {
+    void GameSession::NoteClock(int64_t ticks, bool paused) {
         std::lock_guard lock(worldState.timeMutex);
-        worldState.timeTotal = time;
+        worldState.timeTotal = ticks;
         worldState.clockPaused = paused;
         worldState.timeAt = SimClock::Now();
     }
@@ -196,12 +198,16 @@ namespace perlin {
     }
 
     std::vector<GameSession::BlockCrack> GameSession::Cracks() {
+        constexpr double kJavaTimeoutSeconds = 20.0;
+        constexpr double kBedrockTimeoutSeconds = 15.0;
+        constexpr double kExpiredProgress = 1.25;
+        constexpr int kCrackStages = 10;
         std::lock_guard lock(blockChanges.crackMutex);
         const auto now = std::chrono::steady_clock::now();
         std::vector<BlockCrack> out;
         for (auto it = blockChanges.crackStates.begin(); it != blockChanges.crackStates.end();) {
-            const double age = std::chrono::duration<double>(now - it->since).count();
-            if (age > (it->javaBreaker ? 20.0 : 15.0)) {
+            const double ageSeconds = std::chrono::duration<double>(now - it->since).count();
+            if (ageSeconds > (it->javaBreaker ? kJavaTimeoutSeconds : kBedrockTimeoutSeconds)) {
                 it = blockChanges.crackStates.erase(it);
                 continue;
             }
@@ -216,13 +222,14 @@ namespace perlin {
                 it = blockChanges.crackStates.erase(it);
                 continue;
             }
-            const double raw = it->progress + it->perSecond * age;
-            if (raw > 1.25) {
+            const double raw = it->progress + it->perSecond * ageSeconds;
+            if (raw > kExpiredProgress) {
                 it = blockChanges.crackStates.erase(it);
                 continue;
             }
             const double progress = std::clamp(raw, 0.0, 1.0);
-            out.push_back({it->x, it->y, it->z, std::min(9, static_cast<int>(progress * 10.0))});
+            out.push_back(
+                {it->x, it->y, it->z, std::min(kCrackStages - 1, static_cast<int>(progress * kCrackStages))});
             ++it;
         }
         return out;
