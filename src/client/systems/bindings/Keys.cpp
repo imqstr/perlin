@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cstdlib>
+#include <string_view>
 
 namespace perlin {
     namespace {
@@ -61,18 +62,22 @@ namespace perlin {
             {Mouse::Back, "back"}, {Mouse::Forward, "forward"},
         };
 
-        constexpr const char* kKeyPrefix = "key.keyboard.";
-        constexpr const char* kMousePrefix = "key.mouse.";
+        constexpr std::string_view kKeyPrefix = "key.keyboard.";
+        constexpr std::string_view kMousePrefix = "key.mouse.";
+        constexpr std::string_view kKeypadPrefix = "keypad.";
+        constexpr std::string_view kCodePrefix = "code.";
+        constexpr int kMaxKeyCode = 255;
+        constexpr int kFunctionKeyCount = Key::F24 - Key::F1 + 1;
     }
 
     std::string KeyName(int key) {
-        std::string out = kKeyPrefix;
+        std::string out(kKeyPrefix);
         if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) {
             out += static_cast<char>(std::tolower(key));
             return out;
         }
         if (key >= Key::Keypad0 && key <= Key::Keypad0 + 9)
-            return out + "keypad." + std::to_string(key - Key::Keypad0);
+            return out + kKeypadPrefix.data() + std::to_string(key - Key::Keypad0);
         if (key >= Key::F1 && key <= Key::F24) {
             out += 'f';
             out += std::to_string(key - Key::F1 + 1);
@@ -81,32 +86,32 @@ namespace perlin {
         for (const auto& n : kNamed)
             if (n.code == key)
                 return out + n.name;
-        if (key > 0 && key < 256)
-            return out + "code." + std::to_string(key);
+        if (key > 0 && key <= kMaxKeyCode)
+            return out + kCodePrefix.data() + std::to_string(key);
         return {};
     }
 
     int KeyFromName(const std::string& name) {
-        std::string prefix = kKeyPrefix;
-        if (!name.starts_with(prefix))
+        if (!name.starts_with(kKeyPrefix))
             return 0;
-        std::string tail = name.substr(prefix.size());
+        const auto tail = std::string_view(name).substr(kKeyPrefix.size());
         if (tail.size() == 1 && std::isalnum(static_cast<unsigned char>(tail[0])))
             return std::toupper(static_cast<unsigned char>(tail[0]));
         if (tail.size() >= 2 && tail[0] == 'f' && std::isdigit(static_cast<unsigned char>(tail[1]))) {
-            int n = std::atoi(tail.c_str() + 1);
-            if (n >= 1 && n <= 24)
+            // The view ends at name's terminator. Keep accepting a numeric prefix with trailing text.
+            const int n = std::atoi(tail.data() + 1);
+            if (n >= 1 && n <= kFunctionKeyCount)
                 return Key::F1 + n - 1;
         }
-        if (tail.size() == 8 && tail.starts_with("keypad.") &&
-            std::isdigit(static_cast<unsigned char>(tail[7])))
-            return Key::Keypad0 + (tail[7] - '0');
+        if (tail.size() == kKeypadPrefix.size() + 1 && tail.starts_with(kKeypadPrefix) &&
+            std::isdigit(static_cast<unsigned char>(tail.back())))
+            return Key::Keypad0 + (tail.back() - '0');
         for (const auto& n : kNamed)
             if (tail == n.name)
                 return n.code;
-        if (tail.starts_with("code.")) {
-            const int code = std::atoi(tail.c_str() + 5);
-            if (code > 0 && code < 256)
+        if (tail.starts_with(kCodePrefix)) {
+            const int code = std::atoi(tail.data() + kCodePrefix.size());
+            if (code > 0 && code <= kMaxKeyCode)
                 return code;
         }
         return 0;
@@ -120,10 +125,9 @@ namespace perlin {
     }
 
     int MouseFromName(const std::string& name) {
-        std::string prefix = kMousePrefix;
-        if (!name.starts_with(prefix))
+        if (!name.starts_with(kMousePrefix))
             return -1;
-        std::string tail = name.substr(prefix.size());
+        const auto tail = std::string_view(name).substr(kMousePrefix.size());
         for (const auto& n : kMouse)
             if (tail == n.name)
                 return n.code;

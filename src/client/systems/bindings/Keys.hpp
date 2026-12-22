@@ -48,10 +48,13 @@ namespace perlin {
         constexpr int Apostrophe = 0xDE;
         constexpr int World2 = 0xE2;
         constexpr int F1 = 0x70;
-        constexpr int F12 = 0x7B;
-        constexpr int F24 = 0x87;
+        constexpr int F2 = 0x71;
         constexpr int F3 = 0x72;
         constexpr int F4 = 0x73;
+        constexpr int F5 = 0x74;
+        constexpr int F11 = 0x7A;
+        constexpr int F12 = 0x7B;
+        constexpr int F24 = 0x87;
     }
 
     namespace Mouse {
