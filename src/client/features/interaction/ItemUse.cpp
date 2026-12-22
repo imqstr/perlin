@@ -408,8 +408,9 @@ namespace perlin::interaction {
         if (live && placeRuntime != 0)
             bedrock::Of(*live).bedrockPlayer.PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime,
                                                                 aim.face, point.data());
-        sounds.PlayBlockEvent(held.name, "place", glm::dvec3(target.cell) + 0.5);
-        audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
+        // The sound of the server is only an echo when this one was heard.
+        if (sounds.PlayBlockEvent(held.name, "place", glm::dvec3(target.cell) + 0.5))
+            audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
     }
 
     void Player::UseHeldInAir(GameSession& live, const ui::HudItem& held) {
