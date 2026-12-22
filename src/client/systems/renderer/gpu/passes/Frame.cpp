@@ -336,13 +336,18 @@ namespace perlin {
         rayVolumeReadyThisFrame = false;
         if (softwareRayTracing)
             uni.Vec4("u_rayGrid", 0.0f, 0.0f, 0.0f, 0.0f);
+        uni.Vec4("u_cloudOffset", 0.0f, 0.0f, 0.0f, CloudCellSize(params.cloud.bedrock));
         uni.Vec4("u_cloudMap", 0.0f, 3.96f, 1.0f / 3072.0f, 1.0f / 3072.0f);
         if (cloudTexture.width > 0 && cloudTexture.height > 0) {
-            const double widthBlocks = cloudTexture.width * 12.0;
-            uni.Vec4("u_cloudMap",
-                     static_cast<float>(std::fmod(params.cloud.gameTicks * 0.030000001, widthBlocks)), 3.96f,
+            const double size = CloudCellSize(params.cloud.bedrock);
+            const double widthBlocks = cloudTexture.width * size;
+            const float drift =
+                params.cloud.bedrock
+                    ? BedrockCloudDrift(params.cloud.gameTicks, cloudTexture.width)
+                    : static_cast<float>(std::fmod(params.cloud.gameTicks * 0.030000001, widthBlocks));
+            uni.Vec4("u_cloudMap", drift, params.cloud.bedrock ? 0.0f : 3.96f,
                      static_cast<float>(1.0 / widthBlocks),
-                     static_cast<float>(1.0 / (cloudTexture.height * 12.0)));
+                     static_cast<float>(1.0 / (cloudTexture.height * size)));
         }
         {
             const glm::mat4 inverse = glm::inverse(glm::make_mat4(mvp));

@@ -584,13 +584,18 @@ namespace perlin::worldview {
         auto& startedAt = loop->startedAt;
         const glm::vec4 cloudColor = glm::round(glm::clamp(env.cloudColor, 0.0f, 1.0f) * 255.0f) / 255.0f;
         params.cloud.enabled = graphics.clouds && cloudColor.w > 0.0f;
-        params.cloud.fancy = graphics.fancyClouds;
+        params.cloud.bedrock = options.BedrockRendering();
+        // Bedrock emits exposed vertical faces even with fast graphics.
+        params.cloud.fancy = params.cloud.bedrock || graphics.fancyClouds;
         params.cloud.rangeChunks = graphics.cloudRange;
         std::copy_n(glm::value_ptr(cloudColor), 4, params.cloud.color);
+        if (params.cloud.bedrock && params.cloud.enabled) {
+            std::copy_n(glm::value_ptr(env.cloudColor), 3, params.cloud.color);
+            params.cloud.color[3] = 0.7f;
+        }
         params.cloud.height = env.cloudHeight;
-        // The cloud pass applies the common 0.03 multiplier after the Bedrock tick divisor.
-        params.cloud.gameTicks = options.BedrockRendering()
-                                     ? f.gameSeconds * 20.0 / 1.5
+        params.cloud.gameTicks = params.cloud.bedrock
+                                     ? f.gameSeconds * 20.0
                                      : std::chrono::duration<double>(frameStart - startedAt).count() * 20.0;
         if (!f.live && !loop->preview) {
             static constexpr float kIdle[4] = {0.075f, 0.078f, 0.086f, 1.0f};

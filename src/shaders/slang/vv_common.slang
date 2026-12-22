@@ -383,14 +383,15 @@ vec3 vvSky(vec3 dir, bool bodies)
 
 float cloudCell(vec2 cell)
 {
-    vec2 size = 1.0 / (12.0 * u_cloudMap.zw);
+    vec2 size = 1.0 / (u_cloudOffset.w * u_cloudMap.zw);
     vec2 uv = (mod(cell, size) + 0.5) / size;
-    return step(0.04, texture2DLod(s_clouds, uv, 0.0).a);
+    vec4 masks = texture2DLod(s_clouds, uv, 0.0);
+    return step(0.04, u_cloudOffset.w == 16.0 ? masks.r : masks.a);
 }
 
 vec2 cloudCoord(vec2 xz)
 {
-    return (xz + u_cloudMap.xy) / 12.0;
+    return (xz + u_cloudMap.xy) / u_cloudOffset.w;
 }
 
 void vvCloudColors(out vec3 body, out vec3 rim)

@@ -25,6 +25,7 @@ namespace perlin {
         int width = 0;
         int height = 0;
         std::vector<uint8_t> solid;
+        std::vector<uint8_t> bedrockSolid;
     };
 
     struct CloudFrame {
@@ -34,6 +35,7 @@ namespace perlin {
         float zInCell = 0.0f;
         float relativeBottomY = 0.0f;
         CloudCameraPos position = CloudCameraPos::Inside;
+        bool bedrock = false;
     };
 
     // The faces of one cloud cell, in mesh order. Every face is four vertices
@@ -57,6 +59,9 @@ namespace perlin {
     };
 
     constexpr float kCloudCellSize = 12.0f;
+    constexpr float CloudCellSize(bool bedrock) {
+        return bedrock ? 16.0f : kCloudCellSize;
+    }
     constexpr float kCloudCellHeight = 4.0f;
     constexpr int kCloudTicksPerCell = 400;
 
@@ -71,16 +76,17 @@ namespace perlin {
     std::vector<uint16_t> FanIndices(int vertexCount);
     std::vector<uint16_t> QuadIndices(int quadCount);
 
+    float BedrockCloudDrift(double gameTicks, int width);
     CloudFrame ComputeCloudFrame(double cameraX, double cameraY, double cameraZ, float bottomY,
-                                 double gameTicks, const CloudTexture& texture);
+                                 double gameTicks, const CloudTexture& texture, bool bedrock = false);
     bool CloudMeshVisible(const Frustum& frustum, float offsetX, float offsetY, float offsetZ,
-                          int rangeChunks);
+                          int rangeChunks, bool bedrock = false);
     CloudMesh BuildCloudMesh(const CloudTexture& texture, const CloudFrame& frame, bool fancy,
                              int rangeChunks);
     // Classifies the mesh's blocks with padded bounds, so a block is outside only when none of its
     // faces can reach the clip volume. Returns the number of faces in possibly visible blocks.
     uint32_t CloudCullBlocks(const std::vector<CloudCell>& cells, const Frustum& frustum, float offsetX,
-                             float offsetY, float offsetZ, CloudCullGrid& grid);
+                             float offsetY, float offsetZ, CloudCullGrid& grid, bool bedrock = false);
     // Appends the indices of the faces in possibly visible blocks, in mesh order. They are the
     // same values the full index buffer holds for those faces, so the drawn triangles and their
     // relative order (which blending depends on) are unchanged.

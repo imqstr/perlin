@@ -48,9 +48,13 @@ namespace perlin {
         cloudTexture.height = clouds.height;
         cloudTexture.solid.assign(static_cast<size_t>(std::max(0, clouds.width)) * std::max(0, clouds.height),
                                   0);
-        if (clouds.pixels.size() >= cloudTexture.solid.size() * 4)
-            for (size_t i = 0; i < cloudTexture.solid.size(); i++)
+        cloudTexture.bedrockSolid.assign(cloudTexture.solid.size(), 0);
+        if (clouds.pixels.size() >= cloudTexture.solid.size() * 4) {
+            for (size_t i = 0; i < cloudTexture.solid.size(); i++) {
                 cloudTexture.solid[i] = clouds.pixels[i * 4 + 3] >= 10 ? 1 : 0;
+                cloudTexture.bedrockSolid[i] = clouds.pixels[i * 4] != 0;
+            }
+        }
         ++cloudTextureRevision;
         cloudBuilt = false;
     }
@@ -417,7 +421,7 @@ namespace perlin {
 
         const CloudFrame now =
             ComputeCloudFrame(frame.cameraPosition[0], frame.cameraPosition[1], frame.cameraPosition[2],
-                              clouds.height, clouds.gameTicks, cloudTexture);
+                              clouds.height, clouds.gameTicks, cloudTexture, clouds.bedrock);
         const auto upload = [&](CloudMesh&& mesh, const CloudFrame& builtFor, bool fancy, int range) {
             const uint32_t vertexCount = static_cast<uint32_t>(mesh.vertices.size());
             const uint32_t indexCount = static_cast<uint32_t>(mesh.indices.size());
@@ -467,11 +471,13 @@ namespace perlin {
             auto mesh = cloudJob.get();
             cloudJobRunning = false;
             if (cloudJobRevision == cloudTextureRevision && cloudJobFrame.position == now.position &&
-                cloudJobFancy == clouds.fancy && cloudJobRange == clouds.rangeChunks)
+                cloudJobFrame.bedrock == now.bedrock && cloudJobFancy == clouds.fancy &&
+                cloudJobRange == clouds.rangeChunks)
                 upload(std::move(mesh), cloudJobFrame, cloudJobFancy, cloudJobRange);
         }
         const bool stale = !cloudBuilt || now.position != cloudBuiltFrame.position ||
-                           clouds.fancy != cloudBuiltFancy || clouds.rangeChunks != cloudBuiltRange;
+                           now.bedrock != cloudBuiltFrame.bedrock || clouds.fancy != cloudBuiltFancy ||
+                           clouds.rangeChunks != cloudBuiltRange;
         const bool moved = now.cellX != cloudBuiltFrame.cellX || now.cellZ != cloudBuiltFrame.cellZ;
         // Keep drawing the last complete mesh while a replacement builds. Never
         // block the frame on a job started with different settings or textures.
@@ -486,7 +492,7 @@ namespace perlin {
             });
             cloudJobRunning = true;
         }
-        if (!cloudBuilt)
+        if (!cloudBuilt || cloudBuiltFrame.bedrock != now.bedrock)
             return;
         if (!cloudIndexCount || !cloudVb.Buffer() || !cloudIb.Buffer())
             return;
@@ -503,10 +509,10 @@ namespace perlin {
         };
         const float cellDx =
             static_cast<float>(wrapDelta(now.cellX - cloudBuiltFrame.cellX, cloudTexture.width)) *
-            kCloudCellSize;
+            CloudCellSize(now.bedrock);
         const float cellDz =
             static_cast<float>(wrapDelta(now.cellZ - cloudBuiltFrame.cellZ, cloudTexture.height)) *
-            kCloudCellSize;
+            CloudCellSize(now.bedrock);
         if (pack) {
             if (cloudCpu.vertices.empty())
                 return;
@@ -516,11 +522,12 @@ namespace perlin {
                                      -(now.zInCell + cellDz) + frame.cameraPosition[2]};
             const float local[3] = {frame.cameraPosition[0] - offset[0], frame.cameraPosition[1] - offset[1],
                                     frame.cameraPosition[2] - offset[2]};
-            const std::array<int, 3> side = {static_cast<int>(std::floor(local[0] / kCloudCellSize)),
-                                             local[1] < cloudMinY    ? 0
-                                             : local[1] <= cloudMaxY ? 1
-                                                                     : 2,
-                                             static_cast<int>(std::floor(local[2] / kCloudCellSize))};
+            const std::array<int, 3> side = {
+                static_cast<int>(std::floor(local[0] / CloudCellSize(now.bedrock))),
+                local[1] < cloudMinY    ? 0
+                : local[1] <= cloudMaxY ? 1
+                                        : 2,
+                static_cast<int>(std::floor(local[2] / CloudCellSize(now.bedrock)))};
             const std::array<float, 4> color = {clouds.color[0], clouds.color[1], clouds.color[2],
                                                 clouds.color[3]};
             if (cloudPackSerial != cloudSerial || cloudPackSide != side || cloudPackColor != color ||
@@ -566,12 +573,12 @@ namespace perlin {
             const Frustum cloudFrustum = Frustum::FromViewProjection(FromArray(frame.skyViewProjection));
             const float rel[3] = {offset[0] - frame.cameraPosition[0], offset[1] - frame.cameraPosition[1],
                                   offset[2] - frame.cameraPosition[2]};
-            if (!CloudMeshVisible(cloudFrustum, rel[0], rel[1], rel[2], cloudBuiltRange))
+            if (!CloudMeshVisible(cloudFrustum, rel[0], rel[1], rel[2], cloudBuiltRange, now.bedrock))
                 return;
             std::vector<std::pair<uint32_t, uint32_t>> ranges;
             if (cloudPackFaceAligned) {
-                const uint32_t kept =
-                    CloudCullBlocks(cloudCells, cloudFrustum, rel[0], rel[1], rel[2], cloudPackGrid);
+                const uint32_t kept = CloudCullBlocks(cloudCells, cloudFrustum, rel[0], rel[1], rel[2],
+                                                      cloudPackGrid, now.bedrock);
                 if (!kept)
                     return;
                 // Ranges share one binding; each costs only a draw call. Keep them
@@ -606,11 +613,12 @@ namespace perlin {
         uint32_t indexCount = cloudIndexCount;
         if (!packActive) {
             const Frustum cloudFrustum = Frustum::FromViewProjection(FromArray(frame.skyViewProjection));
-            if (!CloudMeshVisible(cloudFrustum, offsetX, now.relativeBottomY, offsetZ, cloudBuiltRange))
+            if (!CloudMeshVisible(cloudFrustum, offsetX, now.relativeBottomY, offsetZ, cloudBuiltRange,
+                                  now.bedrock))
                 return;
             if (!cloudCells.empty()) {
                 const uint32_t kept = CloudCullBlocks(cloudCells, cloudFrustum, offsetX, now.relativeBottomY,
-                                                      offsetZ, cloudCullGrid);
+                                                      offsetZ, cloudCullGrid, now.bedrock);
                 if (!kept)
                     return;
                 // Compaction costs an index upload whenever the visible block set
@@ -649,7 +657,7 @@ namespace perlin {
             }
         }
 
-        uni.Vec4("u_cloudOffset", offsetX, now.relativeBottomY, offsetZ, 0.0f);
+        uni.Vec4("u_cloudOffset", offsetX, now.relativeBottomY, offsetZ, CloudCellSize(now.bedrock));
         uni.Set("u_cloudColor", clouds.color, 4);
         SetMatrix(skyMvp);
         DrawState s = Base(Program::Cloud, true, true, conduit::compare_op::less_equal);

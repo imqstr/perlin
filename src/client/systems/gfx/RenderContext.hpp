@@ -61,6 +61,7 @@ namespace perlin {
         float color[4] = {};
         float height = 192.33f;
         double gameTicks = 0.0;
+        bool bedrock = false;
     };
 
     struct NativeHandleInfo {

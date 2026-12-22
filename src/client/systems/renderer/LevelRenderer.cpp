@@ -177,7 +177,9 @@ namespace perlin {
         const bool byAlpha = lowest != highest;
         for (size_t i = 0; i < clouds.pixels.size(); i += 4) {
             const unsigned char mask = byAlpha ? clouds.pixels[i + 3] : clouds.pixels[i];
-            clouds.pixels[i] = clouds.pixels[i + 1] = clouds.pixels[i + 2] = 255;
+            // Keep both masks for live style switches. Java samples alpha, Bedrock samples red.
+            clouds.pixels[i] = clouds.pixels[i + 3] >= 2 ? 255 : 0;
+            clouds.pixels[i + 1] = clouds.pixels[i + 2] = 255;
             clouds.pixels[i + 3] = mask >= 10 ? 255 : 0;
         }
 

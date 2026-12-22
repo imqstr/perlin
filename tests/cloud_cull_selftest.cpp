@@ -63,7 +63,42 @@ namespace {
     }
 }
 
+static void CheckCloudStyles() {
+    CloudTexture texture;
+    texture.width = texture.height = 8;
+    texture.solid.assign(64, 0);
+    texture.bedrockSolid.assign(64, 0);
+    texture.bedrockSolid[0] = 1;
+    const auto java = ComputeCloudFrame(0, 64, 0, 192.33f, 400, texture);
+    CHECK(java.cellX == 1 && java.zInCell == 3.96f);
+    CHECK(BuildCloudMesh(texture, java, true, 2).vertices.empty());
+
+    const auto below = ComputeCloudFrame(0, 64, 0, 192.33f, 0, texture, true);
+    CHECK(below.cellX == 0 && below.cellZ == 0 && below.zInCell == 0);
+    const auto wrapped = ComputeCloudFrame(-0.5, 64, -16.5, 192.33f, 6400, texture, true);
+    CHECK(wrapped.cellX == 7 && wrapped.cellZ == 6);
+    CHECK(wrapped.xInCell == 15.5f && wrapped.zInCell == 15.5f);
+    const auto moved = ComputeCloudFrame(0, 64, 0, 192.33f, 800, texture, true);
+    CHECK(std::abs(moved.cellX * 16.0f + moved.xInCell - 16.0f) < 0.00001f);
+    CHECK(ComputeCloudFrame(0, 64, 0, 192.33f, 801, texture, true).cellX == 1);
+    const auto isolated = BuildCloudMesh(texture, below, true, 2);
+    CHECK(isolated.vertices.size() == 20);
+    if (isolated.vertices.size() == 20) {
+        CHECK(isolated.vertices[0].u == 191 / 255.0f);
+        CHECK(isolated.vertices[4].u == 1.0f && isolated.vertices[12].u == 235 / 255.0f);
+        CHECK(isolated.vertices[0].x == 16 && isolated.vertices[1].z == 16);
+        CHECK(isolated.vertices[5].y == 4);
+    }
+    const auto above = ComputeCloudFrame(0, 193, 0, 192.33f, 0, texture, true);
+    CHECK(above.position == CloudCameraPos::Above);
+    const auto flat = BuildCloudMesh(texture, above, false, 2);
+    CHECK(flat.vertices.size() == 4 && flat.vertices.front().y == 4);
+    texture.bedrockSolid[7] = 1;
+    CHECK(BuildCloudMesh(texture, below, true, 2).vertices.size() == 32);
+}
+
 int main() {
+    CheckCloudStyles();
     std::mt19937 rng(1234);
     const CloudTexture texture = RandomClouds(rng, 256, 0.45);
     const CloudCameraPos positions[3] = {CloudCameraPos::Above, CloudCameraPos::Inside,
@@ -71,10 +106,12 @@ int main() {
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     size_t culledSomething = 0, frames = 0;
 
-    for (int range : {4, 12, 32}) {
+    for (const auto [range, bedrock] :
+         {std::pair{4, false}, {12, false}, {32, false}, {4, true}, {12, true}, {32, true}}) {
         for (bool fancy : {false, true}) {
             for (CloudCameraPos position : positions) {
                 CloudFrame frame;
+                frame.bedrock = bedrock;
                 frame.cellX = 37;
                 frame.cellZ = 201;
                 frame.xInCell = 5.25f;
@@ -108,8 +145,8 @@ int main() {
                                          glm::lookAt(glm::vec3(0.0f), dir, up);
                     const Frustum frustum = Frustum::FromViewProjection(vp);
                     CloudCullGrid grid;
-                    const uint32_t kept =
-                        CloudCullBlocks(mesh.cells, frustum, offsetX, frame.relativeBottomY, offsetZ, grid);
+                    const uint32_t kept = CloudCullBlocks(mesh.cells, frustum, offsetX, frame.relativeBottomY,
+                                                          offsetZ, grid, bedrock);
                     std::vector<uint32_t> indices;
                     AppendVisibleCloudIndices(mesh.cells, grid, indices);
                     CHECK(indices.size() == static_cast<size_t>(kept) * 6);
