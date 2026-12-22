@@ -48,15 +48,16 @@ namespace perlin::replay {
 
     ReplayController::Tap ReplayController::NewSessionTap() {
         std::lock_guard lock(tapGate);
-        const uint64_t gen = ++generation;
+        const uint64_t sessionGeneration = ++generation;
         cache.Reset();
-        return [this, gen](int dir, uint32_t id, const std::vector<uint8_t>& body) {
+        return [this, sessionGeneration](int source, uint32_t id, const std::vector<uint8_t>& body) {
             std::lock_guard lock(tapGate);
-            if (generation.load() != gen)
+            if (generation.load() != sessionGeneration)
                 return;
-            if (dir != 1)
+            if (source != recording::Outgoing)
                 cache.OnToClient(id, body);
-            recorder.Push(dir == 1 ? Dir::ToServer : Dir::ToClient, id, body, dir == 2);
+            recorder.Push(source == recording::Outgoing ? Dir::ToServer : Dir::ToClient, id, body,
+                          source == recording::Injected);
         };
     }
 

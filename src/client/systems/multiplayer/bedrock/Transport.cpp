@@ -11,6 +11,14 @@
 
 namespace perlin {
 
+    namespace {
+        bool RecordsOutgoingPacket(uint32_t packetId) {
+            return packetId == proto::PlayerAuthInputPacket::kId ||
+                   packetId == proto::PlayerActionPacket::kId || packetId == proto::AnimatePacket::kId ||
+                   packetId == proto::MobEquipmentPacket::kId;
+        }
+    }
+
     bool bedrock::Session::Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable) {
         auto& observers = game.observers;
         auto& stats = game.networkStats;
@@ -27,11 +35,10 @@ namespace perlin {
         if (observers.replayMode)
             return true;
         packetlog::Record(true, packetId, body.data(), body.size());
-        if ((packetId == 144 || packetId == 36 || packetId == 44 || packetId == 31) &&
-            observers.tapActive.load(std::memory_order_acquire)) {
+        if (RecordsOutgoingPacket(packetId) && observers.tapActive.load(std::memory_order_acquire)) {
             std::lock_guard<std::mutex> tl(observers.tapMutex);
             if (observers.recordTap)
-                observers.recordTap(1, packetId, body);
+                observers.recordTap(recording::Outgoing, packetId, body);
         }
         if (observers.dropOutActive.load(std::memory_order_acquire)) {
             std::lock_guard<std::mutex> lk(observers.dropMutex);
@@ -130,7 +137,7 @@ namespace perlin {
         if (game.observers.tapActive.load(std::memory_order_acquire)) {
             std::lock_guard<std::mutex> tl(game.observers.tapMutex);
             if (game.observers.recordTap)
-                game.observers.recordTap(injected ? 2 : 0, id, body);
+                game.observers.recordTap(injected ? recording::Injected : recording::Incoming, id, body);
         }
         if (game.observers.dropActive.load(std::memory_order_acquire)) {
             std::lock_guard<std::mutex> lk(game.observers.dropMutex);

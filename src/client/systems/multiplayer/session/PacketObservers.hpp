@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/PacketRecording.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "network/bedrock/PacketDispatcher.hpp"
 #include <atomic>
@@ -9,7 +10,7 @@
 namespace perlin::session {
     struct PacketObservers {
         using SentTap = std::function<void(uint32_t id, const std::vector<uint8_t>& body)>;
-        using RecordTap = std::function<void(int dir, uint32_t id, const std::vector<uint8_t>& body)>;
+        using RecordTap = recording::Tap;
         using PacketHandler = std::function<void(uint32_t id, const std::vector<uint8_t>& body)>;
         PacketHandler onPacket;
         RecordTap recordTap;

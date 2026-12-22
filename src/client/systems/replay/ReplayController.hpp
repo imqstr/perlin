@@ -1,6 +1,8 @@
 #pragma once
+#include "client/systems/model/PacketRecording.hpp"
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -14,7 +16,7 @@ namespace perlin::replay {
 
     class ReplayController {
     public:
-        using Tap = std::function<void(int dir, uint32_t id, const std::vector<uint8_t>& body)>;
+        using Tap = recording::Tap;
         Tap NewSessionTap();
         void DetachSession();
         struct LiveInfo {

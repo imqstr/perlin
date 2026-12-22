@@ -9,7 +9,7 @@ namespace perlin {
         const auto data = entity::EncodeLocalActor(id, removed, actor);
         std::lock_guard lock(observers.tapMutex);
         if (observers.recordTap)
-            observers.recordTap(0, entity::kLocalActorRecord, data);
+            observers.recordTap(recording::Incoming, entity::kLocalActorRecord, data);
     }
 
     void GameSession::InjectIncoming(uint32_t id, const std::vector<uint8_t>& body) {
@@ -39,8 +39,10 @@ namespace perlin {
         std::lock_guard lock(localActorMutex);
         if (localActors.size() >= entity::kLocalActorLimit)
             return 0;
+        // Keep IDs distinct across sessions, including replay restarts.
         static std::atomic<uint64_t> next{entity::kLocalActorIdBase};
-        for (int attempt = 0; attempt < 1024; ++attempt) {
+        constexpr int kMaxIdAttempts = 1024;
+        for (int attempt = 0; attempt < kMaxIdAttempts; ++attempt) {
             const uint64_t id = next.fetch_add(1);
             if (!entity::IsLocalActorId(id))
                 return 0;
@@ -81,9 +83,9 @@ namespace perlin {
     GameSession::LocalActors(const std::string& owner) const {
         std::lock_guard lock(localActorMutex);
         std::vector<std::pair<uint64_t, entity::LocalActor>> out;
-        for (const auto& [id, a] : localActors)
-            if (!owner.empty() && a.owner == owner)
-                out.emplace_back(id, a.actor);
+        for (const auto& [id, owned] : localActors)
+            if (!owner.empty() && owned.owner == owner)
+                out.emplace_back(id, owned.actor);
         return out;
     }
     std::optional<entity::LocalActor> GameSession::FindLocalActor(const std::string& owner,
