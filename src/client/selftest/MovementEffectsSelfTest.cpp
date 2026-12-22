@@ -1,5 +1,6 @@
 #include "client/selftest/Check.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
+#include "client/systems/blocks/BlockLibrary.hpp"
 #include "network/Stream.hpp"
 
 #include <algorithm>
@@ -94,6 +95,30 @@ namespace {
                 if (effect.id == id)
                     return effect;
             return std::nullopt;
+        }
+
+        void ServerGlide(uint64_t stamp, bool gliding) {
+            proto::SetEntityDataPacket packet;
+            packet.runtimeEntityId = 7;
+            packet.tick = stamp;
+            auto& flags = packet.metadata.emplace_back();
+            flags.key = proto::MetadataDictionaryEntryKey::Flags;
+            flags.type = proto::MetadataDictionaryEntryType::Long;
+            flags.value.emplace<1>(gliding ? static_cast<int64_t>(proto::FlagsMetadataFlags1::Gliding) : 0);
+            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            session.InjectIncoming(packet.kId, net::Encode(packet));
+            MovementProtocolTestAccess::Glide(player, session);
+        }
+
+        void ServerFlying(bool flying) {
+            proto::UpdateAbilitiesPacket packet;
+            auto& layer = packet.abilities.emplace_back();
+            layer.type = static_cast<proto::AbilityLayersType>(1);
+            constexpr uint32_t flyingBit = 1u << 9, mayFlyBit = 1u << 10;
+            layer.allowed = flyingBit | mayFlyBit;
+            layer.enabled = mayFlyBit | (flying ? flyingBit : 0);
+            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            session.InjectIncoming(packet.kId, net::Encode(packet));
         }
 
         const proto::PlayerAuthInputPacket& Step(selftest::Checker& t) {
@@ -191,6 +216,62 @@ namespace perlin::selftest {
                 rig.Place(0);
                 t.Equal(Bits(rig.Step(t).delta.y), 0xbb1081c3u,
                         "removing levitation preserves gliding and its remaining slow-falling acceleration");
+            }
+            {
+                // The server's gliding flag counts from the tick it is stamped with.
+                Rig rig(protocol);
+                MovementProtocolTestAccess::SetRewindWindow(rig.session, 20);
+                rig.player.SetElytra(true);
+                rig.Place(-0.1f);
+                const auto before = rig.Step(t).tick;
+                const auto jump = rig.options.GetKey(Action::Jump).code;
+                rig.input.OnKeyDown(jump);
+                const auto start = rig.Step(t).tick;
+                for (int tick = 0; tick < 3; ++tick)
+                    rig.Step(t);
+                const auto gliding = rig.player.State();
+                rig.ServerGlide(before, false);
+                rig.ServerGlide(start, true);
+                t.Check(rig.player.Gliding() && rig.player.State().y == gliding.y,
+                        "flags from before the glide, or agreeing with it, change nothing");
+                rig.ServerGlide(start, false);
+                t.Check(!rig.player.Gliding() && rig.player.State().y != gliding.y,
+                        "a refused glide ends at once and the ticks since are simulated without it");
+                const auto falling = rig.Step(t).tick;
+                rig.ServerGlide(falling, true);
+                t.Check(rig.player.Gliding(), "the server can resume the glide");
+                MovementProtocolTestAccess::SetRewindWindow(rig.session, 0);
+                rig.ServerGlide(0, false);
+                t.Check(!rig.player.Gliding(), "without a rewind window the flag applies immediately");
+            }
+            {
+                // Flight toggles on the second jump and then follows the server's answer.
+                Rig rig(protocol);
+                BlockLibrary blocks;
+                const auto jump = rig.options.GetKey(Action::Jump).code;
+                const auto frame = [&](bool down) {
+                    down ? rig.input.OnKeyDown(jump) : rig.input.OnKeyUp(jump);
+                    rig.player.Update(rig.session, rig.controls, rig.camera, blocks, 0.051f);
+                };
+                rig.ServerFlying(false);
+                frame(false);
+                const auto toggle = [&] {
+                    for (bool down : {true, false, true, false})
+                        frame(down);
+                };
+                toggle();
+                t.Check(rig.player.Flying(), "a double jump starts flying before the server answers");
+                rig.ServerFlying(true);
+                frame(false);
+                t.Check(rig.player.Flying(), "a confirmation keeps the flight");
+                toggle();
+                t.Check(!rig.player.Flying(), "a second double jump stops flying");
+                rig.ServerFlying(false);
+                frame(false);
+                toggle();
+                rig.ServerFlying(false);
+                frame(false);
+                t.Check(!rig.player.Flying(), "a refusal ends the flight without waiting");
             }
             {
                 Rig rig(protocol);

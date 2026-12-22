@@ -222,6 +222,7 @@ namespace perlin {
         void ApplyAttributeUpdates(GameSession& session);
         void ApplyEffectUpdates(GameSession& session);
         void ApplyMovementEffectUpdates(GameSession& session);
+        void ApplyGlideUpdates(GameSession& session);
         void ApplyMotionUpdate(GameSession& session, const GameSession::MotionUpdate& update);
         void ReplayFrom(GameSession& session, size_t first);
         void ApplyVehicleCorrections(GameSession& session);
@@ -317,10 +318,6 @@ namespace perlin {
         bool sneakHeld = false;
         bool sendStartFlying = false;
         bool sendStopFlying = false;
-        bool flyPending = false;
-        std::chrono::steady_clock::time_point flyPendingAt;
-        bool glideReported = false, glideLocal = false;
-        std::chrono::steady_clock::time_point glideChangedAt;
         bool rideLock = false;
         bool itemSlow = false;
         float itemSlowModifier = 0.35f;

@@ -221,8 +221,6 @@ namespace perlin {
             if (flyTapTicks > 0) {
                 flying = !flying;
                 (flying ? sendStartFlying : sendStopFlying) = true;
-                flyPending = true;
-                flyPendingAt = std::chrono::steady_clock::now();
                 flyTapTicks = 0;
             } else {
                 flyTapTicks = 7;
@@ -335,28 +333,6 @@ namespace perlin {
             if (!hasElytra || state.onGround || state.inWater || flying || rideLock || climbing ||
                 (jump && !jumpHeld && !session.Player().Instabuild() && fallFlyTicks > 10))
                 gliding = false;
-        }
-        {
-            const auto glideNow = std::chrono::steady_clock::now();
-            const bool serverGlide = session.Player().ServerGliding();
-            if (serverGlide)
-                glideReported = true;
-            if (gliding != glideLocal) {
-                glideLocal = gliding;
-                glideChangedAt = glideNow;
-            }
-            if (glideReported && glideNow - glideChangedAt > std::chrono::milliseconds(600)) {
-                if (gliding && !serverGlide) {
-                    gliding = false;
-                    glideLocal = false;
-                    glideChangedAt = glideNow;
-                } else if (!gliding && serverGlide && hasElytra && !state.onGround && !state.inWater &&
-                           !flying && !rideLock) {
-                    gliding = true;
-                    glideLocal = true;
-                    glideChangedAt = glideNow;
-                }
-            }
         }
 
         const bool glideLift = gliding && jump && session.Player().Instabuild() && fallFlyTicks >= 11;

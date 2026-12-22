@@ -264,6 +264,9 @@ namespace perlin {
                             const size_t word = m.key == MetadataDictionaryEntryKey::Flags ? 0 : 1;
                             player.ownFlagWords[word] = static_cast<uint64_t>(integer);
                             player.ownFlagWordsKnown[word] = true;
+                            if (word == 0)
+                                player.glideUpdates.push_back(
+                                    {p.tick, (integer & proto::FlagsMetadataFlags1::Gliding) != 0});
                         }
                         continue;
                     }

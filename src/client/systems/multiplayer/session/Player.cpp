@@ -391,6 +391,13 @@ namespace perlin {
         return updates;
     }
 
+    std::vector<GameSession::GlideUpdate> GameSession::TakeGlideUpdates() {
+        std::lock_guard lock(playerState.attrMutex);
+        std::vector<GlideUpdate> updates;
+        updates.swap(playerState.glideUpdates);
+        return updates;
+    }
+
     void GameSession::ResetLocalPlayer() {
         playerState.ResetAbilities();
         {

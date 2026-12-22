@@ -130,6 +130,11 @@ namespace perlin::session {
         std::vector<proto::PlayerAttributesEntry> attributes;
     };
 
+    struct GlideUpdate {
+        uint64_t tick = 0;
+        bool gliding = false;
+    };
+
     struct FreezeUpdate {
         uint64_t tick = 0;
         float strength = 0;

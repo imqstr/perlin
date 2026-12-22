@@ -347,6 +347,7 @@ namespace perlin {
             history.clear();
             ApplyAttributeUpdates(session);
             session.TakeEffectUpdates();
+            session.TakeGlideUpdates();
             futureMotion.clear();
             futureTeleports.clear();
             GameSession::ServerMotion ignored;
@@ -360,6 +361,7 @@ namespace perlin {
             ApplyAttributeUpdates(session);
             ApplyEffectUpdates(session);
             ApplyMovementEffectUpdates(session);
+            ApplyGlideUpdates(session);
             GameSession::ServerMotion motion;
             while (session.TakeServerMotion(motion))
                 ApplyServerMotion(session, camera, motion);
@@ -368,7 +370,6 @@ namespace perlin {
         SyncFreeze(session);
         ApplyModCommands();
 
-        const auto now = std::chrono::steady_clock::now();
         const bool spectator = session.NoClip() || session.Spectator();
         if (spectator) {
             if (!flying) {
@@ -381,14 +382,9 @@ namespace perlin {
             flying = false;
             sendStopFlying = true;
         }
-        if (flyPending &&
-            (session.Player().IsFlying() == flying || now - flyPendingAt > std::chrono::milliseconds(750)))
-            flyPending = false;
-
         const bool abilitiesSent = session.Player().AbilitiesSeq() != abilitiesSeq;
         abilitiesSeq = session.Player().AbilitiesSeq();
-        if ((session.IsJava() || !flyPending) &&
-            (abilitiesSent || session.Player().IsFlying() != serverFlying)) {
+        if (abilitiesSent || session.Player().IsFlying() != serverFlying) {
             serverFlying = session.Player().IsFlying();
             if (serverFlying && session.Player().MayFly() && !flying) {
                 flying = true;

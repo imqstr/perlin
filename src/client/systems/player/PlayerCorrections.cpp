@@ -379,6 +379,41 @@ namespace perlin {
         }
     }
 
+    // The server stamps its gliding flag with a tick. It holds from the next tick on, until our own
+    // input starts or stops the glide after it.
+    void LocalPlayer::ApplyGlideUpdates(GameSession& session) {
+        size_t first = history.size();
+        const auto window = static_cast<size_t>(std::max(session.Movement().rewindHistorySize, 0));
+        const auto blocked = [](const physics::State& at) {
+            return at.onGround || at.inWater;
+        };
+        for (const auto& update : session.TakeGlideUpdates()) {
+            // Without a rewind window the flag applies now. A stamp older than the window counts
+            // from its oldest tick.
+            size_t at = history.size();
+            if (window > 1 && !history.empty()) {
+                const auto oldest =
+                    history.end() - static_cast<std::ptrdiff_t>(std::min(window, history.size()));
+                auto stamped =
+                    std::ranges::upper_bound(oldest, history.end(), update.tick, {}, &Record::tick);
+                at = static_cast<size_t>((stamped == oldest ? oldest : std::prev(stamped)) - history.begin());
+            }
+            const bool predicted = at < history.size() ? history[at].input.gliding : gliding;
+            if (predicted == update.gliding)
+                continue;
+            size_t i = std::min(at + 1, history.size());
+            for (; i < history.size() && history[i].input.gliding == predicted; ++i) {
+                if (update.gliding && blocked(history[i].before))
+                    break;
+                history[i].input.gliding = update.gliding;
+                first = std::min(first, i);
+            }
+            if (i == history.size() && gliding == predicted && !(update.gliding && blocked(state)))
+                gliding = update.gliding;
+        }
+        ReplayFrom(session, first);
+    }
+
     void LocalPlayer::ApplyMotionUpdate(GameSession& session, const GameSession::MotionUpdate& update) {
         if (teleportMotionBoundary && update.tick <= *teleportMotionBoundary) {
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
