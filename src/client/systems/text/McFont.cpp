@@ -630,8 +630,10 @@ namespace perlin::ui {
 
     void McFont::Touch(int x, int y, int w, int h) const {
         revision++;
-        if (dirty.size() >= 256)
-            dirty.erase(dirty.begin(), dirty.begin() + 128);
+        constexpr size_t historyLimit = 256;
+        constexpr size_t discardCount = 128;
+        if (dirty.size() >= historyLimit)
+            dirty.erase(dirty.begin(), dirty.begin() + discardCount);
         dirty.push_back({revision, x, y, w, h});
     }
 
@@ -688,6 +690,7 @@ namespace perlin::ui {
 
     uint32_t McFont::Obfuscated(uint32_t codepoint) const {
         const float advance = Get(codepoint).advance;
+        // Advance the shared sequence only when a same-width replacement exists.
         static uint32_t state = 0x2545F491u;
         uint32_t same[95];
         int count = 0;
@@ -711,13 +714,13 @@ namespace perlin::ui {
     bool McFont::JavaMetrics() {
         return gJavaMetrics.load(std::memory_order_relaxed);
     }
-    float McFont::Advance(uint32_t cp) const {
-        if (JavaMetrics() && cp != '\n' && cp != '\r')
-            return static_cast<float>(cp == '\t' ? 4 : font189::CharWidth(cp));
-        return static_cast<float>(Get(cp).advance);
+    float McFont::Advance(uint32_t codepoint) const {
+        if (JavaMetrics() && codepoint != '\n' && codepoint != '\r')
+            return static_cast<float>(codepoint == '\t' ? 4 : font189::CharWidth(codepoint));
+        return Get(codepoint).advance;
     }
 
-    float McFont::Width(std::string_view s, float scale, bool bold) const {
+    float McFont::Width(std::string_view text, float scale, bool bold) const {
         const bool java = JavaMetrics();
         // HUD rows and nametags repeat across frames. Cache unscaled advances only,
         // never glyphs or colors (obfuscation and formatting still render live).
@@ -728,11 +731,13 @@ namespace perlin::ui {
             float width = 0;
         };
         Measurement* slot = nullptr;
-        if (s.size() >= 8 && s.size() <= 256 && this == &Instance()) {
+        constexpr size_t minCachedBytes = 8;
+        constexpr size_t maxCachedBytes = 256;
+        if (text.size() >= minCachedBytes && text.size() <= maxCachedBytes && this == &Instance()) {
             static thread_local std::array<Measurement, 512> widths;
-            auto& entry = widths[std::hash<std::string_view>{}(s) % widths.size()];
+            auto& entry = widths[std::hash<std::string_view>{}(text) % widths.size()];
             if (entry.version == version && entry.revision == revision && entry.java == java &&
-                entry.bold == bold && entry.text == s)
+                entry.bold == bold && entry.text == text)
                 return entry.width * scale;
             slot = &entry;
         }
@@ -740,10 +745,10 @@ namespace perlin::ui {
         float width = 0;
         size_t i = 0;
         uint32_t cp;
-        while (Next(s, i, cp)) {
+        while (Next(text, i, cp)) {
             if (cp == 0xA7) {
                 uint32_t code;
-                if (Next(s, i, code)) {
+                if (Next(text, i, code)) {
                     if (code == 'l' || code == 'L')
                         bold = true;
                     else if (code == 'r' || code == 'R')
@@ -751,13 +756,14 @@ namespace perlin::ui {
                 }
                 continue;
             }
-            const float adv = java && cp != '\n' && cp != '\r'
-                                  ? static_cast<float>(cp == '\t' ? 4 : font189::CharWidth(cp))
-                                  : static_cast<float>(Get(cp).advance);
-            width += adv + (bold && adv > 0 ? 1.0f : 0.0f);
+            // Width snapshots the session metrics once. Advance would reload them for each glyph.
+            const float advance = java && cp != '\n' && cp != '\r'
+                                      ? static_cast<float>(cp == '\t' ? 4 : font189::CharWidth(cp))
+                                      : Get(cp).advance;
+            width += advance + (bold && advance > 0 ? 1.0f : 0.0f);
         }
         if (slot) {
-            slot->text.assign(s);
+            slot->text.assign(text);
             slot->version = version;
             slot->revision = revision;
             slot->java = java;
