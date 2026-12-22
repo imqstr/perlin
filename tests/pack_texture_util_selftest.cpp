@@ -7,15 +7,6 @@
 using namespace perlin::jshader;
 
 namespace {
-    int failures = 0;
-
-    void Check(bool ok, const std::string& what) {
-        if (!ok) {
-            std::printf("FAIL %s\n", what.c_str());
-            failures++;
-        }
-    }
-
     bool ReferenceFlag(const std::string& meta, const char* key) {
         const size_t at = meta.find(std::string("\"") + key + "\"");
         if (at == std::string::npos)
@@ -45,12 +36,20 @@ namespace {
 }
 
 int main() {
-    Check(ParseSamplerFlags("{\"texture\":{\"blur\":true,\"clamp\":false}}") == SamplerFlags{true, false},
+    int failures = 0;
+
+    const auto check = [&](bool ok, const std::string& what) {
+        if (!ok) {
+            std::printf("FAIL %s\n", what.c_str());
+            failures++;
+        }
+    };
+    check(ParseSamplerFlags("{\"texture\":{\"blur\":true,\"clamp\":false}}") == SamplerFlags{true, false},
           "blur only");
-    Check(ParseSamplerFlags("{\"texture\":{\"blur\":false,\"clamp\":true}}") == SamplerFlags{false, true},
+    check(ParseSamplerFlags("{\"texture\":{\"blur\":false,\"clamp\":true}}") == SamplerFlags{false, true},
           "clamp only");
-    Check(ParseSamplerFlags("") == SamplerFlags{}, "empty metadata");
-    Check(ParseSamplerFlags("{\"blur\":false,\"clamp\":true}") == SamplerFlags{false, true},
+    check(ParseSamplerFlags("") == SamplerFlags{}, "empty metadata");
+    check(ParseSamplerFlags("{\"blur\":false,\"clamp\":true}") == SamplerFlags{false, true},
           "later true does not leak into earlier key");
 
     const std::vector<std::string> pieces = {"\"blur\"", "\"clamp\"", ":", "true", "false",
@@ -61,7 +60,7 @@ int main() {
         for (int i = 0, n = static_cast<int>(rng() % 10); i < n; i++)
             meta += pieces[rng() % pieces.size()];
         const SamplerFlags flags = ParseSamplerFlags(meta);
-        Check(flags.blur == ReferenceFlag(meta, "blur") && flags.clamp == ReferenceFlag(meta, "clamp"),
+        check(flags.blur == ReferenceFlag(meta, "blur") && flags.clamp == ReferenceFlag(meta, "clamp"),
               "flags match original for " + meta);
         if (failures > 10)
             break;
@@ -69,15 +68,15 @@ int main() {
 
     for (const std::string& path : {std::string(), std::string("/"), std::string("///a/b.png"),
                                     std::string("a//b"), std::string("noise.png")})
-        Check(StripLeadingSlashes(path) == ReferenceStrip(path), "strip matches original for '" + path + "'");
+        check(StripLeadingSlashes(path) == ReferenceStrip(path), "strip matches original for '" + path + "'");
 
-    for (int res : {1, 2, 16, 64})
-        Check(GenerateNoise(res) == ReferenceNoise(res), "noise matches original");
+    for (int res : {0, 1, 2, 3, 16, 64, 257})
+        check(GenerateNoise(res) == ReferenceNoise(res), "noise matches original");
     const auto noise = GenerateNoise(8);
     bool opaque = true;
     for (size_t i = 3; i < noise.size(); i += 4)
         opaque = opaque && noise[i] == 255;
-    Check(opaque, "noise alpha is opaque");
+    check(opaque, "noise alpha is opaque");
 
     if (failures == 0)
         std::printf("pack_texture_util_selftest OK\n");
