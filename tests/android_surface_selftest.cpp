@@ -42,7 +42,10 @@ int main() {
     CHECK(prepared == 2);
     CHECK(!state.Publish(nullptr, prepare) && !state.Ready());
     CHECK(state.Publish(&secondWindow, prepare) && state.Ready() && state.TakeChanged());
-    for (int i = 0; i < 10000; ++i) {
+    constexpr int resumeCycles = 10000;
+    const int preparedBeforeCycles = prepared;
+    CHECK(preparedBeforeCycles == 3);
+    for (int i = 0; i < resumeCycles; ++i) {
         state.OnBackground();
         CHECK(!state.Publish(&secondWindow, prepare) && !state.Ready());
         state.OnForeground();
@@ -50,6 +53,6 @@ int main() {
         CHECK(state.Publish(&secondWindow, prepare) && state.Ready());
         CHECK(state.TakeChanged() && !state.TakeChanged());
     }
-    CHECK(prepared == 10003);
-    std::puts("android_surface_selftest ok (10000 suspend/resume cycles)");
+    CHECK(prepared == preparedBeforeCycles + resumeCycles);
+    std::printf("android_surface_selftest ok (%d suspend/resume cycles)\n", resumeCycles);
 }
