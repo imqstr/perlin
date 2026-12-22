@@ -252,6 +252,61 @@ namespace perlin {
             }
         };
 
+        void AppendAimRing(Mesh& ring, float centerX, float centerY, float shortAxis, float circleSize,
+                           float fill) {
+            const float radius = std::max(6.0f, 0.045f * shortAxis * circleSize);
+            const float thickness = std::max(2.0f, std::round(radius * 0.16f));
+            constexpr int segments = 48;
+            constexpr float startAngle = -1.5707963f;
+            constexpr float fullTurn = 6.2831853f;
+
+            const float trackWidth = std::max(1.0f, std::round(thickness * 0.4f));
+            for (int segment = 0; segment < segments; segment++) {
+                const float a0 = startAngle + fullTurn * static_cast<float>(segment) / segments;
+                const float a1 = startAngle + fullTurn * static_cast<float>(segment + 1) / segments;
+                const float midpoint = (static_cast<float>(segment) + 0.5f) / segments;
+                const float stroke = midpoint <= fill ? thickness : trackWidth;
+                const float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
+                const uint32_t base = static_cast<uint32_t>(ring.vertices.size());
+                const uint32_t white = Pack(1, 1, 1, 1);
+                ring.vertices.push_back({centerX + c0 * (radius - stroke), centerY + s0 * (radius - stroke),
+                                         0.0f, white, 0.25f, 0.5f});
+                ring.vertices.push_back(
+                    {centerX + c0 * radius, centerY + s0 * radius, 0.0f, white, 0.25f, 0.5f});
+                ring.vertices.push_back(
+                    {centerX + c1 * radius, centerY + s1 * radius, 0.0f, white, 0.25f, 0.5f});
+                ring.vertices.push_back({centerX + c1 * (radius - stroke), centerY + s1 * (radius - stroke),
+                                         0.0f, white, 0.25f, 0.5f});
+                for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+                    ring.indices.push_back(base + i);
+            }
+        }
+
+        enum class TouchBlend { Premultiplied, Invert };
+
+        void SubmitMesh(RenderContext& renderer, const Mesh& mesh, uint32_t texture,
+                        TouchBlend blend = TouchBlend::Premultiplied) {
+            if (mesh.vertices.empty() || !texture)
+                return;
+            const uint32_t id =
+                renderer.UiCreateFrameMesh(mesh.vertices.data(), static_cast<uint32_t>(mesh.vertices.size()),
+                                           mesh.indices.data(), static_cast<uint32_t>(mesh.indices.size()));
+            if (!id)
+                return;
+            UiDraw draw;
+            draw.mesh = id;
+            draw.texture = texture;
+            draw.premultiplied = blend == TouchBlend::Premultiplied;
+            if (blend == TouchBlend::Invert) {
+                draw.customBlend = true;
+                draw.blendSrc = BlendFactor::InvDstColor;
+                draw.blendDst = BlendFactor::InvSrcColor;
+                draw.alphaWrite = false;
+            }
+            renderer.UiSubmit(UiLayer::Top, draw);
+            renderer.UiDestroyMesh(id);
+        }
+
         // Sample the opaque centre of the white disc. Non-overlapping strips
         // preserve the user's touch opacity on every part of the button.
         void Plate(Mesh& mesh, float x, float y, float w, float h, float k, bool down, float alpha) {
@@ -679,28 +734,8 @@ namespace perlin {
                                              .count() /
                                          hold,
                                      0.0f, 1.0f);
-                const float R = std::max(6.0f, 0.045f * u * state.circleSize);
-                const float t = std::max(2.0f, std::round(R * 0.16f));
-                const int segments = 48;
                 const float fill = f.moved && !f.holding ? 0.0f : progress;
-                const float thin = std::max(1.0f, std::round(t * 0.4f));
-                for (int k = 0; k < segments; k++) {
-                    const float a0 = -1.5707963f + 6.2831853f * static_cast<float>(k) / segments;
-                    const float a1 = -1.5707963f + 6.2831853f * static_cast<float>(k + 1) / segments;
-                    const float mid = (static_cast<float>(k) + 0.5f) / segments;
-                    const float w = mid <= fill ? t : thin;
-                    const float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
-                    const uint32_t base = static_cast<uint32_t>(ring.vertices.size());
-                    const uint32_t white = Pack(1, 1, 1, 1);
-                    ring.vertices.push_back(
-                        {f.lastX + c0 * (R - w), f.lastY + s0 * (R - w), 0.0f, white, 0.25f, 0.5f});
-                    ring.vertices.push_back({f.lastX + c0 * R, f.lastY + s0 * R, 0.0f, white, 0.25f, 0.5f});
-                    ring.vertices.push_back({f.lastX + c1 * R, f.lastY + s1 * R, 0.0f, white, 0.25f, 0.5f});
-                    ring.vertices.push_back(
-                        {f.lastX + c1 * (R - w), f.lastY + s1 * (R - w), 0.0f, white, 0.25f, 0.5f});
-                    for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
-                        ring.indices.push_back(base + i);
-                }
+                AppendAimRing(ring, f.lastX, f.lastY, u, state.circleSize, fill);
             }
         }
 
@@ -735,47 +770,16 @@ namespace perlin {
                   std::max(1.0f, std::floor(u / 220.0f)), 1.0f);
         }
 
-        auto submit = [&](Mesh& mesh, uint32_t texture) {
-            if (mesh.vertices.empty() || !texture)
-                return;
-            const uint32_t id =
-                renderer.UiCreateFrameMesh(mesh.vertices.data(), static_cast<uint32_t>(mesh.vertices.size()),
-                                           mesh.indices.data(), static_cast<uint32_t>(mesh.indices.size()));
-            if (!id)
-                return;
-            UiDraw draw;
-            draw.mesh = id;
-            draw.texture = texture;
-            draw.premultiplied = true;
-            renderer.UiSubmit(UiLayer::Top, draw);
-            renderer.UiDestroyMesh(id);
-        };
-        submit(discs, discTexture);
-        submit(top, topTexture);
-        submit(guiTop, guiTexture);
-        submit(guiFull, guiSheetFull);
+        SubmitMesh(renderer, discs, discTexture);
+        SubmitMesh(renderer, top, topTexture);
+        SubmitMesh(renderer, guiTop, guiTexture);
+        SubmitMesh(renderer, guiFull, guiSheetFull);
         for (int i = 0; i < SpriteCount; i++) {
             if (i == InvButton)
-                submit(inventoryPlate, discTexture);
-            submit(icons[i], sprites[i].id);
+                SubmitMesh(renderer, inventoryPlate, discTexture);
+            SubmitMesh(renderer, icons[i], sprites[i].id);
         }
-        submit(text, fontTexture);
-        if (!ring.vertices.empty() && discTexture) {
-            const uint32_t id =
-                renderer.UiCreateFrameMesh(ring.vertices.data(), static_cast<uint32_t>(ring.vertices.size()),
-                                           ring.indices.data(), static_cast<uint32_t>(ring.indices.size()));
-            if (id) {
-                UiDraw draw;
-                draw.mesh = id;
-                draw.texture = discTexture;
-                draw.premultiplied = false;
-                draw.customBlend = true;
-                draw.blendSrc = BlendFactor::InvDstColor;
-                draw.blendDst = BlendFactor::InvSrcColor;
-                draw.alphaWrite = false;
-                renderer.UiSubmit(UiLayer::Top, draw);
-                renderer.UiDestroyMesh(id);
-            }
-        }
+        SubmitMesh(renderer, text, fontTexture);
+        SubmitMesh(renderer, ring, discTexture, TouchBlend::Invert);
     }
 }
