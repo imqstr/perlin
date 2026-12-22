@@ -86,6 +86,9 @@ namespace perlin::interaction {
                 previewSlot = newSlot;
                 return;
             }
+            // The jab belongs to the previous slot. Server attack cooldowns remain in the inventory.
+            if (!live->IsJava())
+                handRenderer.CancelSpearJab();
             live->Inventory().SelectHotbarSlot(newSlot);
 
             // A held button can throw from the new stack once the existing air-use delay expires.

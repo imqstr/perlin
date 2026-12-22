@@ -123,6 +123,7 @@ namespace {
                 return {};
             }
         } air;
+        int spearAttacks = 0;
         int attempts = 0, releases = 0, starts = 0, entityUses = 0;
         int blockAttempts = 0, blockStarts = 0, blockStops = 0;
         std::optional<proto::PlayerAuthInputPacket> lastMovement;
@@ -140,7 +141,7 @@ namespace {
             for (const char* name :
                  {"minecraft:crossbow", "minecraft:arrow", "minecraft:trident", "minecraft:apple",
                   "minecraft:stone", "minecraft:ender_pearl", "minecraft:wind_charge", "minecraft:bow",
-                  "minecraft:snowball", "minecraft:diamond_pickaxe"}) {
+                  "minecraft:snowball", "minecraft:diamond_pickaxe", "minecraft:netherite_spear"}) {
                 proto::ItemstatesEntry item;
                 item.name = name;
                 item.runtimeId = id++;
@@ -171,6 +172,7 @@ namespace {
                     decoded &= proto::Read(stream, packet) && stream.remaining() == 0;
                     if (const auto* use =
                             std::get_if<proto::TransactionUseItem>(&packet.transaction.transactionData)) {
+                        spearAttacks += use->actionType == proto::TransactionUseItemActionType::Attack;
                         attempts += use->actionType == proto::TransactionUseItemActionType::ClickAir;
                         blockAttempts += use->actionType == proto::TransactionUseItemActionType::ClickBlock;
                     }
@@ -243,6 +245,33 @@ namespace {
 
 namespace perlin::selftest {
     void CheckHeldItemUse(Checker& t) {
+        {
+            UseRig r;
+            r.Held(EnchantedUseItem(20, 0, 0), "minecraft:netherite_spear");
+            r.hudState.hotbar[1].name = "minecraft:mace";
+            r.hudState.hotbar[1].count = 1;
+            FrameContext frame;
+            frame.live = &r.session;
+            const auto jab = [&] {
+                r.Press(Action::Attack);
+                interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame,
+                                                              r.hudState.hotbar[0]);
+                r.Idle();
+            };
+            const auto select = [&](Action action) {
+                r.Press(action);
+                interaction::InteractionTestAccess::Hotbar(r.interactionPlayer, frame);
+                r.Idle();
+            };
+            jab();
+            select(Action::Hotbar1);
+            jab();
+            t.Check(r.decoded && r.spearAttacks == 1, "reselecting the same slot keeps the jab active");
+            select(Action::Hotbar2);
+            select(Action::Hotbar1);
+            jab();
+            t.Check(r.decoded && r.spearAttacks == 2, "a spear jab after a mace swap reaches the server");
+        }
         {
             UseRig r;
             r.Held(EnchantedUseItem(19, 0, 0), "minecraft:diamond_pickaxe");

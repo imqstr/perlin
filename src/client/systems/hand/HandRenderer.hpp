@@ -79,6 +79,9 @@ namespace perlin {
         }
         void Attack(const HandSettings& settings, bool resetsCooldown);
         void SpearJab(std::string_view itemName);
+        void CancelSpearJab() {
+            spearJabSwing = {};
+        }
         float SpearJabProgress(float partial) const {
             return spearJabSwing.Progress(partial);
         }
