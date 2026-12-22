@@ -16,6 +16,7 @@
 #include "util/PerformancePolicy.hpp"
 #ifdef __ANDROID__
 #include "util/AndroidFramePacing.hpp"
+#include "client/systems/diagnostics/AndroidFrameTimes.hpp"
 #endif
 #include "client/systems/diagnostics/Benchmark.hpp"
 #include <filesystem>
@@ -503,7 +504,13 @@ namespace perlin {
         if (!frameGenSafe)
             fgActive = 1;
         frameParams.BuildFrameParams(f);
-        f.params.measureFrameStages = benchmark && benchmark->Current().Current() == bench::Phase::Recording;
+        const bool recording = benchmark && benchmark->Current().Current() == bench::Phase::Recording;
+        f.params.measureFrameStages = recording;
+#ifdef __ANDROID__
+        // Reuse the renderer's nonblocking stage timers while F3 is visible.
+        const bool timeAndroid = !benchmark && f.live && hudState.debug && !loop->frameStatsAway;
+        f.params.measureFrameStages |= timeAndroid;
+#endif
         f.params.frameGenRequested = frameGenSafe && f.params.frameGenRequested && renderer &&
                                      renderer->CanGenerateFrames() &&
                                      fgPacer.CaptureHistory(f.params.frameGen);
@@ -530,23 +537,50 @@ namespace perlin {
         if (startupTrace)
             Log("render", "first game frame: HUD initialization");
 #endif
+#ifdef __ANDROID__
+        const auto hudStart = timeAndroid ? Clock::now() : Clock::time_point{};
+#endif
         UpdateHudAndScreens(f);
         // Screens are routed late in the frame; publish their new state now,
         // not a frame later (or after the next movement packet).
         SyncEmbeddedPause();
         UpdateTouch(f);
+#ifdef __ANDROID__
+        using Millis = std::chrono::duration<double, std::milli>;
+        const double hudMs = timeAndroid ? Millis(Clock::now() - hudStart).count() : 0;
+#endif
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
             Log("render", "first game frame: submit and present");
 #endif
         const bool submitted = EndFrame(f);
         loop->previousFrameSubmitted = submitted;
+#ifdef __ANDROID__
+        static thread_local diagnostics::AndroidFrameTimes timings;
+        static thread_local Clock::time_point reportAt;
+        if (!timeAndroid) {
+            if (timings.count)
+                timings = {};
+        } else if (submitted) {
+            if (!timings.count)
+                reportAt = f.frameStart + std::chrono::seconds(10);
+            const auto now = Clock::now();
+            const auto work = renderer->LastGpuWork();
+            timings.Add({Millis(now - f.frameStart).count(), work.beginAcquireMs, work.selectionMs, entityMs,
+                         hudMs, work.submitMs, work.presentMs});
+            if (now >= reportAt) {
+                const auto report = timings.Report();
+                Log("frame-stages", "{}", report.data());
+                timings = {};
+            }
+        }
+#endif
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
             Log("render", "first game frame: end returned (submitted={})", submitted);
 #endif
         replayStudio.PublishAutomation();
-        const bool measure = submitted && f.params.measureFrameStages && levelRenderer;
+        const bool measure = submitted && recording && levelRenderer;
         if (measure) {
             benchmarkTelemetry.Observe(
                 f.width, f.height, f.params.renderScale, levelRenderer->EffectiveDistance(),

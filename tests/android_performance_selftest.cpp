@@ -3,6 +3,8 @@
 #include "client/systems/renderer/gpu/AtlasMipCache.hpp"
 #include "util/AndroidPerformance.hpp"
 
+#include "client/systems/diagnostics/AndroidFrameTimes.hpp"
+#include <string_view>
 #include <cstdio>
 #include <cstdlib>
 
@@ -17,6 +19,17 @@ namespace {
 
 int main() {
     using namespace perlin;
+    diagnostics::AndroidFrameTimes times;
+    Check(times.Report()[0] == 0, "Empty stage sample produced a report");
+    times.Add({2, 0, 0, 0.1, 0.3, 0.5, 0.2});
+    times.Add({20, 1, 0, 0.1, 0.2, 0.5, 16});
+    times.Add({5, 2, 0, 0.1, 0.1, 1.1, 0.3});
+    const auto report = times.Report();
+    Check(times.count == 3 && times.worst.frame == 20 && times.worst.acquire == 1 &&
+              times.worst.present == 16 && times.worst.hud == 0.2,
+          "Slow frame timings mixed stages from different frames");
+    Check(std::string_view(report.data()).contains("avg=9.000/1.000/0.000/0.100/0.200/0.700/5.500"),
+          "Android frame stages reported the wrong means");
     constexpr uint64_t gib = 1ull << 30;
     Check(platform::NeedsLowMemoryProfile(4 * gib, false), "4 GiB ARM64 must use conservative defaults");
     Check(platform::NeedsLowMemoryProfile(3 * gib, false), "3 GiB phones must qualify");
