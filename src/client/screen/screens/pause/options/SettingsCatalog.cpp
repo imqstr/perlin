@@ -19,7 +19,9 @@ namespace perlin::screen {
             panel.descriptions.clear();
         }
         const auto query = settings::Fold(panel.search);
-        const auto wants = [&](Page page) { return !query.empty() || panel.page == page; };
+        const auto wants = [&](Page page) {
+            return !query.empty() || panel.page == page;
+        };
         OptionsModel m;
         m.panel = true;
         m.navigate = out.navigate;
@@ -69,17 +71,29 @@ namespace perlin::screen {
             m.Group(Page::Particles, "Effects");
             m.Toggle("Resource Pack Particles", opts.packParticles);
             using K = particle::Kind;
-            const std::pair<K, const char*> kinds[] = {
-                {K::Terrain, "Block Breaking"}, {K::Smoke, "Smoke"}, {K::LargeSmoke, "Large Smoke"},
-                {K::Flame, "Flames"}, {K::Lava, "Lava"}, {K::Heart, "Hearts"}, {K::Angry, "Angry Villager"},
-                {K::Happy, "Happy Villager"}, {K::Note, "Note Blocks"}, {K::Bubble, "Bubbles"},
-                {K::Splash, "Water Splashes"}, {K::Poof, "Poof"}, {K::Crit, "Critical Hits"},
-                {K::Dust, "Dust"}, {K::Drip, "Drips"}, {K::Totem, "Totem"}
-            };
+            const std::pair<K, const char*> kinds[] = {{K::Terrain, "Block Breaking"},
+                                                       {K::Smoke, "Smoke"},
+                                                       {K::LargeSmoke, "Large Smoke"},
+                                                       {K::Flame, "Flames"},
+                                                       {K::Lava, "Lava"},
+                                                       {K::Heart, "Hearts"},
+                                                       {K::Angry, "Angry Villager"},
+                                                       {K::Happy, "Happy Villager"},
+                                                       {K::Note, "Note Blocks"},
+                                                       {K::Bubble, "Bubbles"},
+                                                       {K::Splash, "Water Splashes"},
+                                                       {K::Poof, "Poof"},
+                                                       {K::Crit, "Critical Hits"},
+                                                       {K::Dust, "Dust"},
+                                                       {K::Drip, "Drips"},
+                                                       {K::Totem, "Totem"}};
             for (auto [kind, label] : kinds) {
                 const unsigned bit = 1u << static_cast<unsigned>(kind);
                 m.rows.emplace_back(label, options_detail::OnOff(!(opts.hiddenParticleKinds & bit)), -1.f,
-                                    [&opts, bit](float, bool click) { if (click) opts.hiddenParticleKinds ^= bit; });
+                                    [&opts, bit](float, bool click) {
+                                        if (click)
+                                            opts.hiddenParticleKinds ^= bit;
+                                    });
                 m.rows.back().toggle = true;
             }
         }
@@ -87,13 +101,15 @@ namespace perlin::screen {
             m.Group(Page::Language, "Game Language");
             for (const auto& lang : i18n::Lang::Get().Languages()) {
                 m.rows.emplace_back(lang.name.empty() ? lang.code : lang.name,
-                    opts.language == lang.code ? "Selected" : "Select", -1.f,
-                    [this, code = lang.code](float, bool click) {
-                        if (!click) return;
-                        services.options.language = code;
-                        i18n::Lang::Get().Configure(services.uiAssets.VanillaRoot(), paths::DataDir(), code);
-                        signature.clear();
-                    });
+                                    opts.language == lang.code ? "Selected" : "Select", -1.f,
+                                    [this, code = lang.code](float, bool click) {
+                                        if (!click)
+                                            return;
+                                        services.options.language = code;
+                                        i18n::Lang::Get().Configure(services.uiAssets.VanillaRoot(),
+                                                                    paths::DataDir(), code);
+                                        signature.clear();
+                                    });
                 m.rows.back().keywords = lang.code + " locale translation";
             }
             if (m.rows.back().header)
@@ -101,28 +117,32 @@ namespace perlin::screen {
         }
         const auto binding = [&](int device, int index, std::string name, const std::string& key) {
             m.rows.emplace_back(std::move(name), key.empty() ? "Unbound" : key, -1.f,
-                [this, device, index](float, bool click) {
-                    if (!click) return;
-                    optionsUi.bindDevice = device;
-                    optionsUi.bindCapture = -1;
-                    optionsUi.page = 5;
-                    panel.keyTarget = index;
-                    optionsUi.signature.clear();
-                });
+                                [this, device, index](float, bool click) {
+                                    if (!click)
+                                        return;
+                                    optionsUi.bindDevice = device;
+                                    optionsUi.bindCapture = -1;
+                                    optionsUi.page = 5;
+                                    panel.keyTarget = index;
+                                    optionsUi.signature.clear();
+                                });
             m.rows.back().action = true;
             m.rows.back().keywords = "keybind rebind " + key;
         };
         for (int device : {0, 1}) {
             const auto page = device ? Page::Controller : Page::Bindings;
-            if (!wants(page)) continue;
+            if (!wants(page))
+                continue;
             m.Group(page, device ? "Controller Bindings" : "Keyboard & Mouse");
             for (size_t i = 0; i < kActionCount; ++i) {
                 auto action = static_cast<Action>(i);
                 const std::string id = ActionId(action);
                 std::string name = id.substr(id.find('.') + 1);
                 for (size_t j = 1; j < name.size(); ++j)
-                    if (std::isupper(static_cast<unsigned char>(name[j]))) name.insert(j++, " ");
-                if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+                    if (std::isupper(static_cast<unsigned char>(name[j])))
+                        name.insert(j++, " ");
+                if (!name.empty())
+                    name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
                 binding(device, static_cast<int>(i), i18n::TrOr(id.c_str(), name.c_str()),
                         (device ? opts.padKeys[i] : opts.keys[i]).Serialize());
             }
@@ -135,7 +155,8 @@ namespace perlin::screen {
         if (wants(Page::Shaders)) {
             m.Group(Page::Shaders, "Shaders");
             m.Nav("Manage Shader Packs", 8);
-            m.rows.back().keywords = "vibrant visuals path tracing built in java shader pack settings " + opts.shaderPack;
+            m.rows.back().keywords =
+                "vibrant visuals path tracing built in java shader pack settings " + opts.shaderPack;
             if (!opts.shaderPack.empty()) {
                 m.Nav("Shader Pack Settings", 10);
                 // Keep the pack's own editor for profiles, dependencies and reloads.
@@ -158,7 +179,8 @@ namespace perlin::screen {
             m.Group(Page::Resources, "Textures");
             m.Nav("Manage Resource Packs", 7);
             m.rows.back().keywords = "texture packs active available import";
-            for (const auto& pack : opts.texturePacks) m.rows.back().keywords += " " + pack;
+            for (const auto& pack : opts.texturePacks)
+                m.rows.back().keywords += " " + pack;
         }
         if (wants(Page::Storage)) {
             m.Group(Page::Storage, "Local Data");
@@ -178,18 +200,21 @@ namespace perlin::screen {
         std::array<std::vector<OptRow>, settings::count> pages;
         for (auto& row : m.rows) {
             if (row.header) {
-                if (!row.section.empty()) page = row.category;
+                if (!row.section.empty())
+                    page = row.category;
                 section = row.label;
                 continue;
             }
-            if (row.tab || !wants(page) || row.label.empty()) continue;
+            if (row.tab || !wants(page) || row.label.empty())
+                continue;
             row.category = page;
             row.section = section;
             if (page != Page::Language && !row.action) {
                 auto [cached, inserted] = panel.descriptions.try_emplace(row.label);
                 if (inserted) {
                     ui::SettingInfo info;
-                    if (ui::FindSettingInfo(row.label, info)) cached->second = std::move(info.description);
+                    if (ui::FindSettingInfo(row.label, info))
+                        cached->second = std::move(info.description);
                 }
                 row.description = cached->second;
             }
@@ -199,7 +224,8 @@ namespace perlin::screen {
                 const int last = row.label == "Upscaler" ? 4 : 3;
                 const int next = (static_cast<int>(std::lround(row.fraction * last)) + 1) % (last + 1);
                 row.apply = [set = std::move(row.apply), next, last](float, bool click) {
-                    if (click) set(static_cast<float>(next) / last, true);
+                    if (click)
+                        set(static_cast<float>(next) / last, true);
                 };
                 row.fraction = -1;
                 row.choice = true;
@@ -216,17 +242,25 @@ namespace perlin::screen {
                 row.label = i18n::TrOr("options.fov", "Field of View");
                 row.keywords += " fov";
             }
-            if (row.label == "VSync") row.keywords = "vertical sync tearing";
-            if (row.label == "Anti-aliasing") row.keywords = "aa msaa antialiasing";
-            if (row.label == "Jump Tilt") row.description = "Tilt the camera when jumping and landing.";
-            if (row.label == "Bedrock Animations") row.description = "Use Bedrock movement and item animations.";
-            if (row.label == "Internal Render Scale") row.keywords = "resolution";
+            if (row.label == "VSync")
+                row.keywords = "vertical sync tearing";
+            if (row.label == "Anti-aliasing")
+                row.keywords = "aa msaa antialiasing";
+            if (row.label == "Jump Tilt")
+                row.description = "Tilt the camera when jumping and landing.";
+            if (row.label == "Bedrock Animations")
+                row.description = "Use Bedrock movement and item animations.";
+            if (row.label == "Internal Render Scale")
+                row.keywords = "resolution";
             const auto index = static_cast<size_t>(page);
             const std::string title = settings::categories[index].name;
             size_t group = index;
-            while (group && !*settings::categories[group].group) --group;
-            if (!query.empty() && !settings::Matches(query, settings::categories[group].group + std::string(" ") + title + " " + section + " " + row.label + " " +
-                                                     row.keywords + " " + row.description))
+            while (group && !*settings::categories[group].group)
+                --group;
+            if (!query.empty() &&
+                !settings::Matches(query, settings::categories[group].group + std::string(" ") + title + " " +
+                                              section + " " + row.label + " " + row.keywords + " " +
+                                              row.description))
                 continue;
             pages[index].push_back(std::move(row));
         }
@@ -234,19 +268,22 @@ namespace perlin::screen {
             // Keep each section contiguous even when controls come from different builders.
             std::vector<std::string> order;
             for (const auto& row : rows)
-                if (std::find(order.begin(), order.end(), row.section) == order.end()) order.push_back(row.section);
+                if (std::find(order.begin(), order.end(), row.section) == order.end())
+                    order.push_back(row.section);
             if (!rows.empty() && rows.front().category == Page::Animations)
                 std::rotate(order.begin(), std::find(order.begin(), order.end(), "Camera"), order.end());
             std::stable_sort(rows.begin(), rows.end(), [&](const auto& a, const auto& b) {
-                return std::find(order.begin(), order.end(), a.section) < std::find(order.begin(), order.end(), b.section);
+                return std::find(order.begin(), order.end(), a.section) <
+                       std::find(order.begin(), order.end(), b.section);
             });
             std::string previous;
             for (auto& row : rows) {
                 if (previous != row.section) {
                     previous = row.section;
-                    out.Header(query.empty() ? previous :
-                               std::string(settings::categories[static_cast<int>(row.category)].name) +
-                               " / " + previous);
+                    out.Header(query.empty()
+                                   ? previous
+                                   : std::string(settings::categories[static_cast<int>(row.category)].name) +
+                                         " / " + previous);
                 }
                 out.rows.push_back(std::move(row));
             }
@@ -422,7 +459,8 @@ namespace perlin::screen {
             o.autoUpdate = saved.autoUpdate;
             o.hotReload = saved.hotReload;
             services.setVersionMismatchNoAsk(o.versionMismatchNoAsk);
-            if (frame.live) frame.live->SetJoinOlderServers(o.joinOlderServers);
+            if (frame.live)
+                frame.live->SetJoinOlderServers(o.joinOlderServers);
             break;
         default:
             break;

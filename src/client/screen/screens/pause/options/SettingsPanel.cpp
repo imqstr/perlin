@@ -12,13 +12,17 @@ namespace perlin::screen {
         const auto face = ui::draw::FaceFromFamily("minecraft", 8, false, false);
         for (auto& r : m.rows) {
             l.Add(r.header, !r.description.empty());
-            if (r.description.empty()) continue;
+            if (r.description.empty())
+                continue;
             const int width = v.ControlX() - l.split - 20;
             std::replace(r.description.begin(), r.description.end(), '\n', ' ');
-            if (ui::draw::StringWidth(face, r.description) <= width) continue;
+            if (ui::draw::StringWidth(face, r.description) <= width)
+                continue;
             size_t split = 0;
-            for (size_t i = r.description.find(' '); i != std::string::npos; i = r.description.find(' ', i + 1)) {
-                if (ui::draw::ExactStringWidth(face, std::string_view(r.description).substr(0, i)) > width) break;
+            for (size_t i = r.description.find(' '); i != std::string::npos;
+                 i = r.description.find(' ', i + 1)) {
+                if (ui::draw::ExactStringWidth(face, std::string_view(r.description).substr(0, i)) > width)
+                    break;
                 split = i;
             }
             if (split) {
@@ -46,7 +50,9 @@ namespace perlin::screen {
         auto scroll = [&](int id, int edge, int height, float& pos) {
             const float limit = std::max(0, height - l.viewport());
             pos = std::clamp(pos, 0.f, limit);
-            auto bar = [&] { return ui::MakeScrollbar(edge - 6, l.top + 2, l.viewport(), height, pos, limit, 12, 5); };
+            auto bar = [&] {
+                return ui::MakeScrollbar(edge - 6, l.top + 2, l.viewport(), height, pos, limit, 12, 5);
+            };
             auto track = bar();
             if (click && track.Contains(x, y)) {
                 panel.scrolling = id;
@@ -66,12 +72,16 @@ namespace perlin::screen {
             if (side && x < l.split - 6) {
                 const int local = static_cast<int>(y) - l.top - 2 + v.side;
                 for (int i = 0; i < settings::count; ++i)
-                    if (local >= l.nav[i] && local < l.nav[i] + 19) v.navHover = i;
+                    if (local >= l.nav[i] && local < l.nav[i] + 19)
+                        v.navHover = i;
             } else if (content && x < l.right - 6) {
                 const int local = static_cast<int>(y) - l.top - 2 + v.scroll;
                 if (local < l.height) {
-                    int i = static_cast<int>(std::upper_bound(l.row.begin(), l.row.end(), local) - l.row.begin()) - 1;
-                    if (i >= 0 && !m.rows[i].header) v.hover = i;
+                    int i = static_cast<int>(std::upper_bound(l.row.begin(), l.row.end(), local) -
+                                             l.row.begin()) -
+                            1;
+                    if (i >= 0 && !m.rows[i].header)
+                        v.hover = i;
                 }
             }
         }
@@ -88,7 +98,9 @@ namespace perlin::screen {
                 panel.search.clear();
                 optionsUi.scroll = 0;
             } else if (click && y >= l.footer && y < l.footer + 20) {
-                auto button = [&](int start) { return x >= start && x < start + l.button; };
+                auto button = [&](int start) {
+                    return x >= start && x < start + l.button;
+                };
                 if (button(l.right - l.button)) {
                     services.options.Save();
                     view = 0;
@@ -100,13 +112,14 @@ namespace perlin::screen {
                 if (v.reset && x >= l.left && x < l.left + std::max(l.button, 62)) {
                     RestorePanelPage(panel.page, Options{}, f);
                     panel.changed.set(static_cast<size_t>(panel.page));
-                } else if (panel.changed.any() && button(l.right - 2*l.button - 4)) {
+                } else if (panel.changed.any() && button(l.right - 2 * l.button - 4)) {
                     services.options.Save();
                     *panelSaved = services.options;
                     panel.changed.reset();
-                } else if (panel.changed.any() && button(l.right - 3*l.button - 8)) {
+                } else if (panel.changed.any() && button(l.right - 3 * l.button - 8)) {
                     for (int i = 0; i < settings::count; ++i)
-                        if (panel.changed.test(i)) RestorePanelPage(static_cast<Page>(i), *panelSaved, f);
+                        if (panel.changed.test(i))
+                            RestorePanelPage(static_cast<Page>(i), *panelSaved, f);
                     panel.changed.reset();
                     services.options.Save();
                 }
@@ -124,7 +137,8 @@ namespace perlin::screen {
                             panel.dragX = x;
                             optionsUi.dragLabel = r.label;
                         }
-                        if (!r.action && r.category != Page::World && (r.reset || !r.value.empty() || r.fraction >= 0))
+                        if (!r.action && r.category != Page::World &&
+                            (r.reset || !r.value.empty() || r.fraction >= 0))
                             panel.changed.set(static_cast<size_t>(r.category));
                         r.apply(v.Fraction(x), true);
                     }
@@ -146,7 +160,8 @@ namespace perlin::screen {
                         int(panel.changed.any()), int(panel.focused)})
             key += "|" + std::to_string(val);
         for (const auto& r : m.rows)
-            key += "|" + r.label + "|" + r.description + "|" + r.value + (r.locked ? "-" : "+") + std::to_string(r.fraction);
+            key += "|" + r.label + "|" + r.description + "|" + r.value + (r.locked ? "-" : "+") +
+                   std::to_string(r.fraction);
         if (key != optionsUi.signature || !hud.Overlay().HasOverlay()) {
             optionsUi.signature = std::move(key);
             SubmitPackOverlay(hud, settings::Draw(m, panel, v, guiW, guiH, input), "settings");

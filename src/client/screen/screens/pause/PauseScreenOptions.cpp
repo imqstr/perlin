@@ -600,7 +600,8 @@ namespace perlin::screen {
         const auto head = [&](const std::string& text) {
             m.Header(text);
         };
-        if (!m.panel) head(i18n::TrOr("perlin.options.header.graphics", "Graphics"));
+        if (!m.panel)
+            head(i18n::TrOr("perlin.options.header.graphics", "Graphics"));
         {
             std::vector<std::pair<std::string, std::string>> apis = {
                 {"auto", platform::kOs == platform::Os::Android ? "Auto (OpenGL ES)" : "Auto"}};
@@ -622,13 +623,14 @@ namespace perlin::screen {
                 (services.options.renderer != services.runningRenderer ? " (restart to apply)" : "");
             if (m.panel) {
                 m.Choice("Renderer", services.options.renderer, std::move(apis));
-            } else m.Slider("Renderer", label, last ? static_cast<float>(at) / static_cast<float>(last) : 0.0f,
-                     [this, apis, last](float f) {
-                         services.options.renderer =
-                             apis[static_cast<size_t>(
-                                      std::lround(std::clamp(f, 0.0f, 1.0f) * static_cast<float>(last)))]
-                                 .first;
-                     });
+            } else
+                m.Slider("Renderer", label, last ? static_cast<float>(at) / static_cast<float>(last) : 0.0f,
+                         [this, apis, last](float f) {
+                             services.options.renderer =
+                                 apis[static_cast<size_t>(
+                                          std::lround(std::clamp(f, 0.0f, 1.0f) * static_cast<float>(last)))]
+                                     .first;
+                         });
             m.rows.back().wide = true;
         }
         m.Group(settings::Page::Perlin, "Network");

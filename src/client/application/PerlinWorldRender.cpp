@@ -40,8 +40,9 @@ namespace perlin {
             int fbW = 0, fbH = 0;
             renderer->FramebufferSize(fbW, fbH);
             frame::ProfileScope hudScope(frame::Profiler::Hud);
-            const bool pointerUi = ui::UiExperiments() && (!input.Captured() || input.TextMode() ||
-                                                           input.FreeCursor() || !live || screens.AnyCoveringOpen());
+            const bool pointerUi =
+                ui::UiExperiments() && (!input.Captured() || input.TextMode() || input.FreeCursor() ||
+                                        !live || screens.AnyCoveringOpen());
             if (ui::UiExperiments())
                 hud->Overlay().SetPrimaryDown(pointerUi && input.MenuPrimaryDown());
             hud->Update(hudState, fbW, fbH, replayStudio.GuiScaleOption(fbW, fbH));
@@ -103,8 +104,8 @@ namespace perlin {
                     if (inventory.IsOpen() && inventory.wantsKeyboard)
                         keyboard = true;
                     if (pause.IsOpen() && pause.optionsUi.bindCapture < 0 &&
-                        (pause.optionsUi.typingRow >= 0 || (pause.view == 1 && pause.optionsUi.page == 0 &&
-                                                           pause.panel.focused)))
+                        (pause.optionsUi.typingRow >= 0 ||
+                         (pause.view == 1 && pause.optionsUi.page == 0 && pause.panel.focused)))
                         keyboard = true;
 #else
                     if (inventory.IsOpen() && inventory.creative.tab == ui::kCreativeSearchTab)
@@ -131,8 +132,8 @@ namespace perlin {
                     if (asset.IsOpen())
                         scope.screenId = Id::Asset;
                     else if (!scope.screenId) {
-                        for (Id id : {Id::Credits, Id::Death, Id::Form, Id::Inventory, Id::Pause,
-                                      Id::Bed, Id::Chat, Id::Emotes}) {
+                        for (Id id : {Id::Credits, Id::Death, Id::Form, Id::Inventory, Id::Pause, Id::Bed,
+                                      Id::Chat, Id::Emotes}) {
                             if (screens.IsOpen(id)) {
                                 scope.screenId = id;
                                 break;
@@ -146,14 +147,16 @@ namespace perlin {
                     } else if (scope.screenId == Id::Pause) {
                         scope.page = pause.view;
                         if (pause.view == 1)
-                            scope.detail = pause.optionsUi.page == 0 ? 100u + static_cast<uint32_t>(pause.panel.page)
-                                                                    : pause.optionsUi.page;
+                            scope.detail = pause.optionsUi.page == 0
+                                               ? 100u + static_cast<uint32_t>(pause.panel.page)
+                                               : pause.optionsUi.page;
                     } else if (scope.screenId == Id::Form)
                         scope.detail = form.model.id;
                     scope.inWorld = live && !scope.Hud() && !titleScreen.active;
                 }
-                const bool visible = !pause.optionsUi.touchEditing && !replayStudio.Exporting() &&
-                                     (!scope.Hud() || (live && options.showHud && hudState.visible && !WorldCovered()));
+                const bool visible =
+                    !pause.optionsUi.touchEditing && !replayStudio.Exporting() &&
+                    (!scope.Hud() || (live && options.showHud && hudState.visible && !WorldCovered()));
                 const auto card = notifications.Tick(ui::Notifications::Clock::now(), scope, visible);
                 notifications.dismiss = hud->Overlay().RenderNotification(
                     card, !scope.Hud(), pointerUi ? input.MouseX() : -1.f, pointerUi ? input.MouseY() : -1.f,

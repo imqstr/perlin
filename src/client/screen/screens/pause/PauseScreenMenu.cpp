@@ -125,7 +125,8 @@ namespace perlin::screen {
                                 optionsUi.scroll = 0;
                             }
                             panel.focused = false;
-                        } else if (ui::TextEdit::Focused().Apply(t, panel.search, ui::TextLimits{.maxBytes = 96})) {
+                        } else if (ui::TextEdit::Focused().Apply(t, panel.search,
+                                                                 ui::TextLimits{.maxBytes = 96})) {
                             optionsUi.scroll = 0;
                             optionsUi.drag = -1;
                         }
@@ -713,7 +714,8 @@ namespace perlin::screen {
         if (panel.keyTarget >= 0) {
             auto it = std::find(rowAction.begin(), rowAction.end(), panel.keyTarget);
             if (it != rowAction.end())
-                optionsUi.kbScroll = std::max(0.f, (static_cast<float>(it - rowAction.begin()) - 1) * kl.pitch);
+                optionsUi.kbScroll =
+                    std::max(0.f, (static_cast<float>(it - rowAction.begin()) - 1) * kl.pitch);
             panel.keyTarget = -1;
         }
         if (optionsUi.bindCapture < 0)
@@ -879,10 +881,10 @@ namespace perlin::screen {
         frame.fbH = fbH;
         frame.guiW = guiW;
         frame.guiH = guiH;
-        WardrobeController controller(wardrobe, {services.options, services.activeAccountId,
-                                                 services.setAccountSkin, services.openUrl, services.pickFile,
-                                                 hud, services.uiAssets, live, optionsUi.signature, services.activeJavaAuth,
-                                                 services.loadJavaWardrobe, services.applyJavaWardrobe});
+        WardrobeController controller(
+            wardrobe, {services.options, services.activeAccountId, services.setAccountSkin, services.openUrl,
+                       services.pickFile, hud, services.uiAssets, live, optionsUi.signature,
+                       services.activeJavaAuth, services.loadJavaWardrobe, services.applyJavaWardrobe});
         if (controller.Update(frame) == WardrobeController::Outcome::Done) {
             this->view = 0;
             this->signature.clear();

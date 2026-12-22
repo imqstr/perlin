@@ -139,7 +139,8 @@ namespace perlin {
             return false;
         FrameParams params{};
         for (int i = 0; i < 16; i += 5)
-            params.view[i] = params.projection[i] = params.viewProjection[i] = params.skyViewProjection[i] = 1.f;
+            params.view[i] = params.projection[i] = params.viewProjection[i] = params.skyViewProjection[i] =
+                1.f;
         params.shadowQuality = options.shadowQuality;
         params.shadowDistance = options.shadowDistance;
         renderer->BeginFrame(params);
@@ -148,7 +149,8 @@ namespace perlin {
         if (!startupBadge) {
             const auto& image = ui::StartupBadge();
             if (!image.pixels.empty())
-                startupBadge = renderer->UiCreateTexture(image.width, image.height, image.pixels.data(), true);
+                startupBadge =
+                    renderer->UiCreateTexture(image.width, image.height, image.pixels.data(), true);
         }
         std::vector<UiVertex> quads;
         quads.reserve(256);
@@ -173,8 +175,10 @@ namespace perlin {
                 flush(false);
             const float x = r.x, y = r.y, right = r.x + r.w, bottom = r.y + r.h;
             const uint32_t color = white || logo ? 0xffffffffu : 0xff141414u;
-            const UiVertex vertices[] = {{x, y, 0, color, 0, 0}, {right, y, 0, color, 1, 0},
-                                         {right, bottom, 0, color, 1, 1}, {x, bottom, 0, color, 0, 1}};
+            const UiVertex vertices[] = {{x, y, 0, color, 0, 0},
+                                         {right, y, 0, color, 1, 0},
+                                         {right, bottom, 0, color, 1, 1},
+                                         {x, bottom, 0, color, 0, 1}};
             quads.insert(quads.end(), vertices, vertices + 4);
             if (logo)
                 flush(true);
@@ -189,8 +193,8 @@ namespace perlin {
             renderer->SetForcedSize(1280, 720);
             renderer->SetExportTarget(true);
         }
-        const bool showSplash = ui::UiExperiments() && !args.hidden && !args.headless &&
-                                titleScreen.active && !PERLIN_ENV("PERLIN_PREVIEW") && !args.controlPort;
+        const bool showSplash = ui::UiExperiments() && !args.hidden && !args.headless && titleScreen.active &&
+                                !PERLIN_ENV("PERLIN_PREVIEW") && !args.controlPort;
         const auto startup = [&](ui::StartupStage stage) {
             if (showSplash)
                 PresentStartup(platform->startupMeter.Sample(stage));
@@ -396,7 +400,8 @@ namespace perlin {
         f.localPaused = SyncEmbeddedPause();
         if (f.localPaused)
             loop->pausedSeconds += f.dt;
-        f.gameSeconds = std::chrono::duration<double>(f.frameStart - loop->startedAt).count() - loop->pausedSeconds;
+        f.gameSeconds =
+            std::chrono::duration<double>(f.frameStart - loop->startedAt).count() - loop->pausedSeconds;
         ImportDroppedFiles();
         RestorePlayerCamera();
         {
@@ -600,7 +605,8 @@ namespace perlin {
             w.frameMs.reserve(4096);
             return;
         }
-        w.frameMs.push_back(static_cast<float>(std::chrono::duration<double, std::milli>(now - w.last).count()));
+        w.frameMs.push_back(
+            static_cast<float>(std::chrono::duration<double, std::milli>(now - w.last).count()));
         w.last = now;
         if (submitted) {
             if (const double gpu = renderer->LastGpuMs(); gpu >= 0.0) {
@@ -618,7 +624,8 @@ namespace perlin {
             total += v;
         // 1% low: the frame rate of the slowest 1% of frames.
         const size_t worst = std::max<size_t>(1, w.frameMs.size() / 100);
-        std::nth_element(w.frameMs.begin(), w.frameMs.end() - static_cast<std::ptrdiff_t>(worst), w.frameMs.end());
+        std::nth_element(w.frameMs.begin(), w.frameMs.end() - static_cast<std::ptrdiff_t>(worst),
+                         w.frameMs.end());
         double slowest = 0;
         for (auto it = w.frameMs.end() - static_cast<std::ptrdiff_t>(worst); it != w.frameMs.end(); ++it)
             slowest += *it;
@@ -756,8 +763,11 @@ namespace perlin {
                 return mouseMods.Dispatch(abi::Event::MouseButton, payload, 5.0);
             });
         } else if (ui::UiExperiments() && notifications.dismiss.serial &&
-                   (!input.Captured() || input.TextMode() || input.FreeCursor() || screens.AnyCoveringOpen())) {
-            inputManager.Poll({}, [&](float x, float y) { return notifications.DismissAt(x, y); });
+                   (!input.Captured() || input.TextMode() || input.FreeCursor() ||
+                    screens.AnyCoveringOpen())) {
+            inputManager.Poll({}, [&](float x, float y) {
+                return notifications.DismissAt(x, y);
+            });
         } else {
             inputManager.Poll();
         }
@@ -956,7 +966,8 @@ namespace perlin {
             debugOverlay.state.renderedFps = static_cast<int>(frames / seconds + 0.5);
 #if defined(__APPLE__) && !defined(PERLIN_IOS)
             const int displayed = gpu::MetalPresentation::TakeDisplayed();
-            debugOverlay.state.displayedFps = displayed < 0 ? -1 : static_cast<int>(displayed / seconds + 0.5);
+            debugOverlay.state.displayedFps =
+                displayed < 0 ? -1 : static_cast<int>(displayed / seconds + 0.5);
 #endif
             int low = debugOverlay.state.fps;
             if (loop->frameMsCount >= 120) {
@@ -1026,7 +1037,8 @@ namespace perlin {
                             !value.IsObject())
                             return stop(2, "Cannot read export settings: " + args.exportConfig + " " + error);
                         if (const auto* format = value.Find("container");
-                            format && (!format->IsString() || !replay::ffmpeg::FindContainer(format->StringOrEmpty())))
+                            format &&
+                            (!format->IsString() || !replay::ffmpeg::FindContainer(format->StringOrEmpty())))
                             return stop(2, "Unknown export container");
                         cfg = replay::ExportConfig::FromJson(text);
                     }

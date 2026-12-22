@@ -314,7 +314,7 @@ namespace perlin::screen {
         void UpdatePauseScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         bool OnChatSettings() const {
             return view == 1 && (optionsUi.page == 12 ||
-                (panelSaved && optionsUi.page == 0 && panel.page == settings::Page::Chat));
+                                 (panelSaved && optionsUi.page == 0 && panel.page == settings::Page::Chat));
         }
 
         settings::State panel;
