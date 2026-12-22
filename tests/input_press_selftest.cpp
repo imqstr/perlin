@@ -231,7 +231,9 @@ int main() {
         input.SetTextMode(true);
         input.OnMouseMove(90, 70);
         input.OnMouseDown(Mouse::Left);
-        manager.Poll({}, [](float x, float y) { return x == 90 && y == 70; });
+        manager.Poll({}, [](float x, float y) {
+            return x == 90 && y == 70;
+        });
         CHECK(!input.IsMouseDown(Mouse::Left));
         CHECK(!input.MenuPrimaryDown());
         CHECK(manager.TakeGuiButtons().empty());
