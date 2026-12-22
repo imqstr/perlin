@@ -246,10 +246,17 @@ namespace perlin {
             terrainDraws.clear();
             if (late)
                 return;
+            // On mobile and Metal, filter directional groups before vertex processing.
+            // Custom shaders can move vertices, so keep their original draw ranges.
+            const auto api = gpu.Api();
+            const bool tiled = api == conduit::api::metal || api == conduit::api::gles;
+            static const bool disableFaces = PERLIN_ENV("PERLIN_NO_FACE_CULL") != nullptr;
+            const bool filterFaces =
+                features.On(gpu::GpuFeatures::FaceCull) ||
+                (tiled && SplitSlot(layer) >= 0 && !disableFaces && !javaActive && !packActive &&
+                 !PackRunning() && !softwareRayTracing && gpu::SafeModeLevel().load() == 0);
             const float* faceCamera =
-                !ordered && features.On(gpu::GpuFeatures::FaceCull) && gpu::GpuTerrain::Handles(layer)
-                    ? frame.cameraPosition
-                    : nullptr;
+                !ordered && filterFaces && gpu::GpuTerrain::Handles(layer) ? frame.cameraPosition : nullptr;
             runs = meshes.CollectRunsView(layer, ordered, runScratch, faceCamera);
         }
         if (javaActive && PERLIN_ENV("PERLIN_JAVA_DBG")) {
