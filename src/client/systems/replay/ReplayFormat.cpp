@@ -88,11 +88,15 @@ namespace perlin::replay {
             return static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 |
                    static_cast<uint32_t>(p[2]) << 16 | static_cast<uint32_t>(p[3]) << 24;
         }
-        int64_t NowTicks() {
+        // Recording follows elapsed real time, independently of the virtual
+        // clock used to play a recording back.
+        int64_t RecordingClockMs() {
             return std::chrono::duration_cast<std::chrono::milliseconds>(
                        std::chrono::steady_clock::now().time_since_epoch())
                 .count();
         }
+        constexpr size_t kRecordingFlushBytes = 4u << 20;
+        constexpr uint32_t kRecordingFlushMs = 15000;
         constexpr size_t kChunkByteCap = 384u << 20;
         constexpr size_t kListByteCap = 24u << 20;
         constexpr size_t kBlockUpdateCap = 120000;
@@ -248,25 +252,32 @@ namespace perlin::replay {
         return true;
     }
 
-    void EncodeRecord(const Record& r, std::vector<uint8_t>& out) {
-        out.push_back(static_cast<uint8_t>(r.dir));
-        PutU32(out, r.timeMs);
-        PutU32(out, r.id);
-        PutU32(out, static_cast<uint32_t>(r.body.size()));
-        out.insert(out.end(), r.body.begin(), r.body.end());
+    void EncodeRecord(const Record& record, std::vector<uint8_t>& out) {
+        out.push_back(static_cast<uint8_t>(record.dir));
+        PutU32(out, record.timeMs);
+        PutU32(out, record.id);
+        PutU32(out, static_cast<uint32_t>(record.body.size()));
+        out.insert(out.end(), record.body.begin(), record.body.end());
     }
 
     size_t DecodeRecord(const uint8_t* data, size_t size, Record& out) {
-        if (size < 13)
+        constexpr size_t kTimeOffset = 1;
+        constexpr size_t kIdOffset = kTimeOffset + sizeof(uint32_t);
+        constexpr size_t kLengthOffset = kIdOffset + sizeof(uint32_t);
+        constexpr size_t kHeaderSize = kLengthOffset + sizeof(uint32_t);
+        if (size < kHeaderSize)
             return 0;
-        const uint32_t len = GetU32(data + 9);
-        if (size < 13 + static_cast<size_t>(len))
+        const uint32_t length = GetU32(data + kLengthOffset);
+        if (size < kHeaderSize + static_cast<size_t>(length))
             return 0;
-        out.dir = data[0] == 2 ? Dir::Snapshot : (data[0] ? Dir::ToServer : Dir::ToClient);
-        out.timeMs = GetU32(data + 1);
-        out.id = GetU32(data + 5);
-        out.body.assign(data + 13, data + 13 + len);
-        return 13 + static_cast<size_t>(len);
+        if (data[0] == static_cast<uint8_t>(Dir::Snapshot))
+            out.dir = Dir::Snapshot;
+        else
+            out.dir = data[0] ? Dir::ToServer : Dir::ToClient;
+        out.timeMs = GetU32(data + kTimeOffset);
+        out.id = GetU32(data + kIdOffset);
+        out.body.assign(data + kHeaderSize, data + kHeaderSize + length);
+        return kHeaderSize + static_cast<size_t>(length);
     }
 
     bool IsHandshakePacket(uint32_t id) {
@@ -591,11 +602,12 @@ namespace perlin::replay {
 
     uint32_t Recorder::ElapsedMs() const {
         std::lock_guard<std::mutex> lk(mutex);
-        return active ? static_cast<uint32_t>(NowTicks() - startTick) : meta.durationMs;
+        return active ? static_cast<uint32_t>(RecordingClockMs() - startedAtMs) : meta.durationMs;
     }
 
-    bool Recorder::Start(const std::string& workDir, Metadata m, const std::vector<Record>& snapshot,
-                         std::string& error, SnapshotProvider prov, uint32_t period, size_t maxBytes) {
+    bool Recorder::Start(const std::string& workDir, Metadata metadata, const std::vector<Record>& snapshot,
+                         std::string& error, SnapshotProvider snapshotProvider, uint32_t periodMs,
+                         size_t snapshotByteLimit) {
         std::lock_guard<std::mutex> lk(mutex);
         if (active)
             return false;
@@ -607,7 +619,7 @@ namespace perlin::replay {
             return false;
         }
         dir = workDir;
-        meta = std::move(m);
+        meta = std::move(metadata);
         meta.chunks.clear();
         meta.markers.clear();
         chunkInfos.clear();
@@ -615,19 +627,19 @@ namespace perlin::replay {
         bufferRecords = 0;
         bufferStartMs = lastMs = 0;
         bytesTotal = 0;
-        provider = std::move(prov);
-        periodicMs = period;
-        maxSnapshotBytes = maxBytes;
-        nextSnapshotMs = period;
+        provider = std::move(snapshotProvider);
+        periodicMs = periodMs;
+        maxSnapshotBytes = snapshotByteLimit;
+        nextSnapshotMs = periodMs;
         nextChunkSnapshot = false;
-        startTick = NowTicks();
+        startedAtMs = RecordingClockMs();
         {
-            std::ofstream pm(dir + "/pending.json", std::ios::binary);
+            std::ofstream pendingMetadata(dir + "/pending.json", std::ios::binary);
             const std::string text = meta.ToJson().Dump(2);
-            pm.write(text.data(), static_cast<std::streamsize>(text.size()));
+            pendingMetadata.write(text.data(), static_cast<std::streamsize>(text.size()));
         }
-        for (const Record& r : snapshot) {
-            EncodeRecord(r, buffer);
+        for (const Record& record : snapshot) {
+            EncodeRecord(record, buffer);
             bufferRecords++;
         }
         FlushLocked();
@@ -638,47 +650,47 @@ namespace perlin::replay {
     void Recorder::FlushLocked() {
         if (buffer.empty() && bufferRecords == 0)
             return;
-        ChunkInfo ci;
-        ci.file = "chunk_" + std::to_string(chunkInfos.size()) + ".bin";
-        ci.startMs = bufferStartMs;
-        ci.endMs = lastMs;
-        ci.records = bufferRecords;
-        ci.snapshot = nextChunkSnapshot;
+        ChunkInfo chunk;
+        chunk.file = "chunk_" + std::to_string(chunkInfos.size()) + ".bin";
+        chunk.startMs = bufferStartMs;
+        chunk.endMs = lastMs;
+        chunk.records = bufferRecords;
+        chunk.snapshot = nextChunkSnapshot;
         nextChunkSnapshot = false;
-        std::ofstream out(dir + "/" + ci.file, std::ios::binary);
+        std::ofstream out(dir + "/" + chunk.file, std::ios::binary);
         out.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
         bytesTotal += buffer.size();
-        chunkInfos.push_back(std::move(ci));
+        chunkInfos.push_back(std::move(chunk));
         buffer.clear();
         bufferRecords = 0;
         bufferStartMs = lastMs;
     }
 
-    void Recorder::Push(Dir d, uint32_t id, const std::vector<uint8_t>& body, bool preserveInjected) {
-        if (!preserveInjected && d == Dir::ToClient && IsHandshakePacket(id))
+    void Recorder::Push(Dir direction, uint32_t id, const std::vector<uint8_t>& body, bool preserveInjected) {
+        if (!preserveInjected && direction == Dir::ToClient && IsHandshakePacket(id))
             return;
         std::lock_guard<std::mutex> lk(mutex);
         if (!active)
             return;
-        Record r;
-        r.dir = d;
-        r.timeMs = static_cast<uint32_t>(NowTicks() - startTick);
-        r.id = id;
-        r.body = body;
-        lastMs = std::max(lastMs, r.timeMs);
-        if (provider && periodicMs && r.timeMs >= nextSnapshotMs) {
-            nextSnapshotMs = r.timeMs + periodicMs;
-            std::vector<Record> snap = provider();
+        Record record;
+        record.dir = direction;
+        record.timeMs = static_cast<uint32_t>(RecordingClockMs() - startedAtMs);
+        record.id = id;
+        record.body = body;
+        lastMs = std::max(lastMs, record.timeMs);
+        if (provider && periodicMs && record.timeMs >= nextSnapshotMs) {
+            nextSnapshotMs = record.timeMs + periodicMs;
+            std::vector<Record> checkpoint = provider();
             size_t bytes = 0;
-            for (const Record& s : snap)
-                bytes += s.body.size();
-            if (!snap.empty() && (!maxSnapshotBytes || bytes <= maxSnapshotBytes)) {
+            for (const Record& snapshotRecord : checkpoint)
+                bytes += snapshotRecord.body.size();
+            if (!checkpoint.empty() && (!maxSnapshotBytes || bytes <= maxSnapshotBytes)) {
                 FlushLocked();
-                bufferStartMs = r.timeMs;
-                for (Record& s : snap) {
-                    s.dir = Dir::Snapshot;
-                    s.timeMs = r.timeMs;
-                    EncodeRecord(s, buffer);
+                bufferStartMs = record.timeMs;
+                for (Record& snapshotRecord : checkpoint) {
+                    snapshotRecord.dir = Dir::Snapshot;
+                    snapshotRecord.timeMs = record.timeMs;
+                    EncodeRecord(snapshotRecord, buffer);
                     bufferRecords++;
                 }
                 nextChunkSnapshot = true;
@@ -686,10 +698,10 @@ namespace perlin::replay {
             }
         }
         if (bufferRecords == 0)
-            bufferStartMs = r.timeMs;
-        EncodeRecord(r, buffer);
+            bufferStartMs = record.timeMs;
+        EncodeRecord(record, buffer);
         bufferRecords++;
-        if (buffer.size() > (4u << 20) || r.timeMs - bufferStartMs > 15000)
+        if (buffer.size() > kRecordingFlushBytes || record.timeMs - bufferStartMs > kRecordingFlushMs)
             FlushLocked();
     }
 
@@ -697,10 +709,10 @@ namespace perlin::replay {
         std::lock_guard<std::mutex> lk(mutex);
         if (!active)
             return;
-        Marker m;
-        m.timeMs = static_cast<uint32_t>(NowTicks() - startTick);
-        m.name = name;
-        meta.markers.push_back(std::move(m));
+        Marker marker;
+        marker.timeMs = static_cast<uint32_t>(RecordingClockMs() - startedAtMs);
+        marker.name = name;
+        meta.markers.push_back(std::move(marker));
     }
 
     void Recorder::Abort() {
@@ -756,7 +768,7 @@ namespace perlin::replay {
             return false;
         }
         active = false;
-        lastMs = std::max(lastMs, static_cast<uint32_t>(NowTicks() - startTick));
+        lastMs = std::max(lastMs, static_cast<uint32_t>(RecordingClockMs() - startedAtMs));
         FlushLocked();
         meta.chunks = chunkInfos;
         meta.durationMs = lastMs;

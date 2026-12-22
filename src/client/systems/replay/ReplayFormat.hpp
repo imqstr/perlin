@@ -119,7 +119,7 @@ namespace perlin::replay {
         Metadata meta;
         std::vector<uint8_t> buffer;
         uint32_t bufferStartMs = 0, lastMs = 0, bufferRecords = 0;
-        int64_t startTick = 0;
+        int64_t startedAtMs = 0;
         uint64_t bytesTotal = 0;
         std::vector<ChunkInfo> chunkInfos;
         SnapshotProvider provider;
