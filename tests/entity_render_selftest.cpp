@@ -1,6 +1,7 @@
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
+#include "client/systems/entity/PersonaAnimation.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/model/EntityScale.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
@@ -232,7 +233,22 @@ static void TestLocalProperties() {
     Check(!local.props.contains("test:word"), "world clear should discard the local properties");
 }
 
+static void TestPersonaFace() {
+    entity::PersonaAnimation animation;
+    entity::PersonaFace face;
+    Check(animation.Offset(face, 42, 1) == 0, "static Persona face uses the first frame");
+    face.frames = 4;
+    Check(animation.Offset(face, 42, 0.5f) == 0.75f && animation.Offset(face, 42, 0.6f) == 0,
+          "Persona face advances seven frames per second and wraps vertically");
+    face.frames = 2;
+    face.blinking = true;
+    Check(animation.Offset(face, 42, 1) == 0 && animation.Offset(face, 42, 41) == 0.5f &&
+              animation.Offset(face, 42, 41.25f) == 0,
+          "blinking uses the lower half briefly instead of cycling continuously");
+}
+
 int main() {
+    TestPersonaFace();
     TestLocalProperties();
     entity::EntityRenderer::FrameIn frame;
     constexpr float layerColor[4] = {0.5f, 0.25f, 0.125f, 0.6f};

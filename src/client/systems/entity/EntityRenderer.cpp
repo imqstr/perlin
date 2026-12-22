@@ -246,6 +246,9 @@ namespace perlin::entity {
             for (auto& [s, id] : skinTextures)
                 if (id)
                     renderer->UiDestroyTexture(id);
+            for (auto& [s, id] : faceTextures)
+                if (id)
+                    renderer->UiDestroyTexture(id);
             for (auto& [s, id] : capeModelTextures)
                 if (id)
                     renderer->UiDestroyTexture(id);
@@ -273,6 +276,7 @@ namespace perlin::entity {
         textures.clear();
         mapTextures.clear();
         skinTextures.clear();
+        faceTextures.clear();
         capeTextures.clear();
         capeModelTextures.clear();
         pendingMeshes.clear();
@@ -306,7 +310,7 @@ namespace perlin::entity {
                 continue;
             }
             const uint64_t serial = it->first;
-            for (auto* cache : {&skinTextures, &capeTextures, &capeModelTextures}) {
+            for (auto* cache : {&skinTextures, &faceTextures, &capeTextures, &capeModelTextures}) {
                 const auto texture = cache->find(serial);
                 if (texture != cache->end()) {
                     if (texture->second)
@@ -343,6 +347,13 @@ namespace perlin::entity {
                 auto& id = skinTextures[s.serial];
                 if (!id)
                     id = renderer->UiCreateTexture(s.skinWidth, s.skinHeight, s.skinRgba.data(), false);
+                return id;
+            }
+            if (key == "persona_face" && s.face) {
+                auto& id = faceTextures[s.serial];
+                if (!id)
+                    id = renderer->UiCreateTexture(s.face->width, s.face->height, s.face->rgba.data(), false,
+                                                   s.face->frames > 1);
                 return id;
             }
             if (key == "capemodel" && s.capeWidth > 0) {

@@ -400,7 +400,7 @@ namespace perlin::entity {
             int width = 0, height = 0;
         };
         std::unordered_map<int64_t, DynamicMapTexture> mapTextures;
-        std::unordered_map<uint64_t, uint32_t> skinTextures, capeTextures, capeModelTextures;
+        std::unordered_map<uint64_t, uint32_t> skinTextures, faceTextures, capeTextures, capeModelTextures;
         std::unordered_map<uint64_t, std::weak_ptr<const SkinData>> skinOwners;
         void PruneSkinCaches();
         // Map nodes survive rehash. Only the render thread erases them,

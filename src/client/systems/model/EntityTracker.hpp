@@ -56,6 +56,13 @@ namespace perlin::entity {
         return next.fetch_add(1, std::memory_order_relaxed);
     }
 
+    struct PersonaFace {
+        std::string geometry;
+        std::vector<uint8_t> rgba;
+        int width = 0, height = 0, frames = 1;
+        bool blinking = false;
+    };
+
     struct SkinData {
         uint64_t serial = NextSkinSerial();
         std::string skinId;
@@ -68,6 +75,7 @@ namespace perlin::entity {
         bool legacyUpgraded = false;
         std::string geometryJson;
         std::string geometryName;
+        std::shared_ptr<const PersonaFace> face;
     };
 
     namespace flag {

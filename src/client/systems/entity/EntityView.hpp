@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/entity/CrowdPose.hpp"
+#include "client/systems/entity/PersonaAnimation.hpp"
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
@@ -22,6 +23,7 @@ namespace perlin::entity {
         float lastFacing = 0, bodyYaw = 0, previousBodyYaw = 0;
         float limbSwing = 0, limbAmount = 0;
         float groundSpeed = 0, verticalSpeed = 0;
+        PersonaAnimation personaAnimation;
         float capeFlap = 0;
         glm::dvec3 cloak{0.0}, cloakPrev{0.0}, tickPos{0.0}, tickPosPrev{0.0};
         bool limbInit = false;

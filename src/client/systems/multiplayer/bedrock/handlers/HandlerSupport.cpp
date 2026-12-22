@@ -345,9 +345,9 @@ namespace perlin::handlers {
         std::string patchError;
         const bool patchParsed = json::Value::Parse(s.skinResourcePack, patch, patchError);
         std::string patchGeometry;
-        if (const json::Value* geometry = patchParsed ? patch.Find("geometry") : nullptr)
-            if (const json::Value* name = geometry->Find("default"))
-                patchGeometry = name->StringOr("");
+        const auto* rig = patchParsed ? patch.Find("geometry") : nullptr;
+        if (const auto* name = rig ? rig->Find("default") : nullptr)
+            patchGeometry = name->StringOr("");
         out->slim = out->slim || patchGeometry == "geometry.humanoid.customSlim";
         out->geometryName = patchGeometry;
         if (!s.persona && (patchGeometry.empty() || patchGeometry == "geometry.humanoid.custom")) {
@@ -366,6 +366,29 @@ namespace perlin::handlers {
             out->geometryJson = s.geometryData;
             if (out->geometryName.empty())
                 out->geometryName = out->slim ? "geometry.humanoid.customSlim" : "geometry.humanoid.custom";
+        }
+        // Persona can put the entire head in a second rig with its own atlas.
+        const auto* faceRef = rig ? rig->Find("animated_face") : nullptr;
+        const auto faceName = faceRef ? faceRef->StringOr("") : std::string{};
+        if (!faceName.empty() && faceName != out->geometryName && !out->geometryJson.empty()) {
+            for (const auto& anim : s.animations) {
+                const auto& image = anim.skinImage;
+                if (anim.animationType != 1 || image.width <= 0 || image.height <= 0 || image.width > 2048 ||
+                    image.height > 2048 ||
+                    static_cast<size_t>(image.width) * image.height * 4 != image.data.size())
+                    continue;
+                auto face = std::make_shared<entity::PersonaFace>();
+                face->geometry = faceName;
+                face->width = image.width;
+                face->height = image.height;
+                face->rgba = image.data;
+                if (anim.animationFrames >= 1 && anim.animationFrames <= face->height &&
+                    std::floor(anim.animationFrames) == anim.animationFrames)
+                    face->frames = static_cast<int>(anim.animationFrames);
+                face->blinking = anim.expressionType == 1;
+                out->face = std::move(face);
+                break;
+            }
         }
         if (!s.persona) {
             const bool custom = !patchGeometry.empty() && patchGeometry != "geometry.humanoid.custom" &&

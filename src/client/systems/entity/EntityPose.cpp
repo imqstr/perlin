@@ -1000,6 +1000,32 @@ namespace perlin::entity {
             if (activeControllers.insert(rcRef.id).second)
                 addLayer(rcRef.id, false);
         }
+        // A Persona face has independent UVs and bones but follows the body's pose and visibility.
+        if (library && e.skin->face && !v.fp && std::ranges::any_of(layers, [](const Layer& layer) {
+                return layer.texture == "#skin";
+            })) {
+            const auto& face = *e.skin->face;
+            const auto* geometry = library->value.Find(face.geometry);
+            if (geometry && geometry != playerGeometry) {
+                Layer layer;
+                layer.texture = "#persona_face";
+                layer.material =
+                    assets.Material(e.spectator ? "entity_alphablend" : "entity_alphatest", builtinPlayer);
+                attachable::ComputeBoneMatrices(*geometry, pose, nullptr, nullptr, layer.bones, &v.boneMemo);
+                const auto visible = [&](const std::string& bone) {
+                    return !e.spectator || bone == "head" || bone == "hat";
+                };
+                if (attachable::MaskSkinBones(*geometry, visible, layer.bones)) {
+                    layer.skin = SkinFor(*geometry, true);
+                    if (face.frames > 1) {
+                        layer.uvAnim = true;
+                        layer.uvOffset[1] = v.personaAnimation.Offset(face, e.runtimeId, host.life);
+                    }
+                    if (!layer.skin->vertices.empty())
+                        layers.push_back(std::move(layer));
+                }
+            }
+        }
         if ((!e.javaSkinParts || (*e.javaSkinParts & 1)) &&
             !activeControllers.contains("controller.render.player.cape") && e.isPlayer && !e.spectator &&
             e.skin && e.skin->capeWidth > 0 && !e.Has(flag::Invisible) && !v.fp &&

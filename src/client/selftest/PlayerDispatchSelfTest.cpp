@@ -116,6 +116,34 @@ namespace perlin::selftest::handler {
                       converted->geometryName == "geometry.test.short",
                   "custom 64x32 skins preserve the atlas and its geometry UV dimensions");
 
+            {
+                auto split = skin;
+                split.persona = true;
+                split.skinResourcePack =
+                    R"({"geometry":{"default":"geometry.test.body","animated_face":"geometry.test.short"}})";
+                auto& other = split.animations.emplace_back();
+                other.animationType = 2;
+                other.skinImage = skin.skinData;
+                Check(!handlers::ConvertSkin(split)->face, "non-face animation cannot replace the head");
+                auto& anim = split.animations.emplace_back();
+                anim.animationType = 1;
+                anim.expressionType = 1;
+                anim.animationFrames = 2;
+                anim.skinImage = skin.skinData;
+                anim.skinImage.data.front() = 42;
+                const auto persona = handlers::ConvertSkin(split);
+                Check(persona->face && persona->face->geometry == "geometry.test.short" &&
+                          persona->face->frames == 2 && persona->face->blinking &&
+                          persona->face->rgba == anim.skinImage.data &&
+                          persona->skinRgba == skin.skinData.data,
+                      "Persona preserves the separate animated face and body atlases");
+                anim.skinImage.data.pop_back();
+                Check(!handlers::ConvertSkin(split)->face, "truncated face atlas is ignored");
+                anim.skinImage = skin.skinData;
+                split.skinResourcePack = skin.skinResourcePack;
+                Check(!handlers::ConvertSkin(split)->face, "missing face geometry keeps the base skin alone");
+            }
+
             skin.geometryData.clear();
             converted = handlers::ConvertSkin(skin);
             Check(converted->geometryName == "geometry.test.short" && converted->skinHeight == 32,

@@ -217,6 +217,8 @@ namespace perlin::entity {
             uint32_t eyesTexture = 0;
             if (texturePath == "#skin")
                 texture = TextureFor(e, "default");
+            else if (texturePath == "#persona_face")
+                texture = TextureFor(e, "persona_face");
             else if (texturePath == "#cape")
                 texture = TextureFor(e, "cape");
             else if (texturePath == "#capemodel")
