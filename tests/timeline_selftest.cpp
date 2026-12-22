@@ -4,9 +4,38 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <vector>
 #include "client/systems/replay/Timeline.hpp"
 using namespace perlin::replay;
+namespace {
+    void CheckKeyBoundaries() {
+        Timeline timeline;
+        timeline.SetSpeed({0, 1});
+        timeline.SetSpeed({49.99, 2});
+        assert(timeline.speed.size() == 1 && timeline.speed.front().value == 2);
+        timeline.SetTimeOfDay({0, 1000});
+        timeline.SetTimeOfDay({50, 2000});
+        assert(timeline.timeOfDay.size() == 2);
+        // Equal distances select the later key, including at the tolerance boundary.
+        assert(timeline.RemoveNear(kTimeOfDayTrack, 25, 25));
+        assert(timeline.timeOfDay.size() == 1 && timeline.timeOfDay.front().value == 1000);
+        assert(!timeline.RemoveNear(kSpeedTrack, 200, 150));
+    }
+
+    void CheckExportBoundaries() {
+        Timeline timeline;
+        timeline.SetSpeed({0, 2, Interp::Hold});
+        timeline.SetSpeed({100, 1});
+        assert(CountExportFrames(timeline, 0, 100.01, 20) == 1);
+        assert(CountExportFrames(timeline, 0, 100.02, 20) == 2);
+        const auto times = ExportTimes(timeline, 0, 200, 20, {200, -1, 100, 100.01, 100.02, 100});
+        assert((times == std::vector<double>{0.15, 0, 0.05, 0.05, 0.10, 0.05}));
+    }
+}
+
 int main() {
+    CheckKeyBoundaries();
+    CheckExportBoundaries();
     Timeline t;
     CamKey a;
     a.tMs = 0;
@@ -39,6 +68,6 @@ int main() {
     assert(Timeline::FromJson(t.ToJson(), u));
     assert(u.camera.size() == 2 && u.speed.size() == 2 && u.timeOfDay.size() == 2);
     assert(CountExportFrames(Timeline{}, 0, 2000, 30) == 60);
-    assert(t.RemoveNear(0, 20) && t.camera.size() == 1);
+    assert(t.RemoveNear(kCameraTrack, 20) && t.camera.size() == 1);
     std::puts("timeline_selftest ok");
 }
