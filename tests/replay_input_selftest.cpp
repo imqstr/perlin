@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/systems/replay/EditorCameraInput.hpp"
 #include "client/systems/replay/ReplayPose.hpp"
 #include <cassert>

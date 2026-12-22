@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/systems/model/ClassicVisuals.hpp"
 #include <cassert>
 #include <cmath>

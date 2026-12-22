@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "WgslResources.hpp"
 #include <cassert>
 #include <iostream>

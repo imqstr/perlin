@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/systems/model/LocalActor.hpp"
 #include <cassert>
 #include <limits>

@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/systems/javashaders/ProjectionRange.hpp"
 #include "client/systems/renderer/gpu/PackPresentationPolicy.hpp"
 #include "client/systems/renderer/chunk/mesh/OverlayFace.hpp"

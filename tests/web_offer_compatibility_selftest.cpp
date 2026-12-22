@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "network/WebOfferCompatibility.hpp"
 #include <cassert>
 using perlin::nethernet::CompatibleWebOffer;

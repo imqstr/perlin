@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/screen/screens/inventory/CreativeScroll.hpp"
 #include <cassert>
 #include <cmath>

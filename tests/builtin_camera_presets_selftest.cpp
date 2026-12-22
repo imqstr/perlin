@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/systems/camera/BuiltinCameraPresets.hpp"
 #include <cassert>
 #include <iostream>

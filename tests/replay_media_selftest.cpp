@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/systems/replay/MediaFilters.hpp"
 #include "client/systems/replay/Timeline.hpp"
 #include <cassert>

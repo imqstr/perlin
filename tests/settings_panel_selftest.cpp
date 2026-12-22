@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/screen/screens/pause/options/SettingsPanel.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include <cassert>

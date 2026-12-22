@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/systems/blocks/BiomeTints.hpp"
 #include "client/systems/blocks/GrassSideBase.hpp"
 

@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "client/platform/web/WebFrameSchedule.hpp"
 #include <cassert>
 using namespace perlin::web_detail;
