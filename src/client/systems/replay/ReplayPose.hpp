@@ -8,13 +8,15 @@
 namespace perlin::replay {
     inline constexpr double kMaxPoseGapMs = 600.0;
     inline Pose InterpolateReplayPose(const Pose& a, double aMs, const Pose& b, double bMs, double atMs) {
-        const double span = bMs - aMs;
-        if (!a.known || !b.known || span <= 0.5 || span > kMaxPoseGapMs)
+        constexpr double kMinPoseGapMs = 0.5;
+        constexpr float kMaxStepSquared = 64.0f;
+        const double spanMs = bMs - aMs;
+        if (!a.known || !b.known || spanMs <= kMinPoseGapMs || spanMs > kMaxPoseGapMs)
             return a;
         const float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-        if (dx * dx + dy * dy + dz * dz > 64.0f)
+        if (dx * dx + dy * dy + dz * dz > kMaxStepSquared)
             return a; // teleport, not a camera pan
-        const float t = static_cast<float>(std::clamp((atMs - aMs) / span, 0.0, 1.0));
+        const float t = static_cast<float>(std::clamp((atMs - aMs) / spanMs, 0.0, 1.0));
         const auto angle = [t](float from, float to) {
             return from + std::remainder(to - from, 360.0f) * t;
         };
@@ -27,15 +29,20 @@ namespace perlin::replay {
             feet.y += kPlayerEyeHeight;
         return feet;
     }
-    inline bool ReadAuthInputPose(const Record& r, Pose& out) {
-        if (r.dir != Dir::ToServer || r.id != 144 || r.body.size() < 20)
+    inline bool ReadAuthInputPose(const Record& record, Pose& out) {
+        // Version 1 archives store the Bedrock packet prefix directly.
+        constexpr uint32_t kPlayerAuthInput = 144;
+        float fields[5];
+        static_assert(sizeof(fields) == 20);
+        if (record.dir != Dir::ToServer || record.id != kPlayerAuthInput ||
+            record.body.size() < sizeof(fields))
             return false;
-        float f[5];
-        std::memcpy(f, r.body.data(), sizeof(f));
-        for (const float v : f)
-            if (!std::isfinite(v))
+        std::memcpy(fields, record.body.data(), sizeof(fields));
+        for (const float value : fields)
+            if (!std::isfinite(value))
                 return false;
-        out = {f[2], f[3], f[4], f[1], f[0], true};
+        const auto& [pitch, yaw, x, y, z] = fields;
+        out = {x, y, z, yaw, pitch, true};
         return true;
     }
 }

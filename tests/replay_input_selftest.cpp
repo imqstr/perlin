@@ -56,5 +56,13 @@ int main() {
     assert(!ReadAuthInputPose(auth, out));
     auth.dir = Dir::ToClient;
     assert(!ReadAuthInputPose(auth, out));
+    auth.dir = Dir::ToServer;
+    data[3] = eye.y;
+    std::memcpy(auth.body.data(), data, sizeof data);
+    auth.id = 145;
+    assert(!ReadAuthInputPose(auth, out));
+    auth.id = 144;
+    auth.dir = Dir::ToClient;
+    assert(!ReadAuthInputPose(auth, out));
     std::puts("replay camera ownership and pose tests passed");
 }

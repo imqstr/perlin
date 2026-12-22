@@ -49,12 +49,25 @@ int main() {
     };
     auto reference = run(1000.0 / 30);
     CHECK(reference == run(1000.0 / 60));
+    CHECK(reference == run(1000.0 / 144));
     CHECK(reference == run(1000.0 / 240));
     CHECK(reference == run(167));
     CHECK(reference == run(1000));
     ReplayTickClock clock;
     clock.Reset(1025);
     CHECK(clock.Partial() == 0.5);
+    double elapsedMs = 0;
+    int ticks = 0;
+    const auto advance = [&](double deltaMs) {
+        elapsedMs += deltaMs;
+    };
+    const auto tick = [&] {
+        ++ticks;
+    };
+    clock.AdvanceTo(1000, advance, tick);
+    CHECK(ticks == 0 && elapsedMs == 0 && clock.Partial() == 0.5);
+    clock.AdvanceTo(1050, advance, tick);
+    CHECK(ticks == 1 && elapsedMs == 25 && clock.Partial() == 0.0);
     Pose a{0, 64, 0, 179, 10, true}, b{4, 66, 0, -179, 20, true};
     for (int i = 0; i <= 12; ++i) {
         auto p = InterpolateReplayPose(a, 0, b, 50, 50.0 * i / 12);
@@ -80,5 +93,5 @@ int main() {
     const auto real = std::chrono::steady_clock::now();
     CHECK(std::chrono::abs(perlin::SimClock::Now() - real) < std::chrono::seconds(1));
     std::puts(
-        "replay tick clock: 30/60/240 FPS, irregular frames, pause, seek phase and pose interpolation passed");
+        "replay tick clock: 30/60/144/240 FPS, irregular frames, pause, seek phase and pose interpolation passed");
 }
