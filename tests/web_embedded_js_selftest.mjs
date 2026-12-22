@@ -93,8 +93,16 @@ screenshot('/perlin/screenshots/missing.png');
 assert.equal(warnings.length, 1);
 assert.match(warnings[0], /missing file/);
 assert.equal(downloads.length, 1);
+
+// The native ZIP buffer can be reused as soon as the callback returns.
+context.HEAPU8 = new Uint8Array([0, 1, 2, 3, 0]);
+const offerDownload = functions.get('perlin_js_offer_download').runInContext(context);
+offerDownload('world.zip', 1, 3);
+context.HEAPU8.fill(0);
+assert.deepEqual(downloads[1], ['world.zip', bytes]);
+
 for (const [value, expected] of [['webgpu', 1], ['gles', 2], ['auto', 0], [undefined, 0], [null, 0], [1, 0]]) {
     Module.perlinRendererOverride = value;
     assert.equal(rendererOverride(), expected);
 }
-console.log(`Embedded JavaScript: ${checked} protected macro bodies parsed; screenshot and renderer callbacks passed`);
+console.log(`Embedded JavaScript: ${checked} protected macro bodies parsed; screenshot, download and renderer callbacks passed`);

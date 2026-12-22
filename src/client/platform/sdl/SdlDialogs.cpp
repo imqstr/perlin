@@ -167,8 +167,10 @@ namespace {
         void* out = nullptr;
         size_t size = 0;
         const bool ok = files > 0 && mz_zip_writer_finalize_heap_archive(&zip, &out, &size);
+        // Finalization transfers ownership. The JS bridge copies the bytes with HEAPU8.slice.
+        const std::unique_ptr<void, decltype(&mz_free)> archive(out, mz_free);
         if (ok)
-            OfferDownload(fs::path(path).filename().string() + ".zip", out, size);
+            OfferDownload(fs::path(path).filename().string() + ".zip", archive.get(), size);
         mz_zip_writer_end(&zip);
         return ok;
     }
