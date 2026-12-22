@@ -1,4 +1,5 @@
 #include "client/ui/GuiViewport.hpp"
+#include "client/systems/replay/ExportLimits.hpp"
 #include "client/features/replay/Studio.hpp"
 
 #include "client/systems/bindings/Keys.hpp"
@@ -206,20 +207,21 @@ namespace perlin::replay {
         j.encoder.reset();
         j.useFfmpeg = false;
         j.imageSeq = false;
-        const int ssaa = std::clamp(cfg.ssaa, 1, 4);
-        int outW = std::clamp(cfg.width, 16, 16384), outH = std::clamp(cfg.height, 16, 16384);
+        const int ssaa = std::clamp(cfg.ssaa, 1, kMaxExportSsaa);
+        int outW = std::clamp(cfg.width, kMinExportSide, kMaxExportSide),
+            outH = std::clamp(cfg.height, kMinExportSide, kMaxExportSide);
         if (!req.screenshot && !cont->imageSequence) {
             outW = Even(outW);
             outH = Even(outH);
         }
         int renderW = outW * ssaa, renderH = outH * ssaa;
-        while ((renderW > 16384 || renderH > 16384) && ssaa > 1)
+        while ((renderW > kMaxExportSide || renderH > kMaxExportSide) && ssaa > 1)
             return ExportStart([&] {
                 ExportRequest r = req;
                 r.cfg.ssaa = ssaa - 1;
                 return r;
             }());
-        if (renderW > 16384 || renderH > 16384) {
+        if (renderW > kMaxExportSide || renderH > kMaxExportSide) {
             exportUi.status = "Resolution too large (max 16384)";
             return false;
         }

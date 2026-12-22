@@ -114,7 +114,7 @@ namespace perlin::replay {
             }
         } else if (id == "ex_fps") {
             const double f = ParseFps(text);
-            if (f > 0.0 && f <= 1000.0)
+            if (f > 0.0 && f <= kMaxExportFps)
                 c.fps = f;
         } else if (id == "ex_start") {
             if (const auto parsed = str::ParseDouble(text, false))
@@ -129,7 +129,7 @@ namespace perlin::replay {
         } else if (id == "ex_br") {
             if (text.empty())
                 c.bitrateKbps = 0;
-            else if (ParseBoundedInt(text, 0, 2000000, v))
+            else if (ParseBoundedInt(text, 0, kMaxExportBitrateKbps, v))
                 c.bitrateKbps = v;
         } else if (id == "ex_preset") {
             c.preset = text;
@@ -248,11 +248,11 @@ namespace perlin::replay {
             }
             c.fps = rates[static_cast<size_t>(Wrap(idx, dir, rates))];
         } else if (option == "ex_ssaa") {
-            c.ssaa = (c.ssaa - 1 + dir + 4) % 4 + 1;
+            c.ssaa = (c.ssaa - 1 + dir + kMaxExportSsaa) % kMaxExportSsaa + 1;
         } else if (option == "ex_range") {
             c.range = static_cast<RangeMode>((static_cast<int>(c.range) + dir + 3) % 3);
         } else if (option == "ex_crf") {
-            c.crf = std::clamp(c.crf + dir * (coarse ? 5 : 1), 0, 51);
+            c.crf = std::clamp(c.crf + dir * (coarse ? 5 : 1), 0, kMaxExportCrf);
         } else {
             return false;
         }

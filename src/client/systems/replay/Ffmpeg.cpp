@@ -1,4 +1,5 @@
 #include "client/systems/replay/Ffmpeg.hpp"
+#include "client/systems/replay/ExportLimits.hpp"
 #include "client/systems/replay/MediaFilters.hpp"
 
 #include <algorithm>
@@ -271,15 +272,12 @@ namespace perlin::replay::ffmpeg {
         }
 
         const Container* ValidateOutput(const Settings& settings, std::string& error) {
-            constexpr int minDimension = 16;
-            constexpr int maxDimension = 16384;
-            constexpr double maxFps = 1000.0;
-            if (settings.width < minDimension || settings.height < minDimension ||
-                settings.width > maxDimension || settings.height > maxDimension) {
+            if (settings.width < kMinExportSide || settings.height < kMinExportSide ||
+                settings.width > kMaxExportSide || settings.height > kMaxExportSide) {
                 error = "resolution out of range (16..16384)";
                 return nullptr;
             }
-            if (!(settings.fps > 0.0) || settings.fps > maxFps) {
+            if (!(settings.fps > 0.0) || settings.fps > kMaxExportFps) {
                 error = "frame rate out of range";
                 return nullptr;
             }
