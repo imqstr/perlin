@@ -263,12 +263,17 @@ namespace perlin {
             std::lock_guard<std::mutex> lk(uiState.mutex);
             uiState.scoreboardCache.Invalidate();
             for (const auto& e : p.entries) {
-                const std::string objective = e.objectiveName ? *e.objectiveName : e.objectiveName2;
-                session::ServerUiState::ScoreKey key{objective, e.scoreboardId};
-                if (e.entryType == SetScorePacketEntriesEntryEntryType::Remove) {
-                    uiState.scoreValues.erase(key);
+                if (e.entryType == Type::Remove) {
+                    if (e.objectiveName)
+                        uiState.scoreValues.erase({*e.objectiveName, e.scoreboardId});
+                    else
+                        std::erase_if(uiState.scoreValues, [&](const auto& row) {
+                            return row.first.id == e.scoreboardId;
+                        });
                     continue;
                 }
+                const auto& objective = e.objectiveName ? *e.objectiveName : e.objectiveName2;
+                session::ServerUiState::ScoreKey key{objective, e.scoreboardId};
                 session::ServerUiState::ScoreValue v;
                 v.score = e.score;
                 v.entity = e.entityUniqueId;

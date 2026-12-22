@@ -1,6 +1,7 @@
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
+#include <algorithm>
 #include <limits>
 
 namespace perlin::selftest {
@@ -16,6 +17,39 @@ namespace perlin::selftest {
         const auto inject = [&]<class P>(const P& packet) {
             session.InjectIncoming(P::kId, net::Encode(packet));
         };
+
+        proto::SetDisplayObjectivePacket display;
+        display.displaySlot = "sidebar";
+        display.objectiveName = "hud";
+        inject(display);
+        using Type = proto::SetScorePacketEntriesEntryEntryType;
+        proto::SetScorePacket scores;
+        auto& row = scores.entries.emplace_back();
+        row.entryType = Type::FakePlayer;
+        row.objectiveName2 = "hud";
+        row.scoreboardId = 1;
+        row.customName = "0:00";
+        inject(scores);
+        row.scoreboardId = 2;
+        row.customName = "81ms";
+        inject(scores);
+        t.Check(session.Scoreboard().rows.size() == 2, "distinct HUD rows can share a score");
+        row.entryType = Type::Remove;
+        row.objectiveName = "other";
+        inject(scores);
+        t.Check(session.Scoreboard().rows.size() == 2, "scoped removal preserves other objectives");
+        row.objectiveName.reset();
+        inject(scores);
+        row.entryType = Type::FakePlayer;
+        row.scoreboardId = 3;
+        row.customName = "83ms";
+        inject(scores);
+        const auto hud = session.Scoreboard();
+        t.Check(hud.rows.size() == 2 && std::ranges::none_of(hud.rows,
+                                                             [](const auto& r) {
+                                                                 return r.name == "81ms";
+                                                             }),
+                "unscoped removal drops the previous ping before replacement");
 
         proto::GuiDataPickItemPacket pick;
         pick.itemName = "first item";
