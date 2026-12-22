@@ -1,3 +1,4 @@
+#include "client/systems/multiplayer/bedrock/ReplayPackets.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "network/bedrock/PacketHeader.hpp"
 #include "client/systems/multiplayer/PacketLog.hpp"
@@ -10,14 +11,6 @@
 #include <utility>
 
 namespace perlin {
-
-    namespace {
-        bool RecordsOutgoingPacket(uint32_t packetId) {
-            return packetId == proto::PlayerAuthInputPacket::kId ||
-                   packetId == proto::PlayerActionPacket::kId || packetId == proto::AnimatePacket::kId ||
-                   packetId == proto::MobEquipmentPacket::kId;
-        }
-    }
 
     bool bedrock::Session::Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable) {
         auto& observers = game.observers;
@@ -35,7 +28,7 @@ namespace perlin {
         if (observers.replayMode)
             return true;
         packetlog::Record(true, packetId, body.data(), body.size());
-        if (RecordsOutgoingPacket(packetId) && observers.tapActive.load(std::memory_order_acquire)) {
+        if (IsReplayClientPacket(packetId) && observers.tapActive.load(std::memory_order_acquire)) {
             std::lock_guard<std::mutex> tl(observers.tapMutex);
             if (observers.recordTap)
                 observers.recordTap(recording::Outgoing, packetId, body);

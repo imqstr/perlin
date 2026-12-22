@@ -1,3 +1,4 @@
+#include "client/systems/multiplayer/bedrock/ReplayPackets.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "util/Version.hpp"
 #include "client/features/replay/Studio.hpp"
@@ -272,14 +273,13 @@ namespace perlin::replay {
             replayCtl.SetSpeed(replayUi.baseSpeed * timeline.SpeedAt(replayCtl.TimeMs()));
         const double worldFrom = replayWorldFromMs;
         replayCtl.SetClientSink([s](const replay::Record& r) {
-            if (r.id == 144 || r.id == 36 || r.id == 44 || r.id == 31)
+            if (bedrock::IsReplayClientPacket(r.id))
                 s->InjectClientPacket(r.id, r.body);
         });
         replayCtl.Advance(
             dtMs,
             [s, worldFrom](const replay::Record& r) {
-                const bool world = r.id == 21 || r.id == 58 || r.id == 110 || r.id == 172 || r.id == 174;
-                if (world) {
+                if (bedrock::IsReplayWorldPacket(r.id)) {
                     if (static_cast<double>(r.timeMs) < worldFrom)
                         return;
                     s->ReplayEpoch(
