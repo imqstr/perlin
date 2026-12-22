@@ -20,6 +20,59 @@
 #include <optional>
 
 namespace perlin::screen {
+    namespace {
+        ui::HudItem* DragTarget(ui::InventoryView& view, int address) {
+            if (address < inventory::kArmor0)
+                return &view.slots[static_cast<size_t>(address)];
+            if (address < inventory::kOffhand)
+                return &view.armor[static_cast<size_t>(address - inventory::kArmor0)];
+            if (address == inventory::kOffhand)
+                return &view.offhand;
+            if (address < inventory::kOutput)
+                return &view.craft[static_cast<size_t>(address - inventory::kCraft0)];
+            if (address >= inventory::kWork0 && address < inventory::kPlayerSlots)
+                return &view.work[static_cast<size_t>(address - inventory::kWork0)];
+            if (address >= inventory::kChest0 && address < inventory::kChest0 + inventory::kChestCount)
+                return &view.chestItems[static_cast<size_t>(address - inventory::kChest0)];
+            return nullptr;
+        }
+
+        // Preview only. The session distributes the actual stack on release.
+        void PreviewDrag(ui::InventoryView& view, int button, const std::vector<int>& slots) {
+            if (button == 0 || slots.size() < 2 || view.cursor.Empty())
+                return;
+
+            std::vector<ui::HudItem*> targets;
+            for (int address : slots) {
+                auto* item = DragTarget(view, address);
+                if (item &&
+                    (item->Empty() || (item->name == view.cursor.name && item->aux == view.cursor.aux)))
+                    targets.push_back(item);
+            }
+            if (targets.size() < 2)
+                return;
+
+            int remaining = view.cursor.count;
+            const int perSlot = button == 2 ? 1 : std::max(1, remaining / static_cast<int>(targets.size()));
+            for (auto* item : targets) {
+                const int amount = std::min(perSlot, remaining);
+                if (amount <= 0)
+                    break;
+                if (item->Empty()) {
+                    const ui::HudItem stack = view.cursor;
+                    *item = stack;
+                    item->count = amount;
+                } else {
+                    item->count += amount;
+                }
+                remaining -= amount;
+            }
+            view.cursor.count = remaining;
+            if (remaining <= 0)
+                view.cursor = ui::HudItem{};
+        }
+    }
+
     void InventoryScreen::ApplyServerOptions(GameSession& live) {
         const auto options = live.ServerUi().InventoryOptions();
         if (optionsSession != &live || options.serial == 0) {
@@ -320,49 +373,7 @@ namespace perlin::screen {
             }
         }
         v.effects = host.hudState.effects;
-        if (this->dragButton != 0 && this->dragSlots.size() >= 2 && !v.cursor.Empty()) {
-            const auto viewItem = [&](int a) -> ui::HudItem* {
-                if (a < 36)
-                    return &v.slots[static_cast<size_t>(a)];
-                if (a < 40)
-                    return &v.armor[static_cast<size_t>(a - 36)];
-                if (a == 40)
-                    return &v.offhand;
-                if (a < 45)
-                    return &v.craft[static_cast<size_t>(a - 41)];
-                if (a >= 47 && a < 56)
-                    return &v.work[static_cast<size_t>(a - 47)];
-                if (a >= ui::kInvAddrChest && a < ui::kInvAddrChest + 54)
-                    return &v.chestItems[static_cast<size_t>(a - ui::kInvAddrChest)];
-                return nullptr;
-            };
-            std::vector<ui::HudItem*> targets;
-            for (int a : this->dragSlots)
-                if (ui::HudItem* it = viewItem(a);
-                    it && (it->Empty() || (it->name == v.cursor.name && it->aux == v.cursor.aux)))
-                    targets.push_back(it);
-            if (targets.size() >= 2) {
-                const int total = v.cursor.count;
-                const int each =
-                    this->dragButton == 2 ? 1 : std::max(1, total / static_cast<int>(targets.size()));
-                int left = total;
-                for (ui::HudItem* it : targets) {
-                    const int n = std::min(each, left);
-                    if (n <= 0)
-                        break;
-                    if (it->Empty()) {
-                        const ui::HudItem proto = v.cursor;
-                        *it = proto;
-                        it->count = n;
-                    } else
-                        it->count += n;
-                    left -= n;
-                }
-                v.cursor.count = left;
-                if (left <= 0)
-                    v.cursor = ui::HudItem{};
-            }
-        }
+        PreviewDrag(v, dragButton, dragSlots);
         v.workbench = this->workbench;
         const bool bookAllowed = ui::SupportsCraftingBook(v);
         v.bookOpen = bookAllowed && this->book;
