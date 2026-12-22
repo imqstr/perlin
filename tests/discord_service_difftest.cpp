@@ -165,7 +165,6 @@ namespace perlin::origd {
     };
 
     namespace {
-        constexpr const char* kDiscordApp = "1568359857915039784";
         constexpr const char* kDiscordInvite = "https://discord.gg/pVE3qvXaWb";
         constexpr const char* kJoinPrefix = "perlin1:";
 
@@ -243,8 +242,6 @@ namespace perlin::origd {
     }
 
     void Orig::UpdateDiscord() {
-        if (!true)
-            return;
         const auto now = Clock::now();
         if (now < discordNextUpdate)
             return;
@@ -255,7 +252,6 @@ namespace perlin::origd {
         }
         if (!discordRpc) {
             discordRpc = std::make_unique<FakeClient>(events);
-            (void)0;
         }
         discordRpc->SetAutoAccept(options.discordJoin);
         while (auto secret = discordRpc->TakeJoin())
@@ -403,188 +399,31 @@ namespace {
                                                         "  padded  ", "W"};
 
     struct NewLink final : services::DiscordService::Link {
-        explicit NewLink(origd::Events* e) : e(e) {}
+        explicit NewLink(origd::Events* recorded) : events(recorded) {}
         void SetAutoAccept(bool a) override {
-            e->autoAccept.push_back(a);
+            events->autoAccept.push_back(a);
         }
         std::optional<std::string> TakeJoin() override {
-            if (e->pendingJoins.empty())
+            if (events->pendingJoins.empty())
                 return std::nullopt;
-            auto s = e->pendingJoins.front();
-            e->pendingJoins.pop_front();
+            auto s = events->pendingJoins.front();
+            events->pendingJoins.pop_front();
             return s;
         }
         std::optional<discord::JoinRequest> TakeAccepted() override {
-            if (e->pendingAccepted.empty())
+            if (events->pendingAccepted.empty())
                 return std::nullopt;
-            auto s = e->pendingAccepted.front();
-            e->pendingAccepted.pop_front();
+            auto s = events->pendingAccepted.front();
+            events->pendingAccepted.pop_front();
             return s;
         }
         void Set(const discord::Presence& p) override {
-            e->presences.push_back(p);
+            events->presences.push_back(p);
         }
-        origd::Events* e;
+        origd::Events* events;
     };
 
-    bool SamePresence(discord::Presence a, discord::Presence b) {
-        a.startUnix = b.startUnix = 0;
-        return a == b;
-    }
-}
-
-int main() {
-    const services::DiscordService::Config base = services::DiscordService::RealConfig("1.0.0");
-    long steps = 0, presences = 0, joins = 0, toasts = 0, menus = 0, parties = 0;
-    for (int seed = 1; seed <= 600; seed++) {
-        std::mt19937 g(static_cast<uint32_t>(seed));
-        origd::Events oe, ne;
-        origd::Orig orig;
-        orig.events = &oe;
-        auto session = std::make_shared<origd::FakeSession>();
-        services::DiscordService::Config cfg = base;
-        cfg.supported = [] {
-            return true;
-        };
-        cfg.connect = [&] {
-            ne.links++;
-            return std::unique_ptr<services::DiscordService::Link>(new NewLink(&ne));
-        };
-        cfg.registerLaunch = [](const std::string&, const std::string&) {};
-        services::DiscordService::Hooks hooks;
-        hooks.joinServer = [&](const std::string& a) {
-            ne.joins.push_back(a);
-        };
-        hooks.notify = [&](const std::string& t, const std::string& m) {
-            ne.toasts.push_back(t + "\n" + m);
-        };
-        hooks.background = [](std::function<void()> job) {
-            job();
-        };
-        services::DiscordService service(cfg, hooks);
-
-        origd::Clock::current = std::chrono::steady_clock::time_point{} + std::chrono::hours(1);
-        uint64_t generation = 0;
-        for (int step = 0; step < 40; step++) {
-            steps++;
-            origd::Clock::current += std::chrono::milliseconds(300 + static_cast<int>(g() % 900));
-            const auto t = origd::Clock::current;
-            const bool presence = (g() % 8) != 0, join = g() & 1, showServer = g() & 1;
-            const bool hasSession = (g() % 5) != 0, title = (g() % 4) == 0, single = (g() % 4) == 0;
-            const bool lease = (g() % 6) == 0, loadDone = g() & 1;
-            const std::string server = Pick(g, kServers);
-            const std::string realm = (g() % 4) == 0 ? server : Pick(g, kServers);
-            const std::string world = Pick(g, kWorlds), player = Pick(g, kWorlds),
-                              leaseWorld = Pick(g, kWorlds);
-            const int players = static_cast<int>(g() % 12),
-                      maxPlayers = (g() % 3) ? static_cast<int>(g() % 20) : 0;
-            if (g() % 10 == 0)
-                generation++;
-
-            orig.options.discordPresence = presence;
-            orig.options.discordJoin = join;
-            orig.options.discordShowServer = showServer;
-            orig.options.server = server;
-            orig.titleScreen.active = title;
-            orig.inSingleplayer = single;
-            orig.loading.done = loadDone;
-            orig.realmJoinAddress = realm;
-            orig.connectGeneration = generation;
-            orig.pingResults.clear();
-            if (maxPlayers || (g() & 1))
-                orig.pingResults[server] = {maxPlayers};
-            session->world = world;
-            session->player = player;
-            session->players = players;
-            orig.session = hasSession ? session : nullptr;
-            orig.friendLease = lease ? std::make_shared<origd::Lease>(origd::Lease{leaseWorld}) : nullptr;
-
-            std::vector<std::string> pending;
-            const int nj = static_cast<int>(g() % 3);
-            for (int i = 0; i < nj; i++)
-                pending.push_back((g() % 6 == 0) ? "garbage" : "perlin1:" + Pick(g, kServers));
-            std::vector<discord::JoinRequest> accepted;
-            if (g() % 5 == 0)
-                accepted.push_back({"1", "User" + std::to_string(g() % 100)});
-            for (auto* e : {&oe, &ne}) {
-                e->pendingJoins.assign(pending.begin(), pending.end());
-                e->pendingAccepted.assign(accepted.begin(), accepted.end());
-            }
-
-            orig.toast.text.clear();
-            const size_t joinsBefore = ne.joins.size(), presencesBefore = ne.presences.size();
-            orig.UpdateDiscord();
-            if (!orig.toast.text.empty())
-                oe.toasts.push_back(orig.toast.text);
-
-            services::DiscordService::Settings st{presence, join, showServer};
-            services::DiscordService::Snapshot s;
-            s.hasSession = hasSession;
-            s.inMenus = !hasSession || title;
-            s.singleplayer = single;
-            s.friendWorld = lease;
-            s.loadingDone = loadDone;
-            s.server = server;
-            s.realmAddress = realm;
-            s.connectGeneration = generation;
-            if (hasSession) {
-                s.worldName = world;
-                s.playerName = player;
-                s.playerCount = players;
-            }
-            if (lease)
-                s.friendWorldName = leaseWorld;
-            if (const auto it = orig.pingResults.find(server); it != orig.pingResults.end())
-                s.maxPlayers = it->second.maxPlayers;
-            if (service.Due(t))
-                service.Tick(t, st, s);
-
-            if (oe.presences.size() != ne.presences.size()) {
-                Fail("presence count", seed, step);
-                continue;
-            }
-            if (!oe.presences.empty() && !SamePresence(oe.presences.back(), ne.presences.back()))
-                Fail("presence", seed, step);
-            if (oe.joins != ne.joins)
-                Fail("joins", seed, step);
-            if (oe.toasts.size() != ne.toasts.size())
-                Fail("toast count", seed, step);
-            if (oe.autoAccept != ne.autoAccept)
-                Fail("auto accept", seed, step);
-            if (oe.links != ne.links)
-                Fail("link creation", seed, step);
-            if ((orig.discordRpc != nullptr) != service.Connected())
-                Fail("link alive", seed, step);
-            if (oe.pendingJoins.size() != ne.pendingJoins.size() ||
-                oe.pendingAccepted.size() != ne.pendingAccepted.size())
-                Fail("drain", seed, step);
-            if (!orig.toast.title.empty() && !oe.toasts.empty()) {
-                if (oe.toasts.back() != ne.toasts.back())
-                    Fail("toast text", seed, step);
-            }
-            presences += static_cast<long>(ne.presences.size() - presencesBefore);
-            joins += static_cast<long>(ne.joins.size() - joinsBefore);
-            toasts += !ne.toasts.empty() && oe.toasts.size() == ne.toasts.size() ? 0 : 0;
-            if (!ne.presences.empty()) {
-                menus += ne.presences.back().details == "In the menus";
-                parties += !ne.presences.back().joinSecret.empty();
-            }
-        }
-    }
-    if (str::Trim(str::StripFormatting("\xc2\xa7"
-                                       "aHi \xc2\xa7r ")) != "Hi")
-        Fail("strip", 0, 0);
-    if (!services::IsPrivateHost("192.168.0.1") || services::IsPrivateHost("8.8.8.8") ||
-        !services::IsPrivateHost("::1"))
-        Fail("private", 0, 0);
-    if (services::JoinTarget("perlin1:play.example.com:19132") !=
-        std::optional<std::string>("play.example.com:19132"))
-        Fail("join target", 0, 0);
-    if (services::JoinTarget("perlin1:localhost") || services::JoinTarget("nope") ||
-        services::JoinTarget("perlin1:bad host"))
-        Fail("join reject", 0, 0);
-
-    {
+    void CheckConnectionLifecycle(const services::DiscordService::Config& base) {
         origd::Events e;
         int made = 0;
         services::DiscordService::Config cfg = base;
@@ -630,6 +469,176 @@ int main() {
         if (off.Due(t + std::chrono::hours(1)))
             Fail("unsupported must never be due", 0, 0);
     }
+
+    bool SamePresence(discord::Presence a, discord::Presence b) {
+        // The reference and service sample wall time independently across second boundaries.
+        a.startUnix = b.startUnix = 0;
+        return a == b;
+    }
+}
+
+int main() {
+    const services::DiscordService::Config base = services::DiscordService::RealConfig("1.0.0");
+    if (discord::ServerFromUrl("perlin://join?server=example.org%3A19132&other=y") != "example.org:19132" ||
+        discord::ServerFromUrl("perlin://connect/%5B%3A%3A1%5D/") != "[::1]" ||
+        !discord::ServerFromUrl("perlin://join?server=example.org%2Fetc").empty() ||
+        !discord::ServerFromUrl("perlin://join?other=example.org").empty())
+        Fail("server URL", 0, 0);
+    if (base.applicationId != "1568359857915039784")
+        Fail("application ID", 0, 0);
+    long steps = 0, presences = 0, joins = 0, menus = 0, parties = 0;
+    for (int seed = 1; seed <= 600; seed++) {
+        std::mt19937 random(static_cast<uint32_t>(seed));
+        origd::Events referenceEvents, serviceEvents;
+        origd::Orig orig;
+        orig.events = &referenceEvents;
+        auto session = std::make_shared<origd::FakeSession>();
+        services::DiscordService::Config cfg = base;
+        cfg.supported = [] {
+            return true;
+        };
+        cfg.connect = [&] {
+            serviceEvents.links++;
+            return std::unique_ptr<services::DiscordService::Link>(new NewLink(&serviceEvents));
+        };
+        cfg.registerLaunch = [](const std::string&, const std::string&) {};
+        services::DiscordService::Hooks hooks;
+        hooks.joinServer = [&](const std::string& a) {
+            serviceEvents.joins.push_back(a);
+        };
+        hooks.notify = [&](const std::string& title, const std::string& message) {
+            serviceEvents.toasts.push_back(title + "\n" + message);
+        };
+        hooks.background = [](std::function<void()> job) {
+            job();
+        };
+        services::DiscordService service(cfg, hooks);
+
+        origd::Clock::current = std::chrono::steady_clock::time_point{} + std::chrono::hours(1);
+        uint64_t generation = 0;
+        for (int step = 0; step < 40; step++) {
+            steps++;
+            origd::Clock::current += std::chrono::milliseconds(300 + static_cast<int>(random() % 900));
+            const auto now = origd::Clock::current;
+            const bool presence = (random() % 8) != 0, join = random() & 1, showServer = random() & 1;
+            const bool hasSession = (random() % 5) != 0, title = (random() % 4) == 0,
+                       single = (random() % 4) == 0;
+            const bool lease = (random() % 6) == 0, loadDone = random() & 1;
+            const std::string server = Pick(random, kServers);
+            const std::string realm = (random() % 4) == 0 ? server : Pick(random, kServers);
+            const std::string world = Pick(random, kWorlds), player = Pick(random, kWorlds),
+                              leaseWorld = Pick(random, kWorlds);
+            const int players = static_cast<int>(random() % 12),
+                      maxPlayers = (random() % 3) ? static_cast<int>(random() % 20) : 0;
+            if (random() % 10 == 0)
+                generation++;
+
+            orig.options.discordPresence = presence;
+            orig.options.discordJoin = join;
+            orig.options.discordShowServer = showServer;
+            orig.options.server = server;
+            orig.titleScreen.active = title;
+            orig.inSingleplayer = single;
+            orig.loading.done = loadDone;
+            orig.realmJoinAddress = realm;
+            orig.connectGeneration = generation;
+            orig.pingResults.clear();
+            if (maxPlayers || (random() & 1))
+                orig.pingResults[server] = {maxPlayers};
+            session->world = world;
+            session->player = player;
+            session->players = players;
+            orig.session = hasSession ? session : nullptr;
+            orig.friendLease = lease ? std::make_shared<origd::Lease>(origd::Lease{leaseWorld}) : nullptr;
+
+            std::vector<std::string> pending;
+            const int joinCount = static_cast<int>(random() % 3);
+            for (int i = 0; i < joinCount; i++)
+                pending.push_back((random() % 6 == 0) ? "garbage" : "perlin1:" + Pick(random, kServers));
+            std::vector<discord::JoinRequest> accepted;
+            if (random() % 5 == 0)
+                accepted.push_back({"1", "User" + std::to_string(random() % 100)});
+            for (auto* e : {&referenceEvents, &serviceEvents}) {
+                e->pendingJoins.assign(pending.begin(), pending.end());
+                e->pendingAccepted.assign(accepted.begin(), accepted.end());
+            }
+
+            orig.toast.text.clear();
+            const size_t joinsBefore = serviceEvents.joins.size(),
+                         presencesBefore = serviceEvents.presences.size();
+            orig.UpdateDiscord();
+            if (!orig.toast.text.empty())
+                referenceEvents.toasts.push_back(orig.toast.text);
+
+            services::DiscordService::Settings settings{presence, join, showServer};
+            services::DiscordService::Snapshot snapshot;
+            snapshot.hasSession = hasSession;
+            snapshot.inMenus = !hasSession || title;
+            snapshot.singleplayer = single;
+            snapshot.friendWorld = lease;
+            snapshot.loadingDone = loadDone;
+            snapshot.server = server;
+            snapshot.realmAddress = realm;
+            snapshot.connectGeneration = generation;
+            if (hasSession) {
+                snapshot.worldName = world;
+                snapshot.playerName = player;
+                snapshot.playerCount = players;
+            }
+            if (lease)
+                snapshot.friendWorldName = leaseWorld;
+            if (const auto it = orig.pingResults.find(server); it != orig.pingResults.end())
+                snapshot.maxPlayers = it->second.maxPlayers;
+            if (service.Due(now))
+                service.Tick(now, settings, snapshot);
+
+            if (referenceEvents.presences.size() != serviceEvents.presences.size()) {
+                Fail("presence count", seed, step);
+                continue;
+            }
+            if (!referenceEvents.presences.empty() &&
+                !SamePresence(referenceEvents.presences.back(), serviceEvents.presences.back()))
+                Fail("presence", seed, step);
+            if (referenceEvents.joins != serviceEvents.joins)
+                Fail("joins", seed, step);
+            if (referenceEvents.toasts.size() != serviceEvents.toasts.size())
+                Fail("toast count", seed, step);
+            if (referenceEvents.autoAccept != serviceEvents.autoAccept)
+                Fail("auto accept", seed, step);
+            if (referenceEvents.links != serviceEvents.links)
+                Fail("link creation", seed, step);
+            if ((orig.discordRpc != nullptr) != service.Connected())
+                Fail("link alive", seed, step);
+            if (referenceEvents.pendingJoins.size() != serviceEvents.pendingJoins.size() ||
+                referenceEvents.pendingAccepted.size() != serviceEvents.pendingAccepted.size())
+                Fail("drain", seed, step);
+            if (!orig.toast.title.empty() && !referenceEvents.toasts.empty()) {
+                if (serviceEvents.toasts.empty() ||
+                    referenceEvents.toasts.back() != serviceEvents.toasts.back())
+                    Fail("toast text", seed, step);
+            }
+            presences += static_cast<long>(serviceEvents.presences.size() - presencesBefore);
+            joins += static_cast<long>(serviceEvents.joins.size() - joinsBefore);
+            if (!serviceEvents.presences.empty()) {
+                menus += serviceEvents.presences.back().details == "In the menus";
+                parties += !serviceEvents.presences.back().joinSecret.empty();
+            }
+        }
+    }
+    if (str::Trim(str::StripFormatting("\xc2\xa7"
+                                       "aHi \xc2\xa7r ")) != "Hi")
+        Fail("strip", 0, 0);
+    if (!services::IsPrivateHost("192.168.0.1") || services::IsPrivateHost("8.8.8.8") ||
+        !services::IsPrivateHost("::1"))
+        Fail("private", 0, 0);
+    if (services::JoinTarget("perlin1:play.example.com:19132") !=
+        std::optional<std::string>("play.example.com:19132"))
+        Fail("join target", 0, 0);
+    if (services::JoinTarget("perlin1:localhost") || services::JoinTarget("nope") ||
+        services::JoinTarget("perlin1:bad host"))
+        Fail("join reject", 0, 0);
+
+    CheckConnectionLifecycle(base);
     std::printf(
         "discord_service_difftest: %ld steps, presences=%ld joins=%ld menus=%ld party=%ld, failures=%d\n",
         steps, presences, joins, menus, parties, failures);
