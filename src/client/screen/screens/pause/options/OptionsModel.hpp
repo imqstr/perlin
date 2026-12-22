@@ -53,7 +53,8 @@ namespace perlin::screen {
         int stops = 0;
         std::vector<std::string> items;
         std::function<void(int)> select;
-        std::function<void()> resetKey, clearKey;
+        std::function<void()> resetKey, clearKey, configure;
+        bool stackCaption = false;
         int packIndex = -1;
         bool selection = false, selected = false;
     };

@@ -21,7 +21,6 @@ namespace perlin::attachable {
 namespace perlin {
     class BlockLibrary;
     class TexturePack;
-    struct ModelQuad;
 }
 
 namespace perlin::ui {
@@ -110,8 +109,6 @@ namespace perlin::ui {
                         const std::string& iconKey = {});
         bool BakeModelIcon(const std::string& name, int32_t hash, int size, Texture& out,
                            bool inventory = false);
-        // The server's own geometry, or a cube with the block's face textures when it has none.
-        std::vector<ModelQuad> ServerBlockQuads(const std::string& id, uint32_t runtimeId) const;
         // A Java special item model (shield, chest, banner, head, conduit, shulker box, ...) drawn with
         // its "gui" display transform, as a kOverflowIconPx image with the slot in the middle.
         bool BakeSpecialIcon(const std::string& name, Texture& out, const std::string& headTexture = {});

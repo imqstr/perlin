@@ -20,14 +20,6 @@ namespace perlin::audio {
             const size_t colon = id.find(':');
             return colon == std::string::npos ? id : id.substr(colon + 1);
         }
-
-        // Air, liquids and markers are never stepped on, hit or placed with a sound.
-        bool SilentBlock(std::string_view name) {
-            static constexpr std::string_view silent[] = {
-                "",     "air",          "cave_air",      "void_air",      "water", "flowing_water",
-                "lava", "flowing_lava", "bubble_column", "structure_void"};
-            return std::ranges::contains(silent, name) || name.starts_with("light_block");
-        }
     }
 
     void SoundSystem::LoadDefinitionsText(const std::string& text) {
@@ -208,8 +200,7 @@ namespace perlin::audio {
                 legacy != blockSoundType.end())
                 return legacy->second;
         }
-        // Many blocks, vanilla bricks included, declare no sound type and use this group.
-        return SilentBlock(ShortName(blockName)) ? std::string() : "normal";
+        return {};
     }
 
     bool SoundSystem::FindBlockEvent(const std::string& soundType, const std::string& event,

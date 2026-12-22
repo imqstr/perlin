@@ -21,25 +21,41 @@ namespace perlin::screen {
             l.Add(r.header, !r.description.empty());
             if (!r.icon.empty())
                 l.height += 8;
-            if (v.StackTools() && (r.clearKey || !r.icon.empty()))
+            if (r.clearKey || r.configure)
+                l.height += 8;
+            if (v.StackTools(bool(r.clearKey)) && (r.clearKey || !r.icon.empty()))
                 l.height += 22;
+            if (r.fraction >= 0 && ui::draw::StringWidth(face, r.value) > l.control - l.slider - 10) {
+                r.stackCaption = true;
+                l.height += 12;
+            }
             if (r.description.empty())
                 continue;
-            const int width = !r.icon.empty() ? l.right - l.split - 66 - (v.StackTools() ? 0 : v.ToolsWidth())
+            const int width = !r.icon.empty() ? l.right - l.split - 66 -
+                                                    (v.StackTools()     ? 0
+                                                     : r.packIndex >= 0 ? v.packTools
+                                                                        : v.packButton)
+                              : r.selection   ? l.right - l.split - (r.configure ? 106 : 44)
                               : r.toggle      ? l.right - l.split - 66
                                               : v.ControlX() - l.split - 20;
             std::replace(r.description.begin(), r.description.end(), '\n', ' ');
             if (ui::draw::StringWidth(face, r.description) <= width)
                 continue;
-            size_t split = 0;
-            for (size_t i = r.description.find(' '); i != std::string::npos;
-                 i = r.description.find(' ', i + 1)) {
-                if (ui::draw::ExactStringWidth(face, std::string_view(r.description).substr(0, i)) > width)
+            size_t start = 0;
+            for (int line = 1; line < 4; ++line) {
+                const auto rest = std::string_view(r.description).substr(start);
+                if (ui::draw::ExactStringWidth(face, rest) <= width)
                     break;
-                split = i;
-            }
-            if (split) {
-                r.description[split] = '\n';
+                size_t split = 0;
+                for (size_t i = rest.find(' '); i != std::string_view::npos; i = rest.find(' ', i + 1)) {
+                    if (ui::draw::ExactStringWidth(face, rest.substr(0, i)) > width)
+                        break;
+                    split = i;
+                }
+                if (!split)
+                    break;
+                start += split;
+                r.description[start++] = '\n';
                 l.height += 11;
             }
         }
@@ -203,22 +219,37 @@ namespace perlin::screen {
             } else if (v.hover >= 0) {
                 auto& r = m.rows[v.hover];
                 const int end = v.PackEnd();
-                const int ty = v.ToolY(v.RowY(v.hover), v.Height(v.hover));
+                const int ty = v.ToolY(v.RowY(v.hover), v.Height(v.hover), bool(r.clearKey));
                 const bool tools = y >= ty && y < ty + 20 && x >= end - v.ToolsWidth() && x < end;
-                if (click && !r.locked && r.clearKey && tools && x >= end - 72) {
-                    if (x < end - 36) {
+                if (click && r.configure && x >= end - 78 && x < end - 20) {
+                    const int top = v.RowY(v.hover) + v.Height(v.hover) / 2 - 10;
+                    if (y < top || y >= top + 20)
+                        return;
+                    r.configure();
+                    optionsUi.signature.clear();
+                    return;
+                } else if (click && !r.locked && r.clearKey) {
+                    if (!tools)
+                        return;
+                    if (x >= end - v.ActionWidth()) {
+                        if (r.resetKey)
+                            r.resetKey();
+                    } else if (x >= end - v.ActionStep() - v.ActionWidth() && x < end - v.ActionStep()) {
                         if (r.value != "Unbound")
                             r.clearKey();
-                    } else if (r.resetKey)
-                        r.resetKey();
+                    } else if (x < end - 2 * v.ActionStep() && r.apply)
+                        r.apply(0, true);
                 } else if (click && r.packIndex >= 0) {
-                    if (tools && x >= end - 86) {
-                        if (x >= end - 46) {
+                    if (tools && x >= end - v.packTools) {
+                        if (x >= end - v.packButton) {
                             r.apply(0, true);
                             panel.changed.set(size_t(Page::Resources));
-                        } else
-                            panel.MovePack(r.packIndex, r.packIndex + (x >= end - 66 ? 1 : -1));
-                    } else {
+                        } else {
+                            const int local = int(x) - (end - v.packTools);
+                            if (local % v.packStep < 18)
+                                panel.MovePack(r.packIndex, r.packIndex + (local >= v.packStep ? 1 : -1));
+                        }
+                    } else if (r.packIndex < panel.MovableCount()) {
                         panel.packDrag = r.packIndex;
                         panel.packStart = y;
                     }

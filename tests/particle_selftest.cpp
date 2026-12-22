@@ -118,48 +118,6 @@ int main() {
         "minecraft:emitter_lifetime_once":{"active_time":0},
         "minecraft:particle_lifetime_expression":{"max_lifetime":1},
         "minecraft:particle_appearance_billboard":{"size":[0.1,0.1]}}}})";
-    std::ofstream(root / "particles" / "large.json") << R"({
-      "particle_effect":{"description":{"identifier":"minecraft:large_explosion"},
-      "components":{"minecraft:emitter_rate_instant":{"num_particles":1},
-        "minecraft:emitter_lifetime_once":{},
-        "minecraft:particle_lifetime_expression":{"max_lifetime":1},
-        "minecraft:particle_appearance_billboard":{"size":[1,1]}}}})";
-    std::ofstream(root / "particles" / "huge.json") << R"({
-      "particle_effect":{"description":{"identifier":"minecraft:huge_explosion_emitter"},
-      "components":{"minecraft:emitter_rate_steady":{"spawn_rate":20,"max_particles":50},
-        "minecraft:emitter_lifetime_looping":{"active_time":0.1},
-        "minecraft:particle_lifetime_expression":{"max_lifetime":1},
-        "minecraft:particle_appearance_billboard":{"size":[1,1]}}}})";
-    const auto writeTinted = [&](const std::string& name, const std::string& color,
-                                 const std::string& extra = "", const std::string& size = "0.5") {
-        std::ofstream(root / "particles" / (name + ".json"))
-            << R"({"particle_effect":{"description":{"identifier":"test:)" << name
-            << R"(","basic_render_parameters":{"material":"particles_alpha","texture":"t"}},"components":{
-                "minecraft:emitter_rate_instant":{"num_particles":1},
-                "minecraft:emitter_lifetime_once":{},
-                "minecraft:particle_lifetime_expression":{"max_lifetime":1},
-                "minecraft:particle_appearance_billboard":{"size":[")"
-            << size << R"(",0.5]},)" << extra << R"("minecraft:particle_appearance_tinting":{"color":)"
-            << color << "}}}}";
-    };
-    writeTinted("ash",
-                R"({"gradient":{"0.0":["variable.color.r","variable.color.g * 0.5",0,0]},"interpolant":0})");
-    writeTinted("fade", R"({"gradient":{"0.0":["variable.color.r",0,0,1],"1.0":[0,0,"variable.color.r",1]},
-        "interpolant":"0.5"})");
-    writeTinted("grow", "[1,1,1,1]",
-                R"("minecraft:particle_initialization":{"per_render_expression":"variable.size = 0.25;"},)",
-                "variable.size");
-    std::ofstream(root / "particles" / "puff.json") << R"({
-      "particle_effect":{"description":{"identifier":"minecraft:explosion_particle"},
-      "components":{"minecraft:emitter_initialization":{
-          "creation_expression":"variable.velocity ?? { variable.velocity.x = 100.0; };"},
-        "minecraft:emitter_rate_instant":{"num_particles":1},
-        "minecraft:emitter_lifetime_once":{},
-        "minecraft:particle_initial_speed":["variable.velocity.x * 10","variable.velocity.y * 10",
-          "variable.velocity.z * 10"],
-        "minecraft:particle_motion_dynamic":{},
-        "minecraft:particle_lifetime_expression":{"max_lifetime":1},
-        "minecraft:particle_appearance_billboard":{"size":[1,1]}}}})";
     perlin::particle::DataParticles system;
     system.Configure({root.string()});
     system.ConfigureNow({});
@@ -176,70 +134,6 @@ int main() {
     system.Update(0.05f, {});
     Check(system.Count() == 2, "zero-duration emitter does not repeat");
     system.Clear();
-    Check(system.SpawnBedrockEvent(0x4010, {}, 0), "large explosion event selects a burst");
-    system.Update(0.05f, {});
-    Check(system.Count() == 1, "large explosion emits one sprite");
-    system.Clear();
-    Check(system.SpawnBedrockEvent(0x4011, {}, 0), "explosion seed selects the huge emitter");
-    for (int i = 0; i < 6; ++i)
-        system.Update(0.05f, {});
-    Check(system.Count() == 2, "one explosion seed does not loop forever");
-    system.Clear();
-    {
-        using perlin::particle::CustomQuad;
-        const std::string color = R"([{"name":"variable.color","value":{"type":"member_array","value":[
-            {"name":".r","value":{"type":"float","value":1.0}},{"name":".g","value":{"type":"float","value":1.0}}]}}])";
-        const auto only = [&](const char* effect) {
-            system.Clear();
-            Check(system.Spawn(effect, {}, color), "tinted effect spawns");
-            system.Update(0.05f, {});
-            std::vector<CustomQuad> drawn;
-            system.Collect({}, {}, drawn);
-            Check(drawn.size() == 1, "tinted effect draws one quad");
-            return drawn.empty() ? CustomQuad{} : drawn[0];
-        };
-        Check(only("test:ash").abgr == 0xFF0080FFu, "expression tint reads server colours and stays opaque");
-        Check(only("test:fade").abgr == 0xFF800080u, "expression gradient stops interpolate");
-        Check(only("test:grow").right.x == 0.25f, "per-render expressions set the size");
-
-        system.Clear();
-        perlin::particle::BlockExplosion explosion;
-        explosion.origin = {0.5, 64.5, 0.5};
-        explosion.radius = 4;
-        explosion.blocks = {{4, 64, 0}, {-4, 64, 0}};
-        Check(system.SpawnBlockExplosion(explosion), "block explosion finds its effect");
-        system.Update(0.05f, {});
-        std::vector<CustomQuad> before, after;
-        system.Collect({}, {}, before);
-        system.Update(0.05f, {});
-        system.Collect({}, {}, after);
-        Check(before.size() == 2 && after.size() == 2, "each block adds one puff");
-        for (size_t i = 0; i < std::min(before.size(), after.size()); ++i) {
-            const double side = before[i].centre.x < 0.5 ? -1 : 1;
-            Check((after[i].centre.x - before[i].centre.x) * side > 0, "puffs move away from the centre");
-            Check(std::abs(before[i].centre.x - 0.5) < 3, "puffs start halfway to the block");
-        }
-
-        // A busy scene evicts old emitters without touching the particles of the others.
-        system.Clear();
-        for (int i = 0; i < 3000; ++i)
-            system.Spawn("test:ash", {double(i), 0, 0}, color);
-        system.Update(0.05f, {});
-        std::vector<CustomQuad> crowd;
-        system.Collect({}, {}, crowd);
-        Check(crowd.size() >= 512 && crowd.size() <= 1024, "a crowded scene keeps its recent emitters");
-        Check(std::ranges::any_of(crowd,
-                                  [](const CustomQuad& q) {
-                                      return q.centre.x == 2999;
-                                  }),
-              "the newest effect survives eviction");
-        const size_t alive = system.Count();
-        for (int i = 0; i < 300; ++i)
-            system.Spawn("test:ash", {double(i), 5, 0}, color);
-        system.Update(0.05f, {});
-        Check(system.Count() >= std::min<size_t>(alive, 700), "eviction keeps the surviving particles");
-        system.Clear();
-    }
     Check(system.SpawnBedrockEvent(0x4014, {10, 64, 10}, 0), "numeric heart event selects its emitter");
     system.Update(0.05f, {});
     Check(system.Count() == 1, "manual event emits exactly once");

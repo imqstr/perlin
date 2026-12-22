@@ -134,12 +134,15 @@ namespace perlin::screen::settings {
             const bool toggle =
                 r.toggle || (r.fraction < 0 && !r.action && !r.choice && (r.value == yes || r.value == no));
             const bool tools = r.clearKey || !r.icon.empty();
-            const bool stack = tools && v.StackTools();
-            const int ty = v.ToolY(y, height);
+            const bool stack = tools && v.StackTools(bool(r.clearKey));
+            const int ty = v.ToolY(y, height, bool(r.clearKey));
             const int textX = r.icon.empty() ? 9 : 40;
-            const int textEnd = tools                               ? (stack ? end : end - v.ToolsWidth())
-                                : r.selection                       ? end - 16
-                                : toggle                            ? end - 34
+            const int textEnd = tools         ? (stack ? end
+                                                       : end - (r.icon.empty()     ? v.ToolsWidth()
+                                                                : r.packIndex >= 0 ? View::packTools
+                                                                                   : View::packButton))
+                                : r.selection ? end - (r.configure ? 78 : 16)
+                                : toggle      ? end - 34
                                 : r.value.empty() && r.fraction < 0 ? end
                                                                     : rx;
             const int textWidth = textEnd - textX - 5;
@@ -150,12 +153,20 @@ namespace perlin::screen::settings {
             Text(b, textX, r.description.empty() ? center - 4 : y + 6, textWidth, title,
                  r.locked ? "#92959d" : "#ffffff");
             if (!r.description.empty()) {
-                const auto newline = r.description.find('\n');
-                Text(b, textX, y + 19, textWidth, r.description.substr(0, newline), "#b2b6bd");
-                if (newline != std::string::npos)
-                    Text(b, textX, y + 30, textWidth, r.description.substr(newline + 1), "#b2b6bd");
+                size_t start = 0;
+                for (int line = 0; line < 4; ++line) {
+                    auto next = r.description.find('\n', start);
+                    Text(b, textX, y + 19 + 11 * line, textWidth, r.description.substr(start, next - start),
+                         "#b2b6bd");
+                    if (next == std::string::npos)
+                        break;
+                    start = next + 1;
+                }
             }
             if (r.selection) {
+                if (r.configure)
+                    kit::Button(b, "configure" + std::to_string(i), end - 78, mid - 10, 58,
+                                kit::Plain("Settings"), false);
                 kit::Rect(b, end - 12, mid - 6, 12, 12, "#a4a9b4");
                 kit::Rect(b, end - 11, mid - 5, 10, 10, "#111318");
                 if (r.selected) {
@@ -170,32 +181,34 @@ namespace perlin::screen::settings {
                                 ty, size, kit::Plain(Fit(label, size - 4)), disabled);
                 };
                 if (r.clearKey) {
-                    button(v.ToolsWidth(), v.ToolsWidth() - 74, r.value, false);
-                    button(72, 34, "Clear", r.value == "Unbound");
-                    button(36, 36, "Reset", !r.resetKey);
+                    button(v.ToolsWidth(), v.BindingWidth(), r.value, false);
+                    button(v.ActionStep() + v.ActionWidth(), v.ActionWidth(), "Clear", r.value == "Unbound");
+                    button(v.ActionWidth(), v.ActionWidth(), "Reset", !r.resetKey);
                 } else {
-                    if (r.packIndex >= 0) {
+                    if (r.packIndex >= 0 && r.packIndex < state.MovableCount()) {
                         for (int d = 0; d < 2; d++) {
-                            int offset = d ? 66 : 86;
-                            bool disabled =
-                                d ? r.packIndex + 1 >= int(state.pendingResources.size()) : r.packIndex == 0;
+                            int offset = View::packTools - d * View::packStep;
+                            bool disabled = d ? r.packIndex + 1 >= state.MovableCount() : r.packIndex == 0;
                             button(offset, 18, "", disabled);
                             for (int j = 0; j < 5; ++j)
                                 kit::Rect(b, end - offset + 8 - j, ty + 9 + (d ? 2 - j : j - 2), 1 + j * 2, 1,
-                                          disabled ? "#747882" : "#ffffff");
+                                          disabled ? "#92969e" : "#ffffff", "6");
+                            kit::Rect(b, end - offset + 7, ty + (d ? 5 : 11), 3, 3,
+                                      disabled ? "#92969e" : "#ffffff", "6");
                         }
                         if (state.packDrag == r.packIndex || (state.packDrag >= 0 && hover))
                             kit::Rect(b, 4, y, 2, height - 1, "#ffffff");
                     }
-                    button(46, 46, r.value, r.locked);
+                    button(View::packButton, View::packButton, r.value, r.locked);
                 }
                 continue;
             }
             if (r.fraction >= 0) {
-                const int track = mid;
+                const int track = mid + (r.stackCaption ? 6 : 0);
                 const int fill = int(std::lround(std::clamp(r.fraction, 0.f, 1.f) * (l.slider - 12)));
-                Text(b, rx + l.slider + 3, mid - 4, l.control - l.slider - 3, r.value, "#ffffff", false,
-                     true);
+                const int offset = r.stackCaption ? 0 : l.slider + 10;
+                Text(b, rx + offset, mid - (r.stackCaption ? 14 : 4), l.control - offset, r.value, "#ffffff",
+                     false, true);
                 kit::Rect(b, rx, track - 3, l.slider, 6, "#08090b");
                 kit::Rect(b, rx + 1, track - 2, l.slider - 2, 4, "#51555e");
                 kit::Rect(b, rx + 2, track - 1, l.slider - 4, 2, "#343841");

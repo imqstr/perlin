@@ -1,4 +1,7 @@
 #pragma once
+#include "client/systems/resources/PackPriority.hpp"
+#include "client/systems/resources/ShaderPack.hpp"
+#include <memory>
 #include <algorithm>
 #include <array>
 #include <bitset>
@@ -9,6 +12,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace perlin::jshader {
+    class ShaderPackInstance;
+}
 
 namespace perlin::screen::settings {
     enum class Page {
@@ -97,8 +104,20 @@ namespace perlin::screen::settings {
         bool back = false, shaderEditor = false;
         int packDrag = -1;
         float packStart = 0;
+        std::string editingShader, shaderError;
+        float libraryScroll = 0;
+        std::vector<std::pair<std::string, float>> shaderPath;
+        std::shared_ptr<jshader::ShaderPackInstance> javaEditor;
+        std::map<std::string, std::map<std::string, std::string>> javaDrafts;
+        std::map<std::string, std::string> javaBaseline;
+        std::vector<ShaderSetting> shaderOptions;
+        std::vector<ShaderPreset> shaderPresets;
+        int MovableCount() const {
+            return int(pendingResources.size()) -
+                   int(!pendingResources.empty() && pendingResources.back() == programmerart::kFileName);
+        }
         void MovePack(int from, int to) {
-            if (from < 0 || to < 0 || from == to || std::max(from, to) >= int(pendingResources.size()))
+            if (from < 0 || to < 0 || from == to || std::max(from, to) >= MovableCount())
                 return;
             auto name = std::move(pendingResources[from]);
             pendingResources.erase(pendingResources.begin() + from);
@@ -107,6 +126,8 @@ namespace perlin::screen::settings {
         }
         void Open(Page target, float& scroll) {
             shaderEditor = false;
+            shaderPath.clear();
+            javaEditor.reset();
             packDrag = -1;
             if (page != target || !search.empty()) {
                 previous = page;
@@ -121,8 +142,15 @@ namespace perlin::screen::settings {
         }
         void Back(float& scroll) {
             if (shaderEditor) {
-                shaderEditor = false;
-                scroll = 0;
+                dropdown = -1;
+                if (!shaderPath.empty()) {
+                    scroll = shaderPath.back().second;
+                    shaderPath.pop_back();
+                } else {
+                    shaderEditor = false;
+                    javaEditor.reset();
+                    scroll = libraryScroll;
+                }
                 return;
             }
             page = previous;
@@ -165,7 +193,8 @@ namespace perlin::screen::settings {
             bottom = footer - 5;
             const int space = right - split - 22;
             control = std::max(50, std::min(space / 2, std::max(92, space * 39 / 100)));
-            slider = control - std::clamp(control / 3, std::min(49, control - 22), 58);
+            // Keep the thumb range stable as digits change during a drag.
+            slider = control < 132 ? control - 2 : control - 76;
             button = std::clamp(w / 6, 53, 112);
             for (int i = 0; i < count; ++i) {
                 if (*categories[i].group)

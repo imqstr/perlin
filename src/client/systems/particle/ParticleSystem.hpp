@@ -1,5 +1,4 @@
 #pragma once
-#include "client/systems/particle/BlockExplosion.hpp"
 #include "ParticleDensity.hpp"
 #include <cstdint>
 #include <functional>
@@ -94,7 +93,6 @@ namespace perlin::particle {
                               size_t budget);
         bool SpawnNamed(const std::string& name, const glm::dvec3& at);
         bool SpawnLevelEvent(int event, const glm::dvec3& at, int data);
-        void SpawnBlockExplosion(const BlockExplosion& explosion);
 
         void AddJavaCrit(uint32_t entity, const glm::dvec3& feet, float width, float height, bool enchanted);
         void AddTotemEmitter(const glm::dvec3& at);

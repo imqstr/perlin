@@ -21,13 +21,6 @@ namespace perlin::ui {
         constexpr size_t kMaxServerSuggestionBytes = 1024;
         constexpr float kChatBottomInset = 60.0f;
 
-        bool NamesCommand(const CommandInfo& command, const std::string& lowerName) {
-            return str::Lower(command.name) == lowerName ||
-                   std::ranges::any_of(command.aliases, [&](const auto& alias) {
-                       return str::Lower(alias) == lowerName;
-                   });
-        }
-
         std::string StripJunk(const std::string& in) {
             std::string out;
             out.reserve(in.size());
@@ -509,13 +502,9 @@ namespace perlin::ui {
             return;
         std::vector<std::string> found;
         if (wordStart == 1) {
-            for (const CommandInfo& command : commands) {
+            for (const CommandInfo& command : commands)
                 if (Matches(str::Lower(command.name), prefix))
                     found.push_back(command.name);
-                for (const auto& alias : command.aliases)
-                    if (Matches(str::Lower(alias), prefix))
-                        found.push_back(alias);
-            }
         } else {
             const auto context = ArgumentContext(input, wordStart);
             if (context.name.empty())
@@ -527,7 +516,7 @@ namespace perlin::ui {
                     found.push_back(value);
             };
             for (const CommandInfo& command : commands) {
-                if (!NamesCommand(command, name))
+                if (str::Lower(command.name) != name)
                     continue;
                 for (const auto& overload : command.overloads) {
                     if (context.index >= overload.size())
@@ -738,7 +727,7 @@ namespace perlin::ui {
             size_t maxArgs = 0;
             bool known = commands.empty();
             for (const auto& command : commands) {
-                if (!NamesCommand(command, name))
+                if (str::Lower(command.name) != name)
                     continue;
                 known = true;
                 for (const auto& overload : command.overloads)

@@ -724,12 +724,16 @@ namespace perlin::screen {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
         m.title = i18n::TrOr("perlin.shaders.settings.title", "Shader Pack Settings");
-        const std::vector<ShaderSetting>& list = services.packCache.Settings(services.options.shaderPack);
-        const std::vector<ShaderPreset>& presets = services.packCache.Presets(services.options.shaderPack);
+        auto& values = m.panel && panel.editingShader != services.options.shaderPack
+                           ? services.options.inactiveShaderSettings[panel.editingShader]
+                           : services.options.shaderSettings;
+        const std::vector<ShaderSetting>& list =
+            m.panel ? panel.shaderOptions : services.packCache.Settings(services.options.shaderPack);
+        const std::vector<ShaderPreset>& presets =
+            m.panel ? panel.shaderPresets : services.packCache.Presets(services.options.shaderPack);
         const auto settingValue = [&](const ShaderSetting& st) {
-            const auto found = services.options.shaderSettings.find(st.id);
-            return found == services.options.shaderSettings.end() ? st.def
-                                                                  : std::clamp(found->second, st.min, st.max);
+            const auto found = values.find(st.id);
+            return found == values.end() ? st.def : std::clamp(found->second, st.min, st.max);
         };
         const auto engineValue = [&](const std::string& key) -> double {
             if (key == "shadowQuality")
@@ -759,14 +763,14 @@ namespace perlin::screen {
             m.rows.push_back(
                 {i18n::TrOr("perlin.shaders.preset", "Preset"),
                  current < 0 ? i18n::TrOr("perlin.shaders.preset.custom", "Custom") : presets[current].name,
-                 -1.0f, [this, &presets, current, panelMode = m.panel](float fraction, bool click) {
+                 -1.0f, [this, &values, &presets, current, panelMode = m.panel](float fraction, bool click) {
                      if (!click || presets.empty())
                          return;
                      const auto index = !panelMode ? (current + 1) % static_cast<int>(presets.size())
                                                    : static_cast<int>(fraction);
                      const ShaderPreset& p = presets.at(index);
                      for (const auto& [key, v] : p.settings)
-                         services.options.shaderSettings[key] = v;
+                         values[key] = v;
                      for (const auto& [key, v] : p.engine) {
                          if (key == "shadowQuality")
                              services.options.shadowQuality =
@@ -791,7 +795,8 @@ namespace perlin::screen {
             }
         }
         if (!list.empty()) {
-            m.Header(i18n::TrOr("perlin.shaders.settings.engine", "Rendering"));
+            m.Header(m.panel ? "Shared Rendering"
+                             : i18n::TrOr("perlin.shaders.settings.engine", "Rendering"));
             static const char* const kQuality[5] = {"Off", "Low", "Medium", "High", "Ultra"};
             m.Slider("Shadow Quality", kQuality[std::clamp(services.options.shadowQuality, 0, 4)],
                      static_cast<float>(services.options.shadowQuality) / 4.0f, [this](float f) {
@@ -824,9 +829,9 @@ namespace perlin::screen {
                 m.rows.push_back(
                     {st.label,
                      value >= 0.5 ? i18n::TrOr("options.on", "ON") : i18n::TrOr("options.off", "OFF"), -1.0f,
-                     [this, id = st.id, value](float, bool click) {
+                     [&values, id = st.id, value](float, bool click) {
                          if (click)
-                             services.options.shaderSettings[id] = value >= 0.5 ? 0.0 : 1.0;
+                             values[id] = value >= 0.5 ? 0.0 : 1.0;
                      }});
                 continue;
             }
@@ -841,11 +846,11 @@ namespace perlin::screen {
                                                : "%.0f",
                               value);
             m.Slider(st.label, buf, static_cast<float>((value - st.min) / std::max(1.0e-9, st.max - st.min)),
-                     [this, st](float f) {
+                     [&values, st](float f) {
                          const double raw =
                              st.min + std::clamp(static_cast<double>(f), 0.0, 1.0) * (st.max - st.min);
-                         services.options.shaderSettings[st.id] = std::clamp(
-                             st.min + std::round((raw - st.min) / st.step) * st.step, st.min, st.max);
+                         values[st.id] = std::clamp(st.min + std::round((raw - st.min) / st.step) * st.step,
+                                                    st.min, st.max);
                      });
             if (m.panel && st.labels.size() > 1 &&
                 st.labels.size() == size_t(std::lround((st.max - st.min) / st.step)) + 1)

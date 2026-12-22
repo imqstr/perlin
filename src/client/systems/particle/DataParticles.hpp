@@ -1,5 +1,4 @@
 #pragma once
-#include "client/systems/particle/BlockExplosion.hpp"
 #include "ParticleDensity.hpp"
 #include <cstdint>
 #include <functional>
@@ -14,7 +13,6 @@
 #include <glm/glm.hpp>
 
 #include "client/systems/model/Molang.hpp"
-#include "util/JsonValue.hpp"
 
 namespace perlin {
     struct Frustum;
@@ -57,8 +55,6 @@ namespace perlin::particle {
         bool Spawn(const std::string& identifier, const glm::dvec3& at,
                    const std::string& molangVariables = {}, const std::string& preScript = {});
         bool SpawnBedrockEvent(int event, const glm::dvec3& at, int data);
-        // False when no loaded pack defines the explosion smoke.
-        bool SpawnBlockExplosion(const BlockExplosion& explosion);
         void Update(float dt, const DataWorld& world);
         void SetDensity(int percent) {
             density.percent = percent;
@@ -81,16 +77,8 @@ namespace perlin::particle {
             std::vector<ExprPtr> nodes;
         };
 
-        struct GradientStop {
-            float at = 0;
-            glm::vec4 color{1.0f};
-            // Set for channels written as expressions; `color` holds the constant ones.
-            ExprPtr channel[4];
-        };
-
         struct Gradient {
-            std::vector<GradientStop> stops;
-            bool dynamic = false;
+            std::vector<std::pair<float, glm::vec4>> stops;
         };
 
         struct Def {
@@ -114,7 +102,6 @@ namespace perlin::particle {
             ExprPtr speed[3];
             ExprPtr particleLife;
             ExprPtr particleExpire;
-            ExprPtr particleUpdate, particleRender;
             ExprPtr accel[3];
             ExprPtr drag;
             ExprPtr rotAccel, rotDrag;
@@ -159,7 +146,6 @@ namespace perlin::particle {
             bool done = false;
             bool fired = false;
             bool eventBurst = false;
-            bool singleCycle = false;
             float random[4] = {0, 0, 0, 0};
             molang::VariableTable variables;
             int alive = 0;
@@ -183,7 +169,6 @@ namespace perlin::particle {
 
         using DefMap = std::unordered_map<std::string, Def>;
         static void LoadFile(const std::string& path, DefMap& out);
-        static void LoadTint(const json::Value& color, Def& d);
         static void LoadDirectory(const std::string& dir, DefMap& out);
         static std::string PackKey(const std::vector<std::string>& dirs);
         // Scanning pack folders and parsing every particle file (seconds for a
@@ -205,10 +190,6 @@ namespace perlin::particle {
                            std::span<const ExprPtr* const> exprs, std::vector<std::vector<double>>& results,
                            std::vector<uint8_t>& scalarLanes) const;
         Density density;
-        bool SpawnEmitter(const std::string& identifier, const glm::dvec3& at,
-                          molang::VariableTable variables, const std::string& preScript = {});
-        void EvictOldestEmitters();
-        glm::vec4 GradientColor(const Def& d, float t, molang::Scope& scope) const;
         void SpawnOne(Live& live, int limit = 4096);
         void SpawnSample(Live& live);
         double Rand() const;

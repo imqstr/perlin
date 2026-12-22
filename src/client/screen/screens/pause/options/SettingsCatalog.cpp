@@ -1,3 +1,4 @@
+#include "client/systems/javashaders/GlslangBridge.hpp"
 #include "client/systems/model/PauseNavigation.hpp"
 #include "SettingsIcons.hpp"
 #include "client/systems/text/FormatCodes.hpp"
@@ -12,6 +13,155 @@
 namespace perlin::screen {
     using settings::Page;
 
+    namespace {
+        std::string CleanPackText(const std::string& raw) {
+            std::string result;
+            bool space = false;
+            for (unsigned char c : ui::StripFormatCodes(EnsureUtf8(raw))) {
+                if (c <= 32) {
+                    space = !result.empty();
+                    continue;
+                }
+                if (space)
+                    result += ' ';
+                result += char(c);
+                space = false;
+            }
+            return result;
+        }
+
+        void OpenEditor(settings::State& panel, float& scroll, const std::string& name) {
+            if (!panel.search.empty())
+                panel.Open(Page::Shaders, scroll);
+            panel.libraryScroll = scroll;
+            scroll = 0;
+            panel.shaderEditor = true;
+            panel.editingShader = name;
+            panel.shaderPath.clear();
+            panel.shaderError.clear();
+            panel.javaEditor.reset();
+            panel.shaderOptions.clear();
+            panel.shaderPresets.clear();
+            const auto dir = paths::DataDir() + "/shaderpacks";
+            const auto path = dir + "/" + name;
+            if (IsBundledName(name) || !jshader::LooksLikeJavaPack(path)) {
+                if (!ShaderPack::Inspect(dir, name, panel.shaderOptions, panel.shaderPresets,
+                                         panel.shaderError) &&
+                    panel.shaderError.empty())
+                    panel.shaderError = "Could not read shader pack.";
+                return;
+            }
+            std::shared_ptr<jshader::PackSource> source = jshader::OpenPack(path);
+            if (!source) {
+                panel.shaderError = "Could not open shader pack.";
+                return;
+            }
+            auto values = panel.javaDrafts.contains(name) ? panel.javaDrafts.at(name)
+                                                          : jshader::ReadJavaPackOptions(path);
+            panel.javaBaseline = values;
+            panel.javaEditor = std::make_shared<jshader::ShaderPackInstance>(
+                source, values, jshader::EngineMacros(260300, false));
+        }
+
+        void JavaRows(OptionsModel& m, settings::State& panel, float& scroll) {
+            const auto& pack = *panel.javaEditor;
+            const auto& path = panel.shaderPath;
+            const auto layout = jshader::BuildScreen(pack, path.empty() ? std::string{} : path.back().first);
+            const auto& current = panel.javaDrafts.contains(panel.editingShader)
+                                      ? panel.javaDrafts.at(panel.editingShader)
+                                      : panel.javaBaseline;
+            auto draft = [&panel]() -> jshader::OptionValues& {
+                return panel.javaDrafts.try_emplace(panel.editingShader, panel.javaBaseline).first->second;
+            };
+            if (!path.empty())
+                m.Header(jshader::ScreenTitle(pack, path.back().first));
+            size_t start = m.rows.size();
+            for (const auto& entry : layout.entries) {
+                using Kind = jshader::ScreenEntry::Kind;
+                if (entry.kind == Kind::Empty)
+                    continue;
+                if (entry.kind == Kind::Screen) {
+                    m.rows.emplace_back(jshader::ScreenTitle(pack, entry.name), "Open", -1.f,
+                                        [&panel, &scroll, name = entry.name](float, bool click) {
+                                            if (!click)
+                                                return;
+                                            panel.shaderPath.emplace_back(name, scroll);
+                                            scroll = 0;
+                                        });
+                    m.rows.back().action = true;
+                    m.rows.back().description =
+                        jshader::PackLabel(pack.Lang("screen." + entry.name + ".comment"));
+                    continue;
+                }
+                if (entry.kind == Kind::Profile) {
+                    auto profiles = jshader::Profiles(pack);
+                    if (profiles.empty())
+                        continue;
+                    auto profile = jshader::MatchingProfile(pack, current);
+                    m.rows.emplace_back("Profile",
+                                        profile.empty() ? "Custom" : jshader::ProfileLabel(pack, profile),
+                                        -1.f, nullptr);
+                    auto& row = m.rows.back();
+                    for (const auto& pair : profiles)
+                        row.items.push_back(jshader::ProfileLabel(pack, pair.first));
+                    row.choice = true;
+                    row.select = [draft, profiles = std::move(profiles)](int i) {
+                        auto& values = draft();
+                        for (const auto& [key, v] : profiles.at(i).second)
+                            values[key] = v;
+                    };
+                    continue;
+                }
+                auto opt = jshader::FindOption(pack, entry.name);
+                if (!opt)
+                    continue;
+                auto label = jshader::OptionLabel(pack, opt->name);
+                auto value = jshader::OptionValue(pack, *opt, current);
+                auto shown = jshader::ValueLabel(pack, *opt, value);
+                auto set = [draft, name = opt->name](const std::string& v) {
+                    draft()[name] = v;
+                };
+                const auto& values = opt->values;
+                if (opt->kind == jshader::ShaderOption::Kind::Toggle) {
+                    bool on = value == "true";
+                    m.rows.emplace_back(label, options_detail::OnOff(on), -1.f, [set, on](float, bool click) {
+                        if (click)
+                            set(on ? "false" : "true");
+                    });
+                    m.rows.back().toggle = true;
+                } else if (values.size() > 1 && jshader::IsSlider(pack, opt->name)) {
+                    int last = int(values.size()) - 1;
+                    int at =
+                        std::min(last, int(std::find(values.begin(), values.end(), value) - values.begin()));
+                    m.Slider(label, shown, float(at) / last, [set, values, last](float f) {
+                        set(values.at(std::lround(std::clamp(f, 0.f, 1.f) * last)));
+                    });
+                    m.rows.back().numericInput = false;
+                } else {
+                    m.rows.emplace_back(label, shown, -1.f, nullptr, false, values.size() < 2);
+                    auto& row = m.rows.back();
+                    row.choice = true;
+                    for (const auto& v : values)
+                        row.items.push_back(jshader::ValueLabel(pack, *opt, v));
+                    row.select = [set, values](int i) {
+                        set(values.at(i));
+                    };
+                }
+                m.rows.back().description = jshader::OptionComment(pack, *opt);
+            }
+            if (m.rows.size() == start)
+                m.rows.emplace_back("No options on this page", "", -1.f, nullptr, false, true);
+            else if (path.empty()) {
+                m.Header("Defaults");
+                m.rows.emplace_back("Reset all options for this pack", "Reset", -1.f,
+                                    [draft](float, bool click) {
+                                        if (click)
+                                            draft().clear();
+                                    });
+            }
+        }
+    }
+
     void PauseScreen::CommitPanelPacks() {
         if (panel.changed.test(static_cast<size_t>(Page::Resources)) &&
             panel.pendingResources != services.options.texturePacks) {
@@ -19,9 +169,25 @@ namespace perlin::screen {
             packUi.pendingInit = true;
             services.commitTexturePacks();
         }
-        if (panel.changed.test(static_cast<size_t>(Page::Shaders)) &&
-            services.options.shaderPack != panel.pendingShader) {
-            services.options.shaderPack = panel.pendingShader;
+        if (!panel.changed.test(static_cast<size_t>(Page::Shaders)))
+            return;
+        auto& opts = services.options;
+        for (const auto& [name, values] : panel.javaDrafts) {
+            const auto path = paths::DataDir() + "/shaderpacks/" + name;
+            jshader::WriteJavaPackOptions(path, values);
+            if (name == panel.editingShader)
+                panel.javaBaseline = values;
+            if (name == opts.shaderPack && name == panel.pendingShader)
+                services.javaPackPending = path;
+        }
+        panel.javaDrafts.clear();
+        if (opts.shaderPack != panel.pendingShader) {
+            if (!opts.shaderPack.empty())
+                opts.inactiveShaderSettings[opts.shaderPack] = std::move(opts.shaderSettings);
+            opts.shaderPack = panel.pendingShader;
+            opts.shaderSettings.clear();
+            if (auto saved = opts.inactiveShaderSettings.extract(opts.shaderPack); saved)
+                opts.shaderSettings = std::move(saved.mapped());
             services.applyShaderPack();
         }
     }
@@ -208,6 +374,8 @@ namespace perlin::screen {
                 }
                 ListPacks(frame.now, dir, resource);
                 (resource ? panel.resources : panel.shaders) = packUi.foundCache;
+                if (resource)
+                    programmerart::PinLast(panel.resources);
                 deadline = frame.now + std::chrono::seconds(1);
             }
             m.rows.emplace_back("Pack Folder", "Open", -1.f, [this, dir](float, bool) {
@@ -217,25 +385,33 @@ namespace perlin::screen {
             m.rows.back().keywords = "import install files";
             return dir;
         };
-        if (panel.shaderEditor && panel.page == Page::Shaders && query.empty() && !opts.shaderPack.empty()) {
+        if (panel.shaderEditor && panel.page == Page::Shaders && query.empty()) {
+            m.Group(Page::Shaders, panel.editingShader.c_str());
+            auto parent = panel.shaderPath.empty() ? std::string("Shader Packs") : panel.editingShader;
+            if (panel.shaderPath.size() > 1)
+                parent = jshader::ScreenTitle(*panel.javaEditor,
+                                              panel.shaderPath[panel.shaderPath.size() - 2].first);
+            m.rows.emplace_back(parent, "Back", -1.f, [this](float, bool click) {
+                if (click)
+                    panel.Back(optionsUi.scroll);
+            });
+            m.rows.back().action = true;
             OptionsModel editor;
             editor.panel = true;
-            const bool java = services.renderer && services.renderer->JavaShaderPackActive();
-            if (java)
-                BuildJavaShaderSettingsOptions(editor, frame);
+            if (!panel.shaderError.empty()) {
+                editor.rows.emplace_back("Unable to load settings", "", -1.f, nullptr, false, true);
+                editor.rows.back().description = panel.shaderError;
+            } else if (panel.javaEditor)
+                JavaRows(editor, panel, optionsUi.scroll);
             else
                 BuildShaderSettingsOptions(editor, frame);
-            m.Group(Page::Shaders, opts.shaderPack.c_str());
             for (size_t i = 0; i < editor.rows.size(); ++i) {
                 auto& row = editor.rows[i];
                 row.label = ui::StripFormatCodes(row.label);
                 row.value = ui::StripFormatCodes(row.value);
-                if (java && i < packUi.modRowTips.size())
-                    row.description = packUi.modRowTips[i];
-                if (java) {
-                    row.action = true;
-                    row.numericInput = false;
-                }
+                row.description = CleanPackText(row.description);
+                for (auto& item : row.items)
+                    item = ui::StripFormatCodes(item);
                 if (row.header && i + 1 == editor.rows.size()) {
                     row.header = false;
                     row.locked = true;
@@ -268,28 +444,13 @@ namespace perlin::screen {
                 m.rows.back().selection = true;
                 m.rows.back().selected = name == panel.pendingShader;
                 m.rows.back().keywords = "shader pack java graphics";
-            };
-            shader({});
-            shader(kBundledPackName);
-            shader(kPathTracingPackName);
-            for (const auto& name : panel.shaders)
-                if (name != kBundledPackName && name != kPathTracingPackName)
-                    shader(name);
-            if (!panel.pendingShader.empty() && opts.shaderPack != panel.pendingShader) {
-                m.rows.emplace_back("Apply to configure this shader pack", "", -1.f, nullptr, false, true);
-            }
-            if (!opts.shaderPack.empty() && opts.shaderPack == panel.pendingShader) {
-                m.rows.emplace_back("Shader Pack Settings", "Configure", -1.f, [this](float, bool click) {
-                    if (!click)
-                        return;
-                    if (!panel.search.empty())
-                        panel.Open(Page::Shaders, optionsUi.scroll);
-                    panel.shaderEditor = true;
-                    optionsUi.scroll = 0;
-                });
-                m.rows.back().action = true;
-                // Keep the pack's own editor for profiles, dependencies and reloads.
-                if (!query.empty()) {
+                if (name.empty())
+                    return;
+                m.rows.back().keywords += " settings configure";
+                m.rows.back().configure = [this, name] {
+                    OpenEditor(panel, optionsUi.scroll, name);
+                };
+                if (!query.empty() && name == opts.shaderPack) {
                     auto& terms = m.rows.back().keywords;
                     if (services.renderer && services.renderer->JavaShaderPackActive()) {
                         if (auto pack = services.renderer->JavaShaderPackInstance())
@@ -302,27 +463,36 @@ namespace perlin::screen {
                             terms += " " + preset.name;
                     }
                 }
-            }
+            };
+            shader({});
+            shader(kBundledPackName);
+            shader(kPathTracingPackName);
+            for (const auto& name : panel.shaders)
+                if (name != kBundledPackName && name != kPathTracingPackName)
+                    shader(name);
         }
         if (wants(Page::Resources)) {
             m.Group(Page::Resources, "Texture Library");
             const auto dir = scan(true);
             auto& active = panel.pendingResources;
+            programmerart::PinLast(active);
             m.Group(Page::Resources, "Active (highest priority first)");
             auto packRow = [&](const std::string& name, bool enabled, size_t index) {
                 auto& cache = panel.descriptions;
                 const auto id = dir + "/" + name;
                 if (!cache.contains(id)) {
                     const auto& meta = PackMetaFor(dir, name);
-                    cache[id] = EnsureUtf8(meta.name.empty() ? name : meta.name);
-                    cache[id + "/description"] = EnsureUtf8(meta.description);
+                    cache[id] = CleanPackText(meta.name);
+                    if (cache[id].empty())
+                        cache[id] = CleanPackText(name);
+                    cache[id + "/description"] = CleanPackText(meta.description);
                     cache[id + "/icon"] = meta.hasIcon ? "mchead:pack:" + id : "textures/blocks/stone";
                 }
-                m.rows.emplace_back(cache.at(id), enabled ? "Active" : "Enable", -1.f,
-                                    [this, name](float, bool) {
-                                        auto& list = panel.pendingResources;
-                                        list.insert(list.begin(), name);
-                                    });
+                m.rows.emplace_back(
+                    cache.at(id), enabled ? "Active" : "Enable", -1.f, [this, name](float, bool) {
+                        auto& list = panel.pendingResources;
+                        list.insert(name == programmerart::kFileName ? list.end() : list.begin(), name);
+                    });
                 auto& row = m.rows.back();
                 row.description = cache.at(id + "/description");
                 row.icon = cache.at(id + "/icon");
@@ -402,7 +572,9 @@ namespace perlin::screen {
                 row.items = {options_detail::OnOff(false), "Up to 2x", "Up to 3x", "Up to 4x"};
             if (page == Page::Quality && row.label == "Anti-aliasing")
                 row.items = {"OFF", "1", "2", "4", "8", "16"};
-            if ((page == Page::Quality || page == Page::Shaders) && row.label == "Shadow Quality")
+            if ((page == Page::Quality ||
+                 (page == Page::Shaders && !panel.javaEditor && section == "Shared Rendering")) &&
+                row.label == "Shadow Quality")
                 row.items = {"Off", "Low", "Medium", "High", "Ultra"};
             if (!row.items.empty() && row.fraction >= 0) {
                 row.select = [set = std::move(row.apply), last = float(row.items.size() - 1)](int i) {
@@ -486,6 +658,10 @@ namespace perlin::screen {
         case Page::Shaders:
             panel.pendingShader = saved.shaderPack;
             o.shaderSettings = saved.shaderSettings;
+            o.inactiveShaderSettings = saved.inactiveShaderSettings;
+            panel.javaDrafts.clear();
+            panel.javaEditor.reset();
+            panel.shaderPath.clear();
             o.shadowQuality = saved.shadowQuality;
             o.shadowDistance = saved.shadowDistance;
             o.shadowEntities = saved.shadowEntities;

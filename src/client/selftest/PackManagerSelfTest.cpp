@@ -1,6 +1,4 @@
 #include "client/features/packs/PackManager.hpp"
-#include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
@@ -183,70 +181,6 @@ namespace {
 }
 
 namespace perlin::selftest {
-    // Servers define plain cubes without an item icon. They are drawn as blocks, even when a
-    // block texture shares their name; only a real item texture makes a flat icon.
-    void ServerBlockItems(Checker& t, const std::string& directory) {
-        const std::string vanilla = directory + "/vanilla/resource_pack", pack = directory + "/pack";
-        const auto solid = [&](const std::string& path, uint8_t red) {
-            std::vector<uint8_t> rgba;
-            for (int i = 0; i < 16 * 16; ++i)
-                rgba.insert(rgba.end(), {red, 0, 0, 255});
-            size_t bytes = 0;
-            void* png = tdefl_write_image_to_png_file_in_memory(rgba.data(), 16, 16, 4, &bytes);
-            Write(path, std::string(static_cast<const char*>(png), bytes));
-            mz_free(png);
-        };
-        Write(vanilla + "/blocks.json", R"({"stone":{"textures":"stone"}})");
-        Write(vanilla + "/textures/terrain_texture.json",
-              R"({"texture_data":{"stone":{"textures":"textures/blocks/stone"}}})");
-        solid(vanilla + "/textures/blocks/stone.png", 90);
-        Write(
-            directory + "/vanilla/metadata/vanilladata_modules/mojang-blocks.json",
-            R"({"block_properties":[],"data_items":[{"name":"minecraft:stone","serialization_id":"tile.stone"}]})");
-        Write(pack + "/manifest.json", "{}");
-        Write(pack + "/blocks.json",
-              R"({"test:crumbling":{"textures":{"up":"test:top","down":"test:crumbling",
-            "side":"test:crumbling"}},"test:badge":{"textures":"test:crumbling"}})");
-        Write(pack + "/textures/terrain_texture.json", R"({"texture_data":{
-            "test:crumbling":{"textures":"textures/blocks/test/crumbling"},
-            "test:top":{"textures":"textures/blocks/test/top"}}})");
-        solid(pack + "/textures/blocks/test/crumbling.png", 200);
-        solid(pack + "/textures/blocks/test/top.png", 100);
-        solid(pack + "/textures/items/badge.png", 50);
-
-        auto& serverPacks = G().serverPacks;
-        auto& serverBlocks = G().serverBlocks;
-        serverPacks.Clear();
-        serverPacks.SetRoot(directory);
-        serverPacks.AddDirectory(pack);
-        serverBlocks.Reset();
-        for (const char* name : {"test:crumbling", "test:badge"}) {
-            CustomBlockDef def;
-            def.name = name;
-            serverBlocks.Add(std::move(def));
-        }
-        BlockLibrary library;
-        t.Check(library.EnsureLoaded(directory, vanilla), "the fixture block library loads");
-        library.ApplyCustom(vanilla, 0);
-        ui::UiAssets assets;
-        assets.Configure(vanilla, &library);
-
-        const auto* block = assets.Item("test:crumbling");
-        t.Check(block && block->block && !block->top.empty() && block->top[0] == 100 && block->left[0] == 200,
-                "an icon-less server block keeps its cube faces in the inventory");
-        ui::HudItem item;
-        item.name = "test:crumbling";
-        std::vector<attachable::Quad> quads;
-        Texture atlas;
-        t.Check(assets.ItemMesh(item, true, quads, atlas) && quads.size() == 6,
-                "an icon-less server block is held as a cube");
-        const auto* badge = assets.Item("test:badge");
-        t.Check(badge && !badge->block && !badge->rgba.empty() && badge->rgba[0] == 50,
-                "a server block with an item texture keeps its flat icon");
-        serverBlocks.Reset();
-        serverPacks.Clear();
-    }
-
     int PackManagerTest() {
         Checker t("pack_manager_test");
         TempDataDir data;
@@ -254,7 +188,6 @@ namespace perlin::selftest {
         const std::string shaders = paths::DataDir() + "/shaderpacks";
 
         PlayerRigAssets(t, data.Path().string() + "/player-rig");
-        ServerBlockItems(t, data.Path().string() + "/server-blocks");
 
         {
             Rig r;

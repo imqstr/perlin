@@ -211,6 +211,7 @@ namespace perlin {
         SkinParts skinParts;
         std::map<std::string, bool> skinSlim;
         std::map<std::string, double> shaderSettings;
+        std::map<std::string, std::map<std::string, double>> inactiveShaderSettings{};
         KeyBindings keys = DefaultBindings();
         KeyBindings padKeys = DefaultPadBindings();
         float padSensitivity = 1.0f;

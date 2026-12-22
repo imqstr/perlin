@@ -1,3 +1,5 @@
+#include "client/systems/resources/PackPriority.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/config/RenderResolution.hpp"
 #include "client/systems/config/AntiAliasing.hpp"
@@ -190,6 +192,7 @@ namespace perlin {
             bool bedrockAnimations = false;
             std::string attackIndicator = "crosshair";
             std::vector<std::string> emoteSlots{"wave"};
+            std::map<std::string, std::map<std::string, double>> inactiveShaderSettings{};
         };
     }
 
@@ -376,6 +379,8 @@ namespace perlin {
         o.texturePacks = stored.texturePacks;
         if (o.texturePacks.empty() && !stored.texturePack.empty())
             o.texturePacks.push_back(stored.texturePack);
+        if (ui::UiExperiments())
+            programmerart::PinLast(o.texturePacks);
         o.disabledMods = stored.disabledMods;
         o.approvedMods = stored.approvedMods;
         o.hotReload = stored.hotReload;
@@ -432,6 +437,7 @@ namespace perlin {
             o.skinSlim[relocate(path, dir)] = slim;
 #endif
         o.shaderSettings = stored.shaderSettings;
+        o.inactiveShaderSettings = stored.inactiveShaderSettings;
         o.shadowQuality = std::clamp(stored.shadowQuality, 0, 4);
         o.shadowEntities = stored.shadowEntities;
         o.bloom = std::clamp(stored.bloom, 0.0f, 1.0f);
@@ -708,6 +714,7 @@ namespace perlin {
         stored.hudPreferences = hudPreferences;
         stored.forceUnicode = forceUnicode;
         stored.particleAmount = particleAmount;
+        stored.inactiveShaderSettings = inactiveShaderSettings;
         stored.particleRates = particleRates;
         stored.packParticles = packParticles;
 

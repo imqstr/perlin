@@ -15,7 +15,6 @@
 #include "client/ui/TenFont.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/Paths.hpp"
-#include "util/Env.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -468,7 +467,7 @@ namespace perlin::ui {
             panel[3] = p->h;
         }
 
-        if (PERLIN_ENV("PERLIN_UI_DUMP") && dumped.insert(screen).second) {
+        if (dumped.insert(screen).second) {
             const std::filesystem::path out =
                 std::filesystem::path(paths::DataDir()) / "ui_generated" / (screen + ".txt");
             std::error_code ec;

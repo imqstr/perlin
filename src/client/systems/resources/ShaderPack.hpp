@@ -24,6 +24,18 @@ namespace perlin {
     public:
         static ShaderPack& Instance();
 
+        // Read settings without changing the renderer's live pack.
+        static bool Inspect(const std::string& dir, const std::string& name,
+                            std::vector<ShaderSetting>& settings, std::vector<ShaderPreset>& presets,
+                            std::string& error) {
+            ShaderPack pack;
+            if (!pack.Open(dir, name, error))
+                return false;
+            settings = pack.Settings();
+            presets = pack.Presets();
+            return true;
+        }
+
         bool Open(const std::string& packsDir, const std::string& name, std::string& error);
         void Close();
         bool Active() const;

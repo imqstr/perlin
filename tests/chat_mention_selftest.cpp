@@ -281,22 +281,6 @@ namespace {
         chat.Fill(hud, 0, 0);
         assert(hud.chatSuggestions == std::vector<std::string>{"@Ally"});
         chat.Close();
-        chat.SetCommands(
-            {CommandInfo{"joinfriend", "", {{CommandParam{.name = "player", .target = true}}}, {"jf"}},
-             CommandInfo{"queue", "", {}, {"q"}}});
-        chat.Open("/j", 0);
-        chat.Fill(hud, 0, 0);
-        assert((hud.chatSuggestions == std::vector<std::string>{"jf", "joinfriend"}));
-        chat.Close();
-        chat.Open("/q", 0);
-        chat.Fill(hud, 0, 0);
-        assert((hud.chatSuggestions == std::vector<std::string>{"q", "queue"}));
-        chat.Close();
-        chat.Open("/JF @", 0);
-        chat.Fill(hud, 0, 0);
-        assert(std::find(hud.chatSuggestions.begin(), hud.chatSuggestions.end(), "@s") !=
-               hud.chatSuggestions.end());
-        chat.Close();
         chat.SetCommands({CommandInfo{"tp", "", {{CommandParam{.name = "target", .target = true}}}}});
         chat.Open("/tp @", 0);
         chat.Fill(hud, 0, 0);

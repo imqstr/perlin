@@ -61,7 +61,6 @@ namespace perlin {
         static ServerBlocks& Instance();
 
         void Add(CustomBlockDef def);
-        bool Defines(const std::string& name) const;
         std::optional<float> MiningHardness(const std::string& name) const;
 
         void Want(const std::string& name, int chunkX, int chunkZ);

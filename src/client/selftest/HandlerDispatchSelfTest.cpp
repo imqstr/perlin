@@ -514,60 +514,6 @@ namespace {
 namespace perlin::selftest {
     int HandlerDispatch() {
         handler::CheckLoginAndPlayer();
-        {
-            GameSession session;
-            session.BeginReplayMode("command aliases", 7, kBedrockProtocol);
-            proto::AvailableCommandsPacket packet;
-            packet.enumValues = {"joinfriend", "jf", "JF", "queue", "q"};
-            packet.enums = {{"joinfriendAliases", {0, 1, 2, 3, 99}}, {"queueAliases", {3, 4}}};
-            packet.commandData.resize(3);
-            packet.commandData[0].name = "joinfriend";
-            packet.commandData[0].alias = 0;
-            packet.commandData[1].name = "queue";
-            packet.commandData[1].alias = 1;
-            packet.commandData[2].name = "help";
-            packet.commandData[2].alias = -1;
-            Inject(session, packet);
-            const auto commands = session.ServerUi().Commands();
-            Check(commands.size() == 3 && commands[0].aliases == std::vector<std::string>{"jf"} &&
-                      commands[1].aliases == std::vector<std::string>{"q"} && commands[2].aliases.empty(),
-                  "command aliases exclude duplicates, canonical names and invalid enum values");
-        }
-        {
-            GameSession session;
-            session.BeginReplayMode("block explosion", 7, kBedrockProtocol);
-            const auto tag = [](uint8_t type, const std::string& name, auto value) {
-                net::Nbt nbt;
-                net::WriteStream out(nbt.bytes);
-                out.u8(type);
-                uint32_t length = static_cast<uint32_t>(name.size());
-                out.varint(length);
-                nbt.bytes.insert(nbt.bytes.end(), name.begin(), name.end());
-                if constexpr (std::is_same_v<decltype(value), float>)
-                    out.le(value);
-                else
-                    out.zigzag(value);
-                return nbt;
-            };
-            proto::LevelEventGenericPacket packet;
-            packet.eventId = 2026;
-            packet.nbt = {tag(5, "originX", 10.5f), tag(5, "originY", 64.0f),  tag(5, "originZ", -3.5f),
-                          tag(5, "pos0x", 9.0f),    tag(5, "pos0y", 63.0f),    tag(5, "pos0z", -4.0f),
-                          tag(5, "pos1x", 11.0f),   tag(5, "pos1y", 62.0f),    tag(5, "pos1z", -2.0f),
-                          tag(5, "radius", 4.0f),   tag(3, "size", int32_t{2})};
-            Inject(session, packet);
-            auto events = session.TakeParticles();
-            Check(events.size() == 1 && events[0].explosion && events[0].explosion->radius == 4.0f &&
-                      events[0].explosion->origin == glm::dvec3(10.5, 64.0, -3.5) &&
-                      events[0].explosion->blocks ==
-                          std::vector<glm::dvec3>{{9.0, 63.0, -4.0}, {11.0, 62.0, -2.0}},
-                  "a block explosion lists its origin, radius and blocks");
-            packet.nbt = {tag(5, "pos4000000000x", 1.0f), tag(5, "x", 1.0f), tag(3, "size", int32_t{-5})};
-            Inject(session, packet);
-            packet.eventId = 2025;
-            Inject(session, packet);
-            Check(session.TakeParticles().empty(), "malformed or unrelated generic events add no particles");
-        }
         MountedPlayerPackets();
         HeldMapPackets();
         ProjectilePackets();

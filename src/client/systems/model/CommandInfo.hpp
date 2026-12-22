@@ -13,6 +13,5 @@ namespace perlin::ui {
     struct CommandInfo {
         std::string name, description;
         std::vector<std::vector<CommandParam>> overloads;
-        std::vector<std::string> aliases{};
     };
 }
