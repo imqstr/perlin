@@ -5,9 +5,16 @@
 #include "client/ui/UiExpr.hpp"
 #include <jsonui/detail/UiLayout.hpp>
 
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+
 namespace perlin::ui {
     // Perlin owns chat scrolling and wrapping. Keep the pack's conditional rows
     // so JSONUI can resolve their visibility and geometry before text is wrapped.
+    // The source tree is discarded after moving its selected children.
     inline std::shared_ptr<const Node> TakeChatRows(Node& message) {
         auto root = std::make_shared<Node>();
         root->type = "panel";
@@ -43,10 +50,41 @@ namespace perlin::ui {
         bool centered = false;
     };
 
+    namespace chat_detail {
+        inline ChatRow ResolveLabel(const jsonui::engine::LNode& label) {
+            ChatRow result;
+            result.text = label.text;
+            result.centered = label.Str("text_alignment") == "center";
+            // HoverPack performs its own decoding in view bindings. Validate the
+            // resulting span against the displayed UTF-8 bytes before wrapping.
+            const auto field = [&](const char* key) -> std::string_view {
+                const auto* value = label.bag.Find(key);
+                return value ? value->StringOrEmpty() : std::string_view{};
+            };
+            const auto lead = field("#hp_lead"), hoverText = field("#hp_text");
+            if (hoverText.empty() || !result.text.starts_with(lead) ||
+                !std::string_view(result.text).substr(lead.size()).starts_with(hoverText))
+                return result;
+            result.begin = lead.size();
+            result.end = lead.size() + hoverText.size();
+            const auto enabled = [&](const char* key) {
+                const auto* value = label.bag.Find(key);
+                return value && value->BoolOr(false);
+            };
+            if (enabled("#hp_has_hover"))
+                result.tooltip = field("#hp_hover");
+            const auto command = field("#hp_command");
+            if (enabled("#hp_has_command") && command.starts_with('/') && command.size() > 1 &&
+                command.find_first_of("\r\n") == std::string_view::npos && !command.contains('\0'))
+                result.command = command;
+            return result;
+        }
+    }
+
     inline ChatRow ResolveChatRow(const Node& root, const std::string& message, float width) {
-        struct Row : jsonui::engine::UiData {
+        struct MessageBindings : jsonui::engine::UiData {
             const std::string& text;
-            explicit Row(const std::string& message) : text(message) {}
+            explicit MessageBindings(const std::string& message) : text(message) {}
             bool Global(const std::string& name, json::Value& out) const override {
                 if (name != "#text" && name != "#chat_text")
                     return false;
@@ -54,37 +92,14 @@ namespace perlin::ui {
                 return true;
             }
         };
-        const auto layout = jsonui::engine::EvaluateTree(root, Row(message), {}, width, 9);
+        constexpr float rowHeight = 9.0f;
+        const auto layout =
+            jsonui::engine::EvaluateTree(root, MessageBindings(message), {}, width, rowHeight);
         for (const auto& panel : layout->kids) {
             if (!panel->visible)
                 continue;
             if (panel->IsLabel() && !panel->text.empty()) {
-                ChatRow result;
-                result.text = panel->text;
-                result.centered = panel->Str("text_alignment") == "center";
-                // HoverPack performs its own decoding in view bindings. Validate the
-                // resulting span against the displayed UTF-8 bytes before wrapping.
-                const auto field = [&](const char* key) -> std::string_view {
-                    const auto* value = panel->bag.Find(key);
-                    return value ? value->StringOrEmpty() : std::string_view{};
-                };
-                const auto lead = field("#hp_lead"), word = field("#hp_text");
-                if (word.empty() || !result.text.starts_with(lead) ||
-                    !std::string_view(result.text).substr(lead.size()).starts_with(word))
-                    return result;
-                result.begin = lead.size();
-                result.end = lead.size() + word.size();
-                const auto enabled = [&](const char* key) {
-                    const auto* value = panel->bag.Find(key);
-                    return value && value->BoolOr(false);
-                };
-                if (enabled("#hp_has_hover"))
-                    result.tooltip = field("#hp_hover");
-                const auto command = field("#hp_command");
-                if (enabled("#hp_has_command") && command.starts_with('/') && command.size() > 1 &&
-                    command.find_first_of("\r\n") == std::string_view::npos && !command.contains('\0'))
-                    result.command = command;
-                return result;
+                return chat_detail::ResolveLabel(*panel);
             }
             if (panel->kids.empty())
                 continue;
