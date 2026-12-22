@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/input/InputDevice.hpp"
 
@@ -45,7 +46,7 @@ namespace perlin {
         void OnPadDown(int code);
         void OnPadUp(int code);
         bool IsPadDown(int code) const {
-            return code >= 0 && code < 64 && pad[code];
+            return code >= 0 && code < Pad::kCount && pad[code];
         }
         void NoteDevice(InputDevice device) {
             activeDevice.store(device, std::memory_order_relaxed);
@@ -156,7 +157,7 @@ namespace perlin {
         bool IsMouseDown(int button) const;
         // Preserve a complete tap between two renders for menu widgets only.
         bool MenuPrimaryDown() const {
-            return IsMouseDown(0) || menuTap.load(std::memory_order_relaxed);
+            return IsMouseDown(Mouse::Left) || menuTap.load(std::memory_order_relaxed);
         }
         float MouseX() const {
             return mouseX.load(std::memory_order_relaxed);
@@ -165,6 +166,7 @@ namespace perlin {
             return mouseY.load(std::memory_order_relaxed);
         }
 
+        // Deadlines use steady-clock milliseconds, including the grace period after release.
         void SetTouchAim(float nx, float ny, int64_t untilMs) {
             touchAimX.store(nx, std::memory_order_relaxed);
             touchAimY.store(ny, std::memory_order_relaxed);
@@ -216,9 +218,15 @@ namespace perlin {
         friend class InputManager;
         std::atomic<bool> consumedPrimary{false};
         std::atomic<bool> menuTap{false};
-        std::atomic<bool> keys[256]{};
-        std::atomic<bool> buttons[8]{};
-        std::atomic<bool> pad[64]{};
+        // Polling wraps to the low bits. Mouse events reject out-of-range codes instead.
+        static constexpr int kKeyCount = 256;
+        static constexpr int kMouseButtonCount = 8;
+        static constexpr int kKeyMask = kKeyCount - 1;
+        static constexpr int kMouseButtonMask = kMouseButtonCount - 1;
+        static_assert((kKeyCount & kKeyMask) == 0 && (kMouseButtonCount & kMouseButtonMask) == 0);
+        std::atomic<bool> keys[kKeyCount]{};
+        std::atomic<bool> buttons[kMouseButtonCount]{};
+        std::atomic<bool> pad[Pad::kCount]{};
         std::atomic<InputDevice> activeDevice{InputDevice::Mouse};
         std::atomic<float> padMoveX{0}, padMoveY{0};
         std::atomic<float> padLookX{0}, padLookY{0};

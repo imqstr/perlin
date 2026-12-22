@@ -11,12 +11,12 @@ namespace perlin {
     }
 
     void Input::OnKeyDown(int key) {
-        keys[key & 0xFF] = true;
+        keys[key & kKeyMask] = true;
         QueueKey(InputEvent::KeyDown, key);
     }
 
     void Input::OnKeyUp(int key) {
-        keys[key & 0xFF] = false;
+        keys[key & kKeyMask] = false;
         QueueKey(InputEvent::KeyUp, key);
     }
 
@@ -35,34 +35,34 @@ namespace perlin {
     }
 
     void Input::OnMouseDown(int button, bool physical) {
-        if (button < 0 || button >= 8)
+        if (button < 0 || button >= kMouseButtonCount)
             return;
         // A press is a released-to-held transition. A duplicate backend down
         // notification must not restart item use or placement on another frame.
-        if (buttons[button & 7].exchange(true, std::memory_order_relaxed))
+        if (buttons[button].exchange(true, std::memory_order_relaxed))
             return;
-        events.enqueue({InputEvent::MouseDown, button, mouseX, mouseY, physical,
-                        IsKeyDown(Key::Shift), IsKeyDown(Key::Control)});
+        events.enqueue({InputEvent::MouseDown, button, mouseX, mouseY, physical, IsKeyDown(Key::Shift),
+                        IsKeyDown(Key::Control)});
     }
 
     void Input::OnMouseUp(int button, bool physical) {
-        if (button < 0 || button >= 8)
+        if (button < 0 || button >= kMouseButtonCount)
             return;
         if (!buttons[button].exchange(false, std::memory_order_relaxed))
             return;
-        events.enqueue({InputEvent::MouseUp, button, mouseX, mouseY, physical,
-                        IsKeyDown(Key::Shift), IsKeyDown(Key::Control)});
+        events.enqueue({InputEvent::MouseUp, button, mouseX, mouseY, physical, IsKeyDown(Key::Shift),
+                        IsKeyDown(Key::Control)});
     }
 
     void Input::OnPadDown(int code) {
-        if (code < 0 || code >= 64)
+        if (code < 0 || code >= Pad::kCount)
             return;
         pad[code] = true;
         events.enqueue({InputEvent::PadDown, code, 0, 0});
     }
 
     void Input::OnPadUp(int code) {
-        if (code < 0 || code >= 64)
+        if (code < 0 || code >= Pad::kCount)
             return;
         pad[code] = false;
         events.enqueue({InputEvent::PadUp, code, 0, 0});
@@ -83,9 +83,9 @@ namespace perlin {
     }
 
     bool Input::IsKeyDown(int key) const {
-        return keys[key & 0xFF];
+        return keys[key & kKeyMask];
     }
     bool Input::IsMouseDown(int button) const {
-        return buttons[button & 7] && (button != 0 || !consumedPrimary);
+        return buttons[button & kMouseButtonMask] && (button != Mouse::Left || !consumedPrimary);
     }
 }

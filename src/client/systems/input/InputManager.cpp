@@ -42,18 +42,18 @@ namespace perlin {
         pluginEvents.clear();
         while (input.events.try_dequeue(ev)) {
             if (ev.type == InputEvent::MouseDown || ev.type == InputEvent::MouseUp) {
-                if (ev.key < 0 || ev.key >= 8)
+                if (ev.key < 0 || ev.key >= Input::kMouseButtonCount)
                     continue;
                 const bool down = ev.type == InputEvent::MouseDown;
                 if (!down)
                     polledButtons.reset(ev.key);
                 // A top-layer control owns the whole click, including held-state polling.
-                if (ev.key == 0) {
+                if (ev.key == Mouse::Left) {
                     if (!down && input.consumedPrimary.exchange(false))
                         continue;
                     if (down && primaryFilter && primaryFilter(ev.x, ev.y)) {
                         input.consumedPrimary = true;
-                        polledButtons.reset(0);
+                        polledButtons.reset(Mouse::Left);
                         continue;
                     }
                 }
@@ -138,12 +138,11 @@ namespace perlin {
                 if (ev.type == InputEvent::Char)
                     typed.push_back({true, ev.key, false});
                 else if (ev.type == InputEvent::KeyDown || ev.type == InputEvent::KeyRepeat)
-                    typed.push_back(
-                        {false, ev.key, ev.ctrl || ev.command, ev.shift, -1, ev.type == InputEvent::KeyRepeat});
+                    typed.push_back({false, ev.key, ev.ctrl || ev.command, ev.shift, -1,
+                                     ev.type == InputEvent::KeyRepeat});
                 if (ev.type == InputEvent::MouseDown && ev.key >= Mouse::Middle) {
                     if (ev.key != Mouse::Middle)
-                        typed.push_back(
-                            {false, 0, ev.ctrl, ev.shift, ev.key});
+                        typed.push_back({false, 0, ev.ctrl, ev.shift, ev.key});
                     if (options.GetKey(Action::MenuBack) == Binding::MouseButton(ev.key))
                         typed.push_back({false, Key::Escape, false, false, ev.key});
                 } else if (ev.type == InputEvent::KeyDown && ev.key != Key::Escape &&
@@ -168,7 +167,7 @@ namespace perlin {
 
         if (ui::UiExperiments())
             input.menuTap.store(menuPress, std::memory_order_relaxed);
-        for (int button = 0; button < 8; button++)
+        for (int button = 0; button < Input::kMouseButtonCount; button++)
             if (!input.IsMouseDown(button))
                 polledButtons.reset(button);
 
@@ -342,7 +341,7 @@ namespace perlin {
         case Binding::Device::Keyboard:
             return input.IsKeyDown(b.code);
         case Binding::Device::Mouse:
-            return input.IsMouseDown(b.code) && polledButtons.test(b.code & 7);
+            return input.IsMouseDown(b.code) && polledButtons.test(b.code & Input::kMouseButtonMask);
         default:
             return false;
         }
