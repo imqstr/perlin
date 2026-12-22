@@ -18,6 +18,39 @@
 namespace perlin {
     namespace {
 
+        constexpr float kPitchLimitDegrees = 89.9f;
+        constexpr float kModYawOffsetDegrees = 90.0f;
+        constexpr float kMaxCameraDistance = 64.0f;
+        constexpr float kMaxFlySpeed = 200.0f;
+        constexpr float kMaxFlyStepSeconds = 0.25f;
+
+        void AdvanceFreeCamera(glm::dvec3& position, const InputManager& input, const glm::dvec3& forward,
+                               float yawRadians, const abi::CameraDetachState& settings, float deltaSeconds) {
+            const glm::dvec3 flat =
+                glm::normalize(glm::dvec3(std::cos(yawRadians), 0.0, std::sin(yawRadians)));
+            const glm::dvec3 right(-flat.z, 0.0, flat.x);
+            glm::dvec3 move(0.0);
+            if (input.IsDownUnfrozen(Action::Forward))
+                move += forward;
+            if (input.IsDownUnfrozen(Action::Back))
+                move -= forward;
+            if (input.IsDownUnfrozen(Action::Right))
+                move += right;
+            if (input.IsDownUnfrozen(Action::Left))
+                move -= right;
+            if (input.IsDownUnfrozen(Action::Jump))
+                move.y += 1.0;
+            if (input.IsDownUnfrozen(Action::Sneak))
+                move.y -= 1.0;
+            if (glm::dot(move, move) > 1e-9) {
+                const double speed =
+                    std::clamp(static_cast<double>(settings.speed), 0.0, static_cast<double>(kMaxFlySpeed)) *
+                    (input.IsDownUnfrozen(Action::Sprint) ? 3.0 : 1.0);
+                position += glm::normalize(move) * speed *
+                            static_cast<double>(std::clamp(deltaSeconds, 0.0f, kMaxFlyStepSeconds));
+            }
+        }
+
         bool Finite(double v) {
             return std::isfinite(v);
         }
@@ -210,7 +243,8 @@ namespace perlin {
     void ModHost::DetachLook(float dyaw, float dpitch) {
         std::lock_guard lock(modRev2.mutex);
         modRev2.detachYaw += dyaw;
-        modRev2.detachPitch = std::clamp(modRev2.detachPitch + dpitch, -89.9f, 89.9f);
+        modRev2.detachPitch =
+            std::clamp(modRev2.detachPitch + dpitch, -kPitchLimitDegrees, kPitchLimitDegrees);
     }
 
     bool ModHost::DetachCamera(float dt, glm::vec3 eye, PerspectiveMode& mode, bool& showSelf) {
@@ -235,44 +269,26 @@ namespace perlin {
             modRev2.detachPos = free && given ? glm::dvec3(d.x, d.y, d.z) : glm::dvec3(eye);
         }
         if (!d.mouseLook) {
-            modRev2.detachYaw = d.yaw + 90.0f;
-            modRev2.detachPitch = std::clamp(-d.pitch, -89.9f, 89.9f);
+            modRev2.detachYaw = d.yaw + kModYawOffsetDegrees;
+            modRev2.detachPitch = std::clamp(-d.pitch, -kPitchLimitDegrees, kPitchLimitDegrees);
         }
         deps.inputManager.SetModFreeze(d.freezeMovement || (free && d.keyFly));
 
-        const float yr = glm::radians(modRev2.detachYaw), pr = glm::radians(modRev2.detachPitch);
-        const glm::dvec3 forward(std::cos(yr) * std::cos(pr), std::sin(pr), std::sin(yr) * std::cos(pr));
+        const float yawRadians = glm::radians(modRev2.detachYaw),
+                    pitchRadians = glm::radians(modRev2.detachPitch);
+        const glm::dvec3 forward(std::cos(yawRadians) * std::cos(pitchRadians), std::sin(pitchRadians),
+                                 std::sin(yawRadians) * std::cos(pitchRadians));
         glm::dvec3 position = eye;
         if (free) {
             if (d.keyFly) {
-                const InputManager& im = deps.inputManager;
-                const glm::dvec3 flat = glm::normalize(glm::dvec3(std::cos(yr), 0.0, std::sin(yr)));
-                const glm::dvec3 right(-flat.z, 0.0, flat.x);
-                glm::dvec3 move(0.0);
-                if (im.IsDownUnfrozen(Action::Forward))
-                    move += forward;
-                if (im.IsDownUnfrozen(Action::Back))
-                    move -= forward;
-                if (im.IsDownUnfrozen(Action::Right))
-                    move += right;
-                if (im.IsDownUnfrozen(Action::Left))
-                    move -= right;
-                if (im.IsDownUnfrozen(Action::Jump))
-                    move.y += 1.0;
-                if (im.IsDownUnfrozen(Action::Sneak))
-                    move.y -= 1.0;
-                if (glm::dot(move, move) > 1e-9) {
-                    const double speed = std::clamp(static_cast<double>(d.speed), 0.0, 200.0) *
-                                         (im.IsDownUnfrozen(Action::Sprint) ? 3.0 : 1.0);
-                    modRev2.detachPos +=
-                        glm::normalize(move) * speed * static_cast<double>(std::clamp(dt, 0.0f, 0.25f));
-                }
+                AdvanceFreeCamera(modRev2.detachPos, deps.inputManager, forward, yawRadians, d, dt);
             } else {
                 modRev2.detachPos = glm::dvec3(d.x, d.y, d.z);
             }
             position = modRev2.detachPos;
         } else if (d.distance > 0.0f) {
-            double distance = std::clamp(static_cast<double>(d.distance), 0.0, 64.0);
+            double distance =
+                std::clamp(static_cast<double>(d.distance), 0.0, static_cast<double>(kMaxCameraDistance));
             if (d.collide && modLevel && deps.levelRenderer) {
                 const AimHit hit = Raycast(
                     *modLevel, &deps.levelRenderer->Blocks(), {},
@@ -285,7 +301,8 @@ namespace perlin {
             }
             position = glm::dvec3(eye) - forward * distance;
         }
-        modRev2.detachPos = free ? modRev2.detachPos : position;
+        if (!free)
+            modRev2.detachPos = position;
 
         deps.camera.x = static_cast<float>(position.x);
         deps.camera.y = static_cast<float>(position.y);
@@ -381,9 +398,9 @@ namespace perlin {
                 return Status::BadArguments;
             if (std::abs(s.x) > 3.0e7 || std::abs(s.z) > 3.0e7 || std::abs(s.y) > 1.0e5)
                 return Status::BadArguments;
-            s.distance = std::clamp(s.distance, 0.0f, 64.0f);
+            s.distance = std::clamp(s.distance, 0.0f, kMaxCameraDistance);
             s.fov = s.fov <= 0.0f ? 0.0f : std::clamp(s.fov, 1.0f, 170.0f);
-            s.speed = std::clamp(s.speed, 0.0f, 200.0f);
+            s.speed = std::clamp(s.speed, 0.0f, kMaxFlySpeed);
             std::lock_guard lock(modRev2.mutex);
             if (modRev2.detachActive && modRev2.detach.mode != s.mode)
                 modRev2.detachActive = false;
@@ -402,7 +419,7 @@ namespace perlin {
                 out.x = modRev2.detachPos.x;
                 out.y = modRev2.detachPos.y;
                 out.z = modRev2.detachPos.z;
-                out.yaw = modRev2.detachYaw - 90.0f;
+                out.yaw = modRev2.detachYaw - kModYawOffsetDegrees;
                 out.pitch = -modRev2.detachPitch;
             }
             w.write(out);
