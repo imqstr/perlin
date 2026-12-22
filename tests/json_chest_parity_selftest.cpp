@@ -209,6 +209,25 @@ int main() {
         CHECK(draw::ResolveStyle(Theme::Inventory, highlight, parent, ancestors, {&slot}).border == 0);
     }
     {
+        // A hit on an item or its count includes the slot, but not its sibling button.
+        SceneNode slot, button, hover, rest, item;
+        slot.cls = "slot";
+        button.cls = "bt";
+        slot.w = slot.h = button.w = button.h = 18;
+        hover.cls = "hv";
+        rest.cls = "df";
+        const draw::Style parent;
+        const std::vector<const SceneNode*> ancestors{&slot, &button};
+        const draw::HoverSet overItem{&slot, &item};
+        CHECK(!draw::ResolveStyle(Theme::Chest, hover, parent, ancestors, overItem).hidden);
+        CHECK(draw::ResolveStyle(Theme::Chest, rest, parent, ancestors, overItem).hidden);
+        CHECK(!draw::ResolveStyle(Theme::Chest, hover, parent, ancestors, {&slot}).hidden);
+        CHECK(draw::ResolveStyle(Theme::Chest, hover, parent, ancestors, {}).hidden);
+        button.w = 9;
+        CHECK(draw::ResolveStyle(Theme::Chest, hover, parent, ancestors, overItem).hidden);
+        CHECK(!draw::ResolveStyle(Theme::Chest, rest, parent, ancestors, overItem).hidden);
+    }
+    {
         // Button states follow the pointer in every theme a JSON UI button can be emitted into.
         SceneNode button, hover, rest;
         button.cls = "bt";

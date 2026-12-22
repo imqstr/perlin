@@ -310,12 +310,21 @@ namespace perlin::ui::draw {
 
         // A JSON UI button shows its hover_control only while hovered and its default_control otherwise.
         void ButtonStates(Ctx& c) {
-            c.OnlyOnHover("hv", "bt");
-            if (c.Has("df")) {
-                c.s.hoverDependent = true;
-                if (c.Hot(c.Ancestor("bt")))
-                    c.s.hidden = true;
+            const bool showOnHover = c.Has("hv");
+            if (!showOnHover && !c.Has("df"))
+                return;
+            c.s.hoverDependent = true;
+            const auto* button = c.Ancestor("bt");
+            bool hot = c.Hot(button);
+            // Item artwork and stack labels are siblings of the slot button.
+            // A hit on either still hovers the button covering the entire cell.
+            if (!hot && button && button->x == 0 && button->y == 0) {
+                const auto* slot = c.Ancestor("slot");
+                if (c.Hot(slot) && button->w == slot->w && button->h == slot->h)
+                    hot = true;
             }
+            if (showOnHover != hot)
+                c.s.hidden = true;
         }
 
         void Slots(Ctx& c, Theme theme) {
