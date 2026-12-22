@@ -119,8 +119,6 @@ namespace perlin {
         constexpr float kParticleCutoutThreshold = 0.5f;
         constexpr uint64_t kUiVertexAlignment = 48;
         constexpr uint64_t kUiIndexAlignment = 4;
-        constexpr uint32_t kVerticesPerQuad = 4;
-        constexpr uint32_t kIndicesPerQuad = 6;
         constexpr uint32_t kUiPageVerts = 1u << 18;
         constexpr uint32_t kUiPageIndices = 1u << 20;
     }

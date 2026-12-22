@@ -272,7 +272,7 @@ namespace perlin {
             return 0;
         const uint64_t bytes = static_cast<uint64_t>(count) * sizeof(UiVertex);
         const uint64_t bonesBytes = static_cast<uint64_t>(std::max(1u, draw.boneCount)) * 64;
-        const uint32_t indexCount = count / 4 * 6;
+        const uint32_t indexCount = count / kVerticesPerQuad * kIndicesPerQuad;
         SkinJob job;
         job.skin = rec.buffer;
         job.skinToken = skin;
@@ -357,7 +357,7 @@ namespace perlin {
         }
         if (!gpu.RingStorage())
             return 0;
-        job.indices.buffer = meshes.QuadIndicesFor(count / 4);
+        job.indices.buffer = meshes.QuadIndicesFor(count / kVerticesPerQuad);
         if (!job.indices.buffer) {
             job.indices = gpu.IndexRing(static_cast<uint64_t>(indexCount) * sizeof(uint32_t), 4);
             if (!job.indices.data)

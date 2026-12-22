@@ -393,11 +393,12 @@ namespace perlin {
         }
         // Vertices are consecutive four-vertex quads with canonical single-sided winding.
         virtual uint32_t UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount) {
-            if (!vertices || !vertexCount || vertexCount % 4 || vertexCount / 4 > UINT32_MAX / 6)
+            if (!vertices || !vertexCount || vertexCount % kVerticesPerQuad ||
+                vertexCount / kVerticesPerQuad > UINT32_MAX / kIndicesPerQuad)
                 return 0;
-            const uint32_t count = vertexCount / 4 * 6;
+            const uint32_t count = vertexCount / kVerticesPerQuad * kIndicesPerQuad;
             std::vector<uint32_t> indices(count);
-            WriteQuadIndices(indices.data(), 0, vertexCount / 4);
+            WriteQuadIndices(indices.data(), 0, vertexCount / kVerticesPerQuad);
             return UiCreateFrameMesh(vertices, vertexCount, indices.data(), count);
         }
         virtual bool UiUpdateMesh(uint32_t, const UiVertex*, uint32_t, const uint32_t*, uint32_t) {
