@@ -1,25 +1,32 @@
-#include "client/systems/text/JavaFont189.hpp"
-#include <atomic>
 #include "client/systems/text/McFont.hpp"
-#include "util/FileIo.hpp"
+
 #include "client/systems/text/FontProviderTables.hpp"
+#include "client/systems/text/JavaFont189.hpp"
+#include "util/FileIo.hpp"
 #include "util/Log.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <functional>
+#include <utility>
 
 #ifndef PERLIN_UI_VISUAL_BITMAP_ONLY
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
 #endif
 
-#include <fstream>
-#include <iterator>
-
 namespace perlin::ui {
     namespace {
+        constexpr int kFixedCellSize = 16;
+        constexpr int kSheetColumns = 16;
+        constexpr int kNonlatinRows = 67;
+        constexpr int kAccentedRows = 75;
+        static_assert(kSheetColumns * kNonlatinRows == FontProviderTables::kNonlatinCells);
+        static_assert(kSheetColumns * kAccentedRows == FontProviderTables::kAccentedCells);
+
         const uint32_t kCp437High[128] = {
             0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7, 0x00EA, 0x00EB, 0x00E8, 0x00EF,
             0x00EE, 0x00EC, 0x00C4, 0x00C5, 0x00C9, 0x00E6, 0x00C6, 0x00F4, 0x00F6, 0x00F2, 0x00FB, 0x00F9,
@@ -165,7 +172,7 @@ namespace perlin::ui {
             std::memcpy(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4],
                         &cells[static_cast<size_t>(y) * static_cast<size_t>(sheet) * 4],
                         static_cast<size_t>(sheet) * 4);
-        dynY0 = ((sheet + 15) / 16) * 16;
+        dynY0 = ((sheet + (kFixedCellSize - 1)) / kFixedCellSize) * kFixedCellSize;
         dynNext = 0;
         glyphShelfX = glyphShelfHeight = 0;
         glyphShelfY = dynLimitY = atlasHeight;
@@ -201,6 +208,17 @@ namespace perlin::ui {
         fallback = glyphs['?'];
     }
 
+    void McFont::ResetDynamicAtlas() {
+        dyn.clear();
+        dynNext = 0;
+        glyphShelfX = glyphShelfHeight = 0;
+        glyphShelfY = dynLimitY = atlasHeight;
+        for (int y = dynY0; y < atlasHeight; y++)
+            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
+                        static_cast<size_t>(atlasWidth) * 4);
+        version++;
+    }
+
     bool McFont::LoadVanillaSheets(const RawSheet& accented, const RawSheet& nonlatin) {
         if (providerTables.nonlatin.empty()) {
             std::string tableError;
@@ -214,8 +232,9 @@ namespace perlin::ui {
             const uint32_t* chars;
             int cols, rows, cellH, ascent;
         };
-        const Source sources[2] = {{nonlatin, providerTables.nonlatin.data(), 16, 67, 8, 7},
-                                   {accented, providerTables.accented.data(), 16, 75, 12, 10}};
+        const Source sources[2] = {
+            {nonlatin, providerTables.nonlatin.data(), kSheetColumns, kNonlatinRows, 8, 7},
+            {accented, providerTables.accented.data(), kSheetColumns, kAccentedRows, 12, 10}};
         std::vector<Sheet> loaded;
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> table;
         for (const Source& src : sources) {
@@ -230,7 +249,8 @@ namespace perlin::ui {
             sheet.ascent = src.ascent;
             sheet.rgba.assign(src.raw.rgba,
                               src.raw.rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
-            if (sheet.cellW <= 0 || sheet.cellW > 16 || sheet.cellH > 16 || h < src.rows * src.cellH)
+            if (sheet.cellW <= 0 || sheet.cellW > kFixedCellSize || sheet.cellH > kFixedCellSize ||
+                h < src.rows * src.cellH)
                 continue;
             const uint16_t index = static_cast<uint16_t>(loaded.size());
             for (int cell = 0; cell < src.cols * src.rows; cell++) {
@@ -245,14 +265,7 @@ namespace perlin::ui {
             return false;
         sheets = std::move(loaded);
         sheetChars = std::move(table);
-        dyn.clear();
-        dynNext = 0;
-        glyphShelfX = glyphShelfHeight = 0;
-        glyphShelfY = dynLimitY = atlasHeight;
-        for (int y = dynY0; y < atlasHeight; y++)
-            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
-                        static_cast<size_t>(atlasWidth) * 4);
-        version++;
+        ResetDynamicAtlas();
         return true;
     }
 
@@ -262,7 +275,7 @@ namespace perlin::ui {
             return nullptr;
         const Sheet& sheet = sheets[found->second.first];
         const int cell = found->second.second;
-        const int col = cell % 16, row = cell / 16;
+        const int col = cell % kSheetColumns, row = cell / kSheetColumns;
         const int sx = col * sheet.cellW, sy = row * sheet.cellH;
         int ink = 0;
         for (int x = sheet.cellW - 1; x >= 0 && ink == 0; x--)
@@ -276,11 +289,9 @@ namespace perlin::ui {
                 }
         if (ink == 0)
             return nullptr;
-        const int perRow = atlasWidth / 16;
-        const int rows = (dynLimitY - dynY0) / 16;
-        if (dynNext >= perRow * rows)
+        int cx, cy;
+        if (!NextFixedCell(cx, cy))
             return nullptr;
-        const int cx = (dynNext % perRow) * 16, cy = dynY0 + (dynNext / perRow) * 16;
         dynNext++;
         for (int y = 0; y < sheet.cellH; y++)
             std::memcpy(&atlas[(static_cast<size_t>(cy + y) * static_cast<size_t>(atlasWidth) +
@@ -306,6 +317,7 @@ namespace perlin::ui {
 
     bool McFont::LoadUnihexFile(const std::string& path) {
         if (!hex.empty() && path == hexPath) {
+            // Reusing the same source resets allocation without clearing existing pixels.
             dyn.clear();
             dynNext = 0;
             glyphShelfX = glyphShelfHeight = 0;
@@ -363,14 +375,7 @@ namespace perlin::ui {
             return false;
         hex = std::move(parsed);
         hexPath = path;
-        dyn.clear();
-        dynNext = 0;
-        glyphShelfX = glyphShelfHeight = 0;
-        glyphShelfY = dynLimitY = atlasHeight;
-        for (int y = dynY0; y < atlasHeight; y++)
-            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
-                        static_cast<size_t>(atlasWidth) * 4);
-        version++;
+        ResetDynamicAtlas();
         return true;
     }
 
@@ -396,14 +401,7 @@ namespace perlin::ui {
             return false;
         ttfs.push_back(std::move(font));
         ttfPaths.push_back(path);
-        dyn.clear();
-        dynNext = 0;
-        glyphShelfX = glyphShelfHeight = 0;
-        glyphShelfY = dynLimitY = atlasHeight;
-        for (int y = dynY0; y < atlasHeight; y++)
-            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
-                        static_cast<size_t>(atlasWidth) * 4);
-        version++;
+        ResetDynamicAtlas();
         return true;
     }
 
@@ -431,7 +429,7 @@ namespace perlin::ui {
                 for (int row = 0; row < h; row++)
                     for (int col = 0; col < w; col++) {
                         const int px = x0 + col, py = baseline + y0 + row;
-                        if (px < 0 || px >= 16 || py < 0 || py >= 16)
+                        if (px < 0 || px >= kFixedCellSize || py < 0 || py >= kFixedCellSize)
                             continue;
                         if (bitmap[static_cast<size_t>(row) * static_cast<size_t>(w) +
                                    static_cast<size_t>(col)] < 110)
@@ -487,12 +485,23 @@ namespace perlin::ui {
         version++;
     }
 
+    bool McFont::NextFixedCell(int& x, int& y) const {
+        const int perRow = atlasWidth / kFixedCellSize;
+        const int rows = (dynLimitY - dynY0) / kFixedCellSize;
+        if (dynNext >= perRow * rows)
+            return false;
+        // A missing TrueType glyph must leave this cell available for the Unihex fallback.
+        x = (dynNext % perRow) * kFixedCellSize;
+        y = dynY0 + (dynNext / perRow) * kFixedCellSize;
+        return true;
+    }
+
     bool McFont::ReserveGlyphCell(int w, int h, int& x, int& y) const {
         if (w > atlasWidth || w <= 0 || h <= 0)
             return false;
         if (glyphShelfX + w > atlasWidth || h > glyphShelfHeight) {
-            const int perRow = atlasWidth / 16;
-            const int usedBottom = dynY0 + ((dynNext + perRow - 1) / perRow) * 16;
+            const int perRow = atlasWidth / kFixedCellSize;
+            const int usedBottom = dynY0 + ((dynNext + perRow - 1) / perRow) * kFixedCellSize;
             if (dynLimitY - h < usedBottom)
                 return false;
             glyphShelfY = dynLimitY - h;
@@ -557,31 +566,21 @@ namespace perlin::ui {
         if (const Glyph* g = FromSheet(cp))
             return g;
         if (!ttfs.empty()) {
-            const int perRow = atlasWidth / 16;
-            const int rows = (dynLimitY - dynY0) / 16;
-            if (dynNext < perRow * rows) {
-                const int cx = (dynNext % perRow) * 16, cy = dynY0 + (dynNext / perRow) * 16;
-                Glyph g;
-                if (RasterTtf(cp, cx, cy, g)) {
+            int cx, cy;
+            if (NextFixedCell(cx, cy)) {
+                Glyph glyph;
+                if (RasterTtf(cp, cx, cy, glyph)) {
                     dynNext++;
-                    g.cell = kCell;
-                    g.u0 = static_cast<float>(cx) / static_cast<float>(atlasWidth);
-                    g.v0 = static_cast<float>(cy) / static_cast<float>(atlasHeight);
-                    g.u1 = static_cast<float>(cx + g.width * 2) / static_cast<float>(atlasWidth);
-                    g.v1 = static_cast<float>(cy + 16) / static_cast<float>(atlasHeight);
-                    Touch(cx, cy, 16, 16);
-                    return &dyn.emplace(cp, g).first->second;
+                    return CacheDoubleResolutionGlyph(cp, cx, cy, glyph);
                 }
             }
         }
         const auto src = hex.find(cp);
         if (src == hex.end())
             return nullptr;
-        const int perRow = atlasWidth / 16;
-        const int rows = (dynLimitY - dynY0) / 16;
-        if (dynNext >= perRow * rows)
+        int cx, cy;
+        if (!NextFixedCell(cx, cy))
             return nullptr;
-        const int cx = (dynNext % perRow) * 16, cy = dynY0 + (dynNext / perRow) * 16;
         dynNext++;
         const HexGlyph& hg = src->second;
         const int bytesPerRow = hg.wide ? 2 : 1;
@@ -606,12 +605,16 @@ namespace perlin::ui {
             g.width = (ink + 1) / 2;
             g.advance = g.width + 1;
         }
+        return CacheDoubleResolutionGlyph(cp, cx, cy, g);
+    }
+
+    const McFont::Glyph* McFont::CacheDoubleResolutionGlyph(uint32_t cp, int cx, int cy, Glyph& g) const {
         g.cell = kCell;
         g.u0 = static_cast<float>(cx) / static_cast<float>(atlasWidth);
         g.v0 = static_cast<float>(cy) / static_cast<float>(atlasHeight);
         g.u1 = static_cast<float>(cx + g.width * 2) / static_cast<float>(atlasWidth);
-        g.v1 = static_cast<float>(cy + 16) / static_cast<float>(atlasHeight);
-        Touch(cx, cy, 16, 16);
+        g.v1 = static_cast<float>(cy + kFixedCellSize) / static_cast<float>(atlasHeight);
+        Touch(cx, cy, kFixedCellSize, kFixedCellSize);
         return &dyn.emplace(cp, g).first->second;
     }
 

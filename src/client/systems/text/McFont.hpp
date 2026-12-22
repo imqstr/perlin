@@ -1,11 +1,14 @@
 #pragma once
 #include "client/systems/text/FontProviderTables.hpp"
+
 #include <array>
-#include <memory>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace perlin::ui {
@@ -111,6 +114,10 @@ namespace perlin::ui {
         std::string hexPath;
         std::unordered_map<uint32_t, Glyph> mapped;
         mutable std::unordered_map<uint32_t, Glyph> dyn;
+        // Fixed cells grow down from the base sheet. Resource-pack pages grow up from the bottom.
+        void ResetDynamicAtlas();
+        bool NextFixedCell(int& x, int& y) const;
+        const Glyph* CacheDoubleResolutionGlyph(uint32_t codepoint, int x, int y, Glyph& glyph) const;
         bool ReserveGlyphCell(int w, int h, int& x, int& y) const;
         mutable int glyphShelfX = 0, glyphShelfY = 0, glyphShelfHeight = 0, dynLimitY = 0;
         mutable int dynNext = 0;
