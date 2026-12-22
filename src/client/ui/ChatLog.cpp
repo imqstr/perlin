@@ -1,4 +1,3 @@
-#include <cstring>
 #include "client/ui/ChatLog.hpp"
 #include "client/ui/ChatRows.hpp"
 #include "client/ui/ChatMentions.hpp"
@@ -8,47 +7,20 @@
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "util/Strings.hpp"
-#include "util/Utf8.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstdlib>
+#include <cstring>
 #include <set>
 
 namespace perlin::ui {
     namespace {
-        bool Utf8Lead(unsigned char c) {
-            return (c & 0xC0) != 0x80;
-        }
+        constexpr size_t kVisibleSuggestions = 10;
+        constexpr size_t kMaxCommandSuggestions = 300;
+        constexpr size_t kMaxServerSuggestionBytes = 1024;
+        constexpr float kChatBottomInset = 60.0f;
 
-        size_t PrevChar(const std::string& s, size_t pos) {
-            if (pos == 0)
-                return 0;
-            do {
-                pos--;
-            } while (pos > 0 && !Utf8Lead(static_cast<unsigned char>(s[pos])));
-            return pos;
-        }
-
-        size_t NextChar(const std::string& s, size_t pos) {
-            if (pos >= s.size())
-                return s.size();
-            do {
-                pos++;
-            } while (pos < s.size() && !Utf8Lead(static_cast<unsigned char>(s[pos])));
-            return pos;
-        }
-        size_t Utf8Count(const std::string& s) {
-            size_t n = 0;
-            for (unsigned char c : s)
-                if (Utf8Lead(c))
-                    n++;
-            return n;
-        }
-    }
-
-    namespace {
         std::string StripJunk(const std::string& in) {
             std::string out;
             out.reserve(in.size());
@@ -125,12 +97,7 @@ namespace perlin::ui {
         }
         text = ColorMentions(text, localPlayer);
         messages.push_back({text, original, tick, ++messageId, {}, {}});
-        while (messages.size() > kMaxLines)
-            messages.pop_front();
-        AppendMessage(messages.back());
-        while (lines.size() > kMaxLines)
-            lines.pop_front();
-        scroll = std::min(scroll, std::max(0, static_cast<int>(lines.size()) - PageLines()));
+        OnMessageAdded();
     }
 
     void ChatLog::AddRichMessage(java::RichChat message, uint64_t tick) {
@@ -147,6 +114,10 @@ namespace perlin::ui {
 
         messages.push_back({message.text, message.text, tick, ++messageId, std::move(message.actions),
                             std::move(message.signature)});
+        OnMessageAdded();
+    }
+
+    void ChatLog::OnMessageAdded() {
         while (messages.size() > kMaxLines)
             messages.pop_front();
         AppendMessage(messages.back());
@@ -154,6 +125,7 @@ namespace perlin::ui {
             lines.pop_front();
         scroll = std::min(scroll, std::max(0, static_cast<int>(lines.size()) - PageLines()));
     }
+
     void ChatLog::SetLayout(const Layout& next) {
         const int oldWrap = WrapWidth();
         layout = next;
@@ -179,7 +151,6 @@ namespace perlin::ui {
             AppendMessage(m);
         while (lines.size() > kMaxLines)
             lines.pop_front();
-        scroll = 0;
     }
 
     void ChatLog::AppendMessage(const Message& message) {
@@ -297,7 +268,7 @@ namespace perlin::ui {
     void ChatLog::Open(const std::string& prefill, uint64_t nowMs) {
         TextEdit::Focused().Reset();
         open = true;
-        openedAt = nowMs;
+        openedAtMs = nowMs;
         input = prefill;
         caret = input.size();
         historyIndex = -1;
@@ -318,49 +289,6 @@ namespace perlin::ui {
         historyIndex = -1;
         suggestions.clear();
         hint.clear();
-    }
-
-    void ChatLog::Insert(uint32_t cp) {
-        if (cp < 32 || cp == 127 || cp == 0xA7)
-            return;
-        if (Utf8Count(input) >= kMaxInput)
-            return;
-        std::string chunk;
-        AppendUtf8(chunk, cp);
-        input.insert(caret, chunk);
-        caret += chunk.size();
-    }
-
-    void ChatLog::MoveCaret(int delta, bool word) {
-        for (int n = 0; n < std::abs(delta); n++) {
-            if (delta < 0) {
-                if (word) {
-                    while (caret > 0 && input[caret - 1] == ' ')
-                        caret = PrevChar(input, caret);
-                    while (caret > 0 && input[caret - 1] != ' ')
-                        caret = PrevChar(input, caret);
-                } else {
-                    caret = PrevChar(input, caret);
-                }
-            } else {
-                if (word) {
-                    while (caret < input.size() && input[caret] != ' ')
-                        caret = NextChar(input, caret);
-                    while (caret < input.size() && input[caret] == ' ')
-                        caret = NextChar(input, caret);
-                } else {
-                    caret = NextChar(input, caret);
-                }
-            }
-        }
-    }
-
-    void ChatLog::Erase(bool forward, bool word) {
-        const size_t from = caret;
-        MoveCaret(forward ? 1 : -1, word);
-        const size_t a = std::min(from, caret), b = std::max(from, caret);
-        input.erase(a, b - a);
-        caret = a;
     }
 
     void ChatLog::Recall(int direction) {
@@ -585,8 +513,8 @@ namespace perlin::ui {
                 return pa;
             return str::Lower(a) < str::Lower(b);
         });
-        if (found.size() > 300)
-            found.resize(300);
+        if (found.size() > kMaxCommandSuggestions)
+            found.resize(kMaxCommandSuggestions);
         if (found.size() == 1 && str::Lower(found[0]) == prefix)
             found.clear();
         suggestions = std::move(found);
@@ -600,20 +528,19 @@ namespace perlin::ui {
         const size_t space = requested.find_last_of(' ');
         suggestWordStart = space == std::string::npos ? 0 : space + 1;
         // Vanilla returns complete replacement words, including the slash for commands.
-        if (values.size() > 300)
-            values.resize(300);
+        if (values.size() > kMaxCommandSuggestions)
+            values.resize(kMaxCommandSuggestions);
         std::erase_if(values, [](const auto& v) {
-            return v.empty() || v.size() > 1024 || v.find_first_of("\r\n") != std::string::npos;
+            return v.empty() || v.size() > kMaxServerSuggestionBytes ||
+                   v.find_first_of("\r\n") != std::string::npos;
         });
         suggestions = std::move(values);
         hint.clear();
         suggestIndex = suggestOffset = 0;
         cycling = false;
         mentionSuggestions = false;
-        if (!suggestions.empty()) {
-            if (ApplySuggestion(0))
-                cycling = true;
-        }
+        if (!suggestions.empty() && ApplySuggestion(0))
+            cycling = true;
     }
     bool ChatLog::ApplySuggestion(size_t index) {
         if (index >= suggestions.size() || suggestWordStart > caret || caret > input.size())
@@ -641,7 +568,7 @@ namespace perlin::ui {
     }
 
     bool ChatLog::ChooseVisibleSuggestion(size_t row) {
-        if (!open || row >= 10 || suggestOffset + row >= suggestions.size())
+        if (!open || row >= kVisibleSuggestions || suggestOffset + row >= suggestions.size())
             return false;
         suggestIndex = suggestOffset + row;
         if (!ApplySuggestion(suggestIndex))
@@ -661,7 +588,7 @@ namespace perlin::ui {
         const int total = static_cast<int>(lines.size()), page = PageLines();
         const int range = std::max(0, total - page);
         const auto bar = ChatHistoryScrollbar(total, page, scroll, static_cast<float>(layout.lineHeight),
-                                              layout.scale, guiH - 60.0f);
+                                              layout.scale, guiH - kChatBottomInset);
         int offset = range - scroll;
         const bool consumed = historyDrag.Update(bar, x, y, pressed, down, offset);
         if (consumed)
@@ -816,124 +743,79 @@ namespace perlin::ui {
         }
     }
 
-    void ChatLog::Fill(HudState& s, uint64_t tick, uint64_t nowMs, bool preview) const {
-        s.chatOpen = open;
-        s.chatLines.clear();
-        s.chatTooltip.clear();
+    void ChatLog::FillRawHistory(HudState& hud, uint64_t tick) const {
+        constexpr size_t maxRawMessages = 50;
+        constexpr double hudTicksPerSecond = 20.0;
+        constexpr double maxAgeSeconds = 60.0;
         size_t rawCount = 0;
-        for (auto it = messages.rbegin(); it != messages.rend() && rawCount < 50; ++it) {
+        for (auto it = messages.rbegin(); it != messages.rend() && rawCount < maxRawMessages; ++it) {
             if (it->added > tick)
                 continue; // restored history is not a new HUD notification
-            const double age = static_cast<double>(tick - it->added) / 20.0;
-            if (age > 60.0)
+            const double ageSeconds = static_cast<double>(tick - it->added) / hudTicksPerSecond;
+            if (ageSeconds > maxAgeSeconds)
                 continue;
-            if (rawCount == s.rawChat.size())
-                s.rawChat.emplace_back();
-            auto& row = s.rawChat[rawCount++];
+            if (rawCount == hud.rawChat.size())
+                hud.rawChat.emplace_back();
+            auto& row = hud.rawChat[rawCount++];
             if (row.id != it->id || row.text != it->raw) {
                 row.text = it->raw;
                 row.id = it->id;
             }
-            row.age = age;
+            row.age = ageSeconds;
         }
-        s.rawChat.resize(rawCount);
-        const int maxLines = open || preview ? PageLines() : std::max(1, layout.unfocusedLines);
-        s.chatScale = layout.scale;
-        s.chatWrapWidth = WrapWidth();
-        s.chatLineHeight = layout.lineHeight;
-        s.chatPageLines = maxLines;
-        s.chatTextAlpha = layout.textAlpha;
-        s.chatBackgroundAlpha = layout.backgroundAlpha;
-        const int total = static_cast<int>(lines.size());
-        for (int i = 0; i < maxLines && i + scroll < total; i++) {
-            const Line& l = lines[static_cast<size_t>(total - 1 - (i + scroll))];
-            const double age = static_cast<double>(tick - std::min(tick, l.added));
-            float d = 1.0f;
-            if (!open && !preview) {
-                if (age >= 200.0)
-                    continue;
-                d = static_cast<float>(std::clamp((1.0 - age / 200.0) * 10.0, 0.0, 1.0));
-                d *= d;
-            }
-            HudState::ChatLine v;
-            v.text = l.text;
-            v.image = l.image;
-            if (l.centered)
-                v.textOffset = std::max(0.0f, (WrapWidth() - font.Width(l.text)) * 0.5f);
-            v.alpha = d;
-            v.row = i;
-            if (l.fontVersion != (font.Version() ^ (McFont::JavaMetrics() ? 0x40000000u : 0u))) {
-                l.urlClicks.clear();
-                l.coordinateClicks.clear();
-                l.coordinateClicksReady = false;
-                for (const UrlSpan& u : l.urls) {
-                    const std::string full = u.url.starts_with("www.") ? "https://" + u.url : u.url;
-                    l.urlClicks.push_back({font.Width(l.text.substr(0, u.begin)),
-                                           font.Width(l.text.substr(u.begin, u.end - u.begin)),
-                                           "url:" + full});
-                }
-                for (const auto& action : l.actions) {
-                    const float x = font.Width(l.text.substr(0, action.begin));
-                    const float end = font.Width(l.text.substr(0, action.end));
-                    if (end > x && !action.command.empty())
-                        l.urlClicks.push_back({x, end - x, action.command});
-                }
-                l.fontVersion = font.Version() ^ (McFont::JavaMetrics() ? 0x40000000u : 0u);
-            }
-            v.clicks = l.urlClicks;
-            if (open && !l.tooltip.empty()) {
-                const float y = (pointerGuiH - 60.0f - pointerY) / layout.scale;
-                const float x = pointerX / layout.scale - 4.0f - v.textOffset;
-                if (y > i * layout.lineHeight && y <= (i + 1) * layout.lineHeight) {
-                    for (const auto& action : l.actions) {
-                        if (x >= font.Width(l.text.substr(0, action.begin)) &&
-                            x < font.Width(l.text.substr(0, action.end))) {
-                            s.chatTooltip = l.tooltip;
-                            s.chatTooltipX = static_cast<int>(pointerX);
-                            s.chatTooltipY = static_cast<int>(pointerY);
-                        }
-                    }
-                }
-            }
-            if (open) {
-                if (!l.coordinateClicksReady) {
-                    for (const Coordinate& c : FindCoordinates(l.text)) {
-                        size_t b = c.begin, e = c.end;
-                        if (b > 0 && l.text[b - 1] == '[')
-                            b--;
-                        if (e < l.text.size() && l.text[e] == ']')
-                            e++;
-                        l.coordinateClicks.push_back({font.Width(l.text.substr(0, b)),
-                                                      font.Width(l.text.substr(b, e - b)), c.command});
-                    }
-                    l.coordinateClicksReady = true;
-                }
-                v.clicks.insert(v.clicks.end(), l.coordinateClicks.begin(), l.coordinateClicks.end());
-            }
-            s.chatLines.push_back(std::move(v));
+        hud.rawChat.resize(rawCount);
+    }
+
+    namespace {
+        uint32_t ClickMetricsVersion(const McFont& font) {
+            constexpr uint32_t javaMetricsBit = 0x40000000u;
+            return font.Version() ^ (McFont::JavaMetrics() ? javaMetricsBit : 0u);
         }
-        s.chatScrolled = scroll > 0;
-        s.chatTotalLines = total;
-        s.chatScroll = scroll;
-        s.chatInput = input;
-        s.chatCaret = static_cast<int>(caret);
-        {
-            size_t c = 0, a = 0, b = 0;
-            TextEdit::Focused().State(input, c, a, b);
-            s.chatSelStart = static_cast<int>(a);
-            s.chatSelEnd = static_cast<int>(b);
+    }
+
+    void ChatLog::RebuildClickTargets(const Line& line) const {
+        line.urlClicks.clear();
+        line.coordinateClicks.clear();
+        line.coordinateClicksReady = false;
+        for (const UrlSpan& span : line.urls) {
+            const std::string full = span.url.starts_with("www.") ? "https://" + span.url : span.url;
+            line.urlClicks.push_back({font.Width(line.text.substr(0, span.begin)),
+                                      font.Width(line.text.substr(span.begin, span.end - span.begin)),
+                                      "url:" + full});
         }
-        s.chatCaretVisible = ((nowMs - openedAt) / 300) % 2 == 0;
-        UpdateColors();
-        s.chatColors = inputColors;
-        s.chatSuggestions.clear();
-        s.chatSuggestSelected = -1;
-        s.chatSuggestStart = static_cast<int>(suggestWordStart);
-        s.chatHint = hint;
-        s.chatGhost.clear();
-        s.chatSuggestMore[0] = s.chatSuggestMore[1] = false;
+        for (const auto& action : line.actions) {
+            const float x = font.Width(line.text.substr(0, action.begin));
+            const float end = font.Width(line.text.substr(0, action.end));
+            if (end > x && !action.command.empty())
+                line.urlClicks.push_back({x, end - x, action.command});
+        }
+        line.fontVersion = ClickMetricsVersion(font);
+    }
+
+    void ChatLog::UpdateTooltip(HudState& hud, const Line& line, int row, float textOffset) const {
+        const float y = (pointerGuiH - kChatBottomInset - pointerY) / layout.scale;
+        const float x = pointerX / layout.scale - 4.0f - textOffset;
+        if (y > row * layout.lineHeight && y <= (row + 1) * layout.lineHeight) {
+            for (const auto& action : line.actions) {
+                if (x >= font.Width(line.text.substr(0, action.begin)) &&
+                    x < font.Width(line.text.substr(0, action.end))) {
+                    hud.chatTooltip = line.tooltip;
+                    hud.chatTooltipX = static_cast<int>(pointerX);
+                    hud.chatTooltipY = static_cast<int>(pointerY);
+                }
+            }
+        }
+    }
+
+    void ChatLog::FillSuggestions(HudState& hud) const {
+        hud.chatSuggestions.clear();
+        hud.chatSuggestSelected = -1;
+        hud.chatSuggestStart = static_cast<int>(suggestWordStart);
+        hud.chatHint = hint;
+        hud.chatGhost.clear();
+        hud.chatSuggestMore[0] = hud.chatSuggestMore[1] = false;
         if (open && !suggestions.empty()) {
-            const size_t window = 10;
+            constexpr size_t window = kVisibleSuggestions;
             if (suggestIndex < suggestOffset)
                 suggestOffset = suggestIndex;
             else if (suggestIndex >= suggestOffset + window)
@@ -942,17 +824,89 @@ namespace perlin::ui {
                 std::min(suggestOffset, suggestions.size() > window ? suggestions.size() - window : 0);
             const size_t first = suggestOffset;
             for (size_t i = first; i < suggestions.size() && i < first + window; i++)
-                s.chatSuggestions.push_back(suggestions[i]);
-            s.chatSuggestMore[0] = first > 0;
-            s.chatSuggestMore[1] = first + window < suggestions.size();
+                hud.chatSuggestions.push_back(suggestions[i]);
+            hud.chatSuggestMore[0] = first > 0;
+            hud.chatSuggestMore[1] = first + window < suggestions.size();
             const std::string typed = input.substr(suggestWordStart, caret - suggestWordStart);
             const std::string& chosen = suggestions[suggestIndex];
             if (chosen.size() > typed.size() &&
                 str::Lower(chosen.substr(0, typed.size())) == str::Lower(typed) && caret == input.size())
-                s.chatGhost = chosen.substr(typed.size());
-            else
-                s.chatGhost.clear();
-            s.chatSuggestSelected = static_cast<int>(suggestIndex - first);
+                hud.chatGhost = chosen.substr(typed.size());
+            hud.chatSuggestSelected = static_cast<int>(suggestIndex - first);
         }
+    }
+
+    void ChatLog::Fill(HudState& hud, uint64_t tick, uint64_t nowMs, bool preview) const {
+        constexpr double visibleTicks = 200.0;
+        constexpr double fadeRate = 10.0; // Fade over the last tenth of the visible time.
+        constexpr uint64_t caretBlinkIntervalMs = 300;
+        hud.chatOpen = open;
+        hud.chatLines.clear();
+        hud.chatTooltip.clear();
+        FillRawHistory(hud, tick);
+        const int maxLines = open || preview ? PageLines() : std::max(1, layout.unfocusedLines);
+        hud.chatScale = layout.scale;
+        hud.chatWrapWidth = WrapWidth();
+        hud.chatLineHeight = layout.lineHeight;
+        hud.chatPageLines = maxLines;
+        hud.chatTextAlpha = layout.textAlpha;
+        hud.chatBackgroundAlpha = layout.backgroundAlpha;
+        const int total = static_cast<int>(lines.size());
+        for (int row = 0; row < maxLines && row + scroll < total; row++) {
+            const Line& line = lines[static_cast<size_t>(total - 1 - (row + scroll))];
+            const double ageTicks = static_cast<double>(tick - std::min(tick, line.added));
+            float alpha = 1.0f;
+            if (!open && !preview) {
+                if (ageTicks >= visibleTicks)
+                    continue;
+                alpha = static_cast<float>(std::clamp((1.0 - ageTicks / visibleTicks) * fadeRate, 0.0, 1.0));
+                alpha *= alpha;
+            }
+            HudState::ChatLine visible;
+            visible.text = line.text;
+            visible.image = line.image;
+            if (line.centered)
+                visible.textOffset = std::max(0.0f, (WrapWidth() - font.Width(line.text)) * 0.5f);
+            visible.alpha = alpha;
+            visible.row = row;
+            if (line.fontVersion != ClickMetricsVersion(font))
+                RebuildClickTargets(line);
+            visible.clicks = line.urlClicks;
+            if (open) {
+                if (!line.tooltip.empty())
+                    UpdateTooltip(hud, line, row, visible.textOffset);
+                if (!line.coordinateClicksReady) {
+                    for (const Coordinate& coordinate : FindCoordinates(line.text)) {
+                        size_t begin = coordinate.begin, end = coordinate.end;
+                        if (begin > 0 && line.text[begin - 1] == '[')
+                            begin--;
+                        if (end < line.text.size() && line.text[end] == ']')
+                            end++;
+                        line.coordinateClicks.push_back({font.Width(line.text.substr(0, begin)),
+                                                         font.Width(line.text.substr(begin, end - begin)),
+                                                         coordinate.command});
+                    }
+                    line.coordinateClicksReady = true;
+                }
+                visible.clicks.insert(visible.clicks.end(), line.coordinateClicks.begin(),
+                                      line.coordinateClicks.end());
+            }
+            hud.chatLines.push_back(std::move(visible));
+        }
+        hud.chatScrolled = scroll > 0;
+        hud.chatTotalLines = total;
+        hud.chatScroll = scroll;
+        hud.chatInput = input;
+        hud.chatCaret = static_cast<int>(caret);
+        {
+            size_t editorCaret = 0, selectionStart = 0, selectionEnd = 0;
+            TextEdit::Focused().State(input, editorCaret, selectionStart, selectionEnd);
+            hud.chatSelStart = static_cast<int>(selectionStart);
+            hud.chatSelEnd = static_cast<int>(selectionEnd);
+        }
+        hud.chatCaretVisible = ((nowMs - openedAtMs) / caretBlinkIntervalMs) % 2 == 0;
+        UpdateColors();
+        hud.chatColors = inputColors;
+        FillSuggestions(hud);
     }
 }

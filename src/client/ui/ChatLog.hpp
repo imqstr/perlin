@@ -7,10 +7,13 @@
 #include "client/systems/model/HudState.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace perlin::ui {
@@ -27,7 +30,7 @@ namespace perlin::ui {
         static constexpr int kMaxInput = 256;
 
         struct Layout {
-            int width = 320;
+            int width = kWidth;
             float scale = 1.0f;
             int lineHeight = 9;
             int focusedLines = 20;
@@ -97,7 +100,7 @@ namespace perlin::ui {
             historyDrag.Reset();
         }
 
-        void Fill(HudState& s, uint64_t tick, uint64_t nowMs, bool preview = false) const;
+        void Fill(HudState& hud, uint64_t tick, uint64_t nowMs, bool preview = false) const;
 
         std::vector<std::string> Wrap(const std::string& text, int width) const;
 
@@ -128,9 +131,10 @@ namespace perlin::ui {
                            const std::vector<java::ChatAction>& actions = {}, const std::string& tooltip = {},
                            bool centered = false);
         void Rewrap();
-        void Insert(uint32_t codepoint);
-        void Erase(bool forward, bool word);
-        void MoveCaret(int delta, bool word);
+        void FillRawHistory(HudState& hud, uint64_t tick) const;
+        void FillSuggestions(HudState& hud) const;
+        void RebuildClickTargets(const Line& line) const;
+        void UpdateTooltip(HudState& hud, const Line& line, int row, float textOffset) const;
         void Recall(int direction);
         void Recompute();
         void UpdateColors() const;
@@ -155,6 +159,7 @@ namespace perlin::ui {
             std::vector<java::ChatAction> actions;
             std::vector<uint8_t> signature;
         };
+        void OnMessageAdded();
         void AppendMessage(const Message& message);
         std::shared_ptr<const Node> chatRows;
         uint64_t messageId = 0;
@@ -170,6 +175,6 @@ namespace perlin::ui {
         ScrollbarDrag historyDrag;
         float pointerX = -1, pointerY = -1, pointerGuiH = 0;
         bool open = false;
-        uint64_t openedAt = 0;
+        uint64_t openedAtMs = 0;
     };
 }
