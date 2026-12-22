@@ -175,7 +175,8 @@ namespace perlin::ui {
             else if (!m.updateText.empty())
                 Text(b, 2, h - 20, w / 2, m.updateText);
             if (UiExperiments()) {
-                const int rightWidth = std::clamp(text::DefaultTextWidth(m.copyright) + 2, 1, std::max(1, w * 3 / 5));
+                const int rightWidth =
+                    std::clamp(text::DefaultTextWidth(m.copyright) + 2, 1, std::max(1, w * 3 / 5));
                 Text(b, 2, h - 10, std::max(1, w - rightWidth - 10), m.version, "footer ellipsis");
                 Plain(b, w - rightWidth - 2, h - 10, rightWidth, m.copyright, "right footer ellipsis");
             } else {
@@ -515,6 +516,7 @@ namespace perlin::ui {
         }
 
         void CreateWorld(SceneBuilder& b, const TitleModel& m, int w, int h) {
+            namespace creation = world_creation;
             Backdrop(b, m, w, h);
             const int cx = w / 2;
             const int top = 24, bottom = h - 36;
@@ -528,10 +530,12 @@ namespace perlin::ui {
                 const int tx = tabsX + t * tabW;
                 if (UiExperiments()) {
                     kit::Begin(b, static_cast<float>(tx), on ? 0.0f : 2.0f, static_cast<float>(tabW),
-                               on ? 24.0f : 22.0f, "btn bevel", std::string(kCreateTabPrefix) + std::to_string(t), "5");
+                               on ? 24.0f : 22.0f, "btn bevel",
+                               std::string(kCreateTabPrefix) + std::to_string(t), "5");
                 } else {
                     kit::Begin(b, static_cast<float>(tx), on ? 0.0f : 2.0f, static_cast<float>(tabW),
-                               on ? 24.0f : 22.0f, "btn", std::string(kCreateTabPrefix) + std::to_string(t), "5");
+                               on ? 24.0f : 22.0f, "btn", std::string(kCreateTabPrefix) + std::to_string(t),
+                               "5");
                     Fill(b, 0, 0, tabW, on ? 24 : 22, "#000000", 0);
                     Fill(b, 1, 1, tabW - 2, on ? 23 : 21, on ? "#4a4a4a" : "#2c2c2c", 0);
                     Fill(b, 1, 1, tabW - 2, 1, on ? "#8a8a8a" : "#4c4c4c", 0);
@@ -550,11 +554,12 @@ namespace perlin::ui {
             Separator(b, w, top, true);
             Separator(b, w, bottom, false);
             const int area = bottom - top - 2;
-            if (m.createTab == 0) {
+            if (m.createTab == creation::kGameTab) {
                 const int contentH = 13 + 20 + 3 * (8 + 20);
                 int y = top + 2 + (area - contentH) / 6;
                 Plain(b, cx - 104, y, 208, "World Name", "");
-                Field(b, kCreateName, cx - 104, y + 13, 208, m.createName, m.createFocus == 0, m.caret);
+                Field(b, kCreateName, cx - 104, y + 13, 208, m.createName,
+                      m.createFocus == creation::kNameField, m.caret);
                 // the save folder shows while the pointer is over the name, as the game's tooltip does
                 kit::Begin(b, static_cast<float>(cx - 104), static_cast<float>(y + 13), 208, 20, "btn",
                            kCreateName, "7");
@@ -562,37 +567,26 @@ namespace perlin::ui {
                 b.End();
                 y += 13 + 20 + 8;
                 static const char* const kModes[] = {"Survival", "Creative", "Adventure", "Hardcore"};
-                static const char* const kModeInfo[] = {
-                    "Explore a mysterious world where you build, collect, craft, and fight monsters.",
-                    "Create, build, and explore without limits. You can fly, have endless materials, and can't be hurt by monsters.",
-                    "Same as Survival Mode, but blocks can't be added or removed."};
-                const int mode = std::clamp(m.createMode, 0, 3);
-                const bool hardcore = mode == 3;
-                (void)kModeInfo;
+                const int mode = std::clamp(m.createMode, creation::kSurvival, creation::kHardcore);
+                const bool hardcore = mode == creation::kHardcore;
                 Cycle(b, kCreateMode, cx - 105, y, 210, "Game Mode", kModes[mode]);
                 static const char* const kDiff[] = {"Peaceful", "Easy", "Normal", "Hard"};
-                static const char* const kDiffInfo[] = {
-                    "No hostile mobs and only some neutral mobs spawn. Hunger bar doesn't deplete and health replenishes over time.",
-                    "Hostile mobs spawn but deal less damage. Hunger bar depletes and drains health down to 5 hearts.",
-                    "Hostile mobs spawn and deal standard damage. Hunger bar depletes and drains health down to half a heart.",
-                    "Hostile mobs spawn and deal more damage. Hunger bar depletes and drains all health."};
-                const int diff = std::clamp(m.createDifficulty, 0, 3);
-                (void)kDiffInfo;
+                const int diff = std::clamp(m.createDifficulty, creation::kPeaceful, creation::kHard);
                 // Hardcore is played on Hard without cheats, as the game sets it.
                 Cycle(b, kCreateDifficulty, cx - 105, y + 28, 210, "Difficulty",
                       hardcore ? "Hard" : kDiff[diff], {}, hardcore);
                 Cycle(b, kCreateCheats, cx - 105, y + 56, 210, "Allow Cheats",
                       hardcore ? "OFF" : (m.createCheats ? "ON" : "OFF"), {}, hardcore);
-            } else if (m.createTab == 1) {
+            } else if (m.createTab == creation::kWorldTab) {
                 const int contentH = 20 + 8 + 13 + 20 + 8 + 2 * 24;
                 const int y = top + 2 + (area - contentH) / 6;
                 Cycle(b, kCreateType, cx - 155, y, 150, "World Type",
-                      m.createType == 1 ? "Superflat" : "Default");
-                Btn(b, m.createType == 1 ? kCreateCustomize : "", cx + 5, y, 150, "Customize",
-                    m.createType != 1);
+                      m.createType == creation::kSuperflat ? "Superflat" : "Default");
+                Btn(b, m.createType == creation::kSuperflat ? kCreateCustomize : "", cx + 5, y, 150,
+                    "Customize", m.createType != creation::kSuperflat);
                 Plain(b, cx - 154, y + 28, 308, "Seed for the world generator", "");
-                HintField(b, kCreateSeed, cx - 154, y + 41, 308, m.createSeed, m.createFocus == 1, m.caret,
-                          "Leave blank for a random seed");
+                HintField(b, kCreateSeed, cx - 154, y + 41, 308, m.createSeed,
+                          m.createFocus == creation::kSeedField, m.caret, "Leave blank for a random seed");
                 const auto toggle = [&](int row, const std::string& id, const std::string& label, bool on,
                                         const std::string& info) {
                     const int ry = y + 69 + row * 24;

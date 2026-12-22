@@ -89,7 +89,8 @@ namespace perlin {
                                    title.page == Page::AccountName || title.page == Page::ReplayRename;
 #ifdef PERLIN_MOBILE
                         const bool creating = title.page == Page::CreateWorld &&
-                                              (title.createTab == 0 || title.createTab == 1) &&
+                                              (title.createTab == ui::world_creation::kGameTab ||
+                                               title.createTab == ui::world_creation::kWorldTab) &&
                                               title.createFocus == title.createTab;
                         keyboard = keyboard || creating ||
                                    (title.page == Page::Worlds && title.worldSearchFocus) ||

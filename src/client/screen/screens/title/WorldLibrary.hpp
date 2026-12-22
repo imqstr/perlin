@@ -4,7 +4,9 @@
 
 #include <chrono>
 #include <functional>
+#include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace perlin::screen {

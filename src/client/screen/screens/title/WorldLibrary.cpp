@@ -23,11 +23,13 @@
 
 namespace perlin::screen {
     namespace fs = std::filesystem;
+    namespace creation = ui::world_creation;
     using Clock = std::chrono::steady_clock;
 
     namespace {
         constexpr size_t kNameBytes = 32; // as long as the game lets a world name be
         constexpr size_t kSeedBytes = 32;
+        constexpr int kFlatGenerator = 2;
         constexpr int kFlatWorldHeight = 384;
         constexpr const char* kIcon = "world_icon.jpeg"; // Bedrock's preview file, beside level.dat
 
@@ -72,14 +74,42 @@ namespace perlin::screen {
             return result;
         }
 
+        enum class SavedGameType {
+            Survival = 0,
+            Creative = 1,
+            Adventure = 2,
+            SpectatorAlias = 3,
+            Spectator = 6
+        };
+
+        int InitialCreationMode(const ui::WorldEntry* source) {
+            if (!source)
+                return creation::kSurvival;
+            if (source->hardcore)
+                return creation::kHardcore;
+            switch (static_cast<SavedGameType>(source->gameType)) {
+            case SavedGameType::Creative:
+                return creation::kCreative;
+            case SavedGameType::Adventure:
+                return creation::kAdventure;
+            default:
+                return creation::kSurvival;
+            }
+        }
+
+        void SelectCreationTab(ui::TitleModel& model, int tab) {
+            model.createTab = tab;
+            model.createFocus = tab == creation::kWorldTab ? creation::kSeedField : creation::kNameField;
+        }
+
         std::string ModeName(int gameType) {
-            switch (gameType) {
-            case 1:
+            switch (static_cast<SavedGameType>(gameType)) {
+            case SavedGameType::Creative:
                 return "Creative Mode";
-            case 2:
+            case SavedGameType::Adventure:
                 return "Adventure Mode";
-            case 3:
-            case 6:
+            case SavedGameType::SpectatorAlias:
+            case SavedGameType::Spectator:
                 return "Spectator Mode";
             default:
                 return "Survival Mode";
@@ -205,7 +235,7 @@ namespace perlin::screen {
                 w.gameType = static_cast<int>(tag.Int("GameType", 0));
                 w.difficulty = static_cast<int>(tag.Int("Difficulty", 2));
                 w.generator = static_cast<int>(tag.Int("Generator", 1));
-                if (w.generator == 2)
+                if (w.generator == kFlatGenerator)
                     w.flatWorldLayers = tag.Str("FlatWorldLayers");
                 w.seed = tag.Int("RandomSeed", 0);
                 w.cheats = tag.Int("commandsEnabled", 0) != 0;
@@ -328,17 +358,16 @@ namespace perlin::screen {
     void WorldLibrary::OpenCreate(const ui::WorldEntry* from) {
         ui::TitleModel& t = deps.title;
         t.page = ui::TitlePage::CreateWorld;
-        t.createTab = 0;
-        t.createFocus = 0;
+        SelectCreationTab(t, creation::kGameTab);
         t.createName = from ? from->name : "New World";
         t.createSeed = from ? std::to_string(from->seed) : std::string();
-        t.createMode = from && from->hardcore                                 ? 3
-                       : from && (from->gameType == 1 || from->gameType == 2) ? from->gameType
-                                                                              : 0;
-        t.createDifficulty = from ? std::clamp(from->difficulty, 0, 3) : 2;
-        t.createCheats = from ? from->cheats : false;
-        t.createType = from && from->generator == 2 ? 1 : 0;
-        t.createFlatLayers = t.createType == 1 ? SavedLayers(from->flatWorldLayers) : std::string();
+        t.createMode = InitialCreationMode(from);
+        t.createDifficulty =
+            from ? std::clamp(from->difficulty, creation::kPeaceful, creation::kHard) : creation::kNormal;
+        t.createCheats = from && from->cheats;
+        t.createType = from && from->generator == kFlatGenerator ? creation::kSuperflat : creation::kDefault;
+        t.createFlatLayers =
+            t.createType == creation::kSuperflat ? SavedLayers(from->flatWorldLayers) : std::string();
         if (t.createFlatLayers.empty())
             t.createFlatLayers = kFlatPresets[0].layers;
         t.createStructures = from ? from->structures : true;
@@ -354,11 +383,11 @@ namespace perlin::screen {
         w.folder = FolderFor(deps.worldsDir(), w.name);
         w.fresh = true;
         w.seedText = t.createSeed;
-        w.hardcore = t.createMode == 3;
-        w.gameMode = w.hardcore ? 0 : t.createMode;
-        w.difficulty = w.hardcore ? 3 : t.createDifficulty;
-        w.cheats = w.hardcore ? false : t.createCheats;
-        w.flat = t.createType == 1;
+        w.hardcore = t.createMode == creation::kHardcore;
+        w.gameMode = w.hardcore ? creation::kSurvival : t.createMode;
+        w.difficulty = w.hardcore ? creation::kHard : t.createDifficulty;
+        w.cheats = !w.hardcore && t.createCheats;
+        w.flat = t.createType == creation::kSuperflat;
         w.structures = t.createStructures;
         w.bonusChest = t.createBonus;
         if (w.flat) {
@@ -453,13 +482,12 @@ namespace perlin::screen {
             if (special && t.key == Key::Enter) {
                 Create();
             } else if (special && t.key == Key::Tab) {
-                m.createTab = (m.createTab + 1) % 3;
-                m.createFocus = m.createTab == 1 ? 1 : 0;
-            } else if (m.createTab == 0 && m.createFocus == 0) {
+                SelectCreationTab(m, (m.createTab + 1) % (creation::kMoreTab + 1));
+            } else if (m.createTab == creation::kGameTab && m.createFocus == creation::kNameField) {
                 ui::TextEdit::Focused().Apply(t, m.createName, ui::TextLimits{.maxBytes = kNameBytes});
                 m.createFolder =
                     FolderFor(deps.worldsDir(), m.createName.empty() ? "New World" : m.createName);
-            } else if (m.createTab == 1 && m.createFocus == 1) {
+            } else if (m.createTab == creation::kWorldTab && m.createFocus == creation::kSeedField) {
                 ui::TextEdit::Focused().Apply(t, m.createSeed, ui::TextLimits{.maxBytes = kSeedBytes});
             }
             return true;
@@ -536,26 +564,26 @@ namespace perlin::screen {
         }
 
         if (m.page == ui::TitlePage::CreateWorld) {
-            // Survival, Hardcore, Creative, Adventure (Hardcore is mode 3 here: survival with one life).
-            static const int kModes[] = {0, 3, 1, 2};
+            static constexpr int kModes[] = {creation::kSurvival, creation::kHardcore, creation::kCreative,
+                                             creation::kAdventure};
             if (const int tab = rowOf(ui::kCreateTabPrefix); tab >= 0) {
-                m.createTab = std::clamp(tab, 0, 2);
-                m.createFocus = m.createTab == 1 ? 1 : 0;
+                SelectCreationTab(m, std::clamp(tab, creation::kGameTab, creation::kMoreTab));
             } else if (hover == ui::kCreateName) {
-                m.createFocus = 0;
+                m.createFocus = creation::kNameField;
             } else if (hover == ui::kCreateSeed) {
-                m.createFocus = 1;
+                m.createFocus = creation::kSeedField;
             } else if (hover == ui::kCreateMode) {
                 const auto at = std::ranges::find(kModes, m.createMode);
-                m.createMode = kModes[(at == std::end(kModes) ? 0 : (at - std::begin(kModes) + 1)) % 4];
-                m.createCheats = m.createMode == 1;
-            } else if (hover == ui::kCreateDifficulty && m.createMode != 3) {
-                m.createDifficulty = (m.createDifficulty + 1) % 4;
-            } else if (hover == ui::kCreateCheats && m.createMode != 3) {
+                const auto next = at == std::end(kModes) ? 0 : at - std::begin(kModes) + 1;
+                m.createMode = kModes[next % std::size(kModes)];
+                m.createCheats = m.createMode == creation::kCreative;
+            } else if (hover == ui::kCreateDifficulty && m.createMode != creation::kHardcore) {
+                m.createDifficulty = (m.createDifficulty + 1) % (creation::kHard + 1);
+            } else if (hover == ui::kCreateCheats && m.createMode != creation::kHardcore) {
                 m.createCheats = !m.createCheats;
             } else if (hover == ui::kCreateType) {
-                m.createType = (m.createType + 1) % 2;
-            } else if (hover == ui::kCreateCustomize && m.createType == 1) {
+                m.createType = (m.createType + 1) % (creation::kSuperflat + 1);
+            } else if (hover == ui::kCreateCustomize && m.createType == creation::kSuperflat) {
                 m.flatEdit = m.createFlatLayers;
                 m.page = ui::TitlePage::SuperflatWorld;
             } else if (hover == ui::kCreateStructures) {

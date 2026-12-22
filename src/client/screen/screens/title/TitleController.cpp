@@ -180,7 +180,12 @@ namespace perlin::screen {
             if (page.starts_with("create")) {
                 worldLibrary.Click(ui::kWorldCreate);
                 title.page = ui::TitlePage::CreateWorld;
-                title.createTab = page == "create-world" ? 1 : page == "create-more" ? 2 : 0;
+                if (page == "create-world")
+                    title.createTab = ui::world_creation::kWorldTab;
+                else if (page == "create-more")
+                    title.createTab = ui::world_creation::kMoreTab;
+                else
+                    title.createTab = ui::world_creation::kGameTab;
             }
             if ((page == "edit-world" || page == "delete-world") && !title.worlds.empty()) {
                 title.worldSelected = 0;

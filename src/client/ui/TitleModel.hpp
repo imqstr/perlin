@@ -84,6 +84,15 @@ namespace perlin::ui {
         SuperflatWorld
     };
 
+    // These are form indices. In particular, Hardcore is not a saved GameType.
+    namespace world_creation {
+        inline constexpr int kGameTab = 0, kWorldTab = 1, kMoreTab = 2;
+        inline constexpr int kNameField = 0, kSeedField = 1;
+        inline constexpr int kSurvival = 0, kCreative = 1, kAdventure = 2, kHardcore = 3;
+        inline constexpr int kPeaceful = 0, kEasy = 1, kNormal = 2, kHard = 3;
+        inline constexpr int kDefault = 0, kSuperflat = 1;
+    }
+
     struct TitleModel {
         TitlePage page = TitlePage::Main;
         std::vector<ServerEntry> servers;
@@ -152,13 +161,13 @@ namespace perlin::ui {
         std::string worldMessage;
         int worldTotal = 0;
         // Create New World (also Re-Create)
-        int createTab = 0;   // Game, World, More
-        int createFocus = 0; // 0 world name, 1 seed
+        int createTab = world_creation::kGameTab;
+        int createFocus = world_creation::kNameField;
         std::string createName = "New World", createSeed, createFolder;
-        int createMode = 0;       // 0 Survival, 1 Creative, 2 Adventure, 3 Hardcore
-        int createDifficulty = 2; // Peaceful, Easy, Normal, Hard
+        int createMode = world_creation::kSurvival;
+        int createDifficulty = world_creation::kNormal;
         bool createCheats = false;
-        int createType = 0; // 0 Default, 1 Superflat
+        int createType = world_creation::kDefault;
         bool createStructures = true, createBonus = false;
         // Superflat layers in the game's preset text form, top layer last: "minecraft:bedrock,2*minecraft:dirt,..."
         std::string createFlatLayers = "minecraft:bedrock,2*minecraft:dirt,minecraft:grass_block";
