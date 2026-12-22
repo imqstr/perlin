@@ -294,27 +294,24 @@ namespace perlin {
                                      it->second.lines.end());
             ++it;
         }
-        std::vector<uint32_t> drops;
-        for (auto it = modAdv.drops.begin(); it != modAdv.drops.end();) {
-            if (now >= it->second.first) {
-                it = modAdv.drops.erase(it);
-                continue;
+        const auto collectPacketDrops = [now](auto& rules, std::vector<uint32_t>& packetIds) {
+            for (auto it = rules.begin(); it != rules.end();) {
+                const auto& [expires, ids] = it->second;
+                if (now >= expires) {
+                    it = rules.erase(it);
+                    continue;
+                }
+                packetIds.insert(packetIds.end(), ids.begin(), ids.end());
+                ++it;
             }
-            drops.insert(drops.end(), it->second.second.begin(), it->second.second.end());
-            ++it;
-        }
-        std::vector<uint32_t> outDrops;
-        for (auto it = modAdv.outDrops.begin(); it != modAdv.outDrops.end();) {
-            if (now >= it->second.first) {
-                it = modAdv.outDrops.erase(it);
-                continue;
-            }
-            outDrops.insert(outDrops.end(), it->second.second.begin(), it->second.second.end());
-            ++it;
-        }
+        };
+        std::vector<uint32_t> incoming;
+        collectPacketDrops(modAdv.drops, incoming);
+        std::vector<uint32_t> outgoing;
+        collectPacketDrops(modAdv.outDrops, outgoing);
         if (deps.session) {
-            deps.session->SetDroppedPackets(std::move(drops));
-            deps.session->SetDroppedOutgoing(std::move(outDrops));
+            deps.session->SetDroppedPackets(std::move(incoming));
+            deps.session->SetDroppedOutgoing(std::move(outgoing));
         }
     }
 }
