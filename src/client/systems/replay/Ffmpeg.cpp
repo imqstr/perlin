@@ -328,6 +328,20 @@ namespace perlin::replay::ffmpeg {
                    pixelFormat == "nv12";
         }
 
+        enum class ProResProfile { Proxy = 0, LT = 1, Standard = 2, HQ = 3, ProRes4444 = 4 };
+
+        ProResProfile ProResProfileForCrf(int crf) {
+            if (crf <= 8)
+                return ProResProfile::ProRes4444;
+            if (crf <= 16)
+                return ProResProfile::HQ;
+            if (crf <= 24)
+                return ProResProfile::Standard;
+            if (crf <= 32)
+                return ProResProfile::LT;
+            return ProResProfile::Proxy;
+        }
+
         void QualityArgs(const Settings& s, const std::string& encoder, std::vector<std::string>& args) {
             const int crf = std::clamp(s.crf, 0, 63);
             const bool useBitrate = s.bitrateKbps > 0;
@@ -393,8 +407,8 @@ namespace perlin::replay::ffmpeg {
                 else
                     args.insert(args.end(), {"-qp", std::to_string(std::min(crf * 4, 255))});
             } else if (encoder == "prores_ks" || encoder == "prores") {
-                const int profile = crf <= 8 ? 4 : crf <= 16 ? 3 : crf <= 24 ? 2 : crf <= 32 ? 1 : 0;
-                args.insert(args.end(), {"-profile:v", std::to_string(profile)});
+                args.insert(args.end(),
+                            {"-profile:v", std::to_string(static_cast<int>(ProResProfileForCrf(crf)))});
             } else if (encoder == "dnxhd") {
                 args.insert(args.end(), {"-profile:v", "dnxhr_hq"});
             } else if (encoder == "mpeg4" || encoder == "mpeg2video" || encoder == "mjpeg") {
@@ -423,23 +437,16 @@ namespace perlin::replay::ffmpeg {
             if (enc.contains("qsv") || enc.contains("amf") || enc.contains("videotoolbox") ||
                 enc.ends_with("_mf"))
                 return "nv12";
-            if (enc == "libx264" || enc == "libx265" || enc.contains("nvenc") || enc.contains("qsv") ||
-                enc.contains("amf") || enc == "libsvtav1" || enc == "libaom-av1" || enc == "librav1e" ||
-                enc == "mpeg4" || enc == "mpeg2video" || enc == "libopenh264" || enc.contains("_mf") ||
-                enc.contains("mediacodec") || enc == "libvpx")
-                return alpha && enc == "libvpx" ? "yuva420p" : "yuv420p";
-            if (enc == "libvpx-vp9")
+            if (enc == "libvpx" || enc == "libvpx-vp9")
                 return alpha ? "yuva420p" : "yuv420p";
             if (enc == "mjpeg")
                 return "yuvj444p";
             if (enc == "prores_ks" || enc == "prores")
                 return alpha ? "yuva444p10le" : "yuv422p10le";
-            if (enc == "dnxhd")
+            if (enc == "dnxhd" || enc == "huffyuv")
                 return "yuv422p";
             if (enc == "ffv1" || enc == "utvideo")
                 return alpha ? "bgra" : "bgr0";
-            if (enc == "huffyuv")
-                return "yuv422p";
             if (enc == "qtrle")
                 return alpha ? "argb" : "rgb24";
             if (enc == "apng" || enc == "libwebp_anim" || enc == "libwebp")
