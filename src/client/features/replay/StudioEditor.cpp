@@ -29,6 +29,28 @@ namespace perlin::replay {
                    drag == Drag::TrimEnd || drag == Drag::RangeStart || drag == Drag::RangeEnd;
         }
 
+        struct TimelineScrollbar {
+            double thumbWidth;
+            double rangeMs;
+            double travel;
+
+            bool CanScroll() const {
+                return rangeMs > 0 && travel > 0;
+            }
+
+            double StartMs(double thumbOffset) const {
+                return std::clamp(thumbOffset / travel, 0.0, 1.0) * rangeMs;
+            }
+        };
+
+        TimelineScrollbar MeasureScrollbar(const ui::EditorLayout& layout, double spanMs, double durationMs) {
+            constexpr double minThumbWidth = 14.0;
+            const double width = std::max(0.0f, layout.tlX1 - layout.tlX0);
+            const double thumb =
+                std::min(width, std::max(minThumbWidth, width * std::min(1.0, spanMs / durationMs)));
+            return {thumb, std::max(0.0, durationMs - spanMs), width - thumb};
+        }
+
         struct SideAction {
             std::string base;
             int direction = 0;
@@ -701,14 +723,14 @@ namespace perlin::replay {
                 }
             }
         } else if (id == "thumb" || id == "scroll") {
-            const double width = std::max(0.0f, f.lay.tlX1 - f.lay.tlX0);
-            const double thumb = std::min(width, std::max(14.0, width * std::min(1.0, e.view.span / f.dur)));
-            const double range = std::max(0.0, f.dur - e.view.span), travel = width - thumb;
-            if (range > 0 && travel > 0) {
-                const double tx = f.lay.tlX0 + travel * std::clamp(e.view.start / range, 0.0, 1.0);
+            const auto bar = MeasureScrollbar(f.lay, e.view.span, f.dur);
+            if (bar.CanScroll()) {
+                const double thumbLeft =
+                    f.lay.tlX0 + bar.travel * std::clamp(e.view.start / bar.rangeMs, 0.0, 1.0);
                 e.drag = Drag::ScrollTimeline;
-                e.dragOffset = id == "thumb" ? std::clamp(f.mx - tx, 0.0, thumb) : thumb * 0.5;
-                e.view.start = std::clamp((f.mx - e.dragOffset - f.lay.tlX0) / travel, 0.0, 1.0) * range;
+                e.dragOffset =
+                    id == "thumb" ? std::clamp(f.mx - thumbLeft, 0.0, bar.thumbWidth) : bar.thumbWidth * 0.5;
+                e.view.start = bar.StartMs(f.mx - e.dragOffset - f.lay.tlX0);
             }
         } else {
             return false;
@@ -816,12 +838,9 @@ namespace perlin::replay {
                 else
                     EditorSetRange(false, std::max(nt, replayUi.inMs >= 0 ? replayUi.inMs + 1 : 0.0), f.dur);
             } else if (e.drag == Drag::ScrollTimeline) {
-                const double width = std::max(0.0f, f.lay.tlX1 - f.lay.tlX0);
-                const double thumb =
-                    std::min(width, std::max(14.0, width * std::min(1.0, e.view.span / f.dur)));
-                const double range = std::max(0.0, f.dur - e.view.span), travel = width - thumb;
-                if (range > 0 && travel > 0)
-                    e.view.start = std::clamp((f.mx - e.dragOffset - f.lay.tlX0) / travel, 0.0, 1.0) * range;
+                const auto bar = MeasureScrollbar(f.lay, e.view.span, f.dur);
+                if (bar.CanScroll())
+                    e.view.start = bar.StartMs(f.mx - e.dragOffset - f.lay.tlX0);
             }
             return;
         }
