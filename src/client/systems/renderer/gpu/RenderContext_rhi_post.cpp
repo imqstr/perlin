@@ -15,6 +15,7 @@
 namespace perlin {
     using namespace post;
     namespace {
+        constexpr int kScreenTarget = -1;
         constexpr View kWorldViews[] = {View::World, View::WorldLate, View::Entity, View::Late};
     }
 
@@ -232,7 +233,7 @@ namespace perlin {
                                         params.modPost.enabled || packActive || javaActive || PackRunning(),
                                     PERLIN_ENV("PERLIN_NO_POST_FUSION") != nullptr);
         const uint32_t required = (plan.temporal ? 2u : 1u) + unsigned(sharpen) - unsigned(plan.fusedSpatial);
-        if (!((plan.temporal || spatial) && (!required || EnsureUpscaleTargets(required)))) {
+        if ((!plan.temporal && !spatial) || (required && !EnsureUpscaleTargets(required))) {
             plan.fusedSpatial = false;
             plan.temporal = false;
             return;
@@ -251,9 +252,17 @@ namespace perlin {
             vd.colorFormat = s.target.colorFormat;
             vd.depthFormat = conduit::format::unknown;
         };
-        addPass(plan.fusedSpatial && !sharpen ? -1 : plan.temporal ? 1 - post.upHistory : 0, View::Up0);
-        if (sharpen)
-            addPass(plan.fusedSpatial ? -1 : plan.temporal ? 2 : 1, View::Up1);
+        // Temporal history alternates between slots 0 and 1. Sharpening needs a separate target.
+        int resolveTarget = kScreenTarget;
+        if (!plan.fusedSpatial || sharpen)
+            resolveTarget = plan.temporal ? 1 - post.upHistory : 0;
+        addPass(resolveTarget, View::Up0);
+        if (sharpen) {
+            int sharpenTarget = kScreenTarget;
+            if (!plan.fusedSpatial)
+                sharpenTarget = plan.temporal ? 2 : 1;
+            addPass(sharpenTarget, View::Up1);
+        }
     }
 
     void RenderContext_rhi::PlanOutputStage() {
@@ -314,7 +323,8 @@ namespace perlin {
             // When switching into a runtime pack, release the old built-in
             // render targets immediately (different renderer and potentially
             // large allocations). Otherwise keep them warm during brief menu transitions.
-            if (post.worldColor && (PackRunning() || post.inactiveFrames >= 120))
+            constexpr uint32_t maxInactiveFrames = 120;
+            if (post.worldColor && (PackRunning() || post.inactiveFrames >= maxInactiveFrames))
                 DestroyPostTargets();
             else if (post.worldColor)
                 ++post.inactiveFrames;
@@ -430,8 +440,9 @@ namespace perlin {
         const bool spatial = !noUpscale && jpackUpscaler != upscaler::kOff && scale < 0.999f;
         const bool aa = params.antiAliasing > 0;
         // Keep a completed image even at native resolution, with AA disabled.
-        const bool want = PackRunning() && ProgramIndex(Program::Upscale) >= 0 && width > 0 && height > 0;
-        if (!want) {
+        const bool keepPackImage =
+            PackRunning() && ProgramIndex(Program::Upscale) >= 0 && width > 0 && height > 0;
+        const auto retirePackImage = [this, keepPackImage] {
             post.packLowValid = post.packWaiting = false;
             ReleasePostTexture(post.packDepth);
             post.upHistoryValid = false;
@@ -441,28 +452,24 @@ namespace perlin {
                 postTextures.erase(std::remove(postTextures.begin(), postTextures.end(), post.packLow),
                                    postTextures.end());
                 gpu.DestroyTexture(post.packLow);
-                post.packLow = {};
-                post.packLowW = post.packLowH = 0;
+                if (!keepPackImage) {
+                    post.packLow = {};
+                    post.packLowW = post.packLowH = 0;
+                }
             }
+        };
+        if (!keepPackImage) {
+            retirePackImage();
             return false;
         }
-        const uint32_t iw = std::max(1u, static_cast<uint32_t>(static_cast<float>(width) * scale));
-        const uint32_t ih = std::max(1u, static_cast<uint32_t>(static_cast<float>(height) * scale));
-        if (!post.packLow || post.packLowW != iw || post.packLowH != ih) {
-            post.packLowValid = post.packWaiting = false;
-            ReleasePostTexture(post.packDepth);
-            post.upHistoryValid = false;
-            if (post.packLow) {
-                if (gpu.Api() != conduit::api::webgpu)
-                    gpu.Dev().wait_idle();
-                postTextures.erase(std::remove(postTextures.begin(), postTextures.end(), post.packLow),
-                                   postTextures.end());
-                gpu.DestroyTexture(post.packLow);
-            }
-            post.packLow =
-                MakeTarget(gpu, iw, ih, conduit::format::rgba8_unorm, kColorRt, "pack completed color");
-            post.packLowW = post.packLow ? iw : 0;
-            post.packLowH = post.packLow ? ih : 0;
+        const uint32_t inputWidth = std::max(1u, static_cast<uint32_t>(static_cast<float>(width) * scale));
+        const uint32_t inputHeight = std::max(1u, static_cast<uint32_t>(static_cast<float>(height) * scale));
+        if (!post.packLow || post.packLowW != inputWidth || post.packLowH != inputHeight) {
+            retirePackImage();
+            post.packLow = MakeTarget(gpu, inputWidth, inputHeight, conduit::format::rgba8_unorm, kColorRt,
+                                      "pack completed color");
+            post.packLowW = post.packLow ? inputWidth : 0;
+            post.packLowH = post.packLow ? inputHeight : 0;
             if (!post.packLow)
                 return false;
             postTextures.push_back(post.packLow);
@@ -498,9 +505,9 @@ namespace perlin {
             }
         };
         if (filter) {
-            add(View::Up0, (sharpen || aa) ? 0 : -1);
+            add(View::Up0, (sharpen || aa) ? 0 : kScreenTarget);
             if (sharpen)
-                add(View::Up1, aa ? 1 : -1);
+                add(View::Up1, aa ? 1 : kScreenTarget);
         }
         if (aa || !filter)
             PlanOutputStage();
