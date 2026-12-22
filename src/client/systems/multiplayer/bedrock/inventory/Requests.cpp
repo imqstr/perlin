@@ -12,6 +12,18 @@
 #include "client/systems/multiplayer/bedrock/inventory/Actions.hpp"
 
 namespace perlin {
+    namespace {
+        constexpr size_t kMaxQueuedActions = 256;
+        constexpr auto kRequestTimeout = std::chrono::milliseconds(1500);
+
+        void ClearPredictedStackId(proto::ItemV4& item) {
+            if (item.hasStackId && item.stackId.value_or(0) <= 0) {
+                item.hasStackId = false;
+                item.stackId.reset();
+            }
+        }
+    }
+
     bedrock::InventoryState::InventoryState(GameSession& owner) : game(owner) {}
 
     using namespace proto;
@@ -38,12 +50,12 @@ namespace perlin {
     session::ItemStackInfo& bedrock::InventoryState::InfoLocked(int a) {
         auto& slots = game.inventory;
 
-        if (a < 9)
+        if (a < inventory::kHotbarCount)
             return slots.hotbar[a];
-        if (a < 36)
-            return slots.main[a - 9];
-        if (a < 40)
-            return slots.armor[a - 36];
+        if (a < inventory::kInventoryCount)
+            return slots.main[a - inventory::kHotbarCount];
+        if (a < inventory::kOffhand)
+            return slots.armor[a - inventory::kArmor0];
         if (a == inventory::kOffhand)
             return slots.offhand;
         if (a < inventory::kOutput)
@@ -64,7 +76,7 @@ namespace perlin {
             return chestRaw[a - inventory::kChest0];
         if (a >= inventory::kHorse0 && a < inventory::kChest0)
             return horseRaw[a - inventory::kHorse0];
-        return a < 36 ? inventoryRaw[a] : extraRaw[a - 36];
+        return a < inventory::kInventoryCount ? inventoryRaw[a] : extraRaw[a - inventory::kInventoryCount];
     }
 
     int bedrock::InventoryState::WearableSwapSlotLocked(int heldAddress, bool creative) {
@@ -94,14 +106,14 @@ namespace perlin {
             return chest[a - inventory::kChest0];
         if (a >= inventory::kHorse0)
             return horse[a - inventory::kHorse0];
-        return a < 36 ? raw[a] : extra[a - 36];
+        return a < inventory::kInventoryCount ? raw[a] : extra[a - inventory::kInventoryCount];
     }
 
     const GameSession::ItemStackInfo& bedrock::InventoryState::InvSnapshot::Info(int a) const {
-        if (a < 9)
+        if (a < inventory::kHotbarCount)
             return view.hotbar[a];
-        if (a < 36)
-            return view.main[a - 9];
+        if (a < inventory::kInventoryCount)
+            return view.main[a - inventory::kHotbarCount];
         if (a < inventory::kOffhand)
             return view.armor[a - inventory::kArmor0];
         if (a == inventory::kOffhand)
@@ -178,9 +190,8 @@ namespace perlin {
     void bedrock::InventoryState::Enqueue(std::function<bool(ItemStackRequest&)> op) {
         {
             std::lock_guard lock(game.statusMutex);
-            // Retain manual clicks in order, not an unlimited queue of stale
-            // operations after a stalled or disconnected server.
-            if (queue.size() >= 256)
+            // Bound the backlog when a server stops acknowledging clicks.
+            if (queue.size() >= kMaxQueuedActions)
                 return;
             queue.push_back(std::move(op));
         }
@@ -208,9 +219,10 @@ namespace perlin {
                 std::lock_guard lock(game.statusMutex);
                 if (inFlight.empty() && queue.empty() && !closeWanted)
                     return;
+                // Pausing stops dispatch, but pending requests age in real time.
                 const auto now = std::chrono::steady_clock::now();
                 if (!inFlight.empty()) {
-                    if (now - inFlight.begin()->second < std::chrono::milliseconds(1500))
+                    if (now - inFlight.begin()->second < kRequestTimeout)
                         return;
                     // The server may have applied an unacknowledged request.
                     // Revert only still-owned predictions and abandon dependent
@@ -229,6 +241,7 @@ namespace perlin {
                     queue.pop_front();
                     ItemStackRequest r;
                     r.requestId = nextStackRequestId;
+                    // Client stack requests use descending negative odd IDs.
                     nextStackRequestId -= 2;
                     r.cause = static_cast<ItemStackRequestCause>(-1);
                     InvSnapshot snapshot = CaptureInventoryLocked();
@@ -289,7 +302,7 @@ namespace perlin {
         pkt.transaction.transactionType = TransactionTransactionType::Normal;
         const auto place = [&](int a, int& window, int& slot) {
             slot = a;
-            if (a < 36) {
+            if (a < inventory::kInventoryCount) {
                 window = static_cast<int>(WindowID::Inventory);
                 return true;
             }
@@ -330,49 +343,31 @@ namespace perlin {
             }
             return false;
         };
-        const auto oldRaw = [&](int a) -> const ItemV4& {
-            if (a < 36)
-                return before.raw[a];
-            if (a >= inventory::kChest0)
-                return before.chest[a - inventory::kChest0];
-            if (a >= inventory::kHorse0)
-                return before.horse[a - inventory::kHorse0];
-            return before.extra[a - 36];
-        };
         const auto same = [](const ItemV4& x, const ItemV4& y) {
             return x.count == y.count && SameStack(x, y);
         };
         for (int a = 0; a < inventory::kChest0 + static_cast<int>(before.chest.size()); ++a) {
             if (a == inventory::kOutput)
                 continue;
-            const ItemV4& was = oldRaw(a);
+            const ItemV4& was = before.Raw(a);
             ItemV4 now = RawLocked(a);
             if (same(was, now))
                 continue;
             int window = 0, slot = 0;
             if (!place(a, window, slot))
                 return false;
-            if (now.hasStackId && now.stackId.value_or(0) <= 0) {
-                now.hasStackId = false;
-                now.stackId.reset();
-            }
+            ClearPredictedStackId(now);
             TransactionActionsEntry e;
             e.sourceType = TransactionActionsEntrySourceType::Container;
             e.windowId = static_cast<int8_t>(window);
             e.slot = static_cast<uint32_t>(slot);
             e.oldItem = was;
-            if (e.oldItem.hasStackId && e.oldItem.stackId.value_or(0) <= 0) {
-                e.oldItem.hasStackId = false;
-                e.oldItem.stackId.reset();
-            }
+            ClearPredictedStackId(e.oldItem);
             e.newItem = now;
             pkt.transaction.actions.push_back(std::move(e));
         }
         for (ItemV4& dropped : legacyDrops) {
-            if (dropped.hasStackId && dropped.stackId.value_or(0) <= 0) {
-                dropped.hasStackId = false;
-                dropped.stackId.reset();
-            }
+            ClearPredictedStackId(dropped);
             TransactionActionsEntry w;
             w.sourceType = TransactionActionsEntrySourceType::WorldInteraction;
             w.flags = 0u;
