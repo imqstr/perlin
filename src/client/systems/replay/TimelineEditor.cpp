@@ -8,18 +8,15 @@ namespace perlin::replay {
     namespace {
         constexpr std::array<float, 14> kSpeedLadder = {0.05f, 0.1f, 0.25f, 0.5f,  0.75f, 1.0f,  1.5f,
                                                         2.0f,  4.0f, 8.0f,  16.0f, 32.0f, 64.0f, 100.0f};
-        constexpr double kSelectTolerance = 51.0;
-        constexpr double kResortTolerance = 0.5;
+        constexpr double kSelectToleranceMs = 51.0;
+        constexpr double kResortToleranceMs = 0.5;
 
-        template <class F> decltype(auto) WithTrack(Timeline& tl, int track, F&& f) {
-            return track == kCameraTrack  ? f(tl.camera)
-                   : track == kSpeedTrack ? f(tl.speed)
-                                          : f(tl.timeOfDay);
-        }
-        template <class F> decltype(auto) WithTrack(const Timeline& tl, int track, F&& f) {
-            return track == kCameraTrack  ? f(tl.camera)
-                   : track == kSpeedTrack ? f(tl.speed)
-                                          : f(tl.timeOfDay);
+        template <class F> decltype(auto) WithTrack(Timeline& timeline, int track, F&& visit) {
+            if (track == kCameraTrack)
+                return visit(timeline.camera);
+            if (track == kSpeedTrack)
+                return visit(timeline.speed);
+            return visit(timeline.timeOfDay);
         }
     }
 
@@ -71,7 +68,7 @@ namespace perlin::replay {
     void TimelineEditor::SelectAdded(int track, double tMs) {
         sel.track = track;
         for (int i = 0; i < Count(track); i++)
-            if (std::fabs(KeyTime(track, i) - tMs) < kSelectTolerance)
+            if (std::fabs(KeyTime(track, i) - tMs) < kSelectToleranceMs)
                 sel.index = i;
     }
 
@@ -85,7 +82,7 @@ namespace perlin::replay {
         if (sel.track < 0 || sel.track >= kTrackCount)
             return;
         for (int i = 0; i < Count(sel.track); i++)
-            if (std::fabs(KeyTime(sel.track, i) - selectedTMs) < kResortTolerance) {
+            if (std::fabs(KeyTime(sel.track, i) - selectedTMs) < kResortToleranceMs) {
                 sel.index = i;
                 break;
             }
@@ -109,7 +106,7 @@ namespace perlin::replay {
     bool TimelineEditor::CycleInterp(int direction) {
         if (!Valid())
             return false;
-        constexpr int kInterpCount = 6;
+        constexpr int kInterpCount = static_cast<int>(Interp::EaseInOut) + 1;
         SetInterp(sel.track, sel.index,
                   static_cast<Interp>(
                       (static_cast<int>(InterpOf(sel.track, sel.index)) + direction + kInterpCount) %
