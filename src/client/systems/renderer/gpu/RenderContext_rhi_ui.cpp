@@ -742,6 +742,59 @@ namespace perlin {
         return ready;
     }
 
+    namespace {
+        View UiView(UiLayer layer) {
+            switch (layer) {
+            case UiLayer::World:
+                return View::Entity;
+            case UiLayer::WorldLate:
+                return View::Late;
+            case UiLayer::Hand:
+                return View::Hand;
+            case UiLayer::Doll:
+                return View::Doll;
+            case UiLayer::HudDoll:
+                return View::HudDoll;
+            case UiLayer::Debug:
+                return View::Debug;
+            case UiLayer::Top:
+                return View::Top;
+            case UiLayer::Export:
+                return View::ExportUi;
+            case UiLayer::Gui:
+                return View::Gui;
+            }
+            return View::Gui;
+        }
+
+        Program UiProgram(const UiDraw& draw, DrawMaterial domain, bool glint) {
+            if (glint)
+                return Program::EntityGlint;
+            switch (domain) {
+            case DrawMaterial::Particle:
+                return draw.alphaCutoff >= kParticleCutoutThreshold ? Program::ParticleCutout
+                                                                    : Program::Particle;
+            case DrawMaterial::Weather:
+                return Program::Weather;
+            case DrawMaterial::Cracks:
+                return Program::Cracks;
+            case DrawMaterial::Nametag:
+                return draw.texture ? Program::Ui : Program::Nametag;
+            case DrawMaterial::Entity:
+                if (draw.colorMask)
+                    return Program::EntityMask;
+                if (draw.emissive == kEntityEmissive)
+                    return Program::EntityEmissive;
+                if (draw.emissive == kEntityEmissiveOnly)
+                    return Program::EntityEmissiveOnly;
+                return Program::Entity;
+            case DrawMaterial::Auto:
+                return Program::Ui;
+            }
+            return Program::Ui;
+        }
+    }
+
     void RenderContext_rhi::UiSubmit(UiLayer layer, const UiDraw& input) {
         if (!initialized || !frameOpen)
             return;
@@ -810,15 +863,7 @@ namespace perlin {
             vertices = {page.vb.Buffer(), static_cast<uint64_t>(mesh.vFirst) * sizeof(UiVertex)};
             indices = {page.ib.Buffer(), static_cast<uint64_t>(mesh.iFirst) * sizeof(uint32_t)};
         }
-        const View view = layer == UiLayer::World       ? View::Entity
-                          : layer == UiLayer::WorldLate ? View::Late
-                          : layer == UiLayer::Hand      ? View::Hand
-                          : layer == UiLayer::Doll      ? View::Doll
-                          : layer == UiLayer::HudDoll   ? View::HudDoll
-                          : layer == UiLayer::Debug     ? View::Debug
-                          : layer == UiLayer::Top       ? View::Top
-                          : layer == UiLayer::Export    ? View::ExportUi
-                                                        : View::Gui;
+        const View view = UiView(layer);
 
         if (layer == UiLayer::World && shadow.active && shadow.entities && !glint && draw.depth &&
             draw.depthWrite && draw.blend != gpu::kUiAdditiveBlend &&
@@ -848,27 +893,9 @@ namespace perlin {
         const bool world = layer == UiLayer::World || layer == UiLayer::WorldLate;
         const bool entityView =
             world || layer == UiLayer::Hand || layer == UiLayer::Doll || layer == UiLayer::HudDoll;
-        const DrawMaterial domain = draw.material == DrawMaterial::Auto
-                                        ? (entityView ? DrawMaterial::Entity : DrawMaterial::Auto)
-                                        : draw.material;
-
-        Program program = Program::Ui;
-        if (glint)
-            program = Program::EntityGlint;
-        else if (domain == DrawMaterial::Particle)
-            program =
-                draw.alphaCutoff >= kParticleCutoutThreshold ? Program::ParticleCutout : Program::Particle;
-        else if (domain == DrawMaterial::Weather)
-            program = Program::Weather;
-        else if (domain == DrawMaterial::Cracks)
-            program = Program::Cracks;
-        else if (domain == DrawMaterial::Nametag)
-            program = draw.texture ? Program::Ui : Program::Nametag;
-        else if (domain == DrawMaterial::Entity)
-            program = draw.colorMask                         ? Program::EntityMask
-                      : draw.emissive == kEntityEmissive     ? Program::EntityEmissive
-                      : draw.emissive == kEntityEmissiveOnly ? Program::EntityEmissiveOnly
-                                                             : Program::Entity;
+        const DrawMaterial domain =
+            draw.material == DrawMaterial::Auto && entityView ? DrawMaterial::Entity : draw.material;
+        const Program program = UiProgram(draw, domain, glint);
 
         DrawState state = Base(program, draw.depth && !glint, draw.depthWrite, ToRhi(draw.depthFunc));
         state.layout = gpu::VertexLayout::Ui;
@@ -925,8 +952,6 @@ namespace perlin {
             worldBounds[1] = c.y;
             worldBounds[2] = c.z;
             worldBounds[3] = mesh.bounds[3] * scale;
-        } else {
-            worldBounds[3] = -1.0f;
         }
         std::memcpy(slot.data, &inst, sizeof(inst));
         DrawCall dc;
