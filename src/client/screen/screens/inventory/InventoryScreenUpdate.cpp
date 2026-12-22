@@ -129,17 +129,13 @@ namespace perlin::screen {
         if (chestOpened)
             menuPage = 0;
 
-        if (live && !live->IsJava()) {
-            if (now - lastWarm > kChestWarmInterval) {
-                lastWarm = now;
-                this->chestUi.Warm(host.serverPackDirectories());
-            }
+        if (live && !live->IsJava() && (chestOpened || now - lastWarm > kChestWarmInterval)) {
+            lastWarm = now;
+            this->chestUi.Warm(host.serverPackDirectories());
         }
         if (((!this->IsOpen() && (workbenchOpened || horseOpened || chestOpened)) ||
              (chestOpened && live && !live->IsJava())) &&
             !host.screens.IsOpen(Id::Death)) {
-            if (chestOpened && live && !live->IsJava())
-                this->chestUi.Warm(host.serverPackDirectories());
             Open(now);
         }
         if (!this->IsOpen() && canOpen &&
@@ -530,8 +526,6 @@ namespace perlin::screen {
         for (const auto& it : v.work)
             sig(it);
         if (v.chestRows > 0) {
-            if (!v.javaEdition)
-                this->chestUi.Warm(host.serverPackDirectories());
             signature += "K" + std::to_string(v.chestRows) + ":" + std::to_string(v.chestSlotCount) + v.title;
             for (const auto& it : v.chestItems) {
                 sig(it);
