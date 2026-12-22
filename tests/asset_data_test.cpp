@@ -120,10 +120,27 @@ int main(int argc, char** argv) {
         Check(!ui::ParseFontProviderTables("not json", scratch, error), "non-JSON glyph tables rejected");
         Check(!ui::ParseFontProviderTables("{\"nonlatin\":[1],\"accented\":[]}", scratch, error),
               "wrong-size glyph table rejected");
-        std::string bad = resources::ReadText(resources::path::kFontGlyphTables);
-        const size_t at = bad.find("[") + 1;
-        bad.replace(at, 0, "-5, ");
-        Check(!ui::ParseFontProviderTables(bad, scratch, error), "negative code point rejected");
+        const std::string source = resources::ReadText(resources::path::kFontGlyphTables);
+        const size_t open = source.find('[');
+        const size_t comma = source.find(',', open);
+        Check(comma != std::string::npos, "glyph fixture contains a first cell");
+        if (comma != std::string::npos) {
+            std::string oversized = source;
+            oversized.insert(open + 1, "-5, ");
+            Check(!ui::ParseFontProviderTables(oversized, scratch, error), "extra glyph rejected");
+
+            // Replace one cell so each invalid value reaches validation after the size check.
+            for (const char* invalid : {"-5", "0.5", "1114112", "null", "true", R"("65")"}) {
+                std::string bad = source;
+                bad.replace(open + 1, comma - open - 1, invalid);
+                scratch = tables;
+                error.clear();
+                Check(!ui::ParseFontProviderTables(bad, scratch, error), "invalid glyph rejected");
+                Check(error.find("not a code point") != std::string::npos, "glyph value diagnostic");
+                Check(scratch.nonlatin == tables.nonlatin && scratch.accented == tables.accented,
+                      "invalid glyph leaves both tables unchanged");
+            }
+        }
     }
     if (failures == 0)
         std::puts("asset_data_test: ok");
