@@ -187,7 +187,8 @@ namespace perlin::replay {
         struct EditorFrame;
         bool EditorKeyEdge(int code);
         void EditorSeek(const EditorFrame& f, double ms, bool force);
-        void EditorTogglePlay();
+        void TogglePlayback();
+        static CameraMode NextCameraMode(CameraMode mode);
         void EditorGoToView(const CamKey& key);
         void AdoptCameraKey(const CamKey& key);
         void EditorOpenOptions(const EditorFrame& f);

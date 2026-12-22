@@ -172,6 +172,22 @@ namespace perlin::replay {
         host.ReturnToReplayList(hud);
     }
 
+    void Studio::TogglePlayback() {
+        // Keep unsigned subtraction so zero-duration replays only restart at AtEnd().
+        constexpr uint32_t restartWindowMs = 1;
+        if (replayCtl.AtEnd() || replayCtl.TimeMs() >= replayCtl.DurationMs() - restartWindowMs) {
+            replayCtl.Seek(0);
+            replayCtl.SetPaused(false);
+        } else {
+            replayCtl.SetPaused(!replayCtl.Paused());
+        }
+    }
+
+    CameraMode Studio::NextCameraMode(CameraMode mode) {
+        constexpr int modeCount = static_cast<int>(CameraMode::Keyframes) + 1;
+        return static_cast<CameraMode>((static_cast<int>(mode) + 1) % modeCount);
+    }
+
     void Studio::ReleaseCameraInput() {
         replayUi.grab = false;
         replayUi.cameraInput.Cancel();
@@ -443,12 +459,7 @@ namespace perlin::replay {
             SetStatus(replayUi.grab ? "Mouse captured - Tab or Esc to release" : "Mouse released");
         }
         const auto togglePlay = [&] {
-            if (replayCtl.AtEnd() || replayCtl.TimeMs() >= replayCtl.DurationMs() - 1) {
-                replayCtl.Seek(0);
-                replayCtl.SetPaused(false);
-            } else {
-                replayCtl.SetPaused(!replayCtl.Paused());
-            }
+            TogglePlayback();
             replayUi.signature.clear();
         };
         const auto setSpeed = [&](int idx) {
@@ -469,8 +480,7 @@ namespace perlin::replay {
         if (kPeriod)
             setSpeed(replayUi.speedIdx + 1);
         const auto cycleCamera = [&] {
-            replayCtl.cameraMode =
-                static_cast<replay::CameraMode>((static_cast<int>(replayCtl.cameraMode) + 1) % 3);
+            replayCtl.cameraMode = NextCameraMode(replayCtl.cameraMode);
             replayUi.signature.clear();
             static const char* const names[] = {"Camera: free", "Camera: recorded player",
                                                 "Camera: keyframe path"};

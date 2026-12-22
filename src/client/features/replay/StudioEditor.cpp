@@ -85,15 +85,6 @@ namespace perlin::replay {
         }
     }
 
-    void Studio::EditorTogglePlay() {
-        if (replayCtl.AtEnd() || replayCtl.TimeMs() >= replayCtl.DurationMs() - 1) {
-            replayCtl.Seek(0);
-            replayCtl.SetPaused(false);
-        } else {
-            replayCtl.SetPaused(!replayCtl.Paused());
-        }
-    }
-
     void Studio::EditorGoToView(const replay::CamKey& ck) {
         replayCtl.cameraMode = CameraMode::Free;
         camera.x = static_cast<float>(ck.x);
@@ -287,7 +278,7 @@ namespace perlin::replay {
             return false;
         }
         if (space)
-            EditorTogglePlay();
+            TogglePlayback();
         const double jump = f.shift ? kFineJumpMs : kJumpMs;
         if (j)
             EditorSeek(f, replayCtl.SeekTargetMs() - jump, true);
@@ -531,11 +522,8 @@ namespace perlin::replay {
         }();
         timelineDirty |= edited;
         if (base == "s_goview") {
-            if (const replay::CamKey* ck = keys.SelectedCamera()) {
-                EditorGoToView(*ck);
-                if (replayCtl.cameraMode == replay::CameraMode::Keyframes)
-                    replayCtl.cameraMode = replay::CameraMode::Free;
-            }
+            if (const CamKey* key = keys.SelectedCamera())
+                EditorGoToView(*key);
         } else if (base == "v_hud") {
             timelineDirty = true;
             replayUi.hideHud = !replayUi.hideHud;
@@ -598,10 +586,9 @@ namespace perlin::replay {
             return false;
         }
         if (id == "m_camera") {
-            int mode = (static_cast<int>(replayCtl.cameraMode) + 1) % 3;
-            if (mode == static_cast<int>(CameraMode::Keyframes) && timeline.camera.empty())
-                mode = 0;
-            replayCtl.cameraMode = static_cast<CameraMode>(mode);
+            const auto next = NextCameraMode(replayCtl.cameraMode);
+            replayCtl.cameraMode =
+                next == CameraMode::Keyframes && timeline.camera.empty() ? CameraMode::Free : next;
         } else if (id == "m_hud") {
             replayUi.hideHud = !replayUi.hideHud;
             timelineDirty = true;
@@ -621,7 +608,7 @@ namespace perlin::replay {
         else if (id == "t_back")
             EditorSeek(f, f.t - kJumpMs, true);
         else if (id == "t_play")
-            EditorTogglePlay();
+            TogglePlayback();
         else if (id == "t_fwd")
             EditorSeek(f, f.t + kJumpMs, true);
         else if (id == "t_end")
