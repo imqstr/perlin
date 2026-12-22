@@ -6,6 +6,8 @@ namespace perlin {
         InventoryState& items;
         proto::ItemStackRequest& request;
         bool QuickMove(int src, const std::vector<std::pair<int, int>>& ranges, int limit = -1);
+        void PrepareCreativeOutput(proto::ItemStackRequestActionsEntry& craft, uint32_t entryId,
+                                   const session::ItemStackInfo& output, const proto::ItemV4& raw);
         void CraftPrelude(session::ItemStackInfo outInfo, const proto::ItemV4& outRaw, uint32_t recipeId,
                           bool workbench, uint8_t crafts = 1);
         bool Move(int src, int dst, int n);
