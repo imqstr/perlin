@@ -5,6 +5,21 @@
 
 namespace perlin {
     using namespace proto;
+    namespace {
+        constexpr size_t kReplayUndoBytes = static_cast<size_t>(768) << 20;
+
+        void AppendBlockAction(std::vector<session::ReplayClientEvent>& events, const auto& action) {
+            session::ReplayClientEvent event;
+            event.kind = session::ReplayClientEvent::Kind::BlockAction;
+            event.action = static_cast<uint32_t>(action.action);
+            event.x = action.position.x;
+            event.y = action.position.y;
+            event.z = action.position.z;
+            event.face = action.face;
+            events.push_back(event);
+        }
+    }
+
     void GameSession::BeginReplayMode(const std::string& name, uint64_t localRuntimeId, int protocol) {
         cameraEffects.Reset();
         ResetLocalPlayer();
@@ -22,7 +37,7 @@ namespace perlin {
         }
         net::context::SetProtocol(protocol);
         state = State::InGame;
-        netLevel.EnableUndo(static_cast<size_t>(768) << 20);
+        netLevel.EnableUndo(kReplayUndoBytes);
     }
 
     bool GameSession::IsReplay() const {
@@ -31,7 +46,7 @@ namespace perlin {
 
     void GameSession::ReplaySelectSlot(int slot) {
         std::lock_guard lock(statusMutex);
-        inventory.selected = std::clamp(slot, 0, 8);
+        inventory.selected = std::clamp(slot, 0, inventory::kHotbarCount - 1);
     }
 
     void GameSession::TakeReplayClientEvents(std::vector<ReplayClientEvent>& out) {
@@ -45,55 +60,40 @@ namespace perlin {
             return;
         if (!observers.replayClientReady) {
             observers.replayClientReady = true;
-            observers.replayClientDispatcher.On<AnimatePacket>([this](const AnimatePacket& p) {
-                if (p.actionId != AnimatePacketActionId::SwingArm)
+            observers.replayClientDispatcher.On<AnimatePacket>([this](const AnimatePacket& packet) {
+                if (packet.actionId != AnimatePacketActionId::SwingArm)
                     return;
-                ReplayClientEvent e;
-                e.kind = ReplayClientEvent::Kind::Swing;
-                observers.replayClientEvents.push_back(e);
+                ReplayClientEvent event;
+                event.kind = ReplayClientEvent::Kind::Swing;
+                observers.replayClientEvents.push_back(event);
             });
-            observers.replayClientDispatcher.On<MobEquipmentPacket>([this](const MobEquipmentPacket& p) {
-                ReplayClientEvent e;
-                e.kind = ReplayClientEvent::Kind::Hotbar;
-                e.slot = p.selectedSlot;
-                observers.replayClientEvents.push_back(e);
+            observers.replayClientDispatcher.On<MobEquipmentPacket>([this](const MobEquipmentPacket& packet) {
+                ReplayClientEvent event;
+                event.kind = ReplayClientEvent::Kind::Hotbar;
+                event.slot = packet.selectedSlot;
+                observers.replayClientEvents.push_back(event);
             });
-            observers.replayClientDispatcher.On<PlayerActionPacket>([this](const PlayerActionPacket& p) {
-                ReplayClientEvent e;
-                e.kind = ReplayClientEvent::Kind::BlockAction;
-                e.action = static_cast<uint32_t>(p.action);
-                e.x = p.position.x;
-                e.y = p.position.y;
-                e.z = p.position.z;
-                e.face = p.face;
-                observers.replayClientEvents.push_back(e);
+            observers.replayClientDispatcher.On<PlayerActionPacket>([this](const PlayerActionPacket& packet) {
+                AppendBlockAction(observers.replayClientEvents, packet);
             });
-            observers.replayClientDispatcher.On<PlayerAuthInputPacket>([this](const auto& p) {
-                const auto each = [&](const auto& list) {
-                    for (const auto& a : list) {
-                        ReplayClientEvent e;
-                        e.kind = ReplayClientEvent::Kind::BlockAction;
-                        e.action = static_cast<uint32_t>(a.action);
-                        e.x = a.position.x;
-                        e.y = a.position.y;
-                        e.z = a.position.z;
-                        e.face = a.face;
-                        observers.replayClientEvents.push_back(e);
-                    }
+            observers.replayClientDispatcher.On<PlayerAuthInputPacket>([this](const auto& packet) {
+                const auto appendActions = [&](const auto& list) {
+                    for (const auto& action : list)
+                        AppendBlockAction(observers.replayClientEvents, action);
                 };
-                if constexpr (requires { p.blockAction.has_value(); }) {
-                    if (p.blockAction.has_value())
-                        each(*p.blockAction);
+                if constexpr (requires { packet.blockAction.has_value(); }) {
+                    if (packet.blockAction.has_value())
+                        appendActions(*packet.blockAction);
                 } else {
-                    each(p.blockAction);
+                    appendActions(packet.blockAction);
                 }
             });
         }
         observers.replayClientDispatcher.Dispatch(id, body.data(), body.size());
     }
 
-    void GameSession::SetPacketHandler(PacketHandler h) {
-        observers.onPacket = std::move(h);
+    void GameSession::SetPacketHandler(PacketHandler handler) {
+        observers.onPacket = std::move(handler);
     }
 
     void GameSession::SetDroppedPackets(std::vector<uint32_t> ids) {
@@ -122,15 +122,15 @@ namespace perlin {
         observers.dropOutActive.store(!observers.droppedOut.empty(), std::memory_order_release);
     }
 
-    void GameSession::SetRecordTap(RecordTap t) {
+    void GameSession::SetRecordTap(RecordTap tap) {
         std::lock_guard<std::mutex> lk(observers.tapMutex);
-        observers.recordTap = std::move(t);
+        observers.recordTap = std::move(tap);
         observers.tapActive.store(static_cast<bool>(observers.recordTap), std::memory_order_release);
     }
 
-    void GameSession::SetSentTap(SentTap t) {
+    void GameSession::SetSentTap(SentTap tap) {
         std::lock_guard<std::mutex> lk(observers.tapMutex);
-        observers.sentTap = std::move(t);
+        observers.sentTap = std::move(tap);
         observers.sentTapActive.store(static_cast<bool>(observers.sentTap), std::memory_order_release);
     }
 }
