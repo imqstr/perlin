@@ -848,7 +848,9 @@ namespace perlin {
             if (replayStudio.ImportMedia(dropped))
                 continue;
             const bool onShaders = pause.IsOpen() && pause.view == pause_view::kOptions &&
-                                   pause.optionsUi.page == options_page::kShaderPacks;
+                                   (pause.optionsUi.page == options_page::kShaderPacks ||
+                                    (pause.panelSaved && pause.optionsUi.page == options_page::kMain &&
+                                     pause.panel.page == screen::settings::Page::Shaders));
             const bool onWardrobe = pause.IsOpen() && pause.view == pause_view::kWardrobe && ext == ".png";
             const bool onMods = pause.IsOpen() && pause.view == pause_view::kMods;
             const bool dropIsCape = str::Lower(src.filename().string()).contains("cape");
@@ -874,6 +876,8 @@ namespace perlin {
                               : "Added " + src.filename().string() + " to " + sub,
                             hudAnim.ticks);
             pause.packUi.foundAt = {};
+            pause.panel.scanResources = pause.panel.scanShaders = {};
+            pause.panel.descriptions.clear();
             pause.wardrobe.listedAt = {};
             pause.optionsUi.signature.clear();
         }

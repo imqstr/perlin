@@ -26,7 +26,7 @@ namespace perlin::screen {
         m.navigate = navigate;
         const bool redesigned = ui::UiExperiments() && this->view == pause_view::kOptions &&
                                 optionsUi.page == options_page::kMain;
-        if (redesigned && panelSaved && !down && !leftDown && !panel.focused && !optionsUi.rightDown &&
+        if (redesigned && panelSaved && !down && !leftDown && optionsUi.bindCapture < 0 && !panel.focused && !optionsUi.rightDown &&
             !host.input.IsMouseDown(Mouse::Right) && optionsUi.typingRow < 0 && !host.inputManager.Scroll() &&
             panel.lastX == mx && panel.lastY == my && guiW == panel.lastWidth && guiH == panel.lastHeight &&
             now < panel.refresh && !optionsUi.signature.empty() && hud.Overlay().HasOverlay()) {
@@ -343,7 +343,7 @@ namespace perlin::screen {
                         if (optionsUi.page == options_page::kKeyBindings)
                             optionsUi.page = options_page::kControls;
                         else if (optionsUi.page == options_page::kShaderSettings)
-                            optionsUi.page = options_page::kShaderPacks;
+                            optionsUi.page = panelSaved ? options_page::kMain : options_page::kShaderPacks;
                         else
                             optionsUi.page = options_page::kMain;
                         optionsUi.sub = 0;

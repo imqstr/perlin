@@ -5,6 +5,7 @@
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/screen/screens/title/WardrobeController.hpp"
 #include <algorithm>
+#include "options/OptionsModel.hpp"
 #include "util/Log.hpp"
 
 namespace perlin::screen {
@@ -126,6 +127,14 @@ namespace perlin::screen {
                 if (ui::UiExperiments() && view == pause_view::kOptions &&
                     optionsUi.page == options_page::kMain) {
                     panel.refresh = {};
+                    if (panel.dropdown >= 0) {
+                        panel.dropdown = -1;
+                        if (!t.character && t.key == Key::Escape) continue;
+                    }
+                    if (!t.character && t.key == Key::Escape && panel.back && panel.search.empty() && !panel.focused) {
+                        panel.Back(optionsUi.scroll);
+                        continue;
+                    }
                     if (!t.character && t.ctrl && t.key == 'F') {
                         panel.focused = true;
                         continue;
@@ -176,7 +185,7 @@ namespace perlin::screen {
                             optionsUi.page = panelSaved ? options_page::kMain : options_page::kControls;
                             break;
                         case options_page::kShaderSettings:
-                            optionsUi.page = options_page::kShaderPacks;
+                            optionsUi.page = panelSaved ? options_page::kMain : options_page::kShaderPacks;
                             break;
                         default:
                             optionsUi.page = options_page::kMain;
@@ -194,6 +203,7 @@ namespace perlin::screen {
                                 live->javaScreens.SetAdvancementsOpen(false);
                         }
 
+                        if (panelSaved) CommitPanelPacks();
                         services.options.Save();
                         this->view = pause_view::kMenu;
                         optionsUi.signature.clear();
@@ -608,7 +618,88 @@ namespace perlin::screen {
         leftDown = down;
     }
 
-    void PauseScreen::UpdateKeybindPage(PauseFrame& f) {
+    void PauseScreen::UndoBinding() {
+        for (size_t i = optionsUi.bindUndo.size(); i-- > 0;) {
+            const OptionsMenu::BindUndo u = optionsUi.bindUndo[i];
+            if (u.device != optionsUi.bindDevice)
+                continue;
+            optionsUi.bindUndo.erase(optionsUi.bindUndo.begin() + static_cast<std::ptrdiff_t>(i));
+            if (u.target >= 0) {
+                if (optionsUi.bindDevice == 1)
+                    services.options.SetPadKey(static_cast<Action>(u.target), u.previous);
+                else
+                    services.options.SetKey(static_cast<Action>(u.target), u.previous);
+            } else {
+                services.manager.SetKeyBinding(u.plugin, u.id, u.previous.Serialize());
+            }
+            break;
+        }
+        services.options.Save();
+        optionsUi.signature.clear();
+    }
+
+    void PauseScreen::CaptureBinding(PauseFrame& f) {
+        const bool down = f.down;
+        const auto pluginKeys = services.manager.Keys();
+        const auto setPlugin = [&](size_t k, const Binding& b) {
+            if (k >= pluginKeys.size())
+                return;
+            const Binding before = Binding::Parse(pluginKeys[k].binding);
+            if (!(before == b))
+                optionsUi.bindUndo.push_back(
+                    {-1, optionsUi.bindDevice, pluginKeys[k].plugin, pluginKeys[k].id, before});
+            services.manager.SetKeyBinding(pluginKeys[k].plugin, pluginKeys[k].id, b.Serialize());
+        };
+        host.input.SetPadCapture(optionsUi.bindCapture >= 0 && optionsUi.bindDevice == 1);
+        if (optionsUi.bindCapture >= 0) {
+            bool captured = false;
+            if (optionsUi.bindDevice == 1 && optionsUi.bindCapture < 1000 &&
+                Clock::now() - optionsUi.bindStartedAt > std::chrono::milliseconds(300))
+                for (int code = 0; code < 40 && !captured; code++)
+                    if (host.input.IsPadDown(code)) {
+                        SetBindingOf(static_cast<Action>(optionsUi.bindCapture), Binding::PadButton(code));
+                        captured = true;
+                    }
+            for (const auto& t : host.inputManager.TakeTyped()) {
+                if (t.character || t.mouse >= 0 ||
+                    Clock::now() - optionsUi.bindStartedAt < std::chrono::milliseconds(120))
+                    continue;
+                if (captured)
+                    continue;
+                if (t.key != Key::Escape && optionsUi.bindDevice == 1) {
+                    captured = true;
+                    continue;
+                }
+                const Binding chosen = t.key == Key::Escape ? Binding{} : Binding::KeyboardKey(t.key);
+                if (optionsUi.bindCapture >= 1000)
+                    setPlugin(static_cast<size_t>(optionsUi.bindCapture - 1000), chosen);
+                else
+                    SetBindingOf(static_cast<Action>(optionsUi.bindCapture), chosen);
+                captured = true;
+            }
+            if (!host.input.IsMouseDown(Mouse::Left))
+                optionsUi.bindLeftArmed = true;
+            for (int b = 0; b <= Mouse::Forward && !captured && optionsUi.bindDevice == 0; b++)
+                if ((b != Mouse::Left || optionsUi.bindLeftArmed) && host.input.IsMouseDown(b) &&
+                    Clock::now() - optionsUi.bindStartedAt > std::chrono::milliseconds(120)) {
+                    if (optionsUi.bindCapture >= 1000)
+                        setPlugin(static_cast<size_t>(optionsUi.bindCapture - 1000), Binding::MouseButton(b));
+                    else
+                        SetBindingOf(static_cast<Action>(optionsUi.bindCapture), Binding::MouseButton(b));
+                    captured = true;
+                }
+            if (captured) {
+                optionsUi.bindCapture = -1;
+                host.input.SetPadCapture(false);
+                services.options.Save();
+                optionsUi.signature.clear();
+            }
+            this->leftDown = down;
+            return;
+        }
+    }
+
+    void PauseScreen::UpdateKeybindPage(PauseFrame& f, OptionsModel* target) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
         struct Cat {
             const char* name;
@@ -713,6 +804,22 @@ namespace perlin::screen {
                 rowAction.push_back(static_cast<int>(it.first));
             }
         }
+        if (target) {
+            // Include actions that the classic page does not list.
+            for (size_t i = 0; i < kActionCount; ++i) {
+                if (std::find(rowAction.begin(), rowAction.end(), int(i)) != rowAction.end()) continue;
+                const auto action = static_cast<Action>(i);
+                const auto& binding = BindingOf(action);
+                ui::KeybindRow row;
+                const std::string id = ActionId(action);
+                row.label = i18n::TrOr(id.c_str(), action == Action::Look ? "Look" :
+                                      action == Action::Pause ? "Pause" : id.c_str());
+                row.value = keyText(binding);
+                row.canReset = !(binding == defaults[i]);
+                rows.push_back(row);
+                rowAction.push_back(int(i));
+            }
+        }
         const std::vector<mods::PluginKey> pluginKeys =
             optionsUi.bindDevice == 1 ? std::vector<mods::PluginKey>{} : services.manager.Keys();
         std::string lastPlugin;
@@ -736,14 +843,48 @@ namespace perlin::screen {
             rows.push_back(r);
             rowAction.push_back(1000 + static_cast<int>(k));
         }
-        const ui::KeybindLayout kl = ui::ComputeKeybindLayout(static_cast<int>(rows.size()), guiW, guiH);
-        if (panel.keyTarget >= 0) {
-            auto it = std::find(rowAction.begin(), rowAction.end(), panel.keyTarget);
-            if (it != rowAction.end())
-                optionsUi.kbScroll =
-                    std::max(0.f, (static_cast<float>(it - rowAction.begin()) - 1) * kl.pitch);
-            panel.keyTarget = -1;
+        if (target) {
+            const int device = optionsUi.bindDevice;
+            const auto category = device ? settings::Page::Controller : settings::Page::Bindings;
+            if (std::any_of(optionsUi.bindUndo.begin(), optionsUi.bindUndo.end(),
+                            [device](const auto& u) { return u.device == device; })) {
+                target->Group(category, "Bindings");
+                target->rows.emplace_back("Last binding change", "Undo", -1.f, [this, device](float, bool) {
+                    optionsUi.bindDevice = device;
+                    UndoBinding();
+                });
+                target->rows.back().action = true;
+            }
+            for (size_t i = 0; i < rows.size(); ++i) {
+                const auto& row = rows[i];
+                if (row.header) {
+                    target->Group(category, row.label.c_str());
+                    continue;
+                }
+                const int action = rowAction[i];
+                const auto valueLabel = optionsUi.bindCapture == action ? std::string("Press a key...") : row.value;
+                target->rows.emplace_back(row.label, valueLabel, -1.f, [this, device, action](float, bool) {
+                    optionsUi.bindDevice = device;
+                    optionsUi.bindCapture = action;
+                    optionsUi.bindStartedAt = Clock::now();
+                    optionsUi.bindLeftArmed = false;
+                    optionsUi.signature.clear();
+                });
+                auto& result = target->rows.back();
+                result.action = true;
+                result.keywords = "keybind rebind " + row.value;
+                if (action < 1000) result.keywords += " " + std::string(ActionId(static_cast<Action>(action)));
+                if (row.canReset) {
+                    result.resetKey = [this, device, action, value = defaults[action]] {
+                        optionsUi.bindDevice = device;
+                        SetBindingOf(static_cast<Action>(action), value);
+                        services.options.Save();
+                    };
+                }
+            }
+            return;
         }
+        const ui::KeybindLayout kl = ui::ComputeKeybindLayout(static_cast<int>(rows.size()), guiW, guiH);
         if (optionsUi.bindCapture < 0)
             optionsUi.kbScroll =
                 std::clamp(optionsUi.kbScroll - host.inputManager.Scroll() * 20.0f, 0.0f, kl.maxScroll);
@@ -766,15 +907,6 @@ namespace perlin::screen {
                                });
         };
         signature += undoable() ? "|u" : "|n";
-        const auto setPlugin = [&](size_t k, const Binding& b) {
-            if (k >= pluginKeys.size())
-                return;
-            const Binding before = Binding::Parse(pluginKeys[k].binding);
-            if (!(before == b))
-                optionsUi.bindUndo.push_back(
-                    {-1, optionsUi.bindDevice, pluginKeys[k].plugin, pluginKeys[k].id, before});
-            services.manager.SetKeyBinding(pluginKeys[k].plugin, pluginKeys[k].id, b.Serialize());
-        };
         if (signature != optionsUi.signature || !hud.Overlay().HasOverlay()) {
             optionsUi.signature = signature;
             std::string error;
@@ -790,52 +922,8 @@ namespace perlin::screen {
         }
         hud.Overlay().MouseMove(gx, gy);
         hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
-        host.input.SetPadCapture(optionsUi.bindCapture >= 0 && optionsUi.bindDevice == 1);
-        if (optionsUi.bindCapture >= 0) {
-            bool captured = false;
-            if (optionsUi.bindDevice == 1 && optionsUi.bindCapture < 1000 &&
-                Clock::now() - optionsUi.bindStartedAt > std::chrono::milliseconds(300))
-                for (int code = 0; code < 40 && !captured; code++)
-                    if (host.input.IsPadDown(code)) {
-                        SetBindingOf(static_cast<Action>(optionsUi.bindCapture), Binding::PadButton(code));
-                        captured = true;
-                    }
-            for (const auto& t : host.inputManager.TakeTyped()) {
-                if (t.character || t.mouse >= 0 ||
-                    Clock::now() - optionsUi.bindStartedAt < std::chrono::milliseconds(120))
-                    continue;
-                if (captured)
-                    continue;
-                if (t.key != Key::Escape && optionsUi.bindDevice == 1) {
-                    captured = true;
-                    continue;
-                }
-                const Binding chosen = t.key == Key::Escape ? Binding{} : Binding::KeyboardKey(t.key);
-                if (optionsUi.bindCapture >= 1000)
-                    setPlugin(static_cast<size_t>(optionsUi.bindCapture - 1000), chosen);
-                else
-                    SetBindingOf(static_cast<Action>(optionsUi.bindCapture), chosen);
-                captured = true;
-            }
-            if (!host.input.IsMouseDown(Mouse::Left))
-                optionsUi.bindLeftArmed = true;
-            for (int b = 0; b <= Mouse::Forward && !captured && optionsUi.bindDevice == 0; b++)
-                if ((b != Mouse::Left || optionsUi.bindLeftArmed) && host.input.IsMouseDown(b) &&
-                    Clock::now() - optionsUi.bindStartedAt > std::chrono::milliseconds(120)) {
-                    if (optionsUi.bindCapture >= 1000)
-                        setPlugin(static_cast<size_t>(optionsUi.bindCapture - 1000), Binding::MouseButton(b));
-                    else
-                        SetBindingOf(static_cast<Action>(optionsUi.bindCapture), Binding::MouseButton(b));
-                    captured = true;
-                }
-            if (captured) {
-                optionsUi.bindCapture = -1;
-                services.options.Save();
-                optionsUi.signature.clear();
-            }
-            this->leftDown = down;
-            return;
-        }
+        if (optionsUi.bindCapture >= 0) return CaptureBinding(f);
+        host.input.SetPadCapture(false);
         const auto inside = [&](float x, float y, float w, float h) {
             return gx >= x && gx < x + w && gy >= y && gy < y + h;
         };
@@ -846,23 +934,7 @@ namespace perlin::screen {
                 optionsUi.scrollGrab = bar.Grab(gy);
                 optionsUi.kbScroll = bar.ScrollFor(gy, optionsUi.scrollGrab);
             } else if (inside(kl.undoX, kl.doneY, kl.undoW, 20.0f) && undoable()) {
-                for (size_t i = optionsUi.bindUndo.size(); i-- > 0;) {
-                    const OptionsMenu::BindUndo u = optionsUi.bindUndo[i];
-                    if (u.device != optionsUi.bindDevice)
-                        continue;
-                    optionsUi.bindUndo.erase(optionsUi.bindUndo.begin() + static_cast<std::ptrdiff_t>(i));
-                    if (u.target >= 0) {
-                        if (optionsUi.bindDevice == 1)
-                            services.options.SetPadKey(static_cast<Action>(u.target), u.previous);
-                        else
-                            services.options.SetKey(static_cast<Action>(u.target), u.previous);
-                    } else {
-                        services.manager.SetKeyBinding(u.plugin, u.id, u.previous.Serialize());
-                    }
-                    break;
-                }
-                services.options.Save();
-                optionsUi.signature.clear();
+                UndoBinding();
             } else if (inside(kl.doneX, kl.doneY, kl.doneW, 20.0f)) {
                 services.options.Save();
                 optionsUi.page = panelSaved ? options_page::kMain : options_page::kControls;

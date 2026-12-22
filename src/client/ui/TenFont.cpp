@@ -1,3 +1,4 @@
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/TenFont.hpp"
 
 #include "client/systems/text/McFont.hpp"
@@ -294,6 +295,8 @@ namespace perlin::ui {
         auto page = std::make_unique<Page>();
         page->emPx = emPx;
         page->version = ++pageVersion;
+        // Preserve partial coverage at the contour, but narrow the gray fringe on Five's small strokes.
+        const bool sharpen = kind == FontKind::Five && UiExperiments() && emPx <= 40;
         const float scale = stbtt_ScaleForMappingEmToPixels(&impl->info, static_cast<float>(emPx));
 
         std::vector<uint32_t> codepoints;
@@ -344,7 +347,7 @@ namespace perlin::ui {
                                      static_cast<size_t>(cx + x)) *
                                     4];
                     px[0] = px[1] = px[2] = 255;
-                    px[3] = alpha;
+                    px[3] = sharpen ? static_cast<uint8_t>(std::clamp(3 * int(alpha) - 224, 0, 255)) : alpha;
                 }
             Glyph glyph;
             glyph.x = raster.x0;

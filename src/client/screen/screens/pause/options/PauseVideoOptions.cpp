@@ -18,11 +18,12 @@ namespace perlin::screen {
 
     namespace {
         void AddVideoDisplay(OptionsModel& m, Options& options) {
-            m.Header("Display");
+            if (!m.panel) m.Header("Display");
 #ifndef PERLIN_MOBILE
             m.Toggle(i18n::TrOr("options.fullscreen", "Fullscreen"), options.fullscreen);
 #endif
             m.Toggle(i18n::TrOr("options.vsync", "VSync"), options.vsync);
+            m.Group(settings::Page::Video, "Frame Limits");
             m.Slider(options.frameGen != "off" ? "Max Real Framerate"
                                                : i18n::TrOr("options.framerateLimit", "Max Framerate"),
                      options.maxFps == 0 ? i18n::TrOr("options.framerateLimit.max", "Unlimited")
@@ -47,7 +48,14 @@ namespace perlin::screen {
                          const int steps = static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 23.0f));
                          options.backgroundFps = steps >= 23 ? 0 : 5 + steps * 5;
                      });
-            m.rows.push_back({std::string("GUI Scale"),
+            m.Group(settings::Page::Video, "Scale & Brightness");
+            if (m.panel) {
+                m.Slider("GUI Scale", options.guiScale ? std::to_string(options.guiScale) :
+                         i18n::TrOr("options.guiScale.auto", "Auto"), options.guiScale / 4.f,
+                         [&options](float f) { options.guiScale = static_cast<int>(std::lround(f * 4)); });
+                m.rows.back().stops = 5;
+                m.rows.back().numericInput = false;
+            } else m.rows.push_back({std::string("GUI Scale"),
                               options.guiScale == 0 ? i18n::TrOr("options.guiScale.auto", "Auto")
                                                     : std::to_string(options.guiScale),
                               -1.0f, [&options](float, bool click) {
@@ -245,7 +253,9 @@ namespace perlin::screen {
                          options.zoom.smoothing = std::round(std::clamp(f, 0.0f, 1.0f) * 30.0f);
                      });
             m.Toggle("Zoom Reset On Press", options.zoom.resetOnPress);
+            m.Group(settings::Page::Animations, "Camera");
             m.Toggle("Cinematic Camera", options.zoom.cinematic);
+            m.Group(settings::Page::Mouse, "Zoom");
             m.Toggle("Scale Sensitivity", options.zoom.scaleSensitivity);
         }
 
@@ -327,7 +337,16 @@ namespace perlin::screen {
         if (!modes.modes.empty()) {
             const float fraction = modes.Fraction(selected);
             const auto label = display::SelectionLabel(modes, selected);
-            m.Slider("Fullscreen Resolution", label, fraction, [this, modes = std::move(modes)](float f) {
+            if (m.panel) {
+                m.rows.emplace_back("Fullscreen Resolution", label, -1.f, nullptr);
+                auto& row = m.rows.back();
+                row.choice = true;
+                row.items.push_back(display::SelectionLabel(modes, {}));
+                for (auto mode : modes.modes) row.items.push_back(display::ModeLabel(mode));
+                row.select = [this, modes = std::move(modes)](int i) {
+                    services.options.fullscreenMode = modes.At(i);
+                };
+            } else m.Slider("Fullscreen Resolution", label, fraction, [this, modes = std::move(modes)](float f) {
                 services.options.fullscreenMode = modes.FromSlider(f);
             });
             m.rows.back().wide = true;

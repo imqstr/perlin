@@ -1,7 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "client/screen/screens/pause/options/SettingsPanel.hpp"
+#include "client/screen/screens/pause/options/SettingsIcons.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include <cassert>
 
@@ -13,8 +13,29 @@ int main() {
     assert(!Matches(Fold("audio size"), "Chat Text Size"));
     assert(Matches(Fold(""), "Anything"));
     assert(Matches(Fold("日本語"), "Language 日本語"));
+    State state;
+    float scroll = 54;
+    state.search = "pack";
+    state.Open(Page::Resources, scroll);
+    assert(scroll == 0 && state.back);
+    state.Back(scroll);
+    assert(state.search == "pack");
+    assert(Popup::Place(0, 100, 20, 26, 0, 0).visible == 0);
+    assert(state.page == Page::Video && scroll == 54 && !state.back);
+    for (int i = 0; i < count; ++i) {
+        auto icon = Icon(i);
+        assert(icon.width == 12 && icon.height == 12 && icon.pixels.size() == 576);
+        for (int j = 0; j < i; ++j) assert(Icon(j).pixels != icon.pixels);
+    }
     for (const int w : {320, 426, 640, 960, 1920}) {
         Layout l(w, w * 9 / 16);
+        for (int row : {l.top + 2, l.top + l.viewport()/2, l.bottom - 26})
+            for (int total : {1, 3, 8, 100}) {
+                auto popup = Popup::Place(l.top + 2, l.bottom - 2, row, 26, total, 200);
+                assert(popup.y >= l.top + 2 && popup.y + 18 * popup.visible <= l.bottom - 2);
+                assert(popup.first + popup.visible == total && popup.first >= 0);
+            }
+        assert(l.slider == l.control);
         assert(l.viewport() > 0 && l.slider > 8);
         assert(l.left + std::max(l.button, 62) <= l.right - 3 * l.button - 8);
         for (int i = 0; i < count; ++i) {

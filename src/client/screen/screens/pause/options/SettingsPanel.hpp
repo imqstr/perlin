@@ -12,17 +12,17 @@
 
 namespace perlin::screen::settings {
     enum class Page {
-        Video, Quality, Performance, Animations, Particles, Shaders, Hud, Chat, Language, Accessibility,
-        Mouse, Bindings, Controller, Touch, Audio, Appearance, World, Resources, Perlin, Storage, Count
+        Video, Quality, Performance, Animations, Particles, Hud, Chat, Accessibility, Language,
+        Mouse, Bindings, Controller, Touch, Audio, Appearance, World, Resources, Shaders, Storage, Perlin, Count
     };
     constexpr int count = static_cast<int>(Page::Count);
     struct Category { const char* group; const char* name; };
     inline constexpr Category categories[] = {
-        {"Graphics","Video Settings"}, {"","Quality"}, {"","Performance"}, {"","Animations"},
-        {"","Particles"}, {"","Shader Packs"}, {"Interface","HUD"}, {"","Chat"}, {"","Language"},
-        {"","Accessibility"}, {"Controls","Keyboard & Mouse"}, {"","Key Bindings"}, {"","Controller"},
-        {"","Touch"}, {"Game","Audio"}, {"","Appearance"}, {"","World"}, {"","Resource Packs"},
-        {"","Perlin"}, {"","Storage"}
+        {"Graphics","Video Settings"}, {"","Quality"}, {"","Performance"}, {"","Animations"}, {"","Particles"},
+        {"Interface","HUD"}, {"","Chat"}, {"","Accessibility"}, {"","Language"},
+        {"Controls","Keyboard & Mouse"}, {"","Key Bindings"}, {"","Controller"}, {"","Touch"},
+        {"Game","Audio"}, {"","Appearance"}, {"","World"},
+        {"Content","Resource Packs"}, {"","Shader Packs"}, {"System","Storage"}, {"","Perlin"}
     };
     static_assert(std::size(categories) == count);
     inline std::string Fold(std::string_view text) {
@@ -60,8 +60,47 @@ namespace perlin::screen::settings {
         int lastWidth = 0, lastHeight = 0;
         bool focused = false;
         float sideScroll = 0, grab = 0;
-        int scrolling = 0, keyTarget = -1;
+        int scrolling = 0;
+        int dropdown = -1, first = 0;
+        std::string dropdownLabel, previousSearch;
+        Page previous = Page::Video;
+        float previousScroll = 0, scalePreview = -1;
+        bool back = false;
+        void Open(Page target, float& scroll) {
+            if (page != target) {
+                previous = page;
+                previousScroll = scroll;
+                previousSearch = search;
+                back = target == Page::Bindings || target == Page::Resources || target == Page::Shaders;
+            }
+            page = target;
+            search.clear();
+            scroll = 0;
+            dropdown = -1;
+        }
+        void Back(float& scroll) {
+            page = previous;
+            scroll = previousScroll;
+            search = previousSearch;
+            back = false;
+            dropdown = -1;
+        }
+        std::vector<std::string> resources, shaders;
+        std::chrono::steady_clock::time_point scanResources{}, scanShaders{};
+        std::string pendingShader;
+        std::vector<std::string> pendingResources;
         std::bitset<count> changed;
+    };
+    struct Popup {
+        int y, visible, first;
+        static Popup Place(int top, int bottom, int row, int height, int total, int first) {
+            if (total <= 0) return {top, 0, 0};
+            const int below = bottom - row - height;
+            const int above = row - top;
+            const int n = std::clamp(std::min(total, std::max(above, below) / 18), 1, 8);
+            const int y = below >= n * 18 ? row + height : row - n * 18;
+            return {std::clamp(y, top, std::max(top, bottom - n * 18)), n, std::clamp(first, 0, total - n)};
+        }
     };
     struct Layout {
         int margin, left, split, right, top, bottom, footer, control, slider, button;
@@ -73,13 +112,13 @@ namespace perlin::screen::settings {
             margin = w >= 550 ? 12 : 5;
             left = margin;
             right = w - margin;
-            split = left + std::clamp(w / 4, std::min(89, w / 3), 160);
+            split = left + std::clamp(w / 4, std::min(112, w / 3), 160);
             top = margin + 25;
             footer = h - margin - 20;
             bottom = footer - 5;
             const int space = right - split - 22;
             control = std::max(50, std::min(space / 2, std::max(92, space * 39 / 100)));
-            slider = std::max(24, control - std::clamp(control / 3, 46, 78));
+            slider = control;
             button = std::clamp(w / 6, 53, 112);
             for (int i = 0; i < count; ++i) {
                 if (*categories[i].group)

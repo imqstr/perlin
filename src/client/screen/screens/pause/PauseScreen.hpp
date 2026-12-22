@@ -427,7 +427,10 @@ namespace perlin::screen {
         void ListPacks(TimePoint now, const std::string& dir, bool allowMcpack);
         void OpenPackFolder(const std::string& dir);
         const PackMeta& PackMetaFor(const std::string& dir, const std::string& name);
-        void UpdateKeybindPage(PauseFrame& f);
+        void UpdateKeybindPage(PauseFrame& f, OptionsModel* target = nullptr);
+        void CommitPanelPacks();
+        void CaptureBinding(PauseFrame& f);
+        void UndoBinding();
         void UpdateLanguagePage(PauseFrame& f, const PackMenuInput& in);
         void UpdateModsPage(PauseFrame& f, const PackMenuInput& in);
         void UpdateOptionsMenu(PauseFrame& f);

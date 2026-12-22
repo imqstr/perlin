@@ -47,6 +47,15 @@ namespace perlin::screen {
             m.rows.push_back(tab);
         }
         const auto bindsRow = [&](const std::string& label, int device) {
+            if (m.panel) {
+                if (device == 0) {
+                    m.rows.emplace_back(label, "Open", -1.f, [this](float, bool click) {
+                        if (click) panel.Open(settings::Page::Bindings, optionsUi.scroll);
+                    });
+                    m.rows.back().action = true;
+                }
+                return;
+            }
             m.rows.push_back({label, "", -1.0f, [this, device](float, bool click) {
                                   if (click) {
                                       optionsUi.bindDevice = device;
@@ -116,6 +125,10 @@ namespace perlin::screen {
                                       if (click)
                                           mode = mode == 1 ? 0 : 1;
                                   }});
+                if (m.panel) {
+                    m.rows.back().items = {"Touch", "Crosshair"};
+                    m.rows.back().select = [&mode](int i) { mode = i; };
+                }
             }
             {
                 bool& dpad = services.options.touchDpad;
@@ -123,6 +136,10 @@ namespace perlin::screen {
                                       if (click)
                                           dpad = !dpad;
                                   }});
+                if (m.panel) {
+                    m.rows.back().items = {"Joystick", "D-Pad"};
+                    m.rows.back().select = [&dpad](int i) { dpad = i != 0; };
+                }
             }
             if (services.options.touchInteraction != 1) {
                 m.Toggle("Touch Circle", services.options.touchCircle);

@@ -4,7 +4,7 @@
   "client/screen/screens": 14,
   "client/selftest": 11,
   "client/systems/attachable": 1,
-  "client/systems/blocks": 45,
+  "client/systems/blocks": 46,
   "client/systems/entity": 15,
   "client/systems/gfx": 1,
   "client/systems/hand": 2,

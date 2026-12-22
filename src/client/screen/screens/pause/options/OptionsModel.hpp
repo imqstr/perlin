@@ -50,6 +50,10 @@ namespace perlin::screen {
         std::string section, description, keywords;
         bool action = false, reset = false;
         bool toggle = false, choice = false;
+        int stops = 0;
+        std::vector<std::string> items;
+        std::function<void(int)> select;
+        std::function<void()> resetKey;
     };
 
     struct OptionsModel {
@@ -108,6 +112,10 @@ namespace perlin::screen {
                                 ref = values[(at + 1) % values.size()].first;
                             }});
             rows.back().choice = true;
+            if (panel) {
+                for (const auto& item : values) rows.back().items.push_back(item.second);
+                rows.back().select = [&ref, values = std::move(values)](int i) { ref = values.at(i).first; };
+            }
         }
         void Volume(const char* key, const char* fallback, float& ref) {
             Slider(i18n::TrOr(key, fallback),

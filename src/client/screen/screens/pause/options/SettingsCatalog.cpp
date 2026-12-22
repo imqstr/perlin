@@ -1,20 +1,42 @@
 #include "client/systems/model/PauseNavigation.hpp"
+#include "SettingsIcons.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/particle/ParticleSystem.hpp"
 #include "client/ui/SettingInfo.hpp"
 #include "OptionsModel.hpp"
+#include "client/systems/resources/BundledShaderPack.hpp"
+#include "util/Utf8.hpp"
 #include "client/systems/javashaders/ShaderScreens.hpp"
 
 namespace perlin::screen {
     using settings::Page;
 
+    void PauseScreen::CommitPanelPacks() {
+        if (panel.changed.test(static_cast<size_t>(Page::Resources))) {
+            packUi.pending = panel.pendingResources;
+            packUi.pendingInit = true;
+            services.commitTexturePacks();
+        }
+        if (panel.changed.test(static_cast<size_t>(Page::Shaders)) &&
+            services.options.shaderPack != panel.pendingShader) {
+            services.options.shaderPack = panel.pendingShader;
+            services.applyShaderPack();
+        }
+    }
+
     void PauseScreen::BuildSettingsPanel(OptionsModel& out, PauseFrame& frame) {
         auto& opts = services.options;
         if (!panelSaved) {
             panelSaved = std::make_unique<Options>(opts);
+            for (int i = 0; i < settings::count; ++i)
+                services.uiAssets.SetHead("settings:" + std::to_string(i), settings::Icon(i));
+            panel.pendingResources = opts.texturePacks;
+            panel.pendingShader = opts.shaderPack;
             optionsUi.scroll = 0;
             optionsUi.signature.clear();
         }
+        if (!panel.changed.test(static_cast<size_t>(Page::Shaders))) panel.pendingShader = opts.shaderPack;
+        if (!panel.changed.test(static_cast<size_t>(Page::Resources))) panel.pendingResources = opts.texturePacks;
         if (opts.language != panel.language) {
             panel.language = opts.language;
             panel.descriptions.clear();
@@ -36,7 +58,7 @@ namespace perlin::screen {
             BuildVideoOptions(m, frame);
         }
         if (wants(Page::Video)) {
-            m.Group(Page::Video, "World");
+            m.Group(Page::Video, "Camera");
             OptionsModel main;
             BuildMainOptions(main, frame);
             m.rows.push_back(std::move(main.rows.front()));
@@ -69,25 +91,17 @@ namespace perlin::screen {
         }
         optionsUi.controlsTab = savedTab;
         if (wants(Page::Particles)) {
-            m.Group(Page::Particles, "Effects");
+            m.Group(Page::Particles, "Sources");
             m.Toggle("Resource Pack Particles", opts.packParticles);
             using K = particle::Kind;
-            const std::pair<K, const char*> kinds[] = {{K::Terrain, "Block Breaking"},
-                                                       {K::Smoke, "Smoke"},
-                                                       {K::LargeSmoke, "Large Smoke"},
-                                                       {K::Flame, "Flames"},
-                                                       {K::Lava, "Lava"},
-                                                       {K::Heart, "Hearts"},
-                                                       {K::Angry, "Angry Villager"},
-                                                       {K::Happy, "Happy Villager"},
-                                                       {K::Note, "Note Blocks"},
-                                                       {K::Bubble, "Bubbles"},
-                                                       {K::Splash, "Water Splashes"},
-                                                       {K::Poof, "Poof"},
-                                                       {K::Crit, "Critical Hits"},
-                                                       {K::Dust, "Dust"},
-                                                       {K::Drip, "Drips"},
-                                                       {K::Totem, "Totem"}};
+            const std::pair<K, const char*> kinds[] = {
+                {K::Terrain, "Block Breaking"}, {K::Smoke, "Smoke"}, {K::LargeSmoke, "Large Smoke"},
+                {K::Flame, "Flames"}, {K::Lava, "Lava"}, {K::Heart, "Hearts"}, {K::Angry, "Angry Villager"},
+                {K::Happy, "Happy Villager"}, {K::Note, "Note Blocks"}, {K::Bubble, "Bubbles"},
+                {K::Splash, "Water Splashes"}, {K::Poof, "Poof"}, {K::Crit, "Critical Hits"},
+                {K::Dust, "Dust"}, {K::Drip, "Drips"}, {K::Totem, "Totem"}
+            };
+            m.Group(Page::Particles, "Individual Effects");
             for (auto [kind, label] : kinds) {
                 const unsigned bit = 1u << static_cast<unsigned>(kind);
                 m.rows.emplace_back(label, options_detail::OnOff(!(opts.hiddenParticleKinds & bit)), -1.f,
@@ -116,49 +130,59 @@ namespace perlin::screen {
             if (m.rows.back().header)
                 m.Nav("Language...", options_page::kLanguage);
         }
-        const auto binding = [&](int device, int index, std::string name, const std::string& key) {
-            m.rows.emplace_back(std::move(name), key.empty() ? "Unbound" : key, -1.f,
-                                [this, device, index](float, bool click) {
-                                    if (!click)
-                                        return;
-                                    optionsUi.bindDevice = device;
-                                    optionsUi.bindCapture = -1;
-                                    optionsUi.page = options_page::kKeyBindings;
-                                    panel.keyTarget = index;
-                                    optionsUi.signature.clear();
-                                });
-            m.rows.back().action = true;
-            m.rows.back().keywords = "keybind rebind " + key;
-        };
+        const int savedDevice = optionsUi.bindDevice;
+        const int capture = optionsUi.bindCapture;
         for (int device : {0, 1}) {
-            const auto page = device ? Page::Controller : Page::Bindings;
-            if (!wants(page))
-                continue;
-            m.Group(page, device ? "Controller Bindings" : "Keyboard & Mouse");
-            for (size_t i = 0; i < kActionCount; ++i) {
-                auto action = static_cast<Action>(i);
-                const std::string id = ActionId(action);
-                std::string name = id.substr(id.find('.') + 1);
-                for (size_t j = 1; j < name.size(); ++j)
-                    if (std::isupper(static_cast<unsigned char>(name[j])))
-                        name.insert(j++, " ");
-                if (!name.empty())
-                    name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-                binding(device, static_cast<int>(i), i18n::TrOr(id.c_str(), name.c_str()),
-                        (device ? opts.padKeys[i] : opts.keys[i]).Serialize());
-            }
-            if (!device) {
-                int index = 1000;
-                for (const auto& key : services.manager.Keys())
-                    binding(0, index++, key.label, key.binding);
-            }
+            if (!wants(device ? Page::Controller : Page::Bindings)) continue;
+            optionsUi.bindCapture = device == savedDevice ? capture : -1;
+            optionsUi.bindDevice = device;
+            UpdateKeybindPage(frame, &m);
         }
+        optionsUi.bindDevice = savedDevice;
+        optionsUi.bindCapture = capture;
+        // The original pack browser shares one directory cache. Keep separate snapshots
+        // here so a global query never alternates disk scans on each frame.
+        const auto scan = [&](bool resource) {
+            auto& deadline = resource ? panel.scanResources : panel.scanShaders;
+            const auto dir = paths::DataDir() + (resource ? "/texturepacks" : "/shaderpacks");
+            if (frame.now >= deadline) {
+                ListPacks(frame.now, dir, resource);
+                (resource ? panel.resources : panel.shaders) = packUi.foundCache;
+                deadline = frame.now + std::chrono::seconds(1);
+            }
+            m.rows.emplace_back("Pack Folder", "Open", -1.f, [this, dir](float, bool) { OpenPackFolder(dir); });
+            m.rows.back().action = true;
+            m.rows.back().keywords = "import install files";
+            return dir;
+        };
         if (wants(Page::Shaders)) {
-            m.Group(Page::Shaders, "Shaders");
-            m.Nav("Manage Shader Packs", options_page::kShaderPacks);
-            m.rows.back().keywords =
-                "vibrant visuals path tracing built in java shader pack settings " + opts.shaderPack;
-            if (!opts.shaderPack.empty()) {
+            m.Group(Page::Shaders, "Shader Library");
+            scan(false);
+            if (!services.javaPackPending.empty()) {
+                m.rows.emplace_back(frame.live ? "Loading block textures..." : "Loads when you join a world",
+                                    "", -1.f, nullptr, false, true);
+            } else if (services.renderer) {
+                const auto load = services.renderer->JavaShaderPackLoad();
+                if (load.active)
+                    m.rows.emplace_back("Compiling shaders", std::to_string(load.done) + "/" +
+                                        std::to_string(load.total), -1.f, nullptr, false, true);
+                else if (!services.renderer->JavaShaderPackError().empty() && !opts.shaderPack.empty()) {
+                    m.rows.emplace_back("Shader error", "", -1.f, nullptr, false, true);
+                    m.rows.back().description = services.renderer->JavaShaderPackError();
+                }
+            }
+            auto shader = [&](std::string name) {
+                m.rows.emplace_back(name.empty() ? std::string("No Shaders") : name,
+                    name == panel.pendingShader ? "Selected" : "Select", -1.f,
+                    [this, name](float, bool) { panel.pendingShader = name; });
+                m.rows.back().keywords = "shader pack java graphics";
+            };
+            shader({});
+            shader(kBundledPackName);
+            shader(kPathTracingPackName);
+            for (const auto& name : panel.shaders)
+                if (name != kBundledPackName && name != kPathTracingPackName) shader(name);
+            if (!opts.shaderPack.empty() && opts.shaderPack == panel.pendingShader) {
                 m.Nav("Shader Pack Settings", options_page::kShaderSettings);
                 // Keep the pack's own editor for profiles, dependencies and reloads.
                 if (!query.empty()) {
@@ -177,11 +201,44 @@ namespace perlin::screen {
             }
         }
         if (wants(Page::Resources)) {
-            m.Group(Page::Resources, "Textures");
-            m.Nav("Manage Resource Packs", options_page::kResourcePacks);
-            m.rows.back().keywords = "texture packs active available import";
-            for (const auto& pack : opts.texturePacks)
-                m.rows.back().keywords += " " + pack;
+            m.Group(Page::Resources, "Texture Library");
+            const auto dir = scan(true);
+            auto& active = panel.pendingResources;
+            m.Group(Page::Resources, "Active (highest priority first)");
+            auto packRow = [&](const std::string& name, bool enabled, size_t index) {
+                auto& cache = panel.descriptions;
+                const auto id = dir + "/" + name;
+                if (!cache.contains(id)) {
+                    const auto& meta = PackMetaFor(dir, name);
+                    cache[id] = EnsureUtf8(meta.name.empty() ? name : meta.name);
+                    cache[id + "/description"] = meta.description;
+                }
+                m.rows.emplace_back(cache.at(id), enabled ? "Active" : "Enable", -1.f,
+                    [this, name](float, bool) {
+                        auto& list = panel.pendingResources;
+                        list.insert(list.begin(), name);
+                    });
+                auto& row = m.rows.back();
+                row.description = cache.at(id + "/description");
+                row.keywords = name + " texture pack";
+                if (enabled) row.value = std::to_string(index + 1) + "  Active";
+                if (!enabled) return;
+                row.items = {"Disable"};
+                if (index) row.items.push_back("Move Up");
+                if (index + 1 < active.size()) row.items.push_back("Move Down");
+                row.choice = true;
+                row.select = [this, index](int item) {
+                    auto& list = panel.pendingResources;
+                    if (!item) list.erase(list.begin() + index);
+                    else if (index && item == 1) std::swap(list[index], list[index - 1]);
+                    else if (index + 1 < list.size()) std::swap(list[index], list[index + 1]);
+                };
+            };
+            for (size_t i = 0; i < active.size(); ++i) packRow(active[i], true, i);
+            m.rows.emplace_back("Default Resources", "Built-in", -1.f, nullptr, false, true);
+            m.Group(Page::Resources, "Available");
+            for (const auto& name : panel.resources)
+                if (std::find(active.begin(), active.end(), name) == active.end()) packRow(name, false, 0);
         }
         if (wants(Page::Storage)) {
             m.Group(Page::Storage, "Local Data");
@@ -210,7 +267,7 @@ namespace perlin::screen {
                 continue;
             row.category = page;
             row.section = section;
-            if (page != Page::Language && !row.action) {
+            if (row.description.empty() && page != Page::Resources && page != Page::Language && !row.action) {
                 auto [cached, inserted] = panel.descriptions.try_emplace(row.label);
                 if (inserted) {
                     ui::SettingInfo info;
@@ -221,20 +278,27 @@ namespace perlin::screen {
             }
             if (row.label == "Max Framerate" || row.label == "Max Real Framerate")
                 row.keywords += " fps limit frame rate";
-            if (page == Page::Performance && (row.label == "Upscaler" || row.label == "Frame Generation")) {
-                const int last = row.label == "Upscaler" ? 4 : 3;
-                const int next = (static_cast<int>(std::lround(row.fraction * last)) + 1) % (last + 1);
-                row.apply = [set = std::move(row.apply), next, last](float, bool click) {
-                    if (click)
-                        set(static_cast<float>(next) / last, true);
+            if (page == Page::Performance && row.label == "Upscaler")
+                row.items = {"OFF", "Bilinear", "Bicubic", "FSR 1.0", "Temporal"};
+            if (page == Page::Performance && row.label == "Frame Generation")
+                row.items = {options_detail::OnOff(false), "Up to 2x", "Up to 3x", "Up to 4x"};
+            if (page == Page::Performance && row.label == "Anti-aliasing")
+                row.items = {"OFF", "1", "2", "4", "8", "16"};
+            if (page == Page::Quality && row.label == "Shadow Quality")
+                row.items = {"Off", "Low", "Medium", "High", "Ultra"};
+            if (!row.items.empty() && row.fraction >= 0) {
+                row.select = [set = std::move(row.apply), last = float(row.items.size() - 1)](int i) {
+                    set(i / last, true);
                 };
                 row.fraction = -1;
                 row.choice = true;
                 row.numericInput = false;
             }
+            if (!query.empty())
+                for (const auto& item : row.items) row.keywords += " " + item;
             if (page == Page::Performance && row.label == "Renderer") {
                 row.label = "Graphics API";
-                row.keywords = "renderer graphics api backend gpu";
+                row.keywords += " renderer graphics api backend gpu";
 
                 row.description = "Changes take effect on restart.";
                 row.numericInput = false;
@@ -295,6 +359,12 @@ namespace perlin::screen {
         auto& o = services.options;
         // Restrict restores to editable fields. Never roll back the session, accounts or pack state.
         switch (page) {
+        case Page::Resources:
+            panel.pendingResources = saved.texturePacks;
+            break;
+        case Page::Shaders:
+            panel.pendingShader = saved.shaderPack;
+            break;
         case Page::Video:
             o.fullscreenMode = saved.fullscreenMode;
             o.fullscreen = saved.fullscreen;
@@ -348,6 +418,7 @@ namespace perlin::screen {
             o.bedrockAnimations = saved.bedrockAnimations;
             o.hand.viewBobbing = saved.hand.viewBobbing;
             o.hand.bobCamera = saved.hand.bobCamera;
+            o.zoom.cinematic = saved.zoom.cinematic;
             o.jumpTilt = saved.jumpTilt;
             o.motionBlur = saved.motionBlur;
             o.fovEffects = saved.fovEffects;
@@ -381,8 +452,10 @@ namespace perlin::screen {
         case Page::Accessibility:
             o.sound.subtitles = saved.sound.subtitles;
             break;
-        case Page::Mouse:
+        case Page::Mouse: {
+            const bool cinematic = o.zoom.cinematic;
             o.zoom = saved.zoom;
+            o.zoom.cinematic = cinematic;
             o.mouseSensitivity = saved.mouseSensitivity;
             o.invertMouse = saved.invertMouse;
             o.mouseWheelHotbar = saved.mouseWheelHotbar;
@@ -390,6 +463,7 @@ namespace perlin::screen {
             o.sprintMode = saved.sprintMode;
             o.sneakMode = saved.sneakMode;
             break;
+        }
         case Page::Controller:
             o.padSensitivity = saved.padSensitivity;
             o.padDeadzone = saved.padDeadzone;

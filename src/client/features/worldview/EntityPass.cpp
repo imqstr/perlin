@@ -479,15 +479,15 @@ namespace perlin::worldview {
                         const auto& hit = interaction.aimHit;
                         const auto id = f.live->NetLevel().GetBlock(hit.bx, hit.by, hit.bz);
                         const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-                        if (!AdventureOutline(blockPalette.Name(id), held, f.live->Player().MayMine()))
+                        if (!AdventureOutline(BlockPalette::Instance().Name(id), held,
+                                              f.live->Player().MayMine()))
                             return ein;
                     }
                 }
                 const auto& level = f.live ? f.live->NetLevel() : *previewLevel;
-                ein.outline =
-                    BedrockOutline(interaction.aimHit, level, blockPalette,
-                                   levelRenderer ? &levelRenderer->Blocks() : nullptr,
-                                   f.live ? &f.live->BlockEntities() : nullptr, ein.outlineLo, ein.outlineHi);
+                ein.outline = BedrockOutline(
+                    interaction.aimHit, level, levelRenderer ? &levelRenderer->Blocks() : nullptr,
+                    f.live ? &f.live->BlockEntities() : nullptr, ein.outlineLo, ein.outlineHi);
                 ein.outlineColor = 0xff000000u;
                 ein.upscaledOutline = f.params.renderScale < 1.0f;
             } else {

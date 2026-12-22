@@ -336,8 +336,8 @@ namespace perlin::selftest {
                 target.bz = 8;
                 glm::dvec3 lo{}, hi{};
                 const auto outline = [&]() {
-                    return worldview::BedrockOutline(target, level, palette, nullptr,
-                                                     &session.BlockEntities(), lo, hi);
+                    return worldview::BedrockOutline(target, level, nullptr, &session.BlockEntities(), lo,
+                                                     hi);
                 };
                 t.Check(!outline(), "stale hit on air has no outline");
                 level.SetBlock(2, 64, 8, stone);
