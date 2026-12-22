@@ -421,5 +421,9 @@ namespace perlin {
         uint32_t modCommandsVersion = 0;
         std::vector<std::pair<uint32_t, std::vector<uint8_t>>> modPackets;
         mods::OpScope scope{deps.manager};
+
+    private:
+        void SyncModGfxTextures();
+        void RefreshModGfxLayers();
     };
 }
