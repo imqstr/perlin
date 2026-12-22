@@ -130,7 +130,9 @@ namespace perlin::replay {
             c.hideGui = f->BoolOr(true);
         if (const json::Value* f = j.Find("transparent"))
             c.transparent = f->BoolOr(false);
-        c.range = static_cast<RangeMode>(std::clamp(static_cast<int>(num("range", 0)), 0, 2));
+        c.range = static_cast<RangeMode>(
+            std::clamp(static_cast<int>(num("range", static_cast<int>(RangeMode::Whole))),
+                       static_cast<int>(RangeMode::Whole), static_cast<int>(RangeMode::Custom)));
         c.customStartSec = num("customStart", 0);
         c.customEndSec = num("customEnd", 10);
         str("outputDir", c.outputDir);
@@ -145,6 +147,22 @@ namespace perlin::replay {
         if (!ffmpeg::FindContainer(c.container))
             c.container = "mp4";
         return c;
+    }
+
+    ExportRange ResolveExportRange(const ExportConfig& config, double durationMs, double inMs, double outMs) {
+        ExportRange range{0, durationMs};
+        if (config.range == RangeMode::InOut) {
+            if (inMs >= 0)
+                range.startMs = inMs;
+            if (outMs >= 0)
+                range.endMs = outMs;
+        } else if (config.range == RangeMode::Custom) {
+            range.startMs = config.customStartSec * 1000.0;
+            range.endMs = config.customEndSec * 1000.0;
+        }
+        range.startMs = std::clamp(range.startMs, 0.0, durationMs);
+        range.endMs = std::clamp(range.endMs, 0.0, durationMs);
+        return range;
     }
 
     std::string ExpandNameTemplate(const std::string& tpl, const std::string& replayName, int w, int h,

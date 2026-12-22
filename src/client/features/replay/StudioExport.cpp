@@ -238,20 +238,9 @@ namespace perlin::replay {
             return false;
         }
 
-        const double dur = replayCtl.DurationMs();
-        j.startMs = 0;
-        j.endMs = dur;
-        if (cfg.range == replay::RangeMode::InOut) {
-            if (replayUi.inMs >= 0)
-                j.startMs = replayUi.inMs;
-            if (replayUi.outMs >= 0)
-                j.endMs = replayUi.outMs;
-        } else if (cfg.range == replay::RangeMode::Custom) {
-            j.startMs = cfg.customStartSec * 1000.0;
-            j.endMs = cfg.customEndSec * 1000.0;
-        }
-        j.startMs = std::clamp(j.startMs, 0.0, dur);
-        j.endMs = std::clamp(j.endMs, 0.0, dur);
+        const auto range = ResolveExportRange(cfg, replayCtl.DurationMs(), replayUi.inMs, replayUi.outMs);
+        j.startMs = range.startMs;
+        j.endMs = range.endMs;
         if (req.screenshot) {
             j.startMs = j.endMs = replayCtl.TimeMs();
             j.total = 1;
