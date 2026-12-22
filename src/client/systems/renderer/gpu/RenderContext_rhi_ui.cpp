@@ -512,14 +512,61 @@ namespace perlin {
         uiPages.clear();
     }
 
+    namespace {
+        void SelectPackMaterial(gpu::JavaPack::ExternalDraw& target, UiLayer layer, const UiDraw& draw,
+                                bool glint, bool translucent) {
+            using Kind = gpu::JavaPack::ExternalDraw::Kind;
+            const bool lightning =
+                draw.entityType && std::strcmp(draw.entityType, "minecraft:lightning_bolt") == 0;
+            constexpr float kCutoutAlpha = 0.1f, kEffectAlpha = 0.0001f;
+            if (glint) {
+                target.kind = layer == UiLayer::Hand ? Kind::HandGlint : Kind::Glint;
+                target.alphaRef = kEffectAlpha;
+            } else if (layer == UiLayer::Hand) {
+                target.kind = translucent ? Kind::HandTranslucent : Kind::Hand;
+                target.alphaRef = std::max(kCutoutAlpha, draw.alphaCutoff);
+            } else if (draw.packKind == UiDraw::PackKind::Line) {
+                target.kind = Kind::Line;
+            } else if (draw.packKind == UiDraw::PackKind::Clouds) {
+                target.kind = Kind::Clouds;
+                target.alphaRef = kCutoutAlpha;
+            } else if (lightning || draw.packKind == UiDraw::PackKind::Lightning) {
+                target.kind = Kind::Lightning;
+            } else if (draw.packKind == UiDraw::PackKind::BlockText) {
+                target.kind = Kind::BlockTranslucent;
+                target.alphaRef = kCutoutAlpha;
+            } else if (draw.blockEntity) {
+                target.kind = translucent ? Kind::BlockTranslucent : Kind::Block;
+                target.alphaRef = kCutoutAlpha;
+            } else if (draw.material == DrawMaterial::Particle) {
+                target.kind = translucent && draw.alphaCutoff < kParticleCutoutThreshold
+                                  ? Kind::ParticleTranslucent
+                                  : Kind::Particle;
+                target.alphaRef = kCutoutAlpha;
+            } else if (draw.material == DrawMaterial::Weather) {
+                target.kind = Kind::Weather;
+                target.alphaRef = kCutoutAlpha;
+            } else if (draw.material == DrawMaterial::Cracks) {
+                target.kind = Kind::Cracks;
+                target.alphaRef = kCutoutAlpha;
+            } else if (draw.emissive == kEntityEmissiveOnly || draw.blend == gpu::kUiAdditiveBlend) {
+                target.kind = Kind::Eyes;
+                target.alphaRef = kEffectAlpha;
+            } else {
+                target.kind = translucent ? Kind::EntityTranslucent : Kind::Entity;
+                target.alphaRef = translucent || draw.alphaCutoff > 0.0f ? kCutoutAlpha : -1.0f;
+            }
+        }
+    }
+
     bool RenderContext_rhi::RouteToJavaPack(UiLayer layer, const UiDraw& draw, const UiMeshGpu& mesh,
                                             conduit::texture_handle texture, bool glint) {
         if (layer != UiLayer::World && layer != UiLayer::WorldLate && layer != UiLayer::Hand)
             return false;
         if (draw.material == DrawMaterial::Nametag || !mesh.cpuVertices || !mesh.cpuIndices)
             return false;
-        using K = gpu::JavaPack::ExternalDraw::Kind;
-        gpu::JavaPack::ExternalDraw d;
+        using Kind = gpu::JavaPack::ExternalDraw::Kind;
+        gpu::JavaPack::ExternalDraw submission;
         bool translucent = draw.blend == gpu::kUiAlphaBlend || draw.premultiplied || draw.customBlend;
         if (layer == UiLayer::Hand && !glint && translucent) {
             const TexRec* rec = LookupUiTexture(draw.texture);
@@ -527,103 +574,70 @@ namespace perlin {
                                     draw.depthWrite, draw.packOpaqueHand))
                 translucent = false;
         }
-        const bool lightning =
-            draw.entityType && std::strcmp(draw.entityType, "minecraft:lightning_bolt") == 0;
-        constexpr float kTenth = 0.1f, kNonZero = 0.0001f;
-        if (glint) {
-            d.kind = layer == UiLayer::Hand ? K::HandGlint : K::Glint;
-            d.alphaRef = kNonZero;
-        } else if (layer == UiLayer::Hand) {
-            d.kind = translucent ? K::HandTranslucent : K::Hand;
-            d.alphaRef = std::max(kTenth, draw.alphaCutoff);
-        } else if (draw.packKind == UiDraw::PackKind::Line) {
-            d.kind = K::Line;
-        } else if (draw.packKind == UiDraw::PackKind::Clouds) {
-            d.kind = K::Clouds;
-            d.alphaRef = kTenth;
-        } else if (lightning || draw.packKind == UiDraw::PackKind::Lightning) {
-            d.kind = K::Lightning;
-        } else if (draw.packKind == UiDraw::PackKind::BlockText) {
-            d.kind = K::BlockTranslucent;
-            d.alphaRef = kTenth;
-        } else if (draw.blockEntity) {
-            d.kind = translucent ? K::BlockTranslucent : K::Block;
-            d.alphaRef = kTenth;
-        } else if (draw.material == DrawMaterial::Particle) {
-            d.kind = translucent && draw.alphaCutoff < kParticleCutoutThreshold ? K::ParticleTranslucent
-                                                                                : K::Particle;
-            d.alphaRef = kTenth;
-        } else if (draw.material == DrawMaterial::Weather) {
-            d.kind = K::Weather;
-            d.alphaRef = kTenth;
-        } else if (draw.material == DrawMaterial::Cracks) {
-            d.kind = K::Cracks;
-            d.alphaRef = kTenth;
-        } else if (draw.emissive == kEntityEmissiveOnly || draw.blend == gpu::kUiAdditiveBlend) {
-            d.kind = K::Eyes;
-            d.alphaRef = kNonZero;
-        } else {
-            d.kind = translucent ? K::EntityTranslucent : K::Entity;
-            d.alphaRef = translucent || draw.alphaCutoff > 0.0f ? kTenth : -1.0f;
-        }
+        SelectPackMaterial(submission, layer, draw, glint, translucent);
+        constexpr int maxLightLevel = 15;
         const int blockLevel =
-            frame.fullbright ? 15 : (draw.blockLight >= 0 ? draw.blockLight : frame.eyeBlockLight);
-        const int skyLevel = frame.fullbright ? 15 : (draw.skyLight >= 0 ? draw.skyLight : frame.eyeSkyLight);
+            frame.fullbright ? maxLightLevel : (draw.blockLight >= 0 ? draw.blockLight : frame.eyeBlockLight);
+        const int skyLevel =
+            frame.fullbright ? maxLightLevel : (draw.skyLight >= 0 ? draw.skyLight : frame.eyeSkyLight);
         if (!draw.vertexLight) {
-            d.sourceMesh = draw.mesh;
-            std::copy_n(draw.model, 16, d.sourceModel.begin());
-            d.sourceBlockLight = blockLevel;
-            d.sourceSkyLight = skyLevel;
+            submission.sourceMesh = draw.mesh;
+            std::copy_n(draw.model, 16, submission.sourceModel.begin());
+            submission.sourceBlockLight = blockLevel;
+            submission.sourceSkyLight = skyLevel;
         }
-        if (!glint || !jpack->ReusePreviousGeometry(d)) {
-            d.vertices = jpack->TakeVertexBuffer();
+        if (!glint || !jpack->ReusePreviousGeometry(submission)) {
+            submission.vertices = jpack->TakeVertexBuffer();
             gpu::JavaPack::BuildVertices(mesh.cpuVertices->data(), mesh.cpuVertices->size(),
                                          mesh.cpuIndices->data(), mesh.cpuIndices->size(), draw.model,
-                                         blockLevel, skyLevel, d.vertices, draw.vertexLight, nullptr,
+                                         blockLevel, skyLevel, submission.vertices, draw.vertexLight, nullptr,
                                          jpackDimension != "world0");
-            d.count = static_cast<uint32_t>(d.vertices.size() / gpu::kPackVertexBytes);
+            submission.count = static_cast<uint32_t>(submission.vertices.size() / gpu::kPackVertexBytes);
         }
-        if (d.count == 0)
+        if (submission.count == 0)
             return true;
-        d.texture = texture;
-        d.depthTest = draw.depth || layer == UiLayer::Hand;
-        d.depthWrite = draw.depthWrite;
-        d.depthOp = ToRhi(draw.depthFunc);
-        d.colorMask = conduit::color_mask::none;
+        submission.texture = texture;
+        submission.depthTest = draw.depth || layer == UiLayer::Hand;
+        submission.depthWrite = draw.depthWrite;
+        submission.depthOp = ToRhi(draw.depthFunc);
+        submission.colorMask = conduit::color_mask::none;
         if (draw.colorWrite)
-            d.colorMask = d.colorMask | conduit::color_mask::rgb;
+            submission.colorMask = submission.colorMask | conduit::color_mask::rgb;
         if (draw.alphaWrite)
-            d.colorMask = d.colorMask | conduit::color_mask::a;
-        d.customBlend = draw.customBlend;
-        d.premultiplied = draw.premultiplied;
-        d.blendSrc = ToRhi(draw.blendSrc);
-        d.blendDst = ToRhi(draw.blendDst);
-        d.glintStrength = draw.glintStrength;
-        d.blend = translucent;
-        d.additive = draw.blend == gpu::kUiAdditiveBlend;
-        std::memcpy(d.entityColor, draw.overlay, sizeof(d.entityColor));
-        d.castsShadow = layer == UiLayer::World && !d.additive && draw.depthWrite && !glint &&
-                        (d.kind == K::Entity || d.kind == K::EntityTranslucent || d.kind == K::Block ||
-                         d.kind == K::Lightning);
-        d.shadowOnly = draw.shadowOnly;
-        d.player = draw.player;
+            submission.colorMask = submission.colorMask | conduit::color_mask::a;
+        submission.customBlend = draw.customBlend;
+        submission.premultiplied = draw.premultiplied;
+        submission.blendSrc = ToRhi(draw.blendSrc);
+        submission.blendDst = ToRhi(draw.blendDst);
+        submission.glintStrength = draw.glintStrength;
+        submission.blend = translucent;
+        submission.additive = draw.blend == gpu::kUiAdditiveBlend;
+        std::memcpy(submission.entityColor, draw.overlay, sizeof(submission.entityColor));
+        submission.castsShadow =
+            layer == UiLayer::World && !submission.additive && draw.depthWrite && !glint &&
+            (submission.kind == Kind::Entity || submission.kind == Kind::EntityTranslucent ||
+             submission.kind == Kind::Block || submission.kind == Kind::Lightning);
+        submission.shadowOnly = draw.shadowOnly;
+        submission.player = draw.player;
         if (draw.entityType)
-            d.entityId = jpack->EntityIdFor(draw.entityType);
+            submission.entityId = jpack->EntityIdFor(draw.entityType);
         if (draw.blockEntity)
-            d.blockEntityId = jpack->BlockIdFor(draw.blockEntity);
+            submission.blockEntityId = jpack->BlockIdFor(draw.blockEntity);
         if (draw.itemName)
-            d.itemId = jpack->ItemIdFor(draw.itemName);
+            submission.itemId = jpack->ItemIdFor(draw.itemName);
         if (glint) {
-            d.glintBlend = true;
-            d.depthWrite = false;
+            submission.glintBlend = true;
+            submission.depthWrite = false;
             const float scrollU = draw.glintMatrix[0], scrollV = draw.glintMatrix[1];
             const float scale = draw.glintMatrix[2] > 0.0f ? draw.glintMatrix[2] : 0.5f;
-            const float c = std::cos(0.17453292f), sn = std::sin(0.17453292f);
-            const float m[16] = {c * scale, sn * scale, 0, 0, -sn * scale, c * scale, 0, 0,
-                                 0,         0,          1, 0, scrollU,     scrollV,   0, 1};
-            std::memcpy(d.textureMatrix, m, sizeof(m));
+            constexpr float glintAngleRadians = 0.17453292f;
+            const float cosine = std::cos(glintAngleRadians), sine = std::sin(glintAngleRadians);
+            const float textureMatrix[16] = {
+                cosine * scale, sine * scale, 0, 0, -sine * scale, cosine * scale, 0, 0, 0, 0, 1, 0,
+                scrollU,        scrollV,      0, 1};
+            std::memcpy(submission.textureMatrix, textureMatrix, sizeof(textureMatrix));
         }
-        jpack->QueueDraw(std::move(d));
+        jpack->QueueDraw(std::move(submission));
         return true;
     }
 
