@@ -88,10 +88,10 @@ namespace perlin {
             slot = 1;
         } else if (a >= inventory::kCraft0 && a < inventory::kOutput) {
             type = C::CraftingInput;
-            slot = 28 + a - inventory::kCraft0;
+            slot = inventory::kPersonalGridSlot + a - inventory::kCraft0;
         } else if (a >= inventory::kWork0 && a < inventory::kPlayerSlots) {
             type = C::CraftingInput;
-            slot = 32 + a - inventory::kWork0;
+            slot = inventory::kWorkbenchGridSlot + a - inventory::kWork0;
         } else if (a == inventory::kCursor) {
             type = C::Cursor;
             slot = 0;
@@ -108,12 +108,12 @@ namespace perlin {
             slot = a - inventory::kChest0;
         } else if (a >= inventory::kHorse0 && a < inventory::kChest0) {
             const int h = a - inventory::kHorse0;
-            if (h < 2) {
+            if (h < inventory::kHorseEquipmentCount) {
                 type = C::HorseEquip;
                 slot = h;
             } else {
                 type = C::Container;
-                slot = h - 2;
+                slot = h - inventory::kHorseEquipmentCount;
             }
         }
         s.slotType.containerId = type;

@@ -26,10 +26,9 @@ namespace perlin::bedrock {
         std::atomic<bool> legacyInventory{false};
         std::vector<proto::ItemV4> legacyDrops;
 
-        proto::ItemV4 inventoryRaw[36];
-
-        proto::ItemV4 extraRaw[20];
-        proto::ItemV4 horseRaw[17];
+        proto::ItemV4 inventoryRaw[inventory::kInventoryCount];
+        proto::ItemV4 extraRaw[inventory::kExtraCount];
+        proto::ItemV4 horseRaw[inventory::kHorseCount];
         int horseWindow = -1;
         std::vector<proto::ItemV4> chestRaw = std::vector<proto::ItemV4>(inventory::kChestCount);
         void SetChestSizeLocked(int size);
@@ -49,7 +48,7 @@ namespace perlin::bedrock {
         // VirtualContainerClose instead of ContainerClose; set when the server asked to close it.
         std::optional<uint64_t> virtualContainerSession;
         bool virtualCloseRequested = false;
-        std::chrono::steady_clock::time_point serverAt[36]{};
+        std::chrono::steady_clock::time_point serverAt[inventory::kInventoryCount]{};
         struct RecipeIngredientInfo {
             bool Matches(const session::ItemStackInfo& item) const;
             bool empty = true;
@@ -72,10 +71,10 @@ namespace perlin::bedrock {
         std::map<int32_t, std::string> summaries;
         struct InvSnapshot {
             session::InventoryView view;
-            proto::ItemV4 raw[36];
-            proto::ItemV4 extra[20];
+            proto::ItemV4 raw[inventory::kInventoryCount];
+            proto::ItemV4 extra[inventory::kExtraCount];
             std::vector<proto::ItemV4> chest;
-            proto::ItemV4 horse[17];
+            proto::ItemV4 horse[inventory::kHorseCount];
             uint64_t containerGeneration = 0, stateRevision = 0;
             perlin::inventory::PredictionJournal<inventory::kTotal> journal;
             const proto::ItemV4& Raw(int address) const;

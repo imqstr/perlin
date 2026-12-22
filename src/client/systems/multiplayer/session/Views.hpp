@@ -266,8 +266,8 @@ namespace perlin::session {
     };
 
     struct InventoryView {
-        ItemStackInfo hotbar[9];
-        ItemStackInfo main[27];
+        ItemStackInfo hotbar[inventory::kHotbarCount];
+        ItemStackInfo main[inventory::kMainCount];
         ItemStackInfo offhand;
         ItemStackInfo armor[4];
         ItemStackInfo craft[4];
@@ -275,7 +275,7 @@ namespace perlin::session {
         ItemStackInfo output;
         ItemStackInfo cursor;
         int selected = 0;
-        ItemStackInfo horse[17];
+        ItemStackInfo horse[inventory::kHorseCount];
         bool horseOpen = false;
         int horseChestSlots = 0;
         int64_t horseEntity = 0;

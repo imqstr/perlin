@@ -290,32 +290,32 @@ namespace perlin {
         const auto place = [&](int a, int& window, int& slot) {
             slot = a;
             if (a < 36) {
-                window = 0;
+                window = static_cast<int>(WindowID::Inventory);
                 return true;
             }
             if (a >= inventory::kArmor0 && a < inventory::kOffhand) {
-                window = 120;
+                window = static_cast<int>(WindowID::Armor);
                 slot = a - inventory::kArmor0;
                 return true;
             }
             if (a == inventory::kOffhand) {
-                window = 119;
+                window = static_cast<int>(WindowID::Offhand);
                 slot = 0;
                 return true;
             }
             if (a == inventory::kCursor) {
-                window = 124;
+                window = static_cast<int>(WindowID::Ui);
                 slot = 0;
                 return true;
             }
             if (a >= inventory::kCraft0 && a < inventory::kOutput) {
-                window = 124;
-                slot = 28 + a - inventory::kCraft0;
+                window = static_cast<int>(WindowID::Ui);
+                slot = inventory::kPersonalGridSlot + a - inventory::kCraft0;
                 return true;
             }
             if (a >= inventory::kWork0 && a < inventory::kPlayerSlots) {
-                window = 124;
-                slot = 32 + a - inventory::kWork0;
+                window = static_cast<int>(WindowID::Ui);
+                slot = inventory::kWorkbenchGridSlot + a - inventory::kWork0;
                 return true;
             }
             if (a >= inventory::kChest0 && a < inventory::kTotal && chestWindow >= 0) {

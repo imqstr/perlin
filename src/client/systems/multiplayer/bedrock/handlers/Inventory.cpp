@@ -63,7 +63,8 @@ namespace perlin {
         if (debug)
             Log("inv", "window {} container {} first {} n {}{}", static_cast<uint32_t>(window),
                 static_cast<int>(type), firstSlot, items.size(), (whole ? " (content)" : " (slot)"));
-        const bool mainOnly = type == ContainerSlotType::Inventory && whole && items.size() == 27;
+        const bool mainOnly =
+            type == ContainerSlotType::Inventory && whole && items.size() == inventory::kMainCount;
         const bool uiWindow = window == WindowIDVarint::Ui || type == ContainerSlotType::Cursor ||
                               type == ContainerSlotType::CraftingInput ||
                               type == ContainerSlotType::CraftingOutput ||
@@ -130,32 +131,35 @@ namespace perlin {
             }
             if (horseWin) {
                 const int rawSlot = firstSlot + static_cast<int>(i);
-                const int h = type == ContainerSlotType::HorseEquip  ? rawSlot
-                              : type == ContainerSlotType::Container ? rawSlot + 2
-                                                                     : rawSlot;
+                const int h = type == ContainerSlotType::HorseEquip ? rawSlot
+                              : type == ContainerSlotType::Container
+                                  ? rawSlot + inventory::kHorseEquipmentCount
+                                  : rawSlot;
                 if (h >= 0 && h < inventory::kHorseCount) {
                     game.inventory.horse[h] = ConvertItemStack(items[i]);
                     horseRaw[h] = items[i];
                     ++itemSlotRevisions[inventory::kHorse0 + h];
-                    if (h >= 2)
-                        game.inventory.horseChestSlots = std::max(game.inventory.horseChestSlots, h - 1);
+                    if (h >= inventory::kHorseEquipmentCount)
+                        game.inventory.horseChestSlots =
+                            std::max(game.inventory.horseChestSlots, h - inventory::kHorseEquipmentCount + 1);
                 }
                 continue;
             }
-            const int slot = firstSlot + static_cast<int>(i) +
-                             (type == ContainerSlotType::Inventory && !whole && firstSlot < 27 ? 9 : 0);
+            const int slot =
+                firstSlot + static_cast<int>(i) +
+                (type == ContainerSlotType::Inventory && !whole && firstSlot < inventory::kMainCount
+                     ? inventory::kHotbarCount
+                     : 0);
             const session::ItemStackInfo info = ConvertItemStack(items[i]);
             if (uiWindow) {
                 int addr = -1;
                 if (type == ContainerSlotType::Cursor ||
                     (window == WindowIDVarint::Ui && !container && slot == 0))
                     addr = inventory::kCursor;
-                else if (slot >= 28 && slot <= 31 &&
+                else if (const int input = inventory::CraftingInputAddress(slot);
+                         input >= 0 &&
                          (type == ContainerSlotType::CraftingInput || window == WindowIDVarint::Ui))
-                    addr = inventory::kCraft0 + slot - 28;
-                else if (slot >= 32 && slot <= 40 &&
-                         (type == ContainerSlotType::CraftingInput || window == WindowIDVarint::Ui))
-                    addr = inventory::kWork0 + slot - 32;
+                    addr = input;
                 else if (type == ContainerSlotType::CraftingOutput ||
                          type == ContainerSlotType::CreativeOutput)
                     addr = inventory::kOutput;
@@ -169,31 +173,31 @@ namespace perlin {
             } else if (offhand) {
                 if (slot == 0 || (container && type == ContainerSlotType::Offhand && slot == 1)) {
                     game.inventory.offhand = info;
-                    extraRaw[inventory::kOffhand - 36] = items[i];
+                    extraRaw[inventory::kOffhand - inventory::kInventoryCount] = items[i];
                     ++itemSlotRevisions[inventory::kOffhand];
                 }
             } else if (armor) {
                 if (slot >= 0 && slot < 4) {
                     game.inventory.armor[slot] = info;
-                    extraRaw[inventory::kArmor0 - 36 + slot] = items[i];
+                    extraRaw[slot] = items[i];
                     ++itemSlotRevisions[inventory::kArmor0 + slot];
                 }
             } else if (playerInventory && window != WindowIDVarint::Ui) {
                 const auto stamp = std::chrono::steady_clock::now();
                 if (mainOnly) {
-                    if (slot >= 0 && slot < 27) {
+                    if (slot >= 0 && slot < inventory::kMainCount) {
                         game.inventory.main[slot] = info;
-                        inventoryRaw[slot + 9] = items[i];
-                        serverAt[slot + 9] = stamp;
-                        ++itemSlotRevisions[slot + 9];
+                        inventoryRaw[slot + inventory::kHotbarCount] = items[i];
+                        serverAt[slot + inventory::kHotbarCount] = stamp;
+                        ++itemSlotRevisions[slot + inventory::kHotbarCount];
                     }
-                } else if (slot >= 0 && slot < 9) {
+                } else if (slot >= 0 && slot < inventory::kHotbarCount) {
                     game.inventory.hotbar[slot] = info;
                     inventoryRaw[slot] = items[i];
                     serverAt[slot] = stamp;
                     ++itemSlotRevisions[slot];
-                } else if (slot >= 9 && slot < 36) {
-                    game.inventory.main[slot - 9] = info;
+                } else if (slot >= inventory::kHotbarCount && slot < inventory::kInventoryCount) {
+                    game.inventory.main[slot - inventory::kHotbarCount] = info;
                     inventoryRaw[slot] = items[i];
                     serverAt[slot] = stamp;
                     ++itemSlotRevisions[slot];
