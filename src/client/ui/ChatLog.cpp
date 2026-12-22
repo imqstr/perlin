@@ -177,11 +177,50 @@ namespace perlin::ui {
             AppendWrapped(message.text, message.added, message.actions);
     }
 
+    namespace {
+        struct WrappedUrlCursor {
+            size_t index = 0;
+            size_t consumed = 0;
+
+            // Match a whole URL or the longest prefix ending at this line break.
+            size_t Start(const std::string& piece, size_t offset, const std::string& url) {
+                if (const size_t start = piece.find(url, offset); start != std::string::npos) {
+                    consumed = url.size();
+                    return start;
+                }
+
+                constexpr size_t minPrefixBytes = 4;
+                for (size_t length = std::min(url.size() - 1, piece.size()); length >= minPrefixBytes;
+                     --length) {
+                    const size_t start = piece.size() - length;
+                    if (piece.compare(start, length, url, 0, length) == 0) {
+                        consumed = length;
+                        return start;
+                    }
+                }
+                return std::string::npos;
+            }
+
+            size_t MatchContinuation(const std::string& piece, size_t offset, const std::string& url) {
+                size_t length = 0;
+                while (consumed + length < url.size() && offset + length < piece.size() &&
+                       piece[offset + length] == url[consumed + length])
+                    ++length;
+                if (length == 0) {
+                    consumed = 0;
+                    return std::string::npos;
+                }
+                consumed += length;
+                return offset;
+            }
+        };
+    }
+
     void ChatLog::AppendWrapped(const std::string& text, uint64_t tick,
                                 const std::vector<java::ChatAction>& actions, const std::string& tooltip,
                                 bool centered) {
         const std::vector<std::string> urls = FindUrls(text);
-        size_t urlAt = 0, urlPos = 0;
+        WrappedUrlCursor cursor;
         std::vector<WrappedSourceRange> ranges;
         const auto pieces = WrapFormattedText(font, text, WrapWidth(), actions.empty() ? nullptr : &ranges);
         for (size_t row = 0; row < pieces.size(); ++row) {
@@ -192,64 +231,39 @@ namespace perlin::ui {
             line.text = piece;
             line.added = tick;
             line.centered = centered;
-            size_t at = 0;
-            while (urlAt < urls.size() && at < piece.size()) {
-                const std::string& u = urls[urlAt];
-                while (at + 1 < piece.size() && static_cast<unsigned char>(piece[at]) == 0xC2 &&
-                       static_cast<unsigned char>(piece[at + 1]) == 0xA7 && at + 3 <= piece.size())
-                    at += 3;
-                size_t b = std::string::npos, e = 0;
-                if (urlPos == 0) {
-                    const size_t whole = piece.find(u, at);
-                    if (whole != std::string::npos) {
-                        b = whole;
-                        e = whole + u.size();
-                        urlPos = u.size();
-                    } else {
-                        for (size_t k = std::min(u.size() - 1, piece.size()); k >= 4; k--)
-                            if (piece.compare(piece.size() - k, k, u, 0, k) == 0) {
-                                b = piece.size() - k;
-                                e = piece.size();
-                                urlPos = k;
-                                break;
-                            }
-                    }
-                } else {
-                    size_t n = 0;
-                    while (urlPos + n < u.size() && at + n < piece.size() && piece[at + n] == u[urlPos + n])
-                        n++;
-                    if (n > 0) {
-                        b = at;
-                        e = at + n;
-                        urlPos += n;
-                    } else {
-                        urlPos = 0;
-                    }
-                }
-                if (b == std::string::npos)
+            size_t offset = 0;
+            while (cursor.index < urls.size() && offset < piece.size()) {
+                const auto& url = urls[cursor.index];
+                // Wrapped rows may start with formatting carried over from the previous row.
+                while (offset + 3 <= piece.size() && piece.compare(offset, 2, "\xC2\xA7") == 0)
+                    offset += 3;
+                const size_t previous = cursor.consumed;
+                const size_t begin = previous == 0 ? cursor.Start(piece, offset, url)
+                                                   : cursor.MatchContinuation(piece, offset, url);
+                if (begin == std::string::npos)
                     break;
-                line.urls.push_back({b, e, u});
-                at = e;
-                if (urlPos >= u.size()) {
-                    urlAt++;
-                    urlPos = 0;
-                } else {
+                offset = begin + (cursor.consumed - previous);
+                line.urls.push_back({begin, offset, url});
+                if (cursor.consumed < url.size())
                     break;
-                }
+                ++cursor.index;
+                cursor.consumed = 0;
             }
             if (!actions.empty()) {
-                const auto& r = ranges[row];
+                const auto& source = ranges[row];
                 for (const auto& action : actions) {
-                    const size_t b = std::max(r.begin, action.begin), e = std::min(r.end, action.end);
-                    if (b < e)
-                        line.actions.push_back(
-                            {b - r.begin + r.carry, e - r.begin + r.carry, action.command});
+                    const size_t begin = std::max(source.begin, action.begin);
+                    const size_t end = std::min(source.end, action.end);
+                    if (begin < end)
+                        line.actions.push_back({begin - source.begin + source.carry,
+                                                end - source.begin + source.carry, action.command});
                 }
                 if (!line.actions.empty())
                     line.tooltip = tooltip;
-                std::erase_if(line.urls, [&](const auto& u) {
-                    return std::ranges::any_of(line.actions, [&](const auto& a) {
-                        return a.begin < u.end && a.end > u.begin;
+                // Explicit component actions take precedence over detected URLs.
+                std::erase_if(line.urls, [&](const UrlSpan& url) {
+                    return std::ranges::any_of(line.actions, [&](const auto& action) {
+                        return action.begin < url.end && action.end > url.begin;
                     });
                 });
             }
@@ -314,109 +328,111 @@ namespace perlin::ui {
     }
 
     std::vector<std::string> ChatLog::FindUrls(const std::string& text) {
+        constexpr size_t maxUrls = 8;
         std::vector<std::string> out;
-        const auto isStart = [&](size_t i) {
-            const bool afterCode = i >= 3 && static_cast<unsigned char>(text[i - 3]) == 0xC2 &&
-                                   static_cast<unsigned char>(text[i - 2]) == 0xA7;
-            if (!afterCode && i > 0 &&
-                (std::isalnum(static_cast<unsigned char>(text[i - 1])) || text[i - 1] == '/'))
-                return false;
-            return text.compare(i, 8, "https://") == 0 || text.compare(i, 7, "http://") == 0 ||
-                   text.compare(i, 4, "www.") == 0;
+        const auto prefixLength = [&](size_t offset) -> size_t {
+            const bool afterCode = offset >= 3 && text.compare(offset - 3, 2, "\xC2\xA7") == 0;
+            if (!afterCode && offset > 0 &&
+                (std::isalnum(static_cast<unsigned char>(text[offset - 1])) || text[offset - 1] == '/'))
+                return 0;
+            const auto remaining = std::string_view(text).substr(offset);
+            for (std::string_view prefix : {"https://", "http://", "www."})
+                if (remaining.starts_with(prefix))
+                    return prefix.size();
+            return 0;
         };
-        for (size_t i = 0; i < text.size();) {
-            if (!isStart(i)) {
-                i++;
+        for (size_t begin = 0; begin < text.size();) {
+            const size_t prefix = prefixLength(begin);
+            if (!prefix) {
+                ++begin;
                 continue;
             }
-            size_t e = i;
-            while (e < text.size() && text[e] != ' ' && text[e] != '\t' &&
-                   static_cast<unsigned char>(text[e]) != 0xC2 && text[e] != '"' && text[e] != '<' &&
-                   text[e] != '>')
-                e++;
-            while (e > i && std::strchr(".,;:!?)]}'*", text[e - 1]))
-                e--;
-            const size_t head = text.compare(i, 8, "https://") == 0  ? 8
-                                : text.compare(i, 7, "http://") == 0 ? 7
-                                                                     : 4;
-            if (e > i + head && out.size() < 8)
-                out.push_back(text.substr(i, e - i));
-            i = std::max(e, i + 1);
+            size_t end = begin;
+            while (end < text.size() && text[end] != ' ' && text[end] != '\t' &&
+                   static_cast<unsigned char>(text[end]) != 0xC2 && text[end] != '"' && text[end] != '<' &&
+                   text[end] != '>')
+                ++end;
+            while (end > begin && std::strchr(".,;:!?)]}'*", text[end - 1]))
+                --end;
+            if (end > begin + prefix && out.size() < maxUrls)
+                out.push_back(text.substr(begin, end - begin));
+            begin = std::max(end, begin + 1);
         }
         return out;
     }
 
     std::vector<ChatLog::Coordinate> ChatLog::FindCoordinates(const std::string& line) {
         std::vector<Coordinate> out;
-        const size_t n = line.size();
-        const auto isDigit = [&](size_t i) {
-            return i < n && std::isdigit(static_cast<unsigned char>(line[i]));
+        const size_t length = line.size();
+        const auto isDigit = [&](size_t offset) {
+            return offset < length && std::isdigit(static_cast<unsigned char>(line[offset]));
         };
-        const auto skipSpace = [&](size_t i) {
-            while (i < n && line[i] == ' ')
-                i++;
-            return i;
+        const auto skipSpace = [&](size_t offset) {
+            while (offset < length && line[offset] == ' ')
+                offset++;
+            return offset;
         };
-        const auto number = [&](size_t i, std::string& text) -> size_t {
-            size_t j = i;
-            if (j < n && line[j] == '-')
-                j++;
-            if (!isDigit(j))
+        const auto number = [&](size_t offset, std::string& text) -> size_t {
+            size_t end = offset;
+            if (end < length && line[end] == '-')
+                end++;
+            if (!isDigit(end))
                 return std::string::npos;
-            while (isDigit(j))
-                j++;
-            text = line.substr(i, j - i);
-            return j;
+            while (isDigit(end))
+                end++;
+            text = line.substr(offset, end - offset);
+            return end;
         };
-        for (size_t i = 0; i < n;) {
-            if (!(isDigit(i) || (line[i] == '-' && isDigit(i + 1))) ||
-                (i > 0 && (isDigit(i - 1) || std::isalpha(static_cast<unsigned char>(line[i - 1]))))) {
-                i++;
+        for (size_t begin = 0; begin < length;) {
+            if (!(isDigit(begin) || (line[begin] == '-' && isDigit(begin + 1))) ||
+                (begin > 0 &&
+                 (isDigit(begin - 1) || std::isalpha(static_cast<unsigned char>(line[begin - 1]))))) {
+                begin++;
                 continue;
             }
             std::string x, y = "~", z;
-            size_t j = number(i, x);
-            size_t k = skipSpace(j);
-            if (k >= n || line[k] != ',') {
-                i = j;
+            const size_t afterX = number(begin, x);
+            const size_t firstComma = skipSpace(afterX);
+            if (firstComma >= length || line[firstComma] != ',') {
+                begin = afterX;
                 continue;
             }
-            k = skipSpace(k + 1);
-            size_t m = std::string::npos;
-            std::string mid;
-            if (k < n && line.compare(k, 4, "(y?)") == 0) {
-                m = k + 4;
-            } else if (k < n && line[k] == '~') {
-                m = k + 1;
+            const size_t yStart = skipSpace(firstComma + 1);
+            size_t afterY = std::string::npos;
+            std::string yValue;
+            if (yStart < length && line.compare(yStart, 4, "(y?)") == 0) {
+                afterY = yStart + 4;
+            } else if (yStart < length && line[yStart] == '~') {
+                afterY = yStart + 1;
             } else {
-                m = number(k, mid);
-                if (m != std::string::npos)
-                    y = mid;
+                afterY = number(yStart, yValue);
+                if (afterY != std::string::npos)
+                    y = yValue;
             }
-            if (m == std::string::npos) {
-                i = j;
+            if (afterY == std::string::npos) {
+                begin = afterX;
                 continue;
             }
-            size_t q = skipSpace(m);
-            if (q >= n || line[q] != ',') {
-                i = j;
+            const size_t secondComma = skipSpace(afterY);
+            if (secondComma >= length || line[secondComma] != ',') {
+                begin = afterX;
                 continue;
             }
-            q = skipSpace(q + 1);
-            const size_t e = number(q, z);
-            if (e == std::string::npos) {
-                i = j;
+            const size_t zStart = skipSpace(secondComma + 1);
+            const size_t end = number(zStart, z);
+            if (end == std::string::npos) {
+                begin = afterX;
                 continue;
             }
-            Coordinate c;
-            c.begin = i;
-            c.end = e;
-            c.x = x;
-            c.y = y;
-            c.z = z;
-            c.command = "/tp @s " + x + " " + y + " " + z;
-            out.push_back(std::move(c));
-            i = e;
+            Coordinate coordinate;
+            coordinate.begin = begin;
+            coordinate.end = end;
+            coordinate.x = x;
+            coordinate.y = y;
+            coordinate.z = z;
+            coordinate.command = "/tp @s " + x + " " + y + " " + z;
+            out.push_back(std::move(coordinate));
+            begin = end;
         }
         return out;
     }
