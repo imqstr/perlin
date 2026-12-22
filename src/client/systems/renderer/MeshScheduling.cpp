@@ -4,6 +4,7 @@
 #include "util/Env.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "util/ThreadPool.hpp"
+#include "util/WorkerPriority.hpp"
 #include "util/AndroidPerformance.hpp"
 #include "util/Platform.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
@@ -207,6 +208,12 @@ namespace perlin {
         return remeshOutstanding.empty();
     }
 
+    bool LevelRenderer::UnderCamera(const ChunkPos& pos) const {
+        constexpr float reach = 8.5f;
+        return std::abs(static_cast<float>(pos.x) * 16.0f + 8.0f - viewX) <= reach &&
+               std::abs(static_cast<float>(pos.z) * 16.0f + 8.0f - viewZ) <= reach;
+    }
+
     void LevelRenderer::Recompute(const ChunkPos& pos) {
         const auto self = info.find(pos);
         if (self == info.end() || !demandView.Contains(pos.x, pos.z)) {
@@ -224,7 +231,10 @@ namespace perlin {
                     request.Missing(self->second.readyAt);
             }
         request.Finish(self->second.streaming, self->second.firstSeen);
-        if (localBreaks.contains(pos))
+        // A load ends when the columns under the camera are drawn. Mesh those with the neighbours that
+        // have arrived; the others rebuild them later as usual.
+        const bool awaited = fastBuild && !self->second.streaming && UnderCamera(pos) && !shown.contains(pos);
+        if (awaited || localBreaks.contains(pos))
             request.earliest = 0;
         const auto built = meshKey.find(pos);
         if (built != meshKey.end() && built->second == request.key) {
@@ -604,8 +614,8 @@ namespace perlin {
             });
 
             batch[batchCount++] = {
-                [this, target, job, gen, remesh, cancelled, lib = blocks, tints = biomeTints,
-                 lighting = terrainLighting, jobToken = std::move(jobToken)] {
+                [this, target, job, gen, remesh, cancelled, prioritize = fastBuild, lib = blocks,
+                 tints = biomeTints, lighting = terrainLighting, jobToken = std::move(jobToken)] {
                     const auto obsolete = [&] {
                         return stopping || generation.load() != gen;
                     };
@@ -621,6 +631,7 @@ namespace perlin {
                     };
                     if (cancel())
                         return;
+                    const NormalPriorityScope priority(prioritize);
                     auto mesh = meshObjects->Acquire();
                     std::shared_ptr<MeshReuse> reuse = remesh && reuseColumns ? TakeReuse(job.pos) : nullptr;
                     if (reuse)
@@ -820,6 +831,8 @@ namespace perlin {
             uploadBudgetMs = std::max(0.20, budget * 0.65 * streamingPacer.Scale());
         }
 
+        viewX = camX;
+        viewZ = camZ;
         viewChunkX = static_cast<int>(std::floor(camX / 16.0f));
         viewChunkZ = static_cast<int>(std::floor(camZ / 16.0f));
         if (level != lastLevel || level->clearCounter.load() != lastClear) {

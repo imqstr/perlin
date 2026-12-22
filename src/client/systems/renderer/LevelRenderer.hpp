@@ -190,6 +190,7 @@ namespace perlin {
         void ResetAll(Level& level);
         void ApplyDirty(Level& level);
         void Recompute(const ChunkPos& pos);
+        bool UnderCamera(const ChunkPos& pos) const;
         void Schedule(Level& level, float camX, float camZ, const Frustum& frustum);
         void InvalidateMeshes(bool keepVisible = false);
         void RemeshWaiting();
@@ -285,6 +286,7 @@ namespace perlin {
         bool cullLeavesApplied = false;
         uint64_t meshFormatSeen = 0;
         int viewChunkX = 0, viewChunkZ = 0;
+        float viewX = 0.0f, viewZ = 0.0f;
         std::chrono::steady_clock::time_point lastEvict{};
         MeshDemandView demandView;
         void RefreshMeshDemand();
