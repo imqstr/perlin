@@ -4,7 +4,7 @@
 #include "client/screen/screens/pause/options/SettingsIcons.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include <cassert>
-#include "client/systems/particle/ParticleDensity.hpp"
+#include "client/systems/config/ParticleDensity.hpp"
 
 int main() {
     using namespace perlin::screen::settings;
@@ -15,7 +15,7 @@ int main() {
     assert(Matches(Fold(""), "Anything"));
     assert(Matches(Fold("日本語"), "Language 日本語"));
     static_assert(int(Page::Resources) + 2 == int(Page::Storage));
-    assert(tiles[int(Page::Mouse)] == "keyboard_mouse");
+    assert(tiles[int(Page::Mouse)] == "ui/settings/keyboard_mouse.png");
     assert(std::string_view(categories[int(Page::Resources)].group) == "Content");
     assert(std::string_view(categories[int(Page::Storage)].group) == "System");
     for (int rate : {0, 5, 25, 50, 100, 125, 200}) {

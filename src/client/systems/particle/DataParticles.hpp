@@ -1,5 +1,5 @@
 #pragma once
-#include "ParticleDensity.hpp"
+#include "client/systems/config/ParticleDensity.hpp"
 #include <cstdint>
 #include <functional>
 #include <future>

@@ -6,7 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RES = ROOT / "resources"
 LAYOUT = {
-    "ui": {"screens", "overlays", "components", "styles", "defaults"},
+    "ui": {"screens", "overlays", "components", "styles", "defaults", "settings"},
     "data": {"blocks", "items", "lighting", "geometry", "fonts"},
     "branding": set(),
     "control": set(),
@@ -16,7 +16,7 @@ BUILD_ARTIFACTS = {"perlin_shaders.pack"}
 KNOWN_MISSING = {"spyglass_model.png", "spyglass_scope.png"}
 SEARCH = ["src", "server", "tools", "tests", "cmake", "CMakeLists.txt", "resources/ui"]
 SUFFIXES = {".cpp", ".hpp", ".h", ".py", ".cmake", ".txt"}
-LITERAL = re.compile(r'"((?:ui/(?:screens|overlays|components|styles|defaults)|data|branding|control|localization)/[\w./-]+\.\w+)"')
+LITERAL = re.compile(r'"((?:ui/(?:screens|overlays|components|styles|defaults|settings)|data|branding|control|localization)/[\w./-]+\.\w+)"')
 READ = re.compile(r'(?:resources::(?:Read|ReadText|ReadRequiredText))\(\s*"([^"]*)"')
 EMBED = re.compile(r'\{"([^"]+)",\s*perlin_res_\d+')
 

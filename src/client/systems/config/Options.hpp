@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/particle/ParticleDensity.hpp"
+#include "client/systems/config/ParticleDensity.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/model/EmoteCatalog.hpp"
 #include "client/systems/config/FullscreenResolution.hpp"

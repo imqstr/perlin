@@ -47,7 +47,7 @@ namespace perlin {
             hud->Overlay().SetPrimaryDown(pointerUi && input.MenuPrimaryDown());
             if (ui::UiExperiments()) {
                 const auto& prefs = options.hudPreferences;
-                ui::McFont::Instance().PreferUnicode(options.forceUnicode);
+                uiFont.PreferUnicode(options.forceUnicode);
                 hudState.fpsCounter =
                     prefs.showFps && live && !debugOverlay.state.on ? debugOverlay.state.fps : 0;
                 hudState.hudOpacity = prefs.opacity;
