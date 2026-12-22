@@ -25,6 +25,20 @@ namespace perlin::replay {
     namespace {
         using Clock = std::chrono::steady_clock;
 
+        constexpr auto kExportTimeout = std::chrono::seconds(120);
+        constexpr auto kWriterPollInterval = std::chrono::milliseconds(2);
+        constexpr auto kProgressInterval = std::chrono::milliseconds(250);
+
+        long long CaptureQueueLimit(int width, int height) {
+            constexpr long long queueBudget = 256LL << 20;
+            constexpr long long largeFrameBytes = 64LL << 20;
+            constexpr long long minFrames = 2, maxFrames = 12;
+            const long long frameBytes = static_cast<long long>(width) * height * 4;
+            if (frameBytes > largeFrameBytes)
+                return minFrames;
+            return std::clamp(queueBudget / std::max(1LL, frameBytes), minFrames, maxFrames);
+        }
+
         std::string ConfigPath() {
             return replay::ReplayDirectory() + "/export_settings.json";
         }
@@ -397,12 +411,7 @@ namespace perlin::replay {
         j.lastTitle = {};
         j.lastProgress = Clock::now();
         j.hasOverlay = false;
-        j.maxInFlight =
-            std::clamp<long long>((static_cast<long long>(256) << 20) /
-                                      std::max<long long>(1, static_cast<long long>(renderW) * renderH * 4),
-                                  2, 12);
-        if (static_cast<long long>(renderW) * renderH * 4 > (64ll << 20))
-            j.maxInFlight = 2;
+        j.maxInFlight = CaptureQueueLimit(renderW, renderH);
         j.phase = req.screenshot ? ExportJob::Phase::Settle : ExportJob::Phase::Seeking;
         if (!req.screenshot)
             replayCtl.Seek(j.startMs);
@@ -442,12 +451,8 @@ namespace perlin::replay {
         j.frame = j.written.load();
         if (j.encoder) {
             std::string finishError;
-            if (cancelled || !err.empty()) {
-                if (!j.encoder->Finish(finishError) && err.empty())
-                    err = finishError;
-            } else if (!j.encoder->Finish(finishError)) {
+            if (!j.encoder->Finish(finishError) && err.empty())
                 err = finishError;
-            }
             j.encoder.reset();
         }
         if (renderer) {
@@ -575,11 +580,7 @@ namespace perlin::replay {
             j.targetInitialized = true;
             Log("export", "{} capture target", j.offscreen ? "offscreen" : "window");
         }
-        if (!host.Running()) {
-            ExportFinish(true, "");
-            return;
-        }
-        if (inputManager.Pressed(Action::Pause)) {
+        if (!host.Running() || inputManager.Pressed(Action::Pause)) {
             ExportFinish(true, "");
             return;
         }
@@ -600,7 +601,7 @@ namespace perlin::replay {
                 return;
             }
         }
-        if (realNow - j.lastTitle > std::chrono::milliseconds(250)) {
+        if (realNow - j.lastTitle > kProgressInterval) {
             j.lastTitle = realNow;
             const long long done = j.written.load();
             const double elapsed = std::chrono::duration<double>(realNow - j.realStart).count();
@@ -620,7 +621,7 @@ namespace perlin::replay {
         if (j.written.load() != j.lastWritten) {
             j.lastWritten = j.written.load();
             j.lastProgress = realNow;
-        } else if (j.frame > j.written.load() && realNow - j.lastProgress > std::chrono::seconds(120)) {
+        } else if (j.frame > j.written.load() && realNow - j.lastProgress > kExportTimeout) {
             ExportFinish(false, "capture or encoder stopped responding");
             return;
         }
@@ -630,7 +631,7 @@ namespace perlin::replay {
                 j.phase = ExportJob::Phase::Settle;
                 j.settleIters = j.quietIters = 0;
                 j.phaseStart = realNow;
-            } else if (realNow - j.phaseStart > std::chrono::seconds(120)) {
+            } else if (realNow - j.phaseStart > kExportTimeout) {
                 ExportFinish(false, "timed out while seeking to the start");
                 return;
             }
@@ -640,12 +641,12 @@ namespace perlin::replay {
             const bool quiet = levelRenderer && levelRenderer->PendingMeshes() == 0 &&
                                levelRenderer->MeshesInFlight() == 0 && session->ChunkWorkIdle();
             j.quietIters = quiet ? j.quietIters + 1 : 0;
-            const int need = j.frame == 0 ? 3 : 1;
+            const int requiredQuietFrames = j.frame == 0 ? 3 : 1;
             const bool atTarget = !replayCtl.SeekPending() && host.LoadingDone() && sessionReady &&
                                   replayCtl.TimeMs() + 0.001 >= j.targetMs;
-            if (atTarget && j.settleIters >= need && j.quietIters >= need)
+            if (atTarget && j.settleIters >= requiredQuietFrames && j.quietIters >= requiredQuietFrames)
                 j.phase = ExportJob::Phase::Capture;
-            else if (realNow - j.phaseStart > std::chrono::seconds(120)) {
+            else if (realNow - j.phaseStart > kExportTimeout) {
                 ExportFinish(false,
                              "Timed out waiting for replay time or chunks; no duplicate frame was written");
                 return;
@@ -673,7 +674,7 @@ namespace perlin::replay {
                 break;
             }
             if (j.frame - j.written.load() >= j.maxInFlight || queued >= j.maxInFlight) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                std::this_thread::sleep_for(kWriterPollInterval);
                 break;
             }
             j.targetMs = timeline.speed.empty() ? j.startMs + static_cast<double>(j.frame) * j.stepMs
@@ -690,11 +691,11 @@ namespace perlin::replay {
             if (done != j.lastWritten) {
                 j.lastWritten = done;
                 j.lastProgress = realNow;
-            } else if (realNow - j.lastProgress > std::chrono::seconds(120)) {
+            } else if (realNow - j.lastProgress > kExportTimeout) {
                 ExportFinish(false, "the encoder stopped responding");
                 return;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            std::this_thread::sleep_for(kWriterPollInterval);
             break;
         }
         case ExportJob::Phase::Advance:
@@ -783,7 +784,7 @@ namespace perlin::replay {
                 h.Overlay().ClearOverlay();
             return;
         }
-        const bool rebuild = !j.hasOverlay || now - j.lastOverlay > std::chrono::milliseconds(250);
+        const bool rebuild = !j.hasOverlay || now - j.lastOverlay > kProgressInterval;
         if (!rebuild) {
             std::string error;
             if (!h.Overlay().HasOverlay() && !h.Overlay().SetOverlay(j.overlay, error))
@@ -797,10 +798,6 @@ namespace perlin::replay {
         const double perFrame = done > 0 ? elapsed / static_cast<double>(done) : 0.0;
         const double eta = perFrame * static_cast<double>(j.total - done);
         ui::PanelModel m;
-        m.title = "Exporting " + j.name;
-        m.status =
-            Num(100.0 * static_cast<double>(done) / static_cast<double>(std::max<long long>(1, j.total)), 1) +
-            "%";
         m.progress = static_cast<float>(done) / static_cast<float>(std::max<long long>(1, j.total));
         const auto info = [&](const std::string& a, const std::string& b) {
             ui::PanelRow r;
