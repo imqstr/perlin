@@ -18,15 +18,18 @@ namespace perlin::gpu {
 
         template <class Lookup, class Visit>
         void ForEach(float x, float z, uint64_t epoch, size_t count, Lookup lookup, Visit visit) {
+            constexpr size_t linearScanThreshold = 2048;
+            constexpr float coordinateLimit = 67108864.f;
             // A contiguous scan wins on small worlds. Fall back outside the range where
             // float coordinates can distinguish adjacent chunk centers reliably.
-            if (count < 2048 || !(std::abs(x) < 67108864.f && std::abs(z) < 67108864.f)) {
+            if (count < linearScanThreshold ||
+                !(std::abs(x) < coordinateLimit && std::abs(z) < coordinateLimit)) {
                 for (size_t i = 0; i < count; ++i)
                     visit(i);
                 return;
             }
-            const int cx = static_cast<int>(std::floor(x / 16.f));
-            const int cz = static_cast<int>(std::floor(z / 16.f));
+            const int cx = static_cast<int>(std::floor(x / static_cast<float>(chunkWidth)));
+            const int cz = static_cast<int>(std::floor(z / static_cast<float>(chunkWidth)));
             if (!valid || revision != epoch || cx != centerX || cz != centerZ) {
                 size = 0;
                 for (int dz = -reach; dz <= reach; ++dz)
@@ -47,7 +50,8 @@ namespace perlin::gpu {
         }
 
     private:
-        static constexpr int reach = (radius + 15) / 16;
+        static constexpr int chunkWidth = 16;
+        static constexpr int reach = (radius + chunkWidth - 1) / chunkWidth;
         std::array<size_t, (2 * reach + 1) * (2 * reach + 1)> indices{};
         size_t size = 0;
         uint64_t revision = 0;
@@ -78,6 +82,7 @@ namespace perlin::gpu {
     // Changed sections can be far apart vertically. Skip large unchanged
     // gaps without creating an unbounded number of driver copy commands.
     struct QuadUploadRanges {
+        static constexpr size_t minimumGapBytes = 4096;
         std::array<QuadSpan, 4> ranges{};
         size_t used = 0;
         explicit operator bool() const {
@@ -99,7 +104,7 @@ namespace perlin::gpu {
                 span.Include(ranges[--used]);
             auto& tail = ranges[used - 1];
             if (used < ranges.size() && span.first > tail.end &&
-                uint64_t{span.first - tail.end} * bytesPerQuad >= 4096)
+                uint64_t{span.first - tail.end} * bytesPerQuad >= minimumGapBytes)
                 ranges[used++] = span;
             else
                 tail.Include(span);
@@ -157,7 +162,9 @@ namespace perlin::gpu {
         // Repair these in place; cap the number of moves so a large camera
         // jump cannot turn this into a quadratic sort. The fallback uses
         // exactly the same distance and original-index comparator.
-        size_t remaining = std::min<size_t>(keys.size(), 256);
+        constexpr size_t maxRepairMoves = 256;
+        constexpr size_t radixSortThreshold = 1024;
+        size_t remaining = std::min(keys.size(), maxRepairMoves);
         for (size_t i = firstInversion; i < keys.size(); ++i) {
             if (!before(keys[i], keys[i - 1]))
                 continue;
@@ -170,7 +177,7 @@ namespace perlin::gpu {
             }
             keys[j] = key;
             if (!remaining) {
-                if (keys.size() >= 1024)
+                if (keys.size() >= radixSortThreshold)
                     SortQuadDistances(keys);
                 else
                     std::sort(keys.begin(), keys.end(), before);
@@ -188,7 +195,7 @@ namespace perlin::gpu {
     // A sort can move two pairs hundreds of quads apart within one section.
     // Split large identity gaps while keeping a fixed per-layer copy limit.
     inline void IncludeMovedQuads(QuadUploadRanges& writes, uint32_t offset,
-                                  std::span<const QuadSortKey> keys, QuadSpan span, size_t bytes) {
+                                  std::span<const QuadSortKey> keys, QuadSpan span, size_t bytesPerQuad) {
         uint32_t first = span.first;
         for (uint32_t i = first; i < span.end;) {
             if (writes.used == writes.ranges.size())
@@ -200,12 +207,12 @@ namespace perlin::gpu {
             const auto gap = i;
             while (i < span.end && keys[i].second == i)
                 ++i;
-            if (uint64_t{i - gap} * bytes >= 4096) {
-                writes.Include({offset + first, offset + gap}, bytes);
+            if (uint64_t{i - gap} * bytesPerQuad >= QuadUploadRanges::minimumGapBytes) {
+                writes.Include({offset + first, offset + gap}, bytesPerQuad);
                 first = i;
             }
         }
-        writes.Include({offset + first, offset + span.end}, bytes);
+        writes.Include({offset + first, offset + span.end}, bytesPerQuad);
     }
 
     // Gather directly into sequential upload memory. Both vertex streams use
