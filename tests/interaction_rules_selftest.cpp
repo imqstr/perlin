@@ -31,6 +31,13 @@ static int CheckDestroyableBlocks() {
 }
 
 int main() {
+    using perlin::interaction::RepeatsAirUse;
+    static_assert(RepeatsAirUse("minecraft:ender_pearl"));
+    static_assert(RepeatsAirUse("minecraft:wind_charge"));
+    static_assert(!RepeatsAirUse("minecraft:crossbow"));
+    static_assert(!RepeatsAirUse("custom:wind_charge"));
+    static_assert(!RepeatsAirUse(""));
+
     if (CheckDestroyableBlocks())
         return 1;
 

@@ -82,10 +82,21 @@ namespace perlin::interaction {
             // of a charged weapon and must not trigger a Riptide launch.
             StopHeldItemUse();
             hudState.selectedSlot = newSlot;
-            if (live)
-                live->Inventory().SelectHotbarSlot(newSlot);
-            else
+            if (!live) {
                 previewSlot = newSlot;
+                return;
+            }
+            live->Inventory().SelectHotbarSlot(newSlot);
+
+            // A held button can throw from the new stack once the existing air-use delay expires.
+            const auto& selected = hudState.hotbar[newSlot];
+            if (!live->IsJava() && inputManager.IsDown(Action::Use) && !inputManager.Pressed(Action::Use) &&
+                !selected.Empty() && RepeatsAirUse(selected.name)) {
+                repeatAirUse = true;
+                useItemName = selected.name;
+                useItemSlot = newSlot;
+                useItemOffhand = false;
+            }
         }
     }
 

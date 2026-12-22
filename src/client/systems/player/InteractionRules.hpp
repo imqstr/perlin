@@ -7,6 +7,10 @@
 #include <string_view>
 
 namespace perlin::interaction {
+    constexpr bool RepeatsAirUse(std::string_view item) {
+        return item == "minecraft:ender_pearl" || item == "minecraft:wind_charge";
+    }
+
     inline bool ListsDestroyableBlock(std::span<const std::string> canDestroy, std::string_view blockName) {
         const auto block = str::StripNamespace(blockName);
         for (const auto& entry : canDestroy)

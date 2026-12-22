@@ -268,7 +268,7 @@ namespace perlin::interaction {
                 usingItem = sent && heldUse && !onCooldown;
                 if (usingItem)
                     BeginHeldItemUse(held, *live);
-                if (sent && (held.name == "minecraft:ender_pearl" || held.name == "minecraft:wind_charge")) {
+                if (sent && RepeatsAirUse(held.name)) {
                     const auto inventory = live->GetEquipment();
                     const auto& remaining = offhandUse
                                                 ? inventory.offhand

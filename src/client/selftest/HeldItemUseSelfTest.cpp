@@ -137,10 +137,10 @@ namespace {
             player.ReplayPlace(0.5, 64, 0.5);
             proto::ItemRegistryPacket registry;
             int16_t id = 10;
-            for (const char* name : {"minecraft:crossbow", "minecraft:arrow", "minecraft:trident",
-                                     "minecraft:apple", "minecraft:stone", "minecraft:ender_pearl",
-                                     "minecraft:wind_charge", "minecraft:bow", "minecraft:snowball",
-                                     "minecraft:diamond_pickaxe"}) {
+            for (const char* name :
+                 {"minecraft:crossbow", "minecraft:arrow", "minecraft:trident", "minecraft:apple",
+                  "minecraft:stone", "minecraft:ender_pearl", "minecraft:wind_charge", "minecraft:bow",
+                  "minecraft:snowball", "minecraft:diamond_pickaxe"}) {
                 proto::ItemstatesEntry item;
                 item.name = name;
                 item.runtimeId = id++;
@@ -232,9 +232,11 @@ namespace {
             frame.dt = 0.05f;
             interactionPlayer.UpdateEatingAndDrinking(frame, session);
             MovementProtocolTestAccess::Tick(player, session, inputManager, camera, air);
-            if (blockUse)
+            if (blockUse) {
+                interaction::InteractionTestAccess::Hotbar(interactionPlayer, frame);
                 interaction::InteractionTestAccess::BlockUse(interactionPlayer, frame, View(false),
                                                              hudState.hotbar[hudState.selectedSlot]);
+            }
         }
     };
 }
@@ -531,6 +533,45 @@ namespace perlin::selftest {
             r.Frame(false);
             t.Check(!r.interactionPlayer.usingItem && r.releases == 1,
                     "manual release still cancels a retained negative-duration use exactly once");
+        }
+        for (bool wheel : {true, false}) {
+            UseRig r;
+            auto charges = EnchantedUseItem(16, 0, 0);
+            charges.count = 3;
+            r.hudState.selectedSlot = 1;
+            r.Held(charges, "minecraft:wind_charge");
+            r.hudState.selectedSlot = 0;
+            auto pearls = EnchantedUseItem(15, 0, 0);
+            pearls.count = 3;
+            r.Held(pearls, "minecraft:ender_pearl");
+            r.input.OnMouseDown(Mouse::Right);
+            r.Frame();
+            const int secondSlot = r.options.GetKey(Action::Hotbar2).code;
+            if (wheel)
+                r.input.OnMouseWheel(-1);
+            else
+                r.input.OnKeyDown(secondSlot);
+            r.Frame();
+            if (!wheel)
+                r.input.OnKeyUp(secondSlot);
+            r.Frame();
+            r.Frame();
+            t.Check(r.hudState.selectedSlot == 1 && r.attempts == 1 &&
+                        r.session.GetInventory().hotbar[0].count == 2,
+                    "switching from a pearl to a wind charge respects the air-use delay");
+            interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
+            r.Frame();
+            t.Check(r.decoded && r.attempts == 2 && r.session.GetInventory().hotbar[1].count == 2 &&
+                        r.session.ItemCooldownTicks("minecraft:ender_pearl") > 0 &&
+                        r.session.ItemCooldownTicks("minecraft:wind_charge") == 10,
+                    "holding right click throws from the new slot while the pearl is cooling down");
+            r.input.OnMouseWheel(1);
+            r.Frame();
+            r.input.OnMouseUp(Mouse::Right);
+            interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
+            r.Frame();
+            t.Check(r.hudState.selectedSlot == 0 && r.attempts == 2 && r.releases == 0 && r.starts == 0,
+                    "release cancels a pending hotbar throw without sending an item release");
         }
         {
             for (const auto& [id, name, duration] : {std::tuple{int16_t{15}, "minecraft:ender_pearl", 20},
