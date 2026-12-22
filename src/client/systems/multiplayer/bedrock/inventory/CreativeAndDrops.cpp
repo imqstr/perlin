@@ -20,9 +20,7 @@ namespace perlin {
         constexpr int kTakeStack = 0;
         constexpr int kTakeOne = 1;
         constexpr int kQuickMove = 2;
-        constexpr int kRawOutput = inventory::kOutput - inventory::kInventoryCount;
         constexpr int kMaxRequestCount = 255;
-
     }
 
     void bedrock::InventoryState::InventoryMover::PrepareCreativeOutput(ItemStackRequestActionsEntry& craft,
@@ -34,11 +32,7 @@ namespace perlin {
         craft.itemId = entryId;
         craft.timesCrafted = 1;
         request.actions.push_back(craft);
-        items.game.inventory.output = output;
-        auto& outputRaw = items.extraRaw[kRawOutput];
-        outputRaw = raw;
-        outputRaw.stackId = request.requestId;
-        outputRaw.hasStackId = true;
+        SetRequestOutput(output, raw);
     }
 
     uint32_t bedrock::InventoryState::CreativeEntryFor(const session::ItemStackInfo& info) const {
@@ -98,8 +92,7 @@ namespace perlin {
             mover.PrepareCreativeOutput(craft, entry, out, raw);
             const int room = out.count - dst.count;
             const bool moved = room > 0 && mover.Move(inventory::kOutput, addr, room);
-            game.inventory.output = session::ItemStackInfo{};
-            extraRaw[kRawOutput] = ItemV4{};
+            mover.ClearRequestOutput();
             return moved;
         });
     }
@@ -127,14 +120,11 @@ namespace perlin {
             mover.PrepareCreativeOutput(craft, entryId, out, raw);
             bool ok = true;
             if (mode == kQuickMove) {
-                ok = mover.QuickMove(inventory::kOutput,
-                                     {{0, inventory::kHotbarCount - 1},
-                                      {inventory::kHotbarCount, inventory::kInventoryCount - 1}});
+                ok = mover.QuickMove(inventory::kOutput, {kHotbarRange, kMainRange});
             } else {
                 ok = mover.Move(inventory::kOutput, inventory::kCursor, out.count);
             }
-            game.inventory.output = session::ItemStackInfo{};
-            extraRaw[kRawOutput] = ItemV4{};
+            mover.ClearRequestOutput();
             return ok;
         });
     }
@@ -189,15 +179,7 @@ namespace perlin {
             if (slot < 0 || slot >= inventory::kTotal || slot == inventory::kOutput ||
                 slot == inventory::kCursor)
                 return false;
-            if (slot >= inventory::kChest0) {
-                const int index = slot - inventory::kChest0;
-                return (view.chestOpen || view.furnaceKind >= 0) && index < view.chestSlots &&
-                       (legacy || index < inventory::kStackRequestSlots);
-            }
-            if (slot >= inventory::kHorse0)
-                return view.horseOpen &&
-                       slot - inventory::kHorse0 < inventory::kHorseEquipmentCount + view.horseChestSlots;
-            return true;
+            return ContainerSlotAvailable(view, slot, legacy);
         }
     }
 
@@ -274,9 +256,7 @@ namespace perlin {
               inventory::kWork0 + 7, inventory::kWork0 + 8}) {
             Enqueue([this, src](ItemStackRequest& request) {
                 InventoryMover mover{*this, request};
-                const bool ok =
-                    mover.QuickMove(src, {{0, inventory::kHotbarCount - 1},
-                                          {inventory::kHotbarCount, inventory::kInventoryCount - 1}});
+                const bool ok = mover.QuickMove(src, {kHotbarRange, kMainRange});
                 if (src >= inventory::kCraft0)
                     RecomputeOutputLocked();
                 return ok;

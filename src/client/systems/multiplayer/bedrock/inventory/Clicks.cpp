@@ -16,19 +16,6 @@ namespace perlin {
     using namespace bedrock::actions;
     using inventory::SameRaw;
     using inventory::SameStack;
-    namespace {
-        bool ContainerSlotAvailable(const GameSession::InventoryView& view, int address, bool legacy) {
-            if (address >= inventory::kChest0) {
-                const bool open = view.chestOpen || view.furnaceKind >= 0;
-                const int slot = address - inventory::kChest0;
-                return open && slot < view.chestSlots && (legacy || slot < inventory::kStackRequestSlots);
-            }
-            if (address >= inventory::kHorse0)
-                return view.horseOpen && address - inventory::kHorse0 < 2 + view.horseChestSlots;
-            return true;
-        }
-    }
-
     void bedrock::InventoryState::ClickSlot(int addr, bool right) {
         if (addr < 0 || addr >= inventory::kTotal || addr == inventory::kCursor)
             return;
@@ -51,10 +38,7 @@ namespace perlin {
                 const ItemV4 outRaw = slotRaw;
                 mover.CraftPrelude(outInfo, outRaw, recipes[static_cast<size_t>(craftedRecipe)].netId,
                                    game.inventoryWindow.workbenchOpen);
-                game.inventory.output = outInfo;
-                extraRaw[inventory::kOutput - 36] = outRaw;
-                extraRaw[inventory::kOutput - 36].stackId = r.requestId;
-                extraRaw[inventory::kOutput - 36].hasStackId = true;
+                mover.SetRequestOutput(outInfo, outRaw);
                 const bool moved = mover.Move(inventory::kOutput, inventory::kCursor, outInfo.count);
                 RecomputeOutputLocked();
                 return moved;
@@ -124,7 +108,7 @@ namespace perlin {
             auto& slotItem = InfoLocked(addr);
             if (slotItem.Empty())
                 return false;
-            const std::vector<std::pair<int, int>> mainThenHotbar = {{9, 35}, {0, 8}};
+            const std::vector<std::pair<int, int>> mainThenHotbar = {kMainRange, kHotbarRange};
             bool ok = false;
             if (addr == inventory::kOutput) {
                 if (craftedRecipe < 0 || craftedRecipe >= static_cast<int>(recipes.size()))
@@ -158,18 +142,14 @@ namespace perlin {
                                    game.inventoryWindow.workbenchOpen, static_cast<uint8_t>(crafts));
                 outInfo.count *= crafts;
                 outRaw.count = static_cast<uint16_t>(outInfo.count);
-                slots.output = outInfo;
-                extraRaw[inventory::kOutput - 36] = outRaw;
-                extraRaw[inventory::kOutput - 36].stackId = r.requestId;
-                extraRaw[inventory::kOutput - 36].hasStackId = true;
-                ok = mover.QuickMove(inventory::kOutput, {{0, 8}, {9, 35}}) && slots.output.Empty();
-                slots.output = session::ItemStackInfo{};
-                extraRaw[inventory::kOutput - 36] = ItemV4{};
+                mover.SetRequestOutput(outInfo, outRaw);
+                ok = mover.QuickMove(inventory::kOutput, {kHotbarRange, kMainRange}) && slots.output.Empty();
+                mover.ClearRequestOutput();
                 RecomputeOutputLocked();
                 return ok;
             }
             if (addr >= inventory::kChest0) {
-                ok = mover.QuickMove(addr, {{0, 8}, {9, 35}});
+                ok = mover.QuickMove(addr, {kHotbarRange, kMainRange});
             } else if (addr < 36 && slots.furnaceKind >= 0) {
                 const std::string n =
                     slotItem.name.starts_with("minecraft:") ? slotItem.name.substr(10) : slotItem.name;
@@ -199,8 +179,8 @@ namespace perlin {
                 if (slot >= 0 && InfoLocked(inventory::kArmor0 + slot).Empty())
                     ok = mover.QuickMove(addr, {{inventory::kArmor0 + slot, inventory::kArmor0 + slot}});
                 if (!ok)
-                    ok = mover.QuickMove(addr, addr < 9 ? std::vector<std::pair<int, int>>{{9, 35}}
-                                                        : std::vector<std::pair<int, int>>{{0, 8}});
+                    ok = mover.QuickMove(addr, addr < 9 ? std::vector<std::pair<int, int>>{kMainRange}
+                                                        : std::vector<std::pair<int, int>>{kHotbarRange});
             } else {
                 ok = mover.QuickMove(addr, mainThenHotbar);
             }
@@ -217,7 +197,7 @@ namespace perlin {
             if (!ContainerSlotAvailable(game.inventory, addr, legacyInventory))
                 return false;
             InventoryMover mover{*this, request};
-            return mover.QuickMove(addr, {{0, 8}, {9, 35}}, 1);
+            return mover.QuickMove(addr, {kHotbarRange, kMainRange}, 1);
         });
     }
 
@@ -263,13 +243,9 @@ namespace perlin {
                 ItemV4 outRaw = RawLocked(addr);
                 mover.CraftPrelude(outInfo, outRaw, recipes[static_cast<size_t>(craftedRecipe)].netId,
                                    game.inventoryWindow.workbenchOpen);
-                game.inventory.output = outInfo;
-                extraRaw[inventory::kOutput - 36] = outRaw;
-                extraRaw[inventory::kOutput - 36].stackId = r.requestId;
-                extraRaw[inventory::kOutput - 36].hasStackId = true;
+                mover.SetRequestOutput(outInfo, outRaw);
                 const bool ok = mover.QuickMove(inventory::kOutput, {{hotbar, hotbar}});
-                game.inventory.output = session::ItemStackInfo{};
-                extraRaw[inventory::kOutput - 36] = ItemV4{};
+                mover.ClearRequestOutput();
                 RecomputeOutputLocked();
                 return ok;
             }
