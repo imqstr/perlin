@@ -318,6 +318,9 @@ namespace perlin::replay {
     }
 
     void StateCache::OnToClient(uint32_t id, const std::vector<uint8_t>& body) {
+        constexpr uint64_t kActorUpdateStride = 131;
+        constexpr uint64_t kWindowStride = 4096;
+        constexpr uint8_t kPlayerSpawn = 3;
         if (IsHandshakePacket(id))
             return;
         std::lock_guard<std::mutex> lk(mutex);
@@ -358,10 +361,10 @@ namespace perlin::replay {
                 return;
             }
         }
-        Entry e;
-        e.seq = ++seq;
-        e.id = id;
-        e.body = body;
+        Entry entry;
+        entry.seq = ++seq;
+        entry.id = id;
+        entry.body = body;
         if (id == entity::kLocalActorRecord) {
             uint64_t actorId = 0;
             bool removed = false;
@@ -371,19 +374,25 @@ namespace perlin::replay {
             if (removed)
                 localActors.erase(actorId);
             else if (localActors.contains(actorId) || localActors.size() < entity::kLocalActorLimit)
-                localActors[actorId] = std::move(e);
+                localActors[actorId] = std::move(entry);
             return;
         }
         if (!joined) {
             joinBytes += body.size();
-            join.push_back(std::move(e));
-            if (id == kPlayStatus && body.size() >= 4 && body[3] == 3)
+            join.push_back(std::move(entry));
+            if (id == kPlayStatus && body.size() >= 4 && body[3] == kPlayerSpawn)
                 joined = true;
             else if (id == kLevelChunk || id == kSubChunk || id == kNetworkChunkPublisher)
                 joined = true;
             return;
         }
         size_t pos = 0;
+        const auto storeChunk = [&](const auto& key) {
+            if (const auto previous = chunks.find(key); previous != chunks.end())
+                chunkBytes -= previous->second.body.size();
+            chunkBytes += body.size();
+            chunks[key] = std::move(entry);
+        };
         switch (id) {
         case kChangeDimension:
             chunks.clear();
@@ -399,42 +408,34 @@ namespace perlin::replay {
                 } else
                     i++;
             }
-            singletons[id] = std::move(e);
+            singletons[id] = std::move(entry);
             return;
         case kLevelChunk: {
             uint64_t x = 0, z = 0, dim = 0;
             if (!ReadZigZag(body, pos, x) || !ReadZigZag(body, pos, z) || !ReadZigZag(body, pos, dim))
                 return;
-            // Opposite signed coordinates could collide under the old XOR key.
+            // Keep the dimension and both signed coordinates distinct.
             const auto key = std::tuple{id, dim, x, z};
-            auto it = chunks.find(key);
-            if (it != chunks.end())
-                chunkBytes -= it->second.body.size();
-            chunkBytes += body.size();
-            chunks[key] = std::move(e);
+            storeChunk(key);
             break;
         }
         case kSubChunk: {
             const uint64_t fingerprint = std::hash<std::string_view>{}(
                 std::string_view(reinterpret_cast<const char*>(body.data()), body.size()));
             const auto key = std::tuple{id, fingerprint, uint64_t{0}, uint64_t{0}};
-            auto it = chunks.find(key);
-            if (it != chunks.end())
-                chunkBytes -= it->second.body.size();
-            chunkBytes += body.size();
-            chunks[key] = std::move(e);
+            storeChunk(key);
             break;
         }
         case kUpdateBlock:
         case kUpdateBlockSynced:
         case kUpdateSubChunkBlocks:
-            blockUpdates.push_back(std::move(e));
+            blockUpdates.push_back(std::move(entry));
             if (blockUpdates.size() > kBlockUpdateCap)
                 blockUpdates.pop_front();
             return;
         case kPlayerList:
             listBytes += body.size();
-            playerLists.push_back(std::move(e));
+            playerLists.push_back(std::move(entry));
             while (listBytes > kListByteCap && playerLists.size() > 1) {
                 listBytes -= playerLists.front().body.size();
                 playerLists.pop_front();
@@ -445,22 +446,23 @@ namespace perlin::replay {
             uint64_t unique = 0, runtime = 0;
             if (!ReadZigZag(body, pos, unique) || !ReadVarU(body, pos, runtime))
                 return;
-            e.unique = unique;
-            e.runtime = runtime;
-            entities[runtime] = std::move(e);
+            entry.unique = unique;
+            entry.runtime = runtime;
+            entities[runtime] = std::move(entry);
             return;
         }
         case kAddPlayer: {
-            pos = 16;
+            constexpr size_t kUuidBytes = 16;
+            pos = kUuidBytes;
             uint64_t nameLen = 0, runtime = 0;
-            if (body.size() < 17 || !ReadVarU(body, pos, nameLen))
+            if (body.size() < kUuidBytes + 1 || !ReadVarU(body, pos, nameLen))
                 return;
             pos += static_cast<size_t>(nameLen);
             if (!ReadVarU(body, pos, runtime))
                 return;
-            e.unique = runtime;
-            e.runtime = runtime;
-            entities[runtime] = std::move(e);
+            entry.unique = runtime;
+            entry.runtime = runtime;
+            entities[runtime] = std::move(entry);
             return;
         }
         case kRemoveActor: {
@@ -468,11 +470,11 @@ namespace perlin::replay {
             if (!ReadZigZag(body, pos, unique))
                 return;
             std::vector<uint64_t> doomed;
-            for (const auto& [rt, en] : entities)
-                if (en.unique == unique || rt == unique)
-                    doomed.push_back(rt);
-            for (uint64_t rt : doomed)
-                DropEntity(rt);
+            for (const auto& [runtimeId, actor] : entities)
+                if (actor.unique == unique || runtimeId == unique)
+                    doomed.push_back(runtimeId);
+            for (uint64_t runtimeId : doomed)
+                DropEntity(runtimeId);
             return;
         }
         case kSetActorData:
@@ -487,12 +489,13 @@ namespace perlin::replay {
             uint64_t runtime = 0;
             if (!ReadVarU(body, pos, runtime))
                 return;
-            e.runtime = runtime;
-            e.unique = 1;
-            uint64_t sub = 0;
+            entry.runtime = runtime;
+            // In latest, unique marks actor updates for removal by DropEntity.
+            entry.unique = 1;
+            uint64_t effectKey = 0;
             if (id == kMobEffect && pos + 1 < body.size())
-                sub = body[pos + 1];
-            latest[{id, runtime * 131 + sub}] = std::move(e);
+                effectKey = body[pos + 1];
+            latest[{id, runtime * kActorUpdateStride + effectKey}] = std::move(entry);
             return;
         }
         case kPlayerHotbar:
@@ -504,8 +507,8 @@ namespace perlin::replay {
             uint64_t slot = 0;
             if (id == kInventorySlot)
                 ReadVarU(body, pos, slot);
-            e.unique = 0;
-            latest[{id, window * 4096 + slot}] = std::move(e);
+            entry.unique = 0;
+            latest[{id, window * kWindowStride + slot}] = std::move(entry);
             return;
         }
         case kSetTime:
@@ -515,7 +518,7 @@ namespace perlin::replay {
         case kGameRulesChanged:
         case kNetworkChunkPublisher:
         case kPlayStatus:
-            singletons[id] = std::move(e);
+            singletons[id] = std::move(entry);
             return;
         default:
             return;
@@ -533,58 +536,50 @@ namespace perlin::replay {
     std::vector<Record> StateCache::Snapshot() const {
         std::lock_guard<std::mutex> lk(mutex);
         std::vector<const Entry*> ordered;
-        auto add = [&](const Entry& e) {
-            ordered.push_back(&e);
+        const auto add = [&](const Entry& entry) {
+            ordered.push_back(&entry);
         };
-        for (const Entry& e : join)
-            add(e);
+        for (const Entry& entry : join)
+            add(entry);
         if (auto it = singletons.find(kChangeDimension); it != singletons.end())
             add(it->second);
-        for (const auto& [id, e] : singletons)
+        for (const auto& [id, entry] : singletons)
             if (id != kChangeDimension)
-                add(e);
-        for (const Entry& e : playerLists)
-            add(e);
+                add(entry);
+        for (const Entry& entry : playerLists)
+            add(entry);
+        // Preserve packet order within each phase. Block updates follow
+        // their chunks, and actor state follows the corresponding spawns.
+        const auto earlier = [](const Entry* a, const Entry* b) {
+            return a->seq < b->seq;
+        };
+        const auto appendBySequence = [&](const auto& entries, std::vector<const Entry*>& phase) {
+            phase.reserve(entries.size());
+            for (const auto& [key, entry] : entries)
+                phase.push_back(&entry);
+            std::ranges::sort(phase, earlier);
+            for (const Entry* entry : phase)
+                add(*entry);
+        };
         std::vector<const Entry*> chunkOrder;
-        chunkOrder.reserve(chunks.size());
-        for (const auto& [k, e] : chunks)
-            chunkOrder.push_back(&e);
-        std::ranges::sort(chunkOrder, [](const Entry* a, const Entry* b) {
-            return a->seq < b->seq;
-        });
-        for (const Entry* e : chunkOrder)
-            add(*e);
-        for (const Entry& e : blockUpdates)
-            add(e);
-        std::vector<const Entry*> ents;
-        ents.reserve(entities.size());
-        for (const auto& [k, e] : entities)
-            ents.push_back(&e);
-        std::ranges::sort(ents, [](const Entry* a, const Entry* b) {
-            return a->seq < b->seq;
-        });
-        for (const Entry* e : ents)
-            add(*e);
-        std::vector<const Entry*> lat;
-        lat.reserve(latest.size());
-        for (const auto& [k, e] : latest)
-            lat.push_back(&e);
-        std::ranges::sort(lat, [](const Entry* a, const Entry* b) {
-            return a->seq < b->seq;
-        });
-        for (const Entry* e : lat)
-            add(*e);
-        for (const auto& [id, e] : localActors)
-            add(e);
+        appendBySequence(chunks, chunkOrder);
+        for (const Entry& entry : blockUpdates)
+            add(entry);
+        std::vector<const Entry*> entityOrder;
+        appendBySequence(entities, entityOrder);
+        std::vector<const Entry*> updateOrder;
+        appendBySequence(latest, updateOrder);
+        for (const auto& [id, entry] : localActors)
+            add(entry);
         std::vector<Record> out;
         out.reserve(ordered.size());
-        for (const Entry* e : ordered) {
-            Record r;
-            r.dir = Dir::ToClient;
-            r.timeMs = 0;
-            r.id = e->id;
-            r.body = e->body;
-            out.push_back(std::move(r));
+        for (const Entry* entry : ordered) {
+            Record record;
+            record.dir = Dir::ToClient;
+            record.timeMs = 0;
+            record.id = entry->id;
+            record.body = entry->body;
+            out.push_back(std::move(record));
         }
         return out;
     }
