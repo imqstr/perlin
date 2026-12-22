@@ -90,6 +90,7 @@ namespace perlin {
         };
 
         void BuildLayout();
+        void LoadSprites(RenderContext& renderer);
         TouchPlace Place(const char* name) const;
         touchlayout::EditorTool EditorHit(float x, float y) const;
         void EditorPress(touchlayout::EditorTool tool);

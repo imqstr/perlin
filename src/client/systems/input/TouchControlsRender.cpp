@@ -175,12 +175,24 @@ namespace perlin {
             return pressed ? SneakP : Sneak;
         }
 
+        constexpr int kGuiSize = 256;
+        constexpr int kButtonSize = 18;
+        constexpr int kButtonVariants = 4; // Two icons, each released and pressed.
+
+        void CopyButtonPixel(uint8_t* destination, const uint8_t* source, bool pressed) {
+            for (int channel = 0; channel < 3; ++channel)
+                destination[channel] =
+                    static_cast<uint8_t>(pressed ? source[channel] * 3 / 4 : source[channel]);
+            destination[3] = source[3];
+        }
+
         std::vector<uint8_t> TopButtonPixels(const Texture& t) {
             const int w = t.width, h = t.height;
-            std::vector<uint8_t> px(static_cast<size_t>(w) * 4 * h * 4, 0);
-            const int ex0 = w * 2 / 18, ex1 = w * 16 / 18, ey0 = h * 3 / 18, ey1 = h * 13 / 18;
+            std::vector<uint8_t> px(static_cast<size_t>(w) * kButtonVariants * h * 4, 0);
+            const int ex0 = w * 2 / kButtonSize, ex1 = w * 16 / kButtonSize, ey0 = h * 3 / kButtonSize,
+                      ey1 = h * 13 / kButtonSize;
             const uint8_t* face = &t.pixels[(static_cast<size_t>(ey0) * w + ex0) * 4];
-            for (int tile = 0; tile < 4; tile++) {
+            for (int tile = 0; tile < kButtonVariants; tile++) {
                 const bool eye = tile >= 2;
                 const bool pressed = (tile & 1) != 0;
                 for (int y = 0; y < h; y++)
@@ -188,33 +200,30 @@ namespace perlin {
                         const uint8_t* src = &t.pixels[(static_cast<size_t>(y) * w + x) * 4];
                         if (!eye && x >= ex0 && x < ex1 && y >= ey0 && y < ey1)
                             src = face;
-                        uint8_t* d = &px[(static_cast<size_t>(y) * w * 4 + tile * w + x) * 4];
-                        for (int c = 0; c < 3; c++)
-                            d[c] = static_cast<uint8_t>(pressed ? src[c] * 3 / 4 : src[c]);
-                        d[3] = src[3];
+                        uint8_t* d = &px[(static_cast<size_t>(y) * w * kButtonVariants + tile * w + x) * 4];
+                        CopyButtonPixel(d, src, pressed);
                     }
             }
             return px;
         }
 
         std::vector<uint8_t> GuiButtonPixels(const Texture& t, int& tile) {
-            const int s = std::max(1, t.width / 256);
-            tile = 18 * s;
-            std::vector<uint8_t> px(static_cast<size_t>(tile) * 4 * tile * 4, 0);
-            const int srcX[2] = {200 * s, 200 * s}, srcY[2] = {64 * s, 82 * s};
-            for (int k = 0; k < 4; k++) {
+            const int s = std::max(1, t.width / kGuiSize);
+            tile = kButtonSize * s;
+            std::vector<uint8_t> px(static_cast<size_t>(tile) * kButtonVariants * tile * 4, 0);
+            const int srcX = 200 * s, srcY[2] = {64 * s, 82 * s};
+            for (int k = 0; k < kButtonVariants; k++) {
                 const int which = k / 2;
                 const bool pressed = (k & 1) != 0;
                 for (int y = 0; y < tile; y++)
                     for (int x = 0; x < tile; x++) {
-                        const int sx = srcX[which] + x, sy = srcY[which] + y;
+                        const int sx = srcX + x, sy = srcY[which] + y;
                         if (sx >= t.width || sy >= t.height)
                             continue;
                         const uint8_t* src = &t.pixels[(static_cast<size_t>(sy) * t.width + sx) * 4];
-                        uint8_t* d = &px[(static_cast<size_t>(y) * tile * 4 + k * tile + x) * 4];
-                        for (int c = 0; c < 3; c++)
-                            d[c] = static_cast<uint8_t>(pressed ? src[c] * 3 / 4 : src[c]);
-                        d[3] = src[3];
+                        uint8_t* d =
+                            &px[(static_cast<size_t>(y) * tile * kButtonVariants + k * tile + x) * 4];
+                        CopyButtonPixel(d, src, pressed);
                     }
             }
             return px;
@@ -269,13 +278,8 @@ namespace perlin {
             const float u0 = ring ? 0.5f : 0.0f, u1 = ring ? 1.0f : 0.5f;
             m.Quad(cx - r, cy - r, cx + r, cy + r, u0, 0.0f, u1, 1.0f, color);
         }
-    }
-    void TouchControls::Draw(RenderContext& renderer, bool visible) {
-        std::lock_guard lock(mutex);
-        if ((!visible && !editing) || width <= 0 || height <= 0)
-            return;
 
-        if (!discTexture) {
+        std::vector<uint8_t> DiscPixels() {
             std::vector<uint8_t> pixels(static_cast<size_t>(kDiscTile) * 2 * kDiscTile * 4, 0);
             for (int y = 0; y < kDiscTile; y++) {
                 for (int x = 0; x < kDiscTile * 2; x++) {
@@ -298,59 +302,81 @@ namespace perlin {
                     p[3] = v;
                 }
             }
+            return pixels;
+        }
+    }
+
+    void TouchControls::LoadSprites(RenderContext& renderer) {
+        constexpr int retryFrames = 600;
+        constexpr int longRetryFrames = 1 << 30;
+        constexpr int failureLimit = 3;
+        if (sprites.empty())
+            sprites.resize(SpriteCount);
+        for (int i = 0; i < SpriteCount; i++) {
+            Sprite& sprite = sprites[i];
+            if (sprite.id) {
+                continue;
+            }
+            if (sprite.nextTry > 0) {
+                sprite.nextTry--;
+                continue;
+            }
+            Texture image;
+            if (!ui::UiAssets::Instance().Image(kSpriteNames[i], image) || image.width <= 0 ||
+                image.height <= 0 ||
+                image.pixels.size() < static_cast<size_t>(image.width) * image.height * 4) {
+                sprite.nextTry = ++sprite.tries >= failureLimit ? longRetryFrames : retryFrames;
+                continue;
+            }
+            for (size_t k = 0; k + 3 < image.pixels.size(); k += 4) {
+                const unsigned a = image.pixels[k + 3];
+                image.pixels[k] = static_cast<unsigned char>((image.pixels[k] * a + 127) / 255);
+                image.pixels[k + 1] = static_cast<unsigned char>((image.pixels[k + 1] * a + 127) / 255);
+                image.pixels[k + 2] = static_cast<unsigned char>((image.pixels[k + 2] * a + 127) / 255);
+            }
+            sprite.w = image.width;
+            sprite.h = image.height;
+            if (i == GuiSheet && !guiTexture && image.width >= kGuiSize && image.height >= kGuiSize) {
+                int tile = kButtonSize;
+                const std::vector<uint8_t> px = GuiButtonPixels(image, tile);
+                guiTexture = renderer.UiCreateTexture(tile * kButtonVariants, tile, px.data(), false);
+            }
+            if (i == PerspectiveIcon && !topTexture) {
+                const std::vector<uint8_t> px = TopButtonPixels(image);
+                topTexture =
+                    renderer.UiCreateTexture(image.width * kButtonVariants, image.height, px.data(), false);
+                topW = image.width;
+                topH = image.height;
+            }
+            if (i == GuiSheet) {
+                if (!guiSheetFull && image.width >= kGuiSize && image.height >= kGuiSize) {
+                    guiSheetFull =
+                        renderer.UiCreateTexture(image.width, image.height, image.pixels.data(), false);
+                    guiSheetW = image.width;
+                    guiSheetH = image.height;
+                }
+                // The sheet is submitted separately. Mark this slot as loaded even without a texture.
+                sprite.id = guiSheetFull ? guiSheetFull : 1;
+                continue;
+            }
+            sprite.id = renderer.UiCreateTexture(image.width, image.height, image.pixels.data(), false);
+        }
+    }
+
+    void TouchControls::Draw(RenderContext& renderer, bool visible) {
+        std::lock_guard lock(mutex);
+        if ((!visible && !editing) || width <= 0 || height <= 0)
+            return;
+
+        if (!discTexture) {
+            const auto pixels = DiscPixels();
             discTexture = renderer.UiCreateTexture(kDiscTile * 2, kDiscTile, pixels.data(), true);
         }
         const ui::McFont& font = ui::McFont::Instance();
         ui::SyncFontTexture(renderer, font, fontSync, true);
         fontTexture = fontSync.handle;
 
-        if (sprites.empty())
-            sprites.resize(SpriteCount);
-        for (int i = 0; i < SpriteCount; i++) {
-            Sprite& sp = sprites[i];
-            if (sp.id) {
-                continue;
-            }
-            if (sp.nextTry > 0) {
-                sp.nextTry--;
-                continue;
-            }
-            Texture t;
-            if (!ui::UiAssets::Instance().Image(kSpriteNames[i], t) || t.width <= 0 || t.height <= 0 ||
-                t.pixels.size() < static_cast<size_t>(t.width) * t.height * 4) {
-                sp.nextTry = ++sp.tries >= 3 ? 1 << 30 : 600;
-                continue;
-            }
-            for (size_t k = 0; k + 3 < t.pixels.size(); k += 4) {
-                const unsigned a = t.pixels[k + 3];
-                t.pixels[k] = static_cast<unsigned char>((t.pixels[k] * a + 127) / 255);
-                t.pixels[k + 1] = static_cast<unsigned char>((t.pixels[k + 1] * a + 127) / 255);
-                t.pixels[k + 2] = static_cast<unsigned char>((t.pixels[k + 2] * a + 127) / 255);
-            }
-            sp.w = t.width;
-            sp.h = t.height;
-            if (i == GuiSheet && !guiTexture && t.width >= 256 && t.height >= 256) {
-                int tile = 18;
-                const std::vector<uint8_t> px = GuiButtonPixels(t, tile);
-                guiTexture = renderer.UiCreateTexture(tile * 4, tile, px.data(), false);
-            }
-            if (i == PerspectiveIcon && !topTexture) {
-                const std::vector<uint8_t> px = TopButtonPixels(t);
-                topTexture = renderer.UiCreateTexture(t.width * 4, t.height, px.data(), false);
-                topW = t.width;
-                topH = t.height;
-            }
-            if (i == GuiSheet) {
-                if (!guiSheetFull && t.width >= 256 && t.height >= 256) {
-                    guiSheetFull = renderer.UiCreateTexture(t.width, t.height, t.pixels.data(), false);
-                    guiSheetW = t.width;
-                    guiSheetH = t.height;
-                }
-                sp.id = guiSheetFull ? guiSheetFull : 1;
-                continue;
-            }
-            sp.id = renderer.UiCreateTexture(t.width, t.height, t.pixels.data(), false);
-        }
+        LoadSprites(renderer);
 
         const float u = static_cast<float>(std::min(width, height));
         const bool themed = ui::UiExperiments() && discTexture;
@@ -690,7 +716,7 @@ namespace perlin {
                     Plate(discs, b.x, b.y, b.w, b.h, k, false, 1.f);
                 } else if (guiSheetFull) {
                     const float tw = static_cast<float>(guiSheetW), th = static_cast<float>(guiSheetH);
-                    const float s = tw / 256.0f;
+                    const float s = tw / static_cast<float>(kGuiSize);
                     const float v0 = 66.0f * s / th, v1 = 86.0f * s / th;
                     const float e = std::min(3.0f * k, b.w * 0.5f);
                     const float ue = 3.0f * s / tw, ur = 200.0f * s / tw;
