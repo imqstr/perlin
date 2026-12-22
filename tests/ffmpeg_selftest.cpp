@@ -50,6 +50,43 @@ namespace {
                arguments.empty();
     }
 
+    bool CheckProResProfiles() {
+        Settings settings;
+        settings.ffmpegPath = "ffmpeg";
+        settings.container = "mov";
+        settings.codec = "prores";
+        Catalog catalog;
+        catalog.available = true;
+        catalog.encoders = {"prores_ks"};
+        catalog.muxers = {"mov"};
+
+        struct Case {
+            int crf;
+            const char* profile;
+        };
+        constexpr Case boundaries[] = {
+            {8, "4"}, {9, "3"}, {16, "3"}, {17, "2"}, {24, "2"}, {25, "1"}, {32, "1"}, {33, "0"},
+        };
+        for (const auto& [crf, expected] : boundaries) {
+            settings.crf = crf;
+            EncodePlan plan;
+            std::string error;
+            std::vector<std::string> arguments;
+            if (!PlanEncode(settings, catalog, plan, error) ||
+                !BuildArgs(settings, catalog, arguments, error))
+                return false;
+            const auto profile = std::ranges::find_if(plan.options, [](const auto& option) {
+                return option.first == "profile";
+            });
+            if (profile == plan.options.end() || profile->second != expected)
+                return false;
+            const auto flag = std::ranges::find(arguments, "-profile:v");
+            if (flag == arguments.end() || flag + 1 == arguments.end() || flag[1] != expected)
+                return false;
+        }
+        return true;
+    }
+
     // CI uses the same static SDK as Perlin; never shell out for this smoke test.
     int EmbeddedSmoke(const std::filesystem::path& dir) {
         const Catalog cat = QueryPreferred();
@@ -122,6 +159,10 @@ namespace {
 }
 
 int main(int argc, char** argv) {
+    if (!CheckProResProfiles()) {
+        std::puts("FAIL ProRes profile boundaries");
+        return 1;
+    }
     if (!CheckExportPlanning()) {
         std::puts("FAIL export planning");
         return 1;
