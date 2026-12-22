@@ -137,8 +137,14 @@ namespace perlin {
     }
 
     EquipmentSnapshot<GameSession::ItemStackInfo> GameSession::GetEquipment() const {
+        EquipmentSnapshot<ItemStackInfo> out;
+        ReadEquipment(out);
+        return out;
+    }
+
+    void GameSession::ReadEquipment(EquipmentSnapshot<ItemStackInfo>& out) const {
         std::lock_guard lock(statusMutex);
-        return CopyEquipment<ItemStackInfo>(inventory);
+        CopyEquipmentInto(inventory, out);
     }
 
     std::array<GameSession::ItemStackInfo, 4> GameSession::GetArmor() const {

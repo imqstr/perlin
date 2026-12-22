@@ -145,6 +145,7 @@ int main() {
     Compare(extreme, {{std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}}, 0, 0, 100);
 
     Inventory inv;
+    EquipmentSnapshot<Item> reused;
     auto item = [&] {
         return Item{"minecraft:custom_item_" + std::to_string(rng()),
                     int(rng() % 64),
@@ -160,6 +161,9 @@ int main() {
         inv.chest[rng() % 54] = item();
         inv.selected = int(rng() % 9);
         const auto snapshot = CopyEquipment<Item>(inv);
+        CopyEquipmentInto(inv, reused);
+        assert(reused.hotbar == snapshot.hotbar && reused.armor == snapshot.armor);
+        assert(reused.offhand == snapshot.offhand && reused.selected == snapshot.selected);
         auto armor = CopyArmor<Item>(inv);
         assert(std::equal(snapshot.hotbar.begin(), snapshot.hotbar.end(), inv.hotbar));
         assert(std::equal(snapshot.armor.begin(), snapshot.armor.end(), inv.armor));

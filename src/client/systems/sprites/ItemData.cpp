@@ -3,13 +3,14 @@
 
 #include <cstring>
 #include <string>
+#include <string_view>
 
 namespace perlin::ui {
     namespace {
-        bool Starts(const std::string& n, const char* prefix) {
+        bool Starts(std::string_view n, std::string_view prefix) {
             return n.starts_with(prefix);
         }
-        int Slot(const std::string& n) {
+        int Slot(std::string_view n) {
             if (n.ends_with("_helmet"))
                 return 0;
             if (n.ends_with("_chestplate"))
@@ -23,7 +24,7 @@ namespace perlin::ui {
     }
 
     int MaxDurability(const std::string& identifier) {
-        const std::string n = std::string(str::StripNamespace(identifier));
+        const auto n = str::StripNamespace(identifier);
         if (const int slot = Slot(n); slot >= 0) {
             static const int base[4] = {11, 16, 15, 13};
             if (n == "turtle_helmet")
@@ -86,7 +87,7 @@ namespace perlin::ui {
     }
 
     int ArmorPoints(const std::string& identifier) {
-        const std::string n = std::string(str::StripNamespace(identifier));
+        const auto n = str::StripNamespace(identifier);
         const int slot = Slot(n);
         if (slot < 0)
             return 0;

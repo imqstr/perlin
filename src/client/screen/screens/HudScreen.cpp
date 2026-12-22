@@ -268,18 +268,21 @@ namespace perlin::screen {
     }
 
     void HudScreen::FillHudInventory(ui::HudState& s, GameSession& live) {
-        const auto inv = live.GetEquipment();
+        live.ReadEquipment(equipment);
+        const auto& inv = equipment;
         s.selectedSlot = std::clamp(inv.selected, 0, 8);
         for (int i = 0; i < 9; i++) {
-            s.hotbar[i] = ToHudItem(inv.hotbar[i]);
+            UpdateHudItem(s.hotbar[i], inv.hotbar[i]);
             s.hotbarCooldown[i] = s.hotbar[i].Empty() ? 0.0f : live.ItemCooldownProgress(inv.hotbar[i].name);
         }
-        s.offhand = (options.hand.showOffhand || live.BedrockOffhandParity() || live.IsJavaModernCombat())
-                        ? ToHudItem(inv.offhand) : ui::HudItem{};
+        if (options.hand.showOffhand || live.BedrockOffhandParity() || live.IsJavaModernCombat())
+            UpdateHudItem(s.offhand, inv.offhand);
+        else
+            s.offhand = {};
         s.offhandRight = options.hand.leftHanded;
         int armor = 0;
         for (int i = 0; i < 4; i++) {
-            s.armorItems[i] = ToHudItem(inv.armor[i]);
+            UpdateHudItem(s.armorItems[i], inv.armor[i]);
             armor += ui::ArmorPoints(inv.armor[i].name);
         }
         s.armor = std::min(20, armor);
@@ -586,15 +589,18 @@ namespace perlin::screen {
             }
         hudState.sidebarVisible = false;
         hudState.javaSidebar = live && live->IsJava();
-        hudState.sidebar.clear();
+        if (!live)
+            hudState.sidebar.clear();
         if (live) {
             const auto snapshot = live->ScoreboardSnapshot();
             const auto& sb = *snapshot;
             hudState.sidebarVisible = sb.visible && !pause.IsOpen() && hud &&
                                       (hudState.javaSidebar || hud->Overrides("scoreboard"));
             hudState.sidebarTitle = sb.title;
+            hudState.sidebar.resize(sb.rows.size());
+            const size_t logLimit = PERLIN_ENV("PERLIN_SCOREBOARD_DEBUG") ? 512 : 16;
+            size_t row = 0;
             for (const auto& r : sb.rows) {
-                const size_t logLimit = PERLIN_ENV("PERLIN_SCOREBOARD_DEBUG") ? 512 : 16;
                 if (logged.size() < logLimit && logged.insert(r.name).second) {
                     std::string shown;
                     for (unsigned char c : r.name)
@@ -607,7 +613,9 @@ namespace perlin::screen {
                         }
                     Log("scoreboard", "sidebar row \"{}\" score {}", shown, r.score);
                 }
-                hudState.sidebar.push_back({r.name, r.score});
+                auto& dest = hudState.sidebar[row++];
+                dest.name = r.name;
+                dest.score = r.score;
             }
         }
         applyModHud(hudState);
@@ -617,8 +625,8 @@ namespace perlin::screen {
         auto& frameStart = f.frameStart;
         auto& startedAt = loop->startedAt;
         const double nowSeconds = std::chrono::duration<double>(frameStart - startedAt).count();
-        const std::string vanillaRoot = options.bedrockSamplesDir + "/repo/resource_pack";
         if (nowSeconds >= hudRetry && (!hud || hudBootstrap)) {
+            const std::string vanillaRoot = options.bedrockSamplesDir + "/repo/resource_pack";
             hudRetry = nowSeconds + 2.0;
             const bool vanillaUi = std::filesystem::exists(vanillaRoot + "/ui/hud_screen.json") &&
                                    !assets::Busy(assets::Samples());
@@ -648,9 +656,8 @@ namespace perlin::screen {
             return false;
         }
         const entity::Entity& self = *dollSelf;
-        const auto pieces = live.GetArmor();
         uint64_t armor = 1469598103934665603ull;
-        for (const auto& piece : pieces) {
+        for (const auto& piece : equipment.armor) {
             for (const char c : piece.name)
                 armor = (armor ^ static_cast<uint8_t>(c)) * 1099511628211ull;
             armor = (armor ^ static_cast<uint64_t>(piece.aux + 1)) * 1099511628211ull;

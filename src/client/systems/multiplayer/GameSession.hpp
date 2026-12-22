@@ -281,6 +281,7 @@ namespace perlin {
         bool InventoryIsOpen() const;
         InventoryView GetInventory() const;
         EquipmentSnapshot<ItemStackInfo> GetEquipment() const;
+        void ReadEquipment(EquipmentSnapshot<ItemStackInfo>& out) const;
         std::array<ItemStackInfo, 4> GetArmor() const;
         ItemStackInfo GetArmorItem(unsigned slot) const;
         std::vector<std::string> ItemNameList();

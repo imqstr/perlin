@@ -70,6 +70,8 @@ namespace perlin::screen {
         void FillPreviewHud(ui::HudState& s);
         void FillHudVitals(ui::HudState& s, GameSession& live);
         void FillHudScreenAnimation(ui::HudState& s, GameSession& live);
+        // Refill in place so item names, enchants and lore retain their storage between frames.
+        EquipmentSnapshot<GameSession::ItemStackInfo> equipment;
         void FillHudInventory(ui::HudState& s, GameSession& live);
         void FillHudLocator(ui::HudState& s, GameSession& live);
         void FillHudTabList(ui::HudState& s, GameSession& live);

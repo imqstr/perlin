@@ -8,8 +8,15 @@
 namespace perlin {
     ui::HudItem ToHudItem(const GameSession::ItemStackInfo& info) {
         ui::HudItem item;
-        if (info.Empty())
-            return item;
+        UpdateHudItem(item, info);
+        return item;
+    }
+
+    void UpdateHudItem(ui::HudItem& item, const GameSession::ItemStackInfo& info) {
+        if (info.Empty()) {
+            item = {};
+            return;
+        }
         item.name = info.name;
         item.count = info.count;
         item.blockRuntimeId = info.blockRuntimeId;
@@ -31,6 +38,5 @@ namespace perlin {
                 item.maxDamage = custom.maxDurability;
         }
         item.aux = item.maxDamage > 0 ? std::clamp(info.damage, 0, item.maxDamage) : info.aux;
-        return item;
     }
 }

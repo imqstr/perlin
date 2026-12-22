@@ -12,12 +12,16 @@ namespace perlin {
 
     // Call while holding the inventory's existing status mutex. Preserve all
     // metadata of the relevant stacks, not merely their item IDs/counts.
-    template <class Item, class Inventory> EquipmentSnapshot<Item> CopyEquipment(const Inventory& source) {
-        EquipmentSnapshot<Item> out;
+    template <class Item, class Inventory>
+    void CopyEquipmentInto(const Inventory& source, EquipmentSnapshot<Item>& out) {
         std::copy_n(source.hotbar, 9, out.hotbar.begin());
         out.offhand = source.offhand;
         std::copy_n(source.armor, 4, out.armor.begin());
         out.selected = source.selected;
+    }
+    template <class Item, class Inventory> EquipmentSnapshot<Item> CopyEquipment(const Inventory& source) {
+        EquipmentSnapshot<Item> out;
+        CopyEquipmentInto(source, out);
         return out;
     }
     template <class Item, class Inventory> std::array<Item, 4> CopyArmor(const Inventory& source) {
