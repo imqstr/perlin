@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/gfx/Upscaler.hpp"
+#include "client/systems/config/Upscaler.hpp"
 
 #include <cstdint>
 
