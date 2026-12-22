@@ -40,8 +40,11 @@ namespace perlin::gpu {
         const auto ident = [](char c) {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
         };
-        for (size_t pos = text.find("buffer"); pos != text.npos; pos = text.find("buffer", pos + 6))
-            if ((!pos || !ident(text[pos - 1])) && (pos + 6 == text.size() || !ident(text[pos + 6])))
+        constexpr size_t keywordLength = std::string_view("buffer").size();
+        for (size_t pos = text.find("buffer"); pos != text.npos;
+             pos = text.find("buffer", pos + keywordLength))
+            if ((!pos || !ident(text[pos - 1])) &&
+                (pos + keywordLength == text.size() || !ident(text[pos + keywordLength])))
                 return true;
         return false;
     }
@@ -54,7 +57,7 @@ namespace perlin::gpu {
     }
 
     // One scratch table per recording thread. A pass may see thousands
-    // of skins in arbitrary order. Never move earlier entries on insertion.
+    // of skins in arbitrary order. Only growth relocates existing entries.
     template <class Program, class Handle> class PackTextureTable {
         struct Entry {
             const Program* program{};
@@ -70,11 +73,12 @@ namespace perlin::gpu {
             uint64_t hash = texture ^ (reinterpret_cast<uintptr_t>(program) >> 3);
             hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9ULL;
             hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebULL;
-            size_t i = static_cast<size_t>(hash ^ (hash >> 31));
+            // Capacity starts at a power of two and doubles at half occupancy.
+            size_t probe = static_cast<size_t>(hash ^ (hash >> 31));
             for (;;) {
-                auto& e = entries[i++ & (entries.size() - 1)];
-                if (e.pass != pass || (e.program == program && e.texture == texture))
-                    return e;
+                auto& entry = entries[probe++ & (entries.size() - 1)];
+                if (entry.pass != pass || (entry.program == program && entry.texture == texture))
+                    return entry;
             }
         }
 
@@ -94,11 +98,11 @@ namespace perlin::gpu {
             if (slot->pass == pass)
                 return slot->group;
             if (used >= entries.size() / 2) {
-                auto old = std::move(entries);
-                entries.resize(old.size() * 2);
-                for (const auto& e : old)
-                    if (e.pass == pass)
-                        find(e.program, e.texture) = e;
+                auto previous = std::move(entries);
+                entries.resize(previous.size() * 2);
+                for (const auto& entry : previous)
+                    if (entry.pass == pass)
+                        find(entry.program, entry.texture) = entry;
                 slot = &find(program, texture);
             }
             *slot = {program, texture, make(), pass};
@@ -165,9 +169,10 @@ namespace perlin::gpu {
             end = std::max(end, first + count);
         }
         std::span<const float> key(std::span<const float> block) const {
-            if (!end || end > block.size() / 4)
+            constexpr size_t floatsPerRegister = 4;
+            if (!end || end > block.size() / floatsPerRegister)
                 return block;
-            return block.subspan(begin * 4, (end - begin) * 4);
+            return block.subspan(begin * floatsPerRegister, (end - begin) * floatsPerRegister);
         }
     };
 
@@ -184,15 +189,20 @@ namespace perlin::gpu {
         std::size_t next = 0, used = 0;
         uint64_t frame = 0;
 
+        // A frame change invalidates ring offsets even when this key cannot be cached.
+        void beginFrameIfNeeded(uint64_t frameId) {
+            if (frame != frameId) {
+                clear();
+                frame = frameId;
+            }
+        }
+
     public:
         void clear() {
             next = used = 0;
         }
         bool get(uint64_t frameId, std::span<const float> regs, Slice& out) {
-            if (frame != frameId) {
-                clear();
-                frame = frameId;
-            }
+            beginFrameIfNeeded(frameId);
             if (regs.empty() || regs.size() > MaxFloats)
                 return false;
             for (std::size_t n = 0; n < used; ++n) {
@@ -206,10 +216,7 @@ namespace perlin::gpu {
             return false;
         }
         void put(uint64_t frameId, std::span<const float> regs, Slice slice) {
-            if (frame != frameId) {
-                clear();
-                frame = frameId;
-            }
+            beginFrameIfNeeded(frameId);
             if (regs.empty() || regs.size() > MaxFloats)
                 return;
             auto& e = entries[next];
