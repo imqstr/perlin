@@ -1,66 +1,20 @@
-#include "util/AndroidPerformance.hpp"
-#include "util/BuildTitle.hpp"
-#include <algorithm>
 #include "client/platform/sdl/AppPlatform_SDL.hpp"
-#include "client/platform/sdl/DesktopEntry.hpp"
-#include "client/platform/sdl/CursorCapturePolicy.hpp"
-#ifdef PERLIN_UWP
-#include "client/platform/sdl/UwpInputPolicy.hpp"
-#endif
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
-#include "client/systems/renderer/gpu/GpuCore.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/input/Input.hpp"
-#include "client/systems/bindings/Keys.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
+#include "client/systems/bindings/Keys.hpp"
+#include "client/systems/gfx/RenderContext.hpp"
+#include "client/systems/input/Input.hpp"
+#include "util/Log.hpp"
 
 #include <SDL3/SDL.h>
-#if defined(__ANDROID__)
-#include <jni.h>
-#include <android/native_window.h>
-#endif
-
-#ifdef _WIN32
-#include <windows.h>
-#ifdef PERLIN_UWP
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Graphics.Display.h>
-#include <winrt/Windows.System.Profile.h>
-#include <winrt/Windows.UI.Core.h>
-#endif
-#endif
-
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
-#include "util/Env.hpp"
-#include "util/GamePerformance.hpp"
-#include <filesystem>
-#include "util/Paths.hpp"
-#include "util/Resources.hpp"
-#include "util/ResourcePaths.hpp"
-#include "client/systems/resources/TextureLoader.hpp"
-#include <fstream>
+#include <cstdint>
 #include <iterator>
-#include <cstdlib>
-#include <memory>
-#include <iostream>
-#include <thread>
-#include "util/Log.hpp"
-#ifdef PERLIN_MOBILE
-#include "client/platform/sdl/MobileImport.hpp"
-#endif
-#include "util/FileIo.hpp"
-#ifdef PERLIN_IOS
-#include "client/platform/ios/DocumentPicker.hpp"
-#endif
-
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#include <emscripten/html5.h>
-#include <miniz.h>
-#endif
+#include <map>
+#include <string>
+#include <vector>
 
 namespace {
     int KeyFromScancode(SDL_Scancode sc) {
