@@ -629,39 +629,26 @@ namespace perlin::replay::ffmpeg {
             for (const auto& clip : s.media)
                 argv.insert(argv.end(), {"-i", clip.path});
         }
-        std::vector<std::string> vf;
-        if ((s.inputWidth > 0 && s.inputWidth != s.width) || (s.inputHeight > 0 && s.inputHeight != s.height))
-            vf.push_back("scale=" + std::to_string(s.width) + ":" + std::to_string(s.height) + ":flags=area");
-        vf.push_back("setsar=1");
         std::string baseFilters;
-        for (const auto& v : vf)
-            baseFilters += (baseFilters.empty() ? "" : ",") + v;
+        if ((s.inputWidth > 0 && s.inputWidth != s.width) || (s.inputHeight > 0 && s.inputHeight != s.height))
+            baseFilters =
+                "scale=" + std::to_string(s.width) + ":" + std::to_string(s.height) + ":flags=area,";
+        baseFilters += "setsar=1";
 
         if (cont->imageSequence) {
             EncodePlan plan;
             if (!PlanEncode(s, cat, plan, error))
                 return false;
-            if (s.container == "png")
-                argv.insert(argv.end(), {"-c:v", "png", "-pix_fmt", s.transparent ? "rgba" : "rgb24"});
-            else if (s.container == "jpg")
-                argv.insert(argv.end(), {"-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v",
-                                         std::to_string(std::clamp(2 + s.crf / 6, 1, 31))});
-            else if (s.container == "bmp")
-                argv.insert(argv.end(), {"-c:v", "bmp", "-pix_fmt", "bgr24"});
-            else if (s.container == "tiff")
-                argv.insert(argv.end(), {"-c:v", "tiff", "-pix_fmt", s.transparent ? "rgba" : "rgb24"});
-            else if (s.container == "exr")
-                argv.insert(argv.end(),
-                            {"-c:v", "exr", "-pix_fmt", s.transparent ? "gbrapf32le" : "gbrpf32le"});
-            else if (s.container == "webpseq")
-                argv.insert(argv.end(), {"-c:v", "libwebp", "-quality",
-                                         std::to_string(std::clamp(100 - s.crf * 2, 0, 100))});
-            {
-                std::string seqVf;
-                for (size_t i = 0; i < vf.size(); i++)
-                    seqVf += (i ? "," : "") + vf[i];
-                argv.insert(argv.end(), {"-vf", seqVf});
+            argv.insert(argv.end(), {"-c:v", plan.encoder});
+            if (s.container == "webpseq") {
+                argv.insert(argv.end(), {"-quality", std::to_string(std::clamp(100 - s.crf * 2, 0, 100))});
+            } else {
+                argv.insert(argv.end(), {"-pix_fmt", plan.pixFmt});
+                // PlanEncode applies user overrides to qscale. The CLI needs its default before extraArgs.
+                if (s.container == "jpg")
+                    argv.insert(argv.end(), {"-q:v", std::to_string(std::clamp(2 + s.crf / 6, 1, 31))});
             }
+            argv.insert(argv.end(), {"-vf", baseFilters});
             if (!s.extraArgs.empty())
                 for (const std::string& e : SplitArgs(s.extraArgs))
                     argv.push_back(e);
@@ -682,30 +669,25 @@ namespace perlin::replay::ffmpeg {
         const bool alpha = s.transparent && ((codec && codec->hasAlpha) || !s.pixelFormat.empty());
         std::string pix = s.pixelFormat.empty() ? DefaultPixFmt(enc, alpha) : s.pixelFormat;
 
+        std::string outputFilter;
         if (enc == "gif") {
-            vf.push_back(
+            outputFilter =
                 "split[a][b];[a]palettegen=max_colors=" + std::to_string(std::clamp(s.gifColors, 2, 256)) +
-                "[p];[b][p]paletteuse=dither=bayer:bayer_scale=3");
+                "[p];[b][p]paletteuse=dither=bayer:bayer_scale=3";
             argv.insert(argv.end(), {"-c:v", "gif", "-loop", "0"});
         } else {
-            vf.push_back("format=" + pix);
+            outputFilter = "format=" + pix;
             argv.insert(argv.end(), {"-c:v", enc});
             QualityArgs(s, enc, argv);
             if (NeedsColorTags(pix)) {
-                vf.back() = "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=" + pix;
+                outputFilter = "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=" + pix;
                 argv.insert(argv.end(), {"-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc",
                                          "bt709", "-color_range", "tv"});
             }
         }
-        std::string vfs;
-        for (size_t i = 0; i < vf.size(); i++) {
-            if (i)
-                vfs += (vf[i].starts_with("split") ? "," : ",");
-            vfs += vf[i];
-        }
         if (!s.media.empty()) {
             bool audio = false;
-            const std::string graph = MediaGraph(s, baseFilters, vf.back(), audio);
+            const std::string graph = MediaGraph(s, baseFilters, outputFilter, audio);
             argv.insert(argv.end(),
                         {"-filter_complex_threads", "2", "-filter_complex", graph, "-map", "[vout]"});
             if (audio)
@@ -713,7 +695,7 @@ namespace perlin::replay::ffmpeg {
                                          cont->id == "webm" || cont->id == "ogv" ? "libopus" : "aac"});
             argv.insert(argv.end(), {"-t", FilterNumber(s.duration)});
         } else
-            argv.insert(argv.end(), {"-vf", vfs});
+            argv.insert(argv.end(), {"-vf", baseFilters + "," + outputFilter});
         if (s.media.empty() && !s.audioPath.empty())
             argv.insert(argv.end(), {"-map", "0:v:0", "-map", "1:a:0", "-c:a",
                                      cont->id == "webm" ? "libopus" : "aac", "-shortest"});
