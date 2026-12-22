@@ -1,68 +1,26 @@
-#include "util/AndroidPerformance.hpp"
-#include "util/BuildTitle.hpp"
-#include <algorithm>
 #include "client/platform/sdl/AppPlatform_SDL.hpp"
-#include "client/platform/sdl/DesktopEntry.hpp"
-#include "client/platform/sdl/CursorCapturePolicy.hpp"
-#ifdef PERLIN_UWP
-#include "client/platform/sdl/UwpInputPolicy.hpp"
-#endif
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
-#include "client/systems/renderer/gpu/GpuCore.hpp"
-#include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/input/Input.hpp"
-#include "client/systems/bindings/Keys.hpp"
-#include "client/systems/bindings/KeyMapping.hpp"
+#include "util/Log.hpp"
 
 #include <SDL3/SDL.h>
-#if defined(__ANDROID__)
-#include <jni.h>
-#include <android/native_window.h>
-#endif
-
-#ifdef _WIN32
-#include <windows.h>
-#ifdef PERLIN_UWP
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Graphics.Display.h>
-#include <winrt/Windows.System.Profile.h>
-#include <winrt/Windows.UI.Core.h>
-#endif
-#endif
-
-#include <atomic>
-#include <chrono>
-#include <cmath>
-#include <cstdio>
-#include "util/Env.hpp"
-#include "util/GamePerformance.hpp"
-#include <filesystem>
-#include "util/Paths.hpp"
-#include "util/Resources.hpp"
-#include "util/ResourcePaths.hpp"
-#include "client/systems/resources/TextureLoader.hpp"
-#include <fstream>
-#include <iterator>
-#include <cstdlib>
 #include <memory>
-#include <iostream>
-#include <thread>
-#include "util/Log.hpp"
+#include <string>
+
 #if defined(PERLIN_MOBILE) || defined(__EMSCRIPTEN__)
 #include "client/platform/sdl/MobileImport.hpp"
+#include "util/Paths.hpp"
+#include <filesystem>
 #endif
-#include "util/FileIo.hpp"
-#ifdef PERLIN_IOS
+#if defined(__ANDROID__)
+#include <jni.h>
+#include <string_view>
+#elif defined(PERLIN_IOS)
 #include "client/platform/ios/DocumentPicker.hpp"
-#endif
-
-#ifdef __EMSCRIPTEN__
+#elif defined(__EMSCRIPTEN__)
+#include "util/FileIo.hpp"
 #include <emscripten.h>
-#include <emscripten/html5.h>
+#include <fstream>
 #include <miniz.h>
-#endif
 
-#ifdef __EMSCRIPTEN__
 // clang-format off
 EM_JS(int, perlin_js_confirm, (const char* title, const char* message), {
     return confirm(UTF8ToString(title) + "\n\n" + UTF8ToString(message)) ? 1 : 0;
@@ -271,12 +229,14 @@ namespace {
     }
 #endif
 
+#if defined(PERLIN_MOBILE) || defined(__EMSCRIPTEN__)
     std::string ImportDir() {
         const std::string dir = perlin::paths::DataDir() + "/imports";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         return dir;
     }
+#endif
 
 #ifdef __EMSCRIPTEN__
     AppPlatform_SDL* gWebPicker = nullptr;
@@ -316,7 +276,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE void perlin_web_file_picked(const char* path) {
 bool AppPlatform_SDL::PickFile(const std::string& kind) {
     if (args.headless)
         return false;
+#if defined(__EMSCRIPTEN__) || defined(SDL_PLATFORM_ANDROID)
     const bool image = kind == "skin" || kind == "cape";
+#endif
 #if defined(PERLIN_IOS)
     return perlin::ios::PickDocument(kind, [this, kind](const char* source) {
         const auto path = perlin::platform::StageMobileImport(
@@ -395,7 +357,7 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
         this, false);
     return true;
 #else
-    (void)image;
+    (void)kind;
     return false;
 #endif
 }
