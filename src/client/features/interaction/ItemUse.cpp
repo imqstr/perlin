@@ -36,7 +36,8 @@ namespace perlin::interaction {
         AimHit useAim = aimHit;
         const bool java = live && live->IsJava();
         const bool bedrockBuild = !java && !held.Empty() && held.blockRuntimeId != 0;
-        const glm::vec3 buildEye = live ? glm::vec3(player.AimEye()) : glm::vec3(camera.x, camera.y, camera.z);
+        const glm::vec3 buildEye =
+            live ? glm::vec3(player.AimEye()) : glm::vec3(camera.x, camera.y, camera.z);
         const int64_t buildNow =
             std::chrono::duration_cast<std::chrono::nanoseconds>(detail::Clock::now().time_since_epoch())
                 .count();
@@ -64,15 +65,17 @@ namespace perlin::interaction {
             const glm::vec3 velocity(static_cast<float>(player.State().vx),
                                      static_cast<float>(player.State().vy),
                                      static_cast<float>(player.State().vz));
-            const auto chosen =
-                heldBuild.Next(hit, buildEye, velocity, player.TickDisplacement(), player.Sneaking(),
-                               buildNow, player.TickCount(), [&](glm::ivec3 p) {
-                                   if (!live)
-                                       return false;
-                                   bool loaded = false;
-                                   const uint16_t id = live->NetLevel().GetBlock(p.x, p.y, p.z, loaded);
-                                   return blockuse::IsReplaceableCell(loaded, id, blockPalette.Name(id));
-                               }, creative);
+            const auto chosen = heldBuild.Next(
+                hit, buildEye, velocity, player.TickDisplacement(), player.Sneaking(), buildNow,
+                player.TickCount(),
+                [&](glm::ivec3 p) {
+                    if (!live)
+                        return false;
+                    bool loaded = false;
+                    const uint16_t id = live->NetLevel().GetBlock(p.x, p.y, p.z, loaded);
+                    return blockuse::IsReplaceableCell(loaded, id, blockPalette.Name(id));
+                },
+                creative);
             if (!chosen) {
                 useAim.kind = AimHit::Kind::None;
             } else {

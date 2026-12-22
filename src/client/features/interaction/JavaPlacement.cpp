@@ -574,9 +574,9 @@ namespace perlin::interaction {
                 std::string error;
                 if (json::Value::Parse(be.nbt, nbt, error))
                     if (const auto* item = nbt.Find("Item"))
-                        potEmpty =
-                            (item->IsString() && (item->StringOrEmpty().empty() || item->StringOrEmpty() == "minecraft:air")) ||
-                            (item->IsNumber() && item->NumberOr() == 0);
+                        potEmpty = (item->IsString() && (item->StringOrEmpty().empty() ||
+                                                         item->StringOrEmpty() == "minecraft:air")) ||
+                                   (item->IsNumber() && item->NumberOr() == 0);
             }
             const bool bothHands = live.IsJava1122() || live.ServerProtocol() == 763;
             const bool emptyHands = bothHands ? java::Empty(live.javaInventory.HeldStack()) &&
