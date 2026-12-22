@@ -20,15 +20,15 @@ namespace perlin::worldview {
 
     // Resolve the visible selection separately from the interaction ray. A placement
     // assist or a bucket can supply a hit even without a selectable block there.
-    inline bool BedrockOutline(const AimHit& hit, const Level& level, const BlockLibrary* blocks,
-                               const BlockEntityStore* entities, glm::dvec3& lo, glm::dvec3& hi) {
+    inline bool BedrockOutline(const AimHit& hit, const Level& level, const BlockPalette& palette,
+                               const BlockLibrary* blocks, const BlockEntityStore* entities, glm::dvec3& lo,
+                               glm::dvec3& hi) {
         if (hit.kind != AimHit::Kind::Block || hit.buildAssist)
             return false;
         const glm::ivec3 pos(hit.bx, hit.by, hit.bz);
         const auto id = level.GetBlock(pos.x, pos.y, pos.z);
         if (!id)
             return false;
-        const auto& palette = BlockPalette::Instance();
         const auto name = palette.Name(id);
         const LevelCollision world(level, blocks);
         static thread_local std::vector<physics::Box> boxes;
