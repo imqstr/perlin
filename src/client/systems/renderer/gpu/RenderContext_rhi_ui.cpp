@@ -14,7 +14,6 @@
 #include <optional>
 #include <type_traits>
 #include <utility>
-#include <iostream>
 #include "util/AndroidPerformance.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
@@ -64,9 +63,7 @@ namespace perlin {
                 return false;
             }
         }
-    }
 
-    namespace {
         conduit::blend_factor ToRhi(BlendFactor f) {
             switch (f) {
             case BlendFactor::Zero:
@@ -117,6 +114,13 @@ namespace perlin {
             return conduit::compare_op::less_equal;
         }
 
+        constexpr uint8_t kEntityEmissive = 1;
+        constexpr uint8_t kEntityEmissiveOnly = 3;
+        constexpr float kParticleCutoutThreshold = 0.5f;
+        constexpr uint64_t kUiVertexAlignment = 48;
+        constexpr uint64_t kUiIndexAlignment = 4;
+        constexpr uint32_t kVerticesPerQuad = 4;
+        constexpr uint32_t kIndicesPerQuad = 6;
         constexpr uint32_t kUiPageVerts = 1u << 18;
         constexpr uint32_t kUiPageIndices = 1u << 20;
     }
@@ -211,7 +215,9 @@ namespace perlin {
         if (!MakeTexture(rec, static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1, 1,
                          conduit::format::rgba8_unorm, sampler, "ui texture"))
             return 0;
-        rec.binaryAlpha = !linear && gpu::PackBinaryAlpha(rgba, w, h, static_cast<size_t>(w) * 4);
+        rec.binaryAlpha =
+            !linear &&
+            gpu::PackBinaryAlpha(rgba, w, h, static_cast<size_t>(w) * gpu::ui_texture::kRgba8BytesPerPixel);
         gpu.WriteTexture(rec.handle, 0, 0, 0, static_cast<uint32_t>(w), static_cast<uint32_t>(h), rgba);
         return StoreUiTexture(std::move(rec));
     }
@@ -223,7 +229,8 @@ namespace perlin {
             !gpu::ui_texture::ValidUpdate(found->w, found->h, x, y, w, h, rowBytes))
             return false;
         TexRec& rec = *found;
-        const size_t pitch = rowBytes > 0 ? static_cast<size_t>(rowBytes) : static_cast<size_t>(w) * 4;
+        const size_t pitch = rowBytes > 0 ? static_cast<size_t>(rowBytes)
+                                          : static_cast<size_t>(w) * gpu::ui_texture::kRgba8BytesPerPixel;
         if (rec.binaryAlpha)
             rec.binaryAlpha = gpu::PackBinaryAlpha(rgba, w, h, pitch);
         gpu.WriteTexture(rec.handle, 0, static_cast<uint32_t>(x), static_cast<uint32_t>(y),
@@ -399,8 +406,8 @@ namespace perlin {
             mesh.cpuIndices = std::make_shared<const std::vector<uint32_t>>(indices, indices + indexCount);
             mesh.lazyRing = true;
         } else {
-            mesh.tv = gpu.Ring(static_cast<uint64_t>(vertexCount) * sizeof(UiVertex), 48);
-            mesh.ti = gpu.IndexRing(static_cast<uint64_t>(indexCount) * sizeof(uint32_t), 4);
+            mesh.tv = gpu.Ring(static_cast<uint64_t>(vertexCount) * sizeof(UiVertex), kUiVertexAlignment);
+            mesh.ti = gpu.IndexRing(static_cast<uint64_t>(indexCount) * sizeof(uint32_t), kUiIndexAlignment);
             if (!mesh.tv.data || !mesh.ti.data)
                 return 0;
             std::memcpy(mesh.tv.data, vertices, static_cast<size_t>(vertexCount) * sizeof(UiVertex));
@@ -413,10 +420,10 @@ namespace perlin {
     }
 
     uint32_t RenderContext_rhi::UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount) {
-        if (!initialized || !frameOpen || !vertices || !vertexCount || vertexCount % 4 ||
-            vertexCount / 4 > UINT32_MAX / 6)
+        if (!initialized || !frameOpen || !vertices || !vertexCount || vertexCount % kVerticesPerQuad ||
+            vertexCount / kVerticesPerQuad > UINT32_MAX / kIndicesPerQuad)
             return 0;
-        const uint32_t quads = vertexCount / 4, indexCount = quads * 6;
+        const uint32_t quads = vertexCount / kVerticesPerQuad, indexCount = quads * kIndicesPerQuad;
         // Pack conversion needs CPU indices. Preserve that path and the menu/no-terrain fallback.
         const auto shared = PackRunning() ? conduit::buffer_handle{} : meshes.QuadIndicesFor(quads);
         if (!shared) {
@@ -427,7 +434,7 @@ namespace perlin {
         mesh.iCount = indexCount;
         mesh.transient = true;
         SphereOf(vertices, vertexCount, mesh.bounds);
-        mesh.tv = gpu.Ring(static_cast<uint64_t>(vertexCount) * sizeof(UiVertex), 48);
+        mesh.tv = gpu.Ring(static_cast<uint64_t>(vertexCount) * sizeof(UiVertex), kUiVertexAlignment);
         if (!mesh.tv.data)
             return 0;
         mesh.ti.buffer = shared;
@@ -513,11 +520,11 @@ namespace perlin {
             return false;
         using K = gpu::JavaPack::ExternalDraw::Kind;
         gpu::JavaPack::ExternalDraw d;
-        bool translucent = draw.blend == 1 || draw.premultiplied || draw.customBlend;
+        bool translucent = draw.blend == gpu::kUiAlphaBlend || draw.premultiplied || draw.customBlend;
         if (layer == UiLayer::Hand && !glint && translucent) {
             const TexRec* rec = LookupUiTexture(draw.texture);
-            if (gpu::PackOpaqueHand(rec && rec->binaryAlpha, draw.blend, draw.premultiplied,
-                                    draw.customBlend, draw.depthWrite, draw.packOpaqueHand))
+            if (gpu::PackOpaqueHand(rec && rec->binaryAlpha, draw.blend, draw.premultiplied, draw.customBlend,
+                                    draw.depthWrite, draw.packOpaqueHand))
                 translucent = false;
         }
         const bool lightning =
@@ -543,7 +550,8 @@ namespace perlin {
             d.kind = translucent ? K::BlockTranslucent : K::Block;
             d.alphaRef = kTenth;
         } else if (draw.material == DrawMaterial::Particle) {
-            d.kind = translucent && draw.alphaCutoff < 0.5f ? K::ParticleTranslucent : K::Particle;
+            d.kind = translucent && draw.alphaCutoff < kParticleCutoutThreshold ? K::ParticleTranslucent
+                                                                                : K::Particle;
             d.alphaRef = kTenth;
         } else if (draw.material == DrawMaterial::Weather) {
             d.kind = K::Weather;
@@ -551,7 +559,7 @@ namespace perlin {
         } else if (draw.material == DrawMaterial::Cracks) {
             d.kind = K::Cracks;
             d.alphaRef = kTenth;
-        } else if (draw.emissive == 3 || draw.blend == 2) {
+        } else if (draw.emissive == kEntityEmissiveOnly || draw.blend == gpu::kUiAdditiveBlend) {
             d.kind = K::Eyes;
             d.alphaRef = kNonZero;
         } else {
@@ -592,7 +600,7 @@ namespace perlin {
         d.blendDst = ToRhi(draw.blendDst);
         d.glintStrength = draw.glintStrength;
         d.blend = translucent;
-        d.additive = draw.blend == 2;
+        d.additive = draw.blend == gpu::kUiAdditiveBlend;
         std::memcpy(d.entityColor, draw.overlay, sizeof(d.entityColor));
         d.castsShadow = layer == UiLayer::World && !d.additive && draw.depthWrite && !glint &&
                         (d.kind == K::Entity || d.kind == K::EntityTranslucent || d.kind == K::Block ||
@@ -628,11 +636,12 @@ namespace perlin {
             draw.material != DrawMaterial::Particle ||
             (layer != UiLayer::World && layer != UiLayer::WorldLate) ||
             (layer == UiLayer::World && shadow.active && shadow.entities && draw.depth && draw.depthWrite &&
-             draw.blend != 2) ||
+             draw.blend != gpu::kUiAdditiveBlend) ||
             PERLIN_ENV("PERLIN_NO_PARTICLE_INSTANCING"))
             return false;
-        const Program program =
-            draw.alphaCutoff >= 0.5f ? Program::ParticleCutoutInstances : Program::ParticleInstances;
+        const Program program = draw.alphaCutoff >= kParticleCutoutThreshold
+                                    ? Program::ParticleCutoutInstances
+                                    : Program::ParticleInstances;
         if (ProgramIndex(program) < 0 ||
             !conduit::has(gpu.Caps().format_support(conduit::format::rgba32_float),
                           conduit::format_use::vertex) ||
@@ -643,23 +652,13 @@ namespace perlin {
         if (!texture)
             return false;
         const View view = layer == UiLayer::World ? View::Entity : View::Late;
-        const bool glint = false;
-        DrawState state = Base(program, draw.depth && !glint, draw.depthWrite, ToRhi(draw.depthFunc));
+        DrawState state = Base(program, draw.depth, draw.depthWrite, ToRhi(draw.depthFunc));
         state.layout = gpu::VertexLayout::ParticleInstanced;
         if (draw.colorWrite)
             state.mask = state.mask | conduit::color_mask::rgb;
         if (draw.alphaWrite)
             state.mask = state.mask | conduit::color_mask::a;
-        if (glint) {
-            state.mask = conduit::color_mask::rgb;
-            state.blend = true;
-            state.srcColor = state.srcAlpha = conduit::blend_factor::one;
-            state.dstColor = state.dstAlpha = conduit::blend_factor::one;
-            if (draw.depth) {
-                state.depthTest = true;
-                state.depthOp = ToRhi(draw.depthFunc);
-            }
-        } else if (draw.premultiplied) {
+        if (draw.premultiplied) {
             state.blend = true;
             state.srcColor = state.srcAlpha = conduit::blend_factor::one;
             state.dstColor = state.dstAlpha = conduit::blend_factor::inv_src_alpha;
@@ -669,13 +668,13 @@ namespace perlin {
             state.dstColor = ToRhi(draw.blendDst);
             state.srcAlpha = ToRhi(draw.blendSrc == BlendFactor::SrcAlpha ? BlendFactor::One : draw.blendSrc);
             state.dstAlpha = ToRhi(draw.blendDst);
-        } else if (draw.blend == 1) {
+        } else if (draw.blend == gpu::kUiAlphaBlend) {
             state.blend = true;
             state.srcColor = conduit::blend_factor::src_alpha;
             state.dstColor = conduit::blend_factor::inv_src_alpha;
             state.srcAlpha = conduit::blend_factor::one;
             state.dstAlpha = conduit::blend_factor::inv_src_alpha;
-        } else if (draw.blend == 2) {
+        } else if (draw.blend == gpu::kUiAdditiveBlend) {
             state.blend = true;
             state.srcColor = state.srcAlpha = conduit::blend_factor::src_alpha;
             state.dstColor = state.dstAlpha = conduit::blend_factor::one;
@@ -688,7 +687,7 @@ namespace perlin {
         state.alphaToCoverage = draw.alphaToCoverage;
 
         const gpu::RingSlice verts = gpu.Ring(4 * 3 * sizeof(float), 4);
-        const gpu::RingSlice inds = gpu.IndexRing(indexCount * sizeof(uint32_t), 4);
+        const gpu::RingSlice inds = gpu.IndexRing(indexCount * sizeof(uint32_t), kUiIndexAlignment);
         const gpu::RingSlice instances = gpu.Ring(quads.size() * sizeof(ParticleInstance), 4);
         if (!verts.data || !inds.data || !instances.data)
             return false;
@@ -770,8 +769,10 @@ namespace perlin {
             if (!mesh.cpuVertices || !mesh.cpuIndices || mesh.cpuVertices->empty() ||
                 mesh.cpuIndices->empty())
                 return;
-            mesh.tv = gpu.Ring(static_cast<uint64_t>(mesh.cpuVertices->size()) * sizeof(UiVertex), 48);
-            mesh.ti = gpu.IndexRing(static_cast<uint64_t>(mesh.cpuIndices->size()) * sizeof(uint32_t), 4);
+            mesh.tv = gpu.Ring(static_cast<uint64_t>(mesh.cpuVertices->size()) * sizeof(UiVertex),
+                               kUiVertexAlignment);
+            mesh.ti = gpu.IndexRing(static_cast<uint64_t>(mesh.cpuIndices->size()) * sizeof(uint32_t),
+                                    kUiIndexAlignment);
             if (!mesh.tv.data || !mesh.ti.data) {
                 mesh.tv = mesh.ti = {};
                 return;
@@ -801,7 +802,8 @@ namespace perlin {
                                                         : View::Gui;
 
         if (layer == UiLayer::World && shadow.active && shadow.entities && !glint && draw.depth &&
-            draw.depthWrite && draw.blend != 2 && ProgramIndex(Program::EntityShadow) >= 0) {
+            draw.depthWrite && draw.blend != gpu::kUiAdditiveBlend &&
+            ProgramIndex(Program::EntityShadow) >= 0) {
             SetTransform(glm::make_mat4(draw.model));
             BindTexture("s_uiTex", texture ? texture->handle : gpu.White2D(),
                         texture ? texture->sampler : gpu::SamplerKind::LinearRepeat);
@@ -835,7 +837,8 @@ namespace perlin {
         if (glint)
             program = Program::EntityGlint;
         else if (domain == DrawMaterial::Particle)
-            program = draw.alphaCutoff >= 0.5f ? Program::ParticleCutout : Program::Particle;
+            program =
+                draw.alphaCutoff >= kParticleCutoutThreshold ? Program::ParticleCutout : Program::Particle;
         else if (domain == DrawMaterial::Weather)
             program = Program::Weather;
         else if (domain == DrawMaterial::Cracks)
@@ -843,10 +846,10 @@ namespace perlin {
         else if (domain == DrawMaterial::Nametag)
             program = draw.texture ? Program::Ui : Program::Nametag;
         else if (domain == DrawMaterial::Entity)
-            program = draw.colorMask       ? Program::EntityMask
-                      : draw.emissive == 1 ? Program::EntityEmissive
-                      : draw.emissive == 3 ? Program::EntityEmissiveOnly
-                                           : Program::Entity;
+            program = draw.colorMask                         ? Program::EntityMask
+                      : draw.emissive == kEntityEmissive     ? Program::EntityEmissive
+                      : draw.emissive == kEntityEmissiveOnly ? Program::EntityEmissiveOnly
+                                                             : Program::Entity;
 
         DrawState state = Base(program, draw.depth && !glint, draw.depthWrite, ToRhi(draw.depthFunc));
         state.layout = gpu::VertexLayout::Ui;
@@ -873,13 +876,13 @@ namespace perlin {
             state.dstColor = ToRhi(draw.blendDst);
             state.srcAlpha = ToRhi(draw.blendSrc == BlendFactor::SrcAlpha ? BlendFactor::One : draw.blendSrc);
             state.dstAlpha = ToRhi(draw.blendDst);
-        } else if (draw.blend == 1) {
+        } else if (draw.blend == gpu::kUiAlphaBlend) {
             state.blend = true;
             state.srcColor = conduit::blend_factor::src_alpha;
             state.dstColor = conduit::blend_factor::inv_src_alpha;
             state.srcAlpha = conduit::blend_factor::one;
             state.dstAlpha = conduit::blend_factor::inv_src_alpha;
-        } else if (draw.blend == 2) {
+        } else if (draw.blend == gpu::kUiAdditiveBlend) {
             state.blend = true;
             state.srcColor = state.srcAlpha = conduit::blend_factor::src_alpha;
             state.dstColor = state.dstAlpha = conduit::blend_factor::one;
@@ -950,10 +953,10 @@ namespace perlin {
             std::memcpy(queued.bounds, worldBounds, sizeof(worldBounds));
             // Only plain opaque entity draws may be regrouped by state. Anything
             // blended, depth-equal (glint, eyes) or not writing depth keeps its place.
-            queued.reorderable = view == View::Entity && domain == DrawMaterial::Entity && !glint &&
-                                 !state.blend && draw.depth && draw.depthWrite && draw.colorWrite &&
-                                 !draw.scissor && !draw.alphaToCoverage &&
-                                 (draw.depthFunc == DepthFunc::Less || draw.depthFunc == DepthFunc::LessEqual);
+            queued.reorderable =
+                view == View::Entity && domain == DrawMaterial::Entity && !glint && !state.blend &&
+                draw.depth && draw.depthWrite && draw.colorWrite && !draw.scissor && !draw.alphaToCoverage &&
+                (draw.depthFunc == DepthFunc::Less || draw.depthFunc == DepthFunc::LessEqual);
             queued.afterOpaque = view == View::Entity && !queued.reorderable && draw.depth && !draw.scissor;
         }
         ResetBindings();
