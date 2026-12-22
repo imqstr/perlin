@@ -514,7 +514,7 @@ namespace perlin {
             int sprite = -1;
             int glyph = -1;
             if (i == Inventory && hotbarH > 0.0f) {
-                const float k = hotbarH / 22.0f;
+                const float k = hotbarH / kHotbarHeight;
                 const float x0 = hotbarX + hotbarW - k, y0 = hotbarY;
                 if (have(Hotbar8))
                     icon(Hotbar8, x0 + 10.0f * k, y0 + 11.0f * k, 10.0f * k, 11.0f * k, 1.0f);
@@ -667,7 +667,7 @@ namespace perlin {
                 Disc(discs, l.cx, l.cy, l.r * 1.12f, Pack(1, 1, 0.3f, 0.95f), true);
         }
 
-        if (!editing && state.interaction != 1 && state.circle && aimFinger >= 0) {
+        if (!editing && state.interaction != kCrosshairInteraction && state.circle && aimFinger >= 0) {
             for (const Finger& f : fingers) {
                 if (f.id != aimFinger || !f.aim)
                     continue;

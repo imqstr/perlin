@@ -49,6 +49,9 @@ namespace perlin {
         bool TouchInteraction() const;
 
     private:
+        static constexpr int kCrosshairInteraction = 1;
+        static constexpr float kHotbarHeight = 22.0f;
+
         enum StickKey { KeyForward, KeyBack, KeyLeft, KeyRight, KeySprint, StickKeyCount };
         enum DpadDirection { DpadForward = 1, DpadBack = 2, DpadLeft = 4, DpadRight = 8 };
 

@@ -14,6 +14,14 @@ namespace perlin {
     namespace {
         using Clock = std::chrono::steady_clock;
 
+        // Touch deadlines follow real input time, including in menus without simulation ticks.
+        constexpr auto kActionTapDuration = std::chrono::milliseconds(120);
+        constexpr auto kMenuTapDuration = std::chrono::milliseconds(90);
+        constexpr auto kMenuPressDelay = std::chrono::milliseconds(160);
+        constexpr auto kScrollPointerRestoreDelay = std::chrono::milliseconds(120);
+        constexpr auto kHoldAimGrace = std::chrono::milliseconds(150);
+        constexpr auto kTapAimGrace = std::chrono::milliseconds(250);
+        constexpr float kHotbarWidth = 182.0f;
         constexpr float kStickRadius = 0.14f;
         constexpr float kDeadZone = 0.22f;
         constexpr float kDirectionThreshold = 0.38f;
@@ -23,10 +31,21 @@ namespace perlin {
         constexpr float kScrollStep = 36.0f;
         constexpr int64_t kAimForever = INT64_MAX / 2;
 
-        int64_t NowMs() {
+        int64_t SteadyNowMs() {
             return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch())
                 .count();
         }
+
+        void SetFingerAim(Input& input, float x, float y, int width, int height) {
+            input.SetTouchAim(x / static_cast<float>(std::max(1, width)),
+                              y / static_cast<float>(std::max(1, height)), kAimForever);
+        }
+
+        void ApplyLookDelta(Input& input, const TouchState& state, float dx, float dy) {
+            input.OnMouseDelta(dx * kLookScale * state.sensitivity,
+                               (state.invertY ? -dy : dy) * kLookScale * state.sensitivity);
+        }
+
         constexpr const char* kButtonNames[] = {"jump", "sneak", "attack", "use", "sprint", "pause",
                                                 "chat", "f5",    "f3",     "tab", "f1",     "inventory"};
     }
@@ -42,7 +61,7 @@ namespace perlin {
 
     bool TouchControls::TouchInteraction() const {
         std::lock_guard lock(mutex);
-        return state.interaction != 1;
+        return state.interaction != kCrosshairInteraction;
     }
 
     void TouchControls::SetSafeInsets(float left, float top, float right, float bottom) {
@@ -146,7 +165,7 @@ namespace perlin {
             stickCY = sp.y >= 0.0f ? sp.y * H : bottom - 0.20f * u;
         }
 
-        const bool crosshair = state.interaction == 1;
+        const bool crosshair = state.interaction == kCrosshairInteraction;
         set(Jump, mx(W - 0.14f * u), crosshair ? bottom - 0.17f * u : bottom - 0.16f * u, 0.095f * u,
             Action::Jump, Kind::Hold, "^", false);
         if (state.dpad) {
@@ -203,8 +222,8 @@ namespace perlin {
 
         const float scale =
             state.hudScale > 0 ? static_cast<float>(state.hudScale) : std::max(1.0f, std::floor(u / 240.0f));
-        hotbarW = 182.0f * scale;
-        hotbarH = 22.0f * scale;
+        hotbarW = kHotbarWidth * scale;
+        hotbarH = kHotbarHeight * scale;
         hotbarX = W * 0.5f - hotbarW * 0.5f;
         hotbarY = H - hotbarH;
         set(Inventory, hotbarX + hotbarW + 9.0f * scale, H - hotbarH * 0.5f, 0.0f, Action::Inventory,
@@ -280,8 +299,10 @@ namespace perlin {
         const float margin = hotbarH * 0.3f;
         if (x < hotbarX || x >= hotbarX + hotbarW || y < hotbarY - margin)
             return false;
-        const float unit = hotbarW / 182.0f * 20.0f;
-        slot = std::clamp(static_cast<int>((x - hotbarX - hotbarW / 182.0f) / unit), 0, 8);
+        constexpr float slotWidth = 20.0f;
+        constexpr int lastSlot = static_cast<int>(Action::Hotbar9) - static_cast<int>(Action::Hotbar1);
+        const float unit = hotbarW / kHotbarWidth * slotWidth;
+        slot = std::clamp(static_cast<int>((x - hotbarX - hotbarW / kHotbarWidth) / unit), 0, lastSlot);
         return true;
     }
 
@@ -344,7 +365,7 @@ namespace perlin {
         }
         if (b.device == Binding::Device::None)
             return;
-        pendingReleases.push_back({b, Clock::now() + std::chrono::milliseconds(120)});
+        pendingReleases.push_back({b, Clock::now() + kActionTapDuration});
     }
 
     void TouchControls::FlushReleases(Input& input, bool all) {
@@ -489,10 +510,10 @@ namespace perlin {
         if (f) {
             if (f->holding) {
                 input.SetTouchHold(false);
-                input.EndTouchAim(NowMs() + 150);
+                input.EndTouchAim(SteadyNowMs() + kHoldAimGrace.count());
             } else if (tap) {
                 input.AddTouchTap();
-                input.EndTouchAim(NowMs() + 250);
+                input.EndTouchAim(SteadyNowMs() + kTapAimGrace.count());
             } else {
                 input.EndTouchAim(0);
             }
@@ -644,12 +665,11 @@ namespace perlin {
         } else {
             f.role = Role::Look;
         }
-        if (f.role == Role::Look && state.interaction != 1 && aimFinger < 0) {
+        if (f.role == Role::Look && state.interaction != kCrosshairInteraction && aimFinger < 0) {
             f.aim = true;
             f.downAt = Clock::now();
             aimFinger = id;
-            input.SetTouchAim(x / static_cast<float>(std::max(1, width)),
-                              y / static_cast<float>(std::max(1, height)), kAimForever);
+            SetFingerAim(input, x, y, width, height);
         }
         fingers.push_back(f);
     }
@@ -685,9 +705,10 @@ namespace perlin {
                 f->scrolling = true;
                 f->pressPending = false;
                 f->pointerParked = true;
-                f->restoreAt = Clock::now() + std::chrono::milliseconds(120);
+                f->restoreAt = Clock::now() + kScrollPointerRestoreDelay;
                 scrollAccum = 0.0f;
-                input.OnMouseMove(-10000.0f, -10000.0f);
+                constexpr float offscreen = -10000.0f;
+                input.OnMouseMove(offscreen, offscreen);
             } else if (!f->scrolling && f->moved && f->pressPending) {
                 f->pressPending = false;
                 input.OnMouseMove(f->startX, f->startY);
@@ -725,13 +746,11 @@ namespace perlin {
         }
         case Role::Button:
             if (f->button == Attack || f->button == Use || f->button == Jump)
-                input.OnMouseDelta(dx * kLookScale * state.sensitivity,
-                                   (state.invertY ? -dy : dy) * kLookScale * state.sensitivity);
+                ApplyLookDelta(input, state, dx, dy);
             break;
         case Role::Look:
             if (f->aim) {
-                input.SetTouchAim(x / static_cast<float>(std::max(1, width)),
-                                  y / static_cast<float>(std::max(1, height)), kAimForever);
+                SetFingerAim(input, x, y, width, height);
                 if (f->holding || !f->moved)
                     break;
                 if (!wasMoved) {
@@ -739,8 +758,7 @@ namespace perlin {
                     dy = fromStartY;
                 }
             }
-            input.OnMouseDelta(dx * kLookScale * state.sensitivity,
-                               (state.invertY ? -dy : dy) * kLookScale * state.sensitivity);
+            ApplyLookDelta(input, state, dx, dy);
             break;
         case Role::Drag: {
             if (editSelected < 0)
@@ -770,7 +788,7 @@ namespace perlin {
             if (f->pressPending) {
                 input.OnMouseDown(Mouse::Left, false);
                 pendingPointerUp = 1;
-                pointerUpAt = Clock::now() + std::chrono::milliseconds(90);
+                pointerUpAt = Clock::now() + kMenuTapDuration;
             } else if (!f->scrolling) {
                 input.OnMouseUp(Mouse::Left, false);
             }
@@ -824,16 +842,16 @@ namespace perlin {
                 input.OnMouseUp(Mouse::Left, false);
         }
         if (!gameplay) {
-            const auto t = Clock::now();
+            const auto now = Clock::now();
             for (Finger& f : fingers) {
                 if (f.role == Role::Pointer && f.pressPending && !f.moved &&
-                    t - f.downAt >= std::chrono::milliseconds(160)) {
+                    now - f.downAt >= kMenuPressDelay) {
                     f.pressPending = false;
                     input.OnMouseDown(Mouse::Left, false);
                 }
             }
             for (Finger& f : fingers)
-                if (f.role == Role::Pointer && f.pointerParked && t >= f.restoreAt) {
+                if (f.role == Role::Pointer && f.pointerParked && now >= f.restoreAt) {
                     f.pointerParked = false;
                     input.OnMouseMove(f.lastX, f.lastY);
                 }
