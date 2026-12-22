@@ -24,11 +24,19 @@ int main() {
         uint64_t spawnSerial = 1, flags = 0, flagsExtended = 0;
         uint32_t swingSerial = 0, hurtSerial = 0;
         float scale = 1;
-        std::string mainHand, offHand;
+        std::string mainHand, offHand, armor[4];
     } actor;
     CrowdPose pose;
     assert(!pose.Matches(actor, 0));
+    assert(!pose.CanCacheBody(actor));
     pose.Capture(actor, 0);
+    assert(pose.CanCacheBody(actor));
+    for (auto& item : actor.armor) {
+        item = "minecraft:diamond_chestplate";
+        assert(!pose.CanCacheBody(actor));
+        item = "minecraft:air";
+        assert(pose.CanCacheBody(actor));
+    }
     assert(pose.Matches(actor, 0));
     assert(!pose.Matches(actor, 1));
     actor.mainHand = "minecraft:bow";

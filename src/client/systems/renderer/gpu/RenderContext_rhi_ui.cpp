@@ -1,3 +1,4 @@
+#include "client/systems/renderer/gpu/UiBounds.hpp"
 #include "client/systems/renderer/gpu/PackHandPolicy.hpp"
 #include "client/ui/Crosshair.hpp"
 #include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
@@ -20,30 +21,6 @@
 
 namespace perlin {
     namespace {
-        void SphereOf(const UiVertex* v, uint32_t n, float out[4]) {
-            if (!n) {
-                out[0] = out[1] = out[2] = 0;
-                out[3] = -1;
-                return;
-            }
-            float lo[3] = {v[0].x, v[0].y, v[0].z}, hi[3] = {v[0].x, v[0].y, v[0].z};
-            for (uint32_t i = 1; i < n; i++) {
-                const float p[3] = {v[i].x, v[i].y, v[i].z};
-                for (int k = 0; k < 3; k++) {
-                    lo[k] = std::min(lo[k], p[k]);
-                    hi[k] = std::max(hi[k], p[k]);
-                }
-            }
-            float r2 = 0;
-            for (int k = 0; k < 3; k++)
-                out[k] = (lo[k] + hi[k]) * 0.5f;
-            for (uint32_t i = 0; i < n; i++) {
-                const float dx = v[i].x - out[0], dy = v[i].y - out[1], dz = v[i].z - out[2];
-                r2 = std::max(r2, dx * dx + dy * dy + dz * dz);
-            }
-            out[3] = std::sqrt(r2);
-        }
-
         bool Instanced(Program program) {
             using P = Program;
             switch (program) {
@@ -372,7 +349,7 @@ namespace perlin {
         mesh.iCount = indexCount;
         mesh.cpuVertices = std::make_shared<const std::vector<UiVertex>>(vertices, vertices + vertexCount);
         mesh.cpuIndices = std::make_shared<const std::vector<uint32_t>>(indices, indices + indexCount);
-        SphereOf(vertices, vertexCount, mesh.bounds);
+        gpu::UiSphere(vertices, vertexCount, mesh.bounds);
         gpu.WriteBuffer(p.vb, static_cast<uint64_t>(mesh.vFirst) * sizeof(UiVertex), vertices,
                         static_cast<uint64_t>(vertexCount) * sizeof(UiVertex));
         gpu.WriteBuffer(p.ib, static_cast<uint64_t>(mesh.iFirst) * sizeof(uint32_t), indices,
@@ -397,7 +374,7 @@ namespace perlin {
         UiMeshGpu mesh;
         mesh.iCount = indexCount;
         mesh.transient = true;
-        SphereOf(vertices, vertexCount, mesh.bounds);
+        gpu::UiSphere(vertices, vertexCount, mesh.bounds);
         if (PackRunning()) {
             mesh.cpuVertices =
                 std::make_shared<const std::vector<UiVertex>>(vertices, vertices + vertexCount);
@@ -431,7 +408,7 @@ namespace perlin {
         UiMeshGpu mesh;
         mesh.iCount = indexCount;
         mesh.transient = true;
-        SphereOf(vertices, vertexCount, mesh.bounds);
+        gpu::UiSphere(vertices, vertexCount, mesh.bounds);
         mesh.tv = gpu.Ring(static_cast<uint64_t>(vertexCount) * sizeof(UiVertex), kUiVertexAlignment);
         if (!mesh.tv.data)
             return 0;
@@ -469,7 +446,7 @@ namespace perlin {
                             (v1 - v0) * sizeof(UiVertex));
             mesh->cpuVertices =
                 std::make_shared<const std::vector<UiVertex>>(vertices, vertices + vertexCount);
-            SphereOf(vertices, vertexCount, mesh->bounds);
+            gpu::UiSphere(vertices, vertexCount, mesh->bounds);
         }
         const auto [i0, i1] = changed(*mesh->cpuIndices, indices);
         if (i0 < i1) {

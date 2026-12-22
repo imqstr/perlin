@@ -54,6 +54,7 @@ add_test(NAME terrain_work_selftest COMMAND terrain_work_selftest)
 
 perlin_selftest(near_stream_plan_selftest tests/near_stream_plan_selftest.cpp)
 perlin_selftest(terrain_bucket_bounds_selftest tests/terrain_bucket_bounds_selftest.cpp)
+perlin_selftest(ui_bounds_selftest tests/ui_bounds_selftest.cpp)
 
 perlin_selftest(streaming_pacer_selftest tests/streaming_pacer_selftest.cpp)
 

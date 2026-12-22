@@ -186,6 +186,7 @@ namespace perlin::entity {
         const auto blendLess = [](const Layer& a, const Layer& b) {
             return static_cast<int>(a.material.blend) < static_cast<int>(b.material.blend);
         };
+        const bool cacheBody = e.isPlayer && !packLit && v.crowdPose.CanCacheBody(e);
         std::vector<const Layer*> ordered;
         if (!std::ranges::is_sorted(layers, blendLess)) {
             ordered.reserve(layers.size());
@@ -369,11 +370,21 @@ namespace perlin::entity {
                     skinUnsupported = true;
                 }
                 if (!mesh) {
-                    auto& cached = skin.cpu;
-                    // Only cache the bounded CPU path. Compare all inputs by
-                    // their representations, including the model-local pose.
+                    // Only sampled player bodies reuse a pose across frames. Armor,
+                    // held items and fully animated actors keep the small skin cache.
+                    struct PoseSlot {
+                        std::weak_ptr<SkinCache> skin;
+                        SkinCache::CpuPose pose;
+                    };
+                    PoseSlot* slot = nullptr;
+                    if (cacheBody && layer.body && layer.bones.size() <= 64 && skin.vertices.size() <= 512) {
+                        static thread_local std::array<PoseSlot, 256> poses;
+                        slot = &poses[(e.runtimeId + 97 * layerIndex) % poses.size()];
+                    }
+                    auto& cached = slot ? slot->pose : skin.cpu;
                     std::array<float, 20> poseKey{};
-                    const bool cacheable = cpuSkin && skin.vertices.size() <= 192 && layer.bones.size() <= 64;
+                    const bool cacheable =
+                        slot || (cpuSkin && skin.vertices.size() <= 192 && layer.bones.size() <= 64);
                     const bool flat = fullbright || packLit;
                     if (cacheable) {
                         std::copy_n(&rot[0][0], 9, poseKey.begin());
@@ -383,8 +394,8 @@ namespace perlin::entity {
                         std::copy_n(layer.uvOffset, 2, poseKey.begin() + 18);
                     }
                     const bool hit =
-                        cacheable && cached.valid && cached.flat == flat &&
-                        cached.shade == layer.material.faceShading &&
+                        cacheable && cached.valid && (!slot || slot->skin.lock() == layer.skin) &&
+                        cached.flat == flat && cached.shade == layer.material.faceShading &&
                         cached.bones.size() == layer.bones.size() &&
                         std::memcmp(cached.values.data(), poseKey.data(), sizeof(poseKey)) == 0 &&
                         std::memcmp(cached.bones.data(), layer.bones.data(),
@@ -415,6 +426,8 @@ namespace perlin::entity {
                             }
                         }
                         if (cacheable) {
+                            if (slot)
+                                slot->skin = layer.skin;
                             cached.values = poseKey;
                             cached.bones = layer.bones;
                             cached.shade = layer.material.faceShading;

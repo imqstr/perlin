@@ -24,6 +24,16 @@ namespace perlin::entity {
         std::string main, off;
         bool valid = false;
 
+        // The previous sample is still marked valid on the frame armor is equipped.
+        template <class Actor> bool CanCacheBody(const Actor& e) const {
+            if (!valid)
+                return false;
+            for (const auto& item : e.armor)
+                if (!item.empty() && item != "minecraft:air")
+                    return false;
+            return true;
+        }
+
         template <class Actor> bool Matches(const Actor& e, int physics) const {
             return valid && spawn == e.spawnSerial && flags == e.flags && extended == e.flagsExtended &&
                    swing == e.swingSerial && hurt == e.hurtSerial && scale == e.scale && cape == physics &&
