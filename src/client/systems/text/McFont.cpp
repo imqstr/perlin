@@ -315,6 +315,51 @@ namespace perlin::ui {
         return &dyn.emplace(cp, g).first->second;
     }
 
+    namespace {
+        int HexDigit(char ch) {
+            if (ch >= '0' && ch <= '9')
+                return ch - '0';
+            if (ch >= 'A' && ch <= 'F')
+                return ch - 'A' + 10;
+            if (ch >= 'a' && ch <= 'f')
+                return ch - 'a' + 10;
+            return -1;
+        }
+
+        bool ParseUnihexLine(std::string_view line, uint32_t& codepoint, std::array<uint8_t, 32>& rows,
+                             bool& wide) {
+            const size_t colon = line.find(':');
+            if (colon == std::string_view::npos || colon == 0)
+                return false;
+            codepoint = 0;
+            for (char ch : line.substr(0, colon)) {
+                const int digit = HexDigit(ch);
+                if (digit < 0)
+                    return false;
+                codepoint = codepoint * 16 + static_cast<uint32_t>(digit);
+            }
+            auto bitmap = line.substr(colon + 1);
+            while (!bitmap.empty() &&
+                   (bitmap.back() == '\r' || bitmap.back() == '\n' || bitmap.back() == ' '))
+                bitmap.remove_suffix(1);
+
+            // Sixteen rows, one byte each for narrow glyphs and two for wide glyphs.
+            constexpr size_t narrowDigits = 16 * 2;
+            constexpr size_t wideDigits = 16 * 4;
+            if (bitmap.size() != narrowDigits && bitmap.size() != wideDigits)
+                return false;
+            wide = bitmap.size() == wideDigits;
+            for (size_t i = 0; i < bitmap.size() / 2; ++i) {
+                const int high = HexDigit(bitmap[i * 2]);
+                const int low = HexDigit(bitmap[i * 2 + 1]);
+                if (high < 0 || low < 0)
+                    return false;
+                rows[i] = static_cast<uint8_t>(high * 16 + low);
+            }
+            return true;
+        }
+    }
+
     bool McFont::LoadUnihexFile(const std::string& path) {
         if (!hex.empty() && path == hexPath) {
             // Reusing the same source resets allocation without clearing existing pixels.
@@ -330,46 +375,11 @@ namespace perlin::ui {
             return false;
         std::unordered_map<uint32_t, HexGlyph> parsed;
         std::string line;
-        const auto digit = [](char ch) -> int {
-            if (ch >= '0' && ch <= '9')
-                return ch - '0';
-            if (ch >= 'A' && ch <= 'F')
-                return ch - 'A' + 10;
-            if (ch >= 'a' && ch <= 'f')
-                return ch - 'a' + 10;
-            return -1;
-        };
         while (std::getline(in, line)) {
-            const size_t colon = line.find(':');
-            if (colon == std::string::npos || colon == 0)
-                continue;
-            uint32_t cp = 0;
-            bool ok = true;
-            for (size_t i = 0; i < colon && ok; i++) {
-                const int d = digit(line[i]);
-                if (d < 0)
-                    ok = false;
-                else
-                    cp = cp * 16 + static_cast<uint32_t>(d);
-            }
-            size_t len = line.size();
-            while (len > colon + 1 &&
-                   (line[len - 1] == '\r' || line[len - 1] == '\n' || line[len - 1] == ' '))
-                len--;
-            const size_t digits = len - colon - 1;
-            if (!ok || (digits != 32 && digits != 64))
-                continue;
-            HexGlyph g;
-            g.wide = digits == 64;
-            for (size_t i = 0; i < digits / 2 && ok; i++) {
-                const int hi = digit(line[colon + 1 + i * 2]), lo = digit(line[colon + 2 + i * 2]);
-                if (hi < 0 || lo < 0)
-                    ok = false;
-                else
-                    g.rows[i] = static_cast<uint8_t>(hi * 16 + lo);
-            }
-            if (ok)
-                parsed[cp] = g;
+            uint32_t codepoint = 0;
+            HexGlyph glyph;
+            if (ParseUnihexLine(line, codepoint, glyph.rows, glyph.wide))
+                parsed[codepoint] = glyph;
         }
         if (parsed.empty())
             return false;
