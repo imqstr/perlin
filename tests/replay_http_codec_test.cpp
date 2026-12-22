@@ -13,6 +13,16 @@ int main() {
     using namespace perlin;
     using namespace replay::http;
     abi::ReplayActionData a;
+    CHECK(ReadAction(R"({"action":0})", a) && a.action == abi::ReplayAction::RecordStart);
+    CHECK(ReadAction(R"({"action":10,"marker":"last"})", a) && a.action == abi::ReplayAction::MarkerAdd);
+    CHECK(!ReadAction(R"({"action":11})", a));
+    CHECK(!ReadAction(R"({"action":1.5})", a));
+    CHECK(!ReadAction(R"({"action":8,"exportSettings":{"width":1280,"screenshot":1}})", a));
+    CHECK(a.action == abi::ReplayAction::MarkerAdd && a.marker == "last");
+    std::string request = R"({"action":4})";
+    request.resize(65536, ' ');
+    CHECK(ReadAction(request, a));
+    CHECK(!ReadAction(request + " ", a));
     CHECK(!ReadAction("{}", a));
     CHECK(!ReadAction(R"({"action":-1})", a));
     CHECK(!ReadAction(R"({"action":2,"path":3})", a));
