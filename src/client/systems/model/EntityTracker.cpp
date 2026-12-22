@@ -252,7 +252,8 @@ namespace perlin::entity {
     }
 
     void EntityTracker::AddItem(uint64_t rid, int64_t uid, glm::dvec3 pos, const std::string& name, int count,
-                                int aux, uint32_t blockRuntimeId, bool enchanted, const std::string& headTexture) {
+                                int aux, uint32_t blockRuntimeId, bool enchanted,
+                                const std::string& headTexture) {
         std::lock_guard lock(mutex);
         Entity& e = PrepareSpawnLocked(rid, uid, "minecraft:item");
         e.runtimeId = rid;
@@ -368,6 +369,9 @@ namespace perlin::entity {
     }
 
     void EntityTracker::MarkDyingLocked(Entity& e) {
+        // Bedrock cushions break in place even when the server sends a mob death event.
+        if (!e.javaEdition && e.type == "minecraft:cushion")
+            return;
         if (!e.dying)
             deaths[e.runtimeId] = NowMs();
         e.dying = true;

@@ -414,6 +414,15 @@ int main() {
     tracker.Find(7, actor);
     Check(entity::ModelScale(actor, 1.0f) == 1.0f, "zero scale collapsed the model matrix");
 
+    tracker.AddEntity(15, 16, "minecraft:cushion", {}, 0, 0, 0, 0, 1, 0, 0, 0);
+    tracker.Die(15);
+    Check(tracker.Find(15, actor) && !actor.dying, "cushion started a mob death animation");
+    tracker.SetHealth(15, 0.0f);
+    Check(tracker.Find(15, actor) && actor.health == 0.0f && !actor.dying,
+          "zero health started a cushion death animation");
+    tracker.Remove(16);
+    Check(!tracker.Find(15, actor), "broken cushion was retained for a death poof");
+
     tracker.AddEntity(11, 12, "minecraft:zombie", {}, 0, 0, 0, 0, 1, 0, 0, 0);
     tracker.Remove(12);
     Check(!tracker.Find(11, actor), "living entity outlived its removal");
