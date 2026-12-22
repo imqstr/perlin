@@ -1,17 +1,16 @@
 #include "client/systems/i18n/Lang.hpp"
 
 #include "client/systems/i18n/BuiltinEnglish.hpp"
-#include "util/JsonValue.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
-#include "util/Resources.hpp"
 #include "util/FileIo.hpp"
+#include "util/JsonValue.hpp"
+#include "util/Log.hpp"
 
-#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <initializer_list>
-#include <iostream>
 #include <string_view>
-#include "util/Log.hpp"
+#include <utility>
 
 namespace perlin::i18n {
     namespace fs = std::filesystem;
@@ -27,20 +26,32 @@ namespace perlin::i18n {
                 Lang::Parse(BuiltinEnglish(), out);
                 files++;
             }
-            if (!root.empty() && file::Read(fs::path(root) / "texts" / (code + ".lang"), text)) {
-                Lang::Parse(text, out);
-                files++;
-            }
-            for (const std::string& dir : ServerPacks::Instance().Directories())
-                if (file::Read(fs::path(dir) / "texts" / (code + ".lang"), text)) {
+            // Later layers override earlier keys, with user translations taking precedence.
+            const auto loadFile = [&](const std::string& directory, const char* folder) {
+                if (file::Read(fs::path(directory) / folder / (code + ".lang"), text)) {
                     Lang::Parse(text, out);
-                    files++;
+                    ++files;
                 }
-            if (!data.empty() && file::Read(fs::path(data) / "lang" / (code + ".lang"), text)) {
-                Lang::Parse(text, out);
-                files++;
-            }
+            };
+            if (!root.empty())
+                loadFile(root, "texts");
+            for (const std::string& dir : ServerPacks::Instance().Directories())
+                loadFile(dir, "texts");
+            if (!data.empty())
+                loadFile(data, "lang");
             return files;
+        }
+
+        void ParseLanguageNames(const std::string& text, std::vector<LanguageInfo>& languages) {
+            json::Value doc;
+            std::string error;
+            if (!json::Value::Parse(text, doc, error) || !doc.IsArray())
+                return;
+            for (const json::Value& entry : doc.ArrayOrEmpty()) {
+                const auto& fields = entry.ArrayOrEmpty();
+                if (fields.size() >= 2 && fields[0].IsString() && fields[1].IsString())
+                    languages.push_back({fields[0].StringOrEmpty(), fields[1].StringOrEmpty()});
+            }
         }
     }
 
@@ -50,10 +61,8 @@ namespace perlin::i18n {
     }
 
     void Lang::Parse(const std::string& text, std::unordered_map<std::string, std::string>& out) {
-        size_t pos = 0;
-        if (text.size() >= 3 && static_cast<uint8_t>(text[0]) == 0xEF &&
-            static_cast<uint8_t>(text[1]) == 0xBB && static_cast<uint8_t>(text[2]) == 0xBF)
-            pos = 3;
+        constexpr std::string_view utf8Bom = "\xEF\xBB\xBF";
+        size_t pos = text.starts_with(utf8Bom) ? utf8Bom.size() : 0;
         while (pos < text.size()) {
             size_t end = text.find('\n', pos);
             if (end == std::string::npos)
@@ -105,15 +114,8 @@ namespace perlin::i18n {
         }
         languages.clear();
         std::string text;
-        if (!root.empty() && file::Read(fs::path(root) / "texts" / "language_names.json", text)) {
-            json::Value doc;
-            std::string error;
-            if (json::Value::Parse(text, doc, error) && doc.IsArray())
-                for (const json::Value& entry : doc.ArrayOrEmpty())
-                    if (entry.IsArray() && entry.ArrayOrEmpty().size() >= 2 && entry.ArrayOrEmpty()[0].IsString() &&
-                        entry.ArrayOrEmpty()[1].IsString())
-                        languages.push_back({entry.ArrayOrEmpty()[0].StringOrEmpty(), entry.ArrayOrEmpty()[1].StringOrEmpty()});
-        }
+        if (!root.empty() && file::Read(fs::path(root) / "texts" / "language_names.json", text))
+            ParseLanguageNames(text, languages);
         if (languages.empty())
             languages.push_back({"en_US", "English (United States)"});
         version++;
