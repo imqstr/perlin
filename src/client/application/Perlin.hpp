@@ -213,6 +213,8 @@ namespace perlin {
         }
 
         bool WorldCovered() const;
+        void OnDimensionChanged();
+        bool HoldsPicture() const;
         void LeaveToServerList(ui::Hud& hud);
         int FrameGenMultiplier();
         bool FrameGenScreenSafe();
@@ -856,9 +858,7 @@ namespace perlin {
         worldview::ViewEnvironment view{
             worldview::ViewEnvironment::Deps{modHost, blockPalette, lightCache, replayStudio, levelRenderer,
                                              camera, loop, debugOverlay, replayCtl, session, [this] {
-                                                 loading.done = false;
-                                                 loading.startAt = {};
-                                                 loading.chunkBase = session->Loading().ChunksReceived();
+                                                 OnDimensionChanged();
                                              }}};
         worldview::GameTick gameTick{worldview::GameTick::Deps{
             modHost, input, inputManager, hudState, handRenderer, sounds, camera, player, blockLight,

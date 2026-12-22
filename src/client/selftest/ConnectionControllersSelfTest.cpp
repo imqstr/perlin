@@ -279,6 +279,40 @@ namespace perlin::selftest {
                         "loading returns when the mod stops hiding it");
             }
             {
+                using namespace std::chrono_literals;
+                using Transition = screen::WorldTransition;
+                GameSession session;
+                Rig r;
+                r.titleScreen.active = false;
+                r.ports.session = &session;
+                r.ports.ready = true;
+                const auto now = std::chrono::steady_clock::now();
+                r.loading.transition.Begin(now);
+                t.Check(!r.loadingController.Update(r.hud, 800, 600) && !r.loading.IsOpen() &&
+                            !r.input.TextMode(),
+                        "a world change keeps the old picture instead of opening the loading screen");
+                t.Check(r.loading.transition.Active(), "the change goes on until the next world is ready");
+                r.loading.transition.End();
+                r.loading.transition.Begin(now - Transition::kHoldLimit - 1ms);
+                t.Check(r.loadingController.Update(r.hud, 800, 600) && r.loading.IsOpen(),
+                        "a slow world change opens the loading screen");
+                t.Check(r.loading.transition.Active(), "a slow change still waits for the next world");
+                r.loading.done = true;
+                t.Check(!r.loadingController.Update(r.hud, 800, 600) && !r.loading.IsOpen() &&
+                            !r.loading.transition.Active(),
+                        "the next world ends the change");
+            }
+            {
+                using namespace std::chrono_literals;
+                GameSession session;
+                Rig r;
+                r.titleScreen.active = false;
+                r.ports.session = &session;
+                r.loading.transition.Begin(std::chrono::steady_clock::now());
+                t.Check(r.loadingController.Update(r.hud, 800, 600) && r.loading.IsOpen(),
+                        "a new connection shows its loading steps even during a world change");
+            }
+            {
                 GameSession session;
                 Rig r;
                 r.titleScreen.active = false;

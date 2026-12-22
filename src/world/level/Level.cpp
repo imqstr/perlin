@@ -759,6 +759,14 @@ namespace perlin {
         return it != chunks.end() && !it->second.streaming && !it->second.lodOnly;
     }
 
+    bool Level::HasBlocks() const {
+        std::shared_lock lock(mutex);
+        return std::ranges::any_of(chunks, [](const auto& entry) {
+            int lowest = 0, highest = 0;
+            return entry.second.YRange(lowest, highest);
+        });
+    }
+
     void Level::SetSubChunk(int cx, int cz, int absSubY, const uint16_t* cells, const uint16_t* liquidCells) {
         if (absSubY < Chunk::MIN_Y / 16 || absSubY >= (Chunk::MIN_Y + Chunk::HEIGHT) / 16)
             return;

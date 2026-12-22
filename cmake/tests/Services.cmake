@@ -121,6 +121,8 @@ target_include_directories(session_policy_selftest PRIVATE src)
 target_compile_features(session_policy_selftest PRIVATE cxx_std_23)
 add_test(NAME session_policy_selftest COMMAND session_policy_selftest)
 
+perlin_selftest(world_transition_selftest tests/world_transition_selftest.cpp)
+
 add_executable(frame_tracker_selftest
     tests/frame_tracker_selftest.cpp
     src/client/systems/javashaders/FrameTracker.cpp

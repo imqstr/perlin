@@ -234,6 +234,21 @@ namespace {
 
 int main() {
     {
+        // The world a proxy sends the player through has columns, but only air in them.
+        Level level;
+        Check(!level.HasBlocks(), "a level without columns has no blocks");
+        std::array<uint16_t, ChunkCodec::kCells> cells{};
+        level.EnsureChunk(0, 0);
+        level.EnsureChunk(-1, 0);
+        level.SetSubChunk(0, 0, 0, cells.data());
+        Check(!level.HasBlocks(), "columns of air have no blocks");
+        cells[cells.size() / 2] = 7;
+        level.SetSubChunk(-1, 0, 3, cells.data());
+        Check(level.HasBlocks(), "one block in any column counts");
+        level.Clear();
+        Check(!level.HasBlocks(), "a cleared level has no blocks");
+    }
+    {
         ChunkCodec::BiomeCells biomes{};
         size_t used = 0;
         const uint8_t high[] = {1, 0x80, 4, 0xff};

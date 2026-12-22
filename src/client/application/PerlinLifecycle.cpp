@@ -33,6 +33,7 @@ namespace perlin {
         loading.textMode = loading.leftDown = false;
         loading.signature.clear();
         loading.startAt = {};
+        loading.transition.End();
         screens.CloseAll({&pause, &inventory, &death, &form, &emoteScreen});
         death.textMode = false;
         pause.signature.clear();
@@ -57,6 +58,24 @@ namespace perlin {
     bool Perlin::WorldCovered() const {
 
         return titleScreen.active || titleScreen.IsOpen() || loading.IsOpen() || disconnect.IsOpen() ||
-               (session && !loading.done && !loading.modHidden);
+               (session && !loading.done && !loading.modHidden && !HoldsPicture());
+    }
+
+    void Perlin::OnDimensionChanged() {
+        // Only a world the player was looking at leaves a picture to keep. The first world of a
+        // connection, Java servers and replays go straight to the loading screen.
+        if (loading.done && !session->IsJava() && !session->IsReplay()) {
+            loading.transition.Begin(Clock::now());
+            connectionPorts.CloseGameplayScreens();
+        }
+        loading.done = false;
+        loading.startAt = {};
+        loading.chunkBase = session->Loading().ChunksReceived();
+    }
+
+    bool Perlin::HoldsPicture() const {
+        return session && session->GetState() == GameSession::State::InGame && !session->Transferring() &&
+               !disconnect.IsOpen() && !replayStudio.Exporting() &&
+               loading.transition.HoldsPicture(Clock::now());
     }
 }

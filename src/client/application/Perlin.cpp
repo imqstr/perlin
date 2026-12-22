@@ -310,6 +310,7 @@ namespace perlin {
         loading.done = false;
         loading.startAt = {};
         loading.chunkBase = 0;
+        loading.transition.End();
         view.ResetForConnect();
     }
 

@@ -283,6 +283,8 @@ namespace perlin {
         void MarkComplete(int cx, int cz);
         bool HasChunk(int cx, int cz) const;
         bool ColumnReady(int cx, int cz) const;
+        // Whether any loaded column holds a block other than air.
+        bool HasBlocks() const;
         uint64_t AreaVersion(int cx, int cz) const;
         // Caller holds mutex shared or exclusive.
         uint64_t AreaVersionHeld(int cx, int cz) const;

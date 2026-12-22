@@ -218,7 +218,7 @@ namespace perlin {
         if (drawable)
             ApplyPresentMode();
 #ifdef __EMSCRIPTEN__
-        webFrameDrawable = drawable && !offscreen && gpu.Api() == conduit::api::webgpu;
+        webFrameDrawable = drawable && !params.holdPicture && !offscreen && gpu.Api() == conduit::api::webgpu;
         webFrameRendered = false;
 #endif
         frameSurfaceReady =
@@ -242,7 +242,8 @@ namespace perlin {
             frameAcquireEarly =
                 !offscreen && (gpu.Api() == conduit::api::vulkan || gpu.Api() == conduit::api::webgpu);
             frameImage = {};
-            frameImageReady = frameSurfaceReady && (!frameAcquireEarly || gpu.AcquireImage(frameImage));
+            frameImageReady = !params.holdPicture && frameSurfaceReady &&
+                              (!frameAcquireEarly || gpu.AcquireImage(frameImage));
         }
         beginAcquireMs = params.measureFrameStages
                              ? std::chrono::duration<double, std::milli>(StageClock::now() - begin).count()

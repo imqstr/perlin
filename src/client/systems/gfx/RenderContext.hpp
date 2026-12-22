@@ -153,6 +153,8 @@ namespace perlin {
         int frameGen = 1;
         bool frameGenRequested = false;
         bool teleported = false;
+        // Prepare this frame without presenting it: the window keeps its last picture.
+        bool holdPicture = false;
         float upscaleSharpness = 0.0f;
         bool crosshair = false;
         int guiScale = 0;

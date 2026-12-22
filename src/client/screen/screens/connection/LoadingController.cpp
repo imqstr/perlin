@@ -118,7 +118,7 @@ namespace perlin::screen {
             if (pose.known && perlin::session::TerrainFootprintReady(pose.x, pose.z, 0.5, [&](int x, int z) {
                     return levelRenderer->HasUploadedChunk(session->NetLevel(), ChunkPos{x, z});
                 })) {
-                const auto started = loading.IsOpen() ? loading.openedAt : loading.startAt;
+                const auto started = LoadStartedAt();
                 Log("startup", "Singleplayer spawn terrain ready after {} ms",
                     std::chrono::duration_cast<std::chrono::milliseconds>(now - started).count());
                 loading.done = true;
@@ -135,13 +135,14 @@ namespace perlin::screen {
             perlin::session::TerrainFootprintReady(pose.x, pose.z, 0.5, [&](int x, int z) {
                 return levelRenderer->HasUploadedChunk(session->NetLevel(), ChunkPos{x, z});
             });
-        const bool enough = !session->IsJava() && freshChunks > 0 && assets && placed && spawnUploaded;
+        const bool enough = !session->IsJava() && freshChunks > 0 && assets && placed && spawnUploaded &&
+                            loading.transition.MayShow(session->NetLevel().HasBlocks(), now);
         const auto waited = now - loading.startAt;
         const bool settled = !session->IsJava() && assets && placed && freshChunks > 0 && levelRenderer &&
                              levelRenderer->PendingMeshes() == 0 && levelRenderer->MeshesInFlight() == 0 &&
                              waited > std::chrono::seconds(8);
         if (enough || settled) {
-            const auto started = loading.IsOpen() ? loading.openedAt : loading.startAt;
+            const auto started = LoadStartedAt();
             Log("startup", "Bedrock world ready after {} ms (spawn terrain uploaded: {})",
                 std::chrono::duration_cast<std::chrono::milliseconds>(now - started).count(), spawnUploaded);
             loading.done = true;
@@ -175,7 +176,14 @@ namespace perlin::screen {
         return show;
     }
 
+    LoadingController::TimePoint LoadingController::LoadStartedAt() const {
+        if (loading.transition.Active())
+            return loading.transition.StartedAt();
+        return loading.IsOpen() ? loading.openedAt : loading.startAt;
+    }
+
     void LoadingController::Hide(ui::Hud& hud) {
+        loading.transition.End();
         if (LevelRenderer* levelRenderer = ports.Level())
             levelRenderer->SetFastBuild(false);
         if (loading.IsOpen()) {
@@ -281,6 +289,8 @@ namespace perlin::screen {
             }
             if (transferring)
                 loading.done = false;
+            // A new connection has its own loading steps to show.
+            loading.transition.End();
             const GameSession::State st = session ? session->GetState() : GameSession::State::Disconnected;
             const auto progress = session ? session->PackProgress() : PackDownloader::Progress{};
             const std::string hint = ports.StatusHint();
@@ -315,6 +325,9 @@ namespace perlin::screen {
             Hide(hud);
             return false;
         }
+        // The renderer keeps the old world's picture up. Other screens go on working behind it.
+        if (loading.transition.HoldsPicture(now))
+            return false;
         return Present(hud, fbW, fbH, t, now, preview);
     }
 }

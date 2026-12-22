@@ -1,5 +1,6 @@
 #pragma once
 #include "client/screen/OverlayScreen.hpp"
+#include "client/screen/screens/connection/WorldTransition.hpp"
 #include <chrono>
 #include <string>
 #include <vector>
@@ -44,5 +45,6 @@ namespace perlin::screen {
         bool textMode = false, done = false, modHidden = false;
         std::chrono::steady_clock::time_point startAt;
         int chunkBase = 0;
+        WorldTransition transition;
     };
 }

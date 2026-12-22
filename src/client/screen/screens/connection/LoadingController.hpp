@@ -38,6 +38,7 @@ namespace perlin::screen {
                                      TimePoint now);
         bool EvaluateWorldLoad(ui::LoadingScreenText& t, TimePoint now);
         void Hide(ui::Hud& hud);
+        TimePoint LoadStartedAt() const;
         bool Present(ui::Hud& hud, int fbW, int fbH, ui::LoadingScreenText& t, TimePoint now, bool preview);
 
         LoadingScreen& loading;

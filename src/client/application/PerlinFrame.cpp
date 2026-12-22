@@ -501,10 +501,12 @@ namespace perlin {
         handRenderer.SetBedrockRendering(options.BedrockRendering());
         frameParams.PrepareView(f);
         // Never synthesize loading screens, inventories, menus, or unfocused windows.
-        const bool frameGenSafe = (f.live || loop->previewLevel) && FrameGenScreenSafe();
+        const bool holdPicture = HoldsPicture();
+        const bool frameGenSafe = (f.live || loop->previewLevel) && FrameGenScreenSafe() && !holdPicture;
         if (!frameGenSafe)
             fgActive = 1;
         frameParams.BuildFrameParams(f);
+        f.params.holdPicture = holdPicture;
         const bool recording = benchmark && benchmark->Current().Current() == bench::Phase::Recording;
         f.params.measureFrameStages = recording;
 #ifdef __ANDROID__
