@@ -17,6 +17,8 @@
 #include <vector>
 
 namespace {
+    constexpr float kTriggerThreshold = 0.4f;
+
     int KeyFromScancode(SDL_Scancode sc) {
         namespace K = perlin::Key;
         if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z)
@@ -327,11 +329,22 @@ void AppPlatform_SDL::OnGamepadRemoved(const SDL_Event& e, perlin::Input* input)
     input->SetPadConnected(false);
     input->SetPadMove(0, 0);
     input->SetPadLook(0, 0);
-    for (int c = 0; c < 64; c++)
-        if (padState[c]) {
-            padState[c] = false;
-            input->OnPadUp(c);
-        }
+    ReleasePadButtons(*input);
+}
+
+void AppPlatform_SDL::SetPadButton(perlin::Input& input, int code, bool pressed) {
+    if (padState[code] == pressed)
+        return;
+    padState[code] = pressed;
+    if (pressed)
+        input.OnPadDown(code);
+    else
+        input.OnPadUp(code);
+}
+
+void AppPlatform_SDL::ReleasePadButtons(perlin::Input& input) {
+    for (int code = 0; code < perlin::Pad::kCount; ++code)
+        SetPadButton(input, code, false);
 }
 
 void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) {
@@ -343,7 +356,9 @@ void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) 
         return;
 #endif
     const int code = e.gbutton.button;
-    if (code < 0 || code >= 15)
+    // Only the standard buttons through D-pad right share SDL's numbering.
+    static_assert(SDL_GAMEPAD_BUTTON_DPAD_RIGHT == perlin::Pad::DpadRight);
+    if (code < perlin::Pad::A || code > perlin::Pad::DpadRight)
         return;
     if (pressed)
         input->NoteDevice(perlin::InputDevice::Gamepad);
@@ -388,13 +403,7 @@ void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) 
         input->OnMouseWheel(1.0f, false);
     else if (code == perlin::Pad::RightShoulder && pressed)
         input->OnMouseWheel(-1.0f, false);
-    if (padState[code] != pressed) {
-        padState[code] = pressed;
-        if (pressed)
-            input->OnPadDown(code);
-        else
-            input->OnPadUp(code);
-    }
+    SetPadButton(*input, code, pressed);
 }
 
 bool AppPlatform_SDL::IsTvPointerKey(const SDL_KeyboardEvent& k, perlin::Input* input) const {
@@ -762,10 +771,10 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
             break;
 #endif
         if (input && gamepad && SDL_GetGamepadID(gamepad) == e.gaxis.which) {
-            const float value = static_cast<float>(e.gaxis.value) / 32767.0f;
+            const float value = static_cast<float>(e.gaxis.value) / static_cast<float>(SDL_JOYSTICK_AXIS_MAX);
             const bool trigger = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
                                  e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
-            if (trigger ? value > 0.4f : std::fabs(value) > input->PadDeadzone()) {
+            if (trigger ? value > kTriggerThreshold : std::fabs(value) > input->PadDeadzone()) {
                 input->NoteDevice(perlin::InputDevice::Gamepad);
                 if (touchMode)
                     SetTouchMode(false);
@@ -834,7 +843,9 @@ void AppPlatform_SDL::PumpGamepad() {
         return;
     }
     const auto axis = [&](SDL_GamepadAxis a) {
-        return std::clamp(static_cast<float>(SDL_GetGamepadAxis(gamepad, a)) / 32767.0f, -1.0f, 1.0f);
+        return std::clamp(static_cast<float>(SDL_GetGamepadAxis(gamepad, a)) /
+                              static_cast<float>(SDL_JOYSTICK_AXIS_MAX),
+                          -1.0f, 1.0f);
     };
     const float lx = axis(SDL_GAMEPAD_AXIS_LEFTX), ly = axis(SDL_GAMEPAD_AXIS_LEFTY);
     const float rx = axis(SDL_GAMEPAD_AXIS_RIGHTX), ry = axis(SDL_GAMEPAD_AXIS_RIGHTY);
@@ -846,11 +857,7 @@ void AppPlatform_SDL::PumpGamepad() {
     };
 
     if (in.TextMode() && !in.PadCapture()) {
-        for (int c = 0; c < 64; c++)
-            if (padState[c]) {
-                padState[c] = false;
-                in.OnPadUp(c);
-            }
+        ReleasePadButtons(in);
         in.SetPadMove(0, 0);
         in.SetPadLook(0, 0);
         const float sx = shape(lx), sy = shape(ly);
@@ -876,24 +883,21 @@ void AppPlatform_SDL::PumpGamepad() {
 
     in.SetPadMove(shape(lx), shape(ly));
     in.SetPadLook(shape(rx), shape(ry));
-    struct Virtual {
+    struct VirtualButton {
         int code;
-        bool on;
+        bool pressed;
     };
-    const float hi = 0.5f;
-    const Virtual virtuals[] = {
-        {perlin::Pad::LeftTrigger, lt > 0.4f},   {perlin::Pad::RightTrigger, rt > 0.4f},
-        {perlin::Pad::LeftStickUp, ly < -hi},    {perlin::Pad::LeftStickDown, ly > hi},
-        {perlin::Pad::LeftStickLeft, lx < -hi},  {perlin::Pad::LeftStickRight, lx > hi},
-        {perlin::Pad::RightStickUp, ry < -hi},   {perlin::Pad::RightStickDown, ry > hi},
-        {perlin::Pad::RightStickLeft, rx < -hi}, {perlin::Pad::RightStickRight, rx > hi}};
-    for (const Virtual& v : virtuals) {
-        if (padState[v.code] == v.on)
-            continue;
-        padState[v.code] = v.on;
-        if (v.on)
-            in.OnPadDown(v.code);
-        else
-            in.OnPadUp(v.code);
-    }
+    constexpr float stickThreshold = 0.5f;
+    const VirtualButton buttons[] = {{perlin::Pad::LeftTrigger, lt > kTriggerThreshold},
+                                     {perlin::Pad::RightTrigger, rt > kTriggerThreshold},
+                                     {perlin::Pad::LeftStickUp, ly < -stickThreshold},
+                                     {perlin::Pad::LeftStickDown, ly > stickThreshold},
+                                     {perlin::Pad::LeftStickLeft, lx < -stickThreshold},
+                                     {perlin::Pad::LeftStickRight, lx > stickThreshold},
+                                     {perlin::Pad::RightStickUp, ry < -stickThreshold},
+                                     {perlin::Pad::RightStickDown, ry > stickThreshold},
+                                     {perlin::Pad::RightStickLeft, rx < -stickThreshold},
+                                     {perlin::Pad::RightStickRight, rx > stickThreshold}};
+    for (const auto& button : buttons)
+        SetPadButton(in, button.code, button.pressed);
 }

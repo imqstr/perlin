@@ -1,6 +1,7 @@
 #pragma once
 #include "util/Platform.hpp"
 #include "client/platform/Application.hpp"
+#include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/input/TouchControls.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/platform/sdl/CursorCapturePolicy.hpp"
@@ -9,9 +10,12 @@
 
 #include <atomic>
 #include <chrono>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <utility>
 
 struct SDL_Window;
 union SDL_Event;
@@ -74,7 +78,9 @@ private:
     void SetTouchMode(bool on);
     void PumpGamepad();
     struct SDL_Gamepad* gamepad = nullptr;
-    bool padState[64] = {};
+    bool padState[perlin::Pad::kCount] = {};
+    void SetPadButton(perlin::Input& input, int code, bool pressed);
+    void ReleasePadButtons(perlin::Input& input);
     std::chrono::steady_clock::time_point padLast;
     float padScroll = 0.0f;
     void SetClipboard(const std::string& text) override;
