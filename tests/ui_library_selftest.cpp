@@ -1,5 +1,5 @@
 #include "client/ui/JsonUi.hpp"
-#include <chrono>
+#include "TempDirectory.hpp"
 #include <future>
 #include <cstdlib>
 #include "client/systems/text/FormatColors.hpp"
@@ -12,13 +12,20 @@
 using namespace perlin::ui;
 namespace fs = std::filesystem;
 int main() {
-    const auto dir =
-        fs::temp_directory_path() /
-        ("perlin-ui-library-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const perlin::test::TempDirectory sandbox;
+    const auto& dir = sandbox.Path();
     fs::create_directories(dir / "base");
     fs::create_directories(dir / "pack");
     // Background building must not publish global color overrides before commit.
-    std::ofstream(dir / "base/_global_variables.json") << R"({"$a_color_format":[1,0,0]})";
+    std::ofstream(dir / "base/_global_variables.json") << R"({
+        "$a_color_format":[1,0,0],
+        "$b_color_format":[0,0.5,1],
+        "$c_color_format":[-4,17.5,300],
+        "$d_color_format":[1,"invalid",0],
+        "$e_color_format":[1,0],
+        "$i_color_format":[0,1,0],
+        "$material_iron_color":[12,34,56]
+    })";
     SetFormatColorOverrides({{'a', 0x112233u}});
     auto candidate = std::async(std::launch::async, [dir] {
         auto lib = std::make_unique<UiLibrary>();
@@ -35,6 +42,12 @@ int main() {
     prepared->PublishFormatColors();
     if (!FormatColorOverride('a', rgb) || rgb != 0xff0000u)
         std::abort();
+    if (!FormatColorOverride('B', rgb) || rgb != 0x0080ffu || !FormatColorOverride('c', rgb) ||
+        rgb != 0x0012ffu || FormatColorOverride('d', rgb) || FormatColorOverride('e', rgb) ||
+        !FormatColorOverride('i', rgb) || rgb != 0x0c2238u) {
+        std::cerr << "format color conversion or material precedence regression\n";
+        return 1;
+    }
     std::ofstream(dir / "base/hud_screen.json")
         << R"({"namespace":"hud","hud_screen":{"type":"panel","size":[100,100],"controls":[{"sidebar":{"type":"label","text":"original"}}]}})";
 
@@ -147,7 +160,6 @@ int main() {
         std::cerr << "whole-property binding inheritance regression\n";
     if (!dynamicOk)
         std::cerr << "dynamic control inheritance regression\n";
-    fs::remove_all(dir);
     if (!deferredOk || !stackOk || !imageOk)
         std::cerr << "deferred factory / overlay stack / image candidate regression: " << deferredOk << " "
                   << stackOk << " " << imageOk << "\n";
