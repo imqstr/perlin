@@ -190,6 +190,11 @@ namespace perlin::selftest {
             r.studio.StartPlayback(file);
             t.Check(r.chat.RecentLines(1).empty(), "a replay starts with a clean chat log");
             t.Check(r.controller.Playing(), "a valid replay opens");
+            t.Check(r.studio.EditorVisible() && !r.studio.MenuOpen(),
+                    "playback opens the editor without a modal panel");
+            t.Equal(r.studio.GuiScaleOption(r.host.width, r.host.height),
+                    ui::ReplayEditorScale(r.host.width, r.host.height),
+                    "the visible editor uses its own GUI scale");
             t.Equal(r.host.failure, std::string(), "a valid replay reports no failure");
             t.Equal(r.connectGeneration.load(), uint64_t{1},
                     "opening a replay invalidates pending connections");
