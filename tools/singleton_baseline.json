@@ -1,6 +1,6 @@
 {
   "client/application": 27,
-  "client/features": 18,
+  "client/features": 16,
   "client/screen/screens": 14,
   "client/selftest": 11,
   "client/systems/attachable": 1,
