@@ -13,38 +13,42 @@ namespace perlin::gpu {
     };
 
     inline MenuBlurKernel BuildMenuBlurKernel(float radius) noexcept {
-        // Keep large or unusual radii on the original path, no heap work.
-        if (!std::isfinite(radius) || radius <= 0.01f || radius > 32.0f)
+        constexpr unsigned maxRadius = 32;
+        if (!std::isfinite(radius) || radius <= 0.01f || radius > maxRadius)
             return {};
-        constexpr std::array<double, 5> w{0.2270270270, 0.1945945946, 0.1216216216, 0.0540540541,
-                                          0.0162162162};
-        std::array<double, 34> pixels{};
-        pixels[0] = w[0];
+
+        // Match the nine-tap fallback in post.slang, folding adjacent texels into a linear sample.
+        constexpr std::array<double, 5> weights{0.2270270270, 0.1945945946, 0.1216216216, 0.0540540541,
+                                                0.0162162162};
+        // Include the center and the upper neighbor of the furthest tap.
+        std::array<double, maxRadius + 2> pixels{};
+        pixels[0] = weights[0];
         const double step = static_cast<double>(radius) * 0.25;
-        for (unsigned tap = 1; tap <= 4; ++tap) {
+        for (unsigned tap = 1; tap < weights.size(); ++tap) {
             const double offset = tap * step;
-            const auto at = static_cast<unsigned>(offset);
-            const double frac = offset - at;
-            // Positive and negative taps both contribute to the center
-            // when their distance is less than one texel.
-            pixels[at] += w[tap] * (1.0 - frac) * (at == 0 ? 2.0 : 1.0);
-            pixels[at + 1] += w[tap] * frac;
+            const auto left = static_cast<unsigned>(offset);
+            const double fraction = offset - left;
+            // Both symmetric taps contribute to the center within one texel.
+            pixels[left] += weights[tap] * (1.0 - fraction) * (left == 0 ? 2.0 : 1.0);
+            pixels[left + 1] += weights[tap] * fraction;
         }
-        MenuBlurKernel out;
-        out.weights[0] = static_cast<float>(pixels[0]);
-        for (unsigned at = 1; at <= 32;) {
-            if (pixels[at] == 0.0) {
-                ++at;
+
+        MenuBlurKernel kernel;
+        kernel.weights[0] = static_cast<float>(pixels[0]);
+        for (unsigned left = 1; left <= maxRadius;) {
+            if (pixels[left] == 0.0) {
+                ++left;
                 continue;
             }
-            if (out.pairs == 3)
-                return {}; // no improvement over original
-            const double next = pixels[at + 1], sum = pixels[at] + next;
-            const unsigned i = ++out.pairs;
-            out.weights[i] = static_cast<float>(sum);
-            out.offsets[i] = static_cast<float>(at + next / sum);
-            at += 2;
+            if (kernel.pairs == kernel.offsets.size() - 1)
+                return {}; // Four pairs would cost as many samples as the fallback.
+            const double rightWeight = pixels[left + 1];
+            const double combined = pixels[left] + rightWeight;
+            const unsigned pair = ++kernel.pairs;
+            kernel.weights[pair] = static_cast<float>(combined);
+            kernel.offsets[pair] = static_cast<float>(left + rightWeight / combined);
+            left += 2;
         }
-        return out;
+        return kernel;
     }
 }
