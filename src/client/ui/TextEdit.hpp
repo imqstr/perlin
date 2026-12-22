@@ -24,8 +24,8 @@ namespace perlin::ui {
 
         static bool CopyToClipboard(const std::string& text);
 
-        bool Apply(const InputManager::Typed& t, std::string& text, const TextLimits& limits = {});
-        bool Apply(const InputManager::Typed& t, std::string& text, size_t& caret,
+        bool Apply(const InputManager::Typed& event, std::string& text, const TextLimits& limits = {});
+        bool Apply(const InputManager::Typed& event, std::string& text, size_t& caret,
                    const TextLimits& limits = {});
 
         void ReplaceRange(std::string& text, size_t& externalCaret, size_t begin, size_t end,
@@ -43,7 +43,7 @@ namespace perlin::ui {
         void Attach(std::string& text);
         void Push(const std::string& text, bool coalesce);
         bool Erase(std::string& text);
-        void Insert(std::string& text, const std::string& add, const TextLimits& limits, bool coalesce);
+        void Insert(std::string& text, const std::string& inserted, const TextLimits& limits, bool coalesce);
 
         const std::string* target = nullptr;
         std::string seen;

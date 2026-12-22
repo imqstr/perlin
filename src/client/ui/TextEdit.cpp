@@ -4,6 +4,7 @@
 #include "util/Utf8.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace perlin::ui {
     namespace {
@@ -52,20 +53,43 @@ namespace perlin::ui {
                 i = Next(s, i);
             return i;
         }
-        bool DecodeUtf8(const std::string& s, size_t& i, uint32_t& cp) {
-            if (i >= s.size())
+
+        size_t AdjacentPosition(const std::string& text, size_t caret, bool backward, bool byWord) {
+            if (backward)
+                return byWord ? PrevWord(text, caret) : Prev(text, caret);
+            return byWord ? NextWord(text, caret) : Next(text, caret);
+        }
+
+        // The editor masks continuation bytes even when malformed. Only an unknown
+        // lead or truncated sequence consumes a single byte as a replacement.
+        bool DecodeUtf8(const std::string& text, size_t& offset, uint32_t& codepoint) {
+            if (offset >= text.size())
                 return false;
-            const unsigned char c = static_cast<unsigned char>(s[i]);
-            const int extra = c < 0x80 ? 0 : (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : (c >> 3) == 30 ? 3 : -1;
-            if (extra < 0 || i + static_cast<size_t>(extra) >= s.size()) {
-                i++;
-                cp = 0xFFFD;
+            const auto lead = static_cast<unsigned char>(text[offset]);
+            if (lead < 0x80) {
+                codepoint = lead;
+                ++offset;
                 return true;
             }
-            cp = extra == 0 ? c : extra == 1 ? (c & 0x1F) : extra == 2 ? (c & 0x0F) : (c & 0x07);
-            for (int k = 1; k <= extra; k++)
-                cp = (cp << 6) | (static_cast<unsigned char>(s[i + static_cast<size_t>(k)]) & 0x3F);
-            i += static_cast<size_t>(extra) + 1;
+
+            size_t continuationBytes = 0;
+            if ((lead & 0xE0) == 0xC0)
+                continuationBytes = 1;
+            else if ((lead & 0xF0) == 0xE0)
+                continuationBytes = 2;
+            else if ((lead & 0xF8) == 0xF0)
+                continuationBytes = 3;
+
+            if (!continuationBytes || continuationBytes >= text.size() - offset) {
+                ++offset;
+                codepoint = 0xFFFD;
+                return true;
+            }
+            constexpr unsigned char payloadMask[] = {0x7F, 0x1F, 0x0F, 0x07};
+            codepoint = lead & payloadMask[continuationBytes];
+            for (size_t i = 1; i <= continuationBytes; ++i)
+                codepoint = (codepoint << 6) | (static_cast<unsigned char>(text[offset + i]) & 0x3F);
+            offset += continuationBytes + 1;
             return true;
         }
     }
@@ -112,132 +136,131 @@ namespace perlin::ui {
     bool TextEdit::Erase(std::string& text) {
         if (caret == anchor)
             return false;
-        const size_t a = std::min(caret, anchor), b = std::max(caret, anchor);
-        text.erase(a, b - a);
-        caret = anchor = a;
+        const size_t begin = std::min(caret, anchor), end = std::max(caret, anchor);
+        text.erase(begin, end - begin);
+        caret = anchor = begin;
         return true;
     }
 
-    void TextEdit::Insert(std::string& text, const std::string& add, const TextLimits& limits,
+    void TextEdit::Insert(std::string& text, const std::string& inserted, const TextLimits& limits,
                           bool coalesce) {
         const size_t start = std::min(caret, anchor), end = std::max(caret, anchor);
         const size_t retained = text.size() - (end - start);
-        std::string clean;
-        size_t chars = 0;
+        std::string filtered;
+        size_t characterCount = 0;
         for (size_t k = 0; k < text.size(); k++)
             if (k < start || k >= end)
-                chars += Continuation(text[k]) ? 0 : 1;
-        for (size_t i = 0; i < add.size();) {
-            uint32_t cp = 0;
-            if (!DecodeUtf8(add, i, cp))
+                characterCount += Continuation(text[k]) ? 0 : 1;
+        for (size_t i = 0; i < inserted.size();) {
+            uint32_t codepoint = 0;
+            if (!DecodeUtf8(inserted, i, codepoint))
                 break;
-            if (cp == '\r')
+            if (codepoint == '\r')
                 continue;
-            if (cp == '\n' && !limits.multiline)
-                cp = ' ';
-            if ((cp < 32 && cp != '\n') || cp == 127)
+            if (codepoint == '\n' && !limits.multiline)
+                codepoint = ' ';
+            if ((codepoint < 32 && codepoint != '\n') || codepoint == 127)
                 continue;
-            if (limits.accept && !limits.accept(cp))
+            if (limits.accept && !limits.accept(codepoint))
                 continue;
-            std::string one;
-            AppendUtf8(one, cp);
-            if (retained + clean.size() + one.size() > limits.maxBytes || chars >= limits.maxChars)
+            std::string encoded;
+            AppendUtf8(encoded, codepoint);
+            if (retained + filtered.size() + encoded.size() > limits.maxBytes ||
+                characterCount >= limits.maxChars)
                 break;
-            clean += one;
-            chars++;
+            filtered += encoded;
+            characterCount++;
         }
-        if (clean.empty())
+        if (filtered.empty())
             return;
         Push(text, coalesce);
-        text.replace(start, end - start, clean);
-        caret = anchor = start + clean.size();
+        text.replace(start, end - start, filtered);
+        caret = anchor = start + filtered.size();
     }
 
-    bool TextEdit::Apply(const InputManager::Typed& t, std::string& text, size_t& externalCaret,
+    bool TextEdit::Apply(const InputManager::Typed& event, std::string& text, size_t& externalCaret,
                          const TextLimits& limits) {
         Attach(text);
         if (const size_t at = std::min(externalCaret, text.size()); at != caret) {
             caret = anchor = at;
             typing = false;
         }
-        const bool handled = Apply(t, text, limits);
+        const bool handled = Apply(event, text, limits);
         externalCaret = caret;
         return handled;
     }
 
-    bool TextEdit::Apply(const InputManager::Typed& t, std::string& text, const TextLimits& limits) {
+    bool TextEdit::Apply(const InputManager::Typed& event, std::string& text, const TextLimits& limits) {
         Attach(text);
         caret = std::min(caret, text.size());
         anchor = std::min(anchor, text.size());
         bool handled = true;
-        if (t.character) {
-            if (t.ctrl)
+        if (event.character) {
+            if (event.ctrl)
                 return true;
-            const uint32_t cp = static_cast<uint32_t>(t.key);
-            if (cp < 32 || cp == 127)
+            const uint32_t codepoint = static_cast<uint32_t>(event.key);
+            if (codepoint < 32 || codepoint == 127)
                 return false;
-            std::string add;
-            AppendUtf8(add, cp);
-            Insert(text, add, limits, true);
-        } else if (t.ctrl && t.key == 'A') {
+            std::string inserted;
+            AppendUtf8(inserted, codepoint);
+            Insert(text, inserted, limits, true);
+        } else if (event.ctrl && event.key == 'A') {
             anchor = 0;
             caret = text.size();
-        } else if (t.ctrl && (t.key == 'C' || t.key == 'X')) {
+        } else if (event.ctrl && (event.key == 'C' || event.key == 'X')) {
             if (caret != anchor) {
-                const size_t a = std::min(caret, anchor), b = std::max(caret, anchor);
+                const size_t begin = std::min(caret, anchor), end = std::max(caret, anchor);
                 if (gSetClipboard)
-                    gSetClipboard(text.substr(a, b - a));
-                if (t.key == 'X') {
+                    gSetClipboard(text.substr(begin, end - begin));
+                if (event.key == 'X') {
                     Push(text, false);
                     Erase(text);
                 }
             }
-        } else if (t.ctrl && t.key == 'V') {
+        } else if (event.ctrl && event.key == 'V') {
             const std::string clip = gGetClipboard ? gGetClipboard() : std::string();
             if (!clip.empty())
                 Insert(text, clip, limits, false);
-        } else if (t.ctrl && ((t.key == 'Z' && !t.shift) || t.key == 'Y' || (t.key == 'Z' && t.shift))) {
-            const bool isUndo = t.key == 'Z' && !t.shift;
+        } else if (event.ctrl && (event.key == 'Z' || event.key == 'Y')) {
+            const bool isUndo = event.key == 'Z' && !event.shift;
             auto& from = isUndo ? undo : redo;
             auto& to = isUndo ? redo : undo;
             if (!from.empty()) {
                 to.push_back({text, caret, anchor});
-                const Snapshot s = from.back();
+                const Snapshot snapshot = from.back();
                 from.pop_back();
-                text = s.text;
-                caret = std::min(s.caret, text.size());
-                anchor = std::min(s.anchor, text.size());
+                text = snapshot.text;
+                caret = std::min(snapshot.caret, text.size());
+                anchor = std::min(snapshot.anchor, text.size());
             }
             typing = false;
-        } else if (t.key == Key::Left || t.key == Key::Right) {
-            const bool left = t.key == Key::Left;
-            if (caret != anchor && !t.shift) {
+        } else if (event.key == Key::Left || event.key == Key::Right) {
+            const bool left = event.key == Key::Left;
+            if (caret != anchor && !event.shift) {
                 caret = anchor = left ? std::min(caret, anchor) : std::max(caret, anchor);
             } else {
-                caret = left ? (t.ctrl ? PrevWord(text, caret) : Prev(text, caret))
-                             : (t.ctrl ? NextWord(text, caret) : Next(text, caret));
-                if (!t.shift)
+                caret = AdjacentPosition(text, caret, left, event.ctrl);
+                if (!event.shift)
                     anchor = caret;
             }
             typing = false;
-        } else if (t.key == Key::Home || t.key == Key::End) {
-            caret = t.key == Key::Home ? 0 : text.size();
-            if (!t.shift)
+        } else if (event.key == Key::Home || event.key == Key::End) {
+            caret = event.key == Key::Home ? 0 : text.size();
+            if (!event.shift)
                 anchor = caret;
             typing = false;
-        } else if (t.key == Key::Backspace || t.key == Key::Delete) {
+        } else if (event.key == Key::Backspace || event.key == Key::Delete) {
             if (caret != anchor) {
                 Push(text, false);
                 Erase(text);
             } else {
-                const bool back = t.key == Key::Backspace;
-                const size_t other = back ? (t.ctrl ? PrevWord(text, caret) : Prev(text, caret))
-                                          : (t.ctrl ? NextWord(text, caret) : Next(text, caret));
+                const bool back = event.key == Key::Backspace;
+                const size_t other = AdjacentPosition(text, caret, back, event.ctrl);
                 if (other != caret) {
                     Push(text, false);
-                    const size_t a = std::min(other, caret), b = std::max(other, caret);
-                    text.erase(a, b - a);
-                    caret = anchor = a;
+                    const size_t begin = std::min(other, caret), end = std::max(other, caret);
+                    text.erase(begin, end - begin);
+                    caret = anchor = begin;
                 }
             }
         } else {
@@ -271,25 +294,25 @@ namespace perlin::ui {
     }
 
     std::string TextFieldPlain(const std::string& value, bool caretOn) {
-        size_t caret = 0, a = 0, b = 0;
-        TextEdit::Focused().State(value, caret, a, b);
+        size_t caret = 0, selectionStart = 0, selectionEnd = 0;
+        TextEdit::Focused().State(value, caret, selectionStart, selectionEnd);
         if (!caretOn)
             return value;
         return caret >= value.size() ? value + "_" : value.substr(0, caret) + "|" + value.substr(caret);
     }
 
     std::vector<SceneRun> TextFieldRuns(const std::string& value, bool caretOn) {
-        size_t caret = 0, a = 0, b = 0;
-        TextEdit::Focused().State(value, caret, a, b);
-        std::vector<SceneRun> out;
-        const auto text = [&](const std::string& part) {
-            if (part.empty())
+        size_t caret = 0, selectionStart = 0, selectionEnd = 0;
+        TextEdit::Focused().State(value, caret, selectionStart, selectionEnd);
+        std::vector<SceneRun> runs;
+        const auto appendText = [&](const std::string& segment) {
+            if (segment.empty())
                 return;
             SceneRun run;
-            run.text = part;
-            out.push_back(std::move(run));
+            run.text = segment;
+            runs.push_back(std::move(run));
         };
-        const auto bar = [&](size_t at) {
+        const auto appendCaret = [&](size_t at) {
             if (!caretOn || at != caret)
                 return;
             SceneRun run;
@@ -301,20 +324,20 @@ namespace perlin::ui {
                 run.width = "0px";
                 run.overflow = "visible";
             }
-            out.push_back(std::move(run));
+            runs.push_back(std::move(run));
         };
-        text(value.substr(0, a));
-        bar(a);
-        if (b > a) {
+        appendText(value.substr(0, selectionStart));
+        appendCaret(selectionStart);
+        if (selectionEnd > selectionStart) {
             SceneRun run;
-            run.text = value.substr(a, b - a);
+            run.text = value.substr(selectionStart, selectionEnd - selectionStart);
             run.colored = "1";
             run.color = "#ffffff";
             run.background = "#3d6bffb4";
-            out.push_back(std::move(run));
-            bar(b);
+            runs.push_back(std::move(run));
+            appendCaret(selectionEnd);
         }
-        text(value.substr(b));
-        return out;
+        appendText(value.substr(selectionEnd));
+        return runs;
     }
 }
