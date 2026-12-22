@@ -2,11 +2,13 @@
 #include "client/systems/diagnostics/BenchmarkDriver.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -25,6 +27,26 @@ namespace {
         bool liveExists, liveInitialized, sessionReady, hasSession;
         double x, y, z;
     };
+
+    bool CheckSetupCommands() {
+        bench::Settings settings;
+        settings.commands = ";first;; second ;third;";
+        bench::Driver driver(settings, {});
+        bench::Driver::Observation frame;
+        frame.frameStart = Clock::time_point(std::chrono::seconds(1));
+        const auto join = driver.Step(frame);
+        if (!join.join || join.join->mode != 6 || !join.commands.empty())
+            return false;
+        frame.liveExists = frame.worldLive = frame.worldReady = frame.hasSession = true;
+        if (!driver.Step(frame).commands.empty())
+            return false;
+        frame.frameStart += std::chrono::milliseconds(16);
+        const auto first = driver.Step(frame);
+        if (!first.pose || first.commands != std::vector<std::string>{"first", " second ", "third"})
+            return false;
+        frame.frameStart += std::chrono::milliseconds(16);
+        return driver.Step(frame).commands.empty();
+    }
 
     struct Original {
         Effects fx;
@@ -170,6 +192,10 @@ namespace {
 }
 
 int main() {
+    if (!CheckSetupCommands()) {
+        std::puts("setup commands must run once, at the first pose, in input order");
+        return 1;
+    }
     std::mt19937 rng(7);
     int failures = 0;
     long frames = 0, finishes = 0;
