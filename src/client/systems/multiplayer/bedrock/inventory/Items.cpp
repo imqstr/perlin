@@ -5,6 +5,7 @@
 #include "client/systems/text/ChatFormat.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "util/Log.hpp"
+#include "util/NbtLE.hpp"
 #include <algorithm>
 #include <cstring>
 #include <set>
@@ -12,29 +13,38 @@
 namespace perlin {
     using namespace proto;
     namespace {
+        constexpr size_t kMaxFallbackStringLength = 256;
+
+        // Unlike the structured parser, the fallback scan accepts a partial
+        // value if the input ends before the fifth byte or a terminator.
+        size_t ReadFallbackVarInt(const std::vector<uint8_t>& bytes, size_t& offset) {
+            constexpr int kMaxBytes = 5;
+            size_t value = 0;
+            for (int i = 0; offset < bytes.size() && i < kMaxBytes; ++i) {
+                const uint8_t byte = bytes[offset++];
+                value |= static_cast<size_t>(byte & 0x7f) << (7 * i);
+                if (!(byte & 0x80))
+                    break;
+            }
+            return value;
+        }
+
         bool FindNbtInt(const std::vector<uint8_t>& nbt, const char* name, int& out) {
-            const size_t n = std::strlen(name);
-            for (size_t i = 0; i + n + 3 <= nbt.size(); i++) {
-                if (nbt[i] != 0x03)
+            const size_t nameLength = std::strlen(name);
+            for (size_t i = 0; i + nameLength + 3 <= nbt.size(); i++) {
+                if (nbt[i] != nbtle::Int)
                     continue;
-                if (i + 3 + n + 4 <= nbt.size() && nbt[i + 1] == n && nbt[i + 2] == 0 &&
-                    std::memcmp(&nbt[i + 3], name, n) == 0) {
-                    int32_t v;
-                    std::memcpy(&v, &nbt[i + 3 + n], 4);
-                    out = v;
+                if (i + 3 + nameLength + 4 <= nbt.size() && nbt[i + 1] == nameLength && nbt[i + 2] == 0 &&
+                    std::memcmp(&nbt[i + 3], name, nameLength) == 0) {
+                    int32_t value;
+                    std::memcpy(&value, &nbt[i + 3 + nameLength], 4);
+                    out = value;
                     return true;
                 }
-                if (i + 2 + n < nbt.size() && nbt[i + 1] == n && std::memcmp(&nbt[i + 2], name, n) == 0) {
-                    uint32_t raw = 0;
-                    int shift = 0;
-                    size_t p = i + 2 + n;
-                    while (p < nbt.size() && shift < 35) {
-                        const uint8_t b = nbt[p++];
-                        raw |= static_cast<uint32_t>(b & 0x7f) << shift;
-                        if (!(b & 0x80))
-                            break;
-                        shift += 7;
-                    }
+                if (i + 2 + nameLength < nbt.size() && nbt[i + 1] == nameLength &&
+                    std::memcmp(&nbt[i + 2], name, nameLength) == 0) {
+                    size_t offset = i + 2 + nameLength;
+                    const auto raw = static_cast<uint32_t>(ReadFallbackVarInt(nbt, offset));
                     out = static_cast<int>((raw >> 1) ^ (~(raw & 1) + 1));
                     return true;
                 }
@@ -43,34 +53,28 @@ namespace perlin {
         }
 
         bool FindNbtString(const std::vector<uint8_t>& nbt, const char* name, std::string& out) {
-            const size_t n = std::strlen(name);
-            for (size_t i = 0; i + n + 4 <= nbt.size(); i++) {
-                if (nbt[i] != 0x08)
+            const size_t nameLength = std::strlen(name);
+            for (size_t i = 0; i + nameLength + 4 <= nbt.size(); i++) {
+                if (nbt[i] != nbtle::String)
                     continue;
-                size_t p = 0;
-                if (nbt[i + 1] == n && nbt[i + 2] == 0 && std::memcmp(&nbt[i + 3], name, n) == 0)
-                    p = i + 3 + n;
-                else if (nbt[i + 1] == n && std::memcmp(&nbt[i + 2], name, n) == 0)
-                    p = i + 2 + n;
+                size_t offset = 0;
+                if (nbt[i + 1] == nameLength && nbt[i + 2] == 0 &&
+                    std::memcmp(&nbt[i + 3], name, nameLength) == 0)
+                    offset = i + 3 + nameLength;
+                else if (nbt[i + 1] == nameLength && std::memcmp(&nbt[i + 2], name, nameLength) == 0)
+                    offset = i + 2 + nameLength;
                 else
                     continue;
-                size_t len = 0;
-                if (p + 2 <= nbt.size() && nbt[i + 2] == 0 && nbt[i + 1] == n) {
-                    len = nbt[p] | (static_cast<size_t>(nbt[p + 1]) << 8);
-                    p += 2;
+                size_t length = 0;
+                if (offset + 2 <= nbt.size() && nbt[i + 2] == 0 && nbt[i + 1] == nameLength) {
+                    length = nbt[offset] | (static_cast<size_t>(nbt[offset + 1]) << 8);
+                    offset += 2;
                 } else {
-                    int shift = 0;
-                    while (p < nbt.size() && shift < 35) {
-                        const uint8_t b = nbt[p++];
-                        len |= static_cast<size_t>(b & 0x7f) << shift;
-                        if (!(b & 0x80))
-                            break;
-                        shift += 7;
-                    }
+                    length = ReadFallbackVarInt(nbt, offset);
                 }
-                if (len == 0 || p + len > nbt.size() || len > 256)
+                if (length == 0 || offset + length > nbt.size() || length > kMaxFallbackStringLength)
                     continue;
-                out.assign(reinterpret_cast<const char*>(&nbt[p]), len);
+                out.assign(reinterpret_cast<const char*>(&nbt[offset]), length);
                 return true;
             }
             return false;
