@@ -71,6 +71,48 @@ namespace perlin::ui {
             EndSlot(b);
         }
 
+        void AddScrollbar(SceneBuilder& scrollbar, int px, int py, float position, bool enabled) {
+            const int thumb =
+                scroll::kTrackTop + static_cast<int>(scroll::kTravel * std::clamp(position, 0.0f, 1.0f));
+            kit::Begin(scrollbar, static_cast<float>(px + (scroll::kTrackLeft + 1)),
+                       static_cast<float>(py + thumb), 12, scroll::kThumbHeight, {}, "scroll", "3");
+            AddSprite(scrollbar, "ui_creative_misc.png", enabled ? 0 : 12, 0, 12, scroll::kThumbHeight, 0, 0);
+            scrollbar.End();
+            kit::Box(scrollbar, static_cast<float>(px + scroll::kTrackLeft),
+                     static_cast<float>(py + scroll::kTrackTop), 14, scroll::kTrackHeight, {}, "sbar");
+        }
+
+        void AddCursor(SceneBuilder& cursor, const HudItem& stack, float mouseX, float mouseY) {
+            if (stack.Empty())
+                return;
+            kit::Begin(cursor, static_cast<float>(static_cast<int>(mouseX) - 8),
+                       static_cast<float>(static_cast<int>(mouseY) - 8), 16, 16, {}, "cursor", "30");
+            SceneNode& item = kit::Item(cursor, 0, 0, 16, 16, stack.Key());
+            if (stack.enchanted)
+                item.glint = "1";
+            if (stack.count > 1)
+                kit::Label(cursor, -3, 9, 19, "cnt", kit::Plain(std::to_string(stack.count)), "31");
+            cursor.End();
+        }
+
+        void AssembleCreativeScreen(SceneDoc& doc, int guiW, int guiH, int px, int py) {
+            doc.scene.theme = Theme::Creative;
+            auto& lists = doc.scene.lists;
+            auto& out = doc.scene.nodes;
+            SceneBuilder backdrop(out);
+            kit::ContainerBackdrop(backdrop, static_cast<float>(guiW), static_cast<float>(guiH));
+            kit::Container(out, "panel", static_cast<float>(px), static_cast<float>(py), kCreativeW,
+                           kCreativeH, "2", std::move(lists["chrome"]));
+            kit::Append(out, lists["tabs"]);
+            kit::Append(out, lists["effects"]);
+            kit::Append(out, lists["search"]);
+            kit::Append(out, lists["scrollbar"]);
+            kit::Append(out, lists["slots"]);
+            kit::TopLayer(out, static_cast<float>(guiW), static_cast<float>(guiH), "50", lists["cursor"],
+                          lists["tooltip"]);
+            lists.clear();
+        }
+
         const char* ChromeFor(int tab) {
             if (tab == kCreativeSurvivalTab)
                 return "ui_creative_survival.png";
@@ -130,15 +172,7 @@ namespace perlin::ui {
             for (int i = 0; i < scroll::kVisibleCells; i++)
                 Cell(slots, "g" + std::to_string(i), px, py, false, v.grid[static_cast<size_t>(i)], -1,
                      v.gridKinds[static_cast<size_t>(i)]);
-            const int thumb =
-                scroll::kTrackTop + static_cast<int>(scroll::kTravel * std::clamp(v.scroll, 0.0f, 1.0f));
-            kit::Begin(scrollbar, static_cast<float>(px + (scroll::kTrackLeft + 1)),
-                       static_cast<float>(py + thumb), 12, scroll::kThumbHeight, {}, "scroll", "3");
-            AddSprite(scrollbar, "ui_creative_misc.png", v.scrollable ? 0 : 12, 0, 12, scroll::kThumbHeight,
-                      0, 0);
-            scrollbar.End();
-            kit::Box(scrollbar, static_cast<float>(px + scroll::kTrackLeft),
-                     static_cast<float>(py + scroll::kTrackTop), 14, scroll::kTrackHeight, {}, "sbar");
+            AddScrollbar(scrollbar, px, py, v.scroll, v.scrollable);
             if (v.tab == kCreativeSearchTab)
                 kit::Label(search, static_cast<float>(px + 84), static_cast<float>(py + 6), 0, "search",
                            TextFieldRuns(v.search, true), "3");
@@ -147,16 +181,7 @@ namespace perlin::ui {
             Cell(slots, "s" + std::to_string(i), px, py, survival, v.slots[static_cast<size_t>(i)], -1);
 
         SceneBuilder cursor(doc.scene.lists["cursor"]);
-        if (!v.cursor.Empty()) {
-            kit::Begin(cursor, static_cast<float>(static_cast<int>(v.mouseX) - 8),
-                       static_cast<float>(static_cast<int>(v.mouseY) - 8), 16, 16, {}, "cursor", "30");
-            SceneNode& item = kit::Item(cursor, 0, 0, 16, 16, v.cursor.Key());
-            if (v.cursor.enchanted)
-                item.glint = "1";
-            if (v.cursor.count > 1)
-                kit::Label(cursor, -3, 9, 19, "cnt", kit::Plain(std::to_string(v.cursor.count)), "31");
-            cursor.End();
-        }
+        AddCursor(cursor, v.cursor, v.mouseX, v.mouseY);
 
         SceneBuilder tooltip(doc.scene.lists["tooltip"]);
         std::string tipText;
@@ -189,21 +214,7 @@ namespace perlin::ui {
         SceneBuilder effects(doc.scene.lists["effects"]);
         AddEffectsPanel(effects, v.effects, px + kCreativeW + 2, py, guiW);
 
-        doc.scene.theme = Theme::Creative;
-        auto& L = doc.scene.lists;
-        auto& out = doc.scene.nodes;
-        SceneBuilder backdrop(out);
-        kit::ContainerBackdrop(backdrop, static_cast<float>(guiW), static_cast<float>(guiH));
-        kit::Container(out, "panel", static_cast<float>(px), static_cast<float>(py), kCreativeW, kCreativeH,
-                       "2", std::move(L["chrome"]));
-        kit::Append(out, L["tabs"]);
-        kit::Append(out, L["effects"]);
-        kit::Append(out, L["search"]);
-        kit::Append(out, L["scrollbar"]);
-        kit::Append(out, L["slots"]);
-        kit::TopLayer(out, static_cast<float>(guiW), static_cast<float>(guiH), "50", L["cursor"],
-                      L["tooltip"]);
-        L.clear();
+        AssembleCreativeScreen(doc, guiW, guiH, px, py);
         return doc;
     }
 
@@ -250,15 +261,7 @@ namespace perlin::ui {
         } else {
             for (int i = 0; i < scroll::kVisibleCells; i++)
                 Cell(slots, "g" + std::to_string(i), px, py, false, v.grid[static_cast<size_t>(i)], -1);
-            const int thumb =
-                scroll::kTrackTop + static_cast<int>(scroll::kTravel * std::clamp(v.scroll, 0.0f, 1.0f));
-            kit::Begin(scrollbar, static_cast<float>(px + (scroll::kTrackLeft + 1)),
-                       static_cast<float>(py + thumb), 12, scroll::kThumbHeight, {}, "scroll", "3");
-            AddSprite(scrollbar, "ui_creative_misc.png", v.scrollable ? 0 : 12, 0, 12, scroll::kThumbHeight,
-                      0, 0);
-            scrollbar.End();
-            kit::Box(scrollbar, static_cast<float>(px + scroll::kTrackLeft),
-                     static_cast<float>(py + scroll::kTrackTop), 14, scroll::kTrackHeight, {}, "sbar");
+            AddScrollbar(scrollbar, px, py, v.scroll, v.scrollable);
             if (search)
                 kit::Label(searchList, static_cast<float>(px + 84), static_cast<float>(py + 6), 0, "search",
                            TextFieldRuns(v.search, true), "3");
@@ -267,16 +270,7 @@ namespace perlin::ui {
             Cell(slots, "s" + std::to_string(i), px, py, survival, v.slots[static_cast<size_t>(i)], -1);
 
         SceneBuilder cursor(doc.scene.lists["cursor"]);
-        if (!v.cursor.Empty()) {
-            kit::Begin(cursor, static_cast<float>(static_cast<int>(v.mouseX) - 8),
-                       static_cast<float>(static_cast<int>(v.mouseY) - 8), 16, 16, {}, "cursor", "30");
-            SceneNode& item = kit::Item(cursor, 0, 0, 16, 16, v.cursor.Key());
-            if (v.cursor.enchanted)
-                item.glint = "1";
-            if (v.cursor.count > 1)
-                kit::Label(cursor, -3, 9, 19, "cnt", kit::Plain(std::to_string(v.cursor.count)), "31");
-            cursor.End();
-        }
+        AddCursor(cursor, v.cursor, v.mouseX, v.mouseY);
         SceneBuilder tooltip(doc.scene.lists["tooltip"]);
         if (!v.hovered.empty() && v.cursor.Empty()) {
             const int n = v.hovered.size() > 1 ? std::atoi(v.hovered.c_str() + 1) : 0;
@@ -307,21 +301,7 @@ namespace perlin::ui {
                   0, 0, kCreativeW, kCreativeH, 0, 0);
         SceneBuilder effects(doc.scene.lists["effects"]);
         AddEffectsPanel(effects, v.effects, px + kCreativeW + 2, py, guiW);
-        doc.scene.theme = Theme::Creative;
-        auto& L = doc.scene.lists;
-        auto& out = doc.scene.nodes;
-        SceneBuilder backdrop(out);
-        kit::ContainerBackdrop(backdrop, static_cast<float>(guiW), static_cast<float>(guiH));
-        kit::Container(out, "panel", static_cast<float>(px), static_cast<float>(py), kCreativeW, kCreativeH,
-                       "2", std::move(L["chrome"]));
-        kit::Append(out, L["tabs"]);
-        kit::Append(out, L["effects"]);
-        kit::Append(out, L["search"]);
-        kit::Append(out, L["scrollbar"]);
-        kit::Append(out, L["slots"]);
-        kit::TopLayer(out, static_cast<float>(guiW), static_cast<float>(guiH), "50", L["cursor"],
-                      L["tooltip"]);
-        L.clear();
+        AssembleCreativeScreen(doc, guiW, guiH, px, py);
         return doc;
     }
 }
