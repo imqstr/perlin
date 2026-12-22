@@ -258,13 +258,7 @@ namespace perlin::replay::ffmpeg {
             o << std::setprecision(15) << v;
             return o.str();
         }
-        std::string StripFfmpegFlagsPrefix(const std::string& s) {
-            return s;
-        }
-
         std::string PickEncoder(const Settings& s, const Codec& codec, const Catalog& cat) {
-            if (!s.encoderOverride.empty())
-                return s.encoderOverride;
             if (!cat.available || cat.HasEncoder(codec.encoder))
                 return codec.encoder;
             for (const std::string& f : codec.fallbackEncoders)
@@ -274,6 +268,66 @@ namespace perlin::replay::ffmpeg {
                       !f.contains("_mf") && !f.contains("_videotoolbox") && !f.contains("_mediacodec"))))
                     return f;
             return codec.encoder;
+        }
+
+        const Container* ValidateOutput(const Settings& settings, std::string& error) {
+            constexpr int minDimension = 16;
+            constexpr int maxDimension = 16384;
+            constexpr double maxFps = 1000.0;
+            if (settings.width < minDimension || settings.height < minDimension ||
+                settings.width > maxDimension || settings.height > maxDimension) {
+                error = "resolution out of range (16..16384)";
+                return nullptr;
+            }
+            if (!(settings.fps > 0.0) || settings.fps > maxFps) {
+                error = "frame rate out of range";
+                return nullptr;
+            }
+            const auto* container = FindContainer(settings.container);
+            if (!container)
+                error = "unknown container " + settings.container;
+            return container;
+        }
+
+        enum class Backend { Embedded, External };
+
+        bool SelectVideoEncoder(const Settings& settings, const Container& container, const Catalog& catalog,
+                                Backend backend, const Codec*& codec, std::string& encoder,
+                                std::string& error) {
+            const bool custom = settings.container == "custom";
+            codec = custom ? nullptr : FindCodec(settings.codec);
+            if (!settings.encoderOverride.empty()) {
+                encoder = settings.encoderOverride;
+            } else if (custom) {
+                error = "custom export needs an encoder name";
+                return false;
+            } else if (!codec) {
+                error = "unknown codec " + settings.codec;
+                return false;
+            } else if (std::ranges::find(container.codecs, codec->id) == container.codecs.end()) {
+                error = codec->label + " can't be stored in " + container.label +
+                        " (choose another codec or container)";
+                return false;
+            } else {
+                encoder = PickEncoder(settings, *codec, catalog);
+            }
+            if (catalog.available && !catalog.HasEncoder(encoder)) {
+                if (backend == Backend::Embedded)
+                    error = "no encoder \"" + encoder + "\" in this build";
+                else
+                    error = "this ffmpeg build has no encoder \"" + encoder + "\"";
+                return false;
+            }
+            if (encoder == "dnxhd" && (settings.width < 256 || settings.height < 120)) {
+                error = "DNxHD needs at least 256x120 pixels";
+                return false;
+            }
+            return true;
+        }
+
+        bool NeedsColorTags(const std::string& pixelFormat) {
+            return (pixelFormat.starts_with("yuv") && !pixelFormat.starts_with("yuvj")) ||
+                   pixelFormat == "nv12";
         }
 
         void QualityArgs(const Settings& s, const std::string& enc, std::vector<std::string>& a) {
@@ -400,19 +454,9 @@ namespace perlin::replay::ffmpeg {
 
     bool PlanEncode(const Settings& s, const Catalog& cat, EncodePlan& p, std::string& error) {
         p = EncodePlan{};
-        if (s.width < 16 || s.height < 16 || s.width > 16384 || s.height > 16384) {
-            error = "resolution out of range (16..16384)";
+        const Container* cont = ValidateOutput(s, error);
+        if (!cont)
             return false;
-        }
-        if (!(s.fps > 0.0) || s.fps > 1000.0) {
-            error = "frame rate out of range";
-            return false;
-        }
-        const Container* cont = FindContainer(s.container);
-        if (!cont) {
-            error = "unknown container " + s.container;
-            return false;
-        }
         const auto addExtra = [&] {
             const std::vector<std::string> extra = SplitArgs(s.extraArgs);
             for (size_t i = 0; i + 1 < extra.size(); i++) {
@@ -463,36 +507,8 @@ namespace perlin::replay::ffmpeg {
         }
         const Codec* codec = nullptr;
         std::string enc;
-        if (s.container == "custom") {
-            enc = s.encoderOverride;
-            if (enc.empty()) {
-                error = "custom export needs an encoder name";
-                return false;
-            }
-        } else {
-            codec = FindCodec(s.codec);
-            if (!codec && s.encoderOverride.empty()) {
-                error = "unknown codec " + s.codec;
-                return false;
-            }
-            if (codec && s.encoderOverride.empty() &&
-                std::ranges::find(cont->codecs, codec->id) == cont->codecs.end()) {
-                error = codec->label + " can't be stored in " + cont->label +
-                        " (choose another codec or container)";
-                return false;
-            }
-            enc = codec ? PickEncoder(s, *codec, cat) : s.encoderOverride;
-            if (!s.encoderOverride.empty())
-                enc = s.encoderOverride;
-        }
-        if (cat.available && !cat.HasEncoder(enc)) {
-            error = "no encoder \"" + enc + "\" in this build";
+        if (!SelectVideoEncoder(s, *cont, cat, Backend::Embedded, codec, enc, error))
             return false;
-        }
-        if (enc == "dnxhd" && (s.width < 256 || s.height < 120)) {
-            error = "DNxHD needs at least 256x120 pixels";
-            return false;
-        }
         p.encoder = enc;
         p.muxer = !s.muxerOverride.empty() ? s.muxerOverride : cont->muxer;
         if (cat.available && !p.muxer.empty() && !cat.HasMuxer(p.muxer)) {
@@ -521,7 +537,7 @@ namespace perlin::replay::ffmpeg {
                 else
                     p.options.emplace_back(key, q[i + 1]);
             }
-            if ((p.pixFmt.starts_with("yuv") && !p.pixFmt.starts_with("yuvj")) || p.pixFmt == "nv12")
+            if (NeedsColorTags(p.pixFmt))
                 p.tagColors = true;
         }
         addExtra();
@@ -580,19 +596,9 @@ namespace perlin::replay::ffmpeg {
             error = "ffmpeg was not found";
             return false;
         }
-        if (s.width < 16 || s.height < 16 || s.width > 16384 || s.height > 16384) {
-            error = "resolution out of range (16..16384)";
+        const Container* cont = ValidateOutput(s, error);
+        if (!cont)
             return false;
-        }
-        if (!(s.fps > 0.0) || s.fps > 1000.0) {
-            error = "frame rate out of range";
-            return false;
-        }
-        const Container* cont = FindContainer(s.container);
-        if (!cont) {
-            error = "unknown container " + s.container;
-            return false;
-        }
         argv = {s.ffmpegPath,
                 "-hide_banner",
                 "-loglevel",
@@ -663,39 +669,10 @@ namespace perlin::replay::ffmpeg {
             return true;
         }
 
-        std::string enc;
         const Codec* codec = nullptr;
-        if (s.container == "custom") {
-            enc = s.encoderOverride;
-            if (enc.empty()) {
-                error = "custom export needs an encoder name";
-                return false;
-            }
-            codec = nullptr;
-        } else {
-            codec = FindCodec(s.codec);
-            if (!codec && s.encoderOverride.empty()) {
-                error = "unknown codec " + s.codec;
-                return false;
-            }
-            if (codec && s.encoderOverride.empty() &&
-                std::ranges::find(cont->codecs, codec->id) == cont->codecs.end()) {
-                error = codec->label + " can't be stored in " + cont->label +
-                        " (choose another codec or container)";
-                return false;
-            }
-            enc = codec ? PickEncoder(s, *codec, cat) : s.encoderOverride;
-            if (s.encoderOverride.empty() == false)
-                enc = s.encoderOverride;
-        }
-        if (cat.available && !cat.HasEncoder(enc)) {
-            error = "this ffmpeg build has no encoder \"" + enc + "\"";
+        std::string enc;
+        if (!SelectVideoEncoder(s, *cont, cat, Backend::External, codec, enc, error))
             return false;
-        }
-        if (enc == "dnxhd" && (s.width < 256 || s.height < 120)) {
-            error = "DNxHD needs at least 256x120 pixels";
-            return false;
-        }
         const std::string muxer = !s.muxerOverride.empty() ? s.muxerOverride : cont->muxer;
         if (cat.available && !muxer.empty() && !cat.HasMuxer(muxer)) {
             error = "this ffmpeg build has no muxer \"" + muxer + "\"";
@@ -714,7 +691,7 @@ namespace perlin::replay::ffmpeg {
             vf.push_back("format=" + pix);
             argv.insert(argv.end(), {"-c:v", enc});
             QualityArgs(s, enc, argv);
-            if ((pix.starts_with("yuv") && !pix.starts_with("yuvj")) || pix == "nv12") {
+            if (NeedsColorTags(pix)) {
                 vf.back() = "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=" + pix;
                 argv.insert(argv.end(), {"-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc",
                                          "bt709", "-color_range", "tv"});
@@ -750,7 +727,6 @@ namespace perlin::replay::ffmpeg {
             for (const std::string& e : SplitArgs(s.extraArgs))
                 argv.push_back(e);
         argv.push_back(s.outputPath);
-        (void)StripFfmpegFlagsPrefix;
         return true;
     }
 
