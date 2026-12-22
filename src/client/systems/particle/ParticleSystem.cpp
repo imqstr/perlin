@@ -663,6 +663,10 @@ namespace perlin::particle {
         case 20065:
             AddTotemEmitter(at);
             return true;
+        case 16400: // HugeExplode
+            burst(Kind::Poof, 1, 0.0, 1.5f);
+            return true;
+        case 16401: // HugeExplodeSeed
         case 2025:
         case 2026:
             burst(Kind::Poof, 24, 3.0, 1.5f);
@@ -712,6 +716,18 @@ namespace perlin::particle {
             return true;
         default:
             return false;
+        }
+    }
+
+    void ParticleSystem::SpawnBlockExplosion(const BlockExplosion& explosion) {
+        for (const glm::dvec3& block : explosion.blocks) {
+            if (particles.size() >= 6000)
+                return;
+            const auto puff = MakeExplosionPuff(explosion, block, [this] {
+                return static_cast<double>(Rand());
+            });
+            Spawn(Kind::Poof, puff.puff, puff.velocity);
+            Spawn(Kind::Smoke, puff.smoke, puff.velocity);
         }
     }
 

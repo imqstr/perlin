@@ -1,10 +1,62 @@
 #include "client/systems/particle/BlockHitEvent.hpp"
 #include "util/Log.hpp"
+#include "util/Strings.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 
 namespace perlin {
     using namespace proto;
     using namespace handlers;
+
+    namespace {
+        // Loose tags: originX/Y/Z, radius, the block count in "size", then pos0x, pos0y, pos0z...
+        std::optional<particle::BlockExplosion> ReadBlockExplosion(const std::vector<net::Nbt>& tags) {
+            constexpr uint8_t intTag = 3, floatTag = 5;
+            particle::BlockExplosion explosion;
+            int32_t count = 0;
+            for (const net::Nbt& tag : tags) {
+                net::ReadStream in(tag.bytes.data(), tag.bytes.size());
+                uint8_t type = 0;
+                uint32_t length = 0;
+                std::string name;
+                in.u8(type);
+                if (type != intTag && type != floatTag)
+                    continue;
+                in.varint(length);
+                if (!in.length(length))
+                    return std::nullopt;
+                in.chars(name, length);
+                if (type == intTag) {
+                    if (name == "size")
+                        in.zigzag(count);
+                    continue;
+                }
+                float value = 0;
+                in.le(value);
+                if (!in.ok || !std::isfinite(value) || name.empty())
+                    return std::nullopt;
+                if (name == "radius") {
+                    explosion.radius = value;
+                    continue;
+                }
+                const int axis = std::tolower(static_cast<unsigned char>(name.back())) - 'x';
+                if (axis < 0 || axis > 2)
+                    continue;
+                const auto stem = std::string_view(name).substr(0, name.size() - 1);
+                size_t index = 0;
+                if (stem == "origin") {
+                    explosion.origin[axis] = value;
+                } else if (stem.starts_with("pos") && str::Parse(stem.substr(3), index) &&
+                           index < tags.size()) {
+                    if (explosion.blocks.size() <= index)
+                        explosion.blocks.resize(index + 1, glm::dvec3(0.0));
+                    explosion.blocks[index][axis] = value;
+                }
+            }
+            explosion.blocks.resize(
+                std::min(explosion.blocks.size(), static_cast<size_t>(std::max(count, 0))));
+            return explosion;
+        }
+    }
 
     void bedrock::Handlers::BindLevel(GameSession& game) {
         game.On<LevelEventPacket>([&game](const LevelEventPacket& p) {
@@ -47,8 +99,7 @@ namespace perlin {
                             now - changes.lastClearedAt < std::chrono::milliseconds(750))
                             return;
                     }
-                    session::BlockChanges::CrackState* c =
-                        fresh ? &changes.crackStates.emplace_back() : &*it;
+                    session::BlockChanges::CrackState* c = fresh ? &changes.crackStates.emplace_back() : &*it;
                     if (fresh || c->targetBlock != cur || p.event == LevelEventPacketEvent::BlockStartBreak) {
                         c->targetBlock = cur;
                         c->x = bx;
@@ -184,6 +235,17 @@ namespace perlin {
             default:
                 break;
             }
+        });
+
+        game.On<LevelEventGenericPacket>([&game](const LevelEventGenericPacket& p) {
+            if (p.eventId != static_cast<uint32_t>(LevelEventPacketEvent::ParticleBlockExplosion))
+                return;
+            auto explosion = ReadBlockExplosion(p.nbt);
+            if (!explosion || explosion->blocks.empty())
+                return;
+            session::ParticleEvent event;
+            event.explosion = std::move(explosion);
+            game.PushParticle(std::move(event));
         });
 
         game.On<SetCommandsEnabledPacket>([&game](const SetCommandsEnabledPacket& p) {

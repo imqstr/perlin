@@ -5,6 +5,7 @@
 #include "network/java/JavaPlayState.hpp"
 #include "client/systems/model/EntityTracker.hpp"
 #include "client/systems/model/MapMarker.hpp"
+#include "client/systems/particle/BlockExplosion.hpp"
 #include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaWorldEvents.hpp"
@@ -161,6 +162,7 @@ namespace perlin::session {
         std::string molang;
         std::optional<java::ParticleBurst> javaBurst;
         std::optional<uint32_t> javaCriticalTarget;
+        std::optional<particle::BlockExplosion> explosion;
     };
 
     struct PendingPlace {

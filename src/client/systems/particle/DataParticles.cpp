@@ -13,7 +13,6 @@
 #include <filesystem>
 #include <iostream>
 
-#include "util/JsonValue.hpp"
 #include "util/FileIo.hpp"
 #include "util/Strings.hpp"
 #include "util/StableOwnerCompaction.hpp"
@@ -25,6 +24,9 @@ namespace perlin::particle {
 
     namespace {
         constexpr float kDeg = 0.017453292519943295f;
+        constexpr size_t kMaxEmitters = 1024;
+        // Each block of an explosion takes two emitters.
+        constexpr size_t kMaxExplosionBlocks = kMaxEmitters / 4;
 
         ExprPtr Ex(const Json* j) {
             if (!j)
@@ -54,6 +56,54 @@ namespace perlin::particle {
                 if (name.starts_with(prefix))
                     return name.substr(std::string(prefix).size());
             return name;
+        }
+
+        // Servers send plain numbers, wrapped numbers and structs ("member_array").
+        std::optional<molang::Value> ServerValue(const Json& json, int depth = 0) {
+            if (json.IsNumber())
+                return molang::Value::Num(json.NumberOr());
+            const Json* inner = json.Find("value");
+            if (!inner || depth > 4)
+                return std::nullopt;
+            if (!inner->IsArray())
+                return ServerValue(*inner, depth + 1);
+            molang::Value result = molang::Value::Struct();
+            for (const Json& member : inner->ArrayOrEmpty()) {
+                const Json* name = member.Find("name");
+                const Json* value = member.Find("value");
+                if (!name || !name->IsString() || !value)
+                    continue;
+                std::string_view key = name->StringOrEmpty();
+                if (key.starts_with('.'))
+                    key.remove_prefix(1);
+                if (auto parsed = ServerValue(*value, depth + 1); parsed && !key.empty())
+                    result.MemberRef(molang::Intern(key)) = std::move(*parsed);
+            }
+            return result;
+        }
+
+        molang::VariableTable ServerVariables(const std::string& text) {
+            molang::VariableTable variables;
+            Json json;
+            std::string error;
+            if (text.empty() || !Json::Parse(text, json, error))
+                return variables;
+            const auto take = [&](const std::string& name, const Json& value) {
+                if (auto parsed = ServerValue(value))
+                    variables[StripVariable(name)] = std::move(*parsed);
+            };
+            if (json.IsObject()) {
+                for (const auto& [name, value] : json.ObjectOrEmpty())
+                    take(name, value);
+            } else if (json.IsArray()) {
+                for (const Json& item : json.ArrayOrEmpty()) {
+                    const Json* name = item.Find("name");
+                    const Json* value = item.Find("value");
+                    if (name && value && name->IsString())
+                        take(name->StringOrEmpty(), *value);
+                }
+            }
+            return variables;
         }
 
         bool ParseHex(const std::string& text, glm::vec4& out) {
@@ -162,6 +212,59 @@ namespace perlin::particle {
         std::ranges::sort(files);
         for (const fs::path& f : files)
             LoadFile(f.string(), out);
+    }
+
+    void DataParticles::LoadTint(const Json& color, Def& d) {
+        if (color.IsArray()) {
+            Vec(&color, d.color, 4);
+            d.hasColor = true;
+            return;
+        }
+        const Json* stops = color.Find("gradient");
+        if (!stops)
+            return;
+        d.interpolant = Ex(color.Find("interpolant"));
+        const auto add = [&](float at, const Json& value) {
+            GradientStop stop;
+            stop.at = at;
+            if (value.IsArray()) {
+                Vec(&value, stop.channel, 4);
+                for (int i = 0; i < 4; i++) {
+                    if (!stop.channel[i] || !stop.channel[i]->IsConstant())
+                        continue;
+                    stop.color[i] = static_cast<float>(stop.channel[i]->ConstantValue());
+                    stop.channel[i].reset();
+                }
+            } else if (!value.IsString() || !ParseHex(value.StringOrEmpty(), stop.color)) {
+                return;
+            }
+            d.gradient.stops.push_back(std::move(stop));
+        };
+        if (stops->IsObject()) {
+            for (const auto& [at, value] : stops->ObjectOrEmpty())
+                if (const auto position = str::ParseDouble(at, false))
+                    add(static_cast<float>(*position), value);
+        } else if (stops->IsArray()) {
+            const auto& list = stops->ArrayOrEmpty();
+            for (size_t i = 0; i < list.size(); i++)
+                add(list.size() > 1 ? static_cast<float>(i) / static_cast<float>(list.size() - 1) : 0.0f,
+                    list[i]);
+        }
+        if (d.gradient.stops.size() == 1) {
+            // A single stop is a plain colour, which the batched path evaluates.
+            const GradientStop& only = d.gradient.stops.front();
+            for (int i = 0; i < 4; i++)
+                d.color[i] = only.channel[i] ? only.channel[i] : molang::Expr::Constant(only.color[i]);
+            d.hasColor = true;
+            d.gradient.stops.clear();
+        }
+        std::ranges::sort(d.gradient.stops, {}, &GradientStop::at);
+        d.hasGradient = !d.gradient.stops.empty();
+        d.gradient.dynamic = std::ranges::any_of(d.gradient.stops, [](const GradientStop& stop) {
+            return std::ranges::any_of(stop.channel, [](const ExprPtr& e) {
+                return e != nullptr;
+            });
+        });
     }
 
     void DataParticles::LoadFile(const std::string& path, DefMap& defs) {
@@ -370,42 +473,13 @@ namespace perlin::particle {
                 }
             }
         }
+        if (const Json* c = comp("particle_initialization")) {
+            d.particleUpdate = Ex(c->Find("per_update_expression"));
+            d.particleRender = Ex(c->Find("per_render_expression"));
+        }
         if (const Json* c = comp("particle_appearance_tinting")) {
-            if (const Json* col = c->Find("color")) {
-                if (col->IsArray()) {
-                    Vec(col, d.color, 4);
-                    d.hasColor = true;
-                } else if (col->IsObject()) {
-                    d.interpolant = Ex(col->Find("interpolant"));
-                    if (const Json* g = col->Find("gradient")) {
-                        if (g->IsObject()) {
-                            for (const auto& [stop, value] : g->ObjectOrEmpty()) {
-                                glm::vec4 rgba;
-                                if (value.IsString() && ParseHex(value.StringOrEmpty(), rgba)) {
-                                    if (const auto at = str::ParseDouble(stop, false))
-                                        d.gradient.stops.emplace_back(static_cast<float>(*at), rgba);
-                                }
-                            }
-                        } else if (g->IsArray()) {
-                            for (size_t i = 0; i < g->ArrayOrEmpty().size(); i++) {
-                                glm::vec4 rgba;
-                                if (g->ArrayOrEmpty()[i].IsString() &&
-                                    ParseHex(g->ArrayOrEmpty()[i].StringOrEmpty(), rgba))
-                                    d.gradient.stops.emplace_back(
-                                        g->ArrayOrEmpty().size() > 1
-                                            ? static_cast<float>(i) /
-                                                  static_cast<float>(g->ArrayOrEmpty().size() - 1)
-                                            : 0.0f,
-                                        rgba);
-                            }
-                        }
-                        std::ranges::sort(d.gradient.stops, [](const auto& a, const auto& b) {
-                            return a.first < b.first;
-                        });
-                        d.hasGradient = !d.gradient.stops.empty();
-                    }
-                }
-            }
+            if (const Json* color = c->Find("color"))
+                LoadTint(*color, d);
         }
         // Conservative classification: no curves (which may evaluate scripts),
         // and no variables, queries, assignments or random calls in this phase.
@@ -421,13 +495,14 @@ namespace perlin::particle {
             };
             d.fixedRadius = extent(d.size[0]) + extent(d.size[1]) + 0.125f;
         }
-        d.constantMotion = d.curves.empty() && constant(d.particleExpire) && allConstant(d.relPos) &&
-                           allConstant(d.accel) && constant(d.drag) && constant(d.collideRadius) &&
-                           constant(d.rotAccel) && constant(d.rotDrag);
-        d.constantAppearance = d.curves.empty() && allConstant(d.size) && allConstant(d.uv) &&
-                               allConstant(d.uvSize) && allConstant(d.baseUv) && allConstant(d.sizeUv) &&
-                               constant(d.maxFrame) && constant(d.fps) && constant(d.interpolant) &&
-                               allConstant(d.color);
+        d.constantMotion = d.curves.empty() && !d.particleUpdate && constant(d.particleExpire) &&
+                           allConstant(d.relPos) && allConstant(d.accel) && constant(d.drag) &&
+                           constant(d.collideRadius) && constant(d.rotAccel) && constant(d.rotDrag);
+        d.constantAppearance = d.curves.empty() && !d.particleUpdate && !d.particleRender &&
+                               allConstant(d.size) && allConstant(d.uv) && allConstant(d.uvSize) &&
+                               allConstant(d.baseUv) && allConstant(d.sizeUv) && constant(d.maxFrame) &&
+                               constant(d.fps) && constant(d.interpolant) && allConstant(d.color) &&
+                               !d.gradient.dynamic;
         d.valid = true;
         defs[d.identifier] = std::move(d);
     }
@@ -639,41 +714,37 @@ namespace perlin::particle {
         return true;
     }
 
+    void DataParticles::EvictOldestEmitters() {
+        // Emitters are stored oldest first. Dropping a block of them at once keeps a busy
+        // scene from compacting on every spawn.
+        const uint64_t first = emitters[emitters.size() / 4].id;
+        CompactParticleOwners(emitters, particles, ownerRemap, [first](const Live& live) {
+            return live.id < first;
+        });
+        std::erase_if(particles, [this](const Particle& p) {
+            return p.emitter >= emitters.size();
+        });
+    }
+
     bool DataParticles::Spawn(const std::string& identifier, const glm::dvec3& at,
                               const std::string& molangVariables, const std::string& preScript) {
+        return SpawnEmitter(identifier, at, ServerVariables(molangVariables), preScript);
+    }
+
+    bool DataParticles::SpawnEmitter(const std::string& identifier, const glm::dvec3& at,
+                                     molang::VariableTable variables, const std::string& preScript) {
         const auto it = defs.find(identifier);
         if (it == defs.end())
             return false;
-        if (emitters.size() > 256)
-            emitters.erase(emitters.begin());
+        if (emitters.size() >= kMaxEmitters)
+            EvictOldestEmitters();
         Live live;
         live.id = nextEmitter++;
         live.e.def = &it->second;
         live.e.origin = at;
+        live.e.variables = std::move(variables);
         for (float& i : live.e.random)
             i = static_cast<float>(Rand());
-        if (!molangVariables.empty()) {
-            Json vars;
-            std::string error;
-            if (Json::Parse(molangVariables, vars, error)) {
-                const auto take = [&](const std::string& name, const Json& value) {
-                    if (value.IsNumber())
-                        live.e.variables[StripVariable(name)] = molang::Value::Num(value.NumberOr());
-                    else if (const Json* v = value.Find("value"); v && v->IsNumber())
-                        live.e.variables[StripVariable(name)] = molang::Value::Num(v->NumberOr());
-                };
-                if (vars.IsObject())
-                    for (const auto& [name, value] : vars.ObjectOrEmpty())
-                        take(name, value);
-                else if (vars.IsArray())
-                    for (const Json& item : vars.ArrayOrEmpty()) {
-                        const Json* n = item.Find("name");
-                        const Json* v = item.Find("value");
-                        if (n && v && n->IsString())
-                            take(n->StringOrEmpty(), *v);
-                    }
-            }
-        }
         molang::Scope scope;
         Prepare(scope, live.e, nullptr);
         if (!preScript.empty()) {
@@ -707,6 +778,8 @@ namespace perlin::particle {
                 ids[9] = "minecraft:candle_flame_particle";
                 ids[11] = "minecraft:basic_smoke_particle";
                 ids[13] = "minecraft:rising_border_dust_particle";
+                ids[16] = "minecraft:large_explosion";
+                ids[17] = "minecraft:huge_explosion_emitter";
                 ids[20] = "minecraft:heart_particle";
                 ids[22] = "minecraft:mycelium_dust_particle";
                 ids[24] = "minecraft:mob_portal";
@@ -762,6 +835,9 @@ namespace perlin::particle {
                 return false;
             // A manual emitter has no autonomous emission rate. The event is its trigger.
             Live& live = emitters.back();
+            // The explosion seed is a level event. Run one active interval of its
+            // looping emitter, without changing persistent pack emitters.
+            live.e.singleCycle = event == 0x4011 && live.e.def->lifeKind == 1;
             // Instant events with zero active time still fire at creation. Run the normal
             // update once so the count expression sees the emitter's initialized variables.
             live.e.eventBurst = live.e.def->rateKind == 0 && live.e.lifetime == 0.0;
@@ -790,6 +866,27 @@ namespace perlin::particle {
         default:
             return false;
         }
+    }
+
+    bool DataParticles::SpawnBlockExplosion(const BlockExplosion& explosion) {
+        static const std::string puffEffect = "minecraft:explosion_particle";
+        constexpr int smokeEvent = 0x4005;
+        if (!Has(puffEffect))
+            return false;
+        // A larger blast keeps an even sample of its blocks instead of only the first ones.
+        const size_t stride = 1 + explosion.blocks.size() / kMaxExplosionBlocks;
+        for (size_t i = 0; i < explosion.blocks.size(); i += stride) {
+            const auto puff = MakeExplosionPuff(explosion, explosion.blocks[i], [this] {
+                return Rand();
+            });
+            molang::Value velocity = molang::Value::Struct();
+            velocity.MemberRef(molang::Intern("x")) = molang::Value::Num(puff.velocity.x);
+            velocity.MemberRef(molang::Intern("y")) = molang::Value::Num(puff.velocity.y);
+            velocity.MemberRef(molang::Intern("z")) = molang::Value::Num(puff.velocity.z);
+            SpawnEmitter(puffEffect, puff.puff, {{"velocity", std::move(velocity)}});
+            SpawnBedrockEvent(smokeEvent, puff.smoke, 0);
+        }
+        return true;
     }
 
     void DataParticles::SpawnOne(Live& live, int limit) {
@@ -918,7 +1015,7 @@ namespace perlin::particle {
                     }
                 }
             }
-            if (d.lifeKind == 0 && e.age >= e.lifetime)
+            if ((d.lifeKind == 0 || e.singleCycle) && e.age >= e.lifetime)
                 e.done = true;
         }
         // Motion expressions depend only on each particle's own state and its
@@ -970,7 +1067,8 @@ namespace perlin::particle {
                                                  collide ? &d.collideRadius : &none,
                                                  d.dynamic ? &d.rotAccel : &none,
                                                  d.dynamic ? &d.rotDrag : &none};
-            g.batched = g.indices.size() >= 4 && EvaluateGroup(d, g.indices, exprs, g.results, g.scalarLanes);
+            g.batched = g.indices.size() >= 4 && !d.particleUpdate &&
+                        EvaluateGroup(d, g.indices, exprs, g.results, g.scalarLanes);
         }
         for (size_t i = 0; i < particles.size();) {
             Particle& p = particles[i];
@@ -987,6 +1085,8 @@ namespace perlin::particle {
                 const bool batched = group && group->batched && !group->scalarLanes[row];
                 if (!d.constantMotion && !batched)
                     Prepare(scope, owner->e, &p);
+                if (d.particleUpdate)
+                    d.particleUpdate->Eval(scope);
                 const auto value = [&](Motion slot, const ExprPtr& e, double fallback) {
                     if (!e)
                         return fallback;
@@ -1047,6 +1147,25 @@ namespace perlin::particle {
         CompactParticleOwners(emitters, particles, ownerRemap, [](const Live& l) {
             return l.e.done && l.e.alive <= 0;
         });
+    }
+
+    glm::vec4 DataParticles::GradientColor(const Def& d, float t, molang::Scope& scope) const {
+        const auto color = [&](const GradientStop& stop) {
+            glm::vec4 c = stop.color;
+            for (int i = 0; i < 4; i++)
+                if (stop.channel[i])
+                    c[i] = static_cast<float>(stop.channel[i]->Number(scope));
+            return c;
+        };
+        const auto& stops = d.gradient.stops;
+        const auto next = std::ranges::upper_bound(stops, t, {}, &GradientStop::at);
+        if (next == stops.begin())
+            return color(stops.front());
+        if (next == stops.end())
+            return color(stops.back());
+        const auto& from = *std::prev(next);
+        const float span = std::max(1e-6f, next->at - from.at);
+        return glm::mix(color(from), color(*next), (t - from.at) / span);
     }
 
     void DataParticles::Collect(const CameraView& cam, const DataWorld& world, std::vector<CustomQuad>& out,
@@ -1124,7 +1243,8 @@ namespace perlin::particle {
                 &d.size[0],   &d.size[1],   &d.uv[0],     &d.uv[1],     &d.uvSize[0],  &d.uvSize[1],
                 &d.baseUv[0], &d.baseUv[1], &d.sizeUv[0], &d.sizeUv[1], &d.maxFrame,   &d.fps,
                 &d.color[0],  &d.color[1],  &d.color[2],  &d.color[3],  &d.interpolant};
-            g.batched = g.indices.size() >= 4 && EvaluateGroup(d, g.indices, exprs, g.results, g.scalarLanes);
+            g.batched = g.indices.size() >= 4 && !d.gradient.dynamic && !d.particleUpdate &&
+                        !d.particleRender && EvaluateGroup(d, g.indices, exprs, g.results, g.scalarLanes);
             ++it;
         }
         molang::Scope scope;
@@ -1138,6 +1258,9 @@ namespace perlin::particle {
             const bool batched = group && group->batched && !group->scalarLanes[row];
             if (!d.constantAppearance && !batched)
                 Prepare(scope, emitters[p.emitter].e, &p);
+            for (const ExprPtr* e : {&d.particleUpdate, &d.particleRender})
+                if (*e)
+                    (*e)->Eval(scope);
             const auto value = [&](Slot slot, const ExprPtr& e, double fallback) {
                 if (!e)
                     return fallback;
@@ -1216,26 +1339,17 @@ namespace perlin::particle {
             q.v1 = (v + vh - inset) / d.texH;
             glm::vec4 c(1.0f);
             if (d.hasGradient) {
-                const float t = static_cast<float>(value(Interpolant, d.interpolant, 0.0));
-                const auto& stops = d.gradient.stops;
-                if (t <= stops.front().first) {
-                    c = stops.front().second;
-                } else if (t >= stops.back().first) {
-                    c = stops.back().second;
-                } else {
-                    for (size_t i = 0; i + 1 < stops.size(); i++)
-                        if (t >= stops[i].first && t <= stops[i + 1].first) {
-                            const float span = std::max(1e-6f, stops[i + 1].first - stops[i].first);
-                            c = glm::mix(stops[i].second, stops[i + 1].second, (t - stops[i].first) / span);
-                            break;
-                        }
-                }
+                c = GradientColor(d, static_cast<float>(value(Interpolant, d.interpolant, 0.0)), scope);
             } else if (d.hasColor) {
                 c = {static_cast<float>(value(Color0, d.color[0], 1)),
                      static_cast<float>(value(Color1, d.color[1], 1)),
                      static_cast<float>(value(Color2, d.color[2], 1)),
                      static_cast<float>(value(Color3, d.color[3], 1))};
             }
+            // Alpha-tested materials cut on the texture alone. Vanilla effects such as
+            // explosions declare a zero alpha here and are still drawn.
+            if (d.blend == 0)
+                c.a = 1.0f;
             if (world.lightLevels) {
                 const glm::ivec2 l = d.lit ? world.lightLevels(p.pos) : glm::ivec2(15, 15);
                 q.blockLight = static_cast<int8_t>(l.x);
