@@ -3,6 +3,7 @@
 #include "util/Log.hpp"
 #include "util/Paths.hpp"
 
+#include <concepts>
 #include <cstring>
 #include <filesystem>
 #include <utility>
@@ -10,36 +11,31 @@
 namespace perlin {
     namespace {
         constexpr char kMagic[8] = {'P', 'B', 'L', 'O', 'B', 'S', '0', '1'};
-        constexpr size_t kRecordHeader = 16;
+        constexpr size_t kSizeOffset = sizeof(uint64_t);
+        constexpr size_t kChecksumOffset = kSizeOffset + sizeof(uint32_t);
+        constexpr size_t kRecordHeader = kChecksumOffset + sizeof(uint32_t);
         constexpr uint64_t kCapBytes = 256ull << 20;
         constexpr uint32_t kMaxBlob = 1u << 20;
 
-        uint32_t Check(const uint8_t* data, size_t size) {
-            uint32_t h = 2166136261u;
-            for (size_t i = 0; i < size; i++)
-                h = (h ^ data[i]) * 16777619u;
-            return h;
+        uint32_t BlobChecksum(const uint8_t* data, size_t size) {
+            constexpr uint32_t fnvOffsetBasis = 2166136261u;
+            constexpr uint32_t fnvPrime = 16777619u;
+            uint32_t checksum = fnvOffsetBasis;
+            for (size_t i = 0; i < size; ++i)
+                checksum = (checksum ^ data[i]) * fnvPrime;
+            return checksum;
         }
 
-        void PutU64(uint8_t* p, uint64_t v) {
-            for (int i = 0; i < 8; i++)
-                p[i] = static_cast<uint8_t>(v >> (i * 8));
+        template <std::unsigned_integral T> void WriteLittleEndian(uint8_t* bytes, T value) {
+            for (size_t i = 0; i < sizeof(T); ++i)
+                bytes[i] = static_cast<uint8_t>(value >> (i * 8));
         }
-        void PutU32(uint8_t* p, uint32_t v) {
-            for (int i = 0; i < 4; i++)
-                p[i] = static_cast<uint8_t>(v >> (i * 8));
-        }
-        uint64_t GetU64(const uint8_t* p) {
-            uint64_t v = 0;
-            for (int i = 0; i < 8; i++)
-                v |= static_cast<uint64_t>(p[i]) << (i * 8);
-            return v;
-        }
-        uint32_t GetU32(const uint8_t* p) {
-            uint32_t v = 0;
-            for (int i = 0; i < 4; i++)
-                v |= static_cast<uint32_t>(p[i]) << (i * 8);
-            return v;
+
+        template <std::unsigned_integral T> T ReadLittleEndian(const uint8_t* bytes) {
+            T value = 0;
+            for (size_t i = 0; i < sizeof(T); ++i)
+                value |= static_cast<T>(bytes[i]) << (i * 8);
+            return value;
         }
     }
 
@@ -51,7 +47,7 @@ namespace perlin {
         return cache;
     }
 
-    BlobCache::BlobCache(std::string p) : path(std::move(p)) {}
+    BlobCache::BlobCache(std::string cachePath) : path(std::move(cachePath)) {}
 
     bool BlobCache::Usable() {
         std::lock_guard lock(mutex);
@@ -81,6 +77,7 @@ namespace perlin {
             ResetLocked();
             return;
         }
+        // Only index the valid prefix. A partial write leaves a tail to truncate before appending.
         end = sizeof(kMagic);
         uint8_t head[kRecordHeader];
         std::vector<uint8_t> body;
@@ -88,12 +85,14 @@ namespace perlin {
             file.seekg(static_cast<std::streamoff>(end));
             if (!file.read(reinterpret_cast<char*>(head), kRecordHeader))
                 break;
-            const uint64_t hash = GetU64(head);
-            const uint32_t size = GetU32(head + 8), check = GetU32(head + 12);
+            const uint64_t hash = ReadLittleEndian<uint64_t>(head);
+            const uint32_t size = ReadLittleEndian<uint32_t>(head + kSizeOffset);
+            const uint32_t check = ReadLittleEndian<uint32_t>(head + kChecksumOffset);
             if (size == 0 || size > kMaxBlob)
                 break;
             body.resize(size);
-            if (!file.read(reinterpret_cast<char*>(body.data()), size) || Check(body.data(), size) != check)
+            if (!file.read(reinterpret_cast<char*>(body.data()), size) ||
+                BlobChecksum(body.data(), size) != check)
                 break;
             index[hash] = {end + kRecordHeader, size, check};
             end += kRecordHeader + size;
@@ -125,7 +124,7 @@ namespace perlin {
         file.clear();
         file.seekg(static_cast<std::streamoff>(it->second.offset));
         if (!file.read(reinterpret_cast<char*>(out.data()), it->second.size) ||
-            Check(out.data(), out.size()) != it->second.check) {
+            BlobChecksum(out.data(), out.size()) != it->second.check) {
             file.clear();
             index.erase(it);
             return false;
@@ -143,10 +142,10 @@ namespace perlin {
         if (end + kRecordHeader + size > kCapBytes)
             ResetLocked();
         uint8_t head[kRecordHeader];
-        const uint32_t check = Check(data, size);
-        PutU64(head, hash);
-        PutU32(head + 8, static_cast<uint32_t>(size));
-        PutU32(head + 12, check);
+        const uint32_t check = BlobChecksum(data, size);
+        WriteLittleEndian(head, hash);
+        WriteLittleEndian(head + kSizeOffset, static_cast<uint32_t>(size));
+        WriteLittleEndian(head + kChecksumOffset, check);
         file.clear();
         file.seekp(static_cast<std::streamoff>(end));
         file.write(reinterpret_cast<const char*>(head), kRecordHeader);
