@@ -169,6 +169,24 @@ namespace perlin {
             return true;
         }
 
+        bool SameMesh(const Tessellator& a, const Tessellator& b) {
+            if (a.Vertices().size() != b.Vertices().size() ||
+                std::memcmp(a.Vertices().data(), b.Vertices().data(),
+                            a.Vertices().size() * sizeof(a.Vertices()[0])))
+                return false;
+            for (int l = 0; l < kRenderLayerCount; l++)
+                if (a.Indices(static_cast<RenderLayer>(l)) != b.Indices(static_cast<RenderLayer>(l)))
+                    return false;
+            if (a.Sections().size() != b.Sections().size())
+                return false;
+            for (size_t i = 0; i < a.Sections().size(); i++) {
+                const MeshSection &x = a.Sections()[i], &y = b.Sections()[i];
+                if (x.sy != y.sy || x.start != y.start || x.count != y.count || x.faces != y.faces)
+                    return false;
+            }
+            return true;
+        }
+
         int CheckMergeExact(const Tessellator& flat, const Tessellator& merged, int& checkedPoints) {
             int bad = 0;
             for (int l = 0; l < kRenderLayerCount; l++) {
@@ -360,41 +378,27 @@ namespace perlin {
                     static_cast<double>(vertices) / static_cast<double>(times.size()));
         MeshProfilePrint();
 
-        const auto same = [](const Tessellator& a, const Tessellator& b) {
-            if (a.Vertices().size() != b.Vertices().size() ||
-                std::memcmp(a.Vertices().data(), b.Vertices().data(),
-                            a.Vertices().size() * sizeof(a.Vertices()[0])))
-                return false;
-            for (int l = 0; l < kRenderLayerCount; l++)
-                if (a.Indices(static_cast<RenderLayer>(l)) != b.Indices(static_cast<RenderLayer>(l)))
-                    return false;
-            if (a.Sections().size() != b.Sections().size())
-                return false;
-            for (size_t i = 0; i < a.Sections().size(); i++) {
-                const MeshSection &x = a.Sections()[i], &y = b.Sections()[i];
-                if (x.sy != y.sy || x.start != y.start || x.count != y.count || x.faces != y.faces)
-                    return false;
-            }
-            return true;
-        };
+        enum class EditKind { SurfaceOffset, Absolute, DigShaft };
         struct Edit {
-            const char* what;
+            const char* description;
             int x, z;
-            int y;
-            uint16_t id;
+            EditKind kind;
+            int height;
+            uint16_t block;
         };
         const ChunkPos col{0, 0};
-        const int sx = 5, sz = 7;
-        const Edit edits[] = {{"block on the surface", sx, sz, -2000 + 1, blocks.stone},
-                              {"block removed at the surface", sx, sz, -2000 + 1, 0},
-                              {"block dug a section down", sx + 3, sz, -2000 - 20, 0},
-                              {"block dug deep", sx + 1, sz + 2, -40, 0},
-                              {"shaft opened down to a cave", sx + 4, sz + 4, 0, 0},
-                              {"shaft capped (relights below)", sx + 4, sz + 4, -2000 + 1, blocks.stone},
-                              {"block at the chunk edge", 15, sz, -2000 + 1, blocks.log},
-                              {"neighbour chunk edit at the border", 16, sz, -2000 + 1, blocks.log},
-                              {"water placed", sx + 2, sz + 5, -2000 + 1, blocks.water},
-                              {"leaves placed", sx + 6, sz + 1, -2000 + 2, blocks.leaves}};
+        constexpr int sx = 5, sz = 7;
+        const Edit edits[] = {
+            {"block on the surface", sx, sz, EditKind::SurfaceOffset, 1, blocks.stone},
+            {"block removed at the surface", sx, sz, EditKind::SurfaceOffset, 1, 0},
+            {"block dug a section down", sx + 3, sz, EditKind::SurfaceOffset, -20, 0},
+            {"block dug deep", sx + 1, sz + 2, EditKind::Absolute, -40, 0},
+            {"shaft opened down to a cave", sx + 4, sz + 4, EditKind::DigShaft, 40, 0},
+            {"shaft capped (relights below)", sx + 4, sz + 4, EditKind::SurfaceOffset, 1, blocks.stone},
+            {"block at the chunk edge", 15, sz, EditKind::SurfaceOffset, 1, blocks.log},
+            {"neighbour chunk edit at the border", 16, sz, EditKind::SurfaceOffset, 1, blocks.log},
+            {"water placed", sx + 2, sz + 5, EditKind::SurfaceOffset, 1, blocks.water},
+            {"leaves placed", sx + 6, sz + 1, EditKind::SurfaceOffset, 2, blocks.leaves}};
         MeshReuse reuse;
         auto prev = std::make_shared<Tessellator>();
         prev->Begin();
@@ -403,15 +407,14 @@ namespace perlin {
         reuse.mesh = prev;
         int failures = 0;
         double fullMs = 0, partialMs = 0;
-        for (const Edit& e : edits) {
-            int y = e.y;
-            if (y < -1000)
-                y = Height(e.x, e.z) + (y + 2000);
-            if (e.y == 0) {
-                for (int d = 0; d < 40; d++)
-                    level.SetBlock(e.x, Height(e.x, e.z) - d, e.z, 0);
+        for (const Edit& edit : edits) {
+            if (edit.kind == EditKind::DigShaft) {
+                for (int depth = 0; depth < edit.height; ++depth)
+                    level.SetBlock(edit.x, Height(edit.x, edit.z) - depth, edit.z, edit.block);
             } else {
-                level.SetBlock(e.x, y, e.z, e.id);
+                const int y =
+                    edit.kind == EditKind::SurfaceOffset ? Height(edit.x, edit.z) + edit.height : edit.height;
+                level.SetBlock(edit.x, y, edit.z, edit.block);
             }
             Tessellator full;
             auto t0 = std::chrono::steady_clock::now();
@@ -427,9 +430,9 @@ namespace perlin {
             next->End();
             partialMs +=
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-            const bool ok = same(full, *next);
+            const bool ok = SameMesh(full, *next);
             failures += ok ? 0 : 1;
-            std::printf("[meshbench] %-38s %s (%d sections rebuilt, %d copied)\n", e.what,
+            std::printf("[meshbench] %-38s %s (%d sections rebuilt, %d copied)\n", edit.description,
                         ok ? "same" : "DIFFERS", reuse.rebuilt, reuse.copied);
             reuse.mesh = next;
         }
