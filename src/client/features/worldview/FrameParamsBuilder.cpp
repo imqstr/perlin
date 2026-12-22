@@ -605,31 +605,16 @@ namespace perlin::worldview {
 
     void FrameParamsBuilder::FillOverlayParams(FrameContext& f) {
         auto& params = f.params;
-        auto& damage = loop->damage;
         params.crosshair = false;
         {
             int cw = 0, ch = 0;
             renderer->FramebufferSize(cw, ch);
             params.guiScale = ui::JavaGuiScale(cw, ch, replayStudio.GuiScaleOption(cw, ch));
         }
-        params.screenTint[0] = 1.0f;
-        params.screenTint[1] = 0.0f;
-        params.screenTint[2] = 0.0f;
         const bool playerEffects = !f.live || f.live->Camera().PlayerEffectsEnabled();
-        params.screenTint[3] = options.damageTint && playerEffects ? damage.TintAlpha() : 0.0f;
         params.portalOverlay = playerEffects ? view.portalTime : 0.0f;
-        if (sessionReady && session) {
-            const glm::vec4 fade = session->Camera().Tint();
-            if (fade.a > 0.0f) {
-                const float base = params.screenTint[3];
-                const float total = fade.a + base * (1.0f - fade.a);
-                for (int i = 0; i < 3; i++)
-                    params.screenTint[i] =
-                        (fade[i] * fade.a + params.screenTint[i] * base * (1.0f - fade.a)) /
-                        std::max(total, 0.0001f);
-                params.screenTint[3] = total;
-            }
-        }
+        const glm::vec4 fade = sessionReady && session ? session->Camera().Tint() : glm::vec4(0.0f);
+        std::copy_n(&fade[0], 4, params.screenTint);
     }
 
     void FrameParamsBuilder::FillTimeAndTileParams(FrameContext& f) {

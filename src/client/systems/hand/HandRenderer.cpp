@@ -194,7 +194,7 @@ namespace perlin {
     }
 
     void HandRenderer::DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
-                                 const glm::vec3& light, float alphaCutoff, bool glint, float redTint,
+                                 const glm::vec3& light, float alphaCutoff, bool glint,
                                  const Model* cacheable, float whiteFlash, bool opaqueHand) {
         if (!renderer || !texture || quads.empty())
             return;
@@ -314,11 +314,6 @@ namespace perlin {
         if (whiteFlash > 0.0f) {
             draw.overlay[0] = draw.overlay[1] = draw.overlay[2] = 1.0f;
             draw.overlay[3] = whiteFlash;
-        } else if (redTint > 0.0f) {
-            draw.overlay[0] = 1.0f;
-            draw.overlay[1] = 0.0f;
-            draw.overlay[2] = 0.0f;
-            draw.overlay[3] = 0.3f;
         }
         draw.shadowOnly = worldPass && worldShadowOnly && !dollClip;
         draw.itemName = currentItem.empty() ? nullptr : currentItem.c_str();
@@ -588,14 +583,14 @@ namespace perlin {
         BuildArms(in.slimArm);
         EnsureSkin(in);
         const ArmModel& arm = (in.slimArm ? armSlim : armClassic)[rightArm ? 0 : 1];
-        DrawModel(arm.base, skinTexture, m, in.light, 0.1f, false, in.hurt, nullptr, 0.0f, true);
+        DrawModel(arm.base, skinTexture, m, in.light, 0.1f, false, nullptr, 0.0f, true);
         if (rightArm ? in.rightSleeve : in.leftSleeve) {
             EnsureSleeves3d(in);
             const std::vector<Quad>& voxels = sleeve3d[rightArm ? 0 : 1];
             if (sleeve3dValid && !voxels.empty())
-                DrawModel(voxels, skinTexture, m, in.light, 0.1f, false, in.hurt);
+                DrawModel(voxels, skinTexture, m, in.light, 0.1f, false);
             else
-                DrawModel(arm.sleeve, skinTexture, m, in.light, 0.1f, false, in.hurt);
+                DrawModel(arm.sleeve, skinTexture, m, in.light, 0.1f, false);
         }
     }
 

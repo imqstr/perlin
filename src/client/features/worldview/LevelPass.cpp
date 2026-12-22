@@ -127,7 +127,6 @@ namespace perlin::worldview {
         auto& params = f.params;
         auto& fpSelf = f.fpSelf;
         (void)loop->startedAt;
-        auto& damage = loop->damage;
         auto& preview = loop->preview;
         auto& handSky = loop->handSky;
         auto& handBlock = loop->handBlock;
@@ -174,7 +173,6 @@ namespace perlin::worldview {
             }
             handFrame.viewEffect = handViewEffect;
             handFrame.skins3d = options.skins3d;
-            handFrame.hurt = damage.HurtFraction(partial);
             const LoadedSkin* handSkin = nullptr;
             if (session) {
                 const LoadedSkin& live = session->Skin();

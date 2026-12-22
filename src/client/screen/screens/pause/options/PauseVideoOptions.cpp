@@ -186,7 +186,6 @@ namespace perlin::screen {
                          options.damageTilt =
                              static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 100.0f));
                      });
-            m.Toggle(i18n::TrOr("perlin.options.damageTint", "Damage Tint"), options.damageTint);
             m.Toggle(i18n::TrOr("perlin.options.entityDamageTint", "Entity Hurt Tint"),
                      options.entityDamageTint);
             m.Group(settings::Page::Hud, "In Game");

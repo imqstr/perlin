@@ -70,7 +70,7 @@ namespace perlin::entity {
             bool bedrockAnimations = false;
             bool damageTint = true;
             float HurtTint(float remaining) const {
-                return damageTint && remaining > 0.0f ? std::min(1.0f, remaining / 0.5f) : 0.0f;
+                return damageTint && remaining > 0.0f ? 1.0f : 0.0f;
             }
             double time = 0;
             float dt = 0.016f;
@@ -265,7 +265,7 @@ namespace perlin::entity {
             float lightMultiplier = 1.0f;
 
             float overlay[4] = {0, 0, 0, 0};
-            float hurtColor[4] = {1.0f, 0.0f, 0.0f, 0.3f};
+            float hurtColor[4] = {1.0f, 0.0f, 0.0f, 1.0f - 178.0f / 255.0f};
             float fireColor[4] = {0, 0, 0, 0};
             bool hasOverlay = false, hasFireColor = false;
 

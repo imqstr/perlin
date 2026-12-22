@@ -352,7 +352,6 @@ namespace perlin::screen {
             o.motionBlur = saved.motionBlur;
             o.fovEffects = saved.fovEffects;
             o.damageTilt = saved.damageTilt;
-            o.damageTint = saved.damageTint;
             o.entityDamageTint = saved.entityDamageTint;
             break;
         case Page::Particles:

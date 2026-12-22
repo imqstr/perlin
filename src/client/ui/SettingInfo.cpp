@@ -44,7 +44,6 @@ namespace perlin::ui {
              "Java-style dynamic field of view while sprinting, flying, drawing a bow or affected by speed changes. Camera only; does not change movement or reach.",
              0},
             {"Damage Tilt", "options.damageTilt", "", "How much the camera shakes when you take damage.", 0},
-            {"Damage Tint", "perlin.options.damageTint", "", "Tints the screen red when you take damage.", 0},
             {"Anti-aliasing", "", "",
              "Smooths scene edges after rendering. OFF, 1, 2, 4, 8 and 16 are edge-search quality levels, not MSAA sample counts. "
              "Independent of the upscaler; the HUD is not filtered.",

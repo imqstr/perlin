@@ -167,7 +167,7 @@ static void TestJavaVehiclePrediction() {
 
 int main() {
     entity::EntityRenderer::FrameIn frame;
-    Check(frame.HurtTint(1.0f) == 1.0f && frame.HurtTint(0.25f) == 0.5f && frame.HurtTint(0.0f) == 0.0f,
+    Check(frame.HurtTint(1.0f) == 1.0f && frame.HurtTint(0.25f) == 1.0f && frame.HurtTint(0.0f) == 0.0f,
           "hurt tint strength and fade are preserved by default");
     frame.damageTint = false;
     Check(frame.HurtTint(1.0f) == 0.0f, "entity hurt tint is suppressed when disabled");

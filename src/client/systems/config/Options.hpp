@@ -146,7 +146,6 @@ namespace perlin {
         // Join servers on an older Minecraft version with the protocol they speak.
         bool joinOlderServers = true;
         int damageTilt = 100;
-        bool damageTint = false;
         bool entityDamageTint = true;
         bool shadows = true;
         int heldLight = 0;

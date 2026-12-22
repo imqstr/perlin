@@ -433,9 +433,9 @@ namespace perlin {
 
     void HandRenderer::DrawItemModel(const Model& model, const glm::mat4& m, const glm::vec3& light,
                                      bool glint, float whiteFlash) {
-        DrawModel(model.quads, model.texture, m, light * model.tint, 0.1f, glint, 0.0f, &model, whiteFlash);
+        DrawModel(model.quads, model.texture, m, light * model.tint, 0.1f, glint, &model, whiteFlash);
         for (const Model& part : model.parts)
-            DrawModel(part.quads, part.texture, m, light * part.tint, 0.1f, glint, 0.0f, &part, whiteFlash);
+            DrawModel(part.quads, part.texture, m, light * part.tint, 0.1f, glint, &part, whiteFlash);
     }
 
     const HandRenderer::Model& HandRenderer::BedrockHeldModel(const ui::HudItem& item) {

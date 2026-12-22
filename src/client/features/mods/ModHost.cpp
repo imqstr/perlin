@@ -347,7 +347,7 @@ namespace perlin {
             boolean("fovEffects", deps.options.fovEffects);
             real("motionBlur", deps.options.motionBlur, 0.0f, 1.0f);
             integer("damageTilt", deps.options.damageTilt, 0, 100);
-            boolean("damageTint", deps.options.damageTint);
+            boolean("entityDamageTint", deps.options.entityDamageTint);
             boolean("thirdPersonCrosshair", deps.options.thirdPersonCrosshair);
             boolean("thirdPersonNametag", deps.options.thirdPersonNametag);
             integer("menuBlur", deps.options.menuBlur, 0, 10);

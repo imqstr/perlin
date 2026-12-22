@@ -88,7 +88,6 @@ namespace perlin {
             std::string glass = "normal";
             bool thirdPersonNametag = false;
             int damageTilt = 100;
-            bool damageTint = false;
             bool entityDamageTint = true;
             std::string texturePack;
             bool shadows = true;
@@ -270,7 +269,6 @@ namespace perlin {
                       o.glass,
                       o.thirdPersonNametag,
                       o.damageTilt,
-                      o.damageTint,
                       o.entityDamageTint,
                       o.texturePack,
                       o.shadows,
@@ -369,7 +367,6 @@ namespace perlin {
                       : std::string("normal");
         o.thirdPersonNametag = stored.thirdPersonNametag;
         o.damageTilt = std::clamp(stored.damageTilt, 0, 100);
-        o.damageTint = stored.damageTint;
         o.entityDamageTint = stored.entityDamageTint;
         o.texturePack = stored.texturePack;
         o.texturePacks = stored.texturePacks;
@@ -473,7 +470,6 @@ namespace perlin {
         o.zoom.scrollStep = std::clamp(o.zoom.scrollStep, 0.0f, 0.9f);
         o.zoom.smoothing = std::clamp(o.zoom.smoothing, 0.0f, 100.0f);
         if (stored.version < kOptionsVersion) {
-            o.damageTint = Options().damageTint;
             o.betterGrass = Options().betterGrass;
             o.skins3d = Options().skins3d;
             o.capePhysics = Options().capePhysics;
@@ -597,7 +593,6 @@ namespace perlin {
                       glass,
                       thirdPersonNametag,
                       damageTilt,
-                      damageTint,
                       entityDamageTint,
                       texturePack,
                       shadows,

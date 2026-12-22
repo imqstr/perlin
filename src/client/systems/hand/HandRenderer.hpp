@@ -119,7 +119,6 @@ namespace perlin {
             const LoadedSkin* skin = nullptr;
             uint64_t skinSerial = 0;
             bool skins3d = false;
-            float hurt = 0.0f;
             float spearRecoil = 0.0f;
             float offhandSpearRecoil = 0.0f;
             float breathingBob = 0.0f;
@@ -209,7 +208,7 @@ namespace perlin {
         bool DrawGeometryItem(const ui::HudItem& item, const glm::mat4& base, bool leftHand, bool firstPerson,
                               bool nativePose, const glm::vec3& light);
         void DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
-                       const glm::vec3& light, float alphaCutoff, bool glint = false, float redTint = 0.0f,
+                       const glm::vec3& light, float alphaCutoff, bool glint = false,
                        const Model* cacheable = nullptr, float whiteFlash = 0.0f, bool opaqueHand = false);
         struct CachedMesh {
             uint32_t mesh = 0;

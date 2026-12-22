@@ -34,23 +34,19 @@ int main() {
 
     DamageEffect fx;
     CHECK(Identity(fx.ViewMatrix(0.0f, 100)));
-    CHECK(fx.TintAlpha() == 0.0f);
 
     fx.Hurt(0.0f);
     CHECK(fx.Active());
-    CHECK(fx.TintAlpha() > 0.29f && fx.TintAlpha() < 0.31f);
     CHECK(Angle(fx.ViewMatrix(0.0f, 100)) < 0.01f);
 
     float peak = 0.0f;
     for (int tick = 0; tick < 10; tick++) {
         for (float partial = 0.0f; partial < 1.0f; partial += 0.1f)
             peak = std::fmax(peak, Angle(fx.ViewMatrix(partial, 100)));
-        CHECK(fx.TintAlpha() > 0.0f);
         fx.Tick();
     }
     CHECK(peak > 11.0f && peak <= 14.01f);
     CHECK(!fx.Active());
-    CHECK(fx.TintAlpha() == 0.0f);
     CHECK(Identity(fx.ViewMatrix(0.0f, 100)));
 
     DamageEffect half, full, none;
