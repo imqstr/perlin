@@ -6,6 +6,7 @@
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
+#include "util/Strings.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
@@ -21,36 +22,34 @@ namespace perlin {
             return std::isfinite(v);
         }
 
-        std::string_view Short(std::string_view name) {
-            if (name.starts_with("minecraft:"))
-                name.remove_prefix(10);
-            return name;
-        }
-
-        struct Pattern {
+        struct BlockPattern {
             enum class Kind { Exact, Suffix, Prefix, Contains } kind = Kind::Exact;
             std::string text;
             bool namespaced = false;
 
-            static Pattern From(std::string_view raw) {
-                Pattern p;
-                const bool lead = raw.starts_with('*');
-                const bool tail = raw.size() > 1 && raw.ends_with('*');
-                if (lead)
+            static BlockPattern From(std::string_view raw) {
+                BlockPattern pattern;
+                const bool leadingWildcard = raw.starts_with('*');
+                const bool trailingWildcard = raw.size() > 1 && raw.ends_with('*');
+                if (leadingWildcard)
                     raw.remove_prefix(1);
-                if (tail)
+                if (trailingWildcard)
                     raw.remove_suffix(1);
-                p.kind = lead && tail ? Kind::Contains
-                         : lead       ? Kind::Suffix
-                         : tail       ? Kind::Prefix
-                                      : Kind::Exact;
-                p.namespaced = raw.contains(':') && !raw.starts_with("minecraft:");
-                p.text = std::string(p.namespaced ? raw : Short(raw));
-                return p;
+
+                if (leadingWildcard && trailingWildcard)
+                    pattern.kind = Kind::Contains;
+                else if (leadingWildcard)
+                    pattern.kind = Kind::Suffix;
+                else if (trailingWildcard)
+                    pattern.kind = Kind::Prefix;
+
+                pattern.namespaced = raw.contains(':') && !raw.starts_with("minecraft:");
+                pattern.text = std::string(pattern.namespaced ? raw : str::StripNamespace(raw));
+                return pattern;
             }
 
             bool Matches(std::string_view full) const {
-                const std::string_view name = namespaced ? full : Short(full);
+                const std::string_view name = namespaced ? full : str::StripNamespace(full);
                 switch (kind) {
                 case Kind::Exact:
                     return name == text;
@@ -66,10 +65,9 @@ namespace perlin {
         };
 
         bool IsLiquidName(std::string_view full) {
-            const std::string_view n = Short(full);
+            const std::string_view n = str::StripNamespace(full);
             return n == "water" || n == "flowing_water" || n == "lava" || n == "flowing_lava";
         }
-
     }
 
     void ModHost::RebuildBlockRemap() {
@@ -84,7 +82,7 @@ namespace perlin {
         modRev2.remapPaletteCount = count;
 
         struct Rule {
-            Pattern match;
+            BlockPattern match;
             std::string to;
         };
         std::vector<Rule> rules;
@@ -92,7 +90,7 @@ namespace perlin {
         for (const auto& [key, set] : modRev2.remaps) {
             for (const abi::BlockRemapRule& r : set.rules)
                 if (!r.match.empty())
-                    rules.push_back({Pattern::From(r.match), r.to});
+                    rules.push_back({BlockPattern::From(r.match), r.to});
             if (set.onlyListed) {
                 onlyListed = true;
                 keepLiquids = keepLiquids && set.keepLiquids;
@@ -104,10 +102,10 @@ namespace perlin {
         std::unordered_map<std::string, std::vector<uint16_t>> byName;
         for (size_t local = 1; local < count; local++) {
             names[local] = palette.Name(static_cast<uint16_t>(local));
-            byName[std::string(Short(names[local]))].push_back(static_cast<uint16_t>(local));
+            byName[std::string(str::StripNamespace(names[local]))].push_back(static_cast<uint16_t>(local));
         }
         const auto resolve = [&](const std::string& to, uint16_t from) -> uint16_t {
-            const auto it = byName.find(std::string(Short(to)));
+            const auto it = byName.find(std::string(str::StripNamespace(to)));
             if (it == byName.end() || it->second.empty())
                 return from;
             if (it->second.size() == 1)
@@ -117,10 +115,14 @@ namespace perlin {
             int bestScore = -1;
             for (const uint16_t candidate : it->second) {
                 int score = 0;
-                for (const auto& [k, v] : palette.States(candidate))
-                    for (const auto& [sk, sv] : source)
-                        if (sk == k && mods::BlockStateText(sv) == mods::BlockStateText(v))
-                            score++;
+                for (const auto& [key, value] : palette.States(candidate)) {
+                    for (const auto& [sourceKey, sourceValue] : source) {
+                        if (sourceKey == key &&
+                            mods::BlockStateText(sourceValue) == mods::BlockStateText(value))
+                            ++score;
+                    }
+                }
+                // Equal scores keep the first candidate in palette order.
                 if (score > bestScore) {
                     bestScore = score;
                     best = candidate;
@@ -136,7 +138,7 @@ namespace perlin {
             table->map[local] = static_cast<uint16_t>(local);
         for (size_t local = 1; local < count; local++) {
             const std::string& name = names[local];
-            if (name.empty() || Short(name) == "air")
+            if (name.empty() || str::StripNamespace(name) == "air")
                 continue;
             const Rule* hit = nullptr;
             for (const Rule& r : rules)
@@ -162,10 +164,10 @@ namespace perlin {
             }
         }
         if (!modRev2.materials.empty()) {
-            std::vector<std::pair<Pattern, BlockMaterial>> materials;
+            std::vector<std::pair<BlockPattern, BlockMaterial>> materials;
             for (const auto& [plugin, entries] : modRev2.materials)
                 for (const auto& entry : entries)
-                    materials.emplace_back(Pattern::From(entry.match),
+                    materials.emplace_back(BlockPattern::From(entry.match),
                                            BlockMaterial{entry.opacity, entry.fullbright});
             table->materials.resize(count);
             for (size_t i = 1; i < count; ++i)
