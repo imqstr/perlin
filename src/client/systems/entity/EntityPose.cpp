@@ -1,5 +1,6 @@
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "client/systems/entity/EntityView.hpp"
+#include "client/systems/entity/HeldItemView.hpp"
 #include "client/systems/entity/EntityHost.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
@@ -1006,6 +1007,7 @@ namespace perlin::entity {
             addLayer("controller.render.player.cape", true);
         if (itemRenderer && e.isPlayer && !e.spectator && !v.fp) {
             const bool swapHands = e.isSelf && in.ownLeftHanded;
+            const HeldItemView items{e, swapHands};
             const auto bind = [&](const std::string& name, const std::string& headTexture,
                                   const glm::mat4& wrist, bool left) {
                 if (name.empty() || !headTexture.empty())
@@ -1068,11 +1070,9 @@ namespace perlin::entity {
             };
             v.attachedItem[0] = v.attachedItem[1] = false;
             if (v.hasItemR)
-                bind(swapHands ? e.offHand : e.mainHand,
-                     swapHands ? e.offHandHeadTexture : e.mainHandHeadTexture, v.itemR, false);
+                bind(items.RightName(), items.RightHeadTexture(), v.itemR, false);
             if (v.hasItemL)
-                bind(swapHands ? e.mainHand : e.offHand,
-                     swapHands ? e.mainHandHeadTexture : e.offHandHeadTexture, v.itemL, true);
+                bind(items.LeftName(), items.LeftHeadTexture(), v.itemL, true);
             for (int hand = 0; hand < 2; ++hand)
                 if (!v.attachedItem[hand])
                     v.heldAnimation[hand].reset();

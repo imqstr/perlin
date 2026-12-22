@@ -1,4 +1,5 @@
 #include "client/systems/entity/EntityView.hpp"
+#include "client/systems/entity/HeldItemView.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
@@ -543,6 +544,7 @@ namespace perlin::entity {
         }
         if (itemRenderer && !e.spectator && !fpModel && (!dollModel || dollClip)) {
             const bool leftMain = e.isSelf && in.ownLeftHanded;
+            const HeldItemView items{e, leftMain};
             const bool nativeHeldPose = builtinPlayer && !e.javaEdition;
             const auto held = [&](const std::string& name, int aux, const std::string& headTexture,
                                   const glm::mat4& arm, bool left) {
@@ -668,11 +670,9 @@ namespace perlin::entity {
             itemRenderer->SetPackLight(levels.x, levels.y);
             itemRenderer->SetPackEntity(e.type.c_str());
             if (v.hasArmR && !v.attachedItem[0])
-                held(leftMain ? e.offHand : e.mainHand, leftMain ? e.offHandAux : e.mainHandAux,
-                     leftMain ? e.offHandHeadTexture : e.mainHandHeadTexture, v.armR, false);
+                held(items.RightName(), items.RightAux(), items.RightHeadTexture(), v.armR, false);
             if (v.hasArmL && !v.attachedItem[1])
-                held(leftMain ? e.mainHand : e.offHand, leftMain ? e.mainHandAux : e.offHandAux,
-                     leftMain ? e.mainHandHeadTexture : e.offHandHeadTexture, v.armL, true);
+                held(items.LeftName(), items.LeftAux(), items.LeftHeadTexture(), v.armL, true);
             itemRenderer->SetPackLight(-1, -1);
             itemRenderer->SetPackEntity(nullptr);
             itemRenderer->SetDollClip(nullptr);
