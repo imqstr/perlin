@@ -14,6 +14,7 @@
 #include "client/ui/ItemTooltip.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "client/systems/i18n/Lang.hpp"
+#include "protocol/Types.hpp"
 #include "util/Env.hpp"
 #include "util/Platform.hpp"
 #include "util/Log.hpp"
@@ -21,6 +22,11 @@
 
 namespace perlin::screen {
     namespace {
+        constexpr auto kChestWarmInterval = std::chrono::seconds(1);
+        constexpr auto kMountOpenTimeout = std::chrono::milliseconds(450);
+        constexpr auto kRecipeRefreshInterval = std::chrono::milliseconds(300);
+        constexpr auto kRecipePreviewInterval = std::chrono::milliseconds(1500);
+
         ui::HudItem* DragTarget(ui::InventoryView& view, int address) {
             if (address < inventory::kArmor0)
                 return &view.slots[static_cast<size_t>(address)];
@@ -85,14 +91,17 @@ namespace perlin::screen {
         optionsSerialSeen = options.serial;
         optionsWorkbench = workbench;
         recipeFilter = options.filtering;
-        if (options.leftTab >= 1 && options.leftTab <= 6) {
-            creative.tab = options.leftTab - 1;
+        using LeftTab = proto::SetPlayerInventoryOptionsPacketLeftTab;
+        constexpr int firstTab = static_cast<int>(LeftTab::Construction);
+        if (options.leftTab >= firstTab && options.leftTab <= static_cast<int>(LeftTab::Survival)) {
+            creative.tab = options.leftTab - firstTab;
             creative.scroll = 0.0f;
             creative.signature.clear();
         }
-        const int layout = workbench ? options.craftingLayout : options.layout;
-        if (layout >= 1 && layout <= 3) {
-            book = layout != 1;
+        using Layout = proto::SetPlayerInventoryOptionsPacketLayout;
+        const auto layout = static_cast<Layout>(workbench ? options.craftingLayout : options.layout);
+        if (layout >= Layout::InventoryOnly && layout <= Layout::RecipeBookOnly) {
+            book = layout != Layout::InventoryOnly;
             bookInit = true;
         }
         bookPage = 0;
@@ -120,7 +129,7 @@ namespace perlin::screen {
             menuPage = 0;
 
         if (live && !live->IsJava()) {
-            if (now - lastWarm > std::chrono::seconds(1)) {
+            if (now - lastWarm > kChestWarmInterval) {
                 lastWarm = now;
                 this->chestUi.Warm(host.serverPackDirectories());
             }
@@ -147,7 +156,7 @@ namespace perlin::screen {
             }
         }
         if (this->IsOpen() && live && this->mountAsk != TimePoint{} &&
-            now - this->mountAsk > std::chrono::milliseconds(450)) {
+            now - this->mountAsk > kMountOpenTimeout) {
             this->mountAsk = {};
             if (live->Movement().RidingUid() != 0 && !live->HorseOpen())
                 live->Inventory().Open();
@@ -278,7 +287,7 @@ namespace perlin::screen {
                 v.work[i] = ToHudItem(inv.work[i]);
             v.horse = inv.horseOpen;
             v.horseChest = inv.horseChestSlots;
-            for (int i = 0; i < 17; i++)
+            for (int i = 0; i < inventory::kHorseCount; i++)
                 v.horseItems[static_cast<size_t>(i)] = ToHudItem(inv.horse[i]);
             if (inv.furnaceKind >= 0) {
                 v.furnace = inv.furnaceKind;
@@ -379,13 +388,13 @@ namespace perlin::screen {
         v.bookOpen = bookAllowed && this->book;
         if (v.java1201 && bookAllowed) {
             const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - openedAt);
-            const auto previewItems =
-                live->javaScreens.RecipePreview(static_cast<size_t>(elapsed.count() / 1500));
+            const auto previewItems = live->javaScreens.RecipePreview(
+                static_cast<size_t>(elapsed.count() / kRecipePreviewInterval.count()));
             for (size_t i = 0; i < previewItems.size(); ++i)
                 v.recipePreview[i] = ToHudItem(previewItems[i]);
         }
 
-        if (v.bookOpen && now - this->recipeAt > std::chrono::milliseconds(300)) {
+        if (v.bookOpen && now - this->recipeAt > kRecipeRefreshInterval) {
             this->recipeAt = now;
             std::vector<GameSession::RecipeEntry> all;
             if (live) {
@@ -581,7 +590,8 @@ namespace perlin::screen {
         // every interaction for 150 ms (which also swallowed fast menu clicks).
         if (live && !v.javaEdition && this->chest && v.furnace < 0) {
             auto validSlot = [&](int addr) {
-                return (addr >= 0 && addr < (this->jsonPanel ? ui::kInvAddrOffhand + 1 : 36)) ||
+                return (addr >= 0 &&
+                        addr < (this->jsonPanel ? ui::kInvAddrOffhand + 1 : ui::kInvAddrArmor)) ||
                        (addr >= ui::kInvAddrChest && addr - ui::kInvAddrChest < chestSlotCount);
             };
             auto hit = [&](float x, float y) {
@@ -767,11 +777,12 @@ namespace perlin::screen {
                     if (n < v.recipes.size())
                         live->Inventory().FillRecipe(v.recipes[n].index);
                 } else if (this->hoverAddr >= 0) {
-                    if (host.dispatchSlotClick(this->hoverAddr, isRight, host.input.IsKeyDown(Key::Shift))) {
-                    } else if (host.input.IsKeyDown(Key::Shift))
-                        live->Inventory().ShiftClick(this->hoverAddr);
-                    else
-                        live->Inventory().ClickSlot(this->hoverAddr, isRight);
+                    if (!host.dispatchSlotClick(this->hoverAddr, isRight, host.input.IsKeyDown(Key::Shift))) {
+                        if (host.input.IsKeyDown(Key::Shift))
+                            live->Inventory().ShiftClick(this->hoverAddr);
+                        else
+                            live->Inventory().ClickSlot(this->hoverAddr, isRight);
+                    }
                 } else if (outside && !overBook) {
                     live->Inventory().DropCursor(!isRight);
                 }
