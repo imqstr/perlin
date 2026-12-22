@@ -279,6 +279,7 @@ perlin_selftest(uwp_playback_ring_selftest tests/uwp_playback_ring_selftest.cpp)
 
 add_executable(lang_selftest
     tests/lang_selftest.cpp
+    src/client/systems/text/ChatFormat.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/client/systems/i18n/BuiltinEnglish.cpp
@@ -286,6 +287,7 @@ add_executable(lang_selftest
     src/util/Resources.cpp
     src/util/Paths.cpp)
 target_include_directories(lang_selftest PRIVATE src)
+target_link_libraries(lang_selftest PRIVATE perlin_protocol)
 target_compile_features(lang_selftest PRIVATE cxx_std_23)
 add_test(NAME lang_selftest COMMAND lang_selftest "${CMAKE_SOURCE_DIR}/resources")
 

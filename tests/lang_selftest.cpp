@@ -1,8 +1,10 @@
 #include "client/systems/i18n/Lang.hpp"
+#include "client/systems/text/ChatFormat.hpp"
 #include "util/FileIo.hpp"
 
 #include <cstdio>
 #include <string>
+#include <unordered_map>
 
 using perlin::i18n::Lang;
 
@@ -15,7 +17,34 @@ static int failures = 0;
         }                                                                                                    \
     } while (0)
 
+static void CheckChatFormatting() {
+    using perlin::ui::FormatRawText;
+    using perlin::ui::FormatTextPacket;
+
+    Lang::Get().LoadFromText("chat.type.text=<%s> %s\n"
+                             "commands.message.display.incoming=%2$s from %1$s\n"
+                             "chat.type.announcement=[%s] %s\n"
+                             "perlin.chat.server=Server\n"
+                             "status=%2$s %% %s %d\n"
+                             "name=Player\n");
+
+    // Exercise the wire values independently of the generated enum.
+    CHECK(FormatTextPacket(1, true, "", "%name", {}) == "%name");
+    CHECK(FormatTextPacket(1, false, "A", "B", {}) == "<A> B");
+    CHECK(FormatTextPacket(2, false, "", "status", {"%name", "B"}) == "B % Player %d");
+    CHECK(FormatTextPacket(7, false, "A", "B", {}) == "B from A");
+    CHECK(FormatTextPacket(8, false, "", "B", {}) == "[Server] B");
+    const std::string raw = R"({"rawtext":["prefix ",{"translate":"status","with":{"rawtext":["A","B"]}}]})";
+    for (int type : {9, 10, 11})
+        CHECK(FormatTextPacket(type, false, "", raw, {}) == "prefix B % A %d");
+    CHECK(FormatTextPacket(257, false, "A", "B", {}) == "B");
+    CHECK(FormatTextPacket(-1, true, "", "%name", {}) == "Player");
+    CHECK(FormatRawText("[invalid") == "[invalid");
+    CHECK(FormatRawText(R"({"text":"A","score":{"name":"B"},"selector":"C"})") == "ABC");
+}
+
 int main(int argc, char** argv) {
+    CheckChatFormatting();
     CHECK(Lang::Format("%s joined the game", {"Steve"}) == "Steve joined the game");
     CHECK(Lang::Format("%2$s then %1$s", {"a", "b"}) == "b then a");
     CHECK(Lang::Format("Downloading packs %1", {"1/2"}) == "Downloading packs 1/2");
