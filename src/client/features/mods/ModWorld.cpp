@@ -1,37 +1,28 @@
-#include "client/features/mods/ModViews.hpp"
-#include "client/systems/config/AntiAliasing.hpp"
-#include "client/features/mods/ModsInternal.hpp"
-#include "client/systems/renderer/chunk/BlockColours.hpp"
-#include "client/systems/renderer/LevelRenderer.hpp"
-#include "client/systems/resources/ServerPacks.hpp"
-#include <filesystem>
-#include <thread>
 #include "client/features/mods/ModHost.hpp"
-#if PERLIN_API_REVISION >= 8
-#include <perlin/peer_api.hpp>
-#endif
-
+#include "client/features/mods/ModViews.hpp"
+#include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/i18n/Lang.hpp"
-#include "client/systems/bindings/Keys.hpp"
+#include "client/systems/model/BlockEntities.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
-#include "client/systems/blocks/BlockUse.hpp"
-#include "client/systems/model/BlockEntities.hpp"
-#include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/player/Interaction.hpp"
-#include "client/systems/resources/ShaderPack.hpp"
-#include "client/systems/text/FormatCodes.hpp"
-#include "util/JsonValue.hpp"
-#include "client/systems/text/McFont.hpp"
-#include "network/Transport.hpp"
+#include "client/systems/renderer/LevelRenderer.hpp"
+#include "client/systems/renderer/chunk/BlockColours.hpp"
+#include "client/systems/sprites/UiAssets.hpp"
+#include "world/level/Level.hpp"
 #include "world/level/block/BlockPalette.hpp"
-#include "util/Paths.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
+#include <cstddef>
+#include <expected>
+#include <map>
+#include <mutex>
+#include <string>
+#include <thread>
 #include <unordered_map>
-#include "util/Platform.hpp"
+#include <utility>
+#include <vector>
 
 namespace perlin {
     using abi::Status;

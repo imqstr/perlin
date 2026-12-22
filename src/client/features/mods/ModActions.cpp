@@ -1,37 +1,31 @@
-#include "client/systems/config/AntiAliasing.hpp"
-#include "client/features/mods/ModsInternal.hpp"
-#include "client/systems/renderer/chunk/BlockColours.hpp"
-#include "client/systems/renderer/LevelRenderer.hpp"
-#include "client/systems/resources/ServerPacks.hpp"
-#include <filesystem>
-#include <thread>
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
+#include "client/systems/blocks/BlockUse.hpp"
+#include "client/systems/config/UiExperiments.hpp"
+#include "client/systems/mods/ModManager.hpp"
+#include "client/systems/player/Interaction.hpp"
+#include "client/systems/text/FormatCodes.hpp"
+#include "client/systems/text/McFont.hpp"
+#include "util/Paths.hpp"
+#include "world/level/block/BlockPalette.hpp"
 #if PERLIN_API_REVISION >= 8
 #include <perlin/peer_api.hpp>
 #endif
 
-#include "client/systems/i18n/Lang.hpp"
-#include "client/systems/bindings/Keys.hpp"
-#include "client/systems/mods/ModManager.hpp"
-#include "client/systems/player/BlockDestroy.hpp"
-#include "client/systems/blocks/BlockUse.hpp"
-#include "client/systems/model/BlockEntities.hpp"
-#include "client/systems/sprites/UiAssets.hpp"
-#include "client/systems/player/Interaction.hpp"
-#include "client/systems/resources/ShaderPack.hpp"
-#include "client/systems/text/FormatCodes.hpp"
-#include "util/JsonValue.hpp"
-#include "client/systems/text/McFont.hpp"
-#include "network/Transport.hpp"
-#include "world/level/block/BlockPalette.hpp"
-#include "util/Paths.hpp"
-
 #include <algorithm>
+#include <chrono>
 #include <cmath>
-#include <functional>
-#include <unordered_map>
-#include "util/Platform.hpp"
+#include <filesystem>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+#ifdef _WIN32
+#undef CopyFile
+#undef MoveFile
+#undef PlaySound
+#endif
 
 namespace perlin {
     using abi::Status;

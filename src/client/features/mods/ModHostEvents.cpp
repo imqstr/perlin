@@ -1,24 +1,31 @@
-#include "client/features/mods/ModViews.hpp"
-#include "client/features/mods/ModsInternal.hpp"
-#include <filesystem>
-#include <fstream>
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/mods/ModViews.hpp"
+#include "client/systems/bindings/KeyMapping.hpp"
+#include "client/systems/bindings/Keys.hpp"
+#include "client/systems/mods/ModManager.hpp"
+#include "client/ui/PluginLayer.hpp"
+#include "network/Http.hpp"
+#include "util/JsonValue.hpp"
+#include "util/Log.hpp"
 #if PERLIN_API_REVISION >= 8
 #include <perlin/peer_api.hpp>
 #endif
-#include <filesystem>
-#include <fstream>
-#include "network/Http.hpp"
-
-#include "client/systems/bindings/KeyMapping.hpp"
-#include "client/systems/mods/ModManager.hpp"
-#include "client/ui/PluginLayer.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
-#include "util/Log.hpp"
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 #ifndef __EMSCRIPTEN__
 #include <httplib.h>

@@ -1,5 +1,4 @@
 #include "client/systems/mods/PresentationOverrides.hpp"
-#include "client/features/mods/ModsInternal.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 
@@ -9,6 +8,7 @@
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <string_view>
 #include <unordered_map>

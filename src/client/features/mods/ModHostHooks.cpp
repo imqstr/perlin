@@ -1,11 +1,10 @@
 #include "client/features/mods/ModViews.hpp"
-#include "client/features/mods/ModsInternal.hpp"
 #include "network/NetherNet.hpp"
+#include "client/systems/bindings/Keys.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
-#include "client/systems/resources/SkinLoader.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/ui/ItemTooltip.hpp"
@@ -13,7 +12,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <thread>
+#include <set>
+#include <string_view>
 
 namespace perlin {
     namespace {

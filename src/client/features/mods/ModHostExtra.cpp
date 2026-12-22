@@ -1,5 +1,4 @@
 #include "client/systems/resources/ServerBlocks.hpp"
-#include "client/features/mods/ModsInternal.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 
