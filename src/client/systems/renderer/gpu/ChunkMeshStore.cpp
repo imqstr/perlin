@@ -239,16 +239,20 @@ namespace perlin::gpu {
         extConvert = std::move(convert);
     }
 
-    void ChunkMeshStore::DropPages() {
-        DiscardPrefetch(true);
-        trimFrames = trimCopyDelay = residencyTick = memoryProbeTick = 0;
-        memoryPressure = false;
+    void ChunkMeshStore::ClearMeshData() {
         chunks.clear();
         std::vector<Candidate>().swap(candidates);
         std::vector<Candidate>().swap(blended);
         lods.clear();
         lodGroups.clear();
         ClearSelections();
+    }
+
+    void ChunkMeshStore::DropPages() {
+        DiscardPrefetch(true);
+        trimFrames = trimCopyDelay = residencyTick = memoryProbeTick = 0;
+        memoryPressure = false;
+        ClearMeshData();
         NoteAll();
         if (gpu) {
             gpu->Dev().wait_idle();
@@ -272,12 +276,7 @@ namespace perlin::gpu {
         trimFrames = trimCopyDelay = 0;
         meshEpoch++;
         NoteAll();
-        chunks.clear();
-        std::vector<Candidate>().swap(candidates);
-        std::vector<Candidate>().swap(blended);
-        lods.clear();
-        lodGroups.clear();
-        ClearSelections();
+        ClearMeshData();
 
         for (Page& p : pages) {
             if (!p.live)
@@ -318,11 +317,7 @@ namespace perlin::gpu {
             if (extBytes)
                 drop(p.ext);
         }
-        if (pattern.Buffer()) {
-            gpu->ForgetBuffer(pattern.Buffer());
-            gpu->Dev().destroy(pattern.Buffer());
-        }
-        pattern.Detach();
+        drop(pattern);
         drop(localPattern);
         for (auto& [old, frames] : retiredPatterns) {
             gpu->ForgetBuffer(old.Buffer());
@@ -720,11 +715,7 @@ namespace perlin::gpu {
             return;
         meshEpoch++;
         Note(Key(cx, cz), lod);
-        if (lod)
-            LodDrop(it->second);
-        Free(it->second);
-        UnindexChunk(it->second);
-        target.erase(it);
+        EraseMesh(target, it, lod);
         if (!lod)
             generation++;
     }

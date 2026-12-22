@@ -273,8 +273,18 @@ namespace perlin::gpu {
         static void DestroyPage(conduit::device& dev, Page& p);
         bool Alloc(uint32_t v, Chunk& out, uint32_t stride);
         void Free(Chunk& c);
-        void Upload(std::unordered_map<int64_t, Chunk>& target, bool lod, int cx, int cz, int size,
-                    const Tessellator& tess, uint64_t version);
+        using MeshMap = std::unordered_map<int64_t, Chunk>;
+        // Replacements share removal's cleanup, but publish only one change.
+        void EraseMesh(MeshMap& target, MeshMap::iterator it, bool lod) {
+            if (lod)
+                LodDrop(it->second);
+            Free(it->second);
+            UnindexChunk(it->second);
+            target.erase(it);
+        }
+        void ClearMeshData();
+        void Upload(MeshMap& target, bool lod, int cx, int cz, int size, const Tessellator& tess,
+                    uint64_t version);
         void UpdateCave(float camX, float camY, float camZ, double now);
 
         struct LodGroup {
@@ -318,7 +328,7 @@ namespace perlin::gpu {
         TranslucentNeighborhood sortNeighborhood;
         uint32_t patternQuads = 0;
         std::vector<std::pair<Arena, int>> retiredPatterns;
-        std::unordered_map<int64_t, Chunk> chunks;
+        MeshMap chunks;
         // Scan compact bounds before dereferencing mesh data. Bounds stay
         // constant for the lifetime of an upload.
         struct Candidate {
@@ -329,7 +339,7 @@ namespace perlin::gpu {
         std::vector<Candidate> candidates, blended;
         void IndexChunk(Chunk& chunk);
         void UnindexChunk(Chunk& chunk);
-        std::unordered_map<int64_t, Chunk> lods;
+        MeshMap lods;
         // The renderer alternates all-terrain and translucent-only queries when GPU culling or its
         // CPU fallback/statistics is used. Retain only those two CPU descriptions, never frame handles.
         std::array<SelectionCache, 2> selections;

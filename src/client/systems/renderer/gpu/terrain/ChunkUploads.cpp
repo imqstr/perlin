@@ -19,8 +19,8 @@
 #include <cstring>
 
 namespace perlin::gpu {
-    void ChunkMeshStore::Upload(std::unordered_map<int64_t, Chunk>& target, bool lod, int cx, int cz,
-                                int size, const Tessellator& tess, uint64_t version) {
+    void ChunkMeshStore::Upload(MeshMap& target, bool lod, int cx, int cz, int size, const Tessellator& tess,
+                                uint64_t version) {
         const int64_t key = Key(cx, cz);
         const auto& verts = tess.Vertices();
         auto it = target.find(key);
@@ -28,11 +28,7 @@ namespace perlin::gpu {
             if (it != target.end()) {
                 meshEpoch++;
                 Note(key, lod);
-                if (lod)
-                    LodDrop(it->second);
-                Free(it->second);
-                UnindexChunk(it->second);
-                target.erase(it);
+                EraseMesh(target, it, lod);
                 if (!lod)
                     generation++;
             }
@@ -42,13 +38,8 @@ namespace perlin::gpu {
             return;
         meshEpoch++;
         Note(key, lod);
-        if (it != target.end()) {
-            if (lod)
-                LodDrop(it->second);
-            Free(it->second);
-            UnindexChunk(it->second);
-            target.erase(it);
-        }
+        if (it != target.end())
+            EraseMesh(target, it, lod);
 
         Chunk g;
         uint32_t quads = 0;
