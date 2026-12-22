@@ -1,5 +1,5 @@
 #pragma once
-#include <algorithm>
+#include "client/systems/gfx/QuadIndices.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -22,37 +22,40 @@ namespace perlin::gpu {
                              uint32_t vertexLimit, std::vector<ArenaMove>& moves, Fit fit, Reserve reserve,
                              Release release) {
         moves.clear();
+        const auto rollback = [&] {
+            for (const auto& move : moves)
+                release(move.page, move.to, move.count);
+            moves.clear();
+            return false;
+        };
+
+        constexpr size_t noPage = static_cast<size_t>(-1);
+        constexpr uint32_t alignmentMask = kVerticesPerQuad - 1;
         for (const auto& allocation : allocations) {
-            if (!allocation.count || ((allocation.count | allocation.offset) & 3u))
-                break;
-            size_t best = size_t(-1);
+            if (!allocation.count || ((allocation.count | allocation.offset) & alignmentMask))
+                return rollback();
+            size_t bestPage = noPage;
             uint32_t bestSize = UINT32_MAX;
             for (size_t page : candidates) {
                 const uint32_t size = fit(page, allocation.count);
-                if (size >= allocation.count && (best == size_t(-1) || size < bestSize)) {
-                    best = page;
+                if (size >= allocation.count && (bestPage == noPage || size < bestSize)) {
+                    bestPage = page;
                     bestSize = size;
                 }
             }
-            uint32_t to = 0;
-            if (best == size_t(-1) || !reserve(best, allocation.count, to))
-                break;
-            moves.push_back({best, allocation.offset, to, allocation.count});
-            if ((to & 3u) || to > vertexLimit || allocation.count > vertexLimit - to)
-                break;
+            uint32_t destination = 0;
+            if (bestPage == noPage || !reserve(bestPage, allocation.count, destination))
+                return rollback();
+            // The reservation must participate in rollback even if its offset is unusable.
+            moves.push_back({bestPage, allocation.offset, destination, allocation.count});
+            if ((destination & alignmentMask) || destination > vertexLimit ||
+                allocation.count > vertexLimit - destination)
+                return rollback();
         }
-        const bool complete = moves.size() == allocations.size() &&
-                              (moves.empty() || (moves.back().to <= vertexLimit && !(moves.back().to & 3u) &&
-                                                 moves.back().count <= vertexLimit - moves.back().to));
-        if (complete)
-            return true;
-        for (const auto& move : moves)
-            release(move.page, move.to, move.count);
-        moves.clear();
-        return false;
+        return true;
     }
 
     constexpr uint32_t RelocatedIndex(uint32_t index, uint32_t from, uint32_t to) {
-        return index - from / 4 * 6 + to / 4 * 6;
+        return index - from / kVerticesPerQuad * kIndicesPerQuad + to / kVerticesPerQuad * kIndicesPerQuad;
     }
 }
