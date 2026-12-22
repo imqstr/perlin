@@ -198,15 +198,15 @@ namespace perlin::mods {
             if (it == reg.gfxLayers.end() || !it->second.data)
                 return abi::Status::NotFound;
             auto& layer = it->second;
-            abi::GfxHeader h;
-            std::memcpy(&h, layer.data->data(), sizeof(h));
-            const uint32_t total = commands ? h.commandCount : h.vertexCount;
+            abi::GfxHeader header;
+            std::memcpy(&header, layer.data->data(), sizeof(header));
+            const uint32_t total = commands ? header.commandCount : header.vertexCount;
             if (first > total || count > total - first)
                 return abi::Status::BadArguments;
-            size_t offset = sizeof(h) + size_t(first) * stride;
+            size_t offset = sizeof(header) + size_t(first) * stride;
             if (commands)
-                offset += size_t(h.vertexCount) * sizeof(abi::GfxVertex) +
-                          size_t(h.indexCount) * ((h.flags & abi::kGfxIndex32) ? 4 : 2);
+                offset += size_t(header.vertexCount) * sizeof(abi::GfxVertex) +
+                          size_t(header.indexCount) * gfx_detail::IndexStride(header.flags);
             if (!count || std::memcmp(layer.data->data() + offset, r.Cursor(), r.Remaining()) == 0) {
                 ++reg.gfxUnchanged;
                 return abi::Status::Ok;
