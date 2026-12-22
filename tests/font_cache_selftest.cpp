@@ -1,11 +1,51 @@
 #include "client/systems/text/McFont.hpp"
+
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+    bool CheckGlyphUpdates() {
+        perlin::ui::McFont font;
+        const auto initialRevision = font.Revision();
+        int x = -1, y = -1, width = -1, height = -1;
+        if (!font.DirtySince(initialRevision, x, y, width, height) || width != 0 || height != 0)
+            return false;
+
+        // A 16 x 16 page of 8-pixel glyphs fills a shelf from the bottom of the atlas.
+        const std::vector<uint8_t> pixels(128 * 128 * 4, 255);
+        font.AddGlyphPage(0xe0, pixels, 128, 128);
+        font.Get(0xe000);
+        font.Get(0xe001);
+        font.Get(0xe000);
+        if (font.Revision() != initialRevision + 2 ||
+            !font.DirtySince(initialRevision, x, y, width, height) || x != 0 || y != font.AtlasHeight() - 8 ||
+            width != 16 || height != 8)
+            return false;
+
+        for (uint32_t codePoint = 0xe002; codePoint <= 0xe0ff; ++codePoint)
+            font.Get(codePoint);
+        if (!font.DirtySince(initialRevision, x, y, width, height))
+            return false;
+
+        // The next insertion evicts the oldest dirty rectangles. A stale texture needs a full upload.
+        font.AddGlyphPage(0xe1, pixels, 128, 128);
+        font.Get(0xe100);
+        return !font.DirtySince(initialRevision, x, y, width, height) &&
+               font.DirtySince(font.Revision() - 1, x, y, width, height) && width == 8 && height == 8;
+    }
+}
 
 int main() {
+    if (!CheckGlyphUpdates()) {
+        std::cerr << "glyph cache revision or upload rectangle mismatch\n";
+        return 1;
+    }
     auto& font = perlin::ui::McFont::Instance();
     font.UseBuiltin();
     const std::string rich = "prefix\nName \xc2\xa7"
