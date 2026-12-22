@@ -1,4 +1,6 @@
 #pragma once
+#include "client/systems/gfx/Upscaler.hpp"
+
 #include <cstdint>
 
 namespace perlin::gpu {
@@ -11,11 +13,27 @@ namespace perlin::gpu {
         return unorm ? threshold - kBloomKnee - 0.125f - 0.0001f : 0.0f;
     }
 
+    // upscale.slang selects the operation via u_up.x, independently of the frame filter ID.
+    namespace upscale_shader {
+        inline constexpr float kBicubic = 0.0f;
+        inline constexpr float kEasu = 1.0f;
+        inline constexpr float kSharpen = 2.0f;
+        inline constexpr float kBilinear = 3.0f;
+
+        constexpr float SpatialMode(int filter) {
+            if (filter == upscaler::kBicubic)
+                return kBicubic;
+            if (filter == upscaler::kBilinear)
+                return kBilinear;
+            return kEasu;
+        }
+    }
+
     struct PostEffectInputs {
         int width = 0;
         int height = 0;
         float renderScale = 1.0f;
-        int upscaler = 0;
+        int upscaler = perlin::upscaler::kOff;
         int antiAliasing = 0;
         float bloom = 0.0f;
         float motionBlur = 0.0f;

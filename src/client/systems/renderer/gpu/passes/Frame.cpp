@@ -154,11 +154,12 @@ namespace perlin {
         if (PackRunning()) {
             packParams = paramsIn;
 
-            jpackScale =
-                paramsIn.upscaler != 0 && !PERLIN_ENV("PERLIN_NO_UPSCALE") ? paramsIn.renderScale : 1.0f;
+            jpackScale = paramsIn.upscaler != upscaler::kOff && !PERLIN_ENV("PERLIN_NO_UPSCALE")
+                             ? paramsIn.renderScale
+                             : 1.0f;
             jpackUpscaler = paramsIn.upscaler;
             packParams.renderScale = 1.0f;
-            packParams.upscaler = 0;
+            packParams.upscaler = upscaler::kOff;
             packParams.motionBlur = 0.0f;
             packParams.bloom = 0.0f;
             packParams.menuBlur = 0.0f;

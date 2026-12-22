@@ -225,9 +225,9 @@ namespace perlin {
 
     void RenderContext_rhi::PlanUpscaleStages(const FrameParams& params, bool noUpscale,
                                               conduit::format colorFormat) {
-        const bool spatial = !plan.temporal && plan.scaled && params.upscaler != 0 &&
-                             (params.upscaler != 4 || params.upscaleSharpness > 0.001f) && !noUpscale &&
-                             ProgramIndex(Program::Upscale) >= 0;
+        const bool spatial = !plan.temporal && plan.scaled && params.upscaler != upscaler::kOff &&
+                             (params.upscaler != upscaler::kBilinear || params.upscaleSharpness > 0.001f) &&
+                             !noUpscale && ProgramIndex(Program::Upscale) >= 0;
         const bool sharpen = params.upscaleSharpness > 0.001f && ProgramIndex(Program::Upscale) >= 0;
         const auto screenFormat = gpu.TargetFormat();
         const bool native = gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan;
@@ -330,7 +330,7 @@ namespace perlin {
             else if (post.worldColor)
                 ++post.inactiveFrames;
             post.histValid = post.sceneValid = false;
-            if (!PackRunning() || jpackUpscaler != 3)
+            if (!PackRunning() || jpackUpscaler != upscaler::kTemporal)
                 post.upHistoryValid = false;
             PlanPackUpscale(params);
             PlanDirectFrame(params);
@@ -438,11 +438,10 @@ namespace perlin {
         const float scale = noUpscale ? 1.0f : std::clamp(jpackScale, 0.25f, 1.0f);
         // Runtime packs control their own jitter, motion vectors and temporal history.
         // Use a spatial upscale rather than injecting a second incompatible temporal sequence.
-        const bool spatial = !noUpscale && jpackUpscaler != 0 && scale < 0.999f;
+        const bool spatial = !noUpscale && jpackUpscaler != upscaler::kOff && scale < 0.999f;
         const bool aa = params.antiAliasing > 0;
         // Keep a completed image even at native resolution, with AA disabled.
-        const bool want = PackRunning() &&
-                          ProgramIndex(Program::Upscale) >= 0 && width > 0 && height > 0;
+        const bool want = PackRunning() && ProgramIndex(Program::Upscale) >= 0 && width > 0 && height > 0;
         if (!want) {
             post.packLowValid = post.packWaiting = false;
             ReleasePostTexture(post.packDepth);
@@ -482,7 +481,7 @@ namespace perlin {
         const bool sharpen = spatial && params.upscaleSharpness > 0.001f;
         ReleasePostTexture(post.packDepth);
         post.upHistoryValid = false;
-        const bool filter = spatial && (jpackUpscaler != 4 || sharpen);
+        const bool filter = spatial && (jpackUpscaler != upscaler::kBilinear || sharpen);
         const uint32_t intermediates =
             (filter && (sharpen || aa) ? 1u : 0u) + (filter && sharpen && aa ? 1u : 0u);
         if (intermediates && !EnsureUpscaleTargets(intermediates))
@@ -529,7 +528,7 @@ namespace perlin {
         const FrameParams& params = frame;
         const uint32_t W = static_cast<uint32_t>(width), H = static_cast<uint32_t>(height);
         const float sharp = std::clamp(params.upscaleSharpness, 0.0f, 1.0f);
-        const float mode = jpackUpscaler == 1 ? 0.0f : jpackUpscaler == 4 ? 3.0f : 1.0f;
+        const float mode = gpu::upscale_shader::SpatialMode(jpackUpscaler);
         const auto pass = [&](View view, conduit::texture_handle from, float m, uint32_t fromW,
                               uint32_t fromH, conduit::format format) {
             uni.Vec4("u_post", 0.0f, kOrigin, 0.0f, 0.0f);
@@ -545,7 +544,8 @@ namespace perlin {
             pass(View::Up0, post.packLow, mode, post.packLowW, post.packLowH,
                  (plan.packSharpen || plan.finalAA) ? kPostColor : gpu.TargetFormat());
             if (plan.packSharpen) {
-                pass(View::Up1, post.up[0], 2.0f, W, H, plan.finalAA ? kPostColor : gpu.TargetFormat());
+                pass(View::Up1, post.up[0], gpu::upscale_shader::kSharpen, W, H,
+                     plan.finalAA ? kPostColor : gpu.TargetFormat());
                 shown = post.up[1];
             } else
                 shown = post.up[0];
@@ -557,7 +557,7 @@ namespace perlin {
     void RenderContext_rhi::RecordTemporalOutput(conduit::texture_handle source) {
         const uint32_t W = static_cast<uint32_t>(width), H = static_cast<uint32_t>(height);
         uni.Vec4("u_post", 0.0f, kOrigin, 0.0f, 0.0f);
-        uni.Vec4("u_up", 3.0f, 0.0f, static_cast<float>(frame.antiAliasing), 0.0f);
+        uni.Vec4("u_up", gpu::upscale_shader::kBilinear, 0.0f, static_cast<float>(frame.antiAliasing), 0.0f);
         const auto* src = gpu.Dev().get_desc(source);
         uni.Vec4("u_upSize", static_cast<float>(src ? src->width : W),
                  static_cast<float>(src ? src->height : H), static_cast<float>(W), static_cast<float>(H));
@@ -597,7 +597,7 @@ namespace perlin {
             return false;
         ResetBindings();
         uni.Vec4("u_post", 0.0f, kOrigin, 0.0f, 0.0f);
-        uni.Vec4("u_up", 0.0f, 0.0f, 0.0f, 0.0f);
+        uni.Vec4("u_up", gpu::upscale_shader::kBicubic, 0.0f, 0.0f, 0.0f);
         uni.Vec4("u_upSize", static_cast<float>(W), static_cast<float>(H), static_cast<float>(w),
                  static_cast<float>(h));
         BindTexture("s_cur", editorPreviewColor, gpu::SamplerKind::LinearClamp);

@@ -8,6 +8,13 @@
 using namespace perlin::gpu;
 
 namespace {
+    static_assert(upscale_shader::SpatialMode(1) == 0.0f);
+    static_assert(upscale_shader::SpatialMode(2) == 1.0f);
+    static_assert(upscale_shader::SpatialMode(3) == 1.0f);
+    static_assert(upscale_shader::SpatialMode(4) == 3.0f);
+    static_assert(upscale_shader::SpatialMode(-1) == 1.0f);
+    static_assert(upscale_shader::kSharpen == 2.0f);
+
     int failures = 0;
 
     void Check(bool ok, const char* what) {

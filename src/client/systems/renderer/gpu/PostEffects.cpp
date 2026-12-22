@@ -13,7 +13,7 @@ namespace perlin::gpu {
                          : in.width;
         fx.h = fx.scaled ? std::max(32, static_cast<int>(std::lround(static_cast<float>(in.height) * scale)))
                          : in.height;
-        fx.temporal = !in.disableUpscale && in.upscaler == 3 && in.hasTemporalProgram;
+        fx.temporal = !in.disableUpscale && in.upscaler == upscaler::kTemporal && in.hasTemporalProgram;
         fx.bloom = in.bloom > 0.001f && !in.disableBloom && in.hasBloomProgram;
         fx.blur = (in.motionBlur > 0.001f || in.menuBlur > 0.01f) && !in.disableBlur && in.hasPostProgram;
         fx.sceneCopy = in.packSceneCopyWanted && !in.disableSsr && !in.packRunning;

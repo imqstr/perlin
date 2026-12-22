@@ -133,14 +133,11 @@ namespace perlin {
         };
         if (!plan.temporal) {
             post.upHistoryValid = false;
-            spatialPass(View::Up0, source,
-                        params.upscaler == 1   ? 0.0f
-                        : params.upscaler == 4 ? 3.0f
-                                               : 1.0f,
-                        sourceW, sourceH);
+            spatialPass(View::Up0, source, gpu::upscale_shader::SpatialMode(params.upscaler), sourceW,
+                        sourceH);
             if (!sharpen)
                 return plan.fusedSpatial ? conduit::texture_handle{} : post.up[0];
-            spatialPass(View::Up1, post.up[0], 2.0f, W, H);
+            spatialPass(View::Up1, post.up[0], gpu::upscale_shader::kSharpen, W, H);
             return plan.fusedSpatial ? conduit::texture_handle{} : post.up[1];
         }
 
@@ -176,7 +173,7 @@ namespace perlin {
         post.upHistoryValid = true;
         if (!sharpen)
             return post.up[write];
-        spatialPass(View::Up1, post.up[write], 2.0f, W, H);
+        spatialPass(View::Up1, post.up[write], gpu::upscale_shader::kSharpen, W, H);
         return plan.fusedSpatial ? conduit::texture_handle{} : post.up[2];
     }
 
