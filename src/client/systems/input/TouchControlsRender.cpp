@@ -13,7 +13,7 @@ namespace perlin {
     namespace {
         constexpr int kDiscTile = 64;
 
-        enum S {
+        enum SpriteId {
             Frame,
             Knob,
             Jump,
@@ -140,6 +140,40 @@ namespace perlin {
             "textures/ui/elipses",
             "textures/gui/gui",
         };
+
+        SpriteId JumpSprite(const TouchState& state, bool pressed) {
+            if (state.dpad) {
+                if (state.inWater)
+                    return pressed ? CWaterUpP : CWaterUp;
+                if (state.flying)
+                    return pressed ? CFlyUpP : CFlyUp;
+                return pressed ? CJumpP : CJump;
+            }
+            if (state.inWater)
+                return pressed ? WaterUpP : WaterUp;
+            if (state.flying)
+                return pressed ? FlyUpP : FlyUp;
+            return pressed ? JumpP : Jump;
+        }
+
+        SpriteId SneakSprite(const TouchState& state, bool pressed) {
+            if (state.dpad) {
+                if (state.riding)
+                    return pressed ? CDismountP : CDismount;
+                if (state.flying)
+                    return pressed ? CFlyDownP : CFlyDown;
+                if (state.inWater)
+                    return pressed ? CWaterDownP : CWaterDown;
+                return pressed ? DSneakP : DSneak;
+            }
+            if (state.riding)
+                return pressed ? DismountP : Dismount;
+            if (state.flying)
+                return pressed ? FlyDownP : FlyDown;
+            if (state.inWater)
+                return pressed ? WaterDownP : WaterDown;
+            return pressed ? SneakP : Sneak;
+        }
 
         std::vector<uint8_t> TopButtonPixels(const Texture& t) {
             const int w = t.width, h = t.height;
@@ -466,8 +500,10 @@ namespace perlin {
                     Plate(inventoryPlate, bx - 8 * k, by - 8 * k, 16 * k, 16 * k, k, active, alpha);
                 else if (have(b))
                     nine(b, bx - 8.0f * k, by - 8.0f * k, bx + 8.0f * k, by + 8.0f * k, k, 0.45f);
-                if (have(Elipses))
-                    icon(Elipses, bx, by + (themed ? (active ? k : -k) : 0), 7.0f * k, 2.0f * k, 0.65f);
+                if (have(Elipses)) {
+                    const float offset = active ? k : -k;
+                    icon(Elipses, bx, by + (themed ? offset : 0.0f), 7.0f * k, 2.0f * k, 0.65f);
+                }
                 if (editing && editSelected == i)
                     Disc(discs, l.cx, l.cy, l.r * 1.25f, Pack(1, 1, 0.3f, 0.95f), true);
                 continue;
@@ -488,7 +524,8 @@ namespace perlin {
                     frame(l, active, i == Perspective, fa);
                 }
                 const float k = l.r * 2.0f / static_cast<float>(std::max(1, topH));
-                const float shift = bevel ? (active ? 1.f : -1.f) * l.r / 9 : 0.f;
+                const float bevelDirection = active ? 1.0f : -1.0f;
+                const float shift = bevel ? bevelDirection * l.r / 9 : 0.0f;
                 const float cy = bevel ? l.cy + shift : l.cy - 1.5f * k;
                 const auto glyphAt = [&](int g) {
                     if (!have(g))
@@ -542,35 +579,19 @@ namespace perlin {
             }
             switch (i) {
             case Jump:
-                if (state.dpad)
-                    sprite = state.inWater  ? (active ? CWaterUpP : CWaterUp)
-                             : state.flying ? (active ? CFlyUpP : CFlyUp)
-                                            : (active ? CJumpP : CJump);
-                else
-                    sprite = state.inWater  ? (active ? WaterUpP : WaterUp)
-                             : state.flying ? (active ? FlyUpP : FlyUp)
-                                            : (active ? JumpP : S::Jump);
+                sprite = JumpSprite(state, active);
                 break;
             case Sneak:
-                if (state.dpad)
-                    sprite = state.riding    ? (active ? CDismountP : CDismount)
-                             : state.flying  ? (active ? CFlyDownP : CFlyDown)
-                             : state.inWater ? (active ? CWaterDownP : CWaterDown)
-                                             : (active ? DSneakP : DSneak);
-                else
-                    sprite = state.riding    ? (active ? DismountP : Dismount)
-                             : state.flying  ? (active ? FlyDownP : FlyDown)
-                             : state.inWater ? (active ? WaterDownP : WaterDown)
-                                             : (active ? SneakP : S::Sneak);
+                sprite = SneakSprite(state, active);
                 break;
             case Attack:
-                sprite = active ? AttackP : S::Attack;
+                sprite = active ? AttackP : SpriteId::Attack;
                 break;
             case Use:
                 sprite = active ? InteractP : Interact;
                 break;
             case Sprint:
-                sprite = active ? SprintP : S::Sprint;
+                sprite = active ? SprintP : SpriteId::Sprint;
                 break;
             case Perspective:
                 sprite = PerspectiveIcon;
@@ -611,7 +632,7 @@ namespace perlin {
             } else {
                 const float shade = active ? 1.0f : 0.1f;
                 Disc(discs, l.cx, l.cy, l.r,
-                     Pack(shade, shade, shade, (active ? 0.55f : (l.system ? 0.55f : 0.32f)) * base), false);
+                     Pack(shade, shade, shade, (active || l.system ? 0.55f : 0.32f) * base), false);
                 Disc(discs, l.cx, l.cy, l.r, Pack(1, 1, 1, active ? 0.9f : 0.55f), true);
                 label(l.label, l.cx, l.cy, std::max(1.0f, std::floor(l.r / (l.system ? 11.0f : 9.0f))),
                       0.95f);
