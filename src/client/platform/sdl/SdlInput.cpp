@@ -15,6 +15,7 @@
 #include <string>
 
 namespace {
+    constexpr int64_t kTouchEditorMouseId = 9999;
     constexpr float kTriggerThreshold = 0.4f;
 
     int KeyFromScancode(SDL_Scancode sc) {
@@ -28,7 +29,7 @@ namespace {
         if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12)
             return K::F1 + (sc - SDL_SCANCODE_F1);
         if (sc >= SDL_SCANCODE_F13 && sc <= SDL_SCANCODE_F24)
-            return K::F1 + 12 + (sc - SDL_SCANCODE_F13);
+            return K::F12 + 1 + (sc - SDL_SCANCODE_F13);
         if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_9)
             return K::Keypad0 + 1 + (sc - SDL_SCANCODE_KP_1);
         switch (sc) {
@@ -134,21 +135,22 @@ namespace {
     int ButtonIndex(Uint8 button) {
         switch (button) {
         case SDL_BUTTON_LEFT:
-            return 0;
+            return perlin::Mouse::Left;
         case SDL_BUTTON_RIGHT:
-            return 1;
+            return perlin::Mouse::Right;
         case SDL_BUTTON_MIDDLE:
-            return 2;
+            return perlin::Mouse::Middle;
         case SDL_BUTTON_X1:
-            return 3;
+            return perlin::Mouse::Back;
         case SDL_BUTTON_X2:
-            return 4;
+            return perlin::Mouse::Forward;
         default:
             return -1;
         }
     }
 
 }
+
 void AppPlatform_SDL::SetTouchState(const perlin::TouchState& state) {
     touch.SetState(state);
 }
@@ -212,7 +214,8 @@ void AppPlatform_SDL::SyncPointer(float x, float y, perlin::Input& input) {
 
 float AppPlatform_SDL::PointerStep() const {
     const auto pixels = FramebufferExtent();
-    return static_cast<float>(std::min(pixels.width, pixels.height)) / 18.0f;
+    constexpr float stepsAcrossShortAxis = 18.0f;
+    return static_cast<float>(std::min(pixels.width, pixels.height)) / stepsAcrossShortAxis;
 }
 
 void AppPlatform_SDL::OnFocusLost(const SDL_Event& e, perlin::Input* input) {
@@ -261,7 +264,10 @@ void AppPlatform_SDL::OnFocusLost(const SDL_Event& e, perlin::Input* input) {
 }
 
 void AppPlatform_SDL::OnGamepadAdded(const SDL_Event& e, perlin::Input* input) {
-    if (!gamepad && (gamepad = SDL_OpenGamepad(e.gdevice.which)) && input)
+    if (gamepad)
+        return;
+    gamepad = SDL_OpenGamepad(e.gdevice.which);
+    if (gamepad && input)
         input->SetPadConnected(true);
 }
 
@@ -274,7 +280,7 @@ void AppPlatform_SDL::OnGamepadRemoved(const SDL_Event& e, perlin::Input* input)
         return;
 #if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
     if (padUiClick) {
-        input->OnMouseUp(0, false);
+        input->OnMouseUp(perlin::Mouse::Left, false);
         padUiClick = false;
     }
 #endif
@@ -319,7 +325,7 @@ void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) 
 #if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
     if (!pressed && code == perlin::Pad::A && padUiClick) {
         padUiClick = false;
-        input->OnMouseUp(0, false);
+        input->OnMouseUp(perlin::Mouse::Left, false);
         return;
     }
 #endif
@@ -342,9 +348,9 @@ void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) 
                 padUiClick = true;
 #endif
             if (pressed)
-                input->OnMouseDown(0, false);
+                input->OnMouseDown(perlin::Mouse::Left, false);
             else
-                input->OnMouseUp(0, false);
+                input->OnMouseUp(perlin::Mouse::Left, false);
         } else if ((code == perlin::Pad::B || code == perlin::Pad::Start) && pressed) {
             input->OnKeyDown(perlin::Key::Escape);
             input->OnKeyUp(perlin::Key::Escape);
@@ -402,7 +408,7 @@ void AppPlatform_SDL::OnKeyDown(const SDL_KeyboardEvent& k, perlin::Input* input
                 if (!pointerShown)
                     MovePointer(0, 0);
 #endif
-                input->OnMouseDown(0, false);
+                input->OnMouseDown(perlin::Mouse::Left, false);
             }
         }
         return;
@@ -424,13 +430,13 @@ void AppPlatform_SDL::OnKeyUp(const SDL_KeyboardEvent& k, perlin::Input* input) 
 #ifdef PERLIN_MOBILE
     if (input && tvClick && tvClick == k.scancode) {
         tvClick = 0;
-        input->OnMouseUp(0, false);
+        input->OnMouseUp(perlin::Mouse::Left, false);
         return;
     }
 #else
     if (IsTvPointerKey(k, input) &&
         (k.scancode == SDL_SCANCODE_SELECT || k.scancode == SDL_SCANCODE_RETURN)) {
-        input->OnMouseUp(0, false);
+        input->OnMouseUp(perlin::Mouse::Left, false);
         return;
     }
 #endif
@@ -460,7 +466,7 @@ void AppPlatform_SDL::OnMouseMotion(const SDL_MouseMotionEvent& m, perlin::Input
         return;
     if (!touchMode && touch.Editing() && input) {
         if (editMouseDown) {
-            touch.FingerMove(*input, 9999, windowMetrics.X(m.x), windowMetrics.Y(m.y),
+            touch.FingerMove(*input, kTouchEditorMouseId, windowMetrics.X(m.x), windowMetrics.Y(m.y),
                              windowMetrics.X(m.xrel), windowMetrics.Y(m.yrel));
         }
         return;
@@ -501,7 +507,7 @@ void AppPlatform_SDL::OnMouseButtonDown(const SDL_MouseButtonEvent& b, perlin::I
         const auto pixels = FramebufferExtent();
         touch.SetViewport(pixels.width, pixels.height);
         editMouseDown = true;
-        touch.FingerDown(*input, 9999, windowMetrics.X(b.x), windowMetrics.Y(b.y));
+        touch.FingerDown(*input, kTouchEditorMouseId, windowMetrics.X(b.x), windowMetrics.Y(b.y));
         return;
     }
     SetTouchMode(false);
@@ -538,7 +544,7 @@ void AppPlatform_SDL::OnMouseButtonUp(const SDL_MouseButtonEvent& b, perlin::Inp
         return;
     if (editMouseDown && input) {
         editMouseDown = false;
-        touch.FingerUp(*input, 9999, windowMetrics.X(b.x), windowMetrics.Y(b.y));
+        touch.FingerUp(*input, kTouchEditorMouseId, windowMetrics.X(b.x), windowMetrics.Y(b.y));
         return;
     }
     if (input && !cursorCaptured)
@@ -570,17 +576,19 @@ void AppPlatform_SDL::OnFinger(const SDL_Event& e, perlin::Input* input) {
     const int64_t id = static_cast<int64_t>(e.tfinger.fingerID);
     const float x = e.tfinger.x * w, y = e.tfinger.y * h;
     switch (e.type) {
-    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_DOWN: {
 #ifdef PERLIN_MOBILE
         pointerShown = false;
         if (input->Keyboard() && !keyboardShown)
             keyboardRequested = false;
 #else
+        constexpr int keyboardDelayFrames = 4;
         if (input->Keyboard())
-            keyboardPending = 4;
+            keyboardPending = keyboardDelayFrames;
 #endif
         touch.FingerDown(*input, id, x, y);
         break;
+    }
     case SDL_EVENT_FINGER_MOTION:
         touch.FingerMove(*input, id, x, y, e.tfinger.dx * w, e.tfinger.dy * h);
         break;
@@ -784,48 +792,57 @@ void AppPlatform_SDL::PumpGamepad() {
     if (!game)
         return;
     perlin::Input& in = game->GetInput();
+    // UI scrolling and pointer movement follow real input polling, independent of simulation ticks.
+    constexpr float maxPollSeconds = 0.1f;
+    constexpr float scrollStepsPerSecond = 9.0f;
     const auto now = std::chrono::steady_clock::now();
-    const float dt = padLast.time_since_epoch().count() == 0
-                         ? 0.0f
-                         : std::min(0.1f, std::chrono::duration<float>(now - padLast).count());
+    const float elapsedSeconds =
+        padLast.time_since_epoch().count() == 0
+            ? 0.0f
+            : std::min(maxPollSeconds, std::chrono::duration<float>(now - padLast).count());
     padLast = now;
     if (!gamepad) {
         in.SetPadMove(0, 0);
         in.SetPadLook(0, 0);
         return;
     }
-    const auto axis = [&](SDL_GamepadAxis a) {
-        return std::clamp(static_cast<float>(SDL_GetGamepadAxis(gamepad, a)) /
+    const auto axis = [&](SDL_GamepadAxis axisId) {
+        return std::clamp(static_cast<float>(SDL_GetGamepadAxis(gamepad, axisId)) /
                               static_cast<float>(SDL_JOYSTICK_AXIS_MAX),
                           -1.0f, 1.0f);
     };
-    const float lx = axis(SDL_GAMEPAD_AXIS_LEFTX), ly = axis(SDL_GAMEPAD_AXIS_LEFTY);
-    const float rx = axis(SDL_GAMEPAD_AXIS_RIGHTX), ry = axis(SDL_GAMEPAD_AXIS_RIGHTY);
-    const float lt = axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), rt = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-    const float dz = std::clamp(in.PadDeadzone(), 0.0f, 0.99f);
-    const auto shape = [&](float v) {
-        const float m = std::fabs(v);
-        return m <= dz ? 0.0f : std::copysign(std::min(1.0f, (m - dz) / (1.0f - dz)), v);
+    const float leftX = axis(SDL_GAMEPAD_AXIS_LEFTX), leftY = axis(SDL_GAMEPAD_AXIS_LEFTY);
+    const float rightX = axis(SDL_GAMEPAD_AXIS_RIGHTX), rightY = axis(SDL_GAMEPAD_AXIS_RIGHTY);
+    const float leftTrigger = axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
+                rightTrigger = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    const float deadzone = std::clamp(in.PadDeadzone(), 0.0f, 0.99f);
+    const auto applyDeadzone = [&](float value) {
+        const float magnitude = std::fabs(value);
+        return magnitude <= deadzone
+                   ? 0.0f
+                   : std::copysign(std::min(1.0f, (magnitude - deadzone) / (1.0f - deadzone)), value);
     };
 
     if (in.TextMode() && !in.PadCapture()) {
         ReleasePadButtons(in);
         in.SetPadMove(0, 0);
         in.SetPadLook(0, 0);
-        const float sx = shape(lx), sy = shape(ly);
-        if (sx != 0.0f || sy != 0.0f) {
+        const float pointerAxisX = applyDeadzone(leftX), pointerAxisY = applyDeadzone(leftY);
+        if (pointerAxisX != 0.0f || pointerAxisY != 0.0f) {
             if (virtualPointer || tvMode) {
-                const float speed = perlin::display::PointerSpeed(dt, FramebufferExtent().height);
-                MovePointer(sx * std::fabs(sx) * speed, sy * std::fabs(sy) * speed);
+                const float speed = perlin::display::PointerSpeed(elapsedSeconds, FramebufferExtent().height);
+                MovePointer(pointerAxisX * std::fabs(pointerAxisX) * speed,
+                            pointerAxisY * std::fabs(pointerAxisY) * speed);
             } else {
                 float x = 0, y = 0;
                 SDL_GetMouseState(&x, &y);
-                const float speed = perlin::display::PointerSpeed(dt, FramebufferExtent().height);
-                SDL_WarpMouseInWindow(window, x + sx * std::fabs(sx) * speed / windowMetrics.X(1.0f),
-                                      y + sy * std::fabs(sy) * speed / windowMetrics.Y(1.0f));
+                const float speed = perlin::display::PointerSpeed(elapsedSeconds, FramebufferExtent().height);
+                SDL_WarpMouseInWindow(
+                    window, x + pointerAxisX * std::fabs(pointerAxisX) * speed / windowMetrics.X(1.0f),
+                    y + pointerAxisY * std::fabs(pointerAxisY) * speed / windowMetrics.Y(1.0f));
             }
         }
-        padScroll += -shape(ry) * dt * 9.0f;
+        padScroll += -applyDeadzone(rightY) * elapsedSeconds * scrollStepsPerSecond;
         if (std::fabs(padScroll) >= 1.0f) {
             in.OnMouseWheel(std::trunc(padScroll), false);
             padScroll -= std::trunc(padScroll);
@@ -833,23 +850,23 @@ void AppPlatform_SDL::PumpGamepad() {
         return;
     }
 
-    in.SetPadMove(shape(lx), shape(ly));
-    in.SetPadLook(shape(rx), shape(ry));
+    in.SetPadMove(applyDeadzone(leftX), applyDeadzone(leftY));
+    in.SetPadLook(applyDeadzone(rightX), applyDeadzone(rightY));
     struct VirtualButton {
         int code;
         bool pressed;
     };
     constexpr float stickThreshold = 0.5f;
-    const VirtualButton buttons[] = {{perlin::Pad::LeftTrigger, lt > kTriggerThreshold},
-                                     {perlin::Pad::RightTrigger, rt > kTriggerThreshold},
-                                     {perlin::Pad::LeftStickUp, ly < -stickThreshold},
-                                     {perlin::Pad::LeftStickDown, ly > stickThreshold},
-                                     {perlin::Pad::LeftStickLeft, lx < -stickThreshold},
-                                     {perlin::Pad::LeftStickRight, lx > stickThreshold},
-                                     {perlin::Pad::RightStickUp, ry < -stickThreshold},
-                                     {perlin::Pad::RightStickDown, ry > stickThreshold},
-                                     {perlin::Pad::RightStickLeft, rx < -stickThreshold},
-                                     {perlin::Pad::RightStickRight, rx > stickThreshold}};
+    const VirtualButton buttons[] = {{perlin::Pad::LeftTrigger, leftTrigger > kTriggerThreshold},
+                                     {perlin::Pad::RightTrigger, rightTrigger > kTriggerThreshold},
+                                     {perlin::Pad::LeftStickUp, leftY < -stickThreshold},
+                                     {perlin::Pad::LeftStickDown, leftY > stickThreshold},
+                                     {perlin::Pad::LeftStickLeft, leftX < -stickThreshold},
+                                     {perlin::Pad::LeftStickRight, leftX > stickThreshold},
+                                     {perlin::Pad::RightStickUp, rightY < -stickThreshold},
+                                     {perlin::Pad::RightStickDown, rightY > stickThreshold},
+                                     {perlin::Pad::RightStickLeft, rightX < -stickThreshold},
+                                     {perlin::Pad::RightStickRight, rightX > stickThreshold}};
     for (const auto& button : buttons)
         SetPadButton(in, button.code, button.pressed);
 }
