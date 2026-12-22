@@ -8,6 +8,20 @@
 #include "util/Log.hpp"
 
 namespace perlin::screen {
+    namespace {
+        int PreviewPauseView() {
+            if (!PERLIN_ENV("PERLIN_PREVIEW_OPTIONS"))
+                return pause_view::kMenu;
+            if (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 'w')
+                return pause_view::kWorld;
+            if (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 'm')
+                return pause_view::kMods;
+            if (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 'd')
+                return pause_view::kWardrobe;
+            return pause_view::kOptions;
+        }
+    }
+
     Claim PauseScreen::Update(Frame& frame) {
         UpdatePauseScreen(frame.hud, frame.live, frame.fbW, frame.fbH);
         return Claim::None;
@@ -68,12 +82,7 @@ namespace perlin::screen {
                     (preview && !this->previewOpened))) {
             this->previewOpened = true;
             host.screens.Open(*this);
-            this->view = PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")
-                             ? (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x77   ? pause_view::kWorld
-                                : PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x6d ? pause_view::kMods
-                                : PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 0x64 ? pause_view::kWardrobe
-                                                                                  : pause_view::kOptions)
-                             : pause_view::kMenu;
+            this->view = PreviewPauseView();
             optionsUi.page = PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")
                                  ? std::atoi(PERLIN_ENV("PERLIN_PREVIEW_OPTIONS"))
                                  : options_page::kMain;
@@ -159,13 +168,20 @@ namespace perlin::screen {
                         services.commitTexturePacks();
                         services.options.Save();
                         packUi.shaderPendingInit = false;
-                        optionsUi.page = optionsUi.page == options_page::kLogs
-                                             ? (panelSaved ? options_page::kMain : options_page::kPerlin)
-                                         : optionsUi.page == options_page::kKeyBindings
-                                             ? (panelSaved ? options_page::kMain : options_page::kControls)
-                                         : optionsUi.page == options_page::kShaderSettings
-                                             ? options_page::kShaderPacks
-                                             : options_page::kMain;
+                        switch (optionsUi.page) {
+                        case options_page::kLogs:
+                            optionsUi.page = panelSaved ? options_page::kMain : options_page::kPerlin;
+                            break;
+                        case options_page::kKeyBindings:
+                            optionsUi.page = panelSaved ? options_page::kMain : options_page::kControls;
+                            break;
+                        case options_page::kShaderSettings:
+                            optionsUi.page = options_page::kShaderPacks;
+                            break;
+                        default:
+                            optionsUi.page = options_page::kMain;
+                            break;
+                        }
                         optionsUi.sub = 0;
                         optionsUi.kbScroll = 0;
                         optionsUi.signature.clear();

@@ -129,7 +129,8 @@ namespace perlin::screen {
                 if (!r.locked && r.apply && (r.fraction < 0 || x >= v.ControlX())) {
                     if (edit && r.category != Page::World && r.fraction >= 0 && r.numericInput) {
                         optionsUi.typingRow = v.hover;
-                        optionsUi.typingKey = 100;
+                        optionsUi.typingKey =
+                            options_detail::PageKey(pause_view::kOptions, options_page::kMain);
                         optionsUi.typingText.clear();
                         optionsUi.typingCommit = false;
                     } else if (click) {

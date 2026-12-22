@@ -17,12 +17,13 @@ namespace perlin::screen {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
         packUi.modRowTips.clear();
         OptionsModel m;
-        m.navigate = [this](int page) {
+        const auto navigate = [this](int page) {
             optionsUi.page = page;
             optionsUi.sub = 0;
             optionsUi.signature.clear();
             optionsUi.bindCapture = -1;
         };
+        m.navigate = navigate;
         const bool redesigned = ui::UiExperiments() && this->view == pause_view::kOptions &&
                                 optionsUi.page == options_page::kMain;
         if (redesigned && panelSaved && !down && !leftDown && !panel.focused && !optionsUi.rightDown &&
@@ -84,7 +85,7 @@ namespace perlin::screen {
             optionsUi.drag = -1;
             optionsUi.dragLabel.clear();
         }
-        const int typingKey = this->view * 100 + optionsUi.page;
+        const int typingKey = PageKey(this->view, optionsUi.page);
         if (optionsUi.typingRow >= 0 &&
             (optionsUi.typingKey != typingKey || optionsUi.typingRow >= static_cast<int>(m.rows.size()) ||
              m.rows[static_cast<size_t>(optionsUi.typingRow)].fraction < 0.0f ||
@@ -150,12 +151,7 @@ namespace perlin::screen {
                     m.rows[row].apply(original, false);
                 }
                 m = OptionsModel{};
-                m.navigate = [this](int page) {
-                    optionsUi.page = page;
-                    optionsUi.sub = 0;
-                    optionsUi.signature.clear();
-                    optionsUi.bindCapture = -1;
-                };
+                m.navigate = navigate;
                 buildModel(m);
             }
         }
@@ -188,7 +184,7 @@ namespace perlin::screen {
             }
             view.push_back(row);
         }
-        const int scrollKey = this->view * 100 + optionsUi.page;
+        const int scrollKey = PageKey(this->view, optionsUi.page);
         if (scrollKey != optionsUi.scrollKey) {
             optionsUi.scrollKey = scrollKey;
             optionsUi.scroll = 0.0f;
@@ -344,10 +340,12 @@ namespace perlin::screen {
                         optionsUi.page = options_page::kMain;
                         optionsUi.sub = 0;
                     } else if (this->view == pause_view::kOptions && optionsUi.page != options_page::kMain) {
-                        optionsUi.page =
-                            optionsUi.page == options_page::kKeyBindings      ? options_page::kControls
-                            : optionsUi.page == options_page::kShaderSettings ? options_page::kShaderPacks
-                                                                              : options_page::kMain;
+                        if (optionsUi.page == options_page::kKeyBindings)
+                            optionsUi.page = options_page::kControls;
+                        else if (optionsUi.page == options_page::kShaderSettings)
+                            optionsUi.page = options_page::kShaderPacks;
+                        else
+                            optionsUi.page = options_page::kMain;
                         optionsUi.sub = 0;
                     } else {
                         this->view = pause_view::kMenu;

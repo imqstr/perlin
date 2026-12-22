@@ -11,6 +11,11 @@
 
 namespace perlin::screen {
     namespace options_detail {
+        constexpr int PageKey(int view, int page) {
+            constexpr int kPageStride = 100;
+            return view * kPageStride + page;
+        }
+
         inline std::string Percent(float v) {
             return std::to_string(static_cast<int>(std::lround(v * 100.0f))) + "%";
         }

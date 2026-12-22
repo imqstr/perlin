@@ -107,7 +107,8 @@ namespace perlin::screen {
         in.gy = f.my / scale;
         in.click = f.down && !this->leftDown && f.clickReady;
         in.wheel = host.inputManager.Scroll() * 20.0f;
-        const int page = view == pause_view::kOptions ? optionsUi.page : -2;
+        constexpr int kModsScrollPage = -2;
+        const int page = view == pause_view::kOptions ? optionsUi.page : kModsScrollPage;
         if (packUi.scrollPage != page || !f.down) {
             packUi.scrollA.Reset();
             packUi.scrollB.Reset();
