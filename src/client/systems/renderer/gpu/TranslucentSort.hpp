@@ -3,6 +3,7 @@
 #include <array>
 #include <bit>
 #include <cstddef>
+#include <cmath>
 #include <cstdint>
 #include <type_traits>
 #include <cstring>
@@ -11,6 +12,49 @@
 #include <vector>
 
 namespace perlin::gpu {
+    class TranslucentNeighborhood {
+    public:
+        static constexpr int radius = 80;
+
+        template <class Lookup, class Visit>
+        void ForEach(float x, float z, uint64_t epoch, size_t count, Lookup lookup, Visit visit) {
+            // A contiguous scan wins on small worlds. Fall back outside the range where
+            // float coordinates can distinguish adjacent chunk centers reliably.
+            if (count < 2048 || !(std::abs(x) < 67108864.f && std::abs(z) < 67108864.f)) {
+                for (size_t i = 0; i < count; ++i)
+                    visit(i);
+                return;
+            }
+            const int cx = static_cast<int>(std::floor(x / 16.f));
+            const int cz = static_cast<int>(std::floor(z / 16.f));
+            if (!valid || revision != epoch || cx != centerX || cz != centerZ) {
+                size = 0;
+                for (int dz = -reach; dz <= reach; ++dz)
+                    for (int dx = -reach; dx <= reach; ++dx) {
+                        const size_t index = lookup(cx + dx, cz + dz);
+                        if (index < count)
+                            indices[size++] = index;
+                    }
+                // Restore the original input order, including ties in the distance sort.
+                std::sort(indices.begin(), indices.begin() + size);
+                centerX = cx;
+                centerZ = cz;
+                revision = epoch;
+                valid = true;
+            }
+            for (size_t i = 0; i < size; ++i)
+                visit(indices[i]);
+        }
+
+    private:
+        static constexpr int reach = (radius + 15) / 16;
+        std::array<size_t, (2 * reach + 1) * (2 * reach + 1)> indices{};
+        size_t size = 0;
+        uint64_t revision = 0;
+        int centerX = 0, centerZ = 0;
+        bool valid = false;
+    };
+
     struct QuadSpan {
         uint32_t first = 0, end = 0;
         uint32_t Count() const {

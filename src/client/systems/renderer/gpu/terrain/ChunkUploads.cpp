@@ -317,12 +317,17 @@ namespace perlin::gpu {
         sortKnown = true;
         if (!gpu)
             return;
-        static constexpr float kRadius = 80.0f;
+        static constexpr float kRadius = TranslucentNeighborhood::radius;
         static constexpr float kMove = 1.0f;
         static constexpr size_t kBudgetBytes = 512u << 10;
         static thread_local std::vector<std::pair<float, const Chunk*>> due;
         due.clear();
-        for (const Candidate& bounds : blended) {
+        const auto lookup = [&](int cx, int cz) {
+            const auto it = chunks.find(Key(cx, cz));
+            return it == chunks.end() ? SIZE_MAX : it->second.blendIndex;
+        };
+        sortNeighborhood.ForEach(x, z, meshEpoch, blended.size(), lookup, [&](size_t index) {
+            const Candidate& bounds = blended[index];
             // Only full-resolution columns enter this list. Reject out-of-range
             // columns before following either the mesh or its sort-cache pointer.
             const float dx = bounds.cx * 16.0f + 8.0f - x;
@@ -330,16 +335,16 @@ namespace perlin::gpu {
             const float dy = std::clamp(y, bounds.minY, bounds.maxY) - y;
             const float d2 = dx * dx + dy * dy + dz * dz;
             if (d2 > kRadius * kRadius)
-                continue;
+                return;
             const Chunk* c = bounds.chunk;
             if (!c->sort || c->page < 0)
-                continue;
+                return;
             const SortCache& sc = *c->sort;
             const float mx = sc.x - x, my = sc.y - y, mz = sc.z - z;
             if (mx * mx + my * my + mz * mz < kMove * kMove)
-                continue;
+                return;
             due.push_back({d2, c});
-        }
+        });
         sortEpoch = meshEpoch;
         sortSettled = true;
         if (due.empty())

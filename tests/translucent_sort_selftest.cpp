@@ -16,6 +16,54 @@
 using namespace perlin::gpu;
 
 int main() {
+    TranslucentNeighborhood nearby;
+    std::vector<std::pair<int, int>> columns;
+    for (int z = -32; z <= 32; ++z)
+        for (int x = -32; x <= 32; ++x)
+            columns.emplace_back(x, z);
+    std::mt19937 order(42);
+    for (uint64_t epoch = 0; epoch < 3; ++epoch) {
+        std::shuffle(columns.begin(), columns.end(), order);
+        std::array<size_t, 65 * 65> indices;
+        for (size_t i = 0; i < columns.size(); ++i)
+            indices[(columns[i].second + 32) * 65 + columns[i].first + 32] = i;
+        size_t probes = 0;
+        auto lookup = [&](int x, int z) {
+            ++probes;
+            return std::abs(x) <= 32 && std::abs(z) <= 32 ? indices[(z + 32) * 65 + x + 32] : SIZE_MAX;
+        };
+        for (int step = -600; step <= 600; ++step) {
+            float x = static_cast<float>(step), z = -x * .5f;
+            std::vector<size_t> expected, actual;
+            auto inRange = [&](size_t i) {
+                const float dx = columns[i].first * 16.f + 8 - x;
+                const float dz = columns[i].second * 16.f + 8 - z;
+                return dx * dx + dz * dz <= 80.f * 80.f;
+            };
+            for (size_t i = 0; i < columns.size(); ++i)
+                if (inRange(i))
+                    expected.push_back(i);
+            nearby.ForEach(x, z, epoch, columns.size(), lookup, [&](size_t i) {
+                if (inRange(i))
+                    actual.push_back(i);
+            });
+            CHECK(expected == actual);
+        }
+        CHECK(probes < 20000);
+        size_t matches = 0, slot = 0;
+        auto sparse = [&](int cx, int cz) {
+            return cx == 0 && cz == 0 ? slot : SIZE_MAX;
+        };
+        for (size_t revision = 0; revision < 2; ++revision) {
+            nearby.ForEach(0, 0, epoch + revision, columns.size(), sparse, [&](size_t i) {
+                CHECK(i == slot);
+                ++matches;
+            });
+            ++slot;
+        }
+        CHECK(matches == 2);
+    }
+
     QuadUploadRanges split;
     split.Include({1, 3}, 400);
     split.Include({1000, 1002}, 400);
