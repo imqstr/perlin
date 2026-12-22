@@ -5,6 +5,7 @@
 #include "client/ui/TextEdit.hpp"
 #include "util/Paths.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -99,7 +100,8 @@ int main() {
     fs::create_directories(root / "work");
     const auto src = (root / "project.perlinreplay").string();
     Check(recorder.Start((root / "work").string(), meta, {}, error), "start replay fixture");
-    recorder.Push(replay::Dir::ToClient, 9, std::vector<uint8_t>(3, 1));
+    constexpr uint32_t textPacketId = 9;
+    recorder.Push(replay::Dir::ToClient, textPacketId, std::vector<uint8_t>(3, 1));
     Check(recorder.Stop(src, {}, error), "save replay fixture");
     const fs::path dir = replay::ReplayDirectory();
     Check(library.Import(src), "ordinary replay imports without media");
@@ -127,6 +129,49 @@ int main() {
           "report missing clip");
     Check(!fs::exists(dir / "project_5.perlinreplay") && !fs::exists(dir / "project_5.perlinreplay.media"),
           "failed import leaves no project");
+
+    const auto setMetadata = [&](const char* file, const char* name, const char* server, int created,
+                                 unsigned durationMs) {
+        const auto path = (dir / file).string();
+        replay::Metadata entry;
+        if (!replay::Reader::ReadMetadata(path, entry, nullptr, error))
+            return false;
+        entry.name = name;
+        entry.server = server;
+        entry.createdUnix = created;
+        entry.durationMs = durationMs;
+        return replay::UpdateArchiveFile(path, "metadata.json", entry.ToJson().Dump(2), error);
+    };
+    Check(setMetadata("project.perlinreplay", "Beta", "gamma", 100, 3000), "set first replay metadata");
+    Check(setMetadata("project_2.perlinreplay", "Alpha", "beta", 300, 2000), "set second replay metadata");
+    Check(setMetadata("project_4.perlinreplay", "Gamma", "alpha", 200, 1000), "set third replay metadata");
+    Check(library.Click(ui::kTitleReplays), "open replay library");
+    Check(title.replays.size() == 3, "list only imported archives");
+    if (title.replays.size() == 3) {
+        Check(title.replays.front().name == "Alpha", "newest replay first");
+        const auto selected = title.replays.front().file;
+        library.Click(std::string(ui::kReplayRowPrefix) + "0");
+        library.Click(ui::kReplaySort);
+        Check(title.replays.front().name == "Gamma", "descending name");
+        library.Click(ui::kReplaySort);
+        Check(title.replays.front().name == "Beta", "descending server");
+        library.Click(ui::kReplayDirection);
+        Check(title.replays.front().name == "Gamma", "ascending server");
+        library.Click(ui::kReplaySort);
+        Check(title.replays.front().durationMs == 1000, "ascending duration");
+        library.Click(ui::kReplaySort);
+        Check(std::ranges::is_sorted(title.replays, {}, &ui::ReplayEntry::sizeBytes), "ascending size");
+        library.Click(ui::kReplaySort);
+        Check(title.replays.front().created == 100, "return to ascending creation time");
+        library.Click(ui::kReplayPlay);
+        Check(played.size() == 1 && played.front() == selected, "selection follows the file across sorts");
+    }
+    library.Click(ui::kReplayFolder);
+    auto directory = replay::ReplayDirectory();
+    std::ranges::replace(directory, '\\', '/');
+    if (directory.starts_with('/'))
+        directory.erase(0, 1);
+    Check(opened.size() == 1 && opened.front() == "file:///" + directory, "open replay folder URL");
 
     fs::remove_all(root, ec);
     if (failures == 0)
