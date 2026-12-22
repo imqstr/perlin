@@ -2,6 +2,7 @@
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/HudData.hpp"
 #include "client/ui/SceneEmit.hpp"
+#include "client/ui/UiAnimation.hpp"
 #include "client/ui/draw/Style.hpp"
 #include <iostream>
 
@@ -46,6 +47,90 @@ namespace {
 
 int main() {
     McFont::Instance().UseBuiltin();
+    {
+        // Opening a container again on its kept layout draws exactly what a new layout would.
+        struct Loot : UiData {
+            std::vector<std::string> names;
+            bool Global(const std::string&, json::Value&) const override {
+                return false;
+            }
+            int CollectionSize(const std::string& collection) const override {
+                return collection == "container_items" ? static_cast<int>(names.size()) : 0;
+            }
+            bool CollectionValue(const std::string&, int index, const std::string& binding,
+                                 json::Value& out) const override {
+                const auto& name = names[static_cast<size_t>(index)];
+                if (binding == "#name")
+                    out = json::Value(name);
+                else if (binding == "#filled")
+                    out = json::Value(!name.empty());
+                else
+                    return false;
+                return true;
+            }
+        };
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "slot":{"type":"panel","size":[20,20],"controls":[
+                {"label":{"type":"label","text":"#name","bindings":[
+                    {"binding_name":"#name","binding_type":"collection","binding_collection_name":"container_items",
+                     "binding_condition":"once"}]}},
+                {"icon":{"type":"image","texture":"textures/icon","size":[16,16],"bindings":[
+                    {"binding_name":"#filled","binding_name_override":"#visible","binding_type":"collection",
+                     "binding_collection_name":"container_items"}]}}
+            ]},
+            "screen":{"type":"panel","size":[100,80],"controls":[
+                {"fade":{"type":"image","texture":"textures/fade","size":[100,80],"alpha":0,"anims":["@test.fade_in"]}},
+                {"slots":{"type":"stack_panel","orientation":"horizontal","size":[60,20],
+                    "collection_name":"container_items","controls":[
+                        {"a@test.slot":{"collection_index":0}},{"b@test.slot":{"collection_index":1}},
+                        {"c@test.slot":{"collection_index":2}}]}}
+            ]}
+        })json"));
+        BuildReport report;
+        const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+        CHECK(tree);
+        struct Screen {
+            ContainerAnimations animations;
+            UiServices services;
+            EvaluationCache cache;
+            SceneEmitter emitter;
+        };
+        const auto bind = [](Screen& screen) {
+            screen.services.anim = &screen.animations.host;
+            screen.services.animDef = [](const std::string&, const std::string&) {
+                return Parse(
+                    R"({"anim_type":"alpha","from":0,"to":1,"duration":0.2,"play_event":"screen.entrance_push"})");
+            };
+        };
+        const auto draw = [&](Screen& screen, const Loot& loot, ContainerAnimations::Clock::time_point now) {
+            screen.animations.Sample(now);
+            const auto* root = EvaluateTree(*tree, loot, screen.services, screen.cache, 100, 80);
+            return screen.emitter.Emit(*root, 100, 80, EmitLayout::Chest);
+        };
+        const auto at = [](int ms) {
+            return ContainerAnimations::Clock::time_point{} + std::chrono::milliseconds(1'000'000 + ms);
+        };
+        Loot first, second;
+        first.names = {"Bread", "", "Bow"};
+        second.names = {"Bread", "Sword", ""};
+        Screen kept;
+        bind(kept);
+        for (int ms = 0; ms <= 400; ms += 50)
+            draw(kept, first, at(ms));
+        for (const Loot* loot : {&second, &second, &first}) {
+            static int open = 1000;
+            Screen fresh;
+            bind(fresh);
+            kept.animations.Restart(at(open));
+            for (int ms = 0; ms <= 400; ms += 50) {
+                const auto again = draw(kept, *loot, at(open + ms));
+                CHECK(again.scene == draw(fresh, *loot, at(open + ms)).scene);
+                CHECK(ms > 0 || kept.cache.reusedControls > 0);
+            }
+            open += 1000;
+        }
+    }
     {
         // A slot action starts a cursor effect without changing the retained layout.
         auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({

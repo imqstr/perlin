@@ -162,10 +162,13 @@ namespace perlin::screen {
             if (live->Movement().RidingUid() != 0 && !live->HorseOpen())
                 live->Inventory().Open();
         }
-        if (!this->IsOpen())
-            return;
-        bool close = false;
         const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
+        if (!this->IsOpen()) {
+            if (live && !live->IsJava() && scale > 0)
+                this->chestUi.Prewarm(guiW, guiH);
+            return;
+        }
+        bool close = false;
         const auto guiButtons = host.inputManager.TakeGuiButtons();
         if constexpr (platform::kMobile) {
             // Handle taps before any slot, outside-drop or creative inventory action.

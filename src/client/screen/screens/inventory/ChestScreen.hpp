@@ -31,6 +31,9 @@ namespace perlin::ui {
         bool ScrollPointer(float x, float y, bool pressed, bool down);
         unsigned InteractionRevision() const;
         void Warm(const std::vector<std::string>& packDirs);
+        // Lays out one common chest per call before it is needed. The first layout of a pack's
+        // screen is several times slower than updating it.
+        void Prewarm(int guiW, int guiH);
         bool Ready() const {
             return state.load() == 2;
         }
@@ -46,6 +49,17 @@ namespace perlin::ui {
         }
 
     private:
+        // A container layout with everything needed to show it again.
+        struct Layout {
+            std::string key;
+            std::unique_ptr<Node> tree;
+            EvaluationCache cache;
+            AnimHost animations;
+        };
+        void DropLayouts();
+        void SelectLayout(const std::string& screen, const std::string& title);
+        const LNode* Evaluate(const InventoryView& view, const std::string& screen, int guiW, int guiH);
+
         UiAssets& assets;
         UiLibrary library;
         std::map<std::string, std::unique_ptr<Node>> trees;
@@ -55,6 +69,8 @@ namespace perlin::ui {
         ContainerAnimations animations;
         UiServices services;
         EvaluationCache evalCache;
+        std::vector<Layout> recentLayouts;
+        size_t prewarmed = 0;
         HudState hudState;
         const InventoryView* current = nullptr;
         std::string problem, key;

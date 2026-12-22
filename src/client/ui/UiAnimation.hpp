@@ -46,6 +46,12 @@ namespace perlin::ui {
             return Active() && now - last >= std::chrono::duration<double>(1.0 / 60.0);
         }
 
+        // Opens the screen again on a layout that is kept.
+        void Restart(Clock::time_point now = Clock::now()) {
+            Sample(now);
+            host.Reopen();
+        }
+
         void Sample(Clock::time_point now = Clock::now()) {
             last = now;
             host.now = std::chrono::duration<double>(now.time_since_epoch()).count();

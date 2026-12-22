@@ -259,8 +259,7 @@ namespace perlin::ui {
     }
 
     void ChestUi::ResetInteraction() {
-        evalCache.Reset();
-        animations.host = AnimHost{};
+        animations.Restart();
         radioSelection.clear();
         scroll = 0;
         scrollDrag = {};
@@ -328,16 +327,69 @@ namespace perlin::ui {
         state = 0;
         key.clear();
         problem.clear();
-        evalCache.Reset();
-        animations = ContainerAnimations{};
+        DropLayouts();
         trees.clear();
         overriddenNamespaces.clear();
-        contextualTree.reset();
-        contextualKey.clear();
         library = UiLibrary{};
         hudState = HudState{};
         current = nullptr;
         dumped.clear();
+    }
+
+    void ChestUi::DropLayouts() {
+        recentLayouts.clear();
+        evalCache.Reset();
+        animations = ContainerAnimations{};
+        contextualTree.reset();
+        contextualKey.clear();
+        prewarmed = 0;
+    }
+
+    void ChestUi::SelectLayout(const std::string& screen, const std::string& title) {
+        constexpr size_t maxRecent = 4;
+        const std::string wanted = screen + '\n' + title;
+        if (contextualKey == wanted)
+            return;
+        if (contextualTree) {
+            if (recentLayouts.size() == maxRecent)
+                recentLayouts.erase(recentLayouts.begin());
+            recentLayouts.push_back({std::move(contextualKey), std::move(contextualTree),
+                                     std::move(evalCache), std::move(animations.host)});
+        }
+        contextualTree.reset();
+        evalCache = {};
+        animations.host = {};
+        contextualKey = wanted;
+        if (const auto kept = std::ranges::find(recentLayouts, wanted, &Layout::key);
+            kept != recentLayouts.end()) {
+            contextualTree = std::move(kept->tree);
+            evalCache = std::move(kept->cache);
+            animations.host = std::move(kept->animations);
+            recentLayouts.erase(kept);
+        } else {
+            BuildReport report;
+            const std::string reference = screen.contains('.') ? screen : "chest." + screen;
+            contextualTree = BuildTree(library, reference, ChestTitleVariables(title), report, true);
+        }
+        ResetInteraction();
+    }
+
+    void ChestUi::Prewarm(int guiW, int guiH) {
+        struct Chest {
+            const char *screen, *title;
+            int rows;
+        };
+        static constexpr Chest common[] = {{"small_chest_screen", "container.chest", 3},
+                                           {"large_chest_screen", "container.chestDouble", 6}};
+        if (prewarmed >= std::size(common) || !CanBuild(common[prewarmed].screen))
+            return;
+        const Chest& chest = common[prewarmed++];
+        InventoryView view;
+        view.chestRows = chest.rows;
+        view.chestSlotCount = chest.rows * 9;
+        view.chestItems.resize(static_cast<size_t>(view.chestSlotCount));
+        view.title = i18n::Tr(chest.title);
+        Evaluate(view, chest.screen, guiW, guiH);
     }
 
     void ChestUi::Warm(const std::vector<std::string>& packDirs) {
@@ -351,10 +403,7 @@ namespace perlin::ui {
         key = wanted;
         state = 1;
         dumped.clear();
-        evalCache.Reset();
-        animations = ContainerAnimations{};
-        contextualTree.reset();
-        contextualKey.clear();
+        DropLayouts();
         std::vector<std::string> roots;
         const std::string data = paths::DataDir();
         if (const std::string packUi = ExtractPackUi(data, "pack_ui_chest"); !packUi.empty())
@@ -400,36 +449,31 @@ namespace perlin::ui {
         });
     }
 
-    bool ChestUi::Build(const InventoryView& view, const std::string& screen, int guiW, int guiH,
-                        SceneDoc& doc, float (&panel)[4]) {
-        if (!CanBuild(screen))
-            return false;
-        const std::string context = screen + '\n' + view.title;
-        if (contextualKey != context) {
-            ResetInteraction();
-            contextualKey = context;
-            BuildReport report;
-            const std::string reference = screen.contains('.') ? screen : "chest." + screen;
-            contextualTree = BuildTree(library, reference, ChestTitleVariables(view.title), report, true);
-        }
+    const LNode* ChestUi::Evaluate(const InventoryView& view, const std::string& screen, int guiW, int guiH) {
+        SelectLayout(screen, view.title);
         const Node* tree = contextualTree.get();
         if (!tree && !screen.contains('.')) {
             const auto fallback =
                 trees.find(view.chestRows > 3 ? "large_chest_screen" : "small_chest_screen");
             if (fallback == trees.end())
-                return false;
+                return nullptr;
             tree = fallback->second.get();
         }
         if (!tree)
-            return false;
+            return nullptr;
         ChestData data(view, assets);
         services.scrollOffset = scroll;
         // Reuse unchanged slot controls. Item artwork, cursor and tooltip still read the live view.
         services.contentGeneration = (i18n::Lang::Get().Version() << 32) ^ assets.Generation() ^
                                      ((uint64_t(McFont::Instance().Version()) + TenFont::Revision()) << 8);
         animations.Sample();
-        const auto* root = EvaluateTree(*tree, data, services, evalCache, static_cast<float>(guiW),
-                                        static_cast<float>(guiH));
+        return EvaluateTree(*tree, data, services, evalCache, static_cast<float>(guiW),
+                            static_cast<float>(guiH));
+    }
+
+    bool ChestUi::Build(const InventoryView& view, const std::string& screen, int guiW, int guiH,
+                        SceneDoc& doc, float (&panel)[4]) {
+        const LNode* root = CanBuild(screen) ? Evaluate(view, screen, guiW, guiH) : nullptr;
         if (!root)
             return false;
         current = &view;
