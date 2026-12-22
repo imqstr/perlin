@@ -860,7 +860,9 @@ namespace perlin::screen {
         if (options.showHud && !replayCtl.Playing() && !screens.AnyCoveringOpen() && !worldCovered() &&
             (camera.mode == PerspectiveMode::FirstPerson || options.thirdPersonCrosshair) &&
             hudState.mode != ui::GameMode::Spectator && !inputManager.Raw().TouchInteract() &&
-            hud->Cursor(live && live->IsJava(), hudState.javaAttackIndicator, cursor))
+            // A Java pack's 15x15 crosshair keeps its own placement on Bedrock servers too.
+            hud->Cursor((live && live->IsJava()) || (levelRenderer && levelRenderer->JavaCrosshair()),
+                        hudState.javaAttackIndicator, cursor))
             renderer->DrawHudCursor(cursor);
     }
 }

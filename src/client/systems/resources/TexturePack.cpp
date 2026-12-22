@@ -497,8 +497,11 @@ namespace perlin {
                     return finish(rel);
                 }
             for (const auto& rel : paths)
-                if ((l->java || l->legacyGui) && LoadJava(*l, rel, out))
+                if ((l->java || l->legacyGui) && LoadJava(*l, rel, out)) {
+                    if (match)
+                        match->java = true;
                     return finish(rel);
+                }
         }
         return false;
     }

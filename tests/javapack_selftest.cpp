@@ -153,6 +153,9 @@ int main() {
         CHECK(pack.Load("textures/ui/attack_track.png", t) && t.width == 16 && t.height == 4 &&
               Pixel(t, 0, 0, 10, 20, 30));
         CHECK(pack.Load("textures/ui/attack_fill.png", t) && Pixel(t, 15, 3, 40, 50, 60));
+        TexturePack::Match cross{};
+        CHECK(pack.LoadCandidates({"textures/ui/cross_hair.png"}, t, &cross) && t.width == 15 &&
+              t.height == 15 && cross.java);
         CHECK(pack.Load("textures/ui/attack_ready.png", t) && t.height == 16 && Pixel(t, 15, 15, 70, 80, 90));
         CHECK(pack.Load("textures/blocks/planks_oak.png", t) && t.width == 16 &&
               Pixel(t, 3, 3, 150, 100, 50));
@@ -249,11 +252,14 @@ int main() {
         // An exact PNG in the high priority pack beats a lower-priority
         // matching path/extension, even when the caller prefers that extension.
         WriteFile(tmp / "packs/Low/textures/blocks/stone.tga", oak.png());
+        WriteFile(tmp / "packs/Low/textures/ui/cross_hair.png", oak.png());
         std::string error;
         CHECK(pack.OpenStack((tmp / "packs").string(), {"#hybrid.mcpack", "Low"}, error));
         Texture t;
         CHECK(pack.LoadCandidates({"textures/blocks/stone.tga", "textures/blocks/stone.png"}, t) &&
               t.width == 32);
+        TexturePack::Match cross{};
+        CHECK(pack.LoadCandidates({"textures/ui/cross_hair.png"}, t, &cross) && t.width == 16 && !cross.java);
     }
 
     fs::remove_all(tmp);

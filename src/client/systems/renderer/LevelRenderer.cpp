@@ -137,15 +137,17 @@ namespace perlin {
             return LoadTexture(root + file, out);
         };
         if (!crosshairLoaded) {
-            const auto loadOverride = [&](const char* file, Texture& out) {
+            const auto loadOverride = [&](const char* file, Texture& out,
+                                          TexturePack::Match* match = nullptr) {
                 for (const std::string& dir : serverPacks.Directories())
                     if (LoadTexture(dir + "/" + file, out) && out.width > 0)
                         return true;
-                return pack.Load(file, out) && out.width > 0;
+                return pack.LoadCandidates({file}, out, match) && out.width > 0;
             };
+            TexturePack::Match crossMatch{};
             Texture cross, track, fill, ready, bedrock;
             const std::string javaAssets = clientassets::Directory(paths::DataDir()) + "/";
-            if (loadOverride("textures/ui/cross_hair.png", cross)) {
+            if (loadOverride("textures/ui/cross_hair.png", cross, &crossMatch)) {
                 bedrock = cross;
             } else {
                 LoadTexture(javaAssets + "crosshair.png", cross);
@@ -162,6 +164,7 @@ namespace perlin {
             if (!loadOverride("textures/ui/attack_ready.png", ready))
                 LoadTexture(javaAssets + "attack_ready.png", ready);
             context.UploadCrosshair(ui::CursorAtlas(cross, track, fill, ready, bedrock));
+            javaCrosshair = crossMatch.java;
             crosshairLoaded = true;
         }
         if (!load("textures/environment/sun.png", sun) ||

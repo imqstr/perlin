@@ -29,6 +29,8 @@ namespace perlin {
         struct Match {
             size_t layer;
             std::string path;
+            // Cut from a Java texture instead of a file at `path`.
+            bool java = false;
         };
         bool LoadCandidates(const std::vector<std::string>& paths, Texture& out,
                             Match* match = nullptr) const;

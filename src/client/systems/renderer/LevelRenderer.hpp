@@ -40,6 +40,10 @@ namespace perlin {
         }
 
         void ReloadAssetsIfNeeded(bool worldRequested = true);
+        // The crosshair image was cut from a Java texture pack.
+        bool JavaCrosshair() const {
+            return javaCrosshair;
+        }
         void DeferVanillaAssets() {
             deferVanilla = true;
         }
@@ -308,7 +312,7 @@ namespace perlin {
         uint32_t serverPackGeneration = 0;
         bool serverPackGenerationKnown = false, serverPackReloadPending = false;
         std::chrono::steady_clock::time_point serverPacksChangedAt;
-        bool crosshairLoaded = false;
+        bool crosshairLoaded = false, javaCrosshair = false;
         bool tintsWereReady = false;
         int uploadedTiles = 0;
         std::chrono::steady_clock::time_point lastAssetAttempt;
