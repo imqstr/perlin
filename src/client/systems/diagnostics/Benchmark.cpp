@@ -40,9 +40,9 @@ namespace perlin::bench {
             return totalMs > 0 ? 1000.0 * count / totalMs : 0.0;
         }
 
-        std::string Num(double v, int digits = 2) {
+        std::string FormatNumber(double value, int digits = 2) {
             char buf[64];
-            std::snprintf(buf, sizeof(buf), "%.*f", digits, std::isfinite(v) ? v : 0.0);
+            std::snprintf(buf, sizeof(buf), "%.*f", digits, std::isfinite(value) ? value : 0.0);
             return buf;
         }
     }
@@ -234,92 +234,121 @@ namespace perlin::bench {
         peakPending = std::max(peakPending, pending);
     }
 
-    std::string ToJson(const Report& r) {
-        const Stats& s = r.stats;
-        std::string j = "{\n";
-        j += "  \"version\": 3,\n";
-        j += "  \"build\": \"" + json::Escape(r.build) + "\",\n";
-        j += "  \"platform\": \"" + json::Escape(r.platform) + "\",\n";
-        j += "  \"renderer\": \"" + json::Escape(r.renderer) + "\",\n";
-        j += "  \"gpu\": \"" + json::Escape(r.gpu) + "\",\n";
-        j += "  \"shader_pack\": \"" + json::Escape(r.shaderPack) + "\",\n";
-        j += "  \"resolution\": [" + std::to_string(r.width) + ", " + std::to_string(r.height) + "],\n";
-        j += "  \"render_scale\": " + Num(r.renderScale) + ",\n";
-        j += "  \"render_distance\": " + std::to_string(r.renderDistance) + ",\n";
-        j += "  \"vsync\": " + std::string(r.vsync ? "true" : "false") + ",\n";
-        j += "  \"max_fps\": " + std::to_string(r.maxFps) + ",\n";
-        j += "  \"frame_generation\": " + std::to_string(r.frameGen) + ",\n";
-        j += "  \"seed\": " + std::to_string(r.settings.seed) + ",\n";
-        if (r.settings.scene != Scene::None) {
-            const auto& telemetry = r.telemetry;
-            j += "  \"path\": \"" + std::string(SceneName(r.settings.scene)) + "\",\n";
-            j += "  \"scene\": {\"requested_distance\": " + std::to_string(r.settings.requestedDistance) +
-                 ", \"actors\": " + std::to_string(r.settings.sceneActors) +
-                 ", \"peak_considered\": " + std::to_string(telemetry.scenePeakConsidered) +
-                 ", \"peak_drawn\": " + std::to_string(telemetry.scenePeakDrawn) + ", \"mean_drawn\": " +
-                 Num(telemetry.samples ? double(telemetry.sceneDrawn) / telemetry.samples : 0.0) +
-                 ", \"empty_frames\": " + std::to_string(telemetry.sceneEmptyFrames) + "},\n";
-        } else
-            j += "  \"path\": \"" + std::string(r.settings.moving ? "flight" : "still") + "\",\n";
-        j += "  \"warmup_seconds\": " + Num(r.settings.warmupSeconds) + ",\n";
-        j += "  \"frames\": " + std::to_string(s.frames) + ",\n";
-        j += "  \"seconds\": " + Num(s.seconds, 3) + ",\n";
-        j += "  \"average_fps\": " + Num(s.averageFps) + ",\n";
-        j += "  \"low_1_percent_fps\": " + Num(s.low1Fps) + ",\n";
-        j += "  \"low_0_1_percent_fps\": " + Num(s.low01Fps) + ",\n";
-        j += "  \"generated_frames\": " + std::to_string(s.generatedFrames) + ",\n";
-        j += "  \"shown_fps\": " + Num(s.shownFps) + ",\n";
-        j += "  \"shown_interval_median_ms\": " + Num(s.shownIntervalMedianMs) + ",\n";
-        j += "  \"shown_interval_p95_ms\": " + Num(s.shownIntervalP95Ms) + ",\n";
-        j += "  \"frame_ms\": {\"best\": " + Num(s.bestMs, 3) + ", \"median\": " + Num(s.medianMs, 3) +
-             ", \"p95\": " + Num(s.p95Ms, 3) + ", \"p99\": " + Num(s.p99Ms, 3) +
-             ", \"worst\": " + Num(s.worstMs, 3) + "},\n";
-        j += "  \"hitches\": " + std::to_string(s.hitches) + ",\n";
-        j += "  \"slowest_1_percent_fps\": " + Num(s.slowest1Fps) + ",\n";
-        j += "  \"slowest_0_1_percent_fps\": " + Num(s.slowest01Fps) + ",\n";
-        const auto& t = r.telemetry;
-        const auto average = [&](double total) {
-            return Num(t.samples ? total / t.samples : 0, 4);
-        };
-        j += "  \"telemetry\": {\"samples\": " + std::to_string(t.samples) +
-             ", \"frame_workers\": " + std::to_string(t.frameWorkers) +
-             ", \"mean_begin_acquire_ms\": " + average(t.beginAcquireMs) +
-             ", \"mean_selection_ms\": " + average(t.selectionMs) +
-             ", \"mean_entity_ms\": " + average(t.entityMs) + ", \"mean_submit_ms\": " + average(t.submitMs) +
-             ", \"mean_present_ms\": " + average(t.presentMs) +
-             ", \"mean_pacing_ms\": " + average(t.pacingMs) +
-             ", \"gpu_samples\": " + std::to_string(t.gpuSamples) +
-             ", \"mean_gpu_ms\": " + (t.gpuSamples ? Num(t.gpuMs / t.gpuSamples, 4) : "null") +
-             ", \"unfocused_frames\": " + std::to_string(t.unfocusedFrames) +
-             ", \"resolution_changes\": " + std::to_string(t.resolutionChanges) +
-             ", \"shader_not_ready_frames\": " + std::to_string(t.shaderNotReadyFrames) +
-             ", \"min_effective_distance\": " + std::to_string(t.minEffectiveDistance) +
-             ", \"min_granted_distance\": " + std::to_string(t.minGrantedDistance) +
-             ", \"min_scale\": " + Num(t.minScale, 4) + ", \"max_scale\": " + Num(t.maxScale, 4) +
-             ", \"meshed_at_start\": " + std::to_string(t.meshedAtStart) +
-             ", \"meshed_at_end\": " + std::to_string(t.meshedAtEnd) +
-             ", \"peak_pending\": " + std::to_string(t.peakPending) +
-             ", \"gpu_cull_frames\": " + std::to_string(t.gpuCullFrames) +
-             ", \"occlusion_frames\": " + std::to_string(t.occlusionFrames) +
-             ", \"reused_cull_frames\": " + std::to_string(t.reusedCullFrames) +
-             ", \"async_cull_frames\": " + std::to_string(t.asyncCullFrames) +
-             ", \"safe_mode_frames\": " + std::to_string(t.safeModeFrames) +
-             ", \"local_index_frames\": " + std::to_string(t.localIndexFrames) +
-             ", \"late_sky_frames\": " + std::to_string(t.lateSkyFrames) +
-             ", \"bloom_masked_frames\": " + std::to_string(t.bloomMaskedFrames) +
-             ", \"hiz_dispatches\": " + std::to_string(t.hizDispatches) +
-             ", \"near_first_frames\": " + std::to_string(t.nearFirstFrames) +
-             ", \"terrain_vertex_bytes\": " + std::to_string(t.terrainVertexBytes) +
-             ", \"terrain_index_bytes\": " + std::to_string(t.terrainIndexBytes) +
-             ", \"packed_vertex_bytes\": " + std::to_string(t.packedVertexBytes) + "},\n";
-        j += "  \"frame_times_ms\": [";
-        for (size_t i = 0; i < r.frameTimesMs.size(); ++i) {
-            if (i)
-                j += ",";
-            j += Num(r.frameTimesMs[i], 4);
+    namespace {
+        void AppendConfiguration(std::string& output, const Report& report) {
+            output += "  \"version\": 3,\n";
+            output += "  \"build\": \"" + json::Escape(report.build) + "\",\n";
+            output += "  \"platform\": \"" + json::Escape(report.platform) + "\",\n";
+            output += "  \"renderer\": \"" + json::Escape(report.renderer) + "\",\n";
+            output += "  \"gpu\": \"" + json::Escape(report.gpu) + "\",\n";
+            output += "  \"shader_pack\": \"" + json::Escape(report.shaderPack) + "\",\n";
+            output += "  \"resolution\": [" + std::to_string(report.width) + ", " +
+                      std::to_string(report.height) + "],\n";
+            output += "  \"render_scale\": " + FormatNumber(report.renderScale) + ",\n";
+            output += "  \"render_distance\": " + std::to_string(report.renderDistance) + ",\n";
+            output += "  \"vsync\": " + std::string(report.vsync ? "true" : "false") + ",\n";
+            output += "  \"max_fps\": " + std::to_string(report.maxFps) + ",\n";
+            output += "  \"frame_generation\": " + std::to_string(report.frameGen) + ",\n";
+            output += "  \"seed\": " + std::to_string(report.settings.seed) + ",\n";
         }
-        j += "]\n";
-        j += "}\n";
-        return j;
+
+        void AppendScenario(std::string& output, const Report& report) {
+            if (report.settings.scene != Scene::None) {
+                const auto& telemetry = report.telemetry;
+                output += "  \"path\": \"" + std::string(SceneName(report.settings.scene)) + "\",\n";
+                output +=
+                    "  \"scene\": {\"requested_distance\": " +
+                    std::to_string(report.settings.requestedDistance) +
+                    ", \"actors\": " + std::to_string(report.settings.sceneActors) +
+                    ", \"peak_considered\": " + std::to_string(telemetry.scenePeakConsidered) +
+                    ", \"peak_drawn\": " + std::to_string(telemetry.scenePeakDrawn) + ", \"mean_drawn\": " +
+                    FormatNumber(telemetry.samples ? double(telemetry.sceneDrawn) / telemetry.samples : 0.0) +
+                    ", \"empty_frames\": " + std::to_string(telemetry.sceneEmptyFrames) + "},\n";
+            } else
+                output +=
+                    "  \"path\": \"" + std::string(report.settings.moving ? "flight" : "still") + "\",\n";
+            output += "  \"warmup_seconds\": " + FormatNumber(report.settings.warmupSeconds) + ",\n";
+        }
+
+        void AppendStatistics(std::string& output, const Stats& stats) {
+            output += "  \"frames\": " + std::to_string(stats.frames) + ",\n";
+            output += "  \"seconds\": " + FormatNumber(stats.seconds, 3) + ",\n";
+            output += "  \"average_fps\": " + FormatNumber(stats.averageFps) + ",\n";
+            output += "  \"low_1_percent_fps\": " + FormatNumber(stats.low1Fps) + ",\n";
+            output += "  \"low_0_1_percent_fps\": " + FormatNumber(stats.low01Fps) + ",\n";
+            output += "  \"generated_frames\": " + std::to_string(stats.generatedFrames) + ",\n";
+            output += "  \"shown_fps\": " + FormatNumber(stats.shownFps) + ",\n";
+            output += "  \"shown_interval_median_ms\": " + FormatNumber(stats.shownIntervalMedianMs) + ",\n";
+            output += "  \"shown_interval_p95_ms\": " + FormatNumber(stats.shownIntervalP95Ms) + ",\n";
+            output += "  \"frame_ms\": {\"best\": " + FormatNumber(stats.bestMs, 3) +
+                      ", \"median\": " + FormatNumber(stats.medianMs, 3) +
+                      ", \"p95\": " + FormatNumber(stats.p95Ms, 3) +
+                      ", \"p99\": " + FormatNumber(stats.p99Ms, 3) +
+                      ", \"worst\": " + FormatNumber(stats.worstMs, 3) + "},\n";
+            output += "  \"hitches\": " + std::to_string(stats.hitches) + ",\n";
+            output += "  \"slowest_1_percent_fps\": " + FormatNumber(stats.slowest1Fps) + ",\n";
+            output += "  \"slowest_0_1_percent_fps\": " + FormatNumber(stats.slowest01Fps) + ",\n";
+        }
+
+        void AppendTelemetry(std::string& output, const Telemetry& telemetry) {
+            const auto average = [&](double total) {
+                return FormatNumber(telemetry.samples ? total / telemetry.samples : 0, 4);
+            };
+            output +=
+                "  \"telemetry\": {\"samples\": " + std::to_string(telemetry.samples) +
+                ", \"frame_workers\": " + std::to_string(telemetry.frameWorkers) +
+                ", \"mean_begin_acquire_ms\": " + average(telemetry.beginAcquireMs) +
+                ", \"mean_selection_ms\": " + average(telemetry.selectionMs) +
+                ", \"mean_entity_ms\": " + average(telemetry.entityMs) +
+                ", \"mean_submit_ms\": " + average(telemetry.submitMs) +
+                ", \"mean_present_ms\": " + average(telemetry.presentMs) +
+                ", \"mean_pacing_ms\": " + average(telemetry.pacingMs) +
+                ", \"gpu_samples\": " + std::to_string(telemetry.gpuSamples) + ", \"mean_gpu_ms\": " +
+                (telemetry.gpuSamples ? FormatNumber(telemetry.gpuMs / telemetry.gpuSamples, 4) : "null") +
+                ", \"unfocused_frames\": " + std::to_string(telemetry.unfocusedFrames) +
+                ", \"resolution_changes\": " + std::to_string(telemetry.resolutionChanges) +
+                ", \"shader_not_ready_frames\": " + std::to_string(telemetry.shaderNotReadyFrames) +
+                ", \"min_effective_distance\": " + std::to_string(telemetry.minEffectiveDistance) +
+                ", \"min_granted_distance\": " + std::to_string(telemetry.minGrantedDistance) +
+                ", \"min_scale\": " + FormatNumber(telemetry.minScale, 4) +
+                ", \"max_scale\": " + FormatNumber(telemetry.maxScale, 4) +
+                ", \"meshed_at_start\": " + std::to_string(telemetry.meshedAtStart) +
+                ", \"meshed_at_end\": " + std::to_string(telemetry.meshedAtEnd) +
+                ", \"peak_pending\": " + std::to_string(telemetry.peakPending) +
+                ", \"gpu_cull_frames\": " + std::to_string(telemetry.gpuCullFrames) +
+                ", \"occlusion_frames\": " + std::to_string(telemetry.occlusionFrames) +
+                ", \"reused_cull_frames\": " + std::to_string(telemetry.reusedCullFrames) +
+                ", \"async_cull_frames\": " + std::to_string(telemetry.asyncCullFrames) +
+                ", \"safe_mode_frames\": " + std::to_string(telemetry.safeModeFrames) +
+                ", \"local_index_frames\": " + std::to_string(telemetry.localIndexFrames) +
+                ", \"late_sky_frames\": " + std::to_string(telemetry.lateSkyFrames) +
+                ", \"bloom_masked_frames\": " + std::to_string(telemetry.bloomMaskedFrames) +
+                ", \"hiz_dispatches\": " + std::to_string(telemetry.hizDispatches) +
+                ", \"near_first_frames\": " + std::to_string(telemetry.nearFirstFrames) +
+                ", \"terrain_vertex_bytes\": " + std::to_string(telemetry.terrainVertexBytes) +
+                ", \"terrain_index_bytes\": " + std::to_string(telemetry.terrainIndexBytes) +
+                ", \"packed_vertex_bytes\": " + std::to_string(telemetry.packedVertexBytes) + "},\n";
+        }
+
+        void AppendFrameTimes(std::string& output, const std::vector<double>& frameTimesMs) {
+            output += "  \"frame_times_ms\": [";
+            for (size_t i = 0; i < frameTimesMs.size(); ++i) {
+                if (i)
+                    output += ",";
+                output += FormatNumber(frameTimesMs[i], 4);
+            }
+            output += "]\n";
+        }
+    }
+
+    std::string ToJson(const Report& report) {
+        std::string output = "{\n";
+        AppendConfiguration(output, report);
+        AppendScenario(output, report);
+        AppendStatistics(output, report.stats);
+        AppendTelemetry(output, report.telemetry);
+        AppendFrameTimes(output, report.frameTimesMs);
+        output += "}\n";
+        return output;
     }
 }
