@@ -123,6 +123,7 @@ namespace perlin {
             return v;
         }
 
+        // Mod holds expire in real time. External controls instead follow the local player tick.
         void Hold(Action action, std::chrono::steady_clock::time_point until) {
             holds[static_cast<size_t>(action)] = until;
         }
@@ -149,6 +150,8 @@ namespace perlin {
         }
 
     private:
+        void RecordGrabEscape();
+        void PollLookAndScroll();
         void Dispatch(const Binding& pressedBinding, bool ctrl = false);
         bool Matches(Action action, const Binding& binding) const;
         bool ActionAllowed(Action action, bool applyServerLocks) const;
