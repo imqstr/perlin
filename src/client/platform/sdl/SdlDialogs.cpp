@@ -2,7 +2,9 @@
 #include "util/Log.hpp"
 
 #include <SDL3/SDL.h>
+#include <iterator>
 #include <memory>
+#include <string_view>
 #include <string>
 
 #if defined(PERLIN_MOBILE) || defined(__EMSCRIPTEN__)
@@ -12,7 +14,6 @@
 #endif
 #if defined(__ANDROID__)
 #include <jni.h>
-#include <string_view>
 #elif defined(PERLIN_IOS)
 #include "client/platform/ios/DocumentPicker.hpp"
 #elif defined(__EMSCRIPTEN__)
@@ -149,7 +150,8 @@ namespace {
             return true;
         }
         mz_zip_archive zip{};
-        if (!mz_zip_writer_init_heap(&zip, 0, 1 << 20))
+        constexpr size_t initialArchiveBytes = 1 << 20;
+        if (!mz_zip_writer_init_heap(&zip, 0, initialArchiveBytes))
             return false;
         size_t files = 0;
         for (const fs::directory_entry& e : fs::recursive_directory_iterator(path, ec)) {
@@ -179,8 +181,9 @@ void AppPlatform_SDL::OpenUrl(const std::string& url) {
         return;
     }
 #ifdef __EMSCRIPTEN__
-    if (url.starts_with("file://")) {
-        std::string path = url.substr(7);
+    constexpr std::string_view fileScheme = "file://";
+    if (url.starts_with(fileScheme)) {
+        std::string path = url.substr(fileScheme.size());
         while (path.starts_with("//"))
             path.erase(0, 1);
         if (!path.starts_with("/"))
@@ -240,6 +243,17 @@ namespace {
 
 #ifdef __EMSCRIPTEN__
     AppPlatform_SDL* gWebPicker = nullptr;
+
+    const char* WebImportTypes(std::string_view kind, bool image) {
+        if (kind == "replay_media")
+            return "image/*,audio/*,video/*";
+        if (image)
+            return "image/png";
+        return ".zip,.mcpack,.mcaddon,.mcworld,.mctemplate,.wasm,.png";
+    }
+#elif !defined(PERLIN_IOS) && !defined(PERLIN_UWP)
+    constexpr SDL_DialogFileFilter kReplayMedia[] = {
+        {"Replay media", "png;jpg;jpeg;bmp;webp;mp4;mkv;mov;webm;avi;gif;mp3;wav;ogg;flac;m4a;aac;opus"}};
 #endif
 }
 
@@ -289,10 +303,7 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
 #elif defined(__EMSCRIPTEN__)
     gWebPicker = this;
     const auto prefix = perlin::platform::ImportPrefix(kind);
-    perlin_js_pick_file(kind == "replay_media" ? "image/*,audio/*,video/*"
-                        : image                ? "image/png"
-                                               : ".zip,.mcpack,.mcaddon,.mcworld,.mctemplate,.wasm,.png",
-                        ImportDir().c_str(), prefix.c_str());
+    perlin_js_pick_file(WebImportTypes(kind, image), ImportDir().c_str(), prefix.c_str());
     return true;
 #elif defined(SDL_PLATFORM_ANDROID)
     struct Request {
@@ -305,17 +316,14 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
             std::unique_ptr<Request> request(static_cast<Request*>(data));
             static const SDL_DialogFileFilter kImages[] = {{"PNG image", "png"}};
             SDL_PropertiesID props = SDL_CreateProperties();
-            static const SDL_DialogFileFilter kMedia[] = {
-                {"Replay media",
-                 "png;jpg;jpeg;bmp;webp;mp4;mkv;mov;webm;avi;gif;mp3;wav;ogg;flac;m4a;aac;opus"}};
             if (request->kind == "replay_media") {
                 SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER,
-                                       const_cast<SDL_DialogFileFilter*>(kMedia));
-                SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 1);
+                                       const_cast<SDL_DialogFileFilter*>(kReplayMedia));
+                SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, std::size(kReplayMedia));
             } else if (request->image) {
                 SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER,
                                        const_cast<SDL_DialogFileFilter*>(kImages));
-                SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 1);
+                SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, std::size(kImages));
             }
             SDL_SetBooleanProperty(props, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
             SDL_ShowFileDialogWithProperties(
@@ -341,9 +349,6 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
         return false;
     SDL_RunOnMainThread(
         [](void* userdata) {
-            static const SDL_DialogFileFilter filters[] = {
-                {"Replay media",
-                 "png;jpg;jpeg;bmp;webp;mp4;mkv;mov;webm;avi;gif;mp3;wav;ogg;flac;m4a;aac;opus"}};
             SDL_ShowOpenFileDialog(
                 [](void* context, const char* const* files, int) {
                     if (!files)
@@ -352,7 +357,7 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
                     for (auto f = files; *f; ++f)
                         self->PushDropped(*f);
                 },
-                userdata, nullptr, filters, 1, nullptr, true);
+                userdata, nullptr, kReplayMedia, std::size(kReplayMedia), nullptr, true);
         },
         this, false);
     return true;
@@ -370,23 +375,22 @@ bool AppPlatform_SDL::ConfirmDialog(const std::string& title, const std::string&
 #ifdef __EMSCRIPTEN__
     return perlin_js_confirm(title.c_str(), message.c_str()) == 1;
 #else
-    SDL_MessageBoxButtonData buttons[2] = {};
-    buttons[0].flags = SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT;
-    buttons[0].buttonID = 1;
-    buttons[0].text = "Yes";
-    buttons[1].flags = SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT;
-    buttons[1].buttonID = 0;
-    buttons[1].text = "No";
+    constexpr int confirm = 1;
+    constexpr int cancel = 0;
+    constexpr SDL_MessageBoxButtonData buttons[] = {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, confirm, "Yes"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, cancel, "No"},
+    };
     SDL_MessageBoxData data = {};
     data.flags = SDL_MESSAGEBOX_INFORMATION;
     data.window = window;
     data.title = title.c_str();
     data.message = message.c_str();
-    data.numbuttons = 2;
+    data.numbuttons = std::size(buttons);
     data.buttons = buttons;
-    int pressed = 0;
+    int pressed = cancel;
     if (!SDL_ShowMessageBox(&data, &pressed))
         return false;
-    return pressed == 1;
+    return pressed == confirm;
 #endif
 }
