@@ -223,6 +223,31 @@ namespace perlin::selftest {
                     clientEvents[0].kind == GameSession::ReplayClientEvent::Kind::Swing,
                 "outgoing replay packet decoding binds its recording's profile");
 
+        proto::PlayerActionPacket direct;
+        direct.action = proto::Action::StartBreak;
+        direct.position = {1, 64, 2};
+        direct.face = 1;
+        current.InjectClientPacket(direct.kId, Wire(direct, kBedrockProtocol));
+
+        proto::PlayerAuthInputPacket input;
+        input.inputData = {proto::InputData::BlockAction};
+        input.blockAction = std::vector<proto::PlayerAuthInputPacketBlockActionEntry>{
+            {proto::Action::StartBreak, {3, 65, 4}, 2}, {proto::Action::StartBreak, {5, 66, 6}, 3}};
+        current.InjectClientPacket(input.kId, Wire(input, kBedrockProtocol));
+        clientEvents.clear();
+        current.TakeReplayClientEvents(clientEvents);
+        t.Check(clientEvents.size() == 3, "direct and embedded replay actions are each dispatched once");
+        if (clientEvents.size() == 3) {
+            for (int i = 0; i < 3; ++i) {
+                const auto& event = clientEvents[static_cast<size_t>(i)];
+                t.Check(event.kind == GameSession::ReplayClientEvent::Kind::BlockAction &&
+                            event.action == static_cast<uint32_t>(proto::Action::StartBreak) &&
+                            event.x == 1 + 2 * i && event.y == 64 + i && event.z == 2 + 2 * i &&
+                            event.face == i + 1,
+                        "block actions preserve wire order, position and face");
+            }
+        }
+
         // Queue a second packet while the worker is blocked in the first. A
         // profile reset must not reinterpret bytes already in its queue.
         Registry(older, 17);
