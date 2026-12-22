@@ -188,6 +188,7 @@ namespace perlin::entity {
             float pixelScale = 0;
             float lineWidthPx = 2.5f;
             bool bedrockOutline = false;
+            bool upscaledOutline = false;
             glm::dvec3 outlineLo{0.0}, outlineHi{0.0};
             std::vector<std::pair<glm::dvec3, glm::dvec3>> outlineShape;
             bool blobShadows = true;

@@ -249,6 +249,7 @@ namespace perlin::session {
         int networkId = 0;
         std::string headTexture;
         std::optional<int64_t> mapId;
+        std::vector<std::string> canPlaceOn;
         bool Empty() const {
             return name.empty() || count <= 0;
         }

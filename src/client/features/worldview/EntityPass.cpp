@@ -1,6 +1,7 @@
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
+#include "client/features/worldview/BlockOutline.hpp"
 #include "client/features/worldview/ParticleBlockCache.hpp"
 #include "client/features/worldview/SleepingBed.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
@@ -465,24 +466,38 @@ namespace perlin::worldview {
         }
         if (interaction.aimHit.kind == AimHit::Kind::Block &&
             (options.showHud || (preview && PERLIN_ENV("PERLIN_PREVIEW_AIM")))) {
-            ein.outline = true;
             ein.bedrockOutline = options.BedrockRendering();
-            if (ein.bedrockOutline)
+            if (ein.bedrockOutline) {
+                if (!f.live && !previewLevel)
+                    return ein;
+                if (f.live) {
+                    if (f.live->Spectator() || f.live->World().DimensionChanging())
+                        return ein;
+                    if (!f.live->IsJava() &&
+                        ui::GameModeFromProtocol(f.live->GameType()) == ui::GameMode::Adventure) {
+                        const auto& hit = interaction.aimHit;
+                        const auto id = f.live->NetLevel().GetBlock(hit.bx, hit.by, hit.bz);
+                        const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+                        if (!AdventureOutline(BlockPalette::Instance().Name(id), held,
+                                              f.live->Player().MayMine()))
+                            return ein;
+                    }
+                }
+                const auto& level = f.live ? f.live->NetLevel() : *previewLevel;
+                ein.outline = BedrockOutline(
+                    interaction.aimHit, level, levelRenderer ? &levelRenderer->Blocks() : nullptr,
+                    f.live ? &f.live->BlockEntities() : nullptr, ein.outlineLo, ein.outlineHi);
                 ein.outlineColor = 0xff000000u;
+                ein.upscaledOutline = f.params.renderScale < 1.0f;
+            } else {
+                ein.outline = true;
+                ein.outlineLo = interaction.aimHit.boxLo;
+                ein.outlineHi = interaction.aimHit.boxHi;
+                ein.outlineShape = interaction.aimHit.shape;
+            }
             if (const auto color = modHost.ModOutline()) {
                 ein.outlineColor = *color;
-                ein.outline = (*color >> 24) != 0;
-            }
-            ein.outlineLo = interaction.aimHit.boxLo;
-            ein.outlineHi = interaction.aimHit.boxHi;
-            if (ein.bedrockOutline) {
-                // Bedrock outlines one enclosing box. Keep ray hits and collision shapes unchanged.
-                for (const auto& [lo, hi] : interaction.aimHit.shape) {
-                    ein.outlineLo = glm::min(ein.outlineLo, lo);
-                    ein.outlineHi = glm::max(ein.outlineHi, hi);
-                }
-            } else {
-                ein.outlineShape = interaction.aimHit.shape;
+                ein.outline = ein.outline && (*color >> 24) != 0;
             }
         }
         return ein;

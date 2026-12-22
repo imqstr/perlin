@@ -1,3 +1,4 @@
+#include "client/systems/blocks/BlockOutlineShape.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "client/systems/blocks/BlockPassability.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -168,6 +170,7 @@ namespace perlin {
         struct SelectionTable {
             struct Shape {
                 uint8_t pick = 1;
+                std::optional<physics::Box> outline;
                 std::vector<physics::Box> boxes;
             };
             std::vector<Shape> shapes;
@@ -201,8 +204,14 @@ namespace perlin {
                         std::memcpy(v, d + p, 24);
                         s.boxes.push_back({v[0], v[1], v[2], v[3], v[4], v[5]});
                     }
-                    if (d[p++])
-                        p += 24;
+                    if (d[p++]) {
+                        float v[6];
+                        if (!have(sizeof(v)))
+                            return t;
+                        std::memcpy(v, d + p, sizeof(v));
+                        s.outline = physics::Box{v[0], v[1], v[2], v[3], v[4], v[5]};
+                        p += sizeof(v);
+                    }
                     t.shapes.push_back(std::move(s));
                 }
                 t.byHash.reserve(recordCount);
@@ -217,6 +226,20 @@ namespace perlin {
             }();
             return table;
         }
+
+        const SelectionTable::Shape* SelectionFor(uint16_t id) {
+            const auto& t = Selections();
+            const auto& palette = BlockPalette::Instance();
+            auto it = t.byHash.find(palette.NetworkId(id));
+            if (it == t.byHash.end())
+                it = t.byHash.find(palette.CurrentHash(id));
+            return it != t.byHash.end() && it->second < t.shapes.size() ? &t.shapes[it->second] : nullptr;
+        }
+    }
+
+    const physics::Box* BlockOutlineShape(uint16_t id) {
+        const auto* shape = SelectionFor(id);
+        return shape && shape->outline ? &*shape->outline : nullptr;
     }
 
     physics::bds::ScaffoldingCell LevelCollision::ClimberCell(int x, int y, int z) const {
@@ -307,15 +330,10 @@ namespace perlin {
             return !out.empty();
         }
         if (info.kind == Kind::Plain || info.kind == Kind::Door) {
-            const SelectionTable& t = Selections();
-            auto it = t.byHash.find(BlockPalette::Instance().NetworkId(id));
-            if (it == t.byHash.end())
-                it = t.byHash.find(BlockPalette::Instance().CurrentHash(id));
-            if (it != t.byHash.end()) {
-                const SelectionTable::Shape& s = t.shapes[it->second];
-                if (s.pick != 1 || s.boxes.empty())
+            if (const auto* s = SelectionFor(id)) {
+                if (s->pick != 1 || s->boxes.empty())
                     return false;
-                out = s.boxes;
+                out = s->boxes;
                 return true;
             }
         }

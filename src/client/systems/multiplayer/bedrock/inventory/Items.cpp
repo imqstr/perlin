@@ -114,10 +114,13 @@ namespace perlin {
                 game.blockNamesLearned = true;
             }
         }
-        if (const auto* with = std::get_if<ItemExtraDataWithBlockingTick>(&raw.extra))
+        if (const auto* with = std::get_if<ItemExtraDataWithBlockingTick>(&raw.extra)) {
             info.canDestroy = with->canDestroy;
-        else if (const auto* without = std::get_if<ItemExtraDataWithoutBlockingTick>(&raw.extra))
+            info.canPlaceOn = with->canPlaceOn;
+        } else if (const auto* without = std::get_if<ItemExtraDataWithoutBlockingTick>(&raw.extra)) {
             info.canDestroy = without->canDestroy;
+            info.canPlaceOn = without->canPlaceOn;
+        }
         if (const auto* nbt = bedrock::actions::NbtOf(raw)) {
             int damage = 0;
             FindNbtString(*nbt, "Name", info.customName);

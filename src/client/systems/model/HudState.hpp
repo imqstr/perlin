@@ -32,6 +32,7 @@ namespace perlin::ui {
         std::string headTexture;
         CrossbowState crossbow;
         std::optional<int64_t> mapId;
+        std::vector<std::string> canPlaceOn;
         bool Empty() const {
             return name.empty() || count <= 0;
         }
@@ -52,7 +53,8 @@ namespace perlin::ui {
                    maxDamage == o.maxDamage && enchanted == o.enchanted && customName == o.customName &&
                    hasColor == o.hasColor && color == o.color && nbtTags == o.nbtTags &&
                    enchants == o.enchants && lore == o.lore && canDestroy == o.canDestroy &&
-                   headTexture == o.headTexture && crossbow == o.crossbow && mapId == o.mapId;
+                   canPlaceOn == o.canPlaceOn && headTexture == o.headTexture && crossbow == o.crossbow &&
+                   mapId == o.mapId;
         }
     };
 

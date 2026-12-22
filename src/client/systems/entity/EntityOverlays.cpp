@@ -323,28 +323,50 @@ namespace perlin::entity {
         if (outlineFirstPiece == static_cast<size_t>(-1))
             outlineFirstPiece = pieces.size();
         double halfWidth = in.lineWidthPx * 0.5 * pixel;
+        // Classic selection uses twelve line primitives at native resolution.
+        // Our world pipeline submits triangles, so expand each edge by half a
+        // pixel in screen space, independent of FOV, distance and view angle.
+        const bool thinOutline = in.bedrockOutline && !in.upscaledOutline;
+        glm::vec3 forward{};
+        if (thinOutline && outlineFirstPiece < pieces.size()) {
+            const float yaw = glm::radians(in.cameraYaw), pitch = glm::radians(in.cameraPitch);
+            forward = {-std::sin(yaw) * std::cos(pitch), -std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
+        }
         for (const Line& l : pieces) {
-            if (lineIndex == outlineFirstPiece && in.bedrockOutline) {
+            if (lineIndex == outlineFirstPiece && in.upscaledOutline) {
                 const auto center = (in.outlineLo + in.outlineHi) * 0.5;
                 const float distance = static_cast<float>(glm::distance(center, in.camera));
                 const float factor = (distance - 2.0f) * 0.5f;
                 halfWidth = factor > 3.0f ? 0.001f : 0.003f / std::max(1.0f, factor);
             }
-            const float layer = lineIndex++ >= outlineFirstPiece ? 0.99975586f : 1.0f;
+            const bool outline = lineIndex++ >= outlineFirstPiece;
+            const bool thin = outline && thinOutline;
+            // The outside of a triangle strip can fall behind an adjoining
+            // face (notably the floor). Bias toward the eye by a pixel without
+            // changing the projected endpoints or disabling depth testing.
+            const float layer = outline && in.bedrockOutline
+                                    ? 1.0f - static_cast<float>(std::min(pixel, 0.003))
+                                    : outline ? 0.99975586f : 1.0f;
             const glm::vec3 a = glm::vec3(l.a - in.camera) * layer, b = glm::vec3(l.b - in.camera) * layer;
             const glm::vec3 dir = b - a;
             const float length = glm::length(dir);
             if (length < 1e-5f)
                 continue;
             const glm::vec3 mid = (a + b) * 0.5f;
-            glm::vec3 side = glm::cross(dir, mid);
+            const glm::vec3 normal = glm::cross(dir, mid);
+            const glm::vec3 side = thin ? normal - forward * glm::dot(normal, forward) : normal;
             if (glm::length(side) < 1e-8f)
                 continue;
-            const float halfA = static_cast<float>(halfWidth * l.width * glm::length(a));
-            const float halfB = static_cast<float>(halfWidth * l.width * glm::length(b));
+            const auto radius = [&](glm::vec3 point) {
+                if (thin)
+                    return static_cast<float>(0.5 * pixel * glm::dot(point, forward));
+                return static_cast<float>(halfWidth * l.width * glm::length(point));
+            };
+            const float halfA = radius(a), halfB = radius(b);
             const glm::vec3 sideDir = glm::normalize(side);
             const glm::vec3 along = dir / length;
-            const glm::vec3 p0 = a - along * halfA, p1 = b + along * halfB;
+            const glm::vec3 p0 = thin ? a : a - along * halfA;
+            const glm::vec3 p1 = thin ? b : b + along * halfB;
             const glm::vec3 sideA = sideDir * halfA, sideB = sideDir * halfB;
             const uint32_t base = static_cast<uint32_t>(vertices.size());
             const uint32_t endColour = l.colourEnd ? l.colourEnd : l.colour;

@@ -31,6 +31,7 @@ namespace perlin {
         item.mapId = info.mapId;
         item.lore = info.lore;
         item.canDestroy = info.canDestroy;
+        item.canPlaceOn = info.canPlaceOn;
         item.maxDamage = ui::MaxDurability(info.name);
         if (info.name.contains(':') && !info.name.starts_with("minecraft:")) {
             CustomItemDef custom;

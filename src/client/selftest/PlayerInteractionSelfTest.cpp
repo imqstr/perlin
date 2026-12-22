@@ -1,3 +1,4 @@
+#include "client/features/worldview/BlockOutline.hpp"
 #include "client/selftest/InteractionFixture.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/ItemFixtures.hpp"
@@ -326,6 +327,83 @@ namespace perlin::selftest {
             const uint16_t torch = registerBlock("minecraft:torch");
             const uint16_t stone = registerBlock("minecraft:stone");
             session.NetLevel().EnsureChunk(0, 0);
+            {
+                auto& level = session.NetLevel();
+                AimHit target;
+                target.kind = AimHit::Kind::Block;
+                target.bx = 2;
+                target.by = 64;
+                target.bz = 8;
+                glm::dvec3 lo{}, hi{};
+                const auto outline = [&]() {
+                    return worldview::BedrockOutline(target, level, nullptr, &session.BlockEntities(), lo,
+                                                     hi);
+                };
+                t.Check(!outline(), "stale hit on air has no outline");
+                level.SetBlock(2, 64, 8, stone);
+                t.Check(outline() && lo == glm::dvec3(2, 64, 8) && hi == glm::dvec3(3, 65, 9),
+                        "outline follows the current block");
+                target.buildAssist = true;
+                t.Check(!outline(), "downward placement assist does not create a visible target");
+                target.buildAssist = false;
+                target.kind = AimHit::Kind::Entity;
+                t.Check(!outline(), "entity hit suppresses the block behind it");
+                target.kind = AimHit::Kind::Block;
+                const auto chest = registerBlock("minecraft:chest");
+                level.SetBlock(2, 64, 8, chest);
+                level.SetBlock(3, 64, 8, chest);
+                t.Check(outline() && hi.x <= 3, "adjacent unpaired chests stay separate");
+                auto data = json::Value::MakeObject();
+                data.Set("pairx", json::Value(3));
+                data.Set("pairz", json::Value(8));
+                session.BlockEntities().Set(2, 64, 8, data);
+                t.Check(outline() && hi.x > 3 && lo.x < 3, "paired chest has one enclosing outline");
+                target.bx = 3;
+                t.Check(outline() && lo.x < 3 && hi.x > 3, "one-sided pairing works from either chest half");
+                target.bx = 2;
+                level.SetBlock(3, 64, 8, 0);
+                t.Check(outline() && hi.x <= 3, "removed chest half stops extending the outline");
+                session.BlockEntities().Remove(2, 64, 8);
+                using State = BlockPalette::StateValue;
+                level.SetBlock(2, 64, 8, registerBlock("minecraft:water"));
+                t.Check(!outline(), "bucket hit on water does not draw a block outline");
+                const auto bedHalf = [&](int head) {
+                    const std::vector<std::pair<std::string, State>> states{
+                        {"direction", {State::Int, 0, {}}},
+                        {"head_piece_bit", {State::Bool, head, {}}},
+                        {"occupied_bit", {State::Bool, 0, {}}}};
+                    const auto hash = BlockPalette::HashState("minecraft:bed", states);
+                    palette.LearnState(hash, "minecraft:bed", states);
+                    return palette.Intern(hash);
+                };
+                level.SetBlock(2, 64, 8, bedHalf(0));
+                level.SetBlock(2, 64, 9, bedHalf(1));
+                t.Check(outline() && lo.z == 8 && hi.z == 10, "bed spans both matching halves");
+                target.bz = 9;
+                t.Check(outline() && lo.z == 8 && hi.z == 10, "bed outline is independent of aimed half");
+                target.bz = 8;
+                level.SetBlock(2, 64, 9, 0);
+                const auto potatoes =
+                    BlockPalette::HashState("minecraft:potatoes", {{"growth", {State::Int, 0, {}}}});
+                palette.LearnState(potatoes, "minecraft:potatoes", {{"growth", {State::Int, 0, {}}}});
+                level.SetBlock(2, 64, 8, palette.Intern(potatoes));
+                t.Check(outline() && hi.y > 64.085 && hi.y < 64.086,
+                        "young potatoes use visual height instead of the taller pick box");
+                level.SetBlock(2, 64, 8, 0);
+
+                ui::HudItem hand;
+                t.Check(!worldview::AdventureOutline("minecraft:stone", hand, true) &&
+                            worldview::AdventureOutline("minecraft:chest", hand, false),
+                        "adventure empty hand only highlights usable targets");
+                hand.name = "minecraft:stone";
+                hand.count = 1;
+                hand.canPlaceOn = {"dirt"};
+                hand.canDestroy = {"minecraft:stone"};
+                t.Check(worldview::AdventureOutline("minecraft:dirt", hand, false) &&
+                            worldview::AdventureOutline("minecraft:stone", hand, true) &&
+                            !worldview::AdventureOutline("minecraft:stone", hand, false),
+                        "adventure placement and mining permissions are independent");
+            }
             for (int x : {2, 4, 8})
                 session.NetLevel().SetBlock(x, 64, 2, torch);
             session.NetLevel().SetBlock(6, 64, 2, stone);
