@@ -11,7 +11,68 @@ static void Check(bool ok, const char* why) {
         std::exit(1);
     }
 }
+
+static void CheckPadCorners() {
+    TouchControls controls;
+    Input input;
+    controls.SetViewport(1000, 1000);
+    controls.SetState(TouchState{});
+    input.SetCaptured(true);
+    controls.Update(input);
+
+    // Only the upper corners combine strafing with forward movement.
+    auto checkCorner = [&](float x, float y, bool left, bool forward) {
+        controls.FingerDown(input, 1, x, y);
+        controls.Update(input);
+        Check(input.IsKeyDown('A') == left && input.IsKeyDown('D') == !left,
+              "wrong strafe direction at D-pad corner");
+        Check(input.IsKeyDown('W') == forward && !input.IsKeyDown('S'),
+              "wrong longitudinal movement at D-pad corner");
+        controls.FingerUp(input, 1, x, y);
+        controls.Update(input);
+    };
+    checkCorner(100, 665, true, true);
+    checkCorner(330, 665, false, true);
+    checkCorner(100, 860, true, false);
+    checkCorner(330, 860, false, false);
+}
+
+static void CheckEditorTools() {
+    TouchControls controls;
+    Input input;
+    TouchState state;
+    state.interaction = 1;
+    state.dpad = false;
+    state.editing = true;
+    controls.SetViewport(1000, 1000);
+    controls.SetState(state);
+    controls.Update(input);
+    auto tap = [&](float x, float y) {
+        controls.FingerDown(input, 1, x, y);
+        controls.FingerUp(input, 1, x, y);
+    };
+    tap(860, 830); // Jump
+    tap(236, 500); // Enlarge
+    tap(388, 500); // Hide
+    tap(804, 500); // Done
+    std::map<std::string, TouchPlace> edited;
+    Check(controls.TakeEditResult(edited) && edited.contains("jump"), "missing edited jump button");
+    Check(edited.at("jump").hidden && edited.at("jump").scale == 1.12f, "editor lost visibility or scale");
+
+    state.layout = edited;
+    state.editing = false;
+    controls.SetState(state);
+    state.editing = true;
+    controls.SetState(state);
+    controls.Update(input);
+    tap(596, 500); // Reset
+    tap(804, 500);
+    Check(controls.TakeEditResult(edited) && edited.empty(), "reset kept saved positions");
+}
+
 int main() {
+    CheckPadCorners();
+    CheckEditorTools();
     TouchControls touch;
     Input input;
     TouchState state;
