@@ -26,17 +26,24 @@ namespace perlin::gpu {
                 since = now;
                 return retries == 0 ? Action::FirstMiss : Action::None;
             }
-            const auto delay = std::chrono::seconds(retries == 0 ? 2 : 6);
-            if (now - since < delay || retries >= 3)
+            const auto delay = retries == 0 ? firstFrameTimeout : retryTimeout;
+            if (now - since < delay || retries > maxRecreations)
                 return Action::None;
             since = now;
-            return ++retries <= 2 ? Action::Recreate : Action::Report;
+            return ++retries <= maxRecreations ? Action::Recreate : Action::Report;
         }
 
-        bool Complete() const { return complete; }
+        bool Complete() const {
+            return complete;
+        }
 
     private:
+        static constexpr auto firstFrameTimeout = std::chrono::seconds(2);
+        static constexpr auto retryTimeout = std::chrono::seconds(6);
+        static constexpr unsigned maxRecreations = 2;
+
         bool complete = false, waiting = false;
+        // The observation after the last recreation reports the failure once.
         unsigned retries = 0;
         Clock::time_point since{};
     };
