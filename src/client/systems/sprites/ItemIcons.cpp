@@ -16,10 +16,12 @@
 #include "util/ResourcePaths.hpp"
 
 #include "client/systems/blocks/BlockLibrary.hpp"
+#include "client/systems/particle/TerrainTile.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "util/JsonValue.hpp"
 
 #include <algorithm>
+#include <array>
 #include <glm/glm.hpp>
 #include <cctype>
 #include <iostream>
@@ -218,6 +220,9 @@ namespace perlin::ui {
         CustomItemDef custom;
         const bool customItem = ServerBlocks::Instance().Item(id, custom);
         const bool customId = id.contains(':') && !id.starts_with("minecraft:");
+        // The game draws a block without an item icon as the block itself. A block texture that
+        // happens to share its name is not an icon.
+        const bool drawnAsBlock = customId && custom.icon.empty() && ServerBlocks::Instance().Defines(id);
         bool flat = false;
         if (customId) {
             for (const auto& icon : itemvisual::IconCandidates(id, custom.icon)) {
@@ -255,6 +260,8 @@ namespace perlin::ui {
             }
             for (const std::string& stem : stems) {
                 const std::string rel = FindByStem(stem);
+                if (drawnAsBlock && !rel.starts_with("textures/items/"))
+                    continue;
                 Texture t;
                 if (!rel.empty() && FindImage(rel, t) && t.width > 0) {
                     sprite.ok = true;
@@ -507,7 +514,7 @@ namespace perlin::ui {
             return true;
         };
         if (item.name.contains(':') && !item.name.starts_with("minecraft:")) {
-            customQuads = blocks->Geometry().ItemQuads(item.name, item.blockRuntimeId);
+            customQuads = ServerBlockQuads(item.name, item.blockRuntimeId);
             if (!collect(customQuads))
                 return false;
         } else if (bedrock) {
@@ -754,6 +761,59 @@ namespace perlin::ui {
                           (kOverflowIconPx - kOverflowIconSlotPx) / 2);
     }
 
+    namespace {
+        // `tint` colours the faces that take one and have no texture of their own.
+        bool RasterModelIcon(const BlockLibrary& blocks, const std::vector<const ModelQuad*>& quads,
+                             const glm::vec3* tint, const itemdisplay::Entry* display, int size,
+                             Texture& out) {
+            const BlockModels& bm = blocks.Models();
+            const int tpx = BlockLibrary::TilePx();
+            std::unordered_map<int, std::vector<uint8_t>> tiles;
+            std::vector<IconQuad> iconQuads;
+            iconQuads.reserve(quads.size());
+            for (const ModelQuad* mq : quads) {
+                const ModelQuad& q = *mq;
+                const int tile =
+                    q.tile ? q.tile : ((q.tex != 0xFFFF && q.tex < bm.tiles.size()) ? bm.tiles[q.tex] : 0);
+                if (!tile)
+                    continue;
+                auto found = tiles.find(tile);
+                if (found == tiles.end()) {
+                    std::vector<uint8_t> px;
+                    if (!blocks.TilePixels(tile, px))
+                        px.clear();
+                    found = tiles.emplace(tile, std::move(px)).first;
+                }
+                IconQuad iq;
+                for (int i = 0; i < 4; i++) {
+                    iq.p[i] = glm::vec3(q.pos[i][0], q.pos[i][1], q.pos[i][2]);
+                    iq.uv[i] = glm::vec2(q.uv[i][0], q.uv[i][1]) / 16.0f;
+                }
+                iq.texture = &found->second;
+                iq.texW = iq.texH = tpx;
+                iq.shade = q.shade != 0;
+                if (tint && q.tint >= 0 && !q.tile)
+                    iq.tint = *tint;
+                iconQuads.push_back(iq);
+            }
+            return RasterIcon(iconQuads, GuiPose(display), display && display->found && display->frontLight,
+                              size, out);
+        }
+    }
+
+    std::vector<ModelQuad> UiAssets::ServerBlockQuads(const std::string& id, uint32_t runtimeId) const {
+        auto quads = blocks->Geometry().ItemQuads(id, runtimeId);
+        if (!quads.empty())
+            return quads;
+        const BlockAppearance* look = blocks->LookByName(id);
+        if (!look || look->shape != BlockAppearance::Shape::Cube)
+            return {};
+        std::array<int, 6> faces{};
+        for (int face = 0; face < 6; ++face)
+            faces[static_cast<size_t>(face)] = particle::TerrainTileFor(*look, face, false).tile;
+        return BlockGeometry::CarriedCube(faces);
+    }
+
     bool UiAssets::ItemIcon(const std::string& key, Texture& out) {
         const auto headTexture = playerheads::FromItemKey(key);
         const ItemSprite* s = Item(key.substr(0, key.find("!head=")));
@@ -836,6 +896,19 @@ namespace perlin::ui {
                 }
             return true;
         }
+        if (!vanilla && s->fromBlock && blocks && blocks->Ready()) {
+            const size_t hashAt = key.find('#');
+            const auto runtime =
+                hashAt == std::string::npos ? 0ul : std::strtoul(key.c_str() + hashAt + 1, nullptr, 10);
+            const auto model = ServerBlockQuads(key.substr(0, idEnd), static_cast<uint32_t>(runtime));
+            std::vector<const ModelQuad*> quads;
+            for (const ModelQuad& quad : model)
+                quads.push_back(&quad);
+            if (RasterModelIcon(*blocks, quads, nullptr, nullptr, 64, out)) {
+                CenterIconPixels(out);
+                return true;
+            }
+        }
         if (s->block) {
             BakeCubeIcon(*s, 64, out);
             CenterIconPixels(out);
@@ -884,41 +957,11 @@ namespace perlin::ui {
                 tinted = true;
             }
         }
-        const int tpx = BlockLibrary::TilePx();
-        std::unordered_map<int, std::vector<uint8_t>> tiles;
-        std::vector<IconQuad> iconQuads;
-        iconQuads.reserve(quads.size());
-        for (const ModelQuad* mq : quads) {
-            const ModelQuad& q = *mq;
-            const int tile =
-                q.tile ? q.tile : ((q.tex != 0xFFFF && q.tex < bm.tiles.size()) ? bm.tiles[q.tex] : 0);
-            if (!tile)
-                continue;
-            auto found = tiles.find(tile);
-            if (found == tiles.end()) {
-                std::vector<uint8_t> px;
-                if (!blocks->TilePixels(tile, px))
-                    px.clear();
-                found = tiles.emplace(tile, std::move(px)).first;
-            }
-            IconQuad iq;
-            for (int i = 0; i < 4; i++) {
-                iq.p[i] = glm::vec3(q.pos[i][0], q.pos[i][1], q.pos[i][2]);
-                iq.uv[i] = glm::vec2(q.uv[i][0], q.uv[i][1]) / 16.0f;
-            }
-            iq.texture = &found->second;
-            iq.texW = iq.texH = tpx;
-            iq.shade = q.shade != 0;
-            if (tinted && q.tint >= 0 && !q.tile)
-                iq.tint = tint;
-            iconQuads.push_back(iq);
-        }
         // An inventory model is drawn with its Java "gui" transform; a placed block state keeps the
         // generic block view.
         const itemdisplay::Entry* display =
             inventory ? &itemdisplay::LookupJava(name, itemdisplay::Context::Gui) : nullptr;
-        return RasterIcon(iconQuads, GuiPose(display), display && display->found && display->frontLight, size,
-                          out);
+        return RasterModelIcon(*blocks, quads, tinted ? &tint : nullptr, display, size, out);
     }
 
     void BakeCubeIcon(const ItemSprite& sprite, int size, Texture& out) {
