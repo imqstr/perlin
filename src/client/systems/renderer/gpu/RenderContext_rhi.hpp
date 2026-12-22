@@ -54,19 +54,26 @@ namespace perlin {
             return rendererName;
         }
         std::string ShaderStatus() const override {
-            if (javaActive || PackRunning()) return {};
-            if (!packActive && !softwareRayRequested) return {};
-            if (softwareRayRequested && !softwareRayTracing) return "RTX unavailable (fallback)";
+            if (javaActive || PackRunning())
+                return {};
+            if (!packActive && !softwareRayRequested)
+                return {};
+            if (softwareRayRequested && !softwareRayTracing)
+                return "RTX unavailable (fallback)";
             if (softwareRayTracing)
-                return std::string("RTX software: ") + (rayVolumeReadyThisFrame ? "world rays ready, Q" + std::to_string(lastRayQuality) : "awaiting world rays");
-            return std::string("Vibrant Visuals: shadows ") + (shadow.active ? "active" : (shadow.enabled ? "building" : "off"));
+                return std::string("RTX software: ") +
+                       (rayVolumeReadyThisFrame ? "world rays ready, Q" + std::to_string(lastRayQuality)
+                                                : "awaiting world rays");
+            return std::string("Vibrant Visuals: shadows ") +
+                   (shadow.active ? "active" : (shadow.enabled ? "building" : "off"));
         }
         std::string GpuVendor() const override;
         std::string GpuDescription() const override;
         void SetVsync(bool enabled) override;
         bool ReloadShaders() override;
         bool WantsRayVolume() const override {
-            return packActive && softwareRayTracing && frameOpen && frame.sky.enabled && !PackRunning() && !javaActive;
+            return packActive && softwareRayTracing && frameOpen && frame.sky.enabled && !PackRunning() &&
+                   !javaActive;
         }
         void SetRayMaterials(uint64_t library, int count, std::span<const uint8_t> bytes) override;
         void SetRayVolume(const std::array<int, 3>& origin, uint64_t revision,
@@ -960,7 +967,8 @@ namespace perlin {
         conduit::texture_handle screenDepth;
         uint32_t screenDepthW = 0, screenDepthH = 0;
 
-        TexRec atlas, lightmap, sunTex, moonTex, endSkyTex, cloudMapTex, tileFlagsTex, crosshair, rayVolumeTex;
+        TexRec atlas, lightmap, sunTex, moonTex, endSkyTex, cloudMapTex, tileFlagsTex, crosshair,
+            rayVolumeTex;
         std::array<TexRec, kAtlasMaxPages - 1> atlasMore;
         int atlasPageCap = kAtlasPageLayers;
         int tileSize = 16;
