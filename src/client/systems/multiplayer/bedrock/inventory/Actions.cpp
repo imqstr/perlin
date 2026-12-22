@@ -64,8 +64,11 @@ namespace perlin {
         }
 
         uint8_t LegacyActionId(ItemStackRequestActionsEntryTypeId id) {
-            const uint32_t v = static_cast<uint32_t>(id);
-            return static_cast<uint8_t>(v >= 7 ? v + 2 : v);
+            // Legacy protocols insert PlaceInContainer and TakeOutContainer
+            // between Create and LabTableCombine.
+            constexpr auto firstShifted = ItemStackRequestActionsEntryTypeId::LabTableCombine;
+            const auto value = static_cast<uint32_t>(id);
+            return static_cast<uint8_t>(id >= firstShifted ? value + 2 : value);
         }
 
         int CraftGridAddress(bool workbench, int cell) {
@@ -96,24 +99,24 @@ namespace perlin {
             type = C::Cursor;
             slot = 0;
         } else if (a >= inventory::kChest0 && a < inventory::kChest0 + 3 && slots.furnaceKind >= 0) {
-            const int f = a - inventory::kChest0;
-            type = f == 1                   ? C::FurnaceFuel
-                   : f == 2                 ? C::FurnaceOutput
+            const int furnaceSlot = a - inventory::kChest0;
+            type = furnaceSlot == 1         ? C::FurnaceFuel
+                   : furnaceSlot == 2       ? C::FurnaceOutput
                    : slots.furnaceKind == 1 ? C::BlastFurnaceIngredient
                    : slots.furnaceKind == 2 ? C::SmokerIngredient
                                             : C::FurnaceIngredient;
-            slot = f == 0 ? 0 : f == 1 ? 1 : 2;
+            slot = furnaceSlot;
         } else if (a >= inventory::kChest0 && a < inventory::kTotal) {
             type = chestSlotType;
             slot = a - inventory::kChest0;
         } else if (a >= inventory::kHorse0 && a < inventory::kChest0) {
-            const int h = a - inventory::kHorse0;
-            if (h < inventory::kHorseEquipmentCount) {
+            const int horseSlot = a - inventory::kHorse0;
+            if (horseSlot < inventory::kHorseEquipmentCount) {
                 type = C::HorseEquip;
-                slot = h;
+                slot = horseSlot;
             } else {
                 type = C::Container;
-                slot = h - inventory::kHorseEquipmentCount;
+                slot = horseSlot - inventory::kHorseEquipmentCount;
             }
         }
         s.slotType.containerId = type;
@@ -139,19 +142,19 @@ namespace perlin {
                                      inventory::SlotCapacity(dst, StackLimit(sourceInfo.name)));
         if (n == 0)
             return false;
-        ItemStackRequestActionsEntry a;
+        ItemStackRequestActionsEntry action;
         const ItemStackRequestActionsEntryTypeId type = dst == inventory::kCursor
                                                             ? ItemStackRequestActionsEntryTypeId::Take
                                                             : ItemStackRequestActionsEntryTypeId::Place;
-        a.typeId = type;
-        a.legacyTypeId = LegacyActionId(type);
-        a.count = static_cast<uint8_t>(n);
+        action.typeId = type;
+        action.legacyTypeId = LegacyActionId(type);
+        action.count = static_cast<uint8_t>(n);
         if (src == inventory::kOutput)
-            a.source = inventory::OutputSource(request, items.game.ServerBrand());
+            action.source = inventory::OutputSource(request, items.game.ServerBrand());
         else
-            items.StackAddress(a.source, src, sourceRaw);
-        items.StackAddress(a.destination, dst, destinationRaw);
-        request.actions.push_back(a);
+            items.StackAddress(action.source, src, sourceRaw);
+        items.StackAddress(action.destination, dst, destinationRaw);
+        request.actions.push_back(action);
         if (destinationInfo.Empty()) {
             destinationInfo = sourceInfo;
             destinationRaw = sourceRaw;
@@ -201,6 +204,7 @@ namespace perlin {
         const int max = StackLimit(sourceInfo.name);
         const int initial = sourceInfo.count;
         const int target = limit < 0 ? 0 : std::max(0, initial - limit);
+        // Fill matching stacks before occupying empty slots, preserving range order.
         for (int pass = 0; pass < 2 && sourceInfo.count > target; pass++)
             for (const auto& [from, to] : ranges)
                 for (int d = from; d <= to && sourceInfo.count > target; d++) {
@@ -228,36 +232,36 @@ namespace perlin {
         craft.recipeNetworkId = recipeId;
         craft.timesCrafted = crafts;
         request.actions.push_back(craft);
-        ItemStackRequestActionsEntry res;
-        res.typeId = ItemStackRequestActionsEntryTypeId::ResultsDeprecated;
-        res.legacyTypeId = LegacyActionId(res.typeId);
-        ItemStackRequestInstanceDescriptor d;
-        d.type = ItemStackRequestInstanceDescriptorType::Name;
-        d.legacyType = 1;
-        d.name = outInfo.name;
-        d.metadata = static_cast<int32_t>(outRaw.metadata);
-        d.count = static_cast<int16_t>(outInfo.count);
-        d.blockRuntimeId = outRaw.blockRuntimeId;
-        res.resultItems.push_back(d);
-        res.timesCrafted = crafts;
-        request.actions.push_back(res);
+        ItemStackRequestActionsEntry results;
+        results.typeId = ItemStackRequestActionsEntryTypeId::ResultsDeprecated;
+        results.legacyTypeId = LegacyActionId(results.typeId);
+        ItemStackRequestInstanceDescriptor descriptor;
+        descriptor.type = ItemStackRequestInstanceDescriptorType::Name;
+        descriptor.legacyType = 1;
+        descriptor.name = outInfo.name;
+        descriptor.metadata = static_cast<int32_t>(outRaw.metadata);
+        descriptor.count = static_cast<int16_t>(outInfo.count);
+        descriptor.blockRuntimeId = outRaw.blockRuntimeId;
+        results.resultItems.push_back(descriptor);
+        results.timesCrafted = crafts;
+        request.actions.push_back(results);
         for (int i = 0; i < (workbench ? 9 : 4); ++i) {
-            const int a = CraftGridAddress(workbench, i);
-            if (items.InfoLocked(a).Empty())
+            const int address = CraftGridAddress(workbench, i);
+            if (items.InfoLocked(address).Empty())
                 continue;
-            ItemStackRequestActionsEntry c;
-            c.typeId = ItemStackRequestActionsEntryTypeId::Consume;
-            c.legacyTypeId = LegacyActionId(c.typeId);
-            c.count = crafts;
-            items.StackAddress(c.source, a, items.RawLocked(a));
-            request.actions.push_back(c);
-            auto& inf = items.InfoLocked(a);
-            auto& rw = items.RawLocked(a);
-            inf.count -= crafts;
-            rw.count = static_cast<uint16_t>(rw.count - crafts);
-            if (inf.count <= 0) {
-                inf = GameSession::ItemStackInfo{};
-                rw = ItemV4{};
+            ItemStackRequestActionsEntry consume;
+            consume.typeId = ItemStackRequestActionsEntryTypeId::Consume;
+            consume.legacyTypeId = LegacyActionId(consume.typeId);
+            consume.count = crafts;
+            items.StackAddress(consume.source, address, items.RawLocked(address));
+            request.actions.push_back(consume);
+            auto& ingredient = items.InfoLocked(address);
+            auto& rawIngredient = items.RawLocked(address);
+            ingredient.count -= crafts;
+            rawIngredient.count = static_cast<uint16_t>(rawIngredient.count - crafts);
+            if (ingredient.count <= 0) {
+                ingredient = GameSession::ItemStackInfo{};
+                rawIngredient = ItemV4{};
             }
         }
     }
