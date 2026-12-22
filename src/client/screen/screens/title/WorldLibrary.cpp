@@ -18,6 +18,8 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string_view>
+#include <utility>
 
 namespace perlin::screen {
     namespace fs = std::filesystem;
@@ -26,6 +28,7 @@ namespace perlin::screen {
     namespace {
         constexpr size_t kNameBytes = 32; // as long as the game lets a world name be
         constexpr size_t kSeedBytes = 32;
+        constexpr int kFlatWorldHeight = 384;
         constexpr const char* kIcon = "world_icon.jpeg"; // Bedrock's preview file, beside level.dat
 
         std::string Lower(std::string s) {
@@ -50,7 +53,7 @@ namespace perlin::screen {
             if (!blocks)
                 return {};
             std::string result;
-            int remaining = 384;
+            int remaining = kFlatWorldHeight;
             for (const auto& layer : blocks->ArrayOrEmpty()) {
                 const auto* block = layer.Find("block_name");
                 const auto* count = layer.Find("count");
@@ -276,48 +279,50 @@ namespace perlin::screen {
     }
 
     std::vector<FlatLayerRow> ParseFlatLayers(const std::string& raw) {
-        std::vector<FlatLayerRow> out;
-        const std::string text = raw.substr(0, raw.find(';'));
-        int total = 0;
-        size_t start = 0;
-        while (start <= text.size()) {
-            const size_t comma = text.find(',', start);
-            std::string item =
-                text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        std::vector<FlatLayerRow> layers;
+        std::string_view remaining = std::string_view(raw).substr(0, raw.find(';'));
+        int availableHeight = kFlatWorldHeight;
+        while (!remaining.empty()) {
+            const size_t comma = remaining.find(',');
+            auto item = remaining.substr(0, comma);
+            remaining.remove_prefix(comma == std::string_view::npos ? remaining.size() : comma + 1);
+
             while (!item.empty() && std::isspace(static_cast<unsigned char>(item.front())))
-                item.erase(item.begin());
+                item.remove_prefix(1);
             while (!item.empty() && std::isspace(static_cast<unsigned char>(item.back())))
-                item.pop_back();
-            if (!item.empty()) {
-                FlatLayerRow row;
-                if (const size_t star = item.find('*'); star != std::string::npos) {
-                    const char* end = item.data() + star;
-                    const auto parsed = std::from_chars(item.data(), end, row.count);
-                    if (parsed.ec != std::errc{} || parsed.ptr != end)
-                        return {};
-                    row.block = item.substr(star + 1);
-                } else {
-                    row.block = item;
-                }
-                if (!ValidLayerBlock(row.block) || row.count < 1 || row.count > 384 - total)
+                item.remove_suffix(1);
+            if (item.empty())
+                continue;
+
+            FlatLayerRow layer;
+            if (const auto star = item.find('*'); star != std::string_view::npos) {
+                const char* end = item.data() + star;
+                const auto parsed = std::from_chars(item.data(), end, layer.count);
+                if (parsed.ec != std::errc{} || parsed.ptr != end)
                     return {};
-                if (!row.block.contains(':'))
-                    row.block = "minecraft:" + row.block;
-                total += row.count;
-                out.push_back(std::move(row));
+                item.remove_prefix(star + 1);
             }
-            if (comma == std::string::npos)
-                break;
-            start = comma + 1;
+            if (!ValidLayerBlock(item) || layer.count < 1 || layer.count > availableHeight)
+                return {};
+            if (!item.contains(':'))
+                layer.block = "minecraft:";
+            layer.block += item;
+            availableHeight -= layer.count;
+            layers.push_back(std::move(layer));
         }
-        return out;
+        return layers;
     }
 
     std::string ServerFlatLayers(const std::vector<FlatLayerRow>& layers) {
-        std::string out;
-        for (const FlatLayerRow& l : layers)
-            out += (out.empty() ? "" : ",") + l.block + "*" + std::to_string(l.count);
-        return out;
+        std::string result;
+        for (const auto& layer : layers) {
+            if (!result.empty())
+                result += ',';
+            result += layer.block;
+            result += '*';
+            result += std::to_string(layer.count);
+        }
+        return result;
     }
 
     void WorldLibrary::OpenCreate(const ui::WorldEntry* from) {
