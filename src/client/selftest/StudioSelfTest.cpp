@@ -6,7 +6,11 @@
 #include "client/systems/replay/ReplayFormat.hpp"
 #include "util/SimClock.hpp"
 
+#include "protocol/Packets.hpp"
+
+#include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <cstring>
 #include <thread>
 
@@ -121,11 +125,13 @@ namespace {
         if (!rec.Start(dir + "/work", meta, {}, error))
             return {};
         for (int i = 0; i < steps; i++) {
-            rec.Push(replay::Dir::ToClient, 9, std::vector<uint8_t>(3, static_cast<uint8_t>(i)));
+            // The test only needs timestamped payloads. These are not complete chat messages.
+            rec.Push(replay::Dir::ToClient, proto::TextPacket::kId,
+                     std::vector<uint8_t>(3, static_cast<uint8_t>(i)));
             std::vector<uint8_t> input(32, 0);
-            const float f[5] = {10, 20, static_cast<float>(30 + i), 40, 50};
-            std::memcpy(input.data(), f, sizeof f);
-            rec.Push(replay::Dir::ToServer, 144, input);
+            const float pose[5] = {10, 20, static_cast<float>(30 + i), 40, 50};
+            std::memcpy(input.data(), pose, sizeof pose);
+            rec.Push(replay::Dir::ToServer, proto::PlayerAuthInputPacket::kId, input);
             std::this_thread::sleep_for(std::chrono::milliseconds(30));
         }
         const std::string file = dir + "/" + name + ".perlinreplay";

@@ -28,8 +28,8 @@ int main() {
                     prefs.dockFraction = dock;
                     auto basic = ui::ComputeEditorLayout(w / scale, h / scale, prefs);
                     assert(basic.trackCount == (advanced ? 7 : 2));
-                    auto l =
-                        ui::ComputeEditorLayout(w / scale, h / scale, prefs, ui::kBasicEditorTracks | 0x70);
+                    auto l = ui::ComputeEditorLayout(w / scale, h / scale, prefs,
+                                                     ui::kBasicEditorTracks | ui::kMediaEditorTracks);
                     assert(basic.previewAreaH + .01f >= l.previewAreaH);
                     assert(l.trackCount == (advanced ? 7 : 5));
                     assert(l.trackRows[0] == 0 && l.trackRows[4] >= 0);
@@ -57,6 +57,8 @@ int main() {
                     m.clips.push_back({0, 15000, 45000, "Title image"});
                     auto built = ui::BuildEditor(m, l);
                     assert(!built.doc.scene.nodes.empty());
+                    assert(m.inspectorTab == static_cast<int>(ui::ReplayInspector::Help));
+                    assert(m.dragKind == static_cast<int>(ui::ReplayDrag::Idle));
                     auto has = [&](const char* id) {
                         return std::ranges::any_of(built.hits, [&](const auto& hit) {
                             return hit.id == id;
