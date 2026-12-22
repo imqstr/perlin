@@ -181,9 +181,23 @@ namespace perlin::debug {
         d.customSky = state.customSky;
         d.blockLight = state.block;
         d.compiler = sysinfo::Compiler();
+#ifdef __ANDROID__
+        // These queries open procfs files on the render thread.
+        if (!memTotal || now - memoryQueryAt >= std::chrono::milliseconds(500)) {
+            memoryQueryAt = now;
+            memUsed = sysinfo::ProcessMemory();
+            memPeak = sysinfo::ProcessPeakMemory();
+            if (!memTotal)
+                memTotal = sysinfo::TotalMemory();
+        }
+        d.memUsed = memUsed;
+        d.memPeak = memPeak;
+        d.memTotal = memTotal;
+#else
         d.memUsed = sysinfo::ProcessMemory();
         d.memPeak = sysinfo::ProcessPeakMemory();
         d.memTotal = sysinfo::TotalMemory();
+#endif
         {
             const auto now = std::chrono::steady_clock::now();
             if (renderer && now - vramQueryAt > std::chrono::milliseconds(500)) {

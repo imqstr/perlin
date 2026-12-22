@@ -100,6 +100,10 @@ namespace perlin::debug {
 
         std::unordered_map<uint16_t, int> blockKinds;
         std::chrono::steady_clock::time_point vramQueryAt;
+#ifdef __ANDROID__
+        std::chrono::steady_clock::time_point memoryQueryAt{};
+        uint64_t memUsed = 0, memPeak = 0, memTotal = 0;
+#endif
         bool vramKnown = false;
         uint64_t vramDedicated = 0, vramShared = 0;
         std::vector<std::string> cachedLeft, cachedRight;

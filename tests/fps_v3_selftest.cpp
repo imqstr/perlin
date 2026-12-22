@@ -95,7 +95,8 @@ int main() {
     // Differential check of every output byte, including low-alpha handling,
     // repeated samples, rounding, and interpolation to the same source frame.
     for (int i = 0; i < 20000; ++i) {
-        std::vector<uint8_t> a(64), b(64), dst(64), expected(64);
+        const size_t bytes = 4 * (1 + i % 33);
+        std::vector<uint8_t> a(bytes), b(bytes), dst(bytes), expected(bytes);
         for (size_t c = 0; c < a.size(); ++c) {
             a[c] = rng() % 256;
             b[c] = rng() % 256;
@@ -105,7 +106,8 @@ int main() {
             if (i % 7 == 0 && c % 4 == 3)
                 b[c] = rng() % 3;
         }
-        const uint64_t ticks = 1 + rng() % 20, sub = rng() % ticks;
+        const uint64_t ticks = i < 10000 ? 1 + rng() % 20 : i < 15000 ? 16383 + rng() % 3 : 1 + rng() % 65536;
+        const uint64_t sub = rng() % ticks;
         const auto* next = i % 5 == 0 ? a.data() : b.data();
         for (size_t c = 0; c < a.size(); c += 4) {
             if (!sub)
