@@ -259,6 +259,43 @@ namespace perlin::replay::ffmpeg {
             o << std::setprecision(15) << v;
             return o.str();
         }
+        bool AllowsHardwareProbe(const Settings& settings) {
+            return settings.automaticHardware && settings.encoderOverride.empty() &&
+                   settings.preset.empty() && settings.pixelFormat.empty() && settings.extraArgs.empty() &&
+                   !settings.transparent;
+        }
+
+        std::string HardwareEncoderPrefix(const std::string& codec) {
+            if (codec == "h264")
+                return "h264";
+            if (codec == "h265")
+                return "hevc";
+            if (codec == "av1")
+                return "av1";
+            return {};
+        }
+
+        void AppendEmbeddedCandidates(const Settings& settings, const Catalog& catalog,
+                                      std::vector<std::string>& candidates) {
+            const auto* codec = FindCodec(settings.codec);
+            if (!AllowsHardwareProbe(settings) || !codec)
+                return;
+            const auto prefix = HardwareEncoderPrefix(settings.codec);
+            if (prefix.empty())
+                return;
+
+            // Embedded and external FFmpeg have different device priorities.
+            for (const char* suffix : {"_videotoolbox", "_mediacodec", "_mf", "_nvenc", "_qsv", "_amf"})
+                if (catalog.HasEncoder(prefix + suffix))
+                    candidates.push_back(prefix + suffix);
+            if (catalog.HasEncoder(codec->encoder))
+                candidates.push_back(codec->encoder);
+            for (const auto& fallback : codec->fallbackEncoders)
+                if (catalog.HasEncoder(fallback) &&
+                    std::ranges::find(candidates, fallback) == candidates.end())
+                    candidates.push_back(fallback);
+        }
+
         std::string PickEncoder(const Settings& s, const Codec& codec, const Catalog& cat) {
             if (!cat.available || cat.HasEncoder(codec.encoder))
                 return codec.encoder;
@@ -552,14 +589,9 @@ namespace perlin::replay::ffmpeg {
     }
 
     std::string ProbeHardwareEncoder(const Settings& s, const Catalog& cat) {
-        if (!s.automaticHardware || !s.encoderOverride.empty() || !s.preset.empty() ||
-            !s.pixelFormat.empty() || !s.extraArgs.empty() || s.transparent || cat.builtin ||
-            cat.path.empty())
+        if (!AllowsHardwareProbe(s) || cat.builtin || cat.path.empty())
             return {};
-        const std::string prefix = s.codec == "h264"   ? "h264"
-                                   : s.codec == "h265" ? "hevc"
-                                   : s.codec == "av1"  ? "av1"
-                                                       : "";
+        const auto prefix = HardwareEncoderPrefix(s.codec);
         if (prefix.empty())
             return {};
         const auto* cont = FindContainer(s.container);
@@ -734,20 +766,7 @@ namespace perlin::replay::ffmpeg {
             // Try hardware at the actual requested resolution and rate. An encoder
             // being compiled into FFmpeg does not mean the device can open it.
             std::vector<std::string> candidates;
-            const auto* codec = FindCodec(s.codec);
-            if (s.automaticHardware && s.encoderOverride.empty() && s.preset.empty() &&
-                s.pixelFormat.empty() && s.extraArgs.empty() && !s.transparent && codec &&
-                (s.codec == "h264" || s.codec == "h265" || s.codec == "av1")) {
-                const std::string prefix = s.codec == "h264" ? "h264" : s.codec == "h265" ? "hevc" : "av1";
-                for (const char* suffix : {"_videotoolbox", "_mediacodec", "_mf", "_nvenc", "_qsv", "_amf"})
-                    if (cat.HasEncoder(prefix + suffix))
-                        candidates.push_back(prefix + suffix);
-                if (cat.HasEncoder(codec->encoder))
-                    candidates.push_back(codec->encoder);
-                for (const auto& f : codec->fallbackEncoders)
-                    if (cat.HasEncoder(f) && std::ranges::find(candidates, f) == candidates.end())
-                        candidates.push_back(f);
-            }
+            AppendEmbeddedCandidates(s, cat, candidates);
             if (candidates.empty())
                 candidates.push_back(s.encoderOverride);
             std::string failures;
