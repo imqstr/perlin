@@ -63,6 +63,70 @@ namespace perlin {
             return commands;
         }
 
+        bool ParseBatchOption(LaunchArgs& args, const std::string& arg, int& i, int argc, char* const* argv) {
+            if (arg == "--headless") {
+                args.headless = true;
+                args.hidden = true;
+            } else if (arg == "--replay" && i + 1 < argc)
+                args.replayPath = argv[++i];
+            else if (arg == "--world" && i + 1 < argc)
+                args.worldPath = argv[++i];
+            else if (arg == "--size" && i + 1 < argc) {
+                const WindowSize size = ParseWindowSize(argv[++i]);
+                if (!size.Valid()) {
+                    std::fprintf(stderr, "Invalid --size (expected WxH, each side %d..%d): %s\n",
+                                 kMinWindowSide, kMaxWindowSide, argv[i]);
+                    std::exit(2);
+                }
+                args.width = size.width;
+                args.height = size.height;
+            } else if (arg == "--export-config" && i + 1 < argc) {
+                args.exportConfig = argv[++i];
+                args.exportRequested = true;
+            } else if (arg == "--export")
+                args.exportRequested = true;
+            else if (arg == "--keep-running")
+                args.keepRunning = true;
+            else if (arg == "--headless-timeout" && i + 1 < argc) {
+                constexpr double maxTimeoutSeconds = 8640000;
+                char* end = nullptr;
+                args.headlessTimeout = std::strtod(argv[++i], &end);
+                if (!end || *end || !(args.headlessTimeout > 0) || args.headlessTimeout > maxTimeoutSeconds) {
+                    std::fprintf(stderr, "Invalid headless timeout\n");
+                    std::exit(2);
+                }
+            } else if (arg == "--replay" || arg == "--world" || arg == "--size" || arg == "--export-config" ||
+                       arg == "--headless-timeout") {
+                std::fprintf(stderr, "Missing option value: %s\n", arg.c_str());
+                std::exit(2);
+            } else
+                return false;
+            return true;
+        }
+
+        bool ParseBenchmarkOption(LaunchArgs& args, const std::string& arg, int& i, int argc,
+                                  char* const* argv) {
+            if (arg == "--benchmark") {
+                constexpr double defaultSeconds = 60.0;
+                constexpr double minimumSeconds = 5.0;
+                args.benchmarkSeconds = defaultSeconds;
+                if (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0])))
+                    args.benchmarkSeconds = std::max(minimumSeconds, std::atof(argv[++i]));
+            } else if (arg == "--benchmark-seed" && i + 1 < argc)
+                args.benchmarkSeed = std::strtoull(argv[++i], nullptr, 10);
+            else if (arg == "--benchmark-out" && i + 1 < argc)
+                args.benchmarkOut = argv[++i];
+            else if (arg == "--benchmark-warmup" && i + 1 < argc)
+                args.benchmarkWarmup = std::max(0.0, std::atof(argv[++i]));
+            else if (arg == "--benchmark-commands" && i + 1 < argc) {
+                args.benchmarkCommands = ReadBenchmarkCommands(argv[++i]);
+            } else if (arg == "--benchmark-path" && i + 1 < argc)
+                args.benchmarkStill = std::string(argv[++i]) == "still";
+            else
+                return false;
+            return true;
+        }
+
         void ValidateLaunchArgs(const LaunchArgs& args) {
             if ((args.exportRequested && args.replayPath.empty()) ||
                 (!args.replayPath.empty() && !args.server.empty()) ||
@@ -142,47 +206,17 @@ namespace perlin {
                 args.login = true;
             else if (arg == "--offline")
                 args.offline = true;
-            else if (arg == "--headless") {
-                args.headless = true;
-                args.hidden = true;
-            } else if (arg == "--replay" && i + 1 < argc)
-                args.replayPath = argv[++i];
-            else if (arg == "--world" && i + 1 < argc)
-                args.worldPath = argv[++i];
-            else if (arg == "--size" && i + 1 < argc) {
-                const WindowSize size = ParseWindowSize(argv[++i]);
-                if (!size.Valid()) {
-                    std::fprintf(stderr, "Invalid --size (expected WxH, each side %d..%d): %s\n",
-                                 kMinWindowSide, kMaxWindowSide, argv[i]);
-                    std::exit(2);
-                }
-                args.width = size.width;
-                args.height = size.height;
-            } else if (arg == "--export-config" && i + 1 < argc) {
-                args.exportConfig = argv[++i];
-                args.exportRequested = true;
-            } else if (arg == "--export")
-                args.exportRequested = true;
-            else if (arg == "--keep-running")
-                args.keepRunning = true;
-            else if (arg == "--headless-timeout" && i + 1 < argc) {
-                char* end = nullptr;
-                args.headlessTimeout = std::strtod(argv[++i], &end);
-                if (!end || *end || !(args.headlessTimeout > 0) || args.headlessTimeout > 8640000) {
-                    std::fprintf(stderr, "Invalid headless timeout\n");
-                    std::exit(2);
-                }
-            } else if (arg == "--replay" || arg == "--world" || arg == "--size" || arg == "--export-config" ||
-                       arg == "--headless-timeout") {
-                std::fprintf(stderr, "Missing option value: %s\n", arg.c_str());
-                std::exit(2);
-            } else if (arg == "--hidden")
+            else if (ParseBatchOption(args, arg, i, argc, argv))
+                continue;
+            else if (arg == "--hidden")
                 args.hidden = true;
             else if (arg == "--control-port" && i + 1 < argc) {
                 const std::string port = argv[++i];
                 char* end = nullptr;
+                constexpr long minControlPort = 1024;
+                constexpr long maxControlPort = 65535;
                 const long value = std::strtol(port.c_str(), &end, 10);
-                if (!end || *end || value < 1024 || value > 65535) {
+                if (!end || *end || value < minControlPort || value > maxControlPort) {
                     std::fprintf(stderr, "Invalid control port (expected 1024..65535)\n");
                     std::exit(2);
                 }
@@ -197,20 +231,8 @@ namespace perlin {
                 args.acceptEula = true;
             else if (arg == "--stun" && i + 1 < argc)
                 args.stun = argv[++i];
-            else if (arg == "--benchmark") {
-                args.benchmarkSeconds = 60.0;
-                if (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0])))
-                    args.benchmarkSeconds = std::max(5.0, std::atof(argv[++i]));
-            } else if (arg == "--benchmark-seed" && i + 1 < argc)
-                args.benchmarkSeed = std::strtoull(argv[++i], nullptr, 10);
-            else if (arg == "--benchmark-out" && i + 1 < argc)
-                args.benchmarkOut = argv[++i];
-            else if (arg == "--benchmark-warmup" && i + 1 < argc)
-                args.benchmarkWarmup = std::max(0.0, std::atof(argv[++i]));
-            else if (arg == "--benchmark-commands" && i + 1 < argc) {
-                args.benchmarkCommands = ReadBenchmarkCommands(argv[++i]);
-            } else if (arg == "--benchmark-path" && i + 1 < argc)
-                args.benchmarkStill = std::string(argv[++i]) == "still";
+            else if (ParseBenchmarkOption(args, arg, i, argc, argv))
+                continue;
             else if (arg == "--help" || arg == "-h") {
                 PrintHelp();
                 std::exit(0);
