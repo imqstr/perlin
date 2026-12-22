@@ -1,4 +1,7 @@
+#include <algorithm>
 #include <cstdio>
+#include <limits>
+#include <string>
 #include <filesystem>
 #include <fstream>
 #include <string_view>
@@ -6,6 +9,47 @@
 #include "client/systems/replay/Ffmpeg.hpp"
 using namespace perlin::replay::ffmpeg;
 namespace {
+    bool CheckExportPlanning() {
+        Settings settings;
+        settings.ffmpegPath = "ffmpeg";
+        Catalog catalog;
+        catalog.available = true;
+        catalog.encoders = {"h264_nvenc", "libopenh264"};
+        catalog.muxers = {"mp4"};
+        EncodePlan plan;
+        std::vector<std::string> arguments;
+        std::string error;
+        const auto selects = [&](const std::string& expected) {
+            if (!PlanEncode(settings, catalog, plan, error) || plan.encoder != expected ||
+                !BuildArgs(settings, catalog, arguments, error))
+                return false;
+            const auto codec = std::ranges::find(arguments, "-c:v");
+            return codec != arguments.end() && codec + 1 != arguments.end() && codec[1] == expected;
+        };
+        if (!selects("libopenh264"))
+            return false;
+        settings.automaticHardware = true;
+        if (!selects("h264_nvenc"))
+            return false;
+
+        settings.codec = "unknown";
+        settings.encoderOverride = "libopenh264";
+        if (!selects("libopenh264"))
+            return false;
+        settings.encoderOverride = "missing";
+        if (PlanEncode(settings, catalog, plan, error) || error != "no encoder \"missing\" in this build" ||
+            !plan.encoder.empty())
+            return false;
+        if (BuildArgs(settings, catalog, arguments, error) ||
+            error != "this ffmpeg build has no encoder \"missing\"" || arguments.empty())
+            return false;
+
+        settings.fps = std::numeric_limits<double>::quiet_NaN();
+        return !PlanEncode(settings, catalog, plan, error) && error == "frame rate out of range" &&
+               !BuildArgs(settings, catalog, arguments, error) && error == "frame rate out of range" &&
+               arguments.empty();
+    }
+
     // CI uses the same static SDK as Perlin; never shell out for this smoke test.
     int EmbeddedSmoke(const std::filesystem::path& dir) {
         const Catalog cat = QueryPreferred();
@@ -78,6 +122,10 @@ namespace {
 }
 
 int main(int argc, char** argv) {
+    if (!CheckExportPlanning()) {
+        std::puts("FAIL export planning");
+        return 1;
+    }
     if (argc > 2 && std::string_view(argv[1]) == "--embedded")
         return EmbeddedSmoke(argv[2]);
     std::string path = argc > 1 ? argv[1] : FindExecutable();
