@@ -219,14 +219,14 @@ namespace perlin {
                     l.visible = false;
     }
 
-    int TouchControls::EditorHit(float x, float y) const {
+    EditorTool TouchControls::EditorHit(float x, float y) const {
         ToolBox boxes[kToolCount];
         ToolBoxes(width, height, boxes);
         for (int i = 0; i < kToolCount; i++)
             if (x >= boxes[i].x && x < boxes[i].x + boxes[i].w && y >= boxes[i].y &&
                 y < boxes[i].y + boxes[i].h)
-                return i;
-        return -1;
+                return static_cast<EditorTool>(i);
+        return EditorTool::None;
     }
 
     const char* TouchControls::SelectedName() const {
@@ -235,13 +235,15 @@ namespace perlin {
         return editSelected >= 0 && editSelected < ButtonCount ? kButtonNames[editSelected] : nullptr;
     }
 
-    void TouchControls::EditorPress(int which) {
+    void TouchControls::EditorPress(EditorTool tool) {
         const char* name = SelectedName();
-        if (which == 0 || which == 1) {
+        if (tool == EditorTool::Shrink || tool == EditorTool::Enlarge) {
             if (!name)
                 return;
-            TouchPlace p = editLayout.contains(name) ? editLayout[name] : TouchPlace{};
-            p.scale = std::clamp(p.scale * (which == 1 ? 1.12f : 1.0f / 1.12f), 0.4f, 2.5f);
+            TouchPlace p = Place(name);
+            constexpr float resizeStep = 1.12f;
+            p.scale = std::clamp(p.scale * (tool == EditorTool::Enlarge ? resizeStep : 1.0f / resizeStep),
+                                 0.4f, 2.5f);
             if (p.x < 0.0f && std::string_view(name) != "stick") {
                 p.x = layout[editSelected].cx / static_cast<float>(width);
                 p.y = layout[editSelected].cy / static_cast<float>(height);
@@ -251,18 +253,18 @@ namespace perlin {
             }
             editLayout[name] = p;
             BuildLayout();
-        } else if (which == 2) {
+        } else if (tool == EditorTool::ToggleVisibility) {
             if (!name)
                 return;
-            TouchPlace p = editLayout.contains(name) ? editLayout[name] : TouchPlace{};
+            TouchPlace p = Place(name);
             p.hidden = !p.hidden;
             editLayout[name] = p;
             BuildLayout();
-        } else if (which == 3) {
+        } else if (tool == EditorTool::Reset) {
             editLayout.clear();
             editSelected = -1;
             BuildLayout();
-        } else if (which == 4) {
+        } else if (tool == EditorTool::Done) {
             editDone = true;
             editing = false;
             editSelected = -1;
@@ -554,10 +556,10 @@ namespace perlin {
         f.startX = f.lastX = x;
         f.startY = f.lastY = y;
         if (editing) {
-            const int tool = EditorHit(x, y);
-            if (tool >= 0) {
+            const EditorTool tool = EditorHit(x, y);
+            if (tool != EditorTool::None) {
                 f.role = Role::EditorButton;
-                f.button = tool;
+                f.button = static_cast<int>(tool);
                 EditorPress(tool);
             } else {
                 int hit = HitButton(x, y);

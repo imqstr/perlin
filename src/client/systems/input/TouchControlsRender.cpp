@@ -214,8 +214,8 @@ namespace perlin {
         void Plate(Mesh& mesh, float x, float y, float w, float h, float k, bool down, float alpha) {
             using namespace ui::draw::button;
             auto rect = [&](float l, float t, float r, float b, uint32_t rgb) {
-                const auto color = Pack((rgb >> 16) / 255.f, ((rgb >> 8) & 255) / 255.f,
-                                        (rgb & 255) / 255.f, alpha);
+                const auto color =
+                    Pack((rgb >> 16) / 255.f, ((rgb >> 8) & 255) / 255.f, (rgb & 255) / 255.f, alpha);
                 mesh.Quad(l, t, r, b, .25f, .5f, .25f, .5f, color);
             };
             const float top = y + (down ? 2 * k : 0), bottom = y + h, right = x + w;
@@ -476,8 +476,7 @@ namespace perlin {
                 i == Pause || i == Chat || i == Perspective || i == Debug || i == HideHud || i == Players;
             if (topBar && topTexture) {
                 const float fa = alpha * dim(l.hidden);
-                const bool bevel = themed && (i != Pause || have(PauseIcon)) &&
-                                   (i != Chat || have(ChatIcon));
+                const bool bevel = themed && (i != Pause || have(PauseIcon)) && (i != Chat || have(ChatIcon));
                 const bool gui = !bevel && guiTexture && (i == Pause || i == Chat);
                 if (bevel) {
                     Plate(discs, l.cx - l.r, l.cy - l.r, 2 * l.r, 2 * l.r, l.r / 9, active, fa);
@@ -665,7 +664,7 @@ namespace perlin {
             ToolBoxes(width, height, boxes, selIt != editLayout.end() && selIt->second.hidden);
             for (const ToolBox& b : boxes) {
                 const float cx = b.x + b.w * 0.5f, cy = b.y + b.h * 0.5f;
-                const float k = b.h / 20.0f;
+                const float k = b.h / kToolHeight;
                 if (themed) {
                     Plate(discs, b.x, b.y, b.w, b.h, k, false, 1.f);
                 } else if (guiSheetFull) {

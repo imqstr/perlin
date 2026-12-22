@@ -2,6 +2,7 @@
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/bindings/TouchState.hpp"
 #include "client/systems/text/FontTexture.hpp"
+#include "client/systems/input/TouchLayout.hpp"
 
 #include <array>
 #include <chrono>
@@ -87,9 +88,8 @@ namespace perlin {
 
         void BuildLayout();
         TouchPlace Place(const char* name) const;
-        float BaseScale(const char* name) const;
-        int EditorHit(float x, float y) const;
-        void EditorPress(int which);
+        touchlayout::EditorTool EditorHit(float x, float y) const;
+        void EditorPress(touchlayout::EditorTool tool);
         const char* SelectedName() const;
         void FlushReleases(Input& input, bool all);
         int HitButton(float x, float y) const;
