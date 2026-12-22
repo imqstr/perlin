@@ -13,10 +13,11 @@ int main() {
     for (const int w : {320, 426, 640, 960, 1920}) {
         Layout l(w, w * 9 / 16);
         assert(l.viewport() > 0 && l.slider > 8);
-        assert(l.left + std::max(l.button, 62) <= l.right - 3*l.button - 8);
+        assert(l.left + std::max(l.button, 62) <= l.right - 3 * l.button - 8);
         for (int i = 0; i < count; ++i) {
             assert(*categories[i].name);
-            if (i) assert(l.nav[i] >= l.nav[i - 1] + 19);
+            if (i)
+                assert(l.nav[i] >= l.nav[i - 1] + 19);
             l.Add(true, false);
             l.Add(false, true);
             l.Add(false, false);
