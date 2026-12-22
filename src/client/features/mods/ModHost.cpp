@@ -333,7 +333,7 @@ namespace perlin {
                                  return true;
                              }});
             };
-            integer("maxFps", deps.options.maxFps, 0, 260);
+            integer("maxFps", deps.options.maxFps, 0, platform::kOs == platform::Os::Android ? 300 : 260);
             boolean("vsync", deps.options.vsync);
             integer("renderDistance", deps.options.renderDistance, 2, platform::RenderDistanceLimit(256));
             real("fov", deps.options.fov, 30.0f, 110.0f);

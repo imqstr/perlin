@@ -1,7 +1,33 @@
 #include "util/AndroidFrameBudget.hpp"
+#include "util/AndroidFramePacing.hpp"
 
 int main() {
     using namespace perlin::platform;
+    for (int cap : androidFrameCaps)
+        if (AndroidFrameCap(AndroidFrameCapPosition(cap)) != cap)
+            return 15;
+    if (AndroidFrameCap(1) != 0 || AndroidFrameCapPosition(0) != 1 ||
+        AndroidFrameCap(AndroidFrameCapPosition(144)) != 144 ||
+        AndroidFrameCap(AndroidFrameCapPosition(288)) != 288)
+        return 16;
+    for (int hz : {60, 90, 120, 144, 165, 240}) {
+        for (int cap : {0, 30, 60, 72, 90, 120, 140, 144, 288}) {
+            DisplayCadence cadence;
+            int frames = 0;
+            for (int i = 0; i < hz * 60; ++i) {
+                const auto pulse = static_cast<uint32_t>(1000000000LL * i / hz);
+                if (cadence.Accept(pulse, cap))
+                    ++frames;
+            }
+            if (frames != 60 * (cap ? std::min(cap, hz) : hz))
+                return 17;
+        }
+    }
+    DisplayCadence display;
+    if (!display.Accept(0, 72) || display.Accept(6944444, 72) || !display.Accept(13888889, 72) ||
+        !display.Accept(400000000, 72) || display.Accept(406944444, 72) || !display.Accept(413888889, 144) ||
+        !display.Accept(420833333, 0))
+        return 18;
     AndroidFrameBudget budget;
     const auto sample = [&](int frames, float dt, int cap = 0) {
         int result = 0;

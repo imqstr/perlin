@@ -14,6 +14,9 @@
 #include "util/JsonValue.hpp"
 #include "util/GamePerformance.hpp"
 #include "util/PerformancePolicy.hpp"
+#ifdef __ANDROID__
+#include "util/AndroidFramePacing.hpp"
+#endif
 #include "client/systems/diagnostics/Benchmark.hpp"
 #include <filesystem>
 #include <algorithm>
@@ -1147,6 +1150,13 @@ namespace perlin {
         // replaced Unlimited with the display rate (or 60 when undetected).
         // VSync presentation and explicit user caps remain separate.
         const int fpsCap = modHost.ModFrameLimit(baseCap);
+#ifdef __ANDROID__
+        static thread_local platform::AndroidFramePacer displayPacer;
+        if (displayPacer.Wait(wantVsync && !loop->frameStatsAway && f.params.frameGen <= 1, fpsCap)) {
+            loop->paceDeadline = {};
+            return;
+        }
+#endif
         if (fpsCap > 0 && !replayStudio.Exporting()) {
             const auto period = std::chrono::microseconds(1000000LL / fpsCap);
             auto& deadline = loop->paceDeadline;
