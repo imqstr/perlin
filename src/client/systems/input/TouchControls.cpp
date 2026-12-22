@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace perlin {
@@ -125,117 +126,118 @@ namespace perlin {
     }
 
     void TouchControls::BuildLayout() {
-        const float u = static_cast<float>(std::min(width, height));
-        const float W = static_cast<float>(width);
-        const float H = static_cast<float>(height);
-        const float global = state.scale;
+        const float shortAxis = static_cast<float>(std::min(width, height));
+        const float screenWidth = static_cast<float>(width);
+        const float screenHeight = static_cast<float>(height);
+        const float controlScale = state.scale;
         // Shift default clusters together. Saved positions and the HUD hotbar
         // use full-frame coordinates, including in the touch layout editor.
-        const auto mx = [&](float x) {
-            const float mirrored = state.leftHanded ? W - x : x;
-            return mirrored < W * 0.5f ? mirrored + insetLeft : mirrored - insetRight;
+        const auto defaultX = [&](float x) {
+            const float mirrored = state.leftHanded ? screenWidth - x : x;
+            return mirrored < screenWidth * 0.5f ? mirrored + insetLeft : mirrored - insetRight;
         };
-        const float bottom = H - insetBottom;
+        const float bottom = screenHeight - insetBottom;
         layout = {};
-        auto set = [&](Button b, float cx, float cy, float r, Action action, Kind kind, const char* label,
-                       bool system) {
-            const TouchPlace p = Place(kButtonNames[b]);
-            Layout& l = layout[b];
-            l.cx = p.x >= 0.0f ? p.x * W : cx;
-            l.cy = p.y >= 0.0f ? p.y * H : cy;
-            l.r = r * global * std::max(0.4f, p.scale);
-            l.action = action;
-            l.kind = kind;
-            l.label = label;
-            l.system = system;
-            l.hidden = p.hidden;
-            l.visible = true;
+        auto placeButton = [&](Button button, float cx, float cy, float r, Action action, Kind kind,
+                               const char* label, bool system) {
+            const TouchPlace saved = Place(kButtonNames[button]);
+            Layout& bounds = layout[button];
+            bounds.cx = saved.x >= 0.0f ? saved.x * screenWidth : cx;
+            bounds.cy = saved.y >= 0.0f ? saved.y * screenHeight : cy;
+            const float buttonScale = std::max(0.4f, saved.scale);
+            bounds.r = r * controlScale * buttonScale;
+            bounds.action = action;
+            bounds.kind = kind;
+            bounds.label = label;
+            bounds.system = system;
+            bounds.hidden = saved.hidden;
+            bounds.visible = true;
+            return buttonScale;
         };
-        const TouchPlace sp = Place("stick");
-        stickHidden = sp.hidden;
+        const TouchPlace stick = Place("stick");
+        stickHidden = stick.hidden;
         if (state.dpad) {
-            dpadCell = 0.105f * u * global * std::max(0.4f, sp.scale);
+            dpadCell = 0.105f * shortAxis * controlScale * std::max(0.4f, stick.scale);
             dpadPitch = dpadCell * (1.0f + std::clamp(state.dpadGap, 0.0f, 0.5f));
             stickR = dpadPitch * 1.5f;
-            stickCX = sp.x >= 0.0f ? sp.x * W : mx(0.04f * u + stickR);
-            stickCY = sp.y >= 0.0f ? sp.y * H : bottom - 0.04f * u - stickR;
+            stickCX = stick.x >= 0.0f ? stick.x * screenWidth : defaultX(0.04f * shortAxis + stickR);
+            stickCY = stick.y >= 0.0f ? stick.y * screenHeight : bottom - 0.04f * shortAxis - stickR;
         } else {
-            stickR = kStickRadius * u * global * std::max(0.4f, sp.scale);
-            stickCX = sp.x >= 0.0f ? sp.x * W : mx(0.20f * u);
-            stickCY = sp.y >= 0.0f ? sp.y * H : bottom - 0.20f * u;
+            stickR = kStickRadius * shortAxis * controlScale * std::max(0.4f, stick.scale);
+            stickCX = stick.x >= 0.0f ? stick.x * screenWidth : defaultX(0.20f * shortAxis);
+            stickCY = stick.y >= 0.0f ? stick.y * screenHeight : bottom - 0.20f * shortAxis;
         }
 
         const bool crosshair = state.interaction == kCrosshairInteraction;
-        set(Jump, mx(W - 0.14f * u), crosshair ? bottom - 0.17f * u : bottom - 0.16f * u, 0.095f * u,
-            Action::Jump, Kind::Hold, "^", false);
+        placeButton(Jump, defaultX(screenWidth - 0.14f * shortAxis),
+                    crosshair ? bottom - 0.17f * shortAxis : bottom - 0.16f * shortAxis, 0.095f * shortAxis,
+                    Action::Jump, Kind::Hold, "^", false);
         if (state.dpad) {
-            set(Sneak, stickCX, stickCY, 0.0f, Action::Sneak, Kind::SneakKey, "v", false);
+            placeButton(Sneak, stickCX, stickCY, 0.0f, Action::Sneak, Kind::SneakKey, "v", false);
             layout[Sneak].cx = stickCX;
             layout[Sneak].cy = stickCY;
             layout[Sneak].r = dpadCell * 0.5f;
             layout[Sneak].hidden = stickHidden;
         } else {
-            set(Sneak, mx(crosshair ? W - 0.36f * u : W - 0.14f * u),
-                crosshair ? bottom - 0.13f * u : bottom - 0.40f * u, 0.07f * u, Action::Sneak, Kind::SneakKey,
-                "v", false);
-            set(Sprint, mx(0.20f * u), bottom - 0.52f * u, 0.058f * u, Action::Sprint, Kind::SprintToggle,
-                ">>", false);
+            placeButton(
+                Sneak,
+                defaultX(crosshair ? screenWidth - 0.36f * shortAxis : screenWidth - 0.14f * shortAxis),
+                crosshair ? bottom - 0.13f * shortAxis : bottom - 0.40f * shortAxis, 0.07f * shortAxis,
+                Action::Sneak, Kind::SneakKey, "v", false);
+            placeButton(Sprint, defaultX(0.20f * shortAxis), bottom - 0.52f * shortAxis, 0.058f * shortAxis,
+                        Action::Sprint, Kind::SprintToggle, ">>", false);
         }
-        set(Use, mx(W - 0.14f * u), bottom - 0.42f * u, 0.08f * u, Action::Use, Kind::Hold, "+", false);
-        set(Attack, mx(W - 0.36f * u), bottom - 0.36f * u, 0.085f * u, Action::Attack, Kind::Hold, "X",
-            false);
+        placeButton(Use, defaultX(screenWidth - 0.14f * shortAxis), bottom - 0.42f * shortAxis,
+                    0.08f * shortAxis, Action::Use, Kind::Hold, "+", false);
+        placeButton(Attack, defaultX(screenWidth - 0.36f * shortAxis), bottom - 0.36f * shortAxis,
+                    0.085f * shortAxis, Action::Attack, Kind::Hold, "X", false);
         if (!crosshair) {
             layout[Use].visible = false;
             layout[Attack].visible = false;
             if (!state.dpad && Place(kButtonNames[Sneak]).x < 0.0f)
-                layout[Sneak].cy = layout[Jump].cy - layout[Jump].r - layout[Sneak].r - 0.03f * u;
+                layout[Sneak].cy = layout[Jump].cy - layout[Jump].r - layout[Sneak].r - 0.03f * shortAxis;
         }
 
-        const float px = std::max(1.0f, std::floor(0.09f * u * global / 18.0f));
-        const float r = 9.0f * px, pitch = 2.0f * r + 2.0f * px;
-        const float topY = insetTop + r + 0.02f * u;
-        std::vector<Button> row;
-        if (state.debugButtons)
-            row = {HideHud, Perspective, Chat, Pause, Debug};
-        else
-            row = {Perspective, Chat, Pause};
-        const auto actionFor = [](Button b) {
-            switch (b) {
-            case HideHud:
-                return Action::ToggleHud;
-            case Perspective:
-                return Action::CyclePerspective;
-            case Chat:
-                return Action::Chat;
-            case Pause:
-                return Action::Pause;
-            default:
-                return Action::DebugScreen;
-            }
+        const float topScale = std::max(1.0f, std::floor(0.09f * shortAxis * controlScale / 18.0f));
+        const float topRadius = 9.0f * topScale, pitch = 2.0f * topRadius + 2.0f * topScale;
+        const float topY = insetTop + topRadius + 0.02f * shortAxis;
+        struct TopButton {
+            Button button;
+            Action action;
         };
-        const float mid = (static_cast<float>(row.size()) - 1.0f) * 0.5f;
-        for (size_t k = 0; k < row.size(); k++) {
-            set(row[k], W * 0.5f + (static_cast<float>(k) - mid) * pitch, topY, 0.0f, actionFor(row[k]),
-                Kind::Tap, "", true);
-            layout[row[k]].r = r * std::max(0.4f, Place(kButtonNames[row[k]]).scale);
+        // Debug controls flank the three standard buttons.
+        static constexpr TopButton topButtons[] = {
+            {HideHud, Action::ToggleHud}, {Perspective, Action::CyclePerspective},
+            {Chat, Action::Chat},         {Pause, Action::Pause},
+            {Debug, Action::DebugScreen},
+        };
+        std::span<const TopButton> row = topButtons;
+        if (!state.debugButtons)
+            row = row.subspan(1, 3);
+        const float midpoint = (static_cast<float>(row.size()) - 1.0f) * 0.5f;
+        for (size_t index = 0; index < row.size(); ++index) {
+            const auto [button, action] = row[index];
+            const float centerX = screenWidth * 0.5f + (static_cast<float>(index) - midpoint) * pitch;
+            const float scale = placeButton(button, centerX, topY, 0.0f, action, Kind::Tap, "", true);
+            layout[button].r = topRadius * scale;
         }
 
-        const float scale =
-            state.hudScale > 0 ? static_cast<float>(state.hudScale) : std::max(1.0f, std::floor(u / 240.0f));
+        const float scale = state.hudScale > 0 ? static_cast<float>(state.hudScale)
+                                               : std::max(1.0f, std::floor(shortAxis / 240.0f));
         hotbarW = kHotbarWidth * scale;
         hotbarH = kHotbarHeight * scale;
-        hotbarX = W * 0.5f - hotbarW * 0.5f;
-        hotbarY = H - hotbarH;
-        set(Inventory, hotbarX + hotbarW + 9.0f * scale, H - hotbarH * 0.5f, 0.0f, Action::Inventory,
-            Kind::Tap, "...", true);
+        hotbarX = screenWidth * 0.5f - hotbarW * 0.5f;
+        hotbarY = screenHeight - hotbarH;
+        placeButton(Inventory, hotbarX + hotbarW + 9.0f * scale, screenHeight - hotbarH * 0.5f, 0.0f,
+                    Action::Inventory, Kind::Tap, "...", true);
         layout[Inventory].cx = hotbarX + hotbarW + 9.0f * scale;
-        layout[Inventory].cy = H - hotbarH * 0.5f;
+        layout[Inventory].cy = screenHeight - hotbarH * 0.5f;
         layout[Inventory].r = 10.0f * scale;
         layout[Inventory].hidden = false;
         if (!editing)
-            for (Layout& l : layout)
-                if (l.hidden)
-                    l.visible = false;
+            for (Layout& bounds : layout)
+                if (bounds.hidden)
+                    bounds.visible = false;
     }
 
     EditorTool TouchControls::EditorHit(float x, float y) const {
