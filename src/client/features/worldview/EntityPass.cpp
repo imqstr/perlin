@@ -1,3 +1,4 @@
+#include "client/systems/particle/BlockHitEvent.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
@@ -684,7 +685,22 @@ namespace perlin::worldview {
                 const auto pHas = [&](const char* part) {
                     return pname.contains(part);
                 };
-                const particle::TerrainTile pick = particle::TerrainTileFor(app, face, pHas("grass_block"));
+                out.bedrock = options.BedrockRendering();
+                const auto pick = out.bedrock ? particle::BedrockTerrainTile(app, JavaGrassBlock(pname))
+                                              : particle::TerrainTileFor(app, face, pHas("grass_block"));
+                if (out.bedrock && face >= 0 && particleLevel) {
+                    const LevelCollision world(*particleLevel, &levelRenderer->Blocks());
+                    std::vector<physics::Box> boxes;
+                    if (particleLevel->GetBlock(bx, by, bz) == id && world.Selection(bx, by, bz, boxes) &&
+                        !boxes.empty()) {
+                        out.lo = glm::dvec3(1);
+                        out.hi = glm::dvec3(0);
+                        for (const auto& box : boxes) {
+                            out.lo = glm::min(out.lo, glm::dvec3(box.x0, box.y0, box.z0));
+                            out.hi = glm::max(out.hi, glm::dvec3(box.x1, box.y1, box.z1));
+                        }
+                    }
+                }
                 if (!pick.tile)
                     return false;
                 const bool untinted =
@@ -708,7 +724,7 @@ namespace perlin::worldview {
                     const auto kind = JavaFoliageKind(name);
                     if (kind == FoliageTintKind::Birch || kind == FoliageTintKind::Evergreen ||
                         kind == FoliageTintKind::Untinted) {
-                        const auto c = tints.FoliageFor(kind, "minecraft:plains");
+                        const auto c = tints.FoliageFor(kind, "minecraft:plains", out.bedrock);
                         out.tint = {c[0], c[1], c[2]};
                     } else if (kind == FoliageTintKind::Biome || kind == FoliageTintKind::Dry ||
                                (kind == FoliageTintKind::Other && (has("leaves") || has("vine")))) {
@@ -718,7 +734,7 @@ namespace perlin::worldview {
                             for (int dx = -2; dx <= 2; dx++) {
                                 const auto c = tints.FoliageFor(
                                     kind == FoliageTintKind::Dry ? kind : FoliageTintKind::Biome,
-                                    tints.NameForId(biomes[(dz + 2) * 5 + dx + 2]));
+                                    tints.NameForId(biomes[(dz + 2) * 5 + dx + 2]), out.bedrock);
                                 sum += glm::vec3(c[0], c[1], c[2]);
                             }
                         out.tint = sum / 25.0f;
@@ -728,7 +744,7 @@ namespace perlin::worldview {
                         for (int dz = -2; dz <= 2; dz++)
                             for (int dx = -2; dx <= 2; dx++) {
                                 const auto c = tints.Grass(tints.NameForId(biomes[(dz + 2) * 5 + dx + 2]),
-                                                           bx + dx, bz + dz);
+                                                           bx + dx, bz + dz, out.bedrock);
                                 sum += glm::vec3(c[0], c[1], c[2]);
                             }
                         out.tint = sum / 25.0f;
@@ -830,6 +846,12 @@ namespace perlin::worldview {
                     continue;
                 } else if (bedrockParticles && pe.event == 0x4014) {
                     particles.Spawn(particle::Kind::Heart, at);
+                } else if (const auto hit = particle::DecodeBlockHit(pe.event, pe.data);
+                           bedrockParticles && hit) {
+                    const glm::ivec3 pos(glm::floor(at));
+                    const auto id = blockPalette.InternRuntime(hit->runtimeId);
+                    if (id)
+                        particles.Crack(pos.x, pos.y, pos.z, hit->face, id);
                 } else if (pe.event == 2001 || pe.event == 2021 || pe.event == 16404) {
                     const int bx = static_cast<int>(std::floor(pe.x)),
                               by = static_cast<int>(std::floor(pe.y)),
@@ -870,6 +892,7 @@ namespace perlin::worldview {
             particles.Tick(pw, glm::dvec3(camera.x, camera.y, camera.z));
         if (particleClock > 0.2)
             particleClock = 0;
+        particles.UpdateDebris(f.localPaused ? 0.0f : std::min(dt, 0.1f), pw);
         dataParticles.Update(f.localPaused ? 0.0f : std::min(dt, 0.1f), dataWorld);
         particleQuads.clear();
         pw.frustum = ein.frustum;

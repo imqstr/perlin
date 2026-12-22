@@ -21,6 +21,52 @@ static void Check(bool ok, const char* why) {
     }
 }
 
+static void TestBlockDebris() {
+    using namespace particle;
+    ParticleSystem particles;
+    WorldAccess world;
+    bool bedrock = true;
+    particles.tileFor = [&](uint16_t, int, int, int, int, TileChoice& choice) {
+        choice.tile = 7;
+        choice.bedrock = bedrock;
+        choice.hi.y = 0.5;
+        return true;
+    };
+    particles.Destroy(-2, 64, 3, 1);
+    std::vector<Quad> quads;
+    particles.Collect(0, world, quads);
+    Check(quads.size() == 100, "Bedrock default destruction count");
+    for (const auto& q : quads) {
+        Check(q.centre.x >= -2 && q.centre.x <= -1 && q.centre.y >= 64 && q.centre.y <= 65 &&
+                  q.centre.z >= 3 && q.centre.z <= 4,
+              "debris starts within the destroyed block");
+        Check(q.lookAtCamera && q.terrainTile == 7 && q.abgr == 0xffffffffu,
+              "debris keeps the lit tile colour");
+        Check(q.half >= 0.0375f && q.half <= 0.075f && std::abs(q.half - (0.0375f + q.u0 * 0.05f)) < 1e-6f &&
+                  std::abs(q.u1 - q.u0 - 0.25f) < 1e-6f && q.v0 >= 0 && q.v1 <= 1,
+              "Bedrock size and continuous quarter-tile crop share the first random value");
+    }
+    const auto start = quads.front().centre;
+    particles.UpdateDebris(0.01f, world);
+    quads.clear();
+    particles.Collect(0, world, quads, 1u << static_cast<unsigned>(Kind::Terrain));
+    Check(quads.empty(), "terrain particle visibility applies to Bedrock");
+    particles.Collect(0, world, quads);
+    Check(quads.front().centre != start, "debris moves between ticks");
+    for (int i = 0; i < 21; ++i)
+        particles.UpdateDebris(0.1f, world);
+    Check(particles.Count() == 0, "debris expires");
+    particles.Crack(1, 2, 3, 1, 1);
+    quads.clear();
+    particles.Collect(0, world, quads);
+    Check(quads.size() == 1 && std::abs(quads.front().centre.y - 2.6) < 1e-6,
+          "one hit particle just above a slab");
+    particles.Clear();
+    bedrock = false;
+    particles.Destroy(0, 0, 0, 1);
+    Check(particles.Count() == 64, "Java style retains its existing grid");
+}
+
 static void TestJavaParticles() {
     using namespace particle;
     using java::ParticleSprite;
@@ -203,6 +249,7 @@ int main() {
     Check(!frame.HurtColor(1.0f, layerColor) && !entity::ArmHurtColor(true, false, true),
           "disabling hurt tint also suppresses Bedrock arm color");
 
+    TestBlockDebris();
     TestJavaParticles();
     TestJavaImpulsePrediction();
     TestJavaVehiclePrediction();

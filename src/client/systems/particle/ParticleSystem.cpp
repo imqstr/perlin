@@ -49,10 +49,77 @@ namespace perlin::particle {
         p.lifetime = static_cast<int>(4.0f / (Rand() * 0.9f + 0.1f));
     }
 
+    // Native equivalent of minecraft:block_destruct. The hit and destruction
+    // events use the same emitter with different radius, count and speed.
+    void ParticleSystem::EmitDebris(const TileChoice& choice, const glm::dvec3& origin, bool hit) {
+        // Check the effect budget before starting a burst, never halfway through it.
+        if (debris.size() > 500)
+            return;
+        const int count = hit ? 1 : 100;
+        const double radius = hit ? 0.0 : 0.5;
+        for (int i = 0; i < count; ++i) {
+            auto& fragment = debris.emplace_back();
+            auto& quad = fragment.quad;
+            const float sizeRandom = Rand();
+            quad.half = 0.0375f * (1.0f + sizeRandom);
+            quad.terrainTile = choice.tile;
+            quad.lookAtCamera = true;
+            quad.u0 = 0.75f * sizeRandom;
+            quad.v0 = 0.75f * Rand();
+            quad.u1 = quad.u0 + 0.25f;
+            quad.v1 = quad.v0 + 0.25f;
+            quad.centre = origin + radius * glm::dvec3{Rand() * 2 - 1, Rand() * 2 - 1, Rand() * 2 - 1};
+            const glm::dvec3 direction{Rand() * 2 - 1, 1, Rand() * 2 - 1};
+            fragment.velocity = glm::normalize(direction) * (4.0 * Rand() * (hit ? 0.7 : 1.0));
+            fragment.remaining = 0.2f / (Rand() * 0.9f + 0.1f);
+            fragment.tint = choice.tint;
+        }
+    }
+
+    void ParticleSystem::UpdateDebris(float dt, const WorldAccess& world) {
+        if (dt <= 0 || debris.empty())
+            return;
+        // Bound travel per step so a slow frame can't skip a contact.
+        const int steps = std::clamp(static_cast<int>(std::ceil(dt * 40)), 1, 10);
+        const double step = dt / steps;
+        for (auto& f : debris) {
+            f.remaining -= dt;
+            if (f.remaining <= 0)
+                continue;
+            auto& pos = f.quad.centre;
+            auto& vel = f.velocity;
+            for (int i = 0; i < steps; ++i) {
+                vel += (glm::dvec3(0, -9.8, 0) - 0.5 * vel) * step;
+                for (int axis = 0; axis < 3; ++axis) {
+                    const double next = pos[axis] + vel[axis] * step;
+                    auto probe = pos;
+                    probe[axis] = next + std::copysign(0.1, vel[axis]);
+                    const glm::ivec3 cell(glm::floor(probe));
+                    // A remote destruction can arrive before the block update.
+                    // Only collide with a face when entering another cell.
+                    if (world.solid && cell[axis] != std::floor(pos[axis]) &&
+                        world.solid(cell.x, cell.y, cell.z)) {
+                        vel[axis] *= -0.1;
+                        for (int other = 0; other < 3; ++other)
+                            if (other != axis)
+                                vel[other] *= std::max(0.0, 1.0 - 5.0 * step);
+                    } else {
+                        pos[axis] = next;
+                    }
+                }
+            }
+        }
+        std::erase_if(debris, [](const Fragment& f) {
+            return f.remaining <= 0;
+        });
+    }
+
     void ParticleSystem::Destroy(int x, int y, int z, uint16_t id) {
         TileChoice choice;
         if (!tileFor || !tileFor(id, x, y, z, -1, choice))
             return;
+        if (choice.bedrock)
+            return EmitDebris(choice, {x + 0.5, y + 0.5, z + 0.5}, false);
         constexpr int kN = 4;
         for (int i = 0; i < kN; i++)
             for (int j = 0; j < kN; j++)
@@ -75,6 +142,18 @@ namespace perlin::particle {
         TileChoice choice;
         if (!tileFor || !tileFor(id, x, y, z, face, choice))
             return;
+        if (choice.bedrock) {
+            glm::dvec3 pos(x, y, z);
+            for (int axis = 0; axis < 3; ++axis)
+                pos[axis] += choice.lo[axis] + 0.1 + Rand() * (choice.hi[axis] - choice.lo[axis] - 0.2);
+            if (face >= 0 && face < 6) {
+                constexpr int axes[] = {1, 1, 2, 2, 0, 0};
+                const int axis = axes[face];
+                pos[axis] =
+                    glm::dvec3(x, y, z)[axis] + (face & 1 ? choice.hi[axis] + 0.1 : choice.lo[axis] - 0.1);
+            }
+            return EmitDebris(choice, pos, true);
+        }
         const float r = 0.1f;
         double px = x + Rand() * (1.0 - 2 * r) + r, py = y + Rand() * (1.0 - 2 * r) + r,
                pz = z + Rand() * (1.0 - 2 * r) + r;
@@ -723,6 +802,7 @@ namespace perlin::particle {
 
     void ParticleSystem::Clear() {
         particles.clear();
+        debris.clear();
         emitters.clear();
         criticalEmitters.clear();
     }
@@ -909,7 +989,28 @@ namespace perlin::particle {
 
     void ParticleSystem::Collect(float partial, const WorldAccess& world, std::vector<Quad>& out,
                                  unsigned hiddenKinds) const {
-        out.reserve(out.size() + particles.size());
+        out.reserve(out.size() + particles.size() + debris.size());
+        if (!(hiddenKinds & (1u << static_cast<unsigned>(Kind::Terrain)))) {
+            for (const auto& fragment : debris) {
+                Quad q = fragment.quad;
+                if (world.frustum) {
+                    const glm::vec3 c(q.centre);
+                    const float r = q.half * 1.415f + .125f;
+                    if (!world.frustum->Visible(c.x - r, c.y - r, c.z - r, c.x + r, c.y + r, c.z + r))
+                        continue;
+                }
+                auto colour = fragment.tint;
+                if (world.lightLevels) {
+                    const auto levels = world.lightLevels(q.centre);
+                    q.blockLight = static_cast<int8_t>(levels.x);
+                    q.skyLight = static_cast<int8_t>(levels.y);
+                } else if (world.light) {
+                    colour *= world.light(q.centre);
+                }
+                q.abgr = Pack(colour, 1);
+                out.push_back(q);
+            }
+        }
         for (const Particle& p : particles) {
             if (p.delay > 0 || (hiddenKinds & (1u << static_cast<unsigned>(p.kind))))
                 continue;

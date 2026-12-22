@@ -41,4 +41,11 @@ namespace perlin::particle {
         return {tile, true};
     }
 
+    // Bedrock chooses a single destruction texture before emitting, independent
+    // of which face was hit. The first face of a grass block is untinted dirt.
+    inline TerrainTile BedrockTerrainTile(const BlockAppearance& app, bool grassBlock) {
+        if (grassBlock && app.bottom)
+            return {app.bottom, false};
+        return TerrainTileFor(app, 0, grassBlock);
+    }
 }

@@ -253,7 +253,14 @@ namespace perlin::entity {
             const glm::vec3 c = glm::vec3(q.centre - base);
             glm::vec3 r = right * q.half;
             glm::vec3 u = up * q.half;
-            if (q.shriekFace) {
+            if (q.lookAtCamera) {
+                const auto ray = glm::vec3(q.centre - in.camera);
+                const auto horizontal = glm::vec3(-ray.z, 0, ray.x);
+                if (glm::dot(horizontal, horizontal) > 1e-10f) {
+                    r = glm::normalize(horizontal) * q.half;
+                    u = glm::normalize(glm::cross(r, ray)) * q.half;
+                }
+            } else if (q.shriekFace) {
                 constexpr float tilt = -1.0472f;
                 r = glm::vec3(q.shriekFace * q.half, 0, 0);
                 u = glm::vec3(0, std::cos(tilt), std::sin(tilt)) * q.half;

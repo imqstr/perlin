@@ -1,3 +1,4 @@
+#include "client/systems/particle/BlockHitEvent.hpp"
 #include "client/systems/particle/DataParticles.hpp"
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/particle/TerrainTile.hpp"
@@ -22,6 +23,14 @@ namespace {
 
     void CheckTerrainTiles() {
         using perlin::particle::TerrainTileFor;
+        using perlin::particle::DecodeBlockHit;
+        for (int face = 0; face < 6; ++face) {
+            const auto packed = DecodeBlockHit(2014, (face << 24) | 0xabcdef);
+            const auto direct = DecodeBlockHit(3603 + face, -1456724);
+            Check(packed && packed->face == face && packed->runtimeId == 0xcdef, "packed hit face and ID");
+            Check(direct && direct->face == face && direct->runtimeId == -1456724, "full hit runtime ID");
+        }
+        Check(!DecodeBlockHit(2014, 6 << 24) && !DecodeBlockHit(2001, 0), "reject invalid hit events");
         perlin::BlockAppearance grass;
         grass.top = 10;
         grass.side = 11;
@@ -37,6 +46,9 @@ namespace {
         Check(TerrainTileFor(grass, 0, true).tile == 12, "grass bottom face uses dirt");
         Check(!TerrainTileFor(grass, 0, true).tintable, "grass bottom face is not tinted");
         Check(TerrainTileFor(grass, -1, true).tile == 10, "grass general texture stays the top");
+
+        const auto debris = perlin::particle::BedrockTerrainTile(grass, true);
+        Check(debris.tile == 12 && !debris.tintable, "Bedrock grass uses the uncoloured dirt texture");
 
         perlin::BlockAppearance log;
         log.top = 20;

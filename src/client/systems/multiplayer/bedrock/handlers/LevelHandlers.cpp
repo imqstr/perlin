@@ -1,3 +1,4 @@
+#include "client/systems/particle/BlockHitEvent.hpp"
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 
@@ -66,8 +67,8 @@ namespace perlin {
             }
             {
                 const int ev = static_cast<int>(p.event);
-                if ((ev >= 2000 && ev <= 2035) || ev == 3610 || ev == 3611 || ev == 3614 || ev == 3615 ||
-                    ev >= 16384) {
+                if ((ev >= 2000 && ev <= 2035) || particle::DecodeBlockHit(ev, p.data) || ev == 3610 ||
+                    ev == 3611 || ev == 3614 || ev == 3615 || ev >= 16384) {
                     session::ParticleEvent pe;
                     pe.event = ev;
                     pe.x = p.position.x;

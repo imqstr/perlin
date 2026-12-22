@@ -48,6 +48,7 @@ namespace perlin::particle {
         float roll = 0;
         int8_t shriekFace = 0;
         bool additive = false;
+        bool lookAtCamera = false;
         int8_t blockLight = -1, skyLight = -1;
     };
 
@@ -65,6 +66,8 @@ namespace perlin::particle {
     struct TileChoice {
         int tile = 0;
         glm::vec3 tint{1.0f};
+        bool bedrock = false;
+        glm::dvec3 lo{0.0}, hi{1.0};
     };
 
     class ParticleSystem {
@@ -82,16 +85,26 @@ namespace perlin::particle {
 
         void AddJavaCrit(uint32_t entity, const glm::dvec3& feet, float width, float height, bool enchanted);
         void AddTotemEmitter(const glm::dvec3& at);
+        void UpdateDebris(float dt, const WorldAccess& world);
         void Tick(const WorldAccess& world, const glm::dvec3& around);
         void Collect(float partial, const WorldAccess& world, std::vector<Quad>& out,
                      unsigned hiddenKinds = 0) const;
 
         size_t Count() const {
-            return particles.size();
+            return particles.size() + debris.size();
         }
         void Clear();
 
     private:
+        struct Fragment {
+            Quad quad;
+            glm::dvec3 velocity;
+            glm::vec3 tint;
+            float remaining;
+        };
+        std::vector<Fragment> debris;
+        void EmitDebris(const TileChoice& choice, const glm::dvec3& origin, bool hit);
+
         struct Particle {
             Kind kind = Kind::Poof;
             glm::dvec3 pos{0.0}, prev{0.0}, vel{0.0};
