@@ -6,6 +6,7 @@
 #include "util/NbtLE.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Platform.hpp"
+#include "util/Paths.hpp"
 
 #include <miniz.h>
 
@@ -80,11 +81,6 @@ namespace perlin::screen {
             default:
                 return "Survival Mode";
             }
-        }
-
-        std::string FileUrl(std::string p) {
-            std::replace(p.begin(), p.end(), '\\', '/');
-            return "file:///" + (!p.empty() && p[0] == '/' ? p.substr(1) : p);
         }
 
         long long FileSeconds(const fs::path& p) {
@@ -596,13 +592,13 @@ namespace perlin::screen {
                 fs::remove(fs::path(deps.worldsDir()) / e->folder / kIcon, ec);
                 Refresh();
             } else if (hover == ui::kEditWorldFolder) {
-                deps.openUrl(FileUrl((fs::path(deps.worldsDir()) / e->folder).string()));
+                deps.openUrl(paths::FileUrl((fs::path(deps.worldsDir()) / e->folder).string()));
             } else if (hover == ui::kEditWorldBackup) {
                 Backup(*e);
             } else if (hover == ui::kEditWorldBackupFolder) {
                 std::error_code ec;
                 fs::create_directories(deps.backupsDir(), ec);
-                deps.openUrl(FileUrl(deps.backupsDir()));
+                deps.openUrl(paths::FileUrl(deps.backupsDir()));
             } else if (hover == ui::kEditWorldSave) {
                 SaveEdit(*e);
                 m.page = ui::TitlePage::Worlds;

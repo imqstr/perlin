@@ -4,6 +4,7 @@
 #include "client/ui/TextEdit.hpp"
 #include "client/systems/replay/ReplayController.hpp"
 #include "client/ui/ReplayControls.hpp"
+#include "util/Paths.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -194,9 +195,7 @@ namespace perlin::screen {
         if (hover == ui::kReplayFolder) {
             std::error_code ec;
             fs::create_directories(replay::ReplayDirectory(), ec);
-            std::string p = replay::ReplayDirectory();
-            std::replace(p.begin(), p.end(), '\\', '/');
-            deps.openUrl("file:///" + (!p.empty() && p[0] == '/' ? p.substr(1) : p));
+            deps.openUrl(paths::FileUrl(replay::ReplayDirectory()));
             return true;
         }
         if (hover == ui::kReplaySort) {

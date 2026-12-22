@@ -6,6 +6,7 @@
 #include "client/ui/ReplayControls.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "util/Log.hpp"
+#include "util/Paths.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string_view>
+#include <utility>
 
 namespace perlin::replay {
     namespace fs = std::filesystem;
@@ -377,10 +379,9 @@ namespace perlin::replay {
 
     void Studio::ExportOpenFolder() {
         std::error_code ec;
-        std::string p = replay::ExportDirectory(exportUi.cfg);
-        fs::create_directories(p, ec);
-        std::ranges::replace(p, '\\', '/');
-        host.OpenUrl("file:///" + (!p.empty() && p[0] == '/' ? p.substr(1) : p));
+        std::string directory = replay::ExportDirectory(exportUi.cfg);
+        fs::create_directories(directory, ec);
+        host.OpenUrl(paths::FileUrl(std::move(directory)));
     }
 
     bool Studio::ExportClick(ui::Hud& h, const std::string& hover, const replay::ExportDerived& d,
@@ -413,9 +414,7 @@ namespace perlin::replay {
         } else if (hover == "ex_gui") {
             u.cfg.hideGui = !u.cfg.hideGui;
         } else if (hover == "ex_lastoutput") {
-            std::string path = u.lastOutput;
-            std::ranges::replace(path, '\\', '/');
-            host.OpenUrl("file:///" + (!path.empty() && path[0] == '/' ? path.substr(1) : path));
+            host.OpenUrl(paths::FileUrl(u.lastOutput));
         } else if (hover == "ex_openfolder") {
             ExportOpenFolder();
         } else if (hover == "ex_dl") {
