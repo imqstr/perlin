@@ -1,9 +1,11 @@
 #include "TempDirectory.hpp"
 #include "client/systems/multiplayer/BlobCache.hpp"
 
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <string>
 #include <vector>
 
 using namespace perlin;
@@ -24,8 +26,29 @@ static std::vector<uint8_t> Bytes(size_t n, uint8_t seed) {
     return v;
 }
 
+static void CheckRecordFormat(const std::string& path) {
+    constexpr uint64_t hash = 0x0123456789abcdefULL;
+    constexpr std::array<uint8_t, 3> payload{0x01, 0x80, 0xff};
+    {
+        BlobCache cache(path);
+        cache.Put(hash, payload.data(), payload.size());
+    }
+
+    // PBLOBS01 stores the hash, length and FNV-1a checksum in little-endian order.
+    constexpr std::array<uint8_t, 27> expected{
+        'P',  'B',  'L', 'O', 'B', 'S', '0',  '1',  0xef, 0xcd, 0xab, 0x89, 0x67, 0x45,
+        0x23, 0x01, 3,   0,   0,   0,   0x81, 0xd3, 0x8b, 0x41, 0x01, 0x80, 0xff,
+    };
+    std::ifstream input(path, std::ios::binary);
+    std::array<uint8_t, expected.size()> actual{};
+    CHECK(input.read(reinterpret_cast<char*>(actual.data()), actual.size()));
+    CHECK(actual == expected);
+    CHECK(input.peek() == std::char_traits<char>::eof());
+}
+
 int main() {
     const test::TempDirectory temporary;
+    CheckRecordFormat((temporary.Path() / "format.bin").string());
     const auto dir = temporary.Path() / "cache";
     const std::string path = (dir / "blobs.bin").string();
     const auto a = Bytes(300, 1), b = Bytes(4096, 9);
