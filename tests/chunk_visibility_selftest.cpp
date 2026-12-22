@@ -274,6 +274,51 @@ namespace {
         Check(Indices(Runs(store, false)) == 0, "Clear leaves no cached geometry");
     }
 
+    void CheckMeshChanges(gpu::Gpu& gpu) {
+        Store store;
+        store.Init(gpu);
+        store.TrackChanges(true);
+        Tessellator mesh, empty;
+        MakeMesh(mesh, -1, 2);
+        std::vector<Store::Change> changes;
+        bool cleared = false;
+        const auto checkChange = [&](bool lod) {
+            store.TakeChanges(changes, cleared);
+            Check(!cleared && changes.size() == 1 && changes.front().lod == lod &&
+                      changes.front().key == Store::KeyOf(-1, 2),
+                  "one change per insertion, replacement or removal");
+        };
+        for (bool lod : {false, true}) {
+            const int size = lod ? 32 : 16;
+            const auto generation = store.Generation();
+            store.Update(lod, -1, 2, size, mesh, 1);
+            checkChange(lod);
+            const auto epoch = store.MeshEpoch();
+            store.Update(lod, -1, 2, size, mesh, 1);
+            store.TakeChanges(changes, cleared);
+            Check(!cleared && changes.empty() && store.MeshEpoch() == epoch, "same version is a no-op");
+            store.Update(lod, -1, 2, size, mesh, 2);
+            checkChange(lod);
+            store.Update(lod, -1, 2, size, empty, 2);
+            checkChange(lod);
+            Check(store.Empty() && store.MeshEpoch() == epoch + 2,
+                  "empty upload removes even the same version");
+            store.Remove(lod, -1, 2);
+            store.TakeChanges(changes, cleared);
+            Check(!cleared && changes.empty() && store.MeshEpoch() == epoch + 2,
+                  "missing removal is a no-op");
+            Check(store.Generation() == generation + (lod ? 0 : 3),
+                  "only full meshes advance cave generation");
+        }
+        store.Update(false, -1, 2, 16, mesh, 3);
+        store.Clear();
+        store.TakeChanges(changes, cleared);
+        Check(cleared && changes.empty(), "clear supersedes pending mesh changes");
+        store.TakeChanges(changes, cleared);
+        Check(!cleared && changes.empty(), "clear notification is consumed once");
+        store.Shutdown();
+    }
+
     void GpuTests(gpu::Gpu& gpu) {
         Store store;
         store.Init(gpu);
@@ -385,6 +430,7 @@ int main(int argc, char** argv) {
             std::printf("FAIL null test backend: %s\n", error.c_str());
             return 1;
         }
+        CheckMeshChanges(gpu);
         GpuTests(gpu);
         gpu.Shutdown();
     }
