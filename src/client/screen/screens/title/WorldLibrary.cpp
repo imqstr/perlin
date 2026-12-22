@@ -14,6 +14,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -27,7 +28,11 @@ namespace perlin::screen {
     using Clock = std::chrono::steady_clock;
 
     namespace {
-        constexpr size_t kNameBytes = 32; // as long as the game lets a world name be
+        constexpr auto kWorldScanInterval = std::chrono::seconds(2);
+        constexpr auto kDoubleClickWindow = std::chrono::milliseconds(400);
+        constexpr size_t kNameBytes = 32;
+        constexpr size_t kSearchBytes = 64;
+        constexpr size_t kFlatPresetBytes = 2000;
         constexpr size_t kSeedBytes = 32;
         constexpr int kFlatGenerator = 2;
         constexpr int kFlatWorldHeight = 384;
@@ -179,16 +184,14 @@ namespace perlin::screen {
         }
         while (!base.empty() && (base.back() == ' ' || base.back() == '.'))
             base.pop_back();
-        while (!base.empty() && base.front() == ' ')
-            base.erase(base.begin());
+        base.erase(0, base.find_first_not_of(' '));
         if (base.empty())
             base = "World";
         static const char* const kReserved[] = {
             "con",  "prn",  "aux",  "nul",  "com1", "com2", "com3", "com4", "com5", "com6", "com7",
             "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
-        for (const char* r : kReserved)
-            if (Lower(base) == r)
-                base = "_" + base + "_";
+        if (std::ranges::find(kReserved, Lower(base)) != std::end(kReserved))
+            base = "_" + base + "_";
         std::error_code ec;
         std::string folder = base;
         for (int n = 1; fs::exists(fs::path(worldsDir) / folder, ec); n++)
@@ -278,15 +281,15 @@ namespace perlin::screen {
     }
 
     void WorldLibrary::Poll() {
-        if (deps.title.page == ui::TitlePage::Worlds && Clock::now() - lastScan > std::chrono::seconds(2))
+        if (deps.title.page == ui::TitlePage::Worlds && Clock::now() - lastScan > kWorldScanInterval)
             Refresh();
     }
 
     void WorldLibrary::ApplySearch() {
         ui::TitleModel& t = deps.title;
         std::string selected;
-        if (t.worldSelected >= 0 && t.worldSelected < static_cast<int>(t.worlds.size()))
-            selected = t.worlds[static_cast<size_t>(t.worldSelected)].folder;
+        if (const auto* world = Selected())
+            selected = world->folder;
         const std::string query = Lower(t.worldSearch);
         t.worlds.clear();
         for (const ui::WorldEntry& w : all)
@@ -472,7 +475,7 @@ namespace perlin::screen {
                 m.page = ui::TitlePage::DeleteWorld;
             } else if (m.worldSearchFocus) {
                 const std::string before = m.worldSearch;
-                ui::TextEdit::Focused().Apply(t, m.worldSearch, ui::TextLimits{.maxBytes = 64});
+                ui::TextEdit::Focused().Apply(t, m.worldSearch, ui::TextLimits{.maxBytes = kSearchBytes});
                 if (m.worldSearch != before)
                     ApplySearch();
             }
@@ -505,7 +508,7 @@ namespace perlin::screen {
             if (special && t.key == Key::Enter)
                 Click(ui::kFlatDone);
             else
-                ui::TextEdit::Focused().Apply(t, m.flatEdit, ui::TextLimits{.maxBytes = 2000});
+                ui::TextEdit::Focused().Apply(t, m.flatEdit, ui::TextLimits{.maxBytes = kFlatPresetBytes});
             return true;
         default:
             return false;
@@ -523,9 +526,8 @@ namespace perlin::screen {
             m.page != ui::TitlePage::EditWorld && m.page != ui::TitlePage::DeleteWorld &&
             m.page != ui::TitlePage::SuperflatWorld)
             return false;
-        const auto rowOf = [&](const char* prefix) {
-            const std::string p = prefix;
-            return hover.starts_with(p) ? std::atoi(hover.c_str() + p.size()) : -1;
+        const auto rowOf = [&](std::string_view prefix) {
+            return hover.starts_with(prefix) ? std::atoi(hover.c_str() + prefix.size()) : -1;
         };
 
         if (m.page == ui::TitlePage::Worlds) {
@@ -534,8 +536,7 @@ namespace perlin::screen {
                 m.worldSelected = play;
                 Play(play);
             } else if (const int row = rowOf(ui::kWorldRowPrefix); row >= 0) {
-                if (row == clickRow && row == m.worldSelected &&
-                    now - clickAt < std::chrono::milliseconds(400))
+                if (row == clickRow && row == m.worldSelected && now - clickAt < kDoubleClickWindow)
                     Play(row);
                 m.worldSelected = row;
                 clickRow = row;
