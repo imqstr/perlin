@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-int main() {
+static int CheckDestroyableBlocks() {
     using perlin::interaction::ListsDestroyableBlock;
     const std::vector<std::string> entries{"minecraft:stone", "dirt", "custom:glass"};
     for (std::string_view block : {"stone", "minecraft:stone", "dirt", "minecraft:dirt", "custom:glass"}) {
@@ -26,5 +26,43 @@ int main() {
     if (ListsDestroyableBlock({}, "stone")) {
         std::cerr << "An empty CanDestroy list matched a block\n";
         return 1;
+    }
+    return 0;
+}
+
+int main() {
+    if (CheckDestroyableBlocks())
+        return 1;
+
+    struct EntityCase {
+        std::string_view type;
+        bool interactable;
+        bool takesUse;
+        bool takesFoodUse;
+    };
+    constexpr EntityCase cases[] = {
+        {"minecraft:cushion", true, true, true},
+        {"custom:oak_boat", true, true, true},
+        {"custom:chest_raft", false, false, false},
+        {"minecraft:chest_boat", false, false, true},
+        {"minecraft:minecart", true, true, true},
+        {"minecraft:chest_minecart", false, false, true},
+        {"custom:minecart", false, false, false},
+        {"minecraft:villager", true, true, true},
+        {"minecraft:horse", true, true, true},
+        {"minecraft:cow", true, false, true},
+        {"minecraft:arrow", false, false, true},
+        {"minecraft:player", false, false, true},
+        {"", false, false, false},
+    };
+
+    // Food use is queried separately from whether the entity can be targeted.
+    for (const auto& test : cases) {
+        if (perlin::frame::IsInteractable(test.type) != test.interactable ||
+            perlin::frame::InteractionTakesUse(test.type, false) != test.takesUse ||
+            perlin::frame::InteractionTakesUse(test.type, true) != test.takesFoodUse) {
+            std::cerr << "Unexpected interaction rules for " << test.type << '\n';
+            return 1;
+        }
     }
 }

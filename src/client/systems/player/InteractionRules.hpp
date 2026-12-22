@@ -1,6 +1,7 @@
 #pragma once
 #include "util/Strings.hpp"
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,7 +17,8 @@ namespace perlin::interaction {
 }
 
 namespace perlin::frame {
-    inline bool TakesItemUse(std::string_view type) {
+    // A non-rideable vehicle must not fall through to the generic entity rules.
+    inline std::optional<bool> RideInteraction(std::string_view type) {
         if (type == "minecraft:cushion")
             return true;
         const auto name = str::StripAnyNamespace(type);
@@ -24,6 +26,12 @@ namespace perlin::frame {
             return !name.contains("chest");
         if (type.contains("minecart"))
             return type == "minecraft:minecart";
+        return std::nullopt;
+    }
+
+    inline bool TakesItemUse(std::string_view type) {
+        if (const auto allowed = RideInteraction(type))
+            return *allowed;
         return type == "minecraft:horse" || type == "minecraft:donkey" || type == "minecraft:mule" ||
                type == "minecraft:camel" || type == "minecraft:strider" || type == "minecraft:pig" ||
                type == "minecraft:skeleton_horse" || type == "minecraft:zombie_horse";
@@ -32,23 +40,18 @@ namespace perlin::frame {
     inline bool InteractionTakesUse(std::string_view type, bool food) {
         if (TakesItemUse(type))
             return true;
-        static constexpr std::string_view kTrading[] = {"minecraft:villager", "minecraft:villager_v2",
-                                                        "minecraft:wandering_trader", "minecraft:npc",
-                                                        "minecraft:armor_stand"};
-        for (std::string_view t : kTrading)
-            if (type == t)
+        static constexpr std::string_view kUseTargets[] = {"minecraft:villager", "minecraft:villager_v2",
+                                                           "minecraft:wandering_trader", "minecraft:npc",
+                                                           "minecraft:armor_stand"};
+        for (std::string_view target : kUseTargets)
+            if (type == target)
                 return true;
         return food && type.starts_with("minecraft:");
     }
 
     inline bool IsInteractable(std::string_view type) {
-        if (type == "minecraft:cushion")
-            return true;
-        const auto name = str::StripAnyNamespace(type);
-        if (name.contains("boat") || name.contains("raft"))
-            return !name.contains("chest");
-        if (type.contains("minecart"))
-            return type == "minecraft:minecart";
+        if (const auto allowed = RideInteraction(type))
+            return *allowed;
         static constexpr std::string_view kInert[] = {"minecraft:item",
                                                       "minecraft:xp_orb",
                                                       "minecraft:arrow",
