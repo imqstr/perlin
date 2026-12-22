@@ -3,7 +3,10 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
+#include <string>
 #include <vector>
+
 using namespace perlin::diagnostics;
 namespace {
     int checks = 0;
@@ -15,34 +18,41 @@ namespace {
             std::exit(1);                                                                                    \
         }                                                                                                    \
     } while (0)
-    ProfileRequest Parse(std::initializer_list<const char*> args) {
+
+    struct Arguments {
+        explicit Arguments(std::initializer_list<const char*> args) {
+            for (const char* arg : args)
+                storage.emplace_back(arg);
+            for (std::string& arg : storage)
+                argv.push_back(arg.data());
+        }
+
+        Arguments(const Arguments&) = delete;
+        Arguments& operator=(const Arguments&) = delete;
+
         std::vector<std::string> storage{"Perlin"};
-        for (const auto* arg : args)
-            storage.emplace_back(arg);
         std::vector<char*> argv;
-        for (auto& arg : storage)
-            argv.push_back(arg.data());
+    };
+
+    ProfileRequest Parse(std::initializer_list<const char*> args) {
+        const Arguments input(args);
         ProfileRequest result;
-        for (int i = 1; i < static_cast<int>(argv.size()); ++i) {
-            CHECK(ParseProfileArg(result, i, static_cast<int>(argv.size()), argv.data()) ==
+        for (int i = 1; i < static_cast<int>(input.argv.size()); ++i) {
+            CHECK(ParseProfileArg(result, i, static_cast<int>(input.argv.size()), input.argv.data()) ==
                   ProfileArgResult::Consumed);
         }
         return result;
     }
     void Invalid(std::initializer_list<const char*> args) {
-        std::vector<std::string> storage{"Perlin"};
-        for (const auto* arg : args)
-            storage.emplace_back(arg);
-        std::vector<char*> argv;
-        for (auto& arg : storage)
-            argv.push_back(arg.data());
+        const Arguments input(args);
         int i = 1;
         ProfileRequest result;
-        CHECK(ParseProfileArg(result, i, static_cast<int>(argv.size()), argv.data()) ==
+        CHECK(ParseProfileArg(result, i, static_cast<int>(input.argv.size()), input.argv.data()) ==
               ProfileArgResult::Invalid);
         CHECK(i == 1 && !result.statsSeconds);
     }
 }
+
 int main() {
     auto off = ResolveProfileSettings({}, {});
     CHECK(!off.enabled && !off.views && off.statsSeconds == 0);
@@ -62,6 +72,9 @@ int main() {
     CHECK(!stats.enabled && !stats.views && stats.statsSeconds == 2.5);
     auto cliOverride = ResolveProfileSettings(Parse({"--profile", "--frame-stats", "7"}), {true, true, "2"});
     CHECK(cliOverride.enabled && !cliOverride.views && cliOverride.statsSeconds == 7);
+    const auto invalidOverride = ResolveProfileSettings(Parse({"--frame-stats", "3"}), {false, true, "bad"});
+    CHECK(invalidOverride.enabled && invalidOverride.views && !invalidOverride.invalidStatsEnv &&
+          invalidOverride.statsSeconds == 3);
     for (const char* v : {"", "0", "-1", "inf", "nan", "1x", "301", "1e9999", "--profile"}) {
         auto invalid = ResolveProfileSettings({}, {false, false, v});
         CHECK(invalid.invalidStatsEnv && invalid.statsSeconds == 5);
