@@ -126,9 +126,10 @@ namespace perlin::entity {
         const auto flight = bedrockFlight ? bedrock::GlidingRotation(v.glideTime, v.pitch, v.headYaw,
                                                                      {v.glideVelocity.x, v.glideVelocity.z})
                                           : bedrock::FlightRotation{};
-        const float bodyPitch = bedrockFlight                ? flight.pitch
-                                : e.isPlayer && !bedrockSleep ? java::PlayerBodyPitch(e.sleeping, v.glideTime, v.pitch)
-                                                              : 0.0f;
+        const float bodyPitch = bedrockFlight ? flight.pitch
+                                : e.isPlayer && !bedrockSleep
+                                    ? java::PlayerBodyPitch(e.sleeping, v.glideTime, v.pitch)
+                                    : 0.0f;
         glm::mat4 bodyRotation(1);
         if (riptide) {
             bodyRotation = bedrock::RiptideTransform(v.pitch, (v.now - v.born) * 20.0);

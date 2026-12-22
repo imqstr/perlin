@@ -772,8 +772,8 @@ namespace perlin::entity {
                     voxel = &voxelGeometry[builtinPlayer][e.skin->serial];
                 }
                 std::call_once(voxel->ready, [&] {
-                    voxel->value = attachable::VoxelizeSkinLayers(
-                        *geometry, e.skin->skinRgba.data(), e.skin->skinWidth, e.skin->skinHeight);
+                    voxel->value = attachable::VoxelizeSkinLayers(*geometry, e.skin->skinRgba.data(),
+                                                                  e.skin->skinWidth, e.skin->skinHeight);
                 });
                 geometry = &voxel->value;
                 voxelizedSkin = true;
@@ -835,7 +835,8 @@ namespace perlin::entity {
                         v.armL = w * glm::translate(glm::mat4(1.0f), pv) * toJava;
                         v.hasArmL = true;
                     }
-                    if (e.isPlayer && e.skin && e.skin->slim && anim::ClassicThirdPerson(in.bedrockAnimations)) {
+                    if (e.isPlayer && e.skin && e.skin->slim &&
+                        anim::ClassicThirdPerson(in.bedrockAnimations)) {
                         glm::mat4 parentWorld;
                         glm::vec3 parentPivot;
                         if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "body", parentWorld,
@@ -1098,7 +1099,8 @@ namespace perlin::entity {
                     const auto lookupArmor = [&](bool vanillaOnly) {
                         return (e.isPlayer && itemRenderer->ArmorAttachable(item + ".player", memo.geometryId,
                                                                             memo.texture, vanillaOnly)) ||
-                               itemRenderer->ArmorAttachable(item, memo.geometryId, memo.texture, vanillaOnly);
+                               itemRenderer->ArmorAttachable(item, memo.geometryId, memo.texture,
+                                                             vanillaOnly);
                     };
                     memo.native = builtinPlayer && item.starts_with("minecraft:") && lookupArmor(true);
                     memo.found = memo.native || lookupArmor(false);
@@ -1131,8 +1133,9 @@ namespace perlin::entity {
                         elytraRoot = bindArmor ? armorPose.Find("body") : nullptr;
                         if (!elytraRoot)
                             elytraPose = pose;
-                        wing = v.elytra.Sample(host, {glm::length(glm::vec2(v.glideVelocity.x, v.glideVelocity.z)),
-                                                      v.glideVelocity.y});
+                        wing = v.elytra.Sample(host,
+                                               {glm::length(glm::vec2(v.glideVelocity.x, v.glideVelocity.z)),
+                                                v.glideVelocity.y});
                     } else {
                         using enum bedrock::ElytraMode;
                         const auto mode = e.Has(flag::Gliding)    ? Gliding
