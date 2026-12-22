@@ -430,7 +430,7 @@ namespace perlin::replay {
         j.realStart = Clock::now();
         j.phaseStart = j.realStart;
         j.lastOverlay = {};
-        j.settleIters = j.quietIters = j.waitIters = 0;
+        j.settleIters = j.quietIters = 0;
         {
             std::lock_guard<std::mutex> lk(j.capMutex);
             j.ready.clear();
@@ -451,8 +451,6 @@ namespace perlin::replay {
                                   2, 12);
         if (static_cast<long long>(renderW) * renderH * 4 > (64ll << 20))
             j.maxInFlight = 2;
-        j.advanceNow = false;
-        j.finishing = false;
         j.phase = req.screenshot ? ExportJob::Phase::Settle : ExportJob::Phase::Seeking;
         if (!req.screenshot)
             replayCtl.Seek(j.startMs);
@@ -674,7 +672,6 @@ namespace perlin::replay {
             ExportFinish(false, "capture or encoder stopped responding");
             return;
         }
-        j.advanceNow = false;
         switch (j.phase) {
         case ExportJob::Phase::Seeking:
             if (!replayCtl.SeekPending() && host.LoadingDone() && sessionReady) {
@@ -705,30 +702,6 @@ namespace perlin::replay {
         }
         case ExportJob::Phase::Capture:
             break;
-        case ExportJob::Phase::Waiting: {
-            bool good = false, mismatch = false;
-            {
-                std::lock_guard<std::mutex> lk(j.capMutex);
-                good = !j.ready.empty() || j.written.load() > 0;
-                mismatch = j.sizeMismatch;
-                j.sizeMismatch = false;
-            }
-            if (good) {
-                j.phase = ExportJob::Phase::Captured;
-            } else if (mismatch) {
-                if (++j.waitIters > 120) {
-                    ExportFinish(false, "the renderer would not produce " + std::to_string(j.renderW) + "x" +
-                                            std::to_string(j.renderH) + " frames");
-                    return;
-                }
-                j.frame = 0;
-                j.phase = ExportJob::Phase::Capture;
-            } else if (++j.waitIters > 600) {
-                ExportFinish(false, "the renderer did not deliver a frame");
-                return;
-            }
-            break;
-        }
         case ExportJob::Phase::Captured: {
             bool mismatch = false;
             long long queued = 0;
@@ -776,7 +749,6 @@ namespace perlin::replay {
             break;
         }
         if (j.phase == ExportJob::Phase::Advance) {
-            j.advanceNow = true;
             j.virtualUs = std::llround(static_cast<double>(j.frame) * 1000000.0 / j.cfg.fps);
             j.phase = ExportJob::Phase::Settle;
             j.settleIters = j.quietIters = 0;
@@ -841,7 +813,6 @@ namespace perlin::replay {
             j.lastProgress = Clock::now();
         j.frame++;
         j.phase = ExportJob::Phase::Captured;
-        j.waitIters = 0;
     }
 
     void Studio::ExportOverlay(ui::Hud& h, int fbW, int fbH) {

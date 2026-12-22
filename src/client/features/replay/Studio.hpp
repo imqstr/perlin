@@ -331,8 +331,7 @@ namespace perlin::replay {
         } exportUi;
         struct ExportJob {
             bool offscreen = false, targetInitialized = false;
-            bool active = false, screenshot = false, useFfmpeg = true, imageSeq = false, finishing = false,
-                 advanceNow = false;
+            bool active = false, screenshot = false, useFfmpeg = true, imageSeq = false;
             replay::ExportConfig cfg;
             replay::ffmpeg::Settings fs;
             std::unique_ptr<replay::ffmpeg::Encoder> encoder;
@@ -344,12 +343,11 @@ namespace perlin::replay {
                 Seeking,
                 Settle,
                 Capture,
-                Waiting,
-                Captured,
+                Captured = 4,
                 Advance,
                 Draining
             } phase = Phase::Seeking;
-            int settleIters = 0, quietIters = 0, waitIters = 0;
+            int settleIters = 0, quietIters = 0;
             long long virtualUs = 0;
             TimePoint virtualBase, realStart, phaseStart, lastOverlay;
             struct CapturedFrame {
