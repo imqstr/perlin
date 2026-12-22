@@ -399,14 +399,14 @@ namespace perlin {
                 else
                     Disc(discs, x, y, c * 0.45f, Pack(1, 1, 1, (on ? 0.5f : 0.25f) * a), false);
             };
-            const bool fwd = (dpadDir & 1) != 0;
-            cell(DUp, DUpP, fwd && !(dpadDir & 12), 1, 0);
-            cell(DDown, DDownP, (dpadDir & 2) != 0, 1, 2);
-            cell(DLeft, DLeftP, (dpadDir & 4) != 0 && !fwd, 0, 1);
-            cell(DRight, DRightP, (dpadDir & 8) != 0 && !fwd, 2, 1);
-            if (fwd || stickActive) {
-                cell(DUpLeft, DUpLeftP, fwd && (dpadDir & 4), 0, 0);
-                cell(DUpRight, DUpRightP, fwd && (dpadDir & 8), 2, 0);
+            const bool forward = (dpadDir & DpadForward) != 0;
+            cell(DUp, DUpP, forward && !(dpadDir & (DpadLeft | DpadRight)), 1, 0);
+            cell(DDown, DDownP, (dpadDir & DpadBack) != 0, 1, 2);
+            cell(DLeft, DLeftP, (dpadDir & DpadLeft) != 0 && !forward, 0, 1);
+            cell(DRight, DRightP, (dpadDir & DpadRight) != 0 && !forward, 2, 1);
+            if (forward || stickActive) {
+                cell(DUpLeft, DUpLeftP, forward && (dpadDir & DpadLeft), 0, 0);
+                cell(DUpRight, DUpRightP, forward && (dpadDir & DpadRight), 2, 0);
             }
             if (editing && editSelected == ButtonCount)
                 Disc(discs, stickCX, stickCY, pitch * 1.75f, Pack(1, 1, 0.3f, 0.95f), true);

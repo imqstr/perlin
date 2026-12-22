@@ -13,10 +13,10 @@ namespace perlin {
     using namespace touchlayout;
     namespace {
         using Clock = std::chrono::steady_clock;
-        enum StickKey { KeyForward, KeyBack, KeyLeft, KeyRight, KeySprint };
 
         constexpr float kStickRadius = 0.14f;
         constexpr float kDeadZone = 0.22f;
+        constexpr float kDirectionThreshold = 0.38f;
         constexpr float kSprintZone = 0.85f;
         constexpr float kLookScale = 0.55f;
         constexpr float kTapSlop = 18.0f;
@@ -419,31 +419,38 @@ namespace perlin {
     }
 
     void TouchControls::UpdateDpad(Input& input, float x, float y) {
-        const float c = std::max(1.0f, dpadPitch);
-        const int col = std::clamp(static_cast<int>(std::floor((x - stickCX) / c + 1.5f)), 0, 2);
-        const int row = std::clamp(static_cast<int>(std::floor((y - stickCY) / c + 1.5f)), 0, 2);
-        static constexpr int kDirs[3][3] = {{1 | 4, 1, 1 | 8}, {4, 0, 8}, {4, 2, 8}};
-        const int dir = kDirs[row][col];
-        const bool wasForward = (dpadDir & 1) != 0, forward = (dir & 1) != 0;
+        const float pitch = std::max(1.0f, dpadPitch);
+        const int column = std::clamp(static_cast<int>(std::floor((x - stickCX) / pitch + 1.5f)), 0, 2);
+        const int row = std::clamp(static_cast<int>(std::floor((y - stickCY) / pitch + 1.5f)), 0, 2);
+        // Only the forward corners combine two directions. The bottom corners strafe.
+        static constexpr int directions[3][3] = {
+            {DpadForward | DpadLeft, DpadForward, DpadForward | DpadRight},
+            {DpadLeft, 0, DpadRight},
+            {DpadLeft, DpadBack, DpadRight},
+        };
+        const int direction = directions[row][column];
+        const bool wasForward = (dpadDir & DpadForward) != 0;
+        const bool forward = (direction & DpadForward) != 0;
+        constexpr auto sprintTapWindow = std::chrono::milliseconds(450);
         if (forward && !wasForward)
-            dpadSprint = Clock::now() - lastForwardTap < std::chrono::milliseconds(450);
+            dpadSprint = Clock::now() - lastForwardTap < sprintTapWindow;
         if (!forward && wasForward) {
             lastForwardTap = Clock::now();
             dpadSprint = false;
             stickSprint = false;
         }
-        dpadDir = dir;
+        dpadDir = direction;
         ApplyStick(input);
     }
 
     void TouchControls::ApplyStick(Input& input) {
-        bool want[5] = {false, false, false, false, false};
+        bool want[StickKeyCount]{};
         input.SetTouchMove(0, 0);
         if (state.dpad) {
-            want[KeyForward] = (dpadDir & 1) != 0;
-            want[KeyBack] = (dpadDir & 2) != 0;
-            want[KeyLeft] = (dpadDir & 4) != 0;
-            want[KeyRight] = (dpadDir & 8) != 0;
+            want[KeyForward] = (dpadDir & DpadForward) != 0;
+            want[KeyBack] = (dpadDir & DpadBack) != 0;
+            want[KeyLeft] = (dpadDir & DpadLeft) != 0;
+            want[KeyRight] = (dpadDir & DpadRight) != 0;
             want[KeySprint] = dpadSprint && want[KeyForward];
         } else if (stickActive) {
             const float radius = std::max(1.0f, stickR);
@@ -452,10 +459,10 @@ namespace perlin {
             if (len > kDeadZone) {
                 const float magnitude = (std::min(len, 1.0f) - kDeadZone) / (1.0f - kDeadZone);
                 input.SetTouchMove(nx * magnitude / len, ny * magnitude / len);
-                want[KeyForward] = ny < -0.38f;
-                want[KeyBack] = ny > 0.38f;
-                want[KeyLeft] = nx < -0.38f;
-                want[KeyRight] = nx > 0.38f;
+                want[KeyForward] = ny < -kDirectionThreshold;
+                want[KeyBack] = ny > kDirectionThreshold;
+                want[KeyLeft] = nx < -kDirectionThreshold;
+                want[KeyRight] = nx > kDirectionThreshold;
                 if (len >= kSprintZone && ny < -0.5f)
                     stickSprint = true;
                 want[KeySprint] = stickSprint && want[KeyForward];
@@ -464,9 +471,9 @@ namespace perlin {
                 stickSprint = false;
         }
         want[KeySprint] = want[KeySprint] || sprintLatched;
-        static constexpr Action kActions[5] = {Action::Forward, Action::Back, Action::Left, Action::Right,
-                                               Action::Sprint};
-        for (int i = 0; i < 5; i++) {
+        static constexpr Action kActions[StickKeyCount] = {Action::Forward, Action::Back, Action::Left,
+                                                           Action::Right, Action::Sprint};
+        for (int i = 0; i < StickKeyCount; i++) {
             if (want[i] == stickHeld[i])
                 continue;
             stickHeld[i] = want[i];
@@ -771,7 +778,7 @@ namespace perlin {
         case Role::Stick:
             stickActive = false;
             knobX = knobY = 0.0f;
-            if (state.dpad && (dpadDir & 1))
+            if (state.dpad && (dpadDir & DpadForward))
                 lastForwardTap = Clock::now();
             dpadDir = 0;
             dpadSprint = false;

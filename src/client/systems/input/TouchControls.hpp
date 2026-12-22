@@ -49,6 +49,9 @@ namespace perlin {
         bool TouchInteraction() const;
 
     private:
+        enum StickKey { KeyForward, KeyBack, KeyLeft, KeyRight, KeySprint, StickKeyCount };
+        enum DpadDirection { DpadForward = 1, DpadBack = 2, DpadLeft = 4, DpadRight = 8 };
+
         enum class Role { None, Stick, Button, Look, Pointer, Scroll, Drag, EditorButton };
 
         struct Finger {
@@ -117,8 +120,8 @@ namespace perlin {
 
         bool stickActive = false;
         float stickX = 0, stickY = 0, knobX = 0, knobY = 0;
-        bool stickHeld[5] = {false, false, false, false, false};
-        Binding stickBinding[5];
+        bool stickHeld[StickKeyCount]{};
+        Binding stickBinding[StickKeyCount];
         bool sneakLatched = false, sneakMomentary = false;
         bool sprintLatched = false;
         bool wasGameplay = false;
