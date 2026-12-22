@@ -1,6 +1,12 @@
 #include "client/systems/renderer/gpu/ChunkMeshStore.hpp"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
+#include <span>
+#include <string>
+#include <vector>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -169,6 +175,53 @@ namespace {
             }
         }
         tess.End();
+    }
+
+    void CheckCaveRefresh() {
+        Store store;
+        Access::Synthetic(store, 2);
+        Query query;
+        query.x = 16;
+        query.caves = true;
+        query.now = 0;
+        query.Apply(store);
+        const auto initial = store.CaveEpoch();
+        store.Remove(false, -2, 0);
+        query.now = std::nextafter(0.15, 0.0);
+        query.Apply(store);
+        Check(store.CaveEpoch() == initial, "mesh changes wait for the cave refresh interval");
+        query.now = 0.15;
+        query.Apply(store);
+        Check(store.CaveEpoch() == initial + 1, "the exact deadline permits a refresh");
+        query.y += 16;
+        query.Apply(store);
+        Check(store.CaveEpoch() == initial + 2, "entering a new section bypasses the interval");
+        query.now += 60;
+        query.Apply(store);
+        Check(store.CaveEpoch() == initial + 2, "elapsed time alone does not invalidate cave visibility");
+    }
+
+    void CheckCullFlags() {
+        Store store;
+        Access::Synthetic(store, 0);
+        auto chunk = store.ChunkMap().begin()->second;
+        chunk.visMin = 1;
+        chunk.secVis = 1;
+        std::vector<Store::CullRecord> records;
+        std::vector<Store::CullBucket> buckets;
+        for (bool lod : {false, true}) {
+            const std::array<gpu::CullColumn<Store::Chunk>, 1> columns{{{&chunk, 0, lod}}};
+            for (bool caves : {false, true}) {
+                store.BuildCullRecords(RenderLayer::Solid, records, buckets, caves, false, columns);
+                Check(records.size() == chunk.sections.size(), "one cull record per solid section");
+                for (size_t section = 0; section < records.size(); ++section) {
+                    const bool hidden = caves && section > 1;
+                    const uint32_t expected = lod ? 2u : static_cast<uint32_t>(hidden);
+                    Check(records[section].flags == expected,
+                          "chunk shader receives separate cave and LOD bits");
+                }
+            }
+        }
     }
 
     void CpuTests() {
@@ -414,6 +467,8 @@ namespace {
 }
 
 int main(int argc, char** argv) {
+    CheckCaveRefresh();
+    CheckCullFlags();
     CpuTests();
     if (argc > 1 && std::string_view(argv[1]) != "--bench") {
         std::ifstream file(argv[1], std::ios::binary);
