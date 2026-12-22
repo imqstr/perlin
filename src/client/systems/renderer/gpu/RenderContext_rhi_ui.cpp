@@ -627,6 +627,49 @@ namespace perlin {
         return true;
     }
 
+    // Keep the particle path specialized for glint=false and avoid a call per draw.
+#if __has_cpp_attribute(gnu::always_inline)
+    [[gnu::always_inline]]
+#elif defined(_MSC_VER)
+    __forceinline
+#endif
+    void RenderContext_rhi::ApplyUiBlend(DrawState& state, const UiDraw& draw, bool glint) {
+        if (draw.colorWrite)
+            state.mask = state.mask | conduit::color_mask::rgb;
+        if (draw.alphaWrite)
+            state.mask = state.mask | conduit::color_mask::a;
+        if (glint) {
+            state.mask = conduit::color_mask::rgb;
+            state.blend = true;
+            state.srcColor = state.srcAlpha = conduit::blend_factor::one;
+            state.dstColor = state.dstAlpha = conduit::blend_factor::one;
+            if (draw.depth) {
+                state.depthTest = true;
+                state.depthOp = ToRhi(draw.depthFunc);
+            }
+        } else if (draw.premultiplied) {
+            state.blend = true;
+            state.srcColor = state.srcAlpha = conduit::blend_factor::one;
+            state.dstColor = state.dstAlpha = conduit::blend_factor::inv_src_alpha;
+        } else if (draw.customBlend) {
+            state.blend = true;
+            state.srcColor = ToRhi(draw.blendSrc);
+            state.dstColor = ToRhi(draw.blendDst);
+            state.srcAlpha = ToRhi(draw.blendSrc == BlendFactor::SrcAlpha ? BlendFactor::One : draw.blendSrc);
+            state.dstAlpha = ToRhi(draw.blendDst);
+        } else if (draw.blend == gpu::kUiAlphaBlend) {
+            state.blend = true;
+            state.srcColor = conduit::blend_factor::src_alpha;
+            state.dstColor = conduit::blend_factor::inv_src_alpha;
+            state.srcAlpha = conduit::blend_factor::one;
+            state.dstAlpha = conduit::blend_factor::inv_src_alpha;
+        } else if (draw.blend == gpu::kUiAdditiveBlend) {
+            state.blend = true;
+            state.srcColor = state.srcAlpha = conduit::blend_factor::src_alpha;
+            state.dstColor = state.dstAlpha = conduit::blend_factor::one;
+        }
+    }
+
     bool RenderContext_rhi::UiSubmitParticleQuads(UiLayer layer, const UiDraw& draw,
                                                   std::span<const ParticleQuadInstance> quads) {
         // Do not change external shader-pack input ABI, entity shadow casters,
@@ -654,31 +697,7 @@ namespace perlin {
         const View view = layer == UiLayer::World ? View::Entity : View::Late;
         DrawState state = Base(program, draw.depth, draw.depthWrite, ToRhi(draw.depthFunc));
         state.layout = gpu::VertexLayout::ParticleInstanced;
-        if (draw.colorWrite)
-            state.mask = state.mask | conduit::color_mask::rgb;
-        if (draw.alphaWrite)
-            state.mask = state.mask | conduit::color_mask::a;
-        if (draw.premultiplied) {
-            state.blend = true;
-            state.srcColor = state.srcAlpha = conduit::blend_factor::one;
-            state.dstColor = state.dstAlpha = conduit::blend_factor::inv_src_alpha;
-        } else if (draw.customBlend) {
-            state.blend = true;
-            state.srcColor = ToRhi(draw.blendSrc);
-            state.dstColor = ToRhi(draw.blendDst);
-            state.srcAlpha = ToRhi(draw.blendSrc == BlendFactor::SrcAlpha ? BlendFactor::One : draw.blendSrc);
-            state.dstAlpha = ToRhi(draw.blendDst);
-        } else if (draw.blend == gpu::kUiAlphaBlend) {
-            state.blend = true;
-            state.srcColor = conduit::blend_factor::src_alpha;
-            state.dstColor = conduit::blend_factor::inv_src_alpha;
-            state.srcAlpha = conduit::blend_factor::one;
-            state.dstAlpha = conduit::blend_factor::inv_src_alpha;
-        } else if (draw.blend == gpu::kUiAdditiveBlend) {
-            state.blend = true;
-            state.srcColor = state.srcAlpha = conduit::blend_factor::src_alpha;
-            state.dstColor = state.dstAlpha = conduit::blend_factor::one;
-        }
+        ApplyUiBlend(state, draw, false);
         // The quad includes both windings. For one-sided rasterization exactly
         // one survives per triangle, so emit one winding with culling off.
         // Materials that blended both sides retain their original two passes.
@@ -853,40 +872,7 @@ namespace perlin {
 
         DrawState state = Base(program, draw.depth && !glint, draw.depthWrite, ToRhi(draw.depthFunc));
         state.layout = gpu::VertexLayout::Ui;
-        if (draw.colorWrite)
-            state.mask = state.mask | conduit::color_mask::rgb;
-        if (draw.alphaWrite)
-            state.mask = state.mask | conduit::color_mask::a;
-        if (glint) {
-            state.mask = conduit::color_mask::rgb;
-            state.blend = true;
-            state.srcColor = state.srcAlpha = conduit::blend_factor::one;
-            state.dstColor = state.dstAlpha = conduit::blend_factor::one;
-            if (draw.depth) {
-                state.depthTest = true;
-                state.depthOp = ToRhi(draw.depthFunc);
-            }
-        } else if (draw.premultiplied) {
-            state.blend = true;
-            state.srcColor = state.srcAlpha = conduit::blend_factor::one;
-            state.dstColor = state.dstAlpha = conduit::blend_factor::inv_src_alpha;
-        } else if (draw.customBlend) {
-            state.blend = true;
-            state.srcColor = ToRhi(draw.blendSrc);
-            state.dstColor = ToRhi(draw.blendDst);
-            state.srcAlpha = ToRhi(draw.blendSrc == BlendFactor::SrcAlpha ? BlendFactor::One : draw.blendSrc);
-            state.dstAlpha = ToRhi(draw.blendDst);
-        } else if (draw.blend == gpu::kUiAlphaBlend) {
-            state.blend = true;
-            state.srcColor = conduit::blend_factor::src_alpha;
-            state.dstColor = conduit::blend_factor::inv_src_alpha;
-            state.srcAlpha = conduit::blend_factor::one;
-            state.dstAlpha = conduit::blend_factor::inv_src_alpha;
-        } else if (draw.blend == gpu::kUiAdditiveBlend) {
-            state.blend = true;
-            state.srcColor = state.srcAlpha = conduit::blend_factor::src_alpha;
-            state.dstColor = state.dstAlpha = conduit::blend_factor::one;
-        }
+        ApplyUiBlend(state, draw, glint);
         state.cull = draw.cull == CullMode::Back    ? conduit::cull_mode::back
                      : draw.cull == CullMode::Front ? conduit::cull_mode::front
                                                     : conduit::cull_mode::none;

@@ -17,22 +17,26 @@
 #include "client/systems/renderer/gpu/UniformStore.hpp"
 #include "client/systems/renderer/gpu/ViewProjectionCache.hpp"
 #include "client/systems/renderer/gpu/AtlasMipCache.hpp"
-#include <utility>
 #include <conduit/render_profile.hpp>
 
-#include <shared_mutex>
-#include <array>
 #include <glm/glm.hpp>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
+#include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "client/systems/renderer/gpu/passes/Programs.hpp"
@@ -764,6 +768,7 @@ namespace perlin {
                     const conduit::rect* scissor = nullptr);
         void ApplyMaterial(DrawState& state, const char* material) const;
         DrawState Base(Program program, bool depth, bool depthWrite, conduit::compare_op op) const;
+        static inline void ApplyUiBlend(DrawState& state, const UiDraw& draw, bool glint);
         static void ApplySkyBlend(DrawState& s, uint8_t blend, float brightness, float modulator[4]);
         void SetTransform(const glm::mat4& model);
         void SetMatrix(const float columnMajor[16]);
