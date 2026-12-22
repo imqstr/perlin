@@ -104,38 +104,6 @@ namespace perlin::replay {
         replayUi.camInit = true;
     }
 
-    Timeline Studio::EditorState() const {
-        Timeline state = timeline;
-        state.scene.hideHud = replayUi.hideHud;
-        state.scene.showPlayers = replayUi.showPlayers;
-        state.scene.showEntities = replayUi.showEntities;
-        state.scene.showNametags = replayUi.showNametags;
-        state.inMs = replayUi.inMs;
-        state.outMs = replayUi.outMs;
-        return state;
-    }
-
-    void Studio::EditorRecord(Timeline before) {
-        if (editorUi.history.Record(std::move(before), EditorState()))
-            timelineDirty = true;
-    }
-
-    void Studio::EditorRestore(Timeline state) {
-        timeline = std::move(state);
-        replayUi.hideHud = timeline.scene.hideHud;
-        replayUi.showPlayers = timeline.scene.showPlayers;
-        replayUi.showEntities = timeline.scene.showEntities;
-        replayUi.showNametags = timeline.scene.showNametags;
-        replayUi.inMs = timeline.inMs;
-        replayUi.outMs = timeline.outMs;
-        editorUi.sel = {};
-        editorUi.mediaSelection = -1;
-        editorUi.sideScroll = 0;
-        if (timeline.camera.empty() && replayCtl.cameraMode == CameraMode::Keyframes)
-            replayCtl.cameraMode = CameraMode::Free;
-        timelineDirty = true;
-    }
-
     void Studio::EditorFinishDrag() {
         auto& e = editorUi;
         if (e.drag == Drag::Scrub && e.scrubTarget >= 0 && e.scrubTarget != replayCtl.SeekTargetMs())
@@ -151,32 +119,6 @@ namespace perlin::replay {
         e.dragMoved = false;
         e.lastSeekMs = -1e9;
         e.signature.clear();
-    }
-
-    void Studio::EditorUndo(bool redo) {
-        EditorFinishDrag();
-        auto state = redo ? editorUi.history.Redo(EditorState()) : editorUi.history.Undo(EditorState());
-        if (state) {
-            EditorRestore(std::move(*state));
-            SetStatus(redo ? "Redone" : "Undone");
-        }
-    }
-
-    bool Studio::SaveEditorProject() {
-        EditorFinishDrag();
-        SaveTimeline();
-        if (timelineDirty)
-            return false;
-        if (replayUi.dirty) {
-            std::string error;
-            if (!replayCtl.SaveMarkers(error)) {
-                SetStatus("Could not save markers: " + error);
-                return false;
-            }
-            replayUi.dirty = false;
-        }
-        SetStatus("Project saved");
-        return true;
     }
 
     void Studio::EditorSetRange(bool in, double time, double duration) {

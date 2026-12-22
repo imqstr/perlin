@@ -205,6 +205,8 @@ namespace perlin::replay {
         void EditorSideAction(const EditorFrame& f, const std::string& id);
         void EditorDrag(const EditorFrame& f);
         void EditorFinishDrag();
+        void RestoreVisibility();
+        void CaptureEditorSettings(Timeline& state) const;
         Timeline EditorState() const;
         void EditorRecord(Timeline before);
         void EditorRestore(Timeline state);

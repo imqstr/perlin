@@ -40,42 +40,6 @@ namespace perlin::replay {
         }
     }
 
-    void Studio::LoadTimeline() {
-        timeline = replay::Timeline{};
-        timelineDirty = false;
-        const std::string text = replayCtl.ReadArchiveFile("editor.json");
-        if (!text.empty() && !replay::Timeline::FromJson(text, timeline))
-            Log("replay", "editor.json could not be read; starting with an empty timeline");
-        replayUi.hideHud = timeline.scene.hideHud;
-        replayUi.showPlayers = timeline.scene.showPlayers;
-        replayUi.showEntities = timeline.scene.showEntities;
-        replayUi.showNametags = timeline.scene.showNametags;
-        const double duration = replayCtl.DurationMs();
-        replayUi.inMs = std::clamp(timeline.inMs, -1.0, duration);
-        replayUi.outMs = std::clamp(timeline.outMs, -1.0, duration);
-        if (replayUi.inMs >= 0 && replayUi.outMs >= 0 && replayUi.inMs >= replayUi.outMs)
-            replayUi.outMs = -1;
-    }
-
-    void Studio::SaveTimeline() {
-        if (!timelineDirty)
-            return;
-        timeline.scene.hideHud = replayUi.hideHud;
-        timeline.scene.showPlayers = replayUi.showPlayers;
-        timeline.scene.showEntities = replayUi.showEntities;
-        timeline.scene.showNametags = replayUi.showNametags;
-        timeline.inMs = replayUi.inMs;
-        timeline.outMs = replayUi.outMs;
-        std::string error;
-        const std::string json = timeline.Empty() ? std::string() : timeline.ToJson();
-        if (!replayCtl.SaveArchiveFile("editor.json", json, error)) {
-            Log("replay", "could not save the timeline: {}", error);
-            SetStatus("Could not save project: " + error);
-            return;
-        }
-        timelineDirty = false;
-    }
-
     std::string Studio::MediaPath(const MediaClip& clip) const {
         if (!SafeMediaName(clip.file))
             return {};
