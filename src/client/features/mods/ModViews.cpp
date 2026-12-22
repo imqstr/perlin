@@ -3,6 +3,9 @@
 #include "client/systems/model/HudState.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 
+#include <tuple>
+#include <type_traits>
+
 namespace perlin::mods {
     namespace {
         template <class Stack> abi::Item CopyItem(const Stack& stack, int damage) {
@@ -30,52 +33,53 @@ namespace perlin::mods {
         return CopyItem(stack, stack.maxDamage > 0 ? stack.aux : 0);
     }
 
-    abi::Entity EntitySummary(const entity::Entity& e) {
+    abi::Entity EntitySummary(const entity::Entity& entity) {
         abi::Entity out;
-        out.runtimeId = e.runtimeId;
-        out.uniqueId = e.uniqueId;
-        out.type = e.type;
-        out.name = e.name;
-        out.nameTag = e.nameTag;
-        out.uuid = e.uuid;
-        out.x = e.pos.x;
-        out.y = e.pos.y;
-        out.z = e.pos.z;
-        out.yaw = e.yaw;
-        out.pitch = e.pitch;
-        out.headYaw = e.headYaw;
-        out.health = e.health;
-        out.scale = e.scale;
-        out.onGround = e.onGround;
-        out.isPlayer = e.isPlayer;
-        out.isItem = e.isItem;
-        out.isSelf = e.isSelf;
-        out.flags = abi::EntityFlags::from_bits(e.flags);
-        out.itemName = e.itemName;
-        out.itemCount = e.itemCount;
-        out.mainHand = e.mainHand;
-        out.offHand = e.offHand;
-        for (int i = 0; i < 4; i++)
-            out.armor[static_cast<size_t>(i)] = e.armor[i];
-        out.vehicleUid = e.vehicleUid;
-        out.ownerUid = e.ownerUid;
-        out.targetUid = e.targetUid;
+        out.runtimeId = entity.runtimeId;
+        out.uniqueId = entity.uniqueId;
+        out.type = entity.type;
+        out.name = entity.name;
+        out.nameTag = entity.nameTag;
+        out.uuid = entity.uuid;
+        out.x = entity.pos.x;
+        out.y = entity.pos.y;
+        out.z = entity.pos.z;
+        out.yaw = entity.yaw;
+        out.pitch = entity.pitch;
+        out.headYaw = entity.headYaw;
+        out.health = entity.health;
+        out.scale = entity.scale;
+        out.onGround = entity.onGround;
+        out.isPlayer = entity.isPlayer;
+        out.isItem = entity.isItem;
+        out.isSelf = entity.isSelf;
+        out.flags = abi::EntityFlags::from_bits(entity.flags);
+        out.itemName = entity.itemName;
+        out.itemCount = entity.itemCount;
+        out.mainHand = entity.mainHand;
+        out.offHand = entity.offHand;
+        static_assert(std::extent_v<decltype(entity.armor)> == std::tuple_size_v<decltype(out.armor)>);
+        for (size_t slot = 0; slot < out.armor.size(); ++slot)
+            out.armor[slot] = entity.armor[slot];
+        out.vehicleUid = entity.vehicleUid;
+        out.ownerUid = entity.ownerUid;
+        out.targetUid = entity.targetUid;
         return out;
     }
 
-    abi::Entity EntityDetails(const entity::Entity& e) {
-        abi::Entity out = EntitySummary(e);
-        out.variant = e.variant;
-        out.markVariant = e.markVariant;
-        out.color = e.color;
-        out.dying = e.dying;
-        const auto health = e.attributes.find("minecraft:health");
-        out.maxHealth = health != e.attributes.end() ? health->second.max : -1.0f;
-        for (const auto& [name, a] : e.attributes)
-            out.attributes.push_back({name, a.min, a.value, a.max});
-        for (const auto& [key, value] : e.props)
+    abi::Entity EntityDetails(const entity::Entity& entity) {
+        abi::Entity out = EntitySummary(entity);
+        out.variant = entity.variant;
+        out.markVariant = entity.markVariant;
+        out.color = entity.color;
+        out.dying = entity.dying;
+        const auto health = entity.attributes.find("minecraft:health");
+        out.maxHealth = health != entity.attributes.end() ? health->second.max : -1.0f;
+        for (const auto& [name, attribute] : entity.attributes)
+            out.attributes.push_back({name, attribute.min, attribute.value, attribute.max});
+        for (const auto& [key, value] : entity.props)
             out.properties.emplace_back(key, value);
-        for (const auto& [key, text] : e.propText)
+        for (const auto& [key, text] : entity.propText)
             out.propertyText.emplace_back(key, text);
         return out;
     }
