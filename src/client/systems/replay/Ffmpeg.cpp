@@ -328,92 +328,94 @@ namespace perlin::replay::ffmpeg {
                    pixelFormat == "nv12";
         }
 
-        void QualityArgs(const Settings& s, const std::string& enc, std::vector<std::string>& a) {
+        void QualityArgs(const Settings& s, const std::string& encoder, std::vector<std::string>& args) {
             const int crf = std::clamp(s.crf, 0, 63);
-            const bool br = s.bitrateKbps > 0;
-            const std::string b = std::to_string(s.bitrateKbps) + "k";
-            if (enc == "libx264" || enc == "libx265") {
-                if (br) {
-                    a.insert(a.end(), {"-b:v", b});
+            const bool useBitrate = s.bitrateKbps > 0;
+            const std::string bitrate = std::to_string(s.bitrateKbps) + "k";
+            if (encoder == "libx264" || encoder == "libx265") {
+                if (useBitrate) {
+                    args.insert(args.end(), {"-b:v", bitrate});
                 } else {
-                    a.insert(a.end(), {"-crf", std::to_string(std::min(crf, 51))});
+                    args.insert(args.end(), {"-crf", std::to_string(std::min(crf, 51))});
                 }
-                a.insert(a.end(), {"-preset", s.preset.empty() ? "veryfast" : s.preset});
-                if (enc == "libx265")
-                    a.insert(a.end(), {"-tag:v", "hvc1"});
-            } else if (enc.contains("nvenc")) {
-                if (br)
-                    a.insert(a.end(), {"-rc", "vbr", "-b:v", b});
+                args.insert(args.end(), {"-preset", s.preset.empty() ? "veryfast" : s.preset});
+                if (encoder == "libx265")
+                    args.insert(args.end(), {"-tag:v", "hvc1"});
+            } else if (encoder.contains("nvenc")) {
+                if (useBitrate)
+                    args.insert(args.end(), {"-rc", "vbr", "-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-rc", "vbr", "-cq", std::to_string(std::min(crf, 51)), "-b:v", "0"});
-                a.insert(a.end(), {"-preset", s.preset.empty() ? "p5" : s.preset});
-                if (enc.starts_with("hevc"))
-                    a.insert(a.end(), {"-tag:v", "hvc1"});
-            } else if (enc.contains("videotoolbox")) {
-                a.insert(a.end(), {"-allow_sw", "0"});
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(),
+                                {"-rc", "vbr", "-cq", std::to_string(std::min(crf, 51)), "-b:v", "0"});
+                args.insert(args.end(), {"-preset", s.preset.empty() ? "p5" : s.preset});
+                if (encoder.starts_with("hevc"))
+                    args.insert(args.end(), {"-tag:v", "hvc1"});
+            } else if (encoder.contains("videotoolbox")) {
+                args.insert(args.end(), {"-allow_sw", "0"});
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-q:v", std::to_string(std::clamp(100 - crf * 2, 1, 100))});
-            } else if (enc.contains("qsv")) {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-q:v", std::to_string(std::clamp(100 - crf * 2, 1, 100))});
+            } else if (encoder.contains("qsv")) {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-global_quality", std::to_string(std::min(crf, 51))});
+                    args.insert(args.end(), {"-global_quality", std::to_string(std::min(crf, 51))});
                 if (!s.preset.empty())
-                    a.insert(a.end(), {"-preset", s.preset});
-            } else if (enc.contains("amf")) {
-                if (br)
-                    a.insert(a.end(), {"-rc", "vbr_peak", "-b:v", b});
+                    args.insert(args.end(), {"-preset", s.preset});
+            } else if (encoder.contains("amf")) {
+                if (useBitrate)
+                    args.insert(args.end(), {"-rc", "vbr_peak", "-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-rc", "cqp", "-qp_i", std::to_string(crf), "-qp_p",
-                                       std::to_string(crf + 2), "-qp_b", std::to_string(crf + 4)});
-            } else if (enc == "libvpx-vp9" || enc == "libvpx") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-rc", "cqp", "-qp_i", std::to_string(crf), "-qp_p",
+                                             std::to_string(crf + 2), "-qp_b", std::to_string(crf + 4)});
+            } else if (encoder == "libvpx-vp9" || encoder == "libvpx") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-crf", std::to_string(std::min(crf + 10, 63)), "-b:v", "0"});
-                a.insert(a.end(), {"-deadline", "good", "-cpu-used", "2", "-row-mt", "1"});
-            } else if (enc == "libsvtav1") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-crf", std::to_string(std::min(crf + 10, 63)), "-b:v", "0"});
+                args.insert(args.end(), {"-deadline", "good", "-cpu-used", "2", "-row-mt", "1"});
+            } else if (encoder == "libsvtav1") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-crf", std::to_string(std::min(crf + 8, 63))});
-                a.insert(a.end(), {"-preset", s.preset.empty() ? "8" : s.preset});
-            } else if (enc == "libaom-av1") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-crf", std::to_string(std::min(crf + 8, 63))});
+                args.insert(args.end(), {"-preset", s.preset.empty() ? "8" : s.preset});
+            } else if (encoder == "libaom-av1") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-crf", std::to_string(std::min(crf + 8, 63)), "-b:v", "0"});
-                a.insert(a.end(), {"-cpu-used", "6", "-row-mt", "1"});
-            } else if (enc == "librav1e") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                    args.insert(args.end(), {"-crf", std::to_string(std::min(crf + 8, 63)), "-b:v", "0"});
+                args.insert(args.end(), {"-cpu-used", "6", "-row-mt", "1"});
+            } else if (encoder == "librav1e") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-qp", std::to_string(std::min(crf * 4, 255))});
-            } else if (enc == "prores_ks" || enc == "prores") {
+                    args.insert(args.end(), {"-qp", std::to_string(std::min(crf * 4, 255))});
+            } else if (encoder == "prores_ks" || encoder == "prores") {
                 const int profile = crf <= 8 ? 4 : crf <= 16 ? 3 : crf <= 24 ? 2 : crf <= 32 ? 1 : 0;
-                a.insert(a.end(), {"-profile:v", std::to_string(profile)});
-            } else if (enc == "dnxhd") {
-                a.insert(a.end(), {"-profile:v", "dnxhr_hq"});
-            } else if (enc == "mpeg4" || enc == "mpeg2video" || enc == "mjpeg") {
-                if (br)
-                    a.insert(a.end(), {"-b:v", b});
+                args.insert(args.end(), {"-profile:v", std::to_string(profile)});
+            } else if (encoder == "dnxhd") {
+                args.insert(args.end(), {"-profile:v", "dnxhr_hq"});
+            } else if (encoder == "mpeg4" || encoder == "mpeg2video" || encoder == "mjpeg") {
+                if (useBitrate)
+                    args.insert(args.end(), {"-b:v", bitrate});
                 else
-                    a.insert(a.end(), {"-q:v", std::to_string(std::clamp(1 + crf / 6, 1, 31))});
-            } else if (enc == "libopenh264" || enc.contains("_mf") || enc.contains("mediacodec")) {
+                    args.insert(args.end(), {"-q:v", std::to_string(std::clamp(1 + crf / 6, 1, 31))});
+            } else if (encoder == "libopenh264" || encoder.contains("_mf") ||
+                       encoder.contains("mediacodec")) {
                 const int kbps = static_cast<int>(
                     std::clamp(s.width * double(s.height) * s.fps *
                                    std::clamp(0.12 + (24 - crf) * 0.004, 0.035, 0.22) / 1000.0,
                                2000.0, 600000.0));
-                a.insert(a.end(), {"-b:v", br ? b : std::to_string(kbps) + "k"});
-            } else if (enc == "libwebp_anim" || enc == "libwebp") {
-                a.insert(a.end(),
-                         {"-quality", std::to_string(std::clamp(100 - crf * 2, 0, 100)), "-loop", "0"});
-            } else if (enc == "ffv1") {
-                a.insert(a.end(), {"-level", "3", "-slicecrc", "1"});
-            } else if (br) {
-                a.insert(a.end(), {"-b:v", b});
+                args.insert(args.end(), {"-b:v", useBitrate ? bitrate : std::to_string(kbps) + "k"});
+            } else if (encoder == "libwebp_anim" || encoder == "libwebp") {
+                args.insert(args.end(),
+                            {"-quality", std::to_string(std::clamp(100 - crf * 2, 0, 100)), "-loop", "0"});
+            } else if (encoder == "ffv1") {
+                args.insert(args.end(), {"-level", "3", "-slicecrc", "1"});
+            } else if (useBitrate) {
+                args.insert(args.end(), {"-b:v", bitrate});
             }
         }
 
