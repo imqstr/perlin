@@ -25,6 +25,15 @@ int main() {
     check(data.Global("#objective_background_opacity", value) && value.IsNumber() && value.NumberOr() == 0.3);
     check(data.Global("#scoreboard_objective_background_opacity", value) && value.IsNumber() &&
           value.NumberOr() == 0.4);
+    state.sidebarVisible = true;
+    state.sidebar = {{"0:00", 0}, {"ping", 1}};
+    check(data.Factory("player_list_factory").size() == 2);
+    state.sidebar.erase(state.sidebar.begin());
+    check(data.Global("#scoreboard_sidebar_size", value) && value.NumberOr() == 1);
+    check(data.Factory("player_list_factory").size() == 1);
+    check(data.CollectionValue("scoreboard_players", 0, "#player_name_sidebar", value) &&
+          value.StringOrEmpty() == "ping");
+    check(!data.CollectionValue("scoreboard_players", 1, "#player_name_sidebar", value));
     check(data.Global("#title_alpha", value) && value.NumberOr() == state.titleAlpha);
     check(data.Global("#hud_title_text_string", value) && value.StringOrEmpty() == state.title);
     check(data.Global("#hud_subtitle_text_string", value) && value.StringOrEmpty() == state.subtitle);
