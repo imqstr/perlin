@@ -1,3 +1,4 @@
+#include "TempDirectory.hpp"
 #include "client/systems/multiplayer/BlobCache.hpp"
 
 #include <cstdio>
@@ -24,8 +25,8 @@ static std::vector<uint8_t> Bytes(size_t n, uint8_t seed) {
 }
 
 int main() {
-    const auto dir = std::filesystem::temp_directory_path() / "perlin_blob_cache_selftest";
-    std::filesystem::remove_all(dir);
+    const test::TempDirectory temporary;
+    const auto dir = temporary.Path() / "cache";
     const std::string path = (dir / "blobs.bin").string();
     const auto a = Bytes(300, 1), b = Bytes(4096, 9);
 
@@ -62,7 +63,9 @@ int main() {
 
     {
         std::fstream f(path, std::ios::in | std::ios::out | std::ios::binary);
-        f.seekp(8 + 16 + 10);
+        constexpr int magicBytes = 8;
+        constexpr int recordHeaderBytes = 16;
+        f.seekp(magicBytes + recordHeaderBytes + 10);
         f.put(static_cast<char>(0x5A));
     }
     {
@@ -79,7 +82,6 @@ int main() {
         CHECK(!off.Get(1, out));
     }
 
-    std::filesystem::remove_all(dir);
     if (fails)
         printf("%d failures\n", fails);
     else

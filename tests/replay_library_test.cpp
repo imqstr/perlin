@@ -1,3 +1,4 @@
+#include "TempDirectory.hpp"
 #include "util/EnvVar.hpp"
 #include "client/screen/screens/title/ReplayLibrary.hpp"
 #include "client/systems/replay/ReplayFormat.hpp"
@@ -43,10 +44,9 @@ namespace {
 }
 
 int main() {
-    const fs::path root = fs::temp_directory_path() / "perlin_replay_library_test";
+    const perlin::test::TempDirectory temporary;
+    const auto& root = temporary.Path();
     std::error_code ec;
-    fs::remove_all(root, ec);
-    fs::create_directories(root, ec);
     perlin::env::Set("PERLIN_DATA_DIR", root.string().c_str());
 
     ui::TitleModel title;
@@ -173,7 +173,6 @@ int main() {
         directory.erase(0, 1);
     Check(opened.size() == 1 && opened.front() == "file:///" + directory, "open replay folder URL");
 
-    fs::remove_all(root, ec);
     if (failures == 0)
         std::puts("replay_library_test: ok");
     return failures == 0 ? 0 : 1;

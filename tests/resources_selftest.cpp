@@ -1,3 +1,4 @@
+#include "TempDirectory.hpp"
 #include "util/EnvVar.hpp"
 #include "client/platform/EmbeddedProvider.hpp"
 #include "util/ResourcePaths.hpp"
@@ -41,8 +42,9 @@ int main(int argc, char** argv) {
             files.push_back(e.path());
     Check(files.size() > 10, "resource tree has files");
 
-    const fs::path work = fs::temp_directory_path() / "perlin_resources_selftest";
-    fs::remove_all(work);
+    const fs::path previousDirectory = fs::current_path();
+    const perlin::test::TempDirectory temporary;
+    const auto& work = temporary.Path();
     fs::create_directories(work / "data");
     fs::create_directories(work / "cwd");
     fs::current_path(work / "cwd");
@@ -100,7 +102,7 @@ int main(int argc, char** argv) {
     Check(!perlin::resources::Read(std::string("ui/defaults/") + "does_not_exist.json", none),
           "unknown resource is reported missing");
 
-    fs::remove_all(work);
+    fs::current_path(previousDirectory);
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

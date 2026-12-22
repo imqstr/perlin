@@ -1,3 +1,4 @@
+#include "TempDirectory.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
 
 #include <miniz.h>
@@ -6,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 using namespace perlin;
 namespace fs = std::filesystem;
@@ -20,8 +22,8 @@ static int failures = 0;
     } while (0)
 
 int main() {
-    const fs::path root = fs::temp_directory_path() / "perlin_shaderpack_test";
-    fs::remove_all(root);
+    const test::TempDirectory temporary;
+    const auto& root = temporary.Path();
     fs::create_directories(root / "Folder" / "nested" / "spirv");
     { std::ofstream(root / "Folder" / "nested" / "spirv" / "vs_terrain.bin", std::ios::binary) << "ABC"; }
     {
@@ -49,7 +51,6 @@ int main() {
 
     CHECK(!pack.Open(root.string(), "Missing", error) && !error.empty());
     CHECK(!pack.Active());
-    fs::remove_all(root);
     std::printf(failures ? "shaderpack_selftest FAILED\n" : "shaderpack_selftest ok\n");
     return failures ? 1 : 0;
 }

@@ -1,14 +1,17 @@
 // Batched particle expressions must match the per-particle scope path exactly.
 // The reference definition is identical except for a random call that adds
 // nothing to the result but disables batching for that definition.
+#include "TempDirectory.hpp"
 #include "client/systems/particle/DataParticles.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -72,8 +75,8 @@ namespace {
 }
 
 int main() {
-    const fs::path root = fs::temp_directory_path() / "perlin_particle_batch_selftest";
-    fs::remove_all(root);
+    const perlin::test::TempDirectory temporary;
+    const auto& root = temporary.Path();
     fs::create_directories(root / "particles");
     std::ofstream(root / "particles" / "batched.json") << Effect("test:batched", "");
     std::ofstream(root / "particles" / "reference.json")
@@ -114,7 +117,6 @@ int main() {
     }
     Check(batched.Count() > 500, "particles alive during the comparison");
     std::printf("particle frames: batched %.2f ms, per-particle scopes %.2f ms\n", batchedMs, referenceMs);
-    fs::remove_all(root);
     if (failures)
         return 1;
     std::printf("particle_batch_selftest passed\n");
