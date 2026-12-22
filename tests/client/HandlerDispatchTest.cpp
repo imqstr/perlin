@@ -180,6 +180,29 @@ namespace {
         EXPECT_EQ(actor.vehicleUid, 0);
     }
 
+    TEST(HandlerDispatch, CommandAliases) {
+        using namespace perlin;
+        bedrock::GameSession session;
+        session.BeginReplayMode("command aliases", 7, kBedrockProtocol);
+        proto::AvailableCommandsPacket packet;
+        packet.enumValues = {"joinfriend", "jf", "JF", "queue", "q"};
+        packet.enums = {{"joinfriendAliases", {0, 1, 2, 3, 99}}, {"queueAliases", {3, 4}}};
+        packet.commandData.resize(3);
+        packet.commandData[0].name = "joinfriend";
+        packet.commandData[0].alias = 0;
+        packet.commandData[1].name = "queue";
+        packet.commandData[1].alias = 1;
+        packet.commandData[2].name = "help";
+        packet.commandData[2].alias = -1;
+        Inject(session, packet);
+        const auto commands = session.ServerUi().Commands();
+        ASSERT_EQ(commands.size(), 3u);
+        // Neither duplicates, names of commands nor values outside the list.
+        EXPECT_EQ(commands[0].aliases, std::vector<std::string>{"jf"});
+        EXPECT_EQ(commands[1].aliases, std::vector<std::string>{"q"});
+        EXPECT_TRUE(commands[2].aliases.empty());
+    }
+
     TEST(HandlerDispatch, HeldMapPackets) {
         using namespace perlin;
         constexpr int64_t mapId = -0x5012345678LL;
