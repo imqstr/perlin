@@ -1,3 +1,4 @@
+#include "ResourceFixture.hpp"
 #include "TempDirectory.hpp"
 #include "util/EnvVar.hpp"
 #include "client/platform/EmbeddedProvider.hpp"
@@ -5,10 +6,8 @@
 #include "util/Resources.hpp"
 
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -24,11 +23,6 @@ namespace {
             failures++;
             std::printf("FAIL: %s\n", what.c_str());
         }
-    }
-
-    std::string Slurp(const fs::path& p) {
-        std::ifstream f(p, std::ios::binary);
-        return {std::istreambuf_iterator<char>(f), {}};
     }
 }
 
@@ -56,10 +50,10 @@ int main(int argc, char** argv) {
           "no provider and no disk: nothing found");
 
     perlin::RegisterEmbeddedResources();
-    for (const fs::path& f : files) {
-        const std::string rel = fs::relative(f, root).generic_string();
+    for (const fs::path& file : files) {
+        const std::string rel = fs::relative(file, root).generic_string();
         std::string embedded;
-        Check(perlin::resources::Read(rel, embedded) && embedded == Slurp(f),
+        Check(perlin::resources::Read(rel, embedded) && embedded == perlin::test::ReadResourceFixture(file),
               "embedded copy of " + rel + " matches the file");
     }
 

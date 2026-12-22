@@ -1,3 +1,4 @@
+#include "ResourceFixture.hpp"
 #include "client/platform/EmbeddedProvider.hpp"
 #include "client/systems/entity/CapeGeometry.hpp"
 #include "client/systems/text/FontProviderTables.hpp"
@@ -5,15 +6,12 @@
 #include "util/ResourcePaths.hpp"
 #include "util/Resources.hpp"
 
+#include <cstdint>
 #include <cstdio>
-#include <cstdlib>
+#include <filesystem>
 #include <regex>
 #include <string>
 #include <vector>
-
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 
 namespace fs = std::filesystem;
 using namespace perlin;
@@ -28,15 +26,10 @@ namespace {
         }
     }
 
-    std::string Slurp(const fs::path& p) {
-        std::ifstream f(p, std::ios::binary);
-        return {std::istreambuf_iterator<char>(f), {}};
-    }
-
     std::string LegacyRawString(const std::string& inc, const std::string& name) {
         const std::regex re(name + R"re( = R"CAPE\(([\s\S]*?)\)CAPE")re");
-        std::smatch m;
-        return std::regex_search(inc, m, re) ? m[1].str() : std::string();
+        std::smatch match;
+        return std::regex_search(inc, match, re) ? match[1].str() : std::string();
     }
 
     std::vector<uint32_t> LegacyTable(const std::string& inc, const std::string& name) {
@@ -53,25 +46,14 @@ namespace {
     }
 
     std::string Canonical(const std::string& text) {
-        json::Value v;
+        json::Value value;
         std::string err;
-        if (!json::Value::Parse(text, v, err))
+        if (!json::Value::Parse(text, value, err))
             return "<invalid: " + err + ">";
-        return v.Dump();
+        return value.Dump();
     }
-}
 
-int main(int argc, char** argv) {
-    if (argc < 3)
-        return 2;
-    const fs::path resourcesRoot = argv[1], legacyRoot = argv[2];
-    RegisterEmbeddedResources();
-
-    const std::string capeInc = Slurp(legacyRoot / "CapeGeometry.inc");
-    const std::string fontInc = Slurp(legacyRoot / "FontProviderTables.inc");
-    Check(!capeInc.empty() && !fontInc.empty(), "legacy fixtures readable");
-
-    {
+    void CheckCapeGeometries(const fs::path& resourcesRoot, const std::string& capeInc) {
         const std::string plainOld = LegacyRawString(capeInc, "kNoShoulder");
         const std::string shoulderOld = LegacyRawString(capeInc, "kShoulder");
         Check(!plainOld.empty() && !shoulderOld.empty(), "legacy cape strings extracted");
@@ -81,7 +63,8 @@ int main(int argc, char** argv) {
         Check(Canonical(plainOld) == Canonical(plainNew), "plain cape geometry equals original data");
         Check(Canonical(shoulderOld) == Canonical(shoulderNew),
               "shoulder cape geometry equals original data");
-        Check(Slurp(resourcesRoot / resources::path::kCapeGeometryPlain) == plainNew,
+        Check(perlin::test::ReadResourceFixture(resourcesRoot / resources::path::kCapeGeometryPlain) ==
+                  plainNew,
               "embedded plain cape equals source file");
 
         attachable::GeometryLibrary library;
@@ -93,7 +76,7 @@ int main(int argc, char** argv) {
         if (plain) {
             Check(plain->textureWidth == 64 && plain->textureHeight == 32,
                   "plain cape texture size preserved");
-            Check(!plain->bones.empty() && plain->bones.size() >= 5, "plain cape hierarchy preserved");
+            Check(plain->bones.size() >= 5, "plain cape hierarchy preserved");
         }
 
         attachable::GeometryLibrary rejected;
@@ -105,7 +88,8 @@ int main(int argc, char** argv) {
         Check(!entity::LoadCapeGeometryText(rejected, shoulderNew, entity::kCapeGeometryPlainId, error),
               "geometry missing the expected identifier rejected");
     }
-    {
+
+    void CheckGlyphTables(const std::string& fontInc) {
         const std::vector<uint32_t> nonlatinOld = LegacyTable(fontInc, "kNonlatinChars");
         const std::vector<uint32_t> accentedOld = LegacyTable(fontInc, "kAccentedChars");
         ui::FontProviderTables tables;
@@ -142,6 +126,20 @@ int main(int argc, char** argv) {
             }
         }
     }
+}
+
+int main(int argc, char** argv) {
+    if (argc < 3)
+        return 2;
+    const fs::path resourcesRoot = argv[1], legacyRoot = argv[2];
+    RegisterEmbeddedResources();
+
+    const std::string capeInc = perlin::test::ReadResourceFixture(legacyRoot / "CapeGeometry.inc");
+    const std::string fontInc = perlin::test::ReadResourceFixture(legacyRoot / "FontProviderTables.inc");
+    Check(!capeInc.empty() && !fontInc.empty(), "legacy fixtures readable");
+
+    CheckCapeGeometries(resourcesRoot, capeInc);
+    CheckGlyphTables(fontInc);
     if (failures == 0)
         std::puts("asset_data_test: ok");
     return failures == 0 ? 0 : 1;
