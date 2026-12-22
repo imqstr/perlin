@@ -1,3 +1,7 @@
+perlin_selftest(entity_state_selftest tests/entity_state_selftest.cpp ${PERLIN_ENTITY_TRACKER_SOURCES})
+target_include_directories(entity_state_selftest PRIVATE "${glm_SOURCE_DIR}")
+target_link_libraries(entity_state_selftest PRIVATE perlin_protocol)
+
 add_executable(chunk_selftest
     tests/chunk_selftest.cpp
     src/world/level/chunk/ChunkCodec.cpp)

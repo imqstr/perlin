@@ -1,6 +1,7 @@
 #include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/entity/HeldItemView.hpp"
 #include "network/bedrock/EntityMetadata.hpp"
-#include "network/bedrock/PacketDispatcher.hpp"
+#include "network/Stream.hpp"
 #include "protocol/Packets.hpp"
 #include <bit>
 #include <iostream>
@@ -45,6 +46,8 @@ int main() {
     SetEntityDataPacket received;
     CHECK(Read(stream, received));
     CHECK(received.metadata.size() == 2);
+    if (failures)
+        return 1;
     int64_t word = 0;
     entity::EntityTracker tracker;
     tracker.AddPlayer(17, 17, "test", "Test", {}, 0, 0, 0, 0, "minecraft:bow");
@@ -53,29 +56,49 @@ int main() {
     tracker.SetFlags(17, static_cast<uint64_t>(word));
     CHECK(net::MetadataInteger(received.metadata[1], word));
     CHECK(static_cast<uint64_t>(word) == extended);
-    tracker.SetFlagsExtended(17, static_cast<uint64_t>(word));
+    // The packet handler applies pose state separately from the raw flags.
+    const auto applyExtended = [&](uint64_t bits) {
+        tracker.SetFlagsExtended(17, bits);
+        tracker.SetCrawling(17, (bits & FlagsMetadataFlags2::Crawling) != 0);
+        tracker.SetSleeping(17, (bits & FlagsMetadataFlags2::Sleeping) != 0);
+    };
+    applyExtended(static_cast<uint64_t>(word));
     entity::Entity entity;
     CHECK(tracker.Find(17, entity));
     CHECK(entity.Has(flag::Swimming) && entity.Has(flag::Sneaking) && entity.Has(flag::UsingItem));
     CHECK(entity.Has(flag::Eating) && entity.Has(flag::LayingDown) && entity.sleeping && entity.crawling &&
           entity.Has(flag::Blocking));
-    tracker.SetFlagsExtended(17, FlagsMetadataFlags2::BlockedUsingDamagedShield);
+    applyExtended(FlagsMetadataFlags2::BlockedUsingDamagedShield);
     CHECK(tracker.Find(17, entity));
-    CHECK(!entity.sleeping && !entity.crawling && !entity.Has(flag::Blocking) && !entity.Has(flag::LayingDown));
+    CHECK(!entity.sleeping && !entity.crawling && !entity.Has(flag::Blocking) &&
+          !entity.Has(flag::LayingDown));
     tracker.SetSleeping(17, true, true);
-    tracker.SetFlagsExtended(17, 0);
+    applyExtended(0);
     CHECK(tracker.Find(17, entity));
     CHECK(entity.sleeping);
     tracker.SetSleeping(17, false, true);
     tracker.SetOffHand(17, "minecraft:shield");
-    tracker.SetMainLeft(17, true);
     tracker.Swing(17);
     CHECK(tracker.Find(17, entity));
-    CHECK(entity.LeftHand() == "minecraft:bow" && entity.RightHand() == "minecraft:shield" &&
-          !entity.swingOffHand);
+    CHECK(entity.swingSerial == 1 && !entity.swingOffhand.has_value());
+    entity.mainHandAux = 7;
+    entity.offHandAux = 11;
+    entity.mainHandHeadTexture = "main";
+    entity.offHandHeadTexture = "off";
+    const entity::HeldItemView leftMain{entity, true};
+    const entity::HeldItemView rightMain{entity, false};
+    CHECK(leftMain.LeftName() == "minecraft:bow" && leftMain.RightName() == "minecraft:shield");
+    CHECK(rightMain.RightName() == "minecraft:bow" && rightMain.LeftName() == "minecraft:shield");
+    CHECK(leftMain.LeftAux() == 7 && leftMain.LeftHeadTexture() == "main");
+    CHECK(leftMain.RightAux() == 11 && leftMain.RightHeadTexture() == "off");
+    CHECK(rightMain.RightAux() == 7 && rightMain.RightHeadTexture() == "main");
+    CHECK(rightMain.LeftAux() == 11 && rightMain.LeftHeadTexture() == "off");
     tracker.Swing(17, true);
     CHECK(tracker.Find(17, entity));
-    CHECK(entity.swingOffHand);
+    CHECK(entity.swingSerial == 2 && entity.swingOffhand == true);
+    tracker.Swing(17, false);
+    CHECK(tracker.Find(17, entity));
+    CHECK(entity.swingSerial == 3 && entity.swingOffhand == false);
     // A grounded TNT sample can be slightly embedded in a slab/floor;
     // rotation-only and horizontal-only updates must retain the corrected Y.
     tracker.SetItemCollider([](double, double minY, double, double, double, double) {
