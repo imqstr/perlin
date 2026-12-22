@@ -1,3 +1,4 @@
+#include "TempDirectory.hpp"
 #include "util/Angles.hpp"
 #include "util/FileIo.hpp"
 #include "util/JsonText.hpp"
@@ -8,7 +9,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
 #include <limits>
 #include <string>
 
@@ -66,6 +66,23 @@ namespace {
             AppendUtf8(all, cp);
         Expect(all == "\x24\xC2\xA2\xE2\x82\xAC\xF0\x90\x8D\x88", "utf8 append accumulates");
         Expect(IsValidUtf8(all), "utf8 output is valid");
+    }
+
+    void TestUtf8Detection() {
+        Expect(IsValidUtf8(""), "empty input");
+        Expect(IsValidUtf8(std::string("a\0b", 3)), "embedded NUL");
+        for (const char* malformed :
+             {"\x80", "\xc2", "a\xe2\x82", "\xf0\x90\x80", "\xf8", "\xc2x", "\xe2\x82x", "\xf0\x90\x80x"})
+            Expect(!IsValidUtf8(malformed), "missing or invalid continuation byte");
+
+        // Encoding detection checks byte structure only, including for non-scalar values.
+        for (const char* shaped : {"\xc0\x80", "\xed\xa0\x80", "\xf4\x90\x80\x80", "\xf7\xbf\xbf\xbf"}) {
+            Expect(IsValidUtf8(shaped), "structurally complete sequence");
+            Expect(EnsureUtf8(shaped) == shaped, "complete sequence bypasses legacy conversion");
+        }
+#ifndef _WIN32
+        Expect(EnsureUtf8("\xc3\xa9\xff") == "\xc3\x83\xc2\xa9\xc3\xbf", "fallback converts all bytes");
+#endif
     }
 
     void TestJsonText() {
@@ -163,9 +180,8 @@ namespace {
     }
 
     void TestFileRead() {
-        const std::filesystem::path dir = std::filesystem::temp_directory_path() / "perlin_util_selftest";
-        std::filesystem::remove_all(dir);
-        std::filesystem::create_directories(dir);
+        const test::TempDirectory temporary;
+        const auto& dir = temporary.Path();
         const auto path = dir / "a.txt";
         std::string text = "keep";
         Expect(!file::Read(dir / "missing.txt", text), "read missing reports failure");
@@ -176,12 +192,12 @@ namespace {
         Expect(file::Write(dir / "empty.txt", ""), "write empty");
         Expect(file::Read(dir / "empty.txt", out) && out.empty(), "read empty");
         Expect(!file::Read(dir, out), "read directory fails");
-        std::filesystem::remove_all(dir);
     }
 }
 
 int main() {
     TestUtf8();
+    TestUtf8Detection();
     TestJsonText();
     TestStripFormatting();
     TestTextMetrics();
