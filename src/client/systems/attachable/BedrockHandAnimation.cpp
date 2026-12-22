@@ -255,10 +255,13 @@ namespace perlin::entity::bedrock {
                glm::translate(glm::mat4(1), glm::vec3(-0.27f, -0.27f, -0.5f));
     }
 
+    glm::mat4 FirstPersonWrist(float attack, float equip, bool left, bool slim, float bob) {
+        return glm::translate(FirstPersonShoulder(attack, equip, left, slim), glm::vec3(-1, -7 + bob, 0));
+    }
+
     glm::mat4 FirstPersonSpyglassTransform(float attack, float equip, bool left, bool slim, float bob) {
-        const glm::mat4 shoulder = FirstPersonShoulder(attack, equip, left, slim);
-        const glm::vec3 wrist(-1, -7 + bob, 0);
-        return glm::translate(shoulder, wrist + glm::vec3(2, 1, -1)) * attachable::EulerZYX({58, -48, -44});
+        return glm::translate(FirstPersonWrist(attack, equip, left, slim, bob), glm::vec3(2, 1, -1)) *
+               attachable::EulerZYX({58, -48, -44});
     }
 
     glm::mat4 SpyglassAttachmentTransform(bool scoped, bool left) {

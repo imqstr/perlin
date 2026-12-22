@@ -33,6 +33,8 @@ namespace perlin::entity {
         deaths.clear();
         corpses.clear();
         localServerAnimations.clear();
+        localProps = {};
+        localPropText = {};
         localSpearRecoil = {};
         localSpearItem = {};
         localSpearSlot = -1;
@@ -66,9 +68,11 @@ namespace perlin::entity {
         return localServerAnimations;
     }
 
-    void EntityTracker::CopyLocalAnimations(Entity& self) const {
+    void EntityTracker::CopyLocalPresentation(Entity& self) const {
         std::lock_guard lock(mutex);
         self.serverAnimations = localServerAnimations;
+        self.props = localProps;
+        self.propText = localPropText;
         self.emote = localEmote;
     }
 
@@ -681,12 +685,16 @@ namespace perlin::entity {
 
     void EntityTracker::SetProperty(uint64_t rid, const std::string& key, float value) {
         std::lock_guard lock(mutex);
+        if (rid && rid == selfRuntime)
+            localProps.Set(key, value);
         if (auto* entity = FindLocked(rid))
             entity->props.Set(key, value);
     }
 
     void EntityTracker::SetPropertyText(uint64_t rid, const std::string& key, const std::string& text) {
         std::lock_guard lock(mutex);
+        if (rid && rid == selfRuntime)
+            localPropText.Set(key, text);
         if (auto* entity = FindLocked(rid))
             entity->propText.Set(key, text);
     }
@@ -729,6 +737,8 @@ namespace perlin::entity {
     void EntityTracker::SetSelf(uint64_t rid, const std::string& uuid) {
         std::lock_guard lock(mutex);
         if (selfRuntime != rid) {
+            localProps = {};
+            localPropText = {};
             localEmote = {};
             if (const auto old = entities.find(selfRuntime); old != entities.end())
                 old->second.isSelf = false;

@@ -1028,6 +1028,9 @@ namespace perlin::entity {
                     return;
                 attachable::Frame frame;
                 attachable::ItemState item;
+                const auto resources = assets.Resources();
+                item.owner = &e;
+                item.resources = &resources;
                 item.identifier = name;
                 item.mainHand = left == swapHands;
                 item.firstPerson = false;
@@ -1052,8 +1055,10 @@ namespace perlin::entity {
                 for (const attachable::Part& part : frame.parts) {
                     Layer layer;
                     layer.texture = part.texture;
+                    for (int channel = 0; channel < 4; ++channel)
+                        layer.tint[channel] = part.tint[channel];
                     const glm::mat4 bone =
-                        part.texture.starts_with("textures/entity/")
+                        part.bound || part.texture.starts_with("textures/entity/")
                             ? boneWorld * glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, kAttachDrop, 0.0f))
                             : boneWorld;
                     layer.material = assets.Material("entity_alphatest", builtinPlayer);

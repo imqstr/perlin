@@ -2,6 +2,8 @@
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/model/Molang.hpp"
+#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/resources/ServerPacks.hpp"
 #include "util/FileIo.hpp"
 
 #include <cmath>
@@ -124,7 +126,95 @@ static void CheckNativeItemPose() {
     fs::remove_all(root);
 }
 
+static void CheckMountedLayers() {
+    namespace fs = std::filesystem;
+    const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto root = fs::temp_directory_path() / ("perlin-layers-" + std::to_string(suffix));
+    CHECK(file::Write(root / "attachables/subfolder/custom.json", R"json({
+        "minecraft:attachable": {"description": {
+            "identifier": "test:blade",
+            "textures": {"red": "first", "green": "second"},
+            "geometry": {"default": "geometry.tool"},
+            "animations": {"raise": "animation.test.raise"},
+            "scripts": {
+                "pre_animation": ["v.bits = q.property('test:word');"],
+                "animate": [{"raise": "c.is_first_person"}]
+            },
+            "render_controllers": [
+                {"controller.render.red": "q.has_property('test:word')"},
+                {"controller.render.green": "q.property('test:mode') == 'green'"}
+            ]
+        }}
+    })json"));
+    attachable::GeometryLibrary geometry;
+    geometry.Load(R"json({"format_version":"1.16.0","minecraft:geometry":[{
+        "description":{"identifier":"geometry.tool"},
+        "bones":[
+            {"name":"mount","binding":"q.item_slot_to_bone_name(c.item_slot)"},
+            {"name":"pixel0","parent":"mount","cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]},
+            {"name":"pixel1","parent":"mount","cubes":[{"origin":[2,0,0],"size":[1,1,1],"uv":[0,0]}]}
+        ]}]})json");
+    attachable::AnimationLibrary animations;
+    animations.LoadAnimations(R"json({"animations":{"animation.test.raise":{"loop":true,
+        "bones":{"mount":{"position":[0,5,0]}}}}})json");
+    entity::RenderControllers controllers;
+    json::Value doc;
+    std::string error;
+    CHECK(json::Value::Parse(R"json({"render_controllers":{
+        "controller.render.red":{"textures":["Texture.red"],
+            "part_visibility":[{"*":false},{"pixel0":"math.mod(v.bits,8)==1"}]},
+        "controller.render.green":{"textures":["Texture.green"],
+            "color":{"r":0.25,"g":"v.bits / 17","b":0},
+            "part_visibility":[{"pixel*":0},{"pixel1":"math.mod(math.floor(v.bits/8),8)==2"}]}
+    }})json",
+                             doc, error));
+    entity::ParseRenderControllers(doc, controllers);
+    const entity::RenderResources resources{geometry, animations, controllers};
+    attachable::Attachables items([](const std::string&, Texture&) {
+        return false;
+    });
+    entity::Entity owner;
+    owner.props.Set("test:word", 17);
+    owner.propText.Set("test:mode", "green");
+    attachable::ItemState item;
+    item.identifier = "test:blade";
+    item.owner = &owner;
+    item.resources = &resources;
+    CHECK(!items.Has(item.identifier));
+    ServerPacks::Instance().AddDirectory(root.string());
+    CHECK(items.HasMounted(item.identifier));
+    for (bool first : {true, false}) {
+        item.firstPerson = first;
+        item.pose = first ? attachable::ItemPose::Pack : attachable::ItemPose::Native;
+        const auto frame = items.Evaluate(item, 0);
+        CHECK(frame.valid && frame.parts.size() == 2);
+        if (frame.parts.size() != 2)
+            continue;
+        CHECK(frame.parts[0].texture == "first" && frame.parts[1].texture == "second");
+        CHECK(frame.parts[1].tint == glm::vec4(0.25f, 1, 0, 1));
+        for (const auto& layer : frame.parts) {
+            CHECK(layer.quads.size() == 6 && layer.bound);
+            for (const auto& quad : layer.quads)
+                for (const auto& point : quad.p) {
+                    CHECK(point.y >= (first ? 5 : 0) && point.y <= (first ? 6 : 1));
+                    CHECK(layer.texture == "first" ? point.x <= 1 : point.x >= 2);
+                }
+        }
+    }
+    owner.props.Set("test:word", 16);
+    const auto changed = items.Evaluate(item, 0);
+    CHECK(changed.parts.size() == 1 && changed.parts[0].texture == "second");
+    owner.propText.Set("test:mode", "off");
+    const auto hidden = items.Evaluate(item, 0);
+    CHECK(hidden.valid && hidden.parts.empty());
+    item.owner = nullptr;
+    const auto inactive = items.Evaluate(item, 0);
+    CHECK(inactive.valid && inactive.parts.empty());
+    fs::remove_all(root);
+}
+
 int main(int argc, char** argv) {
+    CheckMountedLayers();
     CheckNativeItemPose();
     {
         attachable::GeometryLibrary library;

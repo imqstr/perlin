@@ -271,7 +271,7 @@ namespace {
               "ignore self, nonplayer and missing actors");
         Check(tracker.StartLocalEmote(wave) && tracker.StartRemoteEmote(8, wave), "independent playbacks");
         entity::Entity local, remote;
-        tracker.CopyLocalAnimations(local);
+        tracker.CopyLocalPresentation(local);
         Check(tracker.Find(8, remote) && remote.emote.Active(start) && local.emote.Active(start),
               "renderer snapshots contain the emote");
         Check(emotes::Sample(local.emote, start).weight == 0 &&
@@ -291,7 +291,7 @@ namespace {
         Check(emotes::Sample(local.emote, SimClock::Now()).weight == 0 && tracker.StartLocalEmote(wave),
               "local clip length controls expiry and permits replay");
         tracker.Clear();
-        tracker.CopyLocalAnimations(local);
+        tracker.CopyLocalPresentation(local);
         Check(!local.emote.Active(SimClock::Now()), "world clear ends playback");
         SimClock::ExitVirtual();
     }

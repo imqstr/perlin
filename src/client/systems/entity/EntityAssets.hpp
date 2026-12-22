@@ -2,7 +2,7 @@
 #include <future>
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/model/Molang.hpp"
+#include "client/systems/entity/RenderController.hpp"
 #include "client/systems/entity/Materials.hpp"
 
 #include <array>
@@ -14,8 +14,6 @@
 #include <vector>
 
 namespace perlin::entity {
-    using ExprPtr = std::shared_ptr<molang::Expr>;
-
     struct ClientEntityDef {
         std::string identifier;
         std::map<std::string, std::string> textures, geometries, animations, controllers;
@@ -40,36 +38,6 @@ namespace perlin::entity {
         bool ok = false;
     };
 
-    struct RenderControllerDef {
-        ExprPtr geometry;
-        std::vector<ExprPtr> textures;
-        std::shared_ptr<const molang::ArrayTable> arrays;
-        struct Part {
-            std::string pattern;
-            ExprPtr visible;
-        };
-        std::vector<Part> parts;
-        struct MaterialRule {
-            std::string pattern;
-            ExprPtr value;
-        };
-        std::vector<MaterialRule> materials;
-        ExprPtr color[4];
-        bool hasColor = false;
-        bool translucent = false;
-
-        bool ignoreLighting = false;
-        float lightMultiplier = 1.0f;
-
-        ExprPtr lightMultiplierExpr;
-
-        ExprPtr overlay[4], hurtColor[4], fireColor[4];
-        bool hasOverlay = false, hasHurtColor = false, hasFireColor = false;
-
-        ExprPtr uvOffset[2], uvScale[2];
-        bool hasUvAnim = false;
-    };
-
     class EntityAssets {
     public:
         void Configure(const std::string& root);
@@ -91,6 +59,9 @@ namespace perlin::entity {
         attachable::AnimationLibrary animations;
         attachable::AnimationLibrary javaAnimationOverrides;
         attachable::GeometryLibrary geometries;
+        RenderResources Resources() const {
+            return {geometries, animations, controllers};
+        }
         size_t EntityCount() const {
             return entities.size();
         }

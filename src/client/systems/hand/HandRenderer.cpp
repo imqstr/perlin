@@ -147,11 +147,11 @@ namespace perlin {
 
         const glm::mat4 kMirrorX = glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f));
 
-        uint32_t PackColor(const glm::vec3& c) {
+        uint32_t PackColor(const glm::vec3& c, float alpha = 1.0f) {
             auto q = [](float x) {
                 return static_cast<uint32_t>(std::clamp(x, 0.0f, 1.0f) * 255.0f + 0.5f);
             };
-            return 0xff000000u | (q(c.b) << 16) | (q(c.g) << 8) | q(c.r);
+            return (q(alpha) << 24) | (q(c.b) << 16) | (q(c.g) << 8) | q(c.r);
         }
     }
 
@@ -196,7 +196,7 @@ namespace perlin {
     void HandRenderer::DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
                                  const glm::vec3& light, float alphaCutoff, bool glint,
                                  const Model* cacheable, float whiteFlash, bool opaqueHand,
-                                 const float* armHurtColor) {
+                                 const float* armHurtColor, glm::vec4 tint) {
         if (!renderer || !texture || quads.empty())
             return;
         static const glm::vec3 l0 = glm::normalize(glm::vec3(0.2f, 1.0f, -0.7f));
@@ -210,7 +210,7 @@ namespace perlin {
                 n /= len;
             const float lit = std::min(
                 1.0f, (std::max(0.0f, glm::dot(n, l0)) + std::max(0.0f, glm::dot(n, l1))) * 0.6f + 0.4f);
-            return packLit ? 0xFFFFFFFFu : PackColor(light * lit);
+            return PackColor(packLit ? glm::vec3(tint) : light * lit * glm::vec3(tint), tint.a);
         };
         const auto buildMesh = [&](const uint32_t* groupColors) {
             std::vector<UiVertex> vertices;
@@ -782,6 +782,44 @@ namespace perlin {
         return mainHand || mainShown.name != "minecraft:shield";
     }
 
+    bool HandRenderer::DrawPackItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item,
+                                    bool rightArm, float swing, float equip) {
+        attachables.Configure(uiAssets.VanillaRoot());
+        if (!attachables.HasMounted(item.name))
+            return false;
+
+        attachable::ItemState state;
+        state.identifier = item.name;
+        state.owner = in.owner;
+        state.resources = in.resources;
+        state.mainHand = &item == &mainShown;
+        state.mainHandItem = mainShown.name;
+        state.offHandItem = offShown.name;
+        state.enchanted = item.enchanted;
+        state.lifeSeconds = in.lifeSeconds;
+        state.partial = in.partial;
+        state.using_ = useHeld && state.mainHand != useOffhandAnim && usedItemName == item.name;
+        state.usedTicks = state.using_ ? RangedUseTicks(in.partial) : 0;
+        state.blocking = blocking;
+        const auto frame = attachables.Evaluate(state, state.mainHand ? 0 : 1);
+        if (!frame.valid)
+            return false;
+
+        currentItem = item.name;
+        const auto settings = Custom(s.itemX, s.itemY, s.itemZ, s.itemRotX, s.itemRotY, s.itemRotZ,
+                                     s.itemScale, rightArm ? 1.0f : -1.0f);
+        const auto wrist =
+            entity::bedrock::FirstPersonWrist(swing, equip, !rightArm, in.slimArm, in.breathingBob);
+        const auto model = in.viewEffect * settings * wrist * S(s.scale);
+        for (const auto& part : frame.parts) {
+            const uint32_t texture = AttachableTexture(part.texture);
+            if (texture)
+                DrawModel(part.quads, texture, part.bound ? model * T(0, -24, 0) : model, in.light, 0.1f,
+                          frame.glint, nullptr, 0.0f, false, nullptr, part.tint);
+        }
+        return true;
+    }
+
     void HandRenderer::RenderItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item,
                                   bool rightArm, float swing, float equip) {
         currentItem = item.name;
@@ -1092,7 +1130,7 @@ namespace perlin {
             }
         }
         out = attachables.Evaluate(state, instance);
-        return out.valid && !out.parts.empty();
+        return out.valid;
     }
 
     bool HandRenderer::ArmorAttachable(const std::string& identifier, std::string& geometry,
@@ -1142,6 +1180,8 @@ namespace perlin {
         const auto item = [&](const ui::HudItem& held, bool right, float progress, float offset) {
             if (nativeBedrock && held.name == "minecraft:filled_map" &&
                 RenderMap(local, s, held, right, false, progress, offset))
+                return;
+            if (!local.javaEdition && s.attachables && DrawPackItem(local, s, held, right, progress, offset))
                 return;
             if (classic && !ModernItem(held.name) && (local.javaEdition || !LegacySkull(held)))
                 RenderClassicItem(local, s, held, right, progress, offset);

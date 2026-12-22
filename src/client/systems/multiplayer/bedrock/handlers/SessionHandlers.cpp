@@ -374,6 +374,7 @@ namespace perlin {
                 Log("blocks", "server defines {} custom blocks ({} states)", p.blockProperties.size(), n);
             const float x = p.playerPosition.x, y = p.playerPosition.y, z = p.playerPosition.z;
             motion.runtimeId = p.runtimeEntityId;
+            game.entities.SetSelf(p.runtimeEntityId, game.connectionState.playerUuid);
             motion.uniqueId = p.entityId;
             game.playerState.gameType = static_cast<int>(p.playerGamemode);
             {

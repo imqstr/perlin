@@ -5,6 +5,7 @@
 #include <iostream>
 #include <cstdlib>
 #include "client/systems/entity/EntityQuery.hpp"
+#include "client/systems/entity/PropertyQuery.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -551,32 +552,9 @@ namespace perlin::entity {
         if (name == "is_owner_identifier_any"sv)
             return yes(false);
 
-        if (name == "property"sv) {
-            if (!args.empty() && args[0].isString) {
-                std::string key = args[0].s;
-                if (const auto text = e.propText.find(key); text != e.propText.end()) {
-                    out = Value::Str(text->second);
-                    return true;
-                }
-                const auto it = e.props.find(key);
-                if (it != e.props.end())
-                    return num(it->second);
-                const size_t colon = key.find(':');
-                if (colon != std::string::npos) {
-                    const auto it2 = e.props.find(key.substr(colon + 1));
-                    if (it2 != e.props.end())
-                        return num(it2->second);
-                }
-                if (key.contains("climate_variant")) {
-                    out = Value::Str("temperate");
-                    return true;
-                }
-            }
-            return num(0);
-        }
-        if (name == "has_property"sv) {
-            return yes(!args.empty() && args[0].isString &&
-                       (e.props.contains(args[0].s) || e.propText.contains(args[0].s)));
+        if (name == "property"sv || name == "has_property"sv) {
+            out = QueryProperty(e, name, args);
+            return true;
         }
 
             [[fallthrough]];

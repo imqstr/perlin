@@ -65,6 +65,9 @@ namespace perlin::entity {
         void ClearCaches();
         void ResetReplayViews();
         void PrepareAssets();
+        RenderResources Resources() const {
+            return assets.Resources();
+        }
 
         struct FrameIn {
             ThreadPool* frameWorkers = nullptr;

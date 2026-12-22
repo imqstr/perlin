@@ -494,7 +494,7 @@ namespace perlin::entity {
         void PlayServerAnimation(std::span<const uint64_t> targets, uint64_t localRuntimeId,
                                  const std::shared_ptr<const ServerAnimation>& animation);
         ServerAnimations LocalServerAnimations() const;
-        void CopyLocalAnimations(Entity& self) const;
+        void CopyLocalPresentation(Entity& self) const;
         bool StartLocalEmote(emotes::Id id);
         bool StartRemoteEmote(uint64_t rid, emotes::Id id);
         void ClearServerAnimations();
@@ -563,6 +563,8 @@ namespace perlin::entity {
         std::string_view localSpearItem;
         int localSpearSlot = -1;
         ServerAnimations localServerAnimations;
+        SnapshotProperties<float> localProps;
+        SnapshotProperties<std::string> localPropText;
         emotes::Playback localEmote;
     };
 

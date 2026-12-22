@@ -31,6 +31,7 @@ namespace perlin::entity::bedrock {
     glm::mat4 FirstPersonBrushTransform(float usedTicks, float attack, float equip, bool left);
     glm::mat4 BrushSpriteTransform(bool left);
     constexpr float kSpyglassScopeScale = 1.125f;
+    glm::mat4 FirstPersonWrist(float attack, float equip, bool left, bool slim, float bob);
     glm::mat4 FirstPersonSpyglassTransform(float attack, float equip, bool left, bool slim, float bob);
     glm::mat4 SpyglassAttachmentTransform(bool scoped, bool left);
     bool ShieldBlocksInHand(std::string_view mainItem, std::string_view offItem, bool mainHand,

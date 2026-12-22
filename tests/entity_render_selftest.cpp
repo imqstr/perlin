@@ -165,7 +165,29 @@ static void TestJavaVehiclePrediction() {
     Check(!tracker.PredictJavaVehicle(mount, {}, {}, 0, 0, false), "stale prediction after runtime ID reuse");
 }
 
+static void TestLocalProperties() {
+    entity::EntityTracker tracker;
+    entity::Entity local;
+    tracker.SetSelf(42, "first");
+    tracker.SetProperty(42, "test:word", 16777215);
+    tracker.SetPropertyText(42, "test:mode", "green");
+    tracker.SetProperty(43, "test:word", 0);
+    tracker.CopyLocalPresentation(local);
+    Check(local.props.contains("test:word") && local.props.find("test:word")->second == 16777215 &&
+              local.propText.contains("test:mode") && local.propText.find("test:mode")->second == "green",
+          "local properties should survive without a tracked actor");
+    tracker.SetSelf(44, "second");
+    tracker.CopyLocalPresentation(local);
+    Check(!local.props.contains("test:word") && !local.propText.contains("test:mode"),
+          "properties should not transfer to a different player");
+    tracker.SetProperty(44, "test:word", 1);
+    tracker.Clear();
+    tracker.CopyLocalPresentation(local);
+    Check(!local.props.contains("test:word"), "world clear should discard the local properties");
+}
+
 int main() {
+    TestLocalProperties();
     entity::EntityRenderer::FrameIn frame;
     constexpr float layerColor[4] = {0.5f, 0.25f, 0.125f, 0.6f};
     Check(frame.HurtColor(0.5f, layerColor) == layerColor && !entity::ArmHurtColor(false, true, true),

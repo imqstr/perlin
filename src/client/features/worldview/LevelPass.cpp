@@ -134,7 +134,10 @@ namespace perlin::worldview {
             (!replayCtl.Playing() || replayCtl.cameraMode == replay::CameraMode::Follow) &&
             camera.mode == PerspectiveMode::FirstPerson && !cameraDetached && options.showHud &&
             hudState.mode != ui::GameMode::Spectator && !deathOpen() && !uiAssets.VanillaRoot().empty()) {
+            const auto resources = entityRenderer.Resources();
             HandRenderer::FrameIn handFrame;
+            handFrame.owner = fpSelf ? &*fpSelf : nullptr;
+            handFrame.resources = &resources;
             handFrame.javaEdition = live && live->IsJava();
             handFrame.bedrockAnimations = options.bedrockAnimations;
             handFrame.armHurtColor = entity::ArmHurtColor(options.bedrockAnimations, options.entityDamageTint,

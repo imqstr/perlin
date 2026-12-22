@@ -1,5 +1,8 @@
 #include "client/systems/attachable/Attachable.hpp"
+#include "client/systems/entity/GeometryPolicy.hpp"
+#include "client/systems/entity/PropertyQuery.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
+#include "util/Strings.hpp"
 #include "util/FileIo.hpp"
 
 #include <algorithm>
@@ -48,6 +51,10 @@ namespace perlin::attachable {
                 out = Value::Num(v);
                 return true;
             };
+            if (name == "property" || name == "has_property") {
+                out = s.owner ? entity::QueryProperty(*s.owner, name, args) : Value::Num(0);
+                return true;
+            }
             if (name == "frame_alpha")
                 return num(s.partial);
             if (molang::ItemUseQuery(name, args, out, s.using_, !s.mainHand, s.usedTicks, s.maxUseTicks))
@@ -150,6 +157,8 @@ namespace perlin::attachable {
     void Attachables::Clear() {
         entries.clear();
         vanillaArmorEntries.clear();
+        serverFiles.clear();
+        serverGeneration = 0;
         animations = AnimationLibrary();
         geometries = GeometryLibrary();
         controllers.clear();
@@ -169,47 +178,16 @@ namespace perlin::attachable {
         return true;
     }
 
-    void Attachables::LoadRenderControllers(const std::string& text) {
-        Json doc;
-        std::string error;
-        if (!Json::Parse(text, doc, error))
-            return;
-        const Json* list = doc.Find("render_controllers");
-        if (!list || !list->IsObject())
-            return;
-        for (const auto& [id, def] : list->ObjectOrEmpty()) {
-            RenderController rc;
-            if (const Json* g = def.Find("geometry"); g && g->IsString())
-                rc.geometry = Expr::Parse(g->StringOrEmpty());
-            if (const Json* t = def.Find("textures"); t && t->IsArray())
-                for (const Json& e : t->ArrayOrEmpty())
-                    if (e.IsString())
-                        rc.textures.push_back(Expr::Parse(e.StringOrEmpty()));
-            if (const Json* arrays = def.Find("arrays"); arrays && arrays->IsObject()) {
-                auto table = std::make_shared<molang::ArrayTable>();
-                for (const auto& [kind, group] : arrays->ObjectOrEmpty())
-                    if (group.IsObject())
-                        for (const auto& [name, values] : group.ObjectOrEmpty())
-                            if (values.IsArray())
-                                for (const Json& v : values.ArrayOrEmpty())
-                                    (*table)[name].push_back(Value::Str(v.StringOr("")));
-                rc.arrays = std::move(table);
-            }
-            controllers[id] = std::move(rc);
-        }
-    }
-
     void Attachables::RefreshServerIndex() {
-        const std::vector<std::string> dirs = ServerPacks::Instance().Directories();
-        std::string key;
-        for (const std::string& d : dirs)
-            key += d + "|";
-        if (key == serverKey)
+        auto& packs = ServerPacks::Instance();
+        if (packs.Mounting() || serverGeneration == packs.Generation())
             return;
+        serverGeneration = packs.Generation();
+        const auto dirs = packs.Directories();
         ++generation;
-        serverKey = key;
         serverFiles.clear();
         entries.clear();
+        textureCache.clear();
         namespace fs = std::filesystem;
         for (const std::string& dir : dirs) {
             std::error_code ec;
@@ -226,7 +204,7 @@ namespace perlin::attachable {
                 const Json* desc = att ? att->Find("description") : nullptr;
                 const Json* id = desc ? desc->Find("identifier") : nullptr;
                 if (id && id->IsString())
-                    serverFiles.try_emplace(id->StringOrEmpty(), it->path().string());
+                    serverFiles.insert_or_assign(id->StringOrEmpty(), it->path().string());
             }
         }
     }
@@ -239,12 +217,12 @@ namespace perlin::attachable {
         Entry& e = it->second;
         if (!inserted)
             return e.ok ? &e : nullptr;
-        e.loaded = true;
         const std::string name = Shorten(identifier);
         std::string text;
         if (!vanillaArmor)
             if (const auto server = serverFiles.find(identifier); server != serverFiles.end())
                 text = file::Read(server->second);
+        e.mounted = !text.empty();
         if (text.empty() && !ReadFile("attachables/" + name + ".json", text) &&
             !ReadFile("attachables/" + name + ".entity.json", text))
             return nullptr;
@@ -262,7 +240,7 @@ namespace perlin::attachable {
             if (const Json* m = desc->Find(key); m && m->IsObject())
                 for (const auto& [k, v] : m->ObjectOrEmpty())
                     if (v.IsString())
-                        dest[k] = v.StringOrEmpty();
+                        dest[str::Lower(k)] = v.StringOrEmpty();
         };
         readMap("textures", e.textures);
         readMap("geometry", e.geometries);
@@ -283,25 +261,22 @@ namespace perlin::attachable {
             if (const Json* l = scripts->Find("animate"); l && l->IsArray())
                 for (const Json& a : l->ArrayOrEmpty()) {
                     if (a.IsString())
-                        e.animate.emplace_back(a.StringOrEmpty(), nullptr);
+                        e.animate.emplace_back(str::Lower(a.StringOrEmpty()), nullptr);
                     else if (a.IsObject())
                         for (const auto& [target, cond] : a.ObjectOrEmpty())
-                            e.animate.emplace_back(
-                                target, cond.IsString() ? Expr::Parse(cond.StringOrEmpty())
-                                                        : Expr::Constant(cond.IsNumber() ? cond.NumberOr() : 1));
+                            e.animate.emplace_back(str::Lower(target), entity::ParseExpression(cond));
                 }
         }
         if (const Json* rcs = desc->Find("render_controllers"); rcs && rcs->IsArray())
             for (const Json& r : rcs->ArrayOrEmpty()) {
                 if (r.IsString())
-                    e.renderControllers.push_back(r.StringOrEmpty());
+                    e.renderControllers.emplace_back(r.StringOrEmpty(), nullptr);
                 else if (r.IsObject())
-                    for (const auto& [id, cond] : r.ObjectOrEmpty()) {
-                        (void)cond;
-                        e.renderControllers.push_back(id);
-                    }
+                    for (const auto& [id, cond] : r.ObjectOrEmpty())
+                        e.renderControllers.emplace_back(id, entity::ParseExpression(cond));
             }
-        LoadSupport(e);
+        if (!e.mounted)
+            LoadSupport(e);
         e.ok = true;
         return &e;
     }
@@ -331,10 +306,13 @@ namespace perlin::attachable {
                     animations.LoadAnimations(t);
                 });
         }
-        for (const std::string& rc : e.renderControllers) {
+        for (const auto& [rc, condition] : e.renderControllers) {
             const std::string tail = rc.substr(rc.rfind('.') + 1);
             once("render_controllers/" + tail + ".render_controllers.json", [&](const std::string& t) {
-                LoadRenderControllers(t);
+                Json doc;
+                std::string error;
+                if (Json::Parse(t, doc, error))
+                    entity::ParseRenderControllers(doc, controllers);
             });
         }
         for (const auto& [shortName, id] : e.geometries) {
@@ -352,6 +330,11 @@ namespace perlin::attachable {
 
     bool Attachables::Has(const std::string& identifier) {
         return Load(identifier) != nullptr;
+    }
+
+    bool Attachables::HasMounted(const std::string& identifier) {
+        RefreshServerIndex();
+        return serverFiles.contains(identifier);
     }
 
     const Texture* Attachables::TextureFor(const std::string& path) {
@@ -372,12 +355,14 @@ namespace perlin::attachable {
         Entry* e = Load(state.identifier);
         if (!e)
             return {};
-        if (state.pose == ItemPose::Native) {
+        const entity::RenderResources local{geometries, animations, controllers};
+        const auto& resources = e->mounted && state.resources ? *state.resources : local;
+        if (state.pose == ItemPose::Native && !e->mounted) {
             inst.reset();
             Host host;
             molang::Scope scope;
             host.SetItem(state, scope);
-            return BuildFrame(*e, scope, {}, state.enchanted);
+            return BuildFrame(*e, scope, {}, state.enchanted, resources);
         }
         if (!inst || inst->generation != generation || inst->identifier != state.identifier ||
             inst->firstPerson != state.firstPerson || inst->pose != state.pose ||
@@ -403,7 +388,7 @@ namespace perlin::attachable {
         Pose pose;
         std::map<std::string, bool> active;
         const auto play = [&](const std::string& id, const std::string& key, float weight) {
-            const Animation* a = animations.Find(id);
+            const Animation* a = resources.animations.Find(id);
             if (!a)
                 return;
             active[key] = true;
@@ -422,7 +407,7 @@ namespace perlin::attachable {
             if (found == e->animations.end())
                 continue;
             const std::string& id = found->second;
-            if (const auto* controller = animations.FindController(id)) {
+            if (const auto* controller = resources.animations.FindController(id)) {
                 StateTimeGuard restore{in.scope};
                 auto& cs = in.controllerStates[id];
                 StartController(*controller, in.scope, cs.state, cs.entered, cs.started, in.now);
@@ -436,7 +421,7 @@ namespace perlin::attachable {
                         (void)blend;
                         const auto child = e->animations.find(name);
                         const auto* animation =
-                            child != e->animations.end() ? animations.Find(child->second) : nullptr;
+                            child != e->animations.end() ? resources.animations.Find(child->second) : nullptr;
                         bool done = false;
                         if (animation) {
                             const std::string key = id + "/" + cs.state + "/" + child->second;
@@ -472,39 +457,79 @@ namespace perlin::attachable {
         for (auto it = in.animStart.begin(); it != in.animStart.end();)
             it = active.contains(it->first) ? std::next(it) : in.animStart.erase(it);
 
-        return BuildFrame(*e, in.scope, pose, state.enchanted);
+        Frame frame = BuildFrame(*e, in.scope, pose, state.enchanted, resources);
+        in.host.state = nullptr;
+        return frame;
     }
 
-    Frame Attachables::BuildFrame(const Entry& entry, molang::Scope& scope, const Pose& pose,
-                                  bool enchanted) {
+    Frame Attachables::BuildFrame(const Entry& entry, molang::Scope& scope, const Pose& pose, bool enchanted,
+                                  const entity::RenderResources& resources) {
         Frame frame;
-        std::string geometryRef = "geometry.default", textureRef = "texture.default";
-        for (const std::string& rcId : entry.renderControllers) {
-            const auto rc = controllers.find(rcId);
-            if (rc == controllers.end())
+        frame.glint = enchanted;
+        bool resolved = false;
+        bool enabled = false;
+        for (const auto& [id, condition] : entry.renderControllers) {
+            const auto rc = resources.controllers.find(id);
+            if (rc == resources.controllers.end())
                 continue;
-            scope.UseArrays(rc->second.arrays);
-            if (rc->second.geometry) {
-                const Value g = rc->second.geometry->Eval(scope);
-                if (g.isString)
-                    geometryRef = g.s;
-            }
-            if (!rc->second.textures.empty()) {
-                const Value t = rc->second.textures.front()->Eval(scope);
-                if (t.isString)
-                    textureRef = t.s;
-            }
-            break;
+            resolved = true;
+            if (condition && !condition->Eval(scope).Truthy())
+                continue;
+            enabled = true;
+            const double previous = scope.thisValue;
+            AppendLayer(frame, entry, scope, pose, resources.geometries, rc->second);
+            scope.UseArrays(nullptr);
+            scope.thisValue = previous;
         }
-        const auto geoId = entry.geometries.find(AfterDot(geometryRef));
-        if (geoId == entry.geometries.end())
-            return frame;
-        const Geometry* geometry = geometries.Find(geoId->second);
-        if (!geometry)
-            return frame;
-        const auto texPath = entry.textures.find(AfterDot(textureRef));
-        const std::string mainTexture = texPath != entry.textures.end() ? texPath->second : std::string();
+        if (!resolved)
+            AppendLayer(frame, entry, scope, pose, resources.geometries, {});
+        else if (!enabled)
+            frame.valid = true;
+        return frame;
+    }
 
+    void Attachables::AppendLayer(Frame& frame, const Entry& entry, molang::Scope& scope, const Pose& pose,
+                                  const GeometryLibrary& models,
+                                  const entity::RenderControllerDef& controller) {
+        scope.UseArrays(controller.arrays);
+        const auto resolve = [&](const entity::ExprPtr& expr) {
+            const Value ref = expr ? expr->Eval(scope) : Value{};
+            return ref.isString ? str::Lower(AfterDot(ref.s)) : std::string("default");
+        };
+        const auto geoId = entry.geometries.find(resolve(controller.geometry));
+        if (geoId == entry.geometries.end())
+            return;
+        const Geometry* geometry = models.Find(geoId->second);
+        if (!geometry)
+            return;
+        const auto texture = entry.textures.find(
+            controller.textures.empty() ? "default" : resolve(controller.textures.front()));
+
+        std::unordered_map<std::string_view, bool> visibility;
+        visibility.reserve(controller.parts.size());
+        for (const auto& [pattern, expr] : controller.parts) {
+            if (!expr)
+                continue;
+            const bool show = expr->Eval(scope).Truthy();
+            if (!pattern.contains('*')) {
+                visibility[pattern] = show;
+                continue;
+            }
+            for (const auto& bone : geometry->bones)
+                if (entity::policy::BoneMatches(pattern, bone.name))
+                    visibility[bone.name] = show;
+        }
+        glm::vec4 tint(1.0f);
+        if (controller.hasColor) {
+            for (int i = 0; i < 4; ++i) {
+                scope.thisValue = 1.0;
+                if (controller.color[i])
+                    tint[i] = static_cast<float>(controller.color[i]->Number(scope));
+            }
+        }
+        const bool bound = std::ranges::any_of(geometry->bones, [](const Bone& bone) {
+            return bone.parent < 0 && !bone.binding.empty();
+        });
         BuiltMesh mesh;
         BuildMesh(
             *geometry, pose,
@@ -512,24 +537,22 @@ namespace perlin::attachable {
                 const auto p = entry.textures.find(shortName);
                 return p == entry.textures.end() ? nullptr : TextureFor(p->second);
             },
-            mesh);
-        if (!mesh.body.empty() && !mainTexture.empty()) {
-            Part body;
-            body.texture = mainTexture;
-            body.quads = std::move(mesh.body);
-            frame.parts.push_back(std::move(body));
+            mesh,
+            [&](const std::string& bone) {
+                const auto it = visibility.find(bone);
+                return it == visibility.end() || it->second;
+            });
+        if (texture != entry.textures.end() && !texture->second.empty()) {
+            frame.valid = true;
+            if (!mesh.body.empty())
+                frame.parts.push_back({texture->second, std::move(mesh.body), bound, tint});
         }
         for (auto& extra : mesh.extras) {
             const auto p = entry.textures.find(extra.texture);
             if (p == entry.textures.end())
                 continue;
-            Part part;
-            part.texture = p->second;
-            part.quads = std::move(extra.quads);
-            frame.parts.push_back(std::move(part));
+            frame.parts.push_back({p->second, std::move(extra.quads), bound, tint});
+            frame.valid = true;
         }
-        frame.glint = enchanted;
-        frame.valid = !frame.parts.empty();
-        return frame;
     }
 }

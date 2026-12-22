@@ -107,6 +107,8 @@ namespace perlin {
         }
 
         struct FrameIn {
+            const entity::Entity* owner = nullptr;
+            const entity::RenderResources* resources = nullptr;
             bool javaEdition = false;
             bool bedrockAnimations = false;
             const float* armHurtColor = nullptr;
@@ -214,7 +216,7 @@ namespace perlin {
         void DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
                        const glm::vec3& light, float alphaCutoff, bool glint = false,
                        const Model* cacheable = nullptr, float whiteFlash = 0.0f, bool opaqueHand = false,
-                       const float* armHurtColor = nullptr);
+                       const float* armHurtColor = nullptr, glm::vec4 tint = glm::vec4(1.0f));
         struct CachedMesh {
             uint32_t mesh = 0;
             uint64_t used = 0;
@@ -245,6 +247,8 @@ namespace perlin {
         void DrawArm(const FrameIn& in, bool rightArm, const glm::mat4& model);
         bool RenderMap(const FrameIn& in, const HandSettings& settings, const ui::HudItem& item,
                        bool rightArm, bool twoHanded, float swing, float equip);
+        bool DrawPackItem(const FrameIn& in, const HandSettings& settings, const ui::HudItem& item,
+                          bool rightArm, float swing, float equip);
         void RenderItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item, bool rightArm,
                         float swing, float equip);
         void RenderClassicItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item,

@@ -250,6 +250,8 @@ namespace perlin {
             auto& player = game.playerState;
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
+                game.bedrockSession.ApplyEntityProperties(p.runtimeEntityId, "minecraft:player",
+                                                          p.properties);
                 std::lock_guard lk(player.attrMutex);
                 const bool wasSleeping = player.SleepingLocked();
                 for (const MetadataDictionaryEntry& m : p.metadata) {

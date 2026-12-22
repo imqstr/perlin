@@ -1,7 +1,5 @@
 #pragma once
-#include "client/systems/attachable/Animation.hpp"
-#include "client/systems/attachable/Geometry.hpp"
-#include "client/systems/model/Molang.hpp"
+#include "client/systems/entity/RenderController.hpp"
 
 #include <functional>
 #include <map>
@@ -9,6 +7,10 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+namespace perlin::entity {
+    struct Entity;
+}
 
 namespace perlin::attachable {
     enum class ItemPose { Pack, BindPose, Native };
@@ -27,11 +29,15 @@ namespace perlin::attachable {
         float partial = 0;
         double lifeSeconds = 0;
         std::string mainHandItem, offHandItem;
+        const entity::Entity* owner = nullptr;
+        const entity::RenderResources* resources = nullptr;
     };
 
     struct Part {
         std::string texture;
         std::vector<Quad> quads;
+        bool bound = false;
+        glm::vec4 tint{1.0f};
     };
 
     struct Frame {
@@ -48,6 +54,7 @@ namespace perlin::attachable {
         Attachables& operator=(const Attachables&) = delete;
         void Configure(const std::string& root);
         bool Has(const std::string& identifier);
+        bool HasMounted(const std::string& identifier);
         struct Instance;
         Frame Evaluate(const ItemState& state, int slot);
         Frame Evaluate(const ItemState& state, std::shared_ptr<Instance>& instance);
@@ -56,29 +63,26 @@ namespace perlin::attachable {
         void Clear();
 
     private:
-        struct RenderController {
-            std::shared_ptr<molang::Expr> geometry;
-            std::vector<std::shared_ptr<molang::Expr>> textures;
-            std::shared_ptr<const molang::ArrayTable> arrays;
-        };
         struct Entry {
-            bool loaded = false, ok = false;
+            bool mounted = false, ok = false;
             std::string identifier, name;
             std::map<std::string, std::string> textures, geometries, animations;
             std::vector<std::shared_ptr<molang::Expr>> initialize, preAnimation;
             std::vector<std::pair<std::string, std::shared_ptr<molang::Expr>>> animate;
-            std::vector<std::string> renderControllers;
+            std::vector<std::pair<std::string, entity::ExprPtr>> renderControllers;
         };
 
         Entry* Load(const std::string& identifier, bool vanillaArmor = false);
-        Frame BuildFrame(const Entry& entry, molang::Scope& scope, const Pose& pose, bool enchanted);
+        Frame BuildFrame(const Entry& entry, molang::Scope& scope, const Pose& pose, bool enchanted,
+                         const entity::RenderResources& resources);
+        void AppendLayer(Frame& frame, const Entry& entry, molang::Scope& scope, const Pose& pose,
+                         const GeometryLibrary& models, const entity::RenderControllerDef& controller);
         void LoadSupport(Entry& entry);
         bool ReadFile(const std::string& rel, std::string& out) const;
 
         void RefreshServerIndex();
-        std::string serverKey;
+        uint32_t serverGeneration = 0;
         std::unordered_map<std::string, std::string> serverFiles;
-        void LoadRenderControllers(const std::string& text);
         const Texture* TextureFor(const std::string& path);
 
         std::function<bool(const std::string&, Texture&)> loadTexture;
@@ -87,7 +91,7 @@ namespace perlin::attachable {
         std::unordered_map<std::string, Entry> vanillaArmorEntries;
         AnimationLibrary animations;
         GeometryLibrary geometries;
-        std::unordered_map<std::string, RenderController> controllers;
+        entity::RenderControllers controllers;
         std::unordered_map<std::string, bool> loadedFiles;
         uint64_t generation = 0;
         std::unordered_map<int, std::shared_ptr<Instance>> instances;

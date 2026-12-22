@@ -857,7 +857,7 @@ namespace perlin::selftest {
             Check(session.Entities().Find(9, actor) && actor.emote.id == emotes::Id::Wave,
                   "bridge animation resolves a catalog clip for remote players");
             Inject(session, bedrock::EmotePacketFor(7, emotes::kWave));
-            session.Entities().CopyLocalAnimations(actor);
+            session.Entities().CopyLocalPresentation(actor);
             Check(actor.emote.id == emotes::Id::None, "server echo cannot start a local emote");
         }
         for (const auto version :
@@ -869,7 +869,7 @@ namespace perlin::selftest {
             Check(session.IsJava() && !session.CanPlayEmotes(), "Java gameplay disables the emote picker");
             session.PlayEmote(emotes::Id::Wave);
             entity::Entity self;
-            session.Entities().CopyLocalAnimations(self);
+            session.Entities().CopyLocalPresentation(self);
             Check(self.emote.id == emotes::Id::None, "Java cannot start local emotes");
         }
         {

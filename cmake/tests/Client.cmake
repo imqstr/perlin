@@ -237,6 +237,7 @@ add_executable(attachable_selftest tests/attachable_selftest.cpp
     ${PERLIN_MOLANG_SOURCES}
     src/client/systems/attachable/Animation.cpp
     src/client/systems/attachable/Attachable.cpp
+    src/client/systems/entity/RenderController.cpp
     src/client/systems/attachable/Geometry.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/util/JsonValue.cpp)
