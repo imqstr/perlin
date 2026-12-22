@@ -255,15 +255,12 @@ namespace perlin::interaction {
         bool MayStartBreaking(GameSession& live, const ui::HudItem& held, const std::string& blockName) {
             if (live.Spectator() || !live.Player().MayMine())
                 return false;
-            const int type = live.GameType() == 5 ? live.World().Settings().worldGameMode : live.GameType();
-            if (type == 2) {
-                const std::string bare =
-                    blockName.starts_with("minecraft:") ? blockName.substr(10) : blockName;
-                const bool listed = std::ranges::any_of(held.canDestroy, [&](std::string n) {
-                    if (n.starts_with("minecraft:"))
-                        n.erase(0, 10);
-                    return n == bare;
-                });
+            constexpr int kUseWorldGameMode = 5;
+            const auto mode = live.GameType() == kUseWorldGameMode
+                                  ? static_cast<ui::GameMode>(live.World().Settings().worldGameMode)
+                                  : SessionGameMode(live);
+            if (mode == ui::GameMode::Adventure) {
+                const bool listed = ListsDestroyableBlock(held.canDestroy, blockName);
                 if (held.Empty() || !listed)
                     return false;
             }

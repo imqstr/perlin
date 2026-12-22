@@ -1,7 +1,19 @@
 #pragma once
 #include "util/Strings.hpp"
 
+#include <span>
+#include <string>
 #include <string_view>
+
+namespace perlin::interaction {
+    inline bool ListsDestroyableBlock(std::span<const std::string> canDestroy, std::string_view blockName) {
+        const auto block = str::StripNamespace(blockName);
+        for (const auto& entry : canDestroy)
+            if (str::StripNamespace(entry) == block)
+                return true;
+        return false;
+    }
+}
 
 namespace perlin::frame {
     inline bool TakesItemUse(std::string_view type) {

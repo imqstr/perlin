@@ -13,6 +13,7 @@
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "util/JsonValue.hpp"
+#include "util/Strings.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -91,11 +92,6 @@ namespace perlin::interaction {
         }
         int ItemDoubleSlab(int id) {
             return id == 205 ? 204 : DoubleSlab(id);
-        }
-        std::string ShortName(std::string n) {
-            if (n.starts_with("minecraft:"))
-                n.erase(0, 10);
-            return n;
         }
         // An ItemReed or seed-like item and the block it places.
         int ReedBlock(int item) {
@@ -223,10 +219,11 @@ namespace perlin::interaction {
             const java::Nbt* list = tag ? tag->Find("CanPlaceOn") : nullptr;
             if (!list || list->type != java::Nbt::List)
                 return false;
-            const std::string name = ShortName(JavaBlockName(
-                live, px - kFaceOffset[side][0], py - kFaceOffset[side][1], pz - kFaceOffset[side][2]));
+            const std::string blockName = JavaBlockName(live, px - kFaceOffset[side][0],
+                                                        py - kFaceOffset[side][1], pz - kFaceOffset[side][2]);
+            const auto name = str::StripNamespace(blockName);
             for (const auto& e : list->list)
-                if (e.type == java::Nbt::String && ShortName(e.s) == name)
+                if (e.type == java::Nbt::String && str::StripNamespace(e.s) == name)
                     return true;
             return false;
         };

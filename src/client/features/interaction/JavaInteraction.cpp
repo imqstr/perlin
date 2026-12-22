@@ -6,6 +6,7 @@
 #include "client/features/interaction/JavaTargeting.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
+#include "client/systems/player/InteractionRules.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.8.9/Interaction.hpp"
@@ -215,14 +216,7 @@ namespace perlin::interaction {
         const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
         if (held.Empty())
             return false;
-        std::string name = JavaBlockName(live, x, y, z);
-        if (name.starts_with("minecraft:"))
-            name.erase(0, 10);
-        return std::ranges::any_of(held.canDestroy, [&](std::string n) {
-            if (n.starts_with("minecraft:"))
-                n.erase(0, 10);
-            return n == name;
-        });
+        return ListsDestroyableBlock(held.canDestroy, JavaBlockName(live, x, y, z));
     }
 
     // PlayerControllerMP.onPlayerDestroyBlock.
