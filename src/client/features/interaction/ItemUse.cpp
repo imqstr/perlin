@@ -247,9 +247,12 @@ namespace perlin::interaction {
                     } else if (live && !java) {
                         live->bedrockPlayer.PredictPlace(dest[0], dest[1], dest[2], placeRuntime);
                     }
-                    sounds.PlayBlockEvent(held.name, "place",
-                                          glm::dvec3(dest[0] + 0.5, dest[1] + 0.5, dest[2] + 0.5));
-                    audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
+                    // A custom block can leave its sound up to the server. Suppress the
+                    // echoed level event only if local playback handled this placement.
+                    if (sounds.PlayBlockEvent(held.name, "place",
+                                              glm::dvec3(dest[0] + 0.5, dest[1] + 0.5, dest[2] + 0.5)))
+                        audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2],
+                                                     std::chrono::steady_clock::now());
                 }
             }
             const bool continueAirUse = retainedAirUse || (useHeld && repeatReady && (java || useConsumed));

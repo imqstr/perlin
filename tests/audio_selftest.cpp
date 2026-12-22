@@ -268,7 +268,7 @@ static void TestSoundSystem() {
         "mob.cow.say":{"category":"neutral","max_distance":null,"sounds":["sounds/mob/cow/say1",{"name":"sounds/mob/cow/say2","weight":2}]}}})");
     Write(
         root / "sounds.json",
-        R"({"block_sounds":{"stone":{"events":{"break":{"sound":"break.stone","volume":1.0},"item.use.on":{"sound":"step.stone"}}}},
+        R"({"block_sounds":{"stone":{"events":{"break":{"sound":"break.stone","volume":1.0},"item.use.on":{"sound":"step.stone"}}},"normal":{"events":{"place":{"sound":"step.stone"}}}},
         "interactive_sounds":{"block_sounds":{"stone":{"events":{"step":{"sound":"step.stone","volume":0.5,"pitch":[0.9,1.1]}}}}},
         "entity_sounds":{"defaults":{"events":{"hurt":"mob.generic.hurt"}},"entities":{"cow":{"pitch":0.6,"events":{"ambient":"mob.cow.say","step":{"sound":"mob.cow.step"}}}}},
         "individual_named_sounds":{"sounds":{"cow.moo":{"sound":"mob.cow.say","volume":0.4}}}})");
@@ -301,8 +301,15 @@ static void TestSoundSystem() {
     CHECK(sounds.BlockSoundType("custom:stone") == "wood");
     CHECK(sounds.BlockSoundType("minecraft:stone") == "stone");
 
+    sounds.LoadBlocksText(R"({"custom:brick":{"textures":"brick"}})");
+    CHECK(sounds.BlockSoundType("custom:brick") == "normal");
+    CHECK(sounds.BlockSoundType("custom:unlisted") == "normal");
+    for (const char* silent : {"", "minecraft:air", "minecraft:water", "minecraft:light_block_7"})
+        CHECK(sounds.BlockSoundType(silent).empty());
+
     CHECK(sounds.PlayLevelSound("Step", {1, 2, 3}, 7, "", false, false));
     CHECK(engine.Active() == 1 && lastSubtitle == "step.stone");
+    CHECK(sounds.PlayBlockEvent("custom:brick", "place", {0, 0, 0}));
     CHECK(SubtitleText(lastSubtitle) == "Footsteps");
     CHECK(sounds.PlayLevelSound("minecraft:item_use_on", {0, 0, 0}, 7, "", false, false));
     CHECK(!sounds.PlayLevelSound("break", {0, 0, 0}, 7, "", false, false));
