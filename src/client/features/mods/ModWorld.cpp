@@ -1,3 +1,4 @@
+#include "client/features/mods/ModBlockState.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModViews.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
@@ -43,17 +44,6 @@ namespace perlin {
             std::unordered_map<uint16_t, std::string> names;
         };
 
-        std::string StateText(const BlockPalette::StateValue& v) {
-            switch (v.kind) {
-            case BlockPalette::StateValue::Bool:
-                return v.i ? "true" : "false";
-            case BlockPalette::StateValue::Int:
-                return std::to_string(v.i);
-            default:
-                return v.s;
-            }
-        }
-
         bool MatchName(const std::string& have, const std::string& want, bool exact) {
             if (want.empty())
                 return false;
@@ -93,7 +83,7 @@ namespace perlin {
                         info.name = palette.Name(id);
                         info.runtimeId = uint32_t(palette.RuntimeId(id));
                         for (const auto& [k, v] : palette.States(id))
-                            info.states.emplace_back(k, StateText(v));
+                            info.states.emplace_back(k, mods::BlockStateText(v));
                         out.palette.push_back(std::move(info));
                     }
                     return it->second;
@@ -158,7 +148,7 @@ namespace perlin {
                 info.runtimeId = static_cast<uint32_t>(palette.RuntimeId(id));
                 info.name = palette.Name(id);
                 for (const auto& s : palette.States(id))
-                    info.states.emplace_back(s.first, StateText(s.second));
+                    info.states.emplace_back(s.first, mods::BlockStateText(s.second));
                 info.biome = modLevel->GetBiome(x, y, z);
                 info.liquid = modLevel->GetLiquid(x, y, z);
             }

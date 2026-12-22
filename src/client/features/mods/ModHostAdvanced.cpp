@@ -1,3 +1,4 @@
+#include "client/features/mods/ModBlockState.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 
@@ -181,17 +182,7 @@ namespace perlin {
                     continue;
                 bool match = true;
                 for (const auto& [key, value] : q.states) {
-                    bool have = false;
-                    for (const auto& s : palette.States(id))
-                        if (s.first == key) {
-                            const std::string text = s.second.kind == BlockPalette::StateValue::String
-                                                         ? s.second.s
-                                                     : s.second.kind == BlockPalette::StateValue::Bool
-                                                         ? (s.second.i ? "true" : "false")
-                                                         : std::to_string(s.second.i);
-                            have = text == value;
-                        }
-                    if (!have) {
+                    if (!mods::MatchesBlockState(palette.States(id), key, value)) {
                         match = false;
                         break;
                     }

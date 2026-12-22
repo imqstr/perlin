@@ -1,4 +1,5 @@
 #include "client/systems/mods/PresentationOverrides.hpp"
+#include "client/features/mods/ModBlockState.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 
@@ -69,13 +70,6 @@ namespace perlin {
             return n == "water" || n == "flowing_water" || n == "lava" || n == "flowing_lava";
         }
 
-        std::string StateText(const BlockPalette::StateValue& v) {
-            if (v.kind == BlockPalette::StateValue::String)
-                return v.s;
-            if (v.kind == BlockPalette::StateValue::Bool)
-                return v.i ? "true" : "false";
-            return std::to_string(v.i);
-        }
     }
 
     void ModHost::RebuildBlockRemap() {
@@ -125,7 +119,7 @@ namespace perlin {
                 int score = 0;
                 for (const auto& [k, v] : palette.States(candidate))
                     for (const auto& [sk, sv] : source)
-                        if (sk == k && StateText(sv) == StateText(v))
+                        if (sk == k && mods::BlockStateText(sv) == mods::BlockStateText(v))
                             score++;
                 if (score > bestScore) {
                     bestScore = score;
