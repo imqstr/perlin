@@ -160,14 +160,14 @@ namespace perlin::replay {
             m.markerMs.push_back(static_cast<double>(mk.timeMs));
         m.selTrack = e.sel.track;
         m.selIndex = e.sel.index;
-        m.dragKind = e.drag;
+        m.dragKind = static_cast<int>(e.drag);
 
         SideRows rows(m.rows);
-        m.inspectorTab = e.inspectorTab;
+        m.inspectorTab = static_cast<int>(e.inspectorTab);
         m.mediaSelection = e.mediaSelection;
         for (const auto& c : timeline.media)
             m.clips.push_back({static_cast<int>(c.kind), c.startMs, c.endMs, c.label});
-        if (e.inspectorTab == 0) {
+        if (e.inspectorTab == ui::ReplayInspector::Keys) {
             AddKeyframeRows(rows, timeline, keys);
             rows.Header("Camera & time");
             rows.Button("g_free", "Free camera");
@@ -180,7 +180,7 @@ namespace perlin::replay {
             rows.Cycle("s_newroll", "Camera roll", Fmt(kfUi.roll));
             rows.Button("s_addcam", "Add camera key");
             AddShortcutRows(rows);
-        } else if (e.inspectorTab == 1) {
+        } else if (e.inspectorTab == ui::ReplayInspector::Scene) {
             AddVisualRows(rows, {replayUi.hideHud, replayUi.showPlayers, replayUi.showEntities,
                                  replayUi.showNametags, replayUi.speedIdx});
             static const char* fog[] = {"Recorded", "Off", "Custom"};
@@ -194,7 +194,7 @@ namespace perlin::replay {
             rows.Cycle("s_newtime", "Day ticks", Fmt(kfUi.timeTicks));
             rows.Button("s_addtime", "Set time at playhead");
             rows.Toggle("s_freeze", "Freeze time of day", timeline.freezeTimeOfDay);
-        } else if (e.inspectorTab == 2) {
+        } else if (e.inspectorTab == ui::ReplayInspector::Media) {
             rows.Header("Media library");
             rows.Button("g_import", "Import media...");
             rows.Info("Drop images, audio or video");

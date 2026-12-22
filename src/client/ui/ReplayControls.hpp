@@ -110,13 +110,13 @@ namespace perlin::ui {
             std::string label;
         };
         std::vector<Clip> clips;
-        int inspectorTab = 3, mediaSelection = -1;
+        int inspectorTab = static_cast<int>(ReplayInspector::Help), mediaSelection = -1;
         bool dirty = false, canUndo = false, canRedo = false;
         bool hasRange = false, showAdvanced = false, fitPreview = true, inspector = true;
         int selTrack = -1, selIndex = -1;
         std::vector<EditorRow> rows;
         int sideScroll = 0;
-        int dragKind = 0;
+        int dragKind = static_cast<int>(ReplayDrag::Idle);
     };
     inline Scrollbar EditorSideScrollbar(const EditorLayout& l, int total, int scroll) {
         return MakeScrollbar(l.guiW - 7, l.rowsTop, l.sideVisibleRows * l.rowH, total * l.rowH,

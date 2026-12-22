@@ -288,14 +288,16 @@ namespace perlin::replay {
             bool open = false, leftDown = false;
             replay::TimelineViewport view;
             replay::KeySelection sel;
-            int sideScroll = 0, mediaSelection = -1, inspectorTab = 3;
+            int sideScroll = 0, mediaSelection = -1;
+            ui::ReplayInspector inspectorTab = ui::ReplayInspector::Help;
             ui::EditorLayoutPrefs layout;
             replay::EditorHistory history;
             std::optional<Timeline> dragStart;
             std::optional<MediaClip> trimStart;
             bool cleanPreview = false;
             ui::ScrollbarDrag sideDrag;
-            int drag = 0, dragTrack = -1;
+            ui::ReplayDrag drag = ui::ReplayDrag::Idle;
+            int dragTrack = -1;
             double dragOffset = 0;
             float dragMouseX = 0, dragMouseY = 0;
             bool dragMoved = false;

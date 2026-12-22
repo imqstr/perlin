@@ -352,7 +352,8 @@ namespace perlin::ui {
         const float tx =
             l.tlX0 + (tlW - tw) * static_cast<float>(std::clamp(
                                       m.viewStartMs / std::max(1.0, dur - m.viewSpanMs), 0.0, 1.0));
-        Rect(d, tx, l.scrollY, tw, l.scrollH, m.dragKind == 3 ? "#eeeeee" : "#aaaaaa", 4);
+        Rect(d, tx, l.scrollY, tw, l.scrollH,
+             m.dragKind == static_cast<int>(ReplayDrag::ScrollTimeline) ? "#eeeeee" : "#aaaaaa", 4);
         hit("scroll", l.tlX0, l.scrollY - 1, tlW, l.scrollH + 2);
         hit("thumb", tx, l.scrollY - 1, tw, l.scrollH + 2);
         label(5, l.scrollY - 1, l.labelW - 8,

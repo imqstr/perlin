@@ -140,7 +140,8 @@ namespace perlin::replay {
         kfUi = KeyframeUi{};
         editorUi = EditorUi{};
         LoadTimeline();
-        editorUi.inspectorTab = timeline.camera.empty() && timeline.media.empty() ? 3 : 0;
+        editorUi.inspectorTab = timeline.camera.empty() && timeline.media.empty() ? ui::ReplayInspector::Help
+                                                                                  : ui::ReplayInspector::Keys;
         editorUi.open = true;
         editorUi.openedAt = Clock::now();
         replayUi.menuOpen = false;
@@ -184,8 +185,8 @@ namespace perlin::replay {
         u.focused = focused;
         const bool panel = exportUi.open || kfUi.open;
         const bool blocked = panel || host.PauseOpen() || exportJob.active || !focused ||
-                             !host.LoadingDone() || editorUi.drag != 0 || editorUi.sideDrag.active ||
-                             editorUi.panning || input.TextMode();
+                             !host.LoadingDone() || editorUi.drag != ui::ReplayDrag::Idle ||
+                             editorUi.sideDrag.active || editorUi.panning || input.TextMode();
         if (!host.PauseOpen() && host.LoadingDone())
             input.SetTextMode(panel);
         input.SetFreeCursor(true);
@@ -216,7 +217,7 @@ namespace perlin::replay {
                                  blocked, u.grab, wasCaptured);
         if (decision.capture != wasRequested || decision.capture != wasCaptured)
             host.SetCursorCaptured(decision.capture);
-        if ((wasRequested && !decision.capture) || (blocked && editorUi.drag == 0))
+        if ((wasRequested && !decision.capture) || (blocked && editorUi.drag == ui::ReplayDrag::Idle))
             editorUi.leftDown =
                 input.IsMouseDown(Mouse::Left); // Consume presses originating in another surface.
         u.cameraActive = decision.look;

@@ -140,7 +140,7 @@ namespace perlin::replay {
         EditorRecord(std::move(before));
         editorUi.open = true;
         editorUi.cleanPreview = false;
-        editorUi.inspectorTab = 2;
+        editorUi.inspectorTab = ui::ReplayInspector::Media;
         editorUi.layout.inspector = true;
         editorUi.sel = {};
         editorUi.sideScroll = 0;
