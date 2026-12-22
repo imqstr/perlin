@@ -2,7 +2,6 @@
 #include "client/systems/replay/ExportLimits.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -10,7 +9,6 @@
 
 #include "client/systems/replay/ReplayFormat.hpp"
 #include "util/JsonValue.hpp"
-#include "util/Paths.hpp"
 #include "util/Strings.hpp"
 
 namespace perlin::replay {

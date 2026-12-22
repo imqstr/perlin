@@ -1,21 +1,18 @@
-#include "client/ui/GuiViewport.hpp"
 #include "client/features/replay/PlaybackControls.hpp"
 #include "client/features/replay/Studio.hpp"
 
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/replay/ExportForm.hpp"
-#include "client/systems/replay/LibavEncoder.hpp"
 #include "client/ui/ReplayControls.hpp"
 #include "client/ui/TextEdit.hpp"
-#include "util/Paths.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
-#include <iostream>
-#include "util/Log.hpp"
-#include "util/Strings.hpp"
+#include <string_view>
 
 namespace perlin::replay {
     namespace fs = std::filesystem;
@@ -23,6 +20,44 @@ namespace perlin::replay {
     namespace {
         using Clock = std::chrono::steady_clock;
         using ui::PanelRow;
+
+        enum ExportTab { Video, Output, Advanced };
+
+        struct QualityPreset {
+            std::string_view id;
+            const char* container;
+            const char* codec;
+            int crf;
+        };
+
+        constexpr QualityPreset kQualityPresets[] = {
+            {"ex_fast", "mp4", "h264", 22},
+            {"ex_sharp", "mp4", "h264", 16},
+            {"ex_master", "mov", "prores", 12},
+            {"ex_lossless", "mkv", "ffv1", 0},
+        };
+
+        const QualityPreset* FindQualityPreset(std::string_view id) {
+            for (const auto& preset : kQualityPresets)
+                if (preset.id == id)
+                    return &preset;
+            return nullptr;
+        }
+
+        void ApplyQualityPreset(ExportConfig& config, const QualityPreset& preset) {
+            config.container = preset.container;
+            config.codec = preset.codec;
+            config.crf = preset.crf;
+            config.bitrateKbps = 0;
+            config.automaticHardware = config.container == "mp4";
+            config.preset.clear();
+            config.pixelFormat.clear();
+            config.encoderOverride.clear();
+            config.muxerOverride.clear();
+            config.extensionOverride.clear();
+            config.extraArgs.clear();
+            config.transparent = false;
+        }
 
         std::string Num(double v, int decimals = 0) {
             char buf[48];
@@ -99,7 +134,7 @@ namespace perlin::replay {
         }
         exportUi.open = true;
         exportUi.scrollDrag.Reset();
-        exportUi.tab = 0;
+        exportUi.tab = ExportTab::Video;
         exportUi.scroll = 0;
         exportUi.focus.clear();
         exportUi.signature.clear();
@@ -123,7 +158,6 @@ namespace perlin::replay {
         constexpr auto kEscapeGrace = std::chrono::milliseconds(120);
         constexpr auto kCaretBlink = std::chrono::milliseconds(500);
         constexpr size_t kStatusChars = 96;
-        constexpr int kTabCount = 3;
 
         struct ExportPanelView {
             const replay::ExportConfig& cfg;
@@ -144,24 +178,19 @@ namespace perlin::replay {
                          enabled);
         }
 
-        std::string ContainerLabel(const ExportPanelView& v, const replay::ffmpeg::Container& k) {
-            std::string l = k.label;
-            if (v.catalog.available && !k.imageSequence && !k.muxer.empty() && !v.catalog.HasMuxer(k.muxer))
-                l += " (unavailable)";
-            return l;
+        std::string ContainerLabel(const ExportPanelView& v, const replay::ffmpeg::Container& container) {
+            std::string label = container.label;
+            if (v.catalog.available && !container.imageSequence && !container.muxer.empty() &&
+                !v.catalog.HasMuxer(container.muxer))
+                label += " (unavailable)";
+            return label;
         }
 
         std::string CodecLabel(const ExportPanelView& v) {
             const replay::ffmpeg::Codec* codec = v.derived.codec;
             std::string label = codec ? codec->label : v.cfg.codec;
-            if (codec && v.catalog.available && !v.catalog.HasEncoder(codec->encoder)) {
-                const bool alternative =
-                    std::ranges::any_of(codec->fallbackEncoders, [&](const std::string& f) {
-                        return v.catalog.HasEncoder(f);
-                    });
-                if (!alternative)
-                    label += " (missing)";
-            }
+            if (codec && v.catalog.available && !ffmpeg::CodecAvailable(*codec, v.catalog))
+                label += " (missing)";
             return label;
         }
 
@@ -290,10 +319,6 @@ namespace perlin::replay {
                 m.rows.push_back(Btn("ex_clearq", "Clear queue"));
             }
         }
-
-        replay::ffmpeg::Catalog QueryEncoders() {
-            return replay::ffmpeg::QueryPreferred();
-        }
     }
 
     void Studio::ExportCloseMenu(ui::Hud& h, TimePoint now) {
@@ -321,7 +346,7 @@ namespace perlin::replay {
             u.status = u.downloader->Status();
             return;
         }
-        u.cat = QueryEncoders();
+        u.cat = ffmpeg::QueryPreferred();
         const auto mediaTool = ffmpeg::Query(ffmpeg::FindExecutable());
         u.status = mediaTool.available ? "Optional FFmpeg media tool is ready"
                                        : "FFmpeg installed but could not be started";
@@ -366,7 +391,8 @@ namespace perlin::replay {
         std::string base;
         int dir = 0;
         if (hover.starts_with(ui::kPanelTabPrefix)) {
-            u.tab = std::clamp(std::atoi(hover.c_str() + 6), 0, kTabCount - 1);
+            u.tab = std::clamp(std::atoi(hover.c_str() + std::string_view(ui::kPanelTabPrefix).size()),
+                               int(ExportTab::Video), int(ExportTab::Advanced));
             u.scroll = 0;
         } else if (replay::IsExportTextField(hover)) {
             u.focus = hover;
@@ -376,21 +402,9 @@ namespace perlin::replay {
             replay::StepExportOption(u.cfg, base, dir, input.IsKeyDown(Key::Shift), d);
         } else if (hover == "ex_hw") {
             u.cfg.automaticHardware = !u.cfg.automaticHardware;
-        } else if (hover == "ex_fast" || hover == "ex_sharp" || hover == "ex_master" ||
-                   hover == "ex_lossless") {
+        } else if (const auto* preset = FindQualityPreset(hover)) {
             auto& c = u.cfg;
-            c.container = hover == "ex_master" ? "mov" : hover == "ex_lossless" ? "mkv" : "mp4";
-            c.codec = hover == "ex_master" ? "prores" : hover == "ex_lossless" ? "ffv1" : "h264";
-            c.crf = hover == "ex_fast" ? 22 : hover == "ex_master" ? 12 : hover == "ex_lossless" ? 0 : 16;
-            c.bitrateKbps = 0;
-            c.automaticHardware = c.container == "mp4";
-            c.preset.clear();
-            c.pixelFormat.clear();
-            c.encoderOverride.clear();
-            c.muxerOverride.clear();
-            c.extensionOverride.clear();
-            c.extraArgs.clear();
-            c.transparent = false;
+            ApplyQualityPreset(c, *preset);
             if (c.codec == "h264" && !ffmpeg::CodecAvailable(*ffmpeg::FindCodec("h264"), u.cat)) {
                 c.codec = "mpeg4";
                 u.status = "MP4 / MPEG-4 (H.264 unavailable)";
@@ -411,7 +425,7 @@ namespace perlin::replay {
             u.downloader->Start();
             u.status = "Downloading ffmpeg...";
         } else if (hover == "ex_recheck") {
-            u.cat = QueryEncoders();
+            u.cat = ffmpeg::QueryPreferred();
             u.status = u.cat.available ? "ffmpeg found" : "ffmpeg still not found";
         } else if (hover == "ex_clearq") {
             u.queue.clear();
@@ -477,9 +491,9 @@ namespace perlin::replay {
         m.caret = u.caret;
         const ExportPanelView view{
             c, d, u.cat, u.focus, u.text, u.downloader.get(), u.queue.size(), replayCtl.cameraMode, frames};
-        if (u.tab == 0)
+        if (u.tab == ExportTab::Video)
             AddVideoTab(m, view);
-        else if (u.tab == 1) {
+        else if (u.tab == ExportTab::Output) {
             AddOutputTab(m, view);
             if (!u.lastOutput.empty())
                 m.rows.push_back(Btn("ex_lastoutput", "Open / download last export"));
@@ -492,7 +506,7 @@ namespace perlin::replay {
                      {"ex_close", "Close", true}};
         const ui::PanelLayout layout = ui::ComputePanelLayout(m, guiW, guiH);
         u.scroll = std::clamp(u.scroll, 0, std::max(0, static_cast<int>(m.rows.size()) - layout.visibleRows));
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.IsMouseDown(Mouse::Left);
         const bool scrollConsumed = u.scrollDrag.Update(
             ui::PanelScrollbar(layout, static_cast<int>(m.rows.size()), u.scroll),
             input.MouseX() / static_cast<float>(scale), input.MouseY() / static_cast<float>(scale),
