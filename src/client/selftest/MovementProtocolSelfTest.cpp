@@ -634,6 +634,15 @@ namespace perlin::selftest {
             t.Check(rig.session.TakeVehicleCorrection(vehicle) && vehicle.pos[0] == -150000 &&
                         vehicle.pos[1] == 20000,
                     "vehicle correction keeps its own position convention at distant coordinates");
+
+            for (uint64_t tick = 1; tick <= 65; ++tick) {
+                correction.tick = tick;
+                Inject(rig.session, correction);
+            }
+            for (uint64_t tick = 2; tick <= 65; ++tick)
+                t.Check(rig.session.TakeVehicleCorrection(vehicle) && vehicle.tick == tick,
+                        "overflow retains the newest 64 vehicle corrections in arrival order");
+            t.Check(!rig.session.TakeVehicleCorrection(vehicle), "vehicle correction queue drains once");
         }
         {
             Rig rig(2193);
