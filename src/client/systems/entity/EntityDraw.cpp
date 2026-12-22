@@ -180,7 +180,6 @@ namespace perlin::entity {
             model = glm::scale(model, glm::vec3(scale / 16.0f) * v.axisScale);
             light = glm::vec3(1.0f);
         }
-        const float hurt = fpModel ? 0.0f : in.HurtTint(v.hurtTimer);
 
         // The common one-layer and already sorted models need no temporary
         // allocation or sort. Preserve the old stable blend order otherwise.
@@ -293,7 +292,6 @@ namespace perlin::entity {
                 continue;
             static thread_local std::vector<UiVertex> scratch;
             std::span<const UiVertex> vertices;
-            const float layerHurt = layer.material.hurtTint ? hurt : 0.0f;
             const bool fullbright = layer.material.emissive == 2;
             const glm::vec3 tint(layerTint[0], layerTint[1], layerTint[2]);
             const glm::vec3 layerLight = layer.ignoreLighting ? glm::vec3(layer.lightMultiplier) : light;
@@ -488,7 +486,9 @@ namespace perlin::entity {
             draw.colorMask = layer.material.colorMask;
             draw.emissive = packSplit ? (layer.material.emissive == 3 ? 3 : 0) : layer.material.emissive;
 
-            const float* overlay = layerHurt > 0.0f && layer.hurtColor[3] > 0.0f ? layer.hurtColor
+            const float* hurt =
+                fpModel ? (fp ? fp->armHurtColor : nullptr) : in.HurtColor(v.hurtTimer, layer.hurtColor);
+            const float* overlay = layer.material.hurtTint && hurt               ? hurt
                                    : layer.hasFireColor && e.Has(flag::Onfire)   ? layer.fireColor
                                    : layer.hasOverlay && layer.overlay[3] > 0.0f ? layer.overlay
                                                                                  : nullptr;

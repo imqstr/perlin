@@ -195,7 +195,8 @@ namespace perlin {
 
     void HandRenderer::DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
                                  const glm::vec3& light, float alphaCutoff, bool glint,
-                                 const Model* cacheable, float whiteFlash, bool opaqueHand) {
+                                 const Model* cacheable, float whiteFlash, bool opaqueHand,
+                                 const float* armHurtColor) {
         if (!renderer || !texture || quads.empty())
             return;
         static const glm::vec3 l0 = glm::normalize(glm::vec3(0.2f, 1.0f, -0.7f));
@@ -314,6 +315,8 @@ namespace perlin {
         if (whiteFlash > 0.0f) {
             draw.overlay[0] = draw.overlay[1] = draw.overlay[2] = 1.0f;
             draw.overlay[3] = whiteFlash;
+        } else if (armHurtColor) {
+            std::copy_n(armHurtColor, 4, draw.overlay);
         }
         draw.shadowOnly = worldPass && worldShadowOnly && !dollClip;
         draw.itemName = currentItem.empty() ? nullptr : currentItem.c_str();
@@ -583,14 +586,17 @@ namespace perlin {
         BuildArms(in.slimArm);
         EnsureSkin(in);
         const ArmModel& arm = (in.slimArm ? armSlim : armClassic)[rightArm ? 0 : 1];
-        DrawModel(arm.base, skinTexture, m, in.light, 0.1f, false, nullptr, 0.0f, true);
+        const auto drawArmPart = [&](const std::vector<Quad>& quads, bool opaque) {
+            DrawModel(quads, skinTexture, m, in.light, 0.1f, false, nullptr, 0.0f, opaque, in.armHurtColor);
+        };
+        drawArmPart(arm.base, true);
         if (rightArm ? in.rightSleeve : in.leftSleeve) {
             EnsureSleeves3d(in);
             const std::vector<Quad>& voxels = sleeve3d[rightArm ? 0 : 1];
             if (sleeve3dValid && !voxels.empty())
-                DrawModel(voxels, skinTexture, m, in.light, 0.1f, false);
+                drawArmPart(voxels, false);
             else
-                DrawModel(arm.sleeve, skinTexture, m, in.light, 0.1f, false);
+                drawArmPart(arm.sleeve, false);
         }
     }
 

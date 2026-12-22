@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/entity/HurtOverlay.hpp"
 #include "client/systems/entity/NametagLayout.hpp"
 #include <unordered_set>
 #include "client/systems/text/FontTexture.hpp"
@@ -69,8 +70,12 @@ namespace perlin::entity {
             ThreadPool* frameWorkers = nullptr;
             bool bedrockAnimations = false;
             bool damageTint = true;
-            float HurtTint(float remaining) const {
-                return damageTint && remaining > 0.0f ? 1.0f : 0.0f;
+            const float* HurtColor(float remaining, const float (&layerColor)[4]) const {
+                if (!damageTint || remaining <= 0.0f)
+                    return nullptr;
+                if (bedrockAnimations)
+                    return kBedrockHurtColor;
+                return layerColor[3] > 0.0f ? layerColor : nullptr;
             }
             double time = 0;
             float dt = 0.016f;
@@ -204,6 +209,7 @@ namespace perlin::entity {
                             uint64_t revision);
 
         struct FpState {
+            const float* armHurtColor = nullptr;
             float attackTime = 0, armHeight = 1, offArmHeight = 1;
             bool bob = true, using_ = false, blocking = false;
             float usedTicks = 0;

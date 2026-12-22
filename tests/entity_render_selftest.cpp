@@ -167,10 +167,19 @@ static void TestJavaVehiclePrediction() {
 
 int main() {
     entity::EntityRenderer::FrameIn frame;
-    Check(frame.HurtTint(1.0f) == 1.0f && frame.HurtTint(0.25f) == 1.0f && frame.HurtTint(0.0f) == 0.0f,
-          "hurt tint strength and fade are preserved by default");
+    constexpr float layerColor[4] = {0.5f, 0.25f, 0.125f, 0.6f};
+    Check(frame.HurtColor(0.5f, layerColor) == layerColor && !entity::ArmHurtColor(false, true, true),
+          "Java keeps the layer color and uncolored first-person arms");
+    frame.bedrockAnimations = true;
+    const auto* hurt = frame.HurtColor(0.5f, layerColor);
+    Check(hurt && hurt[0] == 1.0f && hurt[1] == 0.0f && hurt[2] == 0.0f && hurt[3] == 0.25f &&
+              frame.HurtColor(0.001f, layerColor) == hurt && entity::ArmHurtColor(true, true, true) == hurt,
+          "Bedrock uses a constant native hurt color for the body and arms");
+    Check(!frame.HurtColor(0.0f, layerColor) && !entity::ArmHurtColor(true, true, false),
+          "the hurt overlay ends with the damage timer");
     frame.damageTint = false;
-    Check(frame.HurtTint(1.0f) == 0.0f, "entity hurt tint is suppressed when disabled");
+    Check(!frame.HurtColor(1.0f, layerColor) && !entity::ArmHurtColor(true, false, true),
+          "disabling hurt tint also suppresses Bedrock arm color");
 
     TestJavaParticles();
     TestJavaImpulsePrediction();

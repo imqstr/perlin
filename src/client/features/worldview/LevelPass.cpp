@@ -137,6 +137,8 @@ namespace perlin::worldview {
             HandRenderer::FrameIn handFrame;
             handFrame.javaEdition = live && live->IsJava();
             handFrame.bedrockAnimations = options.bedrockAnimations;
+            handFrame.armHurtColor = entity::ArmHurtColor(options.bedrockAnimations, options.entityDamageTint,
+                                                          loop->damage.Active());
             handFrame.equippedOffhand = hudState.offhand.name;
             if (live && !handFrame.javaEdition && handFrame.bedrockAnimations) {
                 handFrame.map = [this, live](int64_t id) -> HandRenderer::FrameIn::MapPaper {
@@ -239,6 +241,7 @@ namespace perlin::worldview {
                 fin.cameraPitch = -camera.pitch;
                 fin.worldTicks = worldTicks;
                 entity::EntityRenderer::FpState fps;
+                fps.armHurtColor = handFrame.armHurtColor;
                 fps.attackTime = rs.attackTime;
                 fps.armHeight = rs.armHeight;
                 fps.offArmHeight = rs.offArmHeight;

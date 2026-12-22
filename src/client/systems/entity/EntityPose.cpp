@@ -946,7 +946,7 @@ namespace perlin::entity {
                 rgba(rc->overlay, layer.overlay, 0.0f);
                 layer.hasOverlay = true;
             }
-            if (rc->hasHurtColor)
+            if (!in.bedrockAnimations && rc->hasHurtColor)
                 rgba(rc->hurtColor, layer.hurtColor, 0.0f);
             if (rc->hasFireColor) {
                 rgba(rc->fireColor, layer.fireColor, 0.0f);

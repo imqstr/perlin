@@ -109,6 +109,7 @@ namespace perlin {
         struct FrameIn {
             bool javaEdition = false;
             bool bedrockAnimations = false;
+            const float* armHurtColor = nullptr;
             bool spinAttack = false;
             bool mainRigRendered = false;
             std::string_view equippedOffhand;
@@ -212,7 +213,8 @@ namespace perlin {
                               bool nativePose, const glm::vec3& light);
         void DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
                        const glm::vec3& light, float alphaCutoff, bool glint = false,
-                       const Model* cacheable = nullptr, float whiteFlash = 0.0f, bool opaqueHand = false);
+                       const Model* cacheable = nullptr, float whiteFlash = 0.0f, bool opaqueHand = false,
+                       const float* armHurtColor = nullptr);
         struct CachedMesh {
             uint32_t mesh = 0;
             uint64_t used = 0;
