@@ -12,6 +12,7 @@
 #include <cstdlib>
 
 namespace perlin::ui {
+    namespace scroll = screen::creative_scroll;
     void CreativeTabPos(int tab, int& x, int& y, bool& top) {
         top = tab != kCreativeSurvivalTab;
         const int col = tab == kCreativeSearchTab || tab == kCreativeSurvivalTab ? 6 : tab;
@@ -126,16 +127,18 @@ namespace perlin::ui {
                 Cell(slots, "s" + std::to_string(i), px, py, true, v.slots[static_cast<size_t>(i)], -1);
             Cell(slots, "del", px, py, true, HudItem{}, -1);
         } else {
-            for (int i = 0; i < 45; i++)
+            for (int i = 0; i < scroll::kVisibleCells; i++)
                 Cell(slots, "g" + std::to_string(i), px, py, false, v.grid[static_cast<size_t>(i)], -1,
                      v.gridKinds[static_cast<size_t>(i)]);
-            const int thumb = 18 + static_cast<int>(97.0f * std::clamp(v.scroll, 0.0f, 1.0f));
-            kit::Begin(scrollbar, static_cast<float>(px + 175), static_cast<float>(py + thumb), 12, 15, {},
-                       "scroll", "3");
-            AddSprite(scrollbar, "ui_creative_misc.png", v.scrollable ? 0 : 12, 0, 12, 15, 0, 0);
+            const int thumb =
+                scroll::kTrackTop + static_cast<int>(scroll::kTravel * std::clamp(v.scroll, 0.0f, 1.0f));
+            kit::Begin(scrollbar, static_cast<float>(px + (scroll::kTrackLeft + 1)),
+                       static_cast<float>(py + thumb), 12, scroll::kThumbHeight, {}, "scroll", "3");
+            AddSprite(scrollbar, "ui_creative_misc.png", v.scrollable ? 0 : 12, 0, 12, scroll::kThumbHeight,
+                      0, 0);
             scrollbar.End();
-            kit::Box(scrollbar, static_cast<float>(px + 174), static_cast<float>(py + 18), 14, 112, {},
-                     "sbar");
+            kit::Box(scrollbar, static_cast<float>(px + scroll::kTrackLeft),
+                     static_cast<float>(py + scroll::kTrackTop), 14, scroll::kTrackHeight, {}, "sbar");
             if (v.tab == kCreativeSearchTab)
                 kit::Label(search, static_cast<float>(px + 84), static_cast<float>(py + 6), 0, "search",
                            TextFieldRuns(v.search, true), "3");
@@ -160,7 +163,7 @@ namespace perlin::ui {
         if (!v.hovered.empty() && v.cursor.Empty()) {
             const int n = v.hovered.size() > 1 ? std::atoi(v.hovered.c_str() + 1) : 0;
             const HudItem* it = nullptr;
-            if (v.hovered[0] == 'g' && n >= 0 && n < 45) {
+            if (v.hovered[0] == 'g' && n >= 0 && n < scroll::kVisibleCells) {
                 const auto kind = v.gridKinds[static_cast<size_t>(n)];
                 if (kind != creative::CellKind::CollapsedGroup && kind != creative::CellKind::ExpandedGroup)
                     it = &v.grid[static_cast<size_t>(n)];
@@ -245,15 +248,17 @@ namespace perlin::ui {
                 Cell(slots, "off", px, py, true, v.offhand, 4);
             Cell(slots, "del", px, py, true, HudItem{}, -1);
         } else {
-            for (int i = 0; i < 45; i++)
+            for (int i = 0; i < scroll::kVisibleCells; i++)
                 Cell(slots, "g" + std::to_string(i), px, py, false, v.grid[static_cast<size_t>(i)], -1);
-            const int thumb = 18 + static_cast<int>(97.0f * std::clamp(v.scroll, 0.0f, 1.0f));
-            kit::Begin(scrollbar, static_cast<float>(px + 175), static_cast<float>(py + thumb), 12, 15, {},
-                       "scroll", "3");
-            AddSprite(scrollbar, "ui_creative_misc.png", v.scrollable ? 0 : 12, 0, 12, 15, 0, 0);
+            const int thumb =
+                scroll::kTrackTop + static_cast<int>(scroll::kTravel * std::clamp(v.scroll, 0.0f, 1.0f));
+            kit::Begin(scrollbar, static_cast<float>(px + (scroll::kTrackLeft + 1)),
+                       static_cast<float>(py + thumb), 12, scroll::kThumbHeight, {}, "scroll", "3");
+            AddSprite(scrollbar, "ui_creative_misc.png", v.scrollable ? 0 : 12, 0, 12, scroll::kThumbHeight,
+                      0, 0);
             scrollbar.End();
-            kit::Box(scrollbar, static_cast<float>(px + 174), static_cast<float>(py + 18), 14, 112, {},
-                     "sbar");
+            kit::Box(scrollbar, static_cast<float>(px + scroll::kTrackLeft),
+                     static_cast<float>(py + scroll::kTrackTop), 14, scroll::kTrackHeight, {}, "sbar");
             if (search)
                 kit::Label(searchList, static_cast<float>(px + 84), static_cast<float>(py + 6), 0, "search",
                            TextFieldRuns(v.search, true), "3");
@@ -279,7 +284,7 @@ namespace perlin::ui {
             std::string tip;
             if (v.hovered == "off" && v.hasOffhand)
                 it = &v.offhand;
-            else if (v.hovered[0] == 'g' && n >= 0 && n < 45)
+            else if (v.hovered[0] == 'g' && n >= 0 && n < scroll::kVisibleCells)
                 it = &v.grid[static_cast<size_t>(n)];
             else if (v.hovered[0] == 's' && n >= 0 && n < 36)
                 it = &v.slots[static_cast<size_t>(n)];

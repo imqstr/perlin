@@ -112,9 +112,9 @@ namespace perlin::screen {
                        str::Lower(c.info.name).contains(needle);
             });
         }
-        const int rows = static_cast<int>((shown.size() + 8) / 9);
-        const bool scrollable = rows > 5;
-        const int maxRow = std::max(0, rows - 5);
+        const int rows = creative_scroll::RowCount(shown.size());
+        const bool scrollable = rows > creative_scroll::kVisibleRows;
+        const int maxRow = std::max(0, rows - creative_scroll::kVisibleRows);
         if (!scrollable)
             creative.scroll = 0.0f;
         if (scrollable && creative.tab != ui::kCreativeSurvivalTab)
@@ -140,10 +140,10 @@ namespace perlin::screen {
         v.scroll = creative.scroll;
         v.scrollable = scrollable;
         v.search = creative.search;
-        std::array<uint32_t, 45> entry{};
-        std::array<std::optional<size_t>, 45> group{};
-        for (int i = 0; i < 45; i++) {
-            const size_t idx = static_cast<size_t>((firstRow * 9) + i);
+        std::array<uint32_t, creative_scroll::kVisibleCells> entry{};
+        std::array<std::optional<size_t>, creative_scroll::kVisibleCells> group{};
+        for (int i = 0; i < creative_scroll::kVisibleCells; i++) {
+            const size_t idx = static_cast<size_t>((firstRow * creative_scroll::kColumns) + i);
             if (idx < shown.size()) {
                 const auto& cell = shown[idx];
                 v.gridKinds[static_cast<size_t>(i)] = cell.kind;
@@ -226,23 +226,23 @@ namespace perlin::screen {
                     creative.scroll = 0.0f;
                     creative.signature.clear();
                 }
-            } else if (leftEdge && scrollable && gx >= static_cast<float>(px + 174) &&
-                       gx < static_cast<float>(px + 190) && gy >= static_cast<float>(py + 18) &&
-                       gy < static_cast<float>(py + 130)) {
+            } else if (leftEdge && scrollable && creative_scroll::HitTrack(gx, gy, px, py)) {
                 // Hit-test the entire track, not just an overlay hover ID. The
                 // moving thumb can otherwise prevent subsequent drag events.
                 creative.dragging = true;
-                const float thumbTop = static_cast<float>(py + 18) + 97.0f * creative.scroll;
+                const float thumbTop = static_cast<float>(py + creative_scroll::kTrackTop) +
+                                       creative_scroll::kTravel * creative.scroll;
                 // Keep the cursor's offset inside the thumb during a drag.
                 // Clicking the empty track instead jumps toward that position.
-                const bool onThumb = gy >= thumbTop && gy < thumbTop + 15.0f;
-                creative.dragOffset = onThumb ? gy - thumbTop : 7.5f;
+                const bool onThumb = gy >= thumbTop && gy < thumbTop + creative_scroll::kThumbHeight;
+                creative.dragOffset = onThumb ? gy - thumbTop : creative_scroll::kThumbCenter;
                 if (!onThumb)
-                    creative.scroll =
-                        creative_scroll::Track(gy, static_cast<float>(py + 18) + creative.dragOffset, 97.0f);
+                    creative.scroll = creative_scroll::Track(
+                        gy, static_cast<float>(py + creative_scroll::kTrackTop) + creative.dragOffset,
+                        creative_scroll::kTravel);
             } else if (!hoverId.empty() && hoverId[0] == 'g') {
                 const int n = std::atoi(hoverId.c_str() + 1);
-                if (n >= 0 && n < 45) {
+                if (n >= 0 && n < creative_scroll::kVisibleCells) {
                     if (const auto header = group[static_cast<size_t>(n)]) {
                         if (!creative.expandedGroups.erase(*header))
                             creative.expandedGroups.insert(*header);
@@ -279,7 +279,8 @@ namespace perlin::screen {
             if (middleEdge) {
                 if (!hoverId.empty() && hoverId[0] == 'g') {
                     const int n = std::atoi(hoverId.c_str() + 1);
-                    if (n >= 0 && n < 45 && entry[static_cast<size_t>(n)] != 0 && v.cursor.Empty())
+                    if (n >= 0 && n < creative_scroll::kVisibleCells && entry[static_cast<size_t>(n)] != 0 &&
+                        v.cursor.Empty())
                         live->Inventory().CreativeTake(entry[static_cast<size_t>(n)], 0);
                 } else if (slotTarget) {
                     if (v.cursor.Empty())
@@ -317,8 +318,9 @@ namespace perlin::screen {
         if (!left)
             creative.dragging = false;
         if (creative.dragging && scrollable) {
-            creative.scroll =
-                creative_scroll::Track(gy, static_cast<float>(py + 18) + creative.dragOffset, 97.0f);
+            creative.scroll = creative_scroll::Track(
+                gy, static_cast<float>(py + creative_scroll::kTrackTop) + creative.dragOffset,
+                creative_scroll::kTravel);
         }
         this->leftDown = left;
         this->rightDown = right;

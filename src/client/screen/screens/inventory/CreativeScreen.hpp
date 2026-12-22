@@ -1,5 +1,6 @@
 #pragma once
 #include "client/screen/screens/inventory/CreativeCatalogView.hpp"
+#include "client/screen/screens/inventory/CreativeScroll.hpp"
 #include "client/systems/model/HudState.hpp"
 #include "client/ui/Scene.hpp"
 
@@ -12,9 +13,9 @@ namespace perlin::ui {
         int tab = 0;
         std::array<std::string, 6> tabTitles;
         std::array<bool, 6> tabPresent{};
-        std::array<HudItem, 45> grid;
-        std::array<std::string, 45> gridNames;
-        std::array<creative::CellKind, 45> gridKinds{};
+        std::array<HudItem, screen::creative_scroll::kVisibleCells> grid;
+        std::array<std::string, screen::creative_scroll::kVisibleCells> gridNames;
+        std::array<creative::CellKind, screen::creative_scroll::kVisibleCells> gridKinds{};
         float scroll = 0.0f;
         bool scrollable = false;
         std::string search;
@@ -41,7 +42,7 @@ namespace perlin::ui {
         int tab = 0;
         std::array<HudItem, 12> icons;
         std::array<std::string, 12> titles;
-        std::array<HudItem, 45> grid;
+        std::array<HudItem, screen::creative_scroll::kVisibleCells> grid;
         std::array<HudItem, 36> slots;
         std::array<HudItem, 4> armor;
         bool hasOffhand = false;

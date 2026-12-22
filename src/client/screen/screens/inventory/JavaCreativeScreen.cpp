@@ -38,7 +38,7 @@ namespace perlin::screen {
                 return {creativeMenu::PlayerSlot, creativeMenu::kOffhandSlot};
             const int n = id.size() > 1 ? std::atoi(id.c_str() + 1) : -1;
             if (id[0] == 'g' && tab != creativeMenu::kInventoryTab) {
-                const int at = firstRow * 9 + n;
+                const int at = firstRow * creative_scroll::kColumns + n;
                 if (at < 0 || at >= static_cast<int>(shown.size()))
                     return {}; // an empty tab slot
                 return {creativeMenu::CatalogItem, shown[static_cast<size_t>(at)]};
@@ -69,7 +69,7 @@ namespace perlin::screen {
         const auto inv = live.GetInventory();
         const Target target = TargetFor(
             hoverId, javaTab, javaShown,
-            creative_scroll::FirstRow(javaScroll, static_cast<int>((javaShown.size() + 8) / 9)), false);
+            creative_scroll::FirstRow(javaScroll, creative_scroll::RowCount(javaShown.size())), false);
         if (target.kind < creativeMenu::CatalogItem)
             return false;
         // GuiContainer.checkHotbarKeys: only with an empty cursor.
@@ -125,8 +125,9 @@ namespace perlin::screen {
             javaShown.push_back(static_cast<int>(i));
         }
 
-        const int rows = static_cast<int>((javaShown.size() + 8) / 9);
-        const bool scrollable = javaTab != creativeMenu::kInventoryTab && rows > 5;
+        const int rows = creative_scroll::RowCount(javaShown.size());
+        const bool scrollable =
+            javaTab != creativeMenu::kInventoryTab && rows > creative_scroll::kVisibleRows;
         if (!scrollable)
             javaScroll = 0.0f;
         else
@@ -139,8 +140,8 @@ namespace perlin::screen {
             v.icons[static_cast<size_t>(t)] = ToHudItem(javaTabIcons[static_cast<size_t>(t)]);
             v.titles[static_cast<size_t>(t)] = kTitles[t];
         }
-        for (int i = 0; i < 45; ++i) {
-            const size_t at = static_cast<size_t>(firstRow * 9 + i);
+        for (int i = 0; i < creative_scroll::kVisibleCells; ++i) {
+            const size_t at = static_cast<size_t>(firstRow * creative_scroll::kColumns + i);
             if (javaTab != creativeMenu::kInventoryTab && at < javaShown.size() &&
                 static_cast<size_t>(javaShown[at]) < javaTabItems.size())
                 v.grid[static_cast<size_t>(i)] = ToHudItem(javaTabItems[static_cast<size_t>(javaShown[at])]);
@@ -192,8 +193,7 @@ namespace perlin::screen {
                 creative.search.clear();
             }
             refresh = true;
-        } else if (leftEdge && scrollable && gx >= px + 174 && gx < px + 190 && gy >= py + 18 &&
-                   gy < py + 130) {
+        } else if (leftEdge && scrollable && creative_scroll::HitTrack(gx, gy, px, py)) {
             javaScrollDrag = true;
         } else if (leftEdge || rightEdge || middleEdge) {
             const int button = leftEdge ? 0 : rightEdge ? 1 : 2;
@@ -242,7 +242,9 @@ namespace perlin::screen {
         if (!left)
             javaScrollDrag = false;
         if (javaScrollDrag && scrollable)
-            javaScroll = creative_scroll::Track(gy, static_cast<float>(py + 18) + 7.5f, 97.0f);
+            javaScroll = creative_scroll::Track(
+                gy, static_cast<float>(py + creative_scroll::kTrackTop) + creative_scroll::kThumbCenter,
+                creative_scroll::kTravel);
         leftDown = left;
         rightDown = right;
         middleDown = middle;
