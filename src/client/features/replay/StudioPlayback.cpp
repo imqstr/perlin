@@ -137,7 +137,7 @@ namespace perlin::replay {
         host.ResetLoading();
         replayCtl.cameraMode = replay::CameraMode::Free;
         exportUi.open = false;
-        kfUi = KeyframeUi{};
+        keyframeDefaults = KeyframeDefaults{};
         editorUi = EditorUi{};
         LoadTimeline();
         editorUi.inspectorTab = timeline.camera.empty() && timeline.media.empty() ? ui::ReplayInspector::Help
@@ -157,7 +157,7 @@ namespace perlin::replay {
         SaveTimeline();
         timeline = replay::Timeline{};
         exportUi.open = false;
-        kfUi = KeyframeUi{};
+        keyframeDefaults = KeyframeDefaults{};
         if (replayUi.dirty) {
             std::string error;
             if (!replayCtl.SaveMarkers(error))
@@ -183,7 +183,7 @@ namespace perlin::replay {
     void Studio::PrepareCameraInput(bool focused) {
         auto& u = replayUi;
         u.focused = focused;
-        const bool panel = exportUi.open || kfUi.open;
+        const bool panel = MenuOpen();
         const bool blocked = panel || host.PauseOpen() || exportJob.active || !focused ||
                              !host.LoadingDone() || editorUi.drag != ui::ReplayDrag::Idle ||
                              editorUi.sideDrag.active || editorUi.panning || input.TextMode();
@@ -406,8 +406,6 @@ namespace perlin::replay {
         }
         if (exportUi.open)
             return UpdateExportMenu(hud, fbW, fbH);
-        if (kfUi.open)
-            return UpdateKeyframePanel(hud, fbW, fbH);
         if (editorUi.open)
             return UpdateEditor(hud, fbW, fbH);
         const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
@@ -487,16 +485,7 @@ namespace perlin::replay {
                     SetStatus("Camera keyframe removed");
                 }
             } else {
-                replay::CamKey ck;
-                ck.tMs = replayCtl.TimeMs();
-                ck.x = camera.x;
-                ck.y = camera.y;
-                ck.z = camera.z;
-                ck.yaw = camera.yaw;
-                ck.pitch = camera.pitch;
-                ck.roll = kfUi.roll;
-                ck.fov = kfUi.fov;
-                ck.interp = static_cast<replay::Interp>(kfUi.interp);
+                const CamKey ck = CurrentCameraKey();
                 timeline.SetCamera(ck);
                 timelineDirty = true;
                 if (timeline.camera.size() >= 2 && replayCtl.cameraMode != replay::CameraMode::Keyframes)

@@ -112,15 +112,14 @@ namespace perlin::replay {
             return exportJob.active;
         }
         bool MenuOpen() const {
-            return exportUi.open || kfUi.open;
+            return exportUi.open;
         }
         bool EditorVisible() const {
             return editorUi.open && !editorUi.cleanPreview;
         }
         int GuiScaleOption(int w, int h) const {
-            return replayCtl.Playing() &&
-                           (exportUi.open || (editorUi.open && !editorUi.cleanPreview && !kfUi.open)) &&
-                           !exportJob.active && !host.PauseOpen() && host.LoadingDone()
+            return replayCtl.Playing() && (exportUi.open || EditorVisible()) && !exportJob.active &&
+                           !host.PauseOpen() && host.LoadingDone()
                        ? ui::ReplayEditorScale(w, h)
                        : options.guiScale;
         }
@@ -179,7 +178,6 @@ namespace perlin::replay {
         void ReleaseCameraInput();
         uint8_t EditorTracks() const;
         void SetStatus(const std::string& text);
-        bool UpdateKeyframePanel(ui::Hud& hud, int fbW, int fbH);
         bool UpdateEditor(ui::Hud& hud, int fbW, int fbH);
         void ExportCloseMenu(ui::Hud& hud, TimePoint now);
         void ExportPollDownload();
@@ -193,6 +191,7 @@ namespace perlin::replay {
         void EditorGoToView(const CamKey& key);
         void AdoptCameraKey(const CamKey& key);
         void EditorOpenOptions(const EditorFrame& f);
+        CamKey CurrentCameraKey() const;
         void EditorAddCameraKey();
         void EditorAddMarker(double tMs, bool announce);
         bool EditorShortcuts(const EditorFrame& f);
@@ -273,17 +272,10 @@ namespace perlin::replay {
         } replayUi;
         replay::Timeline timeline;
         bool timelineDirty = false;
-        struct KeyframeUi {
-            bool open = false;
-            int tab = 0, scroll = 0;
-            int sel[3] = {-1, -1, -1};
-            int interp = 0;
-            float fov = 70, roll = 0, speed = 1.0f, timeTicks = 6000;
-            std::string signature;
-            bool leftDown = false;
-            ui::ScrollbarDrag scrollDrag;
-            TimePoint openedAt;
-        } kfUi;
+        struct KeyframeDefaults {
+            Interp interpolation = Interp::Smooth;
+            float fov = 70, roll = 0, timeTicks = 6000;
+        } keyframeDefaults;
         struct EditorUi {
             bool open = false, leftDown = false;
             replay::TimelineViewport view;

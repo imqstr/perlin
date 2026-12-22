@@ -245,21 +245,24 @@ namespace perlin::replay {
         clip.offsetMs = std::max(0.0, offset);
     }
 
+    CamKey Studio::CurrentCameraKey() const {
+        return {.tMs = replayCtl.TimeMs(),
+                .x = camera.x,
+                .y = camera.y,
+                .z = camera.z,
+                .yaw = camera.yaw,
+                .pitch = camera.pitch,
+                .roll = keyframeDefaults.roll,
+                .fov = keyframeDefaults.fov,
+                .interp = keyframeDefaults.interpolation};
+    }
+
     void Studio::EditorAddCameraKey() {
         if (replayCtl.CatchingUp()) {
             SetStatus("Seeking - add the camera key when ready");
             return;
         }
-        replay::CamKey ck;
-        ck.tMs = replayCtl.TimeMs();
-        ck.x = camera.x;
-        ck.y = camera.y;
-        ck.z = camera.z;
-        ck.yaw = camera.yaw;
-        ck.pitch = camera.pitch;
-        ck.roll = kfUi.roll;
-        ck.fov = kfUi.fov;
-        ck.interp = static_cast<replay::Interp>(kfUi.interp);
+        const CamKey ck = CurrentCameraKey();
         replay::TimelineEditor(timeline, editorUi.sel).AddCamera(ck);
         editorUi.mediaSelection = -1;
         editorUi.inspectorTab = Inspector::Keys;
@@ -526,15 +529,18 @@ namespace perlin::replay {
             return;
         }
         if (base == "s_newtime") {
-            kfUi.timeTicks = std::fmod(kfUi.timeTicks + dir * (fine ? 100.0f : 1000.0f) + 24000.0f, 24000.0f);
+            keyframeDefaults.timeTicks =
+                std::fmod(keyframeDefaults.timeTicks + dir * (fine ? 100.0f : 1000.0f) + 24000.0f, 24000.0f);
             return;
         }
         if (base == "s_newfov") {
-            kfUi.fov = std::clamp(kfUi.fov + dir * (fine ? 1.0f : 5.0f), 1.0f, 170.0f);
+            keyframeDefaults.fov =
+                std::clamp(keyframeDefaults.fov + dir * (fine ? 1.0f : 5.0f), 1.0f, 170.0f);
             return;
         }
         if (base == "s_newroll") {
-            kfUi.roll = std::clamp(kfUi.roll + dir * (fine ? 1.0f : 5.0f), -180.0f, 180.0f);
+            keyframeDefaults.roll =
+                std::clamp(keyframeDefaults.roll + dir * (fine ? 1.0f : 5.0f), -180.0f, 180.0f);
             return;
         }
         if (base == "s_freeze") {
@@ -573,7 +579,7 @@ namespace perlin::replay {
                 return true;
             }
             if (base == "s_addtime") {
-                keys.AddTimeOfDay(f.t, kfUi.timeTicks);
+                keys.AddTimeOfDay(f.t, keyframeDefaults.timeTicks);
                 e.layout.advancedTracks = true;
                 e.inspectorTab = Inspector::Keys;
                 e.sideScroll = 0;
@@ -782,9 +788,9 @@ namespace perlin::replay {
     }
 
     void Studio::AdoptCameraKey(const replay::CamKey& ck) {
-        kfUi.fov = ck.fov;
-        kfUi.roll = ck.roll;
-        kfUi.interp = static_cast<int>(ck.interp);
+        keyframeDefaults.fov = ck.fov;
+        keyframeDefaults.roll = ck.roll;
+        keyframeDefaults.interpolation = ck.interp;
         if (replayCtl.cameraMode != replay::CameraMode::Keyframes)
             EditorGoToView(ck);
     }

@@ -401,7 +401,6 @@ namespace perlin::replay {
         replayUi.menuOpen = false;
         replayUi.scrubbing = false;
         exportUi.open = false;
-        kfUi.open = false;
         host.ClosePause();
         if (hud)
             hud->Overlay().ClearOverlay();

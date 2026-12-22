@@ -173,11 +173,11 @@ namespace perlin::replay {
             rows.Button("g_free", "Free camera");
             rows.Button("g_path", "Play camera path", timeline.camera.size() >= 2);
             rows.Button("g_follow", "Follow recorded player");
-            rows.Cycle("s_newtime", "Day ticks", Fmt(kfUi.timeTicks));
+            rows.Cycle("s_newtime", "Day ticks", Fmt(keyframeDefaults.timeTicks));
             rows.Button("s_addtime", "Set time at playhead");
             rows.Toggle("s_freeze", "Freeze time of day", timeline.freezeTimeOfDay);
-            rows.Cycle("s_newfov", "Camera FOV", Fmt(kfUi.fov));
-            rows.Cycle("s_newroll", "Camera roll", Fmt(kfUi.roll));
+            rows.Cycle("s_newfov", "Camera FOV", Fmt(keyframeDefaults.fov));
+            rows.Cycle("s_newroll", "Camera roll", Fmt(keyframeDefaults.roll));
             rows.Button("s_addcam", "Add camera key");
             AddShortcutRows(rows);
         } else if (e.inspectorTab == ui::ReplayInspector::Scene) {
@@ -191,7 +191,7 @@ namespace perlin::replay {
             rows.Cycle("v_fogdist", "Distance", Fmt(timeline.scene.fogDistance));
             rows.Cycle("v_fogcolor", "Fog color", color[timeline.scene.fogColor]);
             rows.Cycle("v_weather", "Weather", weather[timeline.scene.weather]);
-            rows.Cycle("s_newtime", "Day ticks", Fmt(kfUi.timeTicks));
+            rows.Cycle("s_newtime", "Day ticks", Fmt(keyframeDefaults.timeTicks));
             rows.Button("s_addtime", "Set time at playhead");
             rows.Toggle("s_freeze", "Freeze time of day", timeline.freezeTimeOfDay);
         } else if (e.inspectorTab == ui::ReplayInspector::Media) {
