@@ -78,7 +78,7 @@ namespace perlin {
                                                                            : InputInteraction::Crosshair;
         }
         LookDelta Look() const {
-            return (locks & 2u) ? LookDelta{} : look;
+            return (locks & LockLook) ? LookDelta{} : look;
         }
         float Scroll() const {
             return scroll;
@@ -182,6 +182,18 @@ namespace perlin {
         bool grabMouse = false, grabKeyboard = false, failsafe = false;
         std::vector<PluginInput> pluginEvents;
         std::array<std::chrono::steady_clock::time_point, 3> escapes{};
+        // These masks describe the actions Perlin filters for each incoming bit.
+        enum InputLock : uint32_t {
+            LockLook = 2u,
+            LockMovement = 4u,
+            LockStrafe = 16u,
+            LockSneak = 32u,
+            LockJump = 64u,
+            LockForward = 512u,
+            LockBack = 1024u,
+            LockLeft = 2048u,
+            LockRight = 4096u,
+        };
         uint32_t locks = 0;
         bool modFreeze = false;
         std::array<std::chrono::steady_clock::time_point, kActionCount> holds{};

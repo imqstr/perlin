@@ -259,38 +259,25 @@ namespace perlin {
             return false;
         if (input.TextMode())
             return false;
-        if (applyServerLocks && locks) {
-            const bool all = (locks & 4u) != 0;
-            switch (action) {
-            case Action::Forward:
-                if (all || (locks & 512u))
-                    return false;
-                break;
-            case Action::Back:
-                if (all || (locks & 1024u))
-                    return false;
-                break;
-            case Action::Left:
-                if (all || (locks & 2048u) || (locks & 16u))
-                    return false;
-                break;
-            case Action::Right:
-                if (all || (locks & 4096u) || (locks & 16u))
-                    return false;
-                break;
-            case Action::Jump:
-                if (all || (locks & 64u))
-                    return false;
-                break;
-            case Action::Sneak:
-                if (locks & 32u)
-                    return false;
-                break;
-            default:
-                break;
-            }
+        if (!applyServerLocks || !locks)
+            return true;
+        const bool movementLocked = (locks & LockMovement) != 0;
+        switch (action) {
+        case Action::Forward:
+            return !movementLocked && !(locks & LockForward);
+        case Action::Back:
+            return !movementLocked && !(locks & LockBack);
+        case Action::Left:
+            return !movementLocked && !(locks & LockLeft) && !(locks & LockStrafe);
+        case Action::Right:
+            return !movementLocked && !(locks & LockRight) && !(locks & LockStrafe);
+        case Action::Jump:
+            return !movementLocked && !(locks & LockJump);
+        case Action::Sneak:
+            return !(locks & LockSneak);
+        default:
+            return true;
         }
-        return true;
     }
 
     namespace {
@@ -338,22 +325,23 @@ namespace perlin {
             return controlTick < controlUntil && controlActions.test(static_cast<size_t>(action));
         if (holds[static_cast<size_t>(action)] > std::chrono::steady_clock::now())
             return true;
-        const Binding& pb = options.GetPadKey(action);
-        if (MovementAction(action) && AnalogBinding(pb)) {
+        const Binding& padBinding = options.GetPadKey(action);
+        if (MovementAction(action) && AnalogBinding(padBinding)) {
             if (includeAnalog && Device() == InputDevice::Gamepad && PadMovementValue(action) > 0)
                 return true;
-        } else if (pb.device == Binding::Device::Gamepad && input.IsPadDown(pb.code)) {
+        } else if (padBinding.device == Binding::Device::Gamepad && input.IsPadDown(padBinding.code)) {
             return true;
         }
-        const Binding& b = options.GetKey(action);
-        if ((grabMouse && b.device == Binding::Device::Mouse) ||
-            (grabKeyboard && b.device == Binding::Device::Keyboard))
+        const Binding& binding = options.GetKey(action);
+        if ((grabMouse && binding.device == Binding::Device::Mouse) ||
+            (grabKeyboard && binding.device == Binding::Device::Keyboard))
             return false;
-        switch (b.device) {
+        switch (binding.device) {
         case Binding::Device::Keyboard:
-            return input.IsKeyDown(b.code);
+            return input.IsKeyDown(binding.code);
         case Binding::Device::Mouse:
-            return input.IsMouseDown(b.code) && polledButtons.test(b.code & Input::kMouseButtonMask);
+            return input.IsMouseDown(binding.code) &&
+                   polledButtons.test(binding.code & Input::kMouseButtonMask);
         default:
             return false;
         }
