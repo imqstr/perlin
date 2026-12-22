@@ -1,14 +1,15 @@
 #pragma once
-#include "client/ui/Scene.hpp"
+
 #include "client/screen/screens/inventory/InventoryBookPolicy.hpp"
-#include <chrono>
-#include <string>
-#include <vector>
 #include "client/systems/model/HudState.hpp"
+#include "client/systems/multiplayer/InventorySlots.hpp"
+#include "client/systems/multiplayer/session/Views.hpp"
+#include "client/ui/Scene.hpp"
+#include "network/java/JavaInventory.hpp"
+
 #include <array>
 #include <string>
 #include <vector>
-#include "client/systems/multiplayer/GameSession.hpp"
 
 namespace perlin::ui {
     struct RecipeCard {
@@ -35,9 +36,9 @@ namespace perlin::ui {
         std::string title;
         bool horse = false;
         int horseChest = 0;
-        std::array<HudItem, 17> horseItems;
+        std::array<HudItem, inventory::kHorseCount> horseItems;
         int chestRows = 0;
-        int chestSlotCount = 54;
+        int chestSlotCount = inventory::kChestCount;
         int furnace = -1;
         float cook = 0, burn = 0;
         std::vector<HudItem> chestItems = std::vector<HudItem>(inventory::kChestCount);
@@ -64,8 +65,10 @@ namespace perlin::ui {
     constexpr int kMenuRows = 3;
     inline constexpr int kInvPanelW = 176;
     inline constexpr int kInvPanelH = 166;
-    inline constexpr int kInvAddrArmor = 36, kInvAddrOffhand = 40, kInvAddrCraft = 41, kInvAddrOutput = 45,
-                         kInvAddrWork = 47, kInvAddrHorse = 56, kInvAddrChest = 73;
+    inline constexpr int kInvAddrArmor = inventory::kArmor0, kInvAddrOffhand = inventory::kOffhand,
+                         kInvAddrCraft = inventory::kCraft0, kInvAddrOutput = inventory::kOutput,
+                         kInvAddrWork = inventory::kWork0, kInvAddrHorse = inventory::kHorse0,
+                         kInvAddrChest = inventory::kChest0;
     void InventorySlotPos(int addr, int& x, int& y, bool workbench = false, int chestRows = 0);
     int InventoryPanelH(const InventoryView& view);
     void AddEffectsPanel(SceneBuilder& builder, const std::vector<HudEffect>& effects, int x, int y,
@@ -76,8 +79,14 @@ namespace perlin::ui {
     int InventoryPanelX(const InventoryView& view, int guiW);
     int InventoryPanelW(const InventoryView& view);
     // java::WindowKind values with their own layout.
-    inline constexpr int kJavaHopper = 4, kJavaDispenser = 5, kJavaBrewing = 6, kJavaEnchanting = 7,
-                         kJavaAnvil = 8, kJavaBeacon = 9, kJavaVillager = 10, kJavaHorse = 11;
+    inline constexpr int kJavaHopper = static_cast<int>(java::WindowKind::Hopper),
+                         kJavaDispenser = static_cast<int>(java::WindowKind::Dispenser),
+                         kJavaBrewing = static_cast<int>(java::WindowKind::Brewing),
+                         kJavaEnchanting = static_cast<int>(java::WindowKind::Enchanting),
+                         kJavaAnvil = static_cast<int>(java::WindowKind::Anvil),
+                         kJavaBeacon = static_cast<int>(java::WindowKind::Beacon),
+                         kJavaVillager = static_cast<int>(java::WindowKind::Villager),
+                         kJavaHorse = static_cast<int>(java::WindowKind::Horse);
     inline constexpr int kBookCols = 5, kBookRows = 4;
 
     struct InventoryCloseButton {
