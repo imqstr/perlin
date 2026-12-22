@@ -1,26 +1,16 @@
-#include "client/systems/renderer/gpu/passes/PostTargets.hpp"
-#include "client/systems/renderer/gpu/DepthClearPolicy.hpp"
-#include "client/systems/renderer/gpu/DrawPartition.hpp"
-#include "client/systems/renderer/gpu/PassFusionSearch.hpp"
-#include "client/systems/renderer/gpu/FrameGenQuality.hpp"
 #include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
+#include "client/systems/renderer/gpu/passes/PostTargets.hpp"
 #include "client/systems/renderer/gpu/PostEffects.hpp"
-#include "client/systems/renderer/gpu/MenuBlurKernel.hpp"
-#include "client/systems/renderer/gpu/SubmissionPlanning.hpp"
-
 #include "client/systems/resources/ShaderPack.hpp"
 #include "util/Env.hpp"
-#include "client/systems/diagnostics/ProfileSettings.hpp"
 
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
-#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
-#include <iostream>
-#include "util/Log.hpp"
+#include <utility>
 
 namespace perlin {
     using namespace post;
