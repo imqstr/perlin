@@ -5,6 +5,7 @@
 #include "client/screen/screens/inventory/InventoryScreen.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
+#include "client/systems/multiplayer/java/shared/CreativeClick.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/ui/Hud.hpp"
 #include "client/ui/ItemTooltip.hpp"
@@ -18,37 +19,39 @@
 
 namespace perlin::screen {
     namespace {
-        constexpr const char* kTitles[12] = {
+        namespace creativeMenu = java::creative;
+        constexpr const char* kTitles[creativeMenu::kTabCount] = {
             "Building Blocks", "Decoration Blocks", "Redstone",   "Transportation",
             "Miscellaneous",   "Search Items",      "Foodstuffs", "Tools",
             "Combat",          "Brewing",           "Materials",  "Survival Inventory"};
-        // GuiContainerCreative.handleMouseClick targets (java::Screens::ClickCreative).
         struct Target {
-            int kind = 0, index = 0;
+            creativeMenu::TargetKind kind = creativeMenu::Panel;
+            int index = 0;
         };
         Target TargetFor(const std::string& id, int tab, const std::vector<int>& shown, int firstRow,
                          bool outside) {
             if (id.empty())
-                return {outside ? 1 : 0, 0};
+                return {outside ? creativeMenu::Outside : creativeMenu::Panel, 0};
             if (id == "del")
-                return {5, 0};
-            if (id == "off" && tab == 11)
-                return {4, 45};
+                return {creativeMenu::Destroy, 0};
+            if (id == "off" && tab == creativeMenu::kInventoryTab)
+                return {creativeMenu::PlayerSlot, creativeMenu::kOffhandSlot};
             const int n = id.size() > 1 ? std::atoi(id.c_str() + 1) : -1;
-            if (id[0] == 'g' && tab != 11) {
+            if (id[0] == 'g' && tab != creativeMenu::kInventoryTab) {
                 const int at = firstRow * 9 + n;
                 if (at < 0 || at >= static_cast<int>(shown.size()))
-                    return {0, 0}; // an empty tab slot
-                return {2, shown[static_cast<size_t>(at)]};
+                    return {}; // an empty tab slot
+                return {creativeMenu::CatalogItem, shown[static_cast<size_t>(at)]};
             }
-            if (id[0] == 's' && n >= 0 && n < 36) {
-                if (tab != 11)
-                    return n < 9 ? Target{3, n} : Target{0, 0};
-                return {4, n < 9 ? 36 + n : n};
+            if (id[0] == 's' && n >= 0 && n < creativeMenu::kMainSize + creativeMenu::kHotbarSize) {
+                if (tab != creativeMenu::kInventoryTab)
+                    return n < creativeMenu::kHotbarSize ? Target{creativeMenu::Hotbar, n} : Target{};
+                return {creativeMenu::PlayerSlot,
+                        n < creativeMenu::kHotbarSize ? creativeMenu::kFirstHotbarSlot + n : n};
             }
-            if (id[0] == 'a' && n >= 0 && n < 4 && tab == 11)
-                return {4, 5 + n};
-            return {0, 0};
+            if (id[0] == 'a' && n >= 0 && n < 4 && tab == creativeMenu::kInventoryTab)
+                return {creativeMenu::PlayerSlot, creativeMenu::kFirstArmorSlot + n};
+            return {};
         }
     }
 
@@ -67,19 +70,20 @@ namespace perlin::screen {
         const Target target = TargetFor(
             hoverId, javaTab, javaShown,
             creative_scroll::FirstRow(javaScroll, static_cast<int>((javaShown.size() + 8) / 9)), false);
-        if (target.kind < 2)
+        if (target.kind < creativeMenu::CatalogItem)
             return false;
         // GuiContainer.checkHotbarKeys: only with an empty cursor.
-        for (int h = 0; h < 9; h++)
+        for (int h = 0; h < creativeMenu::kHotbarSize; h++)
             if (is(static_cast<Action>(static_cast<int>(Action::Hotbar1) + h))) {
                 if (inv.cursor.Empty())
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, h, 2);
+                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, h, creativeMenu::Swap);
                 return true;
             }
-        if (javaTab == 5)
+        if (javaTab == creativeMenu::kSearchTab)
             return false; // the search field takes every other key
         if (is(Action::Drop)) {
-            live.javaScreens.ClickCreative(javaTab, target.kind, target.index, t.ctrl ? 1 : 0, 4);
+            live.javaScreens.ClickCreative(javaTab, target.kind, target.index, t.ctrl ? 1 : 0,
+                                           creativeMenu::Drop);
             return true;
         }
         return false;
@@ -90,13 +94,13 @@ namespace perlin::screen {
         if (javaOpenedFor != openedAt) {
             javaOpenedFor = openedAt;
             javaLoadedTab = -1;
-            for (int tab = 0; tab < 12; ++tab)
+            for (int tab = 0; tab < creativeMenu::kTabCount; ++tab)
                 javaTabIcons[tab] = live.javaScreens.CreativeIcon(tab);
 
             javaSignature.clear();
             live.javaScreens.OpenCreative(); // initGui: onCraftGuiOpened on the player container
         }
-        javaTab = std::clamp(javaTab, 0, 11);
+        javaTab = std::clamp(javaTab, 0, creativeMenu::kTabCount - 1);
         if (javaLoadedTab != javaTab) {
             javaTabItems = live.javaScreens.CreativeItems(javaTab);
             javaLoadedTab = javaTab;
@@ -106,7 +110,7 @@ namespace perlin::screen {
         javaShown.clear();
         const std::string needle = str::Lower(creative.search);
         for (size_t i = 0; i < javaTabItems.size(); ++i) {
-            if (javaTab == 5 && !needle.empty()) {
+            if (javaTab == creativeMenu::kSearchTab && !needle.empty()) {
                 std::string text = str::Lower(javaTabItems[i].name);
                 if (i < tabDef.count) {
                     const auto& entry = java::creative189::kEntries[tabDef.first + i];
@@ -122,7 +126,7 @@ namespace perlin::screen {
         }
 
         const int rows = static_cast<int>((javaShown.size() + 8) / 9);
-        const bool scrollable = javaTab != 11 && rows > 5;
+        const bool scrollable = javaTab != creativeMenu::kInventoryTab && rows > 5;
         if (!scrollable)
             javaScroll = 0.0f;
         else
@@ -131,21 +135,21 @@ namespace perlin::screen {
 
         ui::JavaCreativeView v;
         v.tab = javaTab;
-        for (int t = 0; t < 12; ++t) {
+        for (int t = 0; t < creativeMenu::kTabCount; ++t) {
             v.icons[static_cast<size_t>(t)] = ToHudItem(javaTabIcons[static_cast<size_t>(t)]);
             v.titles[static_cast<size_t>(t)] = kTitles[t];
         }
         for (int i = 0; i < 45; ++i) {
             const size_t at = static_cast<size_t>(firstRow * 9 + i);
-            if (javaTab != 11 && at < javaShown.size() &&
+            if (javaTab != creativeMenu::kInventoryTab && at < javaShown.size() &&
                 static_cast<size_t>(javaShown[at]) < javaTabItems.size())
                 v.grid[static_cast<size_t>(i)] = ToHudItem(javaTabItems[static_cast<size_t>(javaShown[at])]);
         }
         const auto inv = live.GetInventory();
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < creativeMenu::kHotbarSize; i++)
             v.slots[static_cast<size_t>(i)] = ToHudItem(inv.hotbar[i]);
-        for (int i = 0; i < 27; i++)
-            v.slots[static_cast<size_t>(9 + i)] = ToHudItem(inv.main[i]);
+        for (int i = 0; i < creativeMenu::kMainSize; i++)
+            v.slots[static_cast<size_t>(creativeMenu::kHotbarSize + i)] = ToHudItem(inv.main[i]);
         for (int i = 0; i < 4; i++)
             v.armor[static_cast<size_t>(i)] = ToHudItem(inv.armor[i]);
         v.hasOffhand =
@@ -196,12 +200,14 @@ namespace perlin::screen {
             if (inv.cursor.Empty()) {
                 // GuiContainer.mouseClicked without a held stack.
                 if (button == 2)
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, 2, 3);
+                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, 2,
+                                                   creativeMenu::Clone);
                 else
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, button,
-                                                   target.kind != 1 && shift ? 1
-                                                   : target.kind == 1        ? 4
-                                                                             : 0);
+                    live.javaScreens.ClickCreative(
+                        javaTab, target.kind, target.index, button,
+                        target.kind != creativeMenu::Outside && shift ? creativeMenu::QuickMove
+                        : target.kind == creativeMenu::Outside        ? creativeMenu::Drop
+                                                                      : creativeMenu::Pickup);
             } else {
                 dragButton = button + 1;
                 dragSlots.clear();
@@ -212,7 +218,7 @@ namespace perlin::screen {
         if (dragButton != 0) {
             const bool held = dragButton == 1 ? left : dragButton == 2 ? right : middle;
             if (held) {
-                if (target.kind == 3 || target.kind == 4) {
+                if (target.kind == creativeMenu::Hotbar || target.kind == creativeMenu::PlayerSlot) {
                     if (std::ranges::find(dragSlots, target.index) == dragSlots.end())
                         dragSlots.push_back(target.index);
                 }
@@ -221,10 +227,13 @@ namespace perlin::screen {
                 if (dragSlots.size() > 1)
                     live.javaScreens.DragCreative(javaTab, dragSlots, button == 1 ? 2 : button == 2 ? 3 : 1);
                 else if (button == 2)
-                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, 2, 3);
+                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, 2,
+                                                   creativeMenu::Clone);
                 else
                     live.javaScreens.ClickCreative(javaTab, target.kind, target.index, button,
-                                                   target.kind != 1 && shift ? 1 : 0);
+                                                   target.kind != creativeMenu::Outside && shift
+                                                       ? creativeMenu::QuickMove
+                                                       : creativeMenu::Pickup);
                 dragButton = 0;
                 dragSlots.clear();
                 refresh = true;

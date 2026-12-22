@@ -1,5 +1,6 @@
 #include "network/java/1.12.2/Java1122Registry.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/shared/CreativeClick.hpp"
 #include "network/java/JavaChat.hpp"
 #include "network/java/JavaCreative.hpp"
 #include "network/java/1.8.9/JavaCreative189.hpp"
@@ -378,26 +379,25 @@ namespace perlin {
         SyncCreativeLocked(); // onCraftGuiOpened
     }
 
-    // GuiContainerCreative.handleMouseClick. `target`: 0 empty panel (slot -1), 1 outside
-    // (-999), 2 tab item (index in the tab list), 3 hotbar slot of an item tab (0..8),
-    // 4 player container slot of the inventory tab (0..44), 5 the destroy slot.
     void java::Screens::ClickCreative(int tab, int target, int index, int button, int clickType) {
         auto& window = game.javaPlay.inventory;
 
         std::lock_guard lock(game.statusMutex);
         if (game.playerState.gameType != 1)
             return;
-        if (target == 4 && (index < 0 || index >= window.PlayerSize()))
+        if (target == creative::PlayerSlot && (index < 0 || index >= window.PlayerSize()))
             return;
 
-        const bool inventoryTab = tab == 11;
-        const bool shift = clickType == 1;
-        const int slotId = target == 1 ? -999 : target == 0 ? -1 : index;
-        if (slotId == -999 && clickType == 0)
-            clickType = 4;
+        const bool inventoryTab = tab == creative::kInventoryTab;
+        const bool shift = clickType == creative::QuickMove;
+        const int slotId = target == creative::Outside ? creative::kOutsideSlot
+                           : target == creative::Panel ? -1
+                                                       : index;
+        if (slotId == creative::kOutsideSlot && clickType == creative::Pickup)
+            clickType = creative::Drop;
         auto& cursor = window.cursor;
-        const bool hasSlot = target >= 2;
-        if (!hasSlot && !inventoryTab && clickType != 5) {
+        const bool hasSlot = target >= creative::CatalogItem;
+        if (!hasSlot && !inventoryTab && clickType != creative::QuickCraft) {
             if (!java::Empty(cursor)) {
                 if (button == 0) {
                     DropCreativeLocked(cursor);
@@ -410,13 +410,13 @@ namespace perlin {
                         cursor = {};
                 }
             }
-        } else if (target == 5 && shift) {
+        } else if (target == creative::Destroy && shift) {
             for (int j = 0; j < window.PlayerSize(); ++j)
                 SendCreativeSlotRaw(j, {});
         } else if (inventoryTab) {
-            if (target == 5)
+            if (target == creative::Destroy)
                 cursor = {};
-            else if (clickType == 4 && target == 4 &&
+            else if (clickType == creative::Drop && target == creative::PlayerSlot &&
                      !java::Empty(window.player[static_cast<size_t>(index)])) {
                 auto& s = window.player[static_cast<size_t>(index)];
                 const int n = std::min(s.count, button == 0 ? 1 : java::StackLimit(s.id));
@@ -425,28 +425,29 @@ namespace perlin {
                 if (s.count <= 0)
                     s = {};
                 DropCreativeLocked(taken);
-            } else if (clickType == 4 && !java::Empty(cursor)) {
+            } else if (clickType == creative::Drop && !java::Empty(cursor)) {
                 DropCreativeLocked(cursor);
                 cursor = {};
             } else {
                 window.Click(hasSlot ? index : slotId, button, clickType, true);
                 SyncCreativeLocked();
             }
-        } else if (clickType != 5 && target == 2) {
+        } else if (clickType != creative::QuickCraft && target == creative::CatalogItem) {
             const auto& list = CreativeStacks(tab);
             const java::Slot s = index >= 0 && index < static_cast<int>(list.size())
                                      ? list[static_cast<size_t>(index)]
                                      : java::Slot{};
             const int max = java::Empty(s) ? 64 : java::StackLimit(s.id);
-            if (clickType == 2) {
-                if (!java::Empty(s) && button >= 0 && button < 9) {
-                    window.player[static_cast<size_t>(36 + button)] = java::WithCount(s, max);
+            if (clickType == creative::Swap) {
+                if (!java::Empty(s) && button >= 0 && button < creative::kHotbarSize) {
+                    window.player[static_cast<size_t>(creative::kFirstHotbarSlot + button)] =
+                        java::WithCount(s, max);
                     SyncCreativeLocked();
                 }
-            } else if (clickType == 3) {
+            } else if (clickType == creative::Clone) {
                 if (java::Empty(cursor) && !java::Empty(s))
                     cursor = java::WithCount(s, max);
-            } else if (clickType == 4) {
+            } else if (clickType == creative::Drop) {
                 if (!java::Empty(s))
                     DropCreativeLocked(java::WithCount(s, button == 0 ? 1 : max));
             } else if (!java::Empty(cursor) && !java::Empty(s) && cursor.id == s.id &&
@@ -470,38 +471,45 @@ namespace perlin {
         } else {
             // ContainerCreative.slotClick: 45 tab slots, then the hotbar.
             java::Inventory menu;
-            menu.Open(255, {java::WindowKind::Creative, 45});
+            menu.Open(255, {java::WindowKind::Creative, creative::kCatalogSlots});
             menu.player = window.player;
             menu.cursor = cursor;
             menu.dragEvent = creativeDrag.first;
             menu.dragMode = creativeDrag.second;
             menu.dragSlots = creativeDragSlots;
-            const int wire = target == 3 ? 45 + 27 + index : slotId; // hotbar follows the 27 main slots
+            const int wire = target == creative::Hotbar
+                                 ? creative::kCatalogSlots + creative::kMainSize + index
+                                 : slotId; // hotbar follows the 27 main slots
             menu.Click(wire, button, clickType, true);
             creativeDrag = {menu.dragEvent, menu.dragMode};
             creativeDragSlots = menu.dragSlots;
-            for (int k = 0; k < 9; ++k)
-                window.player[static_cast<size_t>(36 + k)] = menu.player[static_cast<size_t>(36 + k)];
+            for (int k = 0; k < creative::kHotbarSize; ++k)
+                window.player[static_cast<size_t>(creative::kFirstHotbarSlot + k)] =
+                    menu.player[static_cast<size_t>(creative::kFirstHotbarSlot + k)];
             cursor = menu.cursor;
-            if (clickType == 5 && (button & 3) == 2) {
-                for (int j = 0; j < 9; ++j)
-                    SendCreativeSlotRaw(36 + j, window.player[static_cast<size_t>(36 + j)]);
-            } else if (target == 3) {
-                SendCreativeSlotRaw(36 + index, window.player[static_cast<size_t>(36 + index)]);
+            if (clickType == creative::QuickCraft && (button & 3) == 2) {
+                for (int j = 0; j < creative::kHotbarSize; ++j)
+                    SendCreativeSlotRaw(creative::kFirstHotbarSlot + j,
+                                        window.player[static_cast<size_t>(creative::kFirstHotbarSlot + j)]);
+            } else if (target == creative::Hotbar) {
+                SendCreativeSlotRaw(creative::kFirstHotbarSlot + index,
+                                    window.player[static_cast<size_t>(creative::kFirstHotbarSlot + index)]);
             }
         }
         game.javaInventory.SyncInventoryLocked();
     }
 
-    // GuiContainer.mouseReleased for a drag across slots: the -999/slots/-999 sequence.
+    // GuiContainer.mouseReleased for a drag across slots: the outside/slots/outside sequence.
     void java::Screens::DragCreative(int tab, const std::vector<int>& slots, int button) {
-        const int limit = button == 3 ? 2 : button == 2 ? 1 : 0; // 1 left, 2 right, 3 middle
-        const bool inventoryTab = tab == 11;
-        const int target = inventoryTab ? 4 : 3;
-        ClickCreative(tab, 1, 0, (limit & 3) << 2, 5);
+        const int dragMode = button == 3 ? 2 : button == 2 ? 1 : 0; // 1 left, 2 right, 3 middle
+        // Inventory::Click reads the phase from the low two bits.
+        const int modeBits = (dragMode & 3) << 2;
+        const bool inventoryTab = tab == creative::kInventoryTab;
+        const int target = inventoryTab ? creative::PlayerSlot : creative::Hotbar;
+        ClickCreative(tab, creative::Outside, 0, modeBits, creative::QuickCraft);
         for (int s : slots)
-            ClickCreative(tab, target, s, 1 | (limit & 3) << 2, 5);
-        ClickCreative(tab, 1, 0, 2 | (limit & 3) << 2, 5);
+            ClickCreative(tab, target, s, 1 | modeBits, creative::QuickCraft);
+        ClickCreative(tab, creative::Outside, 0, 2 | modeBits, creative::QuickCraft);
     }
 
     void java::Screens::SetOffersLocked(std::vector<java::Trade> offers) {
