@@ -1,5 +1,6 @@
 #include "client/features/replay/Studio.hpp"
-#include "client/systems/replay/LibavEncoder.hpp"
+#include "client/systems/replay/ExportLimits.hpp"
+#include "client/systems/replay/Ffmpeg.hpp"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -7,20 +8,30 @@
 
 namespace perlin::replay {
     namespace {
+        constexpr size_t kMaxPathBytes = 4096;
+        constexpr size_t kMaxMarkerBytes = 1024;
+        constexpr size_t kMaxTrackKeys = 10'000;
+        constexpr unsigned kMaxJobsPerPump = 64;
+
+        bool TracksFit(const abi::ReplayTimelineData& timeline) {
+            return timeline.camera.size() <= kMaxTrackKeys && timeline.speed.size() <= kMaxTrackKeys &&
+                   timeline.timeOfDay.size() <= kMaxTrackKeys;
+        }
+
         bool Finite(double n) {
             return std::isfinite(n);
         }
         bool ValidInterpolation(abi::ReplayInterpolation i) {
-            return static_cast<int>(i) >= 0 && static_cast<int>(i) <= 5;
+            return i >= abi::ReplayInterpolation::Smooth && i <= abi::ReplayInterpolation::EaseInOut;
         }
         bool ValidTime(double t, double duration) {
             return Finite(t) && t >= 0 && t <= duration;
         }
         bool SafePath(const std::string& p) {
-            return !p.empty() && p.size() <= 4096 && p.find('\0') == std::string::npos;
+            return !p.empty() && p.size() <= kMaxPathBytes && p.find('\0') == std::string::npos;
         }
         bool ValidTimeline(const abi::ReplayTimelineData& data, double duration, Timeline& out) {
-            if (data.camera.size() > 10000 || data.speed.size() > 10000 || data.timeOfDay.size() > 10000)
+            if (!TracksFit(data))
                 return false;
             for (const auto& k : data.camera) {
                 if (!ValidTime(k.timeMs, duration) || !ValidInterpolation(k.interpolation) || !Finite(k.x) ||
@@ -63,12 +74,11 @@ namespace perlin::replay {
     uint64_t Studio::SubmitAutomation(const abi::ReplayActionData& request, const std::string& owner) {
         const auto& settings = request.exportSettings;
         if (settings.container.size() > 64 || settings.codec.size() > 64 ||
-            settings.outputDir.size() > 4096 || settings.nameTemplate.size() > 1024 ||
+            settings.outputDir.size() > kMaxPathBytes || settings.nameTemplate.size() > 1024 ||
             settings.preset.size() > 64 || settings.pixelFormat.size() > 64)
             return 0;
-        if (request.timeline.camera.size() > 10000 || request.timeline.speed.size() > 10000 ||
-            request.timeline.timeOfDay.size() > 10000 || request.path.size() > 4096 ||
-            request.marker.size() > 1024)
+        if (!TracksFit(request.timeline) || request.path.size() > kMaxPathBytes ||
+            request.marker.size() > kMaxMarkerBytes)
             return 0;
         return automationJobs.Submit(owner, request);
     }
@@ -116,7 +126,7 @@ namespace perlin::replay {
     }
     void Studio::PumpAutomation() {
         bool processed = false;
-        for (unsigned i = 0; i < 64; ++i) {
+        for (unsigned i = 0; i < kMaxJobsPerPump; ++i) {
             auto job = automationJobs.Take();
             if (!job)
                 break;
@@ -163,9 +173,10 @@ namespace perlin::replay {
             error = "Open a replay first; only one export can run at a time";
             return false;
         }
-        if (!Finite(cfg.fps) || cfg.fps < 0.1 || cfg.fps > 1000 || cfg.width < 16 || cfg.height < 16 ||
-            cfg.width > 16384 || cfg.height > 16384 || cfg.ssaa < 1 || cfg.ssaa > 4 ||
-            cfg.width * cfg.ssaa > 16384 || cfg.height * cfg.ssaa > 16384 || !Finite(cfg.customStartSec) ||
+        if (!Finite(cfg.fps) || cfg.fps < 0.1 || cfg.fps > kMaxExportFps || cfg.width < kMinExportSide ||
+            cfg.height < kMinExportSide || cfg.width > kMaxExportSide || cfg.height > kMaxExportSide ||
+            cfg.ssaa < 1 || cfg.ssaa > kMaxExportSsaa || cfg.width * cfg.ssaa > kMaxExportSide ||
+            cfg.height * cfg.ssaa > kMaxExportSide || !Finite(cfg.customStartSec) ||
             !Finite(cfg.customEndSec) || !ffmpeg::FindContainer(cfg.container)) {
             error = "Invalid export settings";
             return false;
@@ -175,12 +186,10 @@ namespace perlin::replay {
             exportUi.cat = ffmpeg::QueryPreferred();
         }
         // Do not silently substitute the legacy AVI format.
-        const auto* container = ffmpeg::FindContainer(cfg.container);
         if (!screenshot && !exportUi.cat.available && cfg.container != "builtin" && cfg.container != "png") {
             error = "Requested format requires FFmpeg; choose builtin AVI or PNG sequence";
             return false;
         }
-        (void)container;
         exportUi.status.clear();
         if (!ExportStart({cfg, screenshot})) {
             error = exportUi.status.empty() ? "Export could not be started" : exportUi.status;
@@ -233,7 +242,8 @@ namespace perlin::replay {
             break;
         case A::Transport:
             if (!replayCtl.Playing() || !Finite(req.speed) || req.speed < 0.01 || req.speed > 64 ||
-                static_cast<int>(req.cameraMode) < 0 || static_cast<int>(req.cameraMode) > 2)
+                req.cameraMode < abi::ReplayCameraMode::Free ||
+                req.cameraMode > abi::ReplayCameraMode::Keyframes)
                 return fail("Invalid playback settings");
             replayUi.baseSpeed = req.speed;
             replayCtl.SetSpeed(req.speed);
@@ -279,10 +289,10 @@ namespace perlin::replay {
             cfg.pixelFormat = x.pixelFormat;
             if (!x.nameTemplate.empty())
                 cfg.nameTemplate = x.nameTemplate;
-            if (x.crf < 0 || x.crf > 51 || x.bitrateKbps < 0 || x.bitrateKbps > 2000000 ||
-                x.outputDir.size() > 4096 || x.nameTemplate.size() > 512 || x.preset.size() > 128 ||
-                x.pixelFormat.size() > 128 || x.outputDir.find('\0') != std::string::npos ||
-                x.nameTemplate.find('\0') != std::string::npos)
+            if (x.crf < 0 || x.crf > kMaxExportCrf || x.bitrateKbps < 0 ||
+                x.bitrateKbps > kMaxExportBitrateKbps || x.outputDir.size() > kMaxPathBytes ||
+                x.nameTemplate.size() > 512 || x.preset.size() > 128 || x.pixelFormat.size() > 128 ||
+                x.outputDir.find('\0') != std::string::npos || x.nameTemplate.find('\0') != std::string::npos)
                 return fail("Invalid encoder settings");
             if (x.startMs != -1 || x.endMs != -1) {
                 if (!ValidTime(x.startMs, replayCtl.DurationMs()) ||
@@ -303,7 +313,7 @@ namespace perlin::replay {
             ExportFinish(true, "");
             break;
         case A::MarkerAdd:
-            if (req.marker.empty() || req.marker.size() > 1024)
+            if (req.marker.empty() || req.marker.size() > kMaxMarkerBytes)
                 return fail("Invalid marker name");
             if (replayCtl.Recording())
                 replayCtl.AddMarker(req.marker);
