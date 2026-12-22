@@ -1,7 +1,7 @@
 #include "client/systems/resources/ThemeFontCache.hpp"
 #include "network/Http.hpp"
 #include "util/FileIo.hpp"
-#include <chrono>
+#include "TempDirectory.hpp"
 #include <iostream>
 #include <map>
 #include <vector>
@@ -26,26 +26,26 @@ namespace {
         constexpr std::array<std::string_view, 7> tags = {"cmap", "head", "hhea", "hmtx",
                                                           "maxp", "loca", "glyf"};
         constexpr std::array<size_t, 7> lengths = {16, 54, 36, 4, 6, 4, 4};
-        std::string data(12 + 7 * 16, '\0');
+        std::string data(12 + tags.size() * 16, '\0');
         U32(data, 0, 0x10000);
-        U16(data, 4, 7);
+        U16(data, 4, tags.size());
         for (size_t i = 0; i < tags.size(); ++i) {
             const size_t record = 12 + 16 * i, offset = data.size();
             data.replace(record, 4, tags[i]);
             U32(data, record + 8, offset);
             U32(data, record + 12, lengths[i]);
             data.resize(offset + lengths[i], '\0');
-            if (i == 0) {
+            if (tags[i] == "cmap") {
                 U16(data, offset + 2, 1);
                 U32(data, offset + 8, 12);
             }
-            if (i == 1) {
+            if (tags[i] == "head") {
                 U32(data, offset + 12, 0x5f0f3cf5);
                 U16(data, offset + 18, 1000);
             }
-            if (i == 2)
+            if (tags[i] == "hhea")
                 U16(data, offset + 34, 1);
-            if (i == 4)
+            if (tags[i] == "maxp")
                 U16(data, offset + 4, 1);
         }
         return data;
@@ -79,16 +79,8 @@ int main() {
     auto corrupt = valid;
     U32(corrupt, 12 + 8, 0xffffffff);
     CHECK(!themefonts::ValidTrueType(corrupt));
-    const auto root = fs::temp_directory_path() /
-                      ("perlin-font-cache-test-" +
-                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    struct Cleanup {
-        fs::path p;
-        ~Cleanup() {
-            std::error_code ec;
-            fs::remove_all(p, ec);
-        }
-    } cleanup{root};
+    const test::TempDirectory sandbox;
+    const auto& root = sandbox.Path();
     const auto ten = themefonts::CachePath(root, FontKind::Ten);
     const auto seven = themefonts::CachePath(root, FontKind::Seven);
     const auto five = themefonts::CachePath(root, FontKind::Five);

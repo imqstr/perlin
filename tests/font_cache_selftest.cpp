@@ -1,8 +1,7 @@
 #include "client/systems/text/McFont.hpp"
 
-#include <chrono>
+#include "TempDirectory.hpp"
 #include <cmath>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -124,17 +123,30 @@ int main() {
     std::vector<uint8_t> page(256 * 256 * 4, 255);
     font.AddGlyphPage(0xe0, page, 256, 256);
     const bool customGlyph = font.Get(0xe000).width == 16;
-    const auto file = std::filesystem::temp_directory_path() /
-                      ("perlin-font-cache-" +
-                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".hex");
+    const perlin::test::TempDirectory sandbox;
+    const auto file = sandbox.Path() / "glyphs.hex";
     std::ofstream(file) << "4E00:" << std::string(32, 'F') << '\n';
+    const auto invalid = sandbox.Path() / "invalid.hex";
+    std::ofstream(invalid) << "invalid:" << std::string(32, 'f') << '\n'
+                           << "4E01:" << std::string(31, 'F') << '\n'
+                           << "4E02:" << std::string(63, 'F') << "Z\n";
+    if (font.LoadUnihexFile(invalid.string()))
+        return 1;
     const bool loaded = font.LoadUnihexFile(file.string()) && font.HasUnihex();
+    if (font.Get(0x4e00).width != 4 || font.LoadUnihexFile(invalid.string()) || !font.HasUnihex() ||
+        font.Get(0x4e00).width != 4)
+        return 1;
+    const auto mixed = sandbox.Path() / "mixed.hex";
+    std::ofstream(mixed, std::ios::binary) << "4E01:" << std::string(32, '0') << '\n'
+                                           << "4e01:" << std::string(64, 'f') << "  \r\n";
+    if (!font.LoadUnihexFile(mixed.string()) || font.Get(0x4e01).width != 8)
+        return 1;
     font.UnloadLevelResources();
     font.UnloadLevelResources();
     const bool cleared = font.Builtin() && !font.HasUnihex() && !font.HasVanillaSheets() &&
                          font.TtfCount() == 0 && font.Get(0xe000).width == fallbackWidth;
     const bool reload = font.LoadUnihexFile(file.string()) && font.HasUnihex();
-    std::filesystem::remove(file);
+
     if (!customGlyph || !loaded || !cleared || !reload)
         std::cerr << "font cache survived unload or failed to reload\n";
     return customGlyph && loaded && cleared && reload ? 0 : 1;
