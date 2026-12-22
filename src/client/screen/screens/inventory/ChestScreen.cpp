@@ -110,6 +110,10 @@ namespace perlin::ui {
             ChestData(const InventoryView& view, UiAssets& assets) : v(view), assets(assets) {}
 
             bool Global(const std::string& name, json::Value& out) const override {
+                if (ShowSlotHover(name)) {
+                    out = json::Value(true);
+                    return true;
+                }
                 if (SupportsCraftingBook(v)) {
                     const auto layout = v.bookOpen ? InventoryLayout::RecipeBook : InventoryLayout::Survival;
                     if (const auto flag = InventoryLayoutFlag(name, layout)) {

@@ -318,7 +318,7 @@ namespace perlin::ui::draw {
             }
         }
 
-        void Slots(Ctx& c, bool inventory) {
+        void Slots(Ctx& c, Theme theme) {
             if (c.Has("label")) {
                 c.s.family = "minecraft";
                 c.Text(0x404040);
@@ -332,8 +332,13 @@ namespace perlin::ui::draw {
                     c.s.pointer = false;
                     if (!c.Hot(slot))
                         c.s.hidden = true;
-                    else
+                    else {
                         c.Bg(0xffffff, 128);
+                        if (theme == Theme::Chest) {
+                            c.s.border = 1;
+                            c.s.borderColor = Rgb(0xffffff);
+                        }
+                    }
                 }
             }
             if (c.Has("ghdr")) {
@@ -350,7 +355,7 @@ namespace perlin::ui::draw {
                 c.Text(0x7f7f7f);
             if (c.Has("ticon"))
                 c.s.pointer = false;
-            if (inventory) {
+            if (theme == Theme::Inventory) {
                 c.OnlyOnHover("rh", "rbtn");
                 c.OnlyOnHover("ph", "pg");
             }
@@ -512,11 +517,9 @@ namespace perlin::ui::draw {
                 Options(c);
                 break;
             case Theme::Inventory:
-                Slots(c, true);
-                break;
             case Theme::Creative:
             case Theme::Chest:
-                Slots(c, false);
+                Slots(c, theme);
                 break;
             case Theme::Hud:
                 Engine(c);

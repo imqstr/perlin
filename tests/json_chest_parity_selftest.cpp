@@ -1,3 +1,4 @@
+#include "client/screen/screens/inventory/InventoryBindings.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/HudData.hpp"
 #include "client/ui/SceneEmit.hpp"
@@ -8,7 +9,11 @@ using namespace perlin;
 using namespace perlin::ui;
 namespace {
     struct ChestItems : UiData {
-        bool Global(const std::string&, json::Value&) const override {
+        bool Global(const std::string& name, json::Value& out) const override {
+            if (ShowSlotHover(name)) {
+                out = json::Value(true);
+                return true;
+            }
             return false;
         }
         int CollectionSize(const std::string& collection) const override {
@@ -160,7 +165,9 @@ int main() {
                     {"hover@$hover_content":{}}
                 ]}}
             ]},
-            "tip":{"type":"panel","controls":[{"text":{"type":"custom","renderer":"hover_text_renderer"}}]},
+            "tip":{"type":"panel","bindings":[
+                {"binding_name":"#show_persistent_bundle_hover_text","binding_name_override":"#visible"}
+            ],"controls":[{"text":{"type":"custom","renderer":"hover_text_renderer"}}]},
             "border":{"type":"panel","controls":[{"frame":{"type":"image","size":[20,20]}}]}
         })json"));
         BuildReport report;
@@ -188,6 +195,18 @@ int main() {
         CHECK(emitter.SlotShowsHoverText("close"));
         CHECK(HasClassAnywhere(doc.scene.nodes, "hv"));
         CHECK(!HasClassAnywhere(doc.scene.nodes, "hl"));
+    }
+    {
+        // Built-in chests also outline empty cells without intercepting clicks.
+        SceneNode slot, highlight;
+        slot.cls = "slot";
+        highlight.cls = "hl";
+        const draw::Style parent;
+        const std::vector<const SceneNode*> ancestors{&slot};
+        CHECK(draw::ResolveStyle(Theme::Chest, highlight, parent, ancestors, {}).hidden);
+        const auto hot = draw::ResolveStyle(Theme::Chest, highlight, parent, ancestors, {&slot});
+        CHECK(!hot.hidden && !hot.pointer && hot.border == 1 && hot.hasBg);
+        CHECK(draw::ResolveStyle(Theme::Inventory, highlight, parent, ancestors, {&slot}).border == 0);
     }
     {
         // Button states follow the pointer in every theme a JSON UI button can be emitted into.

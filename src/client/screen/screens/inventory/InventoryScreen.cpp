@@ -808,7 +808,7 @@ namespace perlin::ui {
         SceneBuilder tooltip(doc.scene.lists["tooltip"]);
         AddInventoryTooltip(tooltip, v, guiW, guiH);
 
-        doc.scene.theme = Theme::Inventory;
+        doc.scene.theme = v.chestRows > 0 ? Theme::Chest : Theme::Inventory;
         auto& L = doc.scene.lists;
         auto& out = doc.scene.nodes;
         SceneBuilder backdrop(out);

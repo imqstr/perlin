@@ -9,6 +9,12 @@
 namespace perlin::ui {
     enum class InventoryLayout { Survival, RecipeBook, Creative };
 
+    // The common slot panel gates both its border and its tooltip on this
+    // global, including for empty slots. Perlin has no pinned bundle popup.
+    constexpr bool ShowSlotHover(std::string_view name) {
+        return name == "#show_persistent_bundle_hover_text";
+    }
+
     constexpr std::optional<bool> InventoryLayoutFlag(std::string_view name, InventoryLayout layout) {
         if (name == "#is_survival_layout")
             return layout == InventoryLayout::Survival;
