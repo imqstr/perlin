@@ -42,11 +42,9 @@ namespace perlin {
             int fbW = 0, fbH = 0;
             renderer->FramebufferSize(fbW, fbH);
             frame::ProfileScope hudScope(frame::Profiler::Hud);
-            const bool pointerUi =
-                ui::UiExperiments() && (!input.Captured() || input.TextMode() || input.FreeCursor() ||
-                                        !live || screens.AnyCoveringOpen());
-            if (ui::UiExperiments())
-                hud->Overlay().SetPrimaryDown(pointerUi && input.MenuPrimaryDown());
+            const bool pointerUi = !input.Captured() || input.TextMode() || input.FreeCursor() || !live ||
+                                   screens.AnyCoveringOpen();
+            hud->Overlay().SetPrimaryDown(pointerUi && input.MenuPrimaryDown());
             if (ui::UiExperiments()) {
                 const auto& prefs = options.hudPreferences;
                 ui::McFont::Instance().PreferUnicode(options.forceUnicode);

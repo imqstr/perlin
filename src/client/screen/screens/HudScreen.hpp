@@ -117,6 +117,8 @@ namespace perlin::screen {
         GuiDataState::Notice pickNotice;
         int pickNoticeTicks = 0;
         void DrawPaperDoll(FrameContext& f, int fbW, int fbH);
+        // The player model of a server form's paper_doll_renderer or live_player_renderer.
+        void DrawFormPlayer(FrameContext& f, int fbW, int fbH);
         void DrawJavaMap(GameSession& live, int fbW, int fbH);
         bool PaperDollActive(GameSession& live);
         struct {

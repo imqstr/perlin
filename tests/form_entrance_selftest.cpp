@@ -349,6 +349,73 @@ int main() {
     CHECK(!buttonGate.Accept(FormContentState::Missing) && !textGate.Accept(FormContentState::Missing));
 
     // Unrelated animated art must not conceal a genuinely broken form forever.
+    {
+        // A news banner beside the buttons: arrows with pack events turn both cyclers, number keys
+        // press their button from anywhere, and a button without an action still reacts to the pointer.
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "news":{"type":"panel","size":[200,100],"controls":[
+                {"banner":{"type":"image_cycler","size":[100,40],"next_sub_page_button_name":"button.news_next",
+                    "prev_sub_page_button_name":"button.news_prev",
+                    "images":[{"texture_path":"textures/one"},{"texture_path":"textures/two"}]}},
+                {"caption":{"type":"label_cycler","size":[100,10],"next_sub_page_button_name":"button.news_next",
+                    "prev_sub_page_button_name":"button.news_prev","text_labels":["First","Second"]}},
+                {"next":{"type":"button","size":[10,40],"button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.news_next","mapping_type":"pressed"}]}},
+                {"row":{"type":"button","size":[80,20],"collection_name":"form_buttons","collection_index":0,
+                    "default_control":"rest","hover_control":"hot","pressed_control":"held","button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.form_button_click","mapping_type":"pressed"},
+                    {"from_button_id":"button.slot1","to_button_id":"button.form_button_click","mapping_type":"global"}],
+                    "controls":[{"rest":{"type":"image","texture":"textures/rest"}},
+                        {"hot":{"type":"image","texture":"textures/hot"}},
+                        {"held":{"type":"image","texture":"textures/held"}}]}},
+                {"stage":{"type":"button","size":[50,50],"default_control":"rest","hover_control":"hot",
+                    "button_mappings":[],"controls":[{"rest":{"type":"image","texture":"textures/still"}},
+                        {"hot":{"type":"image","texture":"textures/lively"}}]}}
+            ]}
+        })json"));
+        BuildReport report;
+        auto news = BuildTree(*library, "test.news", EngineRootVariables(), report);
+        CHECK(news && report.invalidControls.empty());
+        CyclerPages pages;
+        auto services = svc;
+        services.cyclerPages = &pages;
+        EvaluationCache cache;
+        const LNode* layout = nullptr;
+        const auto build = [&] {
+            layout = EvaluateTree(*news, data, services, cache, 200, 100);
+            return emitter.Emit(*layout, 200, 100, EmitLayout::Screen);
+        };
+        const auto shows = [](const SceneDoc& doc, std::string_view texture) -> const SceneNode* {
+            const auto find = [&](auto& self, const std::vector<SceneNode>& nodes,
+                                  const SceneNode* owner) -> const SceneNode* {
+                for (const auto& n : nodes) {
+                    if (n.src == texture)
+                        return owner ? owner : &n;
+                    if (const auto* found = self(self, n.children, &n))
+                        return found;
+                }
+                return nullptr;
+            };
+            return find(find, doc.scene.nodes, nullptr);
+        };
+        auto doc = build();
+        CHECK(shows(doc, "textures/one") && !shows(doc, "textures/two") && SceneHasText(doc, "First"));
+        CHECK(SceneHasId(doc, "jb:button.news_next") && SceneHasId(doc, "fb:0"));
+        CHECK(shows(doc, "textures/rest")->cls == "df" && shows(doc, "textures/hot")->cls == "hv up" &&
+              shows(doc, "textures/held")->cls == "pr");
+        CHECK(shows(doc, "textures/still")->cls == "df" && shows(doc, "textures/lively")->cls == "hv");
+        CHECK(!TurnCyclerPages(*layout, "button.other", pages) && !TurnCyclerPages(*layout, "", pages));
+        CHECK(TurnCyclerPages(*layout, PackButtonEvent("jb:button.news_next"), pages));
+        doc = build();
+        CHECK(shows(doc, "textures/two") && !shows(doc, "textures/one") && SceneHasText(doc, "Second"));
+        CHECK(TurnCyclerPages(*layout, "button.news_next", pages)); // wraps to the first page
+        CHECK(shows(build(), "textures/one"));
+        CHECK(TurnCyclerPages(*layout, "button.news_prev", pages)); // and back to the last one
+        CHECK(shows(build(), "textures/two"));
+        CHECK(ShortcutCommand(*layout, "button.slot1") == "fb:0");
+        CHECK(ShortcutCommand(*layout, "button.slot2").empty());
+    }
     anim = {};
     auto broken = Make("broken", "panel", "{}");
     auto transparent = Make("transparent", "panel", R"({"size":[120,60],"alpha":0,"propagate_alpha":true})");

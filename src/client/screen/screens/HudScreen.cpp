@@ -501,9 +501,8 @@ namespace perlin::screen {
                 s.javaHotbarAttack = std::clamp(static_cast<int>(strength * 19.f), 0, 18);
         }
         if (attackIndicator && options.attackIndicator == "crosshair" && s.visible &&
-            s.mode != ui::GameMode::Spectator &&
-            camera.mode == PerspectiveMode::FirstPerson && !screens.AnyCoveringOpen() &&
-            !replayCtl.Playing() && !inputManager.Raw().TouchInteract()) {
+            s.mode != ui::GameMode::Spectator && camera.mode == PerspectiveMode::FirstPerson &&
+            !screens.AnyCoveringOpen() && !replayCtl.Playing() && !inputManager.Raw().TouchInteract()) {
             bool slowAttack = false;
             const float strength = live->javaPlayer.AttackStrength(0.f, &slowAttack);
             bool living = false;
@@ -707,6 +706,60 @@ namespace perlin::screen {
                                   clip, 22.5f, true);
     }
 
+    void HudScreen::DrawFormPlayer(FrameContext& f, int fbW, int fbH) {
+        if (!form.IsOpen() || !dollSelf)
+            return;
+        const auto preview = hud->Overlay().OverlayPlayer();
+        if (!preview)
+            return;
+        // The live model is as many units per block as its control is wide, looks 20 or 40 degrees
+        // per unit of angle towards the pointer, and stands with its eyes near the centre. A paper
+        // doll fills its control's height and turns slowly instead.
+        constexpr float eyesToFeet = 1.42f, dollBlocksPerHeight = 2.6f, degreesPerSecond = 45.0f;
+        constexpr float lookDistance = 40.0f, bodyDegrees = 20.0f, headDegrees = 40.0f;
+        const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
+        const float centerX = preview->x + preview->w * 0.5f, centerY = preview->y + preview->h * 0.5f;
+        const float unitsPerBlock =
+            preview->followsCursor ? std::min(preview->w, preview->h) : preview->h / dollBlocksPerHeight;
+        if (unitsPerBlock <= 0 || preview->clipRight <= preview->clipLeft ||
+            preview->clipBottom <= preview->clipTop)
+            return;
+        const double time = std::chrono::duration<double>(f.frameStart - loop->startedAt).count();
+        entity::Entity doll = *dollSelf;
+        doll.runtimeId = 0xFFFFFFFFFFFF0010ull;
+        doll.pos = {0.0, 0.0, 0.0};
+        doll.vehicleUid = 0;
+        doll.moveSerial = 1;
+        doll.isSelf = true;
+        doll.flags &= ~(entity::flag::Riding | entity::flag::Sneaking);
+        if (preview->followsCursor) {
+            const float turn = std::atan((centerX - form.mouseX) / lookDistance);
+            doll.yaw = turn * bodyDegrees;
+            doll.headYaw = turn * headDegrees;
+            doll.pitch = -std::atan((centerY - form.mouseY) / lookDistance) * bodyDegrees;
+        } else {
+            doll.yaw = doll.headYaw = static_cast<float>(std::fmod(time * degreesPerSecond, 360.0));
+            doll.pitch = 0.0f;
+        }
+        entity::EntityRenderer::FrameIn din;
+        din.bedrockAnimations = options.bedrockAnimations;
+        din.damageTint = options.entityDamageTint;
+        din.time = time;
+        din.dt = f.dt;
+        din.firstPerson = false;
+        din.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
+        din.ownLeftHanded = options.hand.leftHanded;
+        din.camera = {0, 0, 0};
+        const auto pixels = [scale](float units) {
+            return static_cast<int>(std::lround(units * static_cast<float>(scale)));
+        };
+        const int clip[4] = {pixels(preview->clipLeft), pixels(preview->clipTop),
+                             pixels(preview->clipRight - preview->clipLeft),
+                             pixels(preview->clipBottom - preview->clipTop)};
+        entityRenderer.RenderDoll(doll, din, centerX * scale, (centerY + eyesToFeet * unitsPerBlock) * scale,
+                                  unitsPerBlock * scale, clip);
+    }
+
     void HudScreen::DrawJavaMap(GameSession& live, int fbW, int fbH) {
         if (!renderer || !live.IsJava() || camera.mode != PerspectiveMode::FirstPerson ||
             screens.AnyCoveringOpen() || worldCovered() || replayHidesHud())
@@ -779,6 +832,7 @@ namespace perlin::screen {
             DrawJavaMap(*live, fbW, fbH);
         hud->Render();
         drawModGfx(fbW, fbH, false);
+        DrawFormPlayer(f, fbW, fbH);
         const bool creativeUi =
             hudState.mode == ui::GameMode::Creative || PERLIN_ENV("PERLIN_PREVIEW_CREATIVE");
         if (inventory.IsOpen() && dollSelf && !inventory.workbench && !inventory.horse && !inventory.chest &&

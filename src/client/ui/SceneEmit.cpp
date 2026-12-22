@@ -16,13 +16,15 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <optional>
 
 namespace perlin::ui {
     namespace {
         std::string Num(float v) {
             char buffer[32];
             if (std::fabs(v - std::round(v)) < 0.0005f) {
-                const auto digits = std::to_chars(buffer, buffer + sizeof(buffer), static_cast<int>(std::lround(v)));
+                const auto digits =
+                    std::to_chars(buffer, buffer + sizeof(buffer), static_cast<int>(std::lround(v)));
                 return std::string(buffer, digits.ptr);
             }
             std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(v));
@@ -359,7 +361,8 @@ namespace perlin::ui {
         if (st.uw == 0 && st.vh == 0)
             st.uw = st.vh = -1;
         st.hasNine = ReadNineSliceMargins(n.Get("nineslice_size"), st.nine);
-        if (const auto* base = n.Get("base_size"); base && base->IsArray() && base->ArrayOrEmpty().size() == 2) {
+        if (const auto* base = n.Get("base_size");
+            base && base->IsArray() && base->ArrayOrEmpty().size() == 2) {
             st.baseW = static_cast<float>(base->ArrayOrEmpty()[0].NumberOr(0));
             st.baseH = static_cast<float>(base->ArrayOrEmpty()[1].NumberOr(0));
         }
@@ -370,10 +373,14 @@ namespace perlin::ui {
                 st.tiled = t->StringOrEmpty() == "x" ? 2
                            : t->StringOrEmpty() == "y"
                                ? 3
-                               : (t->StringOrEmpty() == "true" || t->StringOrEmpty() == "xy" || t->StringOrEmpty() == "yx" ? 1 : 0);
+                               : (t->StringOrEmpty() == "true" || t->StringOrEmpty() == "xy" ||
+                                          t->StringOrEmpty() == "yx"
+                                      ? 1
+                                      : 0);
         }
         st.tileScale = static_cast<float>(n.Num("tiled_scale", 1.0));
-        if (const auto* tile = n.Get("tiled_scale"); tile && tile->IsArray() && tile->ArrayOrEmpty().size() == 2) {
+        if (const auto* tile = n.Get("tiled_scale");
+            tile && tile->IsArray() && tile->ArrayOrEmpty().size() == 2) {
             st.tileScale = static_cast<float>(tile->ArrayOrEmpty()[0].NumberOr(1));
             st.tileScaleY = static_cast<float>(tile->ArrayOrEmpty()[1].NumberOr(1));
             st.separateTileScale = true;
@@ -406,8 +413,8 @@ namespace perlin::ui {
             return;
         TextStyle st;
         const auto factor = jsonui::detail::label_number(n.p, "font_scale_factor", 1.f);
-        const float scale = std::clamp(factor, 0.f, 64.f) *
-                            jsonui::font_size_multiplier(n.Str("font_size", "normal"));
+        const float scale =
+            std::clamp(factor, 0.f, 64.f) * jsonui::font_size_multiplier(n.Str("font_size", "normal"));
         if (scale == 0.f)
             return;
         // Skip expensive formatting for fully clipped single-line text, leaving
@@ -465,38 +472,43 @@ namespace perlin::ui {
                     from->StringOrEmpty() == "button.menu_secondary_select");
         }
 
+        // The form command for a button event, or nothing when the event is not a form one.
+        std::optional<std::string> FormCommand(const LNode& n, const std::string& event) {
+            if (event == "button.form_button_click")
+                return n.index >= 0 ? "fb:" + std::to_string(n.index) : std::string{};
+            if (event == "button.submit_custom_form")
+                return "submit";
+            if (event == "popup_dialog.left_button")
+                return "fb:0";
+            if (event == "popup_dialog.rightcancel_button")
+                return "fb:1";
+            const std::string row = std::to_string(std::max(0, n.index));
+            if (event == "button.perlin_form_toggle")
+                return "t:" + row;
+            if (event == "button.perlin_form_dropdown")
+                return "d:" + row;
+            if (event == "button.perlin_form_input")
+                return "i:" + row;
+            if (event == "button.perlin_form_minus")
+                return "s:" + row + ":-";
+            if (event == "button.perlin_form_plus")
+                return "s:" + row + ":+";
+            if (event == "button.menu_exit" || event == "button.menu_cancel" ||
+                event == "button.exit_dialog" || event.contains("close"))
+                return "close";
+            return std::nullopt;
+        }
+
         std::string ButtonCommand(const LNode& n) {
             const json::Value* maps = n.Get("button_mappings");
             if (!maps || !maps->IsArray())
                 return {};
             for (const json::Value& m : maps->ArrayOrEmpty()) {
-                if (!PointerButtonMapping(m))
-                    continue;
-                const json::Value* to = m.Find("to_button_id");
+                const json::Value* to = PointerButtonMapping(m) ? m.Find("to_button_id") : nullptr;
                 if (!to || !to->IsString())
                     continue;
-                const std::string& id = to->StringOrEmpty();
-                if (id == "button.form_button_click")
-                    return n.index >= 0 ? "fb:" + std::to_string(n.index) : std::string{};
-                if (id == "button.submit_custom_form")
-                    return "submit";
-                if (id == "popup_dialog.left_button")
-                    return "fb:0";
-                if (id == "popup_dialog.rightcancel_button")
-                    return "fb:1";
-                if (id == "button.perlin_form_toggle")
-                    return "t:" + std::to_string(std::max(0, n.index));
-                if (id == "button.perlin_form_dropdown")
-                    return "d:" + std::to_string(std::max(0, n.index));
-                if (id == "button.perlin_form_input")
-                    return "i:" + std::to_string(std::max(0, n.index));
-                if (id == "button.perlin_form_minus")
-                    return "s:" + std::to_string(std::max(0, n.index)) + ":-";
-                if (id == "button.perlin_form_plus")
-                    return "s:" + std::to_string(std::max(0, n.index)) + ":+";
-                if (id == "button.menu_exit" || id == "button.menu_cancel" || id == "button.exit_dialog" ||
-                    id.contains("close"))
-                    return "close";
+                if (auto command = FormCommand(n, to->StringOrEmpty()))
+                    return *std::move(command);
             }
             for (const json::Value& m : maps->ArrayOrEmpty()) {
                 const json::Value* to = PointerButtonMapping(m) ? m.Find("to_button_id") : nullptr;
@@ -520,12 +532,22 @@ namespace perlin::ui {
                     continue;
                 const json::Value* from = m.Find("from_button_id");
                 const json::Value* type = m.Find("mapping_type");
-                if (type && type->IsString() && type->StringOrEmpty() == "focused" && from && from->IsString() &&
-                    from->StringOrEmpty() != "button.menu_select" && from->StringOrEmpty() != "button.menu_ok")
+                if (type && type->IsString() && type->StringOrEmpty() == "focused" && from &&
+                    from->IsString() && from->StringOrEmpty() != "button.menu_select" &&
+                    from->StringOrEmpty() != "button.menu_ok")
                     continue;
-                return "jb:" + to->StringOrEmpty() + (n.index >= 0 ? ":" + std::to_string(n.index) : std::string());
+                return "jb:" + to->StringOrEmpty() +
+                       (n.index >= 0 ? ":" + std::to_string(n.index) : std::string());
             }
             return {};
+        }
+
+        // Whether `mapping` routes the screen-wide event `source` to its control.
+        bool GlobalMapping(const json::Value& mapping, std::string_view source) {
+            const auto* from = mapping.Find("from_button_id");
+            const auto* mode = mapping.Find("mapping_type");
+            return DesktopButtonMapping(mapping) && from && from->StringOrEmpty() == source && mode &&
+                   mode->StringOrEmpty() == "global";
         }
 
         const LNode* FindKid(const LNode& n, const std::string& name) {
@@ -559,6 +581,52 @@ namespace perlin::ui {
                     return true;
             return false;
         }
+    }
+
+    std::string ShortcutCommand(const LNode& root, std::string_view source) {
+        if (!root.visible || !root.enabled)
+            return {};
+        const auto* mappings = root.type == "button" ? root.Get("button_mappings") : nullptr;
+        if (mappings)
+            for (const auto& mapping : mappings->ArrayOrEmpty()) {
+                const auto* to = GlobalMapping(mapping, source) ? mapping.Find("to_button_id") : nullptr;
+                if (!to)
+                    continue;
+                if (auto command = FormCommand(root, to->StringOrEmpty()); command && !command->empty())
+                    return *std::move(command);
+            }
+        for (const auto& child : root.kids)
+            if (auto command = ShortcutCommand(*child, source); !command.empty())
+                return command;
+        return {};
+    }
+
+    bool TurnCyclerPages(const LNode& root, std::string_view event, CyclerPages& pages) {
+        if (!root.visible || !root.enabled || event.empty())
+            return false;
+        bool turned = false;
+        if (root.cyclePages > 1) {
+            const auto next = root.Str("next_sub_page_button_name");
+            const auto previous = root.Str("prev_sub_page_button_name");
+            std::string_view routed = event;
+            if (const auto* mappings = root.Get("button_mappings");
+                mappings && routed != next && routed != previous)
+                for (const auto& mapping : mappings->ArrayOrEmpty())
+                    if (const auto* to =
+                            GlobalMapping(mapping, event) ? mapping.Find("to_button_id") : nullptr) {
+                        routed = to->StringOrEmpty();
+                        break;
+                    }
+            if (routed == next || routed == previous) {
+                // The first page follows the last one and the last page precedes the first.
+                const size_t step = routed == next ? 1 : root.cyclePages - 1;
+                pages.insert_or_assign(root.instanceKey, (root.cyclePage + step) % root.cyclePages);
+                turned = true;
+            }
+        }
+        for (const auto& child : root.kids)
+            turned |= TurnCyclerPages(*child, event, pages);
+        return turned;
     }
 
     FormContentState CheckFormButtons(const LNode& root, const SceneDoc& scene, const AnimHost& anim) {
@@ -601,7 +669,7 @@ namespace perlin::ui {
             return FormContentState::Present;
         if (anim.TransitionActive("screen.entrance_push") ||
             PendingFormControl(root, false, [&](const LNode& n) {
-                return n.type == "label" && StripFormatCodes(n.text).find(needle) != std::string::npos;
+                return n.IsLabel() && StripFormatCodes(n.text).find(needle) != std::string::npos;
             }))
             return FormContentState::Pending;
         return FormContentState::Missing;
@@ -679,39 +747,46 @@ namespace perlin::ui {
         const std::string defName = n.Str("default_control"), hoverName = n.Str("hover_control"),
                           pressedName = n.Str("pressed_control"), lockedName = n.Str("locked_control");
         const bool hasLocked = !enabled && !lockedName.empty() && FindKid(n, lockedName) != nullptr;
-        const bool hasHover = enabled && FindKid(n, hoverName) != nullptr && (!command.empty() || inSlot);
-        const BoxSound sound = SoundOf(n);
+        // A form button shows its hover artwork even when nothing is mapped to it. The backend lets
+        // clicks on such a button through to the controls behind it.
+        const bool pointed = !command.empty() || inSlot || (enabled && emitLayout == EmitLayout::Screen);
+        const bool hasHover = enabled && pointed && FindKid(n, hoverName) != nullptr;
+        const bool hasPressed = enabled && emitLayout == EmitLayout::Screen && pressedName != hoverName &&
+                                pressedName != defName && FindKid(n, pressedName) != nullptr;
+        const BoxSound sound = command.empty() && !inSlot ? BoxSound() : SoundOf(n);
+        const char* cls = pointed ? "bt" : "";
         if (HasAnimatedArtwork(n)) {
-            out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ,
-                         command.empty() && !inSlot ? "" : "bt", command, false, 0.0f,
-                         command.empty() && !inSlot ? BoxSound() : sound, false,
-                         command.empty() ? std::string_view{} : std::string_view(n.instanceKey));
+            out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, cls, command, false, 0.0f, sound, false,
+                         pointed && enabled ? std::string_view(n.instanceKey) : std::string_view{});
             for (const auto& kid : n.kids)
                 if (kid->visible && kid->paint)
                     Visit(*kid, out);
             out.EndBox();
             return;
         }
-        out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, command.empty() && !inSlot ? "" : "bt",
-                     command, false, 0.0f, command.empty() && !inSlot ? BoxSound() : sound);
+        const auto artwork = [&](const LNode& kid, const std::string& state) {
+            out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, state, "", false);
+            Visit(kid, out);
+            out.EndBox();
+        };
+        // "up" artwork gives way to the pressed one while the button is held.
+        const std::string released = hasPressed ? " up" : "";
+        out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, cls, command, false, 0.0f, sound);
         for (const auto& kid : n.kids) {
             if (!kid->visible)
                 continue;
             if (kid->id == lockedName && hasLocked) {
                 Visit(*kid, out);
             } else if (kid->id == defName) {
-                if (hasLocked)
-                    continue;
-                out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, hasHover ? "df" : "", "", false);
-                Visit(*kid, out);
-                out.EndBox();
+                if (!hasLocked)
+                    artwork(*kid, hasHover ? "df" : hasPressed ? "up" : "");
             } else if (kid->id == hoverName) {
-                if (hasHover) {
-                    out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, "hv", "", false);
-                    Visit(*kid, out);
-                    out.EndBox();
-                }
-            } else if (kid->id == pressedName || kid->id == lockedName) {
+                if (hasHover)
+                    artwork(*kid, "hv" + released);
+            } else if (kid->id == pressedName) {
+                if (hasPressed)
+                    artwork(*kid, "pr");
+            } else if (kid->id == lockedName) {
                 continue;
             } else {
                 Visit(*kid, out);
@@ -772,9 +847,8 @@ namespace perlin::ui {
                 command = "radio:" + std::to_string(index) + ":" + group;
         }
         if (HasAnimatedArtwork(n)) {
-            out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ,
-                         command.empty() ? "" : "bt", command, false, 0.0f,
-                         command.empty() ? BoxSound() : SoundOf(n), false,
+            out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, command.empty() ? "" : "bt", command,
+                         false, 0.0f, command.empty() ? BoxSound() : SoundOf(n), false,
                          command.empty() ? std::string_view{} : std::string_view(n.instanceKey));
             for (const auto& kid : n.kids)
                 if (kid->visible && kid->paint)
@@ -951,7 +1025,7 @@ namespace perlin::ui {
             if (moving && (node.type == "custom" || !node.Bool("allow_clipping", true) || node.h < 0 ||
                            !std::isfinite(bounds.top) || !std::isfinite(bounds.bottom)))
                 valid = false;
-            if (moving && node.type == "label") {
+            if (moving && node.IsLabel()) {
                 const float scale =
                     std::clamp(jsonui::detail::label_number(node.p, "font_scale_factor", 1.f), 0.f, 64.f) *
                     jsonui::font_size_multiplier(node.Str("font_size", "normal"));
@@ -1176,7 +1250,7 @@ namespace perlin::ui {
     void SceneEmitter::VisitPlaced(const LNode& n, SceneWriter& out) {
         // Only reject bounded paint. Labels, overflowing children, slot mappings and
         // interaction targets can extend beyond a nominal control rectangle.
-        if (!paintingRow && scrollClip && !slotNamer && !inSlot && elements.empty() && n.type == "image" &&
+        if (!paintingRow && scrollClip && !slotNamer && !inSlot && elements.empty() && n.IsImage() &&
             n.kids.empty() && n.w > 0 && n.h > 0 &&
             (n.ay + contentDelta + n.h < scrollClip->ay - 1 ||
              n.ay + contentDelta > scrollClip->ay + scrollClip->h + 1 || n.ax + n.w < scrollClip->ax - 1 ||
@@ -1301,15 +1375,15 @@ namespace perlin::ui {
             return;
         }
         const bool visualBackdrop =
-            n.type == "image" || (n.type == "custom" && n.Str("renderer") == "gradient_renderer");
+            n.IsImage() || (n.type == "custom" && n.Str("renderer") == "gradient_renderer");
         const bool hideBackdrop =
             visualBackdrop && ((emitLayout == EmitLayout::Hud && IsHudTextBackdrop(n.id, n.instanceKey)) ||
                                (emitLayout == EmitLayout::Chest && IsContainerScreenBackdrop(n.id)));
         if (hideBackdrop) {
             // Keep any children, labels and input mappings on the original layout.
-        } else if (n.type == "image") {
+        } else if (n.IsImage()) {
             EmitImage(n, out);
-        } else if (n.type == "label") {
+        } else if (n.IsLabel()) {
             EmitLabel(n, out);
         } else if (n.type == "custom" && n.Str("renderer") == "gradient_renderer") {
             float c1[4] = {1, 1, 1, 1}, c2[4] = {1, 1, 1, 1};

@@ -45,6 +45,7 @@ namespace perlin::ui::draw {
             const std::vector<const SceneNode*>& anc;
             const HoverSet& hover;
             Style& s;
+            const bool primaryDown = false;
             const std::uint64_t initials = ClassInitials(n.cls);
 
             bool Has(const char* c) const {
@@ -308,10 +309,11 @@ namespace perlin::ui::draw {
                 c.Bg(0x808080);
         }
 
-        // A JSON UI button shows its hover_control only while hovered and its default_control otherwise.
+        // A JSON UI button shows its pressed_control ("pr") while held, its hover_control ("hv") while
+        // hovered and its default_control ("df") otherwise. "up" artwork hides while the button is held.
         void ButtonStates(Ctx& c) {
-            const bool showOnHover = c.Has("hv");
-            if (!showOnHover && !c.Has("df"))
+            const bool showOnHover = c.Has("hv"), showOnPress = c.Has("pr"), hideOnPress = c.Has("up");
+            if (!showOnHover && !showOnPress && !hideOnPress && !c.Has("df"))
                 return;
             c.s.hoverDependent = true;
             const auto* button = c.Ancestor("bt");
@@ -326,7 +328,9 @@ namespace perlin::ui::draw {
             // Hover artwork may extend across another cell. It must not hold the pointer there.
             if (showOnHover && c.Ancestor("slot"))
                 c.s.pointer = false;
-            if (showOnHover != hot)
+            const bool held = hot && c.primaryDown;
+            if ((showOnPress && !held) || (hideOnPress && held) || (showOnHover && !hot) ||
+                (c.Has("df") && hot))
                 c.s.hidden = true;
         }
 
@@ -392,6 +396,8 @@ namespace perlin::ui::draw {
             }
             if (c.Has("bt"))
                 c.s.pointer = true;
+            if (c.Has("player"))
+                c.s.pointer = false;
             c.OnlyOnHover("ul", "link");
             ButtonStates(c);
         }
@@ -474,7 +480,7 @@ namespace perlin::ui::draw {
     }
 
     Style ResolveStyle(Theme theme, const SceneNode& n, const Style& parent,
-                       const std::vector<const SceneNode*>& anc, const HoverSet& hover) {
+                       const std::vector<const SceneNode*>& anc, const HoverSet& hover, bool primaryDown) {
         Style s;
         s.family = parent.family;
         s.size = parent.size;
@@ -491,7 +497,7 @@ namespace perlin::ui::draw {
                 s.pointer = false;
             return s;
         }
-        Ctx c{n, anc, hover, s};
+        Ctx c{n, anc, hover, s, primaryDown};
         if (c.Has("clip"))
             s.clip = true;
         if (c.Has("ctr") || c.Has("center"))

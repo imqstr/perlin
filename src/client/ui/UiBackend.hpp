@@ -5,6 +5,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -55,8 +56,8 @@ namespace perlin::ui {
             return SetServerLayer(doc.scene, error);
         }
         void ClearServerLayer();
-        Notifications::Target RenderNotification(Notifications::Frame frame, bool menuCard, float pointerX, float pointerY,
-                                                  bool titleFooter);
+        Notifications::Target RenderNotification(Notifications::Frame frame, bool menuCard, float pointerX,
+                                                 float pointerY, bool titleFooter);
         void SetPrimaryDown(bool down);
         bool HasPluginLayer() const;
         bool HasOverlay() const;
@@ -65,6 +66,13 @@ namespace perlin::ui {
         void MouseMove(float guiX, float guiY);
         std::string OverlayHover();
         std::string OverlayHoveredAnimatedWidget();
+        // Where the overlay leaves room for the player's 3D model, in GUI units.
+        struct PlayerPreview {
+            float x = 0, y = 0, w = 0, h = 0;
+            float clipLeft = 0, clipTop = 0, clipRight = 0, clipBottom = 0;
+            bool followsCursor = false;
+        };
+        std::optional<PlayerPreview> OverlayPlayer();
         bool OverlayHoverClickSound(std::string& name, float& volume, float& pitch);
         std::string HoverLink();
         void Update();

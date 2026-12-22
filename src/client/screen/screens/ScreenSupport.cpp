@@ -30,6 +30,13 @@ namespace perlin::screen {
         });
     }
 
+    bool MatchesBinding(const Options& options, const InputManager::Typed& event, Action action) {
+        const Binding& binding = options.GetKey(action);
+        if (event.mouse >= 0)
+            return binding.device == Binding::Device::Mouse && binding.code == event.mouse;
+        return !event.character && binding.device == Binding::Device::Keyboard && event.key == binding.code;
+    }
+
     void DumpGenerated(const std::string& relative, std::string_view text) {
         file::Write(paths::DataDir() + "/ui_generated/" + relative, text);
     }

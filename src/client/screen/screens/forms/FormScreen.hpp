@@ -139,8 +139,19 @@ namespace perlin::ui {
         bool SelectTab(std::string_view command) {
             return SelectRadio(command, radioSelection);
         }
+        // Turns the image and text cyclers that listen to a pack button's event.
+        bool TurnPages(std::string_view command) {
+            return evalCache.Tree() &&
+                   TurnCyclerPages(*evalCache.Tree(), PackButtonEvent(command), cyclerPages);
+        }
+        // The command of the button bound to hotbar key `slot` (1 to 9), or an empty string.
+        std::string HotbarShortcut(int slot) const {
+            return evalCache.Tree() ? ShortcutCommand(*evalCache.Tree(), "button.slot" + std::to_string(slot))
+                                    : std::string();
+        }
         void BeginForm() {
             radioSelection.clear();
+            cyclerPages.clear();
             lastBuildDigest = 0;
             emitter.ClearScrollIndex();
             SetWidgetInput({}, false);
@@ -172,6 +183,7 @@ namespace perlin::ui {
         FormContentGate buttonValidation, textValidation;
         UiServices services;
         std::unordered_map<std::string, int> radioSelection;
+        CyclerPages cyclerPages;
         std::string hoveredWidget;
         Vars widgetInput;
         bool widgetPressed = false;
@@ -225,6 +237,7 @@ namespace perlin::screen {
         float scroll = 0.0f, contentH = 0.0f, viewH = 0.0f;
         int dragSlider = -1;
         ui::JsonScrollDrag scrollDrag;
+        float mouseX = 0.0f, mouseY = 0.0f; // in GUI units
         std::chrono::steady_clock::time_point lastWarm, lastAnim;
         std::chrono::milliseconds animDelay{33};
         bool previewOpened = false, closing = false;
@@ -233,6 +246,8 @@ namespace perlin::screen {
         uint64_t dduiRevision = UINT64_MAX;
 
     private:
+        // The command of the first hotbar key in `typed` that the form binds to a button.
+        std::string TypedShortcut(const std::vector<InputManager::Typed>& typed) const;
         void UpdateForm(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         bool UpdateBook(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         const Host& host;

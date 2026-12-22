@@ -292,10 +292,11 @@ namespace perlin::ui::draw {
                     // Ordinary labels, images and rectangles inherit style directly.
                     static const std::vector<const SceneNode*> emptyPath;
                     const bool needsPath = scene.theme != Theme::Hud || HasClass(n, "ul") ||
-                                           HasClass(n, "hv") || HasClass(n, "df");
+                                           HasClass(n, "hv") || HasClass(n, "df") || HasClass(n, "up") ||
+                                           HasClass(n, "pr");
                     const auto& path = needsPath ? PathOf(parent) : emptyPath;
                     const Style& ps = parent >= 0 ? arena[static_cast<size_t>(parent)].style : rootStyle;
-                    c.style = ResolveStyle(scene.theme, n, ps, path, hover);
+                    c.style = ResolveStyle(scene.theme, n, ps, path, hover, out.primaryDown);
                     if (c.style.hoverDependent)
                         out.usesHover = true;
                     if (c.style.hidden)
@@ -352,6 +353,23 @@ namespace perlin::ui::draw {
                     PaintEntry(e.idx);
             }
 
+            // Only the rectangle of a JSON UI button reacts to the pointer. Its hover artwork can be
+            // larger, or a preview shown on the other side of the screen.
+            void ClampToButton(const Ctx& c, Hit& h) const {
+                if (HasClass(*c.n, "bt"))
+                    return;
+                for (int i = c.parent; i >= 0; i = arena[static_cast<size_t>(i)].parent) {
+                    const Ctx& owner = arena[static_cast<size_t>(i)];
+                    if (!HasClass(*owner.n, "bt"))
+                        continue;
+                    h.x0 = std::max(h.x0, owner.ax);
+                    h.y0 = std::max(h.y0, owner.ay);
+                    h.x1 = std::min(h.x1, owner.ax + owner.w);
+                    h.y1 = std::min(h.y1, owner.ay + owner.h);
+                    return;
+                }
+            }
+
             void RecordHit(int idx) {
                 const Ctx& c = arena[static_cast<size_t>(idx)];
                 Hit h;
@@ -363,6 +381,8 @@ namespace perlin::ui::draw {
                 h.x1 = c.ax + c.w;
                 h.y1 = c.ay + c.h;
                 h.pointer = c.style.pointer;
+                if (h.pointer && scene.theme == Theme::Hud)
+                    ClampToButton(c, h);
                 if (clipDepth > 0) {
                     h.cx0 = clipRect[0];
                     h.cy0 = clipRect[1];
@@ -891,8 +911,8 @@ namespace perlin::ui::draw {
         }
     }
 
-    int HitTest(const Rendered& r, float x, float y) {
-        for (int i = static_cast<int>(r.hits.size()) - 1; i >= 0; i--) {
+    int HitTest(const Rendered& r, float x, float y, int below) {
+        for (int i = std::min(static_cast<int>(r.hits.size()), below) - 1; i >= 0; i--) {
             const Hit& h = r.hits[static_cast<size_t>(i)];
             if (!h.pointer)
                 continue;

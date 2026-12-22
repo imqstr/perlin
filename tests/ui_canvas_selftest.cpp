@@ -159,6 +159,38 @@ int main() {
     label.cls = "txt footer";
     RenderScene(scene, {}, source, 320, 240, out);
     Check(out.batches.empty(), "Footer should draw only text");
+    {
+        // Hover artwork drawn beyond a JSON UI button must not extend the area that reacts.
+        Scene form;
+        form.theme = Theme::Hud;
+        const auto add = [&](const char* id, float x) {
+            auto& button = form.nodes.emplace_back();
+            button.cls = "bt";
+            button.id = id;
+            button.x = x;
+            button.w = button.h = 20;
+            auto& art = button.children.emplace_back();
+            art.kind = SceneNode::Image;
+            art.src = "textures/frame";
+            art.z = "5";
+            art.x = art.y = -3;
+            art.w = art.h = 80;
+        };
+        form.nodes.reserve(2);
+        add("left", 10);
+        add("right", 40);
+        RenderScene(form, {}, source, 320, 240, out);
+        const auto hit = [&](float x, float y, int below = INT_MAX) {
+            for (int i = HitTest(out, x, y, below); i >= 0; i = out.hits[static_cast<size_t>(i)].parent)
+                if (!out.hits[static_cast<size_t>(i)].node->id.empty())
+                    return out.hits[static_cast<size_t>(i)].node->id;
+            return std::string();
+        };
+        Check(hit(15, 5) == "left" && hit(45, 5) == "right", "Buttons react inside their rectangle");
+        Check(hit(8, 5).empty() && hit(35, 5).empty() && hit(45, 30).empty(),
+              "Overflowing hover artwork must not hold the pointer");
+        Check(HitTest(out, 15, 5, 0) == -1, "Nothing is painted below the first hit");
+    }
     if (UiExperiments()) {
         for (auto theme : {Theme::Title, Theme::Options, Theme::Form, Theme::Inventory, Theme::Hud}) {
             Scene buttons;

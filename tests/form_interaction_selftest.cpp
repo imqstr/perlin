@@ -35,5 +35,11 @@ int main() {
     CHECK(mapping(
         R"({"from_button_id":"button.menu_select","to_button_id":"button.form_button_click","mapping_type":"pressed"})"));
     CHECK(mapping(R"({"from_button_id":"button.menu_ok","input_mode_condition":"not_gamepad"})"));
+    // Hotbar keys are shortcuts to their button. They do not make it a pointer target.
+    CHECK(!mapping(
+        R"({"from_button_id":"button.slot1","to_button_id":"button.form_button_click","mapping_type":"global"})"));
+    CHECK(PackButtonEvent("jb:button.news_next:0") == "button.news_next");
+    CHECK(PackButtonEvent("jb:button.news_next") == "button.news_next");
+    CHECK(PackButtonEvent("fb:0").empty() && PackButtonEvent("").empty());
     std::cout << "form row validation, response indices and pointer mappings passed\n";
 }

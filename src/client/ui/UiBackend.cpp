@@ -397,6 +397,25 @@ namespace perlin::ui {
             return d.hitIndex;
         }
 
+        // A JSON UI button without an action does not consume a click: whatever is behind it gets it.
+        int ClickHit(Doc& d) {
+            int index = Hit(d);
+            const auto passes = [&](int hit) {
+                for (; hit >= 0; hit = d.rendered.hits[static_cast<size_t>(hit)].parent) {
+                    const SceneNode* n = d.rendered.hits[static_cast<size_t>(hit)].node;
+                    if (!n->id.empty())
+                        return false;
+                    if (draw::HasClass(*n, "bt"))
+                        return true;
+                }
+                return false;
+            };
+            if (d.document.scene.theme == Theme::Hud)
+                while (index >= 0 && passes(index))
+                    index = draw::HitTest(d.rendered, mx, my, index);
+            return index;
+        }
+
         void Refresh(Doc& d, bool claimMouse, bool& claimed, uint32_t fontStamp) {
             if (d.renderW != guiW || d.renderH != guiH || d.renderScale != scale ||
                 d.rendered.fontStamp != fontStamp)
@@ -863,13 +882,34 @@ namespace perlin::ui {
             return {};
         impl->UpdateAll();
         Impl::Doc& d = *impl->slots[kSlotOverlay].current;
-        int index = impl->Hit(d);
+        int index = impl->ClickHit(d);
         for (; index >= 0; index = d.rendered.hits[static_cast<size_t>(index)].parent) {
             const SceneNode* n = HoveredNode(d.rendered, d.hover, index);
             if (n && !n->id.empty())
                 return n->id;
         }
         return {};
+    }
+
+    std::optional<UiBackend::PlayerPreview> UiBackend::OverlayPlayer() {
+        if (!impl || !impl->slots[kSlotOverlay].current)
+            return std::nullopt;
+        impl->UpdateAll();
+        // Only painted nodes are listed, so the artwork of a button state that is not shown is absent.
+        for (const draw::Hit& hit : impl->slots[kSlotOverlay].current->rendered.hits) {
+            if (!hit.node || !draw::HasClass(*hit.node, "player"))
+                continue;
+            return PlayerPreview{hit.x0,
+                                 hit.y0,
+                                 hit.node->w,
+                                 hit.node->h,
+                                 std::max(hit.cx0, 0.0f),
+                                 std::max(hit.cy0, 0.0f),
+                                 std::min(hit.cx1, static_cast<float>(impl->guiW)),
+                                 std::min(hit.cy1, static_cast<float>(impl->guiH)),
+                                 draw::HasClass(*hit.node, "look")};
+        }
+        return std::nullopt;
     }
 
     std::string UiBackend::OverlayHoveredAnimatedWidget() {
@@ -890,7 +930,7 @@ namespace perlin::ui {
         if (!impl || !impl->slots[kSlotOverlay].current)
             return false;
         Impl::Doc& d = *impl->slots[kSlotOverlay].current;
-        int index = impl->Hit(d);
+        int index = impl->ClickHit(d);
         static const char* const kNative[] = {"btn", "sbtn", "rbtn", "pg", "row", "ticon", "go", "acc"};
         for (; index >= 0; index = d.rendered.hits[static_cast<size_t>(index)].parent) {
             const SceneNode& n = *d.rendered.hits[static_cast<size_t>(index)].node;
@@ -956,8 +996,8 @@ namespace perlin::ui {
                 impl->Submit(*impl->slots[s].current);
     }
 
-    Notifications::Target UiBackend::RenderNotification(Notifications::Frame frame, bool menuCard, float pointerX,
-                                                        float pointerY, bool titleFooter) {
+    Notifications::Target UiBackend::RenderNotification(Notifications::Frame frame, bool menuCard,
+                                                        float pointerX, float pointerY, bool titleFooter) {
         if (!impl)
             return {};
         auto& ui = *impl;
@@ -978,7 +1018,8 @@ namespace perlin::ui {
             auto previous = std::move(doc.rendered.batches);
             doc.rendered.batches.clear();
             draw::Canvas canvas(ui, doc.rendered.batches);
-            card.size = draw::BuildNotification(canvas, *frame.card, ui.guiW - 12, availableH, menuCard, ui.Font());
+            card.size =
+                draw::BuildNotification(canvas, *frame.card, ui.guiW - 12, availableH, menuCard, ui.Font());
             card.menuCard = menuCard;
             card.titleFooter = titleFooter;
             ui.Reconcile(previous, doc);

@@ -51,8 +51,8 @@ namespace perlin::ui {
         return response;
     }
 
-    // The scene hit target represents a pointer action, not a global controller event.
-    inline bool PointerButtonMapping(const json::Value& mapping) {
+    // Whether a mapping reacts to the mouse and keyboard rather than to a controller.
+    inline bool DesktopButtonMapping(const json::Value& mapping) {
         if (!mapping.IsObject())
             return false;
         if (const auto* ignored = mapping.Find("ignored"); ignored && ignored->BoolOr(false))
@@ -65,5 +65,25 @@ namespace perlin::ui {
             (mode->StringOrEmpty() == "gamepad" || mode->StringOrEmpty().starts_with("gamepad_and_")))
             return false;
         return true;
+    }
+
+    // The scene hit target represents a pointer action. Shortcut keys reach their button from
+    // anywhere on the screen instead (see ShortcutCommand).
+    inline bool PointerButtonMapping(const json::Value& mapping) {
+        if (!DesktopButtonMapping(mapping))
+            return false;
+        const auto* from = mapping.Find("from_button_id");
+        return !from || !from->StringOrEmpty().starts_with("button.slot");
+    }
+
+    // "jb:<event>[:<row>]" is the scene id of a button whose event the host does not know.
+    inline std::string_view PackButtonEvent(std::string_view command) {
+        if (!command.starts_with("jb:"))
+            return {};
+        command.remove_prefix(3);
+        if (const size_t row = command.rfind(':');
+            row != std::string_view::npos && ParseFormIndex(command.substr(row + 1)))
+            command = command.substr(0, row);
+        return command;
     }
 }

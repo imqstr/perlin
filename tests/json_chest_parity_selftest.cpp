@@ -374,6 +374,15 @@ int main() {
             CHECK(!draw::ResolveStyle(theme, rest, parent, ancestors, away).hidden);
             CHECK(draw::ResolveStyle(theme, rest, parent, ancestors, over).hidden);
         }
+        // Holding the button swaps the hover artwork for the pressed one.
+        SceneNode pressed;
+        pressed.cls = "pr";
+        hover.cls = "hv up";
+        for (const bool held : {false, true}) {
+            CHECK(draw::ResolveStyle(Theme::Hud, hover, parent, ancestors, over, held).hidden == held);
+            CHECK(draw::ResolveStyle(Theme::Hud, pressed, parent, ancestors, over, held).hidden != held);
+            CHECK(draw::ResolveStyle(Theme::Hud, pressed, parent, ancestors, away, held).hidden);
+        }
     }
     std::cout << "json chest parity ok\n";
     return 0;

@@ -3,6 +3,7 @@
 #include "client/ui/draw/Canvas.hpp"
 #include "client/ui/draw/Style.hpp"
 
+#include <climits>
 #include <vector>
 
 namespace perlin::ui::draw {
@@ -34,7 +35,8 @@ namespace perlin::ui::draw {
     float MeasureWrappedTextHeight(const std::vector<SceneRun>& runs, float width);
     void RenderScene(const Scene& scene, const HoverSet& hover, TextureSource& textures, int guiW, int guiH,
                      Rendered& out);
-    int HitTest(const Rendered& r, float x, float y);
+    // The topmost hit under the point, among the ones painted before `below`.
+    int HitTest(const Rendered& r, float x, float y, int below = INT_MAX);
     void HoverChain(const Rendered& r, int index, HoverSet& out);
     float PanoOffset(float span, double seconds);
 }

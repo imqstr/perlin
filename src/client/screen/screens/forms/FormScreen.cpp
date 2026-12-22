@@ -59,6 +59,20 @@ namespace perlin::screen {
         }
     }
 
+    std::string FormScreen::TypedShortcut(const std::vector<InputManager::Typed>& typed) const {
+        constexpr int hotbarKeys = 9;
+        for (const auto& event : typed) {
+            if (event.repeat)
+                continue;
+            for (int key = 0; key < hotbarKeys; ++key)
+                if (MatchesBinding(host.options, event,
+                                   static_cast<Action>(static_cast<int>(Action::Hotbar1) + key)))
+                    if (std::string command = ui.HotbarShortcut(key + 1); !command.empty())
+                        return command;
+        }
+        return {};
+    }
+
     Claim FormScreen::Update(Frame& frame) {
         if (!UpdateBook(frame.hud, frame.live, frame.fbW, frame.fbH))
             UpdateForm(frame.hud, frame.live, frame.fbW, frame.fbH);
@@ -297,6 +311,15 @@ namespace perlin::screen {
         scroll = std::max(0.0f, scroll - host.inputManager.Scroll() * (engine ? ui.ScrollSpeed() : 20.f));
         if (cancel && model.showClose)
             return respondAndClose(nullptr);
+        const bool acceptsInput = now - openedAt > std::chrono::milliseconds(200);
+        if (engine && acceptsInput && model.focus < 0) {
+            const std::string shortcut = TypedShortcut(typed);
+            std::string response;
+            if (shortcut == ui::kFormCloseId)
+                return respondAndClose(nullptr);
+            if (ui::FormClick(model, shortcut, response))
+                return respondAndClose(&response);
+        }
         flush();
 
         const ui::GuiViewport gui = ui::OverlayViewport(hud, fbW, fbH);
@@ -379,7 +402,9 @@ namespace perlin::screen {
                 return;
             }
         }
-        hud.Overlay().MouseMove(gui.ToGui(host.input.MouseX()), gui.ToGui(host.input.MouseY()));
+        mouseX = gui.ToGui(host.input.MouseX());
+        mouseY = gui.ToGui(host.input.MouseY());
+        hud.Overlay().MouseMove(mouseX, mouseY);
         hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
 
         if (!down) {
@@ -391,7 +416,7 @@ namespace perlin::screen {
             if (dragSlider >= 0 && ui::FormDrag(model, dragSlider, gui.ToGui(host.input.MouseX())))
                 this->signature.clear();
         }
-        if (!consumedScroll && !down && leftDown && now - openedAt > std::chrono::milliseconds(200)) {
+        if (!consumedScroll && !down && leftDown && acceptsInput) {
             const std::string hover = hud.Overlay().OverlayHover();
             if (hover == ui::kFormCloseId)
                 return respondAndClose(nullptr);
@@ -411,7 +436,7 @@ namespace perlin::screen {
             }
             if (!hover.empty()) {
                 this->signature.clear();
-                const bool localSelection = engine && ui.SelectTab(hover);
+                const bool localSelection = engine && (ui.SelectTab(hover) || ui.TurnPages(hover));
                 if (!localSelection && ui::FormClick(model, hover, response))
                     return respondAndClose(&response);
             }

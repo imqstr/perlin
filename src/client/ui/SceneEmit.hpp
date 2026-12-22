@@ -130,6 +130,14 @@ namespace perlin::ui {
     FormContentState CheckFormText(const LNode& root, const SceneDoc& scene, const AnimHost& anim,
                                    const std::string& needle);
 
+    // The command of the first button that binds the shortcut key event `source` (such as
+    // "button.slot1") for the whole screen, or an empty string.
+    std::string ShortcutCommand(const LNode& root, std::string_view source);
+
+    using CyclerPages = std::unordered_map<std::string, size_t>;
+    // Turns every image and text cycler that listens to `event`. Returns whether a page changed.
+    bool TurnCyclerPages(const LNode& root, std::string_view event, CyclerPages& pages);
+
     class SceneEmitter {
     public:
         void Register(const std::string& name, CustomRenderer renderer) {

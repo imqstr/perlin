@@ -2,6 +2,7 @@
 #include "client/screen/OverlayScreen.hpp"
 #include "client/screen/ScreenHost.hpp"
 #include "client/screen/Frame.hpp"
+#include "client/screen/screens/ScreenSupport.hpp"
 #include "client/screen/screens/inventory/ChestScreen.hpp"
 #include "client/screen/screens/inventory/InventoryView.hpp"
 #include "client/screen/screens/inventory/CreativeScroll.hpp"
@@ -66,11 +67,7 @@ namespace perlin::screen {
         }
 
         bool MatchesBinding(const InputManager::Typed& event, Action action) const {
-            const Binding& binding = host.options.GetKey(action);
-            if (event.mouse >= 0)
-                return binding.device == Binding::Device::Mouse && binding.code == event.mouse;
-            return !event.character && binding.device == Binding::Device::Keyboard &&
-                   event.key == binding.code;
+            return screen::MatchesBinding(host.options, event, action);
         }
 
         void UpdateInventory(ui::Hud& hud, GameSession* live, int fbW, int fbH);

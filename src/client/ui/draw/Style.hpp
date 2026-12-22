@@ -30,6 +30,8 @@ namespace perlin::ui::draw {
     };
 
     bool HasClass(const SceneNode& n, const char* cls);
+    // `primaryDown` tells whether the hovered button is being held.
     Style ResolveStyle(Theme theme, const SceneNode& n, const Style& parent,
-                       const std::vector<const SceneNode*>& ancestors, const HoverSet& hover);
+                       const std::vector<const SceneNode*>& ancestors, const HoverSet& hover,
+                       bool primaryDown = false);
 }
