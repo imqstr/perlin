@@ -169,7 +169,8 @@ namespace perlin {
         SetPersistentResolver(&ResolvePersistent);
     }
 
-    size_t RegisterCustomBlocks(const std::vector<proto::BlockPropertiesEntry>& blocks) {
+    size_t RegisterCustomBlocks(const std::vector<proto::BlockPropertiesEntry>& blocks,
+                                std::map<int, std::string>& blockItems) {
         auto& palette = BlockPalette::Instance();
         size_t states = 0;
         palette.TruncateSequence();
@@ -182,6 +183,16 @@ namespace perlin {
             json::Value nbt;
             if (entry.name.empty() || !NetworkNbtToJson(entry.state.bytes, nbt) || !nbt.IsObject())
                 continue;
+            // Block items may be absent from ItemRegistry. Their signed item ID
+            // comes from the block definition, independent of state palette order.
+            if (const auto* data = nbt.Find("vanilla_block_data"); data && data->IsObject()) {
+                if (const auto* id = data->Find("block_id")) {
+                    const double itemId = 255 - id->NumberOr(0);
+                    if (itemId < 0 && itemId >= std::numeric_limits<int16_t>::min() &&
+                        itemId == std::floor(itemId))
+                        blockItems.try_emplace(static_cast<int>(itemId), entry.name);
+                }
+            }
             std::vector<Prop> axes;
             {
                 static const std::pair<const char*, std::vector<const char*>> kTraitStates[] = {

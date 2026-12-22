@@ -369,7 +369,13 @@ namespace perlin {
                 world.name = p.worldName;
             }
             ParsePropertySchema(p.propertyData.bytes);
-            const size_t n = RegisterCustomBlocks(p.blockProperties);
+            std::map<int, std::string> blockItems;
+            const size_t n = RegisterCustomBlocks(p.blockProperties, blockItems);
+            if (!blockItems.empty()) {
+                std::lock_guard lock(game.statusMutex);
+                // Explicit registry names win regardless of packet order.
+                game.inventoryState.itemNames.merge(blockItems);
+            }
             if (!p.blockProperties.empty())
                 Log("blocks", "server defines {} custom blocks ({} states)", p.blockProperties.size(), n);
             const float x = p.playerPosition.x, y = p.playerPosition.y, z = p.playerPosition.z;

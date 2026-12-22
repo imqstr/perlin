@@ -281,7 +281,7 @@ namespace perlin::selftest {
             session.BeginReplayMode("held-breaking", 1, kBedrockProtocol);
             auto& palette = G().blockPalette;
             const bool sequential = palette.Sequential();
-            const auto customBlock = [](const char* name, float hardness) {
+            const auto customBlock = [](const char* name, float hardness, int32_t blockId = 0) {
                 proto::BlockPropertiesEntry entry;
                 entry.name = name;
                 net::WriteStream stream(entry.state.bytes);
@@ -292,6 +292,13 @@ namespace perlin::selftest {
                     stream.chars(key, key.size());
                 };
                 tag(10, "");
+                if (blockId) {
+                    tag(10, "vanilla_block_data");
+                    tag(3, "block_id");
+                    stream.zigzag(blockId);
+                    uint8_t end = 0;
+                    stream.u8(end);
+                }
                 tag(10, "components");
                 tag(10, "minecraft:destructible_by_mining");
                 tag(5, "value");
@@ -301,11 +308,15 @@ namespace perlin::selftest {
                     stream.u8(end);
                 return entry;
             };
-            const auto fast = customBlock("test:mine_ore", 0.0001f);
-            const auto instant = customBlock("test:instant_ore", 0.0f);
+            const auto fast = customBlock("test:mine_ore", 0.0001f, 10147);
+            const auto instant = customBlock("test:instant_ore", 0.0f, 10088);
             const auto unbreakable = customBlock("test:unbreakable_ore", -1.0f);
-            t.Equal(RegisterCustomBlocks({fast, instant, unbreakable}), size_t{3},
+            std::map<int, std::string> blockItems;
+            t.Equal(RegisterCustomBlocks({fast, instant, unbreakable}, blockItems), size_t{3},
                     "the network definitions register three custom blocks");
+            t.Check(blockItems.size() == 2 && blockItems[-9892] == fast.name &&
+                        blockItems[-9833] == instant.name,
+                    "missing registry entries use signed block item IDs, not palette order");
             palette.SetSequential(false);
             const auto registerBlock = [&](const char* name) {
                 const int32_t hash = BlockPalette::HashState(name, {});
@@ -415,7 +426,7 @@ namespace perlin::selftest {
             session.NetLevel().SetBlock(15, 64, 2, torch);
             t.Check(!mine(15) && !r.interactionPlayer.localCrack.active,
                     "a replacement at the same coordinates cannot inherit a pending break");
-            RegisterCustomBlocks({});
+            RegisterCustomBlocks({}, blockItems);
             t.Check(!G().serverBlocks.MiningHardness("test:mine_ore"),
                     "world replacement clears custom mining data");
             palette.SetSequential(sequential);
