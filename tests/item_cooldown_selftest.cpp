@@ -69,7 +69,8 @@ int main() {
     }
     CHECK(!itemcooldown::BuiltinDefinition("example:ender_pearl"));
     CHECK(!itemcooldown::BuiltinDefinition("minecraft:stone"));
-    CHECK(itemcooldown::BuiltinDefinition("minecraft:ender_pearl")->durationTicks == 20);
+    const auto pearl = itemcooldown::BuiltinDefinition("minecraft:ender_pearl");
+    CHECK(pearl && pearl->durationTicks == 20);
 
     json::Value component = json::Value::MakeObject();
     CHECK(!itemcooldown::ComponentDefinition(nullptr));
