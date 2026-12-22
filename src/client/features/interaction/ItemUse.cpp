@@ -322,7 +322,7 @@ namespace perlin::interaction {
         }
         UpdateHotbar(f);
         const bool spectator = hudState.mode == ui::GameMode::Spectator;
-        const bool creative = live ? live->GameType() == 1 : hudState.mode == ui::GameMode::Creative;
+        const bool creative = (live ? SessionGameMode(*live) : hudState.mode) == ui::GameMode::Creative;
         const ui::HudItem& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
         if (levelRenderer)
             UpdateTechnicalBlocks(held, creative, live);

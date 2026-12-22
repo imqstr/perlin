@@ -37,7 +37,7 @@ namespace perlin::interaction {
         static constexpr int kSpectatorSpeeds[5] = {1, 2, 5, 10, 20};
         // Java spectators never change InventoryPlayer.currentItem: number keys belong to the
         // spectator menu and the wheel changes the local fly speed by 0.005 per event.
-        if (live && live->IsJava() && live->GameType() == 6) {
+        if (live && live->IsJava() && SessionGameMode(*live) == ui::GameMode::Spectator) {
             if (newSlot >= 0)
                 live->javaScreens
                     .OpenSpectatorMenu(); // GuiSpectator.onHotbarSelected opens the SpectatorMenu
@@ -366,8 +366,8 @@ namespace perlin::interaction {
             return;
         }
         const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-        if (live.GameType() != 1 || !input.Captured() || input.TextMode() || replayPlaying() ||
-            !inputManager.IsDown(Action::Attack) || inputManager.Pressed(Action::Attack) ||
+        if (SessionGameMode(live) != ui::GameMode::Creative || !input.Captured() || input.TextMode() ||
+            replayPlaying() || !inputManager.IsDown(Action::Attack) || inputManager.Pressed(Action::Attack) ||
             !TrackCreativeHold(live, held)) {
             heldDestroy.Reset();
             return;

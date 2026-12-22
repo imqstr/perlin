@@ -207,10 +207,10 @@ namespace perlin::interaction {
 
     // The adventure-mode rules shared by clickBlock and onPlayerDestroyBlock.
     bool Player::JavaMayEdit(GameSession& live, int x, int y, int z) const {
-        const int type = live.GameType();
-        if (type == 6)
+        const auto mode = SessionGameMode(live);
+        if (mode == ui::GameMode::Spectator)
             return false;
-        if (type != 2)
+        if (mode != ui::GameMode::Adventure)
             return true;
         const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
         if (held.Empty())
@@ -227,8 +227,8 @@ namespace perlin::interaction {
 
     // PlayerControllerMP.onPlayerDestroyBlock.
     bool Player::JavaDestroyBlock(GameSession& live, int x, int y, int z) {
-        const int type = live.GameType();
-        if (type == 1 && Sword(live.javaInventory.HeldStack().id))
+        const auto mode = SessionGameMode(live);
+        if (mode == ui::GameMode::Creative && Sword(live.javaInventory.HeldStack().id))
             return false;
         const uint16_t raw = RawAt(live, x, y, z);
         if (!JavaMayEdit(live, x, y, z) || raw == 0)
@@ -252,13 +252,14 @@ namespace perlin::interaction {
     // PlayerControllerMP.clickBlock.
     bool Player::JavaClickBlock(GameSession& live, int x, int y, int z, int face) {
         const uint16_t raw = RawAt(live, x, y, z);
-        if (live.GameType() == 6 || (live.GameType() == 2 && !JavaMayEdit(live, x, y, z)))
+        if (SessionGameMode(live) == ui::GameMode::Spectator ||
+            (SessionGameMode(live) == ui::GameMode::Adventure && !JavaMayEdit(live, x, y, z)))
             return false;
         if (!BorderContains(live, x, z))
             return false;
         if (dispatchModInteract(abi::InteractKind::StartBreak, x, y, z, face, 0))
             return false;
-        if (live.GameType() == 1) {
+        if (SessionGameMode(live) == ui::GameMode::Creative) {
             live.javaPlayer.SendDigging(0, x, y, z, face);
             JavaClickBlockCreative(live, x, y, z, face);
             javaCtl.hitDelay = 5;
@@ -290,7 +291,7 @@ namespace perlin::interaction {
             --javaCtl.hitDelay;
             return true;
         }
-        if (live.GameType() == 1 && BorderContains(live, x, z)) {
+        if (SessionGameMode(live) == ui::GameMode::Creative && BorderContains(live, x, z)) {
             javaCtl.hitDelay = 5;
             live.javaPlayer.SendDigging(0, x, y, z, face);
             JavaClickBlockCreative(live, x, y, z, face);
@@ -466,7 +467,7 @@ namespace perlin::interaction {
         if (!modern && !live.IsJava1122())
             JavaSwing(live);
 
-        const bool creative = live.GameType() == 1;
+        const bool creative = SessionGameMode(live) == ui::GameMode::Creative;
         if (aimHit.kind == AimHit::Kind::Entity) {
             if (dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity))
                 return;
@@ -479,10 +480,10 @@ namespace perlin::interaction {
             const bool strong = live.javaPlayer.SprintAttackBonus();
             // PlayerControllerMP.attackEntity / MultiPlayerGameMode.attack reset the
             // cooldown only outside spectator mode.
-            if (live.GameType() != 6)
+            if (SessionGameMode(live) != ui::GameMode::Spectator)
                 live.javaPlayer.ResetAttackCooldown();
             if (modern) {
-                if (known && live.GameType() != 6)
+                if (known && SessionGameMode(live) != ui::GameMode::Spectator)
                     JavaAttack1201(live, target, strong);
 
                 JavaSwing(live);
@@ -490,7 +491,7 @@ namespace perlin::interaction {
             }
 
             // attackTargetEntityWithCurrentItem runs on the client outside spectator mode.
-            if (known && live.GameType() != 6)
+            if (known && SessionGameMode(live) != ui::GameMode::Spectator)
                 JavaAttackLegacy(live, target, strong);
             if (live.IsJava1122())
                 JavaSwing(live);
@@ -599,10 +600,11 @@ namespace perlin::interaction {
         if (javaCtl.leftClickCounter > 0)
             --javaCtl.leftClickCounter;
         for (; javaCtl.swapPresses > 0; --javaCtl.swapPresses)
-            if ((live.IsJava1122() || live.ServerProtocol() == 763) && live.GameType() != 6)
+            if ((live.IsJava1122() || live.ServerProtocol() == 763) &&
+                SessionGameMode(live) != ui::GameMode::Spectator)
                 live.Inventory().SwapOffhand();
         for (; javaCtl.dropPresses > 0; --javaCtl.dropPresses)
-            if (live.GameType() != 6)
+            if (SessionGameMode(live) != ui::GameMode::Spectator)
                 live.Actions().DropSelected(javaCtl.dropAll ? 0 : 1);
         const bool useDown = inputManager.IsDown(Action::Use);
         if (usingItem) {

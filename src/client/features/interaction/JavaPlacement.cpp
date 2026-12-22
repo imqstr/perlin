@@ -203,8 +203,9 @@ namespace perlin::interaction {
                                float hx, float hy, float hz, bool offhand) {
         (void)hx;
         (void)hz;
-        const int type = live.GameType();
-        const bool creative = type == 1, allowEdit = type == 0 || type == 1;
+        const auto mode = SessionGameMode(live);
+        const bool creative = mode == ui::GameMode::Creative;
+        const bool allowEdit = mode == ui::GameMode::Survival || creative;
         const uint16_t clicked = RawAt(live, x, y, z);
         const int cid = BlockId(clicked);
         const int ox = x + kFaceOffset[face][0], oy = y + kFaceOffset[face][1], oz = z + kFaceOffset[face][2];
@@ -216,7 +217,7 @@ namespace perlin::interaction {
         const auto mayEdit = [&](int px, int py, int pz, int side) {
             if (allowEdit)
                 return true;
-            if (type != 2)
+            if (mode != ui::GameMode::Adventure)
                 return false;
             const auto tag = java::SlotNbt(held);
             const java::Nbt* list = tag ? tag->Find("CanPlaceOn") : nullptr;
@@ -561,8 +562,9 @@ namespace perlin::interaction {
                                      float hx, float hy, float hz, bool offhand) {
         if (!BorderContains(live, x, z))
             return false;
-        const int type = live.GameType();
-        const bool spectator = type == 6, allowEdit = type == 0 || type == 1;
+        const auto mode = SessionGameMode(live);
+        const bool spectator = mode == ui::GameMode::Spectator;
+        const bool allowEdit = mode == ui::GameMode::Survival || mode == ui::GameMode::Creative;
         bool activated = false;
         if (!spectator) {
             const uint16_t raw = RawAt(live, x, y, z);
@@ -584,8 +586,8 @@ namespace perlin::interaction {
                                               : java::Empty(held);
             const bool shulkerBox = live.IsJava1122() && BlockId(raw) >= 219 && BlockId(raw) <= 234;
             if ((!player.Sneaking() || emptyHands) &&
-                (shulkerBox ||
-                 BlockActivates(raw, held.id, held.damage, allowEdit, type == 1, tile, potEmpty))) {
+                (shulkerBox || BlockActivates(raw, held.id, held.damage, allowEdit,
+                                              mode == ui::GameMode::Creative, tile, potEmpty))) {
                 activated = true;
                 if (BlockId(raw) == 137)
                     live.javaScreens.OpenCommandBlock(x, y, z); // CommandBlockLogic.tryOpenEditCommandBlock
@@ -636,7 +638,7 @@ namespace perlin::interaction {
             context.hunger = static_cast<int>(vitals.hunger);
 
         context.invulnerable = live.javaPlayer.Invulnerable();
-        context.creative = live.GameType() == 1;
+        context.creative = SessionGameMode(live) == ui::GameMode::Creative;
         context.gliding = state.gliding;
         if (name == "minecraft:trident")
             context.wet = state.inWater || RainingOnPlayer(live);
@@ -704,7 +706,7 @@ namespace perlin::interaction {
     }
 
     bool Player::JavaUseHeld(GameSession& live, const java::Slot& held, bool offhand) {
-        if (live.GameType() == 6)
+        if (SessionGameMode(live) == ui::GameMode::Spectator)
             return false;
         if (live.ServerProtocol() == 763)
             return JavaUseHeld1201(live, held, offhand);
@@ -717,7 +719,7 @@ namespace perlin::interaction {
             return false;
         if (live.IsJava1122() && live.ItemUseOnCooldown(hud.name))
             return false;
-        const bool creative = live.GameType() == 1;
+        const bool creative = SessionGameMode(live) == ui::GameMode::Creative;
         bool arrow = false;
         for (int i = 9; i < (modern ? 46 : 45) && !arrow; ++i) {
             const int id = live.javaInventory.PlayerStack(i).id;
@@ -756,7 +758,7 @@ namespace perlin::interaction {
             bool useItem = true;
             const java::Slot held =
                 offhand ? live.javaInventory.PlayerStack(45) : live.javaInventory.HeldStack();
-            const int type = live.GameType();
+            const auto mode = SessionGameMode(live);
             if (aimHit.kind == AimHit::Kind::Entity) {
                 entity::Entity target;
                 if (live.Entities().Find(aimHit.entity, target) &&
@@ -766,16 +768,18 @@ namespace perlin::interaction {
                         static_cast<float>(aimHit.point.y - target.pos.y),
                         static_cast<float>(aimHit.point.z - target.pos.z), offhand);
                     // EntityArmorStand.interactAt succeeds on the client unless it is a marker.
-                    if (type != 6 && target.type == "minecraft:armor_stand" && target.boxWidth > 0.0f) {
+                    if (mode != ui::GameMode::Spectator && target.type == "minecraft:armor_stand" &&
+                        target.boxWidth > 0.0f) {
                         useItem = false;
                     } else {
                         live.javaPlayer.SendInteract(aimHit.entity, offhand);
-                        if (type == 1 && target.type == "minecraft:minecart" && target.variant == 6)
+                        if (mode == ui::GameMode::Creative && target.type == "minecraft:minecart" &&
+                            target.variant == 6)
                             live.javaScreens.OpenCommandMinecart(
                                 aimHit.entity); // EntityMinecartCommandBlock.interactFirst
                         const auto& hud = offhand ? hudState.offhand
                                                   : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-                        if (type != 6 &&
+                        if (mode != ui::GameMode::Spectator &&
                             InteractSucceeds(target.type, target.isPlayer,
                                              (target.flags & entity::flag::Baby) != 0, player.Sneaking(),
                                              target.variant, held.id, !hud.customName.empty(), false))

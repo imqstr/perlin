@@ -29,6 +29,10 @@
 #include <vector>
 
 namespace perlin::interaction {
+    inline ui::GameMode SessionGameMode(const GameSession& session) {
+        return static_cast<ui::GameMode>(session.GameType());
+    }
+
     struct LocalCrack {
         bool active = false;
         int x = 0, y = 0, z = 0, stage = 0;
