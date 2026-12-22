@@ -26,10 +26,11 @@ namespace perlin::screen {
         m.navigate = navigate;
         const bool redesigned = ui::UiExperiments() && this->view == pause_view::kOptions &&
                                 optionsUi.page == options_page::kMain;
-        if (redesigned && panelSaved && !down && !leftDown && optionsUi.bindCapture < 0 && !panel.focused && !optionsUi.rightDown &&
-            !host.input.IsMouseDown(Mouse::Right) && optionsUi.typingRow < 0 && !host.inputManager.Scroll() &&
-            panel.lastX == mx && panel.lastY == my && guiW == panel.lastWidth && guiH == panel.lastHeight &&
-            now < panel.refresh && !optionsUi.signature.empty() && hud.Overlay().HasOverlay()) {
+        if (redesigned && panelSaved && !down && !leftDown && optionsUi.bindCapture < 0 && !panel.focused &&
+            !optionsUi.rightDown && !host.input.IsMouseDown(Mouse::Right) && optionsUi.typingRow < 0 &&
+            !host.inputManager.Scroll() && panel.lastX == mx && panel.lastY == my &&
+            guiW == panel.lastWidth && guiH == panel.lastHeight && now < panel.refresh &&
+            !optionsUi.signature.empty() && hud.Overlay().HasOverlay()) {
             hud.Overlay().MouseMove(mx / scale, my / scale);
             hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
             return;
@@ -412,6 +413,11 @@ namespace perlin::screen {
                                       pick((safe + 1) % static_cast<int>(names.size()));
                               }});
             m.rows.back().locked = !enabled;
+            if (m.panel) {
+                m.rows.back().items = names;
+                m.rows.back().select = std::move(pick);
+                m.rows.back().choice = true;
+            }
         };
         const auto rule = [&](const std::string& label, const std::string& key, bool enabled) {
             const bool on = ruleValue(key) != 0;
@@ -666,7 +672,8 @@ namespace perlin::screen {
         const bool updates = services.updateSupported();
         if (updates)
             m.Toggle(i18n::TrOr("perlin.options.autoUpdate", "Auto Update"), services.options.autoUpdate);
-        m.Toggle("Hot Reload On Save", services.options.hotReload);
+        if (!m.panel)
+            m.Toggle("Hot Reload On Save", services.options.hotReload);
         m.rows.back().wide = !updates;
         if (updates && services.updateChoices && services.selectUpdate) {
             for (const auto& [id, label] : services.updateChoices()) {

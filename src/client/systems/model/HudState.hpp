@@ -89,6 +89,8 @@ namespace perlin::ui {
     };
 
     struct HudState {
+        int fpsCounter = 0, hudOpacity = 100, hudTextBackground = 0;
+        bool hudContrast = false;
         std::vector<HudSlotOverlay> slotOverlays;
         std::vector<HudBossBar> bossBars;
 

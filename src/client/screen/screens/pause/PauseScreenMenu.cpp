@@ -59,6 +59,8 @@ namespace perlin::screen {
         }
         if (!this->IsOpen() || this->view == pause_view::kMenu) {
             if (panelSaved) {
+                storageUi.initialized = false;
+                storageUi.confirming = false;
                 panelSaved.reset();
                 panel = {};
                 optionsUi.drag = optionsUi.typingRow = -1;
@@ -129,9 +131,11 @@ namespace perlin::screen {
                     panel.refresh = {};
                     if (panel.dropdown >= 0) {
                         panel.dropdown = -1;
-                        if (!t.character && t.key == Key::Escape) continue;
+                        if (!t.character && t.key == Key::Escape)
+                            continue;
                     }
-                    if (!t.character && t.key == Key::Escape && panel.back && panel.search.empty() && !panel.focused) {
+                    if (!t.character && t.key == Key::Escape && (panel.back || panel.shaderEditor) &&
+                        panel.search.empty() && !panel.focused) {
                         panel.Back(optionsUi.scroll);
                         continue;
                     }
@@ -203,7 +207,8 @@ namespace perlin::screen {
                                 live->javaScreens.SetAdvancementsOpen(false);
                         }
 
-                        if (panelSaved) CommitPanelPacks();
+                        if (panelSaved)
+                            CommitPanelPacks();
                         services.options.Save();
                         this->view = pause_view::kMenu;
                         optionsUi.signature.clear();
@@ -634,7 +639,11 @@ namespace perlin::screen {
             }
             break;
         }
-        services.options.Save();
+        if (panelSaved)
+            panel.changed.set(
+                size_t(optionsUi.bindDevice ? settings::Page::Controller : settings::Page::Mouse));
+        else
+            services.options.Save();
         optionsUi.signature.clear();
     }
 
@@ -689,9 +698,13 @@ namespace perlin::screen {
                     captured = true;
                 }
             if (captured) {
+                if (panelSaved && optionsUi.bindCapture < 1000)
+                    panel.changed.set(
+                        size_t(optionsUi.bindDevice ? settings::Page::Controller : settings::Page::Mouse));
                 optionsUi.bindCapture = -1;
                 host.input.SetPadCapture(false);
-                services.options.Save();
+                if (!panelSaved)
+                    services.options.Save();
                 optionsUi.signature.clear();
             }
             this->leftDown = down;
@@ -807,13 +820,15 @@ namespace perlin::screen {
         if (target) {
             // Include actions that the classic page does not list.
             for (size_t i = 0; i < kActionCount; ++i) {
-                if (std::find(rowAction.begin(), rowAction.end(), int(i)) != rowAction.end()) continue;
+                if (std::find(rowAction.begin(), rowAction.end(), int(i)) != rowAction.end())
+                    continue;
                 const auto action = static_cast<Action>(i);
                 const auto& binding = BindingOf(action);
                 ui::KeybindRow row;
                 const std::string id = ActionId(action);
-                row.label = i18n::TrOr(id.c_str(), action == Action::Look ? "Look" :
-                                      action == Action::Pause ? "Pause" : id.c_str());
+                row.label = i18n::TrOr(id.c_str(), action == Action::Look    ? "Look"
+                                                   : action == Action::Pause ? "Pause"
+                                                                             : id.c_str());
                 row.value = keyText(binding);
                 row.canReset = !(binding == defaults[i]);
                 rows.push_back(row);
@@ -845,9 +860,10 @@ namespace perlin::screen {
         }
         if (target) {
             const int device = optionsUi.bindDevice;
-            const auto category = device ? settings::Page::Controller : settings::Page::Bindings;
-            if (std::any_of(optionsUi.bindUndo.begin(), optionsUi.bindUndo.end(),
-                            [device](const auto& u) { return u.device == device; })) {
+            const auto category = device ? settings::Page::Controller : settings::Page::Mouse;
+            if (std::any_of(optionsUi.bindUndo.begin(), optionsUi.bindUndo.end(), [device](const auto& u) {
+                    return u.device == device;
+                })) {
                 target->Group(category, "Bindings");
                 target->rows.emplace_back("Last binding change", "Undo", -1.f, [this, device](float, bool) {
                     optionsUi.bindDevice = device;
@@ -858,11 +874,13 @@ namespace perlin::screen {
             for (size_t i = 0; i < rows.size(); ++i) {
                 const auto& row = rows[i];
                 if (row.header) {
-                    target->Group(category, row.label.c_str());
+                    target->Group(category,
+                                  row.label == "Movement" ? "Movement Bindings" : row.label.c_str());
                     continue;
                 }
                 const int action = rowAction[i];
-                const auto valueLabel = optionsUi.bindCapture == action ? std::string("Press a key...") : row.value;
+                const auto valueLabel =
+                    optionsUi.bindCapture == action ? std::string("Press a key...") : row.value;
                 target->rows.emplace_back(row.label, valueLabel, -1.f, [this, device, action](float, bool) {
                     optionsUi.bindDevice = device;
                     optionsUi.bindCapture = action;
@@ -872,13 +890,38 @@ namespace perlin::screen {
                 });
                 auto& result = target->rows.back();
                 result.action = true;
-                result.keywords = "keybind rebind " + row.value;
-                if (action < 1000) result.keywords += " " + std::string(ActionId(static_cast<Action>(action)));
+                result.keywords = "key bindings keybind rebind clear unbind " + row.value;
+                result.clearKey = [this, device, action] {
+                    optionsUi.bindDevice = device;
+                    if (action < 1000) {
+                        SetBindingOf(static_cast<Action>(action), Binding{});
+                        panel.changed.set(
+                            size_t(device ? settings::Page::Controller : settings::Page::Mouse));
+                    } else {
+                        const auto keys = services.manager.Keys();
+                        const size_t idx = action - 1000;
+                        if (idx >= keys.size())
+                            return;
+                        const auto& key = keys[idx];
+                        optionsUi.bindUndo.push_back(
+                            {-1, device, key.plugin, key.id, Binding::Parse(key.binding)});
+                        services.manager.SetKeyBinding(key.plugin, key.id, Binding{}.Serialize());
+                    }
+                    optionsUi.signature.clear();
+                };
+                if (optionsUi.bindCapture != action &&
+                    (action < 1000
+                         ? BindingOf(static_cast<Action>(action)).device == Binding::Device::None
+                         : Binding::Parse(pluginKeys[action - 1000].binding).device == Binding::Device::None))
+                    result.value = "Unbound";
+                if (action < 1000)
+                    result.keywords += " " + std::string(ActionId(static_cast<Action>(action)));
                 if (row.canReset) {
                     result.resetKey = [this, device, action, value = defaults[action]] {
                         optionsUi.bindDevice = device;
                         SetBindingOf(static_cast<Action>(action), value);
-                        services.options.Save();
+                        panel.changed.set(
+                            size_t(device ? settings::Page::Controller : settings::Page::Mouse));
                     };
                 }
             }
@@ -922,7 +965,8 @@ namespace perlin::screen {
         }
         hud.Overlay().MouseMove(gx, gy);
         hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
-        if (optionsUi.bindCapture >= 0) return CaptureBinding(f);
+        if (optionsUi.bindCapture >= 0)
+            return CaptureBinding(f);
         host.input.SetPadCapture(false);
         const auto inside = [&](float x, float y, float w, float h) {
             return gx >= x && gx < x + w && gy >= y && gy < y + h;

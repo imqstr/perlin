@@ -1,4 +1,5 @@
 #include "client/ui/UiAnimation.hpp"
+#include "client/ui/SceneKit.hpp"
 #include "client/ui/AssetServices.hpp"
 #include "client/ui/Hud.hpp"
 #include "client/ui/ChatRows.hpp"
@@ -359,7 +360,8 @@ namespace perlin::ui {
             }
         }
         const double warmMs = stage();
-        Log("ui", "hud prepared: glyphs {} ms, pack ui {} ms, scan {} ms, chat rules {} ms, build {} ms, images {} ms",
+        Log("ui",
+            "hud prepared: glyphs {} ms, pack ui {} ms, scan {} ms, chat rules {} ms, build {} ms, images {} ms",
             glyphMs, extractMs, scanMs, rulesMs, buildMs, warmMs);
         return ready;
     }
@@ -492,8 +494,7 @@ namespace perlin::ui {
             serverPacksChangedAt = now;
         }
 
-        if (serverPacksChangedAt >= 0.0 && now - serverPacksChangedAt > 0.3 &&
-            !serverPacks.Mounting()) {
+        if (serverPacksChangedAt >= 0.0 && now - serverPacksChangedAt > 0.3 && !serverPacks.Mounting()) {
             serverPacksChangedAt = -1.0;
             // A new generation can replace files in an existing extraction directory.
             reloadRequested = true;
@@ -536,8 +537,7 @@ namespace perlin::ui {
         const uint64_t signature = incomingSignature;
         const uint64_t currentFontVersion = uint64_t(McFont::Instance().Version()) + TenFont::Revision();
         if (!rebuilt && !resized && !animTick && signature == lastSignature &&
-            fontVersion == currentFontVersion &&
-            filterVersion == HudFilterVersion()) {
+            fontVersion == currentFontVersion && filterVersion == HudFilterVersion()) {
             backend.Update();
             return scale;
         }
@@ -560,7 +560,8 @@ namespace perlin::ui {
             evaluated = EvaluateTree(*tree, *data, services, evalCache, guiW, guiH);
             if (explain) {
                 const double ms =
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                        .count();
                 static auto lastReport = std::chrono::steady_clock::time_point{};
                 if (ms > 4.0 && std::chrono::steady_clock::now() - lastReport > std::chrono::seconds(2)) {
                     lastReport = std::chrono::steady_clock::now();
@@ -568,9 +569,9 @@ namespace perlin::ui {
                     for (size_t i = 0; i < evalCache.volatileReasons.size() && i < 6; ++i)
                         reasons += " " + evalCache.volatileReasons[i].first + "=" +
                                    std::to_string(evalCache.volatileReasons[i].second);
-                    Log("profile", "hud layout {} ms: rebuilt {} reused {} (anim {}, signature {}){}", std::round(ms * 10.0) / 10.0,
-                        evalCache.rebuiltControls, evalCache.reusedControls, animTick, signature != 0,
-                        reasons);
+                    Log("profile", "hud layout {} ms: rebuilt {} reused {} (anim {}, signature {}){}",
+                        std::round(ms * 10.0) / 10.0, evalCache.rebuiltControls, evalCache.reusedControls,
+                        animTick, signature != 0, reasons);
                 }
             }
         }
@@ -591,6 +592,17 @@ namespace perlin::ui {
             lastEmitSignature = signature;
             document = emitter.Emit(*evaluated, guiW, guiH);
             AppendScreenAnimation(state, document);
+            document.scene.opacityPercent = state.hudOpacity;
+            document.scene.textBackdrop = state.hudTextBackground;
+            document.scene.contrast = state.hudContrast;
+            if (state.fpsCounter > 0 && state.visible) {
+                SceneBuilder counter(document.scene.nodes);
+                auto& label = kit::Label(counter, 4, 4, 80, "clip",
+                                         kit::Plain(std::to_string(state.fpsCounter) + " fps"));
+                label.family = "minecraft-shadow";
+                label.h = 11;
+                label.z = "100";
+            }
             if (state.chatOpen && !state.chatTooltip.empty()) {
                 SceneBuilder tooltip(document.scene.nodes);
                 AddTooltip(tooltip, {{state.chatTooltip}}, state.chatTooltipX, state.chatTooltipY,

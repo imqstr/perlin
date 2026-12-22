@@ -753,6 +753,10 @@ namespace perlin::worldview {
                 return true;
             };
         }
+        const bool customDensity = ui::UiExperiments();
+        const int amount = customDensity ? options.particleAmount : 100;
+        const unsigned hidden = customDensity ? particles.SetDensity(amount, options.particleRates) : 0u;
+        dataParticles.SetDensity(customDensity && !options.packParticles ? 0 : amount);
         particleLevel = &entityLevel;
         particle::WorldAccess pw;
         if (live && live->IsJava() &&
@@ -896,8 +900,7 @@ namespace perlin::worldview {
         dataParticles.Update(f.localPaused ? 0.0f : std::min(dt, 0.1f), dataWorld);
         particleQuads.clear();
         pw.frustum = ein.frustum;
-        particles.Collect(static_cast<float>(particleClock / 0.05), pw, particleQuads,
-                          ui::UiExperiments() ? options.hiddenParticleKinds : 0u);
+        particles.Collect(static_cast<float>(particleClock / 0.05), pw, particleQuads, hidden);
         fireSprites.clear();
         for (const entity::Entity& burner : entities) {
             const bool selfBurning = burner.isSelf && hudState.burning;
@@ -914,9 +917,9 @@ namespace perlin::worldview {
             sprite.width = (burner.boxWidth > 0.0f ? burner.boxWidth : 0.6f * burner.scale);
             sprite.height = (burner.boxHeight > 0.0f ? burner.boxHeight : 1.8f * burner.scale);
             bool loaded = false;
-            const uint16_t below = entityLevel.GetBlock(
-                static_cast<int>(std::floor(burner.pos.x)), static_cast<int>(std::floor(burner.pos.y - 0.5)),
-                static_cast<int>(std::floor(burner.pos.z)), loaded);
+            const uint16_t below = entityLevel.GetBlock(static_cast<int>(std::floor(burner.pos.x)),
+                                                        static_cast<int>(std::floor(burner.pos.y - 0.5)),
+                                                        static_cast<int>(std::floor(burner.pos.z)), loaded);
             if (loaded) {
                 const std::string blockName = blockPalette.Name(below);
                 sprite.soul = blockName == "minecraft:soul_sand" || blockName == "minecraft:soul_soil";
@@ -925,11 +928,12 @@ namespace perlin::worldview {
         }
         ein.fire = &fireSprites;
         const bool playerEffects = !live || live->Camera().PlayerEffectsEnabled();
-        const bool detachedPlayerEffects = cameraDetached && live && live->Camera().PoseActive() && playerEffects;
+        const bool detachedPlayerEffects =
+            cameraDetached && live && live->Camera().PoseActive() && playerEffects;
         ein.screenFire = hudState.burning && playerEffects && (ein.firstPerson || detachedPlayerEffects) &&
                          hudState.mode != ui::GameMode::Spectator;
         ein.particles = &particleQuads;
-        ein.dataParticles = !ui::UiExperiments() || options.packParticles ? &dataParticles : nullptr;
+        ein.dataParticles = (!customDensity || (amount && options.packParticles)) ? &dataParticles : nullptr;
         // Only lighting is needed after simulation. The collision cache is local to this pass.
         dataWorld.solid = {};
         ein.dataWorld = std::move(dataWorld);

@@ -19,9 +19,15 @@ namespace perlin::screen {
         const auto face = ui::draw::FaceFromFamily("minecraft", 8, false, false);
         for (auto& r : m.rows) {
             l.Add(r.header, !r.description.empty());
+            if (!r.icon.empty())
+                l.height += 8;
+            if (v.StackTools() && (r.clearKey || !r.icon.empty()))
+                l.height += 22;
             if (r.description.empty())
                 continue;
-            const int width = v.ControlX() - l.split - 20;
+            const int width = !r.icon.empty() ? l.right - l.split - 66 - (v.StackTools() ? 0 : v.ToolsWidth())
+                              : r.toggle      ? l.right - l.split - 66
+                                              : v.ControlX() - l.split - 20;
             std::replace(r.description.begin(), r.description.end(), '\n', ' ');
             if (ui::draw::StringWidth(face, r.description) <= width)
                 continue;
@@ -55,12 +61,19 @@ namespace perlin::screen {
         const bool inside = y >= l.top + 2 && y < l.bottom - 2;
         const bool side = x >= l.left && x < l.split;
         const bool content = x >= l.split + 5 && x < l.right;
-        if (panel.dropdown >= 0 && (panel.dropdown >= static_cast<int>(m.rows.size()) ||
-            m.rows[panel.dropdown].label != panel.dropdownLabel || m.rows[panel.dropdown].items.empty()))
+        if (panel.dropdown >= 0 &&
+            (panel.dropdown >= static_cast<int>(m.rows.size()) ||
+             m.rows[panel.dropdown].label != panel.dropdownLabel || m.rows[panel.dropdown].items.empty()))
             panel.dropdown = -1;
         if (inside && !down && !capturing && panel.dropdown < 0 && (side || content))
             (side ? panel.sideScroll : optionsUi.scroll) -= host.inputManager.Scroll() * 22.f;
 
+        if (panel.packDrag >= 0 && down && content) {
+            if (y < l.top + 10)
+                optionsUi.scroll -= 3;
+            if (y >= l.bottom - 10)
+                optionsUi.scroll += 3;
+        }
         auto scroll = [&](int id, int edge, int height, float& pos) {
             const float limit = std::max(0, height - l.viewport());
             pos = std::clamp(pos, 0.f, limit);
@@ -99,24 +112,31 @@ namespace perlin::screen {
                 }
             }
         }
-        v.reset = panel.search.empty() && panel.page != Page::World && panel.page != Page::Resources &&
-                  panel.page != Page::Shaders && panel.page != Page::Storage && panel.page != Page::Bindings;
-        if (click && v.navHover >= 0) panel.dropdown = -1;
+        v.reset = panel.search.empty() && panel.page != Page::World && panel.page != Page::Shaders &&
+                  panel.page != Page::Storage;
+        if (panel.packDrag >= 0 && !down) {
+            if (v.hover >= 0 && std::abs(y - panel.packStart) > 3)
+                panel.MovePack(panel.packDrag, m.rows[v.hover].packIndex);
+            panel.packDrag = -1;
+        }
+        if (click && v.navHover >= 0)
+            panel.dropdown = -1;
         if (panel.dropdown >= 0) {
             const int i = panel.dropdown;
             auto& row = m.rows[i];
             const int total = static_cast<int>(row.items.size());
             const int height = (i + 1 < static_cast<int>(l.row.size()) ? l.row[i + 1] : l.height) - l.row[i];
-            const auto popup = settings::Popup::Place(l.top + 2, l.bottom - 2, v.RowY(i), height, total,
-                panel.first - static_cast<int>(host.inputManager.Scroll() * 2));
+            const auto popup =
+                settings::Popup::Place(l.top + 2, l.bottom - 2, v.RowY(i) + height / 2 - 10, 20, total,
+                                       panel.first - static_cast<int>(host.inputManager.Scroll() * 2));
             panel.first = popup.first;
             v.visible = popup.visible;
             v.dropY = popup.y;
-            v.dropW = std::min(l.right - l.split - 22, std::max(l.control, 164));
+            v.dropW = l.control;
             v.dropX = l.right - 12 - v.dropW;
             const int span = 18 * v.visible;
-            const auto bar = ui::MakeScrollbar(v.dropX + v.dropW - 7, v.dropY, span, 18 * total,
-                                                panel.first, total - v.visible, 4, 7);
+            const auto bar = ui::MakeScrollbar(v.dropX + v.dropW - 7, v.dropY, span, 18 * total, panel.first,
+                                               total - v.visible, 4, 7);
             if (click && bar.Contains(x, y)) {
                 panel.scrolling = 3;
                 panel.grab = bar.Grab(y);
@@ -129,7 +149,8 @@ namespace perlin::screen {
             if ((click || edit) && panel.scrolling != 3) {
                 if (click && v.hot >= 0 && row.select && !row.locked) {
                     row.select(v.hot);
-                    panel.changed.set(static_cast<size_t>(row.category));
+                    if (row.category != Page::World && !row.action)
+                        panel.changed.set(static_cast<size_t>(row.category));
                 }
                 panel.dropdown = -1;
                 optionsUi.signature.clear();
@@ -146,8 +167,11 @@ namespace perlin::screen {
                 optionsUi.signature.clear();
                 return;
             } else if (click && y >= l.footer && y < l.footer + 20) {
-                auto button = [&](int start) { return x >= start && x < start + l.button; };
-                if (panel.back && panel.search.empty() && x >= l.left && x < l.left + std::max(l.button, 62)) {
+                auto button = [&](int start) {
+                    return x >= start && x < start + l.button;
+                };
+                if ((panel.back || panel.shaderEditor) && panel.search.empty() && x >= l.left &&
+                    x < l.left + std::max(l.button, 62)) {
                     panel.Back(optionsUi.scroll);
                     optionsUi.signature.clear();
                     return;
@@ -164,7 +188,7 @@ namespace perlin::screen {
                 if (v.reset && x >= l.left && x < l.left + std::max(l.button, 62)) {
                     RestorePanelPage(panel.page, Options{}, f);
                     panel.changed.set(static_cast<size_t>(panel.page));
-                } else if (panel.changed.any() && button(l.right - 2*l.button - 4)) {
+                } else if (panel.changed.any() && button(l.right - 2 * l.button - 4)) {
                     CommitPanelPacks();
                     services.options.Save();
                     *panelSaved = services.options;
@@ -178,14 +202,33 @@ namespace perlin::screen {
                 }
             } else if (v.hover >= 0) {
                 auto& r = m.rows[v.hover];
-                if (click && !r.locked && r.resetKey && x >= l.right - 50) {
-                    r.resetKey();
+                const int end = v.PackEnd();
+                const int ty = v.ToolY(v.RowY(v.hover), v.Height(v.hover));
+                const bool tools = y >= ty && y < ty + 20 && x >= end - v.ToolsWidth() && x < end;
+                if (click && !r.locked && r.clearKey && tools && x >= end - 72) {
+                    if (x < end - 36) {
+                        if (r.value != "Unbound")
+                            r.clearKey();
+                    } else if (r.resetKey)
+                        r.resetKey();
+                } else if (click && r.packIndex >= 0) {
+                    if (tools && x >= end - 86) {
+                        if (x >= end - 46) {
+                            r.apply(0, true);
+                            panel.changed.set(size_t(Page::Resources));
+                        } else
+                            panel.MovePack(r.packIndex, r.packIndex + (x >= end - 66 ? 1 : -1));
+                    } else {
+                        panel.packDrag = r.packIndex;
+                        panel.packStart = y;
+                    }
                 } else if (click && !r.locked && r.select && !r.items.empty()) {
                     panel.dropdown = v.hover;
                     panel.dropdownLabel = r.label;
                     panel.first = 0;
                     auto current = std::find(r.items.begin(), r.items.end(), r.value);
-                    if (current != r.items.end()) panel.first = std::max(0, int(current - r.items.begin()) - 2);
+                    if (current != r.items.end())
+                        panel.first = std::max(0, int(current - r.items.begin()) - 2);
                     optionsUi.signature.clear();
                     return;
                 } else if (!r.locked && r.apply && (r.fraction < 0 || x >= v.ControlX())) {
@@ -196,6 +239,8 @@ namespace perlin::screen {
                         optionsUi.typingText.clear();
                         optionsUi.typingCommit = false;
                     } else if (click) {
+                        if (r.fraction >= 0 && x > v.ControlX() + l.slider)
+                            return;
                         if (r.fraction >= 0) {
                             optionsUi.drag = v.hover;
                             panel.dragX = x;
@@ -204,15 +249,19 @@ namespace perlin::screen {
                         if (!r.action && r.category != Page::World &&
                             (r.reset || !r.value.empty() || r.fraction >= 0))
                             panel.changed.set(static_cast<size_t>(r.category));
-                        if (r.stops == 5) panel.scalePreview = v.Fraction(x);
-                        else r.apply(v.Fraction(x), true);
+                        if (r.stops == 5)
+                            panel.scalePreview = v.Fraction(x);
+                        else
+                            r.apply(v.Fraction(x), true);
                     }
                 }
             }
         } else if (down && optionsUi.drag >= 0 && x != panel.dragX) {
             panel.dragX = x;
-            if (m.rows[optionsUi.drag].stops == 5) panel.scalePreview = v.Fraction(x);
-            else m.rows[optionsUi.drag].apply(v.Fraction(x), false);
+            if (m.rows[optionsUi.drag].stops == 5)
+                panel.scalePreview = v.Fraction(x);
+            else
+                m.rows[optionsUi.drag].apply(v.Fraction(x), false);
         }
 
         if (panel.scalePreview >= 0 && optionsUi.drag >= 0) {
@@ -230,10 +279,15 @@ namespace perlin::screen {
         const std::string input = ui::TextFieldPlain(panel.search, panel.focused);
         std::string key = "panel|" + input;
         for (int val : {guiW, guiH, v.scroll, v.side, v.hover, v.navHover, static_cast<int>(panel.page),
-                        int(panel.changed.any()), int(panel.focused), panel.dropdown, panel.first, v.hot, int(panel.back), int(down)})
+                        int(panel.changed.any()), int(panel.focused), panel.dropdown, panel.first, v.hot,
+                        int(panel.back), int(panel.shaderEditor), panel.packDrag, int(down)})
             key += "|" + std::to_string(val);
         for (const auto& r : m.rows)
-            key += "|" + r.label + "|" + r.description + "|" + r.value + (r.locked ? "-" : r.resetKey ? "!" : "+") + std::to_string(r.fraction);
+            key += "|" + r.label + "|" + r.description + "|" + r.icon + "|" + r.value +
+                   (r.locked     ? "-"
+                    : r.resetKey ? "!"
+                                 : "+") +
+                   std::to_string(r.fraction);
         if (key != optionsUi.signature || !hud.Overlay().HasOverlay()) {
             optionsUi.signature = std::move(key);
             SubmitPackOverlay(hud, settings::Draw(m, panel, v, guiW, guiH, input), "settings");

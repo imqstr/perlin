@@ -11,8 +11,27 @@ namespace perlin::screen::settings {
         ui::Scrollbar bar, sideBar;
         bool reset = false, down = false;
         explicit View(int w, int h) : layout(w, h), scroll(0), side(0) {}
-        int RowY(int i) const { return layout.top + 2 + layout.row[i] - scroll; }
-        int ControlX() const { return layout.right - 12 - layout.control; }
+        int RowY(int i) const {
+            return layout.top + 2 + layout.row[i] - scroll;
+        }
+        int ControlX() const {
+            return layout.right - 12 - layout.control;
+        }
+        int PackEnd() const {
+            return layout.right - 12;
+        }
+        bool StackTools() const {
+            return layout.right - layout.split < 265;
+        }
+        int ToolsWidth() const {
+            return std::min(146, layout.right - layout.split - 28);
+        }
+        int ToolY(int y, int height) const {
+            return StackTools() ? y + height - 23 : y + height / 2 - 10;
+        }
+        int Height(int i) const {
+            return (i + 1 < int(layout.row.size()) ? layout.row[i + 1] : layout.height) - layout.row[i];
+        }
         float Fraction(float x) const {
             return std::clamp((x - ControlX() - 6.f) / (layout.slider - 12.f), 0.f, 1.f);
         }

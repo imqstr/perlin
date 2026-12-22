@@ -56,6 +56,12 @@ namespace perlin::ui {
         // centring with spaces), whatever glyph is drawn.
         static void SetJavaMetrics(bool on);
         static bool JavaMetrics();
+        void PreferUnicode(bool on) {
+            if (preferUnicode == on)
+                return;
+            preferUnicode = on;
+            ++revision;
+        }
         float Advance(uint32_t cp) const;
         float Width(std::string_view utf8, float scale = 1.0f, bool bold = false) const;
 
@@ -131,6 +137,7 @@ namespace perlin::ui {
             uint32_t revision;
             int x, y, w, h;
         };
+        bool preferUnicode = false;
         mutable uint32_t revision = 0;
         mutable std::vector<DirtyRect> dirty;
         void Touch(int x, int y, int w, int h) const;

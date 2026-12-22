@@ -181,6 +181,10 @@ namespace perlin {
             int renderResolution = -1; // migrate the old upscaler-only scale
             bool jumpTilt = false;
             unsigned hiddenParticleKinds = 0;
+            HudPreferences hudPreferences{};
+            bool forceUnicode = false;
+            int particleAmount = 100;
+            particle::Rates particleRates = particle::NormalRates();
             bool packParticles = true;
             display::FullscreenMode fullscreenMode{};
             bool bedrockAnimations = false;
@@ -389,7 +393,15 @@ namespace perlin {
         o.renderResolution =
             resolution::FromStored(stored.renderResolution, stored.upscaleCustom, o.upscaler != "off");
         o.jumpTilt = stored.jumpTilt;
-        o.hiddenParticleKinds = stored.hiddenParticleKinds;
+        o.hudPreferences = stored.hudPreferences;
+        o.hudPreferences.notificationSeconds = std::clamp(o.hudPreferences.notificationSeconds, 2, 15);
+        o.hudPreferences.opacity = std::clamp(o.hudPreferences.opacity, 0, 100);
+        o.hudPreferences.backgroundOpacity = std::clamp(o.hudPreferences.backgroundOpacity, 0, 100);
+        o.forceUnicode = stored.forceUnicode;
+        o.particleAmount = std::clamp(stored.particleAmount, 0, 200);
+        for (size_t i = 0; i < o.particleRates.size(); ++i)
+            o.particleRates[i] =
+                (stored.hiddenParticleKinds & (1u << i)) ? 0 : std::clamp(stored.particleRates[i], 0, 200);
         o.packParticles = stored.packParticles;
         o.upscaleTargetFps = std::clamp(stored.upscaleTargetFps, 0, 360);
         if (o.upscaler == "taa") {
@@ -693,7 +705,10 @@ namespace perlin {
         stored.androidAdaptive = androidAdaptive;
         stored.renderResolution = renderResolution;
         stored.jumpTilt = jumpTilt;
-        stored.hiddenParticleKinds = hiddenParticleKinds;
+        stored.hudPreferences = hudPreferences;
+        stored.forceUnicode = forceUnicode;
+        stored.particleAmount = particleAmount;
+        stored.particleRates = particleRates;
         stored.packParticles = packParticles;
 
         std::string out;

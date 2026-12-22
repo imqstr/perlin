@@ -22,6 +22,28 @@ static void Check(bool ok, const char* why) {
     }
 }
 
+static void TestParticleDensity() {
+    using namespace particle;
+    ParticleSystem particles;
+    auto rates = NormalRates();
+    rates[size_t(Kind::Smoke)] = 50;
+    rates[size_t(Kind::Heart)] = 0;
+    const auto hidden = particles.SetDensity(100, rates);
+    Check((hidden & (1u << unsigned(Kind::Heart))) != 0, "hide zero-density particles");
+    for (int i = 0; i < 100; ++i) {
+        particles.Spawn(Kind::Smoke, {});
+        particles.Spawn(Kind::Heart, {});
+    }
+    Check(particles.Count() == 50, "per-effect particle density");
+    particles.Clear();
+    particles.SetDensity(200, NormalRates());
+    particles.Spawn(Kind::Smoke, {});
+    Check(particles.Count() == 2, "double particle rate");
+    particles.SetDensity(0, NormalRates());
+    particles.Spawn(Kind::Smoke, {});
+    Check(particles.Count() == 2, "zero particle rate");
+}
+
 static void TestBlockDebris() {
     using namespace particle;
     ParticleSystem particles;
@@ -266,6 +288,7 @@ int main() {
           "disabling hurt tint also suppresses Bedrock arm color");
 
     TestBlockDebris();
+    TestParticleDensity();
     TestJavaParticles();
     TestJavaImpulsePrediction();
     TestJavaVehiclePrediction();

@@ -4,6 +4,7 @@
 #include "client/screen/screens/pause/options/SettingsIcons.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include <cassert>
+#include "client/systems/particle/ParticleDensity.hpp"
 
 int main() {
     using namespace perlin::screen::settings;
@@ -13,7 +14,27 @@ int main() {
     assert(!Matches(Fold("audio size"), "Chat Text Size"));
     assert(Matches(Fold(""), "Anything"));
     assert(Matches(Fold("日本語"), "Language 日本語"));
+    static_assert(int(Page::Resources) + 2 == int(Page::Storage));
+    assert(tiles[int(Page::Mouse)] == "keyboard_mouse");
+    assert(std::string_view(categories[int(Page::Resources)].group) == "Content");
+    assert(std::string_view(categories[int(Page::Storage)].group) == "System");
+    for (int rate : {0, 5, 25, 50, 100, 125, 200}) {
+        perlin::particle::Density density{rate};
+        int emitted = 0;
+        for (int i = 0; i < 100; ++i)
+            emitted += density.Emit();
+        assert(emitted == rate);
+        assert(density.Emit(100) == rate);
+    }
     State state;
+    state.pendingResources = {"a", "b", "c"};
+    state.MovePack(2, 0);
+    assert((state.pendingResources == std::vector<std::string>{"c", "a", "b"}));
+    state.MovePack(0, 3);
+    state.MovePack(0, -1);
+    assert(state.pendingResources.front() == "c");
+    state.MovePack(0, 2);
+    assert(state.pendingResources.back() == "c");
     float scroll = 54;
     state.search = "pack";
     state.Open(Page::Resources, scroll);
@@ -25,17 +46,21 @@ int main() {
     for (int i = 0; i < count; ++i) {
         auto icon = Icon(i);
         assert(icon.width == 12 && icon.height == 12 && icon.pixels.size() == 576);
-        for (int j = 0; j < i; ++j) assert(Icon(j).pixels != icon.pixels);
+        for (int j = 0; j < i; ++j)
+            assert(Icon(j).pixels != icon.pixels);
     }
     for (const int w : {320, 426, 640, 960, 1920}) {
         Layout l(w, w * 9 / 16);
-        for (int row : {l.top + 2, l.top + l.viewport()/2, l.bottom - 26})
+        for (int row : {l.top + 2, l.top + l.viewport() / 2, l.bottom - 26})
             for (int total : {1, 3, 8, 100}) {
                 auto popup = Popup::Place(l.top + 2, l.bottom - 2, row, 26, total, 200);
                 assert(popup.y >= l.top + 2 && popup.y + 18 * popup.visible <= l.bottom - 2);
                 assert(popup.first + popup.visible == total && popup.first >= 0);
             }
-        assert(l.slider == l.control);
+        assert(l.slider < l.control && l.slider > 12);
+        auto below = Popup::Place(0, 200, 10, 20, 3, 0);
+        auto above = Popup::Place(0, 200, 170, 20, 3, 0);
+        assert(below.y == 30 && above.y + above.visible * 18 == 170);
         assert(l.viewport() > 0 && l.slider > 8);
         assert(l.left + std::max(l.button, 62) <= l.right - 3 * l.button - 8);
         for (int i = 0; i < count; ++i) {

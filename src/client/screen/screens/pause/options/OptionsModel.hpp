@@ -53,7 +53,9 @@ namespace perlin::screen {
         int stops = 0;
         std::vector<std::string> items;
         std::function<void(int)> select;
-        std::function<void()> resetKey;
+        std::function<void()> resetKey, clearKey;
+        int packIndex = -1;
+        bool selection = false, selected = false;
     };
 
     struct OptionsModel {
@@ -113,8 +115,11 @@ namespace perlin::screen {
                             }});
             rows.back().choice = true;
             if (panel) {
-                for (const auto& item : values) rows.back().items.push_back(item.second);
-                rows.back().select = [&ref, values = std::move(values)](int i) { ref = values.at(i).first; };
+                for (const auto& item : values)
+                    rows.back().items.push_back(item.second);
+                rows.back().select = [&ref, values = std::move(values)](int i) {
+                    ref = values.at(i).first;
+                };
             }
         }
         void Volume(const char* key, const char* fallback, float& ref) {

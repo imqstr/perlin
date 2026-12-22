@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "util/Log.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 
 namespace perlin::audio {
     namespace {
@@ -35,11 +36,19 @@ namespace perlin::audio {
             });
     }
 
-    void AudioDirector::UpdateListener(GameSession* live) {
+    void AudioDirector::UpdateListener(GameSession* live, bool background) {
         Volumes volumes;
         const SoundSettings& v = deps.options.sound;
-        volumes.v = {v.master,  v.music,   v.record, v.weather, v.block,
-                     v.hostile, v.neutral, v.player, v.ambient, v.voice};
+        volumes.v = {background && ui::UiExperiments() && v.muteUnfocused ? 0.f : v.master,
+                     v.music,
+                     v.record,
+                     v.weather,
+                     v.block,
+                     v.hostile,
+                     v.neutral,
+                     v.player,
+                     v.ambient,
+                     v.voice};
         deps.engine.SetVolumes(volumes);
         const bool atCamera = live && live->Camera().PoseActive() && !live->Camera().AudioAtPlayer();
         const CameraPose p = atCamera ? live->Camera().Pose() : CameraPose{};
@@ -186,10 +195,12 @@ namespace perlin::audio {
         }
         const Camera& c = deps.camera;
         for (const Subtitles::Line& l : subtitles.Visible({c.x, c.y, c.z}, c.yaw - 90.0f, ClockSeconds()))
-            deps.hudState.subtitles.push_back({l.text, l.direction, l.brightness});
+            deps.hudState.subtitles.push_back(
+                {l.text, ui::UiExperiments() && !deps.options.sound.directional ? 0 : l.direction,
+                 l.brightness});
     }
 
-    void AudioDirector::Update(GameSession* live, double now, float dt) {
+    void AudioDirector::Update(GameSession* live, double now, float dt, bool background) {
         OpenOnce();
         if (soundSession != live) {
             deps.sounds.CancelPending();
@@ -218,7 +229,7 @@ namespace perlin::audio {
         deps.sounds.SetJavaMode(live && live->IsJava());
         deps.sounds.Configure(root, deps.packDirectories(),
                               deps.packAssets ? deps.packAssets() : SoundSystem::PackAssets{});
-        UpdateListener(live);
+        UpdateListener(live, background);
         deps.sounds.PumpPending();
         const Camera& c = deps.camera;
         music.Update(now, live && deps.options.sound.music > 0.0f, [&] {

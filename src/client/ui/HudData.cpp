@@ -556,6 +556,10 @@ namespace perlin::ui {
             mix(static_cast<uint64_t>(static_cast<int64_t>(r.score)));
         }
         mix(s.visible);
+        mix(s.fpsCounter);
+        mix(s.hudOpacity);
+        mix(s.hudTextBackground);
+        mix(s.hudContrast);
         mix(static_cast<uint64_t>(s.mode));
         mixf(s.xpProgress);
         mix(s.locatorActive);

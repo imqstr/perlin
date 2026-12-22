@@ -491,7 +491,8 @@ namespace perlin {
 #endif
         {
             frame::ProfileScope profile(frame::Profiler::Audio);
-            audioDirector.Update(f.live, detail::SecondsSince(loop->startedAt, f.frameStart), f.dt);
+            audioDirector.Update(f.live, detail::SecondsSince(loop->startedAt, f.frameStart), f.dt,
+                                 options.sound.muteUnfocused && !platform->WindowFocused());
         }
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)

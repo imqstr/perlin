@@ -1,5 +1,6 @@
 #include "client/systems/model/PauseNavigation.hpp"
 #include "client/ui/GuiViewport.hpp"
+#include "client/systems/text/McFont.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/application/PerlinFrame.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
@@ -46,6 +47,15 @@ namespace perlin {
                                         !live || screens.AnyCoveringOpen());
             if (ui::UiExperiments())
                 hud->Overlay().SetPrimaryDown(pointerUi && input.MenuPrimaryDown());
+            if (ui::UiExperiments()) {
+                const auto& prefs = options.hudPreferences;
+                ui::McFont::Instance().PreferUnicode(options.forceUnicode);
+                hudState.fpsCounter =
+                    prefs.showFps && live && !debugOverlay.state.on ? debugOverlay.state.fps : 0;
+                hudState.hudOpacity = prefs.opacity;
+                hudState.hudTextBackground = prefs.textBackground ? prefs.backgroundOpacity : 0;
+                hudState.hudContrast = prefs.highContrast;
+            }
             hud->Update(hudState, fbW, fbH, replayStudio.GuiScaleOption(fbW, fbH));
             if (pause.optionsUi.touchEditing) {
                 if (!pause.optionsUi.touchEditHidden) {
@@ -160,7 +170,10 @@ namespace perlin {
                 const bool visible =
                     !pause.optionsUi.touchEditing && !replayStudio.Exporting() &&
                     (!scope.Hud() || (live && options.showHud && hudState.visible && !WorldCovered()));
-                const auto card = notifications.Tick(ui::Notifications::Clock::now(), scope, visible);
+                auto card = notifications.Tick(ui::Notifications::Clock::now(), scope, visible,
+                                               options.hudPreferences.notificationSeconds * 1000);
+                if (options.hudPreferences.reduceMotion)
+                    card.offset = 0;
                 notifications.dismiss = hud->Overlay().RenderNotification(
                     card, !scope.Hud(), pointerUi ? input.MouseX() : -1.f, pointerUi ? input.MouseY() : -1.f,
                     titleUp && title.page == ui::TitlePage::Main);

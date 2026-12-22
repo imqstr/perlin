@@ -1,77 +1,19 @@
 #pragma once
 #include "SettingsPanel.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
+#include "util/Resources.hpp"
 
 namespace perlin::screen::settings {
-    // Each tile has a one-pixel rim, ten-pixel field and four local ink shades.
-    struct Tile {
-        Page page;
-        unsigned field, ink, light;
-        std::string_view rows[10];
-    };
-    inline constexpr Tile tiles[] = {
-        {Page::Video,0x293b52,0x4186be,0x91d9ff,{
-            "..........","##########","#*+++++++o","#++*+++++o","#++++++**o","#++++****o","oooooooooo","....oo....","..oooooo..",".........."}},
-        {Page::Quality,0x224747,0x31a798,0x91f7e1,{
-            "..........","..******..",".*##**++*.","*##***++++",".*+**+++o.","..*+*++o..","...*++o...","....*o....","..........",".........."}},
-        {Page::Performance,0x442d22,0xdf8636,0xffd566,{
-            "..........","...****...","..**..**..",".**....+#.",".*....##+.","**...##.++","*...##...+","*...oo...+",".oooooooo.",".........."}},
-        {Page::Animations,0x3d3158,0x926ac8,0xdab0ff,{
-            "..........","**++**++**","++**++**++","..........","*+++#+++++","*+++###+++","*+++####++","*+++##++++","*+++++++++","oooooooooo"}},
-        {Page::Particles,0x263956,0x507cca,0x9ee6ff,{
-            ".......+..","...*..+*+.","..*#*..+..",".*###*....","..*#*...*.","...*...*#*","........*.","..+..+....",".+*+......","..+......."}},
-        {Page::Hud,0x4a272d,0xca414b,0xff979c,{
-            "..........",".oo...oo..","o**+o**+o.","o*#+++++o.","o+++++++o.",".o+++++o..","..o+++o...","...o+o....","....o.....",".........."}},
-        {Page::Chat,0x203e38,0x56a27f,0xb5f1c1,{
-            "..........",".********.","*########+","*#oo#oo##+","*########+","*#oooooo#+","*########+","+++#++++++","..#+......","..+......."}},
-        {Page::Accessibility,0x173a72,0x3167bc,0x82bdff,{
-            "....##....","....##....","..........",".########.","....##....","....##....","...####...","...#..#...","..##..##..",".........."}},
-        {Page::Language,0x1f3857,0x4984bf,0x96d7f7,{
-            "...****...","..*+**+*..",".*++**++*.","*+++**+++*","**********","*+++**+++*","*+++**+++*",".*++**++*.","..*+**+*..","...****..."}},
-        {Page::Mouse,0x414151,0x9197ac,0xe2e4ed,{
-            "....oo....","..**oo**..",".*##oo##+.","*###oo###+","oooooooooo","*+++++++++","*+++++++++","*+++++++++",".+++++++o.","..oooooo.."}},
-        {Page::Bindings,0x463d2d,0xb28549,0xffda8c,{
-            "..........","..........","**********","*#o#o#o#o+","*oooooooo+","*o#o#o#oo+","*oooooooo+","*o######o+","oooooooooo",".........."}},
-        {Page::Controller,0x37354b,0x8377b2,0xd9ccff,{
-            "..........","..........",".***..***.","**+****#**","*+#+++#+++","*###++++++","*+#+++++++","*++....+++","oo......oo",".........."}},
-        {Page::Touch,0x264054,0x5197b1,0x94edff,{
-            "....**....","...*..*...","..*..#.*..","..*..#.*..","...*.#....",".....###..","..##.####.","...######.","....++++..","....oooo.."}},
-        {Page::Audio,0x4d3023,0xb86f34,0xffca72,{
-            "..........",".....####.","..####++#.","..#.....#.","..#.....#.","..#.....#.","..#...**#.","**#...***.","***.......",".........."}},
-        {Page::Appearance,0x513529,0xa26039,0xf1bc7a,{
-            "..........",".++++++++.",".++++++++.",".+*++**++.",".+******+.",".*#o**o#*.",".********.",".**++++**.",".********.",".........."}},
-        {Page::World,0x473423,0x649037,0xaeda60,{
-            "..........","**********","*+++*++*++","++++++*+++","o.+.++..+.","....+..o..","..o.......","......o...","o..o.....o","oooooooooo"}},
-        {Page::Resources,0x403223,0xb57b39,0xffcf83,{
-            "..........","******....","*+++++****","*+++++++++","*#########","*+++++++++","*+++++++++","*+++++++++","oooooooooo",".........."}},
-        {Page::Shaders,0x403152,0xde8454,0xffde89,{
-            "....*.....",".*......*.","...****...","..*####*..","*.*####*.*","..*####*..","...****...","++++++++++","..++++++..","....++...."}},
-        {Page::Storage,0x28343a,0x698394,0xc1d8e2,{
-            "..........",".********.","*+++++++++","*+++++++++","oooooooooo","*++++++##+","oooooooooo","*++++++##+","oooooooooo",".........."}},
-        {Page::Perlin,0x242631,0xa9b0c0,0xf0f3fa,{
-            "..**..**..",".**..*..*.","**..*.**.*","...**....*",".**..****.","*..**....*","*.*..*.**.",".*.**.*..*",".*...*..*.","..***..*.."}}
-    };
-    static_assert([] {
-        if (std::size(tiles) != count) return false;
-        for (int i = 0; i < count; ++i) {
-            if (static_cast<int>(tiles[i].page) != i) return false;
-            for (auto line : tiles[i].rows) if (line.size() != 10) return false;
-        }
-        return true;
-    }());
+    inline constexpr std::string_view tiles[] = {
+        "video_settings", "quality",        "animations",   "particles", "hud",   "chat",
+        "language",       "keyboard_mouse", "controller",   "touch",     "audio", "appearance",
+        "world",          "resource_packs", "shader_packs", "storage",   "perlin"};
+    static_assert(std::size(tiles) == count);
     inline Texture Icon(int index) {
-        const auto& tile = tiles[index];
-        Texture out{12, 12, {}};
-        out.pixels.reserve(12 * 12 * 4);
-        for (int y = 0; y < 12; ++y)
-            for (int x = 0; x < 12; ++x) {
-                const bool rim = !x || !y || x == 11 || y == 11;
-                const char c = rim ? 'o' : tile.rows[y-1][x-1];
-                const unsigned rgb = c == 'o' ? 0x101117 : c == '+' ? tile.ink :
-                                     c == '*' ? tile.light : c == '#' ? 0xf9fbff : tile.field;
-                for (int shift : {16, 8, 0}) out.pixels.push_back(static_cast<unsigned char>(rgb >> shift));
-                out.pixels.push_back(255);
-            }
-        return out;
+        Texture result;
+        std::string png;
+        if (resources::Read("ui/settings/" + std::string(tiles[index]) + ".png", png))
+            LoadTextureMemory(reinterpret_cast<const unsigned char*>(png.data()), png.size(), result);
+        return result;
     }
 }

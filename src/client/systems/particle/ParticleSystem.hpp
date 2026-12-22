@@ -1,4 +1,5 @@
 #pragma once
+#include "ParticleDensity.hpp"
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -75,6 +76,16 @@ namespace perlin::particle {
         std::function<bool(uint16_t, int, int, int, int, TileChoice&)> tileFor;
 
         void Destroy(int x, int y, int z, uint16_t id);
+        unsigned SetDensity(int master, const Rates& rates) {
+            static_assert(static_cast<size_t>(Kind::Totem) + 1 == Rates{}.size());
+            unsigned hidden = 0;
+            for (size_t i = 0; i < rates.size(); ++i) {
+                density[i].percent = (master * rates[i] + 50) / 100;
+                if (!density[i].percent)
+                    hidden |= 1u << i;
+            }
+            return hidden;
+        }
         void Crack(int x, int y, int z, int face, uint16_t id);
         void Spawn(Kind kind, const glm::dvec3& at, const glm::dvec3& velocity = glm::dvec3(0.0),
                    float scale = 1.0f, const glm::vec3& colour = glm::vec3(-1.0f));
@@ -128,6 +139,8 @@ namespace perlin::particle {
             float roll = 0;
             int delay = 0;
         };
+        std::array<Density, Rates{}.size()> density{};
+        void Enqueue(const Particle& particle);
         std::vector<Particle> particles;
         struct Emitter {
             glm::dvec3 at;

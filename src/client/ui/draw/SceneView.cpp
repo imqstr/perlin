@@ -280,7 +280,8 @@ namespace perlin::ui::draw {
                                 continue;
                         }
                         if (n.kind == SceneNode::Box && !n.children.empty() && n.w >= 5 && n.h >= 7) {
-                            c.bevel = HasClass(n, "bevel") || n.children.front().src.starts_with("mcres:ui_menu_btn") ||
+                            c.bevel = HasClass(n, "bevel") ||
+                                      n.children.front().src.starts_with("mcres:ui_menu_btn") ||
                                       (scene.theme == Theme::Form && HasClass(n, "btn"));
                             if (c.bevel)
                                 out.usesHover = true;
@@ -458,7 +459,8 @@ namespace perlin::ui::draw {
                     canvas.Solid(x + 2, y + 4, w - 4, h - 6, face);
                 } else {
                     canvas.Solid(x, y, w, h, border);
-                    canvas.Solid(x + 1, y + 1, w - 2, h - 2, Rgb(hot && !off ? button::hoverShadow : button::shadow));
+                    canvas.Solid(x + 1, y + 1, w - 2, h - 2,
+                                 Rgb(hot && !off ? button::hoverShadow : button::shadow));
                     canvas.Solid(x + 1, y + 1, w - 2, h - 4, rim);
                     canvas.Solid(x + 2, y + 2, w - 4, h - 5, face);
                 }
@@ -470,7 +472,8 @@ namespace perlin::ui::draw {
                     const bool hot = !off && Hot(c.n);
                     Bevel(c.ax, c.ay, c.w, c.h, hot, hot && out.primaryDown, off);
                     if (!off && HasClass(*c.n, "on"))
-                        canvas.Solid(c.ax + 2, c.ay + (hot && out.primaryDown ? 4 : 2), c.w - 4, 1, Rgb(0x80c65a));
+                        canvas.Solid(c.ax + 2, c.ay + (hot && out.primaryDown ? 4 : 2), c.w - 4, 1,
+                                     Rgb(0x80c65a));
                     if (HasClass(*c.n, "focus"))
                         canvas.Solid(c.ax + 2, c.ay + 2, 1, c.h - 5, Rgb(0xffffff));
                     return;
@@ -558,10 +561,10 @@ namespace perlin::ui::draw {
                 if (name.ends_with(".png"))
                     name.remove_suffix(4);
                 const bool off = name == "locked" || name == "disabled";
-                if (!off && name != "default" && name != "hover" && name != "pressed" &&
-                    name != "light" && name != "light_hover" && name != "light_pressed" &&
-                    name != "dark" && name != "dark_hover" && name != "dark_pressed" &&
-                    name != "borderless_light" && name != "borderless_lightpressed")
+                if (!off && name != "default" && name != "hover" && name != "pressed" && name != "light" &&
+                    name != "light_hover" && name != "light_pressed" && name != "dark" &&
+                    name != "dark_hover" && name != "dark_pressed" && name != "borderless_light" &&
+                    name != "borderless_lightpressed")
                     return false;
                 for (int i = c.parent; i >= 0; i = arena[i].parent) {
                     const auto* owner = arena[i].n;
@@ -729,6 +732,13 @@ namespace perlin::ui::draw {
                         const bool clipBox = f.boxW >= 0 && run && run->overflow == "hidden";
                         if (clipBox)
                             canvas.PushClip(fx, top, fx + f.w, top + s.line);
+                        if (scene.textBackdrop || scene.contrast) {
+                            const int opacity = std::max(scene.textBackdrop, scene.contrast ? 85 : 0);
+                            canvas.Solid(fx, baseline - m.ascent, f.w, m.ascent + m.descent,
+                                         Rgb(0, uint8_t(color.a * opacity / 100)));
+                            if (scene.contrast)
+                                color = Rgb(0xffffff, color.a);
+                        }
                         canvas.Text(face, f.text, fx, baseline, color);
                         if (run && (run->strike || run->underline) && !f.text.empty()) {
                             const float pixel = face.size / 8.0f;
@@ -863,6 +873,16 @@ namespace perlin::ui::draw {
                      Rendered& out) {
         Drawer drawer(scene, hover, textures, out);
         drawer.Run();
+        if (scene.opacityPercent < 100) {
+            const unsigned opacity = std::clamp(scene.opacityPercent, 0, 100);
+            for (auto& batch : out.batches)
+                for (auto& vertex : batch.vertices) {
+                    unsigned result = 0;
+                    for (unsigned shift = 0; shift < 32; shift += 8)
+                        result |= (((vertex.abgr >> shift & 255u) * opacity + 50) / 100) << shift;
+                    vertex.abgr = result;
+                }
+        }
     }
 
     int HitTest(const Rendered& r, float x, float y) {

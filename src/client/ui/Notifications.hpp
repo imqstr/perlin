@@ -31,7 +31,9 @@ namespace perlin::ui {
         uint32_t detail = 0;
         bool inWorld = false;
         bool operator==(const NoticeScope&) const = default;
-        bool Hud() const { return !screenId; }
+        bool Hud() const {
+            return !screenId;
+        }
     };
 
     class Notifications {
@@ -79,7 +81,8 @@ namespace perlin::ui {
             if (queue.size() >= 32)
                 queue.erase(queue.begin() + (queue.front().card.serial == active ? 1 : 0));
             queue.push_back({{std::move(title), std::move(body), kind, std::clamp(ms, 100, 30000), ++serial},
-                             server ? std::optional{NoticeScope{}} : std::nullopt, {}});
+                             server ? std::optional{NoticeScope{}} : std::nullopt,
+                             {}});
             pending |= !server;
         }
         void ResetServer() {
@@ -87,8 +90,16 @@ namespace perlin::ui {
                 return e.scope && (e.scope->Hud() || e.scope->inWorld);
             });
         }
-        bool Empty() const { return queue.empty(); }
-        Frame Tick(Clock::time_point now, NoticeScope scope = {}, bool visible = true) {
+        bool Empty() const {
+            return queue.empty();
+        }
+        Frame Tick(Clock::time_point now, NoticeScope scope = {}, bool visible = true,
+                   int defaultMs = Notification::DefaultDurationMs) {
+            const auto durationMs = [defaultMs](const Notification& notification) {
+                return notification.durationMs == Notification::DefaultDurationMs
+                           ? std::clamp(defaultMs, 100, 30000)
+                           : notification.durationMs;
+            };
             dismiss = {};
             if (pending) {
                 for (auto& e : queue)
@@ -103,7 +114,7 @@ namespace perlin::ui {
                 });
                 if (prior != queue.end()) {
                     prior->elapsed += std::max(now - last, Clock::duration::zero());
-                    if (prior->elapsed >= std::chrono::milliseconds(prior->card.durationMs))
+                    if (prior->elapsed >= std::chrono::milliseconds(durationMs(prior->card)))
                         queue.erase(prior);
                 }
                 active = 0;
@@ -119,19 +130,22 @@ namespace perlin::ui {
             active = card.serial;
             last = now;
             const float elapsed = std::chrono::duration<float, std::milli>(entry->elapsed).count();
-            const float duration = static_cast<float>(card.durationMs);
+            const float duration = static_cast<float>(durationMs(card));
             const float enter = std::min(240.f, duration * .25f);
             const float exit = std::min(170.f, duration * .2f);
             const float travel = std::max({0.f, 1.f - elapsed / enter, 1.f - (duration - elapsed) / exit});
             return {&card, travel * travel * travel, std::clamp(1.f - elapsed / duration, 0.f, 1.f)};
         }
+
     private:
         struct Entry {
             Notification card;
             std::optional<NoticeScope> scope;
             Clock::duration elapsed{};
         };
-        static bool OnHud(const Entry& e) { return e.scope && e.scope->Hud(); }
+        static bool OnHud(const Entry& e) {
+            return e.scope && e.scope->Hud();
+        }
         std::deque<Entry> queue;
         Clock::time_point last{};
         uint64_t serial = 0, active = 0;

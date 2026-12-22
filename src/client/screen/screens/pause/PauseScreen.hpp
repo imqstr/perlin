@@ -407,7 +407,7 @@ namespace perlin::screen {
 
     private:
         void UpdateLogsPage(PauseFrame& f);
-        void UpdateStoragePage(PauseFrame& f, const PackMenuInput& in);
+        void UpdateStoragePage(PauseFrame& f, const PackMenuInput& in, OptionsModel* panelModel = nullptr);
         void BuildChatOptions(OptionsModel& m, PauseFrame& f);
         void BuildControlsOptions(OptionsModel& m, PauseFrame& f);
         void BuildJavaShaderSettingsOptions(OptionsModel& m, PauseFrame& f);

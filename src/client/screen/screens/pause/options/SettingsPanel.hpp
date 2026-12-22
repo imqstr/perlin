@@ -12,18 +12,47 @@
 
 namespace perlin::screen::settings {
     enum class Page {
-        Video, Quality, Performance, Animations, Particles, Hud, Chat, Accessibility, Language,
-        Mouse, Bindings, Controller, Touch, Audio, Appearance, World, Resources, Shaders, Storage, Perlin, Count
+        Video,
+        Quality,
+        Animations,
+        Particles,
+        Hud,
+        Chat,
+        Language,
+        Mouse,
+        Controller,
+        Touch,
+        Audio,
+        Appearance,
+        World,
+        Resources,
+        Shaders,
+        Storage,
+        Perlin,
+        Count
     };
     constexpr int count = static_cast<int>(Page::Count);
-    struct Category { const char* group; const char* name; };
-    inline constexpr Category categories[] = {
-        {"Graphics","Video Settings"}, {"","Quality"}, {"","Performance"}, {"","Animations"}, {"","Particles"},
-        {"Interface","HUD"}, {"","Chat"}, {"","Accessibility"}, {"","Language"},
-        {"Controls","Keyboard & Mouse"}, {"","Key Bindings"}, {"","Controller"}, {"","Touch"},
-        {"Game","Audio"}, {"","Appearance"}, {"","World"},
-        {"Content","Resource Packs"}, {"","Shader Packs"}, {"System","Storage"}, {"","Perlin"}
+    struct Category {
+        const char* group;
+        const char* name;
     };
+    inline constexpr Category categories[] = {{"Graphics", "Video Settings"},
+                                              {"", "Quality"},
+                                              {"", "Animations"},
+                                              {"", "Particles"},
+                                              {"Interface", "HUD"},
+                                              {"", "Chat"},
+                                              {"", "Language"},
+                                              {"Controls", "Keyboard & Mouse"},
+                                              {"", "Controller"},
+                                              {"", "Touch"},
+                                              {"Game", "Audio"},
+                                              {"", "Appearance"},
+                                              {"", "World"},
+                                              {"Content", "Resource Packs"},
+                                              {"", "Shader Packs"},
+                                              {"System", "Storage"},
+                                              {"", "Perlin"}};
     static_assert(std::size(categories) == count);
     inline std::string Fold(std::string_view text) {
         std::string result;
@@ -65,13 +94,25 @@ namespace perlin::screen::settings {
         std::string dropdownLabel, previousSearch;
         Page previous = Page::Video;
         float previousScroll = 0, scalePreview = -1;
-        bool back = false;
+        bool back = false, shaderEditor = false;
+        int packDrag = -1;
+        float packStart = 0;
+        void MovePack(int from, int to) {
+            if (from < 0 || to < 0 || from == to || std::max(from, to) >= int(pendingResources.size()))
+                return;
+            auto name = std::move(pendingResources[from]);
+            pendingResources.erase(pendingResources.begin() + from);
+            pendingResources.insert(pendingResources.begin() + to, std::move(name));
+            changed.set(static_cast<size_t>(Page::Resources));
+        }
         void Open(Page target, float& scroll) {
-            if (page != target) {
+            shaderEditor = false;
+            packDrag = -1;
+            if (page != target || !search.empty()) {
                 previous = page;
                 previousScroll = scroll;
                 previousSearch = search;
-                back = target == Page::Bindings || target == Page::Resources || target == Page::Shaders;
+                back = !search.empty();
             }
             page = target;
             search.clear();
@@ -79,6 +120,11 @@ namespace perlin::screen::settings {
             dropdown = -1;
         }
         void Back(float& scroll) {
+            if (shaderEditor) {
+                shaderEditor = false;
+                scroll = 0;
+                return;
+            }
             page = previous;
             scroll = previousScroll;
             search = previousSearch;
@@ -94,7 +140,8 @@ namespace perlin::screen::settings {
     struct Popup {
         int y, visible, first;
         static Popup Place(int top, int bottom, int row, int height, int total, int first) {
-            if (total <= 0) return {top, 0, 0};
+            if (total <= 0)
+                return {top, 0, 0};
             const int below = bottom - row - height;
             const int above = row - top;
             const int n = std::clamp(std::min(total, std::max(above, below) / 18), 1, 8);
@@ -118,7 +165,7 @@ namespace perlin::screen::settings {
             bottom = footer - 5;
             const int space = right - split - 22;
             control = std::max(50, std::min(space / 2, std::max(92, space * 39 / 100)));
-            slider = control;
+            slider = control - std::clamp(control / 3, std::min(49, control - 22), 58);
             button = std::clamp(w / 6, 53, 112);
             for (int i = 0; i < count; ++i) {
                 if (*categories[i].group)
@@ -127,7 +174,9 @@ namespace perlin::screen::settings {
                 sideHeight += 19;
             }
         }
-        int viewport() const { return bottom - top - 4; }
+        int viewport() const {
+            return bottom - top - 4;
+        }
         void Add(bool header, bool description) {
             row.push_back(height);
             height += header ? 20 : description ? 34 : 26;

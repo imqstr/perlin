@@ -1,4 +1,5 @@
 #pragma once
+#include "ParticleDensity.hpp"
 #include <cstdint>
 #include <functional>
 #include <future>
@@ -55,6 +56,9 @@ namespace perlin::particle {
                    const std::string& molangVariables = {}, const std::string& preScript = {});
         bool SpawnBedrockEvent(int event, const glm::dvec3& at, int data);
         void Update(float dt, const DataWorld& world);
+        void SetDensity(int percent) {
+            density.percent = percent;
+        }
         enum class Output { Append, Replace };
         void Collect(const CameraView& camera, const DataWorld& world, std::vector<CustomQuad>& out,
                      Output mode = Output::Append) const;
@@ -182,9 +186,12 @@ namespace perlin::particle {
         // structure-of-arrays batches. Returns false when the definition must
         // use per-particle scopes (variable writes or random numbers); lanes
         // whose inputs are not plain numbers are flagged in `scalarLanes`.
-        bool EvaluateGroup(const Def& d, std::span<const uint32_t> indices, std::span<const ExprPtr* const> exprs,
-                           std::vector<std::vector<double>>& results, std::vector<uint8_t>& scalarLanes) const;
-        void SpawnOne(Live& live);
+        bool EvaluateGroup(const Def& d, std::span<const uint32_t> indices,
+                           std::span<const ExprPtr* const> exprs, std::vector<std::vector<double>>& results,
+                           std::vector<uint8_t>& scalarLanes) const;
+        Density density;
+        void SpawnOne(Live& live, int limit = 4096);
+        void SpawnSample(Live& live);
         double Rand() const;
 
         mutable std::mt19937 rng{0x5eed};

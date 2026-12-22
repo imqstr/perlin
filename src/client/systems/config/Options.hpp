@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/particle/ParticleDensity.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/model/EmoteCatalog.hpp"
 #include "client/systems/config/FullscreenResolution.hpp"
@@ -48,6 +49,7 @@ namespace perlin {
         float master = 1.0f, music = 1.0f, record = 1.0f, weather = 1.0f, block = 1.0f, hostile = 1.0f,
               neutral = 1.0f, player = 1.0f, ambient = 1.0f, voice = 1.0f;
         bool subtitles = false;
+        bool directional = true, muteUnfocused = false;
     };
 
     inline constexpr float kChatMaxScale = 4.0f, kChatMaxWidth = (3840.0f - 40.0f) / 280.0f,
@@ -77,6 +79,15 @@ namespace perlin {
         bool hat = true;
     };
 
+    struct HudPreferences {
+        int opacity = 100;
+        bool showFps = false;
+        int notificationSeconds = 6;
+        bool highContrast = false;
+        bool textBackground = false;
+        int backgroundOpacity = 50;
+        bool reduceMotion = false;
+    };
     struct Options {
         bool webTuned = false;
         static constexpr int kDefaultFpsCap = platform::kDesktop ? 0 : 120;
@@ -181,7 +192,10 @@ namespace perlin {
         int renderResolution = 100;
         bool androidAdaptive = true;
         bool jumpTilt = false;
-        unsigned hiddenParticleKinds = 0;
+        HudPreferences hudPreferences{};
+        bool forceUnicode = false;
+        int particleAmount = 100;
+        particle::Rates particleRates = particle::NormalRates();
         bool packParticles = true;
         int upscaleTargetFps = 0;
         std::string frameGen = "off";

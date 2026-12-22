@@ -15,6 +15,12 @@ int main() {
     using namespace perlin::ui;
     const auto* flag = std::getenv("PERLIN_UI_EXPERIMENTS");
     assert(UiExperiments() == (flag && std::string_view(flag) == "1"));
+    Notifications custom;
+    const auto start = Notifications::Clock::time_point{};
+    custom.Push("Title", "Body");
+    assert(custom.Tick(start, {}, true, 10000).card);
+    assert(custom.Tick(start + 5s, {}, true, 10000).remaining == .5f);
+    assert(!custom.Tick(start + 10s, {}, true, 10000).card);
     StartupMeter meter;
     auto now = std::chrono::steady_clock::time_point{};
     assert(meter.Sample(StartupStage::Window, now) == 0);
@@ -30,7 +36,8 @@ int main() {
         value = next;
     }
     assert(value == 100);
-    for (auto [w, h] : {std::pair{948, 490}, std::pair{1920, 1080}, std::pair{96, 64}, std::pair{320, 180}, std::pair{720, 1280}, std::pair{1365, 767}, std::pair{3840, 2160}}) {
+    for (auto [w, h] : {std::pair{948, 490}, std::pair{1920, 1080}, std::pair{96, 64}, std::pair{320, 180},
+                        std::pair{720, 1280}, std::pair{1365, 767}, std::pair{3840, 2160}}) {
         int last = 0;
         for (int percent = 0; percent <= 100; ++percent) {
             std::array<StartupRect, 5> rects{};

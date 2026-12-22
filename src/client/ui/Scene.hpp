@@ -108,6 +108,8 @@ namespace perlin::ui {
         std::vector<SceneNode> nodes;
         std::map<std::string, std::vector<SceneNode>> lists;
 
+        int opacityPercent = 100, textBackdrop = 0;
+        bool contrast = false;
         bool operator==(const Scene&) const = default;
     };
 

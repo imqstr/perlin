@@ -47,14 +47,14 @@ namespace perlin::audio {
         AudioDirector(const AudioDirector&) = delete;
         AudioDirector& operator=(const AudioDirector&) = delete;
 
-        void Update(GameSession* live, double now, float dt);
+        void Update(GameSession* live, double now, float dt, bool background = false);
         void NoteLocalPlace(int x, int y, int z, Clock::time_point at) {
             lastLocalPlace = {x, y, z, at};
         }
 
     private:
         void OpenOnce();
-        void UpdateListener(GameSession* live);
+        void UpdateListener(GameSession* live, bool background);
         void DispatchRequests(GameSession& live);
         void UpdateMovement(GameSession& live, float dt);
         void UpdateSubtitles();

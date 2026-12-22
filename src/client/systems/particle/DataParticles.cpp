@@ -356,7 +356,8 @@ namespace perlin::particle {
                     d.flipbook = true;
                     Vec(fb->Find("base_UV"), d.baseUv, 2);
                     Vec(fb->Find("size_UV"), d.sizeUv, 2);
-                    if (const Json* st = fb->Find("step_UV"); st && st->IsArray() && st->ArrayOrEmpty().size() >= 2) {
+                    if (const Json* st = fb->Find("step_UV");
+                        st && st->IsArray() && st->ArrayOrEmpty().size() >= 2) {
                         d.stepUv[0] = static_cast<float>(st->ArrayOrEmpty()[0].NumberOr(0));
                         d.stepUv[1] = static_cast<float>(st->ArrayOrEmpty()[1].NumberOr(0));
                     }
@@ -388,10 +389,12 @@ namespace perlin::particle {
                         } else if (g->IsArray()) {
                             for (size_t i = 0; i < g->ArrayOrEmpty().size(); i++) {
                                 glm::vec4 rgba;
-                                if (g->ArrayOrEmpty()[i].IsString() && ParseHex(g->ArrayOrEmpty()[i].StringOrEmpty(), rgba))
+                                if (g->ArrayOrEmpty()[i].IsString() &&
+                                    ParseHex(g->ArrayOrEmpty()[i].StringOrEmpty(), rgba))
                                     d.gradient.stops.emplace_back(
                                         g->ArrayOrEmpty().size() > 1
-                                            ? static_cast<float>(i) / static_cast<float>(g->ArrayOrEmpty().size() - 1)
+                                            ? static_cast<float>(i) /
+                                                  static_cast<float>(g->ArrayOrEmpty().size() - 1)
                                             : 0.0f,
                                         rgba);
                             }
@@ -491,8 +494,8 @@ namespace perlin::particle {
             // curve results stay in this particle's scope.
             vars.clear();
             scope.parent = &e.variables;
-            const double values[12] = {e.age,       e.lifetime,  e.random[0],  e.random[1],
-                                       e.random[2], e.random[3], p->age,       p->lifetime,
+            const double values[12] = {e.age,        e.lifetime,   e.random[0],  e.random[1],
+                                       e.random[2],  e.random[3],  p->age,       p->lifetime,
                                        p->random[0], p->random[1], p->random[2], p->random[3]};
             for (size_t i = 0; i < 12; ++i)
                 vars.SetNumber(sym[i], values[i]);
@@ -521,7 +524,8 @@ namespace perlin::particle {
     }
 
     bool DataParticles::EvaluateGroup(const Def& d, std::span<const uint32_t> indices,
-                                      std::span<const ExprPtr* const> exprs, std::vector<std::vector<double>>& results,
+                                      std::span<const ExprPtr* const> exprs,
+                                      std::vector<std::vector<double>>& results,
                                       std::vector<uint8_t>& scalarLanes) const {
         const auto pure = [](const ExprPtr& e) {
             if (!e || e->IsConstant())
@@ -606,7 +610,8 @@ namespace perlin::particle {
             thread_local std::vector<const double*> inputs;
             inputs.clear();
             for (const auto& input : sig->inputs)
-                inputs.push_back(input.kind == molang::BatchInput::Kind::Variable ? column(input.id) : zeros.data());
+                inputs.push_back(input.kind == molang::BatchInput::Kind::Variable ? column(input.id)
+                                                                                  : zeros.data());
             molang::BatchColumns cols;
             cols.count = n;
             cols.inputs = inputs;
@@ -622,8 +627,9 @@ namespace perlin::particle {
             auto& values = acquire(c.symbol);
             for (size_t k = 0; k < n; ++k) {
                 const double t = range[k] != 0.0 ? input[k] / range[k] : 0.0;
-                values[k] = CurveValue(c.type, static_cast<int>(nodes.size()), t,
-                                       [&](int i) { return nodes[static_cast<size_t>(i)]; });
+                values[k] = CurveValue(c.type, static_cast<int>(nodes.size()), t, [&](int i) {
+                    return nodes[static_cast<size_t>(i)];
+                });
             }
         }
         results.resize(exprs.size());
@@ -786,7 +792,12 @@ namespace perlin::particle {
         }
     }
 
-    void DataParticles::SpawnOne(Live& live) {
+    void DataParticles::SpawnOne(Live& live, int limit) {
+        const int n = density.Emit();
+        for (int i = 0; i < n && live.e.alive < limit; ++i)
+            SpawnSample(live);
+    }
+    void DataParticles::SpawnSample(Live& live) {
         Emitter& e = live.e;
         const Def& d = *e.def;
         if (particles.size() >= 4096)
@@ -903,7 +914,7 @@ namespace perlin::particle {
                     while (e.spawnDebt >= 1.0) {
                         e.spawnDebt -= 1.0;
                         if (e.alive < max)
-                            SpawnOne(live);
+                            SpawnOne(live, max);
                     }
                 }
             }
@@ -913,8 +924,20 @@ namespace perlin::particle {
         // Motion expressions depend only on each particle's own state and its
         // emitter's variables, so every particle of a definition is evaluated
         // in one batch before the sequential update applies the results.
-        enum Motion { Expire, RelPos0, RelPos1, RelPos2, Accel0, Accel1, Accel2, Drag, CollideRadius, RotAccel,
-                      RotDrag, MotionCount };
+        enum Motion {
+            Expire,
+            RelPos0,
+            RelPos1,
+            RelPos2,
+            Accel0,
+            Accel1,
+            Accel2,
+            Drag,
+            CollideRadius,
+            RotAccel,
+            RotDrag,
+            MotionCount
+        };
         struct Group {
             std::vector<uint32_t> indices;
             std::vector<std::vector<double>> results;
@@ -925,7 +948,8 @@ namespace perlin::particle {
         std::vector<uint32_t> rowOf(particles.size(), 0);
         for (size_t i = 0; i < particles.size(); ++i) {
             const Particle& p = particles[i];
-            if (p.def->constantMotion || p.emitter >= emitters.size() || emitters[p.emitter].id != p.emitterId)
+            if (p.def->constantMotion || p.emitter >= emitters.size() ||
+                emitters[p.emitter].id != p.emitterId)
                 continue;
             auto& g = groups[p.def];
             rowOf[i] = static_cast<uint32_t>(g.indices.size());
@@ -971,8 +995,9 @@ namespace perlin::particle {
                 if (d.particleExpire && value(Expire, d.particleExpire, 0) != 0.0)
                     dead = true;
                 if (d.parametric) {
-                    p.pos = p.origin + glm::dvec3(value(RelPos0, d.relPos[0], 0), value(RelPos1, d.relPos[1], 0),
-                                                  value(RelPos2, d.relPos[2], 0));
+                    p.pos =
+                        p.origin + glm::dvec3(value(RelPos0, d.relPos[0], 0), value(RelPos1, d.relPos[1], 0),
+                                              value(RelPos2, d.relPos[2], 0));
                 } else if (d.dynamic) {
                     glm::dvec3 acc(value(Accel0, d.accel[0], 0), value(Accel1, d.accel[1], 0),
                                    value(Accel2, d.accel[2], 0));
@@ -1030,8 +1055,26 @@ namespace perlin::particle {
         out.reserve(written + particles.size());
         // Appearance expressions are evaluated per definition as batches over
         // every visible particle, without building a scope per particle.
-        enum Slot { Size0, Size1, Uv0, Uv1, UvSize0, UvSize1, BaseUv0, BaseUv1, SizeUv0, SizeUv1, MaxFrame, Fps,
-                    Color0, Color1, Color2, Color3, Interpolant, SlotCount };
+        enum Slot {
+            Size0,
+            Size1,
+            Uv0,
+            Uv1,
+            UvSize0,
+            UvSize1,
+            BaseUv0,
+            BaseUv1,
+            SizeUv0,
+            SizeUv1,
+            MaxFrame,
+            Fps,
+            Color0,
+            Color1,
+            Color2,
+            Color3,
+            Interpolant,
+            SlotCount
+        };
         struct Group {
             std::vector<uint32_t> indices;
             std::vector<std::vector<double>> results;
@@ -1077,10 +1120,10 @@ namespace perlin::particle {
                 continue;
             }
             const Def& d = *it->first;
-            const ExprPtr* exprs[SlotCount] = {&d.size[0],   &d.size[1],   &d.uv[0],     &d.uv[1],     &d.uvSize[0],
-                                               &d.uvSize[1], &d.baseUv[0], &d.baseUv[1], &d.sizeUv[0], &d.sizeUv[1],
-                                               &d.maxFrame,  &d.fps,       &d.color[0],  &d.color[1],  &d.color[2],
-                                               &d.color[3],  &d.interpolant};
+            const ExprPtr* exprs[SlotCount] = {
+                &d.size[0],   &d.size[1],   &d.uv[0],     &d.uv[1],     &d.uvSize[0],  &d.uvSize[1],
+                &d.baseUv[0], &d.baseUv[1], &d.sizeUv[0], &d.sizeUv[1], &d.maxFrame,   &d.fps,
+                &d.color[0],  &d.color[1],  &d.color[2],  &d.color[3],  &d.interpolant};
             g.batched = g.indices.size() >= 4 && EvaluateGroup(d, g.indices, exprs, g.results, g.scalarLanes);
             ++it;
         }

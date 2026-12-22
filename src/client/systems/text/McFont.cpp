@@ -672,6 +672,10 @@ namespace perlin::ui {
         }
         if (cp == '\t')
             return glyphs[' '];
+        if (preferUnicode && cp > 32 && cp < glyphs.size() &&
+            (glyphPages.contains(cp >> 8) || hex.contains(cp)))
+            if (const Glyph* g = Dynamic(cp))
+                return *g;
         if (cp < glyphs.size() && (glyphs[cp].advance > 0 || cp == ' '))
             return glyphs[cp];
         if (cp == ' ')
@@ -715,7 +719,7 @@ namespace perlin::ui {
         return gJavaMetrics.load(std::memory_order_relaxed);
     }
     float McFont::Advance(uint32_t codepoint) const {
-        if (JavaMetrics() && codepoint != '\n' && codepoint != '\r')
+        if (!preferUnicode && JavaMetrics() && codepoint != '\n' && codepoint != '\r')
             return static_cast<float>(codepoint == '\t' ? 4 : font189::CharWidth(codepoint));
         return Get(codepoint).advance;
     }

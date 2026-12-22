@@ -26,7 +26,7 @@ namespace perlin::screen {
         m.Volume("soundCategory.player", "Players", services.options.sound.player);
         m.Volume("soundCategory.ambient", "Ambient/Environment", services.options.sound.ambient);
         m.Volume("soundCategory.voice", "Voice/Speech", services.options.sound.voice);
-        m.Group(settings::Page::Accessibility, "Audio");
+        m.Group(settings::Page::Audio, "Subtitles");
         m.Toggle(i18n::TrOr("options.showSubtitles", "Show Subtitles"), services.options.sound.subtitles);
     }
 
@@ -47,15 +47,8 @@ namespace perlin::screen {
             m.rows.push_back(tab);
         }
         const auto bindsRow = [&](const std::string& label, int device) {
-            if (m.panel) {
-                if (device == 0) {
-                    m.rows.emplace_back(label, "Open", -1.f, [this](float, bool click) {
-                        if (click) panel.Open(settings::Page::Bindings, optionsUi.scroll);
-                    });
-                    m.rows.back().action = true;
-                }
+            if (m.panel)
                 return;
-            }
             m.rows.push_back({label, "", -1.0f, [this, device](float, bool click) {
                                   if (click) {
                                       optionsUi.bindDevice = device;
@@ -78,6 +71,7 @@ namespace perlin::screen {
                      services.options.mouseWheelHotbar);
             m.Toggle(i18n::TrOr("perlin.options.centerCursor", "Center Cursor"),
                      services.options.centerCursor);
+            m.Group(settings::Page::Mouse, "Movement");
             m.Choice(i18n::TrOr("key.sprint", "Sprint"), services.options.sprintMode,
                      {{"hold", i18n::TrOr("options.key.hold", "Hold")},
                       {"toggle", i18n::TrOr("options.key.toggle", "Toggle")}});
@@ -127,7 +121,9 @@ namespace perlin::screen {
                                   }});
                 if (m.panel) {
                     m.rows.back().items = {"Touch", "Crosshair"};
-                    m.rows.back().select = [&mode](int i) { mode = i; };
+                    m.rows.back().select = [&mode](int i) {
+                        mode = i;
+                    };
                 }
             }
             {
@@ -138,7 +134,9 @@ namespace perlin::screen {
                                   }});
                 if (m.panel) {
                     m.rows.back().items = {"Joystick", "D-Pad"};
-                    m.rows.back().select = [&dpad](int i) { dpad = i != 0; };
+                    m.rows.back().select = [&dpad](int i) {
+                        dpad = i != 0;
+                    };
                 }
             }
             if (services.options.touchInteraction != 1) {
@@ -357,9 +355,16 @@ namespace perlin::screen {
         m.Header("Hand");
         m.Toggle(i18n::TrOr("options.showHand", "Show Hand"), services.options.hand.show);
         m.Toggle(i18n::TrOr("perlin.options.bobHand", "Hand Bobbing"), services.options.hand.bobHand);
+        m.Group(settings::Page::Animations, "Hands & Items");
         m.Toggle(i18n::TrOr("perlin.options.swing", "Swing Animation"), services.options.hand.swing);
         m.Toggle(i18n::TrOr("perlin.options.equip", "Equip Animation"), services.options.hand.equipAnimation);
         m.Toggle(i18n::TrOr("perlin.options.sway", "Hand Sway"), services.options.hand.sway);
+        if (m.panel)
+            m.Slider("Swing Speed", Percent(services.options.hand.swingSpeed),
+                     (services.options.hand.swingSpeed - .1f) / 1.9f, [this](float f) {
+                         services.options.hand.swingSpeed = .1f + Snap(f, 38.f) * 1.9f;
+                     });
+        m.Group(settings::Page::Appearance, "Hand");
         m.Toggle(i18n::TrOr("options.mainHand.left", "Left Handed"), services.options.hand.leftHanded);
         m.Toggle(i18n::TrOr("perlin.options.offhand", "Show Offhand"), services.options.hand.showOffhand);
         m.Slider(i18n::TrOr("perlin.options.handScale", "Hand Size"), Percent(services.options.hand.scale),

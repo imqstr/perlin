@@ -35,6 +35,17 @@ namespace perlin::particle {
         }
     }
 
+    void ParticleSystem::Enqueue(const Particle& particle) {
+        const int count = density[static_cast<size_t>(particle.kind)].Emit();
+        if (!count)
+            return;
+        particles.push_back(particle);
+        for (int i = 1; i < count && particles.size() < 6000; ++i) {
+            auto& extra = particles.emplace_back(particle);
+            extra.vel += glm::dvec3(Rand() - .5, Rand() - .5, Rand() - .5) * .08;
+        }
+    }
+
     void ParticleSystem::Base(Particle& p, const glm::dvec3& at, const glm::dvec3& velArg) {
         p.pos = p.prev = at;
         glm::dvec3 v = velArg + glm::dvec3(Rand() * 2 - 1, Rand() * 2 - 1, Rand() * 2 - 1) * 0.4;
@@ -55,7 +66,7 @@ namespace perlin::particle {
         // Check the effect budget before starting a burst, never halfway through it.
         if (debris.size() > 500)
             return;
-        const int count = hit ? 1 : 100;
+        const int count = density[static_cast<size_t>(Kind::Terrain)].Emit(hit ? 1 : 100);
         const double radius = hit ? 0.0 : 0.5;
         for (int i = 0; i < count; ++i) {
             auto& fragment = debris.emplace_back();
@@ -134,7 +145,7 @@ namespace perlin::particle {
                     p.tile = choice.tile;
                     p.u = Rand() * 3.0f;
                     p.v = Rand() * 3.0f;
-                    particles.push_back(p);
+                    Enqueue(p);
                 }
     }
 
@@ -192,7 +203,7 @@ namespace perlin::particle {
         p.tile = choice.tile;
         p.u = Rand() * 3.0f;
         p.v = Rand() * 3.0f;
-        particles.push_back(p);
+        Enqueue(p);
     }
 
     void ParticleSystem::Spawn(Kind kind, const glm::dvec3& at, const glm::dvec3& velocity, float scale,
@@ -369,7 +380,7 @@ namespace perlin::particle {
         default:
             return;
         }
-        particles.push_back(p);
+        Enqueue(p);
     }
 
     size_t ParticleSystem::SpawnJavaBurst(const java::ParticleBurst& p, uint16_t block,
@@ -531,17 +542,17 @@ namespace perlin::particle {
                 particle.tile = choice.tile;
                 particle.u = Rand() * 3.f;
                 particle.v = Rand() * 3.f;
-                particles.push_back(particle);
+                Enqueue(particle);
             } else {
                 const auto before = particles.size();
                 Spawn(kind, pos, vel, scale, tint);
                 if (particles.size() == before)
                     continue;
 
-                auto& particle = particles.back();
                 if (p.endTint) {
                     const auto& end = *p.endTint;
-                    particle.endColour = glm::vec3(end[0], end[1], end[2]);
+                    for (auto j = before; j < particles.size(); ++j)
+                        particles[j].endColour = glm::vec3(end[0], end[1], end[2]);
                 }
             }
         }
@@ -836,7 +847,7 @@ namespace perlin::particle {
                 p.colour.g *= 0.8f;
             }
 
-            particles.push_back(p);
+            Enqueue(p);
         }
     }
 
@@ -946,11 +957,13 @@ namespace perlin::particle {
                 }
                 const glm::dvec3 at(bx + ox, y + oy, bz + oz);
                 Spawn(Kind::Smoke, at);
+                const auto start = particles.size();
                 Spawn(Kind::Flame, at);
-                if (kind == kSoulTorch && !particles.empty()) {
-                    particles.back().cellX = 2;
-                    particles.back().cellY = 3;
-                }
+                if (kind == kSoulTorch)
+                    for (auto j = start; j < particles.size(); ++j) {
+                        particles[j].cellX = 2;
+                        particles[j].cellY = 3;
+                    }
                 break;
             }
             case kRedstoneTorch: {
@@ -974,10 +987,11 @@ namespace perlin::particle {
                 break;
             }
             case kBubbleDown: {
+                const auto start = particles.size();
                 Spawn(Kind::Bubble, {bx, y + 0.8, z + Rand()}, glm::dvec3(0.0, -0.2, 0.0));
-                if (!particles.empty()) {
-                    particles.back().gravity = 0.05f;
-                    particles.back().colour = glm::vec3(0.75f, 0.8f, 1.0f);
+                for (auto j = start; j < particles.size(); ++j) {
+                    particles[j].gravity = 0.05f;
+                    particles[j].colour = glm::vec3(0.75f, 0.8f, 1.0f);
                 }
                 break;
             }

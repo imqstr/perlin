@@ -305,7 +305,11 @@ perlin_selftest(material_selftest
     src/client/systems/entity/Materials.cpp
     src/util/JsonValue.cpp)
 
-perlin_selftest(settings_panel_selftest tests/settings_panel_selftest.cpp)
+perlin_selftest(settings_panel_selftest tests/settings_panel_selftest.cpp
+    src/client/systems/resources/TextureLoader.cpp src/util/Resources.cpp src/util/Paths.cpp src/util/Json.cpp)
+target_include_directories(settings_panel_selftest PRIVATE "${stb_SOURCE_DIR}")
+target_link_libraries(settings_panel_selftest PRIVATE glaze::glaze)
+set_tests_properties(settings_panel_selftest PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 perlin_selftest(notification_selftest tests/notification_selftest.cpp)
 add_test(NAME notification_experiment_selftest COMMAND notification_selftest)
 set_tests_properties(notification_experiment_selftest PROPERTIES ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
