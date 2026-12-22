@@ -191,14 +191,14 @@ namespace perlin::ui {
         for (const fs::path& p : Candidates(kind)) {
             std::error_code ec;
             const auto bytes = fs::file_size(p, ec);
-            if (ec || bytes < 64 || bytes > themefonts::kMaxFontBytes)
+            if (ec || bytes < themefonts::kMinFontBytes || bytes > themefonts::kMaxFontBytes)
                 continue;
             std::ifstream in(p, std::ios::binary);
             if (!in)
                 continue;
             auto loaded = std::make_shared<Impl>();
             file::ReadRest(in, loaded->data);
-            if (loaded->data.size() < 64)
+            if (loaded->data.size() < themefonts::kMinFontBytes)
                 continue;
             if (p == themefonts::CachePath(paths::DataDir(), kind) &&
                 !themefonts::ValidTrueType(std::string_view(
