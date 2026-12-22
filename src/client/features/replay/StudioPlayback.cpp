@@ -1,6 +1,7 @@
 #include "client/systems/multiplayer/bedrock/ReplayPackets.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "util/Version.hpp"
+#include "client/features/replay/PlaybackControls.hpp"
 #include "client/features/replay/Studio.hpp"
 
 #include "client/systems/i18n/Lang.hpp"
@@ -28,9 +29,6 @@ namespace perlin::replay {
 
     namespace {
         using Clock = std::chrono::steady_clock;
-
-        const double kSpeeds[] = {0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0};
-        constexpr int kSpeedCount = 8;
     }
 
     Studio::Studio(Deps d)
@@ -388,7 +386,6 @@ namespace perlin::replay {
     }
 
     bool Studio::UpdateScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
-        (void)live;
         const auto now = Clock::now();
         if (host.PauseOpen()) {
             ReleaseCameraInput();
@@ -430,8 +427,8 @@ namespace perlin::replay {
         };
         const bool kSpace = keyEdge(Key::Space), kLeft = keyEdge('J'), kRight = keyEdge('L'),
                    kM = keyEdge('M'), kC = keyEdge('C'), kK = keyEdge('K'), kI = keyEdge('I'),
-                   kO = keyEdge('O'), kTab = keyEdge(Key::Tab), kComma = keyEdge(0xBC),
-                   kPeriod = keyEdge(0xBE);
+                   kO = keyEdge('O'), kTab = keyEdge(Key::Tab), kComma = keyEdge(Key::Comma),
+                   kPeriod = keyEdge(Key::Period);
         const auto openMenu = [&](bool open) {
             replayUi.menuOpen = open;
             replayUi.openedAt = now;
@@ -456,18 +453,18 @@ namespace perlin::replay {
             replayUi.signature.clear();
         };
         const auto setSpeed = [&](int idx) {
-            replayUi.speedIdx = std::clamp(idx, 0, kSpeedCount - 1);
-            replayCtl.SetSpeed(replayUi.baseSpeed = kSpeeds[replayUi.speedIdx]);
+            replayUi.speedIdx = std::clamp(idx, 0, kSpeedStepCount - 1);
+            replayCtl.SetSpeed(replayUi.baseSpeed = kSpeedSteps[replayUi.speedIdx]);
             char speedText[32];
-            std::snprintf(speedText, sizeof speedText, "Speed %gx", kSpeeds[replayUi.speedIdx]);
+            std::snprintf(speedText, sizeof speedText, "Speed %gx", kSpeedSteps[replayUi.speedIdx]);
             SetStatus(speedText);
         };
         if (kSpace)
             togglePlay();
         if (kLeft)
-            replayCtl.Seek(replayCtl.TimeMs() - (input.IsKeyDown(Key::Shift) ? 1000.0 : 5000.0));
+            replayCtl.Seek(replayCtl.TimeMs() - (input.IsKeyDown(Key::Shift) ? kFineJumpMs : kJumpMs));
         if (kRight)
-            replayCtl.Seek(replayCtl.TimeMs() + (input.IsKeyDown(Key::Shift) ? 1000.0 : 5000.0));
+            replayCtl.Seek(replayCtl.TimeMs() + (input.IsKeyDown(Key::Shift) ? kFineJumpMs : kJumpMs));
         if (kComma)
             setSpeed(replayUi.speedIdx - 1);
         if (kPeriod)
@@ -484,7 +481,7 @@ namespace perlin::replay {
             cycleCamera();
         if (kK) {
             if (input.IsKeyDown(Key::Shift)) {
-                if (timeline.RemoveNear(0, replayCtl.TimeMs(), 400)) {
+                if (timeline.RemoveNear(kCameraTrack, replayCtl.TimeMs(), kRemoveKeyToleranceMs)) {
                     timelineDirty = true;
                     SetStatus("Camera keyframe removed");
                 }
@@ -545,11 +542,11 @@ namespace perlin::replay {
         model.title = replayCtl.Meta().name;
         model.status = replayUi.status;
         for (const replay::CamKey& ck : timeline.camera)
-            model.keys.push_back({ck.tMs, 0});
+            model.keys.push_back({ck.tMs, kCameraTrack});
         for (const replay::ValueKey& vk : timeline.speed)
-            model.keys.push_back({vk.tMs, 1});
+            model.keys.push_back({vk.tMs, kSpeedTrack});
         for (const replay::ValueKey& vk : timeline.timeOfDay)
-            model.keys.push_back({vk.tMs, 2});
+            model.keys.push_back({vk.tMs, kTimeOfDayTrack});
         for (const replay::Marker& m : replayCtl.Markers())
             model.markers.push_back({static_cast<double>(m.timeMs), m.color, m.name});
         std::string signature =
@@ -575,7 +572,7 @@ namespace perlin::replay {
             return true;
         }
 
-        const bool down = input.IsMouseDown(0);
+        const bool down = input.IsMouseDown(Mouse::Left);
         const std::string hover = hud.Overlay().OverlayHover();
         if (down && !replayUi.leftDown && hover == ui::kRbTrack) {
             replayUi.scrubbing = true;
@@ -590,8 +587,8 @@ namespace perlin::replay {
                 replayUi.lastScrubSeekMs = -1e9;
                 replayUi.signature.clear();
             } else {
-                if (std::fabs(replayUi.scrubMs - replayUi.lastScrubSeekMs) > 40.0 &&
-                    now - replayUi.lastScrubAt > std::chrono::milliseconds(70)) {
+                if (std::fabs(replayUi.scrubMs - replayUi.lastScrubSeekMs) > kSeekDragMinMs &&
+                    now - replayUi.lastScrubAt > kSeekDragMinInterval) {
                     replayCtl.Seek(replayUi.scrubMs);
                     replayUi.lastScrubSeekMs = replayUi.scrubMs;
                     replayUi.lastScrubAt = now;
@@ -600,19 +597,19 @@ namespace perlin::replay {
                     static_cast<long long>(model.scrubMs) / 100)
                     replayUi.signature.clear();
             }
-        } else if (!down && replayUi.leftDown && now - replayUi.openedAt > std::chrono::milliseconds(150)) {
+        } else if (!down && replayUi.leftDown && now - replayUi.openedAt > kClickGrace) {
             if (hover == ui::kRbPlay) {
                 togglePlay();
             } else if (hover == ui::kRbBack) {
-                replayCtl.Seek(replayCtl.TimeMs() - 5000.0);
+                replayCtl.Seek(replayCtl.TimeMs() - kJumpMs);
             } else if (hover == ui::kRbFwd) {
-                replayCtl.Seek(replayCtl.TimeMs() + 5000.0);
+                replayCtl.Seek(replayCtl.TimeMs() + kJumpMs);
             } else if (hover == ui::kRbSlower) {
                 setSpeed(replayUi.speedIdx - 1);
             } else if (hover == ui::kRbFaster) {
                 setSpeed(replayUi.speedIdx + 1);
             } else if (hover == ui::kRbSpeed) {
-                setSpeed(3);
+                setSpeed(kNormalSpeedIndex);
             } else if (hover == ui::kRbCamera) {
                 cycleCamera();
             } else if (hover == ui::kRbMarker) {

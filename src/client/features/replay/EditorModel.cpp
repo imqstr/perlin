@@ -1,5 +1,6 @@
 #include "client/features/replay/EditorFrame.hpp"
 #include "client/ui/GuiViewport.hpp"
+#include "client/features/replay/PlaybackControls.hpp"
 #include "client/features/replay/Studio.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/replay/Timeline.hpp"

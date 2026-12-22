@@ -1,5 +1,6 @@
 #include "client/features/replay/EditorFrame.hpp"
 #include "client/ui/GuiViewport.hpp"
+#include "client/features/replay/PlaybackControls.hpp"
 #include "client/features/replay/Studio.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/replay/Timeline.hpp"
@@ -21,12 +22,6 @@ namespace perlin::replay {
 
     namespace {
         using Clock = std::chrono::steady_clock;
-        constexpr double kSeekDragMinMs = 40.0;
-        constexpr auto kSeekDragMinInterval = std::chrono::milliseconds(70);
-        constexpr auto kClickGrace = std::chrono::milliseconds(150);
-        constexpr double kJumpMs = 5000.0, kFineJumpMs = 1000.0;
-        constexpr double kRemoveKeyToleranceMs = 400.0;
-
         struct SideAction {
             std::string base;
             int direction = 0;

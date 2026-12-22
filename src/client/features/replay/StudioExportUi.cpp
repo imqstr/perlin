@@ -1,4 +1,5 @@
 #include "client/ui/GuiViewport.hpp"
+#include "client/features/replay/PlaybackControls.hpp"
 #include "client/features/replay/Studio.hpp"
 
 #include "client/systems/bindings/Keys.hpp"
@@ -129,7 +130,6 @@ namespace perlin::replay {
     }
 
     namespace {
-        constexpr auto kClickGrace = std::chrono::milliseconds(150);
         constexpr auto kEscapeGrace = std::chrono::milliseconds(120);
         constexpr auto kCaretBlink = std::chrono::milliseconds(500);
         constexpr size_t kStatusChars = 96;
