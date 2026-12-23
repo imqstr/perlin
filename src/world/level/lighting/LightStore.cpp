@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace perlin {
     namespace {
@@ -97,6 +98,21 @@ namespace perlin {
                 slot.reset();
             }
         }
+    }
+
+    bool LightStore::Column::SameBorder(const Column& other) const {
+        for (int s = 0; s < kSections; s++) {
+            const auto section = static_cast<size_t>(s);
+            if (!cells[section] && !other.cells[section] && uniform[section] == other.uniform[section])
+                continue;
+            for (int y = 0; y < 16; y++)
+                for (int i = 0; i < 16; i++)
+                    for (const int cell :
+                         {CellOf(0, y, i), CellOf(15, y, i), CellOf(i, y, 0), CellOf(i, y, 15)})
+                        if (Get(s, cell) != other.Get(s, cell))
+                            return false;
+        }
+        return true;
     }
 
     // Scratch for one update: the 3x3 chunks around the one being lit, their block ids and opacities by
@@ -381,7 +397,9 @@ namespace perlin {
 
     void LightStore::Update(const ChunkMap& chunks, const ChunkPos& pos, const Chunk* now) {
         Column old;
-        if (const auto lit = columns.find(pos); lit != columns.end()) {
+        const auto lit = columns.find(pos);
+        const bool relit = lit != columns.end();
+        if (relit) {
             old = std::move(lit->second);
             columns.erase(lit);
         }
@@ -610,6 +628,11 @@ namespace perlin {
             Column& self = *w.col[4];
             self.Compact();
             self.version = now->version;
+            self.borderVersion = now->borderVersion;
+            // Light outside depends on this chunk only through its border. A block changed on the border
+            // already makes the neighbours draw again.
+            if (relit && old.borderVersion == now->borderVersion && !self.SameBorder(old))
+                borderChanges.push_back(pos);
         }
     }
 
@@ -641,7 +664,7 @@ namespace perlin {
                 held = level.lightCache;
             }
             auto& store = *static_cast<LightStore*>(held.get());
-            std::lock_guard gate(store.storeMutex);
+            std::unique_lock gate(store.storeMutex);
             store.CheckGeneration();
             ChunkMap snapshot;
             std::vector<ChunkPos> removed, changed;
@@ -692,6 +715,9 @@ namespace perlin {
                 store.Update(snapshot, p, &snapshot.at(p));
             ++store.stats.extracts;
             store.ExtractRows(pos, yLo, yHi, out);
+            const auto borderChanges = std::exchange(store.borderChanges, {});
+            gate.unlock();
+            level.MarkBorderLight(borderChanges);
             return;
         }
     }

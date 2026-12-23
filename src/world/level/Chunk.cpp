@@ -206,6 +206,7 @@ namespace perlin {
         c.javaStates = javaStates;
         c.version = version;
         c.borderVersion = borderVersion;
+        c.borderLightVersion = borderLightVersion;
         c.incarnation = incarnation;
         c.streaming = streaming;
         c.readyAt = readyAt;

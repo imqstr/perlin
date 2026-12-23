@@ -280,7 +280,8 @@ namespace perlin {
                 auto [it, added] = info.try_emplace(d.pos);
                 auto& old = it->second;
                 // A column depends only on its neighbors' border versions and
-                // streaming state. Interior edits invalidate its own mesh alone.
+                // streaming state. Interior edits invalidate its own mesh alone,
+                // until lighting reports that they changed the border's light.
                 const bool interior = !added && old.borderVersion == d.borderVersion &&
                                       old.streaming == d.streaming && old.firstSeen == d.firstSeen;
                 old = {d.version, d.borderVersion, d.streaming, d.firstSeen, d.readyAt};

@@ -32,6 +32,7 @@ namespace perlin {
 
         // Worker entry point. Owns its locks and relights copy-on-write
         // snapshots, letting level writers progress during propagation.
+        // Reports chunks whose border light an edit changed to the level.
         static void ExtractMesh(Level& level, const LightRegistry& registry, const ChunkPos& pos, int yLo,
                                 int yHi, ChunkLighting::Result& out);
         // Caller holds both locks. A miss never relights or changes the result.
@@ -45,11 +46,13 @@ namespace perlin {
         // the old light is used for them, and only columns never lit are lit now. For callers that can
         // show light a moment late while the chunk mesher relights those columns off the render thread.
         // Returns false when a stale column was used as it was.
-        bool ExtractLitOnly(const Level& level, const ChunkPos& pos, int yLo, int yHi, ChunkLighting::Result& out);
+        bool ExtractLitOnly(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                            ChunkLighting::Result& out);
         // The same two calls for a caller that already holds storeMutex. The render thread and the mod host take
         // it with try_lock so they never wait behind a mesh worker that is relighting columns, and the chunk
         // mesher takes it before the level lock so a worker queued for the store does not hold the level lock.
-        void ExtractHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi, ChunkLighting::Result& out);
+        void ExtractHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                         ChunkLighting::Result& out);
         bool ExtractLitOnlyHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
                                 ChunkLighting::Result& out);
         // Every chunk of the level up to date (tests).
@@ -79,6 +82,7 @@ namespace perlin {
 
         struct Column {
             uint64_t version = 0;
+            uint64_t borderVersion = 0;
             uint32_t dirtySections = 0;
             static_assert(kSections <= 32);
             std::array<std::unique_ptr<uint8_t[]>, kSections> cells;
@@ -90,6 +94,7 @@ namespace perlin {
             }
             void Set(int section, int cell, uint8_t value);
             void Compact();
+            bool SameBorder(const Column& other) const;
         };
 
         struct Work;
@@ -106,6 +111,8 @@ namespace perlin {
         std::vector<uint16_t> seenIds;
         const LightRegistry& registry;
         uint64_t registryGeneration = 0;
+        // Edited chunks with new light on their border, kept until ExtractMesh reports them.
+        std::vector<ChunkPos> borderChanges;
         std::unique_ptr<Work> work;
         Stats stats;
     };

@@ -181,6 +181,50 @@ int main(int argc, char** argv) {
         if (registry.Resolve(kStone).emission != 0 || sample() != 0)
             ++failures;
     }
+    // Neighbours are drawn again when an edit away from the border changes the light on it, and only then.
+    {
+        Level level;
+        for (int cx = -1; cx <= 1; cx++)
+            for (int cz = -1; cz <= 1; cz++) {
+                level.EnsureChunk(cx, cz);
+                level.MarkComplete(cx, cz);
+            }
+        const auto drain = [&] {
+            std::vector<DirtyChunk> dirty;
+            level.DrainDirty(dirty);
+            return dirty;
+        };
+        const auto mesh = [&](const ChunkPos& pos) {
+            ChunkLighting::Result lit;
+            LightStore::ExtractMesh(level, registry, pos, 48, 80, lit);
+            return lit;
+        };
+        uint64_t border = 0;
+        const auto redrawsNeighbours = [&](int x, int y, int z, uint16_t block) {
+            level.SetBlock(x, y, z, block);
+            for (const DirtyChunk& d : drain())
+                border = d.borderVersion;
+            mesh({0, 0});
+            const auto after = drain();
+            return after.size() == 1 && after.front().pos == ChunkPos{0, 0} &&
+                   after.front().borderVersion > border;
+        };
+        const auto check = [&](bool ok, const char* what) {
+            if (ok)
+                return;
+            std::printf("  border light: %s\n", what);
+            ++failures;
+        };
+        mesh({0, 0});
+        drain();
+        check(redrawsNeighbours(3, 64, 8, kTorch), "a torch placed near the border reaches the neighbours");
+        check(ChunkLighting::Result::Block(mesh({-1, 0}).At(15, 64, 8)) == 10,
+              "the neighbour holds the torch's light");
+        check(redrawsNeighbours(3, 64, 8, 0), "removing it takes the light back from the neighbours");
+        check(ChunkLighting::Result::Block(mesh({-1, 0}).At(15, 64, 8)) == 0, "the neighbour is dark again");
+        check(!redrawsNeighbours(8, 64, 8, kGlass), "an edit that lights nothing redraws one chunk");
+        check(!redrawsNeighbours(0, 64, 8, kTorch), "an edit on the border redraws the neighbours only once");
+    }
     std::mt19937 rng(seed);
     const int radius = 3;
     for (int round = 0; round < rounds; round++) {

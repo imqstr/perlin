@@ -170,6 +170,8 @@ namespace perlin {
         std::shared_ptr<const JavaChunkStates> javaStates;
         uint64_t version = 0;
         uint64_t borderVersion = 0;
+        // Counts the edits away from the border that still changed the light on it.
+        uint64_t borderLightVersion = 0;
         uint64_t incarnation = 0;
         bool streaming = false;
         uint64_t readyAt = 0;
@@ -233,6 +235,8 @@ namespace perlin {
         // A failed nonblocking attempt leaves both the queue and output untouched.
         bool DrainDirty(std::vector<DirtyChunk>& out, bool wait = true, size_t limit = SIZE_MAX);
         void MarkAllDirty();
+        // The light on the border of these chunks changed, so their neighbours have to be drawn again.
+        void MarkBorderLight(const std::vector<ChunkPos>& changed);
         void PrioritizeBreak(int x, int z);
         static uint64_t NowMs();
 
@@ -319,9 +323,13 @@ namespace perlin {
             std::lock_guard lock(mutex);
             return biomeWeather[id];
         }
-        uint64_t BiomeWeatherRevision() const { return biomeWeatherRevision.load(); }
+        uint64_t BiomeWeatherRevision() const {
+            return biomeWeatherRevision.load();
+        }
         // Caller holds mutex when accessing the table together with chunk data.
-        std::optional<BiomeWeather> WeatherForBiomeLocked(uint8_t id) const { return biomeWeather[id]; }
+        std::optional<BiomeWeather> WeatherForBiomeLocked(uint8_t id) const {
+            return biomeWeather[id];
+        }
         void Clear();
 
         void EnableUndo(size_t capBytes);

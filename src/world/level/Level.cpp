@@ -88,9 +88,11 @@ namespace perlin {
             const auto cur = chunks.find(e.pos);
             if (e.existed) {
                 uint64_t version = e.data.version, border = e.data.borderVersion;
+                uint64_t borderLight = e.data.borderLightVersion;
                 if (cur != chunks.end()) {
                     version = std::max(version, cur->second.version);
                     border = std::max(border, cur->second.borderVersion);
+                    borderLight = std::max(borderLight, cur->second.borderLightVersion);
                     if (cur->second.lodOnly)
                         lodOnlyCount--;
                     chunks.erase(cur);
@@ -100,6 +102,7 @@ namespace perlin {
                 loadedBounds.Include(e.pos.x, e.pos.z);
                 it->second.version = version + 1;
                 it->second.borderVersion = border + 1;
+                it->second.borderLightVersion = borderLight;
                 it->second.queued = false;
                 if (it->second.lodOnly)
                     lodOnlyCount++;
@@ -629,6 +632,19 @@ namespace perlin {
             Touch(pos, chunk);
     }
 
+    void Level::MarkBorderLight(const std::vector<ChunkPos>& changed) {
+        if (changed.empty())
+            return;
+        std::lock_guard lock(mutex);
+        for (const ChunkPos& pos : changed) {
+            const auto it = chunks.find(pos);
+            if (it == chunks.end())
+                continue;
+            ++it->second.borderLightVersion;
+            Touch(it->first, it->second);
+        }
+    }
+
     bool Level::DrainDirty(std::vector<DirtyChunk>& out, bool wait, size_t limit) {
         std::shared_lock lock(mutex, std::defer_lock);
         std::unique_lock consumer(drainMutex, std::defer_lock);
@@ -650,7 +666,7 @@ namespace perlin {
                 it->second.queued = false;
                 d.exists = true;
                 d.version = it->second.version;
-                d.borderVersion = it->second.borderVersion;
+                d.borderVersion = it->second.borderVersion + it->second.borderLightVersion;
                 d.streaming = it->second.streaming;
                 d.firstSeen = it->second.firstSeen;
                 d.readyAt = it->second.readyAt;
@@ -806,9 +822,8 @@ namespace perlin {
         return true;
     }
 
-    bool Level::SetJavaColumn(int cx, int cz, std::span<JavaColumnSection> sections,
-                              JavaChunkStates states, JavaChunkLight light, uint32_t mask, bool full,
-                              ChunkWriteTarget target) {
+    bool Level::SetJavaColumn(int cx, int cz, std::span<JavaColumnSection> sections, JavaChunkStates states,
+                              JavaChunkLight light, uint32_t mask, bool full, ChunkWriteTarget target) {
         uint32_t seen = 0;
         for (const auto& section : sections) {
             if (section.y < Chunk::MIN_Y / 16 || section.y >= (Chunk::MIN_Y + Chunk::HEIGHT) / 16)
