@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <vector>
 
-using namespace perlite::vanilla;
+using namespace perlin::server::vanilla;
 using F = NetherLegacyFeature;
 #define CHECK(c)                                                                                             \
     do {                                                                                                     \
@@ -177,7 +177,7 @@ constexpr std::array<DebrisObservation, 70> debrisObservations = {{
 }};
 
 int main() {
-    using namespace perlite;
+    using namespace perlin::server;
     int checked = 0;
     for (int scenario = 0; scenario < 2; ++scenario) {
         const int cx = scenario ? -6 : 0, cz = scenario ? 4 : 0;
@@ -185,7 +185,7 @@ int main() {
         std::vector<Origin> actual;
         std::array<int, 11> counts{};
         NetherLegacyFeatureSchedule(
-            1, cx, cz, [&](F kind, int x, int y, int z, int size, perlite::bedrock::MersenneTwister& r) {
+            1, cx, cz, [&](F kind, int x, int y, int z, int size, perlin::server::bedrock::MersenneTwister& r) {
                 actual.push_back({kind, x, y, z, size});
                 ++counts[static_cast<size_t>(kind)];
                 // The trace observes one successful glowstone start in the first

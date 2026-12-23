@@ -8,7 +8,7 @@
 #include <span>
 #include <string>
 
-namespace perlite {
+namespace perlin::server {
     namespace bedrock {
         class SpawnRules;
     }

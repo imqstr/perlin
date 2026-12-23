@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     class DataPack {
     public:

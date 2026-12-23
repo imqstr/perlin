@@ -3,7 +3,7 @@
 #include <cmath>
 #include <optional>
 
-namespace perlite::gameplay {
+namespace perlin::server::gameplay {
     template <class Solid> std::optional<double> ItemLanding(double oldY, double newY, Solid&& solid) {
         if (newY >= oldY)
             return std::nullopt;

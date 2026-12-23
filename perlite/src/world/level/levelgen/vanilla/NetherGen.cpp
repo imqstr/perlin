@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     LegacyDimensionOctave::LegacyDimensionOctave(bedrock::MersenneTwister& random, bool reverseOrigin) {
         for (int i = 0; i < 3; ++i)
             origin[reverseOrigin ? 2 - i : i] = random.NextFloat() * 256.0f;

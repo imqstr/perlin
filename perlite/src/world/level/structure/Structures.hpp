@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     // Candidate start and type before biome eligibility and piece generation.
     struct NetherComplexCandidate {
         int chunkX, chunkZ;

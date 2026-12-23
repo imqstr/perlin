@@ -4,7 +4,7 @@
 #include "server/JoinTerrain.hpp"
 #include "server/vanilla/BedrockData.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Session::OnRequestSettings(std::span<const uint8_t> body) {
         proto::RequestNetworkSettingsPacket req;
         if (state != State::AwaitSettings || !Decode(body, req)) {

@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace perlite {
+namespace perlin::server {
     nbt::Value ItemTag(const ItemStack& stack) {
         nbt::Value tag = nbt::Value::Make(nbt::Compound);
         if (!stack.extraNbt.empty()) {

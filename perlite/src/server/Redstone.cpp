@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <string_view>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         using Pos = Redstone::Pos;
         constexpr int kMaxUpdates = 32768;

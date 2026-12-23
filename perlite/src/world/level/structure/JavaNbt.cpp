@@ -4,7 +4,7 @@
 
 #include <cstring>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     namespace {
         struct BigEndianReader {
             std::span<const uint8_t> data;

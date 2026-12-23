@@ -13,8 +13,8 @@
 #include <filesystem>
 #include <thread>
 
-using namespace perlite;
-namespace proto = perlite::proto2259;
+using namespace perlin::server;
+namespace proto = perlin::server::proto2259;
 namespace fs = std::filesystem;
 
 namespace {

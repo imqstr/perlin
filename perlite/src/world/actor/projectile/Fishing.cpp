@@ -4,7 +4,7 @@
 #include "world/level/levelgen/bedrock/Biomes.hpp"
 #include "world/loot/BedrockLoot.hpp"
 
-namespace perlite::fishing {
+namespace perlin::server::fishing {
     namespace {
         bool Rod(const ItemStack& s) {
             if (s.Empty())

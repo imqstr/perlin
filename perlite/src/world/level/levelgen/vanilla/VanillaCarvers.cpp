@@ -11,7 +11,7 @@
 #include <functional>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     namespace {
         thread_local int t_maskMinY = kMinY + 1;
         thread_local int t_maskMaxY = kMinY + kHeight - 1 - 7;

@@ -20,7 +20,7 @@
 #include <thread>
 #include <unordered_map>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         constexpr auto kAnswerTimeout = std::chrono::seconds(4);
 

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cmath>
 
-namespace perlite::potions {
+namespace perlin::server::potions {
     struct Effect {
         int meta, id, amplifier, ticks;
     };

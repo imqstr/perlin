@@ -13,7 +13,7 @@
 #include <vector>
 #include <memory>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     namespace {
         uint32_t AxisDistance(int32_t t, int32_t lo, int32_t hi) {

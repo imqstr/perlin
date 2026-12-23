@@ -114,6 +114,7 @@ set(PERLIN_GLM_DIR "${glm_SOURCE_DIR}" CACHE PATH "" FORCE)
 add_subdirectory(src/render)
 add_subdirectory(src/client/systems/renderer/gpu)
 
+include(cmake/PerlinCommon.cmake)
 include(cmake/PerlinProtocol.cmake)
 include(cmake/PerlinEmbed.cmake)
 

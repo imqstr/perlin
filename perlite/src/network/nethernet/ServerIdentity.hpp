@@ -7,7 +7,7 @@
 
 typedef struct evp_pkey_st EVP_PKEY;
 
-namespace perlite::nethernet {
+namespace perlin::server::nethernet {
 
     class ServerIdentity {
     public:

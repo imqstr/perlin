@@ -6,7 +6,7 @@
 #include <span>
 #include <string_view>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     // A subset of the vanilla spawn-rule conditions. The actor simulation supplies its own
     // candidate position, light approximation, nearby-player distance and population limits.
     class SpawnRules {

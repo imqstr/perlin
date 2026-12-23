@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     struct Seed128 {
         uint64_t lo = 0, hi = 0;

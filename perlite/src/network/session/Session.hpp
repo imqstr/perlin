@@ -23,7 +23,7 @@
 #include <map>
 #include <set>
 
-namespace perlite {
+namespace perlin::server {
     struct ChunkEntry;
 
     class Server;

@@ -8,7 +8,7 @@
 #include "world/actor/projectile/ProjectileRules.hpp"
 #include "world/actor/projectile/FireworkRules.hpp"
 
-namespace perlite {
+namespace perlin::server {
     const MobDef* ActorManager::ProjectileDef(int type) {
         static const MobDef arrow{"minecraft:arrow", 0.25f, 0.25f, 1, 0, 2, 0, "", "", ""};
         static const MobDef snowball{"minecraft:snowball", 0.25f, 0.25f, 1, 0, 0, 0, "", "", ""};

@@ -1,7 +1,7 @@
 #include "world/actor/mob/MobRegistry.hpp"
 #include "world/actor/ActorManager.hpp"
 
-namespace perlite {
+namespace perlin::server {
 
     MobRegistry& MobRegistry::Instance() {
         static MobRegistry registry;

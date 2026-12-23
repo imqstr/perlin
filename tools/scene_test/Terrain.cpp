@@ -14,7 +14,7 @@
 int main() {
     using namespace scene_test;
     using namespace perlin;
-    using namespace perlite;
+    using namespace perlin::server;
     const int r = Setting("PERLIN_SCENE_TEST_DISTANCE", 64, 2, 96);
     const int workers =
         Setting("PERLIN_SCENE_TEST_WORKERS",
@@ -39,7 +39,7 @@ int main() {
         std::fprintf(stderr, "Terrain generator error: %s\n", error.c_str());
         return 1;
     }
-    std::vector<perlite::ChunkPos> positions;
+    std::vector<perlin::server::ChunkPos> positions;
     for (int z = -r; z <= r; ++z)
         for (int x = -r; x <= r; ++x)
             if (InJavaViewDistance(0, 0, x, z, r))

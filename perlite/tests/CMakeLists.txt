@@ -36,7 +36,7 @@ function(perlite_test name)
     add_executable(${name} ${name}.cpp ${T_SOURCES})
     target_include_directories(${name} PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}"
         ${PERLIN_API_INCLUDE_DIRS})
-    target_link_libraries(${name} PRIVATE perlite_core perlite_protocol miniz OpenSSL::Crypto OpenSSL::SSL Threads::Threads ${T_LIBS})
+    target_link_libraries(${name} PRIVATE perlite_core perlin_common perlite_protocol miniz OpenSSL::Crypto OpenSSL::SSL Threads::Threads ${T_LIBS})
     if(WIN32)
         target_compile_definitions(${name} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
     endif()

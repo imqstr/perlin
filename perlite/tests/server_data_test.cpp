@@ -6,7 +6,7 @@
 #include <filesystem>
 #include <string_view>
 
-#include "common/FileIo.hpp"
+#include "util/FileIo.hpp"
 #include "server/Config.hpp"
 #include "server/VanillaPack.hpp"
 #include "server/vanilla/BedrockData.hpp"
@@ -33,7 +33,7 @@
 #include <sstream>
 #include <string>
 
-using namespace perlite;
+using namespace perlin::server;
 
 static bool Near(float a, float b) {
     return std::fabs(a - b) < 1e-4f;
@@ -466,17 +466,17 @@ int main(int argc, char** argv) {
         const std::string target = (tmp / "perlite_bds_extract").string();
         size_t kept = 0;
         std::string err;
-        CHECK(perlite::vanillapack::ExtractPack(zipPath, target, kept, err));
+        CHECK(perlin::server::vanillapack::ExtractPack(zipPath, target, kept, err));
         std::string text;
-        CHECK(perlite::file::Read(target + "/entities/pig.json", text) && text == "new");
-        CHECK(perlite::file::Read(target + "/entities/cow.json", text) && text == "cow");
+        CHECK(file::Read(target + "/entities/pig.json", text) && text == "new");
+        CHECK(file::Read(target + "/entities/cow.json", text) && text == "cow");
         CHECK(std::filesystem::exists(target + "/shapes/anvil.json"));
         CHECK(std::filesystem::exists(target + "/structures/village/plains/a.nbt"));
         CHECK(std::filesystem::exists(target + "/structures/trial_chambers/c.nbt"));
         CHECK(!std::filesystem::exists(target + "/entities/editor.json"));
         CHECK(!std::filesystem::exists(target + "/bedrock_server") &&
               !std::filesystem::exists(target + "/textures"));
-        CHECK(perlite::vanillapack::HasStructures(target));
+        CHECK(perlin::server::vanillapack::HasStructures(target));
         std::filesystem::remove_all(target);
         std::filesystem::remove(zipPath);
     }
@@ -486,18 +486,18 @@ int main(int argc, char** argv) {
         const std::string target = (std::filesystem::temp_directory_path() / "perlite_bds_real").string();
         size_t kept = 0;
         std::string err;
-        CHECK(perlite::vanillapack::ExtractPack(bds, target, kept, err));
+        CHECK(perlin::server::vanillapack::ExtractPack(bds, target, kept, err));
         std::printf("kept %zu files from %s%s\n", kept, bds, err.empty() ? "" : (" (" + err + ")").c_str());
-        CHECK(perlite::vanillapack::HasStructures(target));
+        CHECK(perlin::server::vanillapack::HasStructures(target));
         CHECK(std::filesystem::exists(target + "/structures/trial_chambers"));
-        CHECK(perlite::VanillaEntities::Instance().Load(target) > 100);
-        CHECK(perlite::VoxelShapes::Instance().Load(target) > 100);
-        std::printf("entities %zu\n", perlite::VanillaEntities::Instance().Load(target));
+        CHECK(perlin::server::VanillaEntities::Instance().Load(target) > 100);
+        CHECK(perlin::server::VoxelShapes::Instance().Load(target) > 100);
+        std::printf("entities %zu\n", perlin::server::VanillaEntities::Instance().Load(target));
         // The compiled shape reads the same as the JSON one of the same block.
         std::string compiled, id;
-        std::vector<perlite::VoxelBox> boxes;
-        CHECK(perlite::file::Read(target + "/shapes/fence.json", compiled) &&
-              perlite::VoxelShapes::ParseShape(compiled, id, boxes) && id == "minecraft:fence" &&
+        std::vector<perlin::server::VoxelBox> boxes;
+        CHECK(file::Read(target + "/shapes/fence.json", compiled) &&
+              perlin::server::VoxelShapes::ParseShape(compiled, id, boxes) && id == "minecraft:fence" &&
               boxes.size() == 1 && std::abs(boxes[0].min[0] - 0.375f) < 1e-6f &&
               std::abs(boxes[0].max[1] - 1.0f) < 1e-6f);
         if (const char* keep = std::getenv("PERLITE_BDS_KEEP"); keep && *keep) {

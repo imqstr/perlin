@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite::serverdata {
+namespace perlin::server::serverdata {
 
     struct EntityType {
         std::string id;

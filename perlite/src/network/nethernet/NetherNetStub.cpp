@@ -1,6 +1,6 @@
 #include "server/Server.hpp"
 
-namespace perlite {
+namespace perlin::server {
     std::unique_ptr<Listener> CreateNetherNetListener(const ServerConfig&, std::function<std::string()>) {
         return nullptr;
     }

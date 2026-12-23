@@ -26,7 +26,7 @@ using SocketHandle = int;
 #define PERLITE_CLOSE_SOCKET ::close
 #endif
 
-namespace perlite::nethernet {
+namespace perlin::server::nethernet {
     namespace lan {
         namespace {
             constexpr size_t kHeaderBytes = 20; // length, id, sender, 8 zero bytes

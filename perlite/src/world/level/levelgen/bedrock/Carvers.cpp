@@ -10,7 +10,7 @@
 #include <set>
 #include <string>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     namespace {
         constexpr float kPi = 3.14159274101257324f;

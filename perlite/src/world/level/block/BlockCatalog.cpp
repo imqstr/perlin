@@ -3,7 +3,7 @@
 #include "protocol/NbtWriter.hpp"
 #include "common/Json.hpp"
 #include "common/Log.hpp"
-#include "common/FileIo.hpp"
+#include "util/FileIo.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -15,7 +15,7 @@
 #define PERLITE_DATA_DIR ""
 #endif
 
-namespace perlite {
+namespace perlin::server {
     namespace fs = std::filesystem;
 
     BlockCatalog& BlockCatalog::Instance() {
@@ -484,7 +484,7 @@ namespace perlite {
     bool BlockCatalog::Load(const std::string& blockStatesPath, const std::string& itemNamesPath,
                             std::string& error, const std::string& extraItemsPath) {
         std::string statesText;
-        if (!::perlite::file::Read(blockStatesPath, statesText)) {
+        if (!::file::Read(blockStatesPath, statesText)) {
             error = "cannot read " + blockStatesPath;
             return false;
         }

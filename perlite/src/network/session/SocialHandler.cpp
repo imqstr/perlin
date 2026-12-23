@@ -1,6 +1,6 @@
 #include "network/session/SessionInternal.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Session::OnAnimate(std::span<const uint8_t> body) {
         proto::AnimatePacket p;
         if (!Decode(body, p) || state != State::InGame)

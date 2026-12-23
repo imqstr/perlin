@@ -6,7 +6,7 @@
 #include <cmath>
 #include <optional>
 
-namespace perlite::projectile_storage {
+namespace perlin::server::projectile_storage {
     inline bool IsTrident(const ItemStack& item) {
         const auto* entry = BlockCatalog::Instance().ItemById(item.networkId);
         return item.count == 1 && entry && entry->name == "minecraft:trident";

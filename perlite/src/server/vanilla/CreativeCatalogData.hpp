@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace perlite::creative_data {
+namespace perlin::server::creative_data {
     struct ItemSpec { const char* name; uint16_t meta; };
     struct GroupSpec { uint8_t category; const char* key; ItemSpec icon; size_t first; size_t count; };
     inline constexpr char kBdsVersion[] = "1.26.66.1";

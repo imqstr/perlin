@@ -147,7 +147,7 @@ def main():
         f.write("// name|base traits;condition=>traits;...; lines starting with # are placement rules,\n")
         f.write("// #! the blocks a block may not be placed on.\n")
         f.write('#include "world/level/levelgen/bedrock/BlockTraits.hpp"\n\n')
-        f.write("namespace perlite::bedrock {\n")
+        f.write("namespace perlin::server::bedrock {\n")
         f.write("    // One entry per line (MSVC limits the length of a single string literal).\n")
         f.write("    const char* const kBlockTraitsLines[] = {\n")
         for line in data.splitlines():

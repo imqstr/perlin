@@ -5,7 +5,7 @@
 #include <cstring>
 #include <memory>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     namespace {
 
         struct Md5 {

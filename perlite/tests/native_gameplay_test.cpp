@@ -4,7 +4,7 @@
 #include "world/level/block/VoxelShapes.hpp"
 #include "world/level/structure/CodeStructures.hpp"
 #include <cstdio>
-using namespace perlite;
+using namespace perlin::server;
 int main() {
     auto pack = bedrock::Pack::Builtin();
     if (!pack || !pack->Folder().empty())

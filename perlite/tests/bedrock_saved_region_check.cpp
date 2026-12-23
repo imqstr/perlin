@@ -10,7 +10,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-using namespace perlite;
+using namespace perlin::server;
 namespace fs = std::filesystem;
 
 namespace {

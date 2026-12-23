@@ -14,7 +14,7 @@
 #include <limits>
 #include <string>
 
-namespace perlite {
+namespace perlin::server {
     namespace proto = proto2259;
     using Container = proto::ContainerSlotType;
     using Action = proto::ItemStackRequestActionsEntryTypeId;

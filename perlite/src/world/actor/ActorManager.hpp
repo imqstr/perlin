@@ -14,7 +14,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     class Server;
     class ChunkManager;

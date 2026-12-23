@@ -8,7 +8,7 @@
 #include <limits>
 #include <set>
 
-using namespace perlite;
+using namespace perlin::server;
 
 struct Pos {
     int x, z;

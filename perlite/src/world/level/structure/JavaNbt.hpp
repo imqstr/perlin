@@ -5,7 +5,7 @@
 #include <span>
 #include <string>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     // Reads a structure template file (big-endian NBT, gzipped or not) into a tree. The tags map onto
     // nbt::Value the same way as the little-endian reader's.
     bool ReadTemplateNbt(std::span<const uint8_t> file, nbt::Value& root);

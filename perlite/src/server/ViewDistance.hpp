@@ -7,7 +7,7 @@
 #include <optional>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
     inline constexpr int kMinViewDistance = 2;
     inline constexpr int kMaxViewDistance = 128;
 

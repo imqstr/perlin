@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-namespace perlite::nbt {
+namespace perlin::server::nbt {
     namespace {
         constexpr int kMaxDepth = 512;
 

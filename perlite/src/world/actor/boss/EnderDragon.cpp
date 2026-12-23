@@ -7,7 +7,7 @@
 #include "world/actor/projectile/PotionEffects.hpp"
 #include "world/level/end/DragonFight.hpp"
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         const MobDef* CrystalDef() {
             static const MobDef crystal{"minecraft:ender_crystal", 2.0f, 2.0f, 1, 0, 0, 0, "", "", ""};

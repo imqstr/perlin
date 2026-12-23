@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     using BlockId = uint16_t;
     constexpr BlockId kFloodedBit = 0x8000;

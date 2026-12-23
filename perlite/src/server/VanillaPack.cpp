@@ -1,6 +1,6 @@
 #include "server/VanillaPack.hpp"
 
-#include "common/FileIo.hpp"
+#include "util/FileIo.hpp"
 #include "common/Json.hpp"
 #include "common/Log.hpp"
 
@@ -19,7 +19,7 @@
 #include <set>
 #include <vector>
 
-namespace perlite::vanillapack {
+namespace perlin::server::vanillapack {
     namespace fs = std::filesystem;
 
     namespace {

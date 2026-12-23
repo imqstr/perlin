@@ -5,7 +5,7 @@
 #include <optional>
 #include <span>
 
-namespace perlite {
+namespace perlin::server {
     struct CrafterMatch {
         const CraftRecipe* recipe = nullptr;
         std::array<int, 9> consume{};

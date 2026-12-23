@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-using namespace perlite::vanilla;
+using namespace perlin::server::vanilla;
 
 static int failures = 0;
 #define CHECK(cond)                                                                                          \
@@ -86,9 +86,9 @@ int main() {
             WorldRandom root = WorldRandom::FromSeed(12345);
             const WorldRandom::Factory positional = root.ForkPositional();
             for (const Ref& ref : refs) {
-                perlite::json::Value v;
+                perlin::server::json::Value v;
                 CHECK(
-                    perlite::json::Parse(pack->Read(std::string("worldgen/noise/") + ref.name + ".json"), v));
+                    perlin::server::json::Parse(pack->Read(std::string("worldgen/noise/") + ref.name + ".json"), v));
                 NoiseParameters p;
                 p.baseAmplitude = v["base_amplitude"].Number(1.0);
                 p.baseOctave = static_cast<int>(v["base_octave"].Int());

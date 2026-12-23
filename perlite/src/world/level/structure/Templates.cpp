@@ -1,6 +1,6 @@
 #include "world/level/structure/Templates.hpp"
 
-#include "common/FileIo.hpp"
+#include "util/FileIo.hpp"
 #include "common/Log.hpp"
 #include "world/level/structure/JavaNbt.hpp"
 
@@ -9,7 +9,7 @@
 #include <fstream>
 #include <map>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     namespace fs = std::filesystem;
 
     std::string StripNamespace(std::string_view s) {

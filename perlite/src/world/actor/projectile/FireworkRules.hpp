@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace perlite::fireworks {
+namespace perlin::server::fireworks {
     struct Spec {
         int flight = 1, stars = 0;
     };

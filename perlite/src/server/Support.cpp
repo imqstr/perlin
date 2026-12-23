@@ -12,7 +12,7 @@
 
 #include <string>
 
-namespace perlite {
+namespace perlin::server {
 
     namespace {
         using bedrock::BlockEntry;

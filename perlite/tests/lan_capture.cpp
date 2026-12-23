@@ -32,9 +32,9 @@
 #include <type_traits>
 #include <variant>
 
-using namespace perlite;
-namespace proto = perlite::proto2259;
-namespace net = perlite::net;
+using namespace perlin::server;
+namespace proto = perlin::server::proto2259;
+namespace net = perlin::server::net;
 
 static std::string B64(const std::string& s) {
     static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 100 && !gathered; i++)
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     // LAN join: discovery and signalling over UDP 7551, no identity on the offer.
-    namespace lan = perlite::nethernet::lan;
+    namespace lan = perlin::server::nethernet::lan;
     int sock = ::socket(AF_INET, SOCK_DGRAM, 0);
     {
         int yes = 1;

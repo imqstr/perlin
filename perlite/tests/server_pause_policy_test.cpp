@@ -2,7 +2,7 @@
 #include "server/EmbeddedPause.hpp"
 #include "network/loopback/LoopbackListener.hpp"
 
-using namespace perlite;
+using namespace perlin::server;
 
 int main() {
     for (bool frozen : {false, true})

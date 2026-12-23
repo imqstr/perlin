@@ -17,7 +17,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         // Faces as the client numbers them: down, up, north (z-), south (z+), west (x-), east (x+).
         constexpr int kOffset[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};

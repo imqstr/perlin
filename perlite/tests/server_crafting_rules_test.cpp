@@ -6,8 +6,8 @@
 #include <string>
 #include <vector>
 
-using namespace perlite;
-namespace p = perlite::proto2259;
+using namespace perlin::server;
+namespace p = perlin::server::proto2259;
 using C = p::ContainerSlotType;
 using A = p::ItemStackRequestActionsEntryTypeId;
 using Entry = p::ItemStackRequestActionsEntry;

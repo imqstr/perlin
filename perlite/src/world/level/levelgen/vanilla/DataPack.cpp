@@ -2,7 +2,7 @@
 
 #include <miniz.h>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     extern const uint8_t kOverworldShapeArchive[];
     extern const size_t kOverworldShapeArchiveSize;
 

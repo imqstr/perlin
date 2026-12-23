@@ -2,7 +2,7 @@
 #include "network/session/GameplayRules.hpp"
 #include "world/actor/projectile/ProjectileRules.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Session::OnRespawn(std::span<const uint8_t> body) {
         proto::RespawnPacket p;
         if (!Decode(body, p) || state != State::InGame)

@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         constexpr int kHaste = 3;
         constexpr int kMiningFatigue = 4;

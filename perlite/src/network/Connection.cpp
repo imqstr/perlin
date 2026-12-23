@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace perlite {
+namespace perlin::server {
 
     std::vector<std::vector<uint8_t>> SplitFragments(const uint8_t* data, size_t size, size_t partSize) {
         std::vector<std::vector<uint8_t>> out;

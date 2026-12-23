@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     inline constexpr int kSeaLevel = 63;
 

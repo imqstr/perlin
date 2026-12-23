@@ -2,7 +2,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     struct AccessEntry {
         std::string name;

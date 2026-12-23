@@ -13,7 +13,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace perlite {
+namespace perlin::server {
 
     class ChunkStore;
     class PackedTerrain;

@@ -13,7 +13,7 @@
 #include <thread>
 #include <unordered_map>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     namespace {
         constexpr int kLevelHeight = 256;

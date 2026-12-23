@@ -3,7 +3,7 @@
 
 #include <iterator>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         using namespace proto2259;
 

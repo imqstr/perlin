@@ -10,8 +10,8 @@
 #include <filesystem>
 #include <cstdlib>
 
-using namespace perlite;
-namespace p = perlite::proto2259;
+using namespace perlin::server;
+namespace p = perlin::server::proto2259;
 using C = p::ContainerSlotType;
 using T = p::ItemStackRequestActionsEntryTypeId;
 

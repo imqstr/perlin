@@ -12,7 +12,7 @@
 #include <optional>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     // Block ids the generator uses, resolved once from the block catalog.
     struct GenBlocks {

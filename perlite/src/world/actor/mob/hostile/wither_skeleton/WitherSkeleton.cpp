@@ -1,6 +1,6 @@
 #include "world/actor/mob/MobRegistry.hpp"
 
-namespace perlite::mobs {
+namespace perlin::server::mobs {
     void RegisterWitherSkeleton(MobRegistry& registry) {
         MobDef def{};
         def.id = "minecraft:wither_skeleton";

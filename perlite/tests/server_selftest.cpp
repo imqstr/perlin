@@ -18,7 +18,7 @@
 
 #include "support/ChunkCodec.hpp"
 #include "protocol/Packets.hpp"
-#include "common/JsonText.hpp"
+#include "util/JsonText.hpp"
 
 #include <cstring>
 #include <filesystem>
@@ -26,7 +26,7 @@
 #include <iterator>
 #include <set>
 
-using namespace perlite;
+using namespace perlin::server;
 namespace abi = perlin::abi;
 
 static void TestJson() {
@@ -41,7 +41,7 @@ static void TestJson() {
     json::Value claims;
     CHECK(json::DecodeJwtPayload("e30.eyJleHRyYURhdGEiOnsiZGlzcGxheU5hbWUiOiJBbGljZSJ9fQ.sig", claims));
     CHECK(claims["extraData"]["displayName"].String() == "Alice");
-    CHECK(::perlite::json::Escape("a\"b\\c\n") == "a\\\"b\\\\c\\n");
+    CHECK(perlin::json::Escape("a\"b\\c\n") == "a\\\"b\\\\c\\n");
 }
 
 static void TestBlockHash() {
@@ -95,10 +95,10 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     std::vector<uint8_t> payload;
     cols[0].EncodeNetwork(payload);
 
-    std::vector<std::pair<int, perlite::SubChunkData>> subs;
+    std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
     size_t used = 0;
     const char* why = nullptr;
-    const bool ok = perlite::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections, kMinY >> 4,
+    const bool ok = perlin::server::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections, kMinY >> 4,
                                                      kSections, subs, used, &why);
     CHECK(ok);
     if (!ok) {
@@ -109,13 +109,13 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     BlockRegistry& r = BlockRegistry::Instance();
     for (const auto& [y, sc] : subs) {
         CHECK(sc.storages.size() == 1);
-        perlite::ChunkCodec::CellIds cells;
-        CHECK(perlite::ChunkCodec::Expand(sc.storages[0], cells));
+        perlin::server::ChunkCodec::CellIds cells;
+        CHECK(perlin::server::ChunkCodec::Expand(sc.storages[0], cells));
         if (y == kMinY >> 4) {
-            CHECK(cells[perlite::CellIndex(2, 3, 3)] == r.Hash(r.Find("minecraft:stone")));
-            CHECK(cells[perlite::CellIndex(0, 0, 0)] ==
+            CHECK(cells[perlin::server::CellIndex(2, 3, 3)] == r.Hash(r.Find("minecraft:stone")));
+            CHECK(cells[perlin::server::CellIndex(0, 0, 0)] ==
                   r.Hash(BlockCatalog::Instance().DefaultBlock("minecraft:bedrock")));
-            CHECK(cells[perlite::CellIndex(8, 15, 8)] == r.Hash(0));
+            CHECK(cells[perlin::server::CellIndex(8, 15, 8)] == r.Hash(0));
         }
     }
     CHECK(used <= payload.size());
@@ -458,10 +458,10 @@ static void TestBlockCatalog() {
     CHECK(!c.Knows("mymod:jade_block"));
 }
 
-static perlite::proto2259::ItemStackRequestActionsEntry
-Act(perlite::proto2259::ItemStackRequestActionsEntryTypeId type, perlite::proto2259::ContainerSlotType from,
-    int fromSlot, perlite::proto2259::ContainerSlotType to, int toSlot, int count) {
-    perlite::proto2259::ItemStackRequestActionsEntry a;
+static perlin::server::proto2259::ItemStackRequestActionsEntry
+Act(perlin::server::proto2259::ItemStackRequestActionsEntryTypeId type, perlin::server::proto2259::ContainerSlotType from,
+    int fromSlot, perlin::server::proto2259::ContainerSlotType to, int toSlot, int count) {
+    perlin::server::proto2259::ItemStackRequestActionsEntry a;
     a.typeId = type;
     a.count = static_cast<uint8_t>(count);
     a.source.slotType.containerId = from;
@@ -472,7 +472,7 @@ Act(perlite::proto2259::ItemStackRequestActionsEntryTypeId type, perlite::proto2
 }
 
 static void TestInventory() {
-    namespace p = perlite::proto2259;
+    namespace p = perlin::server::proto2259;
     using T = p::ItemStackRequestActionsEntryTypeId;
     using C = p::ContainerSlotType;
     const CatalogItem* stone = BlockCatalog::Instance().ItemByName("minecraft:stone");
@@ -541,7 +541,7 @@ static void TestInventory() {
 }
 
 static void TestAuth() {
-    using namespace perlite;
+    using namespace perlin::server;
     for (const std::string& k : auth::DefaultRootKeys()) {
         const std::string der = json::Base64UrlDecode(k);
         const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());

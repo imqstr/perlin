@@ -1,7 +1,7 @@
 #include "network/session/SessionInternal.hpp"
 #include "world/inventory/Durability.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Session::SendInventory() {
         const auto content = [&](proto::WindowIDVarint window, proto::ContainerSlotType type,
                                  const ItemStack* stacks, size_t n) {

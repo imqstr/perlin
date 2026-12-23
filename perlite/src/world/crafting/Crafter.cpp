@@ -4,7 +4,7 @@
 #include <functional>
 #include <string>
 
-namespace perlite {
+namespace perlin::server {
     std::optional<CrafterMatch> MatchCrafter(std::span<const ItemStack> grid) {
         if (grid.size() != 9)
             return std::nullopt;

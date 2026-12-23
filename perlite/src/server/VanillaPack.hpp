@@ -5,7 +5,7 @@
 #include <string_view>
 #include <string>
 
-namespace perlite::vanillapack {
+namespace perlin::server::vanillapack {
 
     // Offline reference tooling only. The production server does not load or download these packs.
     enum class Refresh { CheckLatest, UseCached };

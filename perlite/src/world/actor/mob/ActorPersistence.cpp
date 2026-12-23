@@ -1,7 +1,7 @@
 #include "world/actor/ActorInternal.hpp"
 #include "world/actor/projectile/TridentPersistence.hpp"
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         nbt::Value Real(double d) {
             auto v = nbt::Value::Make(nbt::Double);

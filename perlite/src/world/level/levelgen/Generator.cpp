@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace perlite {
+namespace perlin::server {
 
     FlatCpuBackend::FlatCpuBackend(const ServerConfig& config) {
         profile.assign(static_cast<size_t>(kHeight), BlockRegistry::kAir);

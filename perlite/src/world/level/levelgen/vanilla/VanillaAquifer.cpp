@@ -6,7 +6,7 @@
 #include <climits>
 #include <cmath>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     namespace {
         constexpr int kWayBelowMinY = -32512;
         constexpr int kLavaLevel = -54;

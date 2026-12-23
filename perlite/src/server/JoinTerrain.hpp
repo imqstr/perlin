@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-namespace perlite {
+namespace perlin::server {
     inline void PreloadJoinTerrain(ChunkManager& world, double x, double z) {
         constexpr double worldLimit = 30'000'000.0;
         if (!std::isfinite(x) || !std::isfinite(z) || std::abs(x) > worldLimit || std::abs(z) > worldLimit)

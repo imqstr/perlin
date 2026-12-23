@@ -6,11 +6,11 @@
 #include <string>
 #include <vector>
 
-namespace perlite::proto2259 {
+namespace perlin::server::proto2259 {
     struct AvailableCommandsPacket;
 }
 
-namespace perlite {
+namespace perlin::server {
 
     class Server;
     class Session;
@@ -117,6 +117,6 @@ namespace perlite {
 
     struct CommandDef;
 
-    void FillAvailableCommands(perlite::proto2259::AvailableCommandsPacket& out,
+    void FillAvailableCommands(perlin::server::proto2259::AvailableCommandsPacket& out,
                                const std::map<std::string, CommandDef>& commands, bool isOperator);
 }

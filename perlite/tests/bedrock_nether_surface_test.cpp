@@ -12,7 +12,7 @@
 // Full BDS reference columns in three independent seeds guard both capped
 // material selection and variable depth at positive and negative coordinates.
 int main(int argc, char** argv) {
-    using namespace perlite;
+    using namespace perlin::server;
     namespace fs = std::filesystem;
     if (argc != 2)
         return 1;

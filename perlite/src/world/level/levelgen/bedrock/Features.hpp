@@ -3,7 +3,7 @@
 #include "world/level/levelgen/bedrock/Pack.hpp"
 #include <memory>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     class MersenneTwister;
     // Decide whether this eligible ore cell must be tested for air exposure.
     // Only fractional discard chances consume a random word.

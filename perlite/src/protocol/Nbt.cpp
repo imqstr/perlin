@@ -1,6 +1,6 @@
 #include "protocol/Stream.hpp"
 
-namespace perlite::net {
+namespace perlin::server::net {
     namespace {
         enum Tag : uint8_t {
             End,

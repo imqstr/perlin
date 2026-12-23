@@ -11,11 +11,11 @@
 #include <string>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     class PerlinSimplex;
 }
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     class LegacyNetherClimate;
 

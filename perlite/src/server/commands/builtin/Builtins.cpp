@@ -1,6 +1,6 @@
 #include "server/commands/builtin/BuiltinSupport.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Server::RegisterBuiltins() {
         CommandRegistrar r;
         r.say = [](Session* to, const std::string& text) {

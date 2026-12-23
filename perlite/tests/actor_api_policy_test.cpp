@@ -3,7 +3,7 @@
 #include <limits>
 #include <string>
 int main() {
-    using namespace perlite::actorapi;
+    using namespace perlin::server::actorapi;
     const double nan = std::numeric_limits<double>::quiet_NaN();
     CHECK(Position(0, -64, 0, -64, 319));
     CHECK(!Position(0, -65, 0, -64, 319));

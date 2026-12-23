@@ -9,7 +9,7 @@
 #include <cstring>
 #include <utility>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     namespace {
         uint8_t TableIndexOf(int biomeId);
     }

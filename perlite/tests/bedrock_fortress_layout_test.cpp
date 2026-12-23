@@ -5,15 +5,15 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-using namespace perlite::structure;
+using namespace perlin::server::structure;
 int main(int argc, char** argv) {
     const auto root = argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path("data");
     const auto path = root.parent_path() / "tests/fixtures/bds_1.26.66.1_fortress_layouts.json";
     std::ifstream f(path);
     std::string contents((std::istreambuf_iterator<char>(f)), {});
-    perlite::json::Value json;
+    perlin::server::json::Value json;
     std::string err;
-    if (!f || !perlite::json::Parse(contents, json, &err)) {
+    if (!f || !perlin::server::json::Parse(contents, json, &err)) {
         std::cerr << "Failed to read " << path << ": " << err << '\n';
         return 1;
     }

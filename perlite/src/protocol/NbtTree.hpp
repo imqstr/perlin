@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace perlite::nbt {
+namespace perlin::server::nbt {
 
     struct Value {
         Tag type = End;

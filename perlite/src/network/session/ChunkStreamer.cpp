@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cmath>
 
-namespace perlite {
+namespace perlin::server {
     void Session::OnChunkRadius(std::span<const uint8_t> body) {
         proto::RequestChunkRadiusPacket req;
         if (!Decode(body, req) || state == State::AwaitSettings || state == State::AwaitLogin)

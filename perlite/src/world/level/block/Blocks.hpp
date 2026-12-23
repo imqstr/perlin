@@ -9,7 +9,7 @@
 #include <variant>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     using StateValue = std::variant<bool, int32_t, std::string>;
     using StateList = std::vector<std::pair<std::string, StateValue>>;

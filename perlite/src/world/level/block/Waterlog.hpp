@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <optional>
 
-namespace perlite {
+namespace perlin::server {
     class ChunkColumn;
 
     // Bedrock keeps the water around a waterlogged block (kelp, seagrass, a slab or fence in water)

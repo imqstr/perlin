@@ -4,7 +4,7 @@
 #include <vector>
 #include <set>
 
-namespace perlite {
+namespace perlin::server {
 
     struct RecipeIngredient {
         std::string item;

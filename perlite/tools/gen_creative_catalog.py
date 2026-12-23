@@ -131,7 +131,7 @@ def render(server_version, archive_path, digest, groups):
         f"// BDS {server_version}: {archive_path}",
         f"// MCB SHA-256: {digest}",
         "#pragma once", "", "#include <cstddef>", "#include <cstdint>", "",
-        "namespace perlite::creative_data {",
+        "namespace perlin::server::creative_data {",
         "    struct ItemSpec { const char* name; uint16_t meta; };",
         "    struct GroupSpec { uint8_t category; const char* key; ItemSpec icon; size_t first; size_t count; };",
         f"    inline constexpr char kBdsVersion[] = {quote(server_version)};",

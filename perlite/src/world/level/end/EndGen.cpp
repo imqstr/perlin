@@ -15,7 +15,7 @@
 #include <mutex>
 #include <numbers>
 
-namespace perlite::theend {
+namespace perlin::server::theend {
     namespace {
         using vanilla::WorldRandom;
 

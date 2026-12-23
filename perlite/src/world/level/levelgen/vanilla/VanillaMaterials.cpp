@@ -10,7 +10,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     struct VanillaMaterials::Cond {
         enum class Kind : uint8_t {

@@ -5,7 +5,7 @@
 #include "world/level/levelgen/vanilla/BiomeData.hpp"
 
 #include "protocol/Packets.hpp"
-#include "common/Strings.hpp"
+#include "util/Strings.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,9 +14,9 @@
 #include <set>
 #include <sstream>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
-        namespace proto = perlite::proto2259;
+        namespace proto = perlin::server::proto2259;
 
         std::string StripNamespace(const std::string& s) {
             return s.starts_with("minecraft:") ? s.substr(10) : s;

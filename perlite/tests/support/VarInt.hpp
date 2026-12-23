@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite::wire {
+namespace perlin::server::wire {
 
     inline size_t VarUint32Size(uint32_t v) {
         size_t n = 1;

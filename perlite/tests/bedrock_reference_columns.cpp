@@ -12,7 +12,7 @@
 
 namespace {
     std::string DescribeBlock(uint16_t id, bool includeStates) {
-        const auto& registry = perlite::BlockRegistry::Instance();
+        const auto& registry = perlin::server::BlockRegistry::Instance();
         std::string name = registry.Name(id);
         if (!includeStates)
             return name;
@@ -38,7 +38,7 @@ namespace {
 // Output the primary block identifier at each reference position. The matching
 // script compares this output with actual BDS Script API observations.
 int main(int argc, char** argv) {
-    using namespace perlite;
+    using namespace perlin::server;
     std::ios::sync_with_stdio(false);
     const bool includeStates = argc > 1 && std::string_view(argv[argc - 1]) == "--block-states";
     if (includeStates)

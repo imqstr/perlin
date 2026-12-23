@@ -5,7 +5,7 @@
 
 #include <bit>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         using bedrock::Blocks;
         using bedrock::IVec3;

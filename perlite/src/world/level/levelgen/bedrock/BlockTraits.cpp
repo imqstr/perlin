@@ -11,7 +11,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     IVec3 Offset(Direction d) {
         switch (d) {

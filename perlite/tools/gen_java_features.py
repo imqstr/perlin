@@ -235,7 +235,7 @@ doc = {
 }
 text = json.dumps(doc, separators=(',', ':'), sort_keys=True).encode()
 packed = zlib.compress(text, 9)
-lines = ['#include <cstddef>', '#include <cstdint>', '', 'namespace perlite::vanilla {',
+lines = ['#include <cstddef>', '#include <cstdint>', '', 'namespace perlin::server::vanilla {',
          f'    extern const size_t kJavaFeatureJsonSize = {len(text)};',
          f'    extern const size_t kJavaFeatureDataSize = {len(packed)};',
          '    extern const uint8_t kJavaFeatureData[] = {']

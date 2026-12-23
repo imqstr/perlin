@@ -2,7 +2,7 @@
 #include <cmath>
 #include <string_view>
 #include <cstdint>
-namespace perlite::actorapi {
+namespace perlin::server::actorapi {
     inline bool Position(double x, double y, double z, int minY, int maxY) {
         return std::isfinite(x) && std::isfinite(y) && std::isfinite(z) && std::abs(x) <= 29999984.0 &&
                std::abs(z) <= 29999984.0 && y >= minY && y <= maxY + 1.0;

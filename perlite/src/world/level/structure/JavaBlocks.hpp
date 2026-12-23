@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     // A block state as structure templates store it: a name ("minecraft:oak_stairs") and its
     // properties, in the template's naming (the Bedrock vanilla pack keeps its templates in this
     // format, some with older names such as "planks" with a variant).

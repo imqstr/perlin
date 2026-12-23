@@ -13,9 +13,9 @@
 #include <fstream>
 #include <map>
 
-using namespace perlite;
+using namespace perlin::server;
 namespace fs = std::filesystem;
-namespace bl = perlite::bedrockloot;
+namespace bl = perlin::server::bedrockloot;
 static std::string name(int16_t id) {
     const auto* c = BlockCatalog::Instance().ItemById(id);
     return c ? c->name : "";

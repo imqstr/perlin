@@ -4,7 +4,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     // Native mob metadata. The external-file parser is retained for offline comparison tools;
     // normal server startup uses independently authored built-in values.

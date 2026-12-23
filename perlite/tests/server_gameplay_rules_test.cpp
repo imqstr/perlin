@@ -5,8 +5,8 @@
 #include "world/level/block/BlockCatalog.hpp"
 #include <cmath>
 
-using namespace perlite;
-namespace proto = perlite::proto2259;
+using namespace perlin::server;
+namespace proto = perlin::server::proto2259;
 
 int main(int argc, char** argv) {
     using namespace gameplay;

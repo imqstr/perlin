@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     namespace {
         float Lerpf(float t, float a, float b) {

@@ -6,7 +6,7 @@
 #include <map>
 #include <limits>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
 
         bool ValidBits(unsigned b) {

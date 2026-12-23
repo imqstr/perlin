@@ -14,7 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     // 2D/3D simplex noise as the surface code samples it, and its octave stack.
     class SurfaceSimplex {

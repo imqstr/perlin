@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         std::string Bare(std::string n) {
             if (n.starts_with("minecraft:"))

@@ -10,15 +10,15 @@
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/loot/Loot.hpp"
-#include "common/Strings.hpp"
-#include "common/JsonText.hpp"
+#include "util/Strings.hpp"
+#include "util/JsonText.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         using abi::Status;
         template <class T> using Result = abi::host::Result<T>;
@@ -38,7 +38,7 @@ namespace perlite {
         }
 
         std::string Str(const std::string& s) {
-            return "\"" + ::perlite::json::Escape(s) + "\"";
+            return "\"" + perlin::json::Escape(s) + "\"";
         }
 
         std::string StateText(const StateValue& v) {

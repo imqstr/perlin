@@ -5,7 +5,7 @@
 #include <fstream>
 #include <iostream>
 
-using namespace perlite::bedrock;
+using namespace perlin::server::bedrock;
 namespace fs = std::filesystem;
 static int failures = 0;
 #define CHECK(c)                                                                                             \

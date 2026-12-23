@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     namespace {
         constexpr int kSteps[8][3] = {{0, 0, 0}, {0, 0, 1}, {0, 1, 0}, {0, 1, 1},

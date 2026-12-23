@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite::bedrockloot {
+namespace perlin::server::bedrockloot {
     // A separate evaluator: Bedrock's conditions/functions and legacy auxiliary
     // values are not interchangeable with Java loot-table modifiers.
     struct Context {

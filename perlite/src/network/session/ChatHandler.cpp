@@ -1,6 +1,6 @@
 #include "network/session/SessionInternal.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Session::SendTitle(int type, const std::string& text, int fadeIn, int stay, int fadeOut) {
         proto::SetTitlePacket p;
         static const proto::SetTitlePacketType kinds[] = {proto::SetTitlePacketType::Clear,

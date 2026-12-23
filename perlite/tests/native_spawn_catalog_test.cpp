@@ -2,8 +2,8 @@
 #include "world/level/levelgen/bedrock/SpawnRules.hpp"
 #include "world/actor/mob/NativeMobRules.hpp"
 #include <iostream>
-using namespace perlite;
-using namespace perlite::bedrock;
+using namespace perlin::server;
+using namespace perlin::server::bedrock;
 int main() {
     auto p = Pack::Builtin();
     SpawnRules rules(*p);

@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-namespace perlite {
+namespace perlin::server {
 
     namespace mobflag {
         constexpr uint32_t Hostile = 1, Panic = 2, Fly = 4, Aquatic = 8, Burns = 16, Explodes = 32,

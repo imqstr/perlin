@@ -4,7 +4,7 @@
 #include <atomic>
 #include <mutex>
 
-namespace perlite {
+namespace perlin::server {
 
     class LoopbackListener final : public Listener {
     public:

@@ -9,7 +9,7 @@
 #include <span>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     inline float Lerp(float alpha, float p0, float p1) {
         return p0 + alpha * (p1 - p0);

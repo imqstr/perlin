@@ -7,7 +7,7 @@
 #include "world/actor/projectile/WeatherRules.hpp"
 #include <cmath>
 
-using namespace perlite;
+using namespace perlin::server;
 int main(int argc, char** argv) {
     if (argc != 2)
         return 1;

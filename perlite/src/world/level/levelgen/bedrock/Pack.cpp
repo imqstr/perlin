@@ -6,7 +6,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     namespace fs = std::filesystem;
 

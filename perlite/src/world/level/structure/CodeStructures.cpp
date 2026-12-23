@@ -16,7 +16,7 @@
 #include <mutex>
 #include <numbers>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     Builder::Builder(std::string name, int sx, int sy, int sz) : t(std::make_shared<Template>()) {
         t->name = std::move(name);
         t->sx = sx;

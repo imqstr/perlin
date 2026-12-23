@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace perlite::nbt {
+namespace perlin::server::nbt {
 
     enum Tag : uint8_t {
         End = 0,

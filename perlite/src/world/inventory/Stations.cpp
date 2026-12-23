@@ -11,7 +11,7 @@
 #include <map>
 #include <tuple>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         std::string NameOf(int16_t id) {
             const CatalogItem* item = BlockCatalog::Instance().ItemById(id);

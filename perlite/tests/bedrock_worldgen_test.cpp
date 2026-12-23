@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-using namespace perlite::bedrock;
+using namespace perlin::server::bedrock;
 
 static int failures = 0;
 #define CHECK(cond, ...)                                                                                     \

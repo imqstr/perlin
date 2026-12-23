@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite {
+namespace perlin::server {
 
     class LevelDb {
     public:

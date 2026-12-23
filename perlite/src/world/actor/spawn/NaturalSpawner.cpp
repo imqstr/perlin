@@ -3,7 +3,7 @@
 #include <limits>
 #include <optional>
 
-namespace perlite {
+namespace perlin::server {
     void ActorManager::SpawnPack(const std::string& category, int x, int z, int surfaceY, bool chunkGen) {
         if (World().Backend().BedrockSpawns()) {
             SpawnBedrockPack(category, x, z, surfaceY, chunkGen);

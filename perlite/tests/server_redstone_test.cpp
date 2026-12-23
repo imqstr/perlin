@@ -9,7 +9,7 @@
 #include <map>
 #include <string>
 
-using namespace perlite;
+using namespace perlin::server;
 static int failures = 0;
 #define CHECK(x)                                                                                             \
     do {                                                                                                     \

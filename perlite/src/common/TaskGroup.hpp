@@ -8,7 +8,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace perlite {
+namespace perlin::server {
     class StopToken {
     public:
         StopToken() = default;

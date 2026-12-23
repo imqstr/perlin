@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
     // A small pool of threads for splitting one job of the tick (the rays of many explosions) over
     // the cores. ParallelFor returns when every index has been handled; the calling thread works too.
     class ParallelPool {

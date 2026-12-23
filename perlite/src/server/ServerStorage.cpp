@@ -11,7 +11,7 @@
 #include <chrono>
 #include <filesystem>
 
-namespace perlite {
+namespace perlin::server {
     namespace fs = std::filesystem;
 
     bool Server::OpenWorld(std::string& error) {

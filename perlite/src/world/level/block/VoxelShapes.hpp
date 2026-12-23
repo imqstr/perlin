@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace perlite {
+namespace perlin::server {
 
     // Block shapes from the shapes folder of the vanilla behavior pack (downloaded at runtime). Each shape is a
     // list of boxes in 1/16 block units; the client looks them up by name for collision and the outline

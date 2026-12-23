@@ -16,7 +16,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         struct Flammability {
             int8_t encourage = 0; // how readily fire spreads to the air next to it

@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
     constexpr std::array<int, 10> h1{85, 91, 82, 97, 76, 100, 94, 88, 79, 103};
     for (int seed : {42, 1}) {
         const auto& expected = seed == 42 ? h42 : h1;
-        const auto& spikes = perlite::theend::Spikes(seed);
+        const auto& spikes = perlin::server::theend::Spikes(seed);
         if (spikes.size() != 10)
             return 1;
         for (size_t i = 0; i < 10; ++i) {
@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
         }
     }
     const std::filesystem::path data = argc > 1 ? argv[1] : "data";
-    auto& catalog = perlite::BlockCatalog::Instance();
+    auto& catalog = perlin::server::BlockCatalog::Instance();
     std::string error;
     if (!catalog.Load((data / "blocks/block_states.json").string(),
                       (data / "blocks/block_destroy.tsv").string(), error)) {
@@ -36,8 +36,8 @@ int main(int argc, char** argv) {
     for (const int seed : {1, 42}) {
         const int zCenter = seed == 1 ? -39 : 39;
         const int height = seed == 1 ? 79 : 82;
-        perlite::ChunkColumn column;
-        perlite::theend::PlaceSpikes(seed, 0, zCenter >> 4, column);
+        perlin::server::ChunkColumn column;
+        perlin::server::theend::PlaceSpikes(seed, 0, zCenter >> 4, column);
         const auto state = [&](int dx, int dy, int dz) {
             return catalog.StateText(column.Get(12 + dx, height + dy, (zCenter + dz) & 15));
         };

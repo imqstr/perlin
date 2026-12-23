@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-using namespace perlite;
+using namespace perlin::server;
 
 namespace {
     void Check(bool ok, int line) {

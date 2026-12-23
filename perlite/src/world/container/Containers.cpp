@@ -18,7 +18,7 @@
 #include <map>
 #include <tuple>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         std::string Bare(const std::string& n) {
             return n.starts_with("minecraft:") ? n.substr(10) : n;
@@ -1688,7 +1688,7 @@ namespace perlite {
 #include <fstream>
 #include <sstream>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         // Chest loot tables the built-in data lacks come from the structure pack's loot_tables
         // folder (the same Bedrock pack the templates come from).

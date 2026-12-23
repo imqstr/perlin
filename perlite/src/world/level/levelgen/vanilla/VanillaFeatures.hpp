@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     class VanillaFeatures {
     public:

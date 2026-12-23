@@ -9,7 +9,7 @@
 #include <optional>
 #include <utility>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     int BiomeByName(std::string_view n) {
         if (n.starts_with("minecraft:"))

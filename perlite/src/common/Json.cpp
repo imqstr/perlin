@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace perlite::json {
+namespace perlin::server::json {
     namespace {
         const Value kNull;
 

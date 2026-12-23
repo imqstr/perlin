@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string_view>
-namespace perlite::worldapi {
+namespace perlin::server::worldapi {
     inline bool Cell(int x, int y, int z, int lo, int hi) {
         return x >= -29999984 && x <= 29999984 && z >= -29999984 && z <= 29999984 && y >= lo && y <= hi;
     }

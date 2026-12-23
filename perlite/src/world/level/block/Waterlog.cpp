@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite::waterlog {
+namespace perlin::server::waterlog {
     namespace {
         enum : int8_t { kUnknown = 0, kNone = 1, kHolds = 2, kNeeds = 3, kWater = 4 };
 

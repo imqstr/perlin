@@ -1,6 +1,6 @@
 #include "world/actor/mob/MobRegistry.hpp"
 
-namespace perlite::mobs {
+namespace perlin::server::mobs {
     void RegisterZombieVillagerV2(MobRegistry& registry) {
         MobDef def{};
         def.id = "minecraft:zombie_villager_v2";

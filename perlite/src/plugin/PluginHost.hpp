@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
     class PluginHost {
     public:
         struct Info {

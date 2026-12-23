@@ -5,7 +5,7 @@
 #include <functional>
 #include <optional>
 
-namespace perlite {
+namespace perlin::server {
     struct PistonBlock {
         int x, y, z;
         bool sticky, head;

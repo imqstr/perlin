@@ -8,11 +8,11 @@
 #include <vector>
 #include "world/level/levelgen/bedrock/Random.hpp"
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     class SurfaceSimplex;
 }
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     // Shared legacy Perlin octave used by the dimension density grids.
     struct LegacyDimensionOctave {
         std::array<float, 3> origin{};

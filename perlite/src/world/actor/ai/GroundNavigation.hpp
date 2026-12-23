@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace perlite::navigation {
+namespace perlin::server::navigation {
     struct Node {
         int x = 0, y = 0, z = 0;
         bool operator==(const Node&) const = default;

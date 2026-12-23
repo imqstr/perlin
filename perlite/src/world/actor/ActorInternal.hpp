@@ -19,7 +19,7 @@
 #include <sstream>
 #include <unordered_map>
 
-namespace perlite {
+namespace perlin::server {
 
     namespace detail {
         constexpr double kPi = 3.14159265358979323846;

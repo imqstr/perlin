@@ -1,10 +1,10 @@
 #include "world/actor/mob/VanillaEntities.hpp"
 #include "world/actor/mob/NativeMobRules.hpp"
 
-#include "common/FileIo.hpp"
+#include "util/FileIo.hpp"
 #include "common/Json.hpp"
 #include "common/Log.hpp"
-#include "common/Strings.hpp"
+#include "util/Strings.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -12,7 +12,7 @@
 #include <cmath>
 #include <optional>
 
-namespace perlite {
+namespace perlin::server {
     namespace fs = std::filesystem;
 
     namespace {

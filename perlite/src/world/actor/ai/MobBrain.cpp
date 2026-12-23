@@ -1,6 +1,6 @@
 #include "world/actor/ActorInternal.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void ActorManager::Think(Mob& m) {
         if (m.projectile) {
             TickProjectile(m);

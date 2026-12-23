@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     struct ItemStack {
         int16_t networkId = 0;

@@ -1,7 +1,7 @@
 #include "world/actor/ActorInternal.hpp"
 #include "world/inventory/Durability.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void ActorManager::SpawnXpOrbs(double x, double y, double z, int amount) {
         static const MobDef orb{"minecraft:xp_orb", 0.25f, 0.25f, 1, 0, 0, 0, "", "", ""};
         static constexpr int kSizes[] = {2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1};

@@ -28,7 +28,7 @@
 #include <sstream>
 #include <vector>
 
-namespace perlite::nethernet {
+namespace perlin::server::nethernet {
     namespace {
         constexpr int kTokenLifetimeSeconds = 60;
         constexpr int kCoordinateBytes = 48;

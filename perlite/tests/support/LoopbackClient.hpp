@@ -9,9 +9,9 @@
 #include <chrono>
 #include <thread>
 
-namespace perlite::testclient {
-    namespace proto = perlite::proto2259;
-    namespace net = perlite::net;
+namespace perlin::server::testclient {
+    namespace proto = perlin::server::proto2259;
+    namespace net = perlin::server::net;
     inline std::string B64Url(const std::string& s) {
         static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
         std::string out;

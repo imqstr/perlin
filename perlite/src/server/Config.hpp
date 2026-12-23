@@ -4,7 +4,7 @@
 #include <utility>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     struct FlatLayer {
         std::string block;

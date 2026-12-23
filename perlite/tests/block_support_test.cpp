@@ -10,8 +10,8 @@
 #include <string>
 #include <tuple>
 
-using namespace perlite;
-using namespace perlite::bedrock;
+using namespace perlin::server;
+using namespace perlin::server::bedrock;
 
 namespace {
     struct MapView : BlockView {

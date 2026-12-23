@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <climits>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         // The 1352 ray directions of a vanilla explosion (the surface of a 16x16x16 grid), unit length.
         std::vector<std::array<float, 3>> MakeRays(int grid) {

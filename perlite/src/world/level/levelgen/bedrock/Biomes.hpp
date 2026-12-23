@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     struct BiomeInfo {
         const char* name; // modern identifier without the namespace

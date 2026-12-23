@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     class Pack {
     public:

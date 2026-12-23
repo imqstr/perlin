@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <limits>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     int64_t ObfuscateBiomeSeed(int64_t seed);
 

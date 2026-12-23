@@ -9,8 +9,8 @@
 #include <string_view>
 #include <thread>
 
-using namespace perlite;
-namespace proto = perlite::proto2259;
+using namespace perlin::server;
+namespace proto = perlin::server::proto2259;
 
 int main() {
     CHECK(perlite_abi_version() == 1);
@@ -29,10 +29,10 @@ int main() {
 
     perlite_conn* conn = perlite_connect_loopback(server);
     CHECK(conn != nullptr);
-    perlite::proto2259::RequestNetworkSettingsPacket req;
+    perlin::server::proto2259::RequestNetworkSettingsPacket req;
     req.clientProtocol = perlite_bedrock_protocol();
     std::vector<uint8_t> body, content;
-    perlite::net::EncodeChecked(req, body);
+    perlin::server::net::EncodeChecked(req, body);
     BatchCodec::AppendPacket(content, proto::RequestNetworkSettingsPacket::kId, body);
     CHECK(perlite_conn_send(conn, content.data(), content.size()) == 1);
 

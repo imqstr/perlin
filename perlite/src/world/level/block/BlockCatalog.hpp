@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     struct ModItemProperties {
         std::string base, displayName, icon;

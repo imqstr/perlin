@@ -9,7 +9,7 @@
 #include <cstring>
 #include <string>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     namespace {
         constexpr double kPi = 3.14159265358979323846;

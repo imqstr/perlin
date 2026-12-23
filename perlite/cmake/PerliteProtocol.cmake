@@ -13,7 +13,7 @@ add_custom_command(
            "${PERLITE_PROTO_OUT}/RoundTrip.cpp" "${PERLITE_PROTO_OUT}/PacketJson.cpp"
     COMMAND "${Python3_EXECUTABLE}" -I "${PERLITE_PROTOGEN}"
             --spec "${PERLITE_PROTOCOL_SPEC}"
-            --out "${PERLITE_PROTO_OUT}" --parts 6 --namespace proto2259 --root-namespace perlite
+            --out "${PERLITE_PROTO_OUT}" --parts 6 --namespace proto2259 --root-namespace perlin::server
     DEPENDS "${PERLITE_PROTOGEN}" "${PERLITE_PROTOCOL_SPEC}"
     COMMENT "Generating the Bedrock protocol codecs"
     VERBATIM)

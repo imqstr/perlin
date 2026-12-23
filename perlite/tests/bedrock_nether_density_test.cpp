@@ -8,7 +8,7 @@
 #include <tuple>
 #include <vector>
 
-using namespace perlite::vanilla;
+using namespace perlin::server::vanilla;
 #define CHECK(c)                                                                                             \
     do {                                                                                                     \
         if (!(c)) {                                                                                          \

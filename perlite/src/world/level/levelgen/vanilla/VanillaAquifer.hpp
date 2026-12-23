@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     struct AquiferFunctions {
         DfPtr barrier, floodedness, spread, lava, exclusion, surfaceLevel;

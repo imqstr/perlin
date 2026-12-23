@@ -2,7 +2,7 @@
 
 #include <miniz.h>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
 
         constexpr size_t kMaxInflated = 64u << 20;

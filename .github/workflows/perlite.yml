@@ -7,6 +7,10 @@ on:
       - perlite/**
       - cmake/CPM.cmake
       - cmake/PerlinApi*.cmake
+      - cmake/PerlinCommon.cmake
+      - src/util/**
+      - src/network/**
+      - src/world/**
       - .github/workflows/perlite.yml
   pull_request:
     paths: *paths

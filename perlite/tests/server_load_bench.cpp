@@ -24,9 +24,9 @@
 #include <thread>
 #include <vector>
 
-using namespace perlite;
-namespace proto = perlite::proto2259;
-namespace net = perlite::net;
+using namespace perlin::server;
+namespace proto = perlin::server::proto2259;
+namespace net = perlin::server::net;
 
 namespace {
     using Clock = std::chrono::steady_clock;

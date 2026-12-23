@@ -1,7 +1,7 @@
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/levelgen/bedrock/Overworld.hpp"
 
-namespace perlite {
+namespace perlin::server {
     BackendChoice CreateTerrainBackend(const ServerConfig& config) {
         BackendChoice out;
         if (config.generator == "bedrock" || config.generator == "vanilla") {

@@ -19,7 +19,7 @@
 #include <set>
 #include <unordered_map>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     bool OreRequiresExposureCheck(MersenneTwister& random, double discardChance) {
         return discardChance > 0.0 && (discardChance >= 1.0 || random.NextFloat() < discardChance);
     }

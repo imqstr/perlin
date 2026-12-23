@@ -2,7 +2,7 @@
 #include "protocol/NbtTree.hpp"
 #include "world/inventory/ItemNbt.hpp"
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         nbt::Value FloatList(std::initializer_list<float> values) {
             nbt::Value list = nbt::Value::Make(nbt::List);

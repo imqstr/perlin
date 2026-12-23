@@ -11,7 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-using namespace perlite;
+using namespace perlin::server;
 #define REQUIRE(x)                                                                                           \
     do {                                                                                                     \
         if (!(x)) {                                                                                          \
@@ -21,7 +21,7 @@ using namespace perlite;
     } while (0)
 
 static void BiomePointQueries() {
-    using namespace perlite::bedrock;
+    using namespace perlin::server::bedrock;
     auto sample = [](int x, int y, int z) {
         return static_cast<int>((static_cast<uint32_t>(x) * 73u ^ static_cast<uint32_t>(y) * 193u ^
                                  static_cast<uint32_t>(z) * 39u) >>

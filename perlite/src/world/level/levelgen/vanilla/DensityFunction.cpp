@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     namespace {
         struct CornerMap {
             struct Entry {

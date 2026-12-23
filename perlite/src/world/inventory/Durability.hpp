@@ -4,7 +4,7 @@
 #include <array>
 #include <random>
 
-namespace perlite::durability {
+namespace perlin::server::durability {
     // Each damage point is a separate Unbreaking trial. Armor has the additional
     // 60% unconditional wear chance; other equipment uses 1/(level+1).
     inline int Loss(const ItemStack& item, int amount, bool armor, std::mt19937& rng) {

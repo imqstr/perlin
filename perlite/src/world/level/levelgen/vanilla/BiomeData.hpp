@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     struct BiomeMaterials {
         const char* java;

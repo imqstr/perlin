@@ -4,7 +4,7 @@
 #include <limits>
 #include <string>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     namespace {
         constexpr float kMinCellY = -8.0f;

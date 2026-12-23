@@ -13,7 +13,7 @@
 #include <string>
 #include <thread>
 
-using namespace perlite;
+using namespace perlin::server;
 
 #define CHECK(c)                                                                                             \
     do {                                                                                                     \

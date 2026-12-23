@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     class Carvers {
     public:

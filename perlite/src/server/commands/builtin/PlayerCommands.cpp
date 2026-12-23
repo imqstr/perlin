@@ -1,7 +1,7 @@
 #include "server/commands/builtin/BuiltinSupport.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         // The game's short forms of the game modes: s, c, a, sp and 0, 1, 2.
         std::string GameModeWord(const std::string& m) {

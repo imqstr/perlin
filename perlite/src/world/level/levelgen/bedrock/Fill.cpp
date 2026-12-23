@@ -7,7 +7,7 @@
 #include <limits>
 #include <string>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     const GenBlocks& GenBlocks::Get() {
         static const GenBlocks b = [] {

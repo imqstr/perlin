@@ -13,7 +13,7 @@
 // including the small floating island and chorus plants. The dragon-fight
 // fixture is handled separately because crystal fire is an entity-side effect.
 int main(int argc, char** argv) {
-    using namespace perlite;
+    using namespace perlin::server;
     namespace fs = std::filesystem;
     if (argc != 2)
         return 1;

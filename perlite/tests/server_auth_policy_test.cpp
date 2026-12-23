@@ -5,7 +5,7 @@
 #include "network/loopback/LoopbackListener.hpp"
 #include "server/Config.hpp"
 
-using namespace perlite;
+using namespace perlin::server;
 
 int main() {
     EventQueue queue;

@@ -1,6 +1,6 @@
 #include "world/actor/mob/MobRegistry.hpp"
 
-namespace perlite::mobs {
+namespace perlin::server::mobs {
     void RegisterFish(MobRegistry& registry) {
         const auto add = [&](const char* id, float width, float height, float speed, const char* drops) {
             MobDef d{};

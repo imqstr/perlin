@@ -2,7 +2,7 @@
 #include "world/level/levelgen/bedrock/Overworld.hpp"
 #include "world/level/levelgen/vanilla/VanillaDimension.hpp"
 
-namespace perlite::test {
+namespace perlin::server::test {
     inline std::unique_ptr<TerrainBackend> ReferenceBackend(const std::string& data, const std::string& pack,
                                                             uint64_t seed, int dimension, bool structures,
                                                             std::string& error) {

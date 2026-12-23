@@ -6,7 +6,7 @@
 #include <fstream>
 #include <sstream>
 
-using namespace perlite::vanilla;
+using namespace perlin::server::vanilla;
 
 int main(int argc, char** argv) {
     if (argc < 2) {

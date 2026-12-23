@@ -12,8 +12,8 @@
 #include <filesystem>
 #include <fstream>
 
-using namespace perlite;
-using namespace perlite::testclient;
+using namespace perlin::server;
+using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 namespace {
     uint16_t block(const char* n) {

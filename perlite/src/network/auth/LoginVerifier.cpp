@@ -2,7 +2,7 @@
 #include "network/auth/LoginVerifier.hpp"
 
 #include "common/Https.hpp"
-#include "common/JsonText.hpp"
+#include "util/JsonText.hpp"
 
 #include <openssl/bn.h>
 #include <openssl/ecdsa.h>
@@ -27,7 +27,7 @@
 #include <sstream>
 #include <thread>
 
-namespace perlite::auth {
+namespace perlin::server::auth {
     namespace {
         struct PkeyFree {
             void operator()(EVP_PKEY* k) const {
@@ -462,8 +462,8 @@ namespace perlite::auth {
                 if (sp == std::string::npos)
                     continue;
                 payload += std::string(first ? "" : ",") + "{\"algorithm\":\"" +
-                           ::perlite::json::Escape(rest.substr(0, sp)) + "\",\"digest\":\"" +
-                           ::perlite::json::Escape(rest.substr(sp + 1)) + "\"}";
+                           perlin::json::Escape(rest.substr(0, sp)) + "\",\"digest\":\"" +
+                           perlin::json::Escape(rest.substr(sp + 1)) + "\"}";
                 first = false;
             } else if (line.starts_with("a=identity:") && assertionAttr.empty()) {
                 assertionAttr = line.substr(11);
@@ -504,7 +504,7 @@ namespace perlite::auth {
 #include <openssl/ssl.h>
 #endif
 
-namespace perlite::auth {
+namespace perlin::server::auth {
     void SetTokenKeys(const std::string& issuer, const json::Value& jwks) {
         std::map<std::string, std::shared_ptr<TokenKey>> keys;
         for (const json::Value& k : jwks["keys"].items) {

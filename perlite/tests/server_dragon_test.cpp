@@ -14,8 +14,8 @@
 #include <cmath>
 #include <filesystem>
 
-using namespace perlite;
-using namespace perlite::testclient;
+using namespace perlin::server;
+using namespace perlin::server::testclient;
 
 int main() {
     namespace fs = std::filesystem;

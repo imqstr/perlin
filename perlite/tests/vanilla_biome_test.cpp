@@ -12,8 +12,8 @@
 #include <set>
 #include <sstream>
 
-using namespace perlite;
-using namespace perlite::vanilla;
+using namespace perlin::server;
+using namespace perlin::server::vanilla;
 
 static int IndexOf(const std::string& javaName) {
     for (int i = 0; i < kBiomeCount; i++)

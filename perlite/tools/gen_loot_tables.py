@@ -33,7 +33,7 @@ def main():
         with open(os.path.join(root, 'tags', 'item', tag + '.json'), encoding='utf-8') as fh:
             entries.append(('tag/' + tag, json.dumps(json.load(fh), separators=(',', ':'), sort_keys=True)))
     entries.sort()
-    lines = ['#include "world/loot/Loot.hpp"', '', 'namespace perlite {', '    extern const LootSource kLootSources[] = {']
+    lines = ['#include "world/loot/Loot.hpp"', '', 'namespace perlin::server {', '    extern const LootSource kLootSources[] = {']
     for key, text in entries:
         lines.append('        {"' + key + '",')
         lines.append('        ' + literal(text) + '},')

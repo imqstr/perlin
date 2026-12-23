@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     // Writes a template block by block, for the structures the game builds in code (temples,
     // strongholds, mineshafts, fortresses, monuments) and the small features (dungeons, wells,
     // geodes). States are written in the templates' naming and translated like theirs.

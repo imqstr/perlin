@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace perlite::json {
+namespace perlin::server::json {
 
     // An object's members, sorted by key in one flat array: a lookup is a few length checks and one compare
     // instead of a walk through tree nodes with a string compare at each (world generation reads its feature

@@ -1,7 +1,7 @@
 #include "world/level/levelgen/vanilla/BiomeZoom.hpp"
 #include <openssl/evp.h>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     // Retained by the Nether and End generators, independently of the removed
     // Java Overworld generator. Hash the little-endian seed, then read 8 bytes.
     int64_t ObfuscateBiomeSeed(int64_t seed) {

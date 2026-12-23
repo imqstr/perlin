@@ -25,7 +25,7 @@ __declspec(dllimport) int __stdcall SetThreadPriority(void*, int);
 #include <unistd.h>
 #endif
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         void YieldToTick() {
 #if defined(_WIN32)

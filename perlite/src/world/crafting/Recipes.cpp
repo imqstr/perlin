@@ -19,7 +19,7 @@
 #include <cctype>
 #include <tuple>
 
-namespace perlite {
+namespace perlin::server {
     extern const char* const kRecipeText[];
     void SetPackBrews(std::vector<std::tuple<int, std::string, int>> brews);
 

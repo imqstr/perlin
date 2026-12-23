@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     struct NamedNbt {
         std::string name;

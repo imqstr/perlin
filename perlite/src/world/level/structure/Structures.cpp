@@ -22,7 +22,7 @@
 #include <set>
 #include <string_view>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     using vanilla::WorldRandom;
 
     // BDS 1.26.66.1: the two offsets and type share the same region RNG.

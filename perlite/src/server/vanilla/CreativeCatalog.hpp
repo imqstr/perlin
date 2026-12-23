@@ -2,7 +2,7 @@
 #include "protocol/Packets.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
-namespace perlite {
+namespace perlin::server {
     struct CreativeContent {
         proto2259::CreativeContentPacket packet;
         std::vector<CreativeItemEntry> entries;

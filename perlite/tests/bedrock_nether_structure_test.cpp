@@ -5,7 +5,7 @@
 #include <fstream>
 #include <iostream>
 
-using namespace perlite::structure;
+using namespace perlin::server::structure;
 struct Observation {
     int64_t seed;
     int chunkX, chunkZ;

@@ -8,7 +8,7 @@
 
 #include <cstring>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         std::string Base64(const std::string& data, bool url) {
             std::string out(4 * ((data.size() + 2) / 3) + 1, '\0');

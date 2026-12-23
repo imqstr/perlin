@@ -2,7 +2,7 @@
 #include "server/access/BanList.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Server::RegisterExtraCommands(const CommandRegistrar& r) {
         const auto& say = r.say;
         const auto& fail = r.fail;

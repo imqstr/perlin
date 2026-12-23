@@ -1,6 +1,6 @@
 #include "world/loot/Loot.hpp"
 
-namespace perlite {
+namespace perlin::server {
     extern const LootSource kLootSources[] = {
         {"blocks/acacia_button",
         "{\"pools\":[{\"condition\":{\"type\":\"minecraft:survives_explosion\"},\"entries\":[{\"name\":\"minecraft:acacia_button\",\"type\":\"minecraft:item\"}],\"rolls\":1}],\"type\":\"minecraft:block\"}"},

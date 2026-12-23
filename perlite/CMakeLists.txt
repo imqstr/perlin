@@ -52,6 +52,7 @@ option(PERLITE_LEVELDB "Save worlds in the Bedrock LevelDB format (needs zlib)" 
 set(PERLIN_REPOSITORY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake" "${PERLIN_REPOSITORY_DIR}/cmake")
 include(PerliteDependencies)
+include(PerlinCommon)
 include(PerliteProtocol)
 include(PerliteBedrockData)
 
@@ -59,8 +60,6 @@ set(PERLITE_SOURCES
     src/common/Json.cpp
     src/common/Log.cpp
     src/common/Https.cpp
-    src/common/ModSocket.cpp
-    src/common/WebSocket.cpp
     src/embed/CApi.cpp
     src/network/Batch.cpp
     src/network/Connection.cpp
@@ -218,7 +217,7 @@ foreach(t perlite_objects ${PERLITE_LIBS})
     target_compile_features(${t} PUBLIC cxx_std_23)
     set_target_properties(${t} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
     target_compile_definitions(${t} PRIVATE PERLITE_BUILD_SHARED "PERLITE_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/data\"" "PERLITE_BEDROCK_DIR=\"${PERLITE_BEDROCK_DIR}\"")
-    target_link_libraries(${t} PRIVATE perlite_protocol miniz OpenSSL::Crypto OpenSSL::SSL Threads::Threads)
+    target_link_libraries(${t} PRIVATE perlin_common perlite_protocol miniz OpenSSL::Crypto OpenSSL::SSL Threads::Threads)
     if(PERLITE_NETHERNET)
         target_link_libraries(${t} PRIVATE ${PERLITE_DATACHANNEL})
         target_compile_definitions(${t} PRIVATE PERLITE_HAS_NETHERNET=1)
@@ -274,7 +273,7 @@ endif()
 if(PERLITE_BUILD_EXE)
     add_executable(perlite src/main/Main.cpp)
     target_include_directories(perlite PRIVATE src include ${PERLIN_API_INCLUDE_DIRS})
-    target_link_libraries(perlite PRIVATE perlite_core perlite_protocol Threads::Threads)
+    target_link_libraries(perlite PRIVATE perlite_core perlin_common perlite_protocol Threads::Threads)
     if(UNIX AND NOT APPLE)
         target_link_options(perlite PRIVATE $<$<CONFIG:Release>:-s>)
     endif()

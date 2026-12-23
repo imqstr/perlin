@@ -6,7 +6,7 @@
 #include <cmath>
 #include <string>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     // ---------------------------------------------------------------- simplex
 

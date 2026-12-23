@@ -11,7 +11,7 @@
 #include <variant>
 #include <vector>
 
-namespace perlite::net {
+namespace perlin::server::net {
 
     struct Uuid {
         std::array<uint8_t, 16> bytes{};

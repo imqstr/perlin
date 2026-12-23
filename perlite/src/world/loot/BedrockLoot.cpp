@@ -12,7 +12,7 @@
 #include <set>
 #include <sstream>
 
-namespace perlite::bedrockloot {
+namespace perlin::server::bedrockloot {
     namespace {
         using V = json::Value;
         namespace fs = std::filesystem;

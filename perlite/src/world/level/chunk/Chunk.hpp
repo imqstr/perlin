@@ -7,7 +7,7 @@
 #include <memory>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     struct ChunkPos {
         int32_t x = 0, z = 0;

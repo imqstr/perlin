@@ -3,7 +3,7 @@
 #include <array>
 #include <cmath>
 
-namespace perlite::projectile_rules {
+namespace perlin::server::projectile_rules {
     inline constexpr double WindRadius = 2.4;
     // Current BDS behavior pack component values (native launch and motion integration still need capture tests).
     inline constexpr double TridentPower = 4.0, TridentGravity = 0.1, WindPower = 1.5,

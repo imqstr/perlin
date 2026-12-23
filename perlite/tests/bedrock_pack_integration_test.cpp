@@ -13,19 +13,19 @@ int main(int argc, char** argv) {
         return 1;
     }
     const std::filesystem::path data(argv[1]);
-    auto& catalog = perlite::BlockCatalog::Instance();
+    auto& catalog = perlin::server::BlockCatalog::Instance();
     std::string error;
     if (!catalog.Load((data / "blocks/block_states.json").string(),
                       (data / "blocks/block_destroy.tsv").string(), error)) {
         std::cerr << error << '\n';
         return 1;
     }
-    perlite::ServerConfig config;
+    perlin::server::ServerConfig config;
     config.seed = 42;
     config.generator = "bedrock";
     config.vanillaPackResolved = true;
     config.resolvedVanillaPack = argv[2];
-    auto backend = perlite::bedrock::OverworldBackend::Create(config, error);
+    auto backend = perlin::server::bedrock::OverworldBackend::Create(config, error);
     if (!backend || !backend->BedrockSpawns() || !backend->BedrockSpawns()->Size()) {
         std::cerr << "Bedrock backend or spawn rules unavailable: " << error << '\n';
         return 1;
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
     std::cout << backend->NativeTemplateCount() << " decoded native structure templates\n";
     if (!backend->FeatureRuleCount() || !backend->Decorates())
         return 3;
-    using namespace perlite;
+    using namespace perlin::server;
     // Make a 6x5 raw region, so both adjacent destinations can be replayed.
     std::array<ChunkPos, 30> positions;
     std::array<ChunkColumn, 30> raw;

@@ -2,7 +2,7 @@
 #include <functional>
 #include <string>
 
-namespace perlite {
+namespace perlin::server {
 
     enum class LogLevel : int { Debug, Info, Warn, Error };
 

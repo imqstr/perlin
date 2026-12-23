@@ -14,8 +14,8 @@
 #include <tuple>
 #include <cmath>
 
-using namespace perlite;
-using namespace perlite::bedrock;
+using namespace perlin::server;
+using namespace perlin::server::bedrock;
 namespace fs = std::filesystem;
 void WriteFile(const fs::path& p, const std::string& data) {
     std::ofstream(p) << data;

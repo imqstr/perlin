@@ -2,7 +2,7 @@
 #include "world/actor/mob/VanillaEntities.hpp"
 #include <string_view>
 
-namespace perlite {
+namespace perlin::server {
     inline std::unordered_map<std::string, VanillaEntity> NativeMobRules() {
         std::unordered_map<std::string, VanillaEntity> out;
         auto add = [&](std::string_view name) -> VanillaEntity& {

@@ -11,8 +11,8 @@
 #include <tuple>
 
 namespace fs = std::filesystem;
-using namespace perlite;
-using namespace perlite::structure;
+using namespace perlin::server;
+using namespace perlin::server::structure;
 
 // Write a small, synthetic big-endian template, not a redistributed game asset.
 static void WriteTemplate(const fs::path& path) {

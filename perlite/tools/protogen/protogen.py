@@ -1329,7 +1329,7 @@ def emit_bridge(bridge, cur, legacy, version, cur_ns, old_ns, out_dir, packets):
     src.append("}")
     write_if_changed(os.path.join(out_dir, f"Bridge{version}.cpp"), "\n".join(src) + "\n")
 
-ROOT = "perlite"
+ROOT = "perlin::server"
 
 
 def main():
@@ -1340,7 +1340,7 @@ def main():
     ap.add_argument("--legacy-parts", type=int, default=2)
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--namespace", default="proto2259")
-    ap.add_argument("--root-namespace", default="perlite")
+    ap.add_argument("--root-namespace", default="perlin::server")
     ap.add_argument("--version", type=int, default=2259)
     ap.add_argument("--legacy", action="append", default=[], help="protocol=spec.json")
     ap.add_argument("--no-current-alias", action="store_true")

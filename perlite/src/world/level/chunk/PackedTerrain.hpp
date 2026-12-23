@@ -2,7 +2,7 @@
 #include "world/level/chunk/Chunk.hpp"
 #include <bitset>
 
-namespace perlite {
+namespace perlin::server {
     class PackedTerrain {
         ChunkColumn base;
         std::bitset<3 * kSections> packed;

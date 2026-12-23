@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     // A jigsaw connector in a template: where it is, which way it faces (front) and which way is its
     // top, the name other jigsaws look for, the name it looks for, the pool it pulls pieces from and
     // what it turns into once the structure is placed.

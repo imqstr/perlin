@@ -10,7 +10,7 @@
 #include <cmath>
 #include <string>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         constexpr int kFaceOffset[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                            {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};

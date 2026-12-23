@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <map>
-using namespace perlite;
+using namespace perlin::server;
 int main(int argc, char** argv) {
     BlockCatalog::Instance().LoadBuiltin();
     ServerConfig c;
@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
     if (getenv("PROBE")) {
         for (int i = 0; i < 8; i++) {
             int px = i * 137 - 500, pz = i * 91 - 300;
-            perlite::bedrock::BiomeVolume v;
+            perlin::server::bedrock::BiomeVolume v;
             b->Build(px >> 4, pz >> 4, &v);
             for (int py : {-30, 40, 64, 100})
                 printf("probe %d %d %d direct=%d volume=%d\n", px, py, pz, b->BiomeAt(px, py, pz),
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
     auto t0 = std::chrono::steady_clock::now();
     for (int cx = -R; cx < R; cx++)
         for (int cz = -R; cz < R; cz++) {
-            perlite::bedrock::BiomeVolume vol;
+            perlin::server::bedrock::BiomeVolume vol;
             auto ch = b->Build(cx + ox, cz + oz, &vol);
             for (int lx = 0; lx < 16; lx++)
                 for (int lz = 0; lz < 16; lz++) {
@@ -54,8 +54,8 @@ int main(int argc, char** argv) {
                     std::string n = BlockRegistry::Instance().Name(blk);
                     counts[n]++;
                     {
-                        int bi = perlite::bedrock::BiomeById(vol.IdAt(lx, yy, lz));
-                        biomes[bi >= 0 ? perlite::bedrock::kBiomeTable[bi].pack : "?"]++;
+                        int bi = perlin::server::bedrock::BiomeById(vol.IdAt(lx, yy, lz));
+                        biomes[bi >= 0 ? perlin::server::bedrock::kBiomeTable[bi].pack : "?"]++;
                     }
                     unsigned r = 128, g = 128, bl = 128;
                     if (n.find("water") != std::string::npos) {

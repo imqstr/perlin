@@ -9,7 +9,7 @@
 #include <functional>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     constexpr int kSeaLevel = 63;
 

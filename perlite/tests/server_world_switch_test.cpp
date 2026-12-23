@@ -11,8 +11,8 @@
 #include <filesystem>
 #include <vector>
 
-using namespace perlite;
-using namespace perlite::testclient;
+using namespace perlin::server;
+using namespace perlin::server::testclient;
 
 namespace {
     struct Look {

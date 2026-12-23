@@ -29,8 +29,8 @@
 #include "world/level/levelgen/bedrock/BlockTraits.hpp"
 
 #include "protocol/Packets.hpp"
-#include "common/Strings.hpp"
-#include "common/JsonText.hpp"
+#include "util/Strings.hpp"
+#include "util/JsonText.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -42,7 +42,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
 
         std::string FullBlockName(const std::string& n) {
@@ -224,9 +224,9 @@ namespace perlite {
         if (wantNetherNet) {
             nethernet = CreateNetherNetListener(config, [this] {
                 std::ostringstream o;
-                o << "{\"name\":\"" << ::perlite::json::Escape(config.name)
+                o << "{\"name\":\"" << perlin::json::Escape(config.name)
                   << "\",\"protocol\":2225,\"version\":\"1.26.60\",\"level\":\""
-                  << ::perlite::json::Escape(config.levelName) << "\",\"players\":" << onlineCount.load()
+                  << perlin::json::Escape(config.levelName) << "\",\"players\":" << onlineCount.load()
                   << ",\"maxPlayers\":" << config.maxPlayers << ",\"gameType\":" << config.gameMode << "}";
                 return o.str();
             });
@@ -1974,7 +1974,7 @@ namespace perlite {
     }
 }
 
-namespace perlite {
+namespace perlin::server {
     void Server::InitGameRules() {
         struct Def {
             const char* display;

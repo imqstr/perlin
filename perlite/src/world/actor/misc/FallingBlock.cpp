@@ -1,6 +1,6 @@
 #include "world/actor/ActorInternal.hpp"
 
-namespace perlite {
+namespace perlin::server {
     bool FallsWithGravity(uint16_t id) {
         if (id == 0)
             return false;

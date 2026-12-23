@@ -1,6 +1,6 @@
 #include "server/commands/builtin/BuiltinSupport.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Server::RegisterServerCommands(const CommandRegistrar& r) {
         const auto& say = r.say;
         [[maybe_unused]] const auto& fail = r.fail;

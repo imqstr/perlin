@@ -16,7 +16,7 @@
 #include <string_view>
 #include <utility>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     inline constexpr float kFloatUnit = 5.9604645E-8f;
     inline const double kDoubleUnit = static_cast<double>(1.110223E-16f);

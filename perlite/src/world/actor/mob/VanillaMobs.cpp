@@ -1,6 +1,6 @@
 #include "world/actor/mob/MobRegistry.hpp"
 
-namespace perlite::mobs {
+namespace perlin::server::mobs {
     void RegisterAllay(MobRegistry& registry);
     void RegisterArmadillo(MobRegistry& registry);
     void RegisterArmorStand(MobRegistry& registry);
@@ -92,7 +92,7 @@ namespace perlite::mobs {
     void RegisterZombieVillagerV2(MobRegistry& registry);
 }
 
-namespace perlite {
+namespace perlin::server {
     void RegisterVanillaMobs(MobRegistry& registry) {
         mobs::RegisterAllay(registry);
         mobs::RegisterArmadillo(registry);

@@ -25,7 +25,7 @@
 #include <string>
 #include <thread>
 
-using namespace perlite;
+using namespace perlin::server;
 
 namespace {
     std::atomic<Server*> g_server{nullptr};
@@ -203,6 +203,6 @@ int main(int argc, char** argv) {
     server.Stop();
     g_server = nullptr;
     g_stopped = true;
-    perlite::ProcessTasks().Shutdown();
+    perlin::server::ProcessTasks().Shutdown();
     return 0;
 }

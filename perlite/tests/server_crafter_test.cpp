@@ -9,8 +9,8 @@
 #include <chrono>
 #include <filesystem>
 
-using namespace perlite;
-using namespace perlite::testclient;
+using namespace perlin::server;
+using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 namespace {
     ServerConfig config(const fs::path& dir) {

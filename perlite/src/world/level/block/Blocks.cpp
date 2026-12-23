@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         void PutName(std::string& o, const std::string& s) {
             o.push_back(static_cast<char>(s.size() & 0xFF));

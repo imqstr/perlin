@@ -4,14 +4,14 @@
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 
-#include "common/Strings.hpp"
+#include "util/Strings.hpp"
 
 #include <cmath>
 #include <cstdlib>
 #include <string>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         constexpr double kEye = 1.62;
         constexpr double kPi = 3.14159265358979323846;

@@ -1,7 +1,7 @@
 #include "network/session/SessionInternal.hpp"
 #include "network/session/GameplayRules.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Session::SendAttributes() {
         proto::UpdateAttributesPacket p;
         p.runtimeEntityId = runtimeId;

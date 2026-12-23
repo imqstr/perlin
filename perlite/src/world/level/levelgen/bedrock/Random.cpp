@@ -2,7 +2,7 @@
 
 #include <openssl/evp.h>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     int64_t MixStafford13(int64_t z) {
         uint64_t u = static_cast<uint64_t>(z);

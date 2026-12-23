@@ -38,7 +38,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
     class DragonFight;
 
     struct CatalogItem;

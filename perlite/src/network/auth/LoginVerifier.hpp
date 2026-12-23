@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite::auth {
+namespace perlin::server::auth {
 
     const std::vector<std::string>& DefaultRootKeys();
 

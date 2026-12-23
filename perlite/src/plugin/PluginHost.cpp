@@ -4,9 +4,9 @@
 #include "host/PluginDependencies.hpp"
 #include "common/Json.hpp"
 #include "common/Log.hpp"
-#include "common/FileIo.hpp"
-#include "common/ModSocket.hpp"
-#include "common/JsonText.hpp"
+#include "util/FileIo.hpp"
+#include "util/ModSocket.hpp"
+#include "util/JsonText.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -21,7 +21,7 @@
 #define PERLITE_PLUGIN_HTTP 1
 #endif
 
-namespace perlite {
+namespace perlin::server {
     namespace fs = std::filesystem;
     using mods::WasmInstance;
     using abi::Status;
@@ -380,8 +380,8 @@ namespace perlite {
         std::string text = "{";
         bool first = true;
         for (const auto& [k, v] : p.settings) {
-            text += (first ? "\n  \"" : ",\n  \"") + ::perlite::json::Escape(k) + "\": \"" +
-                    ::perlite::json::Escape(v) + "\"";
+            text += (first ? "\n  \"" : ",\n  \"") + perlin::json::Escape(k) + "\": \"" +
+                    perlin::json::Escape(v) + "\"";
             first = false;
         }
         text += "\n}\n";

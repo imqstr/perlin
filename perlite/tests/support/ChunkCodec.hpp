@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     struct DimensionInfo {
         int id = 0;

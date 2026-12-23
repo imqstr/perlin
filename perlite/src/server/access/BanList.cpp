@@ -8,7 +8,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         std::string Escape(const std::string& s) {
             std::string out;

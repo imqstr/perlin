@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     class VanillaMaterials {
     public:

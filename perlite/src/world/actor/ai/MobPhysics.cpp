@@ -1,6 +1,6 @@
 #include "world/actor/ActorInternal.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void ActorManager::Physics(Mob& m) {
         const uint16_t here =
             World().GetBlock(static_cast<int>(std::floor(m.x)), static_cast<int>(std::floor(m.y + 0.2)),

@@ -13,7 +13,7 @@
 // per-plant union separate from common air and netherrack. These lower bounds
 // guard the observed improvement, not an assertion of complete parity.
 int main(int argc, char** argv) {
-    using namespace perlite;
+    using namespace perlin::server;
     namespace fs = std::filesystem;
     if (argc != 2)
         return 1;

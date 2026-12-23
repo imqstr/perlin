@@ -19,7 +19,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     class OverworldBackend final : public TerrainBackend {
     public:

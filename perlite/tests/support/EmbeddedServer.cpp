@@ -5,7 +5,7 @@
 #include <atomic>
 #include <memory>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
 
         struct Handle {

@@ -11,7 +11,7 @@
 #include <map>
 #include <unordered_map>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         void PutVarint(std::vector<uint8_t>& o, uint32_t v) {
             while (v >= 0x80) {
@@ -385,7 +385,7 @@ namespace perlite {
     }
 }
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         bool EndsWith(std::string_view s, std::string_view t) {
             return s.size() >= t.size() && s.substr(s.size() - t.size()) == t;

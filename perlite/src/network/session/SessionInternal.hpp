@@ -12,14 +12,14 @@
 #include "world/actor/ActorManager.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
 #include "protocol/Packets.hpp"
-#include "common/Strings.hpp"
+#include "util/Strings.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <random>
 #include <unordered_map>
 
-namespace perlite {
+namespace perlin::server {
     namespace proto = proto2259;
 
     namespace detail {
@@ -104,7 +104,7 @@ namespace perlite {
             s.persona = c["PersonaSkin"].Bool();
             s.capeOnClassic = c["CapeOnClassicSkin"].Bool();
             if (const std::string color = c["SkinColor"].String(); color.size() > 1 && color[0] == '#') {
-                if (uint64_t parsed; perlite::str::Parse(std::string_view(color).substr(1), parsed, 16)) {
+                if (uint64_t parsed; str::Parse(std::string_view(color).substr(1), parsed, 16)) {
                     const uint32_t v = static_cast<uint32_t>(parsed);
                     s.skinColor = static_cast<int32_t>(color.size() <= 7 ? (0xFF000000u | v) : v);
                 }
@@ -157,7 +157,7 @@ namespace perlite {
                 for (size_t i = 0; i < 4 && i < tint["Colors"].items.size(); i++) {
                     const std::string col = tint["Colors"].items[i].String();
                     if (col.size() > 1 && col[0] == '#')
-                        if (uint64_t parsed; perlite::str::Parse(std::string_view(col).substr(1), parsed, 16))
+                        if (uint64_t parsed; str::Parse(std::string_view(col).substr(1), parsed, 16))
                             e.colors[i] = static_cast<int32_t>(static_cast<uint32_t>(parsed));
                 }
                 s.pieceTintColors.push_back(std::move(e));

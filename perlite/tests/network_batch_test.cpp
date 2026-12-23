@@ -3,7 +3,7 @@
 #include <vector>
 #include <algorithm>
 #include <miniz.h>
-using perlite::BatchCodec;
+using perlin::server::BatchCodec;
 int main() {
     int errors = 0;
     auto expect = [&](bool ok, const char* msg) {

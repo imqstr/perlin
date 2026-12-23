@@ -11,7 +11,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace perlite::structure {
+namespace perlin::server::structure {
     namespace {
         using Props = std::map<std::string, std::string>;
 

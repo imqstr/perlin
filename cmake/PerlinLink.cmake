@@ -41,6 +41,7 @@ endif()
 target_link_libraries(Perlin PRIVATE
     perlin_glslang perlin_spirv_cross
     ${PERLIN_WASM_ENGINE}
+    perlin_common
     perlin_protocol
     glaze::glaze
     jsonui::jsonui

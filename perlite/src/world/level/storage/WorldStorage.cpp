@@ -14,7 +14,7 @@
 #include <map>
 #include <unordered_map>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         std::vector<std::string> SplitLayers(const std::string& text) {
             std::vector<std::string> out;

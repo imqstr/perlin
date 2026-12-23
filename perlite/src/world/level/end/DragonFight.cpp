@@ -20,7 +20,7 @@
 #include <numbers>
 #include <sstream>
 
-namespace perlite {
+namespace perlin::server {
     namespace fs = std::filesystem;
     namespace {
         uint16_t B(const char* name) {

@@ -5,7 +5,7 @@
 #include <optional>
 #include <string_view>
 
-namespace perlite::ranged {
+namespace perlin::server::ranged {
     inline bool IsArrow(const ItemStack& stack) {
         const auto* item = BlockCatalog::Instance().ItemById(stack.networkId);
         return !stack.Empty() && item &&

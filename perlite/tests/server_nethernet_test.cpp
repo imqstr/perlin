@@ -34,9 +34,9 @@
 #include <mutex>
 #include <thread>
 
-using namespace perlite;
-namespace proto = perlite::proto2259;
-namespace net = perlite::net;
+using namespace perlin::server;
+namespace proto = perlin::server::proto2259;
+namespace net = perlin::server::net;
 
 namespace {
     std::string B64Url(const std::string& s) {
@@ -180,7 +180,7 @@ namespace {
 }
 
 namespace {
-    namespace lan = perlite::nethernet::lan;
+    namespace lan = perlin::server::nethernet::lan;
 
     // A stand-in for a Bedrock client on the LAN: broadcasts discovery and signals over UDP 7551.
     struct LanClient {

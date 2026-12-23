@@ -2,7 +2,7 @@
 #include "world/actor/projectile/Fishing.hpp"
 #include <cstdint>
 
-namespace perlite {
+namespace perlin::server {
     bool BlockSolid(uint16_t id) {
         return ShapeOf(id).solid;
     }

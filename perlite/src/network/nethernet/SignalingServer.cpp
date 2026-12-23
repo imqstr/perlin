@@ -1,7 +1,7 @@
 #include "network/nethernet/SignalingServer.hpp"
 
 #include "common/Log.hpp"
-#include "common/Strings.hpp"
+#include "util/Strings.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -25,7 +25,7 @@ using SocketHandle = int;
 #define PERLITE_CLOSE_SOCKET ::close
 #endif
 
-namespace perlite::nethernet {
+namespace perlin::server::nethernet {
     namespace {
         constexpr int kRequestTimeoutMs = 3000;
         constexpr int kDrainTimeoutMs = 200;

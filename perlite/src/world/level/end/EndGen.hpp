@@ -5,11 +5,11 @@
 #include <functional>
 #include <vector>
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     class LegacyEndDensity;
 }
 
-namespace perlite::theend {
+namespace perlin::server::theend {
     // One of the ten obsidian pillars around the main island, as the game lays them out from the
     // world seed: ten slots on a circle of radius 42, sizes shuffled over them.
     struct Spike {

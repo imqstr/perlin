@@ -1,9 +1,9 @@
 #include "network/session/SessionInternal.hpp"
-#include "common/Strings.hpp"
+#include "util/Strings.hpp"
 
 #include <algorithm>
 
-namespace perlite {
+namespace perlin::server {
     Session::Session(Server& server, std::shared_ptr<Connection> connection, uint64_t runtimeId)
         : server(server), connection(std::move(connection)), runtimeId(runtimeId),
           skin(std::make_unique<proto::Skin>()) {

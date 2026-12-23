@@ -4,7 +4,7 @@
 
 #include <span>
 
-namespace perlite {
+namespace perlin::server {
     nbt::Value ItemTag(const ItemStack& stack);
     nbt::Value ItemToNbt(const ItemStack& stack, int slot);
     bool ItemFromNbt(const nbt::Value& tag, PlayerInventory* stackIds, ItemStack& out);

@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     namespace {
         constexpr float kGradients[16][3] = {

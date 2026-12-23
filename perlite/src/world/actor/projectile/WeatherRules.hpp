@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <algorithm>
 
-namespace perlite::weather {
+namespace perlin::server::weather {
     struct Climate {
         uint8_t id;
         float temperature, downfall;

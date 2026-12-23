@@ -20,7 +20,7 @@
 #include <cmath>
 #include <random>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         using abi::Status;
         template <class T> using Result = abi::host::Result<T>;

@@ -10,7 +10,7 @@
 #include <leveldb/write_batch.h>
 #endif
 
-namespace perlite {
+namespace perlin::server {
 
 #if defined(PERLITE_HAS_LEVELDB)
     struct LevelDb::Impl {

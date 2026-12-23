@@ -1,6 +1,6 @@
 #include "network/loopback/LoopbackListener.hpp"
 
-namespace perlite {
+namespace perlin::server {
 
     namespace {
         class Peer final : public Connection {

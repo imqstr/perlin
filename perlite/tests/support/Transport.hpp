@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     constexpr int kBedrockProtocol = 2259;
     constexpr const char* kBedrockVersion = "1.26.70";

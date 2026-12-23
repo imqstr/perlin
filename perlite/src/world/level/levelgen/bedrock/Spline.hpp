@@ -5,7 +5,7 @@
 #include <memory>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     enum class SplineCoordinate { Continents, Erosion, Weirdness, Ridges };
 

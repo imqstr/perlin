@@ -1,6 +1,6 @@
 #include "world/level/levelgen/vanilla/FeatureData.hpp"
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 
     extern const int kOreFeatureCount = 24;
     extern const OreFeatureDef kOreFeatures[] = {

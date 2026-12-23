@@ -22,13 +22,13 @@
 #include <random>
 #include <filesystem>
 
-using namespace perlite;
-namespace proto = perlite::proto2259;
-namespace net = perlite::net;
+using namespace perlin::server;
+namespace proto = perlin::server::proto2259;
+namespace net = perlin::server::net;
 
 #include "world/inventory/Inventory.hpp"
 #include "support/LoopbackClient.hpp"
-using namespace perlite::testclient;
+using namespace perlin::server::testclient;
 
 int main(int argc, char** argv) {
     namespace fs = std::filesystem;
@@ -108,9 +108,9 @@ int main(int argc, char** argv) {
     const auto chunks = alice.Take<proto::LevelChunkPacket>();
     CHECK(chunks.size() == 49);
     for (const auto& c : chunks) {
-        std::vector<std::pair<int, perlite::SubChunkData>> subs;
+        std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
         size_t used = 0;
-        CHECK(perlite::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, -4, 24,
+        CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, -4, 24,
                                                subs, used));
         CHECK(subs.size() == 24);
     }
@@ -1017,9 +1017,9 @@ int main(int argc, char** argv) {
         CHECK(!netherChunks.empty());
         for (const auto& c : netherChunks) {
             CHECK(c.dimension == 1 && c.subChunkCount == 8);
-            std::vector<std::pair<int, perlite::SubChunkData>> subs;
+            std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
             size_t used = 0;
-            CHECK(perlite::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, 0, 8,
+            CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, 0, 8,
                                                    subs, used));
             CHECK(subs.size() == 8);
         }

@@ -1,6 +1,6 @@
 #pragma once
 #include <random>
-namespace perlite {
+namespace perlin::server {
     class Server;
     class Session;
     class ActorManager;

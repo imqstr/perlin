@@ -1,6 +1,6 @@
 #include "world/actor/ActorInternal.hpp"
 
-namespace perlite {
+namespace perlin::server {
     Mob* ActorManager::SpawnPrimedTnt(double x, double y, double z, int fuse) {
         static const MobDef tnt{"minecraft:tnt", 0.98f, 0.98f, 1, 0, 0, 0, "", "", ""};
         Mob m;

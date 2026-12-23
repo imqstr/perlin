@@ -5,7 +5,7 @@
 #include <optional>
 #include <set>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     namespace {
         using V = json::Value;
         using Category = SpawnRules::Category;

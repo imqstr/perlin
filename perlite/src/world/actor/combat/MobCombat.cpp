@@ -1,7 +1,7 @@
 #include "world/actor/ActorInternal.hpp"
 #include "world/loot/BedrockLoot.hpp"
 
-namespace perlite {
+namespace perlin::server {
     bool ActorManager::Hurt(Mob& m, float damage, double fromX, double fromZ, Session* by, float knockback) {
         if (m.kind == actorkind::Crystal) {
             // Anything that hits a crystal blows it up.

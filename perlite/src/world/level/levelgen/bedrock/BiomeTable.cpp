@@ -1,6 +1,6 @@
 #include "world/level/levelgen/bedrock/Biomes.hpp"
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     // Modern name, behavior-pack name and numeric id of every biome: first the ones the overworld places, then the
     // rest (nether, end, legacy) that tags and lookups can name.
     extern const BiomeInfo kBiomeTable[] = {

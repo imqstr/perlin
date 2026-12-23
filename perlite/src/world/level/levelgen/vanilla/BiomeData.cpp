@@ -1,6 +1,6 @@
 #include "world/level/levelgen/vanilla/BiomeData.hpp"
 
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
     extern const int kBiomePointCount = 7594;
 
     extern const int16_t kBiomePointData[] = {

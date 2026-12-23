@@ -9,8 +9,8 @@
 #include <algorithm>
 #include <filesystem>
 
-using namespace perlite;
-using namespace perlite::testclient;
+using namespace perlin::server;
+using namespace perlin::server::testclient;
 using bedrock::Blocks;
 using bedrock::IVec3;
 

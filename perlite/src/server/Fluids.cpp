@@ -19,7 +19,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         enum : int8_t { kNone = 0, kWater = 1, kLava = 2 };
         constexpr int kSides[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};

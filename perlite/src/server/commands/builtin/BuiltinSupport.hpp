@@ -9,14 +9,14 @@
 #include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/vanilla/BiomeData.hpp"
 #include "protocol/Packets.hpp"
-#include "common/Strings.hpp"
+#include "util/Strings.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <system_error>
 
-namespace perlite {
+namespace perlin::server {
     struct Server::CommandRegistrar {
         std::function<void(Session*, const std::string&)> say;
         std::function<void(Session*, const std::string&)> fail;

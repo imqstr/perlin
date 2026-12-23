@@ -15,7 +15,7 @@
 #include <string>
 #include <string_view>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         enum Family : int8_t {
             Unknown = 0,

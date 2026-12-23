@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-namespace perlite {
+namespace perlin::server {
 
     struct ItemEntity {
         uint64_t id = 0;

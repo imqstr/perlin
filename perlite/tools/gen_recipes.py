@@ -74,7 +74,7 @@ for f in sorted(os.listdir(folder)):
 
 text = '\n'.join(lines)
 chunks = [text[i:i + 2000] for i in range(0, len(text), 2000)]
-src = ['namespace perlite {', '    extern const char* const kRecipeText[] = {']
+src = ['namespace perlin::server {', '    extern const char* const kRecipeText[] = {']
 for c in chunks:
     src.append('        R"PERLINRECIPES(' + c + ')PERLINRECIPES",')
 src += ['        nullptr};', '}', '']

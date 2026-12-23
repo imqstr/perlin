@@ -1,6 +1,6 @@
 #include <cstddef>
 #include <cstdint>
-namespace perlite::vanilla {
+namespace perlin::server::vanilla {
 extern const uint8_t kOverworldShapeArchive[] = {
 80,75,3,4,20,0,0,0,8,0,0,0,33,92,242,237,238,219,26,1,0,0,78,3,0,0,42,0,0,0,100,97,
 116,97,47,109,105,110,101,99,114,97,102,116,47,119,111,114,108,100,103,101,110,47,99,97,114,118,101,114,47,99,97,110,

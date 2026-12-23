@@ -1,5 +1,5 @@
 #include "common/Log.hpp"
-#include "common/Strings.hpp"
+#include "util/Strings.hpp"
 
 #include <miniz.h>
 
@@ -12,7 +12,7 @@
 #include <mutex>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         std::mutex g_mutex;
         LogSink g_sink;

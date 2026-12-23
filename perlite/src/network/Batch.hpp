@@ -4,7 +4,7 @@
 #include <span>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     class BatchCodec {
     public:

@@ -7,7 +7,7 @@
 
 namespace perlin::mods {}
 
-namespace perlite {
+namespace perlin::server {
     namespace abi = ::perlin::abi;
     namespace mods = ::perlin::mods;
 

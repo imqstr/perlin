@@ -3,9 +3,9 @@
 
 #include "common/Json.hpp"
 #include "common/Log.hpp"
-#include "common/Strings.hpp"
-#include "common/JsonText.hpp"
-#include "common/FileIo.hpp"
+#include "util/Strings.hpp"
+#include "util/JsonText.hpp"
+#include "util/FileIo.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -13,7 +13,7 @@
 #include <sstream>
 #include <fstream>
 
-namespace perlite {
+namespace perlin::server {
 
     ServerConfig ServerConfig::Load(const std::string& path, std::string* error) {
         if (path.size() > 11 && path.compare(path.size() - 11, 11, ".properties") == 0)
@@ -82,9 +82,9 @@ namespace perlite {
         if (!out)
             return false;
         out << "{\n"
-            << "  \"name\": \"" << ::perlite::json::Escape(name) << "\",\n"
-            << "  \"motd\": \"" << ::perlite::json::Escape(motd) << "\",\n"
-            << "  \"level_name\": \"" << ::perlite::json::Escape(levelName) << "\",\n"
+            << "  \"name\": \"" << perlin::json::Escape(name) << "\",\n"
+            << "  \"motd\": \"" << perlin::json::Escape(motd) << "\",\n"
+            << "  \"level_name\": \"" << perlin::json::Escape(levelName) << "\",\n"
             << "  \"max_players\": " << maxPlayers << ",\n"
             << "  \"view_distance\": " << viewDistance << ",\n"
             << "  \"tick_rate\": " << tickRate << ",\n"
@@ -92,23 +92,23 @@ namespace perlite {
             << "  \"seed\": " << static_cast<int64_t>(seed) << ",\n"
             << "  \"nethernet\": " << (nethernet ? "true" : "false") << ",\n"
             << "  \"port\": " << port << ",\n"
-            << "  \"bind_address\": \"" << ::perlite::json::Escape(bindAddress) << "\",\n"
+            << "  \"bind_address\": \"" << perlin::json::Escape(bindAddress) << "\",\n"
             << "  \"ice_udp_mux\": " << (iceUdpMux ? "true" : "false") << ",\n"
-            << "  \"ice_bind_address\": \"" << ::perlite::json::Escape(iceBindAddress) << "\",\n"
-            << "  \"generator\": \"" << ::perlite::json::Escape(generator) << "\",\n"
-            << "  \"terrain_backend\": \"" << ::perlite::json::Escape(terrainBackend) << "\",\n"
+            << "  \"ice_bind_address\": \"" << perlin::json::Escape(iceBindAddress) << "\",\n"
+            << "  \"generator\": \"" << perlin::json::Escape(generator) << "\",\n"
+            << "  \"terrain_backend\": \"" << perlin::json::Escape(terrainBackend) << "\",\n"
             << "  \"operators\": [";
         for (size_t i = 0; i < operators.size(); i++)
-            out << (i ? ", " : "") << "\"" << ::perlite::json::Escape(operators[i]) << "\"";
+            out << (i ? ", " : "") << "\"" << perlin::json::Escape(operators[i]) << "\"";
         out << "],\n"
             << "  \"xbox_auth\": " << (xboxAuth ? "true" : "false") << ",\n"
             << "  \"whitelist\": " << (whitelist ? "true" : "false") << ",\n"
             << "  \"lan_discovery\": " << (lanDiscovery ? "true" : "false") << ",\n"
-            << "  \"plugin_dir\": \"" << ::perlite::json::Escape(pluginDir) << "\",\n"
-            << "  \"block_data_dir\": \"" << ::perlite::json::Escape(blockDataDir) << "\",\n"
+            << "  \"plugin_dir\": \"" << perlin::json::Escape(pluginDir) << "\",\n"
+            << "  \"block_data_dir\": \"" << perlin::json::Escape(blockDataDir) << "\",\n"
             << "  \"flat_layers\": [";
         for (size_t i = 0; i < flatLayers.size(); i++)
-            out << (i ? ", " : "") << "{\"block\": \"" << ::perlite::json::Escape(flatLayers[i].block)
+            out << (i ? ", " : "") << "{\"block\": \"" << perlin::json::Escape(flatLayers[i].block)
                 << "\", \"count\": " << flatLayers[i].count << "}";
         out << "]\n}\n";
         return out.good();

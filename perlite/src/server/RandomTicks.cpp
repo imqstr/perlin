@@ -14,7 +14,7 @@
 #include <set>
 #include <unordered_set>
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         enum class Kind : uint8_t {
             Unknown,

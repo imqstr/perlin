@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <limits>
 
-using namespace perlite;
+using namespace perlin::server;
 
 int main(int argc, char** argv) {
 #if PERLIN_API_REVISION >= 10

@@ -2,7 +2,7 @@
 #include "server/Server.hpp"
 #include <algorithm>
 #include <limits>
-using namespace perlite;
+using namespace perlin::server;
 int main() {
 #if PERLIN_API_REVISION >= 7
     ServerConfig config;

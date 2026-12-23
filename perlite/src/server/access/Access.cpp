@@ -1,14 +1,14 @@
 #include "server/access/Access.hpp"
 
 #include "common/Json.hpp"
-#include "common/Strings.hpp"
-#include "common/JsonText.hpp"
-#include "common/FileIo.hpp"
+#include "util/Strings.hpp"
+#include "util/JsonText.hpp"
+#include "util/FileIo.hpp"
 
 #include <algorithm>
 #include <fstream>
 
-namespace perlite {
+namespace perlin::server {
     namespace {}
 
     void AccessList::Load(const std::string& file) {
@@ -49,13 +49,13 @@ namespace perlite {
             out << (i ? "," : "") << "\n  {";
             if (kind == Kind::Permissions)
                 out << "\"permission\": \""
-                    << ::perlite::json::Escape(e.permission.empty() ? "member" : e.permission) << "\"";
+                    << perlin::json::Escape(e.permission.empty() ? "member" : e.permission) << "\"";
             else
                 out << "\"ignoresPlayerLimit\": " << (e.ignoresPlayerLimit ? "true" : "false");
             if (!e.name.empty())
-                out << ", \"name\": \"" << ::perlite::json::Escape(e.name) << "\"";
+                out << ", \"name\": \"" << perlin::json::Escape(e.name) << "\"";
             if (!e.xuid.empty())
-                out << ", \"xuid\": \"" << ::perlite::json::Escape(e.xuid) << "\"";
+                out << ", \"xuid\": \"" << perlin::json::Escape(e.xuid) << "\"";
             out << "}";
         }
         out << (entries.empty() ? "]\n" : "\n]\n");

@@ -6,7 +6,7 @@
 #include "world/inventory/Durability.hpp"
 #include "world/actor/projectile/PotionEffects.hpp"
 
-namespace perlite {
+namespace perlin::server {
     bool Session::InReach(int x, int y, int z) const {
         const double dx = x + 0.5 - posX, dy = y + 0.5 - posY, dz = z + 0.5 - posZ;
         return dx * dx + dy * dy + dz * dz <= 12.0 * 12.0;

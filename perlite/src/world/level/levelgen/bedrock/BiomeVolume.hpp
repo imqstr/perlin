@@ -7,7 +7,7 @@
 #include <functional>
 #include <vector>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     inline constexpr int kSampleColumns = 4;
     inline constexpr int kSampleSpacing = 8;

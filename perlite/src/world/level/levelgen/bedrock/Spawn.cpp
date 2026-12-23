@@ -3,7 +3,7 @@
 #include <cmath>
 #include <limits>
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
 
     namespace {
         struct Range {

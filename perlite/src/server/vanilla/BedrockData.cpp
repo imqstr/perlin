@@ -1,6 +1,6 @@
 #include "server/vanilla/BedrockData.hpp"
 
-#include "common/FileIo.hpp"
+#include "util/FileIo.hpp"
 #include "common/Json.hpp"
 
 #include <algorithm>
@@ -10,7 +10,7 @@
 #include <string_view>
 #include <unordered_map>
 
-namespace perlite::bedrock_embedded {
+namespace perlin::server::bedrock_embedded {
     extern const unsigned char items_json[];
     extern const std::size_t items_json_size;
     extern const unsigned char item_components_bin[];
@@ -23,7 +23,7 @@ namespace perlite::bedrock_embedded {
 #define PERLITE_BEDROCK_DIR ""
 #endif
 
-namespace perlite {
+namespace perlin::server {
     namespace fs = std::filesystem;
 
     namespace {

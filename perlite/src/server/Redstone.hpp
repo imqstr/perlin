@@ -9,7 +9,7 @@
 #include <set>
 #include <unordered_map>
 
-namespace perlite {
+namespace perlin::server {
     // Main-thread, loaded-chunk-only redstone updates. No chunk loads or work on generation workers.
     // This implements the basic dust/lever/button/lamp/repeater/torch circuits, not the complete Bedrock circuit engine.
     class Redstone {

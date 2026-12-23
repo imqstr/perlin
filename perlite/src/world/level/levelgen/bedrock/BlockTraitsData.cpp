@@ -4,7 +4,7 @@
 // #! the blocks a block may not be placed on.
 #include "world/level/levelgen/bedrock/BlockTraits.hpp"
 
-namespace perlite::bedrock {
+namespace perlin::server::bedrock {
     // One entry per line (MSVC limits the length of a single string literal).
     const char* const kBlockTraitsLines[] = {
         "#AZALEA|up:minecraft:clay,minecraft:coarse_dirt,minecraft:dirt,minecraft:dirt_with_roots,minecraft:farmland,minecraft:grass_block,minecraft:moss_block,minecraft:mud,minecraft:muddy_mangrove_roots,minecraft:mycelium,minecraft:pale_moss_block,minecraft:podzol",

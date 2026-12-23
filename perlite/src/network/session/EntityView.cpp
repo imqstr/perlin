@@ -1,7 +1,7 @@
 #include "network/session/SessionInternal.hpp"
 #include "world/actor/projectile/Fishing.hpp"
 
-namespace perlite {
+namespace perlin::server {
     void Session::ShowItem(const ItemEntity& item) {
         proto::AddItemEntityPacket p;
         p.entityIdSelf = static_cast<int64_t>(item.id);

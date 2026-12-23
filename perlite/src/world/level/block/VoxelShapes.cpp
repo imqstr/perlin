@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-#include "common/FileIo.hpp"
+#include "util/FileIo.hpp"
 #include "common/Json.hpp"
 #include "common/Log.hpp"
 
@@ -11,7 +11,7 @@
 #include <map>
 #include <set>
 
-namespace perlite {
+namespace perlin::server {
     namespace fs = std::filesystem;
 
     VoxelShapes& VoxelShapes::Instance() {

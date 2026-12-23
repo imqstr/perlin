@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace perlite::nethernet {
+namespace perlin::server::nethernet {
 
     // NetherNet LAN discovery, the way Bedrock 26.60+ clients find worlds under Friends > LAN Games.
     // Clients broadcast a request on UDP 7551 every two seconds; hosts answer with their ServerData.

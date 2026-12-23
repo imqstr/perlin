@@ -6,7 +6,7 @@
 #include <set>
 #include <unordered_map>
 
-namespace perlite::serverdata {
+namespace perlin::server::serverdata {
     namespace {
         struct LegacyId {
             const char* name;

@@ -4,7 +4,7 @@
 #include "world/inventory/RangedWeapons.hpp"
 #include "world/actor/projectile/ProjectileRules.hpp"
 
-namespace perlite {
+namespace perlin::server {
     float Session::MaxHealth() const {
         return 20.0f + 4.0f * static_cast<float>(EffectLevel(21));
     }

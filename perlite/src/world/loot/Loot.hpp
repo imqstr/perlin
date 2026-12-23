@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     struct LootSource {
         const char* key;

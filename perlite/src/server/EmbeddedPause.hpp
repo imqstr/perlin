@@ -1,7 +1,7 @@
 #pragma once
 #include "network/Connection.hpp"
 
-namespace perlite {
+namespace perlin::server {
     // Serialize host controls with the actual loopback message queue, never
     // change server simulation state on the embedding thread.
     inline bool QueueEmbeddedPause(EventQueue& events, bool loopbackOnly, bool paused) {

@@ -1,6 +1,6 @@
 #include "world/actor/ActorInternal.hpp"
 
-namespace perlite {
+namespace perlin::server {
     namespace {
         constexpr std::array<std::string_view, 16> colors = {
             "white",      "orange", "magenta", "light_blue", "yellow", "lime",  "pink", "gray",

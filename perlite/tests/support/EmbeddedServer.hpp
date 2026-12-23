@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace perlite {
+namespace perlin::server {
 
     class EmbeddedServer {
     public:

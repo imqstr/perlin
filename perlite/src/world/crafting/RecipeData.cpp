@@ -1,4 +1,4 @@
-namespace perlite {
+namespace perlin::server {
     extern const char* const kRecipeText[] = {
         R"PERLINRECIPES(S|acacia_boat|crafting_table|3|2|acacia_planks,,acacia_planks,acacia_planks,acacia_planks,acacia_planks|acacia_boat:1:0
 L|acacia_chest_boat|crafting_table|chest*1,boat*1|chest_boat:1:4

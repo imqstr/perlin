@@ -1,6 +1,6 @@
 #include "world/actor/ai/GroundNavigation.hpp"
 #include <iostream>
-using namespace perlite::navigation;
+using namespace perlin::server::navigation;
 int main() {
     // Wall at x=2; the only passable gap is z=3. A hole and lava block a shortcut.
     auto stand = [](Node n) {
