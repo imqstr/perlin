@@ -9,9 +9,7 @@
 #include "client/systems/text/McFont.hpp"
 #include "util/Paths.hpp"
 #include "world/level/block/BlockPalette.hpp"
-#if PERLIN_API_REVISION >= 8
 #include <perlin/peer_api.hpp>
-#endif
 
 #include <algorithm>
 #include <chrono>
@@ -117,7 +115,6 @@ namespace perlin {
             return Status::Ok;
         });
 
-#if PERLIN_API_REVISION >= 8
         scope.Handle<Op::RemoteApiGet>([this](CallContext&) {
             abi::RemoteApiInfo out;
             out.revision = modLive ? remoteApiRevision.load() : 0;
@@ -125,7 +122,6 @@ namespace perlin {
             out.features = ::perlin::peer_api::Features(out.revision);
             return out;
         });
-#endif
         scope.Register(Op::ModChannelSend, [this](CallContext&, abi::Reader& r, abi::Writer&) {
             const abi::ModChannelMessage m = r.read<abi::ModChannelMessage>();
             if (!r.Ok() || m.channel.empty() || m.channel.size() > 64 || m.body.size() > 65536 ||

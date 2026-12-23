@@ -2,9 +2,7 @@
 // simulated on their vanilla bases, announced to the client mods that draw them over the mod channel.
 #include "server/Server.hpp"
 #include "plugin/WorldApiPolicy.hpp"
-#if PERLIN_API_REVISION >= 8
 #include <perlin/peer_api.hpp>
-#endif
 
 #include "world/actor/ActorManager.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
@@ -43,7 +41,6 @@ namespace perlin::server {
         std::vector<abi::ContentEntry> entries;
         std::vector<abi::ContentEntity> entities;
         std::vector<Biome> biomes;
-#if PERLIN_API_REVISION >= 10
         struct Feature {
             std::string owner;
             abi::ChunkFeature definition;
@@ -51,7 +48,6 @@ namespace perlin::server {
             int width = 1, depth = 1;
         };
         std::vector<Feature> features;
-#endif
         int ticks = 0;
     };
 
@@ -305,7 +301,6 @@ namespace perlin::server {
         return out;
     }
 
-#if PERLIN_API_REVISION >= 8
     Result<abi::ServerContentOwnedResponse> Server::OpServerContentOwned(PluginCall& c) {
         EnsureContent();
         abi::ServerContentOwnedResponse out;
@@ -325,7 +320,6 @@ namespace perlin::server {
         out.features = ::perlin::peer_api::Features(out.revision);
         return out;
     }
-#endif
     Result<void> Server::OpModChannelSend(PluginCall&, const abi::ModChannelMessage& m) {
         if (m.channel.empty() || m.channel.size() > 64 || m.body.size() > 65536 ||
             m.channel.starts_with("perlin:"))
@@ -364,11 +358,9 @@ namespace perlin::server {
             // A client mod for content: it gets the content list now and the type of every content
             // entity it is shown from now on.
             from.contentClient = true;
-#if PERLIN_API_REVISION >= 8
             from.contentClientRevision = ::perlin::peer_api::ParseRevision(body);
             if (from.contentClientRevision >= 8)
                 from.SendModChannel("perlin:api", std::to_string(abi::kApiRevision));
-#endif
             AnnounceContent();
             return;
         }
@@ -379,7 +371,6 @@ namespace perlin::server {
                 {from.Id(), channel, std::vector<uint8_t>(body.begin(), body.end())});
     }
 
-#if PERLIN_API_REVISION >= 10
     Result<abi::Dimension> Server::OpContentDimensionRegister(PluginCall& c, const abi::ContentDimension& r) {
         auto& catalog = BlockCatalog::Instance();
         if (catalog.ContentLocked() || LoadedWorld(kCustom))
@@ -462,7 +453,6 @@ namespace perlin::server {
         content->features.push_back(std::move(feature));
         return {};
     }
-#endif
 
     void Server::ContentOnNewChunk(int dimension, ChunkPos pos, ChunkColumn& column) {
         if (content && !content->biomes.empty() && dimension == kOverworld) {
@@ -496,7 +486,6 @@ namespace perlin::server {
                     }
                 }
         }
-#if PERLIN_API_REVISION >= 10
         if (content)
             for (const auto& f : content->features) {
                 const auto& r = f.definition;
@@ -521,7 +510,6 @@ namespace perlin::server {
                     }
                 }
             }
-#endif
         if (plugins->AnyoneListens(abi::Event::ChunkGenerated))
             plugins->Dispatch<abi::Event::ChunkGenerated>(
                 {static_cast<abi::Dimension>(dimension), pos.x, pos.z});

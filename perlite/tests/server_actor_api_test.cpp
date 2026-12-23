@@ -4,7 +4,6 @@
 #include <limits>
 using namespace perlin::server;
 int main() {
-#if PERLIN_API_REVISION >= 7
     ServerConfig config;
     config.generator = "flat";
     config.terrainBackend = "cpu";
@@ -75,7 +74,6 @@ int main() {
         CHECK(server.OpServerFallingBlockSpawn(ctx, {r.dimension, 5, 73, 5, "sand"}));
         CHECK(server.OpServerCrystalSpawn(ctx, {r.dimension, 6, 73, 6, true}));
     }
-#if PERLIN_API_REVISION >= 8
     if (id) {
         CHECK(server.OpServerActorTraitsSet(ctx, {*id, false, 4.5f, true}));
         auto traits = server.OpServerActorTraitsGet(ctx, {*id});
@@ -107,12 +105,8 @@ int main() {
     CHECK(list && list->recipes.size() == 1);
     CHECK(!server.OpServerRecipeRemove(other, {recipe.id}));
     CHECK(server.OpServerRecipeRemove(ctx, {recipe.id}));
-#endif
     r.x = std::numeric_limits<double>::quiet_NaN();
     CHECK(!server.OpServerActorSpawn(ctx, r));
     server.Stop();
     return g_failed ? 1 : 0;
-#else
-    return 0;
-#endif
 }

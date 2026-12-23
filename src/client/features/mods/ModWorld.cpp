@@ -59,7 +59,6 @@ namespace perlin {
     }
     void ModHost::RegisterBlockOps() {
         auto* blockPalette = &BlockPalette::Instance();
-#if PERLIN_API_REVISION >= 9
         scope.Handle<abi::Op::ClientRegionSnapshot>(
             [this, blockPalette](mods::CallContext&, const abi::ServerRegionSpec& r)
                 -> std::expected<abi::WorldVolumeSnapshot, abi::Status> {
@@ -95,7 +94,6 @@ namespace perlin {
                 }
                 return out;
             });
-#endif
         using abi::Op;
         using mods::CallContext;
 

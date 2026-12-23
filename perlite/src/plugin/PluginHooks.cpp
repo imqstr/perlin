@@ -257,7 +257,6 @@ namespace perlin::server {
         return abi::ServerStatus{config.name, static_cast<uint32_t>(InGamePlayers().size()),
                                  config.maxPlayers, tick, chunks ? chunks->BackendName() : ""};
     }
-#if PERLIN_API_REVISION >= 6
     Result<abi::ServerTickMetrics> Server::OpServerTickMetricsGet(PluginCall&) {
         abi::ServerTickMetrics info;
         info.targetTicksPerSecond = tickRateTarget;
@@ -278,7 +277,6 @@ namespace perlin::server {
         }
         return info;
     }
-#endif
     Result<abi::GiveItemResult> Server::OpGiveItem(PluginCall&, const abi::GiveItemRequest& r) {
         if (r.count == 0 || r.count > 4096)
             return Fail(Status::BadArguments);
@@ -393,7 +391,6 @@ namespace perlin::server {
         out.selected = inv.selected;
         return out;
     }
-#if PERLIN_API_REVISION >= 10
     void Server::DispatchContentActors(uint64_t currentTick) {
         if (currentTick % 4 || !plugins->AnyoneListens(abi::Event::ContentActors))
             return;
@@ -457,7 +454,6 @@ namespace perlin::server {
             PushContainer(*machine, true);
         return {};
     }
-#endif
 
     Result<void> Server::OpPlayerSetSlot(PluginCall&, const abi::PlayerSetSlotRequest& r) {
         PERLIN_PLAYER(r.player)
@@ -654,7 +650,6 @@ namespace perlin::server {
             }
         return changed;
     }
-#if PERLIN_API_REVISION >= 8
     Result<abi::ServerRegionSnapshot> Server::OpServerRegionRead(PluginCall&,
                                                                  const abi::ServerRegionSpec& r) {
         if (!ValidDimension(r.dimension))
@@ -857,9 +852,7 @@ namespace perlin::server {
         pluginRecipes.erase(it);
         return {};
     }
-#endif
 
-#if PERLIN_API_REVISION >= 9
     Result<void> Server::OpServerActorNavigate(PluginCall&, const abi::ServerNavigationGoal& r) {
         auto* manager = ManagerOf(r.entity);
         auto* m = manager ? manager->Find(r.entity) : nullptr;
@@ -1052,7 +1045,6 @@ namespace perlin::server {
             return Fail(status);
         return {};
     }
-#endif
     Result<abi::TimeGetResponse> Server::OpTimeGet(PluginCall&) {
         return abi::TimeGetResponse{dayTime, dayTime / 24000, static_cast<int32_t>(dayTime % 24000)};
     }
@@ -1235,7 +1227,6 @@ namespace perlin::server {
         return {};
     }
 
-#if PERLIN_API_REVISION >= 7
     namespace {
         bool ActorPosition(int dim, double x, double y, double z) {
             const auto range = RangeOf(dim);
@@ -1442,7 +1433,6 @@ namespace perlin::server {
         out.types.erase(std::unique(out.types.begin(), out.types.end()), out.types.end());
         return out;
     }
-#endif
 
     Result<abi::RestText> Server::OpRunCommand(PluginCall& c, const abi::RunCommandRequest& r) {
         LogInfo("[" + c.plugin + "] ran /" + r.line);

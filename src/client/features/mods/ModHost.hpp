@@ -3,9 +3,7 @@
 #include "client/ui/Notifications.hpp"
 #include "perlin_abi.h"
 #include "client/features/mods/ScreenReplacements.hpp"
-#if PERLIN_API_REVISION >= 9
 #include "host/PluginDataCodec.hpp"
-#endif
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/model/EntityTracker.hpp"
 #include "client/systems/config/Options.hpp"
@@ -221,9 +219,7 @@ namespace perlin {
         GameSession* modLive = nullptr;
         // Content the server announced over the mod channel (revision 3), for ContentList.
         std::vector<abi::ContentEntry> modContent;
-#if PERLIN_API_REVISION >= 8
         std::atomic<uint32_t> remoteApiRevision{0};
-#endif
         GameSession* modChannelSession = nullptr;
         void PumpModChannel(GameSession* live, mods::ModManager& mm);
         Level* modLevel = nullptr;
@@ -344,9 +340,7 @@ namespace perlin {
             Level* chunkLevel = nullptr;
             uint64_t chunkGeneration = 0;
         } extension;
-#if PERLIN_API_REVISION >= 9
         mods::PluginAsync pluginAsync{mods::PluginDataCodec};
-#endif
         void RefreshModMixerLocked();
         struct ModExtra {
             struct Overlay {

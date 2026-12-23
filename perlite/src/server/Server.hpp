@@ -1,8 +1,6 @@
 #pragma once
 #include "perlin_abi.h"
-#if PERLIN_API_REVISION >= 9
 #include "host/PluginDataCodec.hpp"
-#endif
 #include <utility>
 #include <expected>
 #include "server/access/Access.hpp"
@@ -314,9 +312,7 @@ namespace perlin::server {
         abi::host::Result<void> OpSetBlock(PluginCall&, const abi::BlockWrite&) override;
         abi::host::Result<abi::TextMessage> OpBlockName(PluginCall&, const abi::BlockCoord&) override;
         abi::host::Result<abi::ServerStatus> OpServerInfo(PluginCall&) override;
-#if PERLIN_API_REVISION >= 6
         abi::host::Result<abi::ServerTickMetrics> OpServerTickMetricsGet(PluginCall&) override;
-#endif
         abi::host::Result<abi::GiveItemResult> OpGiveItem(PluginCall&, const abi::GiveItemRequest&) override;
         abi::host::Result<abi::PlayerDetails> OpPlayerInfo(PluginCall&,
                                                            const abi::PlayerInfoRequest&) override;
@@ -376,7 +372,6 @@ namespace perlin::server {
         abi::host::Result<abi::ServerEntity> OpEntityInfo(PluginCall&,
                                                           const abi::EntityInfoRequest&) override;
         abi::host::Result<void> OpEntitySetHealth(PluginCall&, const abi::EntitySetHealthRequest&) override;
-#if PERLIN_API_REVISION >= 7
         abi::host::Result<uint64_t> OpServerActorSpawn(PluginCall&, const abi::ServerSpawnSpec&) override;
         abi::host::Result<abi::ServerActorQueryResponse>
         OpServerActorQuery(PluginCall&, const abi::ServerActorQueryRequest&) override;
@@ -394,8 +389,6 @@ namespace perlin::server {
         abi::host::Result<uint64_t> OpServerCrystalSpawn(PluginCall&,
                                                          const abi::ServerCrystalSpawnRequest&) override;
         abi::host::Result<abi::ServerActorTypesResponse> OpServerActorTypes(PluginCall&) override;
-#endif
-#if PERLIN_API_REVISION >= 8
         abi::host::Result<abi::ServerRegionSnapshot>
         OpServerRegionRead(PluginCall&, const abi::ServerRegionSpec&) override;
         abi::host::Result<uint32_t> OpServerBlocksApply(PluginCall&,
@@ -411,9 +404,7 @@ namespace perlin::server {
         abi::host::Result<abi::ServerContentOwnedResponse> OpServerContentOwned(PluginCall&) override;
         abi::host::Result<abi::RemoteApiInfo>
         OpServerClientApiGet(PluginCall&, const abi::ServerClientApiGetRequest&) override;
-#endif
 
-#if PERLIN_API_REVISION >= 9
         abi::host::Result<void> OpServerActorNavigate(PluginCall&, const abi::ServerNavigationGoal&) override;
         abi::host::Result<abi::ServerNavigationGoal>
         OpServerActorNavigationGet(PluginCall&, const abi::ServerActorNavigationGetRequest&) override;
@@ -440,7 +431,6 @@ namespace perlin::server {
                                                            const abi::DataJobGetRequest& r) override;
         abi::host::Result<void> OpDataJobCancel(PluginCall&, const abi::DataJobCancelRequest& r) override;
         abi::host::Result<void> OpDataJobRelease(PluginCall&, const abi::DataJobReleaseRequest& r) override;
-#endif
         abi::host::Result<abi::RestText> OpRunCommand(PluginCall&, const abi::RunCommandRequest&) override;
         abi::host::Result<void> OpMotdSet(PluginCall&, const abi::MotdSetRequest&) override;
         abi::host::Result<void> OpLootTableOverride(PluginCall&,
@@ -468,7 +458,6 @@ namespace perlin::server {
                               const std::string& source);
         void HookPlayerDeath(Session& who, Session::DamageCause cause, const std::string& source);
         void HookPlayerRespawn(Session& who);
-#if PERLIN_API_REVISION >= 10
         abi::host::Result<abi::Dimension> OpContentDimensionRegister(PluginCall&,
                                                                      const abi::ContentDimension&) override;
         void DispatchContentActors(uint64_t currentTick);
@@ -478,7 +467,6 @@ namespace perlin::server {
         abi::host::Result<void> OpMachineWrite(PluginCall&, const abi::MachineWriteRequest&) override;
         abi::host::Result<void> OpChunkFeatureRegister(PluginCall&, const abi::ChunkFeature&) override;
         BlockContainer* OwnedMachine(PluginCall&, const abi::MachinePosition&);
-#endif
         bool HookPlayerUse(Session& who, int x, int y, int z, int face);
         bool HookPlayerAttack(Session& who, uint64_t target, float& damage);
         bool HookEntityDamage(Mob& mob, float& amount, Session* attacker);
@@ -523,9 +511,7 @@ namespace perlin::server {
         std::unique_ptr<ChunkManager> chunks;
         int unloadCountdown = 100;
         std::array<std::unique_ptr<ChunkManager>, kDimensionCount> otherWorlds;
-#if PERLIN_API_REVISION >= 9
         mods::PluginAsync pluginAsync{mods::PluginDataCodec};
-#endif
         std::unique_ptr<PluginHost> plugins;
         std::unique_ptr<LoopbackListener> loopback;
         std::unique_ptr<Listener> nethernet;
@@ -680,9 +666,7 @@ namespace perlin::server {
         int RunExecute(Session* from, const std::string& args);
         bool executeElevated = false;
         std::atomic<bool> stopRequested{false};
-#if PERLIN_API_REVISION >= 8
         std::map<std::string, std::pair<std::string, abi::ServerRecipeSpec>> pluginRecipes;
-#endif
         std::map<std::pair<uint64_t, uint32_t>, abi::FormKind> formKinds;
         bool started = false;
     };

@@ -318,14 +318,12 @@ namespace perlin::server {
                 return;
             }
         }
-#if PERLIN_API_REVISION >= 10
         const bool onBlock = action == proto::TransactionUseItemActionType::ClickBlock;
         if ((onBlock || action == proto::TransactionUseItemActionType::ClickAir) &&
             server.HookItemUse(*this, inventory.Held(), offhand, onBlock, at.x, at.y, at.z, use.face)) {
             CorrectItemUse(use);
             return;
         }
-#endif
         switch (action) {
         case proto::TransactionUseItemActionType::BreakBlock:
             FinishBreaking(at.x, at.y, at.z);

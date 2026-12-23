@@ -10,7 +10,6 @@
 using namespace perlin::server;
 
 int main(int argc, char** argv) {
-#if PERLIN_API_REVISION >= 10
     ServerConfig config;
     config.generator = "flat";
     config.terrainBackend = "cpu";
@@ -140,6 +139,5 @@ int main(int argc, char** argv) {
     server.Stop();
     catalog.ClearContentAliases();
     CHECK(!catalog.ItemByName(machine.id) && !catalog.ItemByName(sword.id));
-#endif
     return g_failed ? 1 : 0;
 }

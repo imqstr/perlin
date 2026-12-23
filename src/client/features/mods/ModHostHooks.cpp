@@ -291,7 +291,6 @@ namespace perlin {
             return Status::Ok;
         });
 
-#if PERLIN_API_REVISION >= 8
         scope.Handle<Op::CustomScreenGet>([this](CallContext& ctx) {
             std::lock_guard lock(modHooks.mutex);
             abi::CustomScreenState out;
@@ -333,7 +332,6 @@ namespace perlin {
                 modHooks.buttons.swap(next);
                 return Status::Ok;
             });
-#endif
         scope.Register(Op::ScreenButtonAdd, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::ScreenButtonDef def = r.read<abi::ScreenButtonDef>();
             if (!r.Ok() || def.id.empty() || def.id.size() > 64 || def.label.size() > 128 || def.width <= 0 ||

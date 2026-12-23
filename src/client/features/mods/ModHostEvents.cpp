@@ -7,9 +7,7 @@
 #include "network/Http.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Log.hpp"
-#if PERLIN_API_REVISION >= 8
 #include <perlin/peer_api.hpp>
-#endif
 
 #include <algorithm>
 #include <cctype>
@@ -299,12 +297,10 @@ namespace perlin {
             if (!m.id.starts_with("perlin:"))
                 continue;
             const std::string channel = m.id.substr(7);
-#if PERLIN_API_REVISION >= 8
             if (channel == "perlin:api") {
                 remoteApiRevision = ::perlin::peer_api::ParseRevision(m.data);
                 continue;
             }
-#endif
             if (channel == "perlin:content") {
                 json::Value list;
                 std::string error;
@@ -563,18 +559,14 @@ namespace perlin {
                 modEntitySeeded = false;
                 modContent.clear();
             }
-#if PERLIN_API_REVISION >= 8
             remoteApiRevision = 0;
-#endif
             return;
         }
 
         const bool connected = live && live->GetState() == GameSession::State::InGame;
         if (connected != modWasConnected || (connected && modChannelSession != live)) {
             modChannelSession = connected ? live : nullptr;
-#if PERLIN_API_REVISION >= 8
             remoteApiRevision = 0;
-#endif
             modWasConnected = connected;
             abi::EventConnection e;
             e.server = deps.options.server;
@@ -591,13 +583,7 @@ namespace perlin {
             // Tells a Perlin server that this client has mods: it answers with its content list
             // and the type of each content entity it shows. Other servers ignore the message.
             if (connected && live)
-                live->SendScriptMessage("perlin:perlin:hello",
-#if PERLIN_API_REVISION >= 8
-                                        std::to_string(abi::kApiRevision)
-#else
-                                        ""
-#endif
-                );
+                live->SendScriptMessage("perlin:perlin:hello", std::to_string(abi::kApiRevision));
         }
         if (connected && live)
             PumpModChannel(live, mm);
