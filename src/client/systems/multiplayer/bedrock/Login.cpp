@@ -392,6 +392,7 @@ namespace perlin {
         {
             std::lock_guard lock(game.serverUi.tabMutex);
             game.serverUi.tabPlayers.clear();
+            game.serverUi.ownSkin.reset();
             game.serverUi.permByUid.clear();
         }
         lastSentSkinName.clear();

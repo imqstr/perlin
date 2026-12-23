@@ -14,6 +14,8 @@
 #include "client/systems/replay/ReplayController.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 
+#include <optional>
+
 namespace perlin::worldview {
     class LevelPass {
     public:
@@ -76,5 +78,7 @@ namespace perlin::worldview {
         LoadedSkin liveHandSkin;
         LoadedSkin replayHandSkin;
         uint64_t replayHandSerial = 0;
+        std::optional<LoadedSkin> serverHandSkin; // empty while the server skin has no stock arms
+        uint64_t serverHandSerial = 0;
     };
 }

@@ -90,6 +90,11 @@ namespace perlin::session {
         return out;
     }
 
+    std::shared_ptr<const entity::SkinData> ServerUiState::OwnSkin() const {
+        std::lock_guard<std::mutex> lk(tabMutex);
+        return ownSkin;
+    }
+
     uint32_t ServerUiState::HiddenHud() const {
         return hiddenHud.load();
     }

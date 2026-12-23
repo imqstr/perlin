@@ -2,6 +2,7 @@
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
+#include "client/systems/entity/ArmSkin.hpp"
 #include "util/Clock.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
@@ -211,6 +212,13 @@ namespace perlin::worldview {
                         handSkin = &replayHandSkin;
                         break;
                     }
+                } else if (const auto worn = session->ServerUi().OwnSkin()) {
+                    if (serverHandSerial != worn->serial) {
+                        serverHandSerial = worn->serial;
+                        serverHandSkin = entity::ArmSkin(*worn);
+                    }
+                    if (serverHandSkin)
+                        handSkin = &*serverHandSkin;
                 }
 
                 handFrame.skin = handSkin;

@@ -281,7 +281,9 @@ namespace perlin::worldview {
             self.SetFlag(entity::flag::SpinAttack);
         if (player.Sprinting())
             self.SetFlag(entity::flag::Sprinting);
-        if (live && !replayCtl.Playing()) {
+        if (live && !replayCtl.Playing())
+            self.skin = live->ServerUi().OwnSkin();
+        if (live && !replayCtl.Playing() && !self.skin) {
             const LoadedSkin& ls = live->Skin();
             const std::string key = ls.skinId + (ls.slimArms ? "/slim" : "/classic") + "/" + ls.capeId;
             if (!selfSkinData || key != selfSkinKey) {

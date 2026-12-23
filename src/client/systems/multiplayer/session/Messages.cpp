@@ -123,6 +123,9 @@ namespace perlin {
         if (!Send(p))
             return false;
         bedrockSession.lastSentSkinName = skinId;
+        // Show the player's new choice until the server answers with the skin it wants.
+        std::lock_guard lock(serverUi.tabMutex);
+        serverUi.ownSkin.reset();
         return true;
     }
 

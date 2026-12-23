@@ -37,6 +37,8 @@ namespace perlin::session {
         std::vector<ui::CommandInfo> Commands() const;
         std::vector<TabPlayer> PlayerList() const;
         std::vector<std::string> PlayerNames() const;
+        // The skin the server makes the local player wear, null while the player keeps its own.
+        std::shared_ptr<const entity::SkinData> OwnSkin() const;
         uint32_t HiddenHud() const;
         CommandResult LastCommandResult() const;
 
@@ -94,6 +96,7 @@ namespace perlin::session {
         mutable std::mutex tabMutex;
 
         std::vector<TabPlayer> tabPlayers;
+        std::shared_ptr<const entity::SkinData> ownSkin; // guarded by tabMutex
         std::set<std::string> chatCompletions;
         std::string javaTabHeader, javaTabFooter;
         std::map<int64_t, int> permByUid;

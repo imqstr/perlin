@@ -1,3 +1,4 @@
+#include "client/systems/entity/ArmSkin.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 #include "network/Stream.hpp"
@@ -161,6 +162,10 @@ namespace perlin::selftest::handler {
                 remote.skinData.data[0] = 0;
                 Check(handlers::ConvertSkin(remote)->skinRgba == remote.skinData.data,
                       "preserve a real skin");
+                remote.armSize = proto::SkinArmSize::Slim;
+                Check(!handlers::ConvertSkin(remote)->slim,
+                      "a texture painted for wide arms outweighs an arm size left at zero");
+                remote.armSize = proto::SkinArmSize::Wide;
                 for (int y = 0; y < 12; ++y)
                     for (int x = 0; x < 2; ++x) {
                         remote.skinData.data[((20 + y) * 64 + 54 + x) * 4 + 3] = 0;
@@ -224,6 +229,154 @@ namespace perlin::selftest::handler {
             converted = handlers::ConvertSkin(skin);
             Check(converted->skinHeight == 32 && converted->skinRgba == skin.skinData.data,
                   "persona skins bypass classic atlas conversion and alpha repair");
+        }
+
+        // A 128x128 atlas with the player's skin in the top left corner and a hat cube beyond it.
+        perlin::proto::Skin CosmeticSkin(uint8_t shade, int armWidth = 4) {
+            perlin::proto::Skin skin{};
+            skin.skinId = "cosmetic";
+            skin.overridingPlayerAppearance = true;
+            skin.armSize = perlin::proto::SkinArmSize::Wide;
+            skin.skinData.width = skin.skinData.height = 128;
+            for (int y = 0; y < 128; ++y)
+                for (int x = 0; x < 128; ++x)
+                    skin.skinData.data.insert(
+                        skin.skinData.data.end(),
+                        {shade, static_cast<uint8_t>(x), static_cast<uint8_t>(y), uint8_t{255}});
+            const auto width = std::to_string(armWidth);
+            skin.skinResourcePack = R"({"geometry":{"default":"geometry.test.hat"}})";
+            skin.geometryData =
+                R"({"format_version":"1.12.0","minecraft:geometry":[{"description":)"
+                R"({"identifier":"geometry.test.hat","texture_width":128,"texture_height":128},"bones":[)"
+                R"({"name":"head","pivot":[0,24,0],"cubes":[{"origin":[-4,24,-4],"size":[8,8,8],"uv":[0,0]}]},)"
+                R"({"name":"pompom","parent":"head","pivot":[0,32,0],)"
+                R"("cubes":[{"origin":[-2,33,-2],"size":[4,4,4],"uv":[64,64]}]},)"
+                R"({"name":"rightArm","pivot":[-5,22,0],"cubes":[{"origin":[-8,12,-2],"size":[)" +
+                width +
+                R"(,12,4],"uv":[40,16]}]},)"
+                R"({"name":"leftArm","pivot":[5,22,0],"cubes":[{"origin":[4,12,-2],"size":[)" +
+                width + R"(,12,4],"uv":[32,48]}]}]}]})";
+            return skin;
+        }
+
+        void LocalPlayerSkin() {
+            using namespace perlin;
+            using namespace perlin::proto;
+            constexpr int64_t selfUid = 71, otherUid = 72;
+            Uuid self, other;
+            self.bytes[0] = 1;
+            other.bytes[0] = 2;
+            const auto listed = [](const Uuid& uuid, int64_t uid, const Skin& skin) {
+                PlayerListPacket packet;
+                auto& record = packet.records.emplace_back();
+                record.type = PlayerRecordType::Add;
+                record.uuid = uuid;
+                record.entityUniqueId = uid;
+                record.username = "player";
+                record.skinData = skin;
+                return packet;
+            };
+            const auto worn = [](const Uuid& uuid, const Skin& skin) {
+                PlayerSkinPacket packet;
+                packet.uuid = uuid;
+                packet.skin = skin;
+                return packet;
+            };
+
+            // Older protocols are left out: their bridges do not carry the player list.
+            for (int protocol : {2168, 2193, kBedrockProtocol}) {
+                GameSession session;
+                session.BeginReplayMode("skin", 7, protocol);
+                MovementProtocolTestAccess::SetUniqueId(session, selfUid);
+                LoadedSkin login;
+                login.skinId = "login";
+                login.skinWidth = login.skinHeight = 64;
+                login.skinRgba.assign(64 * 64 * 4, 255);
+                session.SetSkin(login);
+                const auto& ui = session.ServerUi();
+
+                // A vanilla server lists the login skin without asking the client to replace its own.
+                Skin plain = CosmeticSkin(10);
+                plain.overridingPlayerAppearance = false;
+                Inject(session, listed(self, selfUid, plain));
+                Inject(session, listed(other, otherUid, CosmeticSkin(20)));
+                Check(!ui.OwnSkin(), "local skin: a listing that does not override keeps the player's own");
+                Inject(session, worn(other, CosmeticSkin(30)));
+                Check(!ui.OwnSkin(), "local skin: another player's cosmetic stays on that player");
+
+                Inject(session, worn(self, CosmeticSkin(40)));
+                const auto cosmetic = ui.OwnSkin();
+                Check(cosmetic && cosmetic->geometryName == "geometry.test.hat" &&
+                          cosmetic->geometryJson.contains("pompom") && cosmetic->skinWidth == 128 &&
+                          cosmetic->skinRgba[0] == 40,
+                      "local skin: a cosmetic sent for the local player reaches its own model");
+                Inject(session, worn(self, CosmeticSkin(40)));
+                Check(ui.OwnSkin() == cosmetic, "local skin: resending the same cosmetic rebuilds nothing");
+                Inject(session, worn(self, CosmeticSkin(50)));
+                Check(ui.OwnSkin() && ui.OwnSkin()->skinRgba[0] == 50 &&
+                          ui.OwnSkin()->serial != cosmetic->serial,
+                      "local skin: another image under the same skin id replaces the cosmetic");
+
+                PlayerListPacket gone;
+                auto& record = gone.records.emplace_back();
+                record.type = PlayerRecordType::Remove;
+                record.legacyType = 1;
+                record.uuid = self;
+                Inject(session, gone);
+                Check(ui.OwnSkin() != nullptr, "local skin: leaving the player list keeps the worn skin");
+
+                Inject(session, listed(self, selfUid, CosmeticSkin(60)));
+                Check(ui.OwnSkin() && ui.OwnSkin()->skinRgba[0] == 60,
+                      "local skin: an overriding player list entry dresses the local player");
+                Inject(session, worn(self, plain));
+                Check(!ui.OwnSkin(), "local skin: a skin that does not override gives the player's own back");
+                Inject(session, worn(self, CosmeticSkin(70)));
+                Skin empty = CosmeticSkin(70);
+                empty.skinData = {};
+                Inject(session, worn(self, empty));
+                Check(!ui.OwnSkin(), "local skin: a skin without an image gives the player's own back");
+
+                Inject(session, worn(self, CosmeticSkin(80)));
+                Check(session.SendSkinUpdate() && !ui.OwnSkin(),
+                      "local skin: a skin picked in game shows before the server answers");
+                Inject(session, worn(self, CosmeticSkin(90)));
+                Check(ui.OwnSkin() && session.Skin().skinId == login.skinId &&
+                          session.Skin().skinRgba == login.skinRgba,
+                      "local skin: the skin sent at login never becomes the server's");
+            }
+            {
+                GameSession session;
+                session.BeginReplayMode("skin", 7, kBedrockProtocol);
+                MovementProtocolTestAccess::SetUniqueId(session, selfUid);
+                Inject(session, listed(self, selfUid, CosmeticSkin(40)));
+                Check(session.ServerUi().OwnSkin() != nullptr, "local skin: worn before reconnecting");
+                MovementProtocolTestAccess::ReplayTransport(session, false);
+                auto transport = std::make_unique<RoutingTestTransport>();
+                transport->incoming = {3, 5, 0, 1}; // a disconnect, which ends the handshake
+                session.SetInjectedTransport(std::move(transport));
+                Check(!session.Connect("127.0.0.1", 19132) && !session.ServerUi().OwnSkin(),
+                      "local skin: a new connection starts from the player's own");
+            }
+
+            // First-person arms read the stock layout out of the cosmetic's larger atlas.
+            const auto arms = entity::ArmSkin(*handlers::ConvertSkin(CosmeticSkin(40)));
+            Check(arms && arms->skinWidth == 64 && arms->skinHeight == 64 && !arms->slimArms &&
+                      arms->skinRgba.size() == 64 * 64 * 4 && arms->skinRgba[(16 * 64 + 40) * 4 + 1] == 40 &&
+                      arms->skinRgba[(16 * 64 + 40) * 4 + 2] == 16,
+                  "local skin: first-person arms use the cosmetic's stock arm texels");
+            const auto slim = entity::ArmSkin(*handlers::ConvertSkin(CosmeticSkin(40, 3)));
+            Check(slim && slim->slimArms,
+                  "local skin: a rig with three-pixel arms gives slim first-person arms");
+            Check(!entity::ArmSkin(*handlers::ConvertSkin(CosmeticSkin(40, 6))),
+                  "local skin: arms outside the stock layout keep the player's own in first person");
+            Skin classic{};
+            classic.armSize = SkinArmSize::Slim;
+            classic.skinResourcePack = R"({"geometry":{"default":"geometry.humanoid.customSlim"}})";
+            classic.skinData.width = classic.skinData.height = 128;
+            classic.skinData.data.assign(128 * 128 * 4, 255);
+            const auto hd = entity::ArmSkin(*handlers::ConvertSkin(classic));
+            Check(hd && hd->slimArms && hd->skinWidth == 128 && hd->skinRgba == classic.skinData.data,
+                  "local skin: a classic high resolution skin is used whole");
         }
 
         void SubClientRouting() {
@@ -534,6 +687,7 @@ namespace perlin::selftest::handler {
     void CheckLoginAndPlayer() {
         EmbeddedLoginWithoutCachedIdentity();
         SkinConversion();
+        LocalPlayerSkin();
         SubClientRouting();
         AbilityLayers();
         PlayerAttributeLifecycle();

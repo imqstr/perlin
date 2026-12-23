@@ -306,9 +306,8 @@ namespace perlin::handlers {
             return true;
         }
 
-        bool HasSlimArmLayout(const entity::SkinData& skin) {
-            // Some servers report wide arms even for a three-pixel texture. Require
-            // both complete arm strips and transparent spare columns before overriding.
+        // Whether both arm strips are painted over exactly their first columns: 14 for slim arms, 16 for wide.
+        bool HasArmLayout(const entity::SkinData& skin, int columns) {
             if (skin.skinWidth != skin.skinHeight || (skin.skinWidth != 64 && skin.skinWidth != 128))
                 return false;
             const int scale = skin.skinWidth / 64;
@@ -316,7 +315,7 @@ namespace perlin::handlers {
                 for (int row = y * scale; row < (y + 12) * scale; ++row)
                     for (int col = x * scale; col < (x + 16) * scale; ++col) {
                         const auto alpha = skin.skinRgba[(row * skin.skinWidth + col) * 4 + 3];
-                        if ((alpha >= 16) != (col < (x + 14) * scale))
+                        if ((alpha >= 16) != (col < (x + columns) * scale))
                             return false;
                     }
                 return true;
@@ -364,10 +363,11 @@ namespace perlin::handlers {
                 out->skinWidth = out->skinHeight = 0;
                 out->skinRgba.clear();
             }
-            if (out->slim || HasSlimArmLayout(*out)) {
-                out->slim = true;
+            // Some servers report wide arms for a three-pixel texture, and others leave the arm size at
+            // zero, which reads as slim, for every player. A complete arm layout settles it.
+            out->slim = HasArmLayout(*out, 14) || (out->slim && !HasArmLayout(*out, 16));
+            if (out->slim)
                 out->geometryName = "geometry.humanoid.customSlim";
-            }
         }
         if (!s.geometryData.empty() && s.geometryData.contains("geometry")) {
             out->geometryJson = s.geometryData;

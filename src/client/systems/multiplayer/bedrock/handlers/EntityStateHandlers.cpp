@@ -13,6 +13,22 @@ namespace perlin {
 
     namespace {
         constexpr int kAnimateHandProtocol = 2225;
+
+        bool SameAppearance(const entity::SkinData& a, const entity::SkinData& b) {
+            return a.skinWidth == b.skinWidth && a.capeWidth == b.capeWidth && a.slim == b.slim &&
+                   a.persona == b.persona && !a.face && !b.face && a.geometryName == b.geometryName &&
+                   a.geometryJson == b.geometryJson && a.skinRgba == b.skinRgba && a.capeRgba == b.capeRgba;
+        }
+
+        // Called with tabMutex held. The game keeps the player's own skin unless the server marks the
+        // one it sends as overriding. A skin without a usable image also gives the player's own back.
+        void WearServerSkin(session::ServerUiState& ui, bool overriding,
+                            const std::shared_ptr<const entity::SkinData>& skin) {
+            if (!overriding || skin->skinRgba.empty())
+                ui.ownSkin.reset();
+            else if (!ui.ownSkin || !SameAppearance(*ui.ownSkin, *skin))
+                ui.ownSkin = skin;
+        }
     }
 
     void bedrock::Handlers::BindEntityState(GameSession& game) {
@@ -25,6 +41,8 @@ namespace perlin {
                     auto skin = ConvertSkin(r.skinData);
                     game.entities.SetSkin(key, skin);
                     std::lock_guard<std::mutex> lk(uiState.tabMutex);
+                    if (r.entityUniqueId != 0 && r.entityUniqueId == game.motionState.SelfUid())
+                        WearServerSkin(uiState, r.skinData.overridingPlayerAppearance, skin);
                     bool found = false;
                     for (session::TabPlayer& t : uiState.tabPlayers)
                         if (t.uuid == key) {
@@ -62,8 +80,11 @@ namespace perlin {
             game.entities.SetSkin(key, skin, false);
             std::lock_guard<std::mutex> lk(game.serverUi.tabMutex);
             for (session::TabPlayer& t : game.serverUi.tabPlayers)
-                if (t.uuid == key)
+                if (t.uuid == key) {
                     t.skin = skin;
+                    if (t.uid != 0 && t.uid == game.motionState.SelfUid())
+                        WearServerSkin(game.serverUi, p.skin.overridingPlayerAppearance, skin);
+                }
         });
 
         game.On<MobEquipmentPacket>([&game](const MobEquipmentPacket& p) {
