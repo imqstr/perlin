@@ -82,13 +82,13 @@ namespace perlin::interaction {
             }
         }
         // ItemBlock subclasses above the block ids (ItemBanner places the standing banner).
-        int ItemBlockOf(int item, bool modern) {
-            return item == 425                                                                ? 176
-                   : IsItemBlock(item) || (modern && physics::java1122::IsNewItemBlock(item)) ? item
-                                                                                              : 0;
+        int ItemBlockOf(int item) {
+            if (item == 425)
+                return 176;
+            return IsItemBlock(item) || physics::java1122::IsNewItemBlock(item) ? item : 0;
         }
-        bool ItemSlab(int id, bool modern) {
-            return Slab(id) || (modern && id == 205);
+        bool ItemSlab(int id) {
+            return Slab(id) || id == 205;
         }
         int ItemDoubleSlab(int id) {
             return id == 205 ? 204 : DoubleSlab(id);
@@ -98,6 +98,8 @@ namespace perlin::interaction {
             switch (item) {
             case 338:
                 return 83;
+            case 435:
+                return 207;
             case 354:
                 return 92;
             case 356:
@@ -125,14 +127,12 @@ namespace perlin::interaction {
         if (y < live.Rules().bottomY || y > live.Rules().topY)
             return false;
         auto placementBox = DefaultCollision(block);
-        if (live.IsJava1122()) {
-            if (block == 207 || block == 217)
-                placementBox.reset();
-            else if (block == 205)
-                placementBox = BoxY{0, 0, 0, 1, .5, 1};
-            else if (block == 198)
-                placementBox = BoxY{.375, 0, .375, .625, 1, .625};
-        }
+        if (block == 207 || block == 217)
+            placementBox.reset();
+        else if (block == 205)
+            placementBox = BoxY{0, 0, 0, 1, .5, 1};
+        else if (block == 198)
+            placementBox = BoxY{.375, 0, .375, .625, 1, .625};
         if (const auto box = placementBox) {
             const double x0 = x + box->minX, y0 = y + box->minY, z0 = z + box->minZ;
             const double x1 = x + box->maxX, y1 = y + box->maxY, z1 = z + box->maxZ;
@@ -161,7 +161,7 @@ namespace perlin::interaction {
         int light = 0;
         if (block == 39 || block == 40)
             light = live.NetLevel().GetJavaLight(x, y, z).value_or(0);
-        if (live.IsJava1122() && block == 207)
+        if (block == 207)
             return MaterialReplaceable(tid) && BlockId(RawAt(live, x, y - 1, z)) == 60;
         return MaterialReplaceable(tid) && CanPlaceAt(
                                                block, x, y, z, face,
@@ -176,7 +176,7 @@ namespace perlin::interaction {
                                        int face) {
         const uint16_t clicked = RawAt(live, x, y, z);
         const int ox = x + kFaceOffset[face][0], oy = y + kFaceOffset[face][1], oz = z + kFaceOffset[face][2];
-        if (ItemSlab(held.id, live.IsJava1122())) {
+        if (ItemSlab(held.id)) {
             const bool top = (BlockMeta(clicked) & 8) != 0;
             if (BlockId(clicked) == held.id && (BlockMeta(clicked) & 7) == (held.damage & 7) &&
                 ((face == 1 && !top) || (face == 0 && top)))
@@ -185,7 +185,7 @@ namespace perlin::interaction {
             if (BlockId(next) == held.id && (BlockMeta(next) & 7) == (held.damage & 7))
                 return true;
         }
-        const int block = ItemBlockOf(held.id, live.IsJava1122());
+        const int block = ItemBlockOf(held.id);
         if (BlockId(clicked) == 78)
             return JavaCanBlockBePlaced(live, block, x, y, z, 1);
         if (!Replaceable(clicked, RawAt(live, x, y - 1, z)))
@@ -302,14 +302,14 @@ namespace perlin::interaction {
         }
 
         const int id = held.id;
-        if (const int block = ItemBlockOf(id, live.IsJava1122())) {
+        if (const int block = ItemBlockOf(id)) {
             if (id == 425) { // ItemBanner
                 if (face == 0 || !MaterialSolid(cid) || !mayEdit(ox, oy, oz, face))
                     return false;
                 return CanPlaceAt(176, ox, oy, oz, face, get) &&
                        MaterialReplaceable(BlockId(get(ox, oy, oz)));
             }
-            if (ItemSlab(id, live.IsJava1122())) { // ItemSlab
+            if (ItemSlab(id)) { // ItemSlab
                 if (held.count <= 0 || !mayEdit(ox, oy, oz, face))
                     return false;
                 const bool top = (BlockMeta(clicked) & 8) != 0;
@@ -358,7 +358,7 @@ namespace perlin::interaction {
                 return false;
             if (!JavaCanBlockBePlaced(live, block, px, py, pz, side))
                 return false;
-            if (live.IsJava1122() && id >= 198 && id != 425) {
+            if (id >= 198 && id != 425) {
                 const auto state =
                     physics::java1122::NewPlacedState(id, held.damage, side, hy, player.JavaYaw(), clicked);
                 if (state)
@@ -368,8 +368,7 @@ namespace perlin::interaction {
             place(px, py, pz, PlacedState(id, held.damage, side, hy, player.JavaYaw()), heldName());
             return true;
         }
-        if (const int block =
-                live.IsJava1122() && id == 435 ? 207 : ReedBlock(id)) { // ItemReed / ItemRedstone
+        if (const int block = ReedBlock(id)) { // ItemReed / ItemRedstone
             int px = x, py = y, pz = z, side = face;
             if (cid == 78 && BlockMeta(clicked) < 1)
                 side = 1;
@@ -579,7 +578,7 @@ namespace perlin::interaction {
             const bool emptyHands =
                 java::Empty(live.javaInventory.HeldStack()) &&
                 (!live.Rules().offhand || java::Empty(live.javaInventory.PlayerStack(45)));
-            const bool shulkerBox = live.IsJava1122() && BlockId(raw) >= 219 && BlockId(raw) <= 234;
+            const bool shulkerBox = BlockId(raw) >= 219 && BlockId(raw) <= 234;
             if ((!player.Sneaking() || emptyHands) &&
                 (shulkerBox || BlockActivates(raw, held.id, held.damage, allowEdit,
                                               mode == ui::GameMode::Creative, tile, potEmpty))) {
@@ -588,7 +587,7 @@ namespace perlin::interaction {
                     live.javaScreens.OpenCommandBlock(x, y, z); // CommandBlockLogic.tryOpenEditCommandBlock
             }
             const bool modernSlab = live.ServerProtocol() == 763 && !SlabItemName(held).empty();
-            if (!activated && !modernSlab && !java::Empty(held) && ItemBlockOf(held.id, live.IsJava1122()) &&
+            if (!activated && !modernSlab && !java::Empty(held) && ItemBlockOf(held.id) &&
                 !JavaCanPlaceItemBlock(live, held, x, y, z, face))
                 return false;
         }
@@ -597,8 +596,8 @@ namespace perlin::interaction {
         if (!activated && !spectator) {
             if (java::Empty(held))
                 return false;
-            if (live.ServerProtocol() == 763 && java::v763::SlotName(held) == "minecraft:brush" &&
-                allowEdit && !live.ItemUseOnCooldown("minecraft:brush")) {
+            if (java::v763::SlotName(held) == "minecraft:brush" && allowEdit &&
+                !live.ItemUseOnCooldown("minecraft:brush")) {
                 BeginJavaUse1201(live, offhand);
                 return true;
             }
@@ -710,7 +709,7 @@ namespace perlin::interaction {
 
         if (!live.javaPlayer.SendUseItem(offhand))
             return false;
-        if (live.IsJava1122() && live.ItemUseOnCooldown(hud.name))
+        if (live.ItemUseOnCooldown(hud.name))
             return false;
         const bool creative = SessionGameMode(live) == ui::GameMode::Creative;
         bool arrow = false;
@@ -787,7 +786,7 @@ namespace perlin::interaction {
                                 hz = static_cast<float>(aimHit.point.z - z);
                     if (JavaRightClickBlock(live, held, x, y, z, face, hx, hy, hz, offhand)) {
                         useItem = false;
-                        if (live.ServerProtocol() != 763 || !usingItem || useItemName != "minecraft:brush")
+                        if (!usingItem || useItemName != "minecraft:brush")
                             JavaSwing(live, offhand);
                     }
                     if (!bothHands && java::Empty(held))

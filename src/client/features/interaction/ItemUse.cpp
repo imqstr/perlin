@@ -34,8 +34,8 @@ namespace perlin::interaction {
         };
         double& useClock = mining.useClock;
         AimHit useAim = aimHit;
-        const bool java = live && live->gameEdition() == SessionEdition::Java;
-        const bool bedrockBuild = !java && !held.Empty() && held.blockRuntimeId != 0;
+        const bool holdsItem = !held.Empty();
+        const bool holdsBlock = holdsItem && held.blockRuntimeId != 0;
         const glm::vec3 buildEye =
             live ? glm::vec3(player.AimEye()) : glm::vec3(camera.x, camera.y, camera.z);
         const int64_t buildNow =
@@ -49,10 +49,10 @@ namespace perlin::interaction {
             useAim.face = face;
             useAim.point = point;
         };
-        if (bedrockBuild && inputManager.Pressed(Action::Use))
+        if (holdsBlock && inputManager.Pressed(Action::Use))
             heldBuild.Start(player.TickCount(), useAim.kind == AimHit::Kind::Block);
         bool heldRepeat = false;
-        if (bedrockBuild && inputManager.IsDown(Action::Use) && !inputManager.Pressed(Action::Use)) {
+        if (holdsBlock && inputManager.IsDown(Action::Use) && !inputManager.Pressed(Action::Use)) {
             heldbuild::Hit hit;
             hit.block = aimHit.kind == AimHit::Kind::Block;
             hit.assist = aimHit.buildAssist;
@@ -89,13 +89,10 @@ namespace perlin::interaction {
         // method. Missing ammunition must not prevent opening a chest.
         const bool useHeld = inputManager.IsDown(Action::Use);
         const bool usePressed = inputManager.Pressed(Action::Use);
-        const bool holdsItem = !held.Empty();
-        const bool holdsBlock = holdsItem && held.blockRuntimeId != 0;
-        const bool brush = live && !java && held.name == "minecraft:brush";
+        const bool brush = live && held.name == "minecraft:brush";
         const int32_t placeRuntime =
-            !holdsBlock ? 0
-            : java ? static_cast<int32_t>(held.blockRuntimeId)
-                   : blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId));
+            holdsBlock ? blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId))
+                       : 0;
         blockuse::Use use = blockuse::Use::Nothing;
         int dest[3] = {0, 0, 0};
         if (useAim.kind == AimHit::Kind::Block && (live || previewLevel)) {
@@ -129,18 +126,11 @@ namespace perlin::interaction {
         const glm::ivec3 destination{dest[0], dest[1], dest[2]};
         if (brushingBlock && (!useHeld || use != blockuse::Use::Brush || destination != *brushingBlock))
             ReleaseHeldItem(live, held, eyeF);
-        const uint64_t useTime = detail::MsNow();
         const bool tooSoon = detail::Clock::now() - lastUseSent < std::chrono::milliseconds(60);
-        // Java's rightClickDelayTimer is four game ticks, independent of render FPS.
-        const bool repeatReady = java ? player.TickCount() >= javaNextUseTick
-                                 : bedrockBuild && use == blockuse::Use::Place ? heldRepeat
-                                                                               : useClock >= 0.2 && !tooSoon;
-        const bool sameCell =
-            !java && !bedrockBuild && destination == lastBuildCell && useTime - lastBuildAt < 200;
-        if (use == blockuse::Use::Place && holdsBlock && sameCell && useHeld && !usePressed)
-            use = blockuse::Use::Nothing;
+        const bool repeatReady =
+            holdsBlock && use == blockuse::Use::Place ? heldRepeat : useClock >= 0.2 && !tooSoon;
         bool intoBody = false;
-        if (!java && use == blockuse::Use::Place && holdsBlock) {
+        if (use == blockuse::Use::Place && holdsBlock) {
             uint16_t placedId = placeRuntime != 0 ? blockPalette.InternRuntime(placeRuntime) : 0;
             if (held.name == "minecraft:ladder")
                 if (const uint16_t oriented = blockPalette.LadderFacing(useAim.face))
@@ -160,34 +150,28 @@ namespace perlin::interaction {
                 intoBody = true;
             }
         }
-        const bool retainedAirUse = !java && useHeld && repeatAirUse && use == blockuse::Use::Nothing &&
-                                    f.frameStart >= nextBedrockAirUse;
+        const bool retainedAirUse =
+            useHeld && repeatAirUse && use == blockuse::Use::Nothing && f.frameStart >= nextBedrockAirUse;
         if (!usingItem && (usePressed || (useHeld && repeatReady) || retainedAirUse)) {
-            if (java)
-                javaNextUseTick = player.TickCount() + 4;
             lastUseSent = detail::Clock::now();
             useClock = 0;
             bool interactedEntity = false;
-            if (!earlyItemUse && (usePressed || java) && live && useAim.kind == AimHit::Kind::Entity) {
+            if (!earlyItemUse && usePressed && live && useAim.kind == AimHit::Kind::Entity) {
                 entity::Entity target;
-                if (live->Entities().Find(useAim.entity, target) &&
-                    (java ? !target.spectator : frame::IsInteractable(target.type)) &&
+                if (live->Entities().Find(useAim.entity, target) && frame::IsInteractable(target.type) &&
                     !(live->Player().InputLocks() & 128u) &&
                     !dispatchModInteract(abi::InteractKind::InteractEntity, 0, 0, 0, 0, useAim.entity)) {
 
                     const float click[3] = {static_cast<float>(useAim.point.x),
                                             static_cast<float>(useAim.point.y),
                                             static_cast<float>(useAim.point.z)};
-                    if (!java) {
-                        SwingHand();
-                        live->Actions().SendSwingArm("interact");
-                    }
+                    SwingHand();
+                    live->Actions().SendSwingArm("interact");
                     live->Actions().SendInteractEntity(useAim.entity, eyeF, click);
-                    interactedEntity = java || frame::InteractionTakesUse(target.type, ui::IsFood(held.name));
+                    interactedEntity = frame::InteractionTakesUse(target.type, ui::IsFood(held.name));
                 }
             }
-            const bool allowed =
-                java || usePressed || use == blockuse::Use::Place || use == blockuse::Use::Brush;
+            const bool allowed = usePressed || use == blockuse::Use::Place || use == blockuse::Use::Brush;
             const bool consumableInAir =
                 holdsItem && !holdsBlock && use == blockuse::Use::Nothing && ui::IsFood(held.name);
             if (!earlyItemUse && !interactedEntity && useAim.kind == AimHit::Kind::Block && allowed &&
@@ -206,13 +190,10 @@ namespace perlin::interaction {
                     BeginHeldItemUse(held, *live);
                     brushingBlock = destination;
                 }
-                if (sent && live && !java && use == blockuse::Use::Interact &&
-                    held.name == "minecraft:glowstone")
+                if (sent && live && use == blockuse::Use::Interact && held.name == "minecraft:glowstone")
                     live->bedrockPlayer.PredictAnchorCharge(useAim.bx, useAim.by, useAim.bz);
                 if (use == blockuse::Use::Place && holdsBlock) {
-                    lastBuildAt = useTime;
-                    lastBuildCell = destination;
-                    if (sent && bedrockBuild) {
+                    if (sent) {
                         const auto& placedShape = LevelCollision::ShapeOf(
                             placeRuntime != 0 ? blockPalette.InternRuntime(placeRuntime) : 0);
                         heldBuild.Built(destination,
@@ -222,19 +203,7 @@ namespace perlin::interaction {
                                         false, buildNow, !usePressed);
                     }
                 }
-                bool overlapsPadded = false;
-                if (sent && live && !java && use == blockuse::Use::Place && holdsBlock && !bedrockBuild &&
-                    !player.Flying()) {
-                    const physics::State& pst = player.State();
-                    const double pad = pst.onGround ? 0.0 : 0.6;
-                    const double lo = pst.y - pad + std::min(0.0, pst.vy * 2.0);
-                    const double hi = pst.y + 1.85 + pad + std::max(0.0, pst.vy * 2.0);
-                    overlapsPadded =
-                        pst.x + 0.35 + pad * 0.3 > dest[0] && pst.x - 0.35 - pad * 0.3 < dest[0] + 1 &&
-                        pst.z + 0.35 + pad * 0.3 > dest[2] && pst.z - 0.35 - pad * 0.3 < dest[2] + 1 &&
-                        hi > dest[1] && lo < dest[1] + 1;
-                }
-                if (sent && !overlapsPadded && use != blockuse::Use::Nothing && use != blockuse::Use::Brush &&
+                if (sent && use != blockuse::Use::Nothing && use != blockuse::Use::Brush &&
                     (usePressed || use == blockuse::Use::Place)) {
                     if (offhandUse)
                         handRenderer.SwingOffhand();
@@ -244,34 +213,31 @@ namespace perlin::interaction {
                     if (live)
                         live->Actions().SendSwingArm(use == blockuse::Use::Place ? "build" : "interact");
                 }
-                if (sent && !overlapsPadded && use == blockuse::Use::Place && holdsBlock) {
+                if (sent && use == blockuse::Use::Place && holdsBlock) {
                     if (placeRuntime == 0) {
                         // No block state can be predicted; the server's update places it.
-                    } else if (live && bedrockBuild) {
+                    } else if (live) {
                         float click[3];
                         clickOf(useAim, click);
                         live->bedrockPlayer.PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime,
                                                                useAim.face, click);
-                    } else if (live && !java) {
-                        live->bedrockPlayer.PredictPlace(dest[0], dest[1], dest[2], placeRuntime);
                     }
                     sounds.PlayBlockEvent(held.name, "place",
                                           glm::dvec3(dest[0] + 0.5, dest[1] + 0.5, dest[2] + 0.5));
                     audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
                 }
             }
-            const bool continueAirUse = retainedAirUse || (useHeld && repeatReady && (java || useConsumed));
+            const bool continueAirUse = retainedAirUse || (useHeld && repeatReady && useConsumed);
             if ((usePressed || continueAirUse) && !useRestartBlocked && !earlyItemUse && !blockedFoodUse &&
-                (java || f.frameStart >= nextBedrockAirUse) && live && holdsItem &&
-                use == blockuse::Use::Nothing && !interactedEntity && !intoBody &&
+                f.frameStart >= nextBedrockAirUse && live && holdsItem && use == blockuse::Use::Nothing &&
+                !interactedEntity && !intoBody &&
                 !dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0)) {
                 const bool wet =
                     held.name == "minecraft:trident" && (player.State().inWater || RainingOnPlayer(*live));
                 const bool heldUse = !brush && !ammoBlocked && live->CanStartUsingHeldItem(wet) &&
                                      (held.name == "minecraft:crossbow" || HeldUseDuration(held, *live) != 0);
                 const bool onCooldown = live->HeldItemUseOnCooldown();
-                if (!java)
-                    nextBedrockAirUse = f.frameStart + kBedrockAirUseDelay;
+                nextBedrockAirUse = f.frameStart + kBedrockAirUseDelay;
                 const bool sent = live->Actions().SendUseItemInAir(eyeF, heldUse);
                 if (sent && !onCooldown && held.name == "minecraft:firework_rocket")
                     player.UseFirework();
@@ -279,7 +245,7 @@ namespace perlin::interaction {
                 if (usingItem)
                     BeginHeldItemUse(held, *live);
                 repeatAirUse = false;
-                if (sent && !java && !usingItem) {
+                if (sent && !usingItem) {
                     CustomItemDef custom;
                     const bool repeatable = RepeatsAirUse(held.name) ||
                                             (serverBlocks.Item(held.name, custom) && custom.repeatsAirUse);
@@ -335,7 +301,8 @@ namespace perlin::interaction {
                 PlayRecordedActions(*live);
             return;
         }
-        if (!live || live->gameEdition() != SessionEdition::Java)
+        const bool java = live && live->gameEdition() == SessionEdition::Java;
+        if (!java)
             UpdateHotbar(f);
         const auto mode = SessionGameMode(live);
         const bool spectator = mode == ui::GameMode::Spectator;
@@ -352,7 +319,7 @@ namespace perlin::interaction {
         mining.breakClock += dt;
         mining.useClock += dt;
         mining.swingClock += dt;
-        if (live && live->gameEdition() == SessionEdition::Java) {
+        if (java) {
             UpdateJavaInput(*live);
             return;
         }
@@ -521,25 +488,20 @@ namespace perlin::interaction {
     }
 
     void Player::UpdateHeldItemMovement(bool active, const std::string& name, GameSession& live) {
-        if (live.gameEdition() == SessionEdition::Java &&
-            (live.ServerProtocol() == 763 || live.ServerProtocol() == 47)) {
-            player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
+        player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
+        if (live.Rules().everyUseSlows) {
             player.SetItemSlow(active);
             return;
         }
-        const bool shieldSlow =
-            (live.IsJava1122() || live.BedrockOffhandParity()) && name == "minecraft:shield";
+        const bool shieldSlow = live.BedrockOffhandParity() && name == "minecraft:shield";
         CustomItemDef custom;
         const bool customUse = serverBlocks.Item(name, custom) && custom.useTicks > 0;
-        player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
         player.SetItemSlow(active &&
                                (customUse || ui::IsFood(name) || name == "minecraft:potion" ||
                                 name == "minecraft:milk_bucket" || name == "minecraft:honey_bottle" ||
                                 name == "minecraft:ominous_bottle" || name == "minecraft:bow" ||
                                 name == "minecraft:crossbow" || name == "minecraft:trident" ||
-                                name == "minecraft:spyglass" || name == "minecraft:brush" || shieldSlow ||
-                                (live.gameEdition() == SessionEdition::Java && !live.IsJava1122() &&
-                                 name.ends_with("_sword"))),
+                                name == "minecraft:spyglass" || name == "minecraft:brush" || shieldSlow),
                            0, false, customUse ? custom.useMovementModifier : 0.35f);
     }
 
@@ -548,16 +510,10 @@ namespace perlin::interaction {
             if (live.ServerProtocol() == 763)
                 return java::v763::UseDuration(held.name, held.enchants);
 
-            if ((!live.IsJava1122() && held.name.ends_with("_sword")) || held.name == "minecraft:bow" ||
-                (live.IsJava1122() && held.name == "minecraft:shield"))
+            if (held.name.ends_with("_sword") || held.name == "minecraft:bow" ||
+                held.name == "minecraft:shield")
                 return 72000;
-            if (held.name == "minecraft:splash_potion")
-                return 0;
-            return (ui::IsFood(held.name) || held.name == "minecraft:milk_bucket" ||
-                    held.name == "minecraft:potion" ||
-                    (live.IsJava1122() && held.name == "minecraft:chorus_fruit"))
-                       ? 32
-                       : 0;
+            return ui::IsFood(held.name) ? 32 : 0;
         }
         if ((held.name == "minecraft:shield" && live.BedrockOffhandParity()) ||
             held.name == "minecraft:brush" || bedrock::FindSpear(held.name))

@@ -25,6 +25,9 @@ namespace perlin::session {
         bool playerTicksFirst = false;
         bool offhand = false;
         bool attackCooldown = false;
+        bool everyUseSlows = false;
+        bool predictsItemWear = false;
+        bool settlesUseInTick = false;
         int bottomY, topY;
     };
 

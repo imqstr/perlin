@@ -48,6 +48,15 @@ int main() {
     check(java1122.topY == 255 && java1201.topY == 319, "1.20.1 raises the build limit");
     check(java1122.bottomY == 0 && java1201.bottomY == -64, "1.20.1 lowers the bottom of the world");
 
+    check(!bedrockRules.everyUseSlows, "Bedrock only slows the player for some items");
+    for (const auto* rules : {&java189, &java1122, &java1201}) {
+        check(rules->everyUseSlows, "using any item slows a Java player");
+    }
+    check(java189.predictsItemWear && !java1122.predictsItemWear && !java1201.predictsItemWear,
+          "only 1.8.9 wears the held item before the server answers");
+    check(java189.settlesUseInTick && !java1122.settlesUseInTick && !java1201.settlesUseInTick,
+          "only 1.8.9 ends an item use at the end of the tick");
+
     std::puts(failures ? "version rules selftest FAILED" : "version rules selftest ok");
     return failures ? 1 : 0;
 }

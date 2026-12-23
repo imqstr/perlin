@@ -51,8 +51,7 @@ namespace perlin::interaction {
             }
             return;
         }
-        const bool wheelFliesFaster = live && live->gameEdition() == SessionEdition::Bedrock &&
-                                      SessionGameMode(*live) == ui::GameMode::Spectator;
+        const bool wheelFliesFaster = SessionGameMode(live) == ui::GameMode::Spectator;
         if (!wheelFliesFaster)
             spectatorSpeed = 0;
         // A fractional notch collected in one mode must not leak into another.
@@ -95,13 +94,11 @@ namespace perlin::interaction {
             if (!live)
                 return;
             // The jab belongs to the previous slot. Server attack cooldowns remain in the inventory.
-            if (live->gameEdition() == SessionEdition::Bedrock)
-                handRenderer.CancelSpearJab();
+            handRenderer.CancelSpearJab();
             live->Inventory().SelectHotbarSlot(newSlot);
 
             // The retained input belongs to the hand, not the stack that started it.
-            repeatAirUse = retainUse && live->gameEdition() == SessionEdition::Bedrock &&
-                           !inputManager.Pressed(Action::Use);
+            repeatAirUse = retainUse && !inputManager.Pressed(Action::Use);
         }
     }
 
@@ -191,8 +188,8 @@ namespace perlin::interaction {
         const bool touchAim = input.TouchAim(nowMs, touchX, touchY);
         if (input.TouchInteract() && !touchAim)
             return;
-        if ((live || previewLevel) && (!spectator || (live && live->gameEdition() == SessionEdition::Java)) &&
-            (levelRenderer || javaTickAim)) {
+        const bool java = live && live->gameEdition() == SessionEdition::Java;
+        if ((live || previewLevel) && (!spectator || java) && (levelRenderer || javaTickAim)) {
             const int64_t selfUid = live ? live->Movement().SelfUid() : 0;
             const auto ridesSelf = [&](const entity::Entity& e) {
                 int64_t vehicle = e.vehicleUid;
@@ -215,7 +212,6 @@ namespace perlin::interaction {
                     if (!ridesSelf(e))
                         unridden.push_back(e);
             const std::vector<entity::Entity>& aimEntities = anyRider ? unridden : frameEntities;
-            const bool java = live && live->gameEdition() == SessionEdition::Java;
             const auto& aimedItem = player.Equipped().held();
             const bool bedrockSpear = !java && aimedItem.name.ends_with("_spear");
             double entityReach = EntityPickRange(creative);
@@ -309,7 +305,7 @@ namespace perlin::interaction {
     }
 
     void Player::DropSelected(GameSession& live, bool wholeStack) {
-        if (!live.Actions().DropSelected(wholeStack ? 0 : 1) || live.gameEdition() == SessionEdition::Java)
+        if (!live.Actions().DropSelected(wholeStack ? 0 : 1))
             return;
         SwingHand();
         live.Actions().SendSwingArm("dropitem");
@@ -357,9 +353,8 @@ namespace perlin::interaction {
             return false;
         if (ExtinguishTargetFire(live, x, y, z, face))
             return true;
-        if (live.gameEdition() == SessionEdition::Bedrock)
-            live.Actions().SendBreakAction(static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock),
-                                           x, y, z, face);
+        live.Actions().SendBreakAction(static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock), x, y,
+                                       z, face);
         live.Actions().SendBreakAction(0, x, y, z, face);
         if (live.ServerAuthoritativeBlockBreaking()) {
             live.Actions().SendBreakAction(27, x, y, z, face);
@@ -493,8 +488,7 @@ namespace perlin::interaction {
                 selfSwing++;
                 swingClock = 0;
             };
-            const bool bedrockJab = spear && live && live->gameEdition() == SessionEdition::Bedrock;
-            if (!bedrockJab)
+            if (!spear || !live)
                 swing();
             if (live)
                 live->SetAttackOffhand(offAttack);
@@ -511,29 +505,17 @@ namespace perlin::interaction {
                     aimHit.kind == AimHit::Kind::Entity && !mobBlocked &&
                     dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity);
                 if (spear && !mobBlocked && !modIntercepted) {
-                    const double missDistance = PickRange(creative, static_cast<int>(input.ActiveDevice()));
-                    glm::dvec3 point = aimHit.kind == AimHit::Kind::None
-                                           ? glm::dvec3(eye) + AimDirection(f) * missDistance
-                                           : aimHit.point;
-                    const float click[3] = {static_cast<float>(point.x), static_cast<float>(point.y),
-                                            static_cast<float>(point.z)};
-                    if (live->gameEdition() == SessionEdition::Java) {
-                        if (aimHit.kind == AimHit::Kind::Entity)
-                            live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
+                    const glm::dvec3 direction = AimDirection(f);
+                    const float directionF[3] = {static_cast<float>(direction.x),
+                                                 static_cast<float>(direction.y),
+                                                 static_cast<float>(direction.z)};
+                    // Cooldown is reported in the transaction. Only the swing is conditional.
+                    const bool onCooldown = live->ItemAttackOnCooldown(held.name);
+                    live->Actions().SendSpearAttack(eyeF, directionF);
+                    nextBedrockAirUse = f.frameStart + kBedrockAirUseDelay;
+                    if (!onCooldown) {
+                        swing();
                         live->Actions().SendSwingArm("attack");
-                    } else {
-                        const glm::dvec3 direction = AimDirection(f);
-                        const float directionF[3] = {static_cast<float>(direction.x),
-                                                     static_cast<float>(direction.y),
-                                                     static_cast<float>(direction.z)};
-                        // Cooldown is reported in the transaction. Only the swing is conditional.
-                        const bool onCooldown = live->ItemAttackOnCooldown(held.name);
-                        live->Actions().SendSpearAttack(eyeF, directionF);
-                        nextBedrockAirUse = f.frameStart + kBedrockAirUseDelay;
-                        if (!onCooldown) {
-                            swing();
-                            live->Actions().SendSwingArm("attack");
-                        }
                     }
                 } else if (aimHit.kind == AimHit::Kind::Entity && !mobBlocked && !modIntercepted) {
                     const float click[3] = {static_cast<float>(aimHit.point.x),

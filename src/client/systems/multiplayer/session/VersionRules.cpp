@@ -25,6 +25,9 @@ namespace perlin::session {
             .standingEye = 1.62f,
             .pick = PickRules::Java189,
             .playerTicksFirst = true,
+            .everyUseSlows = true,
+            .predictsItemWear = true,
+            .settlesUseInTick = true,
             .bottomY = 0,
             .topY = 255,
         };
@@ -38,6 +41,7 @@ namespace perlin::session {
             .pick = PickRules::JavaModern,
             .offhand = true,
             .attackCooldown = true,
+            .everyUseSlows = true,
             .bottomY = 0,
             .topY = 255,
         };
@@ -51,6 +55,7 @@ namespace perlin::session {
             .pick = PickRules::JavaModern,
             .offhand = true,
             .attackCooldown = true,
+            .everyUseSlows = true,
             .bottomY = -64,
             .topY = 319,
         };

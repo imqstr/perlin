@@ -190,10 +190,7 @@ namespace perlin::interaction {
             break;
         }
         const MiningBlock provisional{data.hardness, fallback, data.harvestLevel};
-        return MiningProgress(raw,
-                              live.IsJava1122() ? physics::java1122::MiningProfile(raw, provisional)
-                                                : MiningProfile(raw, provisional),
-                              c);
+        return MiningProgress(raw, physics::java1122::MiningProfile(raw, provisional), c);
     }
 
     // PlayerControllerMP.isHittingPosition: same block and the same held item (metadata is
@@ -232,7 +229,7 @@ namespace perlin::interaction {
         const std::string name = BlockNameAt(live, x, y, z);
         FinishBlockBreak(live, x, y, z, name);
         javaCtl.y = -1;
-        if (live.ServerProtocol() == 47 && mode != ui::GameMode::Creative &&
+        if (live.Rules().predictsItemWear && mode != ui::GameMode::Creative &&
             destroy::Lookup(name).hardness != 0) {
             // ItemStack.onBlockDestroyed.
             const int id = live.javaInventory.HeldStack().id;
@@ -564,7 +561,7 @@ namespace perlin::interaction {
     // Item use state outside the click handlers: EntityPlayer clears the use when the held
     // stack changes, and entity status 9 from the server finishes it without a release.
     void Player::UpdateJavaItemUse(GameSession& live) {
-        if (live.ServerProtocol() == 47) {
+        if (live.Rules().settlesUseInTick) {
             // Slot changes are compared inside the tick (SettleJavaItemUse). Status 9 has already
             // consumed the item when it was received.
             if (live.TakeServerStoppedUsingItem() && usingItem)
@@ -657,7 +654,7 @@ namespace perlin::interaction {
             view.entities = &javaTickEntities;
         RunJavaInput(live);
         view.entities = rendered;
-        if (legacy)
+        if (live.Rules().settlesUseInTick)
             SettleJavaItemUse(live);
     }
 
@@ -690,7 +687,7 @@ namespace perlin::interaction {
         if (javaCtl.leftClickCounter > 0)
             --javaCtl.leftClickCounter;
         if (const int slot = std::exchange(javaCtl.hotbarKey, -1); slot >= 0) {
-            if (slot != player.Equipped().selected && live.ServerProtocol() != 47)
+            if (slot != player.Equipped().selected && !live.Rules().settlesUseInTick)
                 StopHeldItemUse();
             player.Equipped().selected = slot;
             live.Inventory().SelectHotbarSlot(slot);
@@ -705,7 +702,7 @@ namespace perlin::interaction {
         if (usingItem) {
             if (!useDown) {
                 const float eye[3] = {camera.x, camera.y, camera.z};
-                const int drawn = live.ServerProtocol() == 47 && live.javaInventory.HeldStack().id == 261
+                const int drawn = live.Rules().predictsItemWear && live.javaInventory.HeldStack().id == 261
                                       ? HeldItemUseTicks()
                                       : -1;
                 ReleaseHeldItem(&live, player.Equipped().inHand(live.Rules().offhand && useItemOffhand), eye);
@@ -730,7 +727,7 @@ namespace perlin::interaction {
             JavaRightClickMouse(live);
         JavaSendClickBlockToController(live, inputManager.IsDown(Action::Attack));
 
-        if (usingItem && live.ServerProtocol() == 763 && useItemName == "minecraft:brush")
+        if (usingItem && useItemName == "minecraft:brush")
             TickJavaBrush(live);
     }
 }
