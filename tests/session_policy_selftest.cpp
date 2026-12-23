@@ -209,6 +209,8 @@ int main() {
     CHECK(empty.advertisedProtocol == 0 && empty.advertisedVersion.empty());
     CHECK(!IsInformativeAdvertisement(empty.advertisedProtocol, empty.advertisedVersion));
     CHECK(empty.protocol == latest && empty.version == perlin::kBedrockVersion);
+    CHECK(SignalingHeaders("GET").at("User-Agent") == "libhttpclient/1.0.0.0");
+    CHECK(SignalingHeaders("POST").at("User-Agent") == "libhttpclient/1.0.0.0");
     CHECK(JoinRegistrationPath(empty, 42) == std::string("/v1/join?version=") + perlin::kBedrockVersion +
                                                  "&protocol=" + std::to_string(latest) + "&platform=1&id=42");
     CHECK(!SelectLoginRetry(empty, 0, OutdatedSide::Client, true));

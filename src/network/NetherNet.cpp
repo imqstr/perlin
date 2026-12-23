@@ -28,8 +28,7 @@ namespace perlin {
         http::Response HttpRequest(http::Session* signaling, const std::string& host, SignalingRoute route,
                                    const std::string& verb, const std::string& path, const std::string& body,
                                    const std::string& contentType, int timeoutSecs = 15) {
-            const std::map<std::string, std::string> headers{
-                {"Accept", verb == "GET" ? "application/json" : "application/sdp"}, {"User-Agent", "Perlin"}};
+            const auto headers = nethernet::SignalingHeaders(verb);
             if (signaling)
                 return signaling->Request(host, route.port, route.https, verb, path, body, contentType,
                                           headers, timeoutSecs);

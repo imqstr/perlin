@@ -2,7 +2,9 @@
 #include "network/Transport.hpp"
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace perlin::nethernet {
@@ -79,6 +81,12 @@ namespace perlin::nethernet {
         info.protocol = selected->protocol;
         info.version = selected->version;
         return true;
+    }
+    // The game's own HTTP library names itself on every request. Some servers answer any other name
+    // with 403, then refuse the address for several minutes.
+    inline std::map<std::string, std::string> SignalingHeaders(std::string_view verb) {
+        return {{"Accept", verb == "GET" ? "application/json" : "application/sdp"},
+                {"User-Agent", "libhttpclient/1.0.0.0"}};
     }
     inline std::string JoinRegistrationPath(const NetherNetServerInfo& info, uint64_t id) {
         const auto profile = SelectJoinProfile(info).value_or(JoinProfile{});
