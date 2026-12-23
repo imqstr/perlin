@@ -1,7 +1,16 @@
-#include "client/systems/player/Gliding.hpp"
+#include "client/systems/player/component/ArmorFlyEnabled.hpp"
+#include "client/systems/player/component/Climbing.hpp"
+#include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/GlideRequest.hpp"
+#include "client/systems/player/component/Gliding.hpp"
+#include "client/systems/player/component/Instabuild.hpp"
+#include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/component/Passenger.hpp"
+#include "client/systems/player/system/MovementStateTick.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <cstdio>
+#include <entt/entity/registry.hpp>
 
 using namespace perlin;
 using namespace perlin::movement;
@@ -28,9 +37,7 @@ namespace {
 
         void tick(JumpInput jump = {}) {
             actors.emplace_or_replace<JumpInput>(player, jump);
-            requestGliding(actors);
-            applyGlideRequests(actors);
-            steerGliding(actors);
+            tickMovementStates(actors);
         }
         void press() {
             tick({.held = true, .pressed = true});

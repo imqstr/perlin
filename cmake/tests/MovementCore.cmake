@@ -8,8 +8,16 @@ perlin_selftest(motion_replay_selftest tests/bedrock/movement/motion_replay_self
 perlin_selftest(version_rules_selftest
     tests/version_rules_selftest.cpp src/client/systems/multiplayer/session/VersionRules.cpp)
 
-perlin_selftest(gliding_selftest tests/gliding_selftest.cpp src/client/systems/player/Gliding.cpp)
-target_link_libraries(gliding_selftest PRIVATE EnTT::EnTT)
+file(GLOB PERLIN_MOVEMENT_SYSTEM_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/*.cpp")
+add_library(perlin_movement_systems OBJECT ${PERLIN_MOVEMENT_SYSTEM_SOURCES})
+target_include_directories(perlin_movement_systems PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_compile_features(perlin_movement_systems PRIVATE cxx_std_23)
+target_link_libraries(perlin_movement_systems PRIVATE EnTT::EnTT)
+foreach(name IN ITEMS gliding)
+    perlin_selftest(${name}_selftest tests/${name}_selftest.cpp $<TARGET_OBJECTS:perlin_movement_systems>)
+    target_link_libraries(${name}_selftest PRIVATE EnTT::EnTT)
+endforeach()
 
 add_executable(player_correction_offset_selftest tests/player_correction_offset_selftest.cpp)
 target_include_directories(player_correction_offset_selftest PRIVATE src "${glm_SOURCE_DIR}")

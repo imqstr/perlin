@@ -1,6 +1,14 @@
 #include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/player/MovementState.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/player/component/ArmorFlyEnabled.hpp"
+#include "client/systems/player/component/Climbing.hpp"
+#include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/GlideRequest.hpp"
+#include "client/systems/player/component/Instabuild.hpp"
+#include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/component/Passenger.hpp"
+#include "client/systems/player/system/MovementStateTick.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
@@ -342,9 +350,7 @@ namespace perlin {
         movement::setFlag<movement::Flying>(actors, self, flying);
         movement::setFlag<movement::Instabuild>(actors, self, session.Player().Instabuild());
         movement::setFlag<movement::Passenger>(actors, self, rideLock);
-        movement::requestGliding(actors);
-        movement::applyGlideRequests(actors);
-        movement::steerGliding(actors);
+        movement::tickMovementStates(actors);
         const auto* glide = actors.try_get<movement::Gliding>(self);
 
         physics::Input in;

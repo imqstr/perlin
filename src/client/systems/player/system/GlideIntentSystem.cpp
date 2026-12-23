@@ -1,6 +1,16 @@
-#include "client/systems/player/Gliding.hpp"
+#include "client/systems/player/system/GlideIntentSystem.hpp"
 
+#include "client/systems/player/component/ArmorFlyEnabled.hpp"
+#include "client/systems/player/component/Climbing.hpp"
+#include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/GlideRequest.hpp"
+#include "client/systems/player/component/Gliding.hpp"
+#include "client/systems/player/component/Instabuild.hpp"
+#include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/component/Passenger.hpp"
 #include "world/movement/PlayerPhysics.hpp"
+
+#include <entt/entity/registry.hpp>
 
 namespace perlin::movement {
     namespace {
@@ -32,18 +42,5 @@ namespace perlin::movement {
         actors.clear<GlideRequest>();
         requestStart(actors);
         requestStop(actors);
-    }
-
-    void applyGlideRequests(entt::registry& actors) {
-        for (const auto [actor, request] : actors.view<const GlideRequest>().each()) {
-            setFlag<Gliding>(actors, actor, request == GlideRequest::Start);
-        }
-    }
-
-    void steerGliding(entt::registry& actors) {
-        for (const auto [actor, gliding, jump] : actors.view<Gliding, const JumpInput>().each()) {
-            gliding.lifting = jump.held && gliding.hearsJump() && actors.all_of<Instabuild>(actor);
-            ++gliding.ticks;
-        }
     }
 }
