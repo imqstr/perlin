@@ -280,8 +280,6 @@ namespace perlin {
 
         const BlockLibrary* blocksPtr = nullptr;
         int correctionReplays = 0;
-        // Holds the local player only, until other actors move here too. The parts that are components stay
-        // out of this class.
         entt::registry actors;
         const entt::entity self = actors.create();
         physics::State& state = actors.emplace<physics::State>(self);

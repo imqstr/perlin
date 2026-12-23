@@ -38,7 +38,6 @@ namespace perlin {
             return yaw;
         }
 
-        // A worn elytra keeps its last point of durability and stops working instead of breaking.
         bool EnablesFlight(const GameSession::ItemStackInfo& chest) {
             return !chest.Empty() && chest.name == "minecraft:elytra" &&
                    chest.damage < ui::MaxDurability(chest.name) - 1;

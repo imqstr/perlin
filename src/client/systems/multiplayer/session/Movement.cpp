@@ -6,16 +6,13 @@
 namespace perlin {
     void GameSession::NoteHurt() {
         const auto now = std::chrono::steady_clock::now();
-        {
-            std::lock_guard lock(playerState.hurtMutex);
-            playerState.lastHurtAt = now;
-            const bool recentKnock = playerState.knockAt.time_since_epoch().count() != 0 &&
-                                     now - playerState.knockAt < std::chrono::milliseconds(150);
-            playerState.hurtSource.known = recentKnock;
-            playerState.hurtSource.dx = recentKnock ? -playerState.knockX : 0.0f;
-            playerState.hurtSource.dz = recentKnock ? -playerState.knockZ : 0.0f;
-            playerState.hurtSource.serial++;
-        }
+        playerState.lastHurtAt = now;
+        const bool recentKnock = playerState.knockAt.time_since_epoch().count() != 0 &&
+                                 now - playerState.knockAt < std::chrono::milliseconds(150);
+        playerState.hurtSource.known = recentKnock;
+        playerState.hurtSource.dx = recentKnock ? -playerState.knockX : 0.0f;
+        playerState.hurtSource.dz = recentKnock ? -playerState.knockZ : 0.0f;
+        playerState.hurtSource.serial++;
         playerState.hurtCounter++;
     }
 
@@ -23,7 +20,6 @@ namespace perlin {
         if (std::hypot(vx, vz) <= 1.0e-6f)
             return;
         const auto now = std::chrono::steady_clock::now();
-        std::lock_guard lock(playerState.hurtMutex);
         playerState.knockX = vx;
         playerState.knockZ = vz;
         playerState.knockAt = now;

@@ -193,7 +193,6 @@ namespace perlin {
     }
 
     void GameSession::ClearCrack(int x, int y, int z) {
-        std::lock_guard lock(blockChanges.crackMutex);
         std::erase_if(blockChanges.crackStates, [&](const CrackState& c) {
             return c.x == x && c.y == y && c.z == z;
         });
@@ -208,7 +207,6 @@ namespace perlin {
         constexpr double kBedrockTimeoutSeconds = 15.0;
         constexpr double kExpiredProgress = 1.25;
         constexpr int kCrackStages = 10;
-        std::lock_guard lock(blockChanges.crackMutex);
         const auto now = std::chrono::steady_clock::now();
         std::vector<BlockCrack> out;
         for (auto it = blockChanges.crackStates.begin(); it != blockChanges.crackStates.end();) {

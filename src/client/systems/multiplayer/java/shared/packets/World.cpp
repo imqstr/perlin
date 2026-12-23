@@ -134,7 +134,6 @@ namespace perlin {
                 return false;
             if (animation.entity == game.motionState.runtimeId)
                 return true;
-            std::lock_guard lock(changes.crackMutex);
             std::erase_if(changes.crackStates, [&](const perlin::session::BlockChanges::CrackState& c) {
                 return c.javaBreaker == animation.entity;
             });

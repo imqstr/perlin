@@ -318,7 +318,7 @@ namespace perlin {
         auto& lastHurtCount = loop->lastHurtCount;
         auto& lastHurtSerial = loop->lastHurtSerial;
         auto& hurtSession = loop->hurtSession;
-        if (sessionReady && session) {
+        if (sessionReady && session && !session->Transferring()) {
             const uint32_t hurts = session->Player().HurtCount();
             const auto source = session->Player().LatestHurtSource();
             if (hurtSession != session.get()) {
@@ -343,6 +343,7 @@ namespace perlin {
             }
         } else {
             damage = DamageEffect();
+            hurtSession = nullptr;
         }
     }
 

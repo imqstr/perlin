@@ -31,7 +31,6 @@ namespace perlin::session {
             std::optional<uint32_t> javaBreaker;
             int javaStage = 0;
         };
-        std::mutex crackMutex;
         std::vector<CrackState> crackStates;
         int lastClearedCrack[3] = {0, 0, 0};
         std::chrono::steady_clock::time_point lastClearedAt;

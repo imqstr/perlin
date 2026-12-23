@@ -273,10 +273,7 @@ namespace perlin {
         game.loadProgress.initializedSent = false;
         game.loadProgress.gotSpawn = false;
         game.loadProgress.haveStartPos = false;
-        {
-            std::lock_guard lock(game.blockChanges.crackMutex);
-            game.blockChanges.crackStates.clear();
-        }
+        game.blockChanges.crackStates.clear();
         game.DropFormsForWorldChange();
         play.ResetPlayExtras(false);
         // Compare the wire IDs, not the three render dimensions: proxy IDs can map to the same render dimension.

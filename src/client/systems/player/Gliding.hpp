@@ -1,8 +1,6 @@
 #pragma once
 #include <entt/entity/registry.hpp>
 
-// Elytra flight on Bedrock. The structs are components. One without members is a flag that an actor has or
-// does not have. Only the systems below start or end a glide that the server did not decide.
 namespace perlin::movement {
     struct Gliding {
         int ticks = 0;
@@ -37,6 +35,5 @@ namespace perlin::movement {
 
     void startGliding(entt::registry& actors);
     void stopGliding(entt::registry& actors);
-    // In creative mode a held jump key climbs instead of ending the glide.
     void steerGliding(entt::registry& actors);
 }

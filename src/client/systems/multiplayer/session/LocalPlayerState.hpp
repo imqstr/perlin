@@ -85,11 +85,10 @@ namespace perlin::session {
         float vFlySpeed = 1.0f;
         float walkSpeed = 0.1f;
 
-        std::atomic<uint32_t> hurtCounter{0};
+        uint32_t hurtCounter = 0;
         float lastHealth = -1.0f;
         std::chrono::steady_clock::time_point lastHurtAt;
 
-        mutable std::mutex hurtMutex;
         HurtSource hurtSource;
         float knockX = 0, knockZ = 0;
         std::chrono::steady_clock::time_point knockAt;

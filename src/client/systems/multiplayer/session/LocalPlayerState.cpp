@@ -151,11 +151,10 @@ namespace perlin::session {
     }
 
     uint32_t LocalPlayerState::HurtCount() const {
-        return hurtCounter.load();
+        return hurtCounter;
     }
 
     HurtSource LocalPlayerState::LatestHurtSource() const {
-        std::lock_guard lock(hurtMutex);
         return hurtSource;
     }
 

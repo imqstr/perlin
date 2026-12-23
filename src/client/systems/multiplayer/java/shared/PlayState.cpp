@@ -60,10 +60,7 @@ namespace perlin {
         wireDimension = 0;
         ResetPlayExtras(true);
         ClearSkinRequests();
-        {
-            std::lock_guard lock(game.blockChanges.crackMutex);
-            game.blockChanges.crackStates.clear();
-        }
+        game.blockChanges.crackStates.clear();
         {
             std::lock_guard lock(game.serverUi.tabMutex);
             game.serverUi.tabPlayers.clear();

@@ -17,7 +17,6 @@ namespace perlin {
                 const int bx = static_cast<int>(std::floor(p.position.x)),
                           by = static_cast<int>(std::floor(p.position.y)),
                           bz = static_cast<int>(std::floor(p.position.z));
-                std::lock_guard lock(changes.crackMutex);
                 const auto now = std::chrono::steady_clock::now();
                 const auto it = std::ranges::find_if(changes.crackStates,
                                                      [&](const session::BlockChanges::CrackState& c) {
