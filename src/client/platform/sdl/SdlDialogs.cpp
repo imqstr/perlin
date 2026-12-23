@@ -1,3 +1,4 @@
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/platform/sdl/AppPlatform_SDL.hpp"
 #include "util/Log.hpp"
 
@@ -347,6 +348,23 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
         new Request{this, kind, image}, false);
     return true;
 #elif !defined(PERLIN_UWP)
+    if (perlin::ui::UiExperiments() && (kind == "skin" || kind == "cape")) {
+        SDL_RunOnMainThread(
+            [](void* userdata) {
+                static const SDL_DialogFileFilter images[] = {{"PNG image", "png"}};
+                SDL_ShowOpenFileDialog(
+                    [](void* context, const char* const* files, int) {
+                        if (!files)
+                            return;
+                        auto* self = static_cast<AppPlatform_SDL*>(context);
+                        for (auto file = files; *file; ++file)
+                            self->PushDropped(*file);
+                    },
+                    userdata, nullptr, images, 1, nullptr, true);
+            },
+            this, false);
+        return true;
+    }
     if (kind != "replay_media")
         return false;
     SDL_RunOnMainThread(

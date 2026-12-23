@@ -108,6 +108,49 @@ namespace perlin::screen {
             host.screens.IsOpen(Id::Death) || host.screens.IsOpen(Id::Inventory) || host.chat.IsOpen();
         if (optionsUi.bindCapture < 0)
             for (const auto& t : host.inputManager.TakeTyped()) {
+                if (ui::UiExperiments() && view == pause_view::kWardrobe) {
+                    auto& browser = wardrobe.panel;
+                    using wardrobe_ui::Menu;
+                    if (!t.character && t.key == Key::Escape && browser.menu != Menu::Closed) {
+                        browser.menu = Menu::Closed;
+                        browser.ClearResult();
+                        continue;
+                    }
+                    if (browser.menu == Menu::Player) {
+                        if (!t.character && t.key == Key::Enter)
+                            browser.find = true;
+                        else if (ui::TextEdit::Focused().Apply(
+                                     t, browser.username,
+                                     ui::TextLimits{.maxBytes = 16, .accept = [](uint32_t ch) {
+                                                        return ch < 128 && wardrobe_ui::ValidName(
+                                                                               std::string(1, char(ch)));
+                                                    }}))
+                            browser.ClearResult();
+                        continue;
+                    }
+                    if (browser.menu == Menu::Delete)
+                        continue;
+                    if (!t.character && t.ctrl && t.key == 'F') {
+                        browser.menu = Menu::Closed;
+                        browser.focused = true;
+                        continue;
+                    }
+                    if (!t.character && t.key == Key::Escape &&
+                        (browser.focused || !browser.search.empty())) {
+                        browser.focused = false;
+                        browser.search.clear();
+                        browser.scroll = 0;
+                        continue;
+                    }
+                    if (browser.focused) {
+                        if (!t.character && t.key == Key::Enter)
+                            browser.focused = false;
+                        else if (ui::TextEdit::Focused().Apply(t, browser.search,
+                                                               ui::TextLimits{.maxBytes = 96}))
+                            browser.scroll = 0;
+                        continue;
+                    }
+                }
                 if (optionsUi.typingRow >= 0) {
                     if (t.character) {
                         if (optionsUi.typingText.size() < 16 && t.key > 0 && t.key < 128 &&
@@ -1023,10 +1066,11 @@ namespace perlin::screen {
         frame.fbH = fbH;
         frame.guiW = guiW;
         frame.guiH = guiH;
-        WardrobeController controller(
-            wardrobe, {services.options, services.activeAccountId, services.setAccountSkin, services.openUrl,
-                       services.pickFile, hud, services.uiAssets, live, optionsUi.signature,
-                       services.activeJavaAuth, services.loadJavaWardrobe, services.applyJavaWardrobe});
+        WardrobeController controller(wardrobe, {services.options, services.activeAccountId,
+                                                 services.setAccountSkin, services.openUrl, services.pickFile,
+                                                 hud, services.uiAssets, live, optionsUi.signature,
+                                                 services.activeJavaAuth, services.loadJavaWardrobe,
+                                                 services.applyJavaWardrobe, services.runWardrobeTask});
         if (controller.Update(frame) == WardrobeController::Outcome::Done) {
             this->view = pause_view::kMenu;
             this->signature.clear();

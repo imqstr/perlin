@@ -193,6 +193,8 @@ namespace perlin {
             std::string attackIndicator = "crosshair";
             std::vector<std::string> emoteSlots{"wave"};
             std::map<std::string, std::map<std::string, double>> inactiveShaderSettings{};
+            std::vector<std::string> wardrobeFavorites{};
+            std::map<std::string, bool> wardrobeAuto{};
         };
     }
 
@@ -438,6 +440,8 @@ namespace perlin {
 #endif
         o.shaderSettings = stored.shaderSettings;
         o.inactiveShaderSettings = stored.inactiveShaderSettings;
+        o.wardrobeFavorites = stored.wardrobeFavorites;
+        o.wardrobeAuto = stored.wardrobeAuto;
         o.shadowQuality = std::clamp(stored.shadowQuality, 0, 4);
         o.shadowEntities = stored.shadowEntities;
         o.bloom = std::clamp(stored.bloom, 0.0f, 1.0f);
@@ -715,6 +719,8 @@ namespace perlin {
         stored.forceUnicode = forceUnicode;
         stored.particleAmount = particleAmount;
         stored.inactiveShaderSettings = inactiveShaderSettings;
+        stored.wardrobeFavorites = wardrobeFavorites;
+        stored.wardrobeAuto = wardrobeAuto;
         stored.particleRates = particleRates;
         stored.packParticles = packParticles;
 

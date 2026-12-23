@@ -1,0 +1,150 @@
+#pragma once
+#include "client/ui/Scene.hpp"
+#include "client/ui/Scrollbar.hpp"
+#include "client/systems/resources/TextureLoader.hpp"
+#include <array>
+#include <atomic>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace perlin::screen::wardrobe_ui {
+    enum class Tab { Skins, Capes, Favorites };
+    enum class Sort { Recent, Name, Resolution, Favorites };
+    enum class Menu { Closed, SortBy, Arms, Delete, Player };
+    inline constexpr std::array sorts = {"Recently added", "Name A-Z", "Highest resolution",
+                                         "Favorites first"};
+    inline constexpr std::array models = {"Auto", "Classic", "Slim"};
+    struct Lookup {
+        std::atomic<bool> finished = false;
+        std::string error, png;
+        bool slim = false;
+        Texture image;
+    };
+    void FetchSkin(const std::string& username, Lookup& result);
+    inline bool ValidName(std::string_view name) {
+        return !name.empty() && name.size() <= 16 &&
+               name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") ==
+                   std::string_view::npos;
+    }
+    struct Panel {
+        Tab tab = Tab::Skins;
+        Sort sort = Sort::Recent;
+        Menu menu = Menu::Closed;
+        std::string search, confirmation, message, username, lookupMessage;
+        bool focused = false, capeTarget = false, find = false, ready = false, reveal = false;
+        std::shared_ptr<Lookup> lookup;
+        float scroll = 0;
+        ui::ScrollbarDrag drag;
+        std::vector<std::string> favorites;
+        void Open(Tab next) {
+            tab = next;
+            capeTarget = next == Tab::Capes;
+            search.clear();
+            scroll = 0;
+            focused = false;
+            confirmation.clear();
+            message.clear();
+            drag.Reset();
+            menu = Menu::Closed;
+        }
+        void ClearResult() {
+            lookup.reset();
+            find = ready = false;
+            lookupMessage.clear();
+        }
+    };
+    struct Rect {
+        int x, y, w, h;
+        bool Contains(float mx, float my) const {
+            return mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+    };
+    struct Layout {
+        Rect search, add, list, stage, preview, drop, arms, dialog, input, find;
+        std::array<Rect, 3> tabs, footer, tools, actions;
+        int rowHeight, thumb;
+        Layout(int w, int h) {
+            const int m = w >= 550 && h >= 270 ? 12 : 5, gap = 5;
+            const int width = w - 2 * m, left = std::max(150, width * 40 / 100), right = width - left - gap;
+            const int top = m + 25, bottom = h - m - 25, rx = m + left + gap;
+            const int addWidth = std::max(78, width * 17 / 100);
+            search = {m, m, width - addWidth - gap, 20};
+            add = {w - m - addWidth, m, addWidth, 20};
+            int dropH = h < 220 ? 0 : 25;
+            list = {m, top + 49, left, bottom - top - 49 - dropH};
+            drop = {m, bottom - 20, left, dropH ? 20 : 0};
+            stage = {rx, top, right, bottom - top - 25};
+            int ph = std::min(stage.h - 16, (right - 4) * 3 / 2), pw = std::min(right - 4, ph * 2 / 3);
+            preview = {rx + (right - pw) / 2, top + (stage.h - 14 - ph) / 2, pw, ph};
+            const int button = width / 5;
+            int aw = std::min(190, right);
+            arms = {rx + (right - aw) / 2, bottom - 20, aw, 20};
+            int dw = std::min(270, width), dh = std::min(143, h - 8);
+            dialog = {(w - dw) / 2, (h - dh) / 2, dw, dh};
+            input = {dialog.x + 8, dialog.y + 26, dw - 72, 20};
+            find = {input.x + input.w + 4, input.y, 52, 20};
+            for (int i = 0; i < 3; ++i) {
+                tabs[i] = {m + i * (left + 3) / 3, top, (i + 1) * (left + 3) / 3 - i * (left + 3) / 3 - 3,
+                           20};
+                if (left < 180) {
+                    int tabWidth = (left - 65) / 2;
+                    tabs[i] = {m + i * (tabWidth + 3), top, i == 2 ? left - 2 * (tabWidth + 3) : tabWidth,
+                               20};
+                }
+                tools[i] = {m + left - 20 - (2 - i) * 23, top + 24, 20, 20};
+                footer[i] = {w - m - button - (2 - i) * (button + 4), bottom + 5, button, 20};
+                actions[i] = {dialog.x + 8 + i * (dw - 12) / 3, dialog.y + dh - 28, (dw - 12) / 3 - 4, 20};
+            }
+            thumb = std::clamp(h / 10, 20, 46);
+            rowHeight = std::max(34, thumb + 8);
+        }
+        Rect Choice(Menu menu, int i) const {
+            if (menu == Menu::Arms)
+                return {arms.x, arms.y - 54 + i * 18, arms.w, 18};
+            return {list.x + list.w - 118, tools[1].y + 20 + i * 18, 118, 18};
+        }
+    };
+    struct Row {
+        std::string label, image, path, key, stamp;
+        int y = 0, width = 0, height = 0;
+        long long modified = 0;
+        bool cape = false, slim = false, selected = false, favorite = false, local = false;
+        bool Header() const {
+            return key.empty();
+        }
+    };
+    inline bool Before(const Row& a, const Row& b, Sort order) {
+        if (a.cape != b.cape)
+            return !a.cape;
+        if (a.path.empty() != b.path.empty())
+            return a.path.empty();
+        if (order == Sort::Recent && a.modified != b.modified)
+            return a.modified > b.modified;
+        if (order == Sort::Resolution && a.width != b.width)
+            return a.width > b.width;
+        if (order == Sort::Favorites && a.favorite != b.favorite)
+            return a.favorite;
+        return a.label < b.label;
+    }
+    struct View {
+        std::vector<Row> rows;
+        int height = 0, hover = -1, toolHover = -1, choice = -1, model = 0, total = 0, position = 0;
+        bool dirty = false, slim = false, canRemove = false, overStar = false;
+        ui::Scrollbar bar;
+    };
+    inline Texture CapeThumbnail(const std::vector<unsigned char>& pixels, int width, int height) {
+        const int scale = width / 64;
+        if (scale < 1 || width % 64 || height < scale * 17 || pixels.size() < size_t(width) * height * 4)
+            return {};
+        Texture result;
+        result.width = scale * 10;
+        result.height = scale * 16;
+        result.pixels.resize(result.width * result.height * 4);
+        for (int y = 0; y < result.height; ++y)
+            std::copy_n(pixels.data() + 4 * ((y + scale) * width + scale), 4 * result.width,
+                        result.pixels.data() + 4 * y * result.width);
+        return result;
+    }
+    ui::SceneDoc Draw(int w, int h, const Layout&, const Panel&, const View&, const std::string& preview);
+}

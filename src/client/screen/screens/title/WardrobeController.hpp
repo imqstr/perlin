@@ -32,6 +32,7 @@ namespace perlin::screen {
         std::function<std::string()> javaAuthPath = {};
         std::function<void(std::shared_ptr<JavaWardrobe>, std::string, std::string)> loadJavaWardrobe;
         std::function<void(std::shared_ptr<JavaWardrobe>, std::string, JavaWardrobeChange)> applyJavaWardrobe;
+        std::function<bool(std::function<void()>)> runWardrobeTask = {};
     };
 
     struct WardrobeFrame {
@@ -64,7 +65,7 @@ namespace perlin::screen {
         void EnsureSkin(const std::string& path);
         void EnsureCape(const std::string& path);
         void EnsureDefaultCards();
-        void Commit();
+        bool Commit();
         void StartJava();
         Cards BuildCards(const std::string& defaultName);
         ui::WardrobeLayout LayoutFor(const Cards& cards) const;
@@ -75,6 +76,11 @@ namespace perlin::screen {
         void ShowOverlay(const Cards& cards, const ui::WardrobeLayout& layout, const std::string& previewKey,
                          const std::string& defaultName, bool slimNow);
         Outcome HandleClick(const Cards& cards, const ui::WardrobeLayout& layout, bool slimNow);
+        Outcome UpdatePanel(bool rescan);
+        void ScanPanel();
+        void UpdatePlayer(const wardrobe_ui::Layout&);
+        void RegisterPanelIcons();
+        bool RemoveLocal(const wardrobe_ui::Row& row);
         void RemoveFile(std::string& current);
 
         WardrobeState& state;

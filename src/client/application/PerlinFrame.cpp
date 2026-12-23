@@ -856,7 +856,10 @@ namespace perlin {
                                      pause.panel.page == screen::settings::Page::Shaders));
             const bool onWardrobe = pause.IsOpen() && pause.view == pause_view::kWardrobe && ext == ".png";
             const bool onMods = pause.IsOpen() && pause.view == pause_view::kMods;
-            const bool dropIsCape = str::Lower(src.filename().string()).contains("cape");
+            const bool wardrobePanel = onWardrobe && ui::UiExperiments();
+            const bool dropIsCape = wardrobePanel
+                                        ? pause.wardrobe.panel.tab == screen::wardrobe_ui::Tab::Capes
+                                        : str::Lower(src.filename().string()).contains("cape");
             const char* sub = onWardrobe         ? (dropIsCape ? "capes" : "skins")
                               : ext == ".mcpack" ? "texturepacks"
                               : ext == ".wasm" || ext == ".perlinmod" || onMods ? "mods"
@@ -873,14 +876,41 @@ namespace perlin {
             if (ext == ".wasm")
                 destDir /= src.stem();
             fsys::create_directories(destDir, e);
-            fsys::copy(src, destDir / src.filename(),
-                       fsys::copy_options::overwrite_existing | fsys::copy_options::recursive, e);
+            auto destination = destDir / src.filename();
+            if (wardrobePanel) {
+                destination.replace_extension(".png");
+                SkinConfig cfg;
+                (dropIsCape ? cfg.capePath : cfg.skinPath) = src.string();
+                LoadedSkin test;
+                std::string error;
+                if (!LoadSkinConfig(cfg, test, error)) {
+                    pause.wardrobe.panel.message = dropIsCape ? "Invalid cape PNG" : "Invalid skin PNG";
+                    continue;
+                }
+                const auto stem = src.stem().string();
+                if (!fsys::equivalent(src, destination, e)) {
+                    e.clear();
+                    for (int i = 2; fsys::exists(destination, e); ++i)
+                        destination = destDir / (stem + "_" + std::to_string(i) + ".png");
+                    if (!e)
+                        fsys::copy_file(src, destination, e);
+                }
+                if (e)
+                    pause.wardrobe.panel.message = "Could not import PNG";
+            } else
+                fsys::copy(src, destination,
+                           fsys::copy_options::overwrite_existing | fsys::copy_options::recursive, e);
             chat.AddMessage(e ? "Could not add " + src.filename().string()
                               : "Added " + src.filename().string() + " to " + sub,
                             hudAnim.ticks);
             pause.packUi.foundAt = {};
             pause.panel.scanResources = pause.panel.scanShaders = {};
             pause.panel.descriptions.clear();
+            if (wardrobePanel && !e) {
+                pause.wardrobe.imported = destination.generic_string();
+                pause.wardrobe.panel.Open(dropIsCape ? screen::wardrobe_ui::Tab::Capes
+                                                     : screen::wardrobe_ui::Tab::Skins);
+            }
             pause.wardrobe.listedAt = {};
             pause.optionsUi.signature.clear();
         }

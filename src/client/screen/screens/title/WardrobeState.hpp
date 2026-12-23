@@ -1,4 +1,5 @@
 #pragma once
+#include "WardrobePanel.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 
 #include <memory>
@@ -29,6 +30,9 @@ namespace perlin::screen {
     };
     struct WardrobeState {
         std::shared_ptr<JavaWardrobe> java;
+        wardrobe_ui::Panel panel;
+        std::vector<wardrobe_ui::Row> collection;
+        std::string imported;
         int line = 0;
         bool skinOpen = false, capeOpen = false, drag = false;
         float yaw = -25.0f, pitch = 0.0f, dragX = 0.0f, dragY = 0.0f;

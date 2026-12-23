@@ -297,6 +297,7 @@ namespace perlin::screen {
         };
         std::function<std::vector<std::pair<int, std::string>>()> updateChoices;
         std::function<void(int)> selectUpdate;
+        std::function<bool(std::function<void()>)> runWardrobeTask = {};
     };
 
     struct PackMenuInput {

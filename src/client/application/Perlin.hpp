@@ -596,7 +596,10 @@ namespace perlin {
                 return platform->GetFullscreenModes();
             },
             update::Choices,
-            update::Select};
+            update::Select,
+            [this](std::function<void()> job) {
+                return tasks.Run(std::move(job));
+            }};
         screen::PauseScreen& pause = screens.Emplace<screen::PauseScreen>(
             screen::Id::Pause, screen::Traits{true}, screenHost, pauseHost);
         std::unique_ptr<GameSession> session;
@@ -700,7 +703,8 @@ namespace perlin {
             [this] {
                 return args.headless;
             },
-            &packManager.Lights(), &notifications}};
+            &packManager.Lights(),
+            &notifications}};
         struct FrameLocals {
             bool anyShotDone = false;
             int anyShotFrames = 0;
