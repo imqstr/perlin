@@ -26,7 +26,10 @@ namespace perlin::ui {
                 const auto* text = child->props.Find("text");
                 const bool label = child->type == "label" && text && text->StringOrEmpty().starts_with("#") &&
                                    text->StringOrEmpty() != "#text" && text->StringOrEmpty() != "#chat_text";
-                if ((image || label) && !ChatVisibilityRules(child->bindings).empty()) {
+                const auto* box = child->props.Find("text_box_name");
+                const bool typesInChat =
+                    child->type == "edit_box" && box && box->StringOrEmpty() == "#message_text_box";
+                if ((image || label || typesInChat) && !ChatVisibilityRules(child->bindings).empty()) {
                     // The host supplies one message at a time outside the chat grid.
                     for (auto& binding : child->bindings) {
                         const auto* collection = binding.Find("binding_collection_name");
@@ -79,6 +82,31 @@ namespace perlin::ui {
                 result.command = command;
             return result;
         }
+
+        inline std::string HoverText(const jsonui::engine::LNode& control) {
+            if (const auto* text = control.bag.Find("#hover_text"); text && !text->StringOrEmpty().empty())
+                return std::string(text->StringOrEmpty());
+            for (const auto& kid : control.kids)
+                if (auto text = HoverText(*kid); !text.empty())
+                    return text;
+            return {};
+        }
+
+        // An edit box over a line that writes into the chat's own text box makes the line a button.
+        // A line break in its text sends the command.
+        inline void ResolveTypedCommand(const jsonui::engine::LNode& box, ChatRow& row) {
+            for (const auto& kid : box.kids) {
+                const std::string_view text = kid->text;
+                const size_t end = text.find_first_of("\r\n");
+                if (kid->id == box.Str("text_control") && text.starts_with('/') && end > 1 &&
+                    end != std::string_view::npos) {
+                    row.command = text.substr(0, end);
+                    row.tooltip = HoverText(box);
+                    row.begin = 0;
+                    row.end = row.text.size();
+                }
+            }
+        }
     }
 
     inline ChatRow ResolveChatRow(const Node& root, const std::string& message, float width) {
@@ -99,7 +127,11 @@ namespace perlin::ui {
             if (!panel->visible)
                 continue;
             if (panel->IsLabel() && !panel->text.empty()) {
-                return chat_detail::ResolveLabel(*panel);
+                auto row = chat_detail::ResolveLabel(*panel);
+                for (const auto& box : layout->kids)
+                    if (box->visible && box->type == "edit_box" && row.command.empty())
+                        chat_detail::ResolveTypedCommand(*box, row);
+                return row;
             }
             if (panel->kids.empty())
                 continue;

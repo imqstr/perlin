@@ -132,6 +132,47 @@ namespace {
         assert(state.chatTooltip.empty());
     }
 
+    void CheckCommandRows() {
+        // A pack's button over a line is an edit box that types a command and a line break in chat.
+        McFont::Instance().UseBuiltin();
+        const auto node = [](const char* type, const char* props, const char* bindings) {
+            auto result = std::make_unique<Node>();
+            result->type = type;
+            std::string error;
+            json::Value list;
+            assert(json::Value::Parse(props, result->props, error));
+            assert(json::Value::Parse(bindings, list, error));
+            result->bindings = list.ArrayOrEmpty();
+            return result;
+        };
+        Node message;
+        message.children.push_back(node("label", R"({"text":"#shown"})", R"UI([
+            {"binding_name":"#text"},
+            {"binding_type":"view","source_property_name":"(not ((#text - '#run') = #text))","target_property_name":"#visible"},
+            {"binding_type":"view","source_property_name":"(#text - '#run')","target_property_name":"#shown"}])UI"));
+        auto box = node("edit_box", R"({"text_box_name":"#message_text_box","text_control":"typed"})", R"UI([
+            {"binding_name":"#text"},
+            {"binding_type":"view","source_property_name":"(not ((#text - '#run') = #text))","target_property_name":"#visible"}])UI");
+        auto typed = node("label", R"({"text":"#typed","property_bag":{"#typed":"/custom\r\n"}})", "[]");
+        typed->name = "typed";
+        box->children.push_back(std::move(typed));
+        box->children.push_back(node("panel", R"({"property_bag":{"#hover_text":"Run /custom"}})", "[]"));
+        message.children.push_back(std::move(box));
+        ChatLog rows;
+        HudState state;
+        rows.SetChatPresentation({}, TakeChatRows(message));
+        rows.AddMessage("Open rooms#run", 1);
+        rows.AddMessage("Hello", 1);
+        rows.Open("", 0);
+        rows.DragHistory(240, 5, 167, false, false);
+        rows.Fill(state, 1, 0);
+        assert(state.chatLines.size() == 2 && state.chatLines[0].clicks.empty());
+        const auto& line = state.chatLines[1];
+        assert(line.text == "Open rooms" && line.clicks.size() == 1 && line.clicks[0].command == "/custom");
+        assert(line.clicks[0].w >= McFont::Instance().Width("Open rooms"));
+        assert(state.chatTooltip == "Run /custom");
+    }
+
     void CheckClipboardFiltering() {
         TextEdit editor;
         std::string name = "Steve";
@@ -339,6 +380,7 @@ int main() {
     CheckMentions(players);
     CheckImageRows();
     CheckHoverRows();
+    CheckCommandRows();
     CheckClipboardFiltering();
     CheckSessionHistory();
     CheckCompletionAndClicks(players);
