@@ -246,6 +246,20 @@ namespace perlin::selftest {
         }
         {
             Rig r;
+            ui::Hud hud;
+            r.input.RequestFocusPause();
+            r.pause.UpdatePauseScreen(hud, r.session.get(), 1280, 720);
+            t.Check(!r.pause.IsOpen(), "losing the window focus on a server keeps the game on screen");
+            t.Check(!r.input.FocusPausePending(), "the ignored focus pause does not block the mouse capture");
+            r.pauseHost.inSingleplayer = [] {
+                return true;
+            };
+            r.input.RequestFocusPause();
+            r.pause.UpdatePauseScreen(hud, r.session.get(), 1280, 720);
+            t.Check(r.pause.IsOpen(), "losing the window focus in singleplayer pauses the game");
+        }
+        {
+            Rig r;
             r.hudState.bossBars.push_back({"stale", 1.0f, 0, 0});
             r.hudState.sidebarVisible = true;
             r.hudState.sidebar.push_back({"stale", 1});

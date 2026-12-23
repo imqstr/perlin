@@ -31,7 +31,8 @@ namespace perlin::screen {
     void PauseScreen::UpdatePauseScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
         const bool preview = PERLIN_ENV("PERLIN_PREVIEW_PAUSE") != nullptr;
         const auto now = Clock::now();
-        const bool focusPause = host.input.TakeFocusPause();
+        // A server keeps running behind the menu, so only a singleplayer world pauses by itself.
+        const bool focusPause = host.input.TakeFocusPause() && services.inSingleplayer();
         const bool canOpen = (live || preview) && !host.screens.IsOpen(Id::Death) &&
                              !host.screens.IsOpen(Id::Form) && !host.screens.IsOpen(Id::Inventory) &&
                              !host.chat.IsOpen() && !host.screens.IsOpen(Id::Bed);
