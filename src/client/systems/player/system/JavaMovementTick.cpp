@@ -92,11 +92,16 @@ namespace perlin::movement {
         };
 
         constexpr System tick1122[]{
-            system<rememberJavaFlight>, system<ageJava189SprintTaps>, system<sprintJava1122>,
-            system<ageFlightTaps>,      system<requestFlight>,        system<applyFlightRequests>,
-            system<chargeHorseJump>,    system<requestJava1122Glide>, system<followServerGlide>,
-            system<keepStill>,          system<lieDownJava1122>,      system<boardBoats>,
-            system<rowJava1122Boats>,   system<sitInJava1122Boats>,   system<takeSeats>,
+            system<rememberJavaFlight>, system<ageJava189SprintTaps>,
+            system<sprintJava1122>,     system<ageFlightTaps>,
+            system<requestFlight>,      system<applyFlightRequests>,
+            system<chargeHorseJump>,    system<requestJava1122Glide>,
+            system<followServerGlide>,  system<keepStill>,
+            system<lieDownJava1122>,    system<boardBoats>,
+            system<leaveJavaBoats>,     system<takeJava1122Oars>,
+            system<floatJava1122Boats>, system<rowJavaBoats>,
+            system<moveJava1122Boats>,  system<reportJavaBoats>,
+            system<sitInJava1122Boats>, system<takeSeats>,
         };
 
         constexpr System travel1122[]{
@@ -161,7 +166,14 @@ namespace perlin::movement {
             system<startJava1201Glide>,
             system<keepStill>,
             system<boardBoats>,
-            system<rowJava1201Boats>,
+            system<leaveJavaBoats>,
+            system<takeJava1201Oars>,
+            system<pushJava1201Boats>,
+            system<floatJava1201Boats>,
+            system<rowJavaBoats>,
+            system<moveJava1201Boats>,
+            system<dropLostJava1201Boats>,
+            system<reportJavaBoats>,
             system<sitInJava1201Boats>,
             system<takeSeats>,
         };

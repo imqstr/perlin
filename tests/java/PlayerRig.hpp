@@ -21,6 +21,7 @@
 #include "client/systems/player/component/java/SlowedByItem.hpp"
 #include "client/systems/player/component/java/SprintTimer.hpp"
 #include "client/systems/player/component/java/StuckInBlock.hpp"
+#include "client/systems/player/system/JavaBoatSystem.hpp"
 #include "client/systems/player/system/JavaMovementTick.hpp"
 #include "client/systems/player/system/JavaSprintSystem.hpp"
 #include "client/systems/player/system/java/AccelerationSystem.hpp"
@@ -310,5 +311,30 @@ namespace rig {
     inline bool sprint1201(const Walker& body, const Sprint& input, bool& sprinting, int& tapTicks) {
         int ticksLeft = 0;
         return sprint(sprint1201Systems, body, Air{}, input, sprinting, ticksLeft, tapTicks);
+    }
+
+    inline void rowBoat(std::span<const System> systems, RowedBoat& boat, const physics::World& world,
+                        const JavaVehicle::Steering& keys, bool weightless) {
+        Walker body;
+        Player player(body, world);
+        JavaVehicle vehicle;
+        vehicle.steering = keys;
+        vehicle.weightless = weightless;
+        player.put(vehicle);
+        player.put(boat);
+        player.run(systems);
+        boat = *player.find<RowedBoat>();
+    }
+    inline void row1122(RowedBoat& boat, const physics::World& world,
+                        const JavaVehicle::Steering& keys = {}) {
+        static constexpr System systems[]{system<floatJava1122Boats>, system<rowJavaBoats>,
+                                          system<moveJava1122Boats>};
+        rowBoat(systems, boat, world, keys, false);
+    }
+    inline void row1201(RowedBoat& boat, const physics::World& world, const JavaVehicle::Steering& keys = {},
+                        bool weightless = false) {
+        static constexpr System systems[]{system<pushJava1201Boats>, system<floatJava1201Boats>,
+                                          system<rowJavaBoats>, system<moveJava1201Boats>};
+        rowBoat(systems, boat, world, keys, weightless);
     }
 }

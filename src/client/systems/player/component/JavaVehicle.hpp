@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <glm/vec3.hpp>
 
@@ -7,6 +8,10 @@ namespace perlin::movement {
         enum class Kind { Other, Horse, Boat, ChestBoat };
         struct Steering {
             bool left = false, right = false, forward = false, back = false;
+
+            std::array<bool, 2> paddles() const {
+                return {forward || (right && !left), forward || (left && !right)};
+            }
         };
 
         Kind kind = Kind::Other;

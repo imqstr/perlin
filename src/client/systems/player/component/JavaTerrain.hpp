@@ -15,8 +15,11 @@ namespace perlin::movement {
         physics::java189::TickBlocks cells{blocks};
 
         // The blocks, the entities and the world border that stop a body.
+        physics::java189::BorderedWorld around(double x, double z, BorderSide& side) const {
+            return {cells, border, x, z, side.outside, obstacles};
+        }
         physics::java189::BorderedWorld around(const physics::State& body, BorderSide& side) const {
-            return {cells, border, body.x, body.z, side.outside, obstacles};
+            return around(body.x, body.z, side);
         }
         physics::BlockShape blockAt(double x, double y, double z) const {
             using physics::java189::Floor;

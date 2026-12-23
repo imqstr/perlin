@@ -16,6 +16,6 @@ namespace perlin::movement {
                                   Without<Immobile>, Maybe<VehicleMove>>
                                 riders);
     void sitInJava1201Boats(Query<ReadWrite<physics::State>, Read<JavaVehicle>, Has<BoatPassenger>,
-                                  Without<Immobile>, Maybe<RowedBoat1201, VehicleMove>>
+                                  Without<Immobile>, Maybe<RowedBoat, VehicleMove>>
                                 riders);
 }

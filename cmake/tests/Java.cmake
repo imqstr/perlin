@@ -100,7 +100,7 @@ foreach(java_physics_test java1122_boat_selftest java1122_physics_selftest java1
         target_compile_options(${java_physics_test} PRIVATE -fno-fast-math -ffp-contract=off)
     endif()
 endforeach()
-foreach(java_player_test java1122_physics_selftest java189_world_selftest java189_movement_selftest java189_parity_selftest java189_play_selftest)
+foreach(java_player_test java1122_boat_selftest java1122_physics_selftest java189_world_selftest java189_movement_selftest java189_parity_selftest java189_play_selftest)
     target_sources(${java_player_test} PRIVATE $<TARGET_OBJECTS:perlin_movement_systems>)
     target_include_directories(${java_player_test} PRIVATE "${glm_SOURCE_DIR}")
     target_link_libraries(${java_player_test} PRIVATE EnTT::EnTT)

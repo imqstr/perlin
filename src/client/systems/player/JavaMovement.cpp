@@ -129,9 +129,8 @@ namespace perlin {
     }
 
     void LocalPlayer::ResetJavaMovement() {
-        actors.remove<movement::BoatPassenger, movement::JumpCooldown, movement::RowedBoat1122,
-                      movement::RowedBoat1201, movement::SprintTap, movement::SprintTimer,
-                      movement::StuckInBlock>(self);
+        actors.remove<movement::BoatPassenger, movement::JumpCooldown, movement::RowedBoat,
+                      movement::SprintTap, movement::SprintTimer, movement::StuckInBlock>(self);
         movement::resetComponents(actors, self, movement::JavaPlayer{});
     }
 

@@ -1,5 +1,7 @@
 #include "client/systems/player/system/JavaSeatSystem.hpp"
 
+#include "world/movement/java/1.20.1/Physics.hpp"
+
 namespace perlin::movement {
     namespace {
         void sit(physics::State& state, double x, double y, double z) {
@@ -24,22 +26,22 @@ namespace perlin::movement {
         for (const auto [actor, state, vehicle] : riders.each()) {
             const auto* move = riders.find<VehicleMove>(actor);
             const auto& position = move ? move->position : vehicle.position;
-            physics::java1122::BoatState boat{.x = position.x, .y = position.y, .z = position.z};
-            boat.yaw = move ? move->yaw : vehicle.yaw;
-            const auto seat = physics::java1122::BoatSeat(boat, vehicle.passenger, vehicle.passengers);
+            const auto seat = physics::java1122::BoatSeat({position.x, position.y, position.z},
+                                                          move ? move->yaw : vehicle.yaw, vehicle.passenger,
+                                                          vehicle.passengers);
             sit(state, seat[0], seat[1], seat[2]);
         }
     }
 
     void sitInJava1201Boats(Query<ReadWrite<physics::State>, Read<JavaVehicle>, Has<BoatPassenger>,
-                                  Without<Immobile>, Maybe<RowedBoat1201, VehicleMove>>
+                                  Without<Immobile>, Maybe<RowedBoat, VehicleMove>>
                                 riders) {
         for (const auto [actor, state, vehicle] : riders.each()) {
             const auto* move = riders.find<VehicleMove>(actor);
-            const auto* rowed = riders.find<RowedBoat1201>(actor);
+            const auto* rowed = riders.find<RowedBoat>(actor);
             const auto& position = move ? move->position : vehicle.position;
             const float yaw = move ? move->yaw : vehicle.yaw;
-            state.yaw = physics::java1201::BoatRiderYaw(state.yaw + (rowed ? rowed->motion.turn : 0.0f), yaw);
+            state.yaw = physics::java1201::BoatRiderYaw(state.yaw + (rowed ? rowed->turn : 0.0f), yaw);
             const auto seat =
                 physics::java1201::BoatSeat(yaw, vehicle.kind == JavaVehicle::Kind::ChestBoat, vehicle.bamboo,
                                             vehicle.passengers > 1, vehicle.passenger == 0);

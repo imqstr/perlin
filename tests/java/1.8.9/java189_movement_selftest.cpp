@@ -15,11 +15,15 @@
 using namespace perlin::physics;
 using namespace perlin::physics::java189;
 using namespace perlin::java;
+using perlin::movement::JavaVehicle;
 using perlin::movement::JumpCooldown;
+using perlin::movement::RowedBoat;
 using perlin::movement::StuckInBlock;
+using perlin::physics::java1122::BoatMedium;
 using rig::Controls;
 using rig::escape189;
 using rig::move189;
+using rig::row1201;
 using rig::sense189;
 using rig::sprint1201;
 using rig::sprint189;
@@ -76,27 +80,25 @@ static Walker Player(double x = .5, double y = 1, double z = .5) {
     return s;
 }
 struct BoatTerrain : World {
-    java1201::BoatMedium medium = java1201::BoatMedium::Air;
+    BoatMedium medium = BoatMedium::Air;
 
     BlockShape Query(int x, int y, int z) const override;
 };
 
 BlockShape BoatTerrain::Query(int, int y, int) const {
-    using java1201::BoatMedium;
     BlockShape block;
     if (medium == BoatMedium::Land && y == -1) {
         block.boxes.push_back({0, 0, 0, 1, 1, 1});
     } else if (y == 0 && medium != BoatMedium::Land && medium != BoatMedium::Air) {
         block.fluid = 1;
         block.fluidLevel = medium == BoatMedium::Water ? 0.375f : 8.f / 9.f;
-        block.fluidDepth = medium == BoatMedium::Flowing ? 1 : 0;
+        block.fluidDepth = medium == BoatMedium::FlowingWater ? 1 : 0;
     }
 
     return block;
 }
 
 static void TestBoatVectors() {
-    using namespace java1201;
     struct Example {
         BoatMedium medium;
         double vx, vy, vz;
@@ -107,7 +109,7 @@ static void TestBoatVectors() {
     const Example examples[] = {
         {BoatMedium::Air, 0x1.b877fcap-3, -0x1.47ae13851eb85p-6, -0x1.2e160ap-4, 14.375f, 2.125f},
         {BoatMedium::Submerged, 0x1.a5b1008p-4, -0x1.dc65730675860p-7, -0x1.1d2f28p-6, 13.8125f, 1.5625f},
-        {BoatMedium::Flowing, 0x1.b877fcap-3, 0x1.3c36113404ea5p-6, -0x1.2e160ap-4, 14.375f, 2.125f},
+        {BoatMedium::FlowingWater, 0x1.b877fcap-3, 0x1.3c36113404ea5p-6, -0x1.2e160ap-4, 14.375f, 2.125f},
         {BoatMedium::Water, 0x1.b877fcap-3, 0x1.025cf2973ca6ep-6, -0x1.2e160ap-4, 14.375f, 2.125f},
         {BoatMedium::Land, 0x1.1f62f28p-3, -0x1.47ae13851eb85p-6, -0x1.2872e4p-5, 14.f, 1.75f},
     };
@@ -115,23 +117,20 @@ static void TestBoatVectors() {
     BoatTerrain world;
     for (const auto& expected : examples) {
         world.medium = expected.medium;
-        auto boat = Player(0, 0, 0);
-        boat.vx = 0.25;
-        boat.vy = 0.02;
-        boat.vz = -0.125;
+        RowedBoat boat;
+        boat.velocity = {0.25, 0.02, -0.125};
         boat.yaw = 12.25f;
-        BoatMotion motion;
-        motion.turn = 1.25f;
-        TickBoat(boat, motion, world, {.right = true, .forward = true});
+        boat.turn = 1.25f;
+        row1201(boat, world, {.right = true, .forward = true});
 
-        Check(motion.medium == expected.medium, "boat contact classification");
-        Check(boat.vx == expected.vx && boat.vz == expected.vz, "drag and forward thrust");
-        Check(motion.previousVerticalSpeed == expected.vy, "boat gravity and buoyancy");
-        Check(boat.yaw == expected.yaw && motion.turn == expected.turn, "boat rotational inertia");
+        Check(boat.medium == expected.medium, "boat contact classification");
+        Check(boat.velocity.x == expected.vx && boat.velocity.z == expected.vz, "drag and forward thrust");
+        Check(boat.fallSpeed == expected.vy, "boat gravity and buoyancy");
+        Check(boat.yaw == expected.yaw && boat.turn == expected.turn, "boat rotational inertia");
     }
 
     struct Command {
-        BoatControls controls;
+        JavaVehicle::Steering controls;
         double vx, vz;
         float yaw;
         std::array<bool, 2> paddles;
@@ -147,26 +146,24 @@ static void TestBoatVectors() {
 
     world.medium = BoatMedium::Air;
     for (const auto& command : commands) {
-        auto boat = Player();
-        boat.vy = 0;
-        BoatMotion motion;
-        auto input = command.controls;
-        input.noGravity = true;
-        TickBoat(boat, motion, world, input);
-        Check(boat.vx == command.vx && boat.vy == 0 && boat.vz == command.vz && boat.yaw == command.yaw,
+        RowedBoat boat;
+        boat.position = {.5, 1, .5};
+        row1201(boat, world, command.controls, true);
+        Check(boat.velocity.x == command.vx && boat.velocity.y == 0 && boat.velocity.z == command.vz &&
+                  boat.yaw == command.yaw,
               "independent rowing keys with gravity disabled");
-        Check(input.Paddles() == command.paddles, "paddles follow rowing keys");
+        Check(command.controls.paddles() == command.paddles, "paddles follow rowing keys");
     }
 
-    BoatMotion motion;
-    auto boat = Player(0, 0.2, 0);
-    boat.vx = 0.25;
-    boat.vy = -0.16;
-    TickBoat(boat, motion, world, {});
+    RowedBoat boat;
+    boat.position.y = 0.2;
+    boat.velocity = {0.25, -0.16, 0};
+    row1201(boat, world);
     world.medium = BoatMedium::Water;
-    const auto horizontal = boat.vx;
-    TickBoat(boat, motion, world, {});
-    Check(boat.y == double(0.375f - 0.5625f) + 0.101 && boat.vy == 0 && boat.vx == horizontal,
+    const auto horizontal = boat.velocity.x;
+    row1201(boat, world);
+    Check(boat.position.y == double(0.375f - 0.5625f) + 0.101 && boat.velocity.y == 0 &&
+              boat.velocity.x == horizontal,
           "air to water transition preserves horizontal motion and stops falling");
 }
 
@@ -216,29 +213,32 @@ static void TestJavaBoat() {
     Check(raft[0] == double(-0.15f) && raft[1] == double(-0.1f), "rotated chest raft seat");
 
     Terrain world;
-    auto boat = Player();
-    java1201::BoatMotion motion;
+    RowedBoat boat;
+    boat.position = {0.5, 1, 0.5};
+    boat.velocity.y = -.0784000015258789;
 
-    java1201::TickBoat(boat, motion, world, {.forward = true});
-    Check(boat.onGround && boat.y == 1, "boat hull rests on floor");
-    Check(boat.vz > 0 && boat.vx == 0, "boat forward thrust");
+    row1201(boat, world, {.forward = true});
+    Check(boat.onGround && boat.position.y == 1, "boat hull rests on floor");
+    Check(boat.velocity.z > 0 && boat.velocity.x == 0, "boat forward thrust");
 
-    java1201::TickBoat(boat, motion, world, {.left = true});
-    Check(boat.yaw == -1 && boat.vx > 0, "boat left paddle turn");
+    row1201(boat, world, {.left = true});
+    Check(boat.yaw == -1 && boat.velocity.x > 0, "boat left paddle turn");
 
     world.ground = false;
     world.blocks[{0, 0, 0}] = 9 << 4;
-    boat = Player(0.5, 0.1, 0.5);
-    boat.vy = 0;
-    motion = {};
-    java1201::TickBoat(boat, motion, world, {});
-    Check(!boat.onGround && boat.vy > -0.04, "submerged hull receives buoyancy");
+    boat = {};
+    boat.position = {0.5, 0.1, 0.5};
+    row1201(boat, world);
+    Check(!boat.onGround && boat.velocity.y > -0.04, "submerged hull receives buoyancy");
 
     world.blocks.clear();
     world.blocks[{0, 1, 2}] = 16;
-    boat = Player(0.5, 1, 1.3);
-    java1201::TickBoat(boat, motion, world, {.forward = true});
-    Check(boat.z == 2 - 1.375 / 2 && boat.vz == 0, "boat hull stops at wall without stepping");
+    boat.position = {0.5, 1, 1.3};
+    boat.velocity = {0, -.0784000015258789, 0};
+    boat.yaw = 0;
+    row1201(boat, world, {.forward = true});
+    Check(boat.position.z == 2 - 1.375 / 2 && boat.velocity.z == 0,
+          "boat hull stops at wall without stepping");
 }
 
 static void TestModernInputVectors() {
