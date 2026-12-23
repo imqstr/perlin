@@ -1,4 +1,5 @@
 #include "client/systems/config/UiExperiments.hpp"
+#include "client/systems/model/ButtonPalette.hpp"
 #include "client/ui/draw/SceneView.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include "client/ui/GuiScale.hpp"
@@ -232,9 +233,13 @@ int main() {
                 if (state != 2)
                     Check(v[4].abgr == PackPremultiplied(Rgb(state == 1 ? 0x202226 : 0x121316)),
                           "Button bottom shadow");
-                Check(v[v.size() - 8].abgr == PackPremultiplied(Rgb(state == 1 ? 0x6c7076 : 0x505359)),
+                Check(v[v.size() - 8].abgr == PackPremultiplied(Rgb(state == 0   ? button::rim
+                                                                    : state == 1 ? button::hoverRim
+                                                                                 : button::pressedRim)),
                       "Button rim");
-                Check(v.back().abgr == PackPremultiplied(Rgb(state == 1 ? 0x383b40 : 0x232529)),
+                Check(v.back().abgr == PackPremultiplied(Rgb(state == 0   ? button::face
+                                                             : state == 1 ? button::hoverFace
+                                                                          : button::pressedFace)),
                       "Button face colour");
             }
         }
