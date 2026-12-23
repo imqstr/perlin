@@ -1,3 +1,4 @@
+#include "client/ui/HoverItems.hpp"
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
@@ -296,8 +297,10 @@ namespace perlin {
                 if (line.deleted || !modHost.FilterIncomingChat(line.text)) {
                     if (line.actions.empty() && line.signature.empty())
                         chat.AddMessage(line.text, hudAnim.ticks);
-                    else
+                    else {
+                        ui::DescribeHoveredItems(line, debugOverlay.state.advancedTooltips);
                         chat.AddRichMessage(std::move(line), hudAnim.ticks);
+                    }
                 }
         modHost.MergePluginCommands(live);
         if (live) {

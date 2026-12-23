@@ -261,6 +261,45 @@ namespace {
         assert(hud.rawChat.empty() && hud.chatLines.empty());
     }
 
+    void CheckHoveredText() {
+        ChatLog chat;
+        HudState hud;
+        const auto shown = std::make_shared<const java::ChatHover>(java::ChatHover{"\xC2\xA7"
+                                                                                   "cOne\nTwo"});
+        chat.AddRichMessage({"Steve joined", {{0, 5, "", shown, "Steve"}}}, 0);
+        const auto point = [&](float x) {
+            chat.DragHistory(240, x, 176, false, false);
+            chat.Fill(hud, 0, 0);
+        };
+        point(6);
+        assert(!chat.HoveredAction() && hud.chatTooltip.empty()); // only an open chat reacts
+        chat.Open("hi ", 0);
+        point(6);
+        assert(hud.chatTooltip == "\xC2\xA7"
+                                  "cOne\n\xC2\xA7"
+                                  "cTwo");
+        assert(hud.chatLines.size() == 1 && hud.chatLines[0].clicks.empty());
+        chat.Insert(chat.HoveredAction()->insertion);
+        point(200);
+        assert(!chat.HoveredAction() && hud.chatTooltip.empty() && hud.chatInput == "hi Steve");
+        chat.Insert(std::string(ChatLog::kMaxInput, 'x'));
+        point(200);
+        assert(hud.chatInput == "hi Steve");
+
+        // Each line of a message is a row, and a click works on the rows it covers.
+        ChatLog lines;
+        lines.AddRichMessage({"\xC2\xA7"
+                              "aInvite\n\nClick here\n",
+                              {{11, 21, "java:run:/join"}}},
+                             0);
+        lines.Fill(hud, 0, 0);
+        assert(hud.chatLines.size() == 3 && hud.chatLines[2].text == "\xC2\xA7"
+                                                                     "aInvite");
+        assert(hud.chatLines[0].text == "\xC2\xA7"
+                                        "aClick here" &&
+               hud.chatLines[0].clicks.size() == 1 && hud.chatLines[2].clicks.empty());
+    }
+
     void CheckCompletionAndClicks(const std::vector<std::string>& players) {
         ChatLog chat;
         chat.SetPlayers(players);
@@ -386,5 +425,6 @@ int main() {
     CheckCompletionAndClicks(players);
     CheckChatClocks();
     CheckRichActions();
+    CheckHoveredText();
     std::cout << "Chat mention and editor integration tests passed\n";
 }

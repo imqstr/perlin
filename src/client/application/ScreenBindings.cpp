@@ -147,7 +147,10 @@ namespace perlin {
         const bool down = input.IsMouseDown(0);
         const bool scrollConsumed = chat.DragHistory(static_cast<float>(gui.h), gui.ToGui(pointer.x),
                                                      gui.ToGui(pointer.y), down && !chatLeftDown, down);
-        if (!scrollConsumed && down && !chatLeftDown) {
+        const auto* hovered = input.IsKeyDown(Key::Shift) ? chat.HoveredAction() : nullptr;
+        if (!scrollConsumed && down && !chatLeftDown && hovered && !hovered->insertion.empty()) {
+            chat.Insert(hovered->insertion);
+        } else if (!scrollConsumed && down && !chatLeftDown) {
             const std::string link = hud.Overlay().HoverLink();
             if (link.starts_with("link:suggest:") && link.size() == 14 && link.back() >= '0' &&
                 link.back() <= '9') {
@@ -161,6 +164,8 @@ namespace perlin {
             } else if (link.starts_with("link:java:suggest:") && live &&
                        live->gameEdition() == SessionEdition::Java) {
                 chat.Open(link.substr(18), detail::MsNow());
+            } else if (link.starts_with("link:java:copy:") && platform) {
+                platform->SetClipboard(link.substr(15));
             } else if (link.starts_with("link:java:run:") && live &&
                        live->gameEdition() == SessionEdition::Java) {
                 // GuiChat stays open after a RUN_COMMAND click.

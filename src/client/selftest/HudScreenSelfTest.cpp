@@ -1,3 +1,4 @@
+#include "client/ui/HoverItems.hpp"
 #include "client/screen/screens/HudScreen.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
@@ -383,6 +384,15 @@ namespace perlin::selftest {
             r.Fill();
             t.Check(!r.hudState.locatorActive && r.hudState.locator.empty(),
                     "a hidden location removes its HUD marker");
+        }
+        {
+            auto line = java::ReadRichChat(
+                R"json({"text":"[Blade]","hoverEvent":{"action":"show_item","value":"{id:\"minecraft:diamond_sword\",Count:1b,tag:{ench:[0:{lvl:5s,id:16s}],display:{Name:\"Blade\",Lore:[0:\"Old\"]}}}"}})json");
+            ui::DescribeHoveredItems(line, false);
+            const std::string text =
+                line.actions.size() == 1 && line.actions[0].hover ? line.actions[0].hover->text : "";
+            t.Check(text.contains("Blade\n") && text.contains("Sharpness V\n") && text.contains("Old"),
+                    "an item shown in chat lists its name, enchantments and lore");
         }
         return t.Finish();
     }

@@ -159,8 +159,9 @@ namespace perlin::ui {
             if (!row.text.empty()) {
                 std::vector<java::ChatAction> actions;
                 if (!row.tooltip.empty() || !row.command.empty())
-                    actions.push_back({row.begin, row.end, std::move(row.command)});
-                AppendWrapped(row.text, message.added, actions, row.tooltip, row.centered);
+                    actions.push_back({row.begin, row.end, std::move(row.command),
+                                       std::make_shared<java::ChatHover>(std::move(row.tooltip))});
+                AppendWrapped(row.text, message.added, actions, row.centered);
                 return;
             }
             if (!row.image.texture.empty()) {
@@ -217,8 +218,7 @@ namespace perlin::ui {
     }
 
     void ChatLog::AppendWrapped(const std::string& text, uint64_t tick,
-                                const std::vector<java::ChatAction>& actions, const std::string& tooltip,
-                                bool centered) {
+                                const std::vector<java::ChatAction>& actions, bool centered) {
         const std::vector<std::string> urls = FindUrls(text);
         WrappedUrlCursor cursor;
         std::vector<WrappedSourceRange> ranges;
@@ -256,14 +256,13 @@ namespace perlin::ui {
                     const size_t end = std::min(source.end, action.end);
                     if (begin < end)
                         line.actions.push_back({begin - source.begin + source.carry,
-                                                end - source.begin + source.carry, action.command});
+                                                end - source.begin + source.carry, action.command,
+                                                action.hover, action.insertion});
                 }
-                if (!line.actions.empty())
-                    line.tooltip = tooltip;
                 // Explicit component actions take precedence over detected URLs.
                 std::erase_if(line.urls, [&](const UrlSpan& url) {
                     return std::ranges::any_of(line.actions, [&](const auto& action) {
-                        return action.begin < url.end && action.end > url.begin;
+                        return !action.command.empty() && action.begin < url.end && action.end > url.begin;
                     });
                 });
             }
@@ -827,19 +826,31 @@ namespace perlin::ui {
         line.fontVersion = ClickMetricsVersion(font);
     }
 
-    void ChatLog::UpdateTooltip(HudState& hud, const Line& line, int row, float textOffset) const {
+    float ChatLog::TextOffset(const Line& line) const {
+        return line.centered ? std::max(0.0f, (WrapWidth() - font.Width(line.text)) * 0.5f) : 0.0f;
+    }
+
+    const java::ChatAction* ChatLog::HoveredAction() const {
         const float y = (pointerGuiH - kChatBottomInset - pointerY) / layout.scale;
-        const float x = pointerX / layout.scale - 4.0f - textOffset;
-        if (y > row * layout.lineHeight && y <= (row + 1) * layout.lineHeight) {
-            for (const auto& action : line.actions) {
-                if (x >= font.Width(line.text.substr(0, action.begin)) &&
-                    x < font.Width(line.text.substr(0, action.end))) {
-                    hud.chatTooltip = line.tooltip;
-                    hud.chatTooltipX = static_cast<int>(pointerX);
-                    hud.chatTooltipY = static_cast<int>(pointerY);
-                }
-            }
-        }
+        const int row = static_cast<int>(std::ceil(y / layout.lineHeight)) - 1 + scroll;
+        const int total = static_cast<int>(lines.size());
+        if (!open || y <= 0 || row >= scroll + PageLines() || row >= total)
+            return nullptr;
+        const Line& line = lines[static_cast<size_t>(total - 1 - row)];
+        const float x = pointerX / layout.scale - 4.0f - TextOffset(line);
+        const auto found = std::ranges::find_if(line.actions, [&](const auto& action) {
+            return x >= font.Width(line.text.substr(0, action.begin)) &&
+                   x < font.Width(line.text.substr(0, action.end));
+        });
+        return found == line.actions.end() ? nullptr : &*found;
+    }
+
+    void ChatLog::Insert(const std::string& text) {
+        if (!open || input.size() + text.size() > kMaxInput)
+            return;
+        input.insert(std::min(caret, input.size()), text);
+        caret = std::min(caret + text.size(), input.size());
+        Recompute();
     }
 
     void ChatLog::FillSuggestions(HudState& hud) const {
@@ -900,16 +911,13 @@ namespace perlin::ui {
             HudState::ChatLine visible;
             visible.text = line.text;
             visible.image = line.image;
-            if (line.centered)
-                visible.textOffset = std::max(0.0f, (WrapWidth() - font.Width(line.text)) * 0.5f);
+            visible.textOffset = TextOffset(line);
             visible.alpha = alpha;
             visible.row = row;
             if (line.fontVersion != ClickMetricsVersion(font))
                 RebuildClickTargets(line);
             visible.clicks = line.urlClicks;
             if (open) {
-                if (!line.tooltip.empty())
-                    UpdateTooltip(hud, line, row, visible.textOffset);
                 if (!line.coordinateClicksReady) {
                     for (const Coordinate& coordinate : FindCoordinates(line.text)) {
                         size_t begin = coordinate.begin, end = coordinate.end;
@@ -927,6 +935,13 @@ namespace perlin::ui {
                                       line.coordinateClicks.end());
             }
             hud.chatLines.push_back(std::move(visible));
+        }
+        if (const auto* action = HoveredAction(); action && action->hover) {
+            // Each line of a tooltip is drawn alone, so repeat the formatting it starts with.
+            for (const auto& row : WrapFormattedText(font, action->hover->text, 1 << 20))
+                hud.chatTooltip += (hud.chatTooltip.empty() ? "" : "\n") + row;
+            hud.chatTooltipX = static_cast<int>(pointerX);
+            hud.chatTooltipY = static_cast<int>(pointerY);
         }
         hud.chatScrolled = scroll > 0;
         hud.chatTotalLines = total;

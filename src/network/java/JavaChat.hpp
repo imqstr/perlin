@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include <optional>
 #include "util/JsonValue.hpp"
 #include "network/java/JavaLegacyText.hpp"
@@ -58,9 +59,24 @@ namespace perlin::java {
             s.italic = p->BoolOr(s.italic);
         return s;
     }
+    // What a component shows under the pointer: text, or an item with its data tag.
+    struct ChatHover {
+        std::string text, item;
+        int damage = 0;
+        json::Value tag;
+    };
+    // What the text from `begin` to `end` does. Children share the hover of their parent.
     struct ChatAction {
         size_t begin = 0, end = 0;
         std::string command;
+        std::shared_ptr<const ChatHover> hover;
+        std::string insertion; // added to the chat input by a click with Shift
+        bool SameEvents(const ChatAction& other) const {
+            return command == other.command && hover == other.hover && insertion == other.insertion;
+        }
+        bool Empty() const {
+            return command.empty() && !hover && insertion.empty();
+        }
     };
     struct RichChat {
         std::string text;
@@ -99,11 +115,13 @@ namespace perlin::java {
             return "java:suggest:" + s;
         if (kind->StringOrEmpty() == "change_page")
             return "java:page:" + s;
+        if (kind->StringOrEmpty() == "copy_to_clipboard")
+            return "java:copy:" + s;
         // Do not execute local file actions or unsupported component events.
         return {};
     }
     void AppendChat(const json::Value& v, ChatStyle inherited, ChatStyle& written, std::string& out,
-                    int depth = 0, std::vector<ChatAction>* actions = nullptr, std::string action = {});
+                    int depth = 0, std::vector<ChatAction>* actions = nullptr, ChatAction action = {});
     inline RichChat ReadRichChat(std::string_view raw) {
         json::Value value;
         std::string error;

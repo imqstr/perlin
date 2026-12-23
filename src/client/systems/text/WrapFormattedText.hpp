@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/systems/text/McFont.hpp"
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -25,13 +26,8 @@ namespace perlin::ui {
         size_t offset = 0;
         const bool java = McFont::JavaMetrics();
         while (true) {
-            const std::string full = carry + rest;
-            if (font.Width(full) <= static_cast<float>(width) || rest.empty()) {
-                out.push_back(full);
-                if (ranges)
-                    ranges->push_back({offset, offset + rest.size(), carry.size()});
-                break;
-            }
+            const size_t lineEnd = std::min(rest.find('\n'), rest.size());
+            const bool fits = font.Width(carry + rest.substr(0, lineEnd)) <= static_cast<float>(width);
             size_t fit = 0, lastSpace = std::string::npos;
             int bracketDepth = 0;
             // Keep the prefix width incremental. A format code changes the width of later glyphs.
@@ -58,7 +54,7 @@ namespace perlin::ui {
                     addGlyph(carried);
                 }
             }
-            for (size_t i = 0; i < rest.size();) {
+            for (size_t i = 0; !fits && i < lineEnd;) {
                 size_t next;
                 if (rest.compare(i, 2, "\xC2\xA7") == 0 && i + 2 < rest.size()) {
                     next = NextWrapChar(rest, i + 2);
@@ -86,7 +82,9 @@ namespace perlin::ui {
                 }
                 i = next;
             }
-            if (fit == 0)
+            if (fits)
+                fit = lineEnd;
+            else if (fit == 0)
                 fit = NextWrapChar(rest, 0);
             size_t cut = fit;
             if (lastSpace != std::string::npos && fit < rest.size() && (!java || lastSpace > 0))
@@ -95,6 +93,8 @@ namespace perlin::ui {
             out.push_back(carry + head);
             if (ranges)
                 ranges->push_back({offset, offset + cut, carry.size()});
+            if (cut < rest.size() && rest[cut] == '\n')
+                ++cut;
             offset += cut;
 
             FormatState state;

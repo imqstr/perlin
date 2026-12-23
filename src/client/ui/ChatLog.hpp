@@ -96,6 +96,9 @@ namespace perlin::ui {
         };
         Result Type(const std::vector<InputManager::Typed>& typed, float wheel);
         bool DragHistory(float guiH, float x, float y, bool pressed, bool down);
+        // The clickable text under the pointer while the chat is open.
+        const java::ChatAction* HoveredAction() const;
+        void Insert(const std::string& text);
         void CancelHistoryDrag() {
             historyDrag.Reset();
         }
@@ -118,7 +121,6 @@ namespace perlin::ui {
             mutable bool coordinateClicksReady = false;
             mutable std::vector<HudState::ChatLine::Click> urlClicks, coordinateClicks;
             ChatImage image;
-            std::string tooltip;
             bool centered = false;
         };
         int WrapWidth() const {
@@ -128,13 +130,12 @@ namespace perlin::ui {
             return std::max(1, layout.focusedLines);
         }
         void AppendWrapped(const std::string& text, uint64_t tick,
-                           const std::vector<java::ChatAction>& actions = {}, const std::string& tooltip = {},
-                           bool centered = false);
+                           const std::vector<java::ChatAction>& actions = {}, bool centered = false);
         void Rewrap();
         void FillRawHistory(HudState& hud, uint64_t tick) const;
         void FillSuggestions(HudState& hud) const;
         void RebuildClickTargets(const Line& line) const;
-        void UpdateTooltip(HudState& hud, const Line& line, int row, float textOffset) const;
+        float TextOffset(const Line& line) const;
         void Recall(int direction);
         void Recompute();
         void UpdateColors() const;

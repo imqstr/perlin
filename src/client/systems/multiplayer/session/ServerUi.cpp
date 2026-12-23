@@ -482,7 +482,8 @@ namespace perlin {
                         auto rich = java::ReadBookPage(text);
                         page.text = std::move(rich.text);
                         for (auto& action : rich.actions)
-                            page.actions.push_back({action.begin, action.end, std::move(action.command)});
+                            page.actions.push_back({action.begin, action.end, std::move(action.command),
+                                                    action.hover ? action.hover->text : std::string()});
                     }
                     state.original.pages.push_back(std::move(page));
                 }

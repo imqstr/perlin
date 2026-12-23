@@ -29,6 +29,7 @@ namespace perlin::java::v763 {
     };
 
     ItemDetails DescribeItem(const Slot& slot);
+    int EnchantmentId(std::string_view name);
 
     std::string SlotName(const Slot& stack);
 

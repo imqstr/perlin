@@ -125,6 +125,16 @@ namespace perlin::screen {
         const float x = gui.ToGui(host.input.MouseX()), y = gui.ToGui(host.input.MouseY());
         hud.Overlay().MouseMove(x, y);
         hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
+        const auto hovered =
+            book->pendingUrl.empty() ? book->FindAction(hud.Overlay().OverlayHover()) : std::nullopt;
+        const std::string tooltip =
+            hovered ? book->document.pages[hovered->page].actions[hovered->index].hover : std::string();
+        if (tooltip != book->tooltip || (!tooltip.empty() && (x != book->tooltipX || y != book->tooltipY))) {
+            book->tooltip = tooltip;
+            book->tooltipX = x;
+            book->tooltipY = y;
+            signature.clear();
+        }
         const bool down = host.input.MenuPrimaryDown();
         if (!down && leftDown && now - openedAt > std::chrono::milliseconds(150)) {
             leftDown = down;
@@ -137,39 +147,25 @@ namespace perlin::screen {
                 if (host.openUrl)
                     host.openUrl(book->pendingUrl);
                 book->pendingUrl.clear();
-            } else if (id.starts_with("book:action:") && !book->document.editable &&
-                       book->pendingUrl.empty()) {
-                const std::string_view rest = std::string_view(id).substr(12);
-                const size_t colon = rest.find(':');
-                size_t p = 0, a = 0;
-                if (colon != std::string_view::npos) {
-                    const auto [pp, pe] = std::from_chars(rest.data(), rest.data() + colon, p);
-                    const auto [ap, ae] =
-                        std::from_chars(rest.data() + colon + 1, rest.data() + rest.size(), a);
-                    if (pe == std::errc{} && ae == std::errc{} && pp == rest.data() + colon &&
-                        ap == rest.data() + rest.size() && p < book->document.pages.size() &&
-                        a < book->document.pages[p].actions.size()) {
-                        const auto& action = book->document.pages[p].actions[a].value;
-                        if (action.starts_with("java:run:")) {
-                            live->RunBookCommand(book->document.token, p, a);
-                            close();
-                            return true;
-                        }
-                        if (action.starts_with("java:page:")) {
-                            size_t target = 0;
-                            const auto value = std::string_view(action).substr(10);
-                            const auto [end, ec] =
-                                std::from_chars(value.data(), value.data() + value.size(), target);
-                            if (ec == std::errc{} && end == value.data() + value.size() && target > 0 &&
-                                target <= book->document.pages.size()) {
-                                book->page = target - 1;
-                                book->scroll = {};
-                            }
-                        } else if (action.starts_with("url:https://") || action.starts_with("url:http://")) {
-                            book->pendingUrl = action.substr(4);
-                            book->Focus(-1);
-                        }
+            } else if (const auto at = book->FindAction(id); at && book->pendingUrl.empty()) {
+                const auto& action = book->document.pages[at->page].actions[at->index].value;
+                if (action.starts_with("java:run:")) {
+                    live->RunBookCommand(book->document.token, at->page, at->index);
+                    close();
+                    return true;
+                }
+                if (action.starts_with("java:page:")) {
+                    size_t target = 0;
+                    const auto value = std::string_view(action).substr(10);
+                    const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), target);
+                    if (ec == std::errc{} && end == value.data() + value.size() && target > 0 &&
+                        target <= book->document.pages.size()) {
+                        book->page = target - 1;
+                        book->scroll = {};
                     }
+                } else if (action.starts_with("url:https://") || action.starts_with("url:http://")) {
+                    book->pendingUrl = action.substr(4);
+                    book->Focus(-1);
                 }
             } else if (book->pendingUrl.empty() || id == "book:back")
                 book->Click(id, x, y);

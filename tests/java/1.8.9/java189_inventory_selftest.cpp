@@ -224,6 +224,44 @@ int main() {
             "\"}}");
         Check(rich.actions.empty());
     }
+    rich = ReadRichChat(
+        R"({"text":"","extra":[{"text":"A","hoverEvent":{"action":"show_text","value":{"text":"Line 1\nLine 2","color":"red"}},"extra":[{"text":"B","bold":true},{"text":"C","hoverEvent":{"action":"show_text","contents":"other"},"insertion":"Name"}]},{"text":"D"}]})");
+    Check(rich.actions.size() == 3 && rich.actions[0].hover &&
+          rich.actions[1].hover == rich.actions[0].hover);
+    Check(rich.actions[0].command.empty() && rich.actions[0].hover->text == "\xc2\xa7"
+                                                                            "cLine 1\nLine 2");
+    Check(rich.actions[2].hover->text == "other" && rich.actions[2].insertion == "Name");
+    // An empty text removes the hover of the parent.
+    rich = ReadRichChat(
+        R"([{"text":"A","hoverEvent":{"action":"show_text","value":"x"}},{"text":"B","hoverEvent":{"action":"show_text","value":""}}])");
+    Check(rich.actions.size() == 1 && rich.text.substr(0, rich.actions[0].end) == "A");
+    rich = ReadRichChat(
+        R"json({"text":"[Sword]","hoverEvent":{"action":"show_item","value":{"text":"{id:\"minecraft:diamond_sword\",Count:1b,tag:{ench:[0:{lvl:5s,id:16s},1:{lvl:2s,id:20s}],display:{Name:\"Say \\\"hi\\\", {all}\",Lore:[0:\"One\",1:\"Two: 2\"]}},Damage:3s}"}}})json");
+    Check(rich.actions.size() == 1 && rich.actions[0].hover);
+    {
+        const auto& item = *rich.actions[0].hover;
+        Check(item.item == "minecraft:diamond_sword" && item.damage == 3);
+        const auto& ench = item.tag.Find("ench")->ArrayOrEmpty();
+        Check(ench.size() == 2 && ench[1].Find("id")->IntegerOr() == 20 &&
+              ench[0].Find("lvl")->IntegerOr() == 5);
+        const auto* display = item.tag.Find("display");
+        Check(display->Find("Name")->StringOrEmpty() == "Say \"hi\", {all}");
+        Check(display->Find("Lore")->ArrayOrEmpty().size() == 2 &&
+              display->Find("Lore")->ArrayOrEmpty()[1].StringOrEmpty() == "Two: 2");
+    }
+    rich = ReadRichChat(
+        R"json({"text":"x","hoverEvent":{"action":"show_item","contents":{"id":"minecraft:bow","count":1,"tag":"{Enchantments:[{id:\"minecraft:power\",lvl:3s}],ids:[I;1,2]}"}}})json");
+    Check(rich.actions[0].hover->item == "minecraft:bow" &&
+          rich.actions[0].hover->tag.Find("Enchantments")->ArrayOrEmpty().size() == 1 &&
+          rich.actions[0].hover->tag.Find("ids")->ArrayOrEmpty().size() == 2);
+    // Broken or endlessly nested tags show nothing.
+    for (const std::string& tag :
+         {std::string("{id:\\\"a\\\",tag:{"), std::string("{id:") + std::string(5000, '[')}) {
+        rich = ReadRichChat(R"({"text":"x","hoverEvent":{"action":"show_item","value":")" + tag + "\"}}");
+        Check(rich.text == "x" && rich.actions.empty());
+    }
+    rich = ReadRichChat(R"({"text":"Copy","clickEvent":{"action":"copy_to_clipboard","value":"code"}})");
+    Check(rich.actions.size() == 1 && rich.actions[0].command == "java:copy:code");
     Check(ItemName(373, 0x4001) == "minecraft:splash_potion" && ItemName(373, 1) == "minecraft:potion");
     TeamUpdate alpha;
     alpha.id = "alpha";
