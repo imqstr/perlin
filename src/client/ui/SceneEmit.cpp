@@ -1417,6 +1417,19 @@ namespace perlin::ui {
         }
     }
 
+    void RegisterPlayerPreviews(SceneEmitter& emitter) {
+        const auto mark = [](const LNode& n, SceneWriter& out, const char* cls) {
+            out.BeginBox(n.ax, n.ay, n.w, n.h, n.layer, cls, "", false);
+            out.EndBox();
+        };
+        emitter.Register("paper_doll_renderer", [mark](const LNode& n, SceneWriter& out) {
+            mark(n, out, n.Str("rotation") == "gesture_x" ? "player drag" : "player doll");
+        });
+        emitter.Register("live_player_renderer", [mark](const LNode& n, SceneWriter& out) {
+            mark(n, out, "player look");
+        });
+    }
+
     SceneDoc SceneEmitter::Emit(const LNode& root, float guiW, float guiH, EmitLayout layout) {
         if (projection.root != &root || layout != EmitLayout::Screen)
             ClearScrollIndex();

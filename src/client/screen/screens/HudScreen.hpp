@@ -117,8 +117,13 @@ namespace perlin::screen {
         GuiDataState::Notice pickNotice;
         int pickNoticeTicks = 0;
         void DrawPaperDoll(FrameContext& f, int fbW, int fbH);
-        // The player model of a server form's paper_doll_renderer or live_player_renderer.
-        void DrawFormPlayer(FrameContext& f, int fbW, int fbH);
+        // The player model of a pack screen's paper_doll_renderer or live_player_renderer.
+        void DrawPackPlayer(FrameContext& f, int fbW, int fbH);
+        // A preview the pointer turns starts slightly to the side, as in Bedrock's own screens.
+        struct PreviewTurn {
+            float yaw = 30.0f, lastX = 0.0f;
+            bool held = false, turning = false;
+        } previewTurn;
         void DrawJavaMap(GameSession& live, int fbW, int fbH);
         bool PaperDollActive(GameSession& live);
         struct {

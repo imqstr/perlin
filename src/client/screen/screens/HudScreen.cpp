@@ -706,17 +706,23 @@ namespace perlin::screen {
                                   clip, 22.5f, true);
     }
 
-    void HudScreen::DrawFormPlayer(FrameContext& f, int fbW, int fbH) {
-        if (!form.IsOpen() || !dollSelf)
+    void HudScreen::DrawPackPlayer(FrameContext& f, int fbW, int fbH) {
+        const bool container = inventory.IsOpen() && inventory.jsonPanel;
+        if ((!form.IsOpen() && !container) || !dollSelf)
             return;
+        const float mouseX = container ? inventory.mouseX : form.mouseX,
+                    mouseY = container ? inventory.mouseY : form.mouseY;
+        const bool held = container ? inventory.leftDown : form.leftDown;
         const auto preview = hud->Overlay().OverlayPlayer();
+        if (!preview || !preview->turnsWithDrag)
+            previewTurn = {};
         if (!preview)
             return;
         // The live model is as many units per block as its control is wide, looks 20 or 40 degrees
         // per unit of angle towards the pointer, and stands with its eyes near the centre. A paper
         // doll fills its control's height and turns slowly instead.
         constexpr float eyesToFeet = 1.42f, dollBlocksPerHeight = 2.6f, degreesPerSecond = 45.0f;
-        constexpr float lookDistance = 40.0f, bodyDegrees = 20.0f, headDegrees = 40.0f;
+        constexpr float lookDistance = 40.0f, bodyDegrees = 20.0f, headDegrees = 40.0f, degreesPerUnit = 2.0f;
         const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
         const float centerX = preview->x + preview->w * 0.5f, centerY = preview->y + preview->h * 0.5f;
         const float unitsPerBlock =
@@ -733,10 +739,21 @@ namespace perlin::screen {
         doll.isSelf = true;
         doll.flags &= ~(entity::flag::Riding | entity::flag::Sneaking);
         if (preview->followsCursor) {
-            const float turn = std::atan((centerX - form.mouseX) / lookDistance);
+            const float turn = std::atan((centerX - mouseX) / lookDistance);
             doll.yaw = turn * bodyDegrees;
             doll.headYaw = turn * headDegrees;
-            doll.pitch = -std::atan((centerY - form.mouseY) / lookDistance) * bodyDegrees;
+            doll.pitch = -std::atan((centerY - mouseY) / lookDistance) * bodyDegrees;
+        } else if (preview->turnsWithDrag) {
+            auto& turn = previewTurn;
+            const bool inside = std::abs(mouseX - centerX) <= preview->w * 0.5f &&
+                                std::abs(mouseY - centerY) <= preview->h * 0.5f;
+            turn.turning = held && (turn.turning || (inside && !turn.held));
+            if (turn.turning && turn.held)
+                turn.yaw = std::fmod(turn.yaw - (mouseX - turn.lastX) * degreesPerUnit, 360.0f);
+            turn.held = held;
+            turn.lastX = mouseX;
+            doll.yaw = doll.headYaw = turn.yaw;
+            doll.pitch = 0.0f;
         } else {
             doll.yaw = doll.headYaw = static_cast<float>(std::fmod(time * degreesPerSecond, 360.0));
             doll.pitch = 0.0f;
@@ -832,11 +849,11 @@ namespace perlin::screen {
             DrawJavaMap(*live, fbW, fbH);
         hud->Render();
         drawModGfx(fbW, fbH, false);
-        DrawFormPlayer(f, fbW, fbH);
+        DrawPackPlayer(f, fbW, fbH);
         const bool creativeUi =
             hudState.mode == ui::GameMode::Creative || PERLIN_ENV("PERLIN_PREVIEW_CREATIVE");
-        if (inventory.IsOpen() && dollSelf && !inventory.workbench && !inventory.horse && !inventory.chest &&
-            (!creativeUi || inventory.creative.dollVisible)) {
+        if (inventory.IsOpen() && !inventory.jsonPanel && dollSelf && !inventory.workbench &&
+            !inventory.horse && !inventory.chest && (!creativeUi || inventory.creative.dollVisible)) {
             const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
             const bool creativeDoll = creativeUi;
             const float px = static_cast<float>(creativeDoll ? (guiW - ui::kCreativeW) / 2

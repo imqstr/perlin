@@ -132,8 +132,8 @@ namespace perlin::ui {
                 if (old != textures.end()) {
                     const auto info = old->second;
                     Texture image;
-                    if (info.handle && uiAssets.Head(key.substr(7), image) &&
-                        image.width == info.w && image.height == info.h) {
+                    if (info.handle && uiAssets.Head(key.substr(7), image) && image.width == info.w &&
+                        image.height == info.h) {
                         Premultiply(image);
                         if (renderer->UiUpdateTexture(info.handle, 0, 0, info.w, info.h, image.pixels.data(),
                                                       info.w * 4)) {
@@ -930,7 +930,8 @@ namespace perlin::ui {
                                  std::max(hit.cy0, 0.0f),
                                  std::min(hit.cx1, static_cast<float>(impl->guiW)),
                                  std::min(hit.cy1, static_cast<float>(impl->guiH)),
-                                 draw::HasClass(*hit.node, "look")};
+                                 draw::HasClass(*hit.node, "look"),
+                                 draw::HasClass(*hit.node, "drag")};
         }
         return std::nullopt;
     }

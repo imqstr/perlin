@@ -451,15 +451,7 @@ namespace perlin::ui {
             animCache[full] = props;
             return props;
         };
-        // The game draws the player's 3D model over the form, where these controls are shown.
-        const auto player = [this](const char* renderer, const char* cls) {
-            emitter.Register(renderer, [cls](const LNode& n, SceneWriter& out) {
-                out.BeginBox(n.ax, n.ay, n.w, n.h, n.layer, cls, "", false);
-                out.EndBox();
-            });
-        };
-        player("paper_doll_renderer", "player doll");
-        player("live_player_renderer", "player look");
+        RegisterPlayerPreviews(emitter);
     }
 
     FormUi::~FormUi() {

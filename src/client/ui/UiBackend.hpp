@@ -70,7 +70,7 @@ namespace perlin::ui {
         struct PlayerPreview {
             float x = 0, y = 0, w = 0, h = 0;
             float clipLeft = 0, clipTop = 0, clipRight = 0, clipBottom = 0;
-            bool followsCursor = false;
+            bool followsCursor = false, turnsWithDrag = false;
         };
         std::optional<PlayerPreview> OverlayPlayer();
         bool OverlayHoverClickSound(std::string& name, float& volume, float& pitch);

@@ -271,4 +271,7 @@ namespace perlin::ui {
         std::vector<std::string> unknown;
     };
 
+    // Marks where a pack shows the player. The game draws the 3D model there, over the scene.
+    void RegisterPlayerPreviews(SceneEmitter& emitter);
+
 }
