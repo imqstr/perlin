@@ -1,98 +1,30 @@
 #include "world/container/ContainerKind.hpp"
 #include "world/inventory/Inventory.hpp"
 
-#include <unordered_map>
 #include "world/crafting/Recipes.hpp"
 #include "world/inventory/ItemNbt.hpp"
+#include "world/item/Items.hpp"
 
 #include "world/level/block/BlockCatalog.hpp"
 
 #include <algorithm>
 #include <iterator>
-#include <map>
-#include <tuple>
-#include <limits>
 #include <string>
 
 namespace perlin::server {
     using Container = proto::ContainerSlotType;
     using Action = proto::ItemStackRequestActionsEntryTypeId;
 
+    namespace {
+        const items::ItemDefinition& Definition(int16_t networkId) {
+            const CatalogItem* item = BlockCatalog::Instance().ItemById(networkId);
+            return item ? items::find(item->name) : items::kPlainItem;
+        }
+    }
+
     int MaxStack(int16_t networkId) {
         const CatalogItem* item = BlockCatalog::Instance().ItemById(networkId);
-        if (!item)
-            return 64;
-        const std::string& n = item->name;
-        const auto ends = [&](const char* suffix) {
-            const std::string s = suffix;
-            return n.size() >= s.size() && n.compare(n.size() - s.size(), s.size(), s) == 0;
-        };
-        const auto has = [&](const char* s) {
-            return n.contains(s);
-        };
-        if (ends("_shulker_box") || n == "minecraft:shulker_box")
-            return 1;
-        if (item->maxStack > 0)
-            return item->maxStack; // straw beds, unlike regular beds, stack to 16.
-        if (ends("_bed") || n == "minecraft:bed")
-            return 1;
-        if (!item->block) {
-            if (has("_sword") || has("_pickaxe") || has("_axe") || has("_shovel") || has("_hoe") ||
-                has("_helmet") || has("_chestplate") || has("_leggings") || has("_boots") ||
-                has("_horse_armor") || has("_boat") || has("_raft") || has("_minecart") || has("_bed") ||
-                has("_bundle") || has("_harness") || has("potion") || has("_pottery_sherd") && false)
-                return 1;
-            for (const char* single : {"bow",
-                                       "crossbow",
-                                       "shield",
-                                       "trident",
-                                       "mace",
-                                       "fishing_rod",
-                                       "carrot_on_a_stick",
-                                       "warped_fungus_on_a_stick",
-                                       "flint_and_steel",
-                                       "shears",
-                                       "elytra",
-                                       "saddle",
-                                       "totem_of_undying",
-                                       "brush",
-                                       "spyglass",
-                                       "compass",
-                                       "recovery_compass",
-                                       "clock",
-                                       "map",
-                                       "filled_map",
-                                       "writable_book",
-                                       "written_book",
-                                       "enchanted_book",
-                                       "bucket",
-                                       "water_bucket",
-                                       "lava_bucket",
-                                       "milk_bucket",
-                                       "powder_snow_bucket",
-                                       "cod_bucket",
-                                       "salmon_bucket",
-                                       "pufferfish_bucket",
-                                       "tropical_fish_bucket",
-                                       "axolotl_bucket",
-                                       "tadpole_bucket",
-                                       "armor_stand",
-                                       "lead",
-                                       "name_tag",
-                                       "goat_horn",
-                                       "music_disc"})
-                if (n == std::string("minecraft:") + single)
-                    return 1;
-            if (has("music_disc") || ends("_banner_pattern") || ends("_smithing_template"))
-                return 1;
-            if (has("ender_pearl") || has("snowball") || ends("_egg") && !has("spawn") || ends("_sign") ||
-                ends("_banner") || n == "minecraft:honey_bottle" || n == "minecraft:bucket")
-                return 16;
-            return 64;
-        }
-        if (ends("_sign") || ends("_banner"))
-            return 16;
-        return 64;
+        return item && item->maxStack > 0 ? item->maxStack : Definition(networkId).maxStack;
     }
 
     ItemStack* PlayerInventory::Resolve(Container type, int slot) {
@@ -305,24 +237,7 @@ namespace perlin::server {
 
     int ArmorSlotFor(int16_t networkId) {
         const CatalogItem* item = BlockCatalog::Instance().ItemById(networkId);
-        if (!item)
-            return -1;
-        std::string n = item->name;
-        if (n.starts_with("minecraft:"))
-            n.erase(0, 10);
-        const auto ends = [&](const char* s) {
-            const size_t l = std::char_traits<char>::length(s);
-            return n.size() >= l && n.compare(n.size() - l, l, s) == 0;
-        };
-        if (ends("_helmet") || n == "carved_pumpkin" || ends("_skull") || ends("_head") || n == "skull")
-            return 0;
-        if (ends("_chestplate") || n == "elytra")
-            return 1;
-        if (ends("_leggings"))
-            return 2;
-        if (ends("_boots"))
-            return 3;
-        return -1;
+        return item ? static_cast<int>(items::byName(item->name).armorSlot) : -1;
     }
 
     proto::ItemV4 ToWire(const ItemStack& stack) {
@@ -406,124 +321,25 @@ namespace perlin::server {
 
     int MaxDurability(int16_t networkId) {
         const CatalogItem* item = BlockCatalog::Instance().ItemById(networkId);
-        if (!item || item->block)
-            return 0;
-        if (item->maxDurability >= 0)
-            return item->maxDurability;
-        std::string n = item->name;
-        if (n.starts_with("minecraft:"))
-            n.erase(0, 10);
-        const auto ends = [&](const char* s) {
-            return n.ends_with(s);
-        };
-        const auto tier = [&](int wood, int stone, int iron, int gold, int diamond, int netherite,
-                              int copper) {
-            if (n.starts_with("wooden_"))
-                return wood;
-            if (n.starts_with("stone_"))
-                return stone;
-            if (n.starts_with("iron_"))
-                return iron;
-            if (n.starts_with("golden_"))
-                return gold;
-            if (n.starts_with("diamond_"))
-                return diamond;
-            if (n.starts_with("netherite_"))
-                return netherite;
-            if (n.starts_with("copper_"))
-                return copper;
-            return 0;
-        };
-        if (ends("_sword") || ends("_pickaxe") || ends("_axe") || ends("_shovel") || ends("_hoe") ||
-            ends("_spear"))
-            return tier(59, 131, 250, 32, 1561, 2031, 190);
-        const auto armor = [&](int base) {
-            if (n.starts_with("leather_"))
-                return 5 * base;
-            if (n.starts_with("chainmail_"))
-                return 15 * base;
-            if (n.starts_with("iron_"))
-                return 15 * base;
-            if (n.starts_with("copper_"))
-                return 11 * base;
-            if (n.starts_with("golden_"))
-                return 7 * base;
-            if (n.starts_with("diamond_"))
-                return 33 * base;
-            if (n.starts_with("netherite_"))
-                return 37 * base;
-            return 0;
-        };
-        if (ends("_helmet"))
-            return n == "turtle_helmet" ? 275 : armor(11);
-        if (ends("_chestplate"))
-            return armor(16);
-        if (ends("_leggings"))
-            return armor(15);
-        if (ends("_boots"))
-            return armor(13);
-        static const std::unordered_map<std::string, int> kOther = {{"bow", 384},
-                                                                    {"crossbow", 465},
-                                                                    {"shield", 336},
-                                                                    {"trident", 250},
-                                                                    {"mace", 500},
-                                                                    {"fishing_rod", 384},
-                                                                    {"flint_and_steel", 64},
-                                                                    {"shears", 238},
-                                                                    {"elytra", 432},
-                                                                    {"carrot_on_a_stick", 25},
-                                                                    {"warped_fungus_on_a_stick", 100},
-                                                                    {"brush", 64},
-                                                                    {"wolf_armor", 64}};
-        if (const auto it = kOther.find(n); it != kOther.end())
-            return it->second;
-        return 0;
+        return item && !item->block ? std::max(0, item->maxDurability) : 0;
     }
 
     int ArmorPoints(int16_t networkId) {
-        const CatalogItem* item = BlockCatalog::Instance().ItemById(networkId);
-        if (!item)
-            return 0;
-        std::string n = item->name;
-        if (n.starts_with("minecraft:"))
-            n.erase(0, 10);
-        if (n == "turtle_helmet")
-            return 2;
-        int slot = -1;
-        if (n.ends_with("_helmet"))
-            slot = 0;
-        else if (n.ends_with("_chestplate"))
-            slot = 1;
-        else if (n.ends_with("_leggings"))
-            slot = 2;
-        else if (n.ends_with("_boots"))
-            slot = 3;
-        if (slot < 0)
-            return 0;
-        static const std::pair<const char*, std::array<int, 4>> kTable[] = {
-            {"leather_", {1, 3, 2, 1}},  {"chainmail_", {2, 5, 4, 1}}, {"iron_", {2, 6, 5, 2}},
-            {"copper_", {2, 4, 3, 1}},   {"golden_", {2, 5, 3, 1}},    {"diamond_", {3, 8, 6, 3}},
-            {"netherite_", {3, 8, 6, 3}}};
-        for (const auto& [prefix, points] : kTable)
-            if (n.starts_with(prefix))
-                return points[static_cast<size_t>(slot)];
-        return 0;
+        return Definition(networkId).armorPoints;
     }
 
     float ArmorToughness(int16_t networkId) {
-        const CatalogItem* item = BlockCatalog::Instance().ItemById(networkId);
-        if (!item || ArmorPoints(networkId) == 0)
-            return 0;
-        if (item->name.contains("netherite_"))
-            return 3.0f;
-        if (item->name.contains("diamond_"))
-            return 2.0f;
-        return 0;
+        const auto& armor = Definition(networkId);
+        if (armor.armorPoints == 0)
+            return 0.0f;
+        return armor.material == items::Material::Netherite ? 3.0f
+               : armor.material == items::Material::Diamond ? 2.0f
+                                                            : 0.0f;
     }
 
     float KnockbackResistance(int16_t networkId) {
-        const CatalogItem* item = BlockCatalog::Instance().ItemById(networkId);
-        return item && ArmorPoints(networkId) > 0 && item->name.contains("netherite_") ? 0.1f : 0.0f;
+        const auto& armor = Definition(networkId);
+        return armor.armorPoints > 0 && armor.material == items::Material::Netherite ? 0.1f : 0.0f;
     }
 
     namespace {
