@@ -2,6 +2,7 @@
 #include "network/Connection.hpp"
 
 #include <atomic>
+#include <deque>
 #include <mutex>
 
 namespace perlin::server {

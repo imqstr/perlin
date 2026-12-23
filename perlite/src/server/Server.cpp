@@ -153,6 +153,9 @@ namespace perlin::server {
             spawnZ = z;
         }
         chunks = std::make_unique<ChunkManager>(std::move(choice.backend), Workers(), config.maxThreads);
+        chunks->OnFinished([this] {
+            Wake();
+        });
         chunks->SetStore(storage.get());
         if (storage && !levelLoaded)
             storage->SaveLevel(CurrentLevelInfo());
@@ -334,6 +337,9 @@ namespace perlin::server {
             if (t.joinable())
                 t.join();
         locateThreads.clear();
+        for (int d = 0; d < kDimensionCount; ++d)
+            if (ChunkManager* world = LoadedWorld(d))
+                world->DropQueue();
         // Do not lose generated structure loot when saving directly from the
         // pause menu after expanding render distance. Finalize only terrain
         // already integrated into memory, without advancing game time.
@@ -366,10 +372,32 @@ namespace perlin::server {
             if (next < now) {
                 NoteLag(std::chrono::duration_cast<std::chrono::milliseconds>(now - next));
                 next = now;
-            } else {
-                std::this_thread::sleep_until(next);
+                continue;
             }
+            while (!stopRequested && events.WaitUntil(next))
+                Serve();
         }
+        Pump(); // what arrived before the stop
+    }
+
+    void Server::PumpWorlds() {
+        chunks->Pump();
+        for (auto& w : otherWorlds)
+            if (w)
+                w->Pump();
+    }
+
+    // Between two ticks: answers packets as they arrive and sends chunks as they are finished.
+    void Server::Serve() {
+        PumpWorlds();
+        Pump();
+        UpdateChunkViewers();
+        if (AdvanceWorldTick(embeddedPaused, frozen, stepRemaining, sprintRemaining))
+            InitializeReadyChunks();
+        chunkSendDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(5);
+        for (auto& [id, session] : sessions)
+            session->Serve();
+        ReapClosed();
     }
 
     bool Server::SetEmbeddedPaused(bool paused) {
@@ -470,11 +498,8 @@ namespace perlin::server {
         while (tickTimes.size() > 101)
             tickTimes.pop_front();
         TickSections sections;
-        chunks->Pump();
+        PumpWorlds();
         sections.Mark("chunk pump");
-        for (auto& w : otherWorlds)
-            if (w)
-                w->Pump();
         Pump();
         UpdateChunkViewers();
         sections.Mark("network");
@@ -971,6 +996,9 @@ namespace perlin::server {
             Log("perlite", "Generating the {} with {}", label, backend->Name());
             slot =
                 std::make_unique<ChunkManager>(std::move(backend), Workers(), config.maxThreads, dimension);
+            slot->OnFinished([this] {
+                Wake();
+            });
             slot->SetStore(storage.get());
         }
         return *slot;

@@ -1,13 +1,14 @@
 #pragma once
 #include "network/Transport.hpp"
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace perlin::server {
@@ -43,20 +44,40 @@ namespace perlin::server {
     class EventQueue {
     public:
         void Push(NetEvent event) {
-            std::lock_guard lock(mutex);
-            events.push_back(std::move(event));
+            {
+                std::lock_guard lock(mutex);
+                events.push_back(std::move(event));
+            }
+            ready.notify_one();
         }
         void Drain(std::vector<NetEvent>& out) {
+            out.clear();
             std::lock_guard lock(mutex);
-            while (!events.empty()) {
-                out.push_back(std::move(events.front()));
-                events.pop_front();
+            out.swap(events);
+        }
+        // Ends a wait without an event.
+        void Wake() {
+            {
+                std::lock_guard lock(mutex);
+                woken = true;
             }
+            ready.notify_one();
+        }
+        // True when there is something to do before the deadline.
+        bool WaitUntil(std::chrono::steady_clock::time_point deadline) {
+            std::unique_lock lock(mutex);
+            const bool called = ready.wait_until(lock, deadline, [this] {
+                return woken || !events.empty();
+            });
+            woken = false;
+            return called;
         }
 
     private:
         std::mutex mutex;
-        std::deque<NetEvent> events;
+        std::condition_variable ready;
+        std::vector<NetEvent> events;
+        bool woken = false;
     };
 
     class Listener {

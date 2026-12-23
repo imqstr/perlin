@@ -5,6 +5,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -91,6 +92,12 @@ namespace perlin::server {
         // requested again if a player comes back). Without viewers the queue is first in, first out.
         void SetViewers(std::vector<Viewer> viewers);
 
+        // Called by the workers after each finished batch. Set before the first request.
+        void OnFinished(std::function<void()> call) {
+            finished = std::move(call);
+        }
+        // Forgets the chunks that nobody will see any more, before the last save.
+        void DropQueue();
         void SetStore(ChunkStore* s) {
             store = s;
         }
@@ -116,6 +123,7 @@ namespace perlin::server {
         std::unique_ptr<TerrainBackend> backend;
         int dimension = kOverworld;
         ChunkStore* store = nullptr;
+        std::function<void()> finished;
         std::unordered_set<ChunkPos, ChunkPosHash> dirty;
         std::unordered_map<ChunkPos, std::shared_ptr<ChunkEntry>, ChunkPosHash> chunks;
         // Bumped whenever a chunk leaves `chunks`, so cached pointers to columns can be trusted.

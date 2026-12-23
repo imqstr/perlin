@@ -81,6 +81,10 @@ namespace perlin::server {
         void RequestStop() {
             stopRequested = true;
         }
+        // Makes Run look at its work now, from any thread.
+        void Wake() {
+            events.Wake();
+        }
         bool StopRequested() const {
             return stopRequested;
         }
@@ -509,12 +513,16 @@ namespace perlin::server {
         void ApplyBlock(int dimension, int x, int y, int z, uint16_t block, bool placed = false);
         uint16_t RailPlacementState(int dimension, int x, int y, int z, uint16_t block);
         void RefreshRails(int dimension, int x, int y, int z, uint16_t old, uint16_t block, bool placed);
+        void PumpWorlds();
         void Pump();
+        void Serve();
         void TickItems();
         void ReapClosed();
 
         ServerConfig config;
         std::unique_ptr<ThreadPool> ownWorkers;
+        // Before the worlds: their jobs wake it until they are gone.
+        EventQueue events;
         std::unique_ptr<ChunkManager> chunks;
         int unloadCountdown = 100;
         std::array<std::unique_ptr<ChunkManager>, kDimensionCount> otherWorlds;
@@ -522,7 +530,6 @@ namespace perlin::server {
         std::unique_ptr<PluginHost> plugins;
         std::unique_ptr<LoopbackListener> loopback;
         std::unique_ptr<Listener> nethernet;
-        EventQueue events;
         int spawnX = 0, spawnY = 0, spawnZ = 0;
         int64_t dayTime = 6000;
         bool raining = false, thundering = false;

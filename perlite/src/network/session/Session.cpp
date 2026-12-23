@@ -265,6 +265,10 @@ namespace perlin::server {
         lastHeartbeat = {};
     }
 
+    void Session::Serve() {
+        Flush();
+    }
+
     void Session::Tick(uint64_t) {
         if (state == State::Closed)
             return;

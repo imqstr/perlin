@@ -29,6 +29,11 @@ namespace perlin::server {
         : backend(std::move(b)), dimension(dimensionId), workers(pool),
           maxWorking(WorkerLimit(*backend, pool, maxThreads)) {}
 
+    void ChunkManager::DropQueue() {
+        std::lock_guard lock(mutex);
+        queue.clear();
+    }
+
     ChunkManager::~ChunkManager() {
         std::unique_lock lock(mutex);
         stopping = true;
@@ -66,6 +71,8 @@ namespace perlin::server {
                 }
             }
             Generate(std::move(batch));
+            if (finished)
+                finished();
             // More urgent jobs of the pool go first.
             if (workers.TrySubmit([this] {
                     Work();

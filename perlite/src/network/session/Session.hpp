@@ -52,6 +52,8 @@ namespace perlin::server {
 
         void OnMessage(std::span<const uint8_t> wire);
         void Tick(uint64_t tick);
+        // Between two ticks: sends what the last packets and the finished chunks gave.
+        void Serve();
         void OnEmbeddedPause(bool paused);
 
         template <class P> void Send(const P& packet);

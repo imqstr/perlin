@@ -231,6 +231,7 @@ PERLITE_API void perlite_stop(perlite_server* s) {
     if (!s)
         return;
     s->server->RequestStop();
+    s->server->Wake();
     if (s->thread.joinable())
         s->thread.join();
     s->asyncRunning = false;
