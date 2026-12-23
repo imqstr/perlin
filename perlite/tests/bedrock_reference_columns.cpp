@@ -46,9 +46,9 @@ int main(int argc, char** argv) {
     perlin::logSink = [](perlin::LogLevel, std::string_view, std::string_view text) {
         std::cerr << text << '\n';
     };
-    if (argc != 3 && argc != 6 && argc != 7 && argc != 8 && argc != 9) {
+    if (argc != 2 && (argc < 5 || argc > 8)) {
         std::cerr
-            << "usage: bedrock_reference_columns DATA PACK [SEED CHUNK_X CHUNK_Z [raw|decorated|structured|biomes [COLUMN_STEP [overworld|nether|the_end]]]] [--block-states]\n";
+            << "usage: bedrock_reference_columns DATA [SEED CHUNK_X CHUNK_Z [raw|decorated|structured|biomes [COLUMN_STEP [overworld|nether|the_end]]]] [--block-states]\n";
         return 1;
     }
     const std::filesystem::path data(argv[1]);
@@ -58,13 +58,13 @@ int main(int argc, char** argv) {
         std::cerr << error << '\n';
         return 2;
     }
-    const auto seed = argc >= 6 ? std::stoll(argv[3]) : 42;
-    const std::string_view mode = argc >= 7 ? argv[6] : "decorated";
+    const auto seed = argc >= 5 ? std::stoll(argv[2]) : 42;
+    const std::string_view mode = argc >= 6 ? argv[5] : "decorated";
     if (mode != "raw" && mode != "decorated" && mode != "structured" && mode != "biomes") {
         std::cerr << "unknown reference mode\n";
         return 1;
     }
-    const std::string_view dimension = argc == 9 ? argv[8] : "overworld";
+    const std::string_view dimension = argc == 8 ? argv[7] : "overworld";
     if (dimension != "overworld" && dimension != "nether" && dimension != "the_end") {
         std::cerr << "unknown dimension\n";
         return 1;
@@ -73,16 +73,12 @@ int main(int argc, char** argv) {
     const int minY = dim == kOverworld ? kMinY : 0, maxY = dim == kOverworld ? kMinY + kHeight
                                                            : dim == kNether  ? 128
                                                                              : 256;
-    const ChunkPos centre{argc >= 6 ? std::stoi(argv[4]) : 0, argc >= 6 ? std::stoi(argv[5]) : 0};
+    const ChunkPos centre{argc >= 5 ? std::stoi(argv[3]) : 0, argc >= 5 ? std::stoi(argv[4]) : 0};
     if (std::abs(static_cast<int64_t>(centre.x)) > 1875000 ||
         std::abs(static_cast<int64_t>(centre.z)) > 1875000)
         return 1;
-    auto backend = test::ReferenceBackend(data.string(), argv[2], seed, dim, mode == "structured", error);
-    if (!backend) {
-        std::cerr << error << '\n';
-        return 2;
-    }
-    const int step = argc >= 8 ? std::stoi(argv[7]) : 4;
+    auto backend = test::ReferenceBackend(seed, dim, mode == "structured");
+    const int step = argc >= 7 ? std::stoi(argv[6]) : 4;
     if (step != 1 && step != 2 && step != 4)
         return 1;
     if (mode == "biomes") {
@@ -92,8 +88,8 @@ int main(int argc, char** argv) {
         for (int x = 0; x < 16; x += step)
             for (int z = 0; z < 16; z += step)
                 for (int y = 0; y < 128; y += step)
-                    std::cout << centre.x * 16 + x << ' ' << y << ' ' << centre.z * 16 + z << " minecraft:"
-                              << kGeneratorBiomes[column.GenBiome(x, z)].bedrockName << '\n';
+                    std::cout << centre.x * 16 + x << ' ' << y << ' ' << centre.z * 16 + z
+                              << " minecraft:" << kGeneratorBiomes[column.GenBiome(x, z)].bedrockName << '\n';
         return 0;
     }
     auto out = test::ReferenceColumn(*backend, centre, mode != "raw");

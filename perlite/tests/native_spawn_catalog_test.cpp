@@ -1,21 +1,19 @@
-#include "world/level/levelgen/bedrock/Pack.hpp"
 #include "world/level/levelgen/bedrock/SpawnRules.hpp"
 #include "world/actor/mob/NativeMobRules.hpp"
 #include <iostream>
 using namespace perlin::server;
 using namespace perlin::server::bedrock;
 int main() {
-    auto p = Pack::Builtin();
-    SpawnRules rules(*p);
+    SpawnRules rules;
     const auto can = [&](const char* type, int biome, std::string_view ground, int light, bool surface = true,
                          bool water = false, int y = 64, int diff = 2) {
-        SpawnRules::Context c{biome, y, light, diff, surface, water, 30, ground};
+        SpawnRules::Context c{biome, y, light, diff, surface, water, ground};
         for (auto i : rules.Candidates(biome))
             if (rules.At(i).type == type && rules.At(i).Matches(c))
                 return true;
         return false;
     };
-    if (rules.Unsupported() || rules.Size() < 35)
+    if (rules.Size() < 35)
         return 1;
     if (!can("minecraft:rabbit", 2, "minecraft:sand", 15) ||
         can("minecraft:rabbit", 2, "minecraft:grass_block", 15))
@@ -41,16 +39,11 @@ int main() {
     if (!can("minecraft:drowned", 7, "minecraft:water", 0, true, true, 50) ||
         can("minecraft:drowned", 7, "minecraft:water", 0, true, true, 50, 0))
         return 9;
-    if (!p->Features().contains("perlite:emerald_ore") ||
-        !p->FeatureRules().contains("perlite:badlands_extra_gold"))
-        return 10;
     const auto mobs = NativeMobRules();
     if (mobs.at("minecraft:slime").sizes.size() != 3 || mobs.at("minecraft:slime").sizes[0].health != 1 ||
         mobs.at("minecraft:magma_cube").sizes[2].variant != 4 ||
         mobs.at("minecraft:horse").animal.growTicks != 24000 ||
         mobs.at("minecraft:rabbit").variants.size() != 6)
         return 11;
-    std::cout << rules.Size() << " spawn conditions, " << p->Features().size() << " features, "
-              << p->FeatureRules().size() << " placement rules, " << mobs.size()
-              << " mob metadata entries passed\n";
+    std::cout << rules.Size() << " spawn conditions, " << mobs.size() << " mob metadata entries passed\n";
 }

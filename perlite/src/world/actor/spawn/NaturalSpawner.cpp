@@ -59,7 +59,7 @@ namespace perlin::server {
             const bool isSurface = water ? y >= surface - 12 : y >= surface;
             const int light = Dark(px, y, pz) ? 0 : (Day() ? 15 : 7);
             const int biome = column.BlockNetBiome(px & 15, y, pz & 15);
-            Candidate out{{biome, y, light, server.Config().difficulty, isSurface, water, distance, {}},
+            Candidate out{{biome, y, light, server.Config().difficulty, isSurface, water, {}},
                           BlockRegistry::Instance().Name(below),
                           y};
             return out;
@@ -87,24 +87,7 @@ namespace perlin::server {
             if (r.category != group || !r.Matches(c.context))
                 return false;
             const MobDef* def = FindMob(r.type.c_str());
-            if (!def || ((def->flags & mobflag::Aquatic) != 0) != aquatic)
-                return false;
-            // These have special hard-coded spawn requirements in BDS, not encoded by the JSON rule.
-            // Avoid unrestricted spawning until those engines are available.
-            if (r.type == "minecraft:phantom" || r.type == "minecraft:guardian" ||
-                r.type == "minecraft:slime" || r.type == "minecraft:zombie_horse")
-                return false;
-            const int limit = c.context.surface ? r.surfaceLimit : r.undergroundLimit;
-            if (limit >= 0) {
-                int nearby = 0;
-                for (const Mob& m : mobs)
-                    if (!m.deathTime && m.def && r.type == m.def->id && std::abs(m.x - x) <= 32 &&
-                        std::abs(m.z - z) <= 32 && std::abs(m.y - c.y) <= 32)
-                        ++nearby;
-                if (nearby >= limit)
-                    return false;
-            }
-            return true;
+            return def && ((def->flags & mobflag::Aquatic) != 0) == aquatic;
         };
         std::vector<const Rules::Rule*> candidates;
         int64_t weight = 0;
@@ -147,7 +130,7 @@ namespace perlin::server {
                 }
             if (!validBiome || !eligible(*chosen, *c))
                 continue;
-            const std::string type = chosen->ChooseType(rng);
+            const std::string& type = chosen->type;
             const MobDef* def = FindMob(type.c_str());
             if (!def)
                 continue;

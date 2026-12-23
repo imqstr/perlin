@@ -57,9 +57,9 @@ namespace {
 }
 
 int main(int argc, char** argv) {
-    const bool compare = argc == 5 && std::string_view(argv[3]) == "--compare";
+    const bool compare = argc == 4 && std::string_view(argv[3]) == "--compare";
     if (argc != 3 && !compare) {
-        std::cerr << "usage: bedrock_saved_region_check DATA WORLD [--compare PACK]\n";
+        std::cerr << "usage: bedrock_saved_region_check DATA WORLD [--compare]\n";
         return 1;
     }
     const fs::path data(argv[1]), world(argv[2]);
@@ -111,19 +111,12 @@ int main(int argc, char** argv) {
         uint32_t storageVersion = 0;
         LevelInfo info;
         if (manifest["server_version"].str() != "1.26.66.1" ||
-            !perlin::ReadLevelDat(world / "level.dat", level, storageVersion) ||
-            !fs::is_directory(fs::path(argv[4]) / "structures")) {
-            std::cerr
-                << "Comparison requires a BDS 1.26.66.1 capture, readable level.dat and imported pack\n";
+            !perlin::ReadLevelDat(world / "level.dat", level, storageVersion)) {
+            std::cerr << "Comparison requires a BDS 1.26.66.1 capture and a readable level.dat\n";
             return 1;
         }
         WorldStorage::ReadLevelTags(level, info);
-        backend =
-            test::ReferenceBackend(data.string(), argv[4], info.seed, dim, info.generateStructures, error);
-        if (!backend) {
-            std::cerr << error << '\n';
-            return 1;
-        }
+        backend = test::ReferenceBackend(info.seed, dim, info.generateStructures);
         std::cout << "Comparing saved " << dimName << " seed " << static_cast<int64_t>(info.seed) << '\n';
     }
     const auto range = RangeOf(dim);

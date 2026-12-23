@@ -15,8 +15,7 @@ namespace perlin::server {
             return std::make_unique<FlatCpuBackend>(config);
         }
         if (config.generator == "bedrock" || config.generator == "vanilla") {
-            std::string error;
-            return bedrock::OverworldBackend::Create(config, error);
+            return std::make_unique<bedrock::OverworldBackend>(config);
         }
         return nullptr;
     }

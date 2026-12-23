@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Run all full-chunk BDS 1.26.66.1 fixtures with major structures enabled.
 
-Requires the built bedrock_reference_columns executable and a freshly imported
-vanilla behavior pack. --columns-dir/--prefix permits comparison of saved runs.
+Requires the built bedrock_reference_columns executable. --columns-dir/--prefix permits comparison of saved runs.
 """
 import argparse
 from collections import defaultdict, Counter
@@ -66,14 +65,13 @@ def main():
     p.add_argument('--fixtures', type=Path, default=Path(__file__).resolve().parents[1]/'tests/fixtures')
     p.add_argument('--reference-exe', type=Path)
     p.add_argument('--data', type=Path)
-    p.add_argument('--pack', type=Path)
     p.add_argument('--columns-dir', type=Path)
     p.add_argument('--prefix', default='')
     p.add_argument('--output', type=Path)
     p.add_argument('--strict', action='store_true')
     args = p.parse_args()
-    if args.columns_dir is None and not all((args.reference_exe,args.data,args.pack)):
-        p.error('supply --columns-dir or --reference-exe, --data and --pack')
+    if args.columns_dir is None and not all((args.reference_exe,args.data)):
+        p.error('supply --columns-dir or --reference-exe and --data')
     paths = sorted(args.fixtures.glob('bds_1.26.66.1_*_full.json'))
     if not paths:
         p.error('no full fixtures found')
@@ -96,7 +94,7 @@ def main():
             if args.columns_dir is None:
                 column_path = Path(tmp)/'columns.txt'
                 with column_path.open('w',encoding='utf-8') as stream:
-                    command = [str(args.reference_exe.resolve()), str(args.data.resolve()), str(args.pack.resolve()),
+                    command = [str(args.reference_exe.resolve()), str(args.data.resolve()),
                                str(seed), str(x), str(z), 'structured', '1', dimension]
                     if 'permutation_palette' in fixture:
                         command.append('--block-states')

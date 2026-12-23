@@ -44,20 +44,6 @@ namespace perlin::server::bedrock {
         }
     }
 
-    OverworldSettings OverworldSettings::For(Preset preset) {
-        OverworldSettings s;
-        const bool large = preset == Preset::LargeBiomes || preset == Preset::AmplifiedLargeBiomes;
-        const bool amplified = preset == Preset::Amplified || preset == Preset::AmplifiedLargeBiomes;
-        if (large)
-            s.climate = ClimateScale{4.0f, 4.0f, 4.0f, 4.0f, 1.0f};
-        if (amplified) {
-            s.terrain.offset = LeafTransform::Scale(1.0f, 2.0f);
-            s.terrain.factor = LeafTransform::Hyperbola(1.25f, 6.25f, 5.0f);
-            s.terrain.jaggedness = LeafTransform::Scale(2.0f, 2.0f);
-        }
-        return s;
-    }
-
     ClimatePoint ClimateColumn::Point(int y) const {
         const float depth = static_cast<float>(y) * kDepthPerBlock + 1.0f + offset;
         const float v[6] = {temperature, humidity, continents, erosion, depth, weirdness};
@@ -151,8 +137,7 @@ namespace perlin::server::bedrock {
         return value > 0.03f ? value : std::numeric_limits<float>::lowest();
     }
 
-    BedrockTerrain::BedrockTerrain(const PositionalFactory& f, const OverworldSettings& settings,
-                                   DimensionDefinition definition)
+    BedrockTerrain::BedrockTerrain(const PositionalFactory& f)
         : temperature(Make(f, "temperature", -10, {1.5, 0.0, 1.0, 0.0, 0.0, 0.0})),
           vegetation(Make(f, "vegetation", -8, {1.0, 1.0, 0.0, 0.0, 0.0, 0.0})),
           continentalness(Make(f, "continentalness", -9, {1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0})),
@@ -160,15 +145,8 @@ namespace perlin::server::bedrock {
           ridge(Make(f, "ridge", -7, {1.0, 2.0, 1.0, 0.0, 0.0, 0.0})),
           offset(Make(f, "offset", -3, {1.0, 1.0, 1.0, 0.0})),
           jagged(Make(f, "jagged", -16, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})), caves(f),
-          blended(f), offsetSpline(OverworldOffset(settings.terrain.offset)),
-          factorSpline(OverworldFactor(settings.terrain.factor)),
-          jaggednessSpline(OverworldJaggedness(settings.terrain.jaggedness)),
-          frequency{1.0f / settings.climate.temperature, 1.0f / settings.climate.humidity,
-                    1.0f / settings.climate.continentalness, 1.0f / settings.climate.erosion,
-                    1.0f / settings.climate.weirdness},
-          globalOffset(settings.terrain.globalOffset), factorScaler(settings.terrain.factorScaler),
-          seaLevel(settings.terrain.seaLevel), aquifers(settings.terrain.aquifers),
-          oreVeins(settings.terrain.oreVeins), definition(definition) {}
+          blended(f), offsetSpline(OverworldOffset()), factorSpline(OverworldFactor()),
+          jaggednessSpline(OverworldJaggedness()) {}
 
     std::pair<float, float> BedrockTerrain::Shifted(float quartX, float quartZ) const {
         const float x = quartX + offset.Value(quartX, 0.0f, quartZ) * 4.0f;
@@ -177,10 +155,9 @@ namespace perlin::server::bedrock {
     }
 
     SplineInput BedrockTerrain::Input(float x, float z) const {
-        const float continents =
-            continentalness.Value(x * frequency.continentalness, 0.0f, z * frequency.continentalness);
-        const float e = erosion.Value(x * frequency.erosion, 0.0f, z * frequency.erosion);
-        const float weirdness = ridge.Value(x * frequency.weirdness, 0.0f, z * frequency.weirdness);
+        const float continents = continentalness.Value(x, 0.0f, z);
+        const float e = erosion.Value(x, 0.0f, z);
+        const float weirdness = ridge.Value(x, 0.0f, z);
         const float ridges = (std::fabs(std::fabs(weirdness) + -0.6666667f) + -0.33333334f) * -3.0f;
         return SplineInput{continents, e, weirdness, ridges};
     }
@@ -194,8 +171,8 @@ namespace perlin::server::bedrock {
     ClimateColumn BedrockTerrain::Column(int x, int z) const {
         const auto [sx, sz] = Shifted(static_cast<float>(x >> 2), static_cast<float>(z >> 2));
         const SplineInput in = Input(sx, sz);
-        return ClimateColumn{temperature.Value(sx * frequency.temperature, 0.0f, sz * frequency.temperature),
-                             vegetation.Value(sx * frequency.humidity, 0.0f, sz * frequency.humidity),
+        return ClimateColumn{temperature.Value(sx, 0.0f, sz),
+                             vegetation.Value(sx, 0.0f, sz),
                              in.continents,
                              in.erosion,
                              in.weirdness,

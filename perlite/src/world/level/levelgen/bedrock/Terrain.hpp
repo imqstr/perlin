@@ -12,6 +12,7 @@
 namespace perlin::server::bedrock {
 
     inline constexpr int kSeaLevel = 63;
+    inline constexpr float kGlobalOffset = -0.50375f;
 
     struct DimensionDefinition {
         int minY = -64;
@@ -19,28 +20,6 @@ namespace perlin::server::bedrock {
         int Top() const {
             return minY + height;
         }
-    };
-
-    struct ClimateScale {
-        float temperature = 1, humidity = 1, continentalness = 1, erosion = 1, weirdness = 1;
-    };
-
-    struct TerrainShape {
-        LeafTransform offset, factor, jaggedness;
-        float globalOffset = -0.50375f;
-        float factorScaler = 128.0f;
-        int seaLevel = kSeaLevel;
-        bool aquifers = true;
-        bool oreVeins = true;
-    };
-
-    enum class Preset { Default, LargeBiomes, Amplified, AmplifiedLargeBiomes };
-
-    struct OverworldSettings {
-        ClimateScale climate;
-        TerrainShape terrain;
-        bool structures = true;
-        static OverworldSettings For(Preset preset);
     };
 
     using ClimatePoint = std::array<int64_t, 6>;
@@ -74,8 +53,7 @@ namespace perlin::server::bedrock {
 
     class BedrockTerrain {
     public:
-        BedrockTerrain(const PositionalFactory& factory, const OverworldSettings& settings,
-                       DimensionDefinition definition);
+        explicit BedrockTerrain(const PositionalFactory& factory);
 
         DimensionDefinition Definition() const {
             return definition;
@@ -93,16 +71,7 @@ namespace perlin::server::bedrock {
             return CellsY() + 1;
         }
         int SeaLevel() const {
-            return seaLevel;
-        }
-        bool AquifersEnabled() const {
-            return aquifers;
-        }
-        bool OreVeinsEnabled() const {
-            return oreVeins;
-        }
-        float GlobalOffset() const {
-            return globalOffset;
+            return kSeaLevel;
         }
 
         std::pair<float, float> ErosionAndOffset(int quartX, int quartZ) const;
@@ -118,10 +87,10 @@ namespace perlin::server::bedrock {
         std::pair<float, float> Shifted(float quartX, float quartZ) const;
         SplineInput Input(float x, float z) const;
         float OffsetOf(const SplineInput& in) const {
-            return offsetSpline.Sample(in) + globalOffset;
+            return offsetSpline.Sample(in) + kGlobalOffset;
         }
         float FactorOf(const SplineInput& in) const {
-            return factorSpline.Sample(in) * factorScaler;
+            return factorSpline.Sample(in) * 128.0f;
         }
         Shape ColumnShape(int quartX, int quartZ) const;
 
@@ -129,10 +98,6 @@ namespace perlin::server::bedrock {
         CaveNoises caves;
         LegacyBlendedNoise blended;
         Spline offsetSpline, factorSpline, jaggednessSpline;
-        ClimateScale frequency;
-        float globalOffset, factorScaler;
-        int seaLevel;
-        bool aquifers, oreVeins;
         DimensionDefinition definition;
     };
 }

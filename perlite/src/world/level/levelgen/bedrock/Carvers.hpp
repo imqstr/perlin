@@ -3,11 +3,12 @@
 // from its large-feature seed; their ellipsoid steps are cut into the chunk, filled from the aquifer below its
 // level.
 
+#include "world/level/levelgen/ChunkCache.hpp"
 #include "world/level/levelgen/bedrock/Fill.hpp"
 
 #include <array>
-#include <atomic>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace perlin::server::bedrock {
@@ -15,9 +16,7 @@ namespace perlin::server::bedrock {
     class Carvers {
     public:
         explicit Carvers(uint32_t levelSeed);
-        ~Carvers();
-        void Carve(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface,
-                   ProtoChunk& chunk) const;
+        void Carve(AquiferSampler& aquifer, ProtoChunk& chunk) const;
 
         struct Segment {
             float center[3];
@@ -36,22 +35,20 @@ namespace perlin::server::bedrock {
             std::vector<Step> steps;
         };
         struct Plan {
-            std::vector<Segment> caves[2];
-            std::unique_ptr<Canyon> canyon;
+            std::array<std::vector<Segment>, 2> caves;
+            std::optional<Canyon> canyon;
         };
 
     private:
-        uint8_t Flags(uint16_t block) const;
-        Plan PlanAt(int x, int z, int minY) const;
-        // A chunk carves the tunnels started by every chunk within 8, so each
-        // start chunk's plan is needed by ~289 neighbours; plans are cached.
-        std::shared_ptr<const Plan> CachedPlan(int x, int z, int minY) const;
+        // The plans of a square of start chunks, null for those that start nothing.
+        static constexpr int kTileShift = 3, kTile = 1 << kTileShift;
+        using PlanTile = std::array<std::unique_ptr<const Plan>, static_cast<size_t>(kTile* kTile)>;
+        Plan PlanAt(int x, int z) const;
+        PlanTile TileAt(int tileX, int tileZ) const;
         uint32_t levelSeed;
         std::pair<uint32_t, uint32_t> multipliers;
-        // By block id, bit 7 = known. Read without locking on the hot path.
-        std::unique_ptr<std::atomic<uint8_t>[]> flags;
-        struct PlanCache;
-        std::unique_ptr<PlanCache> planCache;
-        uint16_t air, sandstone, grass;
+        std::vector<uint8_t> flags; // what each block id allows
+        uint16_t sandstone, grass;
+        mutable ChunkCache<PlanTile> plans;
     };
 }

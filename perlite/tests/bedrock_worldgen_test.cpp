@@ -139,7 +139,7 @@ static void Spawns() {
     for (const auto& s : spawns) {
         Xoroshiro random(s.seed);
         const PositionalFactory factory = random.ForkPositional();
-        const BedrockTerrain terrain(factory, OverworldSettings::For(Preset::Default), DimensionDefinition{});
+        const BedrockTerrain terrain(factory);
         const auto [x, z] = SpawnColumn(terrain);
         CHECK(x == s.x && z == s.z, "seed %lld spawn %d,%d expected %d,%d", static_cast<long long>(s.seed), x,
               z, s.x, s.z);

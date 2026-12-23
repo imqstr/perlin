@@ -59,6 +59,7 @@ namespace perlin::server::bedrock {
 
     enum class SupportFaces : uint8_t { None, Top, All };
     enum class LiquidTouch : uint8_t { Blocking, Broken };
+    enum class Fluid : uint8_t { None, Water, Lava };
     enum class PlacementFace : uint8_t { Down, Up, North, South, East, West };
 
     // How a block decides it can stay where it is.
@@ -114,6 +115,7 @@ namespace perlin::server::bedrock {
         bool liquid = false;
         bool waterloggable = false;
         bool flooded = false;
+        Fluid fluid = Fluid::None; // in the block or around it
         bool replaceable = false;
         LiquidTouch waterTouch = LiquidTouch::Blocking;
         LiquidTouch lavaTouch = LiquidTouch::Blocking;
@@ -182,11 +184,10 @@ namespace perlin::server::bedrock {
         virtual BlockId Get(const IVec3& pos) const = 0;
     };
 
-    enum class Fluid : uint8_t { None, Water, Lava };
-    Fluid FluidAt(BlockId block);
+    inline Fluid FluidAt(BlockId block) {
+        return Blocks::Get().Entry(block).fluid;
+    }
     Direction CoralFanFacing(BlockId fan);
-    // Clockwise quarter-turns of a native Bedrock block, including connections and liquid layer.
-    BlockId RotateBlock(BlockId id, int turns);
     bool CanSurvive(const BlockView& view, BlockId block, const IVec3& pos);
 
     // The pale moss carpet's side shapes.

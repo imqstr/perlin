@@ -1,13 +1,8 @@
 #include "world/level/levelgen/bedrock/Carvers.hpp"
 
 #include "world/level/block/BlockCatalog.hpp"
-#include "world/level/block/Blocks.hpp"
 
 #include <cmath>
-#include <mutex>
-#include <ranges>
-#include <unordered_map>
-#include <set>
 #include <string>
 
 namespace perlin::server::bedrock {
@@ -28,15 +23,7 @@ namespace perlin::server::bedrock {
             return !(a > b);
         }
 
-        enum : uint8_t {
-            kCave = 1,
-            kCanyon = 2,
-            kSand = 4,
-            kDirt = 8,
-            kGrassOrMycelium = 16,
-            kGrass = 32,
-            kKnown = 128
-        };
+        enum : uint8_t { kCave = 1, kCanyon = 2, kSand = 4, kDirt = 8, kGrassOrMycelium = 16, kGrass = 32 };
 
         struct CaveSettings {
             int skipCarveChance, heightLimit;
@@ -196,11 +183,11 @@ namespace perlin::server::bedrock {
             return w;
         }
 
-        std::unique_ptr<Carvers::Canyon> MakeCanyon(MersenneTwister& r, int chunkX, int chunkZ, int minY) {
+        std::optional<Carvers::Canyon> MakeCanyon(MersenneTwister& r, int chunkX, int chunkZ) {
             if (r.NextInt(100) != 0)
-                return nullptr;
+                return std::nullopt;
             const int x = r.NextInt(16) + chunkX * 16;
-            const int y = r.NextInt(58) - minY + 10;
+            const int y = r.NextInt(58) - DimensionDefinition{}.minY + 10;
             r.Skip(2);
             const int z = r.NextInt(16) + chunkZ * 16;
             float yaw = r.NextFloat() * kPi;
@@ -212,9 +199,9 @@ namespace perlin::server::bedrock {
             MersenneTwister walk(seed);
             const int length = 120 - static_cast<int>(walk.NextU32() % 30u);
             MersenneTwister second(seed);
-            auto canyon = std::make_unique<Carvers::Canyon>();
-            canyon->thickness = thickness;
-            canyon->widths = WidthProfile(walk, second);
+            Carvers::Canyon canyon;
+            canyon.thickness = thickness;
+            canyon.widths = WidthProfile(walk, second);
             float at[3] = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
             yaw *= 2.0f;
             pitch *= 0.25f;
@@ -239,7 +226,7 @@ namespace perlin::server::bedrock {
                 if ((walk.NextU32() & 3u) != 0) {
                     const float hr = (hd * 0.25f + 0.75f) * baseRadius;
                     const float vr = (vd * 0.25f + 0.75f) * (baseRadius * 4.0f);
-                    canyon->steps.push_back(Carvers::Step{{at[0], at[1], at[2]}, hr, vr, length - step});
+                    canyon.steps.push_back(Carvers::Step{{at[0], at[1], at[2]}, hr, vr, length - step});
                 }
                 pitch = decayedPitch + pitchChange * 0.05f;
                 yaw += yawChange * 0.05f;
@@ -276,182 +263,92 @@ namespace perlin::server::bedrock {
             return {std::max(low, 0), std::min(high, 16)};
         }
 
-        struct FluidCells {
-            const AquiferNoises& noises;
-            const BedrockTerrain& terrain;
-            const SurfaceAt& surface;
-            ProtoChunk& chunk;
-            std::unique_ptr<AquiferSampler> sampler;
-            uint16_t air, water, lava;
-            void Empty(int lx, int y, int lz) {
-                if (!sampler)
-                    sampler = std::make_unique<AquiferSampler>(noises, terrain, surface, chunk.x, chunk.z);
-                const auto s = sampler->At((chunk.x << 4) + lx, y, (chunk.z << 4) + lz);
-                if (s.barrier > 0.0f)
-                    return;
-                const uint16_t block = y >= s.level ? air : s.lava ? lava : water;
-                if (block != air && s.scheduleTick)
-                    chunk.fluidTicks.push_back(FluidTick{static_cast<uint8_t>(lx), static_cast<uint8_t>(lz),
-                                                         static_cast<int16_t>(y), s.lava});
-                chunk.Set(lx, y, lz, block);
-            }
-        };
-    }
-
-    struct Carvers::PlanCache {
-        static constexpr size_t kShards = 32, kPerShard = 512;
-        struct Shard {
-            std::mutex mutex;
-            std::unordered_map<uint64_t, std::shared_ptr<const Plan>> plans;
-            std::vector<uint64_t> order; // FIFO eviction
-            size_t next = 0;
-        };
-        std::array<Shard, kShards> shards;
-        int minY = 0;
-        bool minYKnown = false;
-        std::mutex minYMutex;
-    };
-
-    Carvers::~Carvers() = default;
-
-    std::shared_ptr<const Carvers::Plan> Carvers::CachedPlan(int x, int z, int minY) const {
-        {
-            std::lock_guard lock(planCache->minYMutex);
-            if (!planCache->minYKnown) {
-                planCache->minY = minY;
-                planCache->minYKnown = true;
-            }
-            if (planCache->minY != minY)
-                return std::make_shared<const Plan>(PlanAt(x, z, minY));
+        // Air, water or lava in place of a block, unless the aquifer keeps a wall there.
+        void Empty(AquiferSampler& aquifer, ProtoChunk& chunk, int lx, int y, int lz) {
+            const GenBlocks& blocks = GenBlocks::Get();
+            const auto s = aquifer.At((chunk.x << 4) + lx, y, (chunk.z << 4) + lz);
+            if (s.barrier > 0.0f)
+                return;
+            chunk.Set(lx, y, lz, y >= s.level ? blocks.air : s.lava ? blocks.lava : blocks.water);
         }
-        const uint64_t key =
-            (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(z);
-        auto& shard = planCache->shards[(key * 0x9E3779B97F4A7C15ull) >> 59];
-        {
-            std::lock_guard lock(shard.mutex);
-            if (const auto it = shard.plans.find(key); it != shard.plans.end())
-                return it->second;
-        }
-        auto plan = std::make_shared<const Plan>(PlanAt(x, z, minY));
-        std::lock_guard lock(shard.mutex);
-        if (const auto [it, inserted] = shard.plans.emplace(key, plan); !inserted)
-            return it->second;
-        if (shard.order.size() < PlanCache::kPerShard) {
-            shard.order.push_back(key);
-        } else {
-            shard.plans.erase(shard.order[shard.next]);
-            shard.order[shard.next] = key;
-            shard.next = (shard.next + 1) % PlanCache::kPerShard;
-        }
-        return plan;
     }
 
     Carvers::Carvers(uint32_t levelSeed)
-        : levelSeed(levelSeed), multipliers(LargeFeatureMultipliers(levelSeed)) {
-        flags = std::make_unique<std::atomic<uint8_t>[]>(65536);
-        for (size_t i = 0; i < 65536; i++)
-            flags[i].store(0, std::memory_order_relaxed);
-        planCache = std::make_unique<PlanCache>();
-        const BlockCatalog& c = BlockCatalog::Instance();
-        air = 0;
-        sandstone = c.DefaultBlock("sandstone");
-        grass = c.DefaultBlock("grass_block");
+        : levelSeed(levelSeed), multipliers(LargeFeatureMultipliers(levelSeed)), flags(65536),
+          sandstone(BlockCatalog::Instance().DefaultBlock("sandstone")),
+          grass(BlockCatalog::Instance().DefaultBlock("grass_block")), plans(1024) {
+        const auto mark = [&](uint8_t bits, std::initializer_list<const char*> names) {
+            for (const char* name : names)
+                flags[BlockCatalog::Instance().DefaultBlock(name)] |= bits;
+        };
+        mark(kCave | kCanyon,
+             {"stone", "dirt", "coarse_dirt", "podzol", "grass_block", "mycelium", "packed_ice", "deepslate",
+              "sand", "red_sand", "gravel", "tuff", "suspicious_sand", "sandstone", "red_sandstone",
+              "deepslate_iron_ore", "raw_iron_block", "copper_ore", "raw_copper_block"});
+        mark(kCanyon, {"granite", "mud", "snow", "hardened_clay"});
+        for (const char* color : {"white", "orange", "light_gray", "yellow", "brown", "red"})
+            mark(kCanyon, {(std::string(color) + "_terracotta").c_str()});
+        mark(kSand, {"sand", "red_sand", "suspicious_sand"});
+        mark(kDirt, {"dirt", "coarse_dirt"});
+        mark(kGrassOrMycelium, {"grass_block", "mycelium"});
+        mark(kGrass, {"grass_block"});
     }
 
-    uint8_t Carvers::Flags(uint16_t block) const {
-        if (const uint8_t known = flags[block].load(std::memory_order_acquire); known & kKnown)
-            return known;
-        static std::mutex mutex;
-        std::lock_guard lock(mutex);
-        static const std::set<std::string> shared = {"stone",
-                                                     "dirt",
-                                                     "coarse_dirt",
-                                                     "podzol",
-                                                     "grass_block",
-                                                     "mycelium",
-                                                     "snow_layer",
-                                                     "packed_ice",
-                                                     "deepslate",
-                                                     "calcite",
-                                                     "sand",
-                                                     "red_sand",
-                                                     "gravel",
-                                                     "tuff",
-                                                     "dirt_with_roots",
-                                                     "suspicious_sand",
-                                                     "sandstone",
-                                                     "chiseled_sandstone",
-                                                     "cut_sandstone",
-                                                     "smooth_sandstone",
-                                                     "red_sandstone",
-                                                     "chiseled_red_sandstone",
-                                                     "cut_red_sandstone",
-                                                     "smooth_red_sandstone",
-                                                     "iron_ore",
-                                                     "deepslate_iron_ore",
-                                                     "raw_iron_block",
-                                                     "copper_ore",
-                                                     "deepslate_copper_ore",
-                                                     "raw_copper_block"};
-        static const std::set<std::string> canyonOnly = {"granite", "diorite", "andesite", "mud",
-                                                         "snow",    "sulfur",  "cinnabar", "hardened_clay"};
-        std::string name = BlockRegistry::Instance().Name(block);
-        if (name.starts_with("minecraft:"))
-            name = name.substr(10);
-        uint8_t f = kKnown;
-        if (shared.contains(name))
-            f |= kCave | kCanyon;
-        if (name.ends_with("_glazed_terracotta"))
-            f |= kCave;
-        else if (name.ends_with("_terracotta") || canyonOnly.contains(name))
-            f |= kCanyon;
-        if (name == "sand" || name == "red_sand" || name == "suspicious_sand")
-            f |= kSand;
-        if (name == "dirt" || name == "coarse_dirt")
-            f |= kDirt;
-        if (name == "grass_block" || name == "mycelium")
-            f |= kGrassOrMycelium;
-        if (name == "grass_block")
-            f |= kGrass;
-        flags[block].store(f, std::memory_order_release);
-        return f;
-    }
-
-    Carvers::Plan Carvers::PlanAt(int x, int z, int minY) const {
+    Carvers::Plan Carvers::PlanAt(int x, int z) const {
         const uint32_t seed = DecorationSeed(levelSeed, multipliers, x, z);
         const auto words = MersenneTwister::LeadingWords<4>(seed);
         Plan plan;
-        for (int i = 0; i < 2; i++)
+        for (size_t i = 0; i < 2; i++)
             if (Starts(*kCarvers[i], words)) {
                 MersenneTwister r(seed);
                 CaveSegments(*kCarvers[i], r, x, z, plan.caves[i]);
             }
         if (words[0] % 100u == 0) {
             MersenneTwister r(seed);
-            plan.canyon = MakeCanyon(r, x, z, minY);
+            plan.canyon = MakeCanyon(r, x, z);
         }
         return plan;
     }
 
-    void Carvers::Carve(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface,
-                        ProtoChunk& chunk) const {
-        const GenBlocks& gb = GenBlocks::Get();
-        FluidCells fluids{noises, terrain, surface, chunk, nullptr, air, gb.water, gb.lava};
+    Carvers::PlanTile Carvers::TileAt(int tileX, int tileZ) const {
+        PlanTile tile;
+        for (int x = 0; x < kTile; x++)
+            for (int z = 0; z < kTile; z++) {
+                Plan plan = PlanAt(tileX * kTile + x, tileZ * kTile + z);
+                if (!plan.caves[0].empty() || !plan.caves[1].empty() || plan.canyon)
+                    tile[static_cast<size_t>(x * kTile + z)] = std::make_unique<const Plan>(std::move(plan));
+            }
+        return tile;
+    }
+
+    void Carvers::Carve(AquiferSampler& aquifer, ProtoChunk& chunk) const {
         const int cx = chunk.x, cz = chunk.z, minY = chunk.minY;
         const int maxY = chunk.minY + chunk.height - 1;
-        thread_local std::vector<std::shared_ptr<const Plan>> planRefs;
-        planRefs.clear();
-        planRefs.reserve(17 * 17);
-        for (int x = cx - 8; x <= cx + 8; x++)
-            for (int z = cz - 8; z <= cz + 8; z++)
-                planRefs.push_back(CachedPlan(x, z, minY));
-        const auto plans = planRefs | std::views::transform([](const auto& p) -> const Plan& {
-                               return *p;
-                           });
+        constexpr int kReach = 8;
+        std::vector<std::shared_ptr<const PlanTile>> tiles;
+        std::vector<const Plan*> nearby;
+        const auto tileOf = [](int chunkCoordinate) {
+            return chunkCoordinate >> kTileShift;
+        };
+        const int firstX = tileOf(cx - kReach), firstZ = tileOf(cz - kReach),
+                  tilesZ = tileOf(cz + kReach) - firstZ + 1;
+        for (int tx = firstX; tx <= tileOf(cx + kReach); tx++)
+            for (int tz = 0; tz < tilesZ; tz++)
+                tiles.push_back(plans.Get(tx, firstZ + tz, [&] {
+                    return TileAt(tx, firstZ + tz);
+                }));
+        for (int x = cx - kReach; x <= cx + kReach; x++)
+            for (int z = cz - kReach; z <= cz + kReach; z++) {
+                const PlanTile& tile =
+                    *tiles[static_cast<size_t>((tileOf(x) - firstX) * tilesZ + (tileOf(z) - firstZ))];
+                const size_t slot = static_cast<size_t>((x & (kTile - 1)) * kTile + (z & (kTile - 1)));
+                if (const Plan* plan = tile[slot].get())
+                    nearby.push_back(plan);
+            }
         for (int index = 0; index < 2; index++) {
             const int heightCap = kCarvers[index]->heightLimit;
-            for (const Plan& plan : plans)
-                for (const Segment& s : plan.caves[index]) {
+            for (const Plan* plan : nearby)
+                for (const Segment& s : plan->caves[index]) {
                     if (!Reaches(s, cx, cz))
                         continue;
                     const float x = s.center[0], y = s.center[1], z = s.center[2];
@@ -476,15 +373,15 @@ namespace perlin::server::bedrock {
                                     continue;
                                 const int wy = ly + minY;
                                 const uint16_t original = chunk.Get(lx, wy, lz);
-                                if (!(Flags(original) & kCave))
+                                if (!(flags[original] & kCave))
                                     continue;
-                                if (wy + 3 <= maxY - 64 && (Flags(chunk.Get(lx, wy + 1, lz)) & kSand) &&
-                                    (Flags(chunk.Get(lx, wy + 2, lz)) & kSand) &&
-                                    (Flags(chunk.Get(lx, wy + 3, lz)) & kSand))
+                                if (wy + 3 <= maxY - 64 && (flags[chunk.Get(lx, wy + 1, lz)] & kSand) &&
+                                    (flags[chunk.Get(lx, wy + 2, lz)] & kSand) &&
+                                    (flags[chunk.Get(lx, wy + 3, lz)] & kSand))
                                     chunk.Set(lx, wy + 1, lz, sandstone);
-                                fluids.Empty(lx, wy, lz);
-                                if ((Flags(original) & kGrassOrMycelium) &&
-                                    (Flags(chunk.Get(lx, wy - 1, lz)) & kDirt))
+                                Empty(aquifer, chunk, lx, wy, lz);
+                                if ((flags[original] & kGrassOrMycelium) &&
+                                    (flags[chunk.Get(lx, wy - 1, lz)] & kDirt))
                                     chunk.Set(lx, wy - 1, lz, original);
                             }
                         }
@@ -492,10 +389,10 @@ namespace perlin::server::bedrock {
                 }
         }
         const float mx = static_cast<float>(cx * 16 + 8), mz = static_cast<float>(cz * 16 + 8);
-        for (const Plan& plan : plans) {
-            if (!plan.canyon)
+        for (const Plan* plan : nearby) {
+            if (!plan->canyon)
                 continue;
-            const Canyon& canyon = *plan.canyon;
+            const Canyon& canyon = *plan->canyon;
             const float reach = 2.0f + canyon.thickness + 16.0f;
             for (const Step& st : canyon.steps) {
                 const float dx = st.center[0] - mx, dz = st.center[2] - mz;
@@ -534,11 +431,11 @@ namespace perlin::server::bedrock {
                                 continue;
                             const int wy = ly + minY;
                             const uint16_t block = chunk.Get(lx, wy, lz);
-                            metGrass |= (Flags(block) & kGrass) != 0;
-                            if (!(Flags(block) & kCanyon))
+                            metGrass |= (flags[block] & kGrass) != 0;
+                            if (!(flags[block] & kCanyon))
                                 continue;
-                            fluids.Empty(lx, wy, lz);
-                            if (metGrass && (Flags(chunk.Get(lx, wy - 1, lz)) & kDirt))
+                            Empty(aquifer, chunk, lx, wy, lz);
+                            if (metGrass && (flags[chunk.Get(lx, wy - 1, lz)] & kDirt))
                                 chunk.Set(lx, wy - 1, lz, grass);
                         }
                     }

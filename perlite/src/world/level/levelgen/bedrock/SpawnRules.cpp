@@ -1,226 +1,120 @@
 #include "world/level/levelgen/bedrock/SpawnRules.hpp"
-#include "world/level/levelgen/bedrock/Biomes.hpp"
+
+#include "world/level/levelgen/bedrock/BiomeTags.hpp"
 
 #include <algorithm>
-#include <optional>
-#include <set>
 
 namespace perlin::server::bedrock {
     namespace {
-        using V = json::View;
         using Category = SpawnRules::Category;
-        using Tags = std::set<std::string, std::less<>>;
-        bool Has(const V& obj, std::string_view key) {
-            return obj.contains(key);
-        }
-        // Unknown tests never become true by falling through a negation.
-        std::optional<bool> BiomeMatch(const V& f, const Tags& tags) {
-            if (f.isNull())
-                return true;
-            if (f.isArray()) {
-                bool result = true;
-                for (const auto& v : f.items()) {
-                    const auto match = BiomeMatch(v, tags);
-                    if (!match)
-                        return std::nullopt;
-                    result &= *match;
+        using Range = SpawnRules::Range;
+
+        constexpr std::string_view kPasture[] = {"minecraft:grass_block", "minecraft:podzol",
+                                                 "minecraft:snow", "minecraft:snow_layer"};
+        constexpr std::string_view kDesert[] = {"minecraft:sand", "minecraft:sandstone"};
+        constexpr std::string_view kMycelium[] = {"minecraft:mycelium"};
+        constexpr std::string_view kMountain[] = {"minecraft:grass_block", "minecraft:stone",
+                                                  "minecraft:snow", "minecraft:snow_layer"};
+        constexpr std::string_view kBadlands[] = {"minecraft:red_sand", "minecraft:hardened_clay",
+                                                  "minecraft:terracotta", "minecraft:grass_block"};
+        constexpr std::string_view kIce[] = {"minecraft:grass_block", "minecraft:snow",
+                                             "minecraft:snow_layer", "minecraft:ice", "minecraft:packed_ice"};
+
+        struct Place {
+            bool surface, underground, water;
+        };
+        constexpr Place kOpen{true, false, false}, kAnywhere{true, true, false}, kCaves{false, true, false},
+            kWater{true, true, true}, kDeepWater{false, true, true};
+
+        struct Entry {
+            std::string_view type;
+            Category category;
+            std::string_view biomes;
+            int weight, minCount, maxCount;
+            Range brightness, heights;
+            Place place;
+            std::span<const std::string_view> ground;
+        };
+        // In the order the weighted pick goes through them.
+        constexpr Entry kEntries[] = {
+            {"armadillo", Category::Creature, "savanna", 4, 1, 3, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"armadillo", Category::Creature, "badlands", 4, 1, 3, {9, 15}, {-64, 319}, kOpen, kBadlands},
+            {"bat", Category::Ambient, "hostile_overworld", 10, 1, 2, {0, 7}, {-64, 63}, kCaves, {}},
+            {"bogged", Category::Monster, "swamp", 40, 1, 3, {0, 7}, {-64, 319}, kAnywhere, {}},
+            {"chicken", Category::Creature, "temperate_land", 10, 2, 4, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"cod", Category::Water, "cod_water", 12, 3, 6, {0, 15}, {30, 63}, kWater, {}},
+            {"cow", Category::Creature, "temperate_land", 8, 2, 4, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"creeper", Category::Monster, "hostile_overworld", 80, 1, 3, {0, 7}, {-64, 319}, kAnywhere, {}},
+            {"dolphin", Category::Water, "tropical_water", 4, 1, 2, {0, 15}, {45, 63}, kWater, {}},
+            {"donkey", Category::Creature, "horse_land", 2, 1, 3, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"drowned", Category::Monster, "ocean", 8, 1, 2, {0, 7}, {-64, 63}, kWater, {}},
+            {"drowned", Category::Monster, "river", 12, 1, 2, {0, 7}, {-64, 63}, kWater, {}},
+            {"enderman", Category::Monster, "hostile_overworld", 10, 1, 2, {0, 7}, {-64, 319}, kAnywhere, {}},
+            {"fox", Category::Creature, "conifer", 8, 1, 3, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"frog", Category::Water, "swamp", 5, 1, 3, {0, 15}, {50, 80}, kWater, {}},
+            {"glow_squid", Category::Water, "hostile_overworld", 10, 2, 4, {0, 0}, {-64, 30}, kDeepWater, {}},
+            {"goat", Category::Creature, "mountain", 5, 1, 3, {9, 15}, {80, 319}, kOpen, kMountain},
+            {"horse", Category::Creature, "horse_land", 5, 2, 4, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"husk", Category::Monster, "desert", 80, 1, 3, {0, 7}, {-64, 319}, kAnywhere, {}},
+            {"llama", Category::Creature, "savanna", 4, 2, 4, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"llama", Category::Creature, "windswept_hills", 4, 2, 4, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"mooshroom",
+             Category::Creature,
+             "mushroom_fields",
+             8,
+             2,
+             4,
+             {9, 15},
+             {-64, 319},
+             kOpen,
+             kMycelium},
+            {"ocelot", Category::Creature, "jungle", 3, 1, 2, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"parrot", Category::Creature, "jungle", 4, 1, 2, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"pig", Category::Creature, "temperate_land", 10, 2, 4, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"polar_bear", Category::Creature, "snowy_plains", 2, 1, 2, {9, 15}, {-64, 319}, kOpen, kIce},
+            {"pufferfish", Category::Water, "tropical_water", 8, 1, 3, {0, 15}, {30, 63}, kWater, {}},
+            {"rabbit", Category::Creature, "desert", 4, 2, 3, {9, 15}, {-64, 319}, kOpen, kDesert},
+            {"rabbit", Category::Creature, "cold", 8, 2, 3, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"rabbit", Category::Creature, "flowers", 4, 2, 3, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"salmon", Category::Water, "salmon_water", 12, 2, 5, {0, 15}, {30, 63}, kWater, {}},
+            {"sheep", Category::Creature, "temperate_land", 12, 2, 4, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"skeleton", Category::Monster, "hostile_overworld", 80, 1, 4, {0, 7}, {-64, 319}, kAnywhere, {}},
+            {"spider", Category::Monster, "hostile_overworld", 80, 1, 3, {0, 7}, {-64, 319}, kAnywhere, {}},
+            {"squid", Category::Water, "ocean", 10, 1, 4, {0, 15}, {30, 63}, kWater, {}},
+            {"squid", Category::Water, "river", 6, 1, 3, {0, 15}, {30, 63}, kWater, {}},
+            {"stray", Category::Monster, "snowy_plains", 65, 1, 3, {0, 7}, {-64, 319}, kAnywhere, {}},
+            {"tropicalfish", Category::Water, "tropical_water", 18, 3, 8, {0, 15}, {30, 63}, kWater, {}},
+            {"witch", Category::Monster, "hostile_overworld", 5, 1, 1, {0, 7}, {-64, 319}, kAnywhere, {}},
+            {"wolf", Category::Creature, "conifer", 5, 2, 4, {9, 15}, {-64, 319}, kOpen, kPasture},
+            {"zombie", Category::Monster, "hostile_overworld", 100, 1, 4, {0, 7}, {-64, 319}, kAnywhere, {}},
+        };
+    }
+
+    SpawnRules::SpawnRules() {
+        for (const Entry& e : kEntries) {
+            const auto biomes = BiomesTagged(e.biomes);
+            for (size_t id = 0; id < byBiome.size(); ++id) {
+                if (biomes.test(id)) {
+                    byBiome[id].push_back(rules.size());
                 }
-                return result;
             }
-            if (!f.isObject())
-                return std::nullopt;
-            if (Has(f, "test")) {
-                if (f["test"].str() != "has_biome_tag" || !f["value"].isString())
-                    return std::nullopt;
-                const bool have = tags.contains(f["value"].str());
-                const auto op = f["operator"].str("==");
-                if (op == "==" || op == "equals")
-                    return have;
-                if (op == "!=" || op == "not")
-                    return !have;
-                return std::nullopt;
-            }
-            bool result = true;
-            for (const auto& [op, children] : f.members()) {
-                if (!children.isArray() || (op != "all_of" && op != "any_of" && op != "none_of"))
-                    return std::nullopt;
-                bool any = false, all = true;
-                for (const auto& child : children.items()) {
-                    const auto match = BiomeMatch(child, tags);
-                    if (!match)
-                        return std::nullopt;
-                    any |= *match;
-                    all &= *match;
-                }
-                result &= op == "all_of" ? all : op == "any_of" ? any : !any;
-            }
-            return result;
-        }
-        bool Supported(const V& c) {
-            static const Tags known = {"minecraft:biome_filter",
-                                       "minecraft:weight",
-                                       "minecraft:herd",
-                                       "minecraft:spawns_on_surface",
-                                       "minecraft:spawns_underground",
-                                       "minecraft:spawns_underwater",
-                                       "minecraft:brightness_filter",
-                                       "minecraft:difficulty_filter",
-                                       "minecraft:height_filter",
-                                       "minecraft:distance_filter",
-                                       "minecraft:density_limit",
-                                       "minecraft:spawns_on_block_filter",
-                                       "minecraft:spawns_on_block_prevented_filter",
-                                       "minecraft:permute_type"};
-            for (const auto& [key, value] : c.members()) {
-                (void)value;
-                if (!known.contains(key))
-                    return false;
-            }
-            return true;
-        }
-        bool BlockListed(const V& f, std::string_view block) {
-            if (f.isString())
-                return f.str() == block;
-            for (const auto& b : f.items())
-                if (b.isString() && b.str() == block)
-                    return true;
-            return false;
-        }
-        bool InRange(const V& f, double n, double min, double max) {
-            return f.isNull() || (n >= f["min"].number(min) && n <= f["max"].number(max));
-        }
-        int Difficulty(std::string_view s, int fallback) {
-            if (s == "peaceful")
-                return 0;
-            if (s == "easy")
-                return 1;
-            if (s == "normal")
-                return 2;
-            if (s == "hard")
-                return 3;
-            return fallback;
+            rules.push_back({"minecraft:" + std::string(e.type), e.category, e.weight, e.minCount, e.maxCount,
+                             e.brightness, e.heights, e.place.surface, e.place.underground, e.place.water,
+                             e.ground});
         }
     }
 
-    SpawnRules::SpawnRules(const Pack& pack) {
-        std::array<Tags, 256> tags;
-        std::array<bool, 256> have{};
-        for (int i = 0; i < kBiomeTableSize; ++i) {
-            const auto& b = kBiomeTable[i];
-            if (b.id < 0 || b.id >= 256)
-                continue;
-            const V c = pack.BiomeComponents(b.pack);
-            if (!c)
-                continue;
-            have[b.id] = true;
-            for (const auto& tag : c["minecraft:tags"]["tags"].items())
-                if (tag.isString())
-                    tags[b.id].insert(tag.str());
-        }
-        for (const auto& [id, document] : pack.SpawnRuleDocuments()) {
-            const V body = document.root()["minecraft:spawn_rules"];
-            const auto pop = body["description"]["population_control"].str();
-            for (const auto& c : body["conditions"].items()) {
-                Rule r;
-                r.type = id;
-                if (pop == "monster")
-                    r.category = Category::Monster;
-                else if (pop == "ambient")
-                    r.category = Category::Ambient;
-                else if (pop == "water_animal" || Has(c, "minecraft:spawns_underwater"))
-                    r.category = Category::Water;
-                else if (pop == "animal")
-                    r.category = Category::Creature;
-                else {
-                    ++unsupported;
-                    continue;
-                }
-                if (!Supported(c)) {
-                    ++unsupported;
-                    continue;
-                }
-                // Validate the filter structure before indexing it, even if no biome would match.
-                if (!BiomeMatch(c["minecraft:biome_filter"], Tags{}).has_value()) {
-                    ++unsupported;
-                    continue;
-                }
-                r.weight = static_cast<int>(
-                    std::clamp<int64_t>(c["minecraft:weight"]["default"].int64(1), 0, 100000));
-                if (!r.weight)
-                    continue;
-                const auto& herd = c["minecraft:herd"];
-                // Variant events are not executed by the actor engine; preserve the herd size bounds.
-                if (herd.isArray() && !herd.empty()) {
-                    r.minCount = 64;
-                    r.maxCount = 1;
-                    for (const auto& h : herd.items()) {
-                        r.minCount = std::min(
-                            r.minCount, static_cast<int>(std::clamp<int64_t>(h["min_size"].int64(1), 1, 64)));
-                        r.maxCount = std::max(r.maxCount, static_cast<int>(std::clamp<int64_t>(
-                                                              h["max_size"].int64(r.minCount), 1, 64)));
-                    }
-                } else {
-                    r.minCount = static_cast<int>(std::clamp<int64_t>(herd["min_size"].int64(1), 1, 64));
-                    r.maxCount = static_cast<int>(
-                        std::clamp<int64_t>(herd["max_size"].int64(r.minCount), r.minCount, 64));
-                }
-                r.maxCount = std::max(r.minCount, r.maxCount);
-                const auto& density = c["minecraft:density_limit"];
-                r.surfaceLimit =
-                    static_cast<int>(std::clamp<int64_t>(density["surface"].int64(-1), -1, 10000));
-                r.undergroundLimit =
-                    static_cast<int>(std::clamp<int64_t>(density["underground"].int64(-1), -1, 10000));
-                for (const auto& v : c["minecraft:permute_type"].items()) {
-                    const int w = static_cast<int>(std::clamp<int64_t>(v["weight"].int64(0), 0, 100000));
-                    if (w)
-                        r.variants.push_back({v["entity_type"].str(id), w});
-                }
-                r.condition = c;
-                const size_t index = rules.size();
-                for (size_t b = 0; b < tags.size(); ++b)
-                    if (have[b] && BiomeMatch(c["minecraft:biome_filter"], tags[b]).value_or(false))
-                        byBiome[b].push_back(index);
-                rules.push_back(std::move(r));
-            }
-        }
-    }
     std::span<const size_t> SpawnRules::Candidates(int netBiome) const {
-        if (netBiome < 0 || netBiome >= static_cast<int>(byBiome.size()))
+        if (netBiome < 0 || netBiome >= static_cast<int>(byBiome.size())) {
             return {};
+        }
         return byBiome[static_cast<size_t>(netBiome)];
     }
+
     bool SpawnRules::Rule::Matches(const Context& ctx) const {
-        const V& c = condition;
-        if (Has(c, "minecraft:spawns_underwater") != ctx.underwater)
-            return false;
-        if (ctx.surface ? !Has(c, "minecraft:spawns_on_surface") : !Has(c, "minecraft:spawns_underground"))
-            return false;
-        if (category == Category::Monster && ctx.difficulty == 0)
-            return false;
-        if (!InRange(c["minecraft:brightness_filter"], ctx.brightness, 0, 15) ||
-            !InRange(c["minecraft:height_filter"], ctx.y, -64, 319) ||
-            !InRange(c["minecraft:distance_filter"], ctx.playerDistance, 0, 1e9))
-            return false;
-        const auto& d = c["minecraft:difficulty_filter"];
-        if (ctx.difficulty < Difficulty(d["min"].str(), 0) || ctx.difficulty > Difficulty(d["max"].str(), 3))
-            return false;
-        const auto& allowed = c["minecraft:spawns_on_block_filter"];
-        if (!allowed.isNull() && !BlockListed(allowed, ctx.ground))
-            return false;
-        if (BlockListed(c["minecraft:spawns_on_block_prevented_filter"], ctx.ground))
-            return false;
-        return true;
-    }
-    std::string SpawnRules::Rule::ChooseType(std::mt19937& random) const {
-        int64_t total = 0;
-        for (const auto& v : variants)
-            total += v.weight;
-        if (!total)
-            return type;
-        auto p = std::uniform_int_distribution<int64_t>(0, total - 1)(random);
-        for (const auto& v : variants)
-            if ((p -= v.weight) < 0)
-                return v.type;
-        return type;
+        return underwater == ctx.underwater && (ctx.surface ? onSurface : underground) &&
+               (category != Category::Monster || ctx.difficulty != 0) &&
+               brightness.Contains(ctx.brightness) && heights.Contains(ctx.y) &&
+               (ground.empty() || std::ranges::find(ground, ctx.ground) != ground.end());
     }
 }

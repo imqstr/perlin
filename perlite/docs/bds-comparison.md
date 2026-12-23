@@ -6,7 +6,7 @@ All of them need your own copy of BDS, unpacked, stopped and used for nothing el
 
 | Tool | What it does |
 | --- | --- |
-| `tools/import_bds_pack.py <bds.zip> <new folder>` | Merges the vanilla behavior packs of a BDS download into one folder, newest version last. |
+| `tools/import_bds_pack.py <bds.zip> <new folder>` | Merges the vanilla behavior packs of a BDS download into one folder, newest version last. Tests that check loot and shapes against it take the folder in `PERLITE_VANILLA_PACK`. |
 | `tools/bds_parity_probe.py <bds> <out.json> --seed 42 --chunk-x 0 --chunk-z 0 --column-step 1` | Records the blocks of one chunk. |
 | `tools/bds_automation_probe.py <bds> <out.json> --probe crafter` | Records redstone, container, animal, loot and fishing observations. |
 | `tools/bds_pregenerate.py <bds> <new world> --seed 42` | Lets BDS generate an area and copies the world. |
@@ -16,8 +16,6 @@ All of them need your own copy of BDS, unpacked, stopped and used for nothing el
 The test build makes the Perlite side of the comparison:
 
 ```sh
-bedrock_reference_columns perlite/data <imported pack> 42 0 0 > columns.txt
+bedrock_reference_columns perlite/data 42 0 0 > columns.txt
 python3 perlite/tools/compare_bds_columns.py reference.json columns.txt --report-only
 ```
-
-`bedrock_pack_integration_test <data> <imported pack>` checks that the generator reads an imported pack. The server itself never reads one.

@@ -52,20 +52,12 @@ namespace perlin::server::bedrock {
         }
     }
 
-    NoiseChunk NoiseChunk::Assemble(const CornerColumns& own, const CornerColumns& east,
-                                    const CornerColumns& south, const CornerColumns& southEast) {
-        NoiseChunk n;
-        n.sizeY = own.levels;
-        n.corners.reserve(static_cast<size_t>(25 * own.levels));
+    NoiseChunk::NoiseChunk(Columns own, Columns east, Columns south, Columns southEast)
+        : parts{std::move(own), std::move(east), std::move(south), std::move(southEast)} {
         for (int cz = 0; cz < 5; cz++)
-            for (int cx = 0; cx < 5; cx++) {
-                const Corner* col = cx < 4 && cz < 4    ? own.Column(cx, cz)
-                                    : cx == 4 && cz < 4 ? east.Column(0, cz)
-                                    : cx < 4            ? south.Column(cx, 0)
-                                                        : southEast.Column(0, 0);
-                n.corners.insert(n.corners.end(), col, col + own.levels);
-            }
-        return n;
+            for (int cx = 0; cx < 5; cx++)
+                columns[static_cast<size_t>(cz * 5 + cx)] =
+                    parts[static_cast<size_t>((cz / 4) * 2 + cx / 4)]->Column(cx % 4, cz % 4);
     }
 
     BufferNoises::BufferNoises(const PositionalFactory& f)
@@ -138,7 +130,7 @@ namespace perlin::server::bedrock {
     }
 
     AquiferSampler::AquiferSampler(const AquiferNoises& noises, const BedrockTerrain& terrain,
-                                   const SurfaceAt& surface, int chunkX, int chunkZ)
+                                   const SurfaceWindow& surface, int chunkX, int chunkZ)
         : noises(noises), terrain(terrain), surface(surface), chunkX(chunkX), chunkZ(chunkZ) {
         const DimensionDefinition def = terrain.Definition();
         gridMinLevel = FloorDiv(def.minY + 1, kCellY) - 1;
@@ -147,6 +139,11 @@ namespace perlin::server::bedrock {
         const size_t slots = static_cast<size_t>(kSpan * kSpan * gridLevels);
         points.assign(slots, std::nullopt);
         statuses.assign(slots, std::nullopt);
+        int ceiling = terrain.SeaLevel();
+        for (int qx = chunkX * 4 - 20; qx <= chunkX * 4 + 20; qx++)
+            for (int qz = chunkZ * 4 - 20; qz <= chunkZ * 4 + 20; qz++)
+                ceiling = std::max(ceiling, surface.At(qx, qz));
+        dryAbove = ceiling + kDryAboveLevel;
     }
 
     size_t AquiferSampler::Slot(int gx, int gy, int gz) const {
@@ -165,18 +162,6 @@ namespace perlin::server::bedrock {
         return *points[slot];
     }
 
-    int AquiferSampler::Ceiling() {
-        if (ceiling)
-            return *ceiling;
-        const int minX = chunkX * 16, minZ = chunkZ * 16;
-        int highest = terrain.SeaLevel();
-        for (int qx = (minX - 80) >> 2; qx <= (minX + 80) >> 2; qx++)
-            for (int qz = (minZ - 80) >> 2; qz <= (minZ + 80) >> 2; qz++)
-                highest = std::max(highest, surface(qx, qz));
-        ceiling = highest;
-        return highest;
-    }
-
     AquiferSampler::Status AquiferSampler::StatusOf(size_t slot) {
         if (!statuses[slot])
             statuses[slot] = Compute(*points[slot]);
@@ -191,7 +176,7 @@ namespace perlin::server::bedrock {
         int minSurface = 32767;
         bool flagged = false;
         for (const auto& o : offsets) {
-            const int s = surface((p.x + kCellXZ * o[0]) >> 2, (p.z + kCellXZ * o[1]) >> 2);
+            const int s = surface.At((p.x + kCellXZ * o[0]) >> 2, (p.z + kCellXZ * o[1]) >> 2);
             const bool center = o[0] == 0 && o[1] == 0;
             if (center && s + 8 < p.y - 12)
                 return flooded;
@@ -203,8 +188,7 @@ namespace perlin::server::bedrock {
             minSurface = std::min(minSurface, s);
         }
         const auto [erosion, offset] = terrain.ErosionAndOffset(p.x >> 2, p.z >> 2);
-        if (erosion < -0.225f &&
-            static_cast<float>(p.y) * -0.0078125f + 1.0f + offset + terrain.GlobalOffset() > 0.9f)
+        if (erosion < -0.225f && static_cast<float>(p.y) * -0.0078125f + 1.0f + offset + kGlobalOffset > 0.9f)
             return Status{kNoFluid, false};
         float dryness = 1.0f;
         if (flagged) {
@@ -253,17 +237,11 @@ namespace perlin::server::bedrock {
         return scaled + *noise;
     }
 
-    int AquiferSampler::DryAbove() {
-        return std::max(terrain.SeaLevel() + kDryAboveLevel, Ceiling() + kDryAboveLevel);
-    }
-
     AquiferSampler::Substance AquiferSampler::At(int x, int y, int z) {
         if (y <= -55)
-            return Substance{-54, true, 0.0f, y == -55};
-        if (!terrain.AquifersEnabled())
-            return Substance{terrain.SeaLevel(), false, 0.0f, false};
-        if (y >= terrain.SeaLevel() + kDryAboveLevel && y >= Ceiling() + kDryAboveLevel)
-            return Substance{kNoFluid, false, 0.0f, false};
+            return Substance{-54, true, 0.0f};
+        if (y >= dryAbove)
+            return Substance{kNoFluid, false, 0.0f};
         const int gridX = FloorDiv(x - 5, kCellXZ), gridY = FloorDiv(y + 1, kCellY),
                   gridZ = FloorDiv(z - 5, kCellXZ);
         const std::array<int, 3> key{gridX, gridY, gridZ};
@@ -309,9 +287,8 @@ namespace perlin::server::bedrock {
         const auto [d3, k3] = closest[2];
         const float nearSimilarity = Similarity(d1, d2);
         const Status first = StatusOf(k1);
-        const bool scheduleTick = nearSimilarity > -0.4f;
         if (nearSimilarity <= -1.0f)
-            return Substance{first.level, first.lava, 0.0f, scheduleTick};
+            return Substance{first.level, first.lava, 0.0f};
         const Status second = StatusOf(k2);
         const Status third = StatusOf(k3);
         std::optional<float> noise;
@@ -322,7 +299,7 @@ namespace perlin::server::bedrock {
         const float w23 = std::fmax(Similarity(d3, d2), 0.0f);
         const float strongest = std::fmax(p12, std::fmax(w13 * p13, w23 * p23));
         const float nearW = std::fmax(nearSimilarity, 0.0f);
-        return Substance{first.level, first.lava, std::fmax((nearW + nearW) * strongest, 0.0f), scheduleTick};
+        return Substance{first.level, first.lava, std::fmax((nearW + nearW) * strongest, 0.0f)};
     }
 
     // ---------------------------------------------------------------- fill
@@ -331,8 +308,7 @@ namespace perlin::server::bedrock {
         : blocks(blocks), copper{0, 50, blocks.copperOre, blocks.rawCopper, blocks.granite},
           iron{-60, -8, blocks.deepslateIronOre, blocks.rawIron, blocks.tuff},
           depth(root.HashOf("minecraft:depth_based_layer").ForkPositional()),
-          ore(root.HashOf("minecraft:ore").ForkPositional()), oreGap(Make(root, "ore_gap", -5)),
-          aquifer(root) {}
+          ore(root.HashOf("minecraft:ore").ForkPositional()), oreGap(Make(root, "ore_gap", -5)) {}
 
     uint16_t TerrainFill::DefaultBlock(int x, int y, int z) const {
         if (y < 0)
@@ -345,8 +321,9 @@ namespace perlin::server::bedrock {
         return chance > r.NextFloat() ? blocks.deepslate : blocks.stone;
     }
 
-    uint16_t TerrainFill::VeinBlock(float veininess, const std::function<std::pair<float, float>()>& ridges,
-                                    int x, int y, int z, uint16_t fallback) const {
+    template <class Ridges>
+    uint16_t TerrainFill::VeinBlock(float veininess, Ridges&& ridges, int x, int y, int z,
+                                    uint16_t fallback) const {
         const Vein& vein = veininess > 0.0f ? copper : iron;
         const float above = static_cast<float>(y) - static_cast<float>(vein.minY);
         if (NotLessOrEqual(0.0f, above))
@@ -391,7 +368,7 @@ namespace perlin::server::bedrock {
             }
         };
 
-        CellKind Classify(const NoiseChunk& noise, int cx, int cy, int cz, int yLow, bool veins) {
+        CellKind Classify(const NoiseChunk& noise, int cx, int cy, int cz, int yLow) {
             Range main, noodle, ra, rb, va, vb;
             float veinStrength = 0.0f;
             for (int a = 0; a < 2; a++)
@@ -415,7 +392,7 @@ namespace perlin::server::bedrock {
                 return CellKind::Mixed;
             const int yHigh = yLow + kCellHeight - 1;
             const bool veinAbsent = veinStrength < 0.39f || va.ClearOfZero(0.085f) || vb.ClearOfZero(0.085f);
-            if (veins && yHigh >= -60 && yLow <= 50 && !veinAbsent)
+            if (yHigh >= -60 && yLow <= 50 && !veinAbsent)
                 return CellKind::Mixed;
             return CellKind::Solid;
         }
@@ -433,18 +410,15 @@ namespace perlin::server::bedrock {
         };
     }
 
-    void TerrainFill::Run(const BedrockTerrain& terrain, const NoiseChunk& noise, ProtoChunk& chunk,
-                          const SurfaceAt& surface) const {
-        const bool veins = terrain.OreVeinsEnabled();
+    void TerrainFill::Run(const BedrockTerrain& terrain, const NoiseChunk& noise, AquiferSampler& aquifer,
+                          ProtoChunk& chunk) const {
         const int minY = terrain.MinY();
         const int noiseCells = terrain.NoiseLevels() - 1;
-        AquiferSampler sampler(aquifer, terrain, surface, chunk.x, chunk.z);
-        const int dryAbove = sampler.DryAbove();
         std::vector<CellKind> kinds(static_cast<size_t>(16 * noiseCells));
         for (int index = 0; index < 16; index++)
             for (int cy = 0; cy < noiseCells; cy++)
                 kinds[static_cast<size_t>(index * noiseCells + cy)] =
-                    Classify(noise, index % 4, cy, index / 4, minY + cy * kCellHeight, veins);
+                    Classify(noise, index % 4, cy, index / 4, minY + cy * kCellHeight);
         auto put = [&](int lx, int y, int lz, uint16_t block) {
             const size_t column = static_cast<size_t>((lz << 4) | lx);
             chunk.blocks[static_cast<size_t>(y - minY) * 256 + column] = block;
@@ -460,7 +434,7 @@ namespace perlin::server::bedrock {
                 for (int cy = 0; cy < noiseCells; cy++) {
                     const int yLow = minY + cy * kCellHeight;
                     const CellKind kind = kinds[static_cast<size_t>((cz * 4 + cx) * noiseCells + cy)];
-                    if (kind == CellKind::Air && yLow >= dryAbove)
+                    if (kind == CellKind::Air && yLow >= aquifer.DryAbove())
                         continue;
                     if (kind == CellKind::Solid) {
                         for (int ly = 0; ly < kCellHeight; ly++)
@@ -510,14 +484,14 @@ namespace perlin::server::bedrock {
                         bool solid = value > 0.0f;
                         std::optional<AquiferSampler::Substance> substance;
                         if (!solid) {
-                            const auto found = sampler.At(x, y, z);
+                            const auto found = aquifer.At(x, y, z);
                             solid = value + found.barrier > 0.0f;
                             substance = found;
                         }
                         if (solid) {
                             const uint16_t fallback = DefaultBlock(x, y, z);
                             uint16_t block = fallback;
-                            if (veins && y >= -60 && y <= 50) {
+                            if (y >= -60 && y <= 50) {
                                 const float veininess = lazy(veinToggleL, &Corner::veinToggle).At(fy);
                                 block = VeinBlock(
                                     veininess,
@@ -530,10 +504,6 @@ namespace perlin::server::bedrock {
                             put(lx, y, lz, block);
                         } else if (substance && y < substance->level) {
                             put(lx, y, lz, substance->lava ? blocks.lava : blocks.water);
-                            if (substance->scheduleTick)
-                                chunk.fluidTicks.push_back(
-                                    FluidTick{static_cast<uint8_t>(lx), static_cast<uint8_t>(lz),
-                                              static_cast<int16_t>(y), substance->lava});
                         }
                     }
                 }

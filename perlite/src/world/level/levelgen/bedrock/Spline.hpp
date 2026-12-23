@@ -26,32 +26,6 @@ namespace perlin::server::bedrock {
         }
     };
 
-    // A value applied to every constant leaf of a spline (the amplified preset scales them).
-    struct LeafTransform {
-        enum class Kind { Identity, Scale, Hyperbola } kind = Kind::Identity;
-        float a = 0, b = 0, c = 0;
-        static LeafTransform Identity() {
-            return {};
-        }
-        static LeafTransform Scale(float belowZero, float aboveZero) {
-            return {Kind::Scale, belowZero, aboveZero, 0};
-        }
-        static LeafTransform Hyperbola(float base, float numerator, float shift) {
-            return {Kind::Hyperbola, base, numerator, shift};
-        }
-        float Apply(float v) const {
-            switch (kind) {
-            case Kind::Identity:
-                return v;
-            case Kind::Scale:
-                return v * (v < 0.0f ? a : b);
-            case Kind::Hyperbola:
-                return a - b / (v + c);
-            }
-            return v;
-        }
-    };
-
     class Spline {
     public:
         Spline(float constant) : constant(constant) {}
@@ -77,7 +51,7 @@ namespace perlin::server::bedrock {
     };
 
     float PeaksAndValleys(float weirdness);
-    Spline OverworldOffset(LeafTransform leaves);
-    Spline OverworldFactor(LeafTransform leaves);
-    Spline OverworldJaggedness(LeafTransform leaves);
+    Spline OverworldOffset();
+    Spline OverworldFactor();
+    Spline OverworldJaggedness();
 }

@@ -1,17 +1,13 @@
 #pragma once
 // The surface pass: bedrock floor, then each column's top, filler and sea-floor materials from its biome's
-// surface builder (overworld, swamp, frozen ocean, mesa, noise gradient), with the material adjustments,
-// steep-slope material, icebergs and badlands bands.
+// surface builder (overworld, swamp, frozen ocean, badlands), with icebergs and terracotta bands.
 
 #include "world/level/levelgen/bedrock/BiomeVolume.hpp"
 #include "world/level/levelgen/bedrock/Fill.hpp"
-#include "world/level/levelgen/bedrock/Pack.hpp"
 
 #include <algorithm>
 #include <array>
 #include <memory>
-#include <optional>
-#include <unordered_map>
 #include <vector>
 
 namespace perlin::server::bedrock {
@@ -53,7 +49,7 @@ namespace perlin::server::bedrock {
 
     struct SurfacePalette {
         uint16_t air = 0, bedrock, stone, water, lava, sand, redSand, suspiciousSand, sandstone, redSandstone,
-                 gravel, ice, packedIce, blueIce, snowBlock, coarseDirt, grassBlock, netherrack, hardenedClay;
+                 gravel, ice, packedIce, blueIce, snowBlock, coarseDirt, grassBlock, hardenedClay;
         std::array<uint16_t, 16> terracotta;
         std::array<uint16_t, 7> foundation;
         SurfacePalette();
@@ -68,31 +64,34 @@ namespace perlin::server::bedrock {
         }
     };
 
-    struct BiomeSurface;
+    struct Materials {
+        uint16_t top, mid, seaFloor, foundation;
+    };
+
+    struct BiomeSurface {
+        enum class Builder : uint8_t { None, Overworld, Swamp, FrozenOcean, Badlands };
+        Builder builder = Builder::None;
+        float temperature = 0;
+        bool partiallyFrozen = false, pillars = false, hasForest = false;
+        Materials materials{};
+    };
 
     class SurfacePass {
     public:
-        SurfacePass(int64_t seed, const PositionalFactory& factory, const Pack& pack);
-        ~SurfacePass();
-        void Build(const BedrockTerrain& terrain, ProtoChunk& chunk, const BiomeVolume& biomes) const;
-        // A biome's base temperature and whether it is partially frozen, from its document.
-        std::optional<std::pair<float, bool>> Climate(int biomeId) const;
-        // Temperature at a block, cooled with height, as snow and ice placement read it.
-        float TemperatureAt(int biomeId, int x, int y, int z, int seaLevel) const;
+        SurfacePass(int64_t seed, const PositionalFactory& factory);
+        void Build(const BedrockTerrain& terrain, ProtoChunk& chunk, const BiomeVolume& biomes,
+                   const SurfaceWindow& preliminary) const;
 
     private:
-        struct Temperature;
-        std::array<int, 256> BuildColumns(const BedrockTerrain& terrain, ProtoChunk& chunk,
-                                          const BiomeVolume& biomes) const;
-        void BuildGradients(ProtoChunk& chunk, const BiomeVolume& biomes,
-                            const std::array<int, 256>& lowerBounds) const;
-        bool IsSteep(const ProtoChunk& chunk, const std::array<int, 256>& tops, int lx, int lz,
-                     const struct Steep& steep) const;
+        // A column of the chunk with what its biome puts on it.
+        struct Site;
+        bool BuildIceberg(Site& site) const;
+        void BuildBadlands(Site& site, MersenneTwister& random) const;
+        float TemperatureAt(const BiomeSurface& surface, int x, int z) const;
 
         SurfacePalette palette;
-        std::unordered_map<int, std::unique_ptr<BiomeSurface>> biomes; // by biome id
-        PerlinSimplex depth, adjustment, swamp;
-        std::unique_ptr<Temperature> temperature;
+        std::array<BiomeSurface, 256> biomes; // by network id
+        PerlinSimplex depth, swamp, frozenMajor, frozenMinor;
         NormalNoise icebergSurface, icebergPillar, icebergRoof;
         PositionalFactory icebergFactory;
         NormalNoise clayBandsOffset, badlandsSurface, badlandsPillar, badlandsRoof;

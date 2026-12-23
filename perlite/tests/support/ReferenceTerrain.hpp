@@ -1,19 +1,11 @@
 #pragma once
-#include "world/level/levelgen/bedrock/Overworld.hpp"
 #include "world/level/levelgen/Generator.hpp"
 
 namespace perlin::server::test {
-    inline std::unique_ptr<TerrainBackend> ReferenceBackend(const std::string& data, const std::string& pack,
-                                                            uint64_t seed, int dimension, bool structures,
-                                                            std::string& error) {
+    inline std::unique_ptr<TerrainBackend> ReferenceBackend(uint64_t seed, int dimension, bool structures) {
         ServerConfig config;
         config.seed = seed;
-        config.generator = "bedrock";
-        config.dataDir = data;
-        config.referencePack = pack;
         config.generateStructures = structures;
-        if (dimension == kOverworld)
-            return bedrock::OverworldBackend::Create(config, error);
         return CreateTerrainBackend(config, dimension);
     }
 
