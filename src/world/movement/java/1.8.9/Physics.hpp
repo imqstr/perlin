@@ -12,7 +12,7 @@
 
 namespace perlin::physics::java189 {
     constexpr double kEyeHeight = 1.62f;
-    constexpr double kSneakEyeHeight = 1.54f;
+    constexpr double kSneakEyeHeight = 1.62f - 0.08f; // EntityPlayer.getEyeHeight, in float
     constexpr double kHeight = 1.8f;
     constexpr double kHalfWidth = 0.6f / 2.0;
     constexpr double kStep = 0.6f;
@@ -31,6 +31,9 @@ namespace perlin::physics::java189 {
         float speed = 0.1f, flySpeed = 0.05f;
         int jumpBoost = 0, depthStrider = 0;
         bool jump = false, sneak = false, sprint = false, flying = false, noClip = false, usingItem = false;
+        // Entity.onEntityUpdate runs before EntityPlayerSP.onLivingUpdate toggles flight, so the
+        // first water query of a tick still uses the previous flag.
+        std::optional<bool> flyingAtTickStart;
     };
     // Shared pre-Flattening travel primitives. Version wrappers specify only
     // differences verified against their reference client.
@@ -303,7 +306,7 @@ namespace perlin::physics::java189 {
     template <class W> inline void RefreshWater(State& s, const W& w, bool pushedByWater);
     template <class W>
     inline void Move(State& s, const W& w, double x, double y, double z, bool sneak, bool noClip,
-                     bool pushedByWater = true, double ledgeDepth = 1.0) {
+                     bool flying = false, double ledgeDepth = 1.0) {
         const Box original = Body(s);
         const bool wasGround = s.onGround;
         if (!noClip && s.javaWebPending) {
@@ -366,7 +369,7 @@ namespace perlin::physics::java189 {
         s.box = moved.box;
         s.hasBox = true;
         if (!s.inWater)
-            RefreshWater(s, w, pushedByWater);
+            RefreshWater(s, w, !flying);
         if (s.onGround)
             s.fallDistance = 0;
         else if (moved.y < 0)
@@ -384,32 +387,31 @@ namespace perlin::physics::java189 {
                 s.vy = 0;
         }
         // onEntityCollidedWithBlock (walking on slime) runs before doBlockCollisions,
-        // and only when onGround; sneak-edge movement skips walking callbacks.
-        if (s.onGround && !(wasGround && sneak) && floor.surface == 1 && !sneak && std::abs(s.vy) < .1) {
+        // and only when onGround; sneak-edge movement skips walking callbacks, and
+        // EntityPlayer.canTriggerWalking is false in flight.
+        if (s.onGround && !flying && !(wasGround && sneak) && floor.surface == 1 && !sneak &&
+            std::abs(s.vy) < .1) {
             const double factor = .4 + std::abs(s.vy) * .2;
             s.vx *= factor;
             s.vz *= factor;
         }
         // Vanilla invokes block collision callbacks after moving. Web affects the next move.
+        // ChunkProviderClient.chunkExists is always true, so World.isAreaLoaded never skips
+        // these on the client. Missing chunks read as air.
         const auto& b = moved.box;
-        bool callbacksLoaded = true;
-        for (int cx = Floor(b.x0 + .001) >> 4; cx <= (Floor(b.x1 - .001) >> 4); ++cx)
-            for (int cz = Floor(b.z0 + .001) >> 4; cz <= (Floor(b.z1 - .001) >> 4); ++cz)
-                callbacksLoaded &= w.CollisionChunkReady(cx, cz);
-        if (callbacksLoaded)
-            for (int xx = Floor(b.x0 + .001); xx <= Floor(b.x1 - .001); ++xx)
-                for (int zz = Floor(b.z0 + .001); zz <= Floor(b.z1 - .001); ++zz)
-                    for (int yy = Floor(b.y0 + .001); yy <= Floor(b.y1 - .001); ++yy) {
-                        const auto& shape = w.Query(xx, yy, zz);
-                        if (shape.web) {
-                            s.javaWebPending = true;
-                            s.fallDistance = 0;
-                        }
-                        if (shape.speedFactor < 1) {
-                            s.vx *= .4;
-                            s.vz *= .4;
-                        }
+        for (int xx = Floor(b.x0 + .001); xx <= Floor(b.x1 - .001); ++xx)
+            for (int zz = Floor(b.z0 + .001); zz <= Floor(b.z1 - .001); ++zz)
+                for (int yy = Floor(b.y0 + .001); yy <= Floor(b.y1 - .001); ++yy) {
+                    const auto& shape = w.Query(xx, yy, zz);
+                    if (shape.web && !flying) { // EntityPlayer.setInWeb
+                        s.javaWebPending = true;
+                        s.fallDistance = 0;
                     }
+                    if (shape.speedFactor < 1) {
+                        s.vx *= .4;
+                        s.vz *= .4;
+                    }
+                }
     }
     struct Medium {
         bool water = false, lava = false, ladder = false;
@@ -477,27 +479,22 @@ namespace perlin::physics::java189 {
         // the upper comparison uses the integer exclusive maximum Y.
         const int wx0 = Floor(water.x0), wx1 = Floor(water.x1 + 1), wy0 = Floor(water.y0),
                   wy1 = Floor(water.y1 + 1), wz0 = Floor(water.z0), wz1 = Floor(water.z1 + 1);
-        bool loaded = true;
-        for (int cx = wx0 >> 4; cx <= ((wx1 - 1) >> 4); ++cx)
-            for (int cz = wz0 >> 4; cz <= ((wz1 - 1) >> 4); ++cz)
-                loaded &= w.CollisionChunkReady(cx, cz);
-        if (loaded)
-            for (int x = wx0; x < wx1; ++x)
-                for (int y = wy0; y < wy1; ++y)
-                    for (int z = wz0; z < wz1; ++z) {
-                        const auto& shape = w.Query(x, y, z);
-                        if (shape.fluid != 1)
-                            continue;
-                        const auto depth = shape.fluidDepth;
-                        const double top = static_cast<float>(y + 1) - (depth >= 8 ? 1.f : depth + 1.f) / 9.f;
-                        if (wy1 >= top) {
-                            m.water = true;
-                            const auto f = WaterFlow(w, x, y, z, depth);
-                            m.flowX += f.x;
-                            m.flowY += f.y;
-                            m.flowZ += f.z;
-                        }
+        for (int x = wx0; x < wx1; ++x)
+            for (int y = wy0; y < wy1; ++y)
+                for (int z = wz0; z < wz1; ++z) {
+                    const auto& shape = w.Query(x, y, z);
+                    if (shape.fluid != 1)
+                        continue;
+                    const auto depth = shape.fluidDepth;
+                    const double top = static_cast<float>(y + 1) - (depth >= 8 ? 1.f : depth + 1.f) / 9.f;
+                    if (wy1 >= top) {
+                        m.water = true;
+                        const auto f = WaterFlow(w, x, y, z, depth);
+                        m.flowX += f.x;
+                        m.flowY += f.y;
+                        m.flowZ += f.z;
                     }
+                }
         return m;
     }
     inline void ApplyWater(State& s, const Medium& m, bool pushedByWater) {
@@ -626,7 +623,7 @@ namespace perlin::physics::java189 {
         // EntityLivingBase.isOnLadder explicitly excludes spectator players.
         if (c.noClip)
             medium.ladder = false;
-        ApplyWater(s, medium, !c.flying);
+        ApplyWater(s, medium, !c.flyingAtTickStart.value_or(c.flying));
         s.inLava = medium.lava;
         s.onClimbable = medium.ladder;
         if (!c.noClip)
@@ -692,7 +689,7 @@ namespace perlin::physics::java189 {
                     s.vy = 0;
                 s.fallDistance = 0;
             }
-            Move(s, w, s.vx, s.vy, s.vz, c.sneak && !c.noClip, c.noClip, false, rules.ledgeDepth);
+            Move(s, w, s.vx, s.vy, s.vz, c.sneak && !c.noClip, c.noClip, true, rules.ledgeDepth);
             s.vy = oldY * 0.6;
             s.vx *= friction;
             s.vz *= friction;
@@ -710,7 +707,7 @@ namespace perlin::physics::java189 {
                 accel += (c.speed - accel) * depth / 3.0f;
             }
             Accelerate(s, forward, right, accel, rules.modernYaw);
-            Move(s, w, s.vx, s.vy, s.vz, c.sneak, false, true, rules.ledgeDepth);
+            Move(s, w, s.vx, s.vy, s.vz, c.sneak, false, false, rules.ledgeDepth);
             s.vx *= friction;
             s.vz *= friction;
             s.vy *= medium.water ? static_cast<double>(0.8f) : 0.5;
@@ -755,7 +752,7 @@ namespace perlin::physics::java189 {
             s.vx *= double(.99f);
             s.vy *= double(.98f);
             s.vz *= double(.99f);
-            Move(s, w, s.vx, s.vy, s.vz, c.sneak, false, true, rules.ledgeDepth);
+            Move(s, w, s.vx, s.vy, s.vz, c.sneak, false, false, rules.ledgeDepth);
             return jumped;
         }
         const float friction = Friction(w, s);
@@ -771,7 +768,7 @@ namespace perlin::physics::java189 {
             s.fallDistance = 0;
         }
         double x = s.vx, y = s.vy, z = s.vz;
-        Move(s, w, x, y, z, c.sneak, false, true, rules.ledgeDepth);
+        Move(s, w, x, y, z, c.sneak, false, false, rules.ledgeDepth);
         if (s.horizontalCollision && w.Query(Floor(s.x), Floor(s.y), Floor(s.z)).climbable)
             s.vy = 0.2;
         // EntityLivingBase uses Java d2i (truncation) for this particular check.

@@ -3,6 +3,7 @@
 #include "network/java/JavaLegacyBlocks.hpp"
 #include "network/java/JavaNbt.hpp"
 #include "network/java/JavaTextures.hpp"
+#include <atomic>
 namespace perlin::java {
     inline bool SkipNbtPayload(Reader& in, uint8_t type, int depth, size_t& budget) {
         if (depth > 32 || budget == 0 || !in.ok)
@@ -64,10 +65,20 @@ namespace perlin::java {
         }
         return in.ok;
     }
+    inline uint64_t NextSlotObject() {
+        static std::atomic<uint64_t> next{0};
+        return ++next;
+    }
     struct Slot {
         int id = -1, count = 0, damage = 0;
         Bytes encoded;
-        bool operator==(const Slot&) const = default;
+        // Which ItemStack object this is. Every stack read from the server is a new object, and the
+        // client compares references to decide whether the item in use is still the held one.
+        uint64_t object = 0;
+        bool operator==(const Slot& other) const {
+            return id == other.id && count == other.count && damage == other.damage &&
+                   encoded == other.encoded;
+        }
     };
     inline bool ReadSlot(Reader& in, Slot& slot) {
         auto begin = in.at;
@@ -94,6 +105,7 @@ namespace perlin::java {
             return false;
         auto b = in.data.subspan(begin, in.at - begin);
         slot.encoded.assign(b.begin(), b.end());
+        slot.object = NextSlotObject();
         return true;
     }
     struct SlotDetails {

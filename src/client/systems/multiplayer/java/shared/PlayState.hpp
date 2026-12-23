@@ -11,6 +11,7 @@
 #include "network/java/JavaConnection.hpp"
 #include "network/java/JavaTextures.hpp"
 #include "network/java/JavaTeams.hpp"
+#include "network/java/JavaEntityPresence.hpp"
 #include "network/java/JavaMovement.hpp"
 #include "network/java/JavaPlayState.hpp"
 #include "network/java/JavaWindows.hpp"
@@ -116,6 +117,14 @@ namespace perlin::java {
         int sentViewDistance = -1;
         bool invulnerable = false;
         std::atomic<int> sprintState{-1};
+        // EntityPlayer.itemInUse (Slot::object), or zero.
+        std::atomic<uint64_t> itemInUse{0};
+        // 1.8.9 ticks the new player between S07 and the first S08, behind GuiDownloadTerrain
+        // when the dimension changed.
+        bool awaitingSpawn = false, terrainScreen = false;
+        // GuiDownloadTerrain closed since the last tick (Minecraft.setIngameFocus blocks clicks).
+        bool terrainClosed = false;
+        java::EntityPresence presence;
         java::MovementAttribute movementAttribute;
         java::v1122::AttackCooldown attackCooldown;
         std::optional<std::array<int, 3>> lookBlock;

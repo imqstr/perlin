@@ -12,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <string_view>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -34,6 +35,200 @@ namespace perlin {
             return;
         java::Count(slot, slot.count + delta);
         SyncInventoryLocked();
+    }
+
+    void java::InventoryActions::SetItemInUse(uint64_t object) {
+        game.javaPlay.itemInUse = object;
+    }
+
+    bool java::InventoryActions::OwnInventoryOpen() const {
+        std::lock_guard lock(game.statusMutex);
+        return game.inventoryWindow.open && game.javaPlay.inventory.window == 0;
+    }
+
+    namespace {
+        // ItemFood.getHealAmount. Fish depend on metadata.
+        int HealAmount(int id, int damage) {
+            switch (id) {
+            case 392:
+                return 1;
+            case 349:
+                return damage == 2 || damage == 3 ? 1 : 2;
+            case 357:
+            case 360:
+            case 365:
+            case 375:
+            case 394:
+            case 423:
+                return 2;
+            case 319:
+            case 363:
+            case 391:
+            case 411:
+                return 3;
+            case 260:
+            case 322:
+            case 367:
+                return 4;
+            case 350:
+                return damage == 1 ? 6 : damage == 2 || damage == 3 ? 1 : 5;
+            case 297:
+            case 393:
+            case 412:
+                return 5;
+            case 282:
+            case 366:
+            case 396:
+            case 424:
+                return 6;
+            case 320:
+            case 364:
+            case 400:
+                return 8;
+            case 413:
+                return 10;
+            default:
+                return 0;
+            }
+        }
+    }
+
+    void java::InventoryActions::FinishItemUse() {
+        const uint64_t object = game.javaPlay.itemInUse.exchange(0);
+        std::lock_guard lock(game.statusMutex);
+        auto& inventory = game.javaPlay.inventory;
+        auto& held = inventory.player[36 + std::clamp(game.inventory.selected, 0, 8)];
+        if (!object || held.object != object || java::Empty(held))
+            return;
+        const int id = held.id;
+        const bool creative = game.playerState.instabuild;
+        if (const int heal = HealAmount(id, held.damage)) {
+            // Item.onItemUseFinish also feeds the local FoodStats, which gate sprinting and eating.
+            auto& vitals = game.playerState.vitals;
+            vitals.hunger = std::min(vitals.hunger + static_cast<float>(heal), 20.0f);
+            if (id == 282 || id == 413)
+                held = java::MakeStack(281, 1, 0); // ItemSoup returns the bowl.
+            else
+                java::Count(held, held.count - 1);
+        } else if ((id == 373 || id == 335) && !creative) {
+            const int empty = id == 373 ? 374 : 325;
+            java::Count(held, held.count - 1);
+            if (java::Empty(held)) {
+                held = java::MakeStack(empty, 1, 0);
+            } else if (id == 373) {
+                java::Slot bottle = java::MakeStack(empty, 1, 0);
+                inventory.AddToPlayer(bottle, false);
+            }
+        }
+        SyncInventoryLocked();
+    }
+
+    namespace {
+        // Item.getMaxDamage for swords, tools, bows, shears, fishing rods and flint and steel.
+        int MaxDamage(int id) {
+            switch (id) {
+            case 268:
+            case 269:
+            case 270:
+            case 271:
+            case 290:
+                return 59;
+            case 272:
+            case 273:
+            case 274:
+            case 275:
+            case 291:
+                return 131;
+            case 256:
+            case 257:
+            case 258:
+            case 267:
+            case 292:
+                return 250;
+            case 283:
+            case 284:
+            case 285:
+            case 286:
+            case 294:
+                return 32;
+            case 276:
+            case 277:
+            case 278:
+            case 279:
+            case 293:
+                return 1561;
+            case 261:
+                return 384;
+            case 359:
+                return 238;
+            case 346:
+            case 259:
+                return 64;
+            default:
+                return 0;
+            }
+        }
+    }
+
+    void java::InventoryActions::DamageHeld(int amount) {
+        std::lock_guard lock(game.statusMutex);
+        auto& held = game.javaPlay.inventory.player[36 + std::clamp(game.inventory.selected, 0, 8)];
+        const int limit = java::Empty(held) ? 0 : MaxDamage(held.id);
+        if (!limit || amount <= 0 || game.playerState.instabuild)
+            return;
+        // EnchantmentDurability.negateDamage draws from the player's random generator.
+        int unbreaking = 0;
+        for (const auto& [id, level] : java::DescribeSlot(held).enchants)
+            if (id == 34)
+                unbreaking = level;
+        if (unbreaking > 0) {
+            static thread_local std::mt19937 random{std::random_device{}()};
+            int kept = 0;
+            for (int i = 0; i < amount; ++i)
+                kept += std::uniform_int_distribution<int>(0, unbreaking)(random) == 0;
+            amount = kept;
+            if (!amount)
+                return;
+        }
+        held.damage += amount;
+        if (held.damage > limit) {
+            held = {};
+        } else if (held.encoded.size() > 4) {
+            held.encoded[3] = static_cast<uint8_t>(held.damage >> 8);
+            held.encoded[4] = static_cast<uint8_t>(held.damage);
+        }
+        SyncInventoryLocked();
+    }
+
+    void java::InventoryActions::ReleaseBow(int ticks) {
+        const bool creative = game.playerState.instabuild;
+        const java::Slot bow = HeldStack();
+        bool infinite = creative;
+        for (const auto& [id, level] : java::DescribeSlot(bow).enchants)
+            infinite = infinite || (id == 51 && level > 0);
+        // InventoryPlayer.consumeInventoryItem searches the hotbar, then the main slots.
+        const auto arrow = [&]() -> java::Slot* {
+            auto& inventory = game.javaPlay.inventory;
+            for (int i = 0; i < 36; ++i)
+                if (auto& slot = inventory.player[i < 9 ? 36 + i : i]; slot.id == 262 && slot.count > 0)
+                    return &slot;
+            return nullptr;
+        };
+        float power = static_cast<float>(ticks) / 20.0f;
+        power = (power * power + power * 2.0f) / 3.0f;
+        if (static_cast<double>(power) < 0.1)
+            return;
+        {
+            std::lock_guard lock(game.statusMutex);
+            auto* slot = arrow();
+            if (!slot && !infinite)
+                return;
+            if (!infinite) {
+                java::Count(*slot, slot->count - 1);
+                SyncInventoryLocked();
+            }
+        }
+        DamageHeld(1);
     }
 
     java::Slot java::InventoryActions::HeldStack() const {

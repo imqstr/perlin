@@ -135,7 +135,10 @@ namespace perlin {
             // Protocol 763 applies rotation directly, including accumulated full turns.
             const float yaw = play.modern ? next.yaw : std::fmod(next.yaw, 360.0f);
             const float pitch = play.modern ? next.pitch : std::fmod(next.pitch, 360.0f);
-            const bool initial = !game.motionState.pose.known;
+            const bool initial = !game.motionState.pose.known || play.awaitingSpawn;
+            play.awaitingSpawn = false;
+            if (std::exchange(play.terrainScreen, false))
+                play.terrainClosed = true;
             play.position = next.position;
             game.motionState.pose = {
                 float(x), float(y), float(z), yaw, pitch, yaw, game.motionState.pose.onGround, true};
@@ -224,6 +227,8 @@ namespace perlin {
         play.passengers.clear();
         play.eyeHeight = 1.62f;
         play.cameraEntity = 0;
+        play.terrainScreen = true;
+        play.presence.Spawn(8.5, 65.0, 8.5, false);
         {
             std::lock_guard lock(world.settingsMutex);
             world.settings.known = true;
@@ -322,6 +327,16 @@ namespace perlin {
         game.javaSession->ResetMovement();
         play.position = {};
         play.sentSprint = play.sentSneak = false;
+        play.itemInUse = 0;
+        if (!play.modern && !game.IsJava1122()) {
+            // The player starts at WorldClient's initial spawn point (8, 64, 8), turned by
+            // PlayerControllerMP.flipPlayer, and ticks there until S08 arrives.
+            play.position = {8.5, 65.0, 8.5};
+            game.motionState.pose = {8.5f, 65.0f, 8.5f, -180.0f, 0.0f, -180.0f, false, true};
+            play.awaitingSpawn = true;
+            play.presence.Spawn(8.5, 65.0, 8.5, game.netLevel.JavaStatesSnapshot(0, 0) != nullptr);
+            play.terrainScreen = dimensionChanged;
+        }
         play.skyLight = dim == 0;
         play.wireDimension = dim;
         world.dimensionId = Dimension(dim);

@@ -7,6 +7,18 @@ namespace perlin {
         static void Initialize(GameSession& session) {
             session.loadProgress.initializedSent = true;
         }
+        // A joined Java session whose packets are exchanged with the caller instead of a socket.
+        static void OpenJava(GameSession& session, java::Version version, java::Connection::Sink sink) {
+            session.SelectJavaVersion(version);
+            session.connectionState.serverProtocol = static_cast<int>(version);
+            session.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
+            session.blockPalette.SetSequential(false);
+            session.javaSession->OpenReplay("PerlinTest", "00000000-0000-0001-0000-000000000002",
+                                            std::move(sink));
+        }
+        static bool ReceiveJava(GameSession& session, uint32_t id, java::Reader& body) {
+            return session.javaPackets.Handle(id, body);
+        }
         static void SetUniqueId(GameSession& session, int64_t id) {
             session.motionState.uniqueId = id;
         }

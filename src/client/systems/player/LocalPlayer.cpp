@@ -322,6 +322,18 @@ namespace perlin {
                 sprinting = sneaking = swimming = crawling = gliding = false;
                 jumpHeld = sprintHeld = sneakHeld = prevForwardHigh = prevSneakInput = false;
                 sprintTapTicks = flyTapTicks = javaSprintTicks = 0;
+                if (session.javaPlayer.AwaitingSpawn()) {
+                    // Entity.preparePlayerToSpawn moves the new player up to the first free space.
+                    const LevelCollision level(session.NetLevel(), &blocks);
+                    while (state.y > 0.0 && state.y < 256.0 &&
+                           physics::java189::AnyCollision(level, physics::java189::Body(state)))
+                        ++state.y;
+                    javaYaw = pose.yaw;
+                    javaPitch = pose.pitch;
+                    camera.yaw = javaCameraYaw = pose.yaw + 90.0f;
+                    camera.pitch = javaCameraPitch = -pose.pitch;
+                }
+                javaHeadYaw = 0.0f;
             }
             previous = state;
             initialised = true;
@@ -396,7 +408,7 @@ namespace perlin {
         LevelCollision world(session.NetLevel(), &blocks);
         int javaTicks = 0;
         const bool javaMode = session.gameEdition() == SessionEdition::Java;
-        if (!session.Loading().Initialized()) {
+        if (!session.Loading().Initialized() && !(javaMode && session.javaPlayer.AwaitingSpawn())) {
             accumulator = 0.0;
             previous = state;
         } else if (javaMode) {
@@ -414,8 +426,13 @@ namespace perlin {
                 }
             }
             input.SetControlTick(tickCounter);
-            session.Entities().TickInterpolation();
+            // World.updateEntities updates the local player before the entities spawned after it.
+            const bool playerFirst = javaMode && session.ServerProtocol() == 47;
+            if (!playerFirst)
+                session.Entities().TickInterpolation();
             Tick(session, input, camera, world, beforeTick);
+            if (playerFirst)
+                session.Entities().TickInterpolation();
             correctionOffset.Tick();
             if (forcedYaw)
                 camera.yaw = *forcedYaw;

@@ -21,10 +21,12 @@
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
+#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -61,8 +63,11 @@ namespace perlin::interaction {
         int leftClickCounter = 0; // Minecraft.leftClickCounter
         int rightClickDelay = 0;  // Minecraft.rightClickDelayTimer
         java::Slot item;          // currentItemHittingBlock
+        uint64_t itemInUse = 0;   // itemInUse, as Slot::object
+        int hotbarKey = -1;       // hotbar key pressed since the last tick
         int attackPresses = 0, usePresses = 0, pickPresses = 0, dropPresses = 0, swapPresses = 0;
         bool dropAll = false;
+        std::bitset<kActionCount> queued; // presses of this frame that were already counted
     };
 
     struct RecentBreak {
@@ -148,6 +153,11 @@ namespace perlin::interaction {
         float RecordedBreakStep(GameSession& live) const;
         void TickRecordedMining(GameSession& live);
         void UpdateJavaInput(GameSession& live);
+        void QueueJavaPresses(GameSession& live);
+        void RunJavaInput(GameSession& live);
+        void RefreshJavaHands(GameSession& live);
+        void AimJavaTick(GameSession& live);
+        void SettleJavaItemUse(GameSession& live);
         void UpdateJavaItemUse(GameSession& live);
         void JavaSwing(GameSession& live, bool offhand = false);
         std::string BlockNameAt(GameSession& live, int x, int y, int z) const;
@@ -175,6 +185,13 @@ namespace perlin::interaction {
         bool JavaUseHeld1201(GameSession& live, const java::Slot& held, bool offhand);
         bool JavaUseHeld(GameSession& live, const java::Slot& held, bool offhand = false);
         void JavaRightClickMouse(GameSession& live);
+        // Set while a tick picks its target; rendering picks with the interpolated camera.
+        struct JavaTickAim {
+            glm::dvec3 eye, direction;
+        };
+        std::optional<JavaTickAim> javaTickAim;
+        std::vector<entity::Entity> javaTickEntities;
+        EquipmentSnapshot<GameSession::ItemStackInfo> javaEquipment;
         JavaController javaCtl;
         bool TrackCreativeHold(GameSession& live, const ui::HudItem& held);
         bool BreakCreativeTarget(GameSession& live, helddestroy::Target target);

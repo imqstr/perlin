@@ -424,7 +424,7 @@ int main() {
     s.y = 1.2;
     Check(Sense(w, s).water, "shallow flowing water uses integer cell bounds");
     w.loaded = false;
-    Check(!Sense(w, s).water, "unloaded region does not apply current");
+    Check(Sense(w, s).water, "a missing chunk nearby does not hide the water that is loaded");
     w.loaded = true;
     s.fallDistance = 9;
     c = {};

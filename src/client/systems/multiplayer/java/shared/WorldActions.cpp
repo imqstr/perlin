@@ -37,7 +37,8 @@ namespace perlin {
         void ParallelJavaSections(size_t count, const std::function<void(size_t)>& body) {
             // Small packets are cheaper on the packet coordinator. The budget reserves cores for mesh workers.
             if (count < 4 || DefaultRenderWorkers().decode == 0) {
-                for (size_t i = 0; i < count; ++i) body(i);
+                for (size_t i = 0; i < count; ++i)
+                    body(i);
                 return;
             }
             static ThreadPool pool(DefaultRenderWorkers().decode, false, "java-decode", true, 16);
@@ -193,6 +194,8 @@ namespace perlin {
 
         if (!SaneColumn(x, z) || (!modern && in.Remaining() < java::ColumnBytes(mask, sky, full)))
             return false;
+        if (full)
+            game.javaPlay.presence.ChunkReplaced(x, z);
         level.EnsureChunk(x, z, true);
         const auto target = level.CaptureChunkWriteTarget(x, z);
         JavaChunkLight lighting;
@@ -210,20 +213,24 @@ namespace perlin {
                 decoded[i].cells = modern->sections[i].states;
                 decoded[i].lighting = modern->sections[i].lighting;
             }
-            if (full) biomeColumn = std::make_shared<const std::array<uint8_t, 4096>>(
-                java::ExpandBiomes(std::span<const uint8_t>(modern->biomes)));
+            if (full)
+                biomeColumn = std::make_shared<const std::array<uint8_t, 4096>>(
+                    java::ExpandBiomes(std::span<const uint8_t>(modern->biomes)));
         } else {
             const auto bytes = in.Raw(java::ColumnBytes(mask, sky, full));
-            if (!in.ok) return false;
+            if (!in.ok)
+                return false;
             decoded.resize(std::popcount(mask));
             size_t ordinal = 0;
             for (int y = 0; y < 16; ++y)
-                if (mask & (1u << y)) decoded[ordinal++].y = y;
+                if (mask & (1u << y))
+                    decoded[ordinal++].y = y;
             ParallelJavaSections(decoded.size(), [&](size_t i) {
                 java::DecodeLegacySection(bytes, decoded.size(), i, sky, decoded[i]);
             });
-            if (full) biomeColumn = std::make_shared<const std::array<uint8_t, 4096>>(
-                java::ExpandBiomes(bytes.last(256)));
+            if (full)
+                biomeColumn =
+                    std::make_shared<const std::array<uint8_t, 4096>>(java::ExpandBiomes(bytes.last(256)));
         }
         // Resolve IDs on the coordinator: palette insertion and its caches are mutable.
         // Workers subsequently read only this immutable table and their own section.
@@ -235,7 +242,10 @@ namespace perlin {
         for (const auto& entry : decoded)
             for (const auto raw : entry.cells) {
                 if (raw >= resolved.size()) {
-                    if (!fallbackResolved) { fallback = ResolveBlock(16); fallbackResolved = true; }
+                    if (!fallbackResolved) {
+                        fallback = ResolveBlock(16);
+                        fallbackResolved = true;
+                    }
                 } else if (!resolved[raw]) {
                     mappedIds[raw] = ResolveBlock(raw);
                     resolved[raw] = true;
@@ -249,7 +259,10 @@ namespace perlin {
             auto& entry = prepared[sectionIndex];
             entry.y = y;
             lighting.sections[y] = std::make_shared<const std::array<uint8_t, 4096>>(data.lighting);
-            if (std::ranges::none_of(data.cells, [](auto raw) { return raw != 0; })) return;
+            if (std::ranges::none_of(data.cells, [](auto raw) {
+                    return raw != 0;
+                }))
+                return;
             states.sections[y] = std::make_shared<const JavaChunkStates::Section>(data.cells);
             std::array<uint16_t, 4096> mapped;
             auto& coords = contextualBySection[sectionIndex];
@@ -272,7 +285,8 @@ namespace perlin {
                 for (auto& entry : prepared)
                     entry.biomes = biomeColumn;
             }
-            if (!level.SetJavaColumn(x, z, prepared, std::move(states), std::move(lighting), mask, full, target))
+            if (!level.SetJavaColumn(x, z, prepared, std::move(states), std::move(lighting), mask, full,
+                                     target))
                 return false;
             JavaBlockSnapshotReader reader(game.netLevel);
             for (const auto& c : contextual)
@@ -631,7 +645,8 @@ namespace perlin {
                 const auto name = play.modern ? game.javaInventory.DescribeItem(m.item).name
                                   : modern    ? java::v1122::ItemName(m.item.id, m.item.damage)
                                               : java::ItemName(m.item.id, m.item.damage);
-                entities.SetHeld(eid, name, m.item.damage, game.javaInventory.DescribeItem(m.item).headTexture);
+                entities.SetHeld(eid, name, m.item.damage,
+                                 game.javaInventory.DescribeItem(m.item).headTexture);
             }
             if (frame && m.type == 0 && m.index == 9) {
                 entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(m.integer & 7));

@@ -223,6 +223,8 @@ namespace perlin::java {
 
         if (!valid)
             return false;
+        if (sink)
+            return sink(id, body);
         Bytes frame = Frame(id, body, compression);
         if (frame.empty())
             return false;
@@ -235,8 +237,10 @@ namespace perlin::java {
         ++txPackets;
         return true;
     }
-    void Connection::OpenReplay(Version replayVersion, std::string name, std::string playerUuid) {
+    void Connection::OpenReplay(Version replayVersion, std::string name, std::string playerUuid,
+                                Sink destination) {
         replay = true;
+        sink = std::move(destination);
         version = replayVersion;
         username = std::move(name);
         uuid = std::move(playerUuid);
@@ -244,6 +248,8 @@ namespace perlin::java {
     }
 
     bool Connection::Send(uint32_t id, std::span<const uint8_t> body) {
+        if (replay && sink)
+            return SendFrame(id, body);
         if (replay)
             return true;
         std::lock_guard lock(sendMutex);

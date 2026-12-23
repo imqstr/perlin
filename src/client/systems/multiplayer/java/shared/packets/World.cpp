@@ -53,6 +53,7 @@ namespace perlin {
                 game.netLevel.RemoveChunk(x, z);
                 game.blockEntities.RemoveChunk(x, z);
                 game.javaWorld.RefreshColumnBorder(x, z);
+                play.presence.ChunkUnloaded(x, z);
                 return true;
             } // doPreChunk(x, z, false)
             // Chunk.fillChunk reads only the bytes it needs; a short array fails in the
