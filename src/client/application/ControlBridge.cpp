@@ -67,7 +67,7 @@ namespace perlin {
         InputManager& inputManager = ctx.inputManager;
         LocalPlayer& player = ctx.player;
         Camera& camera = ctx.camera;
-        GameSession* session = ctx.session;
+        GameSession* session = ctx.live;
         input.pauseOnLostFocus = false;
         inputManager.SetControlTick(player.TickCount());
         for (const auto& c : control->TakeCommands()) {
@@ -106,7 +106,7 @@ namespace perlin {
                 else
                     input.OnMouseUp(c.button, false);
             } else if (c.op == "command" || c.op == "chat") {
-                if (!ctx.sessionReady || !session || session->GetState() != GameSession::State::InGame)
+                if (!session || session->GetState() != GameSession::State::InGame)
                     state.commandError = "Not connected";
                 else if (!(c.op == "command" ? session->SendCommand(c.text) : session->SendChat(c.text)))
                     state.commandError = "Send failed";
@@ -127,7 +127,7 @@ namespace perlin {
         Input& input = ctx.input;
         LocalPlayer& player = ctx.player;
         Camera& camera = ctx.camera;
-        GameSession* session = ctx.session;
+        GameSession* session = ctx.live;
         LevelRenderer* levelRenderer = ctx.levelRenderer;
         RenderContext* renderer = ctx.renderer;
         auto& out = state;
@@ -149,8 +149,8 @@ namespace perlin {
         out.flying = player.Flying();
         out.yaw = camera.yaw;
         out.pitch = camera.pitch;
-        out.connectionState = session ? static_cast<int>(session->GetState()) : 0;
-        out.connected = session && session->GetState() == GameSession::State::InGame;
+        out.connectionState = ctx.session ? static_cast<int>(ctx.session->GetState()) : 0;
+        out.connected = ctx.session && ctx.session->GetState() == GameSession::State::InGame;
         out.initialized = session && session->Loading().Initialized();
         out.sleeping = session && session->Player().Sleeping();
         out.dimension = session ? session->World().DimensionId() : 0;
@@ -160,7 +160,7 @@ namespace perlin {
         out.predictionHistorySize = player.PredictionHistorySize();
         out.authTick = session ? session->Movement().LastAuthTick() : 0;
         out.corrections = session ? session->Movement().CorrectionCount() : 0;
-        out.error = session ? session->LastError() : std::string();
+        out.error = ctx.session ? ctx.session->LastError() : std::string();
         out.effectIds.clear();
         out.actors.clear();
         if (session) {

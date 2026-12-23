@@ -166,6 +166,7 @@ namespace perlin {
         bool Connect(const std::string& host, uint16_t port);
         void FailConnect(std::string error);
         void Update();
+        void StartRequestedTransfer();
         void Disconnect();
         // Retirement is sticky: an abandoned session must never publish another world.
         void CancelConnect() noexcept;

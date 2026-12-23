@@ -229,6 +229,8 @@ namespace perlin {
     }
 
     void ClientApplication::updateServerCameraEffects() {
+        if (session && session->Transferring())
+            return;
         cameraDetached = false;
         if (!(sessionReady && session)) {
             if (cameraModeForced) {
@@ -318,7 +320,7 @@ namespace perlin {
         auto& lastHurtCount = loop->lastHurtCount;
         auto& lastHurtSerial = loop->lastHurtSerial;
         auto& hurtSession = loop->hurtSession;
-        if (sessionReady && session && !session->Transferring()) {
+        if (OwnedSession()) {
             const uint32_t hurts = session->Player().HurtCount();
             const auto source = session->Player().LatestHurtSource();
             if (hurtSession != session.get()) {

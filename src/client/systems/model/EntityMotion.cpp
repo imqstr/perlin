@@ -93,7 +93,6 @@ namespace perlin::entity {
 
     void EntityTracker::Move(uint64_t rid, glm::dvec3 pos, float pitch, float yaw, float headYaw,
                              bool onGround, MoveKind kind, uint64_t ticks, bool forceCompletion) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
@@ -114,7 +113,6 @@ namespace perlin::entity {
 
     void EntityTracker::MoveJava(uint64_t rid, glm::dvec3 position, bool relative, bool hasPosition,
                                  std::optional<float> yaw, std::optional<float> pitch, bool onGround) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
@@ -150,7 +148,6 @@ namespace perlin::entity {
     }
 
     void EntityTracker::CorrectJavaVehicle(uint64_t rid, glm::dvec3 pos, float yaw, float pitch) {
-        std::lock_guard lock(mutex);
         auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
@@ -166,7 +163,6 @@ namespace perlin::entity {
         ++e.moveSerial;
     }
     void EntityTracker::SetJavaKnockbackResistance(uint64_t rid, double value) {
-        std::lock_guard lock(mutex);
         auto it = actors->byRuntime.find(rid);
         if (it != actors->byRuntime.end() && it->second.javaEdition && std::isfinite(value))
             it->second.javaKnockbackResistance = std::clamp(value, 0.0, 1.0);
@@ -176,7 +172,6 @@ namespace perlin::entity {
         if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z))
             return false;
 
-        std::lock_guard lock(mutex);
         auto it = actors->byRuntime.find(target.runtimeId);
         if (it == actors->byRuntime.end())
             return false;
@@ -195,7 +190,6 @@ namespace perlin::entity {
     bool EntityTracker::PredictJavaVehicle(const Entity& mount, glm::dvec3 pos, glm::dvec3 velocity,
                                            float yaw, float pitch, bool ground,
                                            std::optional<std::array<bool, 2>> paddles) {
-        std::lock_guard lock(mutex);
         auto it = actors->byRuntime.find(mount.runtimeId);
         if (it == actors->byRuntime.end() || it->second.spawnSerial != mount.spawnSerial ||
             it->second.javaVehicleCorrectionSerial != mount.javaVehicleCorrectionSerial)
@@ -216,7 +210,6 @@ namespace perlin::entity {
         return true;
     }
     void EntityTracker::RotateJavaHead(uint64_t rid, float head) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
@@ -225,7 +218,6 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetJavaPlayerInfo(const std::string& uuid, const std::string& name, int mode) {
-        std::lock_guard lock(mutex);
         for (auto& [rid, e] : actors->byRuntime)
             if (e.isPlayer && e.uuid == uuid) {
                 e.javaEdition = true;
@@ -237,7 +229,6 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetJavaSkinParts(uint64_t rid, uint8_t parts) {
-        std::lock_guard lock(mutex);
         if (auto it = actors->byRuntime.find(rid); it != actors->byRuntime.end())
             it->second.javaSkinParts = parts & 0x7f;
     }
@@ -245,7 +236,6 @@ namespace perlin::entity {
     void EntityTracker::MoveDelta(uint64_t rid, const double* x, const double* y, const double* z,
                                   const float* pitch, const float* yaw, const float* headYaw, bool onGround,
                                   bool teleport, uint64_t ticks, bool forceCompletion) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
@@ -301,7 +291,6 @@ namespace perlin::entity {
     }
 
     void EntityTracker::RotateHead(uint64_t rid, float pitch, float headYaw, bool onGround) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
@@ -318,7 +307,6 @@ namespace perlin::entity {
     }
 
     std::optional<glm::dvec3> EntityTracker::ServerPosition(uint64_t rid) const {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return std::nullopt;
@@ -329,12 +317,10 @@ namespace perlin::entity {
     }
 
     void EntityTracker::TickInterpolation() {
-        std::lock_guard lock(mutex);
         tickActors(actors->world);
     }
 
     void EntityTracker::SetMotion(uint64_t rid, glm::dvec3 velocity, std::optional<bool> onGround) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
@@ -366,14 +352,12 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetFuseLength(uint64_t rid, int ticks) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it != actors->byRuntime.end() && it->second.type == "minecraft:tnt")
             it->second.fuseTicks = std::clamp(ticks, 0, 72000);
     }
 
     void EntityTracker::ArrowShake(uint64_t rid) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end() || it->second.type != "minecraft:arrow")
             return;
@@ -387,12 +371,10 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetItemCollider(ItemCollider hit) {
-        std::lock_guard lock(mutex);
         actors->world.ctx().get<BlockCollision>().hits = std::move(hit);
     }
 
     void EntityTracker::SetPredictionTerrain(motion::Terrain world) {
-        std::lock_guard lock(mutex);
         actors->world.ctx().get<BlockCollision>().terrain = std::move(world);
     }
 }

@@ -101,12 +101,13 @@ namespace perlin {
             javaPlay.Update();
             return;
         }
-        if (connectionState.transferRequested && !connectionState.transferring &&
-            !bedrockSession.IsTransferWorker()) {
+        if (!connectionState.transferRequested || bedrockSession.IsTransferWorker())
+            bedrockSession.Update();
+    }
+
+    void GameSession::StartRequestedTransfer() {
+        if (connectionState.transferRequested && CanUpdate() && !bedrockSession.IsTransferWorker())
             bedrockSession.BeginTransfer();
-            return;
-        }
-        bedrockSession.Update();
     }
 
     bool GameSession::IsJava1122() const {

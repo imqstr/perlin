@@ -72,7 +72,9 @@ namespace perlin {
             std::erase_if(retiredSessions, [](const std::unique_ptr<GameSession>& s) {
                 return !s->Transferring();
             });
-        live = sessionReady && session && !session->Transferring() ? session.get() : nullptr;
+        if (sessionReady && session)
+            session->StartRequestedTransfer();
+        live = OwnedSession();
         if (live) {
             const physics::State& viewerState = player.State();
             live->Entities().SetViewer(live->Movement().RuntimeId(),

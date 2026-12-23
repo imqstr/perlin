@@ -13,7 +13,6 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -402,7 +401,7 @@ namespace perlin::entity {
         void SetSelf(uint64_t rid, const std::string& uuid);
 
         std::vector<Entity> Snapshot() const;
-        // Reads every entity under the lock without copying them.
+        // Reads every entity without copying them.
         void Visit(const std::function<void(const Entity&)>& visit) const;
         [[nodiscard]] std::optional<BossStatus> nearestBoss(glm::dvec3 viewer, double radius) const;
         void Snapshot(std::vector<Entity>& out, ThreadPool* helpers = nullptr) const;
@@ -415,26 +414,23 @@ namespace perlin::entity {
         std::optional<glm::dvec3> ServerPosition(uint64_t rid) const;
 
     private:
-        Entity* FindLocked(uint64_t rid);
-        void AttachSkinLocked(Entity& e);
-        Actor& PrepareSpawnLocked(uint64_t rid, int64_t uid, const std::string& type,
-                                  const std::string& uuid = {});
-        void UnindexLocked(const Entity& e) const;
-        void EraseActorLocked(uint64_t rid);
-        void stepPickupsLocked() const;
-        void MarkDyingLocked(Entity& e);
-        void ReviveLocked(Entity& e);
-        void StepCorpsesLocked() const;
-        mutable std::mutex mutex;
+        Entity* FindActor(uint64_t rid);
+        void AttachSkin(Entity& e);
+        Actor& PrepareSpawn(uint64_t rid, int64_t uid, const std::string& type, const std::string& uuid = {});
+        void Unindex(const Entity& e) const;
+        void EraseActor(uint64_t rid);
+        void stepPickups() const;
+        void MarkDying(Entity& e);
+        void Revive(Entity& e);
+        void StepCorpses() const;
         struct ActorRegistry;
         std::unique_ptr<ActorRegistry> actors;
-        // Valid under mutex. Inserts change size and erases invalidate the order,
-        // including a despawn and respawn within one frame.
+        // Inserts change the size and erases invalidate the order, even within one frame.
         mutable std::vector<const Entity*> snapshotOrder;
         mutable std::vector<const Entity*> collisionCandidates;
         mutable bool collisionDirty = true;
-        void RefreshSnapshotOrderLocked() const;
-        void InvalidateOrderLocked() const {
+        void RefreshSnapshotOrder() const;
+        void InvalidateOrder() const {
             snapshotOrder.clear();
             collisionCandidates.clear();
             collisionDirty = true;

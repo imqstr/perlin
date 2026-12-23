@@ -31,8 +31,7 @@ namespace perlin::entity {
     EntityTracker::~EntityTracker() = default;
 
     void EntityTracker::Clear() {
-        std::lock_guard lock(mutex);
-        InvalidateOrderLocked();
+        InvalidateOrder();
         std::vector<const Entity*>().swap(snapshotOrder);
         std::vector<const Entity*>().swap(collisionCandidates);
         actors->clear();
@@ -59,7 +58,6 @@ namespace perlin::entity {
             states.push_back(animation);
         };
 
-        std::lock_guard lock(mutex);
         for (const uint64_t id : targets) {
             if (id != 0 && id == localRuntimeId)
                 play(localServerAnimations);
@@ -69,12 +67,10 @@ namespace perlin::entity {
     }
 
     ServerAnimations EntityTracker::LocalServerAnimations() const {
-        std::lock_guard lock(mutex);
         return localServerAnimations;
     }
 
     void EntityTracker::CopyLocalPresentation(Entity& self) const {
-        std::lock_guard lock(mutex);
         self.serverAnimations = localServerAnimations;
         self.props = localProps;
         self.propText = localPropText;
@@ -82,12 +78,10 @@ namespace perlin::entity {
     }
 
     bool EntityTracker::StartLocalEmote(emotes::Id id) {
-        std::lock_guard lock(mutex);
         return localEmote.Start(id, SimClock::Now());
     }
 
     bool EntityTracker::StartRemoteEmote(uint64_t rid, emotes::Id id) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (!rid || rid == selfRuntime || it == actors->byRuntime.end())
             return false;
@@ -98,7 +92,6 @@ namespace perlin::entity {
     }
 
     void EntityTracker::ClearServerAnimations() {
-        std::lock_guard lock(mutex);
         localServerAnimations.clear();
         localEmote = {};
         for (auto& [id, actor] : actors->byRuntime) {
@@ -107,7 +100,7 @@ namespace perlin::entity {
         }
     }
 
-    void EntityTracker::AttachSkinLocked(Entity& e) {
+    void EntityTracker::AttachSkin(Entity& e) {
         if (!e.isPlayer)
             return;
         const auto it = skins.find(e.uuid);
@@ -115,31 +108,31 @@ namespace perlin::entity {
             e.skin = it->second;
     }
 
-    void EntityTracker::UnindexLocked(const Entity& e) const {
+    void EntityTracker::Unindex(const Entity& e) const {
         const auto it = byUnique.find(e.uniqueId);
         if (it != byUnique.end() && it->second == e.runtimeId)
             byUnique.erase(it);
     }
 
-    void EntityTracker::EraseActorLocked(uint64_t rid) {
+    void EntityTracker::EraseActor(uint64_t rid) {
         if (const auto it = actors->byRuntime.find(rid); it != actors->byRuntime.end()) {
-            UnindexLocked(it->second);
-            InvalidateOrderLocked();
+            Unindex(it->second);
+            InvalidateOrder();
             actors->destroy(it->second);
         }
     }
 
-    Actor& EntityTracker::PrepareSpawnLocked(uint64_t rid, int64_t uid, const std::string& type,
-                                             const std::string& uuid) {
+    Actor& EntityTracker::PrepareSpawn(uint64_t rid, int64_t uid, const std::string& type,
+                                       const std::string& uuid) {
         collisionDirty = true;
         if (const auto previous = byUnique.find(uid); previous != byUnique.end() && previous->second != rid)
-            EraseActorLocked(previous->second);
+            EraseActor(previous->second);
         // A retained corpse has already been unindexed by Remove(). A new spawn
         // supersedes it, even when the server assigns a different runtime ID.
         for (auto handle : actors->world.view<Corpse>()) {
             const auto& actor = actors->world.get<Actor>(handle);
             if (actor.uniqueId == uid) {
-                EraseActorLocked(actor.runtimeId);
+                EraseActor(actor.runtimeId);
             }
         }
         if (const auto existing = actors->byRuntime.find(rid);
@@ -147,7 +140,7 @@ namespace perlin::entity {
             existing->second.type == type && existing->second.uuid == uuid && !existing->second.dying &&
             !existing->second.localOnly)
             return existing->second;
-        EraseActorLocked(rid);
+        EraseActor(rid);
         auto& e = actors->create(rid);
         actors->assignType(e, type);
         e.uniqueId = uid;
@@ -162,8 +155,7 @@ namespace perlin::entity {
     void EntityTracker::AddPlayer(uint64_t rid, int64_t uid, const std::string& uuid, const std::string& name,
                                   glm::dvec3 feetPos, float pitch, float yaw, float headYaw, uint64_t flags,
                                   const std::string& mainHand, bool javaEdition) {
-        std::lock_guard lock(mutex);
-        Actor& e = PrepareSpawnLocked(rid, uid, "minecraft:player", uuid);
+        Actor& e = PrepareSpawn(rid, uid, "minecraft:player", uuid);
         e.isPlayer = true;
         e.javaEdition = javaEdition;
         e.uuid = uuid;
@@ -184,17 +176,16 @@ namespace perlin::entity {
         e.mainHandCrossbow = {};
         e.mainHandHeadTexture.clear();
         e.isSelf = rid == selfRuntime && rid != 0;
-        ReviveLocked(e);
+        Revive(e);
         ++e.moveSerial;
         byUnique[uid] = rid;
-        AttachSkinLocked(e);
+        AttachSkin(e);
     }
 
     void EntityTracker::AddEntity(uint64_t rid, int64_t uid, const std::string& type, glm::dvec3 feetPos,
                                   float pitch, float yaw, float headYaw, uint64_t flags, float scale,
                                   int variant, int markVariant, int color, bool javaEdition) {
-        std::lock_guard lock(mutex);
-        Actor& e = PrepareSpawnLocked(rid, uid, type);
+        Actor& e = PrepareSpawn(rid, uid, type);
         auto& world = actors->world;
         e.javaEdition = javaEdition;
         if (const auto profile = motion::Profile(type, javaEdition)) {
@@ -236,15 +227,14 @@ namespace perlin::entity {
         if (!e.javaEdition)
             actors->settleTnt(e);
         ++e.moveSerial;
-        ReviveLocked(e);
+        Revive(e);
         byUnique[uid] = rid;
     }
 
     void EntityTracker::AddItem(uint64_t rid, int64_t uid, glm::dvec3 pos, const std::string& name, int count,
                                 int aux, uint32_t blockRuntimeId, bool enchanted,
                                 const std::string& headTexture) {
-        std::lock_guard lock(mutex);
-        Actor& e = PrepareSpawnLocked(rid, uid, "minecraft:item");
+        Actor& e = PrepareSpawn(rid, uid, "minecraft:item");
         e.isItem = true;
         e.pos = e.prevPos = pos;
         e.itemName = name;
@@ -260,7 +250,6 @@ namespace perlin::entity {
     }
 
     bool EntityTracker::UpsertLocalActor(uint64_t rid, const LocalActor& actor) {
-        std::lock_guard lock(mutex);
         if (!IsLocalActorId(rid) || !ValidLocalActor(actor))
             return false;
         const auto uid = static_cast<int64_t>(rid);
@@ -304,24 +293,21 @@ namespace perlin::entity {
     }
 
     bool EntityTracker::RemoveLocalActor(uint64_t rid) {
-        std::lock_guard lock(mutex);
         auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end() || !it->second.localOnly)
             return false;
-        EraseActorLocked(rid);
+        EraseActor(rid);
         return true;
     }
 
     void EntityTracker::RemoveRuntime(uint64_t rid) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
-        EraseActorLocked(rid);
+        EraseActor(rid);
     }
 
     void EntityTracker::Remove(int64_t uid) {
-        std::lock_guard lock(mutex);
         std::erase_if(pendingBedrockRides, [uid](const auto& ride) {
             return ride.first == uid || ride.second == uid;
         });
@@ -346,16 +332,16 @@ namespace perlin::entity {
             return;
         }
 
-        InvalidateOrderLocked();
+        InvalidateOrder();
         actors->destroy(actor->second);
     }
 
-    void EntityTracker::ReviveLocked(Entity& e) {
+    void EntityTracker::Revive(Entity& e) {
         e.dying = false;
         actors->world.remove<Death, Corpse>(actors->byRuntime.at(e.runtimeId).handle);
     }
 
-    void EntityTracker::MarkDyingLocked(Entity& e) {
+    void EntityTracker::MarkDying(Entity& e) {
         // Bedrock cushions break in place even when the server sends a mob death event.
         if (!e.javaEdition && e.type == "minecraft:cushion") {
             return;
@@ -366,7 +352,7 @@ namespace perlin::entity {
         }
     }
 
-    void EntityTracker::StepCorpsesLocked() const {
+    void EntityTracker::StepCorpses() const {
         auto retained = actors->world.view<Corpse>();
         if (retained.empty()) {
             return;
@@ -375,7 +361,7 @@ namespace perlin::entity {
         for (auto handle : retained) {
             const auto* death = actors->world.try_get<Death>(handle);
             if (!death || now >= death->startMs + kDeathMs) {
-                InvalidateOrderLocked();
+                InvalidateOrder();
                 actors->destroy(actors->world.get<Actor>(handle));
             }
         }
@@ -383,7 +369,6 @@ namespace perlin::entity {
 
     void EntityTracker::SetVehicle(int64_t riderUid, int64_t vehicleUid,
                                    std::optional<JavaPassengerSeat> seat) {
-        std::lock_guard lock(mutex);
         const auto u = byUnique.find(riderUid);
         if (u == byUnique.end())
             return;
@@ -396,9 +381,8 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetBedrockVehicle(int64_t riderUid, int64_t vehicleUid) {
-        std::lock_guard lock(mutex);
         if (const auto rider = byUnique.find(riderUid); rider != byUnique.end()) {
-            if (auto* e = FindLocked(rider->second)) {
+            if (auto* e = FindActor(rider->second)) {
                 e->vehicleUid = vehicleUid;
                 return;
             }
@@ -414,18 +398,16 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetRiderSeatOffset(uint64_t rid, const std::array<float, 3>& offset) {
-        std::lock_guard lock(mutex);
-        if (auto* e = FindLocked(rid); e && e->isPlayer)
+        if (auto* e = FindActor(rid); e && e->isPlayer)
             e->riderSeatOffset = offset;
     }
 
     void EntityTracker::ApplyRiderRotation(uint64_t rid, const BedrockRiderRotation& rotation) {
-        std::lock_guard lock(mutex);
-        if (auto* e = FindLocked(rid); e && e->isPlayer)
+        if (auto* e = FindActor(rid); e && e->isPlayer)
             e->riderRotation.Merge(rotation);
     }
 
-    Entity* EntityTracker::FindLocked(uint64_t rid) {
+    Entity* EntityTracker::FindActor(uint64_t rid) {
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return nullptr;
@@ -433,8 +415,7 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetFlags(uint64_t rid, uint64_t flags) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             if ((entity->flags ^ flags) & flag::Stackable)
                 collisionDirty = true;
             entity->flags = flags;
@@ -443,26 +424,22 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetFlagsExtended(uint64_t rid, uint64_t flags) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->flagsExtended = flags;
     }
 
     void EntityTracker::SetCrawling(uint64_t rid, bool crawling) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->crawling = crawling;
     }
 
     void EntityTracker::SetScale(uint64_t rid, float scale) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->scale = scale;
     }
 
     void EntityTracker::SetBoundingBox(uint64_t rid, float width, float height) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             if (width >= 0.0f)
                 entity->boxWidth = width;
             if (height >= 0.0f)
@@ -472,29 +449,25 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetNameTag(uint64_t rid, const std::string& nameTag) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             entity->nameTag = nameTag;
             entity->nameTagKnown = true;
         }
     }
 
     void EntityTracker::SetAlwaysShowNameTag(uint64_t rid, bool alwaysShow) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->alwaysShowNameTag = alwaysShow;
     }
 
     void EntityTracker::SetScoreTag(uint64_t rid, const std::string& scoreTag) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->scoreTag = scoreTag;
     }
 
     void EntityTracker::SetVariant(uint64_t rid, std::optional<int> variant, std::optional<int> markVariant,
                                    std::optional<int> color) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             if (variant)
                 entity->variant = *variant;
             if (markVariant)
@@ -505,47 +478,41 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetHealth(uint64_t rid, float health) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             entity->health = health;
             if (health <= 0.0f && !entity->isItem)
-                MarkDyingLocked(*entity);
+                MarkDying(*entity);
             else if (health > 0.0f && !actors->world.all_of<Corpse>(actors->byRuntime.at(rid).handle))
-                ReviveLocked(*entity);
+                Revive(*entity);
         }
     }
 
     void EntityTracker::SetAttribute(uint64_t rid, const std::string& name, float min, float value,
                                      float max) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             if (entity->attributes.size() < 64 || entity->attributes.contains(name))
                 entity->attributes.Set(name, {min, value, max});
         }
     }
 
     void EntityTracker::SetTarget(uint64_t rid, int64_t targetUid) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->targetUid = targetUid;
     }
 
     void EntityTracker::SetOwner(uint64_t rid, int64_t ownerUid) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->ownerUid = ownerUid;
     }
 
     void EntityTracker::Die(uint64_t rid) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
-            MarkDyingLocked(*entity);
+        if (auto* entity = FindActor(rid))
+            MarkDying(*entity);
     }
 
     void EntityTracker::SetHeld(uint64_t rid, const std::string& item, int aux,
                                 const std::string& headTexture, CrossbowState crossbow) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             if (entity->mainHand != item)
                 entity->spearRecoil = {};
             entity->mainHand = item;
@@ -557,8 +524,7 @@ namespace perlin::entity {
 
     void EntityTracker::SetOffHand(uint64_t rid, const std::string& item, int aux,
                                    const std::string& headTexture, CrossbowState crossbow) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             if (entity->offHand != item)
                 entity->offhandSpearRecoil = {};
             entity->offHand = item;
@@ -570,8 +536,7 @@ namespace perlin::entity {
 
     void EntityTracker::SetArmor(uint64_t rid, int slot, const std::string& item, int64_t color,
                                  bool enchanted) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             if (slot >= 0 && slot < 4) {
                 entity->armor[slot] = item;
                 entity->armorColor[slot] = color;
@@ -581,20 +546,17 @@ namespace perlin::entity {
     }
 
     void EntityTracker::Jump(uint64_t rid) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid); entity && entity->isPlayer)
+        if (auto* entity = FindActor(rid); entity && entity->isPlayer)
             entity->jumpSerial++;
     }
 
     void EntityTracker::Hurt(uint64_t rid) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->hurtSerial++;
     }
 
     void EntityTracker::Swing(uint64_t rid, std::optional<bool> offhand) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             entity->swingSerial++;
             entity->swingOffhand = offhand;
         }
@@ -616,8 +578,7 @@ namespace perlin::entity {
         default:
             return;
         }
-        std::lock_guard lock(mutex);
-        auto* entity = FindLocked(rid);
+        auto* entity = FindActor(rid);
         if (!entity || !entity->isPlayer)
             return;
 
@@ -647,8 +608,7 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SpearHit(uint64_t rid) {
-        std::lock_guard lock(mutex);
-        if (auto* entity = FindLocked(rid)) {
+        if (auto* entity = FindActor(rid)) {
             if (perlin::bedrock::FindSpear(entity->mainHand))
                 entity->spearRecoil.Hit(SimClock::Now());
             else if (perlin::bedrock::FindSpear(entity->offHand))
@@ -660,7 +620,6 @@ namespace perlin::entity {
         const auto* spear = perlin::bedrock::FindSpear(item);
         if (!spear)
             return;
-        std::lock_guard lock(mutex);
         if (slot != localSpearSlot || spear->item != localSpearItem)
             localSpearRecoil = {};
         localSpearSlot = slot;
@@ -669,29 +628,25 @@ namespace perlin::entity {
     }
 
     perlin::bedrock::SpearRecoil EntityTracker::LocalSpearRecoil(std::string_view item, int slot) const {
-        std::lock_guard lock(mutex);
         return slot == localSpearSlot && item == localSpearItem ? localSpearRecoil
                                                                 : perlin::bedrock::SpearRecoil{};
     }
 
     void EntityTracker::SetProperty(uint64_t rid, const std::string& key, float value) {
-        std::lock_guard lock(mutex);
         if (rid && rid == selfRuntime)
             localProps.Set(key, value);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->props.Set(key, value);
     }
 
     void EntityTracker::SetPropertyText(uint64_t rid, const std::string& key, const std::string& text) {
-        std::lock_guard lock(mutex);
         if (rid && rid == selfRuntime)
             localPropText.Set(key, text);
-        if (auto* entity = FindLocked(rid))
+        if (auto* entity = FindActor(rid))
             entity->propText.Set(key, text);
     }
 
     void EntityTracker::SetSkin(const std::string& uuid, std::shared_ptr<const SkinData> skin, bool listed) {
-        std::lock_guard lock(mutex);
         if (listed || skins.contains(uuid))
             skins[uuid] = skin;
         for (auto& [rid, e] : actors->byRuntime)
@@ -700,12 +655,10 @@ namespace perlin::entity {
     }
 
     void EntityTracker::RemoveSkin(const std::string& uuid) {
-        std::lock_guard lock(mutex);
         skins.erase(uuid);
     }
 
     bool EntityTracker::Find(uint64_t rid, Entity& out) const {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return false;
@@ -714,7 +667,6 @@ namespace perlin::entity {
     }
 
     bool EntityTracker::FindUnique(int64_t uid, Entity& out) const {
-        std::lock_guard lock(mutex);
         const auto u = byUnique.find(uid);
         if (u == byUnique.end())
             return false;
@@ -726,7 +678,6 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetSelf(uint64_t rid, const std::string& uuid) {
-        std::lock_guard lock(mutex);
         if (selfRuntime != rid) {
             localProps = {};
             localPropText = {};
@@ -745,19 +696,17 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetViewer(uint64_t rid, glm::dvec3 feet) {
-        std::lock_guard lock(mutex);
         viewerRuntime = rid;
         viewerFeet = feet;
     }
 
     void EntityTracker::Pickup(uint64_t rid, uint64_t collector) {
-        std::lock_guard lock(mutex);
         const auto it = actors->byRuntime.find(rid);
         if (it == actors->byRuntime.end())
             return;
         auto& item = it->second;
         if (!item.isItem) {
-            EraseActorLocked(rid);
+            EraseActor(rid);
             return;
         }
         if (!actors->world.all_of<Collected>(item.handle)) {
@@ -765,7 +714,7 @@ namespace perlin::entity {
         }
     }
 
-    void EntityTracker::stepPickupsLocked() const {
+    void EntityTracker::stepPickups() const {
         auto pickups = actors->world.view<Collected>();
         if (pickups.empty()) {
             return;
@@ -776,8 +725,8 @@ namespace perlin::entity {
             const auto& pickup = pickups.get<Collected>(handle);
             const double t = (now - pickup.startMs) / kPickupMs;
             if (t >= 1.0) {
-                UnindexLocked(item);
-                InvalidateOrderLocked();
+                Unindex(item);
+                InvalidateOrder();
                 actors->destroy(item);
                 continue;
             }
@@ -796,13 +745,11 @@ namespace perlin::entity {
     }
 
     void EntityTracker::Visit(const std::function<void(const Entity&)>& visit) const {
-        std::lock_guard lock(mutex);
         for (const auto& [rid, e] : actors->byRuntime)
             visit(e);
     }
 
     std::optional<BossStatus> EntityTracker::nearestBoss(glm::dvec3 viewer, double radius) const {
-        std::lock_guard lock(mutex);
         double nearest = radius * radius;
         const Entity* selected = nullptr;
         actors->visitBosses([&](const Entity& actor) {
@@ -828,19 +775,18 @@ namespace perlin::entity {
                           std::clamp(health / maximum, 0.f, 1.f)};
     }
 
-    void EntityTracker::RefreshSnapshotOrderLocked() const {
+    void EntityTracker::RefreshSnapshotOrder() const {
         if (snapshotOrder.size() == actors->byRuntime.size())
             return;
-        InvalidateOrderLocked();
+        InvalidateOrder();
         snapshotOrder.reserve(actors->byRuntime.size());
         for (const auto& [rid, e] : actors->byRuntime)
             snapshotOrder.push_back(&e);
     }
 
     void EntityTracker::Snapshot(std::vector<Entity>& out, ThreadPool* helpers) const {
-        std::lock_guard lock(mutex);
-        stepPickupsLocked();
-        StepCorpsesLocked();
+        stepPickups();
+        StepCorpses();
         out.resize(actors->byRuntime.size());
         if (!helpers || out.size() < 512) {
             size_t i = 0;
@@ -848,8 +794,8 @@ namespace perlin::entity {
                 out[i++] = e;
             return;
         }
-        RefreshSnapshotOrderLocked();
-        // No worker takes the tracker lock or modifies the map. The caller
+        RefreshSnapshotOrder();
+        // No worker modifies the map. The caller
         // drains ranges too, even if the pool is occupied with startup work.
         helpers->ParallelFor(
             out.size(),
@@ -860,9 +806,8 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SnapshotCollision(std::vector<CollisionActor>& out, bool includeMobs) const {
-        std::lock_guard lock(mutex);
-        stepPickupsLocked();
-        StepCorpsesLocked();
+        stepPickups();
+        StepCorpses();
         size_t i = 0;
         const auto copy = [&](const Entity& e) {
             if (i == out.size())
@@ -874,7 +819,7 @@ namespace perlin::entity {
             for (const auto& [rid, e] : actors->byRuntime)
                 copy(e);
         } else {
-            RefreshSnapshotOrderLocked();
+            RefreshSnapshotOrder();
             // Retain a conservative subset for ordinary movement. Read positions,
             // dimensions, edition and death state live. Riptide needs every mob.
             if (!includeMobs && collisionDirty) {
@@ -894,7 +839,6 @@ namespace perlin::entity {
     void EntityTracker::SnapshotJavaCollisionBoxes(int64_t ridingUid, std::vector<physics::Box>& out,
                                                    java::Version version) const {
         const bool modern = version != java::Version::Release189;
-        std::lock_guard lock(mutex);
         out.clear();
         for (const auto& [rid, e] : actors->byRuntime) {
             if (!e.javaEdition || e.dying || e.localOnly || rid == selfRuntime ||
@@ -920,7 +864,6 @@ namespace perlin::entity {
     }
 
     size_t EntityTracker::Count() const {
-        std::lock_guard lock(mutex);
         return actors->byRuntime.size();
     }
 }
@@ -932,8 +875,7 @@ namespace perlin::entity {
 
     void EntityTracker::SetBedState(uint64_t rid, std::optional<bool> actorAsleep,
                                     std::optional<bool> playerAsleep, std::optional<glm::ivec3> position) {
-        std::lock_guard lock(mutex);
-        Entity* e = FindLocked(rid);
+        Entity* e = FindActor(rid);
         if (!e)
             return;
         e->sleepExt = actorAsleep.value_or(e->sleepExt);
@@ -947,19 +889,17 @@ namespace perlin::entity {
     }
 
     void EntityTracker::WakePlayer(uint64_t rid) {
-        std::lock_guard lock(mutex);
-        if (auto* e = FindLocked(rid); e && e->isPlayer) {
+        if (auto* e = FindActor(rid); e && e->isPlayer) {
             e->sleeping = e->sleepExt = e->sleepPlayer = false;
             e->bedPosition.reset();
         }
     }
 
     void EntityTracker::SetSpectator(int64_t uid, bool spectator) {
-        std::lock_guard lock(mutex);
         const auto it = byUnique.find(uid);
         if (it == byUnique.end())
             return;
-        if (auto* e = FindLocked(it->second); e && e->isPlayer)
+        if (auto* e = FindActor(it->second); e && e->isPlayer)
             e->spectator = spectator;
     }
 }

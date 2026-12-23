@@ -652,6 +652,7 @@ namespace perlin {
         uint64_t seenPackets = game.PacketsReceived();
         while (!game.Cancelled() && game.state != GameSession::State::InGame &&
                game.state != GameSession::State::Failed) {
+            game.StartRequestedTransfer();
             game.Update();
             const uint64_t received = game.PacketsReceived();
             if (received != seenPackets) {

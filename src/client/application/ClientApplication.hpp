@@ -250,16 +250,14 @@ namespace perlin {
         void updateBenchmark(FrameContext& f);
         void finishBenchmark();
 
+        // The session while this thread owns it, not a connection or transfer worker.
+        GameSession* OwnedSession() const {
+            return sessionReady && session && !session->Transferring() ? session.get() : nullptr;
+        }
+
         ControlBridge::Context ControlContext() {
-            return {input,
-                    inputManager,
-                    player,
-                    camera,
-                    platform,
-                    session.get(),
-                    sessionReady.load(),
-                    levelRenderer.get(),
-                    renderer.get()};
+            return {input,          inputManager,        player,        camera, platform, session.get(),
+                    OwnedSession(), levelRenderer.get(), renderer.get()};
         }
 
         LaunchArgs args;

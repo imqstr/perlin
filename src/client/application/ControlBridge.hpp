@@ -26,7 +26,7 @@ namespace perlin {
             Camera& camera;
             AppPlatform* platform;
             GameSession* session;
-            bool sessionReady;
+            GameSession* live;
             LevelRenderer* levelRenderer;
             RenderContext* renderer;
         };
