@@ -59,7 +59,9 @@ namespace perlin::entity {
     using attachable::Pose;
     using molang::Value;
 
-    EntityRenderer::EntityRenderer() : uiAssets(ui::UiAssets::Instance()) {}
+    EntityRenderer::EntityRenderer(ui::UiAssets& uiAssets, ui::McFont& font, BlockPalette& palette,
+                                   ServerPacks& packs, material::Registry& materials)
+        : uiAssets(uiAssets), font(font), palette(palette), materials(materials), assets(packs, materials) {}
     EntityRenderer::~EntityRenderer() = default;
 
     void EntityRenderer::Initialize(RenderContext& r) {
@@ -512,20 +514,6 @@ namespace perlin::entity {
                                                                       : e.NameTagText();
         if (label.empty())
             return;
-        if (PERLIN_ENV("PERLIN_DEBUG_NAMETAGS") != nullptr) {
-            static std::unordered_set<std::string> seen;
-            if (seen.size() > 20000)
-                seen.clear();
-            std::string key = std::to_string(e.runtimeId) + "|" + std::string(label);
-            if (seen.insert(key).second) {
-                std::string flat(label);
-                for (char& c : flat)
-                    if (c == '\n')
-                        c = '|';
-                Log("nametag", "draw rid={} type={}{} taglen={} text={}", e.runtimeId, e.type,
-                    (e.isPlayer ? " player" : ""), e.nameTag.size(), flat);
-            }
-        }
         const auto hb = HitBox(e);
         Tag t;
         t.runtimeId = e.runtimeId;
@@ -557,7 +545,6 @@ namespace perlin::entity {
         if (tnt) {
             item.name = "minecraft:tnt";
         } else {
-            BlockPalette& palette = BlockPalette::Instance();
             const uint16_t local = palette.Intern(e.variant);
             item.name = palette.Name(local);
             item.blockRuntimeId = e.variant;

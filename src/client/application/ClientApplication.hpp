@@ -273,7 +273,12 @@ namespace perlin {
         std::unique_ptr<ui::Hud> hud;
         ui::HudState hudState;
         HandRenderer handRenderer;
-        entity::EntityRenderer entityRenderer;
+        ui::UiAssets& uiAssets = ui::UiAssets::Instance();
+        BlockPalette& blockPalette = BlockPalette::Instance();
+        ui::McFont& uiFont = ui::McFont::Instance();
+        ServerPacks& serverPacks = ServerPacks::Instance();
+        entity::EntityRenderer entityRenderer{uiAssets, uiFont, blockPalette, serverPacks,
+                                              material::Registry::Instance()};
         WeatherRenderer weather;
         particle::ParticleSystem particles;
         particle::DataParticles dataParticles;
@@ -318,11 +323,7 @@ namespace perlin {
         float hudPartial = 0.0f;
         bool uiClickWasDown = false;
         TexturePack& texturePack = TexturePack::Instance();
-        ui::UiAssets& uiAssets = ui::UiAssets::Instance();
-        BlockPalette& blockPalette = BlockPalette::Instance();
         LightRegistry& lightRegistry = LightRegistry::Instance();
-        ui::McFont& uiFont = ui::McFont::Instance();
-        ServerPacks& serverPacks = ServerPacks::Instance();
         audio::AudioDirector CreateAudioDirector();
         audio::AudioDirector audioDirector = CreateAudioDirector();
         interaction::Player CreatePlayerInteraction();

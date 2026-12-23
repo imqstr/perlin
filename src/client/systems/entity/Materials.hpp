@@ -41,7 +41,7 @@ namespace perlin::entity {
 
     class MaterialLibrary {
     public:
-        void Load(const std::string& root);
+        void Load(const std::string& root, material::Registry& registry);
         void LoadDetached(const std::string& root, material::Mode mode);
         void AddDirectory(const std::string& dir);
         MaterialInfo Find(const std::string& name) const;

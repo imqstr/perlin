@@ -5,6 +5,7 @@
 #include "client/systems/multiplayer/bedrock/Emote.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 #include "network/Stream.hpp"
+#include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/ItemFixtures.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
@@ -66,7 +67,9 @@ namespace {
         boat.prevPos = {11, 65, 21};
         boat.prevYaw = 0;
         std::vector<entity::Entity> actors{boat, actor};
-        entity::EntityRenderer renderer;
+        entity::EntityRenderer renderer{selftest::G().uiAssets, selftest::G().mcFont,
+                                        selftest::G().blockPalette, selftest::G().serverPacks,
+                                        selftest::G().materials};
         renderer.ResolveSeats(actors, true);
         Check(actors[1].pos == actor.pos && actors[1].riderRootYOffset == -3 &&
                   actors[1].Has(entity::flag::Riding) && actors[1].yaw == actor.headYaw,

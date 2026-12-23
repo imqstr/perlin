@@ -23,7 +23,9 @@ namespace {
         std::unique_ptr<ui::Hud> hud;
         ui::HudState hudState;
         HandRenderer handRenderer;
-        entity::EntityRenderer entityRenderer;
+        entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
+                                              selftest::G().blockPalette, selftest::G().serverPacks,
+                                              selftest::G().materials};
         audio::AudioEngine audioEngine;
         audio::SoundSystem sounds{audioEngine};
         ui::ChatLog chat;
@@ -122,7 +124,7 @@ namespace {
         Write(base + "/attachables/elytra.json", stockArmor);
         auto& overlays = selftest::G().serverPacks;
         overlays.Clear();
-        entity::EntityAssets sync;
+        entity::EntityAssets sync(overlays, selftest::G().materials);
         sync.Configure(base);
         const auto overlay = MakeZip(
             directory + "/rig.mcpack",
@@ -135,7 +137,7 @@ namespace {
         overlays.SetRoot(directory + "/mounted");
         overlays.Replace({{overlay, "player-rig-test", ""}});
         sync.SyncOverlays();
-        entity::EntityAssets async;
+        entity::EntityAssets async(overlays, selftest::G().materials);
         for (int i = 0; i < 500 && !async.ConfigureAsync(base); ++i)
             Pause(10);
         t.Check(async.Current(), "the background asset load publishes the mounted stack");

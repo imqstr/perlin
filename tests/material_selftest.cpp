@@ -224,7 +224,7 @@ int main() {
     Expect(fromDisk.Find("clouds") != nullptr, "builtins fill gaps");
     {
         perlin::entity::MaterialLibrary library;
-        library.Load(dir.string());
+        library.Load(dir.string(), material::Registry::Instance());
         using Blend = perlin::entity::MaterialInfo::Blend;
         Expect(library.Find("perlin_test_material").blend == Blend::AlphaTest,
                "cache stores unknown material fallback");
@@ -238,7 +238,7 @@ int main() {
                "pack override invalidates material cache");
         Expect(library.Find("perlin_test_material").blend == Blend::Additive,
                "repeated material lookup preserves blend");
-        library.Load(dir.string());
+        library.Load(dir.string(), material::Registry::Instance());
         Expect(library.Find("perlin_test_material").blend == Blend::AlphaTest,
                "material reload invalidates cache");
     }

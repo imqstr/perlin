@@ -63,7 +63,9 @@ namespace {
         std::unique_ptr<ui::Hud> hud;
         ui::HudState hudState;
         HandRenderer handRenderer;
-        entity::EntityRenderer entityRenderer;
+        entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
+                                              selftest::G().blockPalette, selftest::G().serverPacks,
+                                              selftest::G().materials};
         audio::AudioEngine audioEngine;
         audio::SoundSystem sounds{audioEngine};
         ui::ChatLog chat;

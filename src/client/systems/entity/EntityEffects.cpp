@@ -14,7 +14,6 @@
 #include "client/systems/entity/CapePhysics.hpp"
 
 #include <cstdio>
-#include "util/Env.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
@@ -56,7 +55,7 @@ namespace perlin::entity {
     using molang::Value;
 
     namespace {
-        void StyleFromMaterial(UiDraw& draw, const char* name) {
+        void StyleFromMaterial(UiDraw& draw, const material::Db& materials, const char* name) {
             const std::string_view materialName(name);
             if (materialName.starts_with("particles_"))
                 draw.material = DrawMaterial::Particle;
@@ -64,7 +63,7 @@ namespace perlin::entity {
                 draw.material = DrawMaterial::Nametag;
             else if (materialName == "cracks_overlay")
                 draw.material = DrawMaterial::Cracks;
-            const material::Def* def = material::Registry::Instance().Get().Find(name);
+            const material::Def* def = materials.Find(name);
             if (!def)
                 return;
             const MaterialInfo m = InfoFromDef(*def);
@@ -88,21 +87,15 @@ namespace perlin::entity {
     }
 
     void EntityRenderer::DrawShadow(const glm::dvec3& pos, float radius, float strength, const FrameIn& in) {
-        if (PERLIN_ENV("PERLIN_SHADOW_DEBUG"))
-            Log("shadow-0", "{} r {}", (in.groundY ? 1 : 0), radius);
         if (!in.groundY || radius <= 0.0f)
             return;
         // The shadow fades out by 16 blocks; skip the ground lookup beyond that.
         if (glm::dot(pos - in.camera, pos - in.camera) >= 256.0)
             return;
         const double ground = in.groundY(pos.x, pos.y + 0.5, pos.z);
-        if (PERLIN_ENV("PERLIN_SHADOW_DEBUG"))
-            Log("shadow-g", "y {} ground {}", pos.y, ground);
         if (ground < -500.0)
             return;
         const float height = static_cast<float>(pos.y - ground);
-        if (PERLIN_ENV("PERLIN_SHADOW_DEBUG"))
-            Log("shadow-in", "y {} ground {} r {}", pos.y, ground, radius);
         if (height < -0.5f || height > 2.0f * radius * 2.0f + 8.0f)
             return;
         const double camDist2 = glm::dot(pos - in.camera, pos - in.camera);
@@ -115,8 +108,6 @@ namespace perlin::entity {
             alpha *= std::clamp((l.x + l.y + l.z) / 3.0f, 0.0f, 1.0f);
         }
         alpha = std::clamp(alpha, 0.0f, 1.0f);
-        if (PERLIN_ENV("PERLIN_SHADOW_DEBUG"))
-            Log("shadow", "pos {} ground {} alpha {} r {}", pos.y, ground, alpha, radius);
         if (alpha <= 0.004f)
             return;
         if (!shadowTexture) {
@@ -410,9 +401,10 @@ namespace perlin::entity {
                 draw.texture = cached->second;
                 std::copy_n(&model[0][0], 16, draw.model);
                 draw.premultiplied = false;
-                StyleFromMaterial(draw, keyPair.second == 1
-                                            ? "particles_add"
-                                            : (keyPair.second >= 2 ? "particles_blend" : "particles_alpha"));
+                StyleFromMaterial(draw, materials.Get(),
+                                  keyPair.second == 1
+                                      ? "particles_add"
+                                      : (keyPair.second >= 2 ? "particles_blend" : "particles_alpha"));
                 draw.alphaCutoff = keyPair.second == 0 ? 0.5f : 0.02f;
 
                 if (keyPair.second == 3)
@@ -455,7 +447,7 @@ namespace perlin::entity {
             draw.texture = texture;
             std::copy_n(&model[0][0], 16, draw.model);
             draw.premultiplied = false;
-            StyleFromMaterial(draw, tile < 0 ? "particles_blend" : "particles_alpha");
+            StyleFromMaterial(draw, materials.Get(), tile < 0 ? "particles_blend" : "particles_alpha");
             draw.alphaCutoff = tile < 0 ? 0.02f : 0.5f;
             draw.emissive = 2;
             draw.shadowOnly = shadowOnlyPass;
@@ -466,7 +458,6 @@ namespace perlin::entity {
     void EntityRenderer::DrawNametags(const FrameIn& in) {
         if (tags.empty() || !renderer)
             return;
-        ui::McFont& font = ui::McFont::Instance();
         ui::SyncFontTexture(*renderer, font, fontSync, false);
         fontTexture = fontSync.handle;
         if (!fontTexture)
@@ -517,10 +508,10 @@ namespace perlin::entity {
         const bool java = bool(in.javaNameTag);
         const float kScale = java ? 0.026666667f : 0.025f;
         UiDraw styles[2][2];
-        StyleFromMaterial(styles[0][0], "name_tag_depth_tested");
-        StyleFromMaterial(styles[0][1], "name_tag");
-        StyleFromMaterial(styles[1][0], "name_text_depth_tested");
-        StyleFromMaterial(styles[1][1], "name_tag_text");
+        StyleFromMaterial(styles[0][0], materials.Get(), "name_tag_depth_tested");
+        StyleFromMaterial(styles[0][1], materials.Get(), "name_tag");
+        StyleFromMaterial(styles[1][0], materials.Get(), "name_text_depth_tested");
+        StyleFromMaterial(styles[1][1], materials.Get(), "name_tag_text");
         for (const auto& item : order) {
             const Tag& tag = tags[item.index];
             // Keep short labels in billboard space. Slot collisions only cause
@@ -785,7 +776,7 @@ namespace perlin::entity {
             draw.texture = it->second;
             std::copy_n(&model[0][0], 16, draw.model);
             draw.premultiplied = false;
-            StyleFromMaterial(draw, "cracks_overlay");
+            StyleFromMaterial(draw, materials.Get(), "cracks_overlay");
             draw.alphaCutoff = 0.5f;
             draw.emissive = 2;
             draw.shadowOnly = shadowOnlyPass;

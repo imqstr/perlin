@@ -383,7 +383,6 @@ namespace perlin::entity {
             return;
         if (uiAssets.VanillaRoot().empty())
             return;
-        ui::McFont& font = ui::McFont::Instance();
         ui::SyncFontTexture(*renderer, font, fontSync, false);
         fontTexture = fontSync.handle;
         const bool packLit = renderer->JavaPackDrawing();

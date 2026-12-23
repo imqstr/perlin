@@ -50,7 +50,9 @@ namespace {
         entity::EntityTracker previewEntities;
         LocalPlayer player;
         ui::ChatLog chat;
-        entity::EntityRenderer entityRenderer;
+        entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
+                                              selftest::G().blockPalette, selftest::G().serverPacks,
+                                              selftest::G().materials};
         audio::AudioEngine audioEngine;
         audio::SoundSystem sounds{audioEngine};
         particle::ParticleSystem particles;

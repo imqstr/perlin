@@ -93,7 +93,9 @@ namespace {
         int modSlotCalls = 0, modHudCalls = 0;
         bool covered = false, replayHides = false;
         std::unique_ptr<LevelRenderer> levelRenderer;
-        entity::EntityRenderer entityRenderer;
+        entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
+                                              selftest::G().blockPalette, selftest::G().serverPacks,
+                                              selftest::G().materials};
         std::optional<entity::Entity> dollSelf;
         screen::HudScreen hudScreen{screen::HudScreen::Deps{uiAssets,
                                                             underwater,

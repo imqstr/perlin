@@ -142,8 +142,8 @@ namespace perlin::entity {
         geometries = attachable::GeometryLibrary();
         if (root.empty())
             return;
-        materialLibrary.Load(root);
-        loadedMode = material::Registry::Instance().ModeValue();
+        materialLibrary.Load(root, materials);
+        loadedMode = materials.ModeValue();
         LoadAll();
         loaded = true;
         ++revision;
@@ -151,16 +151,14 @@ namespace perlin::entity {
     }
 
     bool EntityAssets::Current() const {
-        auto& packs = ServerPacks::Instance();
         return loaded && !packs.Mounting() && overlayGeneration == packs.Generation();
     }
 
     bool EntityAssets::ConfigureAsync(const std::string& newRoot) {
         if (newRoot.empty())
             return false;
-        auto& packs = ServerPacks::Instance();
         const uint32_t generation = packs.Generation();
-        const auto mode = material::Registry::Instance().ModeValue();
+        const auto mode = materials.ModeValue();
         if (loaded && root == newRoot && overlayGeneration == generation && loadedMode == mode) {
             if (stagedJob.valid() &&
                 stagedJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -217,7 +215,7 @@ namespace perlin::entity {
                 std::swap(javaAnimationOverrides, staged->javaAnimationOverrides);
                 std::swap(geometries, staged->geometries);
                 std::swap(materialLibrary, staged->materialLibrary);
-                material::Registry::Instance().SetRoot(root);
+                materials.SetRoot(root);
                 loaded = true;
                 ++revision;
                 // The old snapshot now lives in staged. Its CPU-only storage
@@ -229,7 +227,7 @@ namespace perlin::entity {
         if (packs.Generation() != generation || packs.Mounting())
             return loaded && root == newRoot;
         auto retired = std::move(staged);
-        staged = std::make_shared<EntityAssets>();
+        staged = std::make_shared<EntityAssets>(packs, materials);
         stagedRoot = newRoot;
         stagedGeneration = generation;
         stagedMode = mode;
@@ -250,10 +248,10 @@ namespace perlin::entity {
     }
 
     void EntityAssets::SyncOverlays() {
-        const uint32_t gen = ServerPacks::Instance().Generation();
-        if (gen == overlayGeneration || ServerPacks::Instance().Mounting())
+        const uint32_t gen = packs.Generation();
+        if (gen == overlayGeneration || packs.Mounting())
             return;
-        const std::vector<std::string> dirs = ServerPacks::Instance().Directories();
+        const std::vector<std::string> dirs = packs.Directories();
         if (!CanAppendOverlayStack(overlayDirs, dirs)) {
             const std::string keep = root;
             loaded = false;
@@ -468,13 +466,16 @@ namespace perlin::entity {
                     };
                     if (const Json* ride = findRide(*entity))
                         if (const Json* seat = ride->Find("seats")) {
-                            const Json* first =
-                                seat->IsArray() && !seat->ArrayOrEmpty().empty() ? &seat->ArrayOrEmpty()[0] : seat;
+                            const Json* first = seat->IsArray() && !seat->ArrayOrEmpty().empty()
+                                                    ? &seat->ArrayOrEmpty()[0]
+                                                    : seat;
                             if (const Json* pos = first->IsObject() ? first->Find("position") : nullptr)
-                                if (pos->IsArray() && pos->ArrayOrEmpty().size() >= 3 && pos->ArrayOrEmpty()[0].IsNumber())
-                                    seats[id->StringOrEmpty()] = {static_cast<float>(pos->ArrayOrEmpty()[0].NumberOr()),
-                                                         static_cast<float>(pos->ArrayOrEmpty()[1].NumberOr()),
-                                                         static_cast<float>(pos->ArrayOrEmpty()[2].NumberOr())};
+                                if (pos->IsArray() && pos->ArrayOrEmpty().size() >= 3 &&
+                                    pos->ArrayOrEmpty()[0].IsNumber())
+                                    seats[id->StringOrEmpty()] = {
+                                        static_cast<float>(pos->ArrayOrEmpty()[0].NumberOr()),
+                                        static_cast<float>(pos->ArrayOrEmpty()[1].NumberOr()),
+                                        static_cast<float>(pos->ArrayOrEmpty()[2].NumberOr())};
                         }
                 }
                 if (const Json* box = findBox(*entity)) {
@@ -482,7 +483,7 @@ namespace perlin::entity {
                     const Json* hgt = box->Find("height");
                     if (w && hgt && w->IsNumber() && hgt->IsNumber())
                         collisionBoxes[id->StringOrEmpty()] = {static_cast<float>(w->NumberOr()),
-                                                      static_cast<float>(hgt->NumberOr())};
+                                                               static_cast<float>(hgt->NumberOr())};
                 }
             }
         }

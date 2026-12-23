@@ -19,7 +19,9 @@ namespace {
         Camera camera;
         ui::ChatLog chat;
         ui::HudState hudState;
-        entity::EntityRenderer entityRenderer;
+        entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
+                                              selftest::G().blockPalette, selftest::G().serverPacks,
+                                              selftest::G().materials};
         audio::AudioEngine engine;
         audio::SoundSystem sounds{engine};
         std::unique_ptr<LevelRenderer> levelRenderer;

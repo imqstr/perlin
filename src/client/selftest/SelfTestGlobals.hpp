@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/gfx/MaterialDb.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/systems/renderer/gpu/ModGpuHub.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
@@ -16,6 +17,7 @@ namespace perlin::selftest {
         ui::UiAssets& uiAssets = ui::UiAssets::Instance();
         TexturePack& texturePack = TexturePack::Instance();
         ServerPacks& serverPacks = ServerPacks::Instance();
+        material::Registry& materials = material::Registry::Instance();
         ServerBlocks& serverBlocks = ServerBlocks::Instance();
         ui::JsonScreens& jsonScreens = ui::JsonScreens::Instance();
         ui::McFont& mcFont = ui::McFont::Instance();

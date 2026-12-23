@@ -17,7 +17,6 @@
 #include "client/systems/entity/CapePhysics.hpp"
 
 #include <cstdio>
-#include "util/Env.hpp"
 #include "util/SimClock.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Paths.hpp"
@@ -45,7 +44,6 @@
 #include <ranges>
 #include <cstdlib>
 #include <cstring>
-#include <iostream>
 #include "util/Log.hpp"
 #include "client/systems/resources/Brand.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
@@ -319,11 +317,6 @@ namespace perlin::entity {
                         textures.emplace(eyesKey, eyesTexture);
                 }
             }
-            if (PERLIN_ENV("PERLIN_ENTITY_DEBUG") && !warned["draw:" + e.type + texturePath]) {
-                warned["draw:" + e.type + texturePath] = true;
-                Log("entity", "  draw {} tex {} id {} scale {} pos {},{},{} quads {}", e.type, texturePath,
-                    texture, scale, v.pos.x, v.pos.y, v.pos.z, layer.quads.size());
-            }
             if (packSplit && layer.material.emissive == 3) {
                 texture = eyesTexture;
                 eyesTexture = 0;
@@ -499,13 +492,6 @@ namespace perlin::entity {
             if (!mesh && !vertices.empty())
                 mesh =
                     renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
-            if (PERLIN_ENV("PERLIN_ENTITY_DEBUG") && !warned["mesh:" + e.type] && !vertices.empty()) {
-                warned["mesh:" + e.type] = true;
-                std::cout << "[entity]   mesh " << mesh << " verts " << vertices.size() << " v0 "
-                          << vertices[0].x << "," << vertices[0].y << "," << vertices[0].z << " uv "
-                          << vertices[0].u << "," << vertices[0].v << " color " << std::hex
-                          << vertices[0].abgr << std::dec << std::endl;
-            }
             if (!mesh)
                 continue;
             pendingMeshes.push_back(mesh);
@@ -557,9 +543,6 @@ namespace perlin::entity {
                 draw.blendSrc = layer.material.blendSrc;
                 draw.blendDst = layer.material.blendDst;
             }
-            if (fpModel && PERLIN_ENV("PERLIN_FP_DEBUG"))
-                std::cout << "[fp] submit mesh=" << mesh << " tex=" << texture << " blend=" << draw.blend
-                          << " cutoff=" << draw.alphaCutoff << " verts=" << vertices.size() << std::endl;
             if (dollModel && dollClip) {
                 draw.scissor = true;
                 std::copy_n(dollClip, 4, draw.scissorRect);
@@ -710,33 +693,11 @@ namespace perlin::entity {
         layers.clear();
         float scale = 1.0f;
         const bool built = Build(e, v, in, layers, scale) && v.hasArmR;
-        if (PERLIN_ENV("PERLIN_FP_DEBUG"))
-            Log("fp", "built={} layers={} main='{}'", built, layers.size(), e.mainHand);
         if (built) {
-            const float eyeBlocks = static_cast<float>(kPlayerEye);
-            static const float eyeOverride =
-                PERLIN_ENV("PERLIN_FPEYE") ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_FPEYE"))) : 0.0f;
-            static const bool mirror = PERLIN_ENV("PERLIN_FPNOMIR") == nullptr;
-            const float eyePx = eyeOverride > 0 ? eyeOverride : eyeBlocks * 16.0f / scale;
-            const glm::mat4 flip = mirror ? glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, -1.0f))
-                                          : glm::rotate(glm::mat4(1.0f), 3.14159265f, glm::vec3(0, 1, 0));
+            const float eyePx = static_cast<float>(kPlayerEye) * 16.0f / scale;
+            const glm::mat4 flip = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, -1.0f));
             glm::mat4 m = state.viewEffect * flip * glm::scale(glm::mat4(1.0f), glm::vec3(scale / 16.0f)) *
                           glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -eyePx, 0.0f));
-            if (PERLIN_ENV("PERLIN_FP_DEBUG"))
-                for (const Layer& l : layers) {
-                    glm::vec3 lo(1e9f), hi(-1e9f), mlo(1e9f), mhi(-1e9f);
-                    for (const auto& q : l.quads)
-                        for (const auto& pt : q.p) {
-                            lo = glm::min(lo, pt);
-                            hi = glm::max(hi, pt);
-                            const glm::vec3 w = glm::vec3(m * glm::vec4(pt, 1.0f));
-                            mlo = glm::min(mlo, w);
-                            mhi = glm::max(mhi, w);
-                        }
-                    Log("fp", "layer {} quads={} model {},{},{} .. {},{},{} view {},{},{} .. {},{},{}",
-                        l.texture, l.quads.size(), lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, mlo.x, mlo.y, mlo.z,
-                        mhi.x, mhi.y, mhi.z);
-                }
             fpModel = &m;
             Draw(e, LookOf(e), v, layers, scale, in);
             fpModel = nullptr;

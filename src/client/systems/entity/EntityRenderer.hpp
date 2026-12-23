@@ -27,6 +27,7 @@
 #include "util/BoundedVectorPool.hpp"
 
 namespace perlin {
+    class BlockPalette;
     class HandRenderer;
 }
 
@@ -37,7 +38,8 @@ namespace perlin::ui {
 namespace perlin::entity {
     class EntityRenderer {
     public:
-        EntityRenderer();
+        EntityRenderer(ui::UiAssets& uiAssets, ui::McFont& font, BlockPalette& palette, ServerPacks& packs,
+                       material::Registry& materials);
         ~EntityRenderer();
         void Initialize(RenderContext& renderer);
         std::pair<float, float> HitBox(const Entity& e) const;
@@ -397,6 +399,9 @@ namespace perlin::entity {
 
         RenderContext* renderer = nullptr;
         ui::UiAssets& uiAssets;
+        ui::McFont& font;
+        BlockPalette& palette;
+        material::Registry& materials;
         EntityAssets assets;
         bool assetsReady = false;
         std::unordered_map<uint64_t, std::unique_ptr<View>> views;

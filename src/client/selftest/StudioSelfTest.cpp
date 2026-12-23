@@ -81,7 +81,9 @@ namespace {
         LocalPlayer player;
         ui::ChatLog chat;
         uint64_t ticks = 0;
-        entity::EntityRenderer entityRenderer;
+        entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
+                                              selftest::G().blockPalette, selftest::G().serverPacks,
+                                              selftest::G().materials};
         audio::AudioEngine engine;
         audio::SoundSystem sounds{engine};
         std::unique_ptr<LevelRenderer> levelRenderer;

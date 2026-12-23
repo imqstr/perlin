@@ -13,6 +13,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace perlin {
+    class ServerPacks;
+}
+
 namespace perlin::entity {
     struct ClientEntityDef {
         std::string identifier;
@@ -40,6 +44,8 @@ namespace perlin::entity {
 
     class EntityAssets {
     public:
+        EntityAssets(ServerPacks& packs, material::Registry& materials)
+            : packs(packs), materials(materials) {}
         void Configure(const std::string& root);
         bool ConfigureAsync(const std::string& root);
         void SyncOverlays();
@@ -73,6 +79,8 @@ namespace perlin::entity {
         bool Seat(const std::string& identifier, float& x, float& y, float& z) const;
 
     private:
+        ServerPacks& packs;
+        material::Registry& materials;
         struct NativePlayerRig {
             ClientEntityDef definition;
             std::unordered_map<std::string, RenderControllerDef> controllers;
