@@ -2,6 +2,7 @@
 #include "client/ui/Scene.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <memory>
@@ -20,6 +21,8 @@ namespace perlin::screen::wardrobe_ui {
         std::string error, png;
         bool slim = false;
         Texture image;
+        std::string portrait;
+        int originalHeight = 0;
     };
     void FetchSkin(const std::string& username, Lookup& result);
     inline bool ValidName(std::string_view name) {
@@ -32,6 +35,7 @@ namespace perlin::screen::wardrobe_ui {
         Sort sort = Sort::Recent;
         Menu menu = Menu::Closed;
         std::string search, confirmation, message, username, lookupMessage;
+        bool pin = false;
         bool focused = false, capeTarget = false, find = false, ready = false, reveal = false;
         std::shared_ptr<Lookup> lookup;
         float scroll = 0;
@@ -50,7 +54,7 @@ namespace perlin::screen::wardrobe_ui {
         }
         void ClearResult() {
             lookup.reset();
-            find = ready = false;
+            pin = find = ready = false;
             lookupMessage.clear();
         }
     };
@@ -61,8 +65,9 @@ namespace perlin::screen::wardrobe_ui {
         }
     };
     struct Layout {
-        Rect search, add, list, stage, preview, drop, arms, dialog, input, find;
-        std::array<Rect, 3> tabs, footer, tools, actions;
+        Rect search, add, list, stage, preview, drop, arms, dialog, input, find, star;
+        std::array<Rect, 3> tabs, footer, actions;
+        std::array<Rect, 4> tools;
         int rowHeight, thumb;
         Layout(int w, int h) {
             const int m = w >= 550 && h >= 270 ? 12 : 5, gap = 5;
@@ -83,6 +88,9 @@ namespace perlin::screen::wardrobe_ui {
             int dw = std::min(270, width), dh = std::min(143, h - 8);
             dialog = {(w - dw) / 2, (h - dh) / 2, dw, dh};
             input = {dialog.x + 8, dialog.y + 26, dw - 72, 20};
+            star = {dialog.x + dw - 30, dialog.y + 54, 20, 20};
+            for (int i = 0; i < 4; ++i)
+                tools[i] = {m + left - 20 - (3 - i) * 23, top + 24, 20, 20};
             find = {input.x + input.w + 4, input.y, 52, 20};
             for (int i = 0; i < 3; ++i) {
                 tabs[i] = {m + i * (left + 3) / 3, top, (i + 1) * (left + 3) / 3 - i * (left + 3) / 3 - 3,
@@ -92,7 +100,7 @@ namespace perlin::screen::wardrobe_ui {
                     tabs[i] = {m + i * (tabWidth + 3), top, i == 2 ? left - 2 * (tabWidth + 3) : tabWidth,
                                20};
                 }
-                tools[i] = {m + left - 20 - (2 - i) * 23, top + 24, 20, 20};
+
                 footer[i] = {w - m - button - (2 - i) * (button + 4), bottom + 5, button, 20};
                 actions[i] = {dialog.x + 8 + i * (dw - 12) / 3, dialog.y + dh - 28, (dw - 12) / 3 - 4, 20};
             }
@@ -105,13 +113,21 @@ namespace perlin::screen::wardrobe_ui {
             return {list.x + list.w - 118, tools[1].y + 20 + i * 18, 118, 18};
         }
     };
+    inline bool JavaSize(int width, int height) {
+        return width == 64 && (height == 32 || height == 64);
+    }
     struct Row {
         std::string label, image, path, key, stamp;
         int y = 0, width = 0, height = 0;
         long long modified = 0;
         bool cape = false, slim = false, selected = false, favorite = false, local = false;
-        bool Header() const {
-            return key.empty();
+        std::string heading;
+        int extent = 0;
+        bool NoCape() const {
+            return cape && path.empty();
+        }
+        bool BedrockOnly() const {
+            return cape ? local : !path.empty() && !JavaSize(width, height);
         }
     };
     inline bool Before(const Row& a, const Row& b, Sort order) {
@@ -119,6 +135,8 @@ namespace perlin::screen::wardrobe_ui {
             return !a.cape;
         if (a.path.empty() != b.path.empty())
             return a.path.empty();
+        if (a.BedrockOnly() != b.BedrockOnly())
+            return !a.BedrockOnly();
         if (order == Sort::Recent && a.modified != b.modified)
             return a.modified > b.modified;
         if (order == Sort::Resolution && a.width != b.width)
@@ -130,8 +148,38 @@ namespace perlin::screen::wardrobe_ui {
     struct View {
         std::vector<Row> rows;
         int height = 0, hover = -1, toolHover = -1, choice = -1, model = 0, total = 0, position = 0;
-        bool dirty = false, slim = false, canRemove = false, overStar = false;
+        bool dirty = false, slim = false, canRemove = false, canDownload = false, overStar = false;
         ui::Scrollbar bar;
+
+        // Headings and the compact No Cape button share one scroll coordinate system.
+        void Arrange(int rowHeight, bool mixed) {
+            height = 0;
+            total = int(rows.size());
+            const Row* previous = nullptr;
+            for (auto& row : rows) {
+                row.heading.clear();
+                if (!row.NoCape() && (!previous || previous->NoCape() || previous->cape != row.cape ||
+                                      previous->BedrockOnly() != row.BedrockOnly())) {
+                    if (mixed)
+                        row.heading = row.cape ? "Capes - " : "Skins - ";
+                    row.heading += row.BedrockOnly() ? "Bedrock Only" : "ALL";
+                    height += 17;
+                }
+                row.y = height;
+                row.extent = row.NoCape() ? 24 : rowHeight;
+                height += row.extent;
+                previous = &row;
+            }
+        }
+        int HitRow(int y) const {
+            auto it = std::upper_bound(rows.begin(), rows.end(), y, [](int point, const Row& row) {
+                return point < row.y;
+            });
+            if (it == rows.begin())
+                return -1;
+            --it;
+            return y < it->y + it->extent - 3 ? int(it - rows.begin()) : -1;
+        }
     };
     inline Texture CapeThumbnail(const std::vector<unsigned char>& pixels, int width, int height) {
         const int scale = width / 64;

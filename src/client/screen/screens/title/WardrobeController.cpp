@@ -214,7 +214,9 @@ namespace perlin::screen {
         options.slimArms = loaded.slimArms;
         options.Save();
         const bool appliedSlim = loaded.slimArms;
-        if (deps.live) {
+        const bool javaCompatible =
+            options.skin.empty() || wardrobe_ui::JavaSize(loaded.skinWidth, loaded.skinHeight);
+        if (deps.live && (!deps.live->IsJava() || javaCompatible)) {
             if (!deps.live->IsJava())
                 ApplyDefaultSkin(loaded, deps.uiAssets.VanillaRoot());
             deps.live->SetSkin(std::move(loaded));
@@ -244,9 +246,10 @@ namespace perlin::screen {
             bool uploadSkin = false, capeChanged = false;
             {
                 std::lock_guard lock(state.java->mutex);
-                uploadSkin = state.java->uploadedSkin != skinKey;
-                state.java->uploadedSkin = skinKey;
-                capeChanged = state.java->baseCape != options.cape;
+                uploadSkin = javaCompatible && state.java->uploadedSkin != skinKey;
+                if (uploadSkin)
+                    state.java->uploadedSkin = skinKey;
+                capeChanged = (hideCape || javaCape) && state.java->baseCape != options.cape;
                 state.java->baseCape = options.cape;
             }
             const std::string skinPath = options.skin;
@@ -647,14 +650,21 @@ namespace perlin::screen {
                 return;
             }
             Texture& tex = p.lookup->image;
-            p.lookupMessage = p.username + "   " + (p.lookup->slim ? "Slim" : "Classic") + "   " +
-                              std::to_string(tex.width) + " x " + std::to_string(tex.height);
+            p.lookupMessage.clear();
+            p.lookup->originalHeight = tex.height;
             if (tex.height == 32)
                 UpgradeLegacySkinTexture(tex);
-            RenderCard("ward:lookup", &tex.pixels, tex.width, tex.height, p.lookup->slim, nullptr, 0, 0, -25);
+            // HUD sprites are cached by name. Changing the head pixels alone leaves the old sprite visible.
+            if (state.lookupSerial)
+                deps.uiAssets.EraseHead("ward:lookup:" + std::to_string(state.lookupSerial));
+            p.lookup->portrait = "ward:lookup:" + std::to_string(++state.lookupSerial);
+            RenderCard(p.lookup->portrait, &tex.pixels, tex.width, tex.height, p.lookup->slim, nullptr, 0, 0,
+                       -25);
             p.ready = true;
             return;
         }
+        if (p.ready && hit(l.star))
+            p.pin = !p.pin;
         const bool add = hit(l.actions[2]);
         if (!p.ready || (!add && !hit(l.actions[1])))
             return;
@@ -675,6 +685,8 @@ namespace perlin::screen {
             deps.openUrl("file://" + fsys::absolute(dir, ec).generic_string());
             return;
         }
+        if (p.pin)
+            p.favorites.push_back("skin:local/" + fsys::path(path).filename().string());
         deps.options.wardrobeAuto[StampOf(path) + "|" + Stem(path)] = p.lookup->slim;
         p.ClearResult();
         p.Open(Tab::Skins);
@@ -704,7 +716,7 @@ namespace perlin::screen {
         }
         View v;
         if (p.menu == Menu::Closed)
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < int(l.tools.size()); ++i)
                 if (hit(l.tools[i]))
                     v.toolHover = i;
         v.slim = SlimOf(state.skin);
@@ -726,6 +738,7 @@ namespace perlin::screen {
                                       (entry.cape ? " capes"
                                        : slim     ? " skins slim"
                                                   : " skins classic") +
+                                      (entry.BedrockOnly() ? " bedrock only" : " all java") +
                                       (favorite ? " favorites" : "") + (entry.path.empty() ? "" : " png ") +
                                       std::to_string(entry.width) + "x" + std::to_string(entry.height)))
                 continue;
@@ -737,19 +750,19 @@ namespace perlin::screen {
         std::stable_sort(v.rows.begin(), v.rows.end(), [&](const Row& a, const Row& b) {
             return Before(a, b, p.sort);
         });
-        v.total = int(v.rows.size());
+        v.Arrange(l.rowHeight, !query.empty() || p.tab == Tab::Favorites);
         const int viewport = l.list.h - 4;
-        for (auto& row : v.rows) {
-            row.y = v.height;
-            v.height += l.rowHeight;
+        for (int i = 0; i < v.total; ++i) {
+            const auto& row = v.rows[i];
             if (row.selected && row.cape == p.capeTarget) {
-                v.position = row.y / l.rowHeight + 1;
+                v.position = i + 1;
                 if (row.local)
                     active = &row;
                 if (p.reveal)
-                    p.scroll = float(row.y);
+                    p.scroll = float(row.y - (row.heading.empty() ? 0 : 17));
             }
         }
+        v.canDownload = active && !active->cape;
         p.reveal = false;
         v.canRemove = active != nullptr;
         const float limit = float(std::max(0, v.height - viewport));
@@ -768,9 +781,10 @@ namespace perlin::screen {
         if (!consumed && !scrolling && hit(l.list) && in.gx < v.bar.x && in.gy >= v.bar.top &&
             in.gy < v.bar.top + viewport) {
             int y = int(in.gy) - l.list.y - 2 + int(p.scroll);
-            if (y < v.height) {
-                v.hover = y / l.rowHeight;
-                v.overStar = in.gx >= v.bar.x - 24 && y % l.rowHeight < 22;
+            v.hover = v.HitRow(y);
+            if (v.hover >= 0) {
+                const auto& row = v.rows[v.hover];
+                v.overStar = !row.NoCape() && in.gx >= v.bar.x - 24 && y - row.y < 22;
             }
         }
         if (p.menu == Menu::Player)
@@ -826,6 +840,18 @@ namespace perlin::screen {
             else if (hit(l.tools[2])) {
                 p.ClearResult();
                 p.menu = Menu::Player;
+            } else if (hit(l.tools[3]) && v.canDownload) {
+                const auto dir = fsys::path(paths::DataDir()) / "downloads";
+                std::error_code ec;
+                fsys::create_directories(dir, ec);
+                auto target = dir / fsys::path(active->path).filename();
+                for (int i = 2; !ec && fsys::exists(target, ec); ++i)
+                    target = dir / (Stem(active->path) + "_" + std::to_string(i) + ".png");
+                if (!ec && fsys::copy_file(active->path, target, ec)) {
+                    p.message = "Saved in downloads";
+                    deps.openUrl("file://" + fsys::absolute(dir, ec).generic_string());
+                } else
+                    p.message = "Could not save PNG";
             } else if (hit(l.footer[0]) && v.dirty) {
                 state.skin = options.skin;
                 state.cape = options.cape;
@@ -859,8 +885,8 @@ namespace perlin::screen {
                     (row.cape ? state.cape : state.skin) = row.path;
                     state.yaw = row.cape ? 202.f : -27.f;
                     state.pitch = 7;
-                    if (row.cape && !row.path.empty() && row.local && state.java)
-                        p.message = "Custom cape: Bedrock only";
+                    if (row.BedrockOnly())
+                        p.message = "Bedrock Only";
                     if (row.cape && !row.path.empty() && !options.skinParts.cape)
                         p.message = "Cape hidden in Settings";
                 }
@@ -894,8 +920,10 @@ namespace perlin::screen {
                                 ui::TextFieldPlain(p.username, p.menu == Menu::Player);
         for (int n : {int(p.tab), int(p.sort), int(p.menu), int(p.scroll), v.hover, int(v.overStar),
                       int(p.focused), int(v.dirty), int(v.canRemove), state.previewSerial, int(v.rows.size()),
-                      v.choice, v.toolHover, v.model, int(p.ready)})
+                      v.choice, v.toolHover, v.model, int(p.pin), int(v.canDownload), int(p.ready)})
             signature += "|" + std::to_string(n);
+        if (p.ready)
+            signature += p.lookup->portrait;
         for (const auto& row : v.rows)
             if (row.favorite)
                 signature += "|" + row.key;

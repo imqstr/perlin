@@ -91,7 +91,7 @@ namespace perlin::ui {
         float mx = 0, my = 0;
         bool mouse = false, primaryDown = false;
         uint32_t glintTexture = 0;
-        std::string fontKey;
+        std::string fontKey, wardrobePortraitKey;
         uint32_t fontRevision = 0;
         uint64_t headRevision = 0;
         std::unordered_set<std::string> pendingHeadIcons;
@@ -122,6 +122,26 @@ namespace perlin::ui {
                 if (it->second.handle && key == fontKey)
                     SyncFontRevision(it->second.handle);
                 return it->second;
+            }
+            // Lookup portraits are always the same size. Reuse the existing GPU allocation
+            // when the wardrobe supplies the next result under a fresh sprite name.
+            if (key.starts_with("mchead:ward:lookup:")) {
+                auto old = textures.find(wardrobePortraitKey);
+                wardrobePortraitKey = key;
+                if (old != textures.end()) {
+                    const auto info = old->second;
+                    Texture image;
+                    if (info.handle && UiAssets::Instance().Head(key.substr(7), image) &&
+                        image.width == info.w && image.height == info.h) {
+                        Premultiply(image);
+                        if (renderer->UiUpdateTexture(info.handle, 0, 0, info.w, info.h, image.pixels.data(),
+                                                      info.w * 4)) {
+                            textures.erase(old);
+                            textures.emplace(key, info);
+                            return info;
+                        }
+                    }
+                }
             }
             const std::string head =
                 key.starts_with("mcicon:") ? playerheads::FromItemKey(key) : std::string{};

@@ -37,6 +37,7 @@ namespace perlin::screen {
         bool skinOpen = false, capeOpen = false, drag = false;
         float yaw = -25.0f, pitch = 0.0f, dragX = 0.0f, dragY = 0.0f;
         int previewSerial = 0;
+        uint64_t lookupSerial = 0;
         std::string previewKey, previewSource;
         std::vector<std::string> skins, capes;
         std::chrono::steady_clock::time_point listedAt;

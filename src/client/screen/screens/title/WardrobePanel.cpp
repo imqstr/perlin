@@ -51,15 +51,15 @@ namespace perlin::screen::wardrobe_ui {
         }
         const auto& a = l.list;
         const int ty = l.tools[0].y;
-        Text(b, a.x + 2, ty + 1, a.w - 74, p.search.empty() ? labels[int(p.tab)] : "Results", "#ffffff",
+        Text(b, a.x + 2, ty + 1, a.w - 94, p.search.empty() ? labels[int(p.tab)] : "Results", "#ffffff",
              true);
-        Text(b, a.x + 2, ty + 12, a.w - 74,
+        Text(b, a.x + 2, ty + 12, a.w - 94,
              v.position ? std::to_string(v.position) + " / " + std::to_string(v.total)
                         : std::to_string(v.total) + " items",
              "#ccd0d6");
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < int(l.tools.size()); ++i) {
             auto tool = l.tools[i];
-            bool off = i == 0 && !v.canRemove;
+            bool off = (i == 0 && !v.canRemove) || (i == 3 && !v.canDownload);
             button(tool, "tool" + std::to_string(i), "", off, p.menu == Menu::SortBy && i == 1);
             kit::Image(b, tool.x + 4, tool.y + 3, 12, 12, "mchead:ward:tab" + std::to_string(i + 3), "6");
             if (off)
@@ -72,9 +72,20 @@ namespace perlin::screen::wardrobe_ui {
         for (int i = 0; i < int(v.rows.size()); ++i) {
             const auto& row = v.rows[i];
             int y = row.y - int(p.scroll);
-            if (y + l.rowHeight <= 0 || y >= a.h - 4)
+            if (!row.heading.empty() && y > 0 && y - 17 < a.h - 4) {
+                int tw =
+                    draw::StringWidth(draw::FaceFromFamily("minecraft-five", 8, false, false), row.heading);
+                Text(b, 2, y - 12, width - 4, row.heading, "#ffffff", true);
+                if (tw + 12 < width)
+                    kit::Rect(b, tw + 9, y - 9, width - tw - 9, 1, "#ffffff38");
+            }
+            if (y + row.extent <= 0 || y >= a.h - 4)
                 continue;
-            const int rh = l.rowHeight - 3;
+            if (row.NoCape()) {
+                button({0, y, width, 20}, "noCape", row.label, false, row.selected);
+                continue;
+            }
+            const int rh = row.extent - 3;
             kit::Rect(b, 0, y, width, rh, "#08090b");
             kit::Rect(b, 1, y + 1, width - 2, rh - 2,
                       row.selected   ? "#ffffff"
@@ -144,7 +155,8 @@ namespace perlin::screen::wardrobe_ui {
         button(l.footer[1], "apply", "Apply", !v.dirty);
         button(l.footer[2], "done", TrOr("gui.done", "Done"));
         if (v.toolHover >= 0 && p.menu == Menu::Closed) {
-            constexpr const char* tips[] = {"Delete selected", "Sort collection", "Import Java skin"};
+            constexpr const char* tips[] = {"Delete selected", "Sort collection", "Import Java skin",
+                                            "Download skin"};
             kit::Begin(b, a.x + a.w - 104, ty + 21, 104, 18, "clip", "wardHint", "30");
             kit::Rect(b, 0, 0, 104, 18, "#09090cf8");
             Text(b, 5, 5, 94, tips[v.toolHover]);
@@ -184,10 +196,26 @@ namespace perlin::screen::wardrobe_ui {
                      p.username.empty() ? "Enter Java Player Username" : TextFieldPlain(p.username, true),
                      p.username.empty() ? "#b9bdc6" : "#ffffff");
                 button(l.find, "find", "Find", bool(p.lookup));
-                if (p.ready)
-                    kit::Image(b, d.x + 10, d.y + 55, 48, 48, "mchead:ward:lookup");
-                Text(b, d.x + (p.ready ? 66 : 10), d.y + 62, d.w - (p.ready ? 76 : 20),
-                     p.lookupMessage.empty() ? "Look up a public Minecraft Java skin." : p.lookupMessage);
+                if (p.ready) {
+                    const auto& result = *p.lookup;
+                    int x = d.x + 8, y = d.y + 51, w = d.w - 16;
+                    kit::Rect(b, x, y, w, 50, "#08090b");
+                    kit::Rect(b, x + 1, y + 1, w - 2, 48, "#373940");
+                    kit::Rect(b, x + 2, y + 2, w - 4, 46, "#121419");
+                    kit::Image(b, x + 3, y + 3, 45, 45, "mchead:" + result.portrait);
+                    Text(b, x + 54, y + 11, w - 80, p.username);
+                    kit::Rect(b, x + 54, y + 24, w - 62, 1, "#ffffff29");
+                    Text(b, x + 54, y + 30, w - 110, result.slim ? "Slim" : "Classic", "#b9bdc6");
+                    Text(b, x + w - 60, y + 30, 52, "64 x " + std::to_string(result.originalHeight),
+                         "#d7d9df", false, true);
+                    kit::Image(b, l.star.x + 4, l.star.y + 2, 12, 12,
+                               p.pin ? "mchead:ward:gold" : "mchead:ward:gray");
+                    if (!p.lookupMessage.empty())
+                        Text(b, x + 1, y + 52, w - 2, p.lookupMessage, "#ccd0d6");
+                } else {
+                    Text(b, d.x + 10, d.y + 66, d.w - 20,
+                         p.lookupMessage.empty() ? "Look up a public Minecraft Java skin." : p.lookupMessage);
+                }
                 button(l.actions[1], "download", "Download PNG", !p.ready);
                 button(l.actions[2], "collect", "Add Skin", !p.ready);
             } else {
