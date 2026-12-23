@@ -43,7 +43,7 @@ namespace perlin {
     bool java::PlayPackets::Decode1122(uint32_t id, java::Reader& in) {
         auto& uiState = game.ServerUi();
         auto& play = game.javaPlay;
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
         auto& entities = game.entities;
 
         switch (id) {

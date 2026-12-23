@@ -8,7 +8,6 @@
 #include "client/systems/multiplayer/InventorySnapshots.hpp"
 #include "client/systems/multiplayer/ItemCooldowns.hpp"
 #include "client/systems/multiplayer/ModChannelQueue.hpp"
-#include "client/systems/multiplayer/MoveInput.hpp"
 #include "client/systems/multiplayer/PackDownloader.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "client/systems/multiplayer/TitleTextState.hpp"
@@ -85,7 +84,6 @@ namespace perlin {
         GameSession& operator=(const GameSession&) = delete;
 
         const session::WorldState& World() const;
-        const session::MovementState& Movement() const;
         const session::LoadingProgress& Loading() const;
 
         const session::LocalPlayerState& Player() const {
@@ -93,6 +91,12 @@ namespace perlin {
         }
         session::LocalPlayerState& Player() {
             return playerState;
+        }
+        const session::MovementState& Movement() const {
+            return motionState;
+        }
+        session::MovementState& Movement() {
+            return motionState;
         }
         const session::ServerUiState& ServerUi() const {
             return serverUi;
@@ -207,11 +211,6 @@ namespace perlin {
         bool Spectator() const;
 
         // Movement and vehicles
-        using PlayerPose = session::PlayerPose;
-        using MoveInput = movement::MoveInput;
-        using ServerMotion = session::ServerMotion;
-        using VehicleCorrection = session::VehicleCorrection;
-
         // Whether the local player ticks yet.
         virtual bool PlayerInWorld() const {
             return loadProgress.Initialized();
@@ -220,15 +219,6 @@ namespace perlin {
         virtual uint64_t WatchedActor() const {
             return 0;
         }
-        void SetPose(float x, float y, float z, float yaw, float pitch);
-        bool TakeServerMotion(ServerMotion& out);
-        void QueueInputFlag(uint32_t flag);
-        void EndBlockActionTick();
-        void ArmPredictionSync();
-        void SetPredictedVehicle(uint64_t runtime);
-        std::optional<std::array<float, 3>> OwnSeatOffset() const;
-        entity::BedrockRiderRotation OwnRiderRotation() const;
-        bool TakeVehicleCorrection(VehicleCorrection& out);
 
         // Inventory and equipment
         using ItemStackInfo = session::ItemStackInfo;
@@ -404,11 +394,6 @@ namespace perlin {
 
         void RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor = {});
 
-        void ResetMovementProtocolState();
-        void QueueTeleportAcknowledgment();
-        proto::Vec3F HeadPos(const float fallback[3]) const;
-        void QueueServerMotion(ServerMotion motion);
-
         using CrackState = session::BlockChanges::CrackState;
 
         void PushChat(const std::string& line);
@@ -443,7 +428,6 @@ namespace perlin {
         };
         std::map<uint64_t, OwnedLocalActor> localActors;
         std::shared_ptr<xbox::Account> account;
-        session::MovementState motionState;
         session::NetworkStats networkStats;
 
         session::InventoryWindow inventoryWindow;
@@ -454,6 +438,7 @@ namespace perlin {
 
     private:
         session::LocalPlayerState playerState;
+        session::MovementState motionState;
         session::ServerUiState serverUi;
     };
 

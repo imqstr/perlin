@@ -34,7 +34,7 @@ namespace perlin {
             FinishLoadingIfReady();
         if (loading.initializedSent && loading.spawnPlacementPending &&
             (!loading.spawnPlacementNeedsPose || loading.spawnPoseConfirmed)) {
-            const auto current = game.motionState.Pose();
+            const auto current = game.Movement().Pose();
             if (current.known &&
                 session::TerrainFootprintReady(current.x, current.z, 0.5, [&](int cx, int cz) {
                     return game.ColumnSettled(cx, cz) && game.netLevel.ColumnReady(cx, cz);
@@ -199,7 +199,7 @@ namespace perlin {
             if (std::chrono::steady_clock::now() - receiveStart > receiveBudget) {
                 if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                     Log("net", "receive budget reached batches={} afterAuthTick={}", handled,
-                        game.motionState.LastAuthTick());
+                        game.Movement().LastAuthTick());
                 break;
             }
         }

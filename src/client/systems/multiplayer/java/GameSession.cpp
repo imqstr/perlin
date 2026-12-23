@@ -86,7 +86,7 @@ namespace perlin {
             return ServerUi().bossBars;
         // Java 1.8.9 derives the HUD from nearby actors instead of a boss bar packet.
         constexpr double legacyBossRadius = 256.0;
-        const auto me = motionState.Pose();
+        const auto me = Movement().Pose();
         const auto boss = entities.nearestBoss({me.x, me.y, me.z}, legacyBossRadius);
         if (!boss) {
             return {};
@@ -231,7 +231,7 @@ namespace perlin {
                                         uint64_t localRuntimeId) {
         observers.replayMode = true;
         playerName = name;
-        motionState.runtimeId = localRuntimeId;
+        Movement().runtimeId = localRuntimeId;
         javaPlay.OpenReplay(name, uuid);
         state = State::InGame;
         netLevel.EnableUndo(kReplayUndoBytes);

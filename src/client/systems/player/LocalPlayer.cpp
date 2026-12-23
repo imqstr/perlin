@@ -149,7 +149,7 @@ namespace perlin {
             ApplyMovementFlagUpdates(session);
         }
         session::ServerMotion motion;
-        while (session.TakeServerMotion(motion))
+        while (session.Movement().TakeServerMotion(motion))
             (this->*version.receive)(session, camera, motion);
         ApplyVehicleCorrections(session);
         SyncFreeze(session);

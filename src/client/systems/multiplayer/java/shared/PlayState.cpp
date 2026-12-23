@@ -67,7 +67,7 @@ namespace perlin {
         appearanceCache.clear();
         game.javaSession->ResetMovement();
         ResetMovementHistory();
-        game.motionState.DismountJava();
+        game.Movement().DismountJava();
         ResetWorldExtras();
         scoreIds.clear();
         teamWarningAt = {};
@@ -95,7 +95,7 @@ namespace perlin {
 
     void java::PlayState::ResetPlayExtras(bool newConnection) {
         cameraEntity = 0;
-        game.javaWorld.SetSleeping(game.motionState.runtimeId, false);
+        game.javaWorld.SetSleeping(game.Movement().runtimeId, false);
         for (const auto& [eid, at] : lightning)
             game.entities.RemoveRuntime(eid);
         lightning.clear();

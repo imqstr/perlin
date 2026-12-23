@@ -364,13 +364,14 @@ namespace perlin {
         game.ServerUi().Reset();
         game.cameraEffects.Reset();
         game.Player().Reset();
-        game.motionState.ResetSeat();
+        game.Movement().ResetSeat();
         ChunkCodec::ResetDimensions();
         joinStarted = std::chrono::steady_clock::now();
         firstTerrainReceived = false;
         game.state = GameSession::State::Connecting;
         stats.diagLostLogged = false;
-        game.ResetMovementProtocolState();
+        game.Movement().ResetProtocol();
+        game.loadProgress.ResetPlacement();
         game.loadProgress.ResetSpawn();
         stats.latencyRequests = 0;
         stats.latencyReplies = 0;
@@ -388,7 +389,7 @@ namespace perlin {
 
         game.ResetSessionItems();
         game.Player().ResetEffects();
-        game.motionState.serverMotions.clear();
+        game.Movement().serverMotions.clear();
         game.cooldowns.definitions.clear();
         game.inventoryState.itemNames.clear();
         game.ResetCreativeCatalog();

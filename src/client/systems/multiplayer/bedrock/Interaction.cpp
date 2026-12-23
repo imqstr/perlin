@@ -37,14 +37,14 @@ namespace perlin {
     }
 
     void bedrock::Interactions::SendEmote(emotes::Id id) {
-        const uint64_t runtimeId = game.motionState.runtimeId;
+        const uint64_t runtimeId = game.Movement().runtimeId;
         if (const auto* clip = emotes::Find(id); runtimeId && clip)
             game.Send(EmotePacketFor(runtimeId, *clip));
     }
 
     bool bedrock::Interactions::SendSwingArm(const char* source) {
         const auto now = std::chrono::steady_clock::now();
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
         if (now - motion.lastSwingAt < std::chrono::milliseconds(150))
             return false;
         motion.lastSwingAt = now;
@@ -66,7 +66,7 @@ namespace perlin {
                                                    bool repeat) {
         auto& level = game.netLevel;
         auto& items = game.inventoryState;
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
         auto& changes = game.blockChanges;
 
         if (face < 0 || face > 5)
@@ -134,7 +134,7 @@ namespace perlin {
                  : use == 2 ? "place"
                  : use == 1 ? "interact"
                             : "nothing"),
-                dest[0], dest[1], dest[2], repeat ? "held-repeat" : "press", game.motionState.LastAuthTick());
+                dest[0], dest[1], dest[2], repeat ? "held-repeat" : "press", game.Movement().LastAuthTick());
         }
         // A block's own interaction runs before ItemStack::useOn. Cooldown
         // prevents using the held block, but does not prevent opening a chest.
@@ -175,7 +175,7 @@ namespace perlin {
         if (use == 2 && onCooldown)
             return false;
         if (brushing)
-            game.QueueInputFlag(InputFlag::StartUsingItem);
+            game.Movement().QueueInputFlag(InputFlag::StartUsingItem);
         if (use != 0) {
             changes.itemUseDest[0] = dest[0];
             changes.itemUseDest[1] = dest[1];
@@ -321,7 +321,7 @@ namespace perlin {
         u.face = 255;
         u.hotbarSlot = offhand ? 0 : selected;
         u.hand = offhand ? TransactionUseItemHand::OffHand : TransactionUseItemHand::MainHand;
-        u.playerPos = game.HeadPos(eye);
+        u.playerPos = game.Movement().HeadPos(eye);
         u.clickPos = {0, 0, 0};
         u.blockRuntimeId = 0;
         if (game.ServerProtocol() == 2193) {
@@ -368,7 +368,7 @@ namespace perlin {
             }
         }
         if (held && !onCooldown && !immediate && armorSlot < 0)
-            game.QueueInputFlag(InputFlag::StartUsingItem);
+            game.Movement().QueueInputFlag(InputFlag::StartUsingItem);
         return true;
     }
 
@@ -378,7 +378,7 @@ namespace perlin {
         packet.transaction.transactionType = TransactionTransactionType::ItemUse;
 
         TransactionUseItem jab;
-        const auto& motion = game.motionState;
+        const auto& motion = game.Movement();
         const Vec3F playerPos = motion.haveLastAuthPos ? Vec3F{motion.lastAuthPos[0], motion.lastAuthPos[1],
                                                                motion.lastAuthPos[2]}
                                                        : Vec3F{eye[0], eye[1] - kPlayerEyeHeight, eye[2]};
@@ -429,7 +429,7 @@ namespace perlin {
             r.heldItem.stackId.reset();
         }
         r.actionType = TransactionTransactionDataCase2ActionType::Release;
-        r.headPos = game.HeadPos(eye);
+        r.headPos = game.Movement().HeadPos(eye);
         p.transaction.transactionData = r;
         return game.Send(p);
     }
@@ -449,7 +449,7 @@ namespace perlin {
         a.actionType = TransactionTransactionDataCase1ActionType::Attack;
         // The position of the last movement tick, like every other action. The eye is drawn between two
         // ticks, a place the server never saw a moving player at, and it can refuse the hit for that.
-        a.playerPos = game.HeadPos(eye);
+        a.playerPos = game.Movement().HeadPos(eye);
         a.clickPos = V(click);
         p.transaction.transactionData = a;
         return game.Send(p);
@@ -468,7 +468,7 @@ namespace perlin {
         a.hand = game.useOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Interact;
-        a.playerPos = game.HeadPos(eye);
+        a.playerPos = game.Movement().HeadPos(eye);
         a.clickPos = V(click);
         p.transaction.transactionData = a;
         Log("interact", "entity {}", targetRuntimeId);
@@ -476,7 +476,7 @@ namespace perlin {
     }
 
     bool bedrock::Interactions::SendLeaveVehicle() {
-        const int64_t uid = game.motionState.ridingUid;
+        const int64_t uid = game.Movement().ridingUid;
         if (uid == 0)
             return false;
         entity::Entity vehicle;
@@ -502,7 +502,7 @@ namespace perlin {
 
     bool bedrock::Interactions::SendCreditsFinished() {
         ShowCreditsPacket p;
-        p.runtimeEntityId = game.motionState.runtimeId;
+        p.runtimeEntityId = game.Movement().runtimeId;
         p.status = 1;
         return game.Send(p);
     }
@@ -565,7 +565,7 @@ namespace perlin {
                 value.i = blockuse::IsUpsideDownStairPlacement(face, click[1], value.i != 0) ? 1 : 0;
                 resolved++;
             } else if (stairs && bare == "weirdo_direction" && !text) {
-                value.i = blockuse::StairDirection(game.motionState.pose.yaw);
+                value.i = blockuse::StairDirection(game.Movement().pose.yaw);
                 resolved++;
             } else if (pillar && text) {
                 value.s = kAxis[blockuse::PillarAxis(face)];
@@ -824,7 +824,7 @@ namespace perlin {
         if (!std::exchange(game.blockChanges.itemUseOnActive, false))
             return;
         PlayerActionPacket stop;
-        stop.runtimeEntityId = game.motionState.runtimeId;
+        stop.runtimeEntityId = game.Movement().runtimeId;
         stop.action = proto::Action::StopItemUseOn;
         stop.position = {game.blockChanges.itemUseDest[0], game.blockChanges.itemUseDest[1],
                          game.blockChanges.itemUseDest[2]};

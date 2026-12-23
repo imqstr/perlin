@@ -29,14 +29,14 @@ namespace perlin {
     }
 
     bool java::PlayerActions::UseInAir1201(bool offhand, std::optional<java::PositionLook> view) {
-        const auto pose = view.value_or(java::PositionLook{game.javaPlay.position, game.motionState.pose.yaw,
-                                                           game.motionState.pose.pitch});
+        const auto pose = view.value_or(
+            java::PositionLook{game.javaPlay.position, game.Movement().pose.yaw, game.Movement().pose.pitch});
         if (!java::ValidPositionLook(pose))
             return false;
 
         // This extra position packet does not advance the walking report timer.
         java::Writer position;
-        java::v763::WritePlayerPose(position, pose, game.motionState.pose.onGround);
+        java::v763::WritePlayerPose(position, pose, game.Movement().pose.onGround);
         if (!game.javaPlay.Transport()->Send(0x15, position.bytes))
             return false;
 

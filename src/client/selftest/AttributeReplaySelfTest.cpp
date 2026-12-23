@@ -48,7 +48,7 @@ namespace {
             state.x = state.z = 8;
             state.y = 64;
             MovementProtocolTestAccess::Place(player, state);
-            session.SetPose(8, 64, 8, 0, 0);
+            session.Movement().SetPose(8, 64, 8, 0, 0);
             camera.yaw = 90;
             session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::PlayerAuthInputPacket::kId)

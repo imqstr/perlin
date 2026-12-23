@@ -33,7 +33,7 @@ namespace {
         explicit Rig(int protocol = kBedrockProtocol) {
             session.BeginReplayMode("movement", 7, protocol);
             MovementProtocolTestAccess::Initialize(session);
-            session.SetPose(0, 64, 0, 0, 0);
+            session.Movement().SetPose(0, 64, 0, 0, 0);
             move.position[1] = 64;
             session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& bytes) {
                 if (id == proto::ClientMovementPredictionSyncPacket::kId) {
@@ -372,9 +372,9 @@ namespace perlin::selftest {
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(protocol);
             rig.Teleport(4);
-            rig.session.QueueInputFlag(InputFlag::StartUsingItem);
+            rig.session.Movement().QueueInputFlag(InputFlag::StartUsingItem);
             rig.BlockAction(proto::Action::StartBreak, 1);
-            rig.session.EndBlockActionTick();
+            rig.session.Movement().EndBlockActionTick();
             // AbortBreak carries coordinates in all three formats; the older
             // StopBreak action has no position payload.
             rig.BlockAction(proto::Action::AbortBreak, 2);
@@ -430,12 +430,12 @@ namespace perlin::selftest {
         {
             Rig rig;
             rig.Teleport(1);
-            rig.session.QueueInputFlag(InputFlag::StartUsingItem);
+            rig.session.Movement().QueueInputFlag(InputFlag::StartUsingItem);
             rig.BlockAction(proto::Action::StartBreak, 1);
             rig.afterAttempt = [&] {
                 rig.Teleport(2);
-                rig.session.QueueInputFlag(InputFlag::MissedSwing);
-                rig.session.EndBlockActionTick();
+                rig.session.Movement().QueueInputFlag(InputFlag::MissedSwing);
+                rig.session.Movement().EndBlockActionTick();
                 rig.BlockAction(proto::Action::StopBreak, 2);
             };
             t.Check(rig.session.Actions().SendMove(rig.move) && rig.session.Actions().SendMove(rig.move),
@@ -453,7 +453,7 @@ namespace perlin::selftest {
         }
         {
             Rig rig;
-            rig.session.ArmPredictionSync();
+            rig.session.Movement().ArmPredictionSync();
             bool sent = true;
             for (int i = 0; i < 200; ++i)
                 sent &= rig.session.Actions().SendMove(rig.move);
@@ -468,7 +468,7 @@ namespace perlin::selftest {
         {
             Rig rig;
             rig.Teleport(4);
-            rig.session.QueueInputFlag(InputFlag::MissedSwing);
+            rig.session.Movement().QueueInputFlag(InputFlag::MissedSwing);
             rig.BlockAction(proto::Action::StartBreak, 1);
             MovementProtocolTestAccess::Reset(rig.session);
             t.Check(!rig.session.Loading().Initialized() && rig.session.Movement().LastAuthTick() == 0,
@@ -493,7 +493,7 @@ namespace perlin::selftest {
             t.Check(rig.session.Actions().SendMove(rig.move), "initial movement can be sent");
             const auto tick = rig.session.Movement().LastAuthTick();
             // A proxy can issue another PlayerSpawn without sending StartGame.
-            rig.session.SetPose(320, 64, 0, 0, 0);
+            rig.session.Movement().SetPose(320, 64, 0, 0, 0);
             proto::PlayStatusPacket spawn;
             spawn.status = proto::PlayStatusPacketStatus::PlayerSpawn;
             Inject(rig.session, spawn);
@@ -559,14 +559,15 @@ namespace perlin::selftest {
             respawn.state = 1;
             respawn.position = {150000, 20000, -150000};
             Inject(rig.session, respawn);
-            GameSession::ServerMotion motion;
+            session::ServerMotion motion;
             t.Check(rig.session.Movement().Pose().x == 150000 &&
                         rig.session.Movement().Pose().y == 20000 - kPlayerEyeHeight &&
-                        rig.session.TakeServerMotion(motion) && motion.teleport,
+                        rig.session.Movement().TakeServerMotion(motion) && motion.teleport,
                     "Respawn converts distant eye coordinates into a queued feet-position teleport");
             respawn.position.x = movement::kPositionLimit;
             Inject(rig.session, respawn);
-            t.Check(rig.session.Movement().Pose().x == 150000 && !rig.session.TakeServerMotion(motion),
+            t.Check(rig.session.Movement().Pose().x == 150000 &&
+                        !rig.session.Movement().TakeServerMotion(motion),
                     "Respawn rejects coordinates outside Perlin's simulation envelope");
         }
         {
@@ -575,14 +576,15 @@ namespace perlin::selftest {
             dimension.dimension = 1;
             dimension.position = {-150000, 20000, 150000};
             Inject(rig.session, dimension);
-            GameSession::ServerMotion motion;
+            session::ServerMotion motion;
             t.Check(rig.session.Movement().Pose().x == -150000 && rig.session.Movement().Pose().y == 20000 &&
-                        rig.session.World().DimensionId() == 1 && rig.session.TakeServerMotion(motion) &&
-                        motion.teleport,
+                        rig.session.World().DimensionId() == 1 &&
+                        rig.session.Movement().TakeServerMotion(motion) && motion.teleport,
                     "ChangeDimension preserves its position convention at distant coordinates");
             dimension.position.z = -movement::kPositionLimit;
             Inject(rig.session, dimension);
-            t.Check(rig.session.Movement().Pose().z == 150000 && !rig.session.TakeServerMotion(motion),
+            t.Check(rig.session.Movement().Pose().z == 150000 &&
+                        !rig.session.Movement().TakeServerMotion(motion),
                     "ChangeDimension cannot inject a position beyond Perlin's simulation envelope");
         }
         {
@@ -590,22 +592,22 @@ namespace perlin::selftest {
             proto::MoveEntityPacket absolute;
             absolute.runtimeEntityId = 7;
             absolute.position = {96967.5f, 117.62001f, 35.5f};
-            GameSession::ServerMotion motion;
+            session::ServerMotion motion;
             Inject(rig.session, absolute);
-            t.Check(!rig.session.TakeServerMotion(motion),
+            t.Check(!rig.session.Movement().TakeServerMotion(motion),
                     "ordinary actor updates do not control the local player");
             absolute.flags = 5;
             Inject(rig.session, absolute);
-            t.Check(rig.session.TakeServerMotion(motion) && motion.poseChanged && motion.onGround &&
-                        !motion.hasVelocity && !motion.teleport && motion.pos[0] == 96967.5f &&
-                        motion.pos[1] == absolute.position.y - kPlayerEyeHeight,
+            t.Check(rig.session.Movement().TakeServerMotion(motion) && motion.poseChanged &&
+                        motion.onGround && !motion.hasVelocity && !motion.teleport &&
+                        motion.pos[0] == 96967.5f && motion.pos[1] == absolute.position.y - kPlayerEyeHeight,
                     "a server-forced local actor update places the player without changing velocity");
             proto::MoveEntityDeltaPacket partial;
             partial.runtimeEntityId = 7;
             partial.forceMoveLocalEntity = true;
             partial.z = 36.5f;
             Inject(rig.session, partial);
-            t.Check(rig.session.TakeServerMotion(motion) && motion.pos[0] == 96967.5f &&
+            t.Check(rig.session.Movement().TakeServerMotion(motion) && motion.pos[0] == 96967.5f &&
                         motion.pos[1] == absolute.position.y - kPlayerEyeHeight && motion.pos[2] == 36.5f,
                     "a partial forced update keeps the omitted coordinates");
             t.Check(rig.session.Actions().SendMove(rig.move) &&
@@ -618,32 +620,33 @@ namespace perlin::selftest {
             correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Player;
             correction.position = {150000, 20000, -150000};
             correction.delta = {0.125f, -0.25f, 0.5f};
-            GameSession::ServerMotion motion;
+            session::ServerMotion motion;
             Inject(rig.session, correction);
             t.Check(rig.session.Movement().Pose().x == 0 && rig.session.Movement().CorrectionCount() == 0 &&
-                        !rig.session.TakeServerMotion(motion),
+                        !rig.session.Movement().TakeServerMotion(motion),
                     "tick zero is ineligible for player prediction correction");
             correction.tick = 1;
             Inject(rig.session, correction);
             t.Check(rig.session.Movement().Pose().x == 150000 &&
                         rig.session.Movement().CorrectionCount() == 1 &&
-                        rig.session.TakeServerMotion(motion) && motion.correction &&
+                        rig.session.Movement().TakeServerMotion(motion) && motion.correction &&
                         motion.pos[1] == 20000 - kPlayerEyeHeight && motion.velocity[2] == 0.5f,
                     "nonzero distant player corrections retain the existing replay/fallback path");
             correction.position.x = movement::kPositionLimit;
             Inject(rig.session, correction);
-            t.Check(rig.session.Movement().CorrectionCount() == 1 && !rig.session.TakeServerMotion(motion),
+            t.Check(rig.session.Movement().CorrectionCount() == 1 &&
+                        !rig.session.Movement().TakeServerMotion(motion),
                     "player corrections respect Perlin's finite simulation envelope");
             correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Vehicle;
             correction.position.x = -150000;
             correction.tick = 0;
             Inject(rig.session, correction);
-            GameSession::VehicleCorrection vehicle;
-            t.Check(!rig.session.TakeVehicleCorrection(vehicle),
+            session::VehicleCorrection vehicle;
+            t.Check(!rig.session.Movement().TakeVehicleCorrection(vehicle),
                     "tick zero is also ineligible for vehicle prediction correction");
             correction.tick = 2;
             Inject(rig.session, correction);
-            t.Check(rig.session.TakeVehicleCorrection(vehicle) && vehicle.pos[0] == -150000 &&
+            t.Check(rig.session.Movement().TakeVehicleCorrection(vehicle) && vehicle.pos[0] == -150000 &&
                         vehicle.pos[1] == 20000,
                     "vehicle correction keeps its own position convention at distant coordinates");
 
@@ -652,9 +655,10 @@ namespace perlin::selftest {
                 Inject(rig.session, correction);
             }
             for (uint64_t tick = 2; tick <= 65; ++tick)
-                t.Check(rig.session.TakeVehicleCorrection(vehicle) && vehicle.tick == tick,
+                t.Check(rig.session.Movement().TakeVehicleCorrection(vehicle) && vehicle.tick == tick,
                         "overflow retains the newest 64 vehicle corrections in arrival order");
-            t.Check(!rig.session.TakeVehicleCorrection(vehicle), "vehicle correction queue drains once");
+            t.Check(!rig.session.Movement().TakeVehicleCorrection(vehicle),
+                    "vehicle correction queue drains once");
         }
         {
             Rig rig(2193);

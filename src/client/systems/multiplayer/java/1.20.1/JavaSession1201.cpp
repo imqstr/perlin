@@ -51,9 +51,9 @@ namespace perlin {
         game.javaPlay.position = correction.playerPosition;
         game.javaPlay.position[0] = std::clamp(game.javaPlay.position[0], -30000000.0, 30000000.0);
         game.javaPlay.position[2] = std::clamp(game.javaPlay.position[2], -30000000.0, 30000000.0);
-        game.motionState.pose.x = static_cast<float>(game.javaPlay.position[0]);
-        game.motionState.pose.y = static_cast<float>(game.javaPlay.position[1]);
-        game.motionState.pose.z = static_cast<float>(game.javaPlay.position[2]);
+        game.Movement().pose.x = static_cast<float>(game.javaPlay.position[0]);
+        game.Movement().pose.y = static_cast<float>(game.javaPlay.position[1]);
+        game.Movement().pose.z = static_cast<float>(game.javaPlay.position[2]);
 
         // Block correction moves the player without changing rotation or velocity.
         perlin::session::ServerMotion motion;
@@ -61,7 +61,7 @@ namespace perlin {
         motion.teleport = true;
         motion.javaRelativeAxes = 7;
         std::ranges::copy(game.javaPlay.position, motion.pos);
-        game.QueueServerMotion(motion);
+        game.Movement().QueueServerMotion(motion);
     }
 
     bool java::PlayPackets::ReadPlayerChat(java::Reader& in) {
@@ -343,14 +343,14 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            if (eid == game.motionState.runtimeId) {
+            if (eid == game.Movement().runtimeId) {
                 std::erase_if(game.Player().activeEffects, [&](const auto& entry) {
                     return entry.id == int(effect);
                 });
 
                 if (id == 0x6c) {
                     game.Player().activeEffects.push_back({int(effect), amplifier, duration,
-                                                           static_cast<uint64_t>(game.motionState.authTick),
+                                                           static_cast<uint64_t>(game.Movement().authTick),
                                                            bool(flags & 1), bool(flags & 2), true});
                 }
             }
@@ -381,17 +381,17 @@ namespace perlin {
                     game.entities.SetVehicle(rider, 0);
             }
 
-            const auto self = std::ranges::find(riders, game.motionState.runtimeId);
+            const auto self = std::ranges::find(riders, game.Movement().runtimeId);
             if (self != riders.end()) {
-                game.motionState.javaPassengerIndex = static_cast<int>(self - riders.begin());
-                game.motionState.javaPassengerCount = static_cast<int>(riders.size());
-                game.motionState.ridingDriver = self == riders.begin();
-                game.motionState.ridingUid = vehicle;
-            } else if (game.motionState.ridingUid == vehicle) {
-                game.motionState.ridingUid = 0;
-                game.motionState.ridingDriver = false;
-                game.motionState.javaPassengerIndex = 0;
-                game.motionState.javaPassengerCount = 0;
+                game.Movement().javaPassengerIndex = static_cast<int>(self - riders.begin());
+                game.Movement().javaPassengerCount = static_cast<int>(riders.size());
+                game.Movement().ridingDriver = self == riders.begin();
+                game.Movement().ridingUid = vehicle;
+            } else if (game.Movement().ridingUid == vehicle) {
+                game.Movement().ridingUid = 0;
+                game.Movement().ridingDriver = false;
+                game.Movement().javaPassengerIndex = 0;
+                game.Movement().javaPassengerCount = 0;
             }
 
             for (const auto rider : riders) {
@@ -423,10 +423,10 @@ namespace perlin {
             if (id == 0x61) {
                 const auto eid = in.Var();
                 entity::Entity source;
-                if (eid == game.motionState.runtimeId) {
-                    sound.x = game.motionState.pose.x;
-                    sound.y = game.motionState.pose.y;
-                    sound.z = game.motionState.pose.z;
+                if (eid == game.Movement().runtimeId) {
+                    sound.x = game.Movement().pose.x;
+                    sound.y = game.Movement().pose.y;
+                    sound.z = game.Movement().pose.z;
                 } else if (game.entities.Find(eid, source)) {
                     sound.x = source.pos.x;
                     sound.y = source.pos.y;
@@ -532,7 +532,7 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            if (entity == game.motionState.runtimeId)
+            if (entity == game.Movement().runtimeId)
                 game.Player().NoteHurt();
             else
                 game.entities.Hurt(entity);
@@ -549,7 +549,7 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            if (id == game.motionState.runtimeId) {
+            if (id == game.Movement().runtimeId) {
                 game.Player().deathCause = cause;
                 game.Player().deathPending = true;
             }

@@ -38,7 +38,7 @@ namespace perlin {
         game.On<AddPlayerPacket>([&game](const AddPlayerPacket& p) {
             auto& uiState = game.ServerUi();
 
-            if (game.motionState.runtimeId != 0 && p.runtimeId == game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeId == game.Movement().runtimeId)
                 return;
             uiState.permByUid[p.uniqueId] = static_cast<int>(p.permissionLevel);
             for (session::TabPlayer& t : uiState.tabPlayers)
@@ -82,7 +82,7 @@ namespace perlin {
         game.On<AddEntityPacket>([&game](const AddEntityPacket& p) {
             auto& entities = game.entities;
 
-            if (game.motionState.runtimeId != 0 && p.runtimeId == game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeId == game.Movement().runtimeId)
                 return;
             entities.AddEntity(p.runtimeId, p.uniqueId, p.entityType,
                                {p.position.x, p.position.y, p.position.z}, p.pitch, p.yaw, p.headYaw,
@@ -135,8 +135,8 @@ namespace perlin {
                 r.y = static_cast<float>(taken.pos.y);
                 r.z = static_cast<float>(taken.pos.z);
                 game.PushSound(std::move(r));
-            } else if (found && game.motionState.runtimeId != 0 &&
-                       p.takerRuntimeId == game.motionState.runtimeId) {
+            } else if (found && game.Movement().runtimeId != 0 &&
+                       p.takerRuntimeId == game.Movement().runtimeId) {
                 session::SoundRequest r;
                 r.kind = session::SoundRequest::Kind::Named;
                 r.name = "random.orb";
@@ -162,23 +162,23 @@ namespace perlin {
         });
 
         const auto placeLocalActor = [&game](float x, float y, float z, bool onGround) {
-            if (!game.motionState.pose.known || !SaneWorldPos(x, y, z))
+            if (!game.Movement().pose.known || !SaneWorldPos(x, y, z))
                 return;
             game.loadProgress.spawnPoseConfirmed = true;
-            game.motionState.pose.x = x;
-            game.motionState.pose.y = y - kPlayerEyeHeight;
-            game.motionState.pose.z = z;
-            game.motionState.pose.onGround = onGround;
-            game.motionState.haveLastAuthPos = false;
+            game.Movement().pose.x = x;
+            game.Movement().pose.y = y - kPlayerEyeHeight;
+            game.Movement().pose.z = z;
+            game.Movement().pose.onGround = onGround;
+            game.Movement().haveLastAuthPos = false;
             session::ServerMotion motion;
             motion.poseChanged = true;
             motion.onGround = onGround;
             game.bedrockPlayer.QueueMotion(motion);
             Log("move", "server actor placement pos=({},{},{}) afterAuthTick={}", x, y, z,
-                game.motionState.LastAuthTick());
+                game.Movement().LastAuthTick());
         };
         game.On<MoveEntityPacket>([&game, placeLocalActor](const MoveEntityPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
                 constexpr uint8_t teleport = 1u << 1, forceLocal = 1u << 2;
@@ -197,7 +197,7 @@ namespace perlin {
         });
 
         game.On<MoveEntityDeltaPacket>([&game, placeLocalActor](const MoveEntityDeltaPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
                 if ((p.forceMove || p.forceMoveLocalEntity) && (p.x || p.y || p.z))
@@ -230,7 +230,7 @@ namespace perlin {
         });
 
         game.On<MovePlayerPacket>([&game](const MovePlayerPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeId == game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeId == game.Movement().runtimeId)
                 return;
             if (!SanePlayerMove(p))
                 return;
@@ -246,7 +246,7 @@ namespace perlin {
         });
 
         game.On<SetEntityDataPacket>([&game](const SetEntityDataPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
             auto& player = game.Player();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {

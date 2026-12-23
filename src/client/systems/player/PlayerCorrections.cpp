@@ -114,8 +114,8 @@ namespace perlin {
     }
 
     void LocalPlayer::ReportPose(GameSession& session) const {
-        session.SetPose(static_cast<float>(state.x), static_cast<float>(state.y), static_cast<float>(state.z),
-                        state.yaw, session.Movement().Pose().pitch);
+        session.Movement().SetPose(static_cast<float>(state.x), static_cast<float>(state.y),
+                                   static_cast<float>(state.z), state.yaw, session.Movement().Pose().pitch);
     }
 
     void LocalPlayer::JavaAttackKnockback(java::GameSession& session) {

@@ -54,20 +54,20 @@ namespace perlin {
 
     void bedrock::Handlers::BindEquipment(GameSession& game) {
         game.On<ClientStartItemCooldownPacket>([&game](const ClientStartItemCooldownPacket& p) {
-            if (game.motionState.runtimeId == 0)
+            if (game.Movement().runtimeId == 0)
                 return;
             game.cooldowns.running.Start(p.category, p.duration);
             ++game.inventoryState.itemCooldownRevisions[itemcooldown::CategoryKey(p.category)];
         });
 
         game.On<PlayerHotbarPacket>([&game](const PlayerHotbarPacket& p) {
-            if (game.motionState.runtimeId == 0 || !p.selectSlot || p.selectedSlot > 8)
+            if (game.Movement().runtimeId == 0 || !p.selectSlot || p.selectedSlot > 8)
                 return;
             game.inventory.selected = static_cast<int>(p.selectedSlot);
         });
 
         game.On<MobEquipmentPacket>([&game](const MobEquipmentPacket& p) {
-            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId ||
+            if (game.Movement().runtimeId == 0 || p.runtimeEntityId != game.Movement().runtimeId ||
                 p.windowId != WindowID::Inventory || p.selectedSlot > 8)
                 return;
             // The native local-player branch only selects the hotbar slot.
@@ -77,7 +77,7 @@ namespace perlin {
         });
 
         game.On<MobArmorEquipmentPacket>([&game](const MobArmorEquipmentPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeEntityId != game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeEntityId != game.Movement().runtimeId)
                 return;
             const ItemV4* items[]{&p.helmet, &p.chestplate, &p.leggings, &p.boots};
             for (int slot = 0; slot < 4; slot++) {
@@ -90,7 +90,7 @@ namespace perlin {
         game.On<PlayerArmorDamagePacket>([&game](const PlayerArmorDamagePacket& p) {
             auto& items = game.inventoryState;
 
-            if (game.motionState.runtimeId == 0 || items.legacyInventory)
+            if (game.Movement().runtimeId == 0 || items.legacyInventory)
                 return;
             for (const ArmorDamageEntry& entry : p.entries) {
                 const int slot = static_cast<int>(entry.armorSlot);
@@ -105,7 +105,7 @@ namespace perlin {
         });
 
         game.On<UpdateAttributesPacket>([&game](const UpdateAttributesPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeEntityId != game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeEntityId != game.Movement().runtimeId)
                 return;
             for (const PlayerAttributesEntry& a : p.attributes) {
                 const std::string name = a.name.starts_with("minecraft:") ? a.name.substr(10) : a.name;
@@ -128,7 +128,7 @@ namespace perlin {
         });
 
         game.On<MovementEffectPacket>([&game](const MovementEffectPacket& p) {
-            if (game.motionState.runtimeId == 0 || p.runtimeId != game.motionState.runtimeId)
+            if (game.Movement().runtimeId == 0 || p.runtimeId != game.Movement().runtimeId)
                 return;
 
             const auto type = static_cast<uint32_t>(p.effectType);
@@ -144,13 +144,13 @@ namespace perlin {
                 p.eventId != MobEffectPacketEventId::Remove)
                 return;
             const bool on = p.eventId != MobEffectPacketEventId::Remove;
-            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId) {
+            if (game.Movement().runtimeId == 0 || p.runtimeEntityId != game.Movement().runtimeId) {
                 // The local input tick cannot date an effect on another actor.
                 const auto duration = on ? std::optional<int32_t>{p.duration} : std::nullopt;
                 game.entities.SetSwingEffect(p.runtimeEntityId, p.effectId, p.amplifier, duration);
                 return;
             }
-            const uint64_t now = game.motionState.LastAuthTick();
+            const uint64_t now = game.Movement().LastAuthTick();
             const uint64_t stamp = p.tick != 0 ? p.tick : now;
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                 Log("effect", "id={} event={} duration={} serverTick={} afterAuthTick={}", p.effectId,
@@ -195,7 +195,7 @@ namespace perlin {
         });
 
         game.On<SetEntityDataPacket>([&game](const SetEntityDataPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
             auto& player = game.Player();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId != motion.runtimeId)

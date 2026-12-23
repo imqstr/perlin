@@ -32,7 +32,7 @@ namespace perlin {
 
     bool java::PlayPackets::ReadEntityMetadata(java::Reader& in, uint64_t eid, java::MetadataTarget target,
                                                std::vector<java::ActorField>& out) {
-        target.living |= eid == game.motionState.runtimeId;
+        target.living |= eid == game.Movement().runtimeId;
         return game.javaSession && game.javaSession->ReadMetadata(in, target, out);
     }
 

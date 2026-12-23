@@ -32,7 +32,7 @@ namespace perlin {
     // entity) the C03 family chosen by onUpdateWalkingPlayer. Abilities are sent from
     // onLivingUpdate, which runs before either.
     bool java::PlayerActions::SendMove(const movement::MoveInput& input) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
         auto& packets = game.javaPackets;
         auto& play = game.javaPlay;
 
@@ -59,7 +59,8 @@ namespace perlin {
         play.eyeHeight = input.eyeHeight;
         play.collisionPose = input.javaCollisionPose;
 
-        game.SetPose(input.position[0], input.position[1], input.position[2], input.yaw, input.pitch);
+        game.Movement().SetPose(input.position[0], input.position[1], input.position[2], input.yaw,
+                                input.pitch);
         motion.pose.onGround = input.onGround;
         // Java only reports what changed, so a replay gets the whole pose every tick.
         const auto pose = recording::EncodePose(input.position[0], input.position[1] + kPlayerEyeHeight,
@@ -99,7 +100,7 @@ namespace perlin {
 
     bool java::PlayerActions::SendCommand(uint32_t action, uint32_t data) {
         java::Writer p;
-        p.Var(static_cast<uint32_t>(game.motionState.runtimeId));
+        p.Var(static_cast<uint32_t>(game.Movement().runtimeId));
         p.Var(action);
         p.Var(data);
         return game.javaPackets.Send(0x0b, p);
@@ -107,7 +108,7 @@ namespace perlin {
 
     const movement::MoveInput::JavaVehiclePose*
     java::PlayerActions::SteeredVehicle(const movement::MoveInput& input) const {
-        const auto& motion = game.motionState;
+        const auto& motion = game.Movement();
         const auto& vehicle = input.javaVehicle;
         const bool steered = vehicle && motion.ridingDriver && uint64_t(motion.ridingUid) == vehicle->runtime;
         return steered ? &*vehicle : nullptr;
@@ -281,7 +282,7 @@ namespace perlin {
 
     // PlayerControllerMP.isRidingHorse.
     bool java::PlayerActions::RidingHorse() const {
-        const int64_t vehicle = game.motionState.ridingUid;
+        const int64_t vehicle = game.Movement().ridingUid;
         if (!vehicle)
             return false;
         entity::Entity e;
@@ -382,8 +383,8 @@ namespace perlin {
     }
 
     void java::PlayerActions::SetRotation(float yaw, float pitch) {
-        game.motionState.pose.yaw = yaw;
-        game.motionState.pose.pitch = pitch;
+        game.Movement().pose.yaw = yaw;
+        game.Movement().pose.pitch = pitch;
     }
 
     bool java::PlayerActions::AwaitingSpawn() const {
@@ -484,11 +485,11 @@ namespace perlin {
     }
 
     int java::PlayerActions::PassengerIndex() const {
-        return game.motionState.javaPassengerIndex;
+        return game.Movement().javaPassengerIndex;
     }
 
     int java::PlayerActions::PassengerCount() const {
-        return game.motionState.javaPassengerCount;
+        return game.Movement().javaPassengerCount;
     }
 
     void java::PlayerActions::SetProfileId(std::string uuid) {

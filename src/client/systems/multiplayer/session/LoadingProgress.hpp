@@ -14,6 +14,7 @@ namespace perlin::session {
         int ChunksReceived() const;
 
         void ResetSpawn();
+        void ResetPlacement();
 
         int maxViewDistance = 32;
         int grantedRadius = 0;

@@ -26,11 +26,11 @@ namespace perlin {
                                                int protocol) {
         cameraEffects.Reset();
         Player().Reset();
-        motionState.ResetSeat();
+        Movement().ResetSeat();
         ResetSessionItems();
         observers.replayMode = true;
         playerName = name;
-        motionState.runtimeId = localRuntimeId;
+        Movement().runtimeId = localRuntimeId;
         connectionState.codec.store({protocol, -1});
         net::context::SetProtocol(protocol);
         state = State::InGame;

@@ -37,4 +37,10 @@ namespace perlin::session {
         spawnSeen = false;
         repeatSpawn = false;
     }
+
+    void LoadingProgress::ResetPlacement() {
+        initializedSent = false;
+        spawnPlacementPending = false;
+        spawnPoseConfirmed = false;
+    }
 }

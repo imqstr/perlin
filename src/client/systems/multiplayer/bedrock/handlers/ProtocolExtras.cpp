@@ -733,7 +733,7 @@ namespace perlin {
                 game.blockEntities.SetLidOpen(p.position.x, p.position.y, p.position.z, p.data > 0);
         });
         game.On<MotionPredictionHintsPacket>([&game](const MotionPredictionHintsPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
 
             if (motion.runtimeId != 0 && p.entityRuntimeId == motion.runtimeId) {
                 game.Player().NoteKnockback(p.velocity.x, p.velocity.z);

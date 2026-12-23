@@ -140,7 +140,7 @@ namespace perlin {
         game.On<TickSyncPacket>([&game](const TickSyncPacket& p) {
             TickSyncPacket reply;
             reply.requestTime = p.requestTime;
-            reply.responseTime = static_cast<int64_t>(game.motionState.serverTick);
+            reply.responseTime = static_cast<int64_t>(game.Movement().serverTick);
             game.Send(reply);
         });
 
@@ -194,7 +194,7 @@ namespace perlin {
         });
 
         game.On<ClientboundControlsSchemePacket>([&game](const ClientboundControlsSchemePacket& p) {
-            if (game.motionState.runtimeId != 0)
+            if (game.Movement().runtimeId != 0)
                 game.cameraEffects.SetControlScheme(static_cast<int>(p.scheme));
         });
 

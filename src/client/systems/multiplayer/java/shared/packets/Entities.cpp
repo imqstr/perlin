@@ -33,7 +33,7 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodeEntities(uint32_t id, java::Reader& in) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
         auto& world = game.javaWorld;
         auto& play = game.javaPlay;
         auto& entities = game.entities;
@@ -56,7 +56,7 @@ namespace perlin {
                 m.pos[0] = bx;
                 m.pos[1] = by;
                 m.pos[2] = bz;
-                game.QueueServerMotion(m);
+                game.Movement().QueueServerMotion(m);
                 play.position = {bx, by, bz};
             } else {
                 entity::Entity e;
@@ -213,7 +213,7 @@ namespace perlin {
                 perlin::session::ServerMotion m;
                 m.hasVelocity = true;
                 m.javaVelocity = {x, y, z};
-                game.QueueServerMotion(m);
+                game.Movement().QueueServerMotion(m);
             } else
                 entities.SetMotion(eid, {x, y, z});
             return true;
@@ -365,7 +365,7 @@ namespace perlin {
                         m.pos[2] = previous.pos.z;
                         m.yaw = motion.pose.yaw;
                         m.pitch = motion.pose.pitch;
-                        game.QueueServerMotion(m);
+                        game.Movement().QueueServerMotion(m);
                         play.position = {m.pos[0], m.pos[1], m.pos[2]};
                     }
                 }

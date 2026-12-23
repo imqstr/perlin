@@ -133,7 +133,7 @@ namespace perlin {
         ShowVehicle(session);
 
         const auto driven = Vehicle();
-        session.SetPredictedVehicle(driven ? driven->runtimeId : 0);
+        session.Movement().predictedVehicleRuntime = driven ? driven->runtimeId : 0;
         if (driven) {
             ridden.pos = driven->pose.position;
             ridden.yaw = driven->pose.yaw;
@@ -141,7 +141,7 @@ namespace perlin {
         if (!passenger) {
             return;
         }
-        const auto seat = riding ? session.OwnSeatOffset() : std::nullopt;
+        const auto seat = riding ? session.Movement().ownSeatOffset : std::nullopt;
         passenger->seatKnown = seat.has_value();
         if (seat) {
             passenger->seat = entity::motion::BedrockPlayerSeat(ridden.pos, ridden.yaw, *seat);
@@ -150,7 +150,7 @@ namespace perlin {
 
     void LocalPlayer::ApplyVehicleCorrections(GameSession& session) {
         session::VehicleCorrection correction;
-        while (session.TakeVehicleCorrection(correction)) {
+        while (session.Movement().TakeVehicleCorrection(correction)) {
             if (vehicles.view<vehicle::VehicleId>().empty()) {
                 continue;
             }

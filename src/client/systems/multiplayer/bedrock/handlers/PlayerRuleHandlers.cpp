@@ -16,7 +16,7 @@ namespace perlin {
             for (session::TabPlayer& t : uiState.tabPlayers)
                 if (t.uid == p.entityUniqueId)
                     t.perm = static_cast<int>(p.permissionLevel);
-            if (game.motionState.runtimeId == 0 || p.entityUniqueId != game.motionState.uniqueId)
+            if (game.Movement().runtimeId == 0 || p.entityUniqueId != game.Movement().uniqueId)
                 return;
             // SerializedAbilitiesData replaces each named layer. Its resolved
             // value comes from the highest set layer, independent of wire order.
@@ -64,7 +64,7 @@ namespace perlin {
         });
 
         game.On<UpdatePlayerGameTypePacket>([&game](const UpdatePlayerGameTypePacket& p) {
-            if (game.motionState.uniqueId != 0 && p.playerUniqueId != game.motionState.uniqueId) {
+            if (game.Movement().uniqueId != 0 && p.playerUniqueId != game.Movement().uniqueId) {
                 game.entities.SetSpectator(p.playerUniqueId, IsSpectator(game, p.gamemode));
                 return;
             }
@@ -96,7 +96,7 @@ namespace perlin {
 
         game.On<ShowCreditsPacket>([&game](const ShowCreditsPacket& p) {
             if (p.status == 0 &&
-                (game.motionState.runtimeId == 0 || p.runtimeEntityId == game.motionState.runtimeId))
+                (game.Movement().runtimeId == 0 || p.runtimeEntityId == game.Movement().runtimeId))
                 game.worldState.creditsRequested = true;
         });
 

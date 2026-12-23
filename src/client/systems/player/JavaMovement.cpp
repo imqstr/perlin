@@ -276,7 +276,7 @@ namespace perlin {
         const auto& stick = actors.get<movement::StickInput>(self);
         const bool jump = actors.get<movement::JumpInput>(self).held;
         const bool sneak = actors.get<movement::SneakInput>(self).held;
-        GameSession::MoveInput packet;
+        movement::MoveInput packet;
         packet.javaPosition = std::array<double, 3>{state.x, state.y, state.z};
         packet.position[0] = static_cast<float>(state.x);
         packet.position[1] = static_cast<float>(state.y);

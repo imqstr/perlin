@@ -148,15 +148,15 @@ namespace perlin {
             game.ResetWorldForDimension();
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
                 game.loadProgress.spawnPoseConfirmed = true;
-                game.motionState.pose = {p.position.x,
-                                         p.position.y,
-                                         p.position.z,
-                                         game.motionState.pose.yaw,
-                                         game.motionState.pose.pitch,
-                                         game.motionState.pose.headYaw,
-                                         false,
-                                         true};
-                game.motionState.haveLastAuthPos = false;
+                game.Movement().pose = {p.position.x,
+                                        p.position.y,
+                                        p.position.z,
+                                        game.Movement().pose.yaw,
+                                        game.Movement().pose.pitch,
+                                        game.Movement().pose.headYaw,
+                                        false,
+                                        true};
+                game.Movement().haveLastAuthPos = false;
                 session::ServerMotion motion;
                 motion.poseChanged = true;
                 motion.teleport = true;

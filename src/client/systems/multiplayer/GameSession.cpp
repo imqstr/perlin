@@ -12,10 +12,6 @@ namespace perlin {
         return worldState;
     }
 
-    const session::MovementState& GameSession::Movement() const {
-        return motionState;
-    }
-
     const session::LoadingProgress& GameSession::Loading() const {
         return loadProgress;
     }

@@ -957,7 +957,7 @@ namespace perlin {
         if (!game.javaPlayer.RidingHorse())
             return false;
         java::Writer p;
-        p.Var(static_cast<uint32_t>(game.motionState.runtimeId));
+        p.Var(static_cast<uint32_t>(game.Movement().runtimeId));
         p.Var(6);
         p.Var(0);
         return game.javaPackets.Send(0x0b, p);

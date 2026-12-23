@@ -21,8 +21,19 @@ namespace perlin::session {
         uint64_t LastAuthTick() const;
         uint64_t CorrectionCount() const;
 
+        // Where the server last heard the player's head, or the fallback before the first movement.
+        proto::Vec3F HeadPos(const float fallback[3]) const;
+
+        void SetPose(float x, float y, float z, float yaw, float pitch);
+        void QueueServerMotion(ServerMotion motion);
+        bool TakeServerMotion(ServerMotion& out);
+        bool TakeVehicleCorrection(VehicleCorrection& out);
+        void QueueInputFlag(uint32_t flag);
+        void EndBlockActionTick();
+        void ArmPredictionSync();
         void DismountJava();
         void ResetSeat();
+        void ResetProtocol();
 
         PlayerPose pose;
         uint64_t runtimeId = 0;
@@ -45,6 +56,7 @@ namespace perlin::session {
 
         uint64_t movePacketsSent = 0;
         uint64_t correctionsReceived = 0;
+        int predictionSyncCountdown = -1;
 
         int64_t ridingUid = 0;
         int javaPassengerIndex = 0, javaPassengerCount = 0;

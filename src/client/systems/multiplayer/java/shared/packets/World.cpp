@@ -133,7 +133,7 @@ namespace perlin {
             java::BlockBreakAnimation animation;
             if (!java::ReadBreakAnimation(in, animation))
                 return false;
-            if (animation.entity == game.motionState.runtimeId)
+            if (animation.entity == game.Movement().runtimeId)
                 return true;
             std::erase_if(changes.crackStates, [&](const perlin::session::BlockChanges::CrackState& c) {
                 return c.javaBreaker == animation.entity;
@@ -206,7 +206,7 @@ namespace perlin {
             if (!in.ok)
                 return false;
             if (valid)
-                game.QueueServerMotion(motion);
+                game.Movement().QueueServerMotion(motion);
             if (finite) {
                 perlin::session::SoundRequest boom;
                 boom.name = "random.explode";

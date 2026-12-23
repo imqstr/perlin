@@ -168,7 +168,7 @@ namespace perlin::worldview {
             return;
         }
         self.riderRootYOffset = entity::bedrock::RiderRootYOffset(vehicle.type);
-        self.yaw = live.OwnRiderRotation().BodyYaw(vehicle.yaw, self.headYaw);
+        self.yaw = live.Movement().ownRiderRotation.BodyYaw(vehicle.yaw, self.headYaw);
     }
 
     std::shared_ptr<const entity::SkinData> LocalPlayerView::skin(const GameSession& live) {

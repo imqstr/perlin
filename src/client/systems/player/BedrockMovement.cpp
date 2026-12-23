@@ -372,7 +372,7 @@ namespace perlin {
                                        fovScope && cameraIn.mode == PerspectiveMode::FirstPerson,
                                        fovEffectsEnabled ? 1.0f : 0.0f));
 
-        GameSession::MoveInput packet;
+        movement::MoveInput packet;
         packet.flags = MoveReport(actors, self).Flags();
         actors.remove<movement::FlightRequest>(self);
 
@@ -399,7 +399,8 @@ namespace perlin {
         packet.hasDelta = true;
         packet.onGround = state.onGround;
 
-        session.SetPose(packet.position[0], packet.position[1], packet.position[2], packet.yaw, packet.pitch);
+        session.Movement().SetPose(packet.position[0], packet.position[1], packet.position[2], packet.yaw,
+                                   packet.pitch);
         if (const auto driven = Vehicle()) {
             const auto& vehicle = driven->pose;
             packet.eyeHeight = 0.0f;

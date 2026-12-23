@@ -70,7 +70,7 @@ namespace perlin {
             return in.ok;
         }
         case 0x03: {
-            game.motionState.serverTick = in.U64();
+            game.Movement().serverTick = in.U64();
             auto ticks = static_cast<int64_t>(in.U64());
             if (in.ok) {
                 game.NoteTime(ticks == INT64_MIN ? 0 : std::abs(ticks));
@@ -119,7 +119,7 @@ namespace perlin {
             return RespawnWorld(mode, dim, difficulty, type == "flat", play.wireDimension != dim);
         }
         case 0x08: { // NetHandlerPlayClient.handlePlayerPosLook (relative to the current client pose).
-            java::PositionLook previous{play.position, game.motionState.pose.yaw, game.motionState.pose.pitch,
+            java::PositionLook previous{play.position, game.Movement().pose.yaw, game.Movement().pose.pitch,
                                         0};
             java::session::Correction correction;
             if (!play.joined || !protocol->ReadCorrection(in, previous, correction))
@@ -128,13 +128,13 @@ namespace perlin {
             const auto [x, y, z] = next.position;
             const float yaw = next.yaw;
             const float pitch = next.pitch;
-            const bool initial = !game.motionState.pose.known || play.awaitingSpawn;
+            const bool initial = !game.Movement().pose.known || play.awaitingSpawn;
             play.awaitingSpawn = false;
             if (std::exchange(play.terrainScreen, false))
                 play.terrainClosed = true;
             play.position = next.position;
-            game.motionState.pose = {
-                float(x), float(y), float(z), yaw, pitch, yaw, game.motionState.pose.onGround, true};
+            game.Movement().pose = {
+                float(x), float(y), float(z), yaw, pitch, yaw, game.Movement().pose.onGround, true};
             if (initial) {
                 loading.startPos[0] = float(x);
                 loading.startPos[1] = float(y);
@@ -151,7 +151,7 @@ namespace perlin {
             motion.yaw = yaw;
             motion.pitch = pitch;
             motion.javaRelativeAxes = next.relative & 7;
-            game.QueueServerMotion(motion);
+            game.Movement().QueueServerMotion(motion);
             // The reply is sent immediately and does not update the reported position used by
             // onUpdateWalkingPlayer, so the next tick still compares against the old values.
             if (!protocol->SendCorrection(correction))
@@ -201,8 +201,8 @@ namespace perlin {
         // GameType.getByID(mode & ~8): unknown ids are Survival.
         const int baseMode = mode & ~8;
         const int joinType = baseMode == 3 ? 6 : (baseMode >= 0 && baseMode <= 2 ? baseMode : 0);
-        game.motionState.runtimeId = eid;
-        game.motionState.uniqueId = eid;
+        game.Movement().runtimeId = eid;
+        game.Movement().uniqueId = eid;
         world.hardcore = (mode & 8) != 0;
         game.Player().isFlying = false;
         game.javaPlayer.ApplyGameType(joinType);
@@ -210,7 +210,7 @@ namespace perlin {
         play.wireDimension = dim;
         world.dimensionId = Dimension(dim);
         world.flatWorld = flat;
-        game.motionState.DismountJava();
+        game.Movement().DismountJava();
         play.passengers.clear();
         play.eyeHeight = 1.62f;
         play.cameraEntity = 0;
@@ -221,7 +221,7 @@ namespace perlin {
         world.settings.worldGameMode = game.Player().gameType;
         game.playerName = play.Transport()->Username();
         game.connectionState.playerUuid = java::CanonicalUuid(play.Transport()->UUID());
-        game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
+        game.entities.SetSelf(game.Movement().runtimeId, game.connectionState.playerUuid);
         auto textures = play.ownTextures.value_or(java::Textures{});
         if (!play.ownTextures)
             textures.slim = java::DefaultSlim(game.connectionState.playerUuid);
@@ -257,14 +257,14 @@ namespace perlin {
                 game.blockEntities.Clear();
             }
             game.entities.Clear();
-            game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
+            game.entities.SetSelf(game.Movement().runtimeId, game.connectionState.playerUuid);
             world.haveWorldSpawn = false;
             for (const auto& [uuid, texture] : play.skinRequests) {
                 if (auto cached = play.skinCache.find(SkinCacheKey(texture)); cached != play.skinCache.end())
                     game.entities.SetSkin(uuid, cached->second);
             }
         }
-        game.motionState.serverMotions.clear();
+        game.Movement().serverMotions.clear();
         // Minecraft.setDimensionAndSpawnPlayer creates a new EntityPlayerSP: empty inventory,
         // hotbar slot 0, a new player container, default attributes and no vehicle. The
         // controller (and the hotbar slot it last reported) is kept.
@@ -284,12 +284,12 @@ namespace perlin {
         game.Player().ownAttributes["minecraft:movement"] = 0.1f;
         game.javaPlayer.ResetAttributes();
         play.sprintState.reset();
-        game.motionState.DismountJava();
+        game.Movement().DismountJava();
         play.passengers.clear();
         play.eyeHeight = 1.62f;
         play.cameraEntity = 0;
-        game.javaWorld.SetSleeping(game.motionState.runtimeId, false);
-        game.motionState.pose = {};
+        game.javaWorld.SetSleeping(game.Movement().runtimeId, false);
+        game.Movement().pose = {};
         game.javaSession->ResetMovement();
         play.position = {};
         play.sentSprint = play.sentSneak = false;
@@ -298,7 +298,7 @@ namespace perlin {
             // The player starts at WorldClient's initial spawn point (8, 64, 8), turned by
             // PlayerControllerMP.flipPlayer, and ticks there until S08 arrives.
             play.position = {8.5, 65.0, 8.5};
-            game.motionState.pose = {8.5f, 65.0f, 8.5f, -180.0f, 0.0f, -180.0f, false, true};
+            game.Movement().pose = {8.5f, 65.0f, 8.5f, -180.0f, 0.0f, -180.0f, false, true};
             play.awaitingSpawn = true;
             play.presence.Spawn(8.5, 65.0, 8.5, game.netLevel.JavaStatesSnapshot(0, 0) != nullptr);
             play.terrainScreen = dimensionChanged;

@@ -71,7 +71,7 @@ namespace {
             state.onGround = grounded;
             state.fallDistance = 11.25f;
             MovementProtocolTestAccess::Place(player, state);
-            session.SetPose(0.5f, 64, 0.5f, 0, 0);
+            session.Movement().SetPose(0.5f, 64, 0.5f, 0, 0);
         }
 
         void Effect(int id, int amplifier, int duration,

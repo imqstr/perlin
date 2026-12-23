@@ -108,7 +108,7 @@ namespace perlin {
         game.On<SetPlayerInventoryOptionsPacket>([&game](const SetPlayerInventoryOptionsPacket& p) {
             auto& uiState = game.ServerUi();
 
-            if (game.motionState.RuntimeId() == 0)
+            if (game.Movement().RuntimeId() == 0)
                 return;
             uiState.inventoryUiOptions = {static_cast<int32_t>(p.leftTab),
                                           static_cast<int32_t>(p.rightTab),
@@ -119,7 +119,7 @@ namespace perlin {
         });
 
         game.On<SetPlayerFurnaceOptionsPacket>([&game](const SetPlayerFurnaceOptionsPacket& p) {
-            if (game.motionState.RuntimeId() == 0)
+            if (game.Movement().RuntimeId() == 0)
                 return;
             const int type = static_cast<int>(p.furnaceType);
             if (type < 1 || type > 3)

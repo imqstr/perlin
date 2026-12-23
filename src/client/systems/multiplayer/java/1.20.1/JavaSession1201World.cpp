@@ -658,7 +658,7 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            if (victim == game.motionState.runtimeId) {
+            if (victim == game.Movement().runtimeId) {
                 entity::Entity attacker;
                 const auto source = direct ? direct : cause;
                 if (!origin && source && game.entities.Find(source - 1, attacker))
@@ -702,8 +702,8 @@ namespace perlin {
                 !java::ValidPositionLook({{position.x, position.y, position.z}, yaw, pitch}))
                 return false;
 
-            const auto vehicle = game.motionState.ridingUid;
-            if (!vehicle || !game.motionState.ridingDriver)
+            const auto vehicle = game.Movement().ridingUid;
+            if (!vehicle || !game.Movement().ridingDriver)
                 return true;
 
             game.entities.CorrectJavaVehicle(vehicle, position, yaw, pitch);
@@ -738,7 +738,7 @@ namespace perlin {
             motion.hasRotation = true;
             motion.yaw = glm::degrees(std::atan2(-dx, dz));
             motion.pitch = -glm::degrees(std::atan2(dy, std::hypot(dx, dz)));
-            game.QueueServerMotion(motion);
+            game.Movement().QueueServerMotion(motion);
             return true;
         }
 

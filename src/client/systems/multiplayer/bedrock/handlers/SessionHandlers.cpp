@@ -345,7 +345,7 @@ namespace perlin {
         game.OnPartial<StartGamePacket>([this](const StartGamePacket& p) {
             auto& palette = game.blockPalette;
             auto& world = game.worldState;
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
             auto& loading = game.loadProgress;
 
             game.ServerUi().DropForms();

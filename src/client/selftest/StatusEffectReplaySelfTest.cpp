@@ -20,7 +20,7 @@ namespace {
             physics::State state;
             state.y = 64;
             MovementProtocolTestAccess::Place(player, state);
-            session.SetPose(0, 64, 0, 0, 0);
+            session.Movement().SetPose(0, 64, 0, 0, 0);
         }
 
         void Frames(int id, int amplifier, int duration) {

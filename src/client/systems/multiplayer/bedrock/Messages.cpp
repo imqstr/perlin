@@ -56,7 +56,7 @@ namespace perlin {
         if (state != State::InGame || (!skin.hasSkin() && !skin.hasCape()))
             return false;
         proto::PlayerSkinPacket p;
-        const int64_t ownUid = motionState.SelfUid();
+        const int64_t ownUid = Movement().SelfUid();
         std::optional<net::Uuid> uuid;
         for (const auto& player : ServerUi().tabPlayers)
             if (ownUid != 0 && player.uid == ownUid) {

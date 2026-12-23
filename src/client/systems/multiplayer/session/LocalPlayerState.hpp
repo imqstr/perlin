@@ -86,7 +86,6 @@ namespace perlin::session {
         int64_t ownPlayerFlags = 0;
         std::optional<glm::ivec3> ownBedPosition;
         float ownScale = 1.0f, ownWidth = 0.6f, ownHeight = 1.8f;
-        int predictionSyncCountdown = -1;
 
         bool mayFly = false;
         bool noClip = false;

@@ -23,7 +23,7 @@ namespace perlin {
             return session.javaPackets.Handle(id, body);
         }
         static void SetUniqueId(GameSession& session, int64_t id) {
-            session.motionState.uniqueId = id;
+            session.Movement().uniqueId = id;
         }
         static void SetPing(GameSession& session, float ms) {
             session.networkStats.transportPingMs = ms;
@@ -36,7 +36,7 @@ namespace perlin {
             session.ResetPlayerState();
         }
         static void SetAuthTick(GameSession& session, uint64_t tick) {
-            session.motionState.authTick = tick;
+            session.Movement().authTick = tick;
         }
         static void SettleColumn(bedrock::GameSession& session, int x, int z) {
             std::lock_guard lock(session.chunkPipeline.requestMutex);
@@ -47,10 +47,11 @@ namespace perlin {
             session.observers.replayMode = available;
         }
         static void Reset(GameSession& session) {
-            session.ResetMovementProtocolState();
+            session.Movement().ResetProtocol();
+            session.loadProgress.ResetPlacement();
         }
         static bool HasSentPosition(const GameSession& session) {
-            return session.motionState.haveLastAuthPos;
+            return session.Movement().haveLastAuthPos;
         }
         static bool SendPrediction(bedrock::GameSession& session) {
             return session.bedrockPlayer.SendPredictionSync();
@@ -120,7 +121,7 @@ namespace perlin {
             return player.upcoming.attributes.size();
         }
         static void SetRewindWindow(GameSession& session, int32_t ticks) {
-            session.motionState.rewindHistorySize = ticks;
+            session.Movement().rewindHistorySize = ticks;
         }
         static void Flags(LocalPlayer& player, GameSession& session) {
             player.ApplyMovementFlagUpdates(session);

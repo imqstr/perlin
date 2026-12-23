@@ -34,7 +34,7 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodeInterface(uint32_t id, java::Reader& in) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
         auto& uiState = game.ServerUi();
         auto& entities = game.entities;
         auto& play = game.javaPlay;

@@ -10,7 +10,7 @@
 namespace perlin {
     void bedrock::Session::FinishLoadingIfReady() {
         const auto now = std::chrono::steady_clock::now();
-        const auto current = game.motionState.Pose();
+        const auto current = game.Movement().Pose();
         const bool initialRemoteSpawn = game.loadProgress.spawnSeen && !game.loadProgress.repeatSpawn &&
                                         !game.worldState.dimAckPending && net && !net->IsLocalLoopback() &&
                                         now - game.loadProgress.spawnAt >= std::chrono::seconds(1);
@@ -66,10 +66,10 @@ namespace perlin {
     }
 
     bool bedrock::Session::AcknowledgeSpawn() {
-        if (game.motionState.runtimeId == 0)
+        if (game.Movement().runtimeId == 0)
             return false;
         proto::SetLocalPlayerAsInitializedPacket p;
-        p.runtimeEntityId = game.motionState.runtimeId;
+        p.runtimeEntityId = game.Movement().runtimeId;
         Log("bedrock", "SetLocalPlayerAsInitialized");
         if (!game.Send(p))
             return false;
@@ -90,7 +90,7 @@ namespace perlin {
 
         if (!world.dimAckPending)
             return;
-        const auto destination = game.motionState.Pose();
+        const auto destination = game.Movement().Pose();
         const bool local = net && net->IsLocalLoopback();
         const auto arrival = session::DimensionArrivalFor(local, world.dimSpawnAnnounced);
         const bool ready =

@@ -41,7 +41,7 @@ namespace perlin {
                 if (r.type == PlayerRecordType::Add) {
                     auto skin = ConvertSkin(r.skinData);
                     game.entities.SetSkin(key, skin);
-                    if (r.entityUniqueId != 0 && r.entityUniqueId == game.motionState.SelfUid())
+                    if (r.entityUniqueId != 0 && r.entityUniqueId == game.Movement().SelfUid())
                         WearServerSkin(uiState, r.skinData.overridingPlayerAppearance, skin);
                     bool found = false;
                     for (session::TabPlayer& t : uiState.tabPlayers)
@@ -80,13 +80,13 @@ namespace perlin {
             for (session::TabPlayer& t : game.ServerUi().tabPlayers)
                 if (t.uuid == key) {
                     t.skin = skin;
-                    if (t.uid != 0 && t.uid == game.motionState.SelfUid())
+                    if (t.uid != 0 && t.uid == game.Movement().SelfUid())
                         WearServerSkin(game.ServerUi(), p.skin.overridingPlayerAppearance, skin);
                 }
         });
 
         game.On<MobEquipmentPacket>([&game](const MobEquipmentPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeEntityId == game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeEntityId == game.Movement().runtimeId)
                 return;
             std::string name;
             if (const auto it = game.inventoryState.itemNames.find(p.item.networkId);
@@ -104,7 +104,7 @@ namespace perlin {
         });
 
         game.On<MobArmorEquipmentPacket>([&game](const MobArmorEquipmentPacket& p) {
-            if (game.motionState.runtimeId != 0 && p.runtimeEntityId == game.motionState.runtimeId)
+            if (game.Movement().runtimeId != 0 && p.runtimeEntityId == game.Movement().runtimeId)
                 return;
             const ItemV4* items[] = {&p.helmet, &p.chestplate, &p.leggings, &p.boots};
             for (int slot = 0; slot < 4; ++slot) {
@@ -127,7 +127,7 @@ namespace perlin {
             // using the companion resource pack. Prefer the local clip on Perlin.
             // Playback::Start ignores duplicates from a parallel emote relay.
             if (const auto* clip = emotes::FindAnimation(p.animation, p.controller)) {
-                const auto self = game.motionState.runtimeId;
+                const auto self = game.Movement().runtimeId;
                 if (self)
                     for (const auto id : p.runtimeEntityIds)
                         if (id && id != self)
@@ -145,17 +145,17 @@ namespace perlin {
                     return;
                 animation->stop = std::move(expression);
             }
-            game.entities.PlayServerAnimation(p.runtimeEntityIds, game.motionState.runtimeId, animation);
+            game.entities.PlayServerAnimation(p.runtimeEntityIds, game.Movement().runtimeId, animation);
         });
 
         game.On<EmotePacket>([&game](const EmotePacket& p) {
-            const auto id = bedrock::RemoteEmote(p, game.motionState.runtimeId);
+            const auto id = bedrock::RemoteEmote(p, game.Movement().runtimeId);
             if (id != emotes::Id::None)
                 game.entities.StartRemoteEmote(p.entityId, id);
         });
 
         game.On<AnimatePacket>([&game](const AnimatePacket& p) {
-            const auto ownId = game.motionState.runtimeId;
+            const auto ownId = game.Movement().runtimeId;
             const bool self = ownId != 0 && p.runtimeEntityId == ownId;
             if (p.actionId == AnimatePacketActionId::WakeUp) {
                 if (self)
@@ -188,7 +188,7 @@ namespace perlin {
 
         game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
             auto& entities = game.entities;
-            const auto ownId = game.motionState.runtimeId;
+            const auto ownId = game.Movement().runtimeId;
             const bool self = ownId != 0 && p.runtimeEntityId == ownId;
 
             if (p.eventId == EntityEventPacketEventId::ArrowShake)
@@ -219,7 +219,7 @@ namespace perlin {
         game.On<UpdateAttributesPacket>([&game](const UpdateAttributesPacket& p) {
             auto& player = game.Player();
 
-            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId) {
+            if (game.Movement().runtimeId == 0 || p.runtimeEntityId != game.Movement().runtimeId) {
                 for (const PlayerAttributesEntry& a : p.attributes) {
                     game.entities.SetAttribute(p.runtimeEntityId, a.name, a.min, a.current, a.max);
                     if (a.name == "minecraft:health")
@@ -259,7 +259,7 @@ namespace perlin {
         });
 
         game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
             auto& player = game.Player();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId &&
@@ -277,7 +277,7 @@ namespace perlin {
         });
 
         game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
 
             const char* event = nullptr;
             const char* direct = nullptr;
@@ -353,7 +353,7 @@ namespace perlin {
         });
 
         game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
-            auto& motion = game.motionState;
+            auto& motion = game.Movement();
 
             if (p.eventId != EntityEventPacketEventId::ConsumeTotem)
                 return;
@@ -381,7 +381,7 @@ namespace perlin {
     }
 
     void bedrock::Handlers::ApplyEntityLink(GameSession& game, const Link& link) {
-        auto& motion = game.motionState;
+        auto& motion = game.Movement();
         const int64_t rider = link.riderEntityId == 0 ? motion.uniqueId : link.riderEntityId;
         const int64_t vehicle = link.type == 0 ? 0 : link.riddenEntityId;
         if (rider == motion.uniqueId && rider != 0) {

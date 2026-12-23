@@ -44,7 +44,7 @@ namespace perlin {
             const uint64_t id = next++;
             if (!entity::IsLocalActorId(id))
                 return 0;
-            if (id == motionState.RuntimeId() || localActors.contains(id))
+            if (id == Movement().RuntimeId() || localActors.contains(id))
                 continue;
             if (!entities.UpsertLocalActor(id, actor))
                 continue;

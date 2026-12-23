@@ -151,13 +151,13 @@ namespace perlin {
         if (rideUid != 0 && live.Entities().FindUnique(rideUid, seatVehicle)) {
             glm::dvec3 seat;
             if (options.bedrockAnimations && live.Rules().bedrockPoses) {
-                if (const auto offset = live.OwnSeatOffset()) {
+                if (const auto offset = live.Movement().ownSeatOffset) {
                     seat = entity::motion::BedrockPlayerSeat(seatVehicle.pos, seatVehicle.yaw, *offset);
                 } else {
                     const auto& feet = player.State();
                     seat = {feet.x, feet.y, feet.z};
                 }
-                const auto rotation = live.OwnRiderRotation();
+                const auto rotation = live.Movement().ownRiderRotation;
                 lockView = rotation.locked.value_or(false) && !replayCtl.Playing();
                 if (lockView) {
                     const auto& lastSeat = frameLocals.lastSeat;

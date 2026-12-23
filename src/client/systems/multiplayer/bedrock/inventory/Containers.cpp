@@ -43,15 +43,15 @@ namespace perlin {
     bool bedrock::InventoryState::Open() {
         InteractPacket packet;
         packet.actionId = InteractPacketActionId::OpenInventory;
-        packet.targetEntityId = game.motionState.runtimeId;
+        packet.targetEntityId = game.Movement().runtimeId;
         packet.hasPosition = false;
         ownInventoryAskedAt = std::chrono::steady_clock::now();
-        Log("inventory", "open (Interact OpenInventory, runtime id {})", game.motionState.runtimeId);
+        Log("inventory", "open (Interact OpenInventory, runtime id {})", game.Movement().runtimeId);
         return game.Send(packet);
     }
 
     bool bedrock::InventoryState::OpenMount() {
-        const int64_t mountId = game.motionState.ridingUid;
+        const int64_t mountId = game.Movement().ridingUid;
         entity::Entity mount;
         if (mountId == 0 || !game.entities.FindUnique(mountId, mount))
             return false;

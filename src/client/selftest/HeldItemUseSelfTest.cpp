@@ -136,7 +136,7 @@ namespace {
             session.BeginReplayMode("item-use-lifecycle", 7, 2193);
             MovementProtocolTestAccess::Initialize(session);
             MovementProtocolTestAccess::SettleColumn(session, 0, 0);
-            session.SetPose(0.5f, 64, 0.5f, 0, 0);
+            session.Movement().SetPose(0.5f, 64, 0.5f, 0, 0);
             player.ReplayPlace(0.5, 64, 0.5);
             proto::ItemRegistryPacket registry;
             int16_t id = 10;

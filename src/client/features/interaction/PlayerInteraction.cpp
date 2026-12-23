@@ -420,7 +420,7 @@ namespace perlin::interaction {
         if (heldDestroy.Tick(player.TickCount() + 1, [&](helddestroy::Target target) {
                 return BreakCreativeTarget(live, target);
             }))
-            live.EndBlockActionTick();
+            live.Movement().EndBlockActionTick();
     }
 
     void Player::ShowBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName) {
@@ -542,7 +542,7 @@ namespace perlin::interaction {
         if (!spear)
             live->Actions().SendSwingArm(aimHit.kind != AimHit::Kind::Block ? "attack" : "mine");
         if (aimHit.kind == AimHit::Kind::None && !spear)
-            live->QueueInputFlag(InputFlag::MissedSwing);
+            live->Movement().QueueInputFlag(InputFlag::MissedSwing);
         const bool aimsAtEntity = aimHit.kind == AimHit::Kind::Entity;
         entity::Entity attacked;
         const bool intercepted =
@@ -586,7 +586,7 @@ namespace perlin::interaction {
         heldDestroy.Reset();
         if (target && BreakCreativeTarget(*live, *target)) {
             heldDestroy.BrokeOnPress(player.TickCount(), player.TravelDistance());
-            live->EndBlockActionTick();
+            live->Movement().EndBlockActionTick();
         }
     }
 
@@ -645,7 +645,7 @@ namespace perlin::interaction {
         Run(startBreak);
         live.Actions().SendBreakAction(0, cell.x, cell.y, cell.z, face);
         if (startsAtZero)
-            live.EndBlockActionTick();
+            live.Movement().EndBlockActionTick();
     }
 
     bool Player::AcceptBreak(GameSession& live, const ui::HudItem& held, StartBreakRequest& request) {
@@ -654,7 +654,7 @@ namespace perlin::interaction {
         if (dispatchModInteract(abi::InteractKind::StartBreak, cell.x, cell.y, cell.z, request.face, 0))
             return false;
         if (ExtinguishTargetFire(live, cell.x, cell.y, cell.z, request.face)) {
-            live.EndBlockActionTick();
+            live.Movement().EndBlockActionTick();
             actor.get<BreakClock>().elapsed = 0.0;
             actor.emplace_or_replace<BreakDelay>();
             return false;
@@ -698,7 +698,7 @@ namespace perlin::interaction {
             live.ClearCrack(cell.x, cell.y, cell.z);
             SwingHand();
         }
-        live.EndBlockActionTick();
+        live.Movement().EndBlockActionTick();
     }
 
     void Player::ShowCrack() {

@@ -356,7 +356,7 @@ namespace perlin {
     void java::WorldActions::SetSleeping(uint64_t eid, bool asleep) {
         auto& player = game.Player();
 
-        if (eid == game.motionState.runtimeId) {
+        if (eid == game.Movement().runtimeId) {
             const auto flag = proto::FlagsMetadataFlags2::Sleeping;
             if (asleep)
                 player.ownFlagWords[1] |= flag;
@@ -465,7 +465,7 @@ namespace perlin {
 
         entity::Entity e;
         const bool known = entities.Find(eid, e);
-        const bool local = eid == game.motionState.runtimeId;
+        const bool local = eid == game.Movement().runtimeId;
         uint64_t flags = known ? e.flags : 0;
         if (local) {
             flags = player.ownFlagWords[0];
@@ -562,7 +562,7 @@ namespace perlin {
                 entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(field.integer & 7));
                 break;
             case Kind::RocketTarget: {
-                if (field.integer > 0 && uint64_t(field.integer) == game.motionState.runtimeId)
+                if (field.integer > 0 && uint64_t(field.integer) == game.Movement().runtimeId)
                     play.attachedRockets.insert(eid);
                 else
                     play.attachedRockets.erase(eid);

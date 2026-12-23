@@ -112,7 +112,7 @@ namespace {
               "the classic rendering setting retains the previous seat calculation");
         data.runtimeEntityId = 7;
         Inject(session, data);
-        Check(session.OwnSeatOffset() == std::array{0.25f, 1.5f, 0.75f},
+        Check(session.Movement().ownSeatOffset == std::array{0.25f, 1.5f, 0.75f},
               "the local player decodes the same seat metadata");
 
         SetEntityDataPacket rotation;
@@ -134,7 +134,7 @@ namespace {
             field.value.emplace<4>().emplace<float>(angle);
         }
         Inject(session, rotation);
-        Check(session.OwnRiderRotation().ViewYaw(90, 90, 0) == 50,
+        Check(session.Movement().ownRiderRotation.ViewYaw(90, 90, 0) == 50,
               "local camera clamp uses the seat offset and limit across partial metadata updates");
         rotation.runtimeEntityId = 9;
         Inject(session, rotation);
@@ -1085,7 +1085,7 @@ namespace perlin::selftest {
         {
             bedrock::GameSession session;
             session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
-            session.SetPose(1, 64, 3, 20, -5);
+            session.Movement().SetPose(1, 64, 3, 20, -5);
             perlin::proto::MovePlayerPacket head;
             head.runtimeId = 7;
             head.mode = perlin::proto::MovePlayerPacketMode::Rotation;
@@ -1100,21 +1100,21 @@ namespace perlin::selftest {
                   "OnlyHeadRot does not replace local position or body yaw");
             Check(pose.pitch == 10 && pose.headYaw == 90 && pose.onGround,
                   "OnlyHeadRot applies local head rotation and ground state");
-            perlin::GameSession::ServerMotion motion;
-            Check(session.TakeServerMotion(motion) && motion.hasRotation && motion.yaw == 20 &&
+            perlin::session::ServerMotion motion;
+            Check(session.Movement().TakeServerMotion(motion) && motion.hasRotation && motion.yaw == 20 &&
                       motion.pitch == 10 && !motion.poseChanged && !motion.teleport && !motion.hasVelocity,
                   "OnlyHeadRot updates local pitch without changing body yaw, position, or velocity");
-            Check(!session.TakeServerMotion(motion), "OnlyHeadRot queues one rotation update");
+            Check(!session.Movement().TakeServerMotion(motion), "OnlyHeadRot queues one rotation update");
 
             head.pitch = std::numeric_limits<float>::quiet_NaN();
             Inject(session, head);
-            Check(session.Movement().Pose().pitch == 10 && !session.TakeServerMotion(motion),
+            Check(session.Movement().Pose().pitch == 10 && !session.Movement().TakeServerMotion(motion),
                   "invalid local rotation leaves pose and motion queue unchanged");
 
             head.pitch = 15;
             head.mode = perlin::proto::MovePlayerPacketMode::Teleport;
             Inject(session, head);
-            Check(session.Movement().Pose().x == 1 && !session.TakeServerMotion(motion),
+            Check(session.Movement().Pose().x == 1 && !session.Movement().TakeServerMotion(motion),
                   "teleport mode without teleport data leaves the player unchanged");
             head.teleport = perlin::proto::MovePlayerPacketTeleport{};
             head.tick = 42;
@@ -1122,17 +1122,17 @@ namespace perlin::selftest {
             pose = session.Movement().Pose();
             Check(pose.x == 200000 && pose.z == -200000 && pose.yaw == 120 && pose.pitch == 15,
                   "teleport applies valid distant position and full rotation");
-            Check(session.TakeServerMotion(motion) && motion.poseChanged && motion.teleport &&
+            Check(session.Movement().TakeServerMotion(motion) && motion.poseChanged && motion.teleport &&
                       motion.filterTravel && motion.hasVelocity && motion.tick == 42,
                   "teleport still queues its existing simulation reset");
             head.position.x = movement::kPositionLimit;
             Inject(session, head);
-            Check(session.Movement().Pose().x == 200000 && !session.TakeServerMotion(motion),
+            Check(session.Movement().Pose().x == 200000 && !session.Movement().TakeServerMotion(motion),
                   "out-of-range teleport cannot change pose or queue motion");
-            session.SetPose(-200000, 20000, 200000, 30, 5);
+            session.Movement().SetPose(-200000, 20000, 200000, 30, 5);
             Check(session.Movement().Pose().x == -200000 && session.Movement().Pose().y == 20000,
                   "local pose synchronization accepts valid distant coordinates");
-            session.SetPose(movement::kPositionLimit, 64, 0, 30, 5);
+            session.Movement().SetPose(movement::kPositionLimit, 64, 0, 30, 5);
             Check(session.Movement().Pose().x == -200000, "out-of-range local pose is rejected");
         }
         {
@@ -1161,7 +1161,7 @@ namespace perlin::selftest {
         {
             bedrock::GameSession session;
             session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
-            session.SetPose(1, 64, 3, 0, 0);
+            session.Movement().SetPose(1, 64, 3, 0, 0);
             perlin::proto::CorrectPlayerMovePredictionPacket correction;
             correction.predictionType =
                 perlin::proto::CorrectPlayerMovePredictionPacketPredictionType::Player;
@@ -1169,14 +1169,14 @@ namespace perlin::selftest {
             correction.delta = {0.1f, std::numeric_limits<float>::quiet_NaN(), 0};
             correction.tick = 12;
             Inject(session, correction);
-            perlin::GameSession::ServerMotion motion;
+            perlin::session::ServerMotion motion;
             Check(session.Movement().Pose().x == 1 && session.Movement().CorrectionCount() == 0 &&
-                      !session.TakeServerMotion(motion),
+                      !session.Movement().TakeServerMotion(motion),
                   "non-finite correction velocity cannot poison local prediction state");
             correction.delta.y = -0.0784f;
             Inject(session, correction);
             Check(session.Movement().Pose().x == 4 && session.Movement().CorrectionCount() == 1 &&
-                      session.TakeServerMotion(motion) && motion.correction && motion.tick == 12 &&
+                      session.Movement().TakeServerMotion(motion) && motion.correction && motion.tick == 12 &&
                       motion.velocity[1] == -0.0784f,
                   "finite player correction still updates pose and queues velocity replay");
 
@@ -1185,12 +1185,13 @@ namespace perlin::selftest {
             correction.rotation = {0, 90};
             correction.angularVelocity = std::numeric_limits<float>::infinity();
             Inject(session, correction);
-            perlin::GameSession::VehicleCorrection vehicle;
-            Check(!session.TakeVehicleCorrection(vehicle), "non-finite vehicle angular velocity is rejected");
+            perlin::session::VehicleCorrection vehicle;
+            Check(!session.Movement().TakeVehicleCorrection(vehicle),
+                  "non-finite vehicle angular velocity is rejected");
             correction.angularVelocity = 0.25f;
             Inject(session, correction);
-            Check(session.TakeVehicleCorrection(vehicle) && vehicle.tick == 12 && vehicle.rotation[1] == 90 &&
-                      vehicle.angularVelocity == 0.25f,
+            Check(session.Movement().TakeVehicleCorrection(vehicle) && vehicle.tick == 12 &&
+                      vehicle.rotation[1] == 90 && vehicle.angularVelocity == 0.25f,
                   "finite vehicle correction still reaches vehicle prediction");
 
             perlin::proto::SetEntityMotionPacket knockback;
@@ -1198,11 +1199,11 @@ namespace perlin::selftest {
             knockback.velocity = {std::numeric_limits<float>::infinity(), 0.4f, 0};
             knockback.tick = 13;
             Inject(session, knockback);
-            Check(!session.TakeServerMotion(motion), "non-finite local entity motion is rejected");
+            Check(!session.Movement().TakeServerMotion(motion), "non-finite local entity motion is rejected");
             knockback.velocity.x = 0.2f;
             Inject(session, knockback);
-            Check(session.TakeServerMotion(motion) && motion.stampedVelocity && motion.tick == 13 &&
-                      motion.velocity[0] == 0.2f && motion.velocity[1] == 0.4f,
+            Check(session.Movement().TakeServerMotion(motion) && motion.stampedVelocity &&
+                      motion.tick == 13 && motion.velocity[0] == 0.2f && motion.velocity[1] == 0.4f,
                   "finite knockback retains its tick and velocity");
         }
         {

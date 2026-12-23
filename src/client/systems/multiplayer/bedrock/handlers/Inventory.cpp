@@ -447,7 +447,7 @@ namespace perlin {
         });
 
         game.On<UnlockedRecipesPacket>([&game](const UnlockedRecipesPacket& p) {
-            if (game.motionState.runtimeId == 0)
+            if (game.Movement().runtimeId == 0)
                 return;
             game.inventoryState.recipeUnlocks.Apply(
                 static_cast<uint32_t>(p.unlockType), p.recipes, [&game](const std::string& id) {
@@ -464,7 +464,7 @@ namespace perlin {
             auto& items = game.inventoryState;
             auto& slots = game.inventory;
 
-            if (game.motionState.runtimeId == 0)
+            if (game.Movement().runtimeId == 0)
                 return;
             Log("bedrock", "container open window {} type {}", static_cast<int>(p.windowId),
                 static_cast<int>(p.windowType));
@@ -589,7 +589,7 @@ namespace perlin {
         game.On<VirtualContainerOpenPacket>([&game](const VirtualContainerOpenPacket& p) {
             auto& items = game.inventoryState;
 
-            if (game.motionState.runtimeId == 0)
+            if (game.Movement().runtimeId == 0)
                 return;
             Log("bedrock", "virtual container open window {} session {} slots {}",
                 static_cast<int>(p.windowId), p.sessionId, p.content.size());
@@ -629,7 +629,7 @@ namespace perlin {
         game.On<VirtualContainerClosePacket>([&game](const VirtualContainerClosePacket& p) {
             auto& items = game.inventoryState;
 
-            if (game.motionState.runtimeId == 0)
+            if (game.Movement().runtimeId == 0)
                 return;
             Log("bedrock", "virtual container close session {} kind {}", p.sessionId,
                 static_cast<int>(p.kind));
@@ -644,7 +644,7 @@ namespace perlin {
         game.On<ContainerClosePacket>([&game](const ContainerClosePacket& p) {
             auto& items = game.inventoryState;
 
-            if (game.motionState.runtimeId == 0)
+            if (game.Movement().runtimeId == 0)
                 return;
             Log("bedrock", "container close window {}{}", static_cast<int>(p.windowId),
                 (p.server ? " (server)" : ""));

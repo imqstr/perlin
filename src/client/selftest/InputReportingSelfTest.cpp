@@ -140,7 +140,7 @@ namespace perlin::selftest {
                 bedrock::GameSession session;
                 session.BeginReplayMode("input", 7, kBedrockProtocol);
                 MovementProtocolTestAccess::Initialize(session);
-                session.SetPose(0, 64, 0, 0, 0);
+                session.Movement().SetPose(0, 64, 0, 0, 0);
                 // The supplied physics world is ready, but the session also waits for its column.
                 // Replay initialization alone leaves that guard closed and would skip every step.
                 MovementProtocolTestAccess::SettleColumn(session, 0, 0);
