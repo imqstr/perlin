@@ -63,13 +63,11 @@ namespace perlin::selftest {
             Camera camera;
             camera.x = camera.y = camera.z = 0;
             LocalPlayer player;
-            ui::HudState hud;
             audio::AudioDirector director({options,
                                            sounds,
                                            engine,
                                            camera,
                                            player,
-                                           hud,
                                            G().blockPalette,
                                            {},
                                            [&] {
