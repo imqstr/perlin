@@ -393,7 +393,7 @@ namespace perlin::server {
             return Fail(Status::Denied);
         if (storage && !storage->BindCustomDimension(c.plugin + ":" + r.id))
             return Fail(Status::Denied);
-        auto slot = std::make_unique<ChunkManager>(std::make_unique<FlatCpuBackend>(terrain),
+        auto slot = std::make_unique<ChunkManager>(std::make_unique<FlatCpuBackend>(terrain), Workers(),
                                                    config.maxThreads, kCustom);
         slot->SetStore(storage.get());
         otherWorlds[kCustom] = std::move(slot);

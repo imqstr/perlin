@@ -1,5 +1,5 @@
 #include "world/actor/ActorInternal.hpp"
-#include "common/ParallelFor.hpp"
+#include "util/ThreadPool.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -346,7 +346,7 @@ namespace perlin::server {
         if (blasts.size() > kCoarseBlasts)
             for (Blast& b : blasts)
                 b.coarse = true;
-        ParallelPool::Instance().For(blasts.size(), [&](size_t i) {
+        server.Workers().ParallelFor(blasts.size(), [&](size_t i) {
             TraceBlast(blasts[i], broken[i]);
         });
         bricks.Clear();

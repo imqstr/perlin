@@ -87,7 +87,7 @@ namespace perlin {
         }
 
         if (async) {
-            freeSlots = std::min(freeSlots, meshPool->TryAvailable());
+            freeSlots = std::min(freeSlots, workers.TryAvailable());
             if (!freeSlots)
                 return;
         }
@@ -162,7 +162,7 @@ namespace perlin {
         std::array<ThreadPool::Job, 4> batch{};
         size_t batchCount = 0;
         const auto submit = [&] {
-            meshPool->SubmitBatch(std::span(batch).first(batchCount));
+            workers.SubmitBatch(std::span(batch).first(batchCount));
             batchCount = 0;
         };
         while (freeSlots > 0 && queueHead < queue.size()) {

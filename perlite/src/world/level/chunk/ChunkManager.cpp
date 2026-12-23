@@ -1,5 +1,5 @@
 #include "util/Log.hpp"
-#include "util/ThreadName.hpp"
+#include "util/ThreadPool.hpp"
 #include "server/ViewDistance.hpp"
 #include <cstdlib>
 #include "world/level/chunk/ChunkManager.hpp"
@@ -14,113 +14,109 @@
 #include <chrono>
 #include <span>
 
-#if defined(_WIN32)
-extern "C" {
-__declspec(dllimport) void* __stdcall GetCurrentThread(void);
-__declspec(dllimport) int __stdcall SetThreadPriority(void*, int);
-}
-#elif defined(__linux__) || defined(__ANDROID__)
-#include <pthread.h>
-#include <sys/resource.h>
-#include <sys/syscall.h>
-#include <unistd.h>
-#endif
-
 namespace perlin::server {
     namespace {
-        void YieldToTick() {
-#if defined(_WIN32)
-            SetThreadPriority(GetCurrentThread(), -1);
-#elif defined(__linux__) || defined(__ANDROID__)
-            setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 4);
-#endif
+        size_t WorkerLimit(const TerrainBackend& backend, const ThreadPool& workers, size_t maxThreads) {
+            if (!backend.ThreadSafe())
+                return 1;
+            const size_t all = std::max<size_t>(1, workers.Size());
+            return maxThreads ? std::min(all, maxThreads) : all;
         }
     }
 
-    ChunkManager::ChunkManager(std::unique_ptr<TerrainBackend> b, size_t maxThreads, int dimensionId)
-        : backend(std::move(b)), dimension(dimensionId) {
-        size_t threads = 1;
-        if (backend->ThreadSafe()) {
-            const unsigned hw = std::thread::hardware_concurrency();
-
-            // Workers run at a lower priority than the tick thread, so on small machines every core
-            // can generate; on bigger ones one core is left to the tick and the network.
-            threads = std::clamp<size_t>(hw <= 4 ? hw : hw - 1, 1, 16);
-            if (maxThreads > 0)
-                threads = std::min(threads, maxThreads);
-        }
-        for (size_t i = 0; i < threads; i++)
-            workers.emplace_back([this, n = workers.size() + 1] {
-                NameThisThread("Worker-Main-" + std::to_string(n));
-                Worker();
-            });
-    }
+    ChunkManager::ChunkManager(std::unique_ptr<TerrainBackend> b, ThreadPool& pool, size_t maxThreads,
+                               int dimensionId)
+        : backend(std::move(b)), dimension(dimensionId), workers(pool),
+          maxWorking(WorkerLimit(*backend, pool, maxThreads)) {}
 
     ChunkManager::~ChunkManager() {
-        {
-            std::lock_guard lock(mutex);
-            stopping = true;
-        }
-        wake.notify_all();
+        std::unique_lock lock(mutex);
+        stopping = true;
         rawReady.notify_all();
-        for (std::thread& w : workers)
-            if (w.joinable())
-                w.join();
+        idle.wait(lock, [&] {
+            return working == 0;
+        });
     }
 
-    void ChunkManager::Worker() {
-#if defined(__linux__)
-        pthread_setname_np(pthread_self(), "server-chunkgen");
-#endif
-        YieldToTick();
+    void ChunkManager::StartWork() {
+        {
+            std::lock_guard lock(mutex);
+            if (stopping || queue.empty() || working >= maxWorking)
+                return;
+            ++working;
+        }
+        if (workers.TrySubmit([this] {
+                Work();
+            }))
+            return;
+        // The pool is full: Pump tries again.
+        std::lock_guard lock(mutex);
+        --working;
+    }
+
+    void ChunkManager::Work() {
         for (;;) {
             std::vector<ChunkPos> batch;
             {
-                std::unique_lock lock(mutex);
-                wake.wait(lock, [&] {
-                    return stopping || !queue.empty();
-                });
-                if (stopping)
+                std::lock_guard lock(mutex);
+                if (stopping || !TakeBatch(batch)) {
+                    --working;
+                    idle.notify_all();
                     return;
-                const size_t take = std::min(queue.size(), std::max<size_t>(1, backend->PreferredBatch()));
-                if (!TakeNearest(batch, take)) {
-                    batch.assign(queue.begin(), queue.begin() + static_cast<std::ptrdiff_t>(take));
-                    queue.erase(queue.begin(), queue.begin() + static_cast<std::ptrdiff_t>(take));
                 }
-                if (batch.empty())
-                    continue;
             }
-            if (store) {
-                std::vector<ChunkPos> fresh;
-                for (const ChunkPos& p : batch) {
-                    auto entry = std::make_shared<ChunkEntry>();
-                    if (FromStore(p, entry->column)) {
-                        std::lock_guard lock(mutex);
-                        done.emplace_back(p, std::move(entry));
-                    } else {
-                        fresh.push_back(p);
-                    }
-                }
-                batch.swap(fresh);
-                if (batch.empty())
-                    continue;
+            Generate(std::move(batch));
+            // More urgent jobs of the pool go first.
+            if (workers.TrySubmit([this] {
+                    Work();
+                }))
+                return;
+        }
+    }
+
+    // Called with the mutex held. False when nothing is left to generate.
+    bool ChunkManager::TakeBatch(std::vector<ChunkPos>& batch) {
+        while (batch.empty() && !queue.empty()) {
+            const size_t take = std::min(queue.size(), std::max<size_t>(1, backend->PreferredBatch()));
+            if (!TakeNearest(batch, take)) {
+                batch.assign(queue.begin(), queue.begin() + static_cast<std::ptrdiff_t>(take));
+                queue.erase(queue.begin(), queue.begin() + static_cast<std::ptrdiff_t>(take));
             }
-            std::vector<ChunkColumn> columns(batch.size());
-            if (backend->Decorates())
-                Finish(batch, columns);
-            else
-                backend->Generate(batch, columns);
-            for (ChunkColumn& c : columns) {
-                waterlog::FillGenerated(c);
-                c.generatedNow = true;
-            }
-            std::lock_guard lock(mutex);
-            for (size_t i = 0; i < batch.size(); i++) {
+        }
+        return !batch.empty();
+    }
+
+    void ChunkManager::Generate(std::vector<ChunkPos> batch) {
+        if (store) {
+            std::vector<ChunkPos> fresh;
+            for (const ChunkPos& p : batch) {
                 auto entry = std::make_shared<ChunkEntry>();
-                entry->column = std::move(columns[i]);
-                entry->fresh = true;
-                done.emplace_back(batch[i], std::move(entry));
+                if (FromStore(p, entry->column)) {
+                    std::lock_guard lock(mutex);
+                    done.emplace_back(p, std::move(entry));
+                } else {
+                    fresh.push_back(p);
+                }
             }
+            batch.swap(fresh);
+            if (batch.empty())
+                return;
+        }
+        std::vector<ChunkColumn> columns(batch.size());
+        if (backend->Decorates())
+            Finish(batch, columns);
+        else
+            backend->Generate(batch, columns);
+        for (ChunkColumn& c : columns) {
+            waterlog::FillGenerated(c);
+            c.generatedNow = true;
+        }
+        std::lock_guard lock(mutex);
+        for (size_t i = 0; i < batch.size(); i++) {
+            auto entry = std::make_shared<ChunkEntry>();
+            entry->column = std::move(columns[i]);
+            entry->fresh = true;
+            done.emplace_back(batch[i], std::move(entry));
         }
     }
 
@@ -308,7 +304,7 @@ namespace perlin::server {
                 std::lock_guard lock(mutex);
                 queue.push_back(pos);
             }
-            wake.notify_one();
+            StartWork();
         }
         return nullptr;
     }
@@ -344,6 +340,7 @@ namespace perlin::server {
         }
         for (const ChunkPos& pos : gone)
             requested.erase(pos);
+        StartWork();
         for (auto& [pos, entry] : ready) {
             requested.erase(pos);
             if (chunks.contains(pos))

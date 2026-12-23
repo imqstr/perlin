@@ -256,6 +256,10 @@ namespace perlin {
         workers = std::make_unique<ThreadPool>(
             WorkerOverride(std::getenv("PERLIN_FRAME_THREADS"), DefaultRenderWorkers().general, 0, 64), false,
             "perlin-work");
+        const unsigned meshThreads = LevelRenderer::MeshThreads();
+        const unsigned terrainThreads = generationThreads();
+        worldWorkers = std::make_unique<ThreadPool>(meshThreads + terrainThreads, true, "perlin-world", false,
+                                                    meshThreads * 2 + 3 + terrainThreads * 2);
         Log("performance", "logical_cpus={} frame_workers={} vsync={} foreground_cap={}", HardwareThreads(),
             workers->Size(), options.vsync, options.EffectiveFpsCap());
         connectionWorker = std::make_unique<ThreadPool>(1, false, "perlin-connect");

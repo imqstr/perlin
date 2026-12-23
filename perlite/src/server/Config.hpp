@@ -4,6 +4,10 @@
 #include <utility>
 #include <vector>
 
+namespace perlin {
+    class ThreadPool;
+}
+
 namespace perlin::server {
 
     struct FlatLayer {
@@ -78,6 +82,8 @@ namespace perlin::server {
         bool debugLogPackets = false;
         uint32_t idleTimeoutMinutes = 30;
         uint32_t maxThreads = 8;
+        // The threads of the program that embeds the server; null for threads of its own.
+        ThreadPool* workers = nullptr;
         std::string defaultPermission = "member";
         uint16_t compressionThreshold = 1;
         std::string compressionAlgorithm = "zlib";

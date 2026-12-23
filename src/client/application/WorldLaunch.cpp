@@ -135,6 +135,15 @@ namespace perlin {
 #endif
     }
 
+    unsigned ClientApplication::generationThreads() {
+#ifdef PERLIN_SINGLEPLAYER
+        return WorkerOverride(std::getenv("PERLIN_GENERATION_THREADS"), DefaultRenderWorkers().generation, 1,
+                              64);
+#else
+        return 0;
+#endif
+    }
+
     void ClientApplication::joinSingleplayer(const std::string& worldDir, uint64_t seed, int gameMode,
                                              bool persistent, const std::string& extraConfig) {
 #ifdef PERLIN_SINGLEPLAYER
@@ -157,9 +166,7 @@ namespace perlin {
                     std::ofstream(path, std::ios::binary) << bytes;
             }
 
-            const unsigned genThreads = WorkerOverride(std::getenv("PERLIN_GENERATION_THREADS"),
-                                                       DefaultRenderWorkers().generation, 1, 64);
-            const std::string threads = "\"max_threads\":" + std::to_string(genThreads);
+            const std::string threads = "\"max_threads\":" + std::to_string(generationThreads());
             std::string extra;
             if (seed)
                 extra += ",\"seed\":" + std::to_string(static_cast<int64_t>(seed & 0x7FFFFFFFFFFFFFFFull));
@@ -173,7 +180,7 @@ namespace perlin {
                 "{" + threads + extra + ",\"max_view_distance\":0,\"block_data_dir\":" + json::Quote(dir) +
                 ",\"host_plugins\":" + mods::ModManager::Instance().LocalServerPluginsJson() + "}";
             // World load and plugin initialization run on the local server thread.
-            singleplayerServer->StartAsync(dir, config);
+            singleplayerServer->StartAsync(dir, config, *worldWorkers);
         }
         pendingSingleplayer = singleplayerServer->Connect();
         if (!pendingSingleplayer) {

@@ -31,12 +31,15 @@
 namespace perlin {
     class LevelRenderer {
     public:
-        LevelRenderer(RenderContext& context, const Options& options);
+        // Meshes chunks on `workers`, which it shares with the terrain of a local world.
+        LevelRenderer(RenderContext& context, const Options& options, ThreadPool& workers);
         ~LevelRenderer();
+
+        static unsigned MeshThreads();
 
         void Stop();
         ThreadPool* LightingWorkers() const {
-            return meshPool && meshPool->Size() ? meshPool.get() : nullptr;
+            return workers.Size() ? &workers : nullptr;
         }
 
         void ReloadAssetsIfNeeded(bool worldRequested = true);
@@ -254,7 +257,7 @@ namespace perlin {
 
         bool AssetsCurrent() const;
 
-        std::unique_ptr<ThreadPool> meshPool;
+        ThreadPool& workers;
         std::unique_ptr<ReusableObjectPool<Tessellator>> meshObjects;
         size_t maxInFlight = 8;
         uint64_t uploadBytes = 8ull << 20;

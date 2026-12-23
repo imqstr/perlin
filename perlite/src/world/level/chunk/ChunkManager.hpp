@@ -8,10 +8,13 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+
+namespace perlin {
+    class ThreadPool;
+}
 
 namespace perlin::server {
 
@@ -33,8 +36,9 @@ namespace perlin::server {
 
     class ChunkManager {
     public:
-        explicit ChunkManager(std::unique_ptr<TerrainBackend> backend, size_t maxThreads = 0,
-                              int dimension = kOverworld);
+        // Generates on `workers`, on at most `maxThreads` of them at a time; 0 for all.
+        ChunkManager(std::unique_ptr<TerrainBackend> backend, ThreadPool& workers, size_t maxThreads = 0,
+                     int dimension = kOverworld);
         int DimensionId() const {
             return dimension;
         }
@@ -100,7 +104,10 @@ namespace perlin::server {
         size_t Pending() const;
 
     private:
-        void Worker();
+        void StartWork();
+        void Work();
+        bool TakeBatch(std::vector<ChunkPos>& batch);
+        void Generate(std::vector<ChunkPos> batch);
         std::vector<std::shared_ptr<const ChunkColumn>> Raws(const std::vector<ChunkPos>& wanted);
         void Finish(const std::vector<ChunkPos>& batch, std::vector<ChunkColumn>& columns);
 
@@ -125,7 +132,8 @@ namespace perlin::server {
         std::vector<ChunkPos> ready;
 
         mutable std::mutex mutex;
-        std::condition_variable wake;
+        std::condition_variable idle;
+        size_t working = 0;
         std::deque<ChunkPos> queue;
         std::vector<Viewer> viewers;
         std::vector<ChunkPos> dropped;
@@ -147,6 +155,7 @@ namespace perlin::server {
         size_t terrainLimit = 0, terrainBytes = 0;
         void TrimTerrain();
 
-        std::vector<std::thread> workers;
+        ThreadPool& workers;
+        const size_t maxWorking;
     };
 }

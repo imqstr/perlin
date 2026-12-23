@@ -118,11 +118,12 @@ namespace perlin {
         };
 
         perlite_server* CreateAndStart(const std::string& dataDir, const std::string& configJson,
-                                       std::string& error) {
+                                       ThreadPool& workers, std::string& error) {
             perlite_options options{};
             options.data_dir = dataDir.c_str();
             options.config_json = configJson.empty() ? nullptr : configJson.c_str();
             options.loopback_only = 1;
+            options.workers = &workers;
             perlite_server* server = perlite_create(&options);
             if (!server || perlite_start(server) != 0) {
                 const char* why = perlite_last_error();
@@ -161,9 +162,9 @@ namespace perlin {
         impl->Wait();
     }
 
-    bool EmbeddedServer::Start(const std::string& dataDir, const std::string& configJson,
+    bool EmbeddedServer::Start(const std::string& dataDir, const std::string& configJson, ThreadPool& workers,
                                std::string& error) {
-        StartAsync(dataDir, configJson);
+        StartAsync(dataDir, configJson, workers);
         impl->Wait();
         std::lock_guard lock(impl->setup->mutex);
         if (impl->setup->phase == Setup::Phase::Ready)
@@ -172,15 +173,16 @@ namespace perlin {
         return false;
     }
 
-    void EmbeddedServer::StartAsync(const std::string& dataDir, const std::string& configJson) {
+    void EmbeddedServer::StartAsync(const std::string& dataDir, const std::string& configJson,
+                                    ThreadPool& workers) {
         Stop();
         auto setup = std::make_shared<Setup>();
         setup->phase = Setup::Phase::Starting;
         impl->setup = setup;
         impl->running = true;
-        impl->Then([setup, dataDir, configJson] {
+        impl->Then([setup, dataDir, configJson, &workers] {
             std::string error;
-            perlite_server* server = CreateAndStart(dataDir, configJson, error);
+            perlite_server* server = CreateAndStart(dataDir, configJson, workers, error);
             bool cancelled = false;
             {
                 std::lock_guard lock(setup->mutex);

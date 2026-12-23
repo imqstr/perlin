@@ -27,11 +27,11 @@ namespace perlin::packs {
         : options(d.options), uiAssets(d.uiAssets), texturePack(d.texturePack), serverPacks(d.serverPacks),
           serverBlocks(d.serverBlocks), jsonScreens(d.jsonScreens), mcFont(d.mcFont),
           shaderPack(d.shaderPack), blockPalette(d.blockPalette), lightRegistry(d.lightRegistry),
-          renderer(d.renderer), levelRenderer(d.levelRenderer), hud(d.hud), entityRenderer(d.entityRenderer),
-          handRenderer(d.handRenderer), hudState(d.hudState), audioEngine(d.audioEngine), sounds(d.sounds),
-          stopHeldBuild(std::move(d.stopHeldBuild)), chat(d.chat), hudTicks(d.hudTicks),
-          shaderPackCache(d.shaderPackCache), modTexturePacks(std::move(d.modTexturePacks)),
-          resourcesReloaded(std::move(d.resourcesReloaded)),
+          renderer(d.renderer), levelRenderer(d.levelRenderer), worldWorkers(d.worldWorkers), hud(d.hud),
+          entityRenderer(d.entityRenderer), handRenderer(d.handRenderer), hudState(d.hudState),
+          audioEngine(d.audioEngine), sounds(d.sounds), stopHeldBuild(std::move(d.stopHeldBuild)),
+          chat(d.chat), hudTicks(d.hudTicks), shaderPackCache(d.shaderPackCache),
+          modTexturePacks(std::move(d.modTexturePacks)), resourcesReloaded(std::move(d.resourcesReloaded)),
           resetLevelScreens(std::move(d.resetLevelScreens)) {}
 
     namespace {
@@ -114,7 +114,7 @@ namespace perlin::packs {
         serverBlocks.ClearItems();
         if (renderer) {
             renderer->UnloadLevelResources();
-            levelRenderer = std::make_unique<LevelRenderer>(*renderer, options);
+            levelRenderer = std::make_unique<LevelRenderer>(*renderer, options, *worldWorkers);
             if (keptHud)
                 levelRenderer->DeferVanillaAssets();
             levelRenderer->OnLibrarySwap([&assets = uiAssets](const BlockLibrary* library) {

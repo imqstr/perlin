@@ -1,3 +1,4 @@
+#include "util/ThreadPool.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
 #include "world/level/chunk/PackedTerrain.hpp"
 
@@ -110,7 +111,8 @@ int main() {
     RoundTrip();
     auto backend = std::make_unique<Backend>();
     const auto& count = backend->generated;
-    ChunkManager world(std::move(backend), 4);
+    perlin::ThreadPool pool(4);
+    ChunkManager world(std::move(backend), pool);
     world.SetViewers({{{0, 0}, 128, {}}});
     for (int z = -10; z <= 10; ++z)
         for (int x = -10; x <= 10; ++x)

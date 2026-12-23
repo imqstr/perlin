@@ -181,7 +181,7 @@ namespace perlin {
             frame::Profiler::Get().Enabled(), diagnostics::Profile().statsSeconds,
             diagnostics::Profile().views, options.vsync, options.maxFps, options.backgroundFps,
             options.frameGen);
-        levelRenderer = std::make_unique<LevelRenderer>(*renderer, options);
+        levelRenderer = std::make_unique<LevelRenderer>(*renderer, options, *worldWorkers);
         levelRenderer->OnLibrarySwap([samples = options.bedrockSamplesDir](const BlockLibrary* library) {
             auto& assets = ui::UiAssets::Instance();
             std::string root = assets.VanillaRoot();

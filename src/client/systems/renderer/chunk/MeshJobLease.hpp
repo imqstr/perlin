@@ -19,8 +19,8 @@ namespace perlin {
         MeshJobLease& operator=(MeshJobLease&&) = delete;
 
         ~MeshJobLease() {
-            if (outstanding)
-                outstanding->fetch_sub(1, std::memory_order_release);
+            if (outstanding && outstanding->fetch_sub(1, std::memory_order_acq_rel) == 1)
+                outstanding->notify_all();
         }
 
     private:

@@ -13,6 +13,7 @@
 #include "world/level/chunk/Chunk.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/storage/WorldStorage.hpp"
+#include "util/ThreadPool.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
 #include "world/level/levelgen/Generator.hpp"
 
@@ -252,7 +253,8 @@ namespace {
 static void TestChunkQueueOrder() {
     auto backend = std::make_unique<RecordingBackend>();
     RecordingBackend* rec = backend.get();
-    ChunkManager world(std::move(backend), 1);
+    perlin::ThreadPool pool(1);
+    ChunkManager world(std::move(backend), pool);
     world.Get({1000, 1000}); // taken first and held, so the rest queue up behind it
     for (int i = 0; i < 200 &&
                     [&] {

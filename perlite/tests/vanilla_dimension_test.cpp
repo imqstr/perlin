@@ -3,6 +3,7 @@
 #include "server/Config.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
+#include "util/ThreadPool.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
 #include "world/level/end/EndGen.hpp"
 #include "world/level/levelgen/vanilla/VanillaDimension.hpp"
@@ -52,7 +53,8 @@ int main(int argc, char** argv) {
     {
         auto backend = vanilla::VanillaDimensionBackend::Create(config, kEnd, error);
         CHECK(backend);
-        ChunkManager chunks(std::move(backend), 0, kEnd);
+        perlin::ThreadPool pool(perlin::HardwareThreads());
+        ChunkManager chunks(std::move(backend), pool, 0, kEnd);
         Load(chunks, -4, -4, 3, 3);
         const auto spikes = theend::Spikes(config.seed);
         CHECK(spikes.size() == 10);
@@ -73,7 +75,8 @@ int main(int argc, char** argv) {
     {
         auto backend = vanilla::VanillaDimensionBackend::Create(config, kNether, error);
         CHECK(backend);
-        ChunkManager chunks(std::move(backend), 0, kNether);
+        perlin::ThreadPool pool(perlin::HardwareThreads());
+        ChunkManager chunks(std::move(backend), pool, 0, kNether);
         Load(chunks, -3, -3, 2, 2);
         std::map<std::string, int> count;
         for (int x = -32; x < 32; x++)

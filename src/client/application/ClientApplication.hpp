@@ -247,6 +247,7 @@ namespace perlin {
         }
         void buildDiscordService();
         void updateDiscord();
+        static unsigned generationThreads();
         void joinSingleplayer(const std::string& worldDir = {}, uint64_t seed = 0, int gameMode = -1,
                               bool persistent = true, const std::string& extraConfig = {});
         // A world from the world list: an existing one by folder, or a new one with its creation settings. root is
@@ -283,6 +284,7 @@ namespace perlin {
         ControlBridge controlBridge;
 
         std::unique_ptr<RenderContext> renderer;
+        std::unique_ptr<ThreadPool> worldWorkers; // chunk meshes and the terrain of a local world
         std::unique_ptr<LevelRenderer> levelRenderer;
         std::unique_ptr<ui::Hud> hud;
         ui::HudState hudState;

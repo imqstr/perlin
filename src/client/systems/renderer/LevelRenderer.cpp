@@ -46,12 +46,12 @@ namespace perlin {
 
     }
 
-    LevelRenderer::LevelRenderer(RenderContext& context, const Options& options)
-        : context(context), options(options), lightRegistry(LightRegistry::Instance()) {
+    LevelRenderer::LevelRenderer(RenderContext& context, const Options& options, ThreadPool& workers)
+        : context(context), options(options), lightRegistry(LightRegistry::Instance()), workers(workers) {
         blocks->SetFancy(options.fancyGraphics);
         BlockLibrary::SetLiveTilePx(blocks->OwnTilePx());
         const auto policy = DefaultRenderWorkers();
-        const unsigned threads = WorkerOverride(PERLIN_ENV("PERLIN_MESH_THREADS"), policy.mesh, 1, 64);
+        const unsigned threads = MeshThreads();
         maxInFlight = threads * 2;
         done.reserve(maxInFlight + 3);
         drainedDone.reserve(maxInFlight + 3);
@@ -73,11 +73,12 @@ namespace perlin {
             static_cast<uint64_t>(WorkerOverride(PERLIN_ENV("PERLIN_MESH_UPLOAD_MIB"),
                                                  static_cast<unsigned>(policy.uploadBytes >> 20), 1, 128))
             << 20;
-        // Let the OS place workers; hard pinning on heterogeneous phones can
-        // concentrate all meshing on the same two cores and starve the frame.
-        meshPool = std::make_unique<ThreadPool>(threads, true, "perlin-mesh", false, maxInFlight + 3);
         Log("render", "mesh workers {}, decode helpers {}, generation {}, in-flight {}, upload {} MiB/frame",
             threads, policy.decode, policy.generation, maxInFlight, uploadBytes >> 20);
+    }
+
+    unsigned LevelRenderer::MeshThreads() {
+        return WorkerOverride(PERLIN_ENV("PERLIN_MESH_THREADS"), DefaultRenderWorkers().mesh, 1, 64);
     }
 
     LevelRenderer::~LevelRenderer() {
@@ -86,8 +87,8 @@ namespace perlin {
 
     void LevelRenderer::Stop() {
         stopping = true;
-        if (meshPool)
-            meshPool->Stop();
+        while (const int queued = meshJobsOutstanding->load())
+            meshJobsOutstanding->wait(queued);
     }
 
     LevelRenderer::LightingAssets LevelRenderer::ReadLighting(const std::string& packDir,

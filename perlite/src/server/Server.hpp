@@ -89,6 +89,10 @@ namespace perlin::server {
         // To a player, or to the console when `to` is null.
         void Reply(Session* to, const std::string& text);
 
+        ThreadPool& Workers() {
+            return config.workers ? *config.workers : *ownWorkers;
+        }
+
         LoopbackListener& Loopback() {
             return *loopback;
         }
@@ -510,6 +514,7 @@ namespace perlin::server {
         void ReapClosed();
 
         ServerConfig config;
+        std::unique_ptr<ThreadPool> ownWorkers;
         std::unique_ptr<ChunkManager> chunks;
         int unloadCountdown = 100;
         std::array<std::unique_ptr<ChunkManager>, kDimensionCount> otherWorlds;

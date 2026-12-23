@@ -78,6 +78,7 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
         if (!error.empty())
             LogWarn("perlite", "{}", error);
         config.dataDir = dir;
+        config.workers = options ? static_cast<perlin::ThreadPool*>(options->workers) : nullptr;
         if (config.pluginDir.empty())
             config.pluginDir = dir + "/plugins";
         config.loopbackOnly = options && options->loopback_only;

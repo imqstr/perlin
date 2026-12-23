@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace perlin {
+    class ThreadPool;
 
     class EmbeddedServer {
     public:
@@ -22,10 +23,11 @@ namespace perlin {
             float progress = -1.0f;
         };
 
-        bool Start(const std::string& dataDir, const std::string& configJson, std::string& error);
+        bool Start(const std::string& dataDir, const std::string& configJson, ThreadPool& workers,
+                   std::string& error);
         // Starts Perlite on its own thread; Connect() can be called right away and its transport waits
         // for the server before the first packet.
-        void StartAsync(const std::string& dataDir, const std::string& configJson);
+        void StartAsync(const std::string& dataDir, const std::string& configJson, ThreadPool& workers);
         void Stop();
         bool SetPaused(bool paused);
         bool Running() const;

@@ -81,6 +81,7 @@ namespace perlin {
                                                            lightRegistry,
                                                            renderer,
                                                            levelRenderer,
+                                                           worldWorkers,
                                                            hud,
                                                            entityRenderer,
                                                            handRenderer,

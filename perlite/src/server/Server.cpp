@@ -7,7 +7,7 @@
 #include "world/actor/projectile/WeatherRules.hpp"
 #include "world/level/end/DragonFight.hpp"
 #include "world/level/structure/Templates.hpp"
-#include "common/ParallelFor.hpp"
+#include "util/ThreadPool.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/block/PistonArm.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
@@ -51,7 +51,19 @@ namespace perlin::server {
         }
     }
 
-    Server::Server(ServerConfig cfg) : config(std::move(cfg)) {
+    namespace {
+        // Workers run at a lower priority than the tick, so a small machine can use all its cores.
+        std::unique_ptr<ThreadPool> MakeWorkers(const ServerConfig& config) {
+            const unsigned cores = HardwareThreads();
+            unsigned count = std::clamp(cores <= 4 ? cores : cores - 1, 1u, 16u);
+            if (config.maxThreads > 0)
+                count = std::min(count, config.maxThreads);
+            return std::make_unique<ThreadPool>(count, true, "Worker-Main");
+        }
+    }
+
+    Server::Server(ServerConfig cfg)
+        : config(std::move(cfg)), ownWorkers(config.workers ? nullptr : MakeWorkers(config)) {
         spawnY = FlatSurfaceY(config);
         InitGameRules();
         tickRateTarget = std::max<uint32_t>(1, config.tickRate);
@@ -200,7 +212,7 @@ namespace perlin::server {
             spawnY = y;
             spawnZ = z;
         }
-        chunks = std::make_unique<ChunkManager>(std::move(choice.backend), config.maxThreads);
+        chunks = std::make_unique<ChunkManager>(std::move(choice.backend), Workers(), config.maxThreads);
         chunks->SetStore(storage.get());
         if (storage && !levelLoaded)
             storage->SaveLevel(CurrentLevelInfo());
@@ -1015,7 +1027,8 @@ namespace perlin::server {
                 return *chunks;
             }
             Log("perlite", "Generating the {} with {}", label, backend->Name());
-            slot = std::make_unique<ChunkManager>(std::move(backend), config.maxThreads, dimension);
+            slot =
+                std::make_unique<ChunkManager>(std::move(backend), Workers(), config.maxThreads, dimension);
             slot->SetStore(storage.get());
         }
         return *slot;
@@ -1666,7 +1679,7 @@ namespace perlin::server {
                         break;
                     }
             }
-            ParallelPool::Instance().For(prepare.size(), [&](size_t i) {
+            Workers().ParallelFor(prepare.size(), [&](size_t i) {
                 prepare[i].first->PrepareChunk(*prepare[i].second.first, prepare[i].second.second);
             });
         }
