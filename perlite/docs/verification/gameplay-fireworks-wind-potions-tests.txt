@@ -1,0 +1,10 @@
+Ranged item persistence, charge, ammo, impact rules: 0 failures
+Redstone: 0 failure(s)
+
+Syntax-only checks with offline SDK interface substitute (exit status):
+src/network/session/Health.cpp: 0
+src/network/session/InteractionHandler.cpp: 0
+src/server/Server.cpp: 0
+src/world/actor/ActorManager.cpp: 0
+src/world/actor/boss/EnderDragon.cpp: 0
+src/world/actor/projectile/Arrow.cpp: 0

@@ -1,0 +1,708 @@
+{
+  "server_version": "1.26.65.1",
+  "source": "observed using a local BDS Script API behavior pack on a flat seed-42 world",
+  "observations": {
+    "AUTO_FISHING_TREASURE": [
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 298,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "mending",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:name_tag",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 364,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "flame",
+            "level": 1
+          },
+          {
+            "id": "power",
+            "level": 4
+          },
+          {
+            "id": "infinity",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 362,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "power",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:name_tag",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 362,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 296,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "luck_of_the_sea",
+            "level": 2
+          }
+        ]
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "lunge",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 349,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "luck_of_the_sea",
+            "level": 2
+          },
+          {
+            "id": "mending",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:name_tag",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:name_tag",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 303,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "power",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 291,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "vanishing",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 295,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 355,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 320,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "power",
+            "level": 4
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 329,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "luck_of_the_sea",
+            "level": 2
+          }
+        ]
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "power",
+            "level": 4
+          }
+        ]
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 362,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "power",
+            "level": 3
+          },
+          {
+            "id": "infinity",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 303,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "luck_of_the_sea",
+            "level": 2
+          },
+          {
+            "id": "lure",
+            "level": 2
+          }
+        ]
+      },
+      {
+        "item": "minecraft:name_tag",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 351,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "mending",
+            "level": 1
+          },
+          {
+            "id": "vanishing",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 368,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "flame",
+            "level": 1
+          },
+          {
+            "id": "vanishing",
+            "level": 1
+          },
+          {
+            "id": "punch",
+            "level": 2
+          },
+          {
+            "id": "mending",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 309,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "mending",
+            "level": 1
+          },
+          {
+            "id": "lure",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 302,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "luck_of_the_sea",
+            "level": 2
+          },
+          {
+            "id": "lure",
+            "level": 2
+          }
+        ]
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "impaling",
+            "level": 5
+          },
+          {
+            "id": "lure",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 297,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "flame",
+            "level": 1
+          },
+          {
+            "id": "power",
+            "level": 3
+          },
+          {
+            "id": "mending",
+            "level": 1
+          },
+          {
+            "id": "punch",
+            "level": 1
+          },
+          {
+            "id": "vanishing",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 313,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "luck_of_the_sea",
+            "level": 2
+          },
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "vanishing",
+            "level": 1
+          },
+          {
+            "id": "mending",
+            "level": 1
+          },
+          {
+            "id": "lure",
+            "level": 2
+          }
+        ]
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 292,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "power",
+            "level": 4
+          }
+        ]
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 310,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "flame",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "knockback",
+            "level": 2
+          }
+        ]
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "feather_falling",
+            "level": 4
+          },
+          {
+            "id": "density",
+            "level": 3
+          },
+          {
+            "id": "piercing",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:bow",
+        "count": 1,
+        "damage": 317,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "power",
+            "level": 3
+          },
+          {
+            "id": "mending",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 300,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "lure",
+            "level": 2
+          }
+        ]
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "power",
+            "level": 4
+          },
+          {
+            "id": "loyalty",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "efficiency",
+            "level": 3
+          }
+        ]
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "blast_protection",
+            "level": 4
+          },
+          {
+            "id": "density",
+            "level": 4
+          }
+        ]
+      },
+      {
+        "item": "minecraft:saddle",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "feather_falling",
+            "level": 4
+          },
+          {
+            "id": "smite",
+            "level": 4
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 318,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "luck_of_the_sea",
+            "level": 2
+          },
+          {
+            "id": "unbreaking",
+            "level": 3
+          },
+          {
+            "id": "vanishing",
+            "level": 1
+          },
+          {
+            "id": "mending",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:name_tag",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:name_tag",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:nautilus_shell",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:name_tag",
+        "count": 1,
+        "enchants": []
+      },
+      {
+        "item": "minecraft:enchanted_book",
+        "count": 1,
+        "enchants": [
+          {
+            "id": "impaling",
+            "level": 5
+          },
+          {
+            "id": "channeling",
+            "level": 1
+          }
+        ]
+      },
+      {
+        "item": "minecraft:fishing_rod",
+        "count": 1,
+        "damage": 374,
+        "max": 384,
+        "enchants": [
+          {
+            "id": "lure",
+            "level": 2
+          }
+        ]
+      }
+    ]
+  }
+}

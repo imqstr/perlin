@@ -1,0 +1,70 @@
+Test project <build>
+      Start 15: server_session_test
+      Start 12: vanilla_biome_test
+      Start 22: server_dragon_test
+ 1/31 Test #12: vanilla_biome_test ...............   Passed    7.89 sec
+      Start 30: server_nethernet_test
+ 2/31 Test #22: server_dragon_test ...............   Passed   14.73 sec
+      Start 13: vanilla_dimension_test
+ 3/31 Test #13: vanilla_dimension_test ...........   Passed    3.60 sec
+      Start 20: server_storage_test
+ 4/31 Test #30: server_nethernet_test ............   Passed   13.67 sec
+      Start 14: server_selftest
+ 5/31 Test #20: server_storage_test ..............   Passed    4.36 sec
+      Start  6: bedrock_worldgen_test
+ 6/31 Test #14: server_selftest ..................   Passed    2.15 sec
+      Start 25: server_inventory_sync_test
+ 7/31 Test  #6: bedrock_worldgen_test ............   Passed    1.98 sec
+      Start  1: libcxx_portability
+ 8/31 Test #25: server_inventory_sync_test .......   Passed    2.00 sec
+      Start 17: server_embed_test
+ 9/31 Test  #1: libcxx_portability ...............   Passed    1.66 sec
+      Start 27: server_automation_test
+10/31 Test #17: server_embed_test ................   Passed    1.86 sec
+      Start  2: perlin_api_codegen_check
+11/31 Test  #2: perlin_api_codegen_check .........   Passed    1.29 sec
+      Start  4: perlin_api_host_check
+12/31 Test #27: server_automation_test ...........   Passed    3.29 sec
+      Start 21: server_login_test
+13/31 Test  #4: perlin_api_host_check ............   Passed    1.29 sec
+      Start  3: perlin_api_compat_check
+14/31 Test #15: server_session_test ..............   Passed   30.49 sec
+      Start 18: server_capi_test
+15/31 Test #21: server_login_test ................   Passed    1.09 sec
+      Start 24: block_support_test
+16/31 Test  #3: perlin_api_compat_check ..........   Passed    0.71 sec
+      Start 28: server_redstone_test
+17/31 Test #18: server_capi_test .................   Passed    0.78 sec
+      Start 10: bedrock_native_feature_test
+18/31 Test #24: block_support_test ...............   Passed    0.61 sec
+      Start 26: server_crafting_test
+19/31 Test #28: server_redstone_test .............   Passed    0.62 sec
+      Start 29: network_batch_test
+20/31 Test #29: network_batch_test ...............   Passed    0.29 sec
+      Start 16: server_view_distance_test
+21/31 Test #10: bedrock_native_feature_test ......   Passed    0.65 sec
+      Start 19: server_data_test
+22/31 Test #16: server_view_distance_test ........   Passed    0.20 sec
+      Start 11: vanilla_density_test
+23/31 Test #11: vanilla_density_test .............   Passed    0.04 sec
+      Start 31: server_identity_test
+24/31 Test #31: server_identity_test .............   Passed    0.02 sec
+      Start  7: bedrock_spawn_rules_test
+25/31 Test  #7: bedrock_spawn_rules_test .........   Passed    0.00 sec
+      Start  5: vanilla_noise_test
+26/31 Test  #5: vanilla_noise_test ...............   Passed    0.00 sec
+      Start  9: mob_ground_navigation_test
+27/31 Test #19: server_data_test .................   Passed    0.12 sec
+      Start  8: bedrock_mob_brain_test
+28/31 Test  #9: mob_ground_navigation_test .......   Passed    0.00 sec
+      Start 23: server_world_switch_test
+29/31 Test #26: server_crafting_test .............   Passed    0.71 sec
+30/31 Test  #8: bedrock_mob_brain_test ...........   Passed    0.00 sec
+31/31 Test #23: server_world_switch_test .........***Skipped   0.00 sec
+
+100% tests passed, 0 tests failed out of 31
+
+Total Test time (real) =  32.05 sec
+
+The following tests did not run:
+	 23 - server_world_switch_test (Skipped)

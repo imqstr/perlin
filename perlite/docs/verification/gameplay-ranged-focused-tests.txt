@@ -1,0 +1,4 @@
+Ranged item persistence, charge, ammo, impact rules: 0 failures
+Gameplay rules, pickup capacity and packet tests: 0 failures
+Crafting, mining and held totems (982 recipes): 0 failures
+BDS creative catalog: all 1805 entries and 120 groups, wire round-trip, variants and reduced registry passed

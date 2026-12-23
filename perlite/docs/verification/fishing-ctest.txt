@@ -1,0 +1,81 @@
+Internal ctest changing into directory: /mnt/data/work/build-full
+Test project /mnt/data/work/build-full
+      Start 24: server_world_switch_test
+      Start 16: server_session_test
+      Start 23: server_dragon_test
+      Start 35: server_nethernet_test
+ 1/36 Test #24: server_world_switch_test .........***Skipped   0.01 sec
+      Start 13: vanilla_biome_test
+ 2/36 Test #13: vanilla_biome_test ...............   Passed    7.48 sec
+      Start 30: server_crafter_test
+ 3/36 Test #30: server_crafter_test ..............   Passed    6.01 sec
+      Start 29: server_portable_storage_test
+ 4/36 Test #35: server_nethernet_test ............   Passed   13.90 sec
+      Start 31: server_animal_gameplay_test
+ 5/36 Test #23: server_dragon_test ...............   Passed   14.56 sec
+      Start 14: vanilla_dimension_test
+ 6/36 Test #14: vanilla_dimension_test ...........   Passed    3.97 sec
+      Start 21: server_storage_test
+ 7/36 Test #31: server_animal_gameplay_test ......   Passed    4.88 sec
+      Start  9: bedrock_loot_test
+ 8/36 Test #29: server_portable_storage_test .....   Passed    5.68 sec
+      Start 28: server_automation_test
+ 9/36 Test  #9: bedrock_loot_test ................   Passed    1.60 sec
+      Start 15: server_selftest
+10/36 Test #28: server_automation_test ...........   Passed    3.37 sec
+      Start  6: bedrock_worldgen_test
+11/36 Test #15: server_selftest ..................   Passed    2.31 sec
+      Start 26: server_inventory_sync_test
+12/36 Test #21: server_storage_test ..............   Passed    4.40 sec
+      Start  2: perlin_api_codegen_check
+13/36 Test  #2: perlin_api_codegen_check .........   Passed    1.27 sec
+      Start  4: perlin_api_host_check
+14/36 Test  #6: bedrock_worldgen_test ............   Passed    2.05 sec
+      Start 18: server_embed_test
+15/36 Test #26: server_inventory_sync_test .......   Passed    2.03 sec
+      Start  1: libcxx_portability
+16/36 Test  #4: perlin_api_host_check ............   Passed    1.60 sec
+      Start 22: server_login_test
+17/36 Test  #1: libcxx_portability ...............   Passed    1.90 sec
+      Start  3: perlin_api_compat_check
+18/36 Test #18: server_embed_test ................   Passed    2.03 sec
+      Start 27: server_crafting_test
+19/36 Test #22: server_login_test ................   Passed    1.24 sec
+      Start 19: server_capi_test
+20/36 Test  #3: perlin_api_compat_check ..........   Passed    0.74 sec
+      Start 33: server_redstone_test
+21/36 Test #27: server_crafting_test .............   Passed    0.75 sec
+      Start 25: block_support_test
+22/36 Test #19: server_capi_test .................   Passed    0.90 sec
+      Start 11: bedrock_native_feature_test
+23/36 Test #33: server_redstone_test .............   Passed    0.65 sec
+      Start 34: network_batch_test
+24/36 Test #25: block_support_test ...............   Passed    0.64 sec
+      Start 17: server_view_distance_test
+25/36 Test #17: server_view_distance_test ........   Passed    0.14 sec
+      Start 20: server_data_test
+26/36 Test #20: server_data_test .................   Passed    0.09 sec
+      Start 12: vanilla_density_test
+27/36 Test #12: vanilla_density_test .............   Passed    0.02 sec
+      Start 36: server_identity_test
+28/36 Test #36: server_identity_test .............   Passed    0.02 sec
+      Start  5: vanilla_noise_test
+29/36 Test  #5: vanilla_noise_test ...............   Passed    0.00 sec
+      Start  7: bedrock_spawn_rules_test
+30/36 Test  #7: bedrock_spawn_rules_test .........   Passed    0.00 sec
+      Start 10: mob_ground_navigation_test
+31/36 Test #10: mob_ground_navigation_test .......   Passed    0.00 sec
+      Start  8: bedrock_mob_brain_test
+32/36 Test  #8: bedrock_mob_brain_test ...........   Passed    0.00 sec
+      Start 32: server_fishing_test
+33/36 Test #34: network_batch_test ...............   Passed    0.31 sec
+34/36 Test #11: bedrock_native_feature_test ......   Passed    0.76 sec
+35/36 Test #32: server_fishing_test ..............   Passed    1.87 sec
+36/36 Test #16: server_session_test ..............   Passed   30.41 sec
+
+100% tests passed, 0 tests failed out of 36
+
+Total Test time (real) =  30.41 sec
+
+The following tests did not run:
+	 24 - server_world_switch_test (Skipped)

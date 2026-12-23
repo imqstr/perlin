@@ -1,0 +1,317 @@
+{
+  "bds_version": "1.26.66.1",
+  "dimension": "the_end",
+  "description": "BDS script survey; bedrock cap Y is one above the obsidian top. Sample positions are search origins, not exact pillar centers.",
+  "surveys": [
+    {
+      "seed": 1,
+      "pillars": [
+        {
+          "index": 0,
+          "sample_position": [
+            42,
+            84,
+            0
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              42,
+              85,
+              0
+            ]
+          ]
+        },
+        {
+          "index": 1,
+          "sample_position": [
+            33,
+            90,
+            24
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              33,
+              91,
+              24
+            ]
+          ]
+        },
+        {
+          "index": 2,
+          "sample_position": [
+            12,
+            81,
+            39
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              12,
+              82,
+              39
+            ]
+          ]
+        },
+        {
+          "index": 3,
+          "sample_position": [
+            -13,
+            96,
+            39
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -12,
+              97,
+              39
+            ]
+          ]
+        },
+        {
+          "index": 4,
+          "sample_position": [
+            -34,
+            75,
+            24
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -33,
+              76,
+              24
+            ]
+          ]
+        },
+        {
+          "index": 5,
+          "sample_position": [
+            -42,
+            99,
+            0
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -42,
+              100,
+              0
+            ]
+          ]
+        },
+        {
+          "index": 6,
+          "sample_position": [
+            -34,
+            93,
+            -25
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -33,
+              94,
+              -24
+            ]
+          ]
+        },
+        {
+          "index": 7,
+          "sample_position": [
+            -13,
+            87,
+            -40
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -12,
+              88,
+              -39
+            ]
+          ]
+        },
+        {
+          "index": 8,
+          "sample_position": [
+            12,
+            78,
+            -40
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              12,
+              79,
+              -39
+            ]
+          ]
+        },
+        {
+          "index": 9,
+          "sample_position": [
+            33,
+            102,
+            -25
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              33,
+              103,
+              -24
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "seed": 42,
+      "pillars": [
+        {
+          "index": 0,
+          "sample_position": [
+            42,
+            102,
+            0
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              42,
+              103,
+              0
+            ]
+          ]
+        },
+        {
+          "index": 1,
+          "sample_position": [
+            33,
+            75,
+            24
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              33,
+              76,
+              24
+            ]
+          ]
+        },
+        {
+          "index": 2,
+          "sample_position": [
+            12,
+            81,
+            39
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              12,
+              82,
+              39
+            ]
+          ]
+        },
+        {
+          "index": 3,
+          "sample_position": [
+            -13,
+            93,
+            39
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -12,
+              94,
+              39
+            ]
+          ]
+        },
+        {
+          "index": 4,
+          "sample_position": [
+            -34,
+            96,
+            24
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -33,
+              97,
+              24
+            ]
+          ]
+        },
+        {
+          "index": 5,
+          "sample_position": [
+            -42,
+            99,
+            0
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -42,
+              100,
+              0
+            ]
+          ]
+        },
+        {
+          "index": 6,
+          "sample_position": [
+            -34,
+            78,
+            -25
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -33,
+              79,
+              -24
+            ]
+          ]
+        },
+        {
+          "index": 7,
+          "sample_position": [
+            -13,
+            87,
+            -40
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              -12,
+              88,
+              -39
+            ]
+          ]
+        },
+        {
+          "index": 8,
+          "sample_position": [
+            12,
+            84,
+            -40
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              12,
+              85,
+              -39
+            ]
+          ]
+        },
+        {
+          "index": 9,
+          "sample_position": [
+            33,
+            90,
+            -25
+          ],
+          "observed_bedrock_cap_positions": [
+            [
+              33,
+              91,
+              -24
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

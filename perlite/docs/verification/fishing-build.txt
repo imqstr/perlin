@@ -1,0 +1,53 @@
+[0/2] Re-checking globbed directories...
+[1/46] Building CXX object CMakeFiles/perlite_objects.dir/src/world/inventory/Stations.cpp.o
+[2/46] Building CXX object CMakeFiles/perlite_objects.dir/src/world/inventory/Inventory.cpp.o
+/mnt/data/work/next/perlite-main/src/world/inventory/Inventory.cpp: In function 'int perlite::MaxStack(int16_t)':
+/mnt/data/work/next/perlite-main/src/world/inventory/Inventory.cpp:42:93: warning: suggest parentheses around '&&' within '||' [-Wparentheses]
+   42 |                 has("_bundle") || has("_harness") || has("potion") || has("_pottery_sherd") && false)
+      |                                                                       ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~
+/mnt/data/work/next/perlite-main/src/world/inventory/Inventory.cpp:87:71: warning: suggest parentheses around '&&' within '||' [-Wparentheses]
+   87 |             if (has("ender_pearl") || has("snowball") || ends("_egg") && !has("spawn") || ends("_sign") ||
+      |                                                          ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~
+[3/46] Building CXX object CMakeFiles/perlite_objects.dir/src/world/loot/BedrockLoot.cpp.o
+[4/46] Building CXX object CMakeFiles/perlite_objects.dir/src/network/session/InventoryHandler.cpp.o
+[5/46] Building CXX object CMakeFiles/perlite_objects.dir/src/network/session/Health.cpp.o
+[6/46] Linking CXX static library libperlite_core.a
+[7/46] Linking CXX executable tests/vanilla_noise_test
+[8/46] Linking CXX executable tests/bedrock_worldgen_test
+[9/46] Linking CXX executable tests/bedrock_spawn_rules_test
+[10/46] Linking CXX executable tests/bedrock_mob_brain_test
+[11/46] Linking CXX executable tests/mob_ground_navigation_test
+[12/46] Linking CXX executable tests/bedrock_pack_integration_test
+[13/46] Linking CXX executable tests/bedrock_native_feature_test
+[14/46] Linking CXX executable tests/bedrock_reference_columns
+[15/46] Linking CXX executable perlite
+[16/46] Linking CXX shared library libperlite.so
+[17/46] Linking CXX executable tests/vanilla_density_test
+[18/46] Linking CXX executable tests/bedrock_terrain_dump
+[19/46] Linking CXX executable tests/vanilla_biome_test
+[20/46] Linking CXX executable tests/bedrock_loot_test
+[21/46] Linking CXX executable tests/vanilla_dimension_test
+[22/46] Linking CXX executable tests/server_view_distance_test
+[23/46] Linking CXX executable tests/server_selftest
+[24/46] Linking CXX executable tests/server_load_bench
+[25/46] Linking CXX executable tests/server_data_test
+[26/46] Linking CXX executable tests/server_session_test
+[27/46] Linking CXX executable tests/server_embed_test
+[28/46] Linking CXX executable tests/server_capi_test
+[29/46] Linking CXX executable tests/server_storage_test
+[30/46] Linking CXX executable tests/block_support_test
+[31/46] Linking CXX executable tests/server_dragon_test
+[32/46] Linking CXX executable tests/server_login_test
+[33/46] Linking CXX executable tests/server_world_switch_test
+[34/46] Linking CXX executable tests/server_crafting_test
+[35/46] Linking CXX executable tests/server_automation_test
+[36/46] Linking CXX executable tests/server_portable_storage_test
+[37/46] Linking CXX executable tests/server_inventory_sync_test
+[38/46] Linking CXX executable tests/server_redstone_test
+[39/46] Linking CXX executable tests/network_batch_test
+[40/46] Linking CXX executable tests/server_crafter_test
+[41/46] Linking CXX executable tests/server_fishing_test
+[42/46] Linking CXX executable tests/server_animal_gameplay_test
+[43/46] Linking CXX executable tests/server_identity_test
+[44/46] Linking CXX executable tests/server_nethernet_test
+[45/46] Linking CXX executable tests/lan_capture

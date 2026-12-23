@@ -1,0 +1,50 @@
+[00:07:00] [Worker/INFO]: Default game type: SURVIVAL
+[00:07:00] [Worker/INFO]: Preparing level "Animals"
+[00:07:00] [Worker/INFO]: Creating a new world in /tmp/perlite_animals_8233237272148/worlds/Animals (seed 42)
+[00:07:02] [Worker/INFO]: Block data: 23960 states, 1756 items
+[00:07:02] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[00:07:02] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[00:07:02] [Worker/INFO]: Loaded 218 block shapes
+[00:07:03] [Worker/INFO]: Vanilla behavior pack: 1276 crafting, 369 station, 134 cooking recipes; 0 rejected, 70 brewing mixes, 2 brewing container recipes, 34 unsupported/deprecated definitions
+[00:07:03] [Worker/INFO]: Terrain generator: flat/cpu (flat)
+[00:07:03] [Worker/INFO]: Done (2.438s)! For help, type "help"
+[00:07:03] [Worker/INFO]: UUID of player AnimalA is 11111111-2222-3333-4444-555555555555
+[00:07:03] [Worker/INFO]: Chunk radius requested 2, granted 2 (server maximum 2)
+[00:07:04] [Worker/INFO]: AnimalA[/loopback] logged in with entity id 1 at (0.5, -58.4, 0.5)
+[00:07:04] [Worker/INFO]: AnimalA joined the game
+[00:07:04] [Worker/INFO]: UUID of player AnimalB is 11111111-2222-3333-4444-555555555555
+[00:07:04] [Worker/INFO]: Chunk radius requested 2, granted 2 (server maximum 2)
+[00:07:05] [Worker/INFO]: AnimalB[/loopback] logged in with entity id 2 at (0.5, -58.4, 0.5)
+[00:07:05] [Worker/INFO]: AnimalB joined the game
+[00:07:05] [Worker/INFO]: AnimalA lost connection: Disconnected
+[00:07:05] [Worker/INFO]: AnimalA left the game
+[00:07:05] [Worker/INFO]: AnimalB lost connection: Disconnected
+[00:07:05] [Worker/INFO]: AnimalB left the game
+[00:07:05] [Worker/INFO]: Stopping server
+[00:07:05] [Worker/INFO]: Saving worlds
+[00:07:05] [Worker/INFO]: Saving players
+[00:07:05] [Worker/INFO]: Saving chunks for level 'Animals'/minecraft:overworld
+[00:07:06] [Worker/INFO]: All chunks are saved (0 chunks, 168 ms)
+[00:07:06] [Worker/INFO]: Default game type: SURVIVAL
+[00:07:06] [Worker/INFO]: Preparing level "Animals"
+[00:07:06] [Worker/INFO]: Loaded world 'Animals' from /tmp/perlite_animals_8233237272148/worlds/Animals (seed 42)
+[00:07:06] [Worker/INFO]: Block data: 23960 states, 1756 items
+[00:07:06] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[00:07:06] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[00:07:06] [Worker/INFO]: Loaded 218 block shapes
+[00:07:06] [Worker/INFO]: Terrain generator: flat/cpu (flat)
+[00:07:06] [Worker/INFO]: Done (0.889s)! For help, type "help"
+[00:07:06] [Worker/INFO]: Stopping server
+[00:07:06] [Worker/INFO]: Saving worlds
+[00:07:06] [Worker/INFO]: Saving players
+[00:07:06] [Worker/INFO]: Saving chunks for level 'Animals'/minecraft:overworld
+[00:07:06] [Worker/INFO]: All chunks are saved (0 chunks, 2 ms)
+[00:07:06] [Worker/INFO]: Default game type: SURVIVAL
+[00:07:06] [Worker/INFO]: Preparing level "Animals"
+[00:07:06] [Worker/INFO]: Loaded world 'Animals' from /tmp/perlite_animals_8233237272148/worlds/Animals (seed 42)
+[00:07:07] [Worker/INFO]: Block data: 23960 states, 1756 items
+[00:07:07] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[00:07:07] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[00:07:07] [Worker/INFO]: Loaded 218 block shapes
+[00:07:07] [Worker/INFO]: Terrain generator: flat/cpu (flat)
+server_animal_gameplay_test: ok

@@ -1,0 +1,80 @@
+{
+  "server_version": "1.26.65.1",
+  "reproducible_observations": {
+    "AUTO_LOOT_DAMAGE": {
+      "first": [
+        {
+          "item": "minecraft:diamond_pickaxe",
+          "damage": 1170,
+          "max": 1561
+        }
+      ],
+      "second": [
+        {
+          "item": "minecraft:diamond_pickaxe",
+          "damage": 1170,
+          "max": 1561
+        }
+      ],
+      "equal": true
+    },
+    "AUTO_LOOT_METADATA": {
+      "first": [
+        {
+          "item": "minecraft:enchanted_book",
+          "count": 1,
+          "enchants": [
+            {
+              "id": "sharpness",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "item": "minecraft:ominous_bottle",
+          "count": 1,
+          "enchants": []
+        },
+        {
+          "item": "minecraft:potion",
+          "count": 1,
+          "enchants": []
+        }
+      ],
+      "second": [
+        {
+          "item": "minecraft:enchanted_book",
+          "count": 1,
+          "enchants": [
+            {
+              "id": "sharpness",
+              "level": 3
+            }
+          ]
+        },
+        {
+          "item": "minecraft:ominous_bottle",
+          "count": 1,
+          "enchants": []
+        },
+        {
+          "item": "minecraft:potion",
+          "count": 1,
+          "enchants": []
+        }
+      ],
+      "equal": true
+    }
+  },
+  "legacy_observation": [
+    {
+      "item": "minecraft:filled_map",
+      "count": 1
+    },
+    {
+      "item": "minecraft:nether_star",
+      "count": 1
+    }
+  ],
+  "note": "Bonus-chest sample is randomized, so not compared as a fixed fixture."
+}

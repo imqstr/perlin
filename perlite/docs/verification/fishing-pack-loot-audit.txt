@@ -1,0 +1,20 @@
+[00:37:58] [Worker/INFO]: Default game type: SURVIVAL
+[00:37:58] [Worker/INFO]: Preparing level "world"
+[00:37:59] [Worker/INFO]: Block data: 23960 states, 1756 items
+[00:37:59] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[00:37:59] [Worker/INFO]: Bedrock loot tables: 270 of 309 parsed tables supported
+[00:37:59] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[00:37:59] [Worker/INFO]: Loaded 218 block shapes
+[00:37:59] [Worker/INFO]: Vanilla behavior pack: 1276 crafting, 369 station, 134 cooking recipes; 0 rejected, 70 brewing mixes, 2 brewing container recipes, 34 unsupported/deprecated definitions
+[00:37:59] [Worker/INFO]: Terrain generator: flat/cpu (flat)
+[00:37:59] [Worker/INFO]: Done (1.127s)! For help, type "help"
+pack native loot tables: 270 / 309
+loot audit: 270/270 tables completed all 64 samples; 0 failed rolls
+[00:38:00] [Worker/INFO]: UUID of player LootTest is 11111111-2222-3333-4444-555555555555
+[00:38:00] [Worker/INFO]: Chunk radius requested 2, granted 2 (server maximum auto)
+[00:38:01] [Worker/INFO]: LootTest[/loopback] logged in with entity id 1 at (0.5, -58.4, 0.5)
+[00:38:01] [Worker/INFO]: LootTest joined the game
+[00:38:01] [Worker/INFO]: Stopping server
+[00:38:01] [Worker/INFO]: LootTest lost connection: Server closed
+[00:38:01] [Worker/INFO]: LootTest left the game
+Native loot dispatch, nested tables, conditions, metadata, weighted pools, invalid definitions, legacy overrides and drop integration: 0 failures

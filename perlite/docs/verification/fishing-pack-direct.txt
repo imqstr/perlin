@@ -1,0 +1,19 @@
+[00:38:02] [Worker/INFO]: Default game type: SURVIVAL
+[00:38:02] [Worker/INFO]: Preparing level "world"
+[00:38:03] [Worker/INFO]: Block data: 23960 states, 1756 items
+[00:38:03] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[00:38:03] [Worker/INFO]: Bedrock loot tables: 270 of 309 parsed tables supported
+[00:38:03] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[00:38:03] [Worker/INFO]: Loaded 218 block shapes
+[00:38:03] [Worker/INFO]: Vanilla behavior pack: 1276 crafting, 369 station, 134 cooking recipes; 0 rejected, 70 brewing mixes, 2 brewing container recipes, 34 unsupported/deprecated definitions
+[00:38:03] [Worker/INFO]: Terrain generator: flat/cpu (flat)
+[00:38:03] [Worker/INFO]: Done (1.537s)! For help, type "help"
+[00:38:03] [Worker/INFO]: UUID of player FishingTest is 11111111-2222-3333-4444-555555555555
+[00:38:04] [Worker/INFO]: Chunk radius requested 2, granted 2 (server maximum 2)
+[00:38:04] [Worker/INFO]: FishingTest[/loopback] logged in with entity id 1 at (0.5, -58.4, 0.5)
+[00:38:04] [Worker/INFO]: FishingTest joined the game
+[00:38:04] [Worker/INFO]: FishingTest died
+[00:38:04] [Worker/INFO]: Stopping server
+[00:38:04] [Worker/INFO]: FishingTest lost connection: Server closed
+[00:38:04] [Worker/INFO]: FishingTest left the game
+Fishing cast, hook events, native loot dispatch, equipment enchantments, rod/owner cleanup: 0 failures

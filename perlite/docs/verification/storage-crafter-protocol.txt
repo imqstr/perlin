@@ -1,0 +1,4 @@
+Packet ID mappings: 254 upstream, 254 Perlite; 0 differences
+26 modified type definitions: Action, ContainerSlotType, EaseType, EnvironmentAttributeData, InputData, ItemStackRequest, MemoryCategoryCounter, PersonaPieceType, Rotation, Transaction, TransactionActions, packet_add_player, packet_animate, packet_available_commands, packet_camera_instruction, packet_client_movement_prediction_sync, packet_clientbound_play_audio_content, packet_clientbound_stonecutter_set_recipe, packet_clientbound_update_sound_data, packet_dimension_data, packet_education_settings, packet_level_event, packet_serverbound_register_audio_content, packet_serverbound_stonecutter_set_recipe, packet_set_passenger_of_block, packet_start_game
+Additional local types: AttributeNoiseTransitionSettings, AttributeTransitionSettings, AudioContentRegistrationEntry, SoundDataUpdate
+Missing local types: 

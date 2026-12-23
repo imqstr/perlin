@@ -1,0 +1,123 @@
+{
+  "chunks": [
+    {
+      "seed": 1,
+      "chunk": [
+        -8,
+        12
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 1,
+      "chunk": [
+        0,
+        0
+      ],
+      "matched": 416,
+      "positions": 512
+    },
+    {
+      "seed": 1,
+      "chunk": [
+        5,
+        4
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 1,
+      "chunk": [
+        19,
+        -13
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 42,
+      "chunk": [
+        -4,
+        5
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 42,
+      "chunk": [
+        0,
+        0
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 42,
+      "chunk": [
+        10,
+        -10
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 42,
+      "chunk": [
+        31,
+        29
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 12345,
+      "chunk": [
+        0,
+        0
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 12345,
+      "chunk": [
+        9,
+        -13
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 98765,
+      "chunk": [
+        13,
+        14
+      ],
+      "matched": 0,
+      "positions": 512
+    },
+    {
+      "seed": 314159,
+      "chunk": [
+        -12,
+        9
+      ],
+      "matched": 128,
+      "positions": 512
+    },
+    {
+      "seed": 314159,
+      "chunk": [
+        3,
+        -2
+      ],
+      "matched": 512,
+      "positions": 512
+    }
+  ],
+  "matched": 1056,
+  "positions": 6656
+}

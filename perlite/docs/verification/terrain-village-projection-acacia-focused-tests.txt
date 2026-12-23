@@ -1,0 +1,54 @@
+./bedrock_end_decoration_test
+End decoration: 851968 primary IDs exactly match BDS across 13 full chunks
+End decoration: 524288 permutations exactly match BDS across 8 full chunks
+exit=0
+./bedrock_end_density_test
+bedrock_end_density_test: nine exact reference occupancy hashes, central/outer islands, void and parallel determinism passed
+exit=0
+./bedrock_end_pillar_test
+bedrock_end_pillar_test: 20 centers/heights and both BDS cage samples passed
+exit=0
+./bedrock_fortress_layout_test
+Fortress layouts: 912/912 piece types, orientations and bounding boxes match BDS across 7 sites
+exit=0
+./bedrock_native_feature_test
+Acacia lean, branch and canopy replay passed
+Solid cave formations, plains noise iteration expression, deterministic replay passed (896 solid blocks)
+Ore exposure RNG, trees, aquatic plants, structure fluid layers, native structure palette, heightmap, attachments, ceiling growth, multiface, geode, underwater sediment, rotation and unsupported expression rejection passed
+exit=0
+./bedrock_nether_density_test
+bedrock_nether_density_test: reference bedrock hashes, seed/coordinate determinism, thread-local sampling and native surface column checks passed
+exit=0
+./bedrock_nether_feature_test
+Nether native feature schedule: 151 legacy and 350 debris BDS origins match; deterministic replay, exposure checks, raw terrain and structure blocks preserved
+exit=0
+./bedrock_nether_structure_test
+Nether complex candidate starts and types: 32/32 BDS locate observations match
+Bastion logical pools: 7/7 discovery cases passed
+exit=0
+./bedrock_nether_surface_test
+bds_1.26.66.1_seed42_chunk-4_5_nether_none_full.json: 32734/32768; expected soul soil 188/188
+bds_1.26.66.1_seed17_chunk7_-9_nether_none_full.json: 32565/32768; expected soul soil 2844/2844
+bds_1.26.66.1_seed12345_chunk-12_11_nether_none_full.json: 32626/32768; expected soul soil 0/0
+bds_1.26.66.1_seed42_chunk0_0_nether_none_full.json: 32538/32768; expected soul soil 504/504
+Forest roof wart positions: 50 exact in 1280 columns
+Native Nether cap reference and deterministic replay checks passed
+exit=0
+./bedrock_nether_vegetation_test
+minecraft:crimson_roots: 56/61 marker union
+minecraft:crimson_fungus: 7/9 marker union
+minecraft:warped_fungus: 1/1 marker union
+minecraft:crimson_stem: 59/123 marker union
+minecraft:nether_wart_block: 192/632 marker union
+minecraft:shroomlight: 4/30 marker union
+Nether small and giant fungus regression and deterministic replay passed
+exit=0
+./bedrock_village_structure_test
+Village pool order and weights for all five styles, house/street fallbacks, start-chunk biome, RNG draw order, generated height and repeatability passed
+exit=0
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.066s
+
+OK
+Coordinate assignment: exit=0

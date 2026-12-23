@@ -1,0 +1,20 @@
+Internal ctest changing into directory: /mnt/data/work/build-full
+Test project /mnt/data/work/build-full
+    Start 24: server_world_switch_test
+    Start 29: server_portable_storage_test
+1/7 Test #29: server_portable_storage_test .....   Passed    6.98 sec
+    Start 30: server_crafter_test
+2/7 Test #30: server_crafter_test ..............   Passed    7.67 sec
+    Start 31: server_animal_gameplay_test
+3/7 Test #31: server_animal_gameplay_test ......   Passed    5.73 sec
+    Start 28: server_automation_test
+4/7 Test #28: server_automation_test ...........   Passed    4.98 sec
+    Start 27: server_crafting_test
+5/7 Test #27: server_crafting_test .............   Passed    1.98 sec
+    Start  9: bedrock_loot_test
+6/7 Test  #9: bedrock_loot_test ................   Passed    4.56 sec
+7/7 Test #24: server_world_switch_test .........   Passed   48.20 sec
+
+100% tests passed, 0 tests failed out of 7
+
+Total Test time (real) =  48.20 sec

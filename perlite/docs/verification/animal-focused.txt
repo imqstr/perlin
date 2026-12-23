@@ -1,0 +1,10 @@
+Internal ctest changing into directory: /mnt/data/work/build-full
+Test project /mnt/data/work/build-full
+    Start 28: server_portable_storage_test
+    Start 30: server_animal_gameplay_test
+1/2 Test #30: server_animal_gameplay_test ......   Passed    4.64 sec
+2/2 Test #28: server_portable_storage_test .....   Passed    5.50 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   5.52 sec

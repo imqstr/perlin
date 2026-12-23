@@ -1,0 +1,11 @@
+[23:19:01] [Worker/INFO]: Default game type: SURVIVAL
+[23:19:01] [Worker/INFO]: Preparing level "world"
+[23:19:02] [Worker/INFO]: Block data: 23960 states, 1756 items
+[23:19:02] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[23:19:02] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[23:19:02] [Worker/INFO]: Loaded 218 block shapes
+[23:19:02] [Worker/INFO]: Vanilla behavior pack: 1276 crafting, 369 station, 134 cooking recipes; 0 rejected, 70 brewing mixes, 2 brewing container recipes, 34 unsupported/deprecated definitions
+[23:19:02] [Worker/INFO]: Terrain generator: flat/cpu (flat)
+[23:19:02] [Worker/INFO]: Done (0.951s)! For help, type "help"
+crafting recipes=1645, brewing mixes=70, transforms=12, trims=1
+[23:19:02] [Worker/INFO]: Stopping server

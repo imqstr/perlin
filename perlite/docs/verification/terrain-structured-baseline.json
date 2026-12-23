@@ -1,0 +1,342 @@
+{
+  "perlite_mode": "structured",
+  "measurement": "prior source with structured mode; baseline includes only available runs",
+  "chunks": [
+    {
+      "fixture": "bds_1.26.66.1_seed12345_chunk0_0_full.json",
+      "dimension": "overworld",
+      "seed": 12345,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97929,
+      "nonair": 32163,
+      "nonair_matched": 31819
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-11_-9_overworld_shipwreck_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        -11,
+        -9
+      ],
+      "structure": "shipwreck",
+      "positions": 98304,
+      "matched": 98110,
+      "nonair": 29820,
+      "nonair_matched": 29639,
+      "marker_positions": 36,
+      "marker_matched": 0,
+      "marker_reference": 0,
+      "marker_reference_matched": 0,
+      "marker_extras": 36
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-12_-10_overworld_shipwreck_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        -12,
+        -10
+      ],
+      "structure": "shipwreck",
+      "positions": 98304,
+      "matched": 97351,
+      "nonair": 30251,
+      "nonair_matched": 29313,
+      "marker_positions": 474,
+      "marker_matched": 0,
+      "marker_reference": 316,
+      "marker_reference_matched": 0,
+      "marker_extras": 158
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-12_-9_shipwreck_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        -12,
+        -9
+      ],
+      "structure": "shipwreck",
+      "positions": 98304,
+      "matched": 97510,
+      "nonair": 28517,
+      "nonair_matched": 27746,
+      "marker_positions": 230,
+      "marker_matched": 0,
+      "marker_reference": 225,
+      "marker_reference_matched": 0,
+      "marker_extras": 5
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-1_0_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        -1,
+        0
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97926,
+      "nonair": 31907,
+      "nonair_matched": 31535
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk10_10_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        10,
+        10
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 98005,
+      "nonair": 31258,
+      "nonair_matched": 31023
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk2_23_overworld_ruined_portal_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        2,
+        23
+      ],
+      "structure": "ruined_portal",
+      "positions": 98304,
+      "matched": 97263,
+      "nonair": 32160,
+      "nonair_matched": 31455,
+      "marker_positions": 559,
+      "marker_matched": 0,
+      "marker_reference": 559,
+      "marker_reference_matched": 0,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk3_23_overworld_ruined_portal_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        3,
+        23
+      ],
+      "structure": "ruined_portal",
+      "positions": 98304,
+      "matched": 97629,
+      "nonair": 32476,
+      "nonair_matched": 31852,
+      "marker_positions": 339,
+      "marker_matched": 0,
+      "marker_reference": 178,
+      "marker_reference_matched": 0,
+      "marker_extras": 161
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk4_23_overworld_ruined_portal_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        4,
+        23
+      ],
+      "structure": "ruined_portal",
+      "positions": 98304,
+      "matched": 98076,
+      "nonair": 32512,
+      "nonair_matched": 32284,
+      "marker_positions": 0,
+      "marker_matched": 0,
+      "marker_reference": 0,
+      "marker_reference_matched": 0,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk9_50_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        9,
+        50
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 96317,
+      "nonair": 36070,
+      "nonair_matched": 34091,
+      "marker_positions": 366,
+      "marker_matched": 0,
+      "marker_reference": 166,
+      "marker_reference_matched": 0,
+      "marker_extras": 200
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk0_0_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97808,
+      "nonair": 31884,
+      "nonair_matched": 31406
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk0_0_nether_none_full.json",
+      "dimension": "nether",
+      "seed": 42,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 32768,
+      "matched": 12226,
+      "nonair": 13918,
+      "nonair_matched": 8906
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk0_0_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 42,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 64409,
+      "nonair": 11298,
+      "nonair_matched": 11294
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk16_40_overworld_shipwreck_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        16,
+        40
+      ],
+      "structure": "shipwreck",
+      "positions": 98304,
+      "matched": 97148,
+      "nonair": 28696,
+      "nonair_matched": 27776,
+      "marker_positions": 417,
+      "marker_matched": 0,
+      "marker_reference": 413,
+      "marker_reference_matched": 0,
+      "marker_extras": 4
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk20_20_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        20,
+        20
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97991,
+      "nonair": 31207,
+      "nonair_matched": 30910
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk64_64_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 42,
+      "chunk": [
+        64,
+        64
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 0,
+      "nonair_matched": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed987654321_chunk0_0_full.json",
+      "dimension": "overworld",
+      "seed": 987654321,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97155,
+      "nonair": 30399,
+      "nonair_matched": 29661
+    }
+  ],
+  "totals": {
+    "overworld": {
+      "positions": 1376256,
+      "matched": 1366218,
+      "nonair": 439320,
+      "nonair_matched": 430510,
+      "marker_positions": 2421,
+      "marker_matched": 0,
+      "marker_reference": 1857,
+      "marker_reference_matched": 0,
+      "marker_extras": 564
+    },
+    "structure:shipwreck": {
+      "positions": 393216,
+      "matched": 390119,
+      "nonair": 117284,
+      "nonair_matched": 114474,
+      "marker_positions": 1157,
+      "marker_matched": 0,
+      "marker_reference": 954,
+      "marker_reference_matched": 0,
+      "marker_extras": 203
+    },
+    "structure:ruined_portal": {
+      "positions": 294912,
+      "matched": 292968,
+      "nonair": 97148,
+      "nonair_matched": 95591,
+      "marker_positions": 898,
+      "marker_matched": 0,
+      "marker_reference": 737,
+      "marker_reference_matched": 0,
+      "marker_extras": 161
+    },
+    "structure:village": {
+      "positions": 98304,
+      "matched": 96317,
+      "nonair": 36070,
+      "nonair_matched": 34091,
+      "marker_positions": 366,
+      "marker_matched": 0,
+      "marker_reference": 166,
+      "marker_reference_matched": 0,
+      "marker_extras": 200
+    },
+    "nether": {
+      "positions": 32768,
+      "matched": 12226,
+      "nonair": 13918,
+      "nonair_matched": 8906
+    },
+    "the_end": {
+      "positions": 131072,
+      "matched": 129945,
+      "nonair": 11298,
+      "nonair_matched": 11294
+    }
+  }
+}

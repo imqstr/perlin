@@ -1,0 +1,7 @@
+Village pool order and weights, start-chunk biome, RNG draw order, generated height and repeatability passed
+Portal seed, burial, mirror, rotation, air clearing and deterministic cross-chunk foundation passed
+bedrock_worldgen_test passed
+Trees, aquatic plants, structure fluid layers, native structure palette, heightmap, attachments, ceiling growth, multiface, geode, underwater sediment, rotation and unsupported expression rejection passed
+bedrock_end_pillar_test: 20 BDS centers/heights matched
+bedrock_nether_density_test: reference bedrock hashes, seed/coordinate determinism and thread-local sampling passed
+bedrock_end_density_test: central and outer island fixtures, void, point/bulk and parallel determinism passed

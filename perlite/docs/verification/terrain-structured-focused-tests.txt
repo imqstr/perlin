@@ -1,0 +1,3 @@
+bedrock_worldgen_test passed
+Trees, aquatic plants, structure fluid layers, native structure palette, heightmap, attachments, ceiling growth, multiface, geode, underwater sediment, rotation and unsupported expression rejection passed
+bedrock_end_pillar_test: 20 BDS centers/heights matched

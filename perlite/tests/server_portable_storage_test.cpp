@@ -1,0 +1,153 @@
+#include "test_util.hpp"
+#include "support/LoopbackClient.hpp"
+#include "network/session/Session.hpp"
+#include "world/container/ContainerKind.hpp"
+#include "world/inventory/ItemNbt.hpp"
+#include "world/level/block/BlockCatalog.hpp"
+#include "world/level/storage/WorldStorage.hpp"
+#include <algorithm>
+#include <filesystem>
+#include <chrono>
+
+using namespace perlite;
+using namespace perlite::testclient;
+namespace fs=std::filesystem;
+
+namespace {
+    ServerConfig config(const fs::path& dir) {
+        ServerConfig c;c.gameMode=0;c.generator="flat";c.loopbackOnly=true;c.worldStorage="leveldb";
+        c.viewDistance=2;c.dataDir=dir.string();c.levelName="Portable";c.seed=42;c.randomSeed=false;return c;
+    }
+    uint16_t block(const char* name) {return BlockCatalog::Instance().DefaultBlock(std::string("minecraft:")+name);}
+    uint16_t state(const char* name,StateList states) {
+        auto& c=BlockCatalog::Instance();auto hash=BlockNetworkHash(std::string("minecraft:")+name,states);
+        CHECK(c.KnownHash(hash));return c.RegistryId(hash);
+    }
+    Session* join(Client& client) {
+        Join(client,2);client.Send(proto::SetLocalPlayerAsInitializedPacket{});client.Settle(6);
+        auto* s=client.server.FindByName(client.name);CHECK(s&&s->InGame());return s;
+    }
+    bool open(Server& s,Session& p,int x,int y,int z,size_t count) {
+        bool ok=s.UseBlock(p,x,y,z);CHECK(ok);CHECK(p.Inventory().container.size()==count);
+        return ok&&p.Inventory().container.size()==count;
+    }
+    int count(const std::vector<ItemStack>& items,int id) {
+        int n=0;for(const auto& i:items)if(i.networkId==id)n+=i.count;return n;
+    }
+    void setSlot(Server& s,Session& p,int n,const ItemStack& item) {
+        if(n<0||static_cast<size_t>(n)>=p.Inventory().container.size()){CHECK(false);return;}
+        p.Inventory().container[n]=item;s.SyncContainer(p);
+    }
+    bool move(Client& client,Session& p,int from,int to,proto::ContainerSlotType target) {
+        const auto& src=p.Inventory().main[from];proto::ItemStackRequestPacket packet;proto::ItemStackRequest req;req.requestId=747;
+        proto::ItemStackRequestActionsEntry act;act.typeId=proto::ItemStackRequestActionsEntryTypeId::Place;act.count=1;
+        act.source.slotType.containerId=proto::ContainerSlotType::HotbarAndInventory;act.source.slot=from;act.source.stackId=src.stackId;
+        act.destination.slotType.containerId=target;act.destination.slot=to;act.destination.stackId=0;
+        req.actions.push_back(act);packet.requests.push_back(req);client.Take<proto::ItemStackResponsePacket>();client.Send(packet);client.Settle(3);
+        const auto replies=client.Take<proto::ItemStackResponsePacket>();
+        for(const auto& r:replies)for(const auto& e:r.responses)if(e.requestId==747)return e.status==proto::ItemStackResponsesEntryStatus::Ok;
+        CHECK(false);return false;
+    }
+}
+
+int main() {
+    const auto dir=fs::temp_directory_path()/("perlite_portable_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir);
+    int16_t diamond=0,boxId=0,coalId=0;
+    {
+        Server s(config(dir));std::string error;if(!s.Start(error)){std::fprintf(stderr,"%s\n",error.c_str());return 1;}
+        Client a(s,"PortableA"),b(s,"PortableB");auto* p=join(a);auto* q=join(b);if(!p||!q)return 1;
+        s.Chunks().Load({0,0});s.Chunks().Load({1,0});a.Settle(3);
+        auto& catalog=BlockCatalog::Instance();const auto* d=catalog.ItemByName("minecraft:diamond");
+        const auto* box=catalog.ItemByName("minecraft:purple_shulker_box");const auto* coal=catalog.ItemByName("minecraft:coal");
+        CHECK(d&&box&&coal&&box->block);if(!d||!box||!coal||!box->block)return 1;diamond=d->networkId;boxId=box->networkId;coalId=coal->networkId;
+        auto tagged=p->Inventory().MakeStack(diamond,5);tagged.name="portable diamond";
+        auto filled=p->Inventory().MakeStack(boxId,1);filled.name="travelling box";
+        std::array<ItemStack,27> initial{};initial[4]=tagged;nbt::Value n=nbt::Value::Make(nbt::Compound);n.Set("Items",ItemListToNbt(initial));
+        n.SetInt("PerliteTestTag",42);nbt::Write(n,nbt::Encoding::LittleEndian,filled.extraNbt);
+        // Place a filled box, check contents, reject nested boxes over the actual stack-request path.
+        p->Teleport(5.5,81.62,7.5);q->Teleport(7.5,81.62,7.5);
+        s.SetBlockIn(0,5,79,5,block("stone"));p->Inventory().main[0]=filled;p->Inventory().selected=0;
+        CHECK(s.PlayerPlace(*p,5,79,5,1));CHECK(p->Inventory().main[0].Empty());
+        CHECK(s.BlockAt(0,5,80,5)==block("purple_shulker_box"));
+        if(!open(s,*p,5,80,5,27))return 1;
+        CHECK(p->Inventory().container[4].Same(tagged));CHECK(p->Inventory().container[4].count==5);
+        p->Inventory().main[1]=p->Inventory().MakeStack(boxId,1);
+        CHECK(!move(a,*p,1,0,proto::ContainerSlotType::Shulker));CHECK(p->Inventory().main[1].count==1);
+        CHECK(p->Inventory().container[0].Empty());
+        p->Inventory().main[2]=p->Inventory().MakeStack(coalId,1);
+        CHECK(move(a,*p,2,0,proto::ContainerSlotType::Shulker));CHECK(p->Inventory().container[0].networkId==coalId);
+        s.CloseContainer(*p);
+        s.SetBlockIn(0,5,81,5,block("stone"));CHECK(!s.UseBlock(*p,5,80,5));s.SetBlockIn(0,5,81,5,0);
+        // On breaking, one box drop, all contents and extra metadata retained; no separate content drops.
+        const auto before=s.Items().size();CHECK(s.PlayerBreak(*p,5,80,5));CHECK(s.Items().size()==before+1);
+        if(s.Items().size()!=before+1)return 1;auto drop=s.Items().back().stack;
+        CHECK(drop.networkId==boxId&&drop.count==1&&drop.name==filled.name);
+        nbt::Value tag;CHECK(nbt::Read(drop.extraNbt,nbt::Encoding::LittleEndian,tag));CHECK(tag.Int("PerliteTestTag")==42);
+        std::array<ItemStack,27> contents{};ItemListFromNbt(tag.Find("Items"),nullptr,contents);
+        CHECK(contents[4].Same(tagged)&&contents[4].count==5);CHECK(contents[0].networkId==coalId);
+        s.SetBlockIn(0,6,79,5,block("stone"));p->Inventory().main[0]=drop;
+        CHECK(s.PlayerPlace(*p,6,79,5,1));if(!open(s,*p,6,80,5,27))return 1;
+        CHECK(p->Inventory().container[4].Same(tagged));s.CloseContainer(*p);
+        // Two Ender Chests share the same player's inventory, never another player's inventory.
+        s.SetBlockIn(0,8,80,5,block("ender_chest"));s.SetBlockIn(0,8,80,7,block("ender_chest"));
+        if(!open(s,*p,8,80,5,27)||!open(s,*q,8,80,5,27))return 1;
+        setSlot(s,*p,3,tagged);CHECK(q->Inventory().container[3].Empty());
+        s.CloseContainer(*p);if(!open(s,*p,8,80,7,27))return 1;CHECK(p->Inventory().container[3].Same(tagged));
+        auto other=q->Inventory().MakeStack(coalId,7);setSlot(s,*q,3,other);
+        // Removing the physical block closes only viewers of that block; contents remain personal.
+        s.SetBlockIn(0,8,80,5,0);CHECK(q->Inventory().containerKind==-1);CHECK(q->Inventory().enderChest[3].Same(other));
+        CHECK(p->Inventory().container[3].Same(tagged));s.CloseContainer(*p);
+        // Double chest across chunk border. Use the BDS observed north-facing lead (west half).
+        p->Teleport(15.5,81.62,7.5);q->Teleport(16.5,81.62,7.5);
+        const auto chest=state("chest",{{"minecraft:cardinal_direction",std::string("north")}});
+        s.SetBlockIn(0,15,80,5,chest);s.SetBlockIn(0,16,80,5,chest);
+        if(!open(s,*p,16,80,5,54)||!open(s,*q,15,80,5,54))return 1;
+        setSlot(s,*p,4,tagged);CHECK(q->Inventory().container[4].Same(tagged));
+        setSlot(s,*q,32,other);CHECK(p->Inventory().container[32].Same(other));
+        // A third adjacent chest must not merge into an existing pair.
+        s.SetBlockIn(0,17,80,5,chest);s.CloseContainer(*q);if(!open(s,*q,17,80,5,27))return 1;s.CloseContainer(*q);
+        s.CloseContainer(*p);if(!open(s,*p,15,80,5,54))return 1;CHECK(p->Inventory().container[32].Same(other));
+        // Fill first half; automation must transfer to the remaining slots of the other half.
+        for(int i=0;i<27;i++)setSlot(s,*p,i,p->Inventory().MakeStack(coalId,64));
+        s.CloseContainer(*p);
+        const auto dropper=state("dropper",{{"facing_direction",int32_t(5)},{"triggered_bit",false}});
+        s.SetBlockIn(0,14,80,5,dropper);if(!open(s,*p,14,80,5,9))return 1;setSlot(s,*p,0,tagged);s.CloseContainer(*p);
+        s.SetBlockIn(0,14,79,5,block("redstone_block"));a.Settle(12);
+        if(!open(s,*p,16,80,5,54))return 1;CHECK(count(p->Inventory().container,diamond)==1);CHECK(p->Inventory().container[32].Same(other));
+        s.CloseContainer(*p);
+        // Trapped chest power follows viewer count, not the 54-slot contents.
+        const auto trapped=state("trapped_chest",{{"minecraft:cardinal_direction",std::string("north")}});
+        s.SetBlockIn(0,15,80,10,trapped);s.SetBlockIn(0,16,80,10,trapped);
+        for(int x:{14,17}) {s.SetBlockIn(0,x,79,10,block("stone"));s.SetBlockIn(0,x,80,10,block("redstone_wire"));}
+        const auto power=[&](int x){for(const auto& [k,v]:BlockRegistry::Instance().States(s.BlockAt(0,x,80,10)))if(k=="redstone_signal")if(const auto* n=std::get_if<int32_t>(&v))return *n;return -1;};
+        p->Teleport(15.5,81.62,9.0);q->Teleport(16.5,81.62,9.0);
+        a.Settle(6);CHECK(power(14)==0&&power(17)==0);
+        if(!open(s,*p,15,80,10,54))return 1;a.Settle(6);CHECK(power(14)==1&&power(17)==1);
+        setSlot(s,*p,0,tagged);a.Settle(4);CHECK(power(14)==1&&power(17)==1);
+        if(!open(s,*q,16,80,10,54))return 1;a.Settle(6);CHECK(power(14)==2&&power(17)==2);
+        s.CloseContainer(*p);a.Settle(6);CHECK(power(14)==1&&power(17)==1);
+        s.CloseContainer(*q);a.Settle(6);CHECK(power(14)==0&&power(17)==0);
+        if(!open(s,*p,15,80,10,54))return 1;a.Settle(4);CHECK(power(14)==1);
+        s.SetBlockIn(0,15,80,10,0);a.Settle(6);CHECK(power(14)==0&&power(17)==0);
+        s.SaveWorld();a.endpoint->Close();b.endpoint->Close();a.Settle(3);s.Stop();
+    }
+    {
+        Server s(config(dir));std::string error;CHECK(s.Start(error));Client a(s,"PortableA"),b(s,"PortableB");auto* p=join(a);auto* q=join(b);if(!p||!q)return 1;
+        s.Chunks().Load({0,0});s.Chunks().Load({1,0});a.Settle(4);
+        p->Teleport(7.5,81.62,7.5);q->Teleport(7.5,81.62,8.5);
+        if(!open(s,*p,6,80,5,27))return 1;CHECK(p->Inventory().container[4].name=="portable diamond");CHECK(p->Inventory().container[4].count==5);s.CloseContainer(*p);
+        if(!open(s,*p,8,80,7,27)||!open(s,*q,8,80,7,27))return 1;
+        CHECK(p->Inventory().container[3].networkId==diamond&&p->Inventory().container[3].count==5);
+        CHECK(q->Inventory().container[3].networkId==coalId&&q->Inventory().container[3].count==7);
+        s.CloseContainer(*p);s.CloseContainer(*q);
+        p->Teleport(15.5,81.62,7.5);q->Teleport(16.5,81.62,7.5);
+        if(!open(s,*p,16,80,5,54)||!open(s,*q,15,80,5,54))return 1;
+        CHECK(count(p->Inventory().container,diamond)==1);CHECK(p->Inventory().container[32].count==7);
+        const auto before=s.Items().size();s.SetBlockIn(0,15,80,5,0);CHECK(p->Inventory().containerKind==-1&&q->Inventory().containerKind==-1);
+        CHECK(s.Items().size()==before+27);if(!open(s,*p,16,80,5,27))return 1;
+        CHECK(count(p->Inventory().container,diamond)==1);CHECK(p->Inventory().container[5].count==7);
+        s.CloseContainer(*p);a.endpoint->Close();b.endpoint->Close();a.Settle(3);s.Stop();
+    }
+    fs::remove_all(dir);if(g_failed)return 1;std::printf("server_portable_storage_test: ok\n");return 0;
+}

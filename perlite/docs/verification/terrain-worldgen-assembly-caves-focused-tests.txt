@@ -1,0 +1,19 @@
+Coordinate assignment against regenerated protocol: PASS (clang++)
+End decoration: 851968 primary IDs exactly match BDS across 13 full chunks
+bedrock_end_density_test: nine exact reference occupancy hashes, central/outer islands, void and parallel determinism passed
+bedrock_end_pillar_test: 20 BDS centers/heights matched
+Solid cave formations, plains noise iteration expression, deterministic replay passed (896 solid blocks)
+Ore exposure RNG, trees, aquatic plants, structure fluid layers, native structure palette, heightmap, attachments, ceiling growth, multiface, geode, underwater sediment, rotation and unsupported expression rejection passed
+Village pool order and weights for all five styles, house/street fallbacks, start-chunk biome, RNG draw order, generated height and repeatability passed
+Fortress layouts: 912/912 piece types, orientations and bounding boxes match BDS across 7 sites
+Nether native feature schedule: 151 legacy and 350 debris BDS origins match; deterministic replay, exposure checks, raw terrain and structure blocks preserved
+Nether complex candidate starts and types: 32/32 BDS locate observations match
+Bastion logical pools: 7/7 discovery cases passed
+minecraft:crimson_roots: 54/68 marker union
+minecraft:crimson_fungus: 5/9 marker union
+minecraft:warped_fungus: 1/1 marker union
+minecraft:crimson_stem: 64/115 marker union
+minecraft:nether_wart_block: 179/648 marker union
+minecraft:shroomlight: 4/30 marker union
+Nether small and giant fungus regression and deterministic replay passed
+55/55 full chunks from the combined production build are byte-identical to the measured candidate output.

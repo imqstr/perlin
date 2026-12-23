@@ -1,0 +1,23 @@
+BDS 1.26.65.1, seed 42, chunk [0, 0]
+Exact primary identifiers: 5722/6144; mismatches: 422
+Below y=63: 1612/2032
+   57  BDS minecraft:deepslate -> Perlite minecraft:tuff
+   55  BDS minecraft:tuff -> Perlite minecraft:deepslate
+   51  BDS minecraft:andesite -> Perlite minecraft:stone
+   29  BDS minecraft:granite -> Perlite minecraft:stone
+   28  BDS minecraft:stone -> Perlite minecraft:andesite
+   27  BDS minecraft:stone -> Perlite minecraft:granite
+   20  BDS minecraft:stone -> Perlite minecraft:clay
+   18  BDS minecraft:stone -> Perlite minecraft:diorite
+   16  BDS minecraft:diorite -> Perlite minecraft:stone
+    9  BDS minecraft:gravel -> Perlite minecraft:deepslate
+    8  BDS minecraft:clay -> Perlite minecraft:stone
+    8  BDS minecraft:dirt -> Perlite minecraft:stone
+    7  BDS minecraft:gravel -> Perlite minecraft:tuff
+    6  BDS minecraft:gravel -> Perlite minecraft:dirt
+    6  BDS minecraft:stone -> Perlite minecraft:gravel
+    6  BDS minecraft:granite -> Perlite minecraft:diorite
+    4  BDS minecraft:andesite -> Perlite minecraft:granite
+    4  BDS minecraft:gravel -> Perlite minecraft:stone
+    4  BDS minecraft:andesite -> Perlite minecraft:diorite
+    3  BDS minecraft:deepslate_lapis_ore -> Perlite minecraft:deepslate

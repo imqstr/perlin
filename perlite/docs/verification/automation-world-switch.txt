@@ -1,0 +1,108 @@
+[23:18:25] [Worker/INFO]: Default game type: CREATIVE
+[23:18:25] [Worker/INFO]: Preparing level "world"
+[23:18:26] [Worker/INFO]: Block data: 23960 states, 1756 items
+[23:18:26] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[23:18:26] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[23:18:26] [Worker/INFO]: Loaded 218 block shapes
+[23:18:27] [Worker/INFO]: Vanilla behavior pack: 1276 crafting, 369 station, 134 cooking recipes; 0 rejected, 70 brewing mixes, 2 brewing container recipes, 34 unsupported/deprecated definitions
+[23:18:27] [Worker/INFO]: Bedrock feature rules: 142 supported, 125 unsupported
+[23:18:27] [Worker/INFO]: Terrain generator: bedrock/overworld (Bedrock overworld)
+[23:18:27] [Worker/INFO]: World spawn at -809, 69, -233 (62 ms)
+[23:18:27] [Worker/INFO]: Preparing start region for dimension minecraft:overworld
+[23:18:28] [Worker/INFO]: Preparing spawn area: 2%
+[23:18:29] [Worker/INFO]: Preparing spawn area: 12%
+[23:18:30] [Worker/INFO]: Preparing spawn area: 24%
+[23:18:31] [Worker/INFO]: Preparing spawn area: 38%
+[23:18:32] [Worker/INFO]: Preparing spawn area: 53%
+[23:18:33] [Worker/INFO]: Preparing spawn area: 64%
+[23:18:34] [Worker/INFO]: Preparing spawn area: 79%
+[23:18:35] [Worker/INFO]: Preparing spawn area: 93%
+[23:18:36] [Worker/INFO]: Preparing spawn area: 100%
+[23:18:36] [Worker/INFO]: Time elapsed: 8516 ms
+[23:18:36] [Worker/INFO]: Done (10.382s)! For help, type "help"
+[23:18:36] [Worker/WARN]: Slow tick 1 (448 ms): chunks ready 448 ms
+[23:18:36] [Worker/INFO]: UUID of player Alice is 11111111-2222-3333-4444-555555555555
+[23:18:36] [Worker/INFO]: Chunk radius requested 4, granted 4 (server maximum 4)
+[23:18:37] [Worker/INFO]: Alice[/loopback] logged in with entity id 1 at (-808.5, 70.6, -232.5)
+[23:18:37] [Worker/INFO]: Alice joined the game
+[23:18:37] [Worker/INFO]: Stopping server
+[23:18:37] [Worker/INFO]: Alice lost connection: Server closed
+[23:18:37] [Worker/INFO]: Alice left the game
+[23:18:37] [Worker/INFO]: Default game type: CREATIVE
+[23:18:37] [Worker/INFO]: Preparing level "world"
+[23:18:38] [Worker/INFO]: Block data: 23960 states, 1756 items
+[23:18:38] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[23:18:38] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[23:18:38] [Worker/INFO]: Loaded 218 block shapes
+[23:18:38] [Worker/INFO]: Terrain generator: flat/cpu (flat)
+[23:18:38] [Worker/INFO]: Preparing start region for dimension minecraft:overworld
+[23:18:38] [Worker/INFO]: Preparing spawn area: 100%
+[23:18:38] [Worker/INFO]: Time elapsed: 20 ms
+[23:18:38] [Worker/INFO]: Done (0.808s)! For help, type "help"
+[23:18:38] [Worker/INFO]: UUID of player Alice is 11111111-2222-3333-4444-555555555555
+[23:18:38] [Worker/INFO]: Chunk radius requested 4, granted 4 (server maximum 4)
+[23:18:39] [Worker/INFO]: Alice[/loopback] logged in with entity id 1 at (0.5, -58.4, 0.5)
+[23:18:39] [Worker/INFO]: Alice joined the game
+[23:18:39] [Worker/INFO]: Stopping server
+[23:18:39] [Worker/INFO]: Alice lost connection: Server closed
+[23:18:39] [Worker/INFO]: Alice left the game
+[23:18:39] [Worker/INFO]: Default game type: CREATIVE
+[23:18:39] [Worker/INFO]: Preparing level "world"
+[23:18:40] [Worker/INFO]: Block data: 23960 states, 1756 items
+[23:18:40] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[23:18:40] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[23:18:40] [Worker/INFO]: Loaded 218 block shapes
+[23:18:40] [Worker/INFO]: Bedrock feature rules: 142 supported, 125 unsupported
+[23:18:40] [Worker/INFO]: Terrain generator: bedrock/overworld (Bedrock overworld)
+[23:18:40] [Worker/INFO]: World spawn at 0, 64, 0 (54 ms)
+[23:18:40] [Worker/INFO]: Preparing start region for dimension minecraft:overworld
+[23:18:41] [Worker/INFO]: Preparing spawn area: 3%
+[23:18:42] [Worker/INFO]: Preparing spawn area: 12%
+[23:18:43] [Worker/INFO]: Preparing spawn area: 25%
+[23:18:44] [Worker/INFO]: Preparing spawn area: 35%
+[23:18:45] [Worker/INFO]: Preparing spawn area: 49%
+[23:18:46] [Worker/INFO]: Preparing spawn area: 62%
+[23:18:47] [Worker/INFO]: Preparing spawn area: 76%
+[23:18:48] [Worker/INFO]: Preparing spawn area: 90%
+[23:18:49] [Worker/INFO]: Preparing spawn area: 100%
+[23:18:49] [Worker/INFO]: Time elapsed: 8789 ms
+[23:18:49] [Worker/INFO]: Done (9.802s)! For help, type "help"
+[23:18:49] [Worker/WARN]: Slow tick 1 (404 ms): chunks ready 403 ms block updates 1 ms
+[23:18:49] [Worker/INFO]: UUID of player Alice is 11111111-2222-3333-4444-555555555555
+[23:18:49] [Worker/INFO]: Chunk radius requested 4, granted 4 (server maximum 4)
+[23:18:50] [Worker/INFO]: Alice[/loopback] logged in with entity id 1 at (0.5, 65.6, 0.5)
+[23:18:50] [Worker/INFO]: Alice joined the game
+[23:18:50] [Worker/INFO]: Stopping server
+[23:18:50] [Worker/INFO]: Alice lost connection: Server closed
+[23:18:50] [Worker/INFO]: Alice left the game
+[23:18:50] [Worker/INFO]: Default game type: CREATIVE
+[23:18:50] [Worker/INFO]: Preparing level "world"
+[23:18:51] [Worker/INFO]: Block data: 23960 states, 1756 items
+[23:18:51] [Worker/INFO]: Vanilla data: 2079 items, 98 data-driven blocks
+[23:18:51] [Worker/INFO]: Vanilla behavior pack: 129 entities read, 88 mobs updated from it
+[23:18:51] [Worker/INFO]: Loaded 218 block shapes
+[23:18:51] [Worker/INFO]: Bedrock feature rules: 142 supported, 125 unsupported
+[23:18:51] [Worker/INFO]: Terrain generator: bedrock/overworld (Bedrock overworld)
+[23:18:51] [Worker/INFO]: World spawn at -809, 69, -233 (61 ms)
+[23:18:51] [Worker/INFO]: Preparing start region for dimension minecraft:overworld
+[23:18:52] [Worker/INFO]: Preparing spawn area: 2%
+[23:18:53] [Worker/INFO]: Preparing spawn area: 13%
+[23:18:54] [Worker/INFO]: Preparing spawn area: 27%
+[23:18:55] [Worker/INFO]: Preparing spawn area: 39%
+[23:18:56] [Worker/INFO]: Preparing spawn area: 54%
+[23:18:57] [Worker/INFO]: Preparing spawn area: 66%
+[23:18:58] [Worker/INFO]: Preparing spawn area: 81%
+[23:18:59] [Worker/INFO]: Preparing spawn area: 92%
+[23:19:00] [Worker/INFO]: Preparing spawn area: 100%
+[23:19:00] [Worker/INFO]: Time elapsed: 8471 ms
+[23:19:00] [Worker/INFO]: Done (9.512s)! For help, type "help"
+[23:19:00] [Worker/WARN]: Slow tick 1 (379 ms): chunks ready 378 ms
+[23:19:00] [Worker/INFO]: UUID of player Alice is 11111111-2222-3333-4444-555555555555
+[23:19:00] [Worker/INFO]: Chunk radius requested 4, granted 4 (server maximum 4)
+[23:19:01] [Worker/INFO]: Alice[/loopback] logged in with entity id 1 at (-808.5, 70.6, -232.5)
+[23:19:01] [Worker/INFO]: Alice joined the game
+[23:19:01] [Worker/INFO]: Stopping server
+[23:19:01] [Worker/INFO]: Alice lost connection: Server closed
+[23:19:01] [Worker/INFO]: Alice left the game
+spawn y 69 then 69, 0 blocks differ
+server_world_switch_test: ok

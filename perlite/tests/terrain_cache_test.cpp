@@ -1,0 +1,118 @@
+#include "world/level/chunk/ChunkManager.hpp"
+#include "world/level/chunk/PackedTerrain.hpp"
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+
+using namespace perlite;
+
+namespace {
+    void Check(bool ok, int line) {
+        if (!ok) {
+            std::fprintf(stderr, "terrain cache check failed at %d\n", line);
+            std::abort();
+        }
+    }
+#define CHECK(condition) Check((condition), __LINE__)
+
+    std::vector<uint8_t> Reference(const ChunkColumn& column) {
+        std::vector<uint8_t> result;
+        std::array<bool, 256> seen{};
+        for (int y = kMinY + kHeight - 1; y >= kMinY; --y)
+            for (int x = 0; x < 16; ++x)
+                for (int z = 0; z < 16; ++z) {
+                    const auto id = column.BlockNetBiome(x, y, z);
+                    if (!std::exchange(seen[id], true))
+                        result.push_back(id);
+                }
+        return result;
+    }
+
+    void RoundTrip() {
+        ChunkColumn src;
+        for (int x = 0; x < 16; ++x)
+            for (int z = 0; z < 16; ++z)
+                src.SetBiome(x, z, 1, static_cast<uint8_t>(x * 16 + z));
+        CHECK(src.DecorationBiomes() == Reference(src));
+        std::array<uint8_t, 16 * ChunkColumn::kQuartLayers> quart{};
+        for (size_t i = 0; i < quart.size(); ++i)
+            quart[i] = static_cast<uint8_t>(i * 31);
+        src.SetQuartBiomes(quart.data(), quart.data());
+        CHECK(src.DecorationBiomes() == Reference(src));
+        std::array<uint16_t, kCells> blocks{};
+        std::array<uint8_t, kCells> biomes{};
+        for (int s = 0; s < kSections; ++s) {
+            for (int i = 0; i < kCells; ++i) {
+                blocks[i] = static_cast<uint16_t>((s % 2 ? i : i / 200) + s);
+                biomes[i] = static_cast<uint8_t>(s % 2 ? i / 300 : i);
+            }
+            src.SetSection(s, blocks.data());
+            if (s % 3 == 0)
+                src.SetLiquidSection(s, blocks.data());
+            if (s % 4 == 0)
+                src.FillBlockBiomes(s, 45);
+            else if (s % 4 != 3)
+                src.SetBlockBiomes(s, biomes.data());
+        }
+        src.generatedNow = true;
+        src.generated.push_back({GeneratedExtra::Loot, 4, 8, -2, "test"});
+        src.version = 97;
+        const PackedTerrain packed(src);
+        auto copy = packed.Unpack();
+        CHECK(copy.generatedNow && copy.version == 97 && copy.generated.size() == 1 &&
+              copy.generated[0].text == "test");
+        CHECK(copy.DecorationBiomes() == Reference(src));
+        for (int y = kMinY; y < kMinY + kHeight; ++y)
+            for (int x = 0; x < 16; ++x)
+                for (int z = 0; z < 16; ++z) {
+                    CHECK(copy.Get(x, y, z) == src.Get(x, y, z));
+                    CHECK(copy.GetLiquid(x, y, z) == src.GetLiquid(x, y, z));
+                    CHECK(copy.BlockNetBiome(x, y, z) == src.BlockNetBiome(x, y, z));
+                }
+        copy.Set(0, 0, 0, 999);
+        CHECK(packed.Unpack().Get(0, 0, 0) == src.Get(0, 0, 0));
+    }
+
+    struct Backend final : TerrainBackend {
+        std::atomic<int> generated{0};
+        const char* Name() const override { return "fixture"; }
+        bool ThreadSafe() const override { return true; }
+        bool Decorates() const override { return true; }
+        size_t PreferredBatch() const override { return 4; }
+        void Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) override {
+            for (size_t i = 0; i < positions.size(); ++i) {
+                ++generated;
+                out[i].SetBiome(0, 0, static_cast<uint8_t>(positions[i].x),
+                                static_cast<uint8_t>(positions[i].z));
+            }
+        }
+        void Decorate(ChunkPos pos, const ChunkColumn* const region[], ChunkColumn&) const override {
+            for (int dz = -kDecorationReach; dz <= kDecorationReach; ++dz)
+                for (int dx = -kDecorationReach; dx <= kDecorationReach; ++dx) {
+                    auto* c = region[DecorationSlot(dx, dz)];
+                    CHECK(c && c->GenBiome(0, 0) == static_cast<uint8_t>(pos.x + dx) &&
+                          c->NetBiome(0, 0) == static_cast<uint8_t>(pos.z + dz));
+                }
+        }
+    };
+}
+
+int main() {
+    RoundTrip();
+    auto backend = std::make_unique<Backend>();
+    const auto& count = backend->generated;
+    ChunkManager world(std::move(backend), 4);
+    world.SetViewers({{{0, 0}, 128, {}}});
+    for (int z = -10; z <= 10; ++z)
+        for (int x = -10; x <= 10; ++x)
+            world.Get({x, z});
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (world.Loaded() < 441 && std::chrono::steady_clock::now() < deadline) {
+        world.Pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(world.Loaded() == 441);
+    CHECK(count == 625);
+    world.SetViewers({});
+}

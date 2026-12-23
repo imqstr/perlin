@@ -1,0 +1,42 @@
+[0/2] Re-checking globbed directories...
+[1/42] Building CXX object CMakeFiles/perlite_objects.dir/src/world/loot/BedrockLoot.cpp.o
+[2/42] Linking CXX static library libperlite_core.a
+[3/42] Linking CXX executable perlite
+[4/42] Linking CXX executable tests/vanilla_noise_test
+[5/42] Linking CXX shared library libperlite.so
+[6/42] Linking CXX executable tests/bedrock_worldgen_test
+[7/42] Linking CXX executable tests/bedrock_spawn_rules_test
+[8/42] Linking CXX executable tests/bedrock_mob_brain_test
+[9/42] Linking CXX executable tests/mob_ground_navigation_test
+[10/42] Linking CXX executable tests/bedrock_native_feature_test
+[11/42] Linking CXX executable tests/bedrock_pack_integration_test
+[12/42] Linking CXX executable tests/bedrock_reference_columns
+[13/42] Linking CXX executable tests/bedrock_terrain_dump
+[14/42] Linking CXX executable tests/vanilla_density_test
+[15/42] Linking CXX executable tests/vanilla_biome_test
+[16/42] Linking CXX executable tests/vanilla_dimension_test
+[17/42] Linking CXX executable tests/server_selftest
+[18/42] Linking CXX executable tests/server_load_bench
+[19/42] Linking CXX executable tests/server_view_distance_test
+[20/42] Building CXX object tests/CMakeFiles/bedrock_loot_test.dir/bedrock_loot_test.cpp.o
+[21/42] Linking CXX executable tests/server_session_test
+[22/42] Linking CXX executable tests/server_embed_test
+[23/42] Linking CXX executable tests/server_data_test
+[24/42] Linking CXX executable tests/bedrock_loot_test
+[25/42] Linking CXX executable tests/server_capi_test
+[26/42] Linking CXX executable tests/server_storage_test
+[27/42] Linking CXX executable tests/server_login_test
+[28/42] Linking CXX executable tests/block_support_test
+[29/42] Linking CXX executable tests/server_dragon_test
+[30/42] Linking CXX executable tests/server_world_switch_test
+[31/42] Linking CXX executable tests/server_inventory_sync_test
+[32/42] Linking CXX executable tests/server_crafting_test
+[33/42] Linking CXX executable tests/server_automation_test
+[34/42] Linking CXX executable tests/server_crafter_test
+[35/42] Linking CXX executable tests/server_portable_storage_test
+[36/42] Linking CXX executable tests/network_batch_test
+[37/42] Linking CXX executable tests/server_redstone_test
+[38/42] Linking CXX executable tests/server_identity_test
+[39/42] Linking CXX executable tests/lan_capture
+[40/42] Linking CXX executable tests/server_animal_gameplay_test
+[41/42] Linking CXX executable tests/server_nethernet_test

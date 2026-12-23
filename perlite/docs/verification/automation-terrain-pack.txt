@@ -1,0 +1,10 @@
+[23:10:52] [Worker/INFO]: Bedrock feature rules: 142 supported, 125 unsupported
+95 spawn conditions
+spawn -31,73,6
+142 supported feature rules, 125 unsupported
+10 decoded native structure templates
+chunk 0: minecraft:andesite=484 minecraft:clay=335 minecraft:coal_ore=56 minecraft:copper_ore=40 minecraft:deepslate_diamond_ore=4 minecraft:deepslate_iron_ore=2 minecraft:deepslate_lapis_ore=16 minecraft:diamond_ore=4 minecraft:diorite=618 minecraft:dirt=27 minecraft:glow_lichen=5 minecraft:gold_ore=13 minecraft:granite=660 minecraft:gravel=87 minecraft:iron_ore=100 minecraft:magma=15 minecraft:redstone_ore=20 minecraft:seagrass=3 minecraft:tuff=947
+chunk -1: minecraft:andesite=588 minecraft:clay=177 minecraft:coal_ore=198 minecraft:copper_ore=39 minecraft:deepslate_diamond_ore=12 minecraft:deepslate_gold_ore=4 minecraft:deepslate_iron_ore=10 minecraft:deepslate_lapis_ore=4 minecraft:diamond_ore=4 minecraft:diorite=619 minecraft:dirt=217 minecraft:glow_lichen=2 minecraft:gold_ore=8 minecraft:granite=738 minecraft:gravel=356 minecraft:iron_ore=97 minecraft:lapis_ore=14 minecraft:magma=6 minecraft:redstone_ore=14 minecraft:short_grass=4 minecraft:tuff=1197
+two chunks decorated deterministically: 7744 changed cells, 64600 non-air blocks
+village located at 674,-356
+village central chunk: 160 changed construction blocks, 1 generated extras

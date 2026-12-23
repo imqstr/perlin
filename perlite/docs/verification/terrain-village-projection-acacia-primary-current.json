@@ -1,0 +1,1777 @@
+{
+  "perlite_mode": "structured",
+  "measurement": "primary block identifiers at all positions and primary permutations where captured; construction-marker union is a proxy",
+  "chunks": [
+    {
+      "fixture": "bds_1.26.66.1_seed12345_chunk-105_32_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 12345,
+      "chunk": [
+        -105,
+        32
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 11244,
+      "nonair_matched": 11244
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed12345_chunk-12_11_nether_none_full.json",
+      "dimension": "nether",
+      "seed": 12345,
+      "chunk": [
+        -12,
+        11
+      ],
+      "structure": null,
+      "positions": 32768,
+      "matched": 32626,
+      "nonair": 32382,
+      "nonair_matched": 32250,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32627,
+      "bedrock_positions": 1638,
+      "bedrock_matched": 1638
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed12345_chunk-88_20_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 12345,
+      "chunk": [
+        -88,
+        20
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 10714,
+      "nonair_matched": 10714
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed12345_chunk0_0_full.json",
+      "dimension": "overworld",
+      "seed": 12345,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97963,
+      "nonair": 32163,
+      "nonair_matched": 31853
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed12345_chunk100_12_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 12345,
+      "chunk": [
+        100,
+        12
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 43,
+      "nonair_matched": 43
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed17_chunk0_0_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 17,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 10874,
+      "nonair_matched": 10874
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed17_chunk7_-9_nether_none_full.json",
+      "dimension": "nether",
+      "seed": 17,
+      "chunk": [
+        7,
+        -9
+      ],
+      "structure": null,
+      "positions": 32768,
+      "matched": 32565,
+      "nonair": 25588,
+      "nonair_matched": 25385,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32765,
+      "bedrock_positions": 1707,
+      "bedrock_matched": 1707
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-11_-9_overworld_shipwreck_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        -11,
+        -9
+      ],
+      "structure": "shipwreck",
+      "positions": 98304,
+      "matched": 98172,
+      "nonair": 29820,
+      "nonair_matched": 29691,
+      "marker_positions": 0,
+      "marker_matched": 0,
+      "marker_reference": 0,
+      "marker_reference_matched": 0,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-12_-10_overworld_shipwreck_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        -12,
+        -10
+      ],
+      "structure": "shipwreck",
+      "positions": 98304,
+      "matched": 97869,
+      "nonair": 30251,
+      "nonair_matched": 29827,
+      "marker_positions": 317,
+      "marker_matched": 316,
+      "marker_reference": 316,
+      "marker_reference_matched": 316,
+      "marker_extras": 1
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-12_-9_shipwreck_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        -12,
+        -9
+      ],
+      "structure": "shipwreck",
+      "positions": 98304,
+      "matched": 97768,
+      "nonair": 28517,
+      "nonair_matched": 27996,
+      "marker_positions": 226,
+      "marker_matched": 225,
+      "marker_reference": 225,
+      "marker_reference_matched": 225,
+      "marker_extras": 1
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-1_0_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        -1,
+        0
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97973,
+      "nonair": 31907,
+      "nonair_matched": 31578
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-21_5_nether_fortress_full.json",
+      "dimension": "nether",
+      "seed": 1,
+      "chunk": [
+        -21,
+        5
+      ],
+      "structure": "fortress",
+      "positions": 32768,
+      "matched": 32415,
+      "nonair": 22158,
+      "nonair_matched": 21925,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32430,
+      "bedrock_positions": 1667,
+      "bedrock_matched": 1667,
+      "marker_positions": 556,
+      "marker_matched": 556,
+      "marker_reference": 556,
+      "marker_reference_matched": 556,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk-84_65_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 1,
+      "chunk": [
+        -84,
+        65
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 10965,
+      "nonair_matched": 10965
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk0_0_nether_none_full.json",
+      "dimension": "nether",
+      "seed": 1,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 32768,
+      "matched": 32251,
+      "nonair": 27434,
+      "nonair_matched": 27105,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32545,
+      "bedrock_positions": 1628,
+      "bedrock_matched": 1628
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk0_0_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 1,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 12458,
+      "nonair_matched": 12458
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk10_10_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        10,
+        10
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 98031,
+      "nonair": 31258,
+      "nonair_matched": 31049
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk10_50_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        10,
+        50
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 96365,
+      "nonair": 35166,
+      "nonair_matched": 33884,
+      "marker_positions": 240,
+      "marker_matched": 0,
+      "marker_reference": 3,
+      "marker_reference_matched": 0,
+      "marker_extras": 237
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk110_-25_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 1,
+      "chunk": [
+        110,
+        -25
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 0,
+      "nonair_matched": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk23_9_nether_bastion_remnant_full.json",
+      "dimension": "nether",
+      "seed": 1,
+      "chunk": [
+        23,
+        9
+      ],
+      "structure": "bastion_remnant",
+      "positions": 32768,
+      "matched": 27657,
+      "nonair": 26328,
+      "nonair_matched": 21822,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 31809,
+      "bedrock_positions": 1649,
+      "bedrock_matched": 1649,
+      "marker_positions": 5717,
+      "marker_matched": 1849,
+      "marker_reference": 4564,
+      "marker_reference_matched": 1849,
+      "marker_extras": 1153
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk2_23_overworld_ruined_portal_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        2,
+        23
+      ],
+      "structure": "ruined_portal",
+      "positions": 98304,
+      "matched": 98111,
+      "nonair": 32160,
+      "nonair_matched": 31967,
+      "marker_positions": 560,
+      "marker_matched": 495,
+      "marker_reference": 559,
+      "marker_reference_matched": 495,
+      "marker_extras": 1
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk37_-17_nether_fortress_full.json",
+      "dimension": "nether",
+      "seed": 1,
+      "chunk": [
+        37,
+        -17
+      ],
+      "structure": "fortress",
+      "positions": 32768,
+      "matched": 32527,
+      "nonair": 29298,
+      "nonair_matched": 29116,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32545,
+      "bedrock_positions": 1674,
+      "bedrock_matched": 1674,
+      "marker_positions": 523,
+      "marker_matched": 519,
+      "marker_reference": 523,
+      "marker_reference_matched": 519,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk3_23_overworld_ruined_portal_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        3,
+        23
+      ],
+      "structure": "ruined_portal",
+      "positions": 98304,
+      "matched": 98103,
+      "nonair": 32476,
+      "nonair_matched": 32275,
+      "marker_positions": 178,
+      "marker_matched": 177,
+      "marker_reference": 178,
+      "marker_reference_matched": 177,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk4_23_overworld_ruined_portal_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        4,
+        23
+      ],
+      "structure": "ruined_portal",
+      "positions": 98304,
+      "matched": 98140,
+      "nonair": 32512,
+      "nonair_matched": 32348,
+      "marker_positions": 0,
+      "marker_matched": 0,
+      "marker_reference": 0,
+      "marker_reference_matched": 0,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk5_4_nether_none_full.json",
+      "dimension": "nether",
+      "seed": 1,
+      "chunk": [
+        5,
+        4
+      ],
+      "structure": null,
+      "positions": 32768,
+      "matched": 32066,
+      "nonair": 21424,
+      "nonair_matched": 20991,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32128,
+      "bedrock_positions": 1662,
+      "bedrock_matched": 1662
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk8_49_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        8,
+        49
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 97216,
+      "nonair": 35106,
+      "nonair_matched": 34179,
+      "marker_positions": 407,
+      "marker_matched": 104,
+      "marker_reference": 239,
+      "marker_reference_matched": 104,
+      "marker_extras": 168
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk8_50_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        8,
+        50
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 97306,
+      "nonair": 36094,
+      "nonair_matched": 35151,
+      "marker_positions": 418,
+      "marker_matched": 29,
+      "marker_reference": 392,
+      "marker_reference_matched": 29,
+      "marker_extras": 26
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk9_49_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        9,
+        49
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 97354,
+      "nonair": 35851,
+      "nonair_matched": 34978,
+      "marker_positions": 361,
+      "marker_matched": 100,
+      "marker_reference": 290,
+      "marker_reference_matched": 100,
+      "marker_extras": 71
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk9_50_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        9,
+        50
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 96862,
+      "nonair": 36070,
+      "nonair_matched": 34828,
+      "marker_positions": 479,
+      "marker_matched": 15,
+      "marker_reference": 166,
+      "marker_reference_matched": 15,
+      "marker_extras": 313
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed1_chunk9_51_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 1,
+      "chunk": [
+        9,
+        51
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 97765,
+      "nonair": 36397,
+      "nonair_matched": 35925,
+      "marker_positions": 237,
+      "marker_matched": 0,
+      "marker_reference": 237,
+      "marker_reference_matched": 0,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed314159_chunk3_-2_nether_none_full.json",
+      "dimension": "nether",
+      "seed": 314159,
+      "chunk": [
+        3,
+        -2
+      ],
+      "structure": null,
+      "positions": 32768,
+      "matched": 32565,
+      "nonair": 25091,
+      "nonair_matched": 24888,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32763,
+      "bedrock_positions": 1683,
+      "bedrock_matched": 1683
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed314159_chunk80_40_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 314159,
+      "chunk": [
+        80,
+        40
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 11053,
+      "nonair_matched": 11053
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk-100_0_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 42,
+      "chunk": [
+        -100,
+        0
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 6,
+      "nonair_matched": 6
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk-156_-151_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        -156,
+        -151
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 96771,
+      "nonair": 32539,
+      "nonair_matched": 31112,
+      "marker_positions": 31,
+      "marker_matched": 0,
+      "marker_reference": 0,
+      "marker_reference_matched": 0,
+      "marker_extras": 31
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk-235_149_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        -235,
+        149
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 94078,
+      "nonair": 28797,
+      "nonair_matched": 26049,
+      "marker_positions": 381,
+      "marker_matched": 0,
+      "marker_reference": 99,
+      "marker_reference_matched": 0,
+      "marker_extras": 282
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk-30_-17_nether_fortress_full.json",
+      "dimension": "nether",
+      "seed": 42,
+      "chunk": [
+        -30,
+        -17
+      ],
+      "structure": "fortress",
+      "positions": 32768,
+      "matched": 30468,
+      "nonair": 30634,
+      "nonair_matched": 30010,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 30995,
+      "bedrock_positions": 1650,
+      "bedrock_matched": 1650,
+      "marker_positions": 578,
+      "marker_matched": 503,
+      "marker_reference": 553,
+      "marker_reference_matched": 503,
+      "marker_extras": 25
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk-4_5_nether_none_full.json",
+      "dimension": "nether",
+      "seed": 42,
+      "chunk": [
+        -4,
+        5
+      ],
+      "structure": null,
+      "positions": 32768,
+      "matched": 32734,
+      "nonair": 21053,
+      "nonair_matched": 21049,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32735,
+      "bedrock_positions": 1623,
+      "bedrock_matched": 1623
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk-92_-27_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        -92,
+        -27
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 97814,
+      "nonair": 31362,
+      "nonair_matched": 31069,
+      "marker_positions": 382,
+      "marker_matched": 147,
+      "marker_reference": 214,
+      "marker_reference_matched": 147,
+      "marker_extras": 168
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk0_0_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97847,
+      "nonair": 31884,
+      "nonair_matched": 31440
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk0_0_nether_none_full.json",
+      "dimension": "nether",
+      "seed": 42,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 32768,
+      "matched": 32530,
+      "nonair": 13918,
+      "nonair_matched": 13905,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32542,
+      "bedrock_positions": 1628,
+      "bedrock_matched": 1628
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk0_0_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 42,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 11298,
+      "nonair_matched": 11298
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk100_0_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 42,
+      "chunk": [
+        100,
+        0
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 7806,
+      "nonair_matched": 7806
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk108_150_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        108,
+        150
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 96091,
+      "nonair": 34490,
+      "nonair_matched": 32639,
+      "marker_positions": 203,
+      "marker_matched": 0,
+      "marker_reference": 78,
+      "marker_reference_matched": 0,
+      "marker_extras": 125
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk151_-233_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        151,
+        -233
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 97350,
+      "nonair": 34751,
+      "nonair_matched": 33839,
+      "marker_positions": 378,
+      "marker_matched": 134,
+      "marker_reference": 342,
+      "marker_reference_matched": 134,
+      "marker_extras": 36
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk16_125_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        16,
+        125
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 95174,
+      "nonair": 33731,
+      "nonair_matched": 31430,
+      "marker_positions": 345,
+      "marker_matched": 10,
+      "marker_reference": 334,
+      "marker_reference_matched": 10,
+      "marker_extras": 11
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk16_40_overworld_shipwreck_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        16,
+        40
+      ],
+      "structure": "shipwreck",
+      "positions": 98304,
+      "matched": 97524,
+      "nonair": 28696,
+      "nonair_matched": 28150,
+      "marker_positions": 414,
+      "marker_matched": 359,
+      "marker_reference": 413,
+      "marker_reference_matched": 359,
+      "marker_extras": 1
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk20_20_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        20,
+        20
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 98034,
+      "nonair": 31207,
+      "nonair_matched": 30948
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk23_-48_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        23,
+        -48
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 97415,
+      "nonair": 34043,
+      "nonair_matched": 33463,
+      "marker_positions": 269,
+      "marker_matched": 49,
+      "marker_reference": 102,
+      "marker_reference_matched": 49,
+      "marker_extras": 167
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk24_18_nether_bastion_remnant_full.json",
+      "dimension": "nether",
+      "seed": 42,
+      "chunk": [
+        24,
+        18
+      ],
+      "structure": "bastion_remnant",
+      "positions": 32768,
+      "matched": 23649,
+      "nonair": 28433,
+      "nonair_matched": 20834,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 26692,
+      "bedrock_positions": 1648,
+      "bedrock_matched": 1648,
+      "marker_positions": 9623,
+      "marker_matched": 1805,
+      "marker_reference": 7375,
+      "marker_reference_matched": 1805,
+      "marker_extras": 2248
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk2_0_the_end_end_pillar_full.json",
+      "dimension": "the_end",
+      "seed": 42,
+      "chunk": [
+        2,
+        0
+      ],
+      "structure": "end_pillar",
+      "positions": 65536,
+      "matched": 65535,
+      "nonair": 14160,
+      "nonair_matched": 14159,
+      "marker_positions": 5151,
+      "marker_matched": 5151,
+      "marker_reference": 5151,
+      "marker_reference_matched": 5151,
+      "marker_extras": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk32_14_nether_bastion_remnant_full.json",
+      "dimension": "nether",
+      "seed": 42,
+      "chunk": [
+        32,
+        14
+      ],
+      "structure": "bastion_remnant",
+      "positions": 32768,
+      "matched": 23798,
+      "nonair": 24668,
+      "nonair_matched": 18195,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 26159,
+      "bedrock_positions": 1614,
+      "bedrock_matched": 1614,
+      "marker_positions": 9583,
+      "marker_matched": 1754,
+      "marker_reference": 7416,
+      "marker_reference_matched": 1754,
+      "marker_extras": 2167
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk42_-24_overworld_village_full.json",
+      "dimension": "overworld",
+      "seed": 42,
+      "chunk": [
+        42,
+        -24
+      ],
+      "structure": "village",
+      "positions": 98304,
+      "matched": 96387,
+      "nonair": 39669,
+      "nonair_matched": 38148,
+      "marker_positions": 394,
+      "marker_matched": 1,
+      "marker_reference": 388,
+      "marker_reference_matched": 1,
+      "marker_extras": 6
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk62_-19_nether_fortress_full.json",
+      "dimension": "nether",
+      "seed": 42,
+      "chunk": [
+        62,
+        -19
+      ],
+      "structure": "fortress",
+      "positions": 32768,
+      "matched": 32357,
+      "nonair": 18901,
+      "nonair_matched": 18765,
+      "occupancy_positions": 32768,
+      "occupancy_matched": 32433,
+      "bedrock_positions": 1624,
+      "bedrock_matched": 1624,
+      "marker_positions": 1543,
+      "marker_matched": 1491,
+      "marker_reference": 1525,
+      "marker_reference_matched": 1491,
+      "marker_extras": 18
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed42_chunk64_64_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 42,
+      "chunk": [
+        64,
+        64
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 0,
+      "nonair_matched": 0
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed7_chunk72_-49_the_end_none_full.json",
+      "dimension": "the_end",
+      "seed": 7,
+      "chunk": [
+        72,
+        -49
+      ],
+      "structure": null,
+      "positions": 65536,
+      "matched": 65536,
+      "nonair": 2877,
+      "nonair_matched": 2877
+    },
+    {
+      "fixture": "bds_1.26.66.1_seed987654321_chunk0_0_full.json",
+      "dimension": "overworld",
+      "seed": 987654321,
+      "chunk": [
+        0,
+        0
+      ],
+      "structure": null,
+      "positions": 98304,
+      "matched": 97238,
+      "nonair": 30399,
+      "nonair_matched": 29738
+    }
+  ],
+  "totals": {
+    "the_end": {
+      "positions": 917504,
+      "matched": 917503,
+      "nonair": 103498,
+      "nonair_matched": 103497,
+      "marker_positions": 5151,
+      "marker_matched": 5151,
+      "marker_reference": 5151,
+      "marker_reference_matched": 5151,
+      "marker_extras": 0
+    },
+    "nether": {
+      "positions": 458752,
+      "matched": 430208,
+      "nonair": 347310,
+      "nonair_matched": 326240,
+      "occupancy_positions": 458752,
+      "occupancy_matched": 441168,
+      "bedrock_positions": 23095,
+      "bedrock_matched": 23095,
+      "marker_positions": 28123,
+      "marker_matched": 8477,
+      "marker_reference": 22512,
+      "marker_reference_matched": 8477,
+      "marker_extras": 5611
+    },
+    "overworld": {
+      "positions": 2654208,
+      "matched": 2626721,
+      "nonair": 887316,
+      "nonair_matched": 865554,
+      "marker_positions": 6220,
+      "marker_matched": 2161,
+      "marker_reference": 4575,
+      "marker_reference_matched": 2161,
+      "marker_extras": 1645
+    },
+    "major_structure_sites": {
+      "positions": 2359296,
+      "matched": 2308041,
+      "nonair": 893078,
+      "nonair_matched": 853774,
+      "marker_positions": 39494,
+      "marker_matched": 15789,
+      "marker_reference": 32238,
+      "marker_reference_matched": 15789,
+      "marker_extras": 7256,
+      "occupancy_positions": 229376,
+      "occupancy_matched": 213063,
+      "bedrock_positions": 11526,
+      "bedrock_matched": 11526
+    },
+    "structure:shipwreck": {
+      "positions": 393216,
+      "matched": 391333,
+      "nonair": 117284,
+      "nonair_matched": 115664,
+      "marker_positions": 957,
+      "marker_matched": 900,
+      "marker_reference": 954,
+      "marker_reference_matched": 900,
+      "marker_extras": 3
+    },
+    "structure:fortress": {
+      "positions": 131072,
+      "matched": 127767,
+      "nonair": 100991,
+      "nonair_matched": 99816,
+      "occupancy_positions": 131072,
+      "occupancy_matched": 128403,
+      "bedrock_positions": 6615,
+      "bedrock_matched": 6615,
+      "marker_positions": 3200,
+      "marker_matched": 3069,
+      "marker_reference": 3157,
+      "marker_reference_matched": 3069,
+      "marker_extras": 43
+    },
+    "structure:village": {
+      "positions": 1376256,
+      "matched": 1353948,
+      "nonair": 484066,
+      "nonair_matched": 466694,
+      "marker_positions": 4525,
+      "marker_matched": 589,
+      "marker_reference": 2884,
+      "marker_reference_matched": 589,
+      "marker_extras": 1641
+    },
+    "structure:bastion_remnant": {
+      "positions": 98304,
+      "matched": 75104,
+      "nonair": 79429,
+      "nonair_matched": 60851,
+      "occupancy_positions": 98304,
+      "occupancy_matched": 84660,
+      "bedrock_positions": 4911,
+      "bedrock_matched": 4911,
+      "marker_positions": 24923,
+      "marker_matched": 5408,
+      "marker_reference": 19355,
+      "marker_reference_matched": 5408,
+      "marker_extras": 5568
+    },
+    "structure:ruined_portal": {
+      "positions": 294912,
+      "matched": 294354,
+      "nonair": 97148,
+      "nonair_matched": 96590,
+      "marker_positions": 738,
+      "marker_matched": 672,
+      "marker_reference": 737,
+      "marker_reference_matched": 672,
+      "marker_extras": 1
+    },
+    "structure:end_pillar": {
+      "positions": 65536,
+      "matched": 65535,
+      "nonair": 14160,
+      "nonair_matched": 14159,
+      "marker_positions": 5151,
+      "marker_matched": 5151,
+      "marker_reference": 5151,
+      "marker_reference_matched": 5151,
+      "marker_extras": 0
+    }
+  },
+  "nether_feature_markers": {
+    "minecraft:ancient_debris": {
+      "reference": 53,
+      "generated": 54,
+      "matched": 53,
+      "union": 54
+    },
+    "minecraft:blackstone": {
+      "reference": 3499,
+      "generated": 3014,
+      "matched": 2385,
+      "union": 4128
+    },
+    "minecraft:brown_mushroom": {
+      "reference": 17,
+      "generated": 8,
+      "matched": 8,
+      "union": 17
+    },
+    "minecraft:fire": {
+      "reference": 8,
+      "generated": 10,
+      "matched": 6,
+      "union": 12
+    },
+    "minecraft:glowstone": {
+      "reference": 57,
+      "generated": 47,
+      "matched": 35,
+      "union": 69
+    },
+    "minecraft:gravel": {
+      "reference": 2534,
+      "generated": 2611,
+      "matched": 2382,
+      "union": 2763
+    },
+    "minecraft:lava": {
+      "reference": 10120,
+      "generated": 10435,
+      "matched": 9312,
+      "union": 11243
+    },
+    "minecraft:magma": {
+      "reference": 4803,
+      "generated": 4969,
+      "matched": 4448,
+      "union": 5324
+    },
+    "minecraft:nether_gold_ore": {
+      "reference": 693,
+      "generated": 668,
+      "matched": 623,
+      "union": 738
+    },
+    "minecraft:quartz_ore": {
+      "reference": 1988,
+      "generated": 1985,
+      "matched": 1840,
+      "union": 2133
+    },
+    "minecraft:red_mushroom": {
+      "reference": 6,
+      "generated": 1,
+      "matched": 1,
+      "union": 6
+    }
+  },
+  "component_markers": {
+    "end_stone": {
+      "union": 98239,
+      "reference": 98239,
+      "generated": 98239,
+      "matched": 98239
+    },
+    "end_chorus": {
+      "union": 107,
+      "reference": 107,
+      "generated": 107,
+      "matched": 107
+    },
+    "nether_vegetation": {
+      "union": 1633,
+      "reference": 1268,
+      "generated": 993,
+      "matched": 603
+    },
+    "nether_surface_materials": {
+      "union": 23290,
+      "reference": 20895,
+      "generated": 21189,
+      "matched": 18695
+    },
+    "overworld_ore_blocks": {
+      "union": 9860,
+      "reference": 9282,
+      "generated": 9276,
+      "matched": 8695
+    },
+    "overworld_vegetation": {
+      "union": 4213,
+      "reference": 2678,
+      "generated": 3101,
+      "matched": 1383
+    },
+    "overworld_aquatic_vegetation": {
+      "union": 3659,
+      "reference": 2852,
+      "generated": 3168,
+      "matched": 2348
+    },
+    "overworld_cave_decoration": {
+      "union": 3813,
+      "reference": 2351,
+      "generated": 2171,
+      "matched": 658
+    },
+    "overworld_ores": {
+      "union": 9860,
+      "reference": 9282,
+      "generated": 9276,
+      "matched": 8695
+    }
+  },
+  "component_block_markers": {
+    "end_chorus": {
+      "minecraft:chorus_flower": {
+        "reference": 10,
+        "generated": 10,
+        "matched": 10,
+        "union": 10
+      },
+      "minecraft:chorus_plant": {
+        "reference": 97,
+        "generated": 97,
+        "matched": 97,
+        "union": 97
+      }
+    },
+    "end_stone": {
+      "minecraft:end_stone": {
+        "reference": 98239,
+        "generated": 98239,
+        "matched": 98239,
+        "union": 98239
+      }
+    },
+    "nether_surface_materials": {
+      "minecraft:basalt": {
+        "reference": 4164,
+        "generated": 4822,
+        "matched": 3679,
+        "union": 5307
+      },
+      "minecraft:blackstone": {
+        "reference": 3499,
+        "generated": 3014,
+        "matched": 2385,
+        "union": 4128
+      },
+      "minecraft:crimson_nylium": {
+        "reference": 2506,
+        "generated": 2443,
+        "matched": 2195,
+        "union": 2754
+      },
+      "minecraft:gravel": {
+        "reference": 2534,
+        "generated": 2611,
+        "matched": 2382,
+        "union": 2763
+      },
+      "minecraft:soul_sand": {
+        "reference": 3816,
+        "generated": 3824,
+        "matched": 3678,
+        "union": 3962
+      },
+      "minecraft:soul_soil": {
+        "reference": 3665,
+        "generated": 3742,
+        "matched": 3665,
+        "union": 3742
+      },
+      "minecraft:warped_nylium": {
+        "reference": 711,
+        "generated": 733,
+        "matched": 711,
+        "union": 733
+      }
+    },
+    "nether_vegetation": {
+      "minecraft:crimson_fungus": {
+        "reference": 27,
+        "generated": 25,
+        "matched": 23,
+        "union": 29
+      },
+      "minecraft:crimson_roots": {
+        "reference": 164,
+        "generated": 129,
+        "matched": 125,
+        "union": 168
+      },
+      "minecraft:crimson_stem": {
+        "reference": 160,
+        "generated": 99,
+        "matched": 80,
+        "union": 179
+      },
+      "minecraft:nether_sprouts": {
+        "reference": 42,
+        "generated": 43,
+        "matched": 42,
+        "union": 43
+      },
+      "minecraft:nether_wart_block": {
+        "reference": 767,
+        "generated": 628,
+        "matched": 311,
+        "union": 1084
+      },
+      "minecraft:shroomlight": {
+        "reference": 31,
+        "generated": 18,
+        "matched": 4,
+        "union": 45
+      },
+      "minecraft:twisting_vines": {
+        "reference": 16,
+        "generated": 0,
+        "matched": 0,
+        "union": 16
+      },
+      "minecraft:warped_fungus": {
+        "reference": 9,
+        "generated": 8,
+        "matched": 8,
+        "union": 9
+      },
+      "minecraft:warped_roots": {
+        "reference": 8,
+        "generated": 9,
+        "matched": 8,
+        "union": 9
+      },
+      "minecraft:weeping_vines": {
+        "reference": 44,
+        "generated": 34,
+        "matched": 2,
+        "union": 76
+      }
+    },
+    "overworld_aquatic_vegetation": {
+      "minecraft:kelp": {
+        "reference": 2310,
+        "generated": 2670,
+        "matched": 2038,
+        "union": 2942
+      },
+      "minecraft:seagrass": {
+        "reference": 542,
+        "generated": 498,
+        "matched": 310,
+        "union": 730
+      }
+    },
+    "overworld_cave_decoration": {
+      "minecraft:azalea": {
+        "reference": 8,
+        "generated": 5,
+        "matched": 0,
+        "union": 13
+      },
+      "minecraft:big_dripleaf": {
+        "reference": 0,
+        "generated": 2,
+        "matched": 0,
+        "union": 2
+      },
+      "minecraft:cave_vines": {
+        "reference": 24,
+        "generated": 14,
+        "matched": 9,
+        "union": 29
+      },
+      "minecraft:cave_vines_body_with_berries": {
+        "reference": 3,
+        "generated": 2,
+        "matched": 0,
+        "union": 5
+      },
+      "minecraft:dripstone_block": {
+        "reference": 1881,
+        "generated": 1460,
+        "matched": 464,
+        "union": 2877
+      },
+      "minecraft:flowering_azalea": {
+        "reference": 10,
+        "generated": 6,
+        "matched": 0,
+        "union": 16
+      },
+      "minecraft:glow_lichen": {
+        "reference": 63,
+        "generated": 102,
+        "matched": 1,
+        "union": 164
+      },
+      "minecraft:moss_block": {
+        "reference": 214,
+        "generated": 290,
+        "matched": 165,
+        "union": 339
+      },
+      "minecraft:moss_carpet": {
+        "reference": 37,
+        "generated": 62,
+        "matched": 17,
+        "union": 82
+      },
+      "minecraft:pointed_dripstone": {
+        "reference": 111,
+        "generated": 228,
+        "matched": 2,
+        "union": 337
+      }
+    },
+    "overworld_ore_blocks": {
+      "minecraft:coal_ore": {
+        "reference": 1830,
+        "generated": 1865,
+        "matched": 1589,
+        "union": 2106
+      },
+      "minecraft:copper_ore": {
+        "reference": 1928,
+        "generated": 1911,
+        "matched": 1874,
+        "union": 1965
+      },
+      "minecraft:deepslate_coal_ore": {
+        "reference": 32,
+        "generated": 31,
+        "matched": 22,
+        "union": 41
+      },
+      "minecraft:deepslate_copper_ore": {
+        "reference": 295,
+        "generated": 294,
+        "matched": 294,
+        "union": 295
+      },
+      "minecraft:deepslate_diamond_ore": {
+        "reference": 441,
+        "generated": 429,
+        "matched": 356,
+        "union": 514
+      },
+      "minecraft:deepslate_gold_ore": {
+        "reference": 543,
+        "generated": 552,
+        "matched": 522,
+        "union": 573
+      },
+      "minecraft:deepslate_iron_ore": {
+        "reference": 964,
+        "generated": 958,
+        "matched": 956,
+        "union": 966
+      },
+      "minecraft:deepslate_lapis_ore": {
+        "reference": 393,
+        "generated": 395,
+        "matched": 393,
+        "union": 395
+      },
+      "minecraft:deepslate_redstone_ore": {
+        "reference": 852,
+        "generated": 859,
+        "matched": 753,
+        "union": 958
+      },
+      "minecraft:diamond_ore": {
+        "reference": 15,
+        "generated": 13,
+        "matched": 13,
+        "union": 15
+      },
+      "minecraft:gold_ore": {
+        "reference": 88,
+        "generated": 93,
+        "matched": 88,
+        "union": 93
+      },
+      "minecraft:iron_ore": {
+        "reference": 1621,
+        "generated": 1599,
+        "matched": 1560,
+        "union": 1660
+      },
+      "minecraft:lapis_ore": {
+        "reference": 209,
+        "generated": 209,
+        "matched": 207,
+        "union": 211
+      },
+      "minecraft:redstone_ore": {
+        "reference": 71,
+        "generated": 68,
+        "matched": 68,
+        "union": 71
+      }
+    },
+    "overworld_ores": {
+      "minecraft:coal_ore": {
+        "reference": 1830,
+        "generated": 1865,
+        "matched": 1589,
+        "union": 2106
+      },
+      "minecraft:copper_ore": {
+        "reference": 1928,
+        "generated": 1911,
+        "matched": 1874,
+        "union": 1965
+      },
+      "minecraft:deepslate_coal_ore": {
+        "reference": 32,
+        "generated": 31,
+        "matched": 22,
+        "union": 41
+      },
+      "minecraft:deepslate_copper_ore": {
+        "reference": 295,
+        "generated": 294,
+        "matched": 294,
+        "union": 295
+      },
+      "minecraft:deepslate_diamond_ore": {
+        "reference": 441,
+        "generated": 429,
+        "matched": 356,
+        "union": 514
+      },
+      "minecraft:deepslate_gold_ore": {
+        "reference": 543,
+        "generated": 552,
+        "matched": 522,
+        "union": 573
+      },
+      "minecraft:deepslate_iron_ore": {
+        "reference": 964,
+        "generated": 958,
+        "matched": 956,
+        "union": 966
+      },
+      "minecraft:deepslate_lapis_ore": {
+        "reference": 393,
+        "generated": 395,
+        "matched": 393,
+        "union": 395
+      },
+      "minecraft:deepslate_redstone_ore": {
+        "reference": 852,
+        "generated": 859,
+        "matched": 753,
+        "union": 958
+      },
+      "minecraft:diamond_ore": {
+        "reference": 15,
+        "generated": 13,
+        "matched": 13,
+        "union": 15
+      },
+      "minecraft:gold_ore": {
+        "reference": 88,
+        "generated": 93,
+        "matched": 88,
+        "union": 93
+      },
+      "minecraft:iron_ore": {
+        "reference": 1621,
+        "generated": 1599,
+        "matched": 1560,
+        "union": 1660
+      },
+      "minecraft:lapis_ore": {
+        "reference": 209,
+        "generated": 209,
+        "matched": 207,
+        "union": 211
+      },
+      "minecraft:redstone_ore": {
+        "reference": 71,
+        "generated": 68,
+        "matched": 68,
+        "union": 71
+      }
+    },
+    "overworld_vegetation": {
+      "minecraft:acacia_leaves": {
+        "reference": 62,
+        "generated": 0,
+        "matched": 0,
+        "union": 62
+      },
+      "minecraft:acacia_log": {
+        "reference": 41,
+        "generated": 20,
+        "matched": 0,
+        "union": 61
+      },
+      "minecraft:acacia_wood": {
+        "reference": 21,
+        "generated": 0,
+        "matched": 0,
+        "union": 21
+      },
+      "minecraft:azure_bluet": {
+        "reference": 2,
+        "generated": 0,
+        "matched": 0,
+        "union": 2
+      },
+      "minecraft:birch_leaves": {
+        "reference": 160,
+        "generated": 159,
+        "matched": 149,
+        "union": 170
+      },
+      "minecraft:birch_log": {
+        "reference": 15,
+        "generated": 21,
+        "matched": 15,
+        "union": 21
+      },
+      "minecraft:brown_mushroom": {
+        "reference": 0,
+        "generated": 5,
+        "matched": 0,
+        "union": 5
+      },
+      "minecraft:cornflower": {
+        "reference": 2,
+        "generated": 0,
+        "matched": 0,
+        "union": 2
+      },
+      "minecraft:dandelion": {
+        "reference": 5,
+        "generated": 2,
+        "matched": 0,
+        "union": 7
+      },
+      "minecraft:dark_oak_leaves": {
+        "reference": 394,
+        "generated": 588,
+        "matched": 246,
+        "union": 736
+      },
+      "minecraft:dark_oak_log": {
+        "reference": 160,
+        "generated": 192,
+        "matched": 128,
+        "union": 224
+      },
+      "minecraft:deadbush": {
+        "reference": 0,
+        "generated": 1,
+        "matched": 0,
+        "union": 1
+      },
+      "minecraft:fern": {
+        "reference": 4,
+        "generated": 0,
+        "matched": 0,
+        "union": 4
+      },
+      "minecraft:firefly_bush": {
+        "reference": 0,
+        "generated": 4,
+        "matched": 0,
+        "union": 4
+      },
+      "minecraft:large_fern": {
+        "reference": 4,
+        "generated": 0,
+        "matched": 0,
+        "union": 4
+      },
+      "minecraft:leaf_litter": {
+        "reference": 225,
+        "generated": 331,
+        "matched": 197,
+        "union": 359
+      },
+      "minecraft:oak_leaves": {
+        "reference": 325,
+        "generated": 229,
+        "matched": 201,
+        "union": 353
+      },
+      "minecraft:oak_log": {
+        "reference": 208,
+        "generated": 164,
+        "matched": 48,
+        "union": 324
+      },
+      "minecraft:oxeye_daisy": {
+        "reference": 3,
+        "generated": 2,
+        "matched": 0,
+        "union": 5
+      },
+      "minecraft:poppy": {
+        "reference": 9,
+        "generated": 3,
+        "matched": 0,
+        "union": 12
+      },
+      "minecraft:pumpkin": {
+        "reference": 4,
+        "generated": 2,
+        "matched": 0,
+        "union": 6
+      },
+      "minecraft:reeds": {
+        "reference": 0,
+        "generated": 5,
+        "matched": 0,
+        "union": 5
+      },
+      "minecraft:short_grass": {
+        "reference": 587,
+        "generated": 557,
+        "matched": 212,
+        "union": 932
+      },
+      "minecraft:spruce_leaves": {
+        "reference": 323,
+        "generated": 650,
+        "matched": 152,
+        "union": 821
+      },
+      "minecraft:spruce_log": {
+        "reference": 41,
+        "generated": 79,
+        "matched": 0,
+        "union": 120
+      },
+      "minecraft:tall_grass": {
+        "reference": 30,
+        "generated": 25,
+        "matched": 0,
+        "union": 55
+      },
+      "minecraft:vine": {
+        "reference": 52,
+        "generated": 62,
+        "matched": 35,
+        "union": 79
+      },
+      "minecraft:wildflowers": {
+        "reference": 1,
+        "generated": 0,
+        "matched": 0,
+        "union": 1
+      }
+    }
+  }
+}

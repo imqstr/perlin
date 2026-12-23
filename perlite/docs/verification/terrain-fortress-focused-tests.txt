@@ -1,0 +1,19 @@
+--- bedrock_worldgen_test ---
+bedrock_worldgen_test passed
+--- bedrock_native_feature_test ---
+Trees, aquatic plants, structure fluid layers, native structure palette, heightmap, attachments, ceiling growth, multiface, geode, underwater sediment, rotation and unsupported expression rejection passed
+--- bedrock_end_pillar_test ---
+bedrock_end_pillar_test: 20 BDS centers/heights matched
+--- bedrock_nether_density_test ---
+bedrock_nether_density_test: reference bedrock hashes, seed/coordinate determinism and thread-local sampling passed
+--- bedrock_end_density_test ---
+bedrock_end_density_test: central and outer island fixtures, void, point/bulk and parallel determinism passed
+--- bedrock_portal_structure_test ---
+Portal seed, burial, mirror, rotation, air clearing and deterministic cross-chunk foundation passed
+--- bedrock_village_structure_test ---
+Village pool order and weights for all five styles, house/street fallbacks, start-chunk biome, RNG draw order, generated height and repeatability passed
+--- bedrock_nether_structure_test ---
+Nether complex candidate starts and types: 32/32 BDS locate observations match
+Bastion logical pools: 7/7 discovery cases passed
+--- bedrock_fortress_layout_test ---
+Fortress layouts: 912/912 piece types, orientations and bounding boxes match BDS across 7 sites
