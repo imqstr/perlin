@@ -135,7 +135,7 @@ namespace perlin {
 
     // CommandBlockLogic.tryOpenEditCommandBlock for a block (GuiCommandBlock).
     void java::Screens::OpenCommandBlock(int x, int y, int z) {
-        if (!game.playerState.instabuild)
+        if (!game.Player().instabuild)
             return;
         java::CommandBlockEdit e;
         e.x = x;
@@ -158,7 +158,7 @@ namespace perlin {
     }
 
     void java::Screens::OpenCommandMinecart(uint64_t eid) {
-        if (!game.playerState.instabuild)
+        if (!game.Player().instabuild)
             return;
         java::CommandBlockEdit e;
         e.minecart = true;

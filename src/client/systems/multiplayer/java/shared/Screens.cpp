@@ -34,7 +34,7 @@ namespace perlin {
             if (game.javaPlay.inventory.kind != java::WindowKind::Anvil || slot != 2)
                 return true;
             const int cost = game.javaPlay.inventory.property[0];
-            return (game.playerState.instabuild || game.playerState.vitals.level >= cost) && cost > 0 &&
+            return (game.Player().instabuild || game.Player().vitals.level >= cost) && cost > 0 &&
                    !java::Empty(game.javaPlay.inventory.container[2]);
         };
         game.javaPlay.inventory.pickupHook = [this](int slot, const java::Slot&) {
@@ -42,9 +42,9 @@ namespace perlin {
             if (game.javaPlay.inventory.kind == java::WindowKind::Anvil && slot == 2) {
                 // ContainerRepair's output slot: the level cost, then both inputs (the material
                 // count is only known to the server, which resends slot 1).
-                if (!game.playerState.instabuild)
-                    game.playerState.vitals.level =
-                        std::max(0, game.playerState.vitals.level - game.javaPlay.inventory.property[0]);
+                if (!game.Player().instabuild)
+                    game.Player().vitals.level =
+                        std::max(0, game.Player().vitals.level - game.javaPlay.inventory.property[0]);
                 c[0] = {};
                 c[1] = {};
                 game.javaPlay.inventory.property[0] = 0;
@@ -123,7 +123,7 @@ namespace perlin {
 
     perlin::session::JavaScreenView java::Screens::Snapshot() const {
         auto& items = game.javaInventory;
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
         perlin::session::JavaScreenView v;
         const auto& inv = game.javaPlay.inventory;
@@ -176,8 +176,8 @@ namespace perlin {
 
     // GuiEnchantment.mouseClicked: ContainerEnchantment.enchantItem, then C11.
     void java::Screens::Enchant(int option) {
-        if (!java::CanEnchant(game.javaPlay.inventory, option, game.playerState.vitals.level,
-                              game.playerState.instabuild))
+        if (!java::CanEnchant(game.javaPlay.inventory, option, game.Player().vitals.level,
+                              game.Player().instabuild))
             return;
         java::Writer p;
         p.U8(game.javaPlay.inventory.window);
@@ -341,7 +341,7 @@ namespace perlin {
             if (same)
                 continue;
             seen = now;
-            if (game.playerState.gameType == 1)
+            if (game.Player().gameType == 1)
                 SendCreativeSlotRaw(i, now);
         }
     }
@@ -355,12 +355,12 @@ namespace perlin {
 
     // PlayerControllerMP.sendPacketDropItem.
     void java::Screens::DropCreative(const java::Slot& stack) {
-        if (game.playerState.gameType == 1 && !java::Empty(stack))
+        if (game.Player().gameType == 1 && !java::Empty(stack))
             SendCreativeSlotRaw(-1, stack);
     }
 
     void java::Screens::OpenCreative() {
-        if (game.playerState.gameType != 1)
+        if (game.Player().gameType != 1)
             return;
         SyncCreative(); // onCraftGuiOpened
     }
@@ -368,7 +368,7 @@ namespace perlin {
     void java::Screens::ClickCreative(int tab, int target, int index, int button, int clickType) {
         auto& window = game.javaPlay.inventory;
 
-        if (game.playerState.gameType != 1)
+        if (game.Player().gameType != 1)
             return;
         if (target == creative::PlayerSlot && (index < 0 || index >= window.PlayerSize()))
             return;
@@ -506,7 +506,7 @@ namespace perlin {
             game.javaPlay.inventory.window != window)
             return;
 
-        const auto mode = game.playerState.gameType;
+        const auto mode = game.Player().gameType;
         const auto controls =
             java::v763::ReadMenuControls(game.javaPlay.inventory, game.javaPlay.state1201.book,
                                          game.javaPlay.state1201.tags, mode == 0 || mode == 1);

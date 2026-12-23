@@ -8,10 +8,6 @@ namespace perlin {
         Disconnect();
     }
 
-    const session::LocalPlayerState& GameSession::Player() const {
-        return playerState;
-    }
-
     const session::WorldState& GameSession::World() const {
         return worldState;
     }

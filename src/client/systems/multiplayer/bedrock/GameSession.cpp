@@ -112,7 +112,8 @@ namespace perlin {
     }
 
     void bedrock::GameSession::ResetPlayerState() {
-        ResetLocalPlayer();
+        Player().Reset();
+        motionState.ResetSeat();
         connectionState.SetShieldItem(-1);
         ServerUi().Reset();
         cameraEffects.Reset();
@@ -120,8 +121,9 @@ namespace perlin {
         ServerUi().trackedPlayerLocations.clear();
         worldState.screenAnimation = {};
         inventoryState.ResetRevisions();
-        playerState.vitals = Vitals{};
-        ResetActiveEffects();
+        Player().vitals = session::Vitals{};
+        Player().ResetEffects();
+        motionState.serverMotions.clear();
         cooldowns.running.Clear();
         cooldowns.definitions.clear();
         inventory = InventoryView{};
@@ -132,7 +134,7 @@ namespace perlin {
             raw = proto::ItemV4{};
         inventoryState.ForgetInventoryRequests(false);
         motionState.ridingUid = 0;
-        playerState.immobile = false;
+        Player().immobile = false;
         inventoryState.recipes.clear();
         ResetCreativeCatalog();
         inventoryState.craftedRecipe = -1;

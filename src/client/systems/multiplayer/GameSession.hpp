@@ -10,7 +10,6 @@
 #include "client/systems/multiplayer/ModChannelQueue.hpp"
 #include "client/systems/multiplayer/MoveInput.hpp"
 #include "client/systems/multiplayer/PackDownloader.hpp"
-#include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "client/systems/multiplayer/TitleTextState.hpp"
 #include "client/systems/multiplayer/session/BlockChanges.hpp"
@@ -85,11 +84,16 @@ namespace perlin {
         GameSession(const GameSession&) = delete;
         GameSession& operator=(const GameSession&) = delete;
 
-        const session::LocalPlayerState& Player() const;
         const session::WorldState& World() const;
         const session::MovementState& Movement() const;
         const session::LoadingProgress& Loading() const;
 
+        const session::LocalPlayerState& Player() const {
+            return playerState;
+        }
+        session::LocalPlayerState& Player() {
+            return playerState;
+        }
         const session::ServerUiState& ServerUi() const {
             return serverUi;
         }
@@ -197,47 +201,10 @@ namespace perlin {
         void NoteTime(int64_t totalOrTod);
 
         // Local player
-        using Vitals = session::Vitals;
-        using EffectState = session::EffectState;
-        using EffectUpdate = session::EffectUpdate;
-        using MovementAttributeState = session::MovementAttributeState;
-        using AttributeUpdate = session::AttributeUpdate;
-        using FreezeUpdate = session::FreezeUpdate;
-        using MovementFlagUpdate = session::MovementFlagUpdate;
-        using MotionUpdate = session::MotionUpdate;
-        using ServerMovementEffect = session::ServerMovementEffect;
-
-        Vitals GetVitals() const;
-        void ClearDeath();
-        void ApplyGameTypeAbilities(int worldGameType);
         // Protocol 5 is "default", not Survival. Resolve it once here for all
         // UI, inventory, player physics and mod consumers of the local mode.
         int GameType() const;
         bool Spectator() const;
-        bool NoClip() const;
-        bool TakeChargedItemUseReset();
-        bool TakeServerStoppedUsingItem();
-        std::vector<EffectState> GetEffects() const;
-        std::vector<EffectUpdate> TakeEffectUpdates();
-        std::vector<ServerMovementEffect> TakeMovementEffects();
-
-        static bool IsMovementAttribute(std::string_view name);
-        static void ApplyMovementAttribute(MovementAttributeState& state,
-                                           const proto::PlayerAttributesEntry& entry,
-                                           std::span<const EffectState> effects);
-        void ApplyAttributeUpdate(const AttributeUpdate& update);
-        std::vector<AttributeUpdate> TakeAttributeUpdates();
-        std::vector<FreezeUpdate> TakeFreezeUpdates();
-        std::vector<MovementFlagUpdate> TakeMovementFlagUpdates();
-        void SetMovementSprint(bool sprinting);
-        float PredictedMovementSpeed(bool sprinting, std::optional<float> freezeStrength = std::nullopt,
-                                     std::span<const EffectState> effects = {});
-        static float PredictedMovementSpeed(MovementAttributeState& state, bool sprinting,
-                                            std::optional<float> freezeStrength = std::nullopt,
-                                            std::span<const EffectState> effects = {});
-        float PredictedMovementSpeed(bool sprinting, std::optional<float> freezeStrength,
-                                     MovementAttributeState& snapshot,
-                                     std::span<const EffectState> effects = {});
 
         // Movement and vehicles
         using PlayerPose = session::PlayerPose;
@@ -437,14 +404,10 @@ namespace perlin {
 
         void RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor = {});
 
-        void ResetLocalPlayer();
-        void ResetActiveEffects();
         void ResetMovementProtocolState();
         void QueueTeleportAcknowledgment();
         proto::Vec3F HeadPos(const float fallback[3]) const;
         void QueueServerMotion(ServerMotion motion);
-        void NoteHurt();
-        void NoteKnockback(float vx, float vz);
 
         using CrackState = session::BlockChanges::CrackState;
 
@@ -453,15 +416,12 @@ namespace perlin {
         void PushSound(SoundRequest request);
         void PushParticle(ParticleEvent event);
 
-        using ActiveEffect = session::LocalPlayerState::ActiveEffect;
-
         BlockPalette& blockPalette;
         BlockEntityStore blockEntities;
         CameraEffects cameraEffects;
 
         session::EventInbox inbox;
         ModChannelQueue scriptMessages;
-        session::LocalPlayerState playerState;
         session::Cooldowns cooldowns;
         session::WorldState worldState;
         session::LoadingProgress loadProgress;
@@ -493,6 +453,7 @@ namespace perlin {
         CreativeCatalog creative;
 
     private:
+        session::LocalPlayerState playerState;
         session::ServerUiState serverUi;
     };
 

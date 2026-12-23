@@ -363,7 +363,8 @@ namespace perlin {
         ServerBlocks::Instance().ClearItems();
         game.ServerUi().Reset();
         game.cameraEffects.Reset();
-        game.ResetLocalPlayer();
+        game.Player().Reset();
+        game.motionState.ResetSeat();
         ChunkCodec::ResetDimensions();
         joinStarted = std::chrono::steady_clock::now();
         firstTerrainReceived = false;
@@ -386,7 +387,8 @@ namespace perlin {
         stats.nextTransportSample = {};
 
         game.ResetSessionItems();
-        game.ResetActiveEffects();
+        game.Player().ResetEffects();
+        game.motionState.serverMotions.clear();
         game.cooldowns.definitions.clear();
         game.inventoryState.itemNames.clear();
         game.ResetCreativeCatalog();

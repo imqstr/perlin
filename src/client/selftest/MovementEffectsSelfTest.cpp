@@ -91,8 +91,8 @@ namespace {
             session.InjectIncoming(packet.kId, net::Encode(packet));
         }
 
-        std::optional<GameSession::EffectState> Effect(int id) const {
-            for (const auto& effect : session.GetEffects())
+        std::optional<session::EffectState> Effect(int id) const {
+            for (const auto& effect : session.Player().EffectsAt(session.Movement().LastAuthTick()))
                 if (effect.id == id)
                     return effect;
             return std::nullopt;

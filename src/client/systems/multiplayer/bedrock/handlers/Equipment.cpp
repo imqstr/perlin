@@ -110,19 +110,19 @@ namespace perlin {
             for (const PlayerAttributesEntry& a : p.attributes) {
                 const std::string name = a.name.starts_with("minecraft:") ? a.name.substr(10) : a.name;
                 if (name == "health") {
-                    game.playerState.vitals.health = a.current;
-                    game.playerState.vitals.maxHealth = a.max > 0 ? a.max : 20.0f;
-                    game.playerState.vitals.known = true;
+                    game.Player().vitals.health = a.current;
+                    game.Player().vitals.maxHealth = a.max > 0 ? a.max : 20.0f;
+                    game.Player().vitals.known = true;
                 } else if (name == "player.hunger") {
-                    game.playerState.vitals.hunger = a.current;
+                    game.Player().vitals.hunger = a.current;
                 } else if (name == "player.saturation") {
-                    game.playerState.vitals.saturation = a.current;
+                    game.Player().vitals.saturation = a.current;
                 } else if (name == "absorption") {
-                    game.playerState.vitals.absorption = a.current;
+                    game.Player().vitals.absorption = a.current;
                 } else if (name == "player.level") {
-                    game.playerState.vitals.level = static_cast<int>(a.current);
+                    game.Player().vitals.level = static_cast<int>(a.current);
                 } else if (name == "player.experience") {
-                    game.playerState.vitals.xpProgress = std::clamp(a.current, 0.0f, 1.0f);
+                    game.Player().vitals.xpProgress = std::clamp(a.current, 0.0f, 1.0f);
                 }
             }
         });
@@ -134,11 +134,11 @@ namespace perlin {
             const auto type = static_cast<uint32_t>(p.effectType);
             if (type > 1)
                 return;
-            game.playerState.pendingMovementEffects.push_back({type, p.effectDuration, p.tick});
+            game.Player().pendingMovementEffects.push_back({type, p.effectDuration, p.tick});
         });
 
         game.On<MobEffectPacket>([&game](const MobEffectPacket& p) {
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             if (p.eventId != MobEffectPacketEventId::Add && p.eventId != MobEffectPacketEventId::Update &&
                 p.eventId != MobEffectPacketEventId::Remove)
@@ -196,7 +196,7 @@ namespace perlin {
 
         game.On<SetEntityDataPacket>([&game](const SetEntityDataPacket& p) {
             auto& motion = game.motionState;
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId != motion.runtimeId)
                 return;

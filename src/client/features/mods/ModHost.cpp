@@ -101,7 +101,7 @@ namespace perlin {
             p.eyeHeight = modLive ? deps.player.EyeHeight(*modLive) : 1.62f;
             p.selectedSlot = deps.player.Equipped().selected;
             if (modLive) {
-                const GameSession::Vitals v = modLive->GetVitals();
+                const session::Vitals& v = modLive->Player().vitals;
                 p.runtimeId = modLive->Movement().RuntimeId();
                 p.name = modLive->PlayerName();
                 p.flying = modLive->Player().IsFlying();
@@ -126,7 +126,7 @@ namespace perlin {
                 p.onFire = v.onFire;
             } else {
                 p.name = deps.options.playerName;
-                p.health = GameSession::Vitals{}.health;
+                p.health = session::Vitals{}.health;
             }
             w.write(p);
             return Status::Ok;
@@ -135,7 +135,7 @@ namespace perlin {
         scope.Register(Op::PlayerEffects, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             if (!modLive)
                 return Status::Unavailable;
-            const auto list = modLive->GetEffects();
+            const auto list = modLive->Player().EffectsAt(modLive->Movement().LastAuthTick());
             w.put<uint32_t>(static_cast<uint32_t>(list.size()));
             for (const auto& e : list) {
                 abi::Effect out;

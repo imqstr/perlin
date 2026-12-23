@@ -42,7 +42,7 @@ namespace perlin::worldview {
                 live->Rules().attackCooldown ? java::Of(*live).javaPlayer.AttackStrength(1.0f) : 1.0f;
             handIn.useOff = live->UsingOffhand();
             handIn.useTicks = heldItemTicks ? heldItemTicks() : -1;
-            for (const auto& fx : live->GetEffects()) {
+            for (const auto& fx : live->Player().EffectsAt(live->Movement().LastAuthTick())) {
                 if (fx.id == 3 || fx.id == 26)
                     handIn.hasteAmplifier = std::max(handIn.hasteAmplifier, fx.amplifier);
                 else if (fx.id == 4)
@@ -124,7 +124,7 @@ namespace perlin::worldview {
                 if (!f.replayTicks)
                     TickHand(live);
                 if (live)
-                    for (const auto& fx : live->GetEffects())
+                    for (const auto& fx : live->Player().EffectsAt(live->Movement().LastAuthTick()))
                         if (fx.id == 30)
                             darknessTicks = fx.ticks;
             }

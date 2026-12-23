@@ -414,19 +414,20 @@ namespace perlin::selftest {
             event.eventId = proto::EntityEventPacketEventId::ChargedItem;
             event.runtimeEntityId = 8;
             rig.Inject(event);
-            t.Check(!rig.session.TakeChargedItemUseReset(),
+            t.Check(!rig.session.Player().TakeChargedItemUseReset(),
                     "another actor's charge completion cannot reset local item use");
             event.runtimeEntityId = 7;
             rig.Inject(event);
-            t.Check(rig.session.TakeChargedItemUseReset() && !rig.session.TakeChargedItemUseReset(),
+            t.Check(rig.session.Player().TakeChargedItemUseReset() &&
+                        !rig.session.Player().TakeChargedItemUseReset(),
                     "local charge completion is a consume-once input reset event");
             rig.Inject(event);
             rig.session.BeginReplayMode("next-item-session", 0, protocol);
-            t.Check(!rig.session.TakeChargedItemUseReset(),
+            t.Check(!rig.session.Player().TakeChargedItemUseReset(),
                     "a new replay session clears an old charge-completion event");
             event.runtimeEntityId = 0;
             rig.Inject(event);
-            t.Check(!rig.session.TakeChargedItemUseReset(),
+            t.Check(!rig.session.Player().TakeChargedItemUseReset(),
                     "charge completion before an established local player cannot reset input");
         }
         for (int protocol : {944, 2193, kBedrockProtocol}) {

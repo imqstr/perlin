@@ -460,7 +460,7 @@ namespace perlin::selftest::handler {
                     Inject(session, packet);
                     Check(!session.Player().MayFly() && !session.Player().MayMine() &&
                               session.Player().Instabuild() && !session.Player().IsFlying() &&
-                              session.NoClip(),
+                              session.Player().noClip,
                           "abilities: fixed native layer priority survives every packet order");
                     Check(session.Player().FlySpeed() == .2f && session.Player().WalkSpeed() == .3f &&
                               (protocol == 944 || session.Player().VFlySpeed() == .4f),
@@ -482,7 +482,7 @@ namespace perlin::selftest::handler {
 
                 packet.abilities = {layers[1]};
                 Inject(session, packet);
-                Check(session.Player().MayFly() && session.Player().MayMine() && !session.NoClip() &&
+                Check(session.Player().MayFly() && session.Player().MayMine() && !session.Player().noClip &&
                           !session.Player().IsFlying() && !session.Player().Instabuild() &&
                           session.Player().FlySpeed() == .05f && session.Player().WalkSpeed() == .1f,
                       "abilities: replacement packet removes previous overriding layers");
@@ -498,7 +498,7 @@ namespace perlin::selftest::handler {
                 Inject(session, packet);
                 Check(session.Player().MayMine() && !session.Player().MayFly() &&
                           !session.Player().IsFlying() && !session.Player().Instabuild() &&
-                          !session.NoClip() && session.Player().FlySpeed() == 0 &&
+                          !session.Player().noClip && session.Player().FlySpeed() == 0 &&
                           session.Player().VFlySpeed() == 0 && session.Player().WalkSpeed() == 0,
                       "abilities: empty update restores permission layer and clears stale speeds");
                 packet.permissionLevel = static_cast<decltype(packet.permissionLevel)>(0);
@@ -545,10 +545,10 @@ namespace perlin::selftest::handler {
                       "abilities: malformed update does not partially clear movement state");
 
                 MovementProtocolTestAccess::ResetPlayerState(session);
-                Check(!session.Player().MayFly() && !session.Player().IsFlying() && !session.NoClip() &&
-                          !session.Player().Instabuild() && session.Player().MayMine() &&
-                          session.Player().FlySpeed() == .05f && session.Player().VFlySpeed() == 1 &&
-                          session.Player().WalkSpeed() == .1f,
+                Check(!session.Player().MayFly() && !session.Player().IsFlying() &&
+                          !session.Player().noClip && !session.Player().Instabuild() &&
+                          session.Player().MayMine() && session.Player().FlySpeed() == .05f &&
+                          session.Player().VFlySpeed() == 1 && session.Player().WalkSpeed() == .1f,
                       "abilities: transfer reset restores fresh player movement defaults");
                 packet.abilities = {replacement};
                 Inject(session, packet);
@@ -592,7 +592,7 @@ namespace perlin::selftest::handler {
                 attributes.tick = 99;
                 attributes.attributes[0].current = .9f;
                 Inject(session, attributes);
-                const auto events = session.TakeAttributeUpdates();
+                const auto events = session.Player().TakeAttributeUpdates();
                 Check(
                     events.size() == 2 && events[0].tick == 41 && events[1].tick == 0 &&
                         events[0].attributes.size() == 1 && events[1].attributes.size() == 1 &&
@@ -601,15 +601,15 @@ namespace perlin::selftest::handler {
                 Check(events.size() == 2 && events[0].attributes[0].modifiers.size() == 1 &&
                           events[0].attributes[0].modifiers[0].id == modifier.id &&
                           events[0].attributes[0].modifiers[0].amount == .1f &&
-                          session.TakeAttributeUpdates().empty(),
+                          session.Player().TakeAttributeUpdates().empty(),
                       "attributes: replay events preserve full modifiers and are consumed once");
                 Check(!session.Player().CaptureMovementAttribute().known,
                       "attributes: movement updates wait for history comparison before live mutation");
                 for (const auto& event : events)
-                    session.ApplyAttributeUpdate(event);
+                    session.Player().ApplyAttributeUpdate(event);
                 const auto original = session.Player().CaptureMovementAttribute();
                 auto replay = original;
-                const float sprint = GameSession::PredictedMovementSpeed(replay, true);
+                const float sprint = replay.Predict(true);
                 Check(original.known && original.value == .4f && replay.modifiers.size() == 2 &&
                           sprint > original.value &&
                           session.Player().CaptureMovementAttribute().modifiers.size() == 1 &&
@@ -649,7 +649,7 @@ namespace perlin::selftest::handler {
                           session.Player().Invisible() && session.Player().IsImmobile() &&
                           session.Player().InputLocks() == 512u,
                       "attributes: size, sleeping, visibility and input locks are populated before reset");
-                Check(session.TakeFreezeUpdates().size() == 1,
+                Check(session.Player().TakeFreezeUpdates().size() == 1,
                       "attributes: server freezing update reaches the replay queue");
                 auto release = metadata;
                 flags.value.emplace<1>(1ll << 5);
@@ -667,8 +667,9 @@ namespace perlin::selftest::handler {
                         !session.Player().Invisible() && !session.Player().IsImmobile() &&
                         session.Player().InputLocks() == 0 && !session.Player().MovementAttribute() &&
                         !session.Player().CaptureMovementAttribute().known &&
-                        session.PredictedMovementSpeed(false) == .1f &&
-                        session.TakeAttributeUpdates().empty() && session.TakeFreezeUpdates().empty() &&
+                        session.Player().movementState.Predict(false) == .1f &&
+                        session.Player().TakeAttributeUpdates().empty() &&
+                        session.Player().TakeFreezeUpdates().empty() &&
                         (session.Player().ActorFlags()[0] & FlagsMetadataFlags1::AffectedByGravity) != 0,
                     "attributes: player replacement clears old size, flags, modifier history and input restrictions");
                 Inject(session, metadata);
@@ -678,7 +679,8 @@ namespace perlin::selftest::handler {
                 Check(session.Player().ActorSize() == std::array<float, 2>{.6f, 1.8f} &&
                           session.Player().InputLocks() == 0 && !session.Player().Sleeping() &&
                           !session.Player().IsImmobile() && !session.Player().MovementAttribute() &&
-                          session.TakeAttributeUpdates().empty() && session.TakeFreezeUpdates().empty(),
+                          session.Player().TakeAttributeUpdates().empty() &&
+                          session.Player().TakeFreezeUpdates().empty(),
                       "attributes: replay replacement also clears previous movement metadata");
             }
         }

@@ -25,7 +25,8 @@ namespace perlin {
     void bedrock::GameSession::BeginReplayMode(const std::string& name, uint64_t localRuntimeId,
                                                int protocol) {
         cameraEffects.Reset();
-        ResetLocalPlayer();
+        Player().Reset();
+        motionState.ResetSeat();
         ResetSessionItems();
         observers.replayMode = true;
         playerName = name;

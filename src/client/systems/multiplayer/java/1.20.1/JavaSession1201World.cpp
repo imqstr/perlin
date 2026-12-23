@@ -666,8 +666,8 @@ namespace perlin {
 
                 // The separate hurt animation packet triggers the camera shake.
                 if (origin && std::isfinite(origin->x) && std::isfinite(origin->z))
-                    game.NoteKnockback(game.javaPlay.position[0] - origin->x,
-                                       game.javaPlay.position[2] - origin->z);
+                    game.Player().NoteKnockback(game.javaPlay.position[0] - origin->x,
+                                                game.javaPlay.position[2] - origin->z);
             } else {
                 game.entities.Hurt(victim);
             }

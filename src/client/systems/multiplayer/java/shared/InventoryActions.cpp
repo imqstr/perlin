@@ -98,10 +98,10 @@ namespace perlin {
         if (!object || held.object != object || java::Empty(held))
             return;
         const int id = held.id;
-        const bool creative = game.playerState.instabuild;
+        const bool creative = game.Player().instabuild;
         if (const int heal = HealAmount(id, held.damage)) {
             // Item.onItemUseFinish also feeds the local FoodStats, which gate sprinting and eating.
-            auto& vitals = game.playerState.vitals;
+            auto& vitals = game.Player().vitals;
             vitals.hunger = std::min(vitals.hunger + static_cast<float>(heal), 20.0f);
             if (id == 282 || id == 413)
                 held = java::MakeStack(281, 1, 0); // ItemSoup returns the bowl.
@@ -170,7 +170,7 @@ namespace perlin {
     void java::InventoryActions::DamageHeld(int amount) {
         auto& held = game.javaPlay.inventory.player[36 + std::clamp(game.inventory.selected, 0, 8)];
         const int limit = java::Empty(held) ? 0 : MaxDamage(held.id);
-        if (!limit || amount <= 0 || game.playerState.instabuild)
+        if (!limit || amount <= 0 || game.Player().instabuild)
             return;
         // EnchantmentDurability.negateDamage draws from the player's random generator.
         int unbreaking = 0;
@@ -197,7 +197,7 @@ namespace perlin {
     }
 
     void java::InventoryActions::ReleaseBow(int ticks) {
-        const bool creative = game.playerState.instabuild;
+        const bool creative = game.Player().instabuild;
         const java::Slot bow = HeldStack();
         bool infinite = creative;
         for (const auto& [id, level] : java::DescribeSlot(bow).enchants)
@@ -655,7 +655,7 @@ namespace perlin {
 
     bool java::InventoryActions::SendNumberedClick(const ClickRequest& click) {
         auto& window = game.javaPlay.inventory;
-        const auto clicked = window.Click(click.slot, click.button, click.mode, game.playerState.instabuild);
+        const auto clicked = window.Click(click.slot, click.button, click.mode, game.Player().instabuild);
         const uint16_t action = static_cast<uint16_t>(window.action + 1);
         const auto packet = window.ClickPacket(click.slot, click.button, click.mode, clicked, action);
         if (!game.javaPackets.Send(0x0e, packet)) {
@@ -872,7 +872,7 @@ namespace perlin {
     }
 
     void java::InventoryActions::CreativeClone(int addr) {
-        if (game.playerState.gameType == 1)
+        if (game.Player().gameType == 1)
             Click(addr, 2, 3);
     }
 

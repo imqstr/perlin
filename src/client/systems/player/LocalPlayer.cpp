@@ -139,8 +139,8 @@ namespace perlin {
             history.ticks.clear();
         ApplyAttributeUpdates(session);
         if (Riding()) {
-            session.TakeEffectUpdates();
-            session.TakeMovementFlagUpdates();
+            session.Player().TakeEffectUpdates();
+            session.Player().TakeMovementFlagUpdates();
             upcoming.motion.clear();
             upcoming.teleports.clear();
         } else {

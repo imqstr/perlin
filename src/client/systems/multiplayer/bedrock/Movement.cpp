@@ -147,7 +147,7 @@ namespace perlin {
     }
 
     void bedrock::Interactions::TickPredictionSync() {
-        auto& remaining = game.playerState.predictionSyncCountdown;
+        auto& remaining = game.Player().predictionSyncCountdown;
         if (remaining < 0)
             return;
         if (remaining > 0)
@@ -161,7 +161,7 @@ namespace perlin {
     bool bedrock::Interactions::SendPredictionSync() {
         proto::ClientMovementPredictionSyncPacket packet;
         {
-            const auto& player = game.playerState;
+            const auto& player = game.Player();
             const auto attribute = [&](const char* name) -> std::optional<float> {
                 const auto found = player.ownAttributes.find(name);
                 if (found == player.ownAttributes.end() || !std::isfinite(found->second))

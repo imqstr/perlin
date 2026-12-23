@@ -354,7 +354,7 @@ namespace perlin {
     }
 
     void java::WorldActions::SetSleeping(uint64_t eid, bool asleep) {
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
         if (eid == game.motionState.runtimeId) {
             const auto flag = proto::FlagsMetadataFlags2::Sleeping;
@@ -458,7 +458,7 @@ namespace perlin {
             {java::UsingItem, entity::flag::UsingItem}, {java::Invisible, entity::flag::Invisible},
             {java::Swimming, entity::flag::Swimming},   {java::Gliding, entity::flag::Gliding}};
 
-        auto& player = game.playerState;
+        auto& player = game.Player();
         auto& entities = game.entities;
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();

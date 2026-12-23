@@ -247,7 +247,7 @@ namespace perlin {
 
         game.On<SetEntityDataPacket>([&game](const SetEntityDataPacket& p) {
             auto& motion = game.motionState;
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
                 game.bedrockSession.ApplyEntityProperties(p.runtimeEntityId, "minecraft:player",

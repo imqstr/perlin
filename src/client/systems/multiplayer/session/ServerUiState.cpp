@@ -1,5 +1,5 @@
 #include "client/systems/multiplayer/session/ServerUiState.hpp"
-#include "client/systems/model/BlockEntities.hpp"
+#include "client/systems/blocks/BlockEntities.hpp"
 #include "util/JsonValue.hpp"
 
 #include <limits>

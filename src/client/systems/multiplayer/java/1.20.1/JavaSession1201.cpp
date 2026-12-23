@@ -344,14 +344,14 @@ namespace perlin {
                 return false;
 
             if (eid == game.motionState.runtimeId) {
-                std::erase_if(game.playerState.activeEffects, [&](const auto& entry) {
+                std::erase_if(game.Player().activeEffects, [&](const auto& entry) {
                     return entry.id == int(effect);
                 });
 
                 if (id == 0x6c) {
-                    game.playerState.activeEffects.push_back(
-                        {int(effect), amplifier, duration, static_cast<uint64_t>(game.motionState.authTick),
-                         bool(flags & 1), bool(flags & 2)});
+                    game.Player().activeEffects.push_back({int(effect), amplifier, duration,
+                                                           static_cast<uint64_t>(game.motionState.authTick),
+                                                           bool(flags & 1), bool(flags & 2), true});
                 }
             }
 
@@ -533,7 +533,7 @@ namespace perlin {
                 return false;
 
             if (entity == game.motionState.runtimeId)
-                game.NoteHurt();
+                game.Player().NoteHurt();
             else
                 game.entities.Hurt(entity);
 
@@ -550,8 +550,8 @@ namespace perlin {
                 return false;
 
             if (id == game.motionState.runtimeId) {
-                game.playerState.deathCause = cause;
-                game.playerState.deathPending = true;
+                game.Player().deathCause = cause;
+                game.Player().deathPending = true;
             }
 
             return true;

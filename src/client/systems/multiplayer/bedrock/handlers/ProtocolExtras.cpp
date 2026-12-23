@@ -736,7 +736,7 @@ namespace perlin {
             auto& motion = game.motionState;
 
             if (motion.runtimeId != 0 && p.entityRuntimeId == motion.runtimeId) {
-                game.NoteKnockback(p.velocity.x, p.velocity.z);
+                game.Player().NoteKnockback(p.velocity.x, p.velocity.z);
                 return;
             }
             if (p.entityRuntimeId != motion.predictedVehicleRuntime)

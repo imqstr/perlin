@@ -12,7 +12,7 @@ namespace perlin {
     java::PlayerActions::PlayerActions(GameSession& owner) : game(owner) {}
 
     bool java::PlayerActions::SendAbilities(bool fly) {
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
         const bool next = fly && player.mayFly;
         java::Writer p;
@@ -299,7 +299,7 @@ namespace perlin {
     }
 
     void java::PlayerActions::ResetAttributes() {
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
         game.javaPlay.movementAttribute = {};
         game.javaPlay.attackCooldown = {};
@@ -310,11 +310,11 @@ namespace perlin {
 
     // PlayerCapabilities follow the game type (WorldSettings.GameType.configurePlayerCapabilities).
     void java::PlayerActions::ApplyGameType(int type) {
-        auto& player = game.playerState;
+        auto& player = game.Player();
         auto& play = game.javaPlay;
 
         player.gameType = type;
-        game.ApplyGameTypeAbilities(type);
+        game.Player().ApplyGameTypeAbilities(type);
         const auto mode = static_cast<perlin::session::GameMode>(type);
         if (mode == perlin::session::GameMode::Creative) {
             play.invulnerable = true;
@@ -351,7 +351,7 @@ namespace perlin {
     }
 
     void java::PlayerActions::AdjustFlySpeed(float delta) {
-        auto& player = game.playerState;
+        auto& player = game.Player();
 
         player.flySpeed = std::clamp(player.flySpeed + delta, 0.0f, 0.2f);
         ++player.abilitiesSeq;

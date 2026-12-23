@@ -92,8 +92,8 @@ namespace perlin::screen {
     void FormScreen::Leave(GameSession* live) {
         OverlayScreen::Leave(live);
         if (live && book)
-            live->CancelBook(book->document.token);
-        else if (live && (!live->TakeFormClosed() || ddui))
+            live->ServerUi().CancelBook(book->document.token);
+        else if (live && (!live->ServerUi().TakeFormClosed() || ddui))
             Respond(live, nullptr);
         book.reset();
         ddui.reset();

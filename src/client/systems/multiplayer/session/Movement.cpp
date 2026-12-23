@@ -4,34 +4,6 @@
 #include <cmath>
 
 namespace perlin {
-    void GameSession::NoteHurt() {
-        const auto now = std::chrono::steady_clock::now();
-        playerState.lastHurtAt = now;
-        const bool recentKnock = playerState.knockAt.time_since_epoch().count() != 0 &&
-                                 now - playerState.knockAt < std::chrono::milliseconds(150);
-        playerState.hurtSource.known = recentKnock;
-        playerState.hurtSource.dx = recentKnock ? -playerState.knockX : 0.0f;
-        playerState.hurtSource.dz = recentKnock ? -playerState.knockZ : 0.0f;
-        playerState.hurtSource.serial++;
-        playerState.hurtCounter++;
-    }
-
-    void GameSession::NoteKnockback(float vx, float vz) {
-        if (std::hypot(vx, vz) <= 1.0e-6f)
-            return;
-        const auto now = std::chrono::steady_clock::now();
-        playerState.knockX = vx;
-        playerState.knockZ = vz;
-        playerState.knockAt = now;
-        if (playerState.lastHurtAt.time_since_epoch().count() != 0 &&
-            now - playerState.lastHurtAt < std::chrono::milliseconds(150)) {
-            playerState.hurtSource.known = true;
-            playerState.hurtSource.dx = -vx;
-            playerState.hurtSource.dz = -vz;
-            playerState.hurtSource.serial++;
-        }
-    }
-
     void GameSession::ResetMovementProtocolState() {
         motionState.pendingInputFlags.clear();
         motionState.pendingBlockActions.clear();
@@ -43,7 +15,7 @@ namespace perlin {
         motionState.authTick = 0;
         motionState.haveLastAuthPos = false;
         motionState.movePacketsSent = 0;
-        playerState.predictionSyncCountdown = -1;
+        Player().predictionSyncCountdown = -1;
     }
 
     void GameSession::QueueTeleportAcknowledgment() {
@@ -94,6 +66,11 @@ namespace perlin {
         javaPassengerIndex = 0;
     }
 
+    void session::MovementState::ResetSeat() {
+        ownSeatOffset.reset();
+        ownRiderRotation = {};
+    }
+
     proto::Vec3F GameSession::HeadPos(const float fallback[3]) const {
         if (!motionState.haveLastAuthPos)
             return {fallback[0], fallback[1], fallback[2]};
@@ -117,8 +94,8 @@ namespace perlin {
     }
 
     void GameSession::ArmPredictionSync() {
-        if (playerState.predictionSyncCountdown < 0)
-            playerState.predictionSyncCountdown = 200;
+        if (Player().predictionSyncCountdown < 0)
+            Player().predictionSyncCountdown = 200;
     }
 
     void GameSession::QueueInputFlag(uint32_t flag) {

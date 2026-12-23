@@ -191,7 +191,7 @@ namespace perlin::screen {
     }
 
     void HudScreen::FillHudVitals(ui::HudState& s, GameSession& live) {
-        const auto vitals = live.GetVitals();
+        const auto vitals = live.Player().VitalsAt(live.Movement().LastAuthTick());
         s.mode = ui::GameModeFromProtocol(live.GameType());
         s.health = vitals.health;
         s.maxHealth = std::max(1.0f, vitals.maxHealth);
@@ -211,7 +211,7 @@ namespace perlin::screen {
         s.healthBlinkUntil = hudAnim.blinkUntil;
         s.displayHealth = static_cast<float>(hudAnim.displayHealth);
         s.effects.clear();
-        for (const auto& e : live.GetEffects())
+        for (const auto& e : live.Player().EffectsAt(live.Movement().LastAuthTick()))
             s.effects.push_back({e.id, e.amplifier, e.ticks, e.ambient});
     }
 

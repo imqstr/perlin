@@ -139,7 +139,7 @@ namespace perlin {
 
     bool bedrock::InventoryState::RecipeBookUsesUnlocks() const {
         const session::WorldSettings settings = game.worldState.Settings();
-        const int rawMode = game.playerState.gameType;
+        const int rawMode = game.Player().gameType;
         const auto mode = static_cast<GameMode>(
             rawMode == static_cast<int>(GameMode::Fallback) ? settings.worldGameMode : rawMode);
         const auto rule = settings.rules.find("recipesunlock");

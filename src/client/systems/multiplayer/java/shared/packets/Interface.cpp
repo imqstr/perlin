@@ -227,14 +227,14 @@ namespace perlin {
             if (!in.ok)
                 return false;
             play.invulnerable = (f & 1) != 0;
-            game.playerState.isFlying = (f & 2) != 0;
-            game.playerState.mayFly = (f & 4) != 0;
-            game.playerState.instabuild = (f & 8) != 0;
+            game.Player().isFlying = (f & 2) != 0;
+            game.Player().mayFly = (f & 4) != 0;
+            game.Player().instabuild = (f & 8) != 0;
             if (std::isfinite(fly))
-                game.playerState.flySpeed = fly;
+                game.Player().flySpeed = fly;
             if (std::isfinite(walk))
-                game.playerState.walkSpeed = walk;
-            ++game.playerState.abilitiesSeq;
+                game.Player().walkSpeed = walk;
+            ++game.Player().abilitiesSeq;
             return true;
         }
         case 0x3a: {
@@ -436,7 +436,7 @@ namespace perlin {
             if (!combat.Read(in))
                 return false;
             if (combat.action == 2 && combat.player == motion.runtimeId) {
-                game.playerState.deathCause = Chat(combat.message);
+                game.Player().deathCause = Chat(combat.message);
             }
             play.combat = std::move(combat);
             return true;
@@ -456,7 +456,7 @@ namespace perlin {
                                                        std::isfinite(health->NumberOr()) &&
                                                        health->NumberOr() >= 0 && health->NumberOr() <= 1e6) {
                     if (eid == motion.runtimeId) {
-                        game.playerState.vitals.health = float(health->NumberOr());
+                        game.Player().vitals.health = float(health->NumberOr());
                     } else
                         entities.SetHealth(eid, float(health->NumberOr()));
                 }

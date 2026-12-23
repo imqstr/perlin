@@ -86,7 +86,7 @@ namespace perlin {
             if (!predicted.SwapOffhand(click.slot))
                 return false;
         } else {
-            predicted.Click(click.slot, click.button, click.mode, game.playerState.instabuild);
+            predicted.Click(click.slot, click.button, click.mode, game.Player().instabuild);
         }
 
         predicted.RefreshWorkstation(play.inventory);

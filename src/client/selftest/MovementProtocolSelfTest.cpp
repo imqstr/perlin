@@ -81,8 +81,8 @@ namespace {
                 attributes.attributes.push_back(std::move(entry));
             }
             Inject(session, attributes);
-            for (const auto& update : session.TakeAttributeUpdates())
-                session.ApplyAttributeUpdate(update);
+            for (const auto& update : session.Player().TakeAttributeUpdates())
+                session.Player().ApplyAttributeUpdate(update);
         }
     };
 }

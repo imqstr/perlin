@@ -97,7 +97,7 @@ namespace perlin {
             return attributes;
         }
 
-        movement::StatusEffects MovementStatus(const std::vector<GameSession::EffectState>& effects) {
+        movement::StatusEffects MovementStatus(const std::vector<session::EffectState>& effects) {
             movement::StatusEffects status;
             for (const auto& effect : effects) {
                 if (effect.id == 8)
@@ -199,16 +199,15 @@ namespace perlin {
     }
 
     // What the server says about the player becomes components.
-    void LocalPlayer::ReadSession(GameSession& session,
-                                  const std::vector<GameSession::EffectState>& effects) {
+    void LocalPlayer::ReadSession(GameSession& session, const std::vector<session::EffectState>& effects) {
         namespace Actor = proto::FlagsMetadataFlags1;
         const auto& abilities = session.Player();
-        const auto vitals = session.GetVitals();
+        const auto& vitals = session.Player().vitals;
         const auto actorFlags = abilities.ActorFlags();
         movement::setFlag<movement::Hungry>(actors, self,
                                             vitals.known && vitals.hunger <= 6.0f && !abilities.MayFly());
         movement::setFlag<movement::Blind>(actors, self,
-                                           std::ranges::contains(effects, 15, &GameSession::EffectState::id));
+                                           std::ranges::contains(effects, 15, &session::EffectState::id));
         movement::setFlag<movement::ArmorFlyEnabled>(actors, self, EnablesFlight(session.GetArmorItem(1)));
         movement::setFlag<movement::FlightToggleEnabled>(
             actors, self, abilities.MayFly() && !session.Spectator() && !Riding());
@@ -293,7 +292,7 @@ namespace perlin {
         if (beforeTick)
             beforeTick();
         previous = state;
-        const auto effects = session.GetEffects();
+        const auto effects = session.Player().EffectsAt(session.Movement().LastAuthTick());
         const bool simulate = session.ColumnSettled(static_cast<int>(std::floor(state.x)) >> 4,
                                                     static_cast<int>(std::floor(state.z)) >> 4) &&
                               !asleep && !dimensionChanging;
@@ -323,8 +322,8 @@ namespace perlin {
 
         auto& attributes = actors.get<physics::Attributes>(self);
         movement::PredictedTick rec;
-        attributes.speed =
-            session.PredictedMovementSpeed(Sprinting(), freezeStrength, rec.movementAttribute, effects);
+        attributes.speed = session.Player().movementState.Predict(Sprinting(), freezeStrength, effects);
+        rec.movementAttribute = session.Player().movementState;
         ApplyMods(attributes);
         if (simulate) {
             auto& starting = actors.get_or_emplace<movement::StartingEffects>(self).effects;

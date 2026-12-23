@@ -453,7 +453,7 @@ namespace perlin::interaction {
         for (const auto& [id, level] : held.enchants)
             if (id == efficiencyEnchantment)
                 c.efficiency = std::max(c.efficiency, level);
-        for (const auto& fx : live.GetEffects()) {
+        for (const auto& fx : live.Player().EffectsAt(live.Movement().LastAuthTick())) {
             if (fx.id == 3 || fx.id == 26)
                 c.haste = std::max(c.haste, fx.amplifier + 1);
             else if (fx.id == 4)

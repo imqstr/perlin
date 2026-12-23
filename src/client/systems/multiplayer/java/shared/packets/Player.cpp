@@ -99,13 +99,13 @@ namespace perlin {
                 health = 0;
             if (!std::isfinite(saturation))
                 saturation = 0;
-            game.playerState.vitals.health = health;
-            game.playerState.vitals.hunger = float(hunger);
-            game.playerState.vitals.saturation = saturation;
-            game.playerState.vitals.known = true;
+            game.Player().vitals.health = health;
+            game.Player().vitals.hunger = float(hunger);
+            game.Player().vitals.saturation = saturation;
+            game.Player().vitals.known = true;
             if (health <= 0) {
-                game.playerState.deathCause = "";
-                game.playerState.deathPending = true;
+                game.Player().deathCause = "";
+                game.Player().deathPending = true;
             }
             return true;
         }
@@ -204,7 +204,7 @@ namespace perlin {
         game.motionState.runtimeId = eid;
         game.motionState.uniqueId = eid;
         world.hardcore = (mode & 8) != 0;
-        game.playerState.isFlying = false;
+        game.Player().isFlying = false;
         game.javaPlayer.ApplyGameType(joinType);
         play.skyLight = dim == 0;
         play.wireDimension = dim;
@@ -218,7 +218,7 @@ namespace perlin {
         play.presence.Spawn(8.5, 65.0, 8.5, false);
         world.settings.known = true;
         world.settings.difficulty = difficulty;
-        world.settings.worldGameMode = game.playerState.gameType;
+        world.settings.worldGameMode = game.Player().gameType;
         game.playerName = play.Transport()->Username();
         game.connectionState.playerUuid = java::CanonicalUuid(play.Transport()->UUID());
         game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
@@ -277,11 +277,11 @@ namespace perlin {
             play.slotViewCache = {};
             game.javaInventory.SyncInventory();
             play.serverClosed = wasOpen;
-            game.playerState.activeEffects.clear();
+            game.Player().activeEffects.clear();
             game.cooldowns.running.Clear();
-            game.playerState.vitals.maxHealth = 20;
+            game.Player().vitals.maxHealth = 20;
         }
-        game.playerState.ownAttributes["minecraft:movement"] = 0.1f;
+        game.Player().ownAttributes["minecraft:movement"] = 0.1f;
         game.javaPlayer.ResetAttributes();
         play.sprintState.reset();
         game.motionState.DismountJava();
@@ -307,12 +307,12 @@ namespace perlin {
         play.wireDimension = dim;
         world.dimensionId = Dimension(dim);
         world.flatWorld = flat;
-        game.playerState.isFlying = false;
+        game.Player().isFlying = false;
         game.javaPlayer.ApplyGameType(mode == 3 ? 6 : (mode <= 2 ? static_cast<int>(mode) : 0));
         world.serial = NextJavaWorld();
         world.settings.difficulty = difficulty;
-        world.settings.worldGameMode = game.playerState.gameType;
-        game.playerState.deathPending = false;
+        world.settings.worldGameMode = game.Player().gameType;
+        game.Player().deathPending = false;
         return true;
     }
 }

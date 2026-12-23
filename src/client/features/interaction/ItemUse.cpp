@@ -470,16 +470,16 @@ namespace perlin::interaction {
             movement::setFlag<Flag>(*player.Actor().registry(), player.Actor(), on);
         };
         set(StartsOnPress{}, StartsBeforeMovement(live, held.name));
-        set(ServerStoppedUse{}, live.TakeServerStoppedUsingItem());
+        set(ServerStoppedUse{}, live.Player().TakeServerStoppedUsingItem());
         // The event can precede the inventory update that loads the crossbow.
-        set(CrossbowCharged{}, live.HeldItemIsChargedCrossbow() && live.TakeChargedItemUseReset());
+        set(CrossbowCharged{}, live.HeldItemIsChargedCrossbow() && live.Player().TakeChargedItemUseReset());
     }
 
     bool Player::CanEat(const GameSession& live, const std::string& name) const {
         const auto mode = SessionGameMode(live);
         const bool may =
             mode == ui::GameMode::Creative ? name == "minecraft:potion" : mode != ui::GameMode::Spectator;
-        return may && ui::CanEatNow(name, static_cast<int>(std::lround(live.GetVitals().hunger)));
+        return may && ui::CanEatNow(name, static_cast<int>(std::lround(live.Player().vitals.hunger)));
     }
 
     bool Player::AimTakesUse(GameSession& live, const std::string& name) const {

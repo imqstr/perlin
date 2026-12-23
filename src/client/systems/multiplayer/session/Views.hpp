@@ -6,7 +6,6 @@
 #include "client/systems/actor/EntityTracker.hpp"
 #include "client/systems/hud/MapMarker.hpp"
 #include "client/systems/hud/StoredItem.hpp"
-#include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "client/systems/multiplayer/session/VehicleCorrection.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaWorldEvents.hpp"
@@ -105,18 +104,6 @@ namespace perlin::session {
         int ticks = 0;
         bool ambient = false;
         bool particles = true;
-    };
-
-    struct MovementAttributeState {
-        bool known = false;
-        std::vector<proto::PlayerAttributesEntryModifiersEntry> modifiers;
-        std::array<MovementSpeedEffect, physics::bds::kEffectSpeedModifiers.size()> speedEffects{};
-        bool sprinting = false;
-        std::array<float, 3> base{};
-        std::array<float, 2> limits{};
-        float value = 0.1f;
-        float previousDefault = 0.0f;
-        int pendingDefaultFrames = 0;
     };
 
     struct AttributeUpdate {

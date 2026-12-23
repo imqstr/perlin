@@ -76,7 +76,7 @@ namespace perlin::worldview {
         f.fogType = f.eyeInLava ? FogType::Lava : f.underwater ? FogType::Water : FogType::Air;
         if (options.BedrockRendering()) {
             if (f.eyeInLava && live && live->Camera().PlayerEffectsEnabled()) {
-                for (const auto& effect : live->GetEffects())
+                for (const auto& effect : live->Player().EffectsAt(live->Movement().LastAuthTick()))
                     if (effect.id == 12)
                         f.fogType = FogType::LavaResistance;
             } else if (f.eyeInPowderSnow) {
@@ -356,7 +356,7 @@ namespace perlin::worldview {
         params.menuBlur = static_cast<float>(std::max(0, options.menuBlur) * screen.menuScale);
         modHost.ApplyModPostEffect(params);
         params.dynMode = dynMode;
-        const auto vitals = f.live ? f.live->GetVitals() : GameSession::Vitals{};
+        const auto vitals = f.live ? f.live->Player().vitals : session::Vitals{};
         params.playerHealth = vitals.health;
         params.playerMaxHealth = std::max(1.0f, vitals.maxHealth);
         params.playerFood = std::round(vitals.hunger);
@@ -674,7 +674,7 @@ namespace perlin::worldview {
         if (f.live && f.live->Camera().PlayerEffectsEnabled()) {
             bool active = false;
             int ticks = 0;
-            for (const auto& fx : f.live->GetEffects()) {
+            for (const auto& fx : f.live->Player().EffectsAt(f.live->Movement().LastAuthTick())) {
                 if (fx.id == 16 || fx.id == 26) {
                     if (!active || fx.ticks == -1 || (ticks != -1 && fx.ticks > ticks))
                         ticks = fx.ticks;

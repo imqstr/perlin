@@ -277,11 +277,11 @@ namespace perlin {
         });
 
         game.On<UpdateClientInputLocksPacket>([&game](const UpdateClientInputLocksPacket& p) {
-            game.playerState.inputLocks = p.locks;
+            game.Player().inputLocks = p.locks;
         });
 
         game.On<SetHealthPacket>([&game](const SetHealthPacket& p) {
-            game.playerState.ownAttributes["minecraft:health"] = static_cast<float>(p.health);
+            game.Player().ownAttributes["minecraft:health"] = static_cast<float>(p.health);
         });
 
         game.On<SetHudPacket>([&game](const SetHudPacket& p) {

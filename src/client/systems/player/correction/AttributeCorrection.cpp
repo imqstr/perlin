@@ -1,7 +1,5 @@
 #include "client/systems/player/correction/AttributeCorrection.hpp"
 
-#include "client/systems/multiplayer/GameSession.hpp"
-
 #include <algorithm>
 #include <limits>
 #include <string_view>
@@ -51,7 +49,7 @@ namespace perlin::movement {
                              const session::AttributeUpdate& update, const PredictedTick& tick) {
             for (const auto& entry : update.attributes) {
                 if (attributeNamed(entry.name) == Walking) {
-                    GameSession::ApplyMovementAttribute(movement, entry, tick.effects);
+                    movement.Apply(entry, tick.effects);
                 }
             }
         }
@@ -89,8 +87,7 @@ namespace perlin::movement {
                 }
             }
             auto& attributes = tick.orders.edit<physics::Attributes>();
-            const float speed = GameSession::PredictedMovementSpeed(movement, tick.orders.has<Sprinting>(),
-                                                                    tick.freeze, tick.effects);
+            const float speed = movement.Predict(tick.orders.has<Sprinting>(), tick.freeze, tick.effects);
             if (speed != attributes.speed) {
                 changed = std::min(changed, i);
             }

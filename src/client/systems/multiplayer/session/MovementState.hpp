@@ -22,6 +22,7 @@ namespace perlin::session {
         uint64_t CorrectionCount() const;
 
         void DismountJava();
+        void ResetSeat();
 
         PlayerPose pose;
         uint64_t runtimeId = 0;

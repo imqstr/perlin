@@ -74,7 +74,7 @@ namespace perlin {
                 entities.Swing(eid);
             else if (action == 1) {
                 if (eid == motion.runtimeId)
-                    game.NoteHurt();
+                    game.Player().NoteHurt();
                 else
                     entities.Hurt(eid);
             } else if (action == 2) {
@@ -315,7 +315,7 @@ namespace perlin {
                 }
                 if (action == 2) {
                     if (self)
-                        game.NoteHurt();
+                        game.Player().NoteHurt();
                     else
                         entities.Hurt(eid);
                 } else
@@ -323,7 +323,7 @@ namespace perlin {
             } else if (action == 9 && eid == motion.runtimeId) {
                 if (rules.finishesUseOnStatus)
                     game.javaInventory.FinishItemUse();
-                game.playerState.serverStoppedUsingItem = true;
+                game.Player().serverStoppedUsingItem = true;
             }
             return true;
         }
@@ -398,7 +398,7 @@ namespace perlin {
                 return false;
             if (eid == motion.runtimeId) {
                 const auto now = static_cast<uint64_t>(motion.authTick);
-                auto& active = game.playerState.activeEffects;
+                auto& active = game.Player().activeEffects;
                 const auto current = std::ranges::find_if(active, [&](const auto& e) {
                     return e.id == effect;
                 });
@@ -415,7 +415,7 @@ namespace perlin {
                     current->particles = particles;
                     return true;
                 }
-                active.push_back({effect, amp, duration, now, false, particles});
+                active.push_back({effect, amp, duration, now, false, particles, true});
             }
             return true;
         }
@@ -423,7 +423,7 @@ namespace perlin {
             auto eid = in.Var();
             auto effect = in.U8();
             if (in.ok && eid == motion.runtimeId) {
-                std::erase_if(game.playerState.activeEffects, [&](const auto& e) {
+                std::erase_if(game.Player().activeEffects, [&](const auto& e) {
                     return e.id == effect;
                 });
             }
@@ -437,8 +437,8 @@ namespace perlin {
                 return false;
             if (!std::isfinite(progress))
                 progress = 0;
-            game.playerState.vitals.level = level;
-            game.playerState.vitals.xpProgress = progress;
+            game.Player().vitals.level = level;
+            game.Player().vitals.xpProgress = progress;
             return true;
         }
         case 0x20: {
@@ -483,7 +483,7 @@ namespace perlin {
                 case java::Attribute::MovementSpeed:
                     if (local && std::isfinite(sprintMult)) {
                         play.movementAttribute = {value, sprintMult};
-                        game.playerState.ownAttributes["minecraft:movement"] =
+                        game.Player().ownAttributes["minecraft:movement"] =
                             static_cast<float>(std::clamp(value, 0.0, 1024.0));
                     }
                     break;
@@ -499,7 +499,7 @@ namespace perlin {
                 case java::Attribute::MaxHealth: {
                     const auto health = static_cast<float>(std::clamp(value, 1.0, 1024.0));
                     if (local) {
-                        game.playerState.vitals.maxHealth = health;
+                        game.Player().vitals.maxHealth = health;
                     } else
                         entities.SetAttribute(eid, "minecraft:health", 0, health, health);
                     break;

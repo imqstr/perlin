@@ -23,7 +23,7 @@ namespace perlin::interaction {
 
             void settleItemUse(java::GameSession& live) override {
                 // The item was already consumed when the packet arrived.
-                if (live.TakeServerStoppedUsingItem()) {
+                if (live.Player().TakeServerStoppedUsingItem()) {
                     hands.StopItemUse();
                 }
                 hands.SlowForItemUse(&live);

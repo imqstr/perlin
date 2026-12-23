@@ -178,7 +178,7 @@ namespace perlin::interaction {
             java::v763::UseContext useContext(java::GameSession& live, std::string_view name,
                                               bool offhand) const {
                 java::v763::UseContext context;
-                const auto vitals = live.GetVitals();
+                const auto& vitals = live.Player().vitals;
                 if (vitals.known) {
                     context.hunger = static_cast<int>(vitals.hunger);
                 }

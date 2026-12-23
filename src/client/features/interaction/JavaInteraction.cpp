@@ -80,7 +80,7 @@ namespace perlin::interaction {
 
     void JavaInteraction::settleItemUse(java::GameSession& live) {
         hands.SettleHeldUse(&live, hands.UsesOffhand() ? Hand::Off : Hand::Main);
-        if (live.TakeServerStoppedUsingItem()) {
+        if (live.Player().TakeServerStoppedUsingItem()) {
             hands.StopItemUse();
         }
         hands.SlowForItemUse(&live);
@@ -215,7 +215,7 @@ namespace perlin::interaction {
                 conditions.aquaAffinity = true;
             }
         }
-        for (const auto& effect : live.GetEffects()) {
+        for (const auto& effect : live.Player().EffectsAt(live.Movement().LastAuthTick())) {
             if (effect.id == haste) {
                 conditions.haste = std::max(conditions.haste, effect.amplifier + 1);
             }

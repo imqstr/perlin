@@ -181,9 +181,9 @@ namespace perlin {
                 sample.hurtSerial = actor.hurtSerial;
                 out.actors.push_back(std::move(sample));
             }
-            for (const auto& effect : session->GetEffects())
+            for (const auto& effect : session->Player().EffectsAt(session->Movement().LastAuthTick()))
                 out.effectIds.push_back(effect.id);
-            const auto vitals = session->GetVitals();
+            const auto& vitals = session->Player().vitals;
             out.vitalsKnown = vitals.known;
             out.health = vitals.health;
             out.hunger = vitals.hunger;

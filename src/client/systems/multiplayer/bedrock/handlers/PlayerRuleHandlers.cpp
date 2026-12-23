@@ -10,7 +10,7 @@ namespace perlin {
     void bedrock::Handlers::BindPlayerRule(GameSession& game) {
         game.On<UpdateAbilitiesPacket>([&game](const UpdateAbilitiesPacket& p) {
             auto& uiState = game.ServerUi();
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             uiState.permByUid[p.entityUniqueId] = static_cast<int>(p.permissionLevel);
             for (session::TabPlayer& t : uiState.tabPlayers)
@@ -68,16 +68,16 @@ namespace perlin {
                 game.entities.SetSpectator(p.playerUniqueId, IsSpectator(game, p.gamemode));
                 return;
             }
-            game.playerState.gameType = static_cast<int>(p.gamemode);
+            game.Player().gameType = static_cast<int>(p.gamemode);
             int worldGameType;
             worldGameType = game.worldState.settings.worldGameMode;
-            game.ApplyGameTypeAbilities(worldGameType);
+            game.Player().ApplyGameTypeAbilities(worldGameType);
         });
         game.On<SetDefaultGameTypePacket>([&game](const SetDefaultGameTypePacket& p) {
             const int mode = static_cast<int>(p.gamemode);
             game.worldState.settings.worldGameMode = mode;
-            if (game.playerState.gameType == 5)
-                game.ApplyGameTypeAbilities(mode);
+            if (game.Player().gameType == 5)
+                game.Player().ApplyGameTypeAbilities(mode);
         });
 
         game.On<UpdateAdventureSettingsPacket>([&game](const UpdateAdventureSettingsPacket& p) {
@@ -101,10 +101,10 @@ namespace perlin {
         });
 
         game.On<SetPlayerGameTypePacket>([&game](const SetPlayerGameTypePacket& p) {
-            game.playerState.gameType = static_cast<int>(p.gamemode);
+            game.Player().gameType = static_cast<int>(p.gamemode);
             int worldGameType;
             worldGameType = game.worldState.settings.worldGameMode;
-            game.ApplyGameTypeAbilities(worldGameType);
+            game.Player().ApplyGameTypeAbilities(worldGameType);
         });
 
         game.On<NetworkStackLatencyPacket>([&game](const NetworkStackLatencyPacket& p) {

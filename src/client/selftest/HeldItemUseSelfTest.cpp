@@ -743,7 +743,7 @@ namespace perlin::selftest {
                 }
                 t.Check(
                     r.decoded && r.attempts == 1 && r.starts == 1 && r.releases == 0 &&
-                        !r.interactionPlayer.ItemInUse() && !r.session.TakeChargedItemUseReset(),
+                        !r.interactionPlayer.ItemInUse() && !r.session.Player().TakeChargedItemUseReset(),
                     "charged-item event and NBT in either order prevent same-press crossbow auto-fire after completion");
                 r.input.OnMouseUp(Mouse::Right);
                 r.Frame();

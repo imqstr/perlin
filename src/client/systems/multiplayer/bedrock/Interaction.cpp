@@ -276,7 +276,7 @@ namespace perlin {
         epoch = items.itemStateRevision;
         if (immediate) {
             auto after = u.heldItem;
-            if (!game.playerState.Instabuild()) {
+            if (!game.Player().Instabuild()) {
                 --after.count;
                 if (after.count == 0)
                     after = {};

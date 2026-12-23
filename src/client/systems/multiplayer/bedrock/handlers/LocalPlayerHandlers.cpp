@@ -79,7 +79,7 @@ namespace perlin {
         });
 
         game.On<DeathInfoPacket>([&game](const DeathInfoPacket& p) {
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             const std::string text = ui::FormatTextPacket(static_cast<int>(TextPacketType::Translation), true,
                                                           std::string(), p.cause, p.messages);
@@ -89,7 +89,7 @@ namespace perlin {
         });
 
         game.On<RespawnPacket>([&game](const RespawnPacket& p) {
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             Log("bedrock", "Respawn pos=({},{},{}) state={}", p.position.x, p.position.y, p.position.z,
                 static_cast<int>(p.state));
@@ -181,7 +181,7 @@ namespace perlin {
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                 Log("move", "motion_received tick={} afterAuthTick={} velocity=({},{},{})", p.tick,
                     game.motionState.LastAuthTick(), p.velocity.x, p.velocity.y, p.velocity.z);
-            game.NoteKnockback(p.velocity.x, p.velocity.z);
+            game.Player().NoteKnockback(p.velocity.x, p.velocity.z);
         });
     }
 }

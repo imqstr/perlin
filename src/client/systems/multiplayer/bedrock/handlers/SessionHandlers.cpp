@@ -364,7 +364,7 @@ namespace perlin {
             motion.runtimeId = p.runtimeEntityId;
             game.entities.SetSelf(p.runtimeEntityId, game.connectionState.playerUuid);
             motion.uniqueId = p.entityId;
-            game.playerState.gameType = static_cast<int>(p.playerGamemode);
+            game.Player().gameType = static_cast<int>(p.playerGamemode);
             world.settings.difficulty = p.difficulty;
             world.settings.worldGameMode = static_cast<int>(p.worldGamemode);
             world.settings.commandsEnabled = p.enableCommands;
@@ -378,8 +378,8 @@ namespace perlin {
                 else if (const int32_t* i = std::get_if<int32_t>(&rule.value))
                     world.settings.rules[name] = *i;
             }
-            if (game.playerState.AbilitiesSeq() == 0)
-                game.ApplyGameTypeAbilities(static_cast<int>(p.worldGamemode));
+            if (game.Player().AbilitiesSeq() == 0)
+                game.Player().ApplyGameTypeAbilities(static_cast<int>(p.worldGamemode));
             if (!motion.pose.known && SaneWorldPos(x, y, z))
                 motion.pose = {x, y, z, p.rotation.z, p.rotation.x, p.rotation.z, false, true};
             if (SaneWorldPos(x, y, z)) {

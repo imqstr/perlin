@@ -161,7 +161,7 @@ namespace perlin {
 
         int jumpBoost = 0, levitation = 0;
         bool blind = false, slowFalling = false, dolphinsGrace = false;
-        for (const auto& effect : session.GetEffects()) {
+        for (const auto& effect : session.Player().EffectsAt(session.Movement().LastAuthTick())) {
             if (effect.id == 8)
                 jumpBoost = effect.amplifier + 1;
             if (effect.id == 15)
@@ -196,7 +196,7 @@ namespace perlin {
         const bool asleep = session.Player().Sleeping();
         const bool spectator = session.Spectator();
         const bool mayFly = session.Player().MayFly();
-        const auto vitals = session.GetVitals();
+        const auto& vitals = session.Player().vitals;
         const auto flag = [&]<class Flag>(Flag, bool on) {
             movement::setFlag<Flag>(actors, self, on);
         };

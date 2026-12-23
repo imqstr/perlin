@@ -159,7 +159,7 @@ namespace perlin {
             const bool self = ownId != 0 && p.runtimeEntityId == ownId;
             if (p.actionId == AnimatePacketActionId::WakeUp) {
                 if (self)
-                    game.playerState.WakeUp();
+                    game.Player().WakeUp();
                 else
                     game.entities.WakePlayer(p.runtimeEntityId);
                 return;
@@ -217,7 +217,7 @@ namespace perlin {
         });
 
         game.On<UpdateAttributesPacket>([&game](const UpdateAttributesPacket& p) {
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId) {
                 for (const PlayerAttributesEntry& a : p.attributes) {
@@ -228,7 +228,7 @@ namespace perlin {
                 return;
             }
             {
-                auto effects = game.GetEffects();
+                auto effects = game.Player().EffectsAt(game.Movement().LastAuthTick());
                 if (!p.attributes.empty())
                     player.pendingAttributeUpdates.push_back({p.tick, p.attributes, std::move(effects)});
                 for (const PlayerAttributesEntry& a : p.attributes) {
@@ -236,7 +236,7 @@ namespace perlin {
                     // saved frame before deciding whether live prediction
                     // should be replaced. Health and other actor data remain
                     // immediately available to their existing consumers.
-                    if (!game.IsMovementAttribute(a.name))
+                    if (!game.Player().IsMovementAttribute(a.name))
                         player.ownAttributes[a.name] = a.current;
                 }
             }
@@ -246,7 +246,7 @@ namespace perlin {
                         std::chrono::steady_clock::now() - player.lastHurtAt < std::chrono::milliseconds(250);
                     if (player.lastHealth >= 0.0f && a.current < player.lastHealth - 0.01f &&
                         a.current > 0.0f && !recent)
-                        game.NoteHurt();
+                        game.Player().NoteHurt();
                     player.lastHealth = a.current;
                     if (a.current > 0.0f && player.deathPending) {
                         player.deathPending = false;
@@ -260,14 +260,14 @@ namespace perlin {
 
         game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
             auto& motion = game.motionState;
-            auto& player = game.playerState;
+            auto& player = game.Player();
 
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId &&
                 p.eventId == EntityEventPacketEventId::ChargedItem)
                 player.chargedItemUseReset = true;
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId &&
                 p.eventId == EntityEventPacketEventId::HurtAnimation)
-                game.NoteHurt();
+                game.Player().NoteHurt();
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId &&
                 p.eventId == EntityEventPacketEventId::DeathAnimation) {
                 Log("bedrock", "own death animation");

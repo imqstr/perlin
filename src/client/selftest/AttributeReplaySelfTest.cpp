@@ -181,8 +181,9 @@ namespace perlin::selftest {
                 rig.Effect(1, 1, 0);
                 rig.Update({Attribute("minecraft:movement", .14f, .1f)}, 0);
                 const auto live = [&](bool sprinting) {
-                    return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
-                                                              rig.session.GetEffects());
+                    return rig.session.Player().movementState.Predict(
+                        sprinting, std::nullopt,
+                        rig.session.Player().EffectsAt(rig.session.Movement().LastAuthTick()));
                 };
                 t.Check(approxEqual(live(false), .14f) && approxEqual(live(true), .13f),
                         "a sprint start evaluates the server's modifier list, which omits the effect");
@@ -200,8 +201,9 @@ namespace perlin::selftest {
                 rig.Seed();
                 rig.Effect(1, 0, 0);
                 const auto live = [&](bool sprinting) {
-                    return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
-                                                              rig.session.GetEffects());
+                    return rig.session.Player().movementState.Predict(
+                        sprinting, std::nullopt,
+                        rig.session.Player().EffectsAt(rig.session.Movement().LastAuthTick()));
                 };
                 t.Check(std::fabs(live(false) - .12f) < 1e-6f, "Speed I initially modifies the plain base");
                 rig.Update({Attribute("minecraft:movement", .12f, .12f)}, 0);
@@ -214,8 +216,9 @@ namespace perlin::selftest {
                 rig.Seed();
                 const auto adjusted = Attribute("minecraft:movement", .12f, .12f);
                 const auto live = [&](bool sprinting) {
-                    return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
-                                                              rig.session.GetEffects());
+                    return rig.session.Player().movementState.Predict(
+                        sprinting, std::nullopt,
+                        rig.session.Player().EffectsAt(rig.session.Movement().LastAuthTick()));
                 };
                 rig.Update({adjusted}, 0);
                 for (int i = 0; i < delay; ++i) {
@@ -240,8 +243,9 @@ namespace perlin::selftest {
                 else
                     rig.Update({snapshot}, 0);
                 const auto live = [&](bool sprinting) {
-                    return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
-                                                              rig.session.GetEffects());
+                    return rig.session.Player().movementState.Predict(
+                        sprinting, std::nullopt,
+                        rig.session.Player().EffectsAt(rig.session.Movement().LastAuthTick()));
                 };
                 t.Check(std::fabs(live(false) - .12f) < 1e-6f && std::fabs(live(true) - .156f) < 1e-6f,
                         "Speed I already included in the server default is counted once on its first tick");
