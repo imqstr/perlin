@@ -7,6 +7,8 @@ namespace perlin {
         constexpr int Tab = 0x09;
         constexpr int Enter = 0x0D;
         constexpr int Shift = 0x10;
+        // The right shift also presses Shift, which stays the key for both.
+        constexpr int RightShift = 0xA1;
         constexpr int Control = 0x11;
         constexpr int Alt = 0x12;
         constexpr int Escape = 0x1B;

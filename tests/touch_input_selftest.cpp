@@ -70,6 +70,21 @@ static void CheckEditorTools() {
     Check(controls.TakeEditResult(edited) && edited.empty(), "reset kept saved positions");
 }
 
+static void CheckRightShift() {
+    Input input;
+    input.OnKeyDown(Key::RightShift);
+    Check(input.IsKeyDown(Key::RightShift) && input.IsKeyDown(Key::Shift), "right shift is not a shift");
+    InputEvent event;
+    Check(input.events.try_dequeue(event) && event.key == Key::RightShift,
+          "right shift does not come before the shared shift");
+    Check(input.events.try_dequeue(event) && event.key == Key::Shift, "right shift hides the shared shift");
+    input.OnKeyUp(Key::RightShift);
+    Check(!input.IsKeyDown(Key::RightShift) && !input.IsKeyDown(Key::Shift), "right shift stays held");
+
+    input.OnKeyDown(Key::Shift);
+    Check(!input.IsKeyDown(Key::RightShift), "left shift counts as the right one");
+}
+
 static void CheckTouchAtlas() {
     touchlayout::TouchAtlas atlas;
     touchlayout::TouchAtlas::Region regions[9];
@@ -101,6 +116,7 @@ static void CheckTouchAtlas() {
 }
 
 int main() {
+    CheckRightShift();
     CheckTouchAtlas();
     CheckPadCorners();
     CheckEditorTools();

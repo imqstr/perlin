@@ -22,13 +22,14 @@ static int failures = 0;
 
 namespace {
     void CheckBindings() {
-        for (int key : std::initializer_list<int>{'A', 'Z', '0', '9', Key::Space, Key::Shift, Key::Escape,
-                                                  Key::Up, Key::F1, Key::F5, Key::F12}) {
+        for (int key : std::initializer_list<int>{'A', 'Z', '0', '9', Key::Space, Key::Shift, Key::RightShift,
+                                                  Key::Escape, Key::Up, Key::F1, Key::F5, Key::F12}) {
             const std::string name = KeyName(key);
             CHECK(!name.empty());
             CHECK(KeyFromName(name) == key);
         }
 
+        CHECK(KeyName(Key::RightShift) == "key.keyboard.right.shift");
         CHECK(KeyFromName("key.keyboard.nonsense") == 0);
         CHECK(KeyFromName("w") == 0);
         // Numeric key suffixes accept a leading number even when text follows it.

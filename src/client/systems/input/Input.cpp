@@ -13,11 +13,16 @@ namespace perlin {
     void Input::OnKeyDown(int key) {
         keys[key & kKeyMask] = true;
         QueueKey(InputEvent::KeyDown, key);
+        // Second, so capturing a binding takes the more specific key.
+        if (key == Key::RightShift)
+            OnKeyDown(Key::Shift);
     }
 
     void Input::OnKeyUp(int key) {
         keys[key & kKeyMask] = false;
         QueueKey(InputEvent::KeyUp, key);
+        if (key == Key::RightShift)
+            OnKeyUp(Key::Shift);
     }
 
     void Input::OnKeyRepeat(int key) {

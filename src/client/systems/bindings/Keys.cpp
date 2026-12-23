@@ -16,6 +16,7 @@ namespace perlin {
             {Key::Tab, "tab"},
             {Key::Enter, "enter"},
             {Key::Shift, "shift"},
+            {Key::RightShift, "right.shift"},
             {Key::Control, "control"},
             {Key::Alt, "alt"},
             {Key::Escape, "escape"},
