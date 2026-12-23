@@ -34,7 +34,7 @@ namespace perlin::worldview {
         handIn.javaEdition = live && live->gameEdition() == SessionEdition::Java;
         // The hand renderer's "java1122" path is the 1.9+ one: shields, no sword
         // blocking, cooldown and off hand. 1.20.1 must use it too.
-        handIn.java1122 = live && live->IsJavaModernCombat();
+        handIn.java1122 = live && live->Rules().attackCooldown;
         if (handIn.java1122)
             handIn.attackStrength = live->javaPlayer.AttackStrength(1.0f);
         if (live) {

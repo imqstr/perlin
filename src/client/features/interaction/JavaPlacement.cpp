@@ -122,7 +122,7 @@ namespace perlin::interaction {
 
     // World.canBlockBePlaced(block, pos, false, side, null, stack).
     bool Player::JavaCanBlockBePlaced(GameSession& live, int block, int x, int y, int z, int face) {
-        if (y < (live.ServerProtocol() == 763 ? -64 : 0) || y > (live.ServerProtocol() == 763 ? 319 : 255))
+        if (y < live.Rules().bottomY || y > live.Rules().topY)
             return false;
         auto placementBox = DefaultCollision(block);
         if (live.IsJava1122()) {
@@ -577,10 +577,9 @@ namespace perlin::interaction {
                                                          item->StringOrEmpty() == "minecraft:air")) ||
                                    (item->IsNumber() && item->NumberOr() == 0);
             }
-            const bool bothHands = live.IsJava1122() || live.ServerProtocol() == 763;
-            const bool emptyHands = bothHands ? java::Empty(live.javaInventory.HeldStack()) &&
-                                                    java::Empty(live.javaInventory.PlayerStack(45))
-                                              : java::Empty(held);
+            const bool emptyHands =
+                java::Empty(live.javaInventory.HeldStack()) &&
+                (!live.Rules().offhand || java::Empty(live.javaInventory.PlayerStack(45)));
             const bool shulkerBox = live.IsJava1122() && BlockId(raw) >= 219 && BlockId(raw) <= 234;
             if ((!player.Sneaking() || emptyHands) &&
                 (shulkerBox || BlockActivates(raw, held.id, held.damage, allowEdit,
@@ -749,8 +748,8 @@ namespace perlin::interaction {
         if (javaCtl.hitting)
             return;
         javaCtl.rightClickDelay = 4;
-        const bool modern = live.IsJava1122() || live.ServerProtocol() == 763;
-        for (int hand = 0; hand < (modern ? 2 : 1); ++hand) {
+        const bool bothHands = live.Rules().offhand;
+        for (int hand = 0; hand < (bothHands ? 2 : 1); ++hand) {
             const bool offhand = hand != 0;
             bool useItem = true;
             const java::Slot held =
@@ -795,7 +794,7 @@ namespace perlin::interaction {
                         if (live.ServerProtocol() != 763 || !usingItem || useItemName != "minecraft:brush")
                             JavaSwing(live, offhand);
                     }
-                    if (!modern && java::Empty(held))
+                    if (!bothHands && java::Empty(held))
                         return;
                 }
             }

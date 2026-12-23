@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/multiplayer/session/VersionRules.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/player/Targeting.hpp"
 
@@ -29,7 +30,6 @@ namespace perlin {
     enum class FluidAim : uint8_t { None, Sources, Water };
     FluidAim FluidAimFor(const std::string& heldItem);
 
-    enum class PickRules : uint8_t { Bedrock, Java189, JavaModern };
     AimHit Raycast(const Level& level, const BlockLibrary* blocks,
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,

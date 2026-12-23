@@ -32,6 +32,7 @@
 #include "client/systems/multiplayer/session/NetworkStats.hpp"
 #include "client/systems/multiplayer/session/PacketObservers.hpp"
 #include "client/systems/multiplayer/session/ServerUiState.hpp"
+#include "client/systems/multiplayer/session/VersionRules.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/session/WorldState.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
@@ -143,10 +144,10 @@ namespace perlin {
         [[nodiscard]] SessionEdition gameEdition() const noexcept {
             return javaSession ? SessionEdition::Java : SessionEdition::Bedrock;
         }
+        [[nodiscard]] const session::VersionRules& Rules() const noexcept {
+            return *rules;
+        }
         bool IsJava1122() const;
-        // Java 1.9+ combat and dual wielding (1.12.2 and 1.20.1): attack cooldown,
-        // shields instead of sword blocking, and an off hand.
-        bool IsJavaModernCombat() const;
         void SetProtocolOverride(int protocol, std::string version);
         // Whether to join a server on an older Minecraft version, with a warning, or refuse it.
         void SetJoinOlderServers(bool on);
@@ -520,6 +521,7 @@ namespace perlin {
         session::ConnectionState connectionState;
         bedrock::Session bedrockSession{*this};
         std::unique_ptr<java::session::Session> javaSession;
+        const session::VersionRules* rules = &session::bedrockRules;
         java::PlayState javaPlay{*this};
         java::PlayPackets javaPackets{*this};
 

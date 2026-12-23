@@ -83,6 +83,7 @@ namespace perlin {
         void ObserveTicks(TickObserver observer) {
             tickObserver = std::move(observer);
         }
+        float EyeHeight(const GameSession& session) const;
         bool Sneaking() const {
             return sneaking;
         }

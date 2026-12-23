@@ -90,8 +90,7 @@ namespace perlin::interaction {
                    (static_cast<double>(z + 1) > b.minZ) && static_cast<double>(z) < b.maxZ;
         }
         uint16_t RawAt(GameSession& live, int x, int y, int z) {
-            if (y < (live.ServerProtocol() == 763 ? -64 : 0) ||
-                y > (live.ServerProtocol() == 763 ? 319 : 255))
+            if (y < live.Rules().bottomY || y > live.Rules().topY)
                 return 0;
             return live.NetLevel().GetJavaBlock(x, y, z).value_or(0);
         }
@@ -111,7 +110,7 @@ namespace perlin::interaction {
     }
     void Player::JavaSwing(GameSession& live, bool offhand) {
         // EntityPlayerSP.swingItem: the animation may already be running, C0A is always sent.
-        if (offhand && (live.IsJava1122() || live.ServerProtocol() == 763))
+        if (offhand && live.Rules().offhand)
             handRenderer.SwingOffhand();
         else
             SwingHand();
@@ -153,8 +152,7 @@ namespace perlin::interaction {
                 const auto px = Floor(state.x);
                 const auto pz = Floor(state.z);
                 const auto column = live.NetLevel().JavaStatesSnapshot(px >> 4, pz >> 4);
-                const float height = state.HorizontalPose() ? 0.4f : player.Sneaking() ? 1.27f : 1.62f;
-                const double eye = state.y + height - 0.1111111119389534;
+                const double eye = state.y + player.EyeHeight(live) - 0.1111111119389534;
                 const int py = Floor(eye);
                 if (column) {
                     const auto* block = java::v763::Properties(column->WireState(px, py, pz));
@@ -167,11 +165,7 @@ namespace perlin::interaction {
             }
         }
 
-        const double eye =
-            state.y + (live.IsJava1122()
-                           ? physics::java1122::EyeHeight(state, player.Sneaking(), live.Player().Sleeping(),
-                                                          state.gliding)
-                           : (player.Sneaking() ? kSneakEyeHeight : kEyeHeight));
+        const double eye = state.y + player.EyeHeight(live);
         const int ey = Floor(eye);
         c.headInWater = EyeInWater(RawAt(live, Floor(state.x), ey, Floor(state.z)), eye - ey);
         const auto data = destroy::Lookup(name);
@@ -481,10 +475,11 @@ namespace perlin::interaction {
         const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
         const bool spear = !held.Empty() && held.name.ends_with("_spear");
         if (spear && (usingItem || handRenderer.SpearJabActive() ||
-                      (live.IsJavaModernCombat() && live.javaPlayer.AttackStrength(1.0f) < 1.0f)))
+                      (live.Rules().attackCooldown && live.javaPlayer.AttackStrength(1.0f) < 1.0f)))
             return;
         const bool modern = live.ServerProtocol() == 763;
-        if (!modern && !live.IsJava1122())
+        const bool swingsFirst = !live.Rules().attackCooldown;
+        if (swingsFirst)
             JavaSwing(live);
 
         const bool creative = SessionGameMode(live) == ui::GameMode::Creative;
@@ -513,13 +508,13 @@ namespace perlin::interaction {
             // attackTargetEntityWithCurrentItem runs on the client outside spectator mode.
             if (known && SessionGameMode(live) != ui::GameMode::Spectator)
                 JavaAttackLegacy(live, target, strong);
-            if (live.IsJava1122())
+            if (!swingsFirst)
                 JavaSwing(live);
             return;
         }
         if (aimHit.kind == AimHit::Kind::Block && RawAt(live, aimHit.bx, aimHit.by, aimHit.bz) != 0) {
             JavaClickBlock(live, aimHit.bx, aimHit.by, aimHit.bz, std::clamp(aimHit.face, 0, 5));
-            if (modern || live.IsJava1122())
+            if (!swingsFirst)
                 JavaSwing(live);
 
             return;
@@ -528,7 +523,7 @@ namespace perlin::interaction {
         if (!creative)
             javaCtl.leftClickCounter = 10;
 
-        if (modern || live.IsJava1122()) {
+        if (!swingsFirst) {
             live.javaPlayer.ResetAttackCooldown();
             if (spear)
                 handRenderer.SpearJab(held.name);
@@ -545,8 +540,7 @@ namespace perlin::interaction {
             live.javaPlayer.SetLookBlock(std::nullopt);
         // Touch input injects presses after the ticks of its frame; count those now.
         QueueJavaPresses(live);
-        const bool hasOffhand = live.IsJava1122() || live.ServerProtocol() == 763;
-        live.SetUseOffhand(hasOffhand && usingItem && useItemOffhand);
+        live.SetUseOffhand(live.Rules().offhand && usingItem && useItemOffhand);
     }
 
     void Player::QueueJavaPresses(GameSession& live) {
@@ -561,7 +555,7 @@ namespace perlin::interaction {
         queue(Action::Attack, javaCtl.attackPresses);
         queue(Action::Use, javaCtl.usePresses);
         queue(Action::PickBlock, javaCtl.pickPresses);
-        if (live.IsJava1122() || live.ServerProtocol() == 763)
+        if (live.Rules().offhand)
             queue(Action::SwapOffhand, javaCtl.swapPresses);
         if (queue(Action::Drop, javaCtl.dropPresses))
             javaCtl.dropAll = inputManager.PressedWithControl(Action::Drop);
@@ -588,7 +582,7 @@ namespace perlin::interaction {
             UpdateHeldItemMovement(usingItem, useItemName, live);
             return;
         }
-        offhandUse = (live.IsJava1122() || live.ServerProtocol() == 763) && usingItem && useItemOffhand;
+        offhandUse = live.Rules().offhand && usingItem && useItemOffhand;
         live.SetUseOffhand(offhandUse);
         const auto& held =
             offhandUse ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
@@ -638,8 +632,7 @@ namespace perlin::interaction {
         const float yaw = -player.JavaHeadYaw() * 0.017453292f - 3.1415927f;
         const float pitch = -player.JavaPitch() * 0.017453292f;
         const float level = -JavaCos(pitch);
-        const double height = player.Sneaking() ? kSneakEyeHeight : kEyeHeight;
-        javaTickAim = {player.JavaTickEye(height),
+        javaTickAim = {player.JavaTickEye(player.EyeHeight(live)),
                        glm::dvec3(JavaSin(yaw) * level, JavaSin(pitch), JavaCos(yaw) * level)};
         const auto* rendered = std::exchange(view.entities, &javaTickEntities);
         const auto mode = SessionGameMode(live);
@@ -714,8 +707,7 @@ namespace perlin::interaction {
             live.Inventory().SelectHotbarSlot(slot);
         }
         for (; javaCtl.swapPresses > 0; --javaCtl.swapPresses)
-            if ((live.IsJava1122() || live.ServerProtocol() == 763) &&
-                SessionGameMode(live) != ui::GameMode::Spectator)
+            if (live.Rules().offhand && SessionGameMode(live) != ui::GameMode::Spectator)
                 live.Inventory().SwapOffhand();
         for (; javaCtl.dropPresses > 0; --javaCtl.dropPresses)
             if (SessionGameMode(live) != ui::GameMode::Spectator)
@@ -728,7 +720,7 @@ namespace perlin::interaction {
                                       ? HeldItemUseTicks()
                                       : -1;
                 ReleaseHeldItem(&live,
-                                (live.IsJava1122() || live.ServerProtocol() == 763) && useItemOffhand
+                                live.Rules().offhand && useItemOffhand
                                     ? hudState.offhand
                                     : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)],
                                 eye);

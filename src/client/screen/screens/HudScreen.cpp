@@ -275,7 +275,7 @@ namespace perlin::screen {
             UpdateHudItem(s.hotbar[i], inv.hotbar[i]);
             s.hotbarCooldown[i] = s.hotbar[i].Empty() ? 0.0f : live.ItemCooldownProgress(inv.hotbar[i].name);
         }
-        if (options.hand.showOffhand || live.BedrockOffhandParity() || live.IsJavaModernCombat())
+        if (options.hand.showOffhand || live.BedrockOffhandParity() || live.Rules().offhand)
             UpdateHudItem(s.offhand, inv.offhand);
         else
             s.offhand = {};

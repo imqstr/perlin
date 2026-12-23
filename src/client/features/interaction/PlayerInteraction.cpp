@@ -230,9 +230,7 @@ namespace perlin::interaction {
             const glm::dvec3 eye = javaTickAim ? javaTickAim->eye
                                    : live      ? player.AimEye()
                                                : glm::dvec3(camera.x, camera.y, camera.z);
-            const auto pickRules = !java                        ? PickRules::Bedrock
-                                   : live->IsJavaModernCombat() ? PickRules::JavaModern
-                                                                : PickRules::Java189;
+            const auto pickRules = live ? live->Rules().pick : PickRules::Bedrock;
             const glm::dvec3 look = AimDirection(f);
             aimHit = Raycast(
                 live ? live->NetLevel() : *previewLevel, blocks, aimEntities,

@@ -5,6 +5,9 @@ perlin_selftest(physics_selftest
 
 perlin_selftest(motion_replay_selftest tests/bedrock/movement/motion_replay_selftest.cpp)
 
+perlin_selftest(version_rules_selftest
+    tests/version_rules_selftest.cpp src/client/systems/multiplayer/session/VersionRules.cpp)
+
 perlin_selftest(gliding_selftest tests/gliding_selftest.cpp src/client/systems/player/Gliding.cpp)
 target_link_libraries(gliding_selftest PRIVATE EnTT::EnTT)
 

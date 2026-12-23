@@ -98,7 +98,7 @@ namespace perlin {
             p.sneaking = deps.player.Sneaking();
             p.swimming = deps.player.Swimming();
             p.gliding = deps.player.Gliding();
-            p.eyeHeight = p.sneaking ? 1.27f : 1.62f;
+            p.eyeHeight = modLive ? deps.player.EyeHeight(*modLive) : 1.62f;
             p.selectedSlot = deps.hudState.selectedSlot;
             if (modLive) {
                 const GameSession::Vitals v = modLive->GetVitals();

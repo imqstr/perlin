@@ -113,11 +113,6 @@ namespace perlin {
         return javaSession && javaSession->Protocol() == java::Version::Release1122;
     }
 
-    bool GameSession::IsJavaModernCombat() const {
-        return javaSession && (javaSession->Protocol() == java::Version::Release1122 ||
-                               javaSession->Protocol() == java::Version::Release1201);
-    }
-
     void GameSession::SelectJavaVersion(java::Version version) {
         // A session's protocol must not change after its connection has started.
         if (state != State::Disconnected || javaPlay.Transport())
@@ -125,6 +120,7 @@ namespace perlin {
         if (auto selected = java::session::Create(version)) {
             chunkPipeline.Stop();
             javaSession = std::move(selected);
+            rules = &session::javaRules(version);
             javaPlay.modern = version == java::Version::Release1201;
         }
     }

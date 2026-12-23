@@ -1,0 +1,53 @@
+#include "client/systems/multiplayer/session/VersionRules.hpp"
+#include "world/movement/PlayerPhysics.hpp"
+
+#include <cstdio>
+
+using namespace perlin;
+using namespace perlin::session;
+
+namespace {
+    int failures = 0;
+
+    void check(bool ok, const char* what) {
+        if (!ok) {
+            std::printf("FAIL %s\n", what);
+            ++failures;
+        }
+    }
+
+    float eye(const VersionRules& rules, const EyePose& pose) {
+        return rules.eyeHeight(physics::State{}, pose);
+    }
+}
+
+int main() {
+    const auto& java189 = javaRules(java::Version::Release189);
+    const auto& java1122 = javaRules(java::Version::Release1122);
+    const auto& java1201 = javaRules(java::Version::Release1201);
+
+    for (const auto* rules : {&bedrockRules, &java189, &java1122, &java1201}) {
+        check(eye(*rules, {}) == rules->standingEye, "an upright player sees from the standing height");
+        check(eye(*rules, {.sleeping = true}) == 0.2f, "a sleeping player sees from the bed");
+    }
+    for (const auto* rules : {&bedrockRules, &java1122, &java1201}) {
+        check(eye(*rules, {.gliding = true}) == 0.4f, "a gliding player sees from the body");
+    }
+
+    check(eye(bedrockRules, {.sneaking = true}) == 1.62001f - 0.35f, "Bedrock lowers a sneaking player");
+    check(eye(java189, {.sneaking = true}) == 1.62f - 0.08f, "1.8.9 lowers the eyes slightly");
+    check(eye(java1122, {.sneaking = true}) == 1.62f - 0.08f, "1.12.2 lowers the eyes slightly");
+    check(eye(java1201, {.sneaking = true}) == 1.27f, "1.20.1 lowers a sneaking player");
+    check(eye(java1122, {.sneaking = true, .gliding = true}) == 1.62f - 0.08f,
+          "sneaking wins over gliding in 1.12.2");
+    check(eye(java1201, {.sneaking = true, .gliding = true}) == 0.4f, "gliding wins over sneaking in 1.20.1");
+
+    check(!java189.offhand && !java189.attackCooldown, "1.8.9 has one hand and no attack cooldown");
+    check(java1122.offhand && java1122.attackCooldown, "1.12.2 has two hands and an attack cooldown");
+    check(java1201.offhand && java1201.attackCooldown, "1.20.1 has two hands and an attack cooldown");
+    check(java1122.topY == 255 && java1201.topY == 319, "1.20.1 raises the build limit");
+    check(java1122.bottomY == 0 && java1201.bottomY == -64, "1.20.1 lowers the bottom of the world");
+
+    std::puts(failures ? "version rules selftest FAILED" : "version rules selftest ok");
+    return failures ? 1 : 0;
+}

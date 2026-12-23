@@ -427,8 +427,7 @@ namespace perlin {
                 }
             }
             input.SetControlTick(tickCounter);
-            // World.updateEntities updates the local player before the entities spawned after it.
-            const bool playerFirst = javaMode && session.ServerProtocol() == 47;
+            const bool playerFirst = session.Rules().playerTicksFirst;
             if (!playerFirst)
                 session.Entities().TickInterpolation();
             Tick(session, input, camera, world, beforeTick);
@@ -440,28 +439,11 @@ namespace perlin {
             if (forcedPitch)
                 camera.pitch = *forcedPitch;
 
-            const float standEye = static_cast<float>(session.gameEdition() == SessionEdition::Java
-                                                          ? physics::java189::kEyeHeight
-                                                          : physics::kStandEye);
-
-            const float javaSneakEye =
-                session.ServerProtocol() == 763 ? 1.27f : physics::java189::kSneakEyeHeight;
-
-            const float targetEye =
-                rideLock ? (rideSeatKnown ? standEye : 1.2f)
-                : session.IsJava1122()
-                    ? physics::java1122::EyeHeight(state, sneaking, session.Player().Sleeping(), Gliding())
-                : (crawling || Gliding() || swimming || state.spinAttack)
-                    ? static_cast<float>(physics::kCrawlEye)
-                : sneaking
-                    ? static_cast<float>(session.gameEdition() == SessionEdition::Java ? javaSneakEye
-                                                                                       : physics::kSneakEye)
-                : session.Player().Sleeping() ? static_cast<float>(physics::kSleepEye)
-                                              : standEye;
-            eyeDropPrevious = eyeDrop;
-            eyeDrop = session.gameEdition() == SessionEdition::Java
-                          ? standEye - targetEye
-                          : (standEye - targetEye - eyeDrop) * 0.5f + eyeDrop;
+            const session::VersionRules& rules = session.Rules();
+            const float seatEye = rideSeatKnown ? rules.standingEye : 1.2f;
+            const float drop = rules.standingEye - (rideLock ? seatEye : EyeHeight(session));
+            eyeDropPrevious = rules.easesEyeHeight ? eyeDrop : drop;
+            eyeDrop = rules.easesEyeHeight ? (drop - eyeDrop) * 0.5f + eyeDrop : drop;
         }
 
         if (placement.active) {
@@ -491,15 +473,18 @@ namespace perlin {
         const double x = previous.x + (state.x - previous.x) * t;
         const double y = previous.y + (state.y - previous.y) * t;
         const double z = previous.z + (state.z - previous.z) * t;
-        eyeOffset =
-            static_cast<float>(session.gameEdition() == SessionEdition::Java ? physics::java189::kEyeHeight
-                                                                             : physics::kStandEye) -
-            (session.gameEdition() == SessionEdition::Java
-                 ? eyeDrop
-                 : eyeDropPrevious + (eyeDrop - eyeDropPrevious) * static_cast<float>(t));
+        eyeOffset = session.Rules().standingEye -
+                    (eyeDropPrevious + (eyeDrop - eyeDropPrevious) * static_cast<float>(t));
         const glm::dvec3 offset = correctionOffset.Sample(t);
         camera.x = static_cast<float>(x + offset.x);
         camera.y = static_cast<float>(y + offset.y) + eyeOffset;
         camera.z = static_cast<float>(z + offset.z);
+    }
+
+    float LocalPlayer::EyeHeight(const GameSession& session) const {
+        return session.Rules().eyeHeight(state, {.sneaking = sneaking,
+                                                 .sleeping = session.Player().Sleeping(),
+                                                 .gliding = Gliding(),
+                                                 .horizontal = swimming || crawling || state.spinAttack});
     }
 }

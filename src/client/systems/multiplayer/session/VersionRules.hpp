@@ -1,0 +1,33 @@
+#pragma once
+#include "network/java/JavaVersions.hpp"
+
+#include <cstdint>
+
+namespace perlin {
+    enum class PickRules : uint8_t { Bedrock, Java189, JavaModern };
+}
+
+namespace perlin::physics {
+    struct State;
+}
+
+namespace perlin::session {
+    struct EyePose {
+        bool sneaking = false, sleeping = false, gliding = false;
+        bool horizontal = false;
+    };
+
+    struct VersionRules {
+        float (*eyeHeight)(const physics::State& state, const EyePose& pose);
+        float standingEye;
+        PickRules pick;
+        bool easesEyeHeight = false;
+        bool playerTicksFirst = false;
+        bool offhand = false;
+        bool attackCooldown = false;
+        int bottomY, topY;
+    };
+
+    extern const VersionRules bedrockRules;
+    const VersionRules& javaRules(java::Version version);
+}

@@ -1,0 +1,82 @@
+#include "client/systems/multiplayer/session/VersionRules.hpp"
+
+#include "world/movement/PlayerPhysics.hpp"
+#include "world/movement/java/1.12.2/Physics.hpp"
+
+#include <utility>
+
+namespace perlin::session {
+    namespace {
+        float eyeHeight(const EyePose& pose, float standing, float sneaking) {
+            if (pose.gliding || pose.horizontal) {
+                return 0.4f;
+            }
+            if (pose.sneaking) {
+                return sneaking;
+            }
+            return pose.sleeping ? 0.2f : standing;
+        }
+
+        const VersionRules java189{
+            .eyeHeight =
+                [](const physics::State&, const EyePose& pose) {
+                    return eyeHeight(pose, 1.62f, 1.62f - 0.08f);
+                },
+            .standingEye = 1.62f,
+            .pick = PickRules::Java189,
+            .playerTicksFirst = true,
+            .bottomY = 0,
+            .topY = 255,
+        };
+
+        const VersionRules java1122{
+            .eyeHeight =
+                [](const physics::State& state, const EyePose& pose) {
+                    return physics::java1122::EyeHeight(state, pose.sneaking, pose.sleeping, pose.gliding);
+                },
+            .standingEye = 1.62f,
+            .pick = PickRules::JavaModern,
+            .offhand = true,
+            .attackCooldown = true,
+            .bottomY = 0,
+            .topY = 255,
+        };
+
+        const VersionRules java1201{
+            .eyeHeight =
+                [](const physics::State&, const EyePose& pose) {
+                    return eyeHeight(pose, 1.62f, 1.27f);
+                },
+            .standingEye = 1.62f,
+            .pick = PickRules::JavaModern,
+            .offhand = true,
+            .attackCooldown = true,
+            .bottomY = -64,
+            .topY = 319,
+        };
+    }
+
+    const VersionRules bedrockRules{
+        .eyeHeight =
+            [](const physics::State&, const EyePose& pose) {
+                return eyeHeight(pose, 1.62001f, 1.62001f - 0.35f);
+            },
+        .standingEye = 1.62001f,
+        .pick = PickRules::Bedrock,
+        .easesEyeHeight = true,
+        .bottomY = -64,
+        .topY = 319,
+    };
+
+    const VersionRules& javaRules(java::Version version) {
+        switch (version) {
+        case java::Version::Release189:
+            return java189;
+        case java::Version::Release1122:
+            return java1122;
+        case java::Version::Release1201:
+            return java1201;
+        }
+        std::unreachable();
+    }
+}

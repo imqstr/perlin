@@ -470,13 +470,8 @@ namespace perlin {
         if (java1201) {
             packet.javaCollisionPose = {state.collisionHeight, state.fallDistance, sneak,
                                         travel.leatherBoots};
-            const bool lowPose = Gliding() || swimming || crawling;
-            packet.eyeHeight = lowPose ? 0.4f : sneaking ? 1.27f : physics::java189::kEyeHeight;
-        } else if (modern) {
-            packet.eyeHeight = physics::java1122::EyeHeight(state, sneaking, asleep, Gliding());
-        } else {
-            packet.eyeHeight = sneaking ? physics::java189::kSneakEyeHeight : physics::java189::kEyeHeight;
         }
+        packet.eyeHeight = EyeHeight(session);
         packet.delta[0] = static_cast<float>(state.vx);
         packet.delta[1] = static_cast<float>(state.vy);
         packet.delta[2] = static_cast<float>(state.vz);
