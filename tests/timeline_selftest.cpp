@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <vector>
 #include "client/systems/replay/Timeline.hpp"
 using namespace perlin::replay;
@@ -20,6 +21,10 @@ namespace {
         assert(timeline.RemoveNear(kTimeOfDayTrack, 25, 25));
         assert(timeline.timeOfDay.size() == 1 && timeline.timeOfDay.front().value == 1000);
         assert(!timeline.RemoveNear(kSpeedTrack, 200, 150));
+
+        assert(CloseKeyError("Camera", {}).empty() && CloseKeyError("Camera", {1000, 0, 50}).empty());
+        const std::string error = CloseKeyError("Camera", {2000, 1040, 0, 1000});
+        assert(error.starts_with("Camera keys at 1000 and 1040 ms"));
     }
 
     void CheckExportBoundaries() {

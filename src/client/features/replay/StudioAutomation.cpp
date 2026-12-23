@@ -30,6 +30,18 @@ namespace perlin::replay {
         bool SafePath(const std::string& p) {
             return !p.empty() && p.size() <= kMaxPathBytes && p.find('\0') == std::string::npos;
         }
+        template <class Keys> std::string CloseKeys(const char* track, const Keys& keys) {
+            std::vector<double> times;
+            for (const auto& key : keys)
+                times.push_back(key.timeMs);
+            return CloseKeyError(track, std::move(times));
+        }
+        std::string CloseKeys(const abi::ReplayTimelineData& data) {
+            std::string error = CloseKeys("Camera", data.camera);
+            if (error.empty())
+                error = CloseKeys("Speed", data.speed);
+            return error.empty() ? CloseKeys("Time of day", data.timeOfDay) : error;
+        }
         bool ValidTimeline(const abi::ReplayTimelineData& data, double duration, Timeline& out) {
             if (!TracksFit(data))
                 return false;
@@ -254,6 +266,8 @@ namespace perlin::replay {
             Timeline next;
             if (!replayCtl.Playing() || !ValidTimeline(req.timeline, replayCtl.DurationMs(), next))
                 return fail("Invalid keyframes or no replay open");
+            if (const std::string error = CloseKeys(req.timeline); !error.empty())
+                return fail(error);
             timeline = std::move(next);
             timelineDirty = true;
             if (!timeline.camera.empty())

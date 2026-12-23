@@ -6,6 +6,11 @@ namespace perlin::replay {
     inline constexpr int kTrackCount = 3;
     enum Track : int { kCameraTrack = 0, kSpeedTrack = 1, kTimeOfDayTrack = 2 };
 
+    // A key set closer than this to another one replaces it, so the editor can adjust keys in place.
+    inline constexpr double kKeyMergeMs = 50.0;
+    // Names the first two keys that would merge, for callers whose keys must all survive.
+    std::string CloseKeyError(const char* track, std::vector<double> timesMs);
+
     enum class Interp { Smooth = 0, Linear = 1, Hold = 2, EaseIn = 3, EaseOut = 4, EaseInOut = 5 };
     const char* InterpName(Interp i);
 

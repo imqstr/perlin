@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
+#include <iterator>
 #include <limits>
 
 #include "util/JsonValue.hpp"
@@ -48,7 +50,6 @@ namespace perlin::replay {
     }
 
     namespace {
-        constexpr double kKeyReplacementToleranceMs = 50.0;
         constexpr double kExportBoundaryToleranceMs = 0.01;
         constexpr long long kMaxExportFrames = 100'000'000;
         constexpr double kMaxTimestampMs = std::numeric_limits<std::uint32_t>::max();
@@ -183,7 +184,7 @@ namespace perlin::replay {
     namespace {
         template <class K> void Put(std::vector<K>& v, const K& k) {
             for (K& e : v) {
-                if (std::fabs(e.tMs - k.tMs) < kKeyReplacementToleranceMs) {
+                if (std::fabs(e.tMs - k.tMs) < kKeyMergeMs) {
                     e = k;
                     return;
                 }
@@ -208,6 +209,21 @@ namespace perlin::replay {
             v.erase(v.begin() + static_cast<long>(best));
             return true;
         }
+    }
+
+    std::string CloseKeyError(const char* track, std::vector<double> timesMs) {
+        std::ranges::sort(timesMs);
+        const auto close = std::ranges::adjacent_find(timesMs, [](double a, double b) {
+            return b - a < kKeyMergeMs;
+        });
+        if (close == timesMs.end())
+            return {};
+        char text[160];
+        std::snprintf(text, sizeof text,
+                      "%s keys at %.0f and %.0f ms are less than %.0f ms apart; for a cut, make the key "
+                      "before it a hold",
+                      track, *close, *std::next(close), kKeyMergeMs);
+        return text;
     }
 
     void Timeline::SetCamera(const CamKey& k) {
