@@ -1008,8 +1008,7 @@
           "laying_egg",
           "rider_can_pick",
           "transition_sitting",
-          "eating",
-          "laying_down"
+          "eating"
         ]
       }
     ],
@@ -1019,6 +1018,7 @@
         "type": "zigzag64",
         "big": true,
         "flags": [
+          "laying_down",
           "sneezing",
           "trusting",
           "rolling",
@@ -1081,10 +1081,7 @@
           "body_rotation_always_follows_head",
           "can_use_vertical_movement_action",
           "rotation_locked_to_vehicle",
-          "uses_legacy_friction",
-          "uses_uniform_air_drag",
-          "nameplate_depth_tested",
-          "not_pickable_from_inside"
+          "uses_legacy_friction"
         ]
       }
     ],
@@ -2473,7 +2470,7 @@
           "35": "stop_flying",
           "36": "received_server_data",
           "37": "start_using_item",
-          "38": "internal_update"
+          "38": "swap_offhand"
         }
       }
     ],
@@ -8595,12 +8592,7 @@
         },
         {
           "name": "device_os",
-          "type": [
-            "optionalOnRemaining",
-            {
-              "type": "DeviceOS"
-            }
-          ]
+          "type": "DeviceOS"
         }
       ]
     ],
@@ -8719,7 +8711,7 @@
         },
         {
           "name": "target",
-          "type": "varint"
+          "type": "varint64"
         }
       ]
     ],
@@ -8749,7 +8741,7 @@
       [
         {
           "name": "runtime_id",
-          "type": "varint"
+          "type": "varint64"
         },
         {
           "name": "position",
@@ -8788,7 +8780,7 @@
         },
         {
           "name": "ridden_runtime_id",
-          "type": "varint"
+          "type": "varint64"
         },
         {
           "name": "teleport",
@@ -10745,15 +10737,15 @@
                                               "10": "wildcard_target",
                                               "17": "file_path",
                                               "23": "integer_range",
-                                              "43": "equipment_slots",
-                                              "44": "string",
-                                              "52": "block_position",
-                                              "53": "position",
-                                              "55": "message",
-                                              "58": "raw_text",
-                                              "62": "json",
-                                              "71": "block_states",
-                                              "75": "command"
+                                              "47": "equipment_slots",
+                                              "56": "string",
+                                              "64": "block_position",
+                                              "65": "position",
+                                              "67": "message",
+                                              "70": "raw_text",
+                                              "74": "json",
+                                              "84": "block_states",
+                                              "87": "command"
                                             }
                                           }
                                         ]
@@ -13135,7 +13127,7 @@
           "62": "sneak_released_raw",
           "63": "sneak_pressed_raw",
           "64": "sneak_current_raw",
-          "65": "internal_update"
+          "65": "swap_offhand"
         }
       }
     ],
@@ -15242,11 +15234,11 @@
         },
         {
           "name": "effect_type",
-          "type": "MovementEffectType"
+          "type": "zigzag32"
         },
         {
           "name": "effect_duration",
-          "type": "varint"
+          "type": "zigzag32"
         },
         {
           "name": "tick",

@@ -148,8 +148,7 @@ def handler_report(root, spec, packets, before, after):
     if not packets:
         return ["No packet was flagged by the schema comparison."]
     generator = load_generator(root)
-    overrides = json.loads((root / SPECS / "overrides.json").read_bytes())
-    registry = generator.generate(json.loads(spec.read_bytes()), overrides).registry
+    registry = generator.generate(json.loads(spec.read_bytes())).registry
     classes = {packet_id: cpp_class for packet_id, _, cpp_class, _, _ in registry}
     candidates = {}
     for name in packets:
@@ -177,7 +176,7 @@ def generate(root, output, current, version, protocol, legacy):
     legacy_parts = re.search(r"set\(PERLIN_PROTOCOL_LEGACY_PARTS (\d+)\)", cmake)[1]
     args = [
         sys.executable, "-B", str(root / "tools/protogen/protogen.py"),
-        "--spec", str(current), "--overrides", str(root / SPECS / "overrides.json"),
+        "--spec", str(current),
         "--out", str(output), "--parts", parts, "--legacy-parts", legacy_parts,
         "--version", str(protocol), "--namespace", f"proto{protocol}",
     ]

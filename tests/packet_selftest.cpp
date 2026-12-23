@@ -229,10 +229,10 @@ int main() {
     }
     {
 
-        const std::vector<uint8_t> wire{0xa8, 0xf8, 0xd8, 0xbd, 0xfe, 0xa8, 0xca, 0x6d, 0x00, 0xc0, 0x9c,
-                                        0x44, 0x71, 0x3d, 0xdb, 0x42, 0x00, 0x00, 0x63, 0x44, 0x00, 0x00,
-                                        0x00, 0x00, 0x00, 0x00, 0xb4, 0x42, 0x00, 0x00, 0xb4, 0x42, 0x02,
-                                        0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x63};
+        const std::vector<uint8_t> wire{
+            0xa8, 0xf8, 0xd8, 0xbd, 0xfe, 0xa8, 0xca, 0x6d, 0x00, 0xc0, 0x9c, 0x44, 0x71, 0x3d, 0xdb,
+            0x42, 0x00, 0x00, 0x63, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xb4, 0x42, 0x00, 0x00,
+            0xb4, 0x42, 0x02, 0x00, 0x00, 0x01, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x63};
         MovePlayerPacket captured;
         CHECK(Decode(wire, captured) && captured.runtimeId == 61688408706530344ULL &&
               captured.position.x == 1254.0f && captured.teleport && captured.tick == 99);
@@ -377,6 +377,27 @@ int main() {
         MoveEntityPacket move;
         CHECK(Decode(wire, move) && move.rotation.pitch == 0x10 && move.rotation.yaw == 0x40 &&
               move.rotation.headYaw == 0x41);
+    }
+    for (const int version : {1001, 2168, 2225, 0}) {
+        net::context::SetProtocol(version);
+        std::vector<uint8_t> wire(25, 0);
+        wire[0] = 1;
+        wire.insert(wire.end(), {0x00, 0x01, 0x00});
+        if (version != 1001)
+            wire.push_back(0x00);
+        wire.push_back(0x07);
+        MovePlayerPacket move;
+        CHECK(Decode(wire, move) && !move.teleport && move.onGround && move.tick == 7);
+        CHECK(net::Encode(move) == wire);
+
+        wire.resize(25);
+        wire.insert(wire.end(), {0x02, 0x01, 0x00});
+        if (version != 1001)
+            wire.push_back(0x01);
+        wire.insert(wire.end(), {0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07});
+        CHECK(Decode(wire, move) && move.teleport &&
+              move.teleport->cause == MovePlayerPacketTeleportCause::Command && move.tick == 7);
+        CHECK(net::Encode(move) == wire);
     }
     for (const int version : {944, 975, 1001, 2168, 2193}) {
         net::context::SetProtocol(version);

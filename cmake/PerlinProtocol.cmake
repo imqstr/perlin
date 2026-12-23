@@ -32,7 +32,6 @@ add_custom_command(
     OUTPUT ${PERLIN_PROTOCOL_HEADERS} ${PERLIN_PROTOCOL_SOURCES} ${PERLIN_PROTOCOL_ROUNDTRIP} ${PERLIN_PROTOCOL_JSON}
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/protogen.py"
             --spec "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/bedrock-1.26.70.json"
-            --overrides "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/overrides.json"
             --out "${PERLIN_PROTOCOL_OUT}"
             --parts ${PERLIN_PROTOCOL_CODEC_COUNT}
             --legacy-parts ${PERLIN_PROTOCOL_LEGACY_PARTS}
@@ -43,7 +42,6 @@ add_custom_command(
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/bridge.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/schema.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/bedrock-1.26.70.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/overrides.json"
             ${PERLIN_PROTOCOL_LEGACY_SPECS}
     COMMENT "Generating protocol codecs"
     VERBATIM)

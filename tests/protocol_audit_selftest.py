@@ -39,7 +39,7 @@ def switch_fixture():
             }]},
             {"name": "tail", "type": "u8"},
         ]],
-    }}, {})
+    }})
     gen.named_type("SharedDefaultSwitch")
     gen.named_type("VoidDefaultSwitch")
     decls = PROTOGEN.order_decls(gen.decls)
@@ -123,7 +123,7 @@ class AuditTests(unittest.TestCase):
         for relative in ("tools/protogen/specs/bedrock-1.26.70.json", "tools/protogen/specs/legacy/bedrock-1.26.60.json"):
             with self.subTest(schema=relative):
                 path = ROOT / relative
-                data = AUDIT.make_inventory(ROOT, path, ROOT / "tools/protogen/specs/overrides.json")
+                data = AUDIT.make_inventory(ROOT, path)
                 spec = json.loads(path.read_text())
                 expected = next(f["type"][1]["mappings"] for f in spec["types"]["mcpe_packet"][1] if f["name"] == "name")
                 self.assertEqual({p["id"] for p in data["packets"]}, {int(i) for i in expected})
@@ -133,8 +133,7 @@ class AuditTests(unittest.TestCase):
 
     def test_live_handler_types_exist_in_current_schema(self):
         spec = json.loads((ROOT / "tools/protogen/specs/bedrock-1.26.70.json").read_text())
-        overrides = json.loads((ROOT / "tools/protogen/specs/overrides.json").read_text())
-        generated = PROTOGEN.generate(spec, overrides)
+        generated = PROTOGEN.generate(spec)
         known = {row[2] for row in generated.registry}
         candidates = set()
         for path in (ROOT / "src").rglob("*.cpp"):
@@ -146,15 +145,13 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(unknown, {}, "Handler references an unavailable generated packet type")
 
     def test_debug_packet_registrations_match_all_supported_schemas(self):
-        overrides = json.loads((ROOT / "tools/protogen/specs/overrides.json").read_text())
         expected = {164: ("debug_renderer", "DebugRendererPacket"),
                     328: ("server_script_debug_drawer", "ServerScriptDebugDrawerPacket")}
         paths = sorted((ROOT / "tools/protogen/specs").rglob("bedrock-*.json"))
         for path in paths:
             with self.subTest(schema=path.name):
                 spec = json.loads(path.read_text())
-                effective = PROTOGEN.legacy_overrides(spec, overrides) if "legacy" in path.parts else overrides
-                generated = PROTOGEN.generate(spec, effective)
+                generated = PROTOGEN.generate(spec)
                 actual = {number: (name, cpp_class) for number, name, cpp_class, mode, _ in generated.registry
                           if number in expected and mode == "generated"}
                 self.assertEqual(actual, expected)
@@ -163,11 +160,21 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(AUDIT.receive_status(evidence[name]["handlers"]), "explicit_no_op", name)
 
     def test_protocol_enum_matches_the_reference_build(self):
-        for relative in ("tools/protogen/specs/bedrock-1.26.70.json", "tools/protogen/specs/legacy/bedrock-1.26.60.json"):
+        for relative, name in (("bedrock-1.26.70.json", "swap_offhand"),
+                               ("legacy/bedrock-1.26.60.json", "internal_update")):
             with self.subTest(schema=relative):
-                types = json.loads((ROOT / relative).read_text())["types"]
-                self.assertEqual(types["InputData"][1]["mappings"]["65"], "internal_update")
-                self.assertEqual(types["Action"][1]["mappings"]["38"], "internal_update")
+                types = json.loads((ROOT / "tools/protogen/specs" / relative).read_text())["types"]
+                self.assertEqual(types["InputData"][1]["mappings"]["65"], name)
+                self.assertEqual(types["Action"][1]["mappings"]["38"], name)
+
+    def test_actor_flags_fill_two_64_bit_words(self):
+        for path in sorted((ROOT / "tools/protogen/specs").rglob("bedrock-*.json")):
+            with self.subTest(schema=path.name):
+                types = json.loads(path.read_text())["types"]
+                first, second = (types[name][1]["flags"] for name in ("MetadataFlags1", "MetadataFlags2"))
+                self.assertEqual(len(first), 64)
+                self.assertLessEqual(len(second), 64)
+                self.assertEqual((first[-1], second[0], second[12]), ("eating", "laying_down", "sleeping"))
 
     def test_reference_handlers_require_the_same_executable_catalog(self):
         packet = {"packet_id": 1, "name": "TestPacket", "get_name_rva": "0x1000",

@@ -7,7 +7,7 @@ import os
 import sys
 
 from bridge import Bridge, expand
-from schema import GenError, defer_incomplete, emit_codec, generate, legacy_overrides, order_decls, words
+from schema import GenError, defer_incomplete, emit_codec, generate, order_decls, words
 
 
 def emit_namespace(
@@ -58,14 +58,9 @@ def emit_namespace(
     write_if_changed(os.path.join(out_dir, "Types.hpp"), "\n".join(hdr) + "\n")
 
     pk = ["#pragma once", f'#include "{prefix}/Types.hpp"', ""]
-    for number, name, struct, mode, info in registry:
-        if mode == "custom":
-            pk.append(f'#include "{info}"')
     pk += ["", "namespace perlin::" + namespace + " {", ""]
     by_name = {d.name: d for d in packet_decls}
     for number, name, struct, mode, info in registry:
-        if mode == "custom":
-            continue
         decl = by_name[struct]
         lines = list(decl.lines)
         lines.insert(len(lines) - 1, f"    static constexpr uint32_t kId = {number};")
@@ -111,7 +106,6 @@ def emit_namespace(
             "using net::Pick;",
             "using net::PickAt;",
             "using net::Present;",
-            "using net::PresentIfRemaining;",
             "}",
             "",
         ]
@@ -321,11 +315,9 @@ def emit_bridge(bridge, cur, legacy, version, cur_ns, old_ns, out_dir, packets):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--spec", required=True)
-    ap.add_argument("--overrides")
     ap.add_argument("--out", required=True)
     ap.add_argument("--parts", type=int, default=6)
     ap.add_argument("--legacy-parts", type=int, default=2)
-    ap.add_argument("--list", action="store_true")
     ap.add_argument("--namespace", default="proto2259")
     ap.add_argument("--version", type=int, default=2259)
     ap.add_argument("--legacy", action="append", default=[], help="protocol=spec.json")
@@ -333,15 +325,14 @@ def main():
     opts = ap.parse_args()
 
     spec = json.load(open(opts.spec))
-    overrides = json.load(open(opts.overrides)) if opts.overrides else {}
-    cur = generate(spec, overrides)
+    cur = generate(spec)
 
     legacies = []
     for item in opts.legacy:
         version, path = item.split("=", 1)
         version = int(version)
         lspec = json.load(open(path))
-        legacies.append((version, lspec, generate(lspec, legacy_overrides(lspec, overrides))))
+        legacies.append((version, lspec, generate(lspec)))
     legacies.sort(key=lambda x: x[0])
 
     cur_gen_types = cur.gen.types

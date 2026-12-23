@@ -18,7 +18,7 @@ The tool verifies `protocol.json` and both block files against the release manif
 | `ready` | Rerun with `--write` to update the worktree and run verification. |
 | `review` | Review the wire diff and the listed handlers before applying the release. |
 
-A changed wire format needs a reviewed ProtoDef spec based on the current file in `tools/protogen/specs`. Translate the changed packet definitions, adjust `overrides.json` when the packet uses a custom codec, and update the affected handlers if the wire or behavior requires it. Confirm ambiguous changes against the corresponding official executable or packet evidence. A wire change under the same protocol number requires separate investigation because that number selects the codec for both versions.
+A changed wire format needs a reviewed ProtoDef spec based on the current file in `tools/protogen/specs`. Translate the changed packet definitions and update the affected handlers if the wire or behavior requires it. Confirm ambiguous changes against the corresponding official executable or packet evidence. A wire change under the same protocol number requires separate investigation because that number selects the codec for both versions.
 
 ```sh
 python3 -B tools/bedrock_update.py --release "$bedrock_release_tag" \

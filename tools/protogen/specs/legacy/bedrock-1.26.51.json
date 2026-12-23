@@ -8529,12 +8529,7 @@
         },
         {
           "name": "device_os",
-          "type": [
-            "optionalOnRemaining",
-            {
-              "type": "DeviceOS"
-            }
-          ]
+          "type": "DeviceOS"
         }
       ]
     ],
@@ -8646,7 +8641,7 @@
         },
         {
           "name": "target",
-          "type": "varint"
+          "type": "varint64"
         }
       ]
     ],
@@ -8676,7 +8671,7 @@
       [
         {
           "name": "runtime_id",
-          "type": "varint"
+          "type": "varint64"
         },
         {
           "name": "position",
@@ -8715,7 +8710,7 @@
         },
         {
           "name": "ridden_runtime_id",
-          "type": "varint"
+          "type": "varint64"
         },
         {
           "name": "teleport",
@@ -10664,15 +10659,15 @@
                                               "10": "wildcard_target",
                                               "17": "file_path",
                                               "23": "integer_range",
-                                              "43": "equipment_slots",
-                                              "44": "string",
-                                              "52": "block_position",
-                                              "53": "position",
-                                              "55": "message",
-                                              "58": "raw_text",
-                                              "62": "json",
-                                              "71": "block_states",
-                                              "75": "command"
+                                              "47": "equipment_slots",
+                                              "56": "string",
+                                              "64": "block_position",
+                                              "65": "position",
+                                              "67": "message",
+                                              "70": "raw_text",
+                                              "74": "json",
+                                              "84": "block_states",
+                                              "87": "command"
                                             }
                                           }
                                         ]
@@ -15109,11 +15104,11 @@
         },
         {
           "name": "effect_type",
-          "type": "MovementEffectType"
+          "type": "zigzag32"
         },
         {
           "name": "effect_duration",
-          "type": "varint"
+          "type": "zigzag32"
         },
         {
           "name": "tick",

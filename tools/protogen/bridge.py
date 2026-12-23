@@ -68,8 +68,6 @@ def shape(gen, expr, depth=0):
         return Shape("array", None, args, "fixed" if fixed else "vector")
     if kind == "option":
         return Shape("option", None, args)
-    if kind == "optionalOnRemaining":
-        return Shape("option", None, args["type"])
     if kind == "bitflags":
         return Shape("flags", PRIMITIVES[args["type"]][0], args)
     if kind == "pstring":
