@@ -106,9 +106,12 @@ namespace perlin {
     void LocalPlayer::SteerVehicle(const entity::Entity* vehicle, const RiderInput& rider) {
         const auto move = physics::ProcessMoveInput(rider.forward, rider.strafe, false, false);
         if (vehicle && isBoat(*vehicle)) {
-            auto& boat = mounted<RidingBoat>(actors, self, *vehicle, boatFrom);
-            boat.vehicle.leashed = (vehicle->flags & Flags::Leashed) != 0;
-            boat.steering = {.moveX = -move.strafe, .moveZ = move.forward, .controlled = true};
+            mounted<RidingBoat>(actors, self, *vehicle, boatFrom).steering = {
+                .moveX = -move.strafe,
+                .moveZ = move.forward,
+                .controlled = true,
+                .leashed = (vehicle->flags & Flags::Leashed) != 0,
+            };
         } else {
             actors.remove<RidingBoat>(self);
         }

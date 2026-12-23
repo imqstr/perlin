@@ -101,10 +101,10 @@ namespace perlin::physics::vehicle {
             return vy;
         }
 
-        void Friction(Boat& b, const World& world) {
+        void Friction(Boat& b, bool leashed, const World& world) {
             const Cell c = FloorCell(b.x, b.y, b.z);
 
-            b.friction = b.leashed ? F32(0x3f68f5c3) : 1.0f;
+            b.friction = leashed ? F32(0x3f68f5c3) : 1.0f;
             b.uncontrolled = true;
             const float water = F32(0x3f666666);
             if (AtSurface(world, b.x, b.y, b.z)) {
@@ -252,7 +252,7 @@ namespace perlin::physics::vehicle {
             PaddleForce(b.paddles, 1, right);
             ++b.paddles.tick;
         }
-        Friction(b, world);
+        Friction(b, input.leashed, world);
         Control(b, input.controlled);
 
         const BoxMove moved = MoveBox(world, b.Bounds(), b.vx, b.vy, b.vz, b.onGround, b.recovery);
@@ -266,7 +266,7 @@ namespace perlin::physics::vehicle {
         b.horizontalCollision = moved.horizontalCollision;
         b.verticalCollision = moved.verticalCollision;
 
-        b.vy = Buoyant(b.x, b.y, b.z, b.vx, b.vy, b.vz, b.waveTimer, b.atSurface, b.submerged, b.leashed,
+        b.vy = Buoyant(b.x, b.y, b.z, b.vx, b.vy, b.vz, b.waveTimer, b.atSurface, b.submerged, input.leashed,
                        buoyancy, world);
     }
 

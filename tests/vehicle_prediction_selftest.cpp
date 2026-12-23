@@ -5,6 +5,7 @@
 #include "client/systems/player/component/VehicleMoved.hpp"
 #include "client/systems/player/system/VehicleTick.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <entt/entity/registry.hpp>
 
@@ -108,6 +109,25 @@ namespace {
         check(ride.correct({.tick = 2, .pos = {5, 64, 5}}),
               "a tick that was not sent does not hide the later ones");
     }
+
+    void testLeash() {
+        Ride<RidingBoat> ride;
+        ride.riding.vehicle.y = 90;
+        ride.riding.vehicle.vx = 0.5f;
+        ride.riding.steering.leashed = true;
+        ride.tick();
+        ride.tick();
+        ride.riding.steering.leashed = false;
+        for (int i = 0; i < 6; ++i) {
+            ride.tick();
+        }
+        auto moved = ride.confirm(0);
+        moved.pos[0] += 3;
+        const double expected = poseOf(ride.riding.vehicle).position.x + 3;
+        check(ride.correct(moved), "a wrong tick moves the leashed boat");
+        check(std::abs(poseOf(ride.riding.vehicle).position.x - expected) < 1e-3,
+              "a boat freed from its leash is driven again without it");
+    }
 }
 
 int main() {
@@ -125,6 +145,7 @@ int main() {
 
     testLimit();
     testUnsent();
+    testLeash();
 
     std::puts(failures ? "vehicle prediction selftest FAILED" : "vehicle prediction selftest ok");
     return failures ? 1 : 0;

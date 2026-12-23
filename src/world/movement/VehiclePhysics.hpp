@@ -84,8 +84,6 @@ namespace perlin::physics::vehicle {
         bool onGround = false;
         bool horizontalCollision = false, verticalCollision = false;
 
-        bool leashed = false;
-
         bool uncontrolled = false;
         int32_t submergedTicks = 0;
         float angularVelocity = 0;
@@ -103,6 +101,7 @@ namespace perlin::physics::vehicle {
 
         float moveX = 0, moveZ = 0;
         bool controlled = false;
+        bool leashed = false;
     };
 
     void PaddleIntent(float moveX, float moveZ, float& left, float& right);
