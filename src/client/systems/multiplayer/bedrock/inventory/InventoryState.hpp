@@ -41,6 +41,8 @@ namespace perlin::bedrock {
         void ApplyPendingWindow();
         int chestWindow = -1;
         proto::ContainerSlotType chestSlotType = proto::ContainerSlotType::Container;
+        // A shulker box holds anything but a shulker box.
+        bool Refuses(int address, const session::ItemStackInfo& item) const;
         // Session of the open 26.70 virtual container (VirtualContainerOpen), closed with
         // VirtualContainerClose instead of ContainerClose; set when the server asked to close it.
         std::optional<uint64_t> virtualContainerSession;

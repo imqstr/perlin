@@ -57,6 +57,10 @@ namespace perlin {
         auto& palette = game.blockPalette;
         const auto& rules = game.javaSession->Rules();
         const auto name = rules.blockName(value);
+        if (name.ends_with("_shulker_box")) {
+            play.blocksKnown[value] = true;
+            return play.blocks[value] = palette.ShulkerBox(name, value & 7);
+        }
         int32_t hash = palette.FindHashMatching(name, rules.blockProperties(value));
         // 1.12.2 names that Bedrock spells differently (these fell back to stone).
         if (!hash && name == "minecraft:end_stone_bricks")

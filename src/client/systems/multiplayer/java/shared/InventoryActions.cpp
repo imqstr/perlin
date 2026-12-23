@@ -518,6 +518,8 @@ namespace perlin {
         if (view.name == "minecraft:player_head")
             view.headTexture = std::move(details.headTexture);
         view.lore = std::move(details.lore);
+        for (auto& stack : details.contents)
+            view.contents.push_back({std::move(stack.id), stack.damage, stack.count, std::move(stack.name)});
         view.enchants = std::move(details.enchants);
         view.canDestroy = std::move(details.canDestroy);
         view.hasColor = details.color >= 0;

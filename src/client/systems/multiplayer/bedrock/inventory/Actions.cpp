@@ -104,8 +104,13 @@ namespace perlin {
         s.stackId = raw.stackId.value_or(0);
     }
 
+    bool bedrock::InventoryState::Refuses(int address, const session::ItemStackInfo& item) const {
+        return chestSlotType == ContainerSlotType::Shulker && address >= inventory::kChest0 &&
+               address < inventory::kTotal && item.name.ends_with("shulker_box");
+    }
+
     bool bedrock::InventoryState::InventoryMover::Move(int src, int dst, int n) {
-        if (src == dst)
+        if (src == dst || items.Refuses(dst, items.Info(src)))
             return false;
         auto& sourceInfo = items.Info(src);
         auto& destinationInfo = items.Info(dst);
@@ -169,7 +174,8 @@ namespace perlin {
     bool bedrock::InventoryState::InventoryMover::Swap(int a, int b) {
         if (a == b || items.Raw(a).count != items.Info(a).count ||
             items.Raw(b).count != items.Info(b).count || LockedInSlot(items.Raw(a)) ||
-            LockedInSlot(items.Raw(b)) ||
+            LockedInSlot(items.Raw(b)) || items.Refuses(b, items.Info(a)) ||
+            items.Refuses(a, items.Info(b)) ||
             items.Info(a).count > inventory::SlotCapacity(b, StackLimit(items.Info(a).name)) ||
             items.Info(b).count > inventory::SlotCapacity(a, StackLimit(items.Info(b).name)))
             return false;

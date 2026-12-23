@@ -4,6 +4,7 @@
 #include "client/systems/model/DialFrames.hpp"
 #include "client/systems/model/EffectData.hpp"
 #include "client/systems/model/HudStyle.hpp"
+#include "client/systems/model/StoredItem.hpp"
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -30,6 +31,7 @@ namespace perlin::ui {
         int nbtTags = 0;
         std::vector<std::pair<int, int>> enchants;
         std::vector<std::string> lore;
+        std::vector<StoredItem> contents;
         std::vector<std::string> canDestroy;
         std::string headTexture;
         CrossbowState crossbow;
@@ -54,9 +56,9 @@ namespace perlin::ui {
             return name == o.name && count == o.count && aux == o.aux && blockRuntimeId == o.blockRuntimeId &&
                    maxDamage == o.maxDamage && enchanted == o.enchanted && customName == o.customName &&
                    hasColor == o.hasColor && color == o.color && nbtTags == o.nbtTags &&
-                   enchants == o.enchants && lore == o.lore && canDestroy == o.canDestroy &&
-                   canPlaceOn == o.canPlaceOn && headTexture == o.headTexture && crossbow == o.crossbow &&
-                   mapId == o.mapId;
+                   enchants == o.enchants && lore == o.lore && contents == o.contents &&
+                   canDestroy == o.canDestroy && canPlaceOn == o.canPlaceOn && headTexture == o.headTexture &&
+                   crossbow == o.crossbow && mapId == o.mapId;
         }
     };
 

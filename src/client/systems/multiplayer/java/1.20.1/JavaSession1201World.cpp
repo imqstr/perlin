@@ -408,6 +408,11 @@ namespace perlin {
         // whose Java name differs from Bedrock's: resolve them from the decoded state.
         {
             const auto slot = java::v763::StateOffset(state);
+            if (name.ends_with("shulker_box") && slot.count == std::size(kFacing6)) {
+                const auto box =
+                    game.blockPalette.ShulkerBox(std::string(BedrockName(name)), kFacing6[slot.offset]);
+                return game.javaPlay.modernBlocks.emplace(state, std::pair{box, raw}).first->second;
+            }
             std::string bedrock;
             Props props;
             if (raw && slot.count && DecodeAppearance(name, slot.offset, slot.count, bedrock, props)) {

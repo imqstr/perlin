@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/systems/model/CrossbowState.hpp"
+#include "client/systems/model/StoredItem.hpp"
 #include "client/systems/multiplayer/BookDocument.hpp"
 #include <cstdint>
 #include <optional>
@@ -25,6 +26,7 @@ namespace perlin {
         std::vector<std::pair<int, int>> enchants;
         std::vector<std::pair<int, int>> activeEnchants;
         std::vector<std::string> lore;
+        std::vector<StoredItem> contents;
         std::vector<book::Page> bookPages;
         std::string bookTitle, bookAuthor;
 

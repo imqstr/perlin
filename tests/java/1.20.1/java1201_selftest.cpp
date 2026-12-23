@@ -1555,6 +1555,14 @@ namespace {
         Check(inventory.player[44] == sword && Empty(inventory.container[0]) && Empty(inventory.container[1]),
               "grindstone result starts at end of hotbar and consumes both tools");
 
+        const auto box = *v763::MenuLayout(19);
+        inventory.ResetPlayer();
+        inventory.Open(7, *DescribeWindow(box.type, box.slots, true));
+        Check(inventory.kind == WindowKind::ShulkerBox && inventory.container.size() == 27 &&
+                  inventory.Valid(0, sword) && !inventory.Valid(0, MenuStack("minecraft:red_shulker_box")) &&
+                  !inventory.Valid(0, MenuStack("minecraft:shulker_box")),
+              "a shulker box holds anything but a shulker box");
+
         open(16, WindowKind::Lectern, 1);
         Nbt data = Nbt::MakeCompound();
         Nbt pages = Nbt::MakeList(Nbt::String);

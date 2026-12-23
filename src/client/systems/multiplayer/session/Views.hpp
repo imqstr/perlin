@@ -5,6 +5,7 @@
 #include "network/java/JavaPlayState.hpp"
 #include "client/systems/model/EntityTracker.hpp"
 #include "client/systems/model/MapMarker.hpp"
+#include "client/systems/model/StoredItem.hpp"
 #include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "client/systems/multiplayer/session/VehicleCorrection.hpp"
 #include "network/java/JavaWindows.hpp"
@@ -245,6 +246,7 @@ namespace perlin::session {
         int nbtTags = 0;
         std::vector<std::pair<int, int>> enchants;
         std::vector<std::string> lore;
+        std::vector<StoredItem> contents;
 
         std::vector<std::string> canDestroy;
         int networkId = 0;

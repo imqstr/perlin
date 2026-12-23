@@ -46,7 +46,8 @@ namespace perlin::entity {
         DoubleCopperChest,
         DoubleExposedCopperChest,
         DoubleWeatheredCopperChest,
-        DoubleOxidizedCopperChest
+        DoubleOxidizedCopperChest,
+        ShulkerBox
     };
 
     struct BlockEntityDraw {
@@ -54,6 +55,7 @@ namespace perlin::entity {
         BlockEntityModel model = BlockEntityModel::SkeletonSkull;
         std::vector<std::pair<std::string, int>> patterns;
         bool onWall = false;
+        int face = 1;
         float lid = 0.0f;
         Kind kind = Kind::Bed;
         glm::dvec3 origin{0.0};

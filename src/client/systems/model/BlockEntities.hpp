@@ -30,6 +30,7 @@ namespace perlin {
         std::string nbt;
         std::string headTexture;
         int skullType = -1;
+        int facing = -1;
     };
 
     class BlockEntityStore {
@@ -42,6 +43,8 @@ namespace perlin {
         void TakeFrom(BlockEntityStore& other);
         size_t Size() const;
         void SetLidOpen(int x, int y, int z, bool open);
+        // How far the lid is on its way, at an even pace. A chest lid slows down before it stops.
+        float LidProgress(int x, int y, int z) const;
         float LidOpenness(int x, int y, int z) const;
 
     private:

@@ -15,6 +15,16 @@ namespace perlin::entity {
                                          "pink",  "gray",   "silver",  "cyan",       "purple", "blue",
                                          "brown", "green",  "red",     "black"};
 
+        const char* const kShulkerBoxes[] = {
+            "minecraft:white_shulker_box",      "minecraft:orange_shulker_box",
+            "minecraft:magenta_shulker_box",    "minecraft:light_blue_shulker_box",
+            "minecraft:yellow_shulker_box",     "minecraft:lime_shulker_box",
+            "minecraft:pink_shulker_box",       "minecraft:gray_shulker_box",
+            "minecraft:light_gray_shulker_box", "minecraft:cyan_shulker_box",
+            "minecraft:purple_shulker_box",     "minecraft:blue_shulker_box",
+            "minecraft:brown_shulker_box",      "minecraft:green_shulker_box",
+            "minecraft:red_shulker_box",        "minecraft:black_shulker_box"};
+
         std::vector<std::string> WrapSignText(const ui::McFont& font, const std::string& text, float maxWidth,
                                               int maxLines) {
             std::vector<std::string> lines;
@@ -60,6 +70,7 @@ namespace perlin::entity {
             std::vector<SkullBox> boxes;
             int flagPart = -1;
             int lidPart = -1;
+            bool screwLid = false;
             const char* block = "minecraft:player_head";
         };
 
@@ -187,21 +198,38 @@ namespace perlin::entity {
                 for (const auto trapped :
                      {BlockEntityModel::TrappedChest, BlockEntityModel::DoubleTrappedChest})
                     m[static_cast<size_t>(trapped)].block = "minecraft:trapped_chest";
+                SkullModelDef shulker{"textures/entity/shulker/shulker_undyed",
+                                      64,
+                                      64,
+                                      {{-1, glm::vec3(0.0f), glm::vec3(0.0f), 1.0f},
+                                       {0, glm::vec3(0.0f), glm::vec3(0.0f), 1.0f}},
+                                      {{0, -8, -8, -8, 16, 8, 16, 0, 28, 0, false},
+                                       {1, -8, -16, -8, 16, 12, 16, 0, 0, 0, false}}};
+                shulker.lidPart = 1;
+                shulker.screwLid = true;
+                shulker.block = "minecraft:undyed_shulker_box";
+                m.push_back(std::move(shulker));
                 return m;
             }();
             return models[static_cast<size_t>(model)];
         }
 
-        glm::mat4 SkullPartMatrix(const SkullModelDef& def, int part, float flagXRot = 0.0f) {
+        // How far the flag or the lid is from its rest pose.
+        struct PartMotion {
+            glm::vec3 shift{0.0f}, turn{0.0f};
+        };
+
+        glm::mat4 SkullPartMatrix(const SkullModelDef& def, int part, const PartMotion& motion = {}) {
             if (part < 0)
                 return glm::mat4(1.0f);
             const SkullPart& p = def.parts[static_cast<size_t>(part)];
-            glm::mat4 m = SkullPartMatrix(def, p.parent, flagXRot);
-            m = glm::translate(m, p.offset);
-            m = glm::rotate(m, p.rotation.z, glm::vec3(0, 0, 1));
-            m = glm::rotate(m, p.rotation.y, glm::vec3(0, 1, 0));
-            m = glm::rotate(m, p.rotation.x + (part == def.flagPart || part == def.lidPart ? flagXRot : 0.0f),
-                            glm::vec3(1, 0, 0));
+            const PartMotion own = part == def.flagPart || part == def.lidPart ? motion : PartMotion{};
+            const glm::vec3 turn = p.rotation + own.turn;
+            glm::mat4 m = SkullPartMatrix(def, p.parent, motion);
+            m = glm::translate(m, p.offset + own.shift);
+            m = glm::rotate(m, turn.z, glm::vec3(0, 0, 1));
+            m = glm::rotate(m, turn.y, glm::vec3(0, 1, 0));
+            m = glm::rotate(m, turn.x, glm::vec3(1, 0, 0));
             return glm::scale(m, glm::vec3(p.scale));
         }
 
@@ -347,8 +375,22 @@ namespace perlin::entity {
             emitPiece(kHead, 3, -1.0f);
         }
 
-        float LidRotation(const BlockEntityDraw& d) {
-            return -d.lid * 1.5707963f;
+        PartMotion LidMotion(const SkullModelDef& def, const BlockEntityDraw& d) {
+            if (def.screwLid)
+                return {.shift = {0.0f, -8.0f * d.lid, 0.0f}, .turn = {0.0f, 270.0f * kDeg * d.lid, 0.0f}};
+            return {.turn = {-d.lid * 1.5707963f, 0.0f, 0.0f}};
+        }
+
+        // Turns a block that stands on the ground so that its top points at the face.
+        glm::mat4 FaceTurn(int face, glm::vec3 centre) {
+            constexpr float tilt[] = {180, 0, 90, 90, 90, 90}, spin[] = {0, 0, 180, 0, 90, -90};
+            // Just inside the block, so it never fights with a neighbour for the same pixels.
+            constexpr float inset = 0.9995f;
+            glm::mat4 m = glm::translate(glm::mat4(1.0f), centre);
+            m = glm::rotate(m, tilt[face] * kDeg, glm::vec3(1, 0, 0));
+            m = glm::rotate(m, spin[face] * kDeg, glm::vec3(0, 0, 1));
+            m = glm::scale(m, glm::vec3(inset));
+            return glm::translate(m, -centre);
         }
 
         glm::mat4 SkullPlacement(const BlockEntityDraw& d, glm::vec3 base) {
@@ -358,7 +400,7 @@ namespace perlin::entity {
             if (d.onWall)
                 place = glm::translate(place, glm::vec3(0.0f, 0.0f, 0.25f));
             place = glm::scale(place, glm::vec3(-1.0f / 16.0f, -1.0f / 16.0f, 1.0f / 16.0f));
-            return place;
+            return d.model == BlockEntityModel::ShulkerBox ? FaceTurn(d.face, base + 0.5f) * place : place;
         }
 
         void EmitModel(std::map<std::string, OverlayMeshBatch>& models, const BlockEntityDraw& d,
@@ -367,18 +409,18 @@ namespace perlin::entity {
             const SkullModelDef& def = SkullModelFor(d.model);
             const bool banner = def.flagPart >= 0;
             const glm::mat4 place = SkullPlacement(d, base);
-            float flagXRot = 0.0f;
+            PartMotion motion;
             if (banner) {
                 const double t =
                     worldTicks + static_cast<double>(d.origin.x * 7.0 + d.origin.y * 9.0 + d.origin.z * 13.0);
                 const float phase = static_cast<float>(t - std::floor(t / 100.0) * 100.0) / 100.0f;
-                flagXRot = (-0.0125f + 0.01f * std::cos(6.2831853f * phase)) * 3.14159265f;
+                motion.turn.x = (-0.0125f + 0.01f * std::cos(6.2831853f * phase)) * 3.14159265f;
             }
             if (def.lidPart >= 0)
-                flagXRot = LidRotation(d);
+                motion = LidMotion(def, d);
             const auto emitBox = [&](OverlayMeshBatch& batch, const SkullBox& b, float extraGrow,
                                      const glm::vec3& tint) {
-                const glm::mat4 m = place * SkullPartMatrix(def, b.part, flagXRot);
+                const glm::mat4 m = place * SkullPartMatrix(def, b.part, motion);
                 const float g = b.grow + extraGrow;
                 float x0 = b.x - g, x1 = b.x + b.w + g;
                 const float y0 = b.y - g, y1 = b.y + b.h + g, z0 = b.z - g, z1 = b.z + b.d + g;
@@ -416,11 +458,14 @@ namespace perlin::entity {
                                  static_cast<float>((rgb >> 8) & 0xFF), static_cast<float>(rgb & 0xFF)) /
                        255.0f;
             };
-            const std::string texture = d.model == BlockEntityModel::PlayerHead && !d.headTexture.empty()
-                                            ? "profile-head:" + d.headTexture
-                                            : def.texture;
+            const bool dyed = d.model == BlockEntityModel::ShulkerBox && d.color >= 0;
+            const std::string texture =
+                dyed ? std::string("textures/entity/shulker/shulker_") + kDyeNames[d.color]
+                : d.model == BlockEntityModel::PlayerHead && !d.headTexture.empty()
+                    ? "profile-head:" + d.headTexture
+                    : def.texture;
             OverlayMeshBatch& batch = models[texture];
-            batch.block = def.block;
+            batch.block = dyed ? kShulkerBoxes[d.color] : def.block;
             for (const SkullBox& b : def.boxes)
                 emitBox(batch, b, 0.0f,
                         banner && b.part == def.flagPart ? dyeTint(d.color) : glm::vec3(1.0f));
@@ -564,7 +609,7 @@ namespace perlin::entity {
                     continue;
             }
             for (const auto& box : def.boxes) {
-                const auto posed = place * SkullPartMatrix(def, box.part, LidRotation(d));
+                const auto posed = place * SkullPartMatrix(def, box.part, LidMotion(def, d));
                 const auto rest = SkullPartMatrix(def, box.part);
                 const auto closed = place * rest;
                 glm::vec3 lo(box.x, box.y, box.z), hi = lo + glm::vec3(box.w, box.h, box.d);
@@ -579,6 +624,8 @@ namespace perlin::entity {
                     continue;
                 for (int axis = 0; axis < 3; ++axis) {
                     const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+                    const glm::vec3 normal = glm::abs(glm::vec3(closed[axis]));
+                    const bool flat = normal.y > normal.x && normal.y > normal.z;
                     for (int side : {0, 1}) {
                         if (axis == 0 && (side ? cutRight : cutLeft))
                             continue;
@@ -590,8 +637,8 @@ namespace perlin::entity {
                             p[v] = (corner & 2) ? hi[v] : lo[v];
                             // Project once in the closed pose so the pattern follows the lid.
                             const glm::vec3 q(closed * glm::vec4(p, 1));
-                            const float a = std::abs(closed[axis].x) > std::abs(closed[axis].z) ? q.z : q.x;
-                            const float b = axis == 1 ? q.z : 1 - q.y;
+                            const float a = !flat && normal.x > normal.z ? q.z : q.x;
+                            const float b = flat ? q.z : 1 - q.y;
                             constexpr float offset = 0.002f * 16; // model pixels
                             p[axis] += side ? offset : -offset;
                             const glm::vec3 pos(posed * glm::vec4(p, 1));

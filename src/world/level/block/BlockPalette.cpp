@@ -622,6 +622,14 @@ namespace perlin {
         return best;
     }
 
+    uint16_t BlockPalette::ShulkerBox(const std::string& name, int face) {
+        std::vector<std::pair<std::string, StateValue>> states{
+            {"facing_direction", {StateValue::Int, face, {}}}};
+        const int32_t hash = HashState(name, states);
+        LearnState(hash, name, std::move(states));
+        return Intern(hash);
+    }
+
     uint16_t BlockPalette::LadderFacing(int face) {
         if (face < 2 || face > 5)
             return 0;

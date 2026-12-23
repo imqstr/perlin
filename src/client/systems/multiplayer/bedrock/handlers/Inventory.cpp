@@ -550,7 +550,7 @@ namespace perlin {
                                       : has("barrel")    ? ContainerSlotType::Barrel
                                                          : ContainerSlotType::Container;
                 slots.chestTitle = has("ender_chest")   ? "container.enderchest"
-                                   : has("shulker_box") ? "container.shulkerBox"
+                                   : has("shulker_box") ? "container.shulkerbox"
                                    : has("barrel")      ? "container.barrel"
                                                         : "container.chest";
                 slots.chestFitRows = actorOwned;

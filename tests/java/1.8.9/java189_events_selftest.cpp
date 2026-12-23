@@ -93,7 +93,7 @@ int main() {
     invalid.U8(63);
     Reader wrong{invalid.bytes};
     Check(ReadNamedSound(wrong, n) && std::isinf(n.volume), "S29 accepts any float volume");
-    for (auto block : {54u, 130u, 146u, 25u}) {
+    for (auto block : {54u, 130u, 146u, 219u, 234u, 25u}) {
         Writer b;
         b.Position(-30, 64, -17);
         b.U8(1);

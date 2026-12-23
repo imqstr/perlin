@@ -219,6 +219,7 @@ namespace perlin::java {
     enum class WindowKind {
         Player,
         Chest,
+        ShulkerBox,
         Workbench,
         Furnace,
         Hopper,
@@ -280,7 +281,8 @@ namespace perlin::java {
                        : std::nullopt;
         if (advertised < 1 || advertised > 255)
             return std::nullopt;
-        return WindowSpec{WindowKind::Chest, advertised};
+        return WindowSpec{type == "minecraft:shulker_box" ? WindowKind::ShulkerBox : WindowKind::Chest,
+                          advertised};
     }
     // Protocol 47 player window: output, 2x2 craft, armor, main, hotbar.
     // Other windows append the same 27 main and 9 hotbar slots after their own slots.

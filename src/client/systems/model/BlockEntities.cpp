@@ -25,6 +25,8 @@ namespace perlin {
         be.headTexture = java::HeadProfileTexture(nbt);
         if (const auto* type = nbt.Find("SkullType"))
             be.skullType = static_cast<int>(type->NumberOr(-1));
+        if (const auto* facing = nbt.Find("facing"))
+            be.facing = static_cast<int>(facing->NumberOr(-1));
         if (const auto* rotation = nbt.Find("Rot"))
             be.rotation = static_cast<float>(static_cast<int>(rotation->NumberOr(0)) & 15) * 22.5f;
         if (const json::Value* id = nbt.Find("id"))
@@ -129,12 +131,14 @@ namespace perlin {
         lid.at = now;
     }
 
-    float BlockEntityStore::LidOpenness(int x, int y, int z) const {
+    float BlockEntityStore::LidProgress(int x, int y, int z) const {
         std::lock_guard lock(mutex);
         const auto it = lids.find(Key(x, y, z));
-        if (it == lids.end())
-            return 0.0f;
-        const float p = LidAt(it->second, std::chrono::steady_clock::now());
+        return it == lids.end() ? 0.0f : LidAt(it->second, std::chrono::steady_clock::now());
+    }
+
+    float BlockEntityStore::LidOpenness(int x, int y, int z) const {
+        const float p = LidProgress(x, y, z);
         return 1.0f - (1.0f - p) * (1.0f - p) * (1.0f - p);
     }
 

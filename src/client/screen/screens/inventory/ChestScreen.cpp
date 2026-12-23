@@ -201,7 +201,7 @@ namespace perlin::ui {
             return "ender_chest_screen";
         if (titleKey == "container.barrel")
             return "barrel_screen";
-        if (titleKey == "container.shulkerBox")
+        if (titleKey == "container.shulkerbox")
             return "shulker_box_screen";
         return rows > 3 ? "large_chest_screen" : "small_chest_screen";
     }

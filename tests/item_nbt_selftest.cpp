@@ -89,6 +89,41 @@ int main() {
     nested.push_back(0);
     test.Check(ParseItemNbt(nested).ok && ParseItemNbt(nested).chargedItemName.empty(),
                "a chargedItem inside an unrelated nested compound is not weapon charge state");
+    std::vector<uint8_t> box{10, 0, 0};
+    const auto tag = [&](uint8_t type, std::string_view key) {
+        box.insert(box.end(), {type, static_cast<uint8_t>(key.size()), 0});
+        box.insert(box.end(), key.begin(), key.end());
+    };
+    const auto text = [&](std::string_view value) {
+        box.insert(box.end(), {static_cast<uint8_t>(value.size()), 0});
+        box.insert(box.end(), value.begin(), value.end());
+    };
+    tag(9, "Items");
+    box.insert(box.end(), {10, 2, 0, 0, 0});
+    tag(8, "Name");
+    text("minecraft:diamond");
+    tag(1, "Count");
+    box.push_back(64);
+    tag(2, "Damage");
+    box.insert(box.end(), {3, 0});
+    tag(1, "Slot");
+    box.insert(box.end(), {7, 0});
+    tag(1, "Count");
+    box.push_back(1);
+    tag(10, "tag");
+    tag(10, "display");
+    tag(8, "Name");
+    text("Kept");
+    box.insert(box.end(), {0, 0});
+    tag(8, "Name");
+    text("minecraft:stick");
+    box.insert(box.end(), {0, 0});
+    const auto stored = ParseItemNbt(box);
+    test.Check(stored.ok && stored.customName.empty() && !stored.hasDamage && stored.contents.size() == 2 &&
+                   stored.contents[0] == perlin::StoredItem{"minecraft:diamond", 3, 64, {}} &&
+                   stored.contents[1] == perlin::StoredItem{"minecraft:stick", 0, 1, "Kept"},
+               "a shulker box item lists the stacks it carries");
+
     for (size_t length = 0; length < arrow.size(); ++length) {
         const std::vector<uint8_t> truncated(arrow.begin(), arrow.begin() + length);
         const auto value = ParseItemNbt(truncated);

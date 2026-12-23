@@ -108,12 +108,42 @@ namespace perlin::java {
         slot.object = NextSlotObject();
         return true;
     }
+    struct StoredStack {
+        std::string id;
+        int count = 0, damage = 0;
+        std::string name;
+    };
+    // The stacks a shulker box item carries, with their names as the server wrote them.
+    inline std::vector<StoredStack> StoredStacks(const json::Value& root) {
+        std::vector<StoredStack> stacks;
+        const auto* tag = root.Find("BlockEntityTag");
+        const auto* items = tag ? tag->Find("Items") : nullptr;
+        if (!items)
+            return stacks;
+        const auto number = [](const json::Value& item, const char* key) {
+            const auto* value = item.Find(key);
+            return value ? static_cast<int>(value->NumberOr(0)) : 0;
+        };
+        for (const auto& item : items->ArrayOrEmpty()) {
+            const auto* id = item.Find("id");
+            const int count = number(item, "Count");
+            if (!id || !id->IsString() || count <= 0 || stacks.size() >= 64)
+                continue;
+            auto& stack = stacks.emplace_back(id->StringOrEmpty(), count, number(item, "Damage"));
+            const auto* extra = item.Find("tag");
+            const auto* display = extra ? extra->Find("display") : nullptr;
+            if (const auto* name = display ? display->Find("Name") : nullptr)
+                stack.name = name->StringOrEmpty();
+        }
+        return stacks;
+    }
     struct SlotDetails {
         std::string name;
         std::vector<std::string> lore, canDestroy;
         std::vector<std::pair<int, int>> enchants;
         int32_t color = -1;
         std::string headTexture;
+        std::vector<StoredStack> contents;
     };
     inline SlotDetails DescribeSlot(const Slot& slot) {
         SlotDetails result;
@@ -124,6 +154,12 @@ namespace perlin::java {
             json::Value root;
             if (ReadJavaNbt(profileReader, root))
                 result.headTexture = HeadProfileTexture(root);
+        }
+        if (ShulkerBox(slot.id)) {
+            Reader contents{std::span<const uint8_t>(slot.encoded).subspan(5)};
+            json::Value root;
+            if (ReadJavaNbt(contents, root))
+                result.contents = StoredStacks(root);
         }
         Reader in{std::span<const uint8_t>(slot.encoded).subspan(5)};
         if (in.U8() != 10)

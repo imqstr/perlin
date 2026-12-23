@@ -120,6 +120,8 @@ namespace perlin::java {
             display.name = LegacyDisplayText(display.name);
             for (auto& line : display.lore)
                 line = LegacyDisplayText(line);
+            for (auto& stack : display.contents)
+                stack.name = LegacyDisplayText(stack.name);
             details.enchanted = !display.enchants.empty();
             return details;
         }

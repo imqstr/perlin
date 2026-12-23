@@ -12,6 +12,7 @@ namespace perlin {
         constexpr int kMaxActiveEnchantmentId = 41;
         constexpr int kMaxLoreLines = 64;
         constexpr int kMaxStoredPages = 1024;
+        constexpr int kMaxStoredItems = 64;
         constexpr uint8_t kLockInSlot = 1;
 
         struct Reader {
@@ -277,6 +278,57 @@ namespace perlin {
                 --depth;
             }
 
+            // Calls field(type, name) for each tag. It reads the tag or returns false to skip it.
+            template <class Field> void Tags(Field field) {
+                ++depth;
+                while (!reader.fail) {
+                    const uint8_t type = reader.U8();
+                    if (type == nbtle::End)
+                        break;
+                    const std::string name = reader.Str();
+                    if (!field(type, name))
+                        SkipPayload(type);
+                }
+                --depth;
+            }
+
+            void StoredItems() {
+                const uint8_t type = reader.U8();
+                const int32_t count = reader.I32();
+                if (count < 0 || count > kMaxStoredItems || (type != nbtle::Compound && count > 0))
+                    return reader.Fail();
+                for (int32_t i = 0; i < count && !reader.fail; ++i) {
+                    StoredItem item;
+                    const auto display = [&](uint8_t type, const std::string& name) {
+                        if (type != nbtle::String || name != "Name")
+                            return false;
+                        item.customName = reader.Str();
+                        return true;
+                    };
+                    const auto extra = [&](uint8_t type, const std::string& name) {
+                        if (type != nbtle::Compound || name != "display")
+                            return false;
+                        Tags(display);
+                        return true;
+                    };
+                    Tags([&](uint8_t type, const std::string& name) {
+                        if (type == nbtle::String && name == "Name")
+                            item.name = reader.Str();
+                        else if (type == nbtle::Byte && name == "Count")
+                            item.count = reader.U8();
+                        else if (type == nbtle::Short && name == "Damage")
+                            item.aux = reader.I16();
+                        else if (type == nbtle::Compound && name == "tag")
+                            Tags(extra);
+                        else
+                            return false;
+                        return true;
+                    });
+                    if (!item.name.empty() && item.count > 0)
+                        info.contents.push_back(std::move(item));
+                }
+            }
+
             void BookPages() {
                 const uint8_t type = reader.U8();
                 const int32_t count = reader.I32();
@@ -335,6 +387,8 @@ namespace perlin {
                         info.mapId = reader.I64();
                     } else if (type == nbtle::List && (name == "ench" || name == "StoredEnchantments"))
                         Enchants(name == "ench");
+                    else if (type == nbtle::List && name == "Items")
+                        StoredItems();
                     else if (readBook && type == nbtle::List && name == "pages")
                         BookPages();
                     else if (readBook && type == nbtle::String && name == "title")

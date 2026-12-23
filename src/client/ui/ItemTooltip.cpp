@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <ranges>
 
 namespace perlin::ui {
     std::string PrettyItemName(const std::string& id) {
@@ -352,6 +353,26 @@ namespace perlin::ui {
         }
     }
 
+    namespace {
+        // The first stacks of a shulker box, then how many more there are.
+        void AddContents(std::vector<TooltipLine>& lines, const std::vector<StoredItem>& contents, int java) {
+            constexpr size_t shown = 5;
+            const uint32_t color = java >= 763 ? 0xFFFFFF : 0xAAAAAA;
+            for (const auto& stack : contents | std::views::take(shown)) {
+                const auto name = stack.customName.empty()
+                                      ? UiAssets::Instance().ItemName(stack.name, stack.aux)
+                                      : stack.customName;
+                lines.push_back({name + " x" + std::to_string(stack.count), color, false});
+            }
+            if (contents.size() <= shown)
+                return;
+            const std::string key = java ? "container.shulkerBox.more" : "container.shulkerboxContains";
+            const std::string rest = std::to_string(contents.size() - shown);
+            lines.push_back({i18n::Lang::Get().Has(key) ? i18n::Tr(key, {rest}) : "and " + rest + " more...",
+                             color, java != 0});
+        }
+    }
+
     void SetTooltipJavaProtocol(int protocol) {
         TooltipProtocol() = protocol;
     }
@@ -383,6 +404,8 @@ namespace perlin::ui {
             return text.find("\xC2\xA7") != std::string::npos;
         };
         lines.push_back({title, kRarityColor[ItemRarity(item)], custom && !explicitStyle(title)});
+
+        AddContents(lines, item.contents, javaEdition ? TooltipProtocol() : 0);
 
         for (const auto& [id, level] : item.enchants) {
             const int displayId = javaEdition ? JavaDisplayIndex(id) : id;

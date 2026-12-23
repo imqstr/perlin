@@ -1,4 +1,5 @@
 #pragma once
+#include "network/java/JavaLegacyBlocks.hpp"
 #include "network/java/JavaProtocol.hpp"
 #include <array>
 #include <cmath>
@@ -60,7 +61,8 @@ namespace perlin::java {
         uint8_t action = 0, value = 0;
         uint32_t block = 0;
         bool ChestLid() const {
-            return action == 1 && (block == 54 || block == 130 || block == 146);
+            return action == 1 &&
+                   (block == 54 || block == 130 || block == 146 || ShulkerBox(static_cast<int>(block)));
         }
     };
     inline bool ReadBlockAction(Reader& in, BlockAction& out) {

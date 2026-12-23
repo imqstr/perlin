@@ -114,6 +114,9 @@ namespace perlin::java::v763 {
 
         auto& details = item.display;
         details.headTexture = HeadProfileTexture(root);
+        details.contents = StoredStacks(root);
+        for (auto& stack : details.contents)
+            stack.name = stack.name.empty() ? std::string() : ChatText(stack.name);
         if (const auto* display = root.Find("display")) {
             details.color = Integer(*display, "color", -1);
             if (const auto* name = display->Find("Name"); name && name->IsString())
@@ -730,6 +733,9 @@ namespace perlin::java::v763 {
 
         const auto name = SlotName(stack);
         switch (kind) {
+        case WindowKind::ShulkerBox:
+            return !ShulkerBox(stack.id) && !name.ends_with("shulker_box");
+
         case WindowKind::Grindstone:
             return (slot == 0 || slot == 1) && (Damageable(stack.id) || name == "minecraft:enchanted_book" ||
                                                 DescribeItem(stack).enchanted);

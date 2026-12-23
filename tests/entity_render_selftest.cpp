@@ -320,6 +320,19 @@ static void TestBlockEntityDraws() {
                   std::pair{std::string("textures/entity/banner/banner_stripe_bottom"), 12},
           "banner base and known patterns");
     Check(draws[3].model == BlockEntityModel::OxidizedCopperGolem, "waxed statues keep their oxidation");
+
+    put(store, 4, R"({"id":"ShulkerBox","facing":4})");
+    store.SetLidOpen(4, 60, 0, true);
+    const auto boxes = draw(store, {{4, 60, 0, block("minecraft:light_gray_shulker_box")},
+                                    {5, 60, 0, block("minecraft:undyed_shulker_box")},
+                                    {6, 60, 0, palette.ShulkerBox("minecraft:black_shulker_box", 3)}});
+    Check(boxes.size() == 3 && boxes[0].model == BlockEntityModel::ShulkerBox && boxes[0].face == 4 &&
+              boxes[0].color == 8 && boxes[0].lid < 1,
+          "a Bedrock shulker box takes its direction from the block entity");
+    Check(boxes[1].face == 1 && boxes[1].color == -1 && boxes[1].lid == 0,
+          "a shulker box without data points up");
+    Check(boxes[2].face == 3 && boxes[2].color == 15,
+          "a Java shulker box takes its direction from the block");
 }
 
 static void TestPersonaFace() {

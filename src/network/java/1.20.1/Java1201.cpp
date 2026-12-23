@@ -715,7 +715,7 @@ namespace perlin::java::v763 {
             return Menu{"minecraft:chest", static_cast<uint8_t>((name.back() - '0') * 9)};
 
         if (name == "minecraft:shulker_box")
-            return Menu{"minecraft:chest", 27};
+            return Menu{name, 27};
 
         if (name == "minecraft:generic_3x3")
             return Menu{"minecraft:dispenser", 9};

@@ -28,6 +28,7 @@ namespace perlin {
         item.crossbow = info.crossbow;
         item.mapId = info.mapId;
         item.lore = info.lore;
+        item.contents = info.contents;
         item.canDestroy = info.canDestroy;
         item.canPlaceOn = info.canPlaceOn;
         item.maxDamage = ServerBlocks::Instance().ItemRules(info.name).maxDurability;

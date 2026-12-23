@@ -849,6 +849,34 @@ int main() {
         if (!none.text.vertices.empty())
             Fail("text built without a font", 0);
     }
+    for (int face = 0; face < 6; ++face)
+        for (float lid : {0.0f, 1.0f}) {
+            std::vector<pe::BlockEntityDraw> box(1);
+            box[0].kind = pe::BlockEntityDraw::Kind::Model;
+            box[0].model = pe::BlockEntityModel::ShulkerBox;
+            box[0].face = face;
+            box[0].lid = lid;
+            box[0].color = 8;
+            const auto batches = pe::BuildBlockEntityBatches(box, {});
+            const auto mesh = batches.models.find("textures/entity/shulker/shulker_silver");
+            if (mesh == batches.models.end()) {
+                Fail("shulker box texture", face);
+                continue;
+            }
+            glm::vec3 lo(9), hi(-9);
+            for (const auto& v : mesh->second.vertices) {
+                lo = glm::min(lo, glm::vec3(v.x, v.y, v.z));
+                hi = glm::max(hi, glm::vec3(v.x, v.y, v.z));
+            }
+            constexpr glm::vec3 kOut[] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
+                                          {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
+            const glm::vec3 reach = kOut[face] * lid * 0.5f;
+            const glm::vec3 wantLo = glm::min(reach, glm::vec3(0)),
+                            wantHi = 1.0f + glm::max(reach, glm::vec3(0));
+            if (glm::any(glm::greaterThan(glm::abs(lo - wantLo), glm::vec3(0.001f))) ||
+                glm::any(glm::greaterThan(glm::abs(hi - wantHi), glm::vec3(0.001f))))
+                Fail("an open shulker box reaches half a block towards its face", face);
+        }
     if (std::string(pe::BedBlockName(0)) != "minecraft:white_bed" ||
         std::string(pe::BedBlockName(15)) != "minecraft:black_bed" ||
         pe::BedTextureName(8) != "bed_silver.png")

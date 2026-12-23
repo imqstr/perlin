@@ -139,6 +139,33 @@ int main() {
     Writer copy;
     WriteSlot(copy, named);
     Check(copy.bytes == n.bytes && !SameStack(named, Item(276, 1)));
+    Writer box;
+    const auto tag = [&](uint8_t type, const char* key) {
+        box.U8(type);
+        NString(box, key);
+    };
+    box.U16(233);
+    box.U8(1);
+    box.U16(0);
+    tag(10, "");
+    tag(10, "BlockEntityTag");
+    tag(9, "Items");
+    box.U8(10);
+    box.U32(1);
+    tag(8, "id");
+    NString(box, "minecraft:wool");
+    tag(1, "Count");
+    box.U8(12);
+    tag(2, "Damage");
+    box.U16(14);
+    for (int depth = 0; depth < 3; ++depth)
+        box.U8(0);
+    Reader boxReader{box.bytes};
+    Slot shulker;
+    Check(ReadSlot(boxReader, shulker));
+    const auto contents = DescribeSlot(shulker).contents;
+    Check(contents.size() == 1 && contents[0].id == "minecraft:wool" && contents[0].count == 12 &&
+          contents[0].damage == 14 && contents[0].name.empty());
     Writer tw;
     tw.String("team");
     tw.U8(0);

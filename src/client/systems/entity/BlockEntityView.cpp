@@ -4,6 +4,7 @@
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -151,11 +152,12 @@ namespace perlin::entity {
         using Model = BlockEntityModel;
 
         struct BlockEntityLook {
-            enum class Kind : uint8_t { Bed, Chest, Banner, Skull, Statue, Conduit, Sign };
+            enum class Kind : uint8_t { Bed, Chest, Banner, Skull, Statue, Conduit, Sign, ShulkerBox };
             Kind kind = Kind::Sign;
             Model model = Model::Chest;
             std::optional<Model> doubled{};
             bool wall = false, hanging = false;
+            int color = -1;
         };
         using Kind = BlockEntityLook::Kind;
 
@@ -185,6 +187,14 @@ namespace perlin::entity {
             return static_cast<Model>(static_cast<int>(fresh) + stage);
         }
 
+        int DyeOf(std::string_view color) {
+            static constexpr std::array<std::string_view, 16> kDyes{
+                "white",      "orange", "magenta", "light_blue", "yellow", "lime",  "pink", "gray",
+                "light_gray", "cyan",   "purple",  "blue",       "brown",  "green", "red",  "black"};
+            const auto at = std::ranges::find(kDyes, color);
+            return at == kDyes.end() ? -1 : static_cast<int>(at - kDyes.begin());
+        }
+
         BlockEntityLook LookOf(std::string_view name) {
             if (name.starts_with("minecraft:"))
                 name.remove_prefix(10);
@@ -194,6 +204,10 @@ namespace perlin::entity {
                 return {.kind = Kind::Chest,
                         .model = Oxidized(Model::CopperChest, name),
                         .doubled = Oxidized(Model::DoubleCopperChest, name)};
+            if (constexpr std::string_view box = "_shulker_box"; name.ends_with(box))
+                return {.kind = Kind::ShulkerBox,
+                        .model = Model::ShulkerBox,
+                        .color = DyeOf(name.substr(0, name.size() - box.size()))};
             if (name.contains("copper_golem_statue"))
                 return {.kind = Kind::Statue, .model = Oxidized(Model::CopperGolem, name)};
             return {.wall = name.contains("wall_sign"), .hanging = name.contains("hanging_sign")};
@@ -258,6 +272,15 @@ namespace perlin::entity {
                 if (large)
                     d.lid = std::max(d.lid, store.LidOpenness(s.x + rx, s.y, s.z + rz));
                 return true;
+            }
+
+            void ShulkerBox(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
+                // Bedrock keeps the direction in the block entity, Java in the block.
+                BlockEntity be;
+                const int told = store.Get(s.x, s.y, s.z, be) && be.facing >= 0 ? be.facing : 1;
+                d.face = std::clamp(palette.StateInt(s.id, "facing_direction", told), 0, 5);
+                d.color = look.color;
+                d.lid = store.LidProgress(s.x, s.y, s.z);
             }
 
             void Banner(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
@@ -325,6 +348,9 @@ namespace perlin::entity {
                     d.yaw = CardinalYaw(palette.StateString(s.id, "minecraft:cardinal_direction", "south"));
                     return true;
                 case Kind::Conduit:
+                    return true;
+                case Kind::ShulkerBox:
+                    ShulkerBox(s, look, d);
                     return true;
                 case Kind::Sign:
                     return Sign(s, look, d);
