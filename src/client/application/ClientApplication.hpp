@@ -421,7 +421,7 @@ namespace perlin {
         std::unique_ptr<GameSession> session;
         std::vector<std::unique_ptr<GameSession>> retiredSessions;
 #ifdef PERLIN_SINGLEPLAYER
-        std::unique_ptr<EmbeddedServer> singleplayerServer;
+        EmbeddedServer singleplayerServer;
         struct LocalLaunch {
             std::string dir, extra;
             uint64_t seed = 0;

@@ -57,6 +57,7 @@ namespace perlin::screen {
             std::function<void(const WorldLaunch&)> play;
             std::function<std::string()> worldsDir;
             std::function<std::string()> backupsDir;
+            std::function<void()> opened;
         };
 
         explicit WorldLibrary(Deps d) : deps(std::move(d)) {}

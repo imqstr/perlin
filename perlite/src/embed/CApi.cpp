@@ -1,13 +1,12 @@
-#include <algorithm>
 #include "perlite/perlite.h"
 
-#include "util/Json.hpp"
+#include "embed/HostConfig.hpp"
 #include "util/Log.hpp"
 #include "util/ThreadName.hpp"
 #include "network/session/SessionInternal.hpp"
 #include "server/Server.hpp"
-#include "server/ViewDistance.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -16,7 +15,6 @@
 
 using namespace perlin::server;
 using perlin::LogError;
-using perlin::LogWarn;
 using perlin::NameThisThread;
 
 struct perlite_server {
@@ -25,7 +23,6 @@ struct perlite_server {
     std::atomic<bool> asyncRunning{false};
 
     std::atomic<bool> finished{false};
-    std::atomic<bool> crashed{false};
 };
 
 struct perlite_conn {
@@ -71,111 +68,15 @@ PERLITE_API const char* perlite_last_error(void) {
 
 PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
     try {
-        ServerConfig config;
-        std::string dir = options && options->data_dir ? options->data_dir : ".";
-        std::string error;
-        config = ServerConfig::LoadDirectory(dir, &error);
-        if (!error.empty())
-            LogWarn("perlite", "{}", error);
-        config.dataDir = dir;
-        config.workers = options ? static_cast<perlin::ThreadPool*>(options->workers) : nullptr;
-        if (config.pluginDir.empty())
-            config.pluginDir = dir + "/plugins";
-        config.loopbackOnly = options && options->loopback_only;
-        config.viewDistance =
-            EmbeddedViewDistanceLimit(config.viewDistance, config.loopbackOnly, std::nullopt, std::nullopt);
-        if (options && options->config_json) {
-
-            const auto document = perlin::json::Document::Parse(options->config_json, false, &error);
-            const perlin::json::View over = perlin::json::Root(document);
-            if (document) {
-                if (over["name"].isString())
-                    config.name = over["name"].str();
-                if (over["port"].int64(0) > 0)
-                    config.port = static_cast<uint16_t>(over["port"].int64());
-                const auto distance = [&](const char* key) -> std::optional<int64_t> {
-                    const auto& value = over[key];
-                    return value.isNumber() ? std::optional<int64_t>(value.int64()) : std::nullopt;
-                };
-                config.viewDistance =
-                    EmbeddedViewDistanceLimit(config.viewDistance, config.loopbackOnly,
-                                              distance("view_distance"), distance("max_view_distance"));
-                if (over["max_players"].int64(0) > 0)
-                    config.maxPlayers = static_cast<uint32_t>(over["max_players"].int64());
-                if (const int64_t gm = over["gamemode"].int64(-1); gm == 0 || gm == 1 || gm == 2 || gm == 6)
-                    config.gameMode = static_cast<int>(gm);
-                // Never accept host plugin paths from a public network server.
-                if (config.loopbackOnly && over["host_plugins"].isArray()) {
-                    config.hostPluginsProvided = true;
-                    for (const auto& item : over["host_plugins"].items()) {
-                        if (!item["id"].isString() || !item["path"].isString() ||
-                            !item["manifest"].isString())
-                            continue;
-                        const auto permissions = item["permissions"].int64(-1);
-                        if (permissions < 0 || permissions > 0xffffffffLL)
-                            continue;
-                        config.hostPlugins.push_back({item["id"].str(), item["path"].str(),
-                                                      item["manifest"].str(),
-                                                      static_cast<uint32_t>(permissions)});
-                    }
-                }
-                if (over["plugin_dir"].isString())
-                    config.pluginDir = over["plugin_dir"].str();
-                if (over["generator"].isString())
-                    config.generator = over["generator"].str();
-                if (over["block_data_dir"].isString())
-                    config.blockDataDir = over["block_data_dir"].str();
-                if (over["max_threads"].int64(0) > 0)
-                    config.maxThreads = static_cast<decltype(config.maxThreads)>(
-                        std::clamp<int64_t>(over["max_threads"].int64(), 1, 256));
-                if (over["world_storage"].isString())
-                    config.worldStorage = over["world_storage"].str();
-                if (over["level_name"].isString())
-                    config.levelName = over["level_name"].str();
-                // New-world settings from a host's world creation screen; an existing world keeps its own
-                if (over["world_folder"].isString())
-                    config.worldFolder = over["world_folder"].str();
-                if (const int64_t d = over["difficulty"].int64(-1); d >= 0 && d <= 3)
-                    config.difficulty = static_cast<int>(d);
-                if (over["allow_cheats"].isBool())
-                    config.allowCheats = over["allow_cheats"].boolean();
-                if (over["bonus_chest"].isBool())
-                    config.bonusChest = over["bonus_chest"].boolean();
-                if (over["flat_layers"].isString())
-                    config.SetProperty("perlite-flat-layers", over["flat_layers"].str());
-                if (over["hardcore"].isBool())
-                    config.hardcore = over["hardcore"].boolean();
-                if (config.hardcore)
-                    config.difficulty = 3;
-                if (over["generate_structures"].isBool())
-                    config.generateStructures = over["generate_structures"].boolean();
-                if (over["seed_text"].isString() && !over["seed_text"].str().empty()) {
-                    config.levelSeedText = over["seed_text"].str();
-                    config.seed = ServerConfig::SeedFromText(config.levelSeedText);
-                    config.randomSeed = false;
-                }
-                if (over["autosave_seconds"].isNumber())
-                    config.autosaveSeconds = static_cast<uint32_t>(
-                        std::clamp<int64_t>(over["autosave_seconds"].int64(), 0, 86400));
-                if (over["seed"].isNumber()) {
-                    config.seed = static_cast<uint64_t>(over["seed"].int64());
-                    config.randomSeed = false;
-                }
-            } else {
-                g_error = "config_json: " + error;
-                return nullptr;
-            }
+        auto config = HostConfig(options && options->data_dir ? options->data_dir : ".",
+                                 options && options->config_json ? options->config_json : "",
+                                 options && options->loopback_only);
+        if (!config) {
+            g_error = config.error();
+            return nullptr;
         }
-        if (options && options->loopback_only) {
-            config.loopbackOnly = true;
-            // In-process only: compressing a batch that the same process inflates again gains nothing. The
-            // NetworkSettings threshold (the protocol's own switch) keeps batches below 65535 bytes as they are.
-            config.compressionThreshold = 65535;
-        }
-        // The only public transport is NetherNet; loopback is private to the embedding host.
-        config.nethernet = !config.loopbackOnly;
         auto* s = new perlite_server();
-        s->server = std::make_unique<Server>(std::move(config));
+        s->server = std::make_unique<Server>(std::move(*config));
         return s;
     } catch (const std::exception& e) {
         g_error = e.what();
@@ -204,10 +105,8 @@ PERLITE_API int perlite_run_async(perlite_server* s) {
         } catch (const std::exception& e) {
 
             LogError("perlite", "server crashed: {}", e.what());
-            s->crashed = true;
         } catch (...) {
             LogError("perlite", "Server crashed");
-            s->crashed = true;
         }
         s->finished = true;
     });

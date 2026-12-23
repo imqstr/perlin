@@ -146,12 +146,10 @@ namespace perlin {
             [this] {
                 screen::ConnectionPorts::SingleplayerSetup out;
 #ifdef PERLIN_SINGLEPLAYER
-                if (singleplayerServer) {
-                    const EmbeddedServer::SetupStatus s = singleplayerServer->Status();
-                    out.starting = s.starting;
-                    out.text = s.text;
-                    out.progress = s.progress;
-                }
+                const EmbeddedServer::SetupStatus s = singleplayerServer.Status();
+                out.starting = s.starting;
+                out.text = s.text;
+                out.progress = s.progress;
 #endif
                 return out;
             }}};

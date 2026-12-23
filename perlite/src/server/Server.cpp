@@ -87,10 +87,14 @@ namespace perlin::server {
         Recipes::Instance().ClearPluginRecipes(this);
     }
 
-    bool Server::Start(std::string& error) {
+    bool Server::Start(std::string& error, const std::function<void(StartStep)>& onStep) {
         if (started)
             return true;
         const net::context::ScopedSettings codec({kBedrockProtocol, -1});
+        const auto report = [&](StartStep step) {
+            if (onStep)
+                onStep(step);
+        };
         if (config.generator == "vanilla")
             config.generator = "bedrock"; // legacy embedded hosts and configuration
         if (config.generator != "flat" && config.generator != "bedrock") {
@@ -110,6 +114,7 @@ namespace perlin::server {
             Log("perlite", "No level-seed set, using random seed {}", static_cast<int64_t>(config.seed));
         }
         Log("perlite", "Preparing level \"{}\"", config.levelName);
+        report(StartStep::OpenWorld);
         if (!OpenWorld(error))
             return false;
         if (config.udpPublicBegin != 0 || !config.udpPublicAddress.empty())
@@ -120,6 +125,7 @@ namespace perlin::server {
             LogWarn("perlite", "block-network-ids-are-hashes=false is not supported; block ids stay hashes");
             config.blockNetworkIdsAreHashes = true;
         }
+        report(StartStep::LoadData);
         LoadGameData(config.blockDataDir);
         // A shield stack carries one more field, so the codec needs its id before any item packet.
         if (const CatalogItem* shield = BlockCatalog::Instance().ItemByName("minecraft:shield"))
@@ -129,6 +135,11 @@ namespace perlin::server {
             ResetGameContent();
         contentLeft = RunsPlugins(config);
         content.reset();
+        if (stopRequested) {
+            error = "stopped while starting";
+            return false;
+        }
+        report(StartStep::PrepareTerrain);
         BackendChoice choice = CreateTerrainBackend(config);
         if (!choice.backend) {
             error = "no terrain backend: " + choice.note;
@@ -221,6 +232,7 @@ namespace perlin::server {
                 Log("perlite", "Allow-list is on: {} entries in {}", allowList.Entries().size(),
                     allowList.Path());
         }
+        report(StartStep::LoadMods);
         packs.Load(config.loopbackOnly ? std::string() : config.dataDir, config.texturepackRequired);
         if (config.loopbackOnly && config.hostPluginsProvided) {
             // A separate server instance and data directory for each local save.
@@ -258,6 +270,7 @@ namespace perlin::server {
                 }
             }
 
+        report(StartStep::Ready);
         started = true;
         PrepareSpawnArea();
         Log("perlite", "Done ({}s)! For help, type \"help\"", [&] {
@@ -363,6 +376,7 @@ namespace perlin::server {
     }
 
     void Server::Run() {
+        const net::context::ScopedSettings codec({kBedrockProtocol, shieldItemId});
         using clock = std::chrono::steady_clock;
         auto next = clock::now();
         while (!stopRequested) {
@@ -922,6 +936,10 @@ namespace perlin::server {
             case NetEvent::Type::Message:
                 if (const auto it = sessions.find(e.connection->id); it != sessions.end())
                     it->second->OnMessage(e.data);
+                break;
+            case NetEvent::Type::Packet:
+                if (const auto it = sessions.find(e.connection->id); it != sessions.end())
+                    it->second->OnPacket(e.packet, e.data);
                 break;
             case NetEvent::Type::Close:
                 if (const auto it = sessions.find(e.connection->id); it != sessions.end())

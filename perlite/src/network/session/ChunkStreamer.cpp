@@ -3,6 +3,8 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
+#include <utility>
 
 namespace perlin::server {
     void Session::OnChunkRadius(std::span<const uint8_t> body) {
@@ -98,67 +100,57 @@ namespace perlin::server {
                                        server.Config().loopbackOnly && connection->Local());
     }
 
-    // A chunk is the same packet for every player, so it is encoded and compressed once per change
-    // of the chunk and sent as its own batch (after anything already queued, to keep the order).
-    // Encodes and compresses the chunk's packet for this session's settings, unless that is done
-    // already. Touches only the entry, so different chunks can be prepared on different threads.
-    void Session::PrepareChunk(ChunkEntry& entry, ChunkPos pos) {
-        const ServerConfig& cfg = server.Config();
-        if (cfg.debugLogPackets)
-            return;
+    proto::LevelChunkPacket Session::ChunkPacket(ChunkPos pos) const {
+        proto::LevelChunkPacket chunk;
+        chunk.x = pos.x;
+        chunk.z = pos.z;
+        chunk.dimension = dimension;
+        chunk.subChunkCount = static_cast<uint32_t>(RangeOf(dimension).SectionCount());
+        chunk.cacheEnabled = false;
+        return chunk;
+    }
+
+    // A chunk is the same packet for every network player, so it is encoded and compressed once per
+    // change of the chunk. Touches only the entry: different chunks can be sealed on different threads.
+    bool Session::SealChunk(ChunkEntry& entry, ChunkPos pos) {
         const uint32_t settings = codec.SettingsKey();
         if (entry.sealedVersion == entry.column.version && entry.sealedVersion == entry.payloadVersion &&
             entry.sealedSettings == settings)
-            return;
-        const std::vector<uint8_t>& payload = server.World(dimension).Payload(entry, pos);
-        proto::LevelChunkPacket lc;
-        lc.x = pos.x;
-        lc.z = pos.z;
-        lc.dimension = dimension;
-        lc.subChunkCount = static_cast<uint32_t>(RangeOf(dimension).SectionCount());
-        lc.cacheEnabled = false;
-        lc.payload = payload;
+            return true;
+        proto::LevelChunkPacket chunk = ChunkPacket(pos);
+        chunk.payload = server.World(dimension).Payload(entry, pos);
         std::vector<uint8_t> body;
-        if (!net::EncodeChecked(lc, body))
-            return;
+        if (!net::EncodeChecked(chunk, body)) {
+            LogWarn("perlite", "refusing to send malformed level_chunk");
+            return false;
+        }
         std::vector<uint8_t> content;
         BatchCodec::AppendPacket(content, proto::LevelChunkPacket::kId, body);
         entry.sealed = codec.Seal(content);
         entry.sealedVersion = entry.payloadVersion;
         entry.sealedSettings = settings;
+        return true;
+    }
+
+    void Session::PrepareChunk(ChunkEntry& entry, ChunkPos pos) {
+        const ServerConfig& cfg = server.Config();
+        if (!connection->CarriesPackets() && !cfg.debugLogPackets)
+            SealChunk(entry, pos);
     }
 
     void Session::SendChunk(ChunkEntry& entry, ChunkPos pos) {
-        const std::vector<uint8_t>& payload = server.World(dimension).Payload(entry, pos);
-        const auto build = [&] {
-            proto::LevelChunkPacket lc;
-            lc.x = pos.x;
-            lc.z = pos.z;
-            lc.dimension = dimension;
-            lc.subChunkCount = static_cast<uint32_t>(RangeOf(dimension).SectionCount());
-            lc.cacheEnabled = false;
-            lc.payload = payload;
-            return lc;
-        };
         const ServerConfig& cfg = server.Config();
-        if (cfg.debugLogPackets) {
-            Send(build());
+        if (connection->CarriesPackets() || cfg.debugLogPackets) {
+            proto::LevelChunkPacket chunk = ChunkPacket(pos);
+            server.World(dimension).Payload(entry, pos);
+            chunk.payload = std::exchange(entry.payload, {});
+            entry.payloadVersion = ~0ull;
+            Send(chunk);
             server.SendContainerActors(*this, pos);
             return;
         }
-        const uint32_t settings = codec.SettingsKey();
-        if (entry.sealedVersion != entry.payloadVersion || entry.sealedSettings != settings) {
-            std::vector<uint8_t> body;
-            if (!net::EncodeChecked(build(), body)) {
-                LogWarn("perlite", "refusing to send malformed level_chunk");
-                return;
-            }
-            std::vector<uint8_t> content;
-            BatchCodec::AppendPacket(content, proto::LevelChunkPacket::kId, body);
-            entry.sealed = codec.Seal(content);
-            entry.sealedVersion = entry.payloadVersion;
-            entry.sealedSettings = settings;
-        }
+        if (!SealChunk(entry, pos))
+            return;
         Flush();
         if (state == State::Closed)
             return;
@@ -178,7 +170,10 @@ namespace perlin::server {
     void Session::StreamChunks() {
         if (radius == 0 || !centerSent)
             return;
-        int budget = connection->Local()       ? kChunksPerTick * 8
+        bool late = false;
+        const bool direct = connection->CarriesPackets();
+        int budget = direct                    ? std::numeric_limits<int>::max()
+                     : connection->Local()     ? kChunksPerTick * 8
                      : state == State::Loading ? kChunksPerTick * 3
                                                : kChunksPerTick * 2;
         int asked = 0, sentNow = 0, examined = 0;
@@ -187,11 +182,15 @@ namespace perlin::server {
             return ChunkPos{center.x + offset.x, center.z + offset.z};
         };
         const auto outOfBudget = [&] {
-            return budget <= 0 ||
-                   (sentNow > 0 && std::chrono::steady_clock::now() > server.ChunkSendDeadline());
+            if (budget <= 0 || (direct && !connection->TakesChunks()))
+                return true;
+            late = sentNow > 0 && std::chrono::steady_clock::now() > server.ChunkSendDeadline();
+            return late;
         };
         const auto send = [&](ChunkPos pos, ChunkEntry& entry) {
             SendChunk(entry, pos);
+            if (direct)
+                Flush();
             if (state == State::Closed)
                 return false;
             sent.insert(pos);
@@ -253,6 +252,9 @@ namespace perlin::server {
                 spawnSent = true;
             }
         }
+        // The rest goes out before the next tick.
+        if (late && direct)
+            server.Wake();
     }
 
     void Session::OnInitialized() {

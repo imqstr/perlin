@@ -31,9 +31,7 @@ namespace perlin {
 
         if (session && hud)
             leaveToServerList(*hud);
-        if (singleplayerServer)
-            singleplayerServer->Stop();
-        singleplayerServer.reset();
+        singleplayerServer.Stop();
         bench::Driver::Environment environment;
         if (settings.scene != bench::Scene::None) {
             options.savedSceneDistance = options.renderDistance;

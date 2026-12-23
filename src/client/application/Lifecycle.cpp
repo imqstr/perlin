@@ -46,9 +46,8 @@ namespace perlin {
         titleScreen.returnToWorlds = inSingleplayer;
         worldIcon.Cancel(options.showHud);
 #ifdef PERLIN_SINGLEPLAYER
-        // Saves and closes the world in the background; the next world starts once it is done.
-        if (inSingleplayer && singleplayerServer)
-            singleplayerServer->Stop();
+        if (inSingleplayer)
+            singleplayerServer.Stop();
 #endif
         inSingleplayer = false;
     }

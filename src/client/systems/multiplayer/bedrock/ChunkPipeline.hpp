@@ -90,8 +90,9 @@ namespace perlin::bedrock {
         enum class BarrierResult { Ready, Cancelled, Reentrant };
 
         static uint64_t ReceivedGeneration(const Level& level);
-        void Enqueue(const Level& level, uint32_t id, const std::vector<uint8_t>& body,
+        void Enqueue(const Level& level, uint32_t id, std::vector<uint8_t> body,
                      const net::context::Settings& codec);
+        size_t Waiting();
         bool TakeBatch(std::deque<ChunkPacket>& batch);
         bool IsCurrent(const ChunkPacket& packet);
         void Finish(ChunkPacket& packet);

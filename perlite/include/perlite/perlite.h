@@ -30,10 +30,6 @@ typedef struct perlite_options {
     const char* config_json;
 
     int loopback_only;
-
-    /* The perlin::ThreadPool of a host that is built with the server, or null: the server then starts
-     * threads of its own. It must outlive the server. */
-    void* workers;
 } perlite_options;
 
 /* level: 1 info, 2 warning, 3 error. Called on the server's threads. */

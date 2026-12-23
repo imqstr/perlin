@@ -172,7 +172,8 @@ namespace {
                                                                      },
                                                                      [] {
                                                                          return paths::DataDir() + "/backups";
-                                                                     }}};
+                                                                     },
+                                                                     [] {}}};
         FakePorts ports;
         screen::TitleController controller{screen::TitleController::Deps{
             titleScreen, title, options, input, inputManager, panorama, screens, chat, replayLibrary,

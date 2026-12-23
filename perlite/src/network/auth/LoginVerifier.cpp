@@ -364,6 +364,25 @@ namespace perlin::server::auth {
         return out;
     }
 
+    Login ReadLocalLogin(const std::string& identityJson, const std::string& clientToken) {
+        Login out;
+        Jwt client;
+        const auto identity = json::Document::Parse(identityJson);
+        if (!identity || !Split(clientToken, client)) {
+            out.error = "malformed local login";
+            return out;
+        }
+        const TokenLogin token = ParseToken(identity->root()["Token"].str());
+        out.error = token.error;
+        out.chainValid = token.parsed;
+        out.name = token.name;
+        out.uuid = token.uuid;
+        out.clientKey = token.cpk;
+        out.clientData = std::move(client.payload);
+        out.clientDataValid = true;
+        return out;
+    }
+
     bool VerifyOfferBinding(const std::string& offerSdp, const std::string& clientKey, std::string& error) {
         std::string payload = "{\"fingerprint\":[";
         bool first = true;

@@ -1,5 +1,5 @@
 #pragma once
-#include "network/Connection.hpp"
+#include "network/loopback/LocalChannel.hpp"
 
 #include <atomic>
 #include <deque>
@@ -17,7 +17,9 @@ namespace perlin::server {
         bool Start(EventQueue& queue, std::string& error) override;
         void Stop() override;
 
+        // A connection that speaks the network's batches, for programs behind the C API.
         std::shared_ptr<Endpoint> Connect();
+        std::shared_ptr<LocalChannel> ConnectLocal();
 
         struct Shared {
             std::mutex mutex;
@@ -47,9 +49,11 @@ namespace perlin::server {
         };
 
     private:
-        EventQueue* events = nullptr;
-        std::atomic<uint64_t> nextId{1};
+        void Open(const std::shared_ptr<Connection>& peer);
+
         std::mutex mutex;
-        std::vector<std::weak_ptr<Endpoint>> endpoints;
+        EventQueue* events = nullptr;
+        uint64_t nextId = 1;
+        std::vector<std::weak_ptr<Connection>> peers;
     };
 }

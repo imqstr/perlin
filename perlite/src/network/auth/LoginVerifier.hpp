@@ -20,6 +20,8 @@ namespace perlin::server::auth {
 
     Login VerifyLogin(const std::string& identity, const std::string& clientToken,
                       const std::vector<std::string>& rootKeys);
+    // Reads the login of a client in this process, whose signatures would only prove it to itself.
+    Login ReadLocalLogin(const std::string& identity, const std::string& clientToken);
 
     void SetTokenKeys(const std::string& issuer, json::View jwks);
     bool TokenKeysReady();

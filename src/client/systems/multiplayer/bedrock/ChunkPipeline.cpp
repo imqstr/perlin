@@ -76,6 +76,11 @@ namespace perlin::bedrock {
         return BarrierResult::Ready;
     }
 
+    size_t ChunkPipeline::Waiting() {
+        std::lock_guard lock(mutex);
+        return in.size() + activeCount;
+    }
+
     bool ChunkPipeline::Backpressured() {
         std::lock_guard lock(mutex);
 #ifdef PERLIN_MOBILE

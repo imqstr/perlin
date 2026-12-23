@@ -8,6 +8,8 @@ namespace perlin::bedrock {
                                             bool reliable) {
         if (!net || !net->IsConnected())
             return SendResult::Failed;
+        if (net->CarriesPackets())
+            return net->SendPacket({packetId, body}) ? SendResult::Sent : SendResult::Failed;
         // Send immediately on the caller; no additional queue or batching timer.
         std::vector<uint8_t> content;
         content.reserve(body.size() + 8);
@@ -23,7 +25,8 @@ namespace perlin::bedrock {
 
     bool Session::StartReceive() {
         batchPipelineAttempted = true;
-        if (!net || !batchCodec.Compressing() || cipher || !net->SupportsReceiveWait())
+        if (!net || net->CarriesPackets() || !batchCodec.Compressing() || cipher ||
+            !net->SupportsReceiveWait())
             return false;
         return batchPipeline.Start(*net, [codec = batchCodec](ReceivedBatch&& incoming) {
             constexpr uint32_t barriers[] = {proto::NetworkSettingsPacket::kId,

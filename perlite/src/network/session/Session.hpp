@@ -51,6 +51,7 @@ namespace perlin::server {
         ~Session();
 
         void OnMessage(std::span<const uint8_t> wire);
+        void OnPacket(uint32_t id, std::span<const uint8_t> body);
         void Tick(uint64_t tick);
         // Between two ticks: sends what the last packets and the finished chunks gave.
         void Serve();
@@ -337,7 +338,9 @@ namespace perlin::server {
 
     private:
         void Dispatch(uint32_t id, std::span<const uint8_t> body);
+        bool MayQueue(uint32_t id, size_t size) const;
         void Queue(uint32_t id, const std::vector<uint8_t>& body);
+        void Queue(uint32_t id, std::vector<uint8_t>&& body);
         void Flush();
         void SendImmediate(uint32_t id, const std::vector<uint8_t>& body);
 
@@ -417,6 +420,8 @@ namespace perlin::server {
         void SendWorldSetup();
         void StreamChunks();
         void SendChunk(ChunkEntry& entry, ChunkPos pos);
+        proto2259::LevelChunkPacket ChunkPacket(ChunkPos pos) const;
+        bool SealChunk(ChunkEntry& entry, ChunkPos pos);
         void PublishCenter(bool force);
         void SetPosition(double x, double y, double z, float pitchValue, float yawValue);
 
@@ -427,6 +432,7 @@ namespace perlin::server {
         std::string clientKey;
         State state = State::AwaitSettings;
         std::vector<uint8_t> outgoing;
+        std::vector<Packet> packets; // instead of outgoing, for a client that takes whole packets
 
         uint64_t runtimeId;
         std::string name, xuid;

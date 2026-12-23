@@ -38,11 +38,27 @@ namespace perlin::server {
 
     void LoopbackListener::Stop() {
         std::lock_guard lock(mutex);
-        for (auto& weak : endpoints)
-            if (auto e = weak.lock())
-                e->Close();
-        endpoints.clear();
+        for (auto& weak : peers)
+            if (const auto peer = weak.lock())
+                peer->Close();
+        peers.clear();
         events = nullptr;
+    }
+
+    // Called with the mutex held.
+    void LoopbackListener::Open(const std::shared_ptr<Connection>& peer) {
+        peer->id = nextId++;
+        peers.push_back(peer);
+        events->Push({.type = NetEvent::Type::Open, .connection = peer});
+    }
+
+    std::shared_ptr<LocalChannel> LoopbackListener::ConnectLocal() {
+        std::lock_guard lock(mutex);
+        if (!events)
+            return nullptr;
+        const auto channel = std::make_shared<LocalChannel>(*events);
+        Open(channel);
+        return channel;
     }
 
     std::shared_ptr<LoopbackListener::Endpoint> LoopbackListener::Connect() {
@@ -52,12 +68,7 @@ namespace perlin::server {
         auto endpoint = std::make_shared<Endpoint>();
         endpoint->queue = events;
         endpoint->peer = std::make_shared<Peer>(endpoint->shared);
-        endpoint->peer->id = nextId++;
-        endpoints.push_back(endpoint);
-        NetEvent open;
-        open.type = NetEvent::Type::Open;
-        open.connection = endpoint->peer;
-        events->Push(std::move(open));
+        Open(endpoint->peer);
         return endpoint;
     }
 

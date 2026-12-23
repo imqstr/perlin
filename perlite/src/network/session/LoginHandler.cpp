@@ -44,9 +44,12 @@ namespace perlin::server {
             Close();
             return;
         }
-        const auth::Login login2 = auth::VerifyLogin(
-            login.tokens.identity, login.tokens.client,
-            server.Config().authRootKeys.empty() ? auth::DefaultRootKeys() : server.Config().authRootKeys);
+        const auth::Login login2 =
+            connection->CarriesPackets()
+                ? auth::ReadLocalLogin(login.tokens.identity, login.tokens.client)
+                : auth::VerifyLogin(login.tokens.identity, login.tokens.client,
+                                    server.Config().authRootKeys.empty() ? auth::DefaultRootKeys()
+                                                                         : server.Config().authRootKeys);
         if (!login2.chainValid) {
             LogWarn("perlite", "{}: login rejected: {}", connection->Describe(), login2.error);
             Kick("Invalid login");

@@ -71,14 +71,14 @@ namespace perlin {
         decodePool.reset();
     }
 
-    void bedrock::ChunkPipeline::Enqueue(const Level& level, uint32_t id, const std::vector<uint8_t>& body,
+    void bedrock::ChunkPipeline::Enqueue(const Level& level, uint32_t id, std::vector<uint8_t> body,
                                          const net::context::Settings& codec) {
         {
             std::lock_guard lock(mutex);
             if (stop)
                 return;
-            in.push_back({id, body, codec, ReceivedGeneration(level), ++submitted, cancellation});
             queuedBytes += body.size();
+            in.push_back({id, std::move(body), codec, ReceivedGeneration(level), ++submitted, cancellation});
         }
         cv.notify_one();
     }

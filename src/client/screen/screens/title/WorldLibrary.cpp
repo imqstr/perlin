@@ -206,6 +206,7 @@ namespace perlin::screen {
         t.worldSearchFocus = !platform::kMobile;
         t.worldSelected = -1;
         t.worldScroll = 0;
+        deps.opened();
         Refresh();
         if (all.empty()) {
             OpenCreate(nullptr);

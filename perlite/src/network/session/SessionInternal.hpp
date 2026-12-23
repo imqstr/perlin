@@ -399,6 +399,6 @@ namespace perlin::server {
             MalformedSends()++;
             return;
         }
-        Queue(P::kId, body);
+        Queue(P::kId, std::move(body));
     }
 }

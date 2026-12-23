@@ -30,15 +30,27 @@ namespace perlin::server {
         virtual bool SecureTransport() const {
             return false;
         }
+        // A client in the same process takes whole packets, without batches.
+        virtual bool CarriesPackets() const {
+            return false;
+        }
+        virtual bool SendPackets(std::vector<Packet>&) {
+            return false;
+        }
+        // Whether such a client keeps up with the chunks it was sent. The server is woken once it does.
+        virtual bool TakesChunks() {
+            return true;
+        }
         uint64_t id = 0;
         std::string offerSdp;
     };
 
     struct NetEvent {
-        enum class Type : uint8_t { Open, Message, Close, HostPause, HostResume };
+        enum class Type : uint8_t { Open, Message, Packet, Close, HostPause, HostResume };
         Type type = Type::Message;
         std::shared_ptr<Connection> connection;
         std::vector<uint8_t> data;
+        uint32_t packet = 0;
     };
 
     class EventQueue {

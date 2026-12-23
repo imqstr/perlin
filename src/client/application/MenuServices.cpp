@@ -96,6 +96,11 @@ namespace perlin {
                                                                },
                                                                [] {
                                                                    return paths::DataDir() + "/backups";
+                                                               },
+                                                               [this] {
+#ifdef PERLIN_SINGLEPLAYER
+                                                                   singleplayerServer.Prepare(*worldWorkers);
+#endif
                                                                }}};
     }
 

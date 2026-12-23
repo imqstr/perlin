@@ -19,17 +19,35 @@ namespace perlin::server {
         return *skin;
     }
 
-    void Session::Queue(uint32_t id, const std::vector<uint8_t>& body) {
+    bool Session::MayQueue(uint32_t id, size_t size) const {
         if (state == State::Closed)
-            return;
+            return false;
         const ServerConfig& cfg = server.Config();
         if (cfg.debugLogPackets && state != State::InGame)
-            Log("perlite", "{} <- packet {} ({} bytes)", name, id, body.size());
-        BatchCodec::AppendPacket(outgoing, id, body);
+            Log("perlite", "{} <- packet {} ({} bytes)", name, id, size);
+        return true;
+    }
+
+    void Session::Queue(uint32_t id, const std::vector<uint8_t>& body) {
+        if (connection->CarriesPackets())
+            Queue(id, std::vector<uint8_t>(body));
+        else if (MayQueue(id, body.size()))
+            BatchCodec::AppendPacket(outgoing, id, body);
+    }
+
+    void Session::Queue(uint32_t id, std::vector<uint8_t>&& body) {
+        if (!connection->CarriesPackets())
+            Queue(id, std::as_const(body));
+        else if (MayQueue(id, body.size()))
+            packets.push_back({id, std::move(body)});
     }
 
     void Session::Flush() {
-        if (outgoing.empty() || state == State::Closed)
+        if (state == State::Closed)
+            return;
+        if (!packets.empty() && !connection->SendPackets(packets))
+            Close();
+        if (outgoing.empty())
             return;
         std::vector<uint8_t> wire = codec.Seal(outgoing);
         outgoing.clear();
@@ -40,6 +58,11 @@ namespace perlin::server {
     }
 
     void Session::SendImmediate(uint32_t id, const std::vector<uint8_t>& body) {
+        if (connection->CarriesPackets()) {
+            Queue(id, body);
+            Flush();
+            return;
+        }
         std::vector<uint8_t> content;
         BatchCodec::AppendPacket(content, id, body);
         std::vector<uint8_t> wire = codec.Seal(content);
@@ -107,6 +130,13 @@ namespace perlin::server {
             LogWarn("perlite", "{}: truncated batch, closing", connection->Describe());
             Close();
         }
+    }
+
+    void Session::OnPacket(uint32_t id, std::span<const uint8_t> body) {
+        if (state == State::Closed)
+            return;
+        lastPacket = std::chrono::steady_clock::now();
+        Dispatch(id, body);
     }
 
     void Session::Dispatch(uint32_t id, std::span<const uint8_t> body) {
@@ -266,6 +296,8 @@ namespace perlin::server {
     }
 
     void Session::Serve() {
+        if (connection->CarriesPackets() && (state == State::Loading || state == State::InGame))
+            StreamChunks();
         Flush();
     }
 

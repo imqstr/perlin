@@ -110,9 +110,7 @@ namespace perlin {
         if (!net->IsConnected()) {
             // The transport can close immediately after queueing a Bedrock
             // DisconnectPacket. Preserve that explicit reason if present.
-            PreparedBatch finalBatch;
-            while (!game.chunkPipeline.Backpressured() && Receive(finalBatch)) {
-                HandleBatch(std::move(finalBatch));
+            while (!game.chunkPipeline.Backpressured() && HandleNext()) {
                 if (game.state == GameSession::State::Failed)
                     return;
             }
@@ -187,7 +185,6 @@ namespace perlin {
                     loading.initializedSent);
             }
         }
-        PreparedBatch msg;
         const auto receiveStart = std::chrono::steady_clock::now();
         int handled = 0;
         const auto receiveBudget = std::chrono::milliseconds(
@@ -195,8 +192,7 @@ namespace perlin {
                 ? 12
                 : (batchPipeline.PendingCount() >= 32 || batchPipeline.PendingBytes() >= 1024 * 1024 ? 8
                                                                                                      : 4));
-        while (!game.Cancelled() && !game.chunkPipeline.Backpressured() && Receive(msg)) {
-            HandleBatch(std::move(msg));
+        while (!game.Cancelled() && !game.chunkPipeline.Backpressured() && HandleNext()) {
             if (game.state == GameSession::State::Failed)
                 return;
             ++handled;
@@ -207,6 +203,7 @@ namespace perlin {
                 break;
             }
         }
+        net->SetChunkBacklog(game.chunkPipeline.Waiting());
         // The packets just read may complete the arrival. The server waits for this answer.
         AcknowledgeDimensionIfReady();
         if (game.state == GameSession::State::ResourcePacks) {

@@ -66,6 +66,41 @@ namespace perlin {
         game.networkStats.transportPingMs = -1.0f;
     }
 
+    namespace {
+        struct DispatchTimer {
+            LatencySamples& samples;
+            NetworkClock::time_point start;
+            ~DispatchTimer() {
+                samples.Add(std::chrono::duration<double, std::milli>(NetworkClock::now() - start).count());
+            }
+        };
+    }
+
+    bool bedrock::Session::HandleNext() {
+        if (net && net->CarriesPackets()) {
+            Packet packet;
+            if (!net->TryReceivePacket(packet))
+                return false;
+            HandlePacket(std::move(packet));
+            return true;
+        }
+        PreparedBatch batch;
+        if (!Receive(batch))
+            return false;
+        HandleBatch(std::move(batch));
+        return true;
+    }
+
+    void bedrock::Session::HandlePacket(Packet packet) {
+        auto& stats = game.networkStats;
+        const auto started = NetworkClock::now();
+        stats.receiveLatency.Add(
+            std::chrono::duration<double, std::milli>(started - packet.received).count());
+        const DispatchTimer timer{stats.dispatchLatency, started};
+        stats.rxWireBytes += packet.body.size();
+        DispatchPacket(packet.id, std::move(packet.body));
+    }
+
     void bedrock::Session::HandleBatch(PreparedBatch batch) {
         auto& stats = game.networkStats;
 
@@ -78,13 +113,7 @@ namespace perlin {
         if (batch.decoding != NetworkClock::time_point{} && batch.ready >= batch.decoding)
             stats.codecLatency.Add(
                 std::chrono::duration<double, std::milli>(batch.ready - batch.decoding).count());
-        struct DispatchTimer {
-            LatencySamples& samples;
-            NetworkClock::time_point start;
-            ~DispatchTimer() {
-                samples.Add(std::chrono::duration<double, std::milli>(NetworkClock::now() - start).count());
-            }
-        } timer{stats.dispatchLatency, dispatchStarted};
+        const DispatchTimer timer{stats.dispatchLatency, dispatchStarted};
         if (!batch.error.empty()) {
             game.FailConnect(std::move(batch.error));
             return;
@@ -108,16 +137,15 @@ namespace perlin {
                 ++stats.otherSubClientPackets;
                 continue;
             }
-            const std::vector<uint8_t> body(packet.body.begin(), packet.body.end());
             if (game.Cancelled())
                 return;
-            DispatchPacket(packet.header.id, body);
+            DispatchPacket(packet.header.id, {packet.body.begin(), packet.body.end()});
             if (game.Cancelled() || game.state == GameSession::State::Failed)
                 return;
         }
     }
 
-    void bedrock::Session::DispatchPacket(uint32_t id, const std::vector<uint8_t>& body, bool injected) {
+    void bedrock::Session::DispatchPacket(uint32_t id, std::vector<uint8_t> body, bool injected) {
         if (game.Cancelled())
             return;
         const net::context::Settings codec = game.PacketCodecSettings();
@@ -146,7 +174,9 @@ namespace perlin {
                 body.size(), h);
         }
         if (!injected && seen == 1)
-            Log("net", "first {} (id {}, {} bytes)", proto::PacketName(id), id, body.size());
+            Log("net", "first {} (id {}, {} bytes) after {} ms", proto::PacketName(id), id, body.size(),
+                std::chrono::duration_cast<std::chrono::milliseconds>(NetworkClock::now() - joinStarted)
+                    .count());
 
         if (!injected && !firstTerrainReceived &&
             (id == proto::LevelChunkPacket::kId || id == proto::SubchunkPacket::kId)) {
@@ -158,7 +188,7 @@ namespace perlin {
             id == proto::ClientCacheMissResponsePacket::kId || id == proto::UpdateBlockPacket::kId ||
             id == proto::UpdateBlockSyncedPacket::kId || id == proto::UpdateSubchunkBlocksPacket::kId ||
             id == proto::BlockEntityDataPacket::kId) {
-            game.chunkPipeline.Enqueue(game.netLevel, id, body, codec);
+            game.chunkPipeline.Enqueue(game.netLevel, id, std::move(body), codec);
             return;
         }
         bool worldRead = id == proto::ContainerOpenPacket::kId || id == proto::OpenSignPacket::kId;

@@ -1,5 +1,6 @@
 #pragma once
 #include "perlin_abi.h"
+#include "perlite/StartStep.hpp"
 #include "host/PluginDataCodec.hpp"
 #include <utility>
 #include <expected>
@@ -68,7 +69,8 @@ namespace perlin::server {
         explicit Server(ServerConfig config);
         ~Server() override;
 
-        bool Start(std::string& error);
+        // onStep hears about each step on the calling thread. RequestStop ends the start early.
+        bool Start(std::string& error, const std::function<void(StartStep)>& onStep = {});
         void Run();
         void Tick();
         // Host requests are ordered with loopback packets. Only the server

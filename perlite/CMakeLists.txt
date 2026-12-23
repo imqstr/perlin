@@ -56,8 +56,11 @@ include(PerliteBedrockData)
 
 set(PERLITE_SOURCES
     src/embed/CApi.cpp
+    src/embed/HostConfig.cpp
+    src/embed/LocalWorld.cpp
     src/network/auth/Handshake.cpp
     src/network/auth/LoginVerifier.cpp
+    src/network/loopback/LocalChannel.cpp
     src/network/loopback/LoopbackListener.cpp
     src/network/session/ChatHandler.cpp
     src/network/session/ChunkStreamer.cpp

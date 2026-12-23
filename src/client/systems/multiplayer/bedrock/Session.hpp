@@ -64,7 +64,10 @@ namespace perlin::bedrock {
         void FinishLoadingIfReady();
         bool SendLatencyReply(uint64_t timestamp);
         bool Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable);
+        // Handles the next batch or packet. False when none is waiting.
+        bool HandleNext();
         void HandleBatch(PreparedBatch batch);
+        void HandlePacket(Packet packet);
         void StartBatchPipeline();
         void StopBatchPipeline();
         void BindSessionPackets();
@@ -78,7 +81,7 @@ namespace perlin::bedrock {
         void ConfigureCompression(uint16_t threshold, uint16_t algorithm);
         void Disconnect();
 
-        void DispatchPacket(uint32_t id, const std::vector<uint8_t>& body, bool injected = false);
+        void DispatchPacket(uint32_t id, std::vector<uint8_t> body, bool injected = false);
         void ParsePropertySchema(const std::vector<uint8_t>& nbt);
         void ApplyEntityProperties(uint64_t rid, const std::string& type,
                                    const proto::EntityProperties& props);

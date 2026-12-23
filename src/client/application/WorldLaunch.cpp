@@ -4,15 +4,12 @@
 #include "util/JsonText.hpp"
 #include "util/Paths.hpp"
 #include "util/RenderWorkerBudget.hpp"
-#include "util/ResourcePaths.hpp"
-#include "util/Resources.hpp"
 #include "util/ThreadPool.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <memory>
 #include <random>
 #include <stb_image_write.h>
@@ -150,22 +147,9 @@ namespace perlin {
         serverBrowser.ReleaseFriendLease();
         localLaunch = {worldDir, extraConfig, seed, gameMode, persistent};
         setStatusHint({});
-        if (!singleplayerServer)
-            singleplayerServer = std::make_unique<EmbeddedServer>();
-        if (!singleplayerServer->Running()) {
-            const std::string dir = worldDir.empty() ? paths::DataDir() + "/singleplayer" : worldDir;
+        if (!singleplayerServer.Running()) {
+            const std::string dir = worldDir.empty() ? EmbeddedServer::BlockDataDir() : worldDir;
             paths::EnsureDir(dir);
-
-            for (const char* name : {resources::path::kBlockStates, resources::path::kBlockDestroy,
-                                     resources::path::kExtraItems}) {
-                std::string bytes;
-                const std::string path = dir + "/" + std::filesystem::path(name).filename().string();
-                std::error_code ec;
-                if (resources::Read(name, bytes) && (!std::filesystem::exists(path, ec) ||
-                                                     std::filesystem::file_size(path, ec) != bytes.size()))
-                    std::ofstream(path, std::ios::binary) << bytes;
-            }
-
             const std::string threads = "\"max_threads\":" + std::to_string(generationThreads());
             std::string extra;
             if (seed)
@@ -177,12 +161,12 @@ namespace perlin {
             extra += extraConfig;
             // The embedding host supplies only enabled, approved server mods, never a remote server.
             const std::string config =
-                "{" + threads + extra + ",\"max_view_distance\":0,\"block_data_dir\":" + json::Quote(dir) +
+                "{" + threads + extra +
+                ",\"max_view_distance\":0,\"block_data_dir\":" + json::Quote(EmbeddedServer::BlockDataDir()) +
                 ",\"host_plugins\":" + mods::ModManager::Instance().LocalServerPluginsJson() + "}";
-            // World load and plugin initialization run on the local server thread.
-            singleplayerServer->StartAsync(dir, config, *worldWorkers);
+            singleplayerServer.StartAsync(dir, config, *worldWorkers);
         }
-        pendingSingleplayer = singleplayerServer->Connect();
+        pendingSingleplayer = singleplayerServer.Connect();
         if (!pendingSingleplayer) {
             ++connectGeneration;
             resetLoadingForConnect();
