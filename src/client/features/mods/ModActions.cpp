@@ -219,16 +219,23 @@ namespace perlin {
                 return Status::Unavailable;
             static const int kOff[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                            {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
+            const BlockPalette& palette = BlockPalette::Instance();
             const auto nameAt = [&](int bx, int by, int bz) {
                 bool loaded = false;
                 const uint16_t id = modLive->NetLevel().GetBlock(bx, by, bz, loaded);
-                return loaded ? BlockPalette::Instance().Name(id) : std::string();
+                return loaded ? palette.Name(id) : std::string();
             };
             const ui::HudItem& held = deps.hudState.hotbar[std::clamp(deps.hudState.selectedSlot, 0, 8)];
             int clicked[3] = {x, y, z};
+            bool clickedLoaded = false;
+            const uint16_t clickedId = modLive->NetLevel().GetBlock(x, y, z, clickedLoaded);
+            const std::string clickedName = clickedLoaded ? palette.Name(clickedId) : std::string();
             const blockuse::Result use = blockuse::Classify(
-                nameAt(x, y, z), nameAt(x + kOff[face][0], y + kOff[face][1], z + kOff[face][2]), clicked,
-                face, !held.Empty(), !held.Empty() && held.blockRuntimeId != 0, deps.player.Sneaking());
+                clickedName,
+                blockuse::TakesUse(clickedName, palette.StateInt(clickedId, "respawn_anchor_charge", 0),
+                                   held.name),
+                nameAt(x + kOff[face][0], y + kOff[face][1], z + kOff[face][2]), clicked, face, !held.Empty(),
+                !held.Empty() && held.blockRuntimeId != 0, deps.player.Sneaking());
             const float click[3] = {0.5f, 0.5f, 0.5f};
             const float eye[3] = {deps.camera.x, deps.camera.y, deps.camera.z};
             int dest[3];

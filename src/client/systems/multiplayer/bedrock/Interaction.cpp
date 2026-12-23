@@ -722,20 +722,46 @@ namespace perlin {
                 (changes.pendingPlace.generation != generation || changes.pendingPlace.answered))
                 return false;
         }
+        bool loaded = false;
+        const uint16_t previous = level.GetBlock(x, y, z, loaded);
+        if (!blockuse::IsReplaceableCell(loaded, previous, pal.Name(previous)))
+            return false;
+        return ShowPrediction(x, y, z, local, previous, generation);
+    }
+
+    bool bedrock::Interactions::PredictAnchorCharge(int x, int y, int z) {
+        auto& palette = game.blockPalette;
+        std::lock_guard commitLock(game.chunkPipeline.commitMutex);
+        bool loaded = false;
+        const uint16_t anchor = game.netLevel.GetBlock(x, y, z, loaded);
+        const std::string name = palette.Name(anchor);
+        const int charge = palette.StateInt(anchor, "respawn_anchor_charge", -1);
+        if (!loaded || name != "minecraft:respawn_anchor" || charge < 0 ||
+            charge >= blockuse::kMaxAnchorCharge)
+            return false;
+        auto states = palette.States(anchor);
+        for (auto& [key, value] : states)
+            if (key == "respawn_anchor_charge")
+                value.i = charge + 1;
+        const uint16_t charged = palette.Intern(BlockPalette::HashState(name, states));
+        if (palette.Name(charged) != name)
+            return false;
+        return ShowPrediction(x, y, z, charged, anchor, game.netLevel.IngestGeneration());
+    }
+
+    // The caller holds the chunk commit lock.
+    bool bedrock::Interactions::ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous,
+                                               uint64_t generation) {
+        auto& changes = game.blockChanges;
         std::lock_guard lock(changes.predictMutex);
         std::erase_if(changes.predictedPlaces, [generation](const session::BlockChanges::PredictedPlace& p) {
             return p.generation != generation;
         });
         if (changes.predictedPlaces.size() >= 64)
             return false;
-        bool loaded = false;
-        const uint16_t previous = level.GetBlock(x, y, z, loaded);
-        const std::string& previousName = pal.Name(previous);
-        if (!blockuse::IsReplaceableCell(loaded, previous, previousName))
-            return false;
-        level.SetBlock(x, y, z, local);
+        game.netLevel.SetBlock(x, y, z, id);
         changes.predictedPlaces.push_back(
-            {x, y, z, local, previous, std::chrono::steady_clock::now(), generation});
+            {x, y, z, id, previous, std::chrono::steady_clock::now(), generation});
         return true;
     }
 
@@ -755,7 +781,14 @@ namespace perlin {
                 if (it->generation != generation) {
                     it = changes.predictedPlaces.erase(it);
                 } else if (now - it->at > std::chrono::milliseconds(1500)) {
-                    expired.push_back(*it);
+                    const auto newer =
+                        std::find_if(it + 1, changes.predictedPlaces.end(), [&](const auto& p) {
+                            return p.x == it->x && p.y == it->y && p.z == it->z;
+                        });
+                    if (newer != changes.predictedPlaces.end())
+                        newer->previous = it->previous;
+                    else
+                        expired.push_back(*it);
                     it = changes.predictedPlaces.erase(it);
                 } else {
                     ++it;
@@ -771,28 +804,44 @@ namespace perlin {
         }
     }
 
-    void bedrock::Interactions::ConfirmPlace(int x, int y, int z, int32_t runtimeId) {
+    bool bedrock::Interactions::ConfirmPlace(int x, int y, int z, int32_t runtimeId) {
         auto& changes = game.blockChanges;
 
         {
+            const uint16_t id = game.blockPalette.InternRuntime(runtimeId);
+            const auto here = [&](const session::BlockChanges::PredictedPlace& p) {
+                return p.x == x && p.y == y && p.z == z;
+            };
             std::lock_guard lock(changes.predictMutex);
-            for (auto it = changes.predictedPlaces.begin(); it != changes.predictedPlaces.end(); ++it)
-                if (it->x == x && it->y == y && it->z == z) {
-                    changes.predictedPlaces.erase(it);
-                    break;
+            auto& places = changes.predictedPlaces;
+            const auto newest = std::ranges::find_if(places.rbegin(), places.rend(), here);
+            // An answer needs a round trip; the margin allows for a ping that just dropped. Until then,
+            // a state that a prediction replaced is old news: placing an anchor and charging it at once
+            // must not show it empty again in between.
+            const std::chrono::duration<float, std::milli> soonestAnswer(game.TransportPingMs() * 0.75f);
+            if (newest != places.rend() && id != newest->id &&
+                std::chrono::steady_clock::now() - newest->at < soonestAnswer) {
+                const auto replaced = std::ranges::find_if(places, [&](const auto& p) {
+                    return here(p) && p.previous == id;
+                });
+                if (replaced != places.end()) {
+                    places.erase(std::remove_if(places.begin(), replaced, here), replaced);
+                    return false;
                 }
+            }
+            std::erase_if(places, here);
         }
         int32_t held = 0;
         {
             std::lock_guard lock(changes.placeMutex);
             if (!changes.pendingPlace.active)
-                return;
+                return true;
             if (std::chrono::steady_clock::now() - changes.pendingPlace.at > std::chrono::seconds(2)) {
                 changes.pendingPlace.active = false;
-                return;
+                return true;
             }
             if (changes.pendingPlace.x != x || changes.pendingPlace.y != y || changes.pendingPlace.z != z)
-                return;
+                return true;
             changes.pendingPlace.active = false;
             changes.pendingPlace.answered = true;
             held = changes.pendingPlace.held;
@@ -806,6 +855,7 @@ namespace perlin {
                 runtimeId, pal.Name(pal.InternRuntime(runtimeId)), x, y, z, held,
                 pal.Name(pal.InternRuntime(held)), (runtimeId != held ? "  <-- different" : ""));
         }
+        return true;
     }
 
     void bedrock::Interactions::NoteUnknownBlock(int32_t networkId) {

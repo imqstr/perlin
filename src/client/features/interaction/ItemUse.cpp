@@ -109,8 +109,13 @@ namespace perlin::interaction {
             static const int kOff[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                            {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
             const int f = std::clamp(useAim.face, 0, 5);
+            bool clickedLoaded = false;
+            const uint16_t clickedId = lv.GetBlock(clicked[0], clicked[1], clicked[2], clickedLoaded);
+            const std::string clickedName = clickedLoaded ? blockPalette.Name(clickedId) : std::string();
             const blockuse::Result r = blockuse::Classify(
-                nameAt(clicked[0], clicked[1], clicked[2]),
+                clickedName,
+                blockuse::TakesUse(clickedName, blockPalette.StateInt(clickedId, "respawn_anchor_charge", 0),
+                                   held.name),
                 nameAt(clicked[0] + kOff[f][0], clicked[1] + kOff[f][1], clicked[2] + kOff[f][2]), clicked,
                 useAim.face, holdsItem, holdsBlock, player.Sneaking(),
                 brush && !live->HeldItemUseOnCooldown());
@@ -201,6 +206,9 @@ namespace perlin::interaction {
                     BeginHeldItemUse(held, *live);
                     brushingBlock = destination;
                 }
+                if (sent && live && !java && use == blockuse::Use::Interact &&
+                    held.name == "minecraft:glowstone")
+                    live->bedrockPlayer.PredictAnchorCharge(useAim.bx, useAim.by, useAim.bz);
                 if (use == blockuse::Use::Place && holdsBlock) {
                     lastBuildAt = useTime;
                     lastBuildCell = destination;
@@ -410,7 +418,10 @@ namespace perlin::interaction {
         if (aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
             const uint16_t id = live.NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
-            aimInteracts = !loaded || (blockuse::IsInteractive(blockPalette.Name(id)) && !player.Sneaking());
+            aimInteracts =
+                !loaded || (blockuse::TakesUse(blockPalette.Name(id),
+                                               blockPalette.StateInt(id, "respawn_anchor_charge", 0), name) &&
+                            !player.Sneaking());
         } else if (aimHit.kind == AimHit::Kind::Entity) {
             entity::Entity target;
             const bool found = live.Entities().Find(aimHit.entity, target);

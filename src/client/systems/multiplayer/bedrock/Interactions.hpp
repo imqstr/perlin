@@ -13,9 +13,12 @@ namespace perlin::bedrock {
         explicit Interactions(GameSession& game);
         bool PredictPlace(int x, int y, int z, int32_t heldRuntimeId);
         bool PredictBridgePlace(int x, int y, int z, int32_t heldRuntimeId, int face, const float click[3]);
+        // The game waits for the server to show the charge; showing it at once keeps the next click correct.
+        bool PredictAnchorCharge(int x, int y, int z);
         void EndItemUseOn();
         bool PredictPlaceState(int x, int y, int z, int32_t runtimeId, bool resolved);
-        void ConfirmPlace(int x, int y, int z, int32_t runtimeId);
+        // False when the server sent this block before it could have seen the newest prediction there.
+        bool ConfirmPlace(int x, int y, int z, int32_t runtimeId);
         void ExpirePredictions();
         void NoteUnknownBlock(int32_t networkId);
         bool SendPredictionSync();
@@ -42,6 +45,7 @@ namespace perlin::bedrock {
         bool DropSelected(int count) override;
 
     private:
+        bool ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous, uint64_t generation);
         void TickPredictionSync();
         void SendBreakTransaction(int x, int y, int z, int face);
         GameSession& game;

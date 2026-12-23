@@ -10,6 +10,9 @@ namespace perlin {
         static void SetUniqueId(GameSession& session, int64_t id) {
             session.motionState.uniqueId = id;
         }
+        static void SetPing(GameSession& session, float ms) {
+            session.networkStats.transportPingMs = ms;
+        }
         static void ResetPlayerState(GameSession& session) {
             session.ResetPlayerState();
         }

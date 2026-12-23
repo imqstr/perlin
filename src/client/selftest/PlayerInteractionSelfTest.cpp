@@ -871,6 +871,116 @@ namespace perlin::selftest {
             palette.SetSequential(sequential);
         }
         {
+            // Glowstone charges a respawn anchor and a charged anchor is used by any click.
+            // Neither places the held block next to it.
+            InteractionRig r;
+            GameSession session;
+            session.BeginReplayMode("anchors", 1, kBedrockProtocol);
+            auto& palette = G().blockPalette;
+            const bool sequential = palette.Sequential();
+            palette.SetSequential(false);
+            const std::string anchorName = "minecraft:respawn_anchor", glowstoneName = "minecraft:glowstone";
+            std::vector<int32_t> charges;
+            for (int charge = 0; charge <= 4; ++charge) {
+                BlockPalette::StateValue value;
+                value.kind = BlockPalette::StateValue::Int;
+                value.i = charge;
+                const std::vector<std::pair<std::string, BlockPalette::StateValue>> states{
+                    {"respawn_anchor_charge", value}};
+                charges.push_back(BlockPalette::HashState(anchorName, states));
+                palette.LearnName(charges.back(), anchorName);
+                palette.LearnState(charges.back(), anchorName, states);
+            }
+            const int32_t glowstone = BlockPalette::HashState(glowstoneName, {});
+            palette.LearnName(glowstone, glowstoneName);
+            auto& level = session.NetLevel();
+            level.EnsureChunk(0, 0);
+
+            proto::ItemRegistryPacket registry;
+            const auto define = [&](const std::string& name, int16_t id) {
+                proto::ItemstatesEntry definition;
+                definition.name = name;
+                definition.runtimeId = id;
+                registry.itemstates.push_back(definition);
+            };
+            define(glowstoneName, 71);
+            define(anchorName, 72);
+            session.InjectIncoming(registry.kId, net::Encode(registry));
+            const auto hold = [&](const std::string& name, int16_t id, int32_t block) {
+                proto::InventorySlotPacket slot;
+                slot.windowId = proto::WindowIDVarint::Inventory;
+                slot.slot = 0;
+                slot.item.networkId = id;
+                slot.item.count = 64;
+                slot.item.blockRuntimeId = static_cast<uint32_t>(block);
+                session.InjectIncoming(slot.kId, net::Encode(slot));
+                r.hudState.hotbar[0].name = name;
+                r.hudState.hotbar[0].count = 64;
+                r.hudState.hotbar[0].blockRuntimeId = static_cast<uint32_t>(block);
+            };
+            const auto click = [&](int x) {
+                r.input.OnMouseDown(Mouse::Right);
+                r.inputManager.Poll();
+                r.interactionPlayer.aimHit.kind = AimHit::Kind::Block;
+                r.interactionPlayer.aimHit.bx = x;
+                r.interactionPlayer.aimHit.by = 64;
+                r.interactionPlayer.aimHit.bz = 2;
+                r.interactionPlayer.aimHit.face = 1;
+                r.interactionPlayer.aimHit.point = {x + 0.5, 65, 2.5};
+                FrameContext context;
+                context.live = &session;
+                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
+                                                             r.hudState.hotbar[0]);
+                r.input.OnMouseUp(Mouse::Right);
+                r.inputManager.Poll();
+                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
+                                                             r.hudState.hotbar[0]);
+            };
+            const auto charge = [&](int x) {
+                return palette.StateInt(level.GetBlock(x, 64, 2), "respawn_anchor_charge", -1);
+            };
+            const auto server = [&](int x, int32_t block) {
+                proto::UpdateBlockPacket update;
+                update.position = {x, 64, 2};
+                update.blockRuntimeId = static_cast<uint32_t>(block);
+                session.InjectIncoming(update.kId, net::Encode(update));
+            };
+            r.input.SetCaptured(true);
+
+            level.SetBlock(2, 64, 2, palette.Intern(charges[0]));
+            hold(glowstoneName, 71, glowstone);
+            click(2);
+            t.Check(charge(2) == 1 && level.GetBlock(2, 65, 2) == 0,
+                    "glowstone charges an anchor at once instead of being placed on it");
+            server(2, charges[0]);
+            t.Equal(charge(2), 0, "a server that refuses the charge is followed immediately");
+
+            MovementProtocolTestAccess::SetPing(session, 60000.0f);
+            click(2);
+            server(2, charges[0]);
+            t.Equal(charge(2), 1, "an update sent before the server saw the click does not undo the charge");
+            click(2);
+            server(2, charges[1]);
+            t.Equal(charge(2), 2, "confirming the first charge keeps the second one");
+            server(2, charges[4]);
+            t.Equal(charge(2), 4, "a state that no click replaced always comes from the server");
+            MovementProtocolTestAccess::SetPing(session, -1.0f);
+
+            hold(anchorName, 72, charges[0]);
+            click(2);
+            t.Check(level.GetBlock(2, 65, 2) == 0, "a charged anchor is used even with a block in hand");
+            level.SetBlock(4, 64, 2, palette.Intern(charges[0]));
+            click(4);
+            t.Check(palette.Name(level.GetBlock(4, 65, 2)) == anchorName,
+                    "an empty anchor lets another block be placed on it");
+            level.SetBlock(6, 64, 2, palette.Intern(charges[4]));
+            hold(glowstoneName, 71, glowstone);
+            click(6);
+            t.Check(charge(6) == 4 && level.GetBlock(6, 65, 2) == 0,
+                    "a full anchor is used rather than overcharged");
+            palette.SetSequential(sequential);
+        }
+        {
             InteractionRig r;
             GameSession session;
             session.BeginReplayMode("dropper", 1, kBedrockProtocol);

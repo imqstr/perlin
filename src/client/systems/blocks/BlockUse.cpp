@@ -108,15 +108,21 @@ namespace perlin::blockuse {
                          "jukebox"});
     }
 
-    Result Classify(const std::string& clickedName, const std::string& neighbourName, int clicked[3],
-                    int face, bool holdsItem, bool holdsBlock, bool sneaking, bool brushing) {
+    bool TakesUse(const std::string& blockName, int anchorCharge, const std::string& heldName) {
+        if (blockName == "minecraft:respawn_anchor")
+            return anchorCharge > 0 || heldName == "minecraft:glowstone";
+        return IsInteractive(blockName);
+    }
+
+    Result Classify(const std::string& clickedName, bool clickedTakesUse, const std::string& neighbourName,
+                    int clicked[3], int face, bool holdsItem, bool holdsBlock, bool sneaking, bool brushing) {
         static const int kOff[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
         const int f = std::clamp(face, 0, 5);
         Result r;
         const bool clickedReplaceable = IsReplaceable(clickedName);
         for (int i = 0; i < 3; i++)
             r.dest[i] = clickedReplaceable ? clicked[i] : clicked[i] + kOff[f][i];
-        if (IsInteractive(clickedName) && !(sneaking && holdsItem)) {
+        if (clickedTakesUse && !(sneaking && holdsItem)) {
             r.use = Use::Interact;
             return r;
         }

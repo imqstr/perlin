@@ -251,11 +251,14 @@ namespace perlin {
                     game.motionState.LastAuthTick());
             }
             game.bedrockPlayer.NoteUnknownBlock(static_cast<int32_t>(p.blockRuntimeId));
-            if (p.layer == 0)
-                game.bedrockPlayer.ConfirmPlace(p.position.x, static_cast<int32_t>(p.position.y),
-                                                p.position.z, static_cast<int32_t>(p.blockRuntimeId));
             if (p.layer == 0) {
                 const uint16_t id = palette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
+                if (!game.bedrockPlayer.ConfirmPlace(p.position.x, static_cast<int32_t>(p.position.y),
+                                                     p.position.z, static_cast<int32_t>(p.blockRuntimeId))) {
+                    chunks.RecordChunkCellUpdate(loading.lastBlockPos[0], loading.lastBlockPos[1],
+                                                 loading.lastBlockPos[2], 0, id);
+                    return;
+                }
                 auto& mm = mods::ModManager::Instance();
                 if (mm.Wants(abi::Event::BlockChanged)) {
                     const uint16_t was = level.GetBlock(loading.lastBlockPos[0], loading.lastBlockPos[1],
@@ -342,10 +345,11 @@ namespace perlin {
                 if (!sane(b))
                     continue;
                 game.bedrockPlayer.NoteUnknownBlock(static_cast<int32_t>(b.runtimeId));
-                game.bedrockPlayer.ConfirmPlace(b.position.x, static_cast<int32_t>(b.position.y),
-                                                b.position.z, static_cast<int32_t>(b.runtimeId));
                 const uint16_t id = game.blockPalette.InternRuntime(static_cast<int32_t>(b.runtimeId));
-                game.netLevel.SetBlock(b.position.x, static_cast<int32_t>(b.position.y), b.position.z, id);
+                if (game.bedrockPlayer.ConfirmPlace(b.position.x, static_cast<int32_t>(b.position.y),
+                                                    b.position.z, static_cast<int32_t>(b.runtimeId)))
+                    game.netLevel.SetBlock(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
+                                           id);
                 chunks.RecordChunkCellUpdate(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
                                              0, id);
             }
@@ -359,11 +363,10 @@ namespace perlin {
                 return;
             const int x = p.position.x, y = static_cast<int32_t>(p.position.y), z = p.position.z;
             const uint16_t id = game.blockPalette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
-            if (p.layer == 0)
-                game.bedrockPlayer.ConfirmPlace(x, y, z, static_cast<int32_t>(p.blockRuntimeId));
-            if (p.layer == 0)
-                game.netLevel.SetBlock(x, y, z, id);
-            else if (p.layer == 1)
+            if (p.layer == 0) {
+                if (game.bedrockPlayer.ConfirmPlace(x, y, z, static_cast<int32_t>(p.blockRuntimeId)))
+                    game.netLevel.SetBlock(x, y, z, id);
+            } else if (p.layer == 1)
                 game.netLevel.SetLiquid(x, y, z, id);
             if (p.layer <= 1)
                 chunks.RecordChunkCellUpdate(x, y, z, p.layer, id);
