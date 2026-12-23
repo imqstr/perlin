@@ -147,9 +147,9 @@ namespace perlin {
     void bedrock::Session::BindSessionPackets() {
         game.On<NetworkSettingsPacket>([this](const NetworkSettingsPacket& p) {
             TraceJoin("network settings received");
-            ConfigureCompression(p.compressionThreshold, static_cast<uint16_t>(p.compressionAlgorithm));
-            Log("bedrock", "NetworkSettings threshold={} algorithm={}", p.compressionThreshold,
-                compressAlgorithm);
+            const auto algorithm = static_cast<uint16_t>(p.compressionAlgorithm);
+            ConfigureCompression(p.compressionThreshold, algorithm);
+            Log("bedrock", "NetworkSettings threshold={} algorithm={}", p.compressionThreshold, algorithm);
             if (SendLogin())
                 game.state = GameSession::State::WaitingPlayStatus;
         });

@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include "network/XboxAuth.hpp"
 
+#include "network/bedrock/BatchCodec.hpp"
 #include "network/bedrock/BatchPipeline.hpp"
 #include "network/bedrock/PacketCipher.hpp"
 #include "network/Transport.hpp"
@@ -113,9 +114,7 @@ namespace perlin::bedrock {
         std::unique_ptr<Transport> injectedTransport;
         std::unique_ptr<Transport> net;
         std::unique_ptr<PacketCipher> cipher;
-        bool compressEnabled = false;
-        uint16_t compressThreshold = 0;
-        uint16_t compressAlgorithm = 0;
+        BatchCodec batchCodec;
         bool batchPipelineAttempted = false;
         std::mutex txMutex;
         // Last: the pipeline joins before the transport or cipher is destroyed.

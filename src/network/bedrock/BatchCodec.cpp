@@ -6,11 +6,15 @@
 #include <array>
 #include <cstring>
 #include <limits>
+#include <memory>
 
 namespace perlin::batchcodec {
-    bool SnappyCompress(const std::vector<uint8_t>& in, std::vector<uint8_t>& out) {
-        out.clear();
-        out.reserve(in.size() + in.size() / 65536 * 3 + 8);
+    namespace {
+        constexpr size_t kMaxBatch = 64u << 20;
+    }
+
+    void SnappyCompress(std::span<const uint8_t> in, std::vector<uint8_t>& out) {
+        out.reserve(out.size() + in.size() + in.size() / 65536 * 3 + 8);
         size_t n = in.size();
         do {
             uint8_t b = n & 0x7F;
@@ -31,7 +35,7 @@ namespace perlin::batchcodec {
                     out.push_back(static_cast<uint8_t>(l & 0xFF));
                     out.push_back(static_cast<uint8_t>(l >> 8));
                 }
-                out.insert(out.end(), in.begin() + from, in.begin() + from + chunk);
+                out.insert(out.end(), in.data() + from, in.data() + from + chunk);
                 from += chunk;
             }
         };
@@ -73,10 +77,11 @@ namespace perlin::batchcodec {
             }
             literal(lit, end);
         }
-        return true;
     }
 
-    bool SnappyDecompress(const uint8_t* in, size_t inLen, std::vector<uint8_t>& out) {
+    bool SnappyDecompress(std::span<const uint8_t> packed, std::vector<uint8_t>& out) {
+        const uint8_t* in = packed.data();
+        const size_t inLen = packed.size();
         out.clear();
         size_t p = 0;
         uint64_t total = 0;
@@ -90,7 +95,7 @@ namespace perlin::batchcodec {
             if (!(b & 0x80))
                 break;
         }
-        if (total > (1u << 28))
+        if (total > kMaxBatch)
             return false;
         out.reserve(static_cast<size_t>(
             std::min<uint64_t>(total, std::max<uint64_t>(256, std::min<uint64_t>(inLen, 65536) * 4))));
@@ -155,21 +160,6 @@ namespace perlin::batchcodec {
     }
 
     namespace {
-        struct Deflater {
-            mz_stream stream{};
-            bool initialized = false;
-            bool Reset() {
-                if (initialized)
-                    return mz_deflateReset(&stream) == MZ_OK;
-                initialized = mz_deflateInit2(&stream, MZ_DEFAULT_LEVEL, MZ_DEFLATED, -MZ_DEFAULT_WINDOW_BITS,
-                                              9, MZ_DEFAULT_STRATEGY) == MZ_OK;
-                return initialized;
-            }
-            ~Deflater() {
-                if (initialized)
-                    mz_deflateEnd(&stream);
-            }
-        };
         struct Inflater {
             mz_stream stream{};
             bool initialized = false;
@@ -186,121 +176,141 @@ namespace perlin::batchcodec {
         };
     }
 
-    bool RawDeflate(const std::vector<uint8_t>& in, std::vector<uint8_t>& out) {
-        out.clear();
-        if (in.size() > std::numeric_limits<unsigned>::max())
-            return false;
-        thread_local Deflater cache;
-        if (!cache.Reset())
-            return false;
-        auto& stream = cache.stream;
-        stream.next_in = in.data();
-        stream.avail_in = static_cast<unsigned>(in.size());
-        constexpr size_t chunk = 65536;
-        int rc;
-        do {
-            const size_t start = out.size();
-            const size_t space = start == 0 ? std::clamp(in.size(), size_t{256}, chunk) : chunk;
-            if (space > std::numeric_limits<size_t>::max() - start)
-                return false;
-            out.resize(start + space);
-            stream.next_out = out.data() + start;
-            stream.avail_out = static_cast<unsigned>(space);
-            rc = mz_deflate(&stream, MZ_FINISH);
-            out.resize(start + space - stream.avail_out);
-            if (rc != MZ_OK && rc != MZ_STREAM_END) {
-                out.clear();
-                return false;
-            }
-        } while (rc != MZ_STREAM_END);
-        return true;
+    bool RawDeflate(std::span<const uint8_t> in, std::vector<uint8_t>& out) {
+        thread_local const auto compressor = std::make_unique<tdefl_compressor>();
+        // Small batches get the thorough search. Big ones, such as chunks, get a greedy one:
+        // a few percent larger and several times quicker.
+        constexpr int kThorough = 128;
+        constexpr int kGreedy = 16 | TDEFL_GREEDY_PARSING_FLAG;
+        const auto append = [](const void* bytes, int size, void* user) -> mz_bool {
+            const auto* data = static_cast<const uint8_t*>(bytes);
+            auto& buffer = *static_cast<std::vector<uint8_t>*>(user);
+            buffer.insert(buffer.end(), data, data + size);
+            return MZ_TRUE;
+        };
+        return tdefl_init(compressor.get(), append, &out, in.size() < 8192 ? kThorough : kGreedy) ==
+                   TDEFL_STATUS_OKAY &&
+               tdefl_compress_buffer(compressor.get(), in.data(), in.size(), TDEFL_FINISH) ==
+                   TDEFL_STATUS_DONE;
     }
 
-    bool RawInflate(const uint8_t* in, size_t inLen, std::vector<uint8_t>& out) {
+    bool RawInflate(std::span<const uint8_t> in, std::vector<uint8_t>& out) {
         out.clear();
-        if (inLen > std::numeric_limits<unsigned>::max())
+        if (in.size() > std::numeric_limits<unsigned>::max())
             return false;
         thread_local Inflater cache;
         if (!cache.Reset())
             return false;
         auto& stream = cache.stream;
-        stream.next_in = in;
-        stream.avail_in = static_cast<unsigned>(inLen);
-        constexpr size_t limit = 64 * 1024 * 1024;
+        stream.next_in = in.data();
+        stream.avail_in = static_cast<unsigned>(in.size());
         constexpr size_t chunk = 64 * 1024;
         int rc;
         do {
             const size_t start = out.size();
             // One extra byte lets us distinguish an exact-limit stream from
             // an oversized stream without unbounded allocation.
-            const size_t preferred = start == 0 ? std::clamp(inLen, size_t{256}, chunk)
+            const size_t preferred = start == 0 ? std::clamp(in.size(), size_t{256}, chunk)
                                                 : std::min(chunk, std::max(start, size_t{256}));
-            const size_t space = std::min(preferred, limit + 1 - start);
+            const size_t space = std::min(preferred, kMaxBatch + 1 - start);
             out.resize(start + space);
             stream.next_out = out.data() + start;
             stream.avail_out = static_cast<unsigned>(space);
             rc = mz_inflate(&stream, MZ_SYNC_FLUSH);
             out.resize(start + space - stream.avail_out);
-            if ((rc != MZ_OK && rc != MZ_STREAM_END) || out.size() > limit) {
+            if ((rc != MZ_OK && rc != MZ_STREAM_END) || out.size() > kMaxBatch) {
                 out.clear();
                 return false;
             }
         } while (rc != MZ_STREAM_END);
         return true;
     }
+}
 
-    PreparedBatch Prepare(ReceivedBatch incoming, PacketCipher* cipher, bool compressed,
-                          std::span<const uint32_t> barrierIds) {
-        PreparedBatch out;
-        out.received = incoming.received;
-        out.decoding = NetworkClock::now();
-        out.bytes = std::move(incoming.bytes);
-        if (cipher && cipher->Active() && !cipher->DecryptInPlace(out.bytes)) {
-            out.error = "packet checksum mismatch (encryption out of step)";
-            return out;
+namespace perlin {
+    void BatchCodec::EnableCompression(uint16_t newThreshold, uint16_t newAlgorithm) {
+        enabled = true;
+        threshold = newThreshold;
+        algorithm = newThreshold == 0 || newAlgorithm == 0xFFFF ? Compression::None
+                    : newAlgorithm == 1                         ? Compression::Snappy
+                                                                : Compression::Deflate;
+    }
+
+    BatchCodec::Compression BatchCodec::CompressionFor(size_t size) const {
+        return size < threshold ? Compression::None : algorithm;
+    }
+
+    uint32_t BatchCodec::SettingsKey() const {
+        return enabled ? static_cast<uint32_t>(algorithm) << 16 | threshold : ~0u;
+    }
+
+    void BatchCodec::AppendPacket(std::vector<uint8_t>& content, uint32_t id, std::span<const uint8_t> body) {
+        const uint32_t header = wire::PacketHeader{.id = id}.Encode();
+        const size_t size = wire::VarUint32Size(header) + body.size();
+        wire::WriteVarUint32(content, static_cast<uint32_t>(size));
+        wire::WriteVarUint32(content, header);
+        content.insert(content.end(), body.begin(), body.end());
+    }
+
+    std::vector<uint8_t> BatchCodec::Seal(std::span<const uint8_t> content) const {
+        if (!enabled)
+            return {content.begin(), content.end()};
+        std::vector<uint8_t> out;
+        const Compression compression = CompressionFor(content.size());
+        out.reserve(compression == Compression::None ? content.size() + 1 : content.size() / 2 + 64);
+        out.push_back(static_cast<uint8_t>(compression));
+        if (compression == Compression::Snappy) {
+            batchcodec::SnappyCompress(content, out);
+        } else if (compression == Compression::None || !batchcodec::RawDeflate(content, out)) {
+            out.assign(1, static_cast<uint8_t>(Compression::None));
+            out.insert(out.end(), content.begin(), content.end());
         }
-        out.wireBytes = out.bytes.size();
-        if (compressed) {
-            if (out.bytes.empty()) {
-                out.error = "empty batch";
-                return out;
-            }
-            const uint8_t mode = out.bytes.front();
-            if (mode == 0xFF) {
-                out.offset = 1;
-            } else if (mode == 0x00 || mode == 0x01) {
-                std::vector<uint8_t> decoded;
-                const bool ok = mode == 0x00
-                                    ? RawInflate(out.bytes.data() + 1, out.bytes.size() - 1, decoded)
-                                    : SnappyDecompress(out.bytes.data() + 1, out.bytes.size() - 1, decoded);
-                if (!ok) {
-                    out.error = mode == 0x00 ? "batch raw-inflate failed" : "batch snappy decompress failed";
-                    return out;
-                }
-                out.bytes = std::move(decoded);
-            } else {
-                out.error = "bad compressor byte " + std::to_string(mode);
-                return out;
-            }
-        }
-        // Never decode past a codec-changing packet using an old snapshot.
-        // Malformed batches also stop prefetching; the owner reports the error.
-        if (barrierIds.empty() || out.bytes.size() == out.offset)
-            return out;
-        wire::Reader reader(out.bytes.data() + out.offset, out.bytes.size() - out.offset);
-        wire::FramedPacket frame;
-        for (;;) {
-            const auto result = wire::ReadFramedPacket(reader, frame);
-            if (result == wire::PacketReadResult::End)
-                break;
-            if (result != wire::PacketReadResult::Packet ||
-                (frame.header.ForPrimaryClient() &&
-                 std::ranges::find(barrierIds, frame.header.id) != barrierIds.end())) {
-                out.barrier = true;
-                break;
-            }
-        }
-        out.ready = NetworkClock::now();
         return out;
+    }
+
+    std::expected<size_t, std::string> BatchCodec::Open(std::vector<uint8_t>& batch,
+                                                        PacketCipher* cipher) const {
+        if (cipher && cipher->Active() && !cipher->DecryptInPlace(batch))
+            return std::unexpected("packet checksum mismatch (encryption out of step)");
+        if (!enabled)
+            return 0;
+        if (batch.empty())
+            return std::unexpected("empty batch");
+        const std::span<const uint8_t> packed = std::span<const uint8_t>(batch).subspan(1);
+        std::vector<uint8_t> content;
+        switch (static_cast<Compression>(batch.front())) {
+        case Compression::None:
+            return 1;
+        case Compression::Deflate:
+            if (!batchcodec::RawInflate(packed, content))
+                return std::unexpected("batch raw-inflate failed");
+            break;
+        case Compression::Snappy:
+            if (!batchcodec::SnappyDecompress(packed, content))
+                return std::unexpected("batch snappy decompress failed");
+            break;
+        default:
+            return std::unexpected("bad compressor byte " + std::to_string(batch.front()));
+        }
+        batch = std::move(content);
+        return 0;
+    }
+
+    bool BatchCodec::Split(std::span<const uint8_t> content, const PacketFn& fn) {
+        const auto parse = [content](const auto& each) {
+            wire::Reader reader(content.data(), content.size());
+            wire::FramedPacket packet;
+            for (;;) {
+                const auto result = wire::ReadFramedPacket(reader, packet);
+                if (result != wire::PacketReadResult::Packet)
+                    return result == wire::PacketReadResult::End;
+                each(packet);
+            }
+        };
+        if (!parse([](const wire::FramedPacket&) {}))
+            return false;
+        return parse([&fn](const wire::FramedPacket& packet) {
+            fn(packet.header.id, packet.body);
+        });
     }
 }

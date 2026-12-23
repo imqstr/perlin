@@ -10,10 +10,6 @@ namespace perlin::claims {
         std::string x5u;
     };
 
-    struct Algorithm {
-        std::string alg = "ES384";
-    };
-
     struct Multiplayer {
         std::string cpk;
         std::string xid = "0";

@@ -1,37 +1,57 @@
 #pragma once
+#include <openssl/evp.h>
+
 #include <cstdint>
 #include <string>
 #include <string_view>
 
-namespace perlin::base64 {
-    // Reads the standard and the URL alphabet, and skips padding and line breaks.
-    inline std::string Decode(std::string_view text) {
-        std::string out;
-        out.reserve(text.size() * 3 / 4);
-        uint32_t bits = 0;
-        int count = 0;
-        for (const char c : text) {
-            int value;
-            if (c >= 'A' && c <= 'Z') {
-                value = c - 'A';
-            } else if (c >= 'a' && c <= 'z') {
-                value = c - 'a' + 26;
-            } else if (c >= '0' && c <= '9') {
-                value = c - '0' + 52;
-            } else if (c == '-' || c == '+') {
-                value = 62;
-            } else if (c == '_' || c == '/') {
-                value = 63;
-            } else {
-                continue;
-            }
-            bits = (bits << 6) | static_cast<uint32_t>(value);
-            count += 6;
-            if (count >= 8) {
-                count -= 8;
-                out.push_back(static_cast<char>((bits >> count) & 0xFF));
-            }
+namespace perlin {
+
+    inline std::string B64Standard(const uint8_t* data, size_t len) {
+        if (len == 0)
+            return {};
+        // The encoder ends its text with a zero byte.
+        std::string out(4 * ((len + 2) / 3) + 1, '\0');
+        const int n =
+            EVP_EncodeBlock(reinterpret_cast<unsigned char*>(out.data()), data, static_cast<int>(len));
+        out.resize(n < 0 ? 0 : static_cast<size_t>(n));
+        return out;
+    }
+    inline std::string B64Standard(std::string_view s) {
+        return B64Standard(reinterpret_cast<const uint8_t*>(s.data()), s.size());
+    }
+
+    // The alphabet for tokens and URLs, without padding.
+    inline std::string B64Url(const uint8_t* data, size_t len) {
+        std::string s = B64Standard(data, len);
+        for (char& c : s) {
+            c = c == '+' ? '-' : c == '/' ? '_' : c;
         }
+        while (!s.empty() && s.back() == '=')
+            s.pop_back();
+        return s;
+    }
+    inline std::string B64Url(std::string_view s) {
+        return B64Url(reinterpret_cast<const uint8_t*>(s.data()), s.size());
+    }
+
+    // Reads both alphabets, with or without padding.
+    inline std::string B64UrlDecode(std::string_view in) {
+        while (!in.empty() && in.back() == '=')
+            in.remove_suffix(1);
+        const size_t padding = (4 - in.size() % 4) % 4;
+        std::string s(in);
+        for (char& c : s) {
+            c = c == '-' ? '+' : c == '_' ? '/' : c;
+        }
+        s.append(padding, '=');
+        std::string out(s.size() / 4 * 3, '\0');
+        const int n =
+            EVP_DecodeBlock(reinterpret_cast<unsigned char*>(out.data()),
+                            reinterpret_cast<const unsigned char*>(s.data()), static_cast<int>(s.size()));
+        if (n < static_cast<int>(padding))
+            return {};
+        out.resize(static_cast<size_t>(n) - padding);
         return out;
     }
 }

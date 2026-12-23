@@ -827,11 +827,7 @@ namespace perlin::xbox {
             chainJson = r.body;
             for (const json::View jwt : doc->root()["chain"].items()) {
                 const std::string s = jwt.str();
-                const size_t a = s.find('.');
-                const size_t b = a == std::string::npos ? a : s.find('.', a + 1);
-                if (b == std::string::npos)
-                    continue;
-                auto payload = json::Document::Parse(B64UrlDecode(s.substr(a + 1, b - a - 1)));
+                const auto payload = json::Document::Parse(es384::TokenPayload(s));
                 if (!payload)
                     continue;
                 const json::View extra = payload->root()["extraData"];
@@ -920,12 +916,9 @@ namespace perlin::xbox {
             return false;
         const std::string jwt =
             out.authorization.starts_with("MCToken ") ? out.authorization.substr(8) : out.authorization;
-        const size_t a = jwt.find('.');
-        const size_t b = a == std::string::npos ? a : jwt.find('.', a + 1);
-        if (b != std::string::npos)
-            if (auto payload = json::Document::Parse(B64UrlDecode(jwt.substr(a + 1, b - a - 1))))
-                if (payload->root()["pmid"].isString())
-                    out.playerMessagingId = payload->root()["pmid"].str();
+        if (const auto payload = json::Document::Parse(es384::TokenPayload(jwt));
+            payload && payload->root()["pmid"].isString())
+            out.playerMessagingId = payload->root()["pmid"].str();
         out.issuer = env.issuer;
         out.signalingUri = env.signalingUri;
         out.signalingAfdUri = env.signalingAfdUri;

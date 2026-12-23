@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -21,8 +22,8 @@ namespace perlin {
             return active;
         }
 
-        std::vector<uint8_t> Encrypt(const std::vector<uint8_t>& plain);
-        bool Decrypt(const std::vector<uint8_t>& cipher, std::vector<uint8_t>& plain);
+        std::vector<uint8_t> Encrypt(std::span<const uint8_t> plain);
+        bool Decrypt(std::span<const uint8_t> cipher, std::vector<uint8_t>& plain);
         bool EncryptInPlace(std::vector<uint8_t>& plain);
         bool DecryptInPlace(std::vector<uint8_t>& plain);
 

@@ -16,7 +16,6 @@
 
 #include "network/bedrock/ClientIdentity.hpp"
 
-#include <openssl/ec.h>
 #include "network/NetherNet.hpp"
 #include "util/VarInt.hpp"
 #include "network/bedrock/LoginClaims.hpp"
@@ -52,7 +51,7 @@
 namespace perlin {
     namespace {
         struct CachedLogin {
-            std::shared_ptr<EC_KEY> key;
+            es384::Key key;
             xbox::Credentials creds;
             int64_t expires = 0;
             std::shared_future<bool> pending;
@@ -61,11 +60,7 @@ namespace perlin {
         std::map<std::string, CachedLogin> gLogins;
 
         int64_t TokenExpiry(const std::string& jwt) {
-            const size_t a = jwt.find('.');
-            const size_t b = a == std::string::npos ? a : jwt.find('.', a + 1);
-            if (b == std::string::npos)
-                return 0;
-            const auto payload = json::Document::Parse(B64UrlDecode(jwt.substr(a + 1, b - a - 1)));
+            const auto payload = json::Document::Parse(es384::TokenPayload(jwt));
             return payload ? static_cast<int64_t>(payload->root()["exp"].number(0)) : 0;
         }
 
@@ -79,13 +74,12 @@ namespace perlin {
             return c.key && c.expires - NowSeconds() > 300;
         }
 
-        void StoreLogin(const std::string& loginKey, EC_KEY* key, const xbox::Credentials& creds) {
+        void StoreLogin(const std::string& loginKey, const es384::Key& key, const xbox::Credentials& creds) {
             if (loginKey.empty() || !key)
                 return;
-            EC_KEY_up_ref(key);
             std::lock_guard lock(gLoginMutex);
             CachedLogin& c = gLogins[loginKey];
-            c.key = std::shared_ptr<EC_KEY>(key, EC_KEY_free);
+            c.key = key;
             c.creds = creds;
             c.expires = TokenExpiry(creds.multiplayerToken);
         }
@@ -110,12 +104,7 @@ namespace perlin {
             }
 
             auto signJwt = [&](const auto& header, const auto& payload) -> std::string {
-                std::string h = B64Url(json::Write(header));
-                std::string p = B64Url(json::Write(payload));
-                std::vector<uint8_t> raw;
-                if (!identity.Sign(h + "." + p, raw))
-                    return {};
-                return h + "." + p + "." + B64Url(raw.data(), raw.size());
+                return es384::SignToken(identity.Key().get(), json::Write(header), json::Write(payload));
             };
 
             const std::string identityJson = BuildIdentityJson(
@@ -181,20 +170,8 @@ namespace perlin {
             }
 
             if (online) {
-                auto part = [](const std::string& jwt, size_t index) {
-                    size_t from = 0;
-                    for (size_t i = 0; i < index; i++) {
-                        from = jwt.find('.', from);
-                        if (from == std::string::npos)
-                            return std::string();
-                        from++;
-                    }
-                    const size_t to = jwt.find('.', from);
-                    return to == std::string::npos ? std::string()
-                                                   : B64UrlDecode(jwt.substr(from, to - from));
-                };
                 std::string tokenInfo = "unreadable", chainInfo = "unreadable";
-                if (auto t = json::Document::Parse(part(identity.MultiplayerToken(), 1))) {
+                if (auto t = json::Document::Parse(es384::TokenPayload(identity.MultiplayerToken()))) {
                     const json::View r = t->root();
                     tokenInfo = "iss=" + r["iss"].str() + " aud=" + r["aud"].str() +
                                 " xid=" + r["xid"].str() + " xname=" + r["xname"].str() +
@@ -206,7 +183,7 @@ namespace perlin {
                     int links = 0;
                     for (const json::View link : c->root()["chain"].items()) {
                         links++;
-                        if (auto p = json::Document::Parse(part(link.str(), 1))) {
+                        if (auto p = json::Document::Parse(es384::TokenPayload(link.str()))) {
                             const json::View extra = p->root()["extraData"];
                             if (extra["XUID"].isString())
                                 chainInfo += "xuid=" + extra["XUID"].str() +
@@ -342,7 +319,7 @@ namespace perlin {
             return false;
         }
         if (connection.swapKey) {
-            game.identity = std::make_unique<ClientIdentity>(connection.swapKey.get());
+            game.identity = std::make_unique<ClientIdentity>(std::move(connection.swapKey));
             connection.swapKey.reset();
         }
         game.identity->SetMultiplayerToken(connection.onlineCreds.multiplayerToken,
@@ -424,7 +401,7 @@ namespace perlin {
         if (transfer && game.identity && game.identity->Valid()) {
         } else {
 
-            std::shared_ptr<EC_KEY> cachedKey;
+            es384::Key cachedKey;
             int64_t cachedMinutes = 0;
 
             std::shared_future<bool> pendingLogin;
@@ -443,8 +420,8 @@ namespace perlin {
                     }
                 }
             }
-            game.identity = cachedKey ? std::make_unique<ClientIdentity>(cachedKey.get())
-                                      : std::make_unique<ClientIdentity>();
+            game.identity =
+                cachedKey ? std::make_unique<ClientIdentity>(cachedKey) : std::make_unique<ClientIdentity>();
             if (!game.identity->Valid()) {
                 game.FailConnect("identity keygen failed");
                 return false;

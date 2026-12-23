@@ -2,7 +2,7 @@
 
 #include "perlite/perlite.h"
 
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 #include "protocol/Packets.hpp"
 #include "protocol/Version.hpp"
 
@@ -10,8 +10,7 @@
 #include <string_view>
 #include <thread>
 
-using namespace perlin::server;
-namespace proto = perlin::proto;
+using perlin::BatchCodec;
 namespace proto = perlin::proto;
 
 int main() {
@@ -48,10 +47,10 @@ int main() {
     }
     CHECK(r == 1);
     BatchCodec plain;
-    std::vector<uint8_t> out;
-    CHECK(plain.Open(std::span<const uint8_t>(buf.data(), size), out));
+    buf.resize(size);
+    CHECK(plain.Open(buf, nullptr) == size_t{0});
     uint32_t seen = 0;
-    BatchCodec::Split(out, [&](uint32_t id, std::span<const uint8_t>) {
+    BatchCodec::Split(buf, [&](uint32_t id, std::span<const uint8_t>) {
         seen = id;
     });
     CHECK(seen == proto::NetworkSettingsPacket::kId);

@@ -3,7 +3,7 @@
 
 #include "util/Json.hpp"
 #include "server/Server.hpp"
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 
 #include "protocol/Packets.hpp"
 
@@ -35,6 +35,7 @@
 #include <thread>
 
 using namespace perlin::server;
+using perlin::BatchCodec;
 namespace proto = perlin::proto;
 namespace net = perlin::net;
 
@@ -499,14 +500,16 @@ namespace {
                 {
                     std::lock_guard lock(mutex);
                     for (const auto& wire : messages) {
-                        std::vector<uint8_t> content;
-                        if (!codec.Open(wire, content))
+                        const auto offset = codec.Open(wire, nullptr);
+                        if (!offset)
                             continue;
-                        BatchCodec::Split(content, [&](uint32_t pid, std::span<const uint8_t> body) {
-                            packets.emplace_back(pid, std::vector<uint8_t>(body.begin(), body.end()));
-                            if (pid == proto::NetworkSettingsPacket::kId)
-                                codec.EnableCompression(256);
-                        });
+                        BatchCodec::Split(std::span<const uint8_t>(wire).subspan(*offset),
+                                          [&](uint32_t pid, std::span<const uint8_t> body) {
+                                              packets.emplace_back(
+                                                  pid, std::vector<uint8_t>(body.begin(), body.end()));
+                                              if (pid == proto::NetworkSettingsPacket::kId)
+                                                  codec.EnableCompression(256);
+                                          });
                     }
                     messages.clear();
                 }

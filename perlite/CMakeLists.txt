@@ -56,9 +56,8 @@ include(PerliteBedrockData)
 
 set(PERLITE_SOURCES
     src/embed/CApi.cpp
-    src/network/Batch.cpp
     src/network/Connection.cpp
-    src/network/PacketCipher.cpp
+    src/network/auth/Handshake.cpp
     src/network/auth/LoginVerifier.cpp
     src/network/loopback/LoopbackListener.cpp
     src/network/session/ChatHandler.cpp

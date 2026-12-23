@@ -2,7 +2,7 @@
 #include "test_auth.hpp"
 #include "test_util.hpp"
 
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 #include "server/Server.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/storage/WorldStorage.hpp"
@@ -15,6 +15,7 @@
 
 using namespace perlin::server;
 namespace net = perlin::net;
+using perlin::BatchCodec;
 namespace proto = perlin::proto;
 namespace fs = std::filesystem;
 
@@ -40,19 +41,20 @@ namespace {
             }
             std::vector<uint8_t> wire;
             while (endpoint->Receive(wire)) {
-                std::vector<uint8_t> content;
-                if (!codec.Open(wire, content))
+                const auto offset = codec.Open(wire, nullptr);
+                if (!offset)
                     continue;
-                BatchCodec::Split(content, [&](uint32_t id, std::span<const uint8_t> body) {
-                    if (id == proto::NetworkSettingsPacket::kId)
-                        codec.EnableCompression(1);
-                    if (id == proto::StartGamePacket::kId) {
-                        proto::StartGamePacket g;
-                        net::ReadStream s(body.data(), body.size());
-                        if (Read(s, g) && s.ok)
-                            start = g;
-                    }
-                });
+                BatchCodec::Split(std::span<const uint8_t>(wire).subspan(*offset),
+                                  [&](uint32_t id, std::span<const uint8_t> body) {
+                                      if (id == proto::NetworkSettingsPacket::kId)
+                                          codec.EnableCompression(1);
+                                      if (id == proto::StartGamePacket::kId) {
+                                          proto::StartGamePacket g;
+                                          net::ReadStream s(body.data(), body.size());
+                                          if (Read(s, g) && s.ok)
+                                              start = g;
+                                      }
+                                  });
             }
         }
 

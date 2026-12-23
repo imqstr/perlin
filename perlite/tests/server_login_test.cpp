@@ -1,8 +1,8 @@
 #include "test_auth.hpp"
 #include "test_util.hpp"
 
-#include "network/Batch.hpp"
-#include "network/PacketCipher.hpp"
+#include "network/bedrock/BatchCodec.hpp"
+#include "network/bedrock/PacketCipher.hpp"
 #include "server/Server.hpp"
 
 #include "protocol/Packets.hpp"
@@ -17,6 +17,8 @@
 
 using namespace perlin::server;
 namespace net = perlin::net;
+using perlin::BatchCodec;
+using perlin::PacketCipher;
 namespace proto = perlin::proto;
 namespace fs = std::filesystem;
 
@@ -69,26 +71,23 @@ namespace {
             }
             std::vector<uint8_t> wire;
             while (endpoint->Receive(wire)) {
-                std::vector<uint8_t> plain;
-                if (cipher.Active()) {
-                    if (!cipher.Decrypt(wire, plain)) {
-                        badChecksum = true;
-                        continue;
-                    }
-                    wire = plain;
+                if (cipher.Active() && !cipher.DecryptInPlace(wire)) {
+                    badChecksum = true;
+                    continue;
                 }
-                std::vector<uint8_t> content;
-                if (!codec.Open(wire, content)) {
+                const auto offset = codec.Open(wire, nullptr);
+                if (!offset) {
                     corrupt = true;
                     continue;
                 }
-                BatchCodec::Split(content, [&](uint32_t id, std::span<const uint8_t> body) {
-                    inbox.push_back({id, std::vector<uint8_t>(body.begin(), body.end())});
-                    if (id == proto::NetworkSettingsPacket::kId)
-                        codec.EnableCompression(1);
-                    if (id == proto::ServerToClientHandshakePacket::kId)
-                        pendingHandshake = true;
-                });
+                BatchCodec::Split(std::span<const uint8_t>(wire).subspan(*offset),
+                                  [&](uint32_t id, std::span<const uint8_t> body) {
+                                      inbox.push_back({id, std::vector<uint8_t>(body.begin(), body.end())});
+                                      if (id == proto::NetworkSettingsPacket::kId)
+                                          codec.EnableCompression(1);
+                                      if (id == proto::ServerToClientHandshakePacket::kId)
+                                          pendingHandshake = true;
+                                  });
                 if (pendingHandshake) {
                     pendingHandshake = false;
                     for (const P& p : Take<proto::ServerToClientHandshakePacket>())
@@ -143,7 +142,6 @@ namespace {
             unsigned int keyLen = 0;
             EVP_Digest(material.data(), material.size(), key, &keyLen, EVP_sha256(), nullptr);
             CHECK(cipher.InitWithKey(key));
-            cipher.Activate();
         }
 
         void Login() {

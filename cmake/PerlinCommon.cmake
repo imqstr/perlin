@@ -5,6 +5,9 @@ include_guard(GLOBAL)
 get_filename_component(PERLIN_COMMON_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(PERLIN_COMMON_SOURCES
     src/util/Json.cpp
+    src/network/bedrock/BatchCodec.cpp
+    src/network/bedrock/Es384.cpp
+    src/network/bedrock/PacketCipher.cpp
     src/util/ModSocket.cpp
     src/util/Nbt.cpp
     src/util/WebSocket.cpp)
@@ -19,7 +22,7 @@ add_library(perlin_common STATIC ${PERLIN_COMMON_SOURCES})
 target_include_directories(perlin_common PUBLIC "${PERLIN_COMMON_ROOT}/src")
 target_compile_features(perlin_common PUBLIC cxx_std_23)
 set_target_properties(perlin_common PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(perlin_common PUBLIC glaze::glaze OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+target_link_libraries(perlin_common PUBLIC glaze::glaze miniz OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 if(NOT EMSCRIPTEN)
     target_include_directories(perlin_common PUBLIC "${httplib_SOURCE_DIR}")
     # Bedrock's HTTP stack never sends "Expect: 100-continue". Some signaling

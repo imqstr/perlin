@@ -12,7 +12,7 @@
 #include <string>
 #include <thread>
 
-struct ec_key_st;
+struct evp_pkey_st;
 
 namespace perlin::session {
     struct ConnectionState {
@@ -34,7 +34,7 @@ namespace perlin::session {
         std::shared_ptr<friendworld::Lease> friendLease;
         xbox::Credentials onlineCreds;
         std::string accountKey;
-        std::shared_ptr<::ec_key_st> swapKey;
+        std::shared_ptr<::evp_pkey_st> swapKey;
         std::string playerUuid;
         std::string serverAddress;
         std::string gameVersion;

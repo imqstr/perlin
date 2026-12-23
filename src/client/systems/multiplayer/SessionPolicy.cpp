@@ -18,12 +18,6 @@ namespace perlin::session {
         return JoinRecovery::None;
     }
 
-    BatchCompression SelectBatchCompression(uint16_t algorithm, uint16_t threshold, size_t size) {
-        if (algorithm == 0xFFFF || threshold == 0 || size < threshold)
-            return BatchCompression::None;
-        return algorithm == 1 ? BatchCompression::Snappy : BatchCompression::Zlib;
-    }
-
     LoginProtocolSelection SelectLoginProtocol(int transportProtocol, int advertisedProtocol,
                                                int previousProtocol, bool transfer, int overrideProtocol,
                                                bool retryCurrent) {

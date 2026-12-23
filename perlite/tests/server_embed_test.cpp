@@ -2,7 +2,7 @@
 #include "test_auth.hpp"
 
 #include "support/EmbeddedServer.hpp"
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 #include "protocol/Packets.hpp"
 
 #include <chrono>
@@ -13,6 +13,7 @@
 
 using namespace perlin::server;
 namespace net = perlin::net;
+using perlin::BatchCodec;
 using perlin::kBedrockProtocol;
 using perlin::kBedrockVersion;
 using perlin::Transport;
@@ -31,14 +32,15 @@ static bool WaitFor(Transport& t, BatchCodec& codec, uint32_t id,
     for (int i = 0; i < 200; i++) {
         std::vector<uint8_t> wire;
         while (t.TryReceive(wire)) {
-            std::vector<uint8_t> content;
-            if (!codec.Open(wire, content))
+            const auto offset = codec.Open(wire, nullptr);
+            if (!offset)
                 continue;
-            BatchCodec::Split(content, [&](uint32_t pid, std::span<const uint8_t> body) {
-                seen.emplace_back(pid, std::vector<uint8_t>(body.begin(), body.end()));
-                if (pid == proto::NetworkSettingsPacket::kId)
-                    codec.EnableCompression(256);
-            });
+            BatchCodec::Split(std::span<const uint8_t>(wire).subspan(*offset),
+                              [&](uint32_t pid, std::span<const uint8_t> body) {
+                                  seen.emplace_back(pid, std::vector<uint8_t>(body.begin(), body.end()));
+                                  if (pid == proto::NetworkSettingsPacket::kId)
+                                      codec.EnableCompression(256);
+                              });
         }
         for (auto it = seen.begin(); it != seen.end(); ++it)
             if (it->first == id) {

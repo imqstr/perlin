@@ -8,7 +8,7 @@
 #include "network/session/Session.hpp"
 #include "world/crafting/Recipes.hpp"
 #include "world/level/block/BlockCatalog.hpp"
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 #include "world/actor/ActorManager.hpp"
 
 #include "protocol/Packets.hpp"

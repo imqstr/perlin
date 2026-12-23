@@ -1,4 +1,5 @@
 #include "network/session/SessionInternal.hpp"
+#include "network/auth/Handshake.hpp"
 #include "world/level/block/VoxelShapes.hpp"
 #include "server/ServerData.hpp"
 #include "server/JoinTerrain.hpp"
@@ -140,20 +141,22 @@ namespace perlin::server {
         Log("perlite", "UUID of player {} is {}", name, uuidText);
         if (server.Config().networkEncryption && (!connection->Local() || server.Config().encryptLocal) &&
             !clientKey.empty()) {
-            std::string token, why;
-            if (!cipher.PrepareServerHandshake(clientKey, token, why)) {
-                LogWarn("perlite", "{}: encryption handshake failed: {}", name, why);
+            const auto exchange = auth::StartHandshake(clientKey);
+            if (!exchange) {
+                LogWarn("perlite", "{}: encryption handshake failed: {}", name, exchange.error());
                 Kick("disconnectionScreen.notAuthenticated");
                 return;
             }
             Flush();
             proto::ServerToClientHandshakePacket handshake;
-            handshake.token = token;
+            handshake.token = exchange->token;
             std::vector<uint8_t> out;
             net::EncodeChecked(handshake, out);
             SendImmediate(proto::ServerToClientHandshakePacket::kId, out);
-            if (!connection->SecureTransport())
-                cipher.Activate();
+            if (!connection->SecureTransport() && !cipher.InitWithKey(exchange->key.data())) {
+                Close();
+                return;
+            }
             state = State::AwaitHandshake;
             stateSince = std::chrono::steady_clock::now();
             return;

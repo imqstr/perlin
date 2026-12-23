@@ -1,9 +1,9 @@
 #pragma once
 #include <atomic>
 #include "util/Nbt.hpp"
-#include "network/PacketCipher.hpp"
+#include "network/bedrock/PacketCipher.hpp"
 #include "world/inventory/Inventory.hpp"
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 #include "network/Connection.hpp"
 #include "world/level/chunk/Chunk.hpp"
 #include "world/actor/item/ItemEntity.hpp"

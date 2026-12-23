@@ -9,7 +9,7 @@
 #include "test_util.hpp"
 #include "test_auth.hpp"
 #include "support/MiniHttp.hpp"
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 #include "network/Connection.hpp"
 #include "protocol/Packets.hpp"
 #include "util/Json.hpp"
@@ -34,6 +34,7 @@
 #include <variant>
 
 using namespace perlin::server;
+using perlin::BatchCodec;
 namespace proto = perlin::proto;
 namespace net = perlin::net;
 
@@ -276,25 +277,27 @@ int main(int argc, char** argv) {
                 batch.swap(messages);
             }
             for (auto& wire : batch) {
-                std::vector<uint8_t> content;
-                if (!codec.Open(wire, content)) {
+                const auto offset = codec.Open(wire, nullptr);
+                if (!offset) {
                     std::printf("cannot open batch (%zu bytes)\n", wire.size());
                     continue;
                 }
-                BatchCodec::Split(content, [&](uint32_t id, std::span<const uint8_t> body) {
-                    char name[256];
-                    std::snprintf(name, sizeof name, "%s/%04d_%u.bin", outDir.c_str(), seq++, id);
-                    std::ofstream(name, std::ios::binary)
-                        .write(reinterpret_cast<const char*>(body.data()), body.size());
-                    std::fprintf(index, "%04d %u %zu\n", seq - 1, id, body.size());
-                    got.emplace_back(id, std::vector<uint8_t>(body.begin(), body.end()));
-                    if (id == proto::NetworkSettingsPacket::kId) {
-                        proto::NetworkSettingsPacket ns;
-                        net::ReadStream rs(body.data(), body.size());
-                        if (Read(rs, ns))
-                            codec.EnableCompression(ns.compressionThreshold);
-                    }
-                });
+                BatchCodec::Split(std::span<const uint8_t>(wire).subspan(*offset),
+                                  [&](uint32_t id, std::span<const uint8_t> body) {
+                                      char name[256];
+                                      std::snprintf(name, sizeof name, "%s/%04d_%u.bin", outDir.c_str(),
+                                                    seq++, id);
+                                      std::ofstream(name, std::ios::binary)
+                                          .write(reinterpret_cast<const char*>(body.data()), body.size());
+                                      std::fprintf(index, "%04d %u %zu\n", seq - 1, id, body.size());
+                                      got.emplace_back(id, std::vector<uint8_t>(body.begin(), body.end()));
+                                      if (id == proto::NetworkSettingsPacket::kId) {
+                                          proto::NetworkSettingsPacket ns;
+                                          net::ReadStream rs(body.data(), body.size());
+                                          if (Read(rs, ns))
+                                              codec.EnableCompression(ns.compressionThreshold);
+                                      }
+                                  });
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }

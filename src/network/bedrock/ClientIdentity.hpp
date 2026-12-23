@@ -1,31 +1,16 @@
 #pragma once
-#include <cstdint>
-#include <string>
-#include <vector>
+#include "network/bedrock/Es384.hpp"
+#include "util/Base64.hpp"
 
-using EC_KEY = struct ec_key_st;
+#include <string>
+#include <utility>
 
 namespace perlin {
-
-    std::string B64Standard(const uint8_t* data, size_t len);
-    std::string B64Url(const uint8_t* data, size_t len);
-    std::string B64UrlDecode(const std::string& s);
-    inline std::string B64Standard(const std::string& s) {
-        return B64Standard(reinterpret_cast<const uint8_t*>(s.data()), s.size());
-    }
-    inline std::string B64Url(const std::string& s) {
-        return B64Url(reinterpret_cast<const uint8_t*>(s.data()), s.size());
-    }
 
     class ClientIdentity {
     public:
         ClientIdentity();
-
-        explicit ClientIdentity(EC_KEY* shared);
-        ~ClientIdentity();
-
-        ClientIdentity(const ClientIdentity&) = delete;
-        ClientIdentity& operator=(const ClientIdentity&) = delete;
+        explicit ClientIdentity(es384::Key shared);
 
         bool Valid() const {
             return key != nullptr;
@@ -44,13 +29,12 @@ namespace perlin {
 
         std::string AssertOffer(const std::string& sdp, const std::string& identityProvider = {}) const;
 
-        bool Sign(const std::string& signingInput, std::vector<uint8_t>& rawSig) const;
-        EC_KEY* Key() const {
+        const es384::Key& Key() const {
             return key;
         }
 
     private:
-        EC_KEY* key = nullptr;
+        es384::Key key;
         std::string mpToken;
         std::string mpIssuer;
     };

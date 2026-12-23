@@ -72,10 +72,10 @@ namespace perlin::server {
         inline proto::Skin SkinFromClientData(json::View c, const std::string& playerName) {
             proto::Skin s;
             s.skinId = c["SkinId"].str("Standard_Custom");
-            s.skinResourcePack = base64::Decode(c["SkinResourcePatch"].str());
+            s.skinResourcePack = B64UrlDecode(c["SkinResourcePatch"].str());
             s.skinData.width = ImageSide(c, "SkinImageWidth", 64);
             s.skinData.height = ImageSide(c, "SkinImageHeight", 64);
-            const std::string rgba = base64::Decode(c["SkinData"].str());
+            const std::string rgba = B64UrlDecode(c["SkinData"].str());
             const size_t want =
                 static_cast<size_t>(s.skinData.width) * static_cast<size_t>(s.skinData.height) * 4;
             s.skinData.data.assign(rgba.begin(), rgba.end());
@@ -86,15 +86,15 @@ namespace perlin::server {
             }
             s.capeData.width = ImageSide(c, "CapeImageWidth", 0);
             s.capeData.height = ImageSide(c, "CapeImageHeight", 0);
-            const std::string cape = base64::Decode(c["CapeData"].str());
+            const std::string cape = B64UrlDecode(c["CapeData"].str());
             if (cape.size() ==
                 static_cast<size_t>(s.capeData.width) * static_cast<size_t>(s.capeData.height) * 4)
                 s.capeData.data.assign(cape.begin(), cape.end());
             else
                 s.capeData = {};
-            s.geometryData = base64::Decode(c["SkinGeometryData"].str());
+            s.geometryData = B64UrlDecode(c["SkinGeometryData"].str());
             s.geometryDataVersion = c["SkinGeometryDataEngineVersion"].str();
-            s.animationData = base64::Decode(c["SkinAnimationData"].str());
+            s.animationData = B64UrlDecode(c["SkinAnimationData"].str());
             s.capeId = c["CapeId"].str();
             s.fullSkinId = s.skinId + s.capeId;
             s.armSize = c["ArmSize"].str() == "slim" ? proto::SkinArmSize::Slim : proto::SkinArmSize::Wide;
@@ -111,7 +111,7 @@ namespace perlin::server {
                 proto::SkinAnimationsEntry anim;
                 anim.skinImage.width = ImageSide(a, "ImageWidth", 0);
                 anim.skinImage.height = ImageSide(a, "ImageHeight", 0);
-                const std::string frames = base64::Decode(a["Image"].str());
+                const std::string frames = B64UrlDecode(a["Image"].str());
                 if (frames.size() != static_cast<size_t>(anim.skinImage.width) *
                                          static_cast<size_t>(anim.skinImage.height) * 4)
                     continue;

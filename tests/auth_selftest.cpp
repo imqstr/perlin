@@ -187,25 +187,9 @@ static void TestSkins() {
 }
 
 static bool VerifyJwtEs384(const std::string& jwt, const std::string& x5uB64) {
-    const size_t a = jwt.find('.'), b = jwt.find('.', a + 1);
-    const std::string input = jwt.substr(0, b);
-    const std::string raw = B64UrlDecode(jwt.substr(b + 1));
-    const std::string der = StdB64Decode(x5uB64);
-    const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());
-    EVP_PKEY* pkey = d2i_PUBKEY(nullptr, &p, static_cast<long>(der.size()));
-    if (!pkey || raw.size() != 96)
-        return false;
-    EC_KEY* ec = EVP_PKEY_get1_EC_KEY(pkey);
-    unsigned char digest[48];
-    EVP_Digest(input.data(), input.size(), digest, nullptr, EVP_sha384(), nullptr);
-    ECDSA_SIG* sig = ECDSA_SIG_new();
-    ECDSA_SIG_set0(sig, BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()), 48, nullptr),
-                   BN_bin2bn(reinterpret_cast<const unsigned char*>(raw.data()) + 48, 48, nullptr));
-    const int ok = ECDSA_do_verify(digest, 48, sig, ec);
-    ECDSA_SIG_free(sig);
-    EC_KEY_free(ec);
-    EVP_PKEY_free(pkey);
-    return ok == 1;
+    const auto token = es384::SplitToken(jwt);
+    return token && es384::Verify(es384::FromPublicDer(StdB64Decode(x5uB64)).get(), token->signedText,
+                                  token->signature);
 }
 
 static void TestIdentity() {
@@ -430,25 +414,15 @@ static void TestCipher() {
     std::string err;
     CHECK(mine.InitFromHandshake(client, token, err));
 
-    const std::string clientDer = StdB64Decode(client.PublicKeyB64());
-    const unsigned char* p = reinterpret_cast<const unsigned char*>(clientDer.data());
-    EVP_PKEY* pk = d2i_PUBKEY(nullptr, &p, static_cast<long>(clientDer.size()));
-    EC_KEY* clientPub = EVP_PKEY_get1_EC_KEY(pk);
-    unsigned char secret[64];
-    const int n =
-        ECDH_compute_key(secret, sizeof(secret), EC_KEY_get0_public_key(clientPub), server.Key(), nullptr);
-    CHECK(n == 48);
-    std::string input = salt + std::string(reinterpret_cast<char*>(secret), size_t(n));
-    uint8_t derived[32];
-    EVP_Digest(input.data(), input.size(), derived, nullptr, EVP_sha256(), nullptr);
+    const auto derived = es384::SessionKey(
+        server.Key().get(), es384::FromPublicDer(StdB64Decode(client.PublicKeyB64())).get(), salt);
+    CHECK(derived.has_value());
     PacketCipher theirs;
-    CHECK(theirs.InitWithKey(derived));
+    CHECK(theirs.InitWithKey(derived->data()));
     const auto wire = mine.Encrypt(Bytes("batch from the client"));
     CHECK(theirs.Decrypt(wire, plain) && std::string(plain.begin(), plain.end()) == "batch from the client");
     const auto back = theirs.Encrypt(Bytes("batch from the server"));
     CHECK(mine.Decrypt(back, plain) && std::string(plain.begin(), plain.end()) == "batch from the server");
-    EC_KEY_free(clientPub);
-    EVP_PKEY_free(pk);
 
     CHECK(!PacketCipher().InitFromHandshake(client, "not.a.token", err));
 }

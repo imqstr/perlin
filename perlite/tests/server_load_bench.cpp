@@ -8,7 +8,7 @@
 #include "test_auth.hpp"
 #include "test_util.hpp"
 
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 #include "protocol/Packets.hpp"
 #include "server/Server.hpp"
 #include "world/actor/ActorManager.hpp"
@@ -25,6 +25,7 @@
 #include <vector>
 
 using namespace perlin::server;
+using perlin::BatchCodec;
 namespace proto = perlin::proto;
 namespace net = perlin::net;
 
@@ -50,29 +51,30 @@ namespace {
             std::vector<uint8_t> wire;
             while (endpoint->Receive(wire)) {
                 bytes += wire.size();
-                std::vector<uint8_t> content;
-                if (!codec.Open(wire, content)) {
+                const auto offset = codec.Open(wire, nullptr);
+                if (!offset) {
                     corrupt = true;
                     continue;
                 }
-                BatchCodec::Split(content, [&](uint32_t id, std::span<const uint8_t> body) {
-                    packets++;
-                    if (id == proto::NetworkSettingsPacket::kId)
-                        codec.EnableCompression(256);
-                    else if (id == proto::LevelChunkPacket::kId)
-                        chunks++;
-                    else if (id == proto::StartGamePacket::kId) {
-                        proto::StartGamePacket p;
-                        net::ReadStream s(body.data(), body.size());
-                        if (Read(s, p) && s.ok) {
-                            x = p.playerPosition.x;
-                            y = p.playerPosition.y;
-                            z = p.playerPosition.z;
-                            runtimeId = p.runtimeEntityId;
-                            started = true;
-                        }
-                    }
-                });
+                BatchCodec::Split(std::span<const uint8_t>(wire).subspan(*offset),
+                                  [&](uint32_t id, std::span<const uint8_t> body) {
+                                      packets++;
+                                      if (id == proto::NetworkSettingsPacket::kId)
+                                          codec.EnableCompression(256);
+                                      else if (id == proto::LevelChunkPacket::kId)
+                                          chunks++;
+                                      else if (id == proto::StartGamePacket::kId) {
+                                          proto::StartGamePacket p;
+                                          net::ReadStream s(body.data(), body.size());
+                                          if (Read(s, p) && s.ok) {
+                                              x = p.playerPosition.x;
+                                              y = p.playerPosition.y;
+                                              z = p.playerPosition.z;
+                                              runtimeId = p.runtimeEntityId;
+                                              started = true;
+                                          }
+                                      }
+                                  });
             }
         }
 

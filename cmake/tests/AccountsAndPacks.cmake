@@ -12,6 +12,7 @@ add_executable(auth_selftest
     src/network/vault/KeystoreVault.cpp
     src/network/bedrock/LoginBuilder.cpp
     src/network/bedrock/ClientIdentity.cpp
+    src/network/bedrock/Es384.cpp
     src/network/Http.cpp
     src/network/CaBundle.cpp
     src/network/bedrock/PacketCipher.cpp
@@ -65,7 +66,8 @@ target_compile_features(network_latency_selftest PRIVATE cxx_std_23)
 add_test(NAME network_latency_selftest COMMAND network_latency_selftest)
 
 add_executable(batch_codec_selftest tests/batch_codec_selftest.cpp
-    src/network/bedrock/BatchCodec.cpp src/network/bedrock/PacketCipher.cpp)
+    src/network/bedrock/BatchCodec.cpp src/network/bedrock/BatchPipeline.cpp
+    src/network/bedrock/PacketCipher.cpp)
 target_include_directories(batch_codec_selftest PRIVATE src)
 target_link_libraries(batch_codec_selftest PRIVATE miniz OpenSSL::Crypto Threads::Threads)
 target_compile_features(batch_codec_selftest PRIVATE cxx_std_23)

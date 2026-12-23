@@ -7,7 +7,6 @@
 #include "server/Config.hpp"
 #include "util/Base64.hpp"
 #include "util/Json.hpp"
-#include "network/Batch.hpp"
 #include "network/Connection.hpp"
 #include "plugin/PluginHost.hpp"
 #include "world/inventory/Inventory.hpp"
@@ -19,6 +18,7 @@
 
 #include "support/ChunkCodec.hpp"
 #include "protocol/Packets.hpp"
+#include "util/Base64.hpp"
 #include "util/JsonText.hpp"
 
 #include <cstring>
@@ -40,8 +40,8 @@ static void TestJson() {
     CHECK(v["missing"]["deeper"][3].isNull());
     CHECK(!perlin::json::Document::Parse("{\"a\":"));
     CHECK(!perlin::json::Document::Parse(std::string(500, '[') + std::string(500, ']')));
-    CHECK(perlin::base64::Decode("eyJhIjoiPz4ifQ==") == "{\"a\":\"?>\"}" &&
-          perlin::base64::Decode("Pz4_") == "?>?");
+    CHECK(perlin::B64UrlDecode("eyJhIjoiPz4ifQ==") == "{\"a\":\"?>\"}" &&
+          perlin::B64UrlDecode("Pz4_") == "?>?");
     CHECK(perlin::json::Escape("a\"b\\c\n") == "a\\\"b\\\\c\\n");
 }
 
@@ -119,38 +119,6 @@ static void TestChunkEncodingDecodesWithClientCodec() {
         }
     }
     CHECK(used <= payload.size());
-}
-
-static void TestBatchCodec() {
-    BatchCodec plain, comp;
-    comp.EnableCompression(64);
-    std::vector<uint8_t> content;
-    const std::vector<uint8_t> little = {1, 2, 3};
-    const std::vector<uint8_t> big(5000, 7);
-    BatchCodec::AppendPacket(content, 9, little);
-    BatchCodec::AppendPacket(content, 58, big);
-
-    for (BatchCodec* codec : {&plain, &comp}) {
-        const std::vector<uint8_t> wire = codec->Seal(content);
-        std::vector<uint8_t> back;
-        CHECK(codec->Open(wire, back));
-        CHECK(back == content);
-        std::vector<std::pair<uint32_t, size_t>> seen;
-        CHECK(BatchCodec::Split(back, [&](uint32_t id, std::span<const uint8_t> body) {
-            seen.emplace_back(id, body.size());
-        }));
-        const std::pair<uint32_t, size_t> first{9, 3}, second{58, 5000};
-        CHECK(seen.size() == 2 && seen[0] == first && seen[1] == second);
-    }
-    CHECK(comp.Seal(content).size() < 200 && comp.Seal(content)[0] == 0x00);
-    std::vector<uint8_t> tiny;
-    BatchCodec::AppendPacket(tiny, 9, little);
-    CHECK(comp.Seal(tiny)[0] == 0xFF);
-
-    std::vector<uint8_t> junk;
-    CHECK(!comp.Open(std::vector<uint8_t>{0x00, 1, 2, 3, 4}, junk));
-    CHECK(!comp.Open(std::vector<uint8_t>{0x42, 1}, junk));
-    CHECK(!BatchCodec::Split(std::vector<uint8_t>{0x05, 0x01}, [](uint32_t, std::span<const uint8_t>) {}));
 }
 
 static void TestFragments() {
@@ -545,7 +513,7 @@ static void TestInventory() {
 static void TestAuth() {
     using namespace perlin::server;
     for (const std::string& k : auth::DefaultRootKeys()) {
-        const std::string der = perlin::base64::Decode(k);
+        const std::string der = perlin::B64UrlDecode(k);
         const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());
         EVP_PKEY* key = d2i_PUBKEY(nullptr, &p, static_cast<long>(der.size()));
         CHECK(key != nullptr);
@@ -788,7 +756,6 @@ int main(int argc, char** argv) {
     TestLoot();
     TestFlatGeneration();
     TestChunkEncodingDecodesWithClientCodec();
-    TestBatchCodec();
     TestFragments();
     TestConfig();
     TestProperties();

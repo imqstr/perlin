@@ -2,7 +2,7 @@
 #pragma once
 #include "test_auth.hpp"
 
-#include "network/Batch.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 #include "protocol/Packets.hpp"
 #include "protocol/Version.hpp"
 #include "server/Server.hpp"
@@ -81,16 +81,17 @@ namespace perlin::server::testclient {
         void Drain() {
             std::vector<uint8_t> wire;
             while (endpoint->Receive(wire)) {
-                std::vector<uint8_t> content;
-                if (!codec.Open(wire, content)) {
+                const auto offset = codec.Open(wire, nullptr);
+                if (!offset) {
                     corrupt = true;
                     continue;
                 }
-                BatchCodec::Split(content, [&](uint32_t id, std::span<const uint8_t> body) {
-                    inbox.push_back({id, std::vector<uint8_t>(body.begin(), body.end())});
-                    if (id == proto::NetworkSettingsPacket::kId)
-                        codec.EnableCompression(256);
-                });
+                BatchCodec::Split(std::span<const uint8_t>(wire).subspan(*offset),
+                                  [&](uint32_t id, std::span<const uint8_t> body) {
+                                      inbox.push_back({id, std::vector<uint8_t>(body.begin(), body.end())});
+                                      if (id == proto::NetworkSettingsPacket::kId)
+                                          codec.EnableCompression(256);
+                                  });
             }
         }
 

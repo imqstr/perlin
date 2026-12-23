@@ -39,7 +39,7 @@ namespace perlin::server::auth {
         using Pkey = std::unique_ptr<EVP_PKEY, PkeyFree>;
 
         Pkey LoadKey(const std::string& b64) {
-            const std::string der = base64::Decode(b64);
+            const std::string der = B64UrlDecode(b64);
             const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());
             return Pkey(d2i_PUBKEY(nullptr, &p, static_cast<long>(der.size())));
         }
@@ -79,19 +79,19 @@ namespace perlin::server::auth {
             const size_t b = a == std::string::npos ? a : token.find('.', a + 1);
             if (b == std::string::npos)
                 return false;
-            const auto headerDocument = json::Document::Parse(base64::Decode(token.substr(0, a)));
+            const auto headerDocument = json::Document::Parse(B64UrlDecode(token.substr(0, a)));
             const json::View header = json::Root(headerDocument);
             if (!headerDocument)
                 return false;
             if (header["alg"].str() != "ES384")
                 return false;
             out.x5u = header["x5u"].str();
-            auto payload = json::Document::Parse(base64::Decode(token.substr(a + 1, b - a - 1)));
+            auto payload = json::Document::Parse(B64UrlDecode(token.substr(a + 1, b - a - 1)));
             if (!payload)
                 return false;
             out.payload = std::move(*payload);
             out.signingInput = token.substr(0, b);
-            out.signature = base64::Decode(token.substr(b + 1));
+            out.signature = B64UrlDecode(token.substr(b + 1));
             return !out.x5u.empty();
         }
 
@@ -122,7 +122,7 @@ namespace perlin::server::auth {
         }
 
         Pkey RsaKey(const std::string& nB64, const std::string& eB64) {
-            const std::string n = base64::Decode(nB64), e = base64::Decode(eB64);
+            const std::string n = B64UrlDecode(nB64), e = B64UrlDecode(eB64);
             if (n.empty() || e.empty())
                 return nullptr;
             BIGNUM* bn = BN_bin2bn(reinterpret_cast<const unsigned char*>(n.data()),
@@ -147,7 +147,7 @@ namespace perlin::server::auth {
         }
 
         Pkey EcKey(const std::string& xB64, const std::string& yB64) {
-            const std::string x = base64::Decode(xB64), y = base64::Decode(yB64);
+            const std::string x = B64UrlDecode(xB64), y = B64UrlDecode(yB64);
             if (x.size() != 48 || y.size() != 48)
                 return nullptr;
             std::string point;
@@ -238,9 +238,9 @@ namespace perlin::server::auth {
                 out.error = "malformed multiplayer token";
                 return out;
             }
-            const auto headerDocument = json::Document::Parse(base64::Decode(token.substr(0, a)));
+            const auto headerDocument = json::Document::Parse(B64UrlDecode(token.substr(0, a)));
             const auto payloadDocument =
-                json::Document::Parse(base64::Decode(token.substr(a + 1, b - a - 1)));
+                json::Document::Parse(B64UrlDecode(token.substr(a + 1, b - a - 1)));
             const json::View header = json::Root(headerDocument), payload = json::Root(payloadDocument);
             if (!headerDocument || !payloadDocument) {
                 out.error = "malformed multiplayer token";
@@ -258,7 +258,7 @@ namespace perlin::server::auth {
             if (out.uuid.empty() && !out.xuid.empty())
                 out.uuid = UuidFromXuid(out.xuid);
             const std::string alg = header["alg"].str(), kid = header["kid"].str();
-            const std::string input = token.substr(0, b), signature = base64::Decode(token.substr(b + 1));
+            const std::string input = token.substr(0, b), signature = B64UrlDecode(token.substr(b + 1));
             std::shared_ptr<TokenKey> key;
             std::string issuer;
             {
@@ -488,7 +488,7 @@ namespace perlin::server::auth {
             error = "the offer carries no identity assertion";
             return false;
         }
-        const auto envelope = json::Document::Parse(base64::Decode(assertionAttr));
+        const auto envelope = json::Document::Parse(B64UrlDecode(assertionAttr));
         const auto assertionDocument =
             envelope ? json::Document::Parse(envelope->root()["assertion"].str()) : std::nullopt;
         const json::View assertion = json::Root(assertionDocument);
@@ -503,7 +503,7 @@ namespace perlin::server::auth {
             return false;
         }
         const std::string signingInput = fps.substr(0, gap) + "." + B64UrlEncode(payload);
-        if (!VerifyEs384(signingInput, base64::Decode(fps.substr(gap + 2)), clientKey)) {
+        if (!VerifyEs384(signingInput, B64UrlDecode(fps.substr(gap + 2)), clientKey)) {
             error = "the offer's fingerprints are not signed by the player's key";
             return false;
         }

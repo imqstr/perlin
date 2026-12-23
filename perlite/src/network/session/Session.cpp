@@ -73,22 +73,13 @@ namespace perlin::server {
     }
 
     void Session::OnMessage(std::span<const uint8_t> received) {
-        std::span<const uint8_t> wire = received;
         if (state == State::Closed)
             return;
         lastPacket = std::chrono::steady_clock::now();
-        std::vector<uint8_t> content;
-        std::vector<uint8_t> plain;
-        if (cipher.Active()) {
-            if (!cipher.Decrypt(wire, plain)) {
-                LogWarn("perlite", "{}: batch failed its checksum, closing", connection->Describe());
-                Close();
-                return;
-            }
-            wire = plain;
-        }
-        if (!codec.Open(wire, content)) {
-            LogWarn("perlite", "{}: corrupt batch, closing", connection->Describe());
+        std::vector<uint8_t> batch(received.begin(), received.end());
+        const auto offset = codec.Open(batch, &cipher);
+        if (!offset) {
+            LogWarn("perlite", "{}: {}, closing", connection->Describe(), offset.error());
             Close();
             return;
         }
@@ -106,6 +97,7 @@ namespace perlin::server {
                 return;
             }
         }
+        const auto content = std::span<const uint8_t>(batch).subspan(*offset);
         const bool ok = BatchCodec::Split(content, [this](uint32_t id, std::span<const uint8_t> body) {
             rateCount++;
             if (state != State::Closed)
