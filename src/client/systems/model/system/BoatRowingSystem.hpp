@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/component/Actor.hpp"
+#include "client/systems/model/EntityTracker.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::entity {

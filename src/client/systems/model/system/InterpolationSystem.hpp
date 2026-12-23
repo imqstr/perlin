@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/component/Actor.hpp"
+#include "client/systems/model/EntityTracker.hpp"
 #include "client/systems/model/component/Collected.hpp"
 #include "client/systems/model/component/DroppedItem.hpp"
 #include "client/systems/model/component/Falling.hpp"
@@ -10,7 +10,7 @@
 namespace perlin::entity {
     using namespace ecs;
 
-    void interpolate(Query<ReadWrite<Actor>, ReadWrite<Interpolation>,
+    void interpolate(Query<Read<Actor>, Read<Velocity>, ReadWrite<Transform>, ReadWrite<Interpolation>,
                            Without<Collected, DroppedItem, Falling>, Maybe<Projectile>>
                          moving,
                      Change<Interpolation> interpolations);

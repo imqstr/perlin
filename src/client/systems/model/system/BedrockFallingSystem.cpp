@@ -6,41 +6,47 @@
 
 namespace perlin::entity {
     namespace {
-        bool terrainReady(const Actor& e, const Falling& falling, const motion::Terrain& terrain) {
-            const double half = fallingHalfWidth(e);
-            const auto corrected = e.pos + falling.correction * 0.5;
-            return terrain.Ready(e.pos, corrected, half) && terrain.Ready(corrected, corrected + e.vel, half);
+        bool terrainReady(const glm::dvec3& pos, const glm::dvec3& velocity, const CollisionBox* box,
+                          const Falling& falling, const motion::Terrain& terrain) {
+            const double half = fallingHalfWidth(box);
+            const auto corrected = pos + falling.correction * 0.5;
+            return terrain.Ready(pos, corrected, half) &&
+                   terrain.Ready(corrected, corrected + velocity, half);
         }
     }
 
-    void fallBedrock(Query<ReadWrite<Actor>, ReadWrite<Falling>, Without<Collected>> actors,
-                     Shared<BlockCollision> blocks) {
-        for (const auto [handle, e, falling] : actors.each()) {
+    void fallBedrock(Query<ReadWrite<Transform>, ReadWrite<PreviousTransform>, ReadWrite<Velocity>,
+                           ReadWrite<MoveSerial>, ReadWrite<Falling>, Without<Collected>, Maybe<CollisionBox>>
+                         actors,
+                     Change<OnGround> ground, Shared<BlockCollision> blocks) {
+        for (const auto [actor, transform, previous, velocity, moves, falling] : actors.each()) {
+            const auto* box = actors.find<CollisionBox>(actor);
             falling.ticksSinceServer = std::min(falling.ticksSinceServer + 1, 1000000);
-            if (!blocks->hits || !terrainReady(e, falling, blocks->terrain)) {
-                holdAtServer(e, falling, *blocks);
+            if (!blocks->hits || !terrainReady(transform.pos, velocity.vel, box, falling, blocks->terrain)) {
+                holdAtServer(transform, previous, falling, *blocks);
                 continue;
             }
-            if (!liftOutOfBlocks(e, falling, *blocks)) {
+            if (!liftOutOfBlocks(transform, previous, velocity, box, falling, *blocks)) {
                 continue;
             }
-            glm::dvec3 pos = pullToServer(e, falling, *blocks);
+            glm::dvec3 pos = pullToServer(transform.pos, box, falling, *blocks);
             if (falling.serverGrounded) {
-                e.vel.y = 0.0;
+                velocity.vel.y = 0.0;
             } else if (falling.tnt) {
-                e.vel.y = static_cast<float>(e.vel.y) - tntGravity;
+                velocity.vel.y = static_cast<float>(velocity.vel.y) - tntGravity;
             } else {
-                e.vel.y = (e.vel.y - 0.04) * 0.98;
+                velocity.vel.y = (velocity.vel.y - 0.04) * 0.98;
             }
-            const bool grounded = moveThroughBlocks(e, falling, *blocks, pos);
+            const bool grounded = moveThroughBlocks(pos, velocity, box, falling, *blocks);
             if (falling.tnt) {
-                glm::vec3 velocity = glm::vec3(e.vel) * tntDrag;
+                glm::vec3 slowed = glm::vec3(velocity.vel) * tntDrag;
                 if (grounded) {
-                    velocity *= glm::vec3(0.7f, -0.5f, 0.7f);
+                    slowed *= glm::vec3(0.7f, -0.5f, 0.7f);
                 }
-                e.vel = velocity;
+                velocity.vel = slowed;
             }
-            settle(e, pos, grounded);
+            settle(transform, moves, pos);
+            ground.set(actor, grounded);
         }
     }
 }

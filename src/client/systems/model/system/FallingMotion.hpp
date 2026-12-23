@@ -1,20 +1,29 @@
 #pragma once
-#include "client/systems/model/component/Actor.hpp"
 #include "client/systems/model/component/BlockCollision.hpp"
+#include "client/systems/model/component/CollisionBox.hpp"
 #include "client/systems/model/component/Falling.hpp"
+#include "client/systems/model/component/MoveSerial.hpp"
+#include "client/systems/model/component/PreviousTransform.hpp"
+#include "client/systems/model/component/Transform.hpp"
+#include "client/systems/model/component/Velocity.hpp"
 
 namespace perlin::entity {
     inline constexpr float tntGravity = 0.04f, tntDrag = 0.98f;
 
-    double fallingHalfWidth(const Actor& e);
-    void holdAtServer(Actor& e, Falling& falling, const BlockCollision& blocks);
-    glm::dvec3 pullToServer(const Actor& e, Falling& falling, const BlockCollision& blocks);
+    double fallingHalfWidth(const CollisionBox* box);
+    void holdAtServer(Transform& transform, PreviousTransform& previous, Falling& falling,
+                      const BlockCollision& blocks);
+    glm::dvec3 pullToServer(glm::dvec3 pos, const CollisionBox* box, Falling& falling,
+                            const BlockCollision& blocks);
     // Moves the position by the velocity and returns whether the actor landed.
-    bool moveThroughBlocks(Actor& e, Falling& falling, const BlockCollision& blocks, glm::dvec3& pos);
-    void settle(Actor& e, const glm::dvec3& pos, bool grounded);
+    bool moveThroughBlocks(glm::dvec3& pos, Velocity& velocity, const CollisionBox* box, Falling& falling,
+                           const BlockCollision& blocks);
+    void settle(Transform& transform, MoveSerial& moves, const glm::dvec3& pos);
 
-    void receiveFalling(Actor& e, Falling& falling, const glm::dvec3& pos, bool onGround);
-    void placeFalling(Actor& e, Falling& falling, const glm::dvec3& pos, bool onGround);
+    void receiveFalling(Transform& transform, PreviousTransform& previous, Velocity& velocity,
+                        Falling& falling, const glm::dvec3& pos, bool onGround);
+    void placeFalling(Velocity& velocity, Falling& falling, const glm::dvec3& pos, bool onGround);
     // False while the TNT has no free position to stand on.
-    bool liftOutOfBlocks(Actor& e, Falling& falling, const BlockCollision& blocks);
+    bool liftOutOfBlocks(Transform& transform, PreviousTransform& previous, Velocity& velocity,
+                         const CollisionBox* box, Falling& falling, const BlockCollision& blocks);
 }

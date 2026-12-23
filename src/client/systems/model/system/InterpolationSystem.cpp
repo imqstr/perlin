@@ -17,40 +17,38 @@ namespace perlin::entity {
             motion.queued.reset();
         }
 
-        void step(Actor& e, Interpolation::Target& target) {
+        void step(Transform& transform, Interpolation::Target& target) {
             if (target.steps == 1) {
-                e.pos = target.pos;
-                e.pitch = target.pitch;
-                e.yaw = target.yaw;
-                e.headYaw = target.headYaw;
+                transform = {target};
             } else {
                 const double f = 1.0 / target.steps;
-                e.pos += (target.pos - e.pos) * f;
-                e.pitch += math::WrapDegrees(target.pitch - e.pitch) * static_cast<float>(f);
-                e.yaw += math::WrapDegrees(target.yaw - e.yaw) * static_cast<float>(f);
-                e.headYaw += math::WrapDegrees(target.headYaw - e.headYaw) * static_cast<float>(f);
+                transform.pos += (target.pos - transform.pos) * f;
+                transform.pitch += math::WrapDegrees(target.pitch - transform.pitch) * static_cast<float>(f);
+                transform.yaw += math::WrapDegrees(target.yaw - transform.yaw) * static_cast<float>(f);
+                transform.headYaw +=
+                    math::WrapDegrees(target.headYaw - transform.headYaw) * static_cast<float>(f);
             }
             target.steps--;
         }
     }
 
-    void interpolate(Query<ReadWrite<Actor>, ReadWrite<Interpolation>,
+    void interpolate(Query<Read<Actor>, Read<Velocity>, ReadWrite<Transform>, ReadWrite<Interpolation>,
                            Without<Collected, DroppedItem, Falling>, Maybe<Projectile>>
                          moving,
                      Change<Interpolation> interpolations) {
-        for (const auto [handle, e, motion] : moving.each()) {
-            const auto* projectile = moving.find<Projectile>(handle);
-            if (e.isSelf || e.localOnly || (projectile && predicted(e, *projectile))) {
+        for (const auto [actor, e, velocity, transform, motion] : moving.each()) {
+            const auto* projectile = moving.find<Projectile>(actor);
+            if (e.isSelf || e.localOnly || (projectile && predicted(velocity, *projectile))) {
                 continue;
             }
             if (motion.queued) {
                 takeQueued(motion);
             }
             if (motion.target.steps > 0) {
-                step(e, motion.target);
+                step(transform, motion.target);
             }
             if (motion.target.steps == 0 && !motion.queued) {
-                interpolations.remove(handle);
+                interpolations.remove(actor);
             }
         }
     }

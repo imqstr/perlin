@@ -13,18 +13,23 @@ namespace perlin::entity {
                                         : sweepBlocks(blocks, from, delta);
         }
 
-        bool inWater(const Actor& e, const Projectile& projectile, const motion::Terrain& terrain) {
+        bool inWater(const glm::dvec3& pos, const CollisionBox* box, const Projectile& projectile,
+                     const motion::Terrain& terrain) {
             const auto& profile = projectile.profile;
-            const double height = e.boxSent && e.boxHeight > 0 ? std::min(e.boxHeight, 4.f) : profile.height;
+            const double height = box && box->boxHeight > 0 ? std::min(box->boxHeight, 4.f) : profile.height;
             return terrain.query && profile.airDrag != profile.liquidDrag &&
-                   terrain.InWater(e.pos, projectileHalfWidth(e, projectile), height);
+                   terrain.InWater(pos, projectileHalfWidth(box, projectile), height);
         }
     }
 
-    void flyBedrockProjectiles(Query<ReadWrite<Actor>, ReadWrite<Projectile>, Without<Collected>> projectiles,
-                               Shared<BlockCollision> blocks) {
-        for (const auto [handle, e, projectile] : projectiles.each()) {
-            if (!predicted(e, projectile)) {
+    void flyBedrockProjectiles(
+        Query<ReadWrite<Actor>, ReadWrite<Transform>, ReadWrite<PreviousTransform>, ReadWrite<Velocity>,
+              ReadWrite<Projectile>, Without<Collected>, Maybe<CollisionBox>>
+            projectiles,
+        Shared<BlockCollision> blocks) {
+        for (const auto [actor, e, transform, previous, velocity, projectile] : projectiles.each()) {
+            const auto* box = projectiles.find<CollisionBox>(actor);
+            if (!predicted(velocity, projectile)) {
                 continue;
             }
             const bool resting = ageProjectile(e, projectile);
@@ -33,21 +38,22 @@ namespace perlin::entity {
             if (resting && !corrects) {
                 continue;
             }
-            const auto corrected = e.pos + correction;
-            const glm::dvec3 next(glm::vec3(corrected) + glm::vec3(e.vel));
-            const double half = projectileHalfWidth(e, projectile);
-            if (!blocks->terrain.Ready(e.pos, corrected, half) ||
+            const auto corrected = transform.pos + correction;
+            const glm::dvec3 next(glm::vec3(corrected) + glm::vec3(velocity.vel));
+            const double half = projectileHalfWidth(box, projectile);
+            if (!blocks->terrain.Ready(transform.pos, corrected, half) ||
                 (!resting && !blocks->terrain.Ready(corrected, next, half))) {
                 // Hold at the last safe position until the terrain or a new sample arrives.
                 if (projectile.ticksSinceServer == 1) {
-                    e.pos = e.prevPos = projectile.lastServer;
+                    transform.pos = previous.prevPos = projectile.lastServer;
                 }
                 projectile.correction = glm::dvec3(0.0);
                 continue;
             }
             if (!corrects) {
                 projectile.correction = glm::dvec3(0.0);
-            } else if (moveProjectile(e, projectile, correction, sweep(*blocks, e.pos, correction))) {
+            } else if (moveProjectile(e, transform, projectile, correction,
+                                      sweep(*blocks, transform.pos, correction))) {
                 projectile.correction -= correction;
             } else {
                 continue;
@@ -55,18 +61,18 @@ namespace perlin::entity {
             if (resting) {
                 continue;
             }
-            const bool water = inWater(e, projectile, blocks->terrain);
+            const bool water = inWater(transform.pos, box, projectile, blocks->terrain);
             if (water) {
                 noteWater(projectile);
             }
-            const auto delta = next - e.pos;
-            if (const auto contact = sweep(*blocks, e.pos, delta)) {
-                moveProjectile(e, projectile, delta, contact);
+            const auto delta = next - transform.pos;
+            if (const auto contact = sweep(*blocks, transform.pos, delta)) {
+                moveProjectile(e, transform, projectile, delta, contact);
                 continue;
             }
-            turnTowardsVelocity(e);
-            e.pos = next;
-            e.vel = motion::AdvanceVelocity(e.vel, projectile.profile, water, false);
+            turnTowardsVelocity(e, velocity);
+            transform.pos = next;
+            velocity.vel = motion::AdvanceVelocity(velocity.vel, projectile.profile, water, false);
         }
     }
 }

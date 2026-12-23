@@ -6,8 +6,8 @@
 #include <cmath>
 
 namespace perlin::entity {
-    bool predicted(const Actor& e, const Projectile& projectile) {
-        return projectile.heardFromServer || glm::dot(e.vel, e.vel) > 1e-8;
+    bool predicted(const Velocity& velocity, const Projectile& projectile) {
+        return projectile.heardFromServer || glm::dot(velocity.vel, velocity.vel) > 1e-8;
     }
 
     bool ageProjectile(const Actor& e, Projectile& projectile) {
@@ -35,8 +35,8 @@ namespace perlin::entity {
         return fraction < 1 ? std::optional(fraction) : std::nullopt;
     }
 
-    double projectileHalfWidth(const Actor& e, const Projectile& projectile) {
-        return e.boxSent && e.boxWidth > 0 ? std::min(e.boxWidth * 0.5, 2.0) : projectile.profile.width * 0.5;
+    double projectileHalfWidth(const CollisionBox* box, const Projectile& projectile) {
+        return box && box->boxWidth > 0 ? std::min(box->boxWidth * 0.5, 2.0) : projectile.profile.width * 0.5;
     }
 
     void noteWater(Projectile& projectile) {
@@ -45,12 +45,12 @@ namespace perlin::entity {
         }
     }
 
-    void turnTowardsVelocity(Actor& e) {
-        if (glm::dot(e.vel, e.vel) == 0) {
+    void turnTowardsVelocity(Actor& e, const Velocity& velocity) {
+        if (glm::dot(velocity.vel, velocity.vel) == 0) {
             return;
         }
         // Perlin uses negative yaw toward +X and negative pitch upward.
-        const glm::vec3 v(e.vel);
+        const glm::vec3 v(velocity.vel);
         constexpr float toDegrees = 57.295776f;
         const glm::vec2 direction(std::atan2(-v.x, v.z) * toDegrees,
                                   -std::atan2(v.y, std::sqrt(v.x * v.x + v.z * v.z)) * toDegrees);
@@ -65,30 +65,30 @@ namespace perlin::entity {
         }
     }
 
-    bool moveProjectile(Actor& e, Projectile& projectile, const glm::dvec3& delta,
+    bool moveProjectile(Actor& e, Transform& transform, Projectile& projectile, const glm::dvec3& delta,
                         std::optional<double> contact) {
         if (!contact) {
-            e.pos += delta;
+            transform.pos += delta;
             return true;
         }
         // The server decides impact, bounce and removal.
-        e.pos += delta * *contact;
+        transform.pos += delta * *contact;
         e.projBlocked = true;
         projectile.correction = glm::dvec3(0.0);
         return false;
     }
 
-    void receiveProjectile(Actor& e, Projectile& projectile, const glm::dvec3& pos, bool onGround) {
-        const glm::dvec3 jump = pos - e.pos;
+    void receiveProjectile(Actor& e, Transform& transform, PreviousTransform& previous, Velocity& velocity,
+                           Projectile& projectile, const glm::dvec3& pos, bool onGround) {
+        const glm::dvec3 jump = pos - transform.pos;
         const glm::dvec3 delta = pos - projectile.lastServer;
         const double dist2 = glm::dot(delta, delta);
         const int ticks = projectile.ticksSinceServer;
         const bool comparable = projectile.heardFromServer && ticks > 0 && !projectile.motionFresh;
         if (comparable && !onGround && dist2 > 1e-10 && ticks <= motion::kMaxPredictionTicks) {
-            const auto velocity =
-                motion::EndVelocity(delta, ticks, projectile.profile, projectile.waterTicks);
-            if (glm::dot(velocity, velocity) < 4096.0) {
-                e.vel = velocity;
+            const auto end = motion::EndVelocity(delta, ticks, projectile.profile, projectile.waterTicks);
+            if (glm::dot(end, end) < 4096.0) {
+                velocity.vel = end;
                 if (e.arrowShakeTicks == 0) {
                     e.arrowStopped = false;
                 }
@@ -108,13 +108,13 @@ namespace perlin::entity {
         e.projBlocked = false;
         e.projGrounded = onGround || stopped;
         if (e.projGrounded || e.arrowStopped) {
-            e.vel = glm::dvec3(0.0);
+            velocity.vel = glm::dvec3(0.0);
         }
         // A large correction or an impact is final. A small one is eased in while it keeps flying.
         if (e.projGrounded || e.arrowStopped || wasBlocked || glm::dot(jump, jump) > 4.0) {
-            e.pos = pos;
+            transform.pos = pos;
             if (glm::dot(jump, jump) > 144.0) {
-                e.prevPos = pos;
+                previous.prevPos = pos;
             }
             projectile.correction = glm::dvec3(0.0);
         } else {
@@ -122,8 +122,8 @@ namespace perlin::entity {
         }
     }
 
-    void placeProjectile(Actor& e, Projectile& projectile, const glm::dvec3& pos, bool onGround,
-                         bool restart) {
+    void placeProjectile(Actor& e, Velocity& velocity, Projectile& projectile, const glm::dvec3& pos,
+                         bool onGround, bool restart) {
         projectile = {.profile = projectile.profile,
                       .heardFromServer = true,
                       .lastServer = pos,
@@ -137,27 +137,28 @@ namespace perlin::entity {
         e.arrowStopped = onGround;
         e.arrowShakeTicks = 0;
         if (onGround) {
-            e.vel = glm::dvec3(0.0);
+            velocity.vel = glm::dvec3(0.0);
         }
     }
 
-    void launchProjectile(Actor& e, Projectile& projectile, bool onGround) {
-        const bool moving = glm::dot(e.vel, e.vel) >= 1e-8;
+    void launchProjectile(Actor& e, const glm::dvec3& pos, Velocity& velocity, Projectile& projectile,
+                          bool onGround, bool java) {
+        const bool moving = glm::dot(velocity.vel, velocity.vel) >= 1e-8;
         // A zero spawn vector is not evidence against a subsequent position-only launch.
-        projectile.motionFresh = e.javaEdition || moving || projectile.heardFromServer;
+        projectile.motionFresh = java || moving || projectile.heardFromServer;
         projectile.motionAge = 0;
         if (!projectile.heardFromServer) {
             projectile.heardFromServer = true;
-            projectile.lastServer = e.pos;
+            projectile.lastServer = pos;
             projectile.ticksSinceServer = 0;
         }
         e.projGrounded = !moving || onGround;
         if (e.projGrounded) {
-            stopProjectile(e, projectile);
+            stopProjectile(velocity, projectile);
         } else {
             e.projBlocked = false;
-            if (!e.javaEdition && !e.flightKnown) {
-                turnTowardsVelocity(e);
+            if (!java && !e.flightKnown) {
+                turnTowardsVelocity(e, velocity);
             }
         }
         if (e.type == "minecraft:arrow") {
@@ -168,8 +169,8 @@ namespace perlin::entity {
         }
     }
 
-    void stopProjectile(Actor& e, Projectile& projectile) {
+    void stopProjectile(Velocity& velocity, Projectile& projectile) {
         projectile.correction = glm::dvec3(0.0);
-        e.vel = glm::dvec3(0.0);
+        velocity.vel = glm::dvec3(0.0);
     }
 }

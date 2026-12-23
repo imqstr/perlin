@@ -5,31 +5,34 @@
 
 namespace perlin::entity {
     namespace {
-        bool inWater(const Actor& e, const Projectile& projectile, const motion::Terrain& terrain) {
+        bool inWater(const glm::dvec3& pos, const Projectile& projectile, const motion::Terrain& terrain) {
             if (!terrain.query || projectile.profile.airDrag == projectile.profile.liquidDrag) {
                 return false;
             }
-            const auto cell = glm::ivec3(glm::floor(e.pos));
+            const auto cell = glm::ivec3(glm::floor(pos));
             return terrain.query(cell.x, cell.y, cell.z).fluid != 0;
         }
     }
 
-    void flyJavaProjectiles(Query<ReadWrite<Actor>, ReadWrite<Projectile>, Without<Collected>> projectiles,
+    void flyJavaProjectiles(Query<ReadWrite<Actor>, ReadWrite<Transform>, ReadWrite<Velocity>,
+                                  ReadWrite<Projectile>, Without<Collected>>
+                                projectiles,
                             Shared<BlockCollision> blocks) {
-        for (const auto [handle, e, projectile] : projectiles.each()) {
-            if (!predicted(e, projectile)) {
+        for (const auto [actor, e, transform, velocity, projectile] : projectiles.each()) {
+            if (!predicted(velocity, projectile)) {
                 continue;
             }
-            const bool resting = ageProjectile(e, projectile) || glm::dot(e.vel, e.vel) < 1e-10;
+            const bool resting = ageProjectile(e, projectile) || glm::dot(velocity.vel, velocity.vel) < 1e-10;
             const auto correction = projectile.correction * 0.5;
             const bool corrects = glm::dot(correction, correction) > 1e-10;
             if (resting && !corrects) {
                 continue;
             }
-            const glm::dvec3 next = e.pos + correction + e.vel;
+            const glm::dvec3 next = transform.pos + correction + velocity.vel;
             if (!corrects) {
                 projectile.correction = glm::dvec3(0.0);
-            } else if (moveProjectile(e, projectile, correction, sweepBlocks(*blocks, e.pos, correction))) {
+            } else if (moveProjectile(e, transform, projectile, correction,
+                                      sweepBlocks(*blocks, transform.pos, correction))) {
                 projectile.correction -= correction;
             } else {
                 continue;
@@ -37,17 +40,17 @@ namespace perlin::entity {
             if (resting) {
                 continue;
             }
-            const bool water = inWater(e, projectile, blocks->terrain);
+            const bool water = inWater(transform.pos, projectile, blocks->terrain);
             if (water) {
                 noteWater(projectile);
             }
-            const auto delta = next - e.pos;
-            if (const auto contact = sweepBlocks(*blocks, e.pos, delta)) {
-                moveProjectile(e, projectile, delta, contact);
+            const auto delta = next - transform.pos;
+            if (const auto contact = sweepBlocks(*blocks, transform.pos, delta)) {
+                moveProjectile(e, transform, projectile, delta, contact);
                 continue;
             }
-            e.pos = next;
-            e.vel = motion::AdvanceVelocity(e.vel, projectile.profile, water, true);
+            transform.pos = next;
+            velocity.vel = motion::AdvanceVelocity(velocity.vel, projectile.profile, water, true);
         }
     }
 }

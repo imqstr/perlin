@@ -1,8 +1,13 @@
 #pragma once
-#include "client/systems/model/EntityMotionState.hpp"
 #include "client/systems/model/SnapshotProperties.hpp"
 
 #include "client/systems/model/BedrockRiderRotation.hpp"
+#include "client/systems/model/component/CollisionBox.hpp"
+#include "client/systems/model/component/JavaMotion.hpp"
+#include "client/systems/model/component/MoveSerial.hpp"
+#include "client/systems/model/component/PreviousTransform.hpp"
+#include "client/systems/model/component/Transform.hpp"
+#include "client/systems/model/component/Velocity.hpp"
 #include <algorithm>
 #include <optional>
 #include <atomic>
@@ -157,14 +162,20 @@ namespace perlin::entity {
         }
     };
 
-    struct Entity : EntityMotionState {
+    struct Actor {
+        uint64_t runtimeId = 0;
+        uint64_t spawnSerial = 0;
+        int64_t uniqueId = 0;
+        bool projBlocked = false, projGrounded = false, arrowStopped = false, flightKnown = false;
+        glm::vec2 flightAngles{0.0f}, prevFlightAngles{0.0f};
+        int arrowShakeTicks = 0, fuseTicks = -1;
+        float squish = 0.0f, prevSquish = 0.0f;
         std::string type;
         bool isPlayer = false;
         bool localOnly = false;
         SnapshotProperties<float> molangVariables;
         bool isSelf = false;
         bool spectator = false;
-        bool javaEdition = false;
         std::optional<uint8_t> javaSkinParts;
         std::string name, uuid;
         std::string nameTag, scoreTag;
@@ -174,25 +185,8 @@ namespace perlin::entity {
         bool flagsKnown = false;
         bool nameTagKnown = false;
         std::optional<bool> alwaysShowNameTag;
-        bool HiddenByMetadata() const {
-            return entity::HiddenByMetadata(flags, scale);
-        }
-        bool NameAllowedByMetadata() const {
-            return entity::NameAllowedByMetadata(flags, scale, isPlayer, alwaysShowNameTag);
-        }
-        std::string_view NameTagText() const {
-            return entity::NameTagText(isPlayer, nameTagKnown, nameTag, name);
-        }
         bool crawling = false;
         float scale = 1.0f;
-
-        // Metadata may update one dimension independently. Negative means absent.
-        float boxWidth = -1.0f, boxHeight = -1.0f;
-
-        bool boxSent = false;
-        bool NoBox() const {
-            return boxSent && (boxWidth == 0.0f || boxHeight == 0.0f);
-        }
         int variant = 0, markVariant = 0, color = 0;
         float health = -1.0f;
         uint32_t hurtSerial = 0;
@@ -249,6 +243,36 @@ namespace perlin::entity {
         bool Has(flag::Extended f) const {
             return (flagsExtended & f.bit) != 0;
         }
+    };
+
+    template <class... Components> struct ActorView : Components... {};
+    // Every actor has the core.
+    using ActorCore = ActorView<Transform, PreviousTransform, Velocity, MoveSerial, Actor>;
+    using ActorExtras = ActorView<CollisionBox, JavaMotion>;
+
+    // One actor as rendering and gameplay read it.
+    struct Entity : ActorCore, ActorExtras {
+        bool onGround = true;
+        bool ticked = false;
+        bool boxSent = false;
+        bool javaEdition = false;
+
+        glm::dvec3 InterpolatedPosition(double partialTick) const {
+            const glm::dvec3 step = pos - prevPos;
+            return glm::dot(step, step) > 144.0 ? pos : prevPos + step * std::clamp(partialTick, 0.0, 1.0);
+        }
+        bool HiddenByMetadata() const {
+            return entity::HiddenByMetadata(flags, scale);
+        }
+        bool NameAllowedByMetadata() const {
+            return entity::NameAllowedByMetadata(flags, scale, isPlayer, alwaysShowNameTag);
+        }
+        std::string_view NameTagText() const {
+            return entity::NameTagText(isPlayer, nameTagKnown, nameTag, name);
+        }
+        bool NoBox() const {
+            return boxSent && (boxWidth == 0.0f || boxHeight == 0.0f);
+        }
         bool AimingBow() const {
             return mainHand == "minecraft:bow" && ((flagsExtended & flag::FacingTargetToRangeAttack) != 0 ||
                                                    (!javaEdition && Has(flag::UsingItem)));
@@ -265,29 +289,41 @@ namespace perlin::entity {
         bool mob = false, stackable = false, fallingBlock = false, cushion = false;
         std::string type; // Only needed for dimensions not supplied by the server.
     };
-    inline bool CopyCollisionActor(const Entity& e, CollisionActor& out, bool includeMobs = true) {
-        const bool mob =
-            includeMobs && !e.javaEdition && (e.isPlayer || e.attributes.contains("minecraft:health"));
-        const bool stackable =
-            e.javaEdition ? e.type == "minecraft:boat" && !e.dying : e.Has(flag::Stackable);
-        const bool falling = !e.javaEdition && e.type == "minecraft:falling_block";
-        const bool cushion = !e.javaEdition && e.type == "minecraft:cushion";
+    struct CollisionSource {
+        uint64_t runtimeId;
+        int64_t uniqueId;
+        const std::string& type;
+        const glm::dvec3& pos;
+        const CollisionBox& box;
+        bool java, living, stackable, dying;
+    };
+    inline bool CopyCollisionActor(const CollisionSource& e, CollisionActor& out) {
+        const bool mob = e.living && !e.java;
+        const bool stackable = e.java ? e.type == "minecraft:boat" && !e.dying : e.stackable;
+        const bool falling = !e.java && e.type == "minecraft:falling_block";
+        const bool cushion = !e.java && e.type == "minecraft:cushion";
         if (!mob && !stackable && !falling && !cushion)
             return false;
         out.runtimeId = e.runtimeId;
         out.uniqueId = e.uniqueId;
         out.pos = e.pos;
-        out.boxWidth = std::max(e.boxWidth, 0.0f);
-        out.boxHeight = std::max(e.boxHeight, 0.0f);
+        out.boxWidth = std::max(e.box.boxWidth, 0.0f);
+        out.boxHeight = std::max(e.box.boxHeight, 0.0f);
         out.mob = mob;
         out.stackable = stackable;
         out.fallingBlock = falling;
         out.cushion = cushion;
-        if (e.boxWidth > 0.0f && e.boxHeight > 0.0f)
+        if (e.box.boxWidth > 0.0f && e.box.boxHeight > 0.0f)
             out.type.clear();
         else
             out.type = e.type;
         return true;
+    }
+    inline bool CopyCollisionActor(const Entity& e, CollisionActor& out, bool includeMobs = true) {
+        const bool living = includeMobs && (e.isPlayer || e.attributes.contains("minecraft:health"));
+        return CopyCollisionActor({e.runtimeId, e.uniqueId, e.type, e.pos, e, e.javaEdition, living,
+                                   e.Has(flag::Stackable), e.dying},
+                                  out);
     }
 
     enum class BossKind { Wither, EnderDragon };
@@ -298,8 +334,6 @@ namespace perlin::entity {
         std::string nameTag;
         float progress;
     };
-
-    struct Actor;
 
     class EntityTracker {
     public:
@@ -415,31 +449,10 @@ namespace perlin::entity {
         std::optional<glm::dvec3> ServerPosition(uint64_t rid) const;
 
     private:
-        Entity* FindActor(uint64_t rid);
-        void AttachSkin(Entity& e);
-        Actor& PrepareSpawn(uint64_t rid, int64_t uid, const std::string& type, const std::string& uuid = {});
-        void Unindex(const Entity& e) const;
-        void EraseActor(uint64_t rid);
-        void stepPickups() const;
-        void MarkDying(Entity& e);
-        void Revive(Entity& e);
-        void StepCorpses() const;
         struct ActorRegistry;
+        Actor* FindActor(uint64_t rid);
+        void AttachSkin(Actor& e);
         std::unique_ptr<ActorRegistry> actors;
-        // Inserts change the size and erases invalidate the order, even within one frame.
-        mutable std::vector<const Entity*> snapshotOrder;
-        mutable std::vector<const Entity*> collisionCandidates;
-        mutable bool collisionDirty = true;
-        void RefreshSnapshotOrder() const;
-        void InvalidateOrder() const {
-            snapshotOrder.clear();
-            collisionCandidates.clear();
-            collisionDirty = true;
-        }
-        mutable std::unordered_map<int64_t, uint64_t> byUnique;
-        std::unordered_map<int64_t, int64_t> pendingBedrockRides;
-        uint64_t viewerRuntime = 0;
-        glm::dvec3 viewerFeet{0.0};
         std::unordered_map<std::string, std::shared_ptr<const SkinData>> skins;
         std::string selfUuid;
         uint64_t selfRuntime = 0;

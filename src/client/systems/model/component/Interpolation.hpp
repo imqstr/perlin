@@ -1,11 +1,11 @@
 #pragma once
-#include "client/systems/model/component/Pose.hpp"
+#include "client/systems/model/component/ActorPose.hpp"
 
 #include <optional>
 
 namespace perlin::entity {
     struct Interpolation {
-        struct Target : Pose {
+        struct Target : ActorPose {
             int steps = 0;
             bool forceCompletion = false;
         };

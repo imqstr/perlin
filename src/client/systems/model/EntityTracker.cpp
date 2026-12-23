@@ -3,11 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include "client/systems/model/ActorRegistry.hpp"
-#include "client/systems/model/component/Corpse.hpp"
-#include "client/systems/model/component/Death.hpp"
-#include "client/systems/model/component/Falling.hpp"
 #include "client/systems/model/component/Projectile.hpp"
-#include "client/systems/model/system/FallingMotion.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/model/SpearTiming.hpp"
 #include "util/Angles.hpp"
@@ -31,12 +27,7 @@ namespace perlin::entity {
     EntityTracker::~EntityTracker() = default;
 
     void EntityTracker::Clear() {
-        InvalidateOrder();
-        std::vector<const Entity*>().swap(snapshotOrder);
-        std::vector<const Entity*>().swap(collisionCandidates);
         actors->clear();
-        byUnique.clear();
-        pendingBedrockRides.clear();
         localServerAnimations.clear();
         localProps = {};
         localPropText = {};
@@ -61,8 +52,8 @@ namespace perlin::entity {
         for (const uint64_t id : targets) {
             if (id != 0 && id == localRuntimeId)
                 play(localServerAnimations);
-            else if (const auto actor = actors->byRuntime.find(id); actor != actors->byRuntime.end())
-                play(actor->second.serverAnimations);
+            else if (auto* actor = FindActor(id))
+                play(actor->serverAnimations);
         }
     }
 
@@ -82,25 +73,24 @@ namespace perlin::entity {
     }
 
     bool EntityTracker::StartRemoteEmote(uint64_t rid, emotes::Id id) {
-        const auto it = actors->byRuntime.find(rid);
-        if (!rid || rid == selfRuntime || it == actors->byRuntime.end())
+        auto* actor = FindActor(rid);
+        if (!rid || rid == selfRuntime || !actor || actors->world.all_of<JavaMotion>(actors->find(rid)))
             return false;
-        Entity& actor = it->second;
-        if (!actor.isPlayer || actor.javaEdition || actor.isSelf || actor.dying || actor.localOnly)
+        if (!actor->isPlayer || actor->isSelf || actor->dying || actor->localOnly)
             return false;
-        return actor.emote.Start(id, SimClock::Now());
+        return actor->emote.Start(id, SimClock::Now());
     }
 
     void EntityTracker::ClearServerAnimations() {
         localServerAnimations.clear();
         localEmote = {};
-        for (auto& [id, actor] : actors->byRuntime) {
+        for (auto [handle, actor] : actors->world.view<Actor>().each()) {
             actor.serverAnimations.clear();
             actor.emote = {};
         }
     }
 
-    void EntityTracker::AttachSkin(Entity& e) {
+    void EntityTracker::AttachSkin(Actor& e) {
         if (!e.isPlayer)
             return;
         const auto it = skins.find(e.uuid);
@@ -108,67 +98,48 @@ namespace perlin::entity {
             e.skin = it->second;
     }
 
-    void EntityTracker::Unindex(const Entity& e) const {
-        const auto it = byUnique.find(e.uniqueId);
-        if (it != byUnique.end() && it->second == e.runtimeId)
-            byUnique.erase(it);
-    }
-
-    void EntityTracker::EraseActor(uint64_t rid) {
-        if (const auto it = actors->byRuntime.find(rid); it != actors->byRuntime.end()) {
-            Unindex(it->second);
-            InvalidateOrder();
-            actors->destroy(it->second);
-        }
-    }
-
-    Actor& EntityTracker::PrepareSpawn(uint64_t rid, int64_t uid, const std::string& type,
-                                       const std::string& uuid) {
-        collisionDirty = true;
-        if (const auto previous = byUnique.find(uid); previous != byUnique.end() && previous->second != rid)
-            EraseActor(previous->second);
+    entt::entity EntityTracker::ActorRegistry::spawn(uint64_t rid, int64_t uid, const std::string& type,
+                                                     const std::string& uuid) {
+        solidChanged();
+        if (const auto previous = findUnique(uid); previous != entt::null && previous != find(rid))
+            destroy(previous);
         // A retained corpse has already been unindexed by Remove(). A new spawn
         // supersedes it, even when the server assigns a different runtime ID.
-        for (auto handle : actors->world.view<Corpse>()) {
-            const auto& actor = actors->world.get<Actor>(handle);
-            if (actor.uniqueId == uid) {
-                EraseActor(actor.runtimeId);
+        for (const auto corpse : world.view<Corpse>()) {
+            if (world.get<Actor>(corpse).uniqueId == uid) {
+                destroy(corpse);
             }
         }
-        if (const auto existing = actors->byRuntime.find(rid);
-            existing != actors->byRuntime.end() && existing->second.uniqueId == uid &&
-            existing->second.type == type && existing->second.uuid == uuid && !existing->second.dying &&
-            !existing->second.localOnly)
-            return existing->second;
-        EraseActor(rid);
-        auto& e = actors->create(rid);
-        actors->assignType(e, type);
+        if (const auto actor = find(rid); actor != entt::null) {
+            const auto& e = world.get<Actor>(actor);
+            if (e.uniqueId == uid && e.type == type && e.uuid == uuid && !e.dying && !e.localOnly)
+                return actor;
+            destroy(actor);
+        }
+        const auto actor = create(rid);
+        auto& e = world.get<Actor>(actor);
+        assignType(actor, type);
         e.uniqueId = uid;
         e.spawnSerial = NextSpawnSerial();
-        if (const auto pending = pendingBedrockRides.find(uid); pending != pendingBedrockRides.end()) {
+        if (const auto pending = pendingRides.find(uid); pending != pendingRides.end()) {
             e.vehicleUid = pending->second;
-            pendingBedrockRides.erase(pending);
+            pendingRides.erase(pending);
         }
-        return e;
+        return actor;
     }
 
     void EntityTracker::AddPlayer(uint64_t rid, int64_t uid, const std::string& uuid, const std::string& name,
                                   glm::dvec3 feetPos, float pitch, float yaw, float headYaw, uint64_t flags,
                                   const std::string& mainHand, bool javaEdition) {
-        Actor& e = PrepareSpawn(rid, uid, "minecraft:player", uuid);
+        auto& world = actors->world;
+        const auto actor = actors->spawn(rid, uid, "minecraft:player", uuid);
+        Actor& e = world.get<Actor>(actor);
         e.isPlayer = true;
-        e.javaEdition = javaEdition;
+        actors->set<JavaMotion>(actor, javaEdition);
         e.uuid = uuid;
         e.name = name;
-        e.pos = feetPos;
-        e.pitch = motion::SignedPitch(pitch);
-        e.yaw = yaw;
-        e.headYaw = headYaw;
-        e.prevPos = e.pos;
-        e.prevPitch = e.pitch;
-        e.prevYaw = e.yaw;
-        e.prevHeadYaw = e.headYaw;
-        actors->world.remove<Interpolation, ServerPose>(e.handle);
+        actors->place(actor, {feetPos, motion::SignedPitch(pitch), yaw, headYaw});
+        world.remove<Interpolation, ServerPose>(actor);
         if (!e.flagsKnown || flags != 0)
             e.flags = flags;
         e.mainHand = mainHand;
@@ -176,67 +147,65 @@ namespace perlin::entity {
         e.mainHandCrossbow = {};
         e.mainHandHeadTexture.clear();
         e.isSelf = rid == selfRuntime && rid != 0;
-        Revive(e);
-        ++e.moveSerial;
-        byUnique[uid] = rid;
+        actors->revive(actor);
+        ++world.get<MoveSerial>(actor).moveSerial;
+        actors->byUnique[uid] = rid;
         AttachSkin(e);
     }
 
     void EntityTracker::AddEntity(uint64_t rid, int64_t uid, const std::string& type, glm::dvec3 feetPos,
                                   float pitch, float yaw, float headYaw, uint64_t flags, float scale,
                                   int variant, int markVariant, int color, bool javaEdition) {
-        Actor& e = PrepareSpawn(rid, uid, type);
         auto& world = actors->world;
-        e.javaEdition = javaEdition;
+        const auto actor = actors->spawn(rid, uid, type);
+        Actor& e = world.get<Actor>(actor);
+        actors->set<JavaMotion>(actor, javaEdition);
         if (const auto profile = motion::Profile(type, javaEdition)) {
             // AddActor can resynchronise an existing runtime ID.
             if (!javaEdition) {
-                world.remove<Projectile>(e.handle);
+                world.remove<Projectile, OnGround>(actor);
                 e.projBlocked = e.projGrounded = e.arrowStopped = e.flightKnown = false;
                 e.arrowShakeTicks = 0;
-                e.vel = glm::dvec3(0);
-                e.onGround = false;
+                world.get<Velocity>(actor) = {};
             }
-            world.get_or_emplace<Projectile>(e.handle, *profile);
+            world.get_or_emplace<Projectile>(actor, *profile);
         }
-        if (type == "minecraft:tnt" && e.fuseTicks < 0)
+        const bool tnt = type == "minecraft:tnt";
+        if (tnt && e.fuseTicks < 0)
             e.fuseTicks = 80;
-        if (type == "minecraft:tnt" || type == "minecraft:falling_block") {
-            world.emplace_or_replace<Falling>(
-                e.handle,
-                Falling{.tnt = type == "minecraft:tnt", .heardFromServer = true, .lastServer = feetPos});
-            e.onGround = false;
+        if (tnt || type == "minecraft:falling_block") {
+            world.emplace_or_replace<Falling>(actor, Falling{.tnt = tnt,
+                                                             .gravityFirst = tnt && !javaEdition,
+                                                             .heardFromServer = true,
+                                                             .lastServer = feetPos});
+            world.remove<OnGround>(actor);
         }
         e.isPlayer = type == "minecraft:player";
-        e.pos = feetPos;
-        e.pitch = motion::SignedPitch(pitch);
-        e.yaw = yaw;
-        e.headYaw = headYaw;
-        e.prevPos = e.pos;
-        e.prevPitch = e.pitch;
-        e.prevYaw = e.yaw;
-        e.prevHeadYaw = e.headYaw;
-        world.remove<Interpolation>(e.handle);
-        world.emplace_or_replace<ServerPose>(e.handle, Pose{e.pos, e.pitch, e.yaw, e.headYaw});
+        const ActorPose pose{feetPos, motion::SignedPitch(pitch), yaw, headYaw};
+        actors->place(actor, pose);
+        world.remove<Interpolation>(actor);
+        world.emplace_or_replace<ServerPose>(actor, pose);
         if (!e.flagsKnown || flags != 0)
             e.flags = flags;
         e.scale = scale;
         e.variant = variant;
         e.markVariant = markVariant;
         e.color = color;
-        if (!e.javaEdition)
-            actors->settleTnt(e);
-        ++e.moveSerial;
-        Revive(e);
-        byUnique[uid] = rid;
+        if (!javaEdition)
+            actors->settleTnt(actor);
+        ++world.get<MoveSerial>(actor).moveSerial;
+        actors->revive(actor);
+        actors->byUnique[uid] = rid;
     }
 
     void EntityTracker::AddItem(uint64_t rid, int64_t uid, glm::dvec3 pos, const std::string& name, int count,
                                 int aux, uint32_t blockRuntimeId, bool enchanted,
                                 const std::string& headTexture) {
-        Actor& e = PrepareSpawn(rid, uid, "minecraft:item");
+        auto& world = actors->world;
+        const auto actor = actors->spawn(rid, uid, "minecraft:item");
+        Actor& e = world.get<Actor>(actor);
         e.isItem = true;
-        e.pos = e.prevPos = pos;
+        world.get<Transform>(actor).pos = world.get<PreviousTransform>(actor).prevPos = pos;
         e.itemName = name;
         e.itemHeadTexture = headTexture;
         e.itemCount = count;
@@ -244,156 +213,108 @@ namespace perlin::entity {
         e.itemBlock = blockRuntimeId;
         e.itemEnchanted = enchanted;
         e.scale = 1.0f;
-        ++e.moveSerial;
-        byUnique[uid] = rid;
-        actors->world.remove<Collected>(e.handle);
+        ++world.get<MoveSerial>(actor).moveSerial;
+        actors->byUnique[uid] = rid;
+        world.remove<Collected>(actor);
     }
 
-    bool EntityTracker::UpsertLocalActor(uint64_t rid, const LocalActor& actor) {
-        if (!IsLocalActorId(rid) || !ValidLocalActor(actor))
+    bool EntityTracker::UpsertLocalActor(uint64_t rid, const LocalActor& local) {
+        if (!IsLocalActorId(rid) || !ValidLocalActor(local))
             return false;
+        auto& world = actors->world;
         const auto uid = static_cast<int64_t>(rid);
-        auto it = actors->byRuntime.find(rid);
-        if ((it != actors->byRuntime.end() && !it->second.localOnly) ||
-            (byUnique.contains(uid) && byUnique.at(uid) != rid))
+        auto actor = actors->find(rid);
+        if ((actor != entt::null && !world.get<Actor>(actor).localOnly) ||
+            (actors->byUnique.contains(uid) && actors->byUnique.at(uid) != rid))
             return false;
-        const bool fresh = it == actors->byRuntime.end() || it->second.type != actor.type;
-        Actor& e = it == actors->byRuntime.end() ? actors->create(rid) : it->second;
+        const bool fresh = actor == entt::null || world.get<Actor>(actor).type != local.type;
         if (fresh) {
-            collisionDirty = true;
-            static_cast<Entity&>(e) = {};
-            actors->assignType(e, actor.type);
-            e.spawnSerial = NextSpawnSerial();
+            actor = actors->create(rid);
+            actors->assignType(actor, local.type);
+            world.get<Actor>(actor).spawnSerial = NextSpawnSerial();
         }
-        e.runtimeId = rid;
+        Actor& e = world.get<Actor>(actor);
         e.uniqueId = uid;
         e.localOnly = true;
-        e.prevPos = fresh ? glm::dvec3(actor.x, actor.y, actor.z) : e.pos;
-        e.prevPitch = fresh ? actor.pitch : e.pitch;
-        e.prevYaw = fresh ? actor.yaw : e.yaw;
-        e.prevHeadYaw = fresh ? actor.headYaw : e.headYaw;
-        e.pos = {actor.x, actor.y, actor.z};
-        e.yaw = actor.yaw;
-        e.pitch = actor.pitch;
-        e.headYaw = actor.headYaw;
-        e.variant = actor.variant;
-        e.markVariant = actor.markVariant;
-        e.color = actor.color;
-        e.scale = actor.scale;
-        e.nameTag = actor.nameTag;
-        e.onGround = actor.onGround;
-        e.molangVariables.assignSorted(actor.variables);
-        e.moveSerial++;
-        actors->world.remove<Interpolation, ServerPose>(e.handle);
+        const ActorPose pose{{local.x, local.y, local.z}, local.pitch, local.yaw, local.headYaw};
+        auto& transform = world.get<Transform>(actor);
+        world.get<PreviousTransform>(actor).set(fresh ? pose : transform);
+        transform = {pose};
+        e.variant = local.variant;
+        e.markVariant = local.markVariant;
+        e.color = local.color;
+        e.scale = local.scale;
+        e.nameTag = local.nameTag;
+        actors->set<OnGround>(actor, local.onGround);
+        e.molangVariables.assignSorted(local.variables);
+        ++world.get<MoveSerial>(actor).moveSerial;
+        world.remove<Interpolation, ServerPose>(actor);
         // Local actors are visual only: they cannot be raycast, attacked or ridden on the server.
-        e.boxSent = true;
-        e.boxWidth = e.boxHeight = 0;
-        byUnique[uid] = rid;
+        world.emplace_or_replace<CollisionBox>(actor, 0.0f, 0.0f);
+        actors->byUnique[uid] = rid;
         return true;
     }
 
     bool EntityTracker::RemoveLocalActor(uint64_t rid) {
-        auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end() || !it->second.localOnly)
+        const auto actor = actors->find(rid);
+        if (actor == entt::null || !actors->world.get<Actor>(actor).localOnly)
             return false;
-        EraseActor(rid);
+        actors->destroy(actor);
         return true;
     }
 
     void EntityTracker::RemoveRuntime(uint64_t rid) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
-            return;
-        EraseActor(rid);
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->destroy(actor);
     }
 
     void EntityTracker::Remove(int64_t uid) {
-        std::erase_if(pendingBedrockRides, [uid](const auto& ride) {
+        std::erase_if(actors->pendingRides, [uid](const auto& ride) {
             return ride.first == uid || ride.second == uid;
         });
-        const auto it = byUnique.find(uid);
-        if (it == byUnique.end())
+        const auto actor = actors->findUnique(uid);
+        if (actor == entt::null || actors->world.all_of<Collected>(actor))
             return;
-        const auto actor = actors->byRuntime.find(it->second);
-        if (actor == actors->byRuntime.end()) {
-            byUnique.erase(it);
+
+        const auto* death = actors->world.try_get<Death>(actor);
+        if (death && actors->world.get<Actor>(actor).dying && NowMs() < death->startMs + kDeathMs) {
+            actors->byUnique.erase(uid);
+            actors->world.emplace_or_replace<Corpse>(actor);
             return;
         }
-
-        const auto handle = actor->second.handle;
-        if (actors->world.all_of<Collected>(handle)) {
-            return;
-        }
-
-        byUnique.erase(it);
-        const auto* death = actors->world.try_get<Death>(handle);
-        if (death && actor->second.dying && NowMs() < death->startMs + kDeathMs) {
-            actors->world.emplace_or_replace<Corpse>(handle);
-            return;
-        }
-
-        InvalidateOrder();
-        actors->destroy(actor->second);
+        actors->destroy(actor);
     }
 
-    void EntityTracker::Revive(Entity& e) {
-        e.dying = false;
-        actors->world.remove<Death, Corpse>(actors->byRuntime.at(e.runtimeId).handle);
-    }
-
-    void EntityTracker::MarkDying(Entity& e) {
-        // Bedrock cushions break in place even when the server sends a mob death event.
-        if (!e.javaEdition && e.type == "minecraft:cushion") {
-            return;
-        }
-        if (!e.dying) {
-            actors->world.emplace_or_replace<Death>(actors->byRuntime.at(e.runtimeId).handle, NowMs());
-            e.dying = true;
-        }
-    }
-
-    void EntityTracker::StepCorpses() const {
-        auto retained = actors->world.view<Corpse>();
-        if (retained.empty()) {
-            return;
-        }
-        const double now = NowMs();
-        for (auto handle : retained) {
-            const auto* death = actors->world.try_get<Death>(handle);
-            if (!death || now >= death->startMs + kDeathMs) {
-                InvalidateOrder();
-                actors->destroy(actors->world.get<Actor>(handle));
+    void EntityTracker::ActorRegistry::stepCorpses() {
+        for (const auto corpse : world.view<Corpse>()) {
+            const auto* death = world.try_get<Death>(corpse);
+            if (!death || NowMs() >= death->startMs + kDeathMs) {
+                destroy(corpse);
             }
         }
     }
 
     void EntityTracker::SetVehicle(int64_t riderUid, int64_t vehicleUid,
                                    std::optional<JavaPassengerSeat> seat) {
-        const auto u = byUnique.find(riderUid);
-        if (u == byUnique.end())
-            return;
-        const auto it = actors->byRuntime.find(u->second);
-        if (it == actors->byRuntime.end())
+        const auto rider = actors->findUnique(riderUid);
+        if (rider == entt::null)
             return;
 
-        it->second.vehicleUid = vehicleUid;
-        it->second.javaSeat = seat;
+        auto& e = actors->world.get<Actor>(rider);
+        e.vehicleUid = vehicleUid;
+        e.javaSeat = seat;
     }
 
     void EntityTracker::SetBedrockVehicle(int64_t riderUid, int64_t vehicleUid) {
-        if (const auto rider = byUnique.find(riderUid); rider != byUnique.end()) {
-            if (auto* e = FindActor(rider->second)) {
-                e->vehicleUid = vehicleUid;
-                return;
-            }
-        }
-        if (vehicleUid == 0) {
-            pendingBedrockRides.erase(riderUid);
+        if (const auto rider = actors->findUnique(riderUid); rider != entt::null) {
+            actors->world.get<Actor>(rider).vehicleUid = vehicleUid;
+        } else if (vehicleUid == 0) {
+            actors->pendingRides.erase(riderUid);
         } else {
             // Spawn packets may carry links before their riders have arrived.
-            if (pendingBedrockRides.size() >= 4096)
-                pendingBedrockRides.clear();
-            pendingBedrockRides[riderUid] = vehicleUid;
+            if (actors->pendingRides.size() >= 4096)
+                actors->pendingRides.clear();
+            actors->pendingRides[riderUid] = vehicleUid;
         }
     }
 
@@ -407,17 +328,15 @@ namespace perlin::entity {
             e->riderRotation.Merge(rotation);
     }
 
-    Entity* EntityTracker::FindActor(uint64_t rid) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
-            return nullptr;
-        return &it->second;
+    Actor* EntityTracker::FindActor(uint64_t rid) {
+        const auto actor = actors->find(rid);
+        return actor != entt::null ? &actors->world.get<Actor>(actor) : nullptr;
     }
 
     void EntityTracker::SetFlags(uint64_t rid, uint64_t flags) {
         if (auto* entity = FindActor(rid)) {
             if ((entity->flags ^ flags) & flag::Stackable)
-                collisionDirty = true;
+                actors->solidChanged();
             entity->flags = flags;
             entity->flagsKnown = true;
         }
@@ -439,13 +358,14 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetBoundingBox(uint64_t rid, float width, float height) {
-        if (auto* entity = FindActor(rid)) {
-            if (width >= 0.0f)
-                entity->boxWidth = width;
-            if (height >= 0.0f)
-                entity->boxHeight = height;
-            entity->boxSent = true;
-        }
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
+            return;
+        auto& box = actors->world.get_or_emplace<CollisionBox>(actor);
+        if (width >= 0.0f)
+            box.boxWidth = width;
+        if (height >= 0.0f)
+            box.boxHeight = height;
     }
 
     void EntityTracker::SetNameTag(uint64_t rid, const std::string& nameTag) {
@@ -478,13 +398,15 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetHealth(uint64_t rid, float health) {
-        if (auto* entity = FindActor(rid)) {
-            entity->health = health;
-            if (health <= 0.0f && !entity->isItem)
-                MarkDying(*entity);
-            else if (health > 0.0f && !actors->world.all_of<Corpse>(actors->byRuntime.at(rid).handle))
-                Revive(*entity);
-        }
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
+            return;
+        auto& e = actors->world.get<Actor>(actor);
+        e.health = health;
+        if (health <= 0.0f && !e.isItem)
+            actors->markDying(actor, NowMs());
+        else if (health > 0.0f && !actors->world.all_of<Corpse>(actor))
+            actors->revive(actor);
     }
 
     void EntityTracker::SetAttribute(uint64_t rid, const std::string& name, float min, float value,
@@ -506,8 +428,8 @@ namespace perlin::entity {
     }
 
     void EntityTracker::Die(uint64_t rid) {
-        if (auto* entity = FindActor(rid))
-            MarkDying(*entity);
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->markDying(actor, NowMs());
     }
 
     void EntityTracker::SetHeld(uint64_t rid, const std::string& item, int aux,
@@ -564,16 +486,16 @@ namespace perlin::entity {
 
     void EntityTracker::SetSwingEffect(uint64_t rid, int effectId, int amplifier,
                                        std::optional<int32_t> duration) {
-        SwingEffect Entity::* effect;
+        SwingEffect Actor::* effect;
         switch (effectId) {
         case 3:
-            effect = &Entity::swingHaste;
+            effect = &Actor::swingHaste;
             break;
         case 4:
-            effect = &Entity::swingFatigue;
+            effect = &Actor::swingFatigue;
             break;
         case 26:
-            effect = &Entity::swingConduit;
+            effect = &Actor::swingConduit;
             break;
         default:
             return;
@@ -649,7 +571,7 @@ namespace perlin::entity {
     void EntityTracker::SetSkin(const std::string& uuid, std::shared_ptr<const SkinData> skin, bool listed) {
         if (listed || skins.contains(uuid))
             skins[uuid] = skin;
-        for (auto& [rid, e] : actors->byRuntime)
+        for (auto [actor, e] : actors->world.view<Actor>().each())
             if (e.isPlayer && e.uuid == uuid)
                 e.skin = skin;
     }
@@ -659,21 +581,18 @@ namespace perlin::entity {
     }
 
     bool EntityTracker::Find(uint64_t rid, Entity& out) const {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return false;
-        out = it->second;
+        actors->read(actor, out);
         return true;
     }
 
     bool EntityTracker::FindUnique(int64_t uid, Entity& out) const {
-        const auto u = byUnique.find(uid);
-        if (u == byUnique.end())
+        const auto actor = actors->findUnique(uid);
+        if (actor == entt::null)
             return false;
-        const auto it = actors->byRuntime.find(u->second);
-        if (it == actors->byRuntime.end())
-            return false;
-        out = it->second;
+        actors->read(actor, out);
         return true;
     }
 
@@ -682,82 +601,71 @@ namespace perlin::entity {
             localProps = {};
             localPropText = {};
             localEmote = {};
-            if (const auto old = actors->byRuntime.find(selfRuntime); old != actors->byRuntime.end())
-                old->second.isSelf = false;
+            if (auto* old = FindActor(selfRuntime))
+                old->isSelf = false;
             localSpearRecoil = {};
             localSpearItem = {};
             localSpearSlot = -1;
         }
         selfRuntime = rid;
         selfUuid = uuid;
-        const auto it = actors->byRuntime.find(rid);
-        if (it != actors->byRuntime.end())
-            it->second.isSelf = true;
+        if (auto* self = FindActor(rid))
+            self->isSelf = true;
     }
 
     void EntityTracker::SetViewer(uint64_t rid, glm::dvec3 feet) {
-        viewerRuntime = rid;
-        viewerFeet = feet;
+        actors->viewer = {rid, feet};
     }
 
     void EntityTracker::Pickup(uint64_t rid, uint64_t collector) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return;
-        auto& item = it->second;
-        if (!item.isItem) {
-            EraseActor(rid);
-            return;
-        }
-        if (!actors->world.all_of<Collected>(item.handle)) {
-            actors->world.emplace<Collected>(item.handle, collector, NowMs(), item.pos);
+        auto& world = actors->world;
+        if (!world.get<Actor>(actor).isItem) {
+            actors->destroy(actor);
+        } else if (!world.all_of<Collected>(actor)) {
+            world.emplace<Collected>(actor, collector, NowMs(), world.get<Transform>(actor).pos);
         }
     }
 
-    void EntityTracker::stepPickups() const {
-        auto pickups = actors->world.view<Collected>();
-        if (pickups.empty()) {
-            return;
-        }
-        const double now = NowMs();
-        for (const auto handle : pickups) {
-            auto& item = actors->world.get<Actor>(handle);
-            const auto& pickup = pickups.get<Collected>(handle);
-            const double t = (now - pickup.startMs) / kPickupMs;
+    void EntityTracker::ActorRegistry::stepPickups() {
+        for (const auto [item, pickup] : world.view<Collected>().each()) {
+            const double t = (NowMs() - pickup.startMs) / kPickupMs;
             if (t >= 1.0) {
-                Unindex(item);
-                InvalidateOrder();
-                actors->destroy(item);
+                destroy(item);
                 continue;
             }
 
             glm::dvec3 target = pickup.from;
             constexpr glm::dvec3 offset{0.0, 0.5, 0.0};
-            if (viewerRuntime != 0 && pickup.collector == viewerRuntime) {
-                target = viewerFeet + offset;
-            } else if (const auto collector = actors->byRuntime.find(pickup.collector);
-                       collector != actors->byRuntime.end()) {
-                target = collector->second.pos + offset;
+            if (viewer.runtimeId != 0 && pickup.collector == viewer.runtimeId) {
+                target = viewer.feet + offset;
+            } else if (const auto collector = find(pickup.collector); collector != entt::null) {
+                target = world.get<Transform>(collector).pos + offset;
             }
-            item.pos = pickup.from + (target - pickup.from) * (t * t);
-            item.scale = static_cast<float>(1.0 - t);
+            world.get<Transform>(item).pos = pickup.from + (target - pickup.from) * (t * t);
+            world.get<Actor>(item).scale = static_cast<float>(1.0 - t);
         }
     }
 
     void EntityTracker::Visit(const std::function<void(const Entity&)>& visit) const {
-        for (const auto& [rid, e] : actors->byRuntime)
-            visit(e);
+        Entity view;
+        for (const auto actor : actors->ordered()) {
+            actors->read(actor, view);
+            visit(view);
+        }
     }
 
     std::optional<BossStatus> EntityTracker::nearestBoss(glm::dvec3 viewer, double radius) const {
         double nearest = radius * radius;
-        const Entity* selected = nullptr;
-        actors->visitBosses([&](const Entity& actor) {
-            const auto offset = actor.pos - viewer;
+        const Actor* selected = nullptr;
+        actors->visitBosses([&](entt::entity actor) {
+            const auto offset = actors->world.get<Transform>(actor).pos - viewer;
             const double distance = glm::dot(offset, offset);
             if (distance <= nearest) {
                 nearest = distance;
-                selected = &actor;
+                selected = &actors->world.get<Actor>(actor);
             }
         });
         if (!selected) {
@@ -775,63 +683,42 @@ namespace perlin::entity {
                           std::clamp(health / maximum, 0.f, 1.f)};
     }
 
-    void EntityTracker::RefreshSnapshotOrder() const {
-        if (snapshotOrder.size() == actors->byRuntime.size())
-            return;
-        InvalidateOrder();
-        snapshotOrder.reserve(actors->byRuntime.size());
-        for (const auto& [rid, e] : actors->byRuntime)
-            snapshotOrder.push_back(&e);
-    }
-
     void EntityTracker::Snapshot(std::vector<Entity>& out, ThreadPool* helpers) const {
-        stepPickups();
-        StepCorpses();
-        out.resize(actors->byRuntime.size());
+        actors->stepPickups();
+        actors->stepCorpses();
+        const auto& order = actors->ordered();
+        out.resize(order.size());
+        const auto read = [&](size_t i) {
+            actors->read(order[i], out[i]);
+        };
         if (!helpers || out.size() < 512) {
-            size_t i = 0;
-            for (const auto& [rid, e] : actors->byRuntime)
-                out[i++] = e;
+            for (size_t i = 0; i < out.size(); ++i)
+                read(i);
             return;
         }
-        RefreshSnapshotOrder();
-        // No worker modifies the map. The caller
+        // No worker modifies the registry. The caller
         // drains ranges too, even if the pool is occupied with startup work.
-        helpers->ParallelFor(
-            out.size(),
-            [&](size_t i) {
-                out[i] = *snapshotOrder[i];
-            },
-            (out.size() + 511) / 512);
+        helpers->ParallelFor(out.size(), read, (out.size() + 511) / 512);
     }
 
     void EntityTracker::SnapshotCollision(std::vector<CollisionActor>& out, bool includeMobs) const {
-        stepPickups();
-        StepCorpses();
+        actors->stepPickups();
+        actors->stepCorpses();
+        // Riptide needs every mob.
+        const auto& candidates = includeMobs ? actors->ordered() : actors->solid();
+        static const CollisionBox noBox;
         size_t i = 0;
-        const auto copy = [&](const Entity& e) {
+        for (const auto actor : candidates) {
             if (i == out.size())
                 out.emplace_back();
-            if (CopyCollisionActor(e, out[i], includeMobs))
+            const auto& e = actors->world.get<Actor>(actor);
+            const auto* box = actors->world.try_get<CollisionBox>(actor);
+            const bool living = includeMobs && (e.isPlayer || e.attributes.contains("minecraft:health"));
+            if (CopyCollisionActor({e.runtimeId, e.uniqueId, e.type, actors->world.get<Transform>(actor).pos,
+                                    box ? *box : noBox, actors->world.all_of<JavaMotion>(actor), living,
+                                    e.Has(flag::Stackable), e.dying},
+                                   out[i]))
                 ++i;
-        };
-        if (actors->byRuntime.size() < 64) {
-            for (const auto& [rid, e] : actors->byRuntime)
-                copy(e);
-        } else {
-            RefreshSnapshotOrder();
-            // Retain a conservative subset for ordinary movement. Read positions,
-            // dimensions, edition and death state live. Riptide needs every mob.
-            if (!includeMobs && collisionDirty) {
-                collisionCandidates.clear();
-                for (const Entity* e : snapshotOrder)
-                    if (e->Has(flag::Stackable) || e->type == "minecraft:falling_block" ||
-                        e->type == "minecraft:cushion" || e->type == "minecraft:boat")
-                        collisionCandidates.push_back(e);
-                collisionDirty = false;
-            }
-            for (const Entity* e : includeMobs ? snapshotOrder : collisionCandidates)
-                copy(*e);
         }
         out.resize(i);
     }
@@ -840,18 +727,20 @@ namespace perlin::entity {
                                                    java::Version version) const {
         const bool modern = version != java::Version::Release189;
         out.clear();
-        for (const auto& [rid, e] : actors->byRuntime) {
-            if (!e.javaEdition || e.dying || e.localOnly || rid == selfRuntime ||
-                (ridingUid != 0 && e.uniqueId == ridingUid))
+        for (const auto actor : actors->ordered()) {
+            const auto& e = actors->world.get<Actor>(actor);
+            if (!actors->world.all_of<JavaMotion>(actor) || e.dying || e.localOnly ||
+                e.runtimeId == selfRuntime || (ridingUid != 0 && e.uniqueId == ridingUid))
                 continue;
             const bool solid = e.type == "minecraft:boat" || e.type == "minecraft:chest_boat" ||
                                e.type == "minecraft:shulker";
-            if (version == java::Version::Release1201 && e.boxSent && solid) {
-                const double radius = e.boxWidth * 0.5;
-                out.push_back({e.pos.x - radius, e.pos.y, e.pos.z - radius, e.pos.x + radius,
-                               e.pos.y + e.boxHeight, e.pos.z + radius});
-            } else if (auto box =
-                           physics::java189::SolidEntityBox(e.type, e.pos.x, e.pos.y, e.pos.z, modern)) {
+            const auto& pos = actors->world.get<Transform>(actor).pos;
+            const auto* sent = actors->world.try_get<CollisionBox>(actor);
+            if (version == java::Version::Release1201 && sent && solid) {
+                const double radius = sent->boxWidth * 0.5;
+                out.push_back({pos.x - radius, pos.y, pos.z - radius, pos.x + radius, pos.y + sent->boxHeight,
+                               pos.z + radius});
+            } else if (auto box = physics::java189::SolidEntityBox(e.type, pos.x, pos.y, pos.z, modern)) {
                 out.push_back(*box);
             }
         }
@@ -875,7 +764,7 @@ namespace perlin::entity {
 
     void EntityTracker::SetBedState(uint64_t rid, std::optional<bool> actorAsleep,
                                     std::optional<bool> playerAsleep, std::optional<glm::ivec3> position) {
-        Entity* e = FindActor(rid);
+        Actor* e = FindActor(rid);
         if (!e)
             return;
         e->sleepExt = actorAsleep.value_or(e->sleepExt);
@@ -896,10 +785,10 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetSpectator(int64_t uid, bool spectator) {
-        const auto it = byUnique.find(uid);
-        if (it == byUnique.end())
+        const auto actor = actors->findUnique(uid);
+        if (actor == entt::null)
             return;
-        if (auto* e = FindActor(it->second); e && e->isPlayer)
-            e->spectator = spectator;
+        if (auto& e = actors->world.get<Actor>(actor); e.isPlayer)
+            e.spectator = spectator;
     }
 }

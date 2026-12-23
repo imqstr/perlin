@@ -36,190 +36,203 @@ namespace perlin::entity {
             return vehiclePos + glm::dvec3(x * cosine - z * sine, y - kPlayerEye, x * sine + z * cosine);
         }
 
-        static ServerPose poseOf(const Entity& e) {
-            return {{e.pos, e.pitch, e.yaw, e.headYaw}};
-        }
-
-        static void placeNow(Entity& e, const Pose& to) {
-            e.pos = e.prevPos = to.pos;
-            e.pitch = e.prevPitch = to.pitch;
-            e.yaw = e.prevYaw = to.yaw;
-            e.headYaw = e.prevHeadYaw = to.headYaw;
-        }
-
-        static void receive(entt::registry& world, Actor& e, const Pose& next, EntityTracker::MoveKind kind,
-                            uint64_t ticks, bool forceCompletion, bool onGround) {
-            if (e.isPlayer && !e.javaEdition) {
+        static void receive(entt::registry& world, entt::entity actor, const ActorPose& next,
+                            EntityTracker::MoveKind kind, uint64_t ticks, bool forceCompletion,
+                            bool onGround) {
+            Actor& e = world.get<Actor>(actor);
+            auto& transform = world.get<Transform>(actor);
+            auto& previous = world.get<PreviousTransform>(actor);
+            auto& velocity = world.get<Velocity>(actor);
+            if (e.isPlayer && !world.all_of<JavaMotion>(actor)) {
                 // Some servers send only movement for sprint jumps. Compare wire positions
                 // before interpolation, so a delayed render frame cannot hide a landing.
                 if (onGround || kind != EntityTracker::MoveKind::Lerp || e.vehicleUid ||
                     e.Has(flag::Riding | flag::Swimming | flag::Gliding | flag::SpinAttack))
                     e.jumpGait = false;
-                else if (e.onGround) {
-                    const auto* server = world.try_get<ServerPose>(e.handle);
-                    const double rise = next.pos.y - (server ? server->pos.y : e.pos.y);
+                else if (world.all_of<OnGround>(actor)) {
+                    const auto* server = world.try_get<ServerPose>(actor);
+                    const double rise = next.pos.y - (server ? server->pos.y : transform.pos.y);
                     e.jumpGait = e.Has(flag::Sprinting) && rise > 0.025 && rise <= 1.5;
                 }
             }
-            world.emplace_or_replace<ServerPose>(e.handle, next);
-            const glm::dvec3 jump = next.pos - e.pos;
+            world.emplace_or_replace<ServerPose>(actor, next);
+            const bool ticked = world.all_of<Ticked>(actor);
+            const glm::dvec3 jump = next.pos - transform.pos;
             const bool restart = kind == EntityTracker::MoveKind::Place ||
                                  (kind == EntityTracker::MoveKind::Teleport && glm::dot(jump, jump) >= 0.25);
-            auto* falling = world.try_get<Falling>(e.handle);
-            auto* projectile = world.try_get<Projectile>(e.handle);
-            if (!restart && e.ticked && (falling || projectile)) {
-                world.remove<Interpolation>(e.handle);
+            auto* falling = world.try_get<Falling>(actor);
+            auto* projectile = world.try_get<Projectile>(actor);
+            if (!restart && ticked && (falling || projectile)) {
+                world.remove<Interpolation>(actor);
                 if (falling)
-                    receiveFalling(e, *falling, next.pos, onGround);
+                    receiveFalling(transform, previous, velocity, *falling, next.pos, onGround);
                 else
-                    receiveProjectile(e, *projectile, next.pos, onGround);
-                e.pitch = next.pitch;
-                e.yaw = next.yaw;
-                e.headYaw = next.headYaw;
-            } else if (restart || !e.ticked) {
-                world.remove<Interpolation>(e.handle);
+                    receiveProjectile(e, transform, previous, velocity, *projectile, next.pos, onGround);
+                transform.pitch = next.pitch;
+                transform.yaw = next.yaw;
+                transform.headYaw = next.headYaw;
+            } else if (restart || !ticked) {
+                world.remove<Interpolation>(actor);
                 if (projectile)
-                    placeProjectile(e, *projectile, next.pos, onGround, restart);
+                    placeProjectile(e, velocity, *projectile, next.pos, onGround, restart);
                 if (falling)
-                    placeFalling(e, *falling, next.pos, onGround);
-                motion::placeNow(e, next);
+                    placeFalling(velocity, *falling, next.pos, onGround);
+                transform = {next};
+                previous.set(next);
             } else {
                 const int steps = ticks >= 4 ? static_cast<int>(std::min<uint64_t>(ticks, 1000)) : 3;
-                interpolateTo(world, e.handle, {next, steps, forceCompletion});
+                interpolateTo(world, actor, {next, steps, forceCompletion});
             }
         }
     }
 
     void EntityTracker::Move(uint64_t rid, glm::dvec3 pos, float pitch, float yaw, float headYaw,
                              bool onGround, MoveKind kind, uint64_t ticks, bool forceCompletion) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return;
-        Actor& e = it->second;
-        if (auto* item = actors->world.try_get<DroppedItem>(e.handle)) {
-            receiveDroppedItem(e, *item, pos, onGround);
+        auto& world = actors->world;
+        if (auto* item = world.try_get<DroppedItem>(actor)) {
+            receiveDroppedItem(world.get<Velocity>(actor), *item, pos, onGround);
+            actors->set<OnGround>(actor, onGround);
             return;
         }
+        Actor& e = world.get<Actor>(actor);
         const glm::dvec3 next = e.isPlayer ? glm::dvec3(pos.x, pos.y - kPlayerEye, pos.z) : pos;
-        if (e.dying && e.isPlayer && glm::dot(next - e.pos, next - e.pos) > 2.25)
+        const glm::dvec3 jump = next - world.get<Transform>(actor).pos;
+        if (e.dying && e.isPlayer && glm::dot(jump, jump) > 2.25)
             e.dying = false;
-        motion::receive(actors->world, e, {next, motion::SignedPitch(pitch), yaw, headYaw}, kind, ticks,
+        motion::receive(world, actor, {next, motion::SignedPitch(pitch), yaw, headYaw}, kind, ticks,
                         forceCompletion, onGround);
-        e.onGround = onGround;
-        actors->settleTnt(e);
-        e.moveSerial++;
+        actors->set<OnGround>(actor, onGround);
+        actors->settleTnt(actor);
+        ++world.get<MoveSerial>(actor).moveSerial;
     }
 
     void EntityTracker::MoveJava(uint64_t rid, glm::dvec3 position, bool relative, bool hasPosition,
                                  std::optional<float> yaw, std::optional<float> pitch, bool onGround) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return;
-        auto& e = it->second;
-        const auto* server = actors->world.try_get<ServerPose>(e.handle);
-        const Pose base = server ? *server : motion::poseOf(e);
-        Pose next{hasPosition && !relative ? position : base.pos,
-                  motion::SignedPitch(pitch.value_or(base.pitch)), yaw.value_or(base.yaw), base.headYaw};
+        auto& world = actors->world;
+        auto& transform = world.get<Transform>(actor);
+        const auto* server = world.try_get<ServerPose>(actor);
+        const ActorPose base = server ? static_cast<const ActorPose&>(*server) : transform;
+        ActorPose next{hasPosition && !relative ? position : base.pos,
+                       motion::SignedPitch(pitch.value_or(base.pitch)), yaw.value_or(base.yaw), base.headYaw};
         if (hasPosition && relative)
             next.pos += position;
-        if (auto* item = actors->world.try_get<DroppedItem>(e.handle)) {
-            actors->world.emplace_or_replace<ServerPose>(e.handle,
-                                                         Pose{next.pos, base.pitch, base.yaw, base.headYaw});
-            receiveDroppedItem(e, *item, next.pos, onGround);
+        if (auto* item = world.try_get<DroppedItem>(actor)) {
+            world.emplace_or_replace<ServerPose>(actor,
+                                                 ActorPose{next.pos, base.pitch, base.yaw, base.headYaw});
+            receiveDroppedItem(world.get<Velocity>(actor), *item, next.pos, onGround);
+            actors->set<OnGround>(actor, onGround);
             return;
         }
         // A rotation-only packet is not a position correction for a moving projectile.
-        auto* projectile = actors->world.try_get<Projectile>(e.handle);
-        if (!hasPosition && (projectile || actors->world.all_of<Falling>(e.handle))) {
-            e.yaw = next.yaw;
-            e.pitch = next.pitch;
-            actors->world.emplace_or_replace<ServerPose>(e.handle, next);
-            e.onGround = onGround;
+        auto* projectile = world.try_get<Projectile>(actor);
+        if (!hasPosition && (projectile || world.all_of<Falling>(actor))) {
+            transform.yaw = next.yaw;
+            transform.pitch = next.pitch;
+            world.emplace_or_replace<ServerPose>(actor, next);
+            actors->set<OnGround>(actor, onGround);
             if (onGround && projectile) {
-                e.projGrounded = true;
-                stopProjectile(e, *projectile);
+                world.get<Actor>(actor).projGrounded = true;
+                stopProjectile(world.get<Velocity>(actor), *projectile);
             }
             return;
         }
-        motion::receive(actors->world, e, next, MoveKind::Lerp, 3, false, onGround);
-        e.onGround = onGround;
-        ++e.moveSerial;
+        motion::receive(world, actor, next, MoveKind::Lerp, 3, false, onGround);
+        actors->set<OnGround>(actor, onGround);
+        ++world.get<MoveSerial>(actor).moveSerial;
     }
 
     void EntityTracker::CorrectJavaVehicle(uint64_t rid, glm::dvec3 pos, float yaw, float pitch) {
-        auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return;
-        auto& e = it->second;
-        const auto* server = actors->world.try_get<ServerPose>(e.handle);
-        actors->world.emplace_or_replace<ServerPose>(
-            e.handle, Pose{pos, pitch, yaw, server ? server->headYaw : e.headYaw});
-        actors->world.remove<Interpolation>(e.handle);
-        e.pos = e.prevPos = pos;
-        e.yaw = e.prevYaw = yaw;
-        e.pitch = e.prevPitch = pitch;
-        ++e.javaVehicleCorrectionSerial;
-        ++e.moveSerial;
+        auto& world = actors->world;
+        auto& transform = world.get<Transform>(actor);
+        auto& previous = world.get<PreviousTransform>(actor);
+        const auto* server = world.try_get<ServerPose>(actor);
+        world.emplace_or_replace<ServerPose>(
+            actor, ActorPose{pos, pitch, yaw, server ? server->headYaw : transform.headYaw});
+        world.remove<Interpolation>(actor);
+        transform.pos = previous.prevPos = pos;
+        transform.yaw = previous.prevYaw = yaw;
+        transform.pitch = previous.prevPitch = pitch;
+        if (auto* motion = world.try_get<JavaMotion>(actor))
+            ++motion->javaVehicleCorrectionSerial;
+        ++world.get<MoveSerial>(actor).moveSerial;
     }
+
     void EntityTracker::SetJavaKnockbackResistance(uint64_t rid, double value) {
-        auto it = actors->byRuntime.find(rid);
-        if (it != actors->byRuntime.end() && it->second.javaEdition && std::isfinite(value))
-            it->second.javaKnockbackResistance = std::clamp(value, 0.0, 1.0);
+        const auto actor = actors->find(rid);
+        if (actor == entt::null || !std::isfinite(value))
+            return;
+        if (auto* motion = actors->world.try_get<JavaMotion>(actor))
+            motion->javaKnockbackResistance = std::clamp(value, 0.0, 1.0);
     }
 
     bool EntityTracker::PredictJavaImpulse(const Entity& target, glm::dvec3 velocity) {
         if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z))
             return false;
 
-        auto it = actors->byRuntime.find(target.runtimeId);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(target.runtimeId);
+        if (actor == entt::null)
             return false;
 
-        auto& current = it->second;
-        if (!current.javaEdition || current.spawnSerial != target.spawnSerial ||
-            current.moveSerial != target.moveSerial || current.javaMotionSerial != target.javaMotionSerial ||
-            current.vel != target.vel || current.javaKnockbackResistance != target.javaKnockbackResistance)
+        auto& world = actors->world;
+        auto* motion = world.try_get<JavaMotion>(actor);
+        auto& current = world.get<Velocity>(actor).vel;
+        if (!motion || world.get<Actor>(actor).spawnSerial != target.spawnSerial ||
+            world.get<MoveSerial>(actor).moveSerial != target.moveSerial ||
+            motion->javaMotionSerial != target.javaMotionSerial || current != target.vel ||
+            motion->javaKnockbackResistance != target.javaKnockbackResistance)
             return false;
 
-        current.vel = velocity;
-        ++current.javaMotionSerial;
+        current = velocity;
+        ++motion->javaMotionSerial;
         return true;
     }
 
     bool EntityTracker::PredictJavaVehicle(const Entity& mount, glm::dvec3 pos, glm::dvec3 velocity,
                                            float yaw, float pitch, bool ground,
                                            std::optional<std::array<bool, 2>> paddles) {
-        auto it = actors->byRuntime.find(mount.runtimeId);
-        if (it == actors->byRuntime.end() || it->second.spawnSerial != mount.spawnSerial ||
-            it->second.javaVehicleCorrectionSerial != mount.javaVehicleCorrectionSerial)
+        const auto actor = actors->find(mount.runtimeId);
+        if (actor == entt::null)
+            return false;
+        auto& world = actors->world;
+        auto& e = world.get<Actor>(actor);
+        const auto* motion = world.try_get<JavaMotion>(actor);
+        if (e.spawnSerial != mount.spawnSerial ||
+            (motion && motion->javaVehicleCorrectionSerial != mount.javaVehicleCorrectionSerial))
             return false;
 
-        auto& e = it->second;
         if (paddles) {
             e.props.Set("java_left_paddle", (*paddles)[0] ? 1.f : 0.f);
             e.props.Set("java_right_paddle", (*paddles)[1] ? 1.f : 0.f);
         }
 
-        e.pos = pos;
-        e.vel = velocity;
-        e.yaw = yaw;
-        e.pitch = pitch;
-        e.onGround = ground;
-        actors->world.remove<Interpolation>(e.handle);
+        auto& transform = world.get<Transform>(actor);
+        transform.pos = pos;
+        transform.yaw = yaw;
+        transform.pitch = pitch;
+        world.get<Velocity>(actor).vel = velocity;
+        actors->set<OnGround>(actor, ground);
+        world.remove<Interpolation>(actor);
         return true;
     }
+
     void EntityTracker::RotateJavaHead(uint64_t rid, float head) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
-            return;
-        auto& e = it->second;
-        actors->turnHead(e, head);
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->turnHead(actor, head);
     }
 
     void EntityTracker::SetJavaPlayerInfo(const std::string& uuid, const std::string& name, int mode) {
-        for (auto& [rid, e] : actors->byRuntime)
+        for (auto [actor, e] : actors->world.view<Actor>().each())
             if (e.isPlayer && e.uuid == uuid) {
-                e.javaEdition = true;
+                actors->set<JavaMotion>(actor, true);
                 if (!name.empty())
                     e.name = name;
                 if (mode >= 0)
@@ -228,90 +241,97 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetJavaSkinParts(uint64_t rid, uint8_t parts) {
-        if (auto it = actors->byRuntime.find(rid); it != actors->byRuntime.end())
-            it->second.javaSkinParts = parts & 0x7f;
+        if (auto* e = FindActor(rid))
+            e->javaSkinParts = parts & 0x7f;
     }
 
     void EntityTracker::MoveDelta(uint64_t rid, const double* x, const double* y, const double* z,
                                   const float* pitch, const float* yaw, const float* headYaw, bool onGround,
                                   bool teleport, uint64_t ticks, bool forceCompletion) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return;
-        Actor& e = it->second;
-        if (auto* item = actors->world.try_get<DroppedItem>(e.handle)) {
-            receiveDroppedItem(e, *item, glm::dvec3(x ? *x : e.pos.x, y ? *y : e.pos.y, z ? *z : e.pos.z),
-                               onGround);
+        auto& world = actors->world;
+        auto& transform = world.get<Transform>(actor);
+        if (auto* item = world.try_get<DroppedItem>(actor)) {
+            const auto& pos = transform.pos;
+            receiveDroppedItem(world.get<Velocity>(actor), *item,
+                               glm::dvec3(x ? *x : pos.x, y ? *y : pos.y, z ? *z : pos.z), onGround);
+            actors->set<OnGround>(actor, onGround);
             return;
         }
-        auto& server = actors->world.get_or_emplace<ServerPose>(e.handle, motion::poseOf(e));
+        Actor& e = world.get<Actor>(actor);
+        auto& server = world.get_or_emplace<ServerPose>(actor, transform);
         // Rotation-only deltas must not reset prediction or pull a projectile
         // back to its previous positional sample.
-        auto* projectile = actors->world.try_get<Projectile>(e.handle);
-        auto* falling = actors->world.try_get<Falling>(e.handle);
+        auto* projectile = world.try_get<Projectile>(actor);
+        auto* falling = world.try_get<Falling>(actor);
         if (!x && !y && !z && (projectile || falling)) {
+            auto& velocity = world.get<Velocity>(actor);
             if (pitch)
-                e.pitch = server.pitch = motion::SignedPitch(*pitch);
+                transform.pitch = server.pitch = motion::SignedPitch(*pitch);
             if (yaw)
-                e.yaw = server.yaw = *yaw;
+                transform.yaw = server.yaw = *yaw;
             if (headYaw)
-                e.headYaw = server.headYaw = *headYaw;
+                transform.headYaw = server.headYaw = *headYaw;
             if (onGround && projectile) {
                 e.projGrounded = true;
-                stopProjectile(e, *projectile);
+                stopProjectile(velocity, *projectile);
             }
             if (falling) {
                 falling->serverGrounded = onGround;
                 if (onGround) {
                     if (!falling->tnt)
-                        e.pos.y = e.prevPos.y = server.pos.y;
-                    e.vel.y = falling->correction.y = 0.0;
+                        transform.pos.y = world.get<PreviousTransform>(actor).prevPos.y = server.pos.y;
+                    velocity.vel.y = falling->correction.y = 0.0;
                 }
             }
-            e.onGround = onGround;
-            actors->settleTnt(e);
+            actors->set<OnGround>(actor, onGround);
+            actors->settleTnt(actor);
             return;
         }
         const bool keepContactY = !y && onGround && falling && falling->tnt;
         const double lastWireY = server.pos.y;
-        const Pose next{{x ? *x : server.pos.x,
-                         y ? (e.isPlayer ? *y - kPlayerEye : *y) : (keepContactY ? e.pos.y : lastWireY),
-                         z ? *z : server.pos.z},
-                        pitch ? motion::SignedPitch(*pitch) : server.pitch,
-                        yaw ? *yaw : server.yaw,
-                        headYaw ? *headYaw : server.headYaw};
-        motion::receive(actors->world, e, next, teleport ? MoveKind::Teleport : MoveKind::Lerp, ticks,
+        const ActorPose next{
+            {x ? *x : server.pos.x,
+             y ? (e.isPlayer ? *y - kPlayerEye : *y) : (keepContactY ? transform.pos.y : lastWireY),
+             z ? *z : server.pos.z},
+            pitch ? motion::SignedPitch(*pitch) : server.pitch,
+            yaw ? *yaw : server.yaw,
+            headYaw ? *headYaw : server.headYaw};
+        motion::receive(world, actor, next, teleport ? MoveKind::Teleport : MoveKind::Lerp, ticks,
                         forceCompletion, onGround);
         if (keepContactY)
             server.pos.y = lastWireY;
-        e.onGround = onGround;
-        actors->settleTnt(e);
-        e.moveSerial++;
+        actors->set<OnGround>(actor, onGround);
+        actors->settleTnt(actor);
+        ++world.get<MoveSerial>(actor).moveSerial;
     }
 
     void EntityTracker::RotateHead(uint64_t rid, float pitch, float headYaw, bool onGround) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return;
-        Actor& e = it->second;
-        e.prevPitch = e.pitch;
-        e.prevHeadYaw = e.headYaw;
-        e.pitch = motion::SignedPitch(pitch);
-        actors->eachPose(e, [&](Pose& pose) {
-            pose.pitch = e.pitch;
+        auto& transform = actors->world.get<Transform>(actor);
+        auto& previous = actors->world.get<PreviousTransform>(actor);
+        previous.prevPitch = transform.pitch;
+        previous.prevHeadYaw = transform.headYaw;
+        transform.pitch = motion::SignedPitch(pitch);
+        actors->eachPose(actor, [&](ActorPose& pose) {
+            pose.pitch = transform.pitch;
         });
-        actors->turnHead(e, headYaw);
-        e.onGround = onGround;
-        e.moveSerial++;
+        actors->turnHead(actor, headYaw);
+        actors->set<OnGround>(actor, onGround);
+        ++actors->world.get<MoveSerial>(actor).moveSerial;
     }
 
     std::optional<glm::dvec3> EntityTracker::ServerPosition(uint64_t rid) const {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return std::nullopt;
-        if (const auto* item = actors->world.try_get<DroppedItem>(it->second.handle); item && item->server)
+        if (const auto* item = actors->world.try_get<DroppedItem>(actor); item && item->server)
             return item->server->pos;
-        const auto* server = actors->world.try_get<ServerPose>(it->second.handle);
+        const auto* server = actors->world.try_get<ServerPose>(actor);
         return server ? std::optional(server->pos) : std::nullopt;
     }
 
@@ -324,52 +344,54 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SetMotion(uint64_t rid, glm::dvec3 velocity, std::optional<bool> onGround) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end())
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
             return;
 
-        auto& e = it->second;
         if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z) ||
             glm::dot(velocity, velocity) > 4096.0)
             return;
-        e.vel = velocity;
-        if (e.javaEdition)
-            ++e.javaMotionSerial;
-
         auto& world = actors->world;
+        auto& e = world.get<Actor>(actor);
+        auto& moving = world.get<Velocity>(actor);
+        moving.vel = velocity;
+        auto* java = world.try_get<JavaMotion>(actor);
+        if (java)
+            ++java->javaMotionSerial;
+
         if (onGround)
-            e.onGround = *onGround;
-        if (auto* falling = world.try_get<Falling>(e.handle)) {
+            actors->set<OnGround>(actor, *onGround);
+        if (auto* falling = world.try_get<Falling>(actor)) {
             falling->motionFresh = true;
             if (onGround)
                 falling->serverGrounded = *onGround;
             else if (velocity.y > 1e-6)
                 falling->serverGrounded = false;
             if (falling->serverGrounded)
-                e.vel.y = 0.0;
+                moving.vel.y = 0.0;
         }
-        if (auto* projectile = world.try_get<Projectile>(e.handle))
-            launchProjectile(e, *projectile, onGround.value_or(false));
+        if (auto* projectile = world.try_get<Projectile>(actor))
+            launchProjectile(e, world.get<Transform>(actor).pos, moving, *projectile,
+                             onGround.value_or(false), java != nullptr);
         if (e.isItem)
-            world.get_or_emplace<DroppedItem>(e.handle);
+            world.get_or_emplace<DroppedItem>(actor);
     }
 
     void EntityTracker::SetFuseLength(uint64_t rid, int ticks) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it != actors->byRuntime.end() && it->second.type == "minecraft:tnt")
-            it->second.fuseTicks = std::clamp(ticks, 0, 72000);
+        if (auto* e = FindActor(rid); e && e->type == "minecraft:tnt")
+            e->fuseTicks = std::clamp(ticks, 0, 72000);
     }
 
     void EntityTracker::ArrowShake(uint64_t rid) {
-        const auto it = actors->byRuntime.find(rid);
-        if (it == actors->byRuntime.end() || it->second.type != "minecraft:arrow")
+        const auto actor = actors->find(rid);
+        if (actor == entt::null || actors->world.get<Actor>(actor).type != "minecraft:arrow")
             return;
-        auto& e = it->second;
+        auto& e = actors->world.get<Actor>(actor);
         e.arrowShakeTicks = 7;
         e.arrowStopped = true;
-        if (auto* projectile = actors->world.try_get<Projectile>(e.handle)) {
+        if (auto* projectile = actors->world.try_get<Projectile>(actor)) {
             projectile->motionFresh = false;
-            stopProjectile(e, *projectile);
+            stopProjectile(actors->world.get<Velocity>(actor), *projectile);
         }
     }
 
