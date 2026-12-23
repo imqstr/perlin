@@ -172,10 +172,11 @@ namespace perlin {
                 sample.type = actor.type;
                 sample.position = {actor.pos.x, actor.pos.y, actor.pos.z};
                 sample.velocity = {actor.vel.x, actor.vel.y, actor.vel.z};
-                sample.lastServerPosition = {actor.lastServerPos.x, actor.lastServerPos.y,
-                                             actor.lastServerPos.z};
+                if (const auto server = session->Entities().ServerPosition(actor.runtimeId)) {
+                    sample.lastServerPosition = {server->x, server->y, server->z};
+                    sample.haveServerPosition = true;
+                }
                 sample.onGround = actor.onGround;
-                sample.haveServerPosition = actor.haveServerPos;
                 sample.moveSerial = actor.moveSerial;
                 sample.hurtSerial = actor.hurtSerial;
                 out.actors.push_back(std::move(sample));

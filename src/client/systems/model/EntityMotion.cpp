@@ -317,6 +317,17 @@ namespace perlin::entity {
         e.moveSerial++;
     }
 
+    std::optional<glm::dvec3> EntityTracker::ServerPosition(uint64_t rid) const {
+        std::lock_guard lock(mutex);
+        const auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end())
+            return std::nullopt;
+        if (const auto* item = actors->world.try_get<DroppedItem>(it->second.handle); item && item->server)
+            return item->server->pos;
+        const auto* server = actors->world.try_get<ServerPose>(it->second.handle);
+        return server ? std::optional(server->pos) : std::nullopt;
+    }
+
     void EntityTracker::TickInterpolation() {
         std::lock_guard lock(mutex);
         tickActors(actors->world);

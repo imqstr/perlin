@@ -412,6 +412,7 @@ namespace perlin::entity {
         size_t Count() const;
         bool Find(uint64_t rid, Entity& out) const;
         bool FindUnique(int64_t uid, Entity& out) const;
+        std::optional<glm::dvec3> ServerPosition(uint64_t rid) const;
 
     private:
         Entity* FindLocked(uint64_t rid);
