@@ -17,6 +17,8 @@ namespace perlin {
         ingestGeneration.fetch_add(1, std::memory_order_release);
         changeCounter++;
         clearCounter++;
+        // Nothing can bring the old world back, not even at an earlier moment of the current epoch.
+        const bool lostWorld = undoOn && !chunks.empty();
         chunks.clear();
         activePistons.clear();
         javaStateEnabled.store(false, std::memory_order_release);
@@ -27,7 +29,7 @@ namespace perlin {
         undo.clear();
         loggedEpoch.clear();
         undoBytes = 0;
-        undoFloor = currentEpoch.load();
+        undoFloor = currentEpoch.load() + (lostWorld ? 1 : 0);
     }
 
     void Level::EnableUndo(size_t capBytes) {

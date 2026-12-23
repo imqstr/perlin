@@ -172,6 +172,17 @@ int main() {
         after.DrainDirty(drawn);
         assert(drawn.size() == 1);
     }
+    {
+        Level travelled;
+        travelled.EnableUndo(64u << 20);
+        travelled.SetEpoch(3);
+        travelled.Clear(); // joining: there was no world yet
+        assert(travelled.CanRewindTo(3));
+        travelled.EnsureChunk(0, 0);
+        travelled.Clear(); // another dimension
+        travelled.EnsureChunk(0, 0);
+        assert(!travelled.CanRewindTo(3) && travelled.CanRewindTo(4));
+    }
     Level limitedLevel;
     limitedLevel.EnableUndo(1);
     limitedLevel.SetEpoch(0);

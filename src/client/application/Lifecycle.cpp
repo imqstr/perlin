@@ -65,9 +65,12 @@ namespace perlin {
     }
 
     void ClientApplication::onDimensionChanged() {
+        // Loading stops the clock of a replay, and with it the packets the loading waits for.
+        if (session->IsReplay())
+            return;
         // Only a world the player was looking at leaves a picture to keep. The first world of a
-        // connection, Java servers and replays go straight to the loading screen.
-        if (loading.done && session->gameEdition() == SessionEdition::Bedrock && !session->IsReplay()) {
+        // connection and Java servers go straight to the loading screen.
+        if (loading.done && session->gameEdition() == SessionEdition::Bedrock) {
             loading.transition.Begin(Clock::now());
             connectionPorts.CloseGameplayScreens();
         }
