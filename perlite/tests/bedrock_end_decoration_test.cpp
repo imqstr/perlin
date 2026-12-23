@@ -24,8 +24,8 @@ int main(int argc, char** argv) {
         return 2;
     }
     int chunks = 0, positions = 0, stateChunks = 0, statePositions = 0;
-    for (const auto& directory :
-         {data.parent_path() / "tests/fixtures", data.parent_path() / "tests/fixtures/permutations"})
+    for (const auto& directory : {data.parent_path().parent_path() / "perlite/tests/fixtures",
+                                  data.parent_path().parent_path() / "perlite/tests/fixtures/permutations"})
         for (const auto& entry : fs::directory_iterator(directory)) {
             const auto filename = entry.path().filename().string();
             if (!filename.starts_with("bds_1.26.66.1_") || !filename.ends_with("_the_end_none_full.json"))

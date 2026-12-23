@@ -15,6 +15,7 @@ on:
       - cmake/PerlinProtocol.cmake
       - cmake/ProtocolVersion.hpp.in
       - tools/protogen/**
+      - resources/data/blocks/**
       - src/util/**
       - src/network/**
       - src/world/**
