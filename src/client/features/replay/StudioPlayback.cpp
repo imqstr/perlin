@@ -358,6 +358,7 @@ namespace perlin::replay {
             if (java || bedrock::IsReplayClientPacket(r.id))
                 s->InjectClientPacket(r.id, r.body);
         });
+        replaySeeking = replayCtl.CatchingUp();
         replayCtl.Advance(
             dtMs,
             [s, worldFrom, java, version](const replay::Record& r) {

@@ -331,6 +331,17 @@ namespace perlin::replay {
         return chunkBytes + joinBytes + listBytes;
     }
 
+    // Where the slot the player selected is kept, apart from the equipment the server announces.
+    static constexpr std::pair<uint32_t, uint64_t> kSelectedSlot{kMobEquipment, ~uint64_t{0}};
+
+    // The server never repeats that slot, so a recording would start on another one.
+    void StateCache::OnToServer(uint32_t id, const std::vector<uint8_t>& body) {
+        if (id != kMobEquipment)
+            return;
+        std::lock_guard<std::mutex> lk(mutex);
+        latest[kSelectedSlot] = {++seq, id, body};
+    }
+
     void StateCache::OnToClient(uint32_t id, const std::vector<uint8_t>& body) {
         constexpr uint64_t kActorUpdateStride = 131;
         constexpr uint64_t kWindowStride = 4096;
@@ -414,7 +425,9 @@ namespace perlin::replay {
             blockUpdates.clear();
             entities.clear();
             localActors.clear();
-            latest.clear();
+            std::erase_if(latest, [](const auto& update) {
+                return update.first != kSelectedSlot;
+            });
             for (size_t i = 0; i < join.size();) {
                 if (join[i].id == kLevelChunk || join[i].id == kSubChunk) {
                     joinBytes -= join[i].body.size();

@@ -219,8 +219,8 @@ namespace perlin::interaction {
             const java::Nbt* list = tag ? tag->Find("CanPlaceOn") : nullptr;
             if (!list || list->type != java::Nbt::List)
                 return false;
-            const std::string blockName = JavaBlockName(live, px - kFaceOffset[side][0],
-                                                        py - kFaceOffset[side][1], pz - kFaceOffset[side][2]);
+            const std::string blockName = BlockNameAt(live, px - kFaceOffset[side][0],
+                                                      py - kFaceOffset[side][1], pz - kFaceOffset[side][2]);
             const auto name = str::StripNamespace(blockName);
             for (const auto& e : list->list)
                 if (e.type == java::Nbt::String && str::StripNamespace(e.s) == name)

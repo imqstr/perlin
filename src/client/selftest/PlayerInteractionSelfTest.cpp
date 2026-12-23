@@ -277,6 +277,75 @@ namespace perlin::selftest {
             t.Equal(predictions, 1, "creative attack retains server-authoritative prediction");
         }
         {
+            // The packets of the player who recorded a replay move their arm, slot and mined block.
+            InteractionRig r;
+            r.replaying = true;
+            GameSession session;
+            session.BeginReplayMode("recorded-actions", 7, kBedrockProtocol);
+            auto& palette = G().blockPalette;
+            const auto hash = BlockPalette::HashState("minecraft:stone", {});
+            palette.LearnName(hash, "minecraft:stone");
+            const uint16_t stone = palette.Intern(hash);
+            session.NetLevel().EnsureChunk(0, 0);
+            session.NetLevel().SetBlock(2, 64, 3, stone);
+            const auto frame = [&](bool seeking = false) {
+                FrameContext f;
+                f.live = &session;
+                auto view = r.View(false);
+                view.seeking = seeking;
+                r.interactionPlayer.UpdateGameInput(f, view);
+            };
+            const auto play = [&](const auto& packet, bool seeking = false) {
+                session.InjectClientPacket(packet.kId, net::Encode(packet));
+                frame(seeking);
+            };
+            const auto act = [&](proto::Action action, bool seeking = false) {
+                proto::PlayerActionPacket packet;
+                packet.runtimeEntityId = 7;
+                packet.action = action;
+                packet.position = {2, 64, 3};
+                packet.face = 1;
+                play(packet, seeking);
+            };
+            proto::AnimatePacket swing;
+            swing.actionId = proto::AnimatePacketActionId::SwingArm;
+            swing.runtimeEntityId = 7;
+            const uint32_t& swings = r.interactionPlayer.selfSwing;
+            play(swing, true);
+            t.Equal(swings, 0u, "a seek skips the swings on the way");
+            play(swing);
+            for (int tick = 0; tick < 3; ++tick)
+                r.handRenderer.Tick({}, r.options.hand);
+            t.Check(swings == 1 && r.handRenderer.SwingProgress(0) > 0.0f, "a recorded swing moves the arm");
+
+            proto::MobEquipmentPacket slot;
+            slot.runtimeEntityId = 7;
+            slot.slot = slot.selectedSlot = 3;
+            play(slot, true);
+            t.Equal(session.GetInventory().selected, 3, "the held slot follows the recording during a seek");
+
+            const auto& crack = r.interactionPlayer.localCrack;
+            act(proto::Action::StartBreak);
+            t.Check(!crack.active, "a block is intact when its break starts");
+            act(proto::Action::ContinueBreak);
+            frame();
+            t.Check(crack.active && crack.x == 2 && crack.y == 64 && crack.z == 3 && crack.progress > 0.0f,
+                    "a recorded break cracks the block and stays between packets");
+            const float progress = crack.progress;
+            const uint32_t swung = swings;
+            act(proto::Action::ContinueBreak, true);
+            t.Check(crack.progress > progress && swings == swung, "a seek only advances the break");
+            act(proto::Action::AbortBreak);
+            t.Check(!crack.active, "an abandoned break leaves no crack");
+            act(proto::Action::StartBreak);
+            act(proto::Action::PredictBreak);
+            bool loaded = false;
+            t.Check(!crack.active && r.interactionPlayer.lastLocalBreak.x == 2 && swings > swung,
+                    "a recorded break ends with its effects");
+            t.Equal(session.NetLevel().GetBlock(2, 64, 3, loaded), stone,
+                    "only the server's packets change the replayed world");
+        }
+        {
             InteractionRig r;
             GameSession session;
             session.BeginReplayMode("held-breaking", 1, kBedrockProtocol);

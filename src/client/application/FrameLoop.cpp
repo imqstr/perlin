@@ -156,7 +156,8 @@ namespace perlin {
             frame::ProfileScope p(frame::Profiler::Input);
             updateViewSettings(f);
             updateChat(f);
-            interaction.UpdateGameInput(f, {&loop->previewLevel, &loop->frameEntities, loop->preview});
+            interaction.UpdateGameInput(f, {&loop->previewLevel, &loop->frameEntities, loop->preview,
+                                            replayStudio.Seeking(), replayStudio.ActorFrameDelta()});
             view.UpdatePreviewWorld(f);
             view.UpdateThirdPersonDistance(f.live, f.dt);
         }

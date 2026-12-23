@@ -222,6 +222,7 @@ namespace perlin::session {
         uint32_t action = 0;
         int x = 0, y = 0, z = 0, face = 0;
         int slot = 0;
+        bool offhand = false;
     };
 
     struct DisconnectInfo {

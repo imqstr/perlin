@@ -1,5 +1,6 @@
 #include "client/features/replay/Studio.hpp"
 #include "client/selftest/Check.hpp"
+#include "client/selftest/InteractionFixture.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/TestEnvironment.hpp"
@@ -285,6 +286,25 @@ namespace {
         server.Block(3, 70, 3, 0);
         server.Health(13);
         t.Check(JavaBlock(server.session, 4, 70, 4).value_or(0) != 0, "the test server built its world");
+        {
+            selftest::InteractionRig hands;
+            hands.replaying = true;
+            java::Writer dig;
+            dig.U8(0);
+            dig.Position(4, 70, 4);
+            dig.U8(1);
+            server.session.InjectClientPacket(0x07, dig.bytes);
+            FrameContext frame;
+            frame.live = &server.session;
+            auto view = hands.View(false);
+            const auto& crack = hands.interactionPlayer.localCrack;
+            hands.interactionPlayer.UpdateGameInput(frame, view);
+            t.Check(!crack.active, "a block is intact when its break starts");
+            view.playedSeconds = 1;
+            hands.interactionPlayer.UpdateGameInput(frame, view);
+            t.Check(crack.active && crack.x == 4 && crack.y == 70 && crack.z == 4,
+                    "a block mined in a Java replay cracks as the replay plays");
+        }
 
         replay::ReplayController::LiveInfo info;
         info.playerName = "Steve";

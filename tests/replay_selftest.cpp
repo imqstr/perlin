@@ -66,6 +66,22 @@ int main(int argc, char** argv) {
     }
 
     {
+        StateCache equipment;
+        const std::vector<uint8_t> selected = {7, 1}, forced = {0, 1};
+        equipment.OnToClient(2, {0, 0, 0, 3});
+        equipment.OnToClient(58, positiveChunk);
+        equipment.OnToServer(144, {9});
+        equipment.OnToServer(31, {7, 0});
+        equipment.OnToServer(31, selected);
+        equipment.OnToClient(61, {4});
+        auto snapshot = equipment.Snapshot();
+        CHECK(std::ranges::count(snapshot, 31u, &Record::id) == 1 && snapshot.back().body == selected);
+        equipment.OnToClient(48, forced);
+        snapshot = equipment.Snapshot();
+        CHECK(snapshot.back().id == 48 && snapshot.back().body == forced); // the server's choice came later
+    }
+
+    {
         using namespace perlin::entity;
         StateCache actors;
         actors.OnToClient(11, {1, 2, 3, 4});

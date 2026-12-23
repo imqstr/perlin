@@ -112,7 +112,7 @@ namespace perlin::interaction {
         live.javaPlayer.SendSwing(offhand);
     }
 
-    std::string Player::JavaBlockName(GameSession& live, int x, int y, int z) const {
+    std::string Player::BlockNameAt(GameSession& live, int x, int y, int z) const {
         bool loaded = false;
         const uint16_t id = live.NetLevel().GetBlock(x, y, z, loaded);
         return loaded ? blockPalette.Name(id) : std::string();
@@ -121,10 +121,11 @@ namespace perlin::interaction {
     // Block.getPlayerRelativeBlockHardness.
     float Player::JavaRelativeHardness(GameSession& live, int x, int y, int z, uint16_t raw) const {
         const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-        const std::string name = JavaBlockName(live, x, y, z);
+        const std::string name = BlockNameAt(live, x, y, z);
         MiningConditions c;
         c.item = held.Empty() ? std::string_view{} : std::string_view{held.name};
-        c.onGround = player.State().onGround;
+        // A replay does not simulate the player, and most blocks are mined from the ground.
+        c.onGround = player.State().onGround || replayPlaying();
         for (const auto& [id, level] : held.enchants)
             if (id == 32)
                 c.efficiency = std::max(c.efficiency, level);
@@ -216,7 +217,7 @@ namespace perlin::interaction {
         const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
         if (held.Empty())
             return false;
-        return ListsDestroyableBlock(held.canDestroy, JavaBlockName(live, x, y, z));
+        return ListsDestroyableBlock(held.canDestroy, BlockNameAt(live, x, y, z));
     }
 
     // PlayerControllerMP.onPlayerDestroyBlock.
@@ -227,7 +228,7 @@ namespace perlin::interaction {
         const uint16_t raw = RawAt(live, x, y, z);
         if (!JavaMayEdit(live, x, y, z) || raw == 0)
             return false;
-        FinishBlockBreak(live, x, y, z, JavaBlockName(live, x, y, z));
+        FinishBlockBreak(live, x, y, z, BlockNameAt(live, x, y, z));
         javaCtl.y = -1;
         return true;
     }
@@ -299,7 +300,7 @@ namespace perlin::interaction {
             return false;
         }
         javaCtl.damage += JavaRelativeHardness(live, x, y, z, raw);
-        const std::string name = JavaBlockName(live, x, y, z);
+        const std::string name = BlockNameAt(live, x, y, z);
         if (std::fmod(javaCtl.stepSound, 4.0f) == 0.0f)
             sounds.PlayBlockEvent(name, "hit", glm::dvec3(x + 0.5, y + 0.5, z + 0.5));
         ++javaCtl.stepSound;

@@ -85,6 +85,7 @@ namespace perlin::replay {
     public:
         void Reset();
         void OnToClient(uint32_t id, const std::vector<uint8_t>& body);
+        void OnToServer(uint32_t id, const std::vector<uint8_t>& body);
         std::vector<Record> Snapshot() const;
         size_t Bytes() const;
 

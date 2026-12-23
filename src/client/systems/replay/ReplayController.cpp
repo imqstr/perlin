@@ -65,7 +65,9 @@ namespace perlin::replay {
                 recorder.Push(dir, id, body, true);
                 return;
             }
-            if (source != recording::Outgoing)
+            if (source == recording::Outgoing)
+                cache.OnToServer(id, body);
+            else
                 cache.OnToClient(id, body);
             recorder.Push(source == recording::Outgoing ? Dir::ToServer : Dir::ToClient, id, body,
                           source == recording::Injected);

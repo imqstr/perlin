@@ -94,7 +94,7 @@ namespace perlin::interaction {
         const bool brush = live && !java && held.name == "minecraft:brush";
         const int32_t placeRuntime =
             !holdsBlock ? 0
-            : java      ? static_cast<int32_t>(held.blockRuntimeId)
+            : java ? static_cast<int32_t>(held.blockRuntimeId)
                    : blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId));
         blockuse::Use use = blockuse::Use::Nothing;
         int dest[3] = {0, 0, 0};
@@ -331,6 +331,8 @@ namespace perlin::interaction {
             if (live)
                 live->bedrockPlayer.EndItemUseOn();
             StopBreaking(live);
+            if (live && replayPlaying())
+                PlayRecordedActions(*live);
             return;
         }
         UpdateHotbar(f);

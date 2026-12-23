@@ -864,11 +864,10 @@ namespace perlin::worldview {
                     const int bx = static_cast<int>(std::floor(pe.x)),
                               by = static_cast<int>(std::floor(pe.y)),
                               bz = static_cast<int>(std::floor(pe.z));
-                    const bool mine = interaction.lastLocalBreak.x == bx &&
-                                      interaction.lastLocalBreak.y == by &&
-                                      interaction.lastLocalBreak.z == bz &&
-                                      std::chrono::steady_clock::now() - interaction.lastLocalBreak.at <
-                                          std::chrono::milliseconds(800);
+                    const bool mine =
+                        interaction.lastLocalBreak.x == bx && interaction.lastLocalBreak.y == by &&
+                        interaction.lastLocalBreak.z == bz &&
+                        SimClock::Now() - interaction.lastLocalBreak.at < std::chrono::milliseconds(800);
                     if (!mine)
                         particles.Destroy(bx, by, bz, blockPalette.InternRuntime(pe.data));
                 } else {

@@ -258,12 +258,6 @@ namespace perlin::interaction {
 
     namespace {
 
-        std::string BlockNameAt(GameSession& live, BlockPalette& palette, int x, int y, int z) {
-            bool loaded = false;
-            const uint16_t id = live.NetLevel().GetBlock(x, y, z, loaded);
-            return loaded ? palette.Name(id) : std::string();
-        }
-
         bool MayStartBreaking(GameSession& live, const ui::HudItem& held, const std::string& blockName) {
             if (live.Spectator() || !live.Player().MayMine())
                 return false;
@@ -311,7 +305,7 @@ namespace perlin::interaction {
         static constexpr glm::ivec3 offsets[] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                                  {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
         const auto fire = glm::ivec3{x, y, z} + offsets[face];
-        const std::string name = BlockNameAt(live, blockPalette, fire.x, fire.y, fire.z);
+        const std::string name = BlockNameAt(live, fire.x, fire.y, fire.z);
         if (name != "minecraft:fire" && name != "minecraft:soul_fire")
             return false;
         live.Actions().SendBreakAction(0, x, y, z, face);
@@ -387,17 +381,49 @@ namespace perlin::interaction {
             live.EndBlockActionTick();
     }
 
-    void Player::FinishBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName) {
+    void Player::ShowBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName) {
         if (!blockName.empty())
             sounds.PlayBlockEvent(blockName, "break", glm::dvec3(x + 0.5, y + 0.5, z + 0.5));
-        vibrateBlockBroken();
-        {
-            bool loadedHere = false;
-            const uint16_t oldId = live.NetLevel().GetBlock(x, y, z, loadedHere);
-            if (loadedHere && oldId != 0)
-                particles.Destroy(x, y, z, oldId);
-            lastLocalBreak = {x, y, z, std::chrono::steady_clock::now()};
+        bool loaded = false;
+        const uint16_t id = live.NetLevel().GetBlock(x, y, z, loaded);
+        if (loaded && id != 0)
+            particles.Destroy(x, y, z, id);
+        lastLocalBreak = {x, y, z, SimClock::Now()};
+    }
+
+    void Player::HitBlock(Mining& target, uint16_t block, const std::string& blockName) {
+        particles.Crack(target.x, target.y, target.z, target.face, block);
+        if (++target.hitTicks % 4 == 0 && !blockName.empty())
+            sounds.PlayBlockEvent(blockName, "hit",
+                                  glm::dvec3(target.x + 0.5, target.y + 0.5, target.z + 0.5));
+    }
+
+    // How much of the block one tick of mining removes.
+    float Player::BreakStep(GameSession& live, const ui::HudItem& held, const std::string& blockName,
+                            bool onGround, bool inWater) const {
+        if (blockName.empty() || blockName == "minecraft:air")
+            return 0.0f;
+        destroy::Conditions c;
+        c.heldItem = held.Empty() ? std::string() : held.name;
+        c.onGround = onGround;
+        c.inWater = inWater;
+        constexpr int efficiencyEnchantment = 15;
+        for (const auto& [id, level] : held.enchants)
+            if (id == efficiencyEnchantment)
+                c.efficiency = std::max(c.efficiency, level);
+        for (const auto& fx : live.GetEffects()) {
+            if (fx.id == 3 || fx.id == 26)
+                c.haste = std::max(c.haste, fx.amplifier + 1);
+            else if (fx.id == 4)
+                c.miningFatigue = fx.amplifier + 1;
         }
+        return destroy::ProgressPerTick(destroy::Lookup(blockName, serverBlocks.MiningHardness(blockName)),
+                                        c);
+    }
+
+    void Player::FinishBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName) {
+        ShowBlockBreak(live, x, y, z, blockName);
+        vibrateBlockBroken();
         if (live.gameEdition() == SessionEdition::Java) {
             live.javaWorld.PredictBreak(x, y, z);
             live.NetLevel().PrioritizeBreak(x, z);
@@ -603,24 +629,8 @@ namespace perlin::interaction {
                     return;
                 const std::string blockName = blockPalette.Name(id);
                 const auto customHardness = serverBlocks.MiningHardness(blockName);
-                float step = 0.0f;
-                if (!blockName.empty() && blockName != "minecraft:air") {
-                    destroy::Conditions c;
-                    c.heldItem = held.Empty() ? std::string() : held.name;
-                    c.onGround = player.State().onGround;
-                    c.inWater = hudState.inWater;
-                    constexpr int efficiencyEnchantment = 15;
-                    for (const auto& [id, level] : held.enchants)
-                        if (id == efficiencyEnchantment)
-                            c.efficiency = std::max(c.efficiency, level);
-                    for (const auto& fx : live->GetEffects()) {
-                        if (fx.id == 3 || fx.id == 26)
-                            c.haste = std::max(c.haste, fx.amplifier + 1);
-                        else if (fx.id == 4)
-                            c.miningFatigue = fx.amplifier + 1;
-                    }
-                    step = destroy::ProgressPerTick(destroy::Lookup(blockName, customHardness), c);
-                }
+                const float step =
+                    BreakStep(*live, held, blockName, player.State().onGround, hudState.inWater);
                 // StartBreak marks time zero. Only instant breaks can finish in that input.
                 // Idle time or time spent on a previous target cannot count towards this block.
                 if (startingAuthoritativeBreak && step < 0.99999f) {
@@ -639,14 +649,7 @@ namespace perlin::interaction {
                 else
                     live->Actions().SendBreakAction(27, bkx, bky, bkz, bkFace);
                 breakProgress += step;
-                {
-                    bool loadedHere = false;
-                    const uint16_t hitId = live->NetLevel().GetBlock(bkx, bky, bkz, loadedHere);
-                    if (loadedHere && hitId != 0)
-                        particles.Crack(bkx, bky, bkz, bkFace, hitId);
-                }
-                if (++hitTicks % 4 == 0 && !blockName.empty())
-                    sounds.PlayBlockEvent(blockName, "hit", glm::dvec3(bkx + 0.5, bky + 0.5, bkz + 0.5));
+                HitBlock(mining, id, blockName);
                 if (breakProgress >= 0.99999f) {
                     live->Actions().SendBreakAction(26, bkx, bky, bkz, bkFace);
                     if (!live->ServerAuthoritativeBlockBreaking())

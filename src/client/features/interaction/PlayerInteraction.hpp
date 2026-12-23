@@ -74,6 +74,9 @@ namespace perlin::interaction {
         const std::unique_ptr<Level>* previewLevel = nullptr;
         const std::vector<entity::Entity>* entities = nullptr;
         bool preview = false;
+        // Replays only: whether a seek is catching up, and how far playback moved this frame.
+        bool seeking = false;
+        float playedSeconds = 0.0f;
     };
 
     class Player {
@@ -136,10 +139,18 @@ namespace perlin::interaction {
         void ApplyTouchActions();
         Action touchHoldAction = Action::Count;
         void UpdateBlockBreaking(FrameContext& f, const ui::HudItem& held, bool creative);
+        float BreakStep(GameSession& live, const ui::HudItem& held, const std::string& blockName,
+                        bool onGround, bool inWater) const;
+        void HitBlock(Mining& target, uint16_t block, const std::string& blockName);
+        void ShowBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName);
+        void PlayRecordedActions(GameSession& live);
+        void PlayRecordedBlockAction(GameSession& live, const GameSession::ReplayClientEvent& event);
+        float RecordedBreakStep(GameSession& live) const;
+        void TickRecordedMining(GameSession& live);
         void UpdateJavaInput(GameSession& live);
         void UpdateJavaItemUse(GameSession& live);
         void JavaSwing(GameSession& live, bool offhand = false);
-        std::string JavaBlockName(GameSession& live, int x, int y, int z) const;
+        std::string BlockNameAt(GameSession& live, int x, int y, int z) const;
         float JavaRelativeHardness(GameSession& live, int x, int y, int z, uint16_t raw) const;
         bool JavaHittingPosition(GameSession& live, int x, int y, int z) const;
         bool JavaMayEdit(GameSession& live, int x, int y, int z) const;
@@ -206,6 +217,8 @@ namespace perlin::interaction {
         uint64_t creativeBreakWorld = 0, creativeBreakTeleport = 0;
         int creativeBreakDimension = 0;
         Mining mining;
+        Mining recorded; // the block being mined in the replay
+        const GameSession* recordedSession = nullptr;
         View view;
         float scrollAccum = 0.0f;
         bool previousWheelHotbar = true, previousSpectatorWheel = false;

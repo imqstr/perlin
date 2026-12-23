@@ -159,6 +159,10 @@ namespace perlin::replay {
         float ActorFrameDelta() const {
             return replayActorDelta;
         }
+        // The last step only caught up with a seek.
+        bool Seeking() const {
+            return replaySeeking;
+        }
         void Finalize();
 
         void ExportPreFrame(std::chrono::steady_clock::time_point& frameStart, float& dt);
@@ -321,6 +325,7 @@ namespace perlin::replay {
         } editorUi;
         ReplayTickClock replayTickClock;
         float replayActorDelta = 0.0f;
+        bool replaySeeking = false;
         double replayWorldFromMs = 0;
         std::string replayJavaPack; // the server pack stored in a Java replay
         std::shared_ptr<BlobCache> replayBlobs;

@@ -109,6 +109,7 @@ namespace perlin {
             break;
         case 0x0a:
             event.kind = ReplayClientEvent::Kind::Swing;
+            event.offhand = in.Remaining() && in.U8() == 1;
             break;
         default:
             return;
@@ -132,6 +133,7 @@ namespace perlin {
                     return;
                 ReplayClientEvent event;
                 event.kind = ReplayClientEvent::Kind::Swing;
+                event.offhand = packet.hand == 1;
                 observers.replayClientEvents.push_back(event);
             });
             observers.replayClientDispatcher.On<MobEquipmentPacket>([this](const MobEquipmentPacket& packet) {

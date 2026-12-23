@@ -369,7 +369,8 @@ namespace perlin {
 
     bool java::PlayerActions::SendSwing(bool offhand) {
         constexpr uint32_t swing = 0x0a;
-        game.javaPackets.Record(recording::Outgoing, swing, {});
+        const uint8_t hand = offhand ? 1 : 0;
+        game.javaPackets.Record(recording::Outgoing, swing, {&hand, 1});
         return game.javaSession && game.javaSession->SendNative(game.javaSession->EncodeSwing(offhand));
     }
 
