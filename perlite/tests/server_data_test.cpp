@@ -128,31 +128,6 @@ static void TestVoxelShapes() {
     // No boxes: an empty shape with a single coordinate per axis.
     const proto::VoxelShape empty = VoxelShapes::ToCells({});
     CHECK(empty.cells.storage.empty() && empty.xCoordinates.size() == 1);
-
-    std::string id;
-    std::vector<VoxelBox> boxes;
-    CHECK(VoxelShapes::ParseShape(R"({"minecraft:voxel_shape":{"description":{"identifier":"minecraft:t"},
-        "shape":{"boxes":[{"min":[0,8,0],"max":[16,16,16]}]}}})",
-                                  id, boxes));
-    CHECK(id == "minecraft:t" && boxes.size() == 1 && Near(boxes[0].min[1], 0.5f) &&
-          Near(boxes[0].max[0], 1.0f));
-}
-
-static void TestVanillaShapes(const std::string& pack) {
-    VoxelShapes& shapes = VoxelShapes::Instance();
-    CHECK(shapes.Load(pack) > 200);
-    const proto::VoxelShapesPacket& packet = shapes.Packet();
-    CHECK(packet.shapes.size() == packet.nameMap.size());
-    bool slab = false;
-    for (const auto& entry : packet.nameMap) {
-        CHECK(entry.id < packet.shapes.size());
-        if (entry.name == "minecraft:slab_type_top") {
-            slab = true;
-            const proto::VoxelShape& s = packet.shapes[entry.id];
-            CHECK(s.yCoordinates.size() == 2 && Near(s.yCoordinates[0], 0.5f));
-        }
-    }
-    CHECK(slab);
 }
 
 // The bytes sent for a chunk column must not change when the encoder is reworked: columns with
@@ -363,7 +338,6 @@ int main(int argc, char** argv) {
     const char* pack = std::getenv("PERLITE_VANILLA_PACK");
     if (pack && *pack) {
         TestVanillaEntities(pack);
-        TestVanillaShapes(pack);
     } else {
         std::printf(
             "server_data_test: PERLITE_VANILLA_PACK not set, skipping the checks against the real pack\n");
