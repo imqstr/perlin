@@ -8,6 +8,7 @@
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/VehiclePhysics.hpp"
 #include "world/movement/java/1.12.2/Boat.hpp"
+#include "client/systems/player/Gliding.hpp"
 #include "client/systems/player/PlayerFov.hpp"
 #include "client/systems/player/PlayerCorrectionOffset.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
@@ -127,13 +128,10 @@ namespace perlin {
             return flying;
         }
         bool Gliding() const {
-            return gliding;
+            return actors.all_of<movement::Gliding>(self);
         }
         bool Crawling() const {
             return crawling;
-        }
-        void SetElytra(bool value) {
-            hasElytra = value;
         }
 
         void SetItemSlow(bool slow, uint32_t duration = 0, bool restart = false, float modifier = 0.35f) {
@@ -161,7 +159,7 @@ namespace perlin {
         }
 
         void UseFirework() {
-            if (gliding)
+            if (Gliding())
                 predictGlideBoost = true;
         }
         bool SpinAttack() const {
@@ -227,6 +225,9 @@ namespace perlin {
         std::mutex modMutex;
         std::vector<ModCommand> modQueue;
         void ApplyModCommands();
+        void SetGliding(bool on) {
+            movement::setFlag<movement::Gliding>(actors, self, on);
+        }
         void ApplyServerMotion(GameSession& session, Camera& camera, GameSession::ServerMotion motion);
         void ApplyAttributeUpdates(GameSession& session);
         void ApplyEffectUpdates(GameSession& session);
@@ -279,7 +280,11 @@ namespace perlin {
 
         const BlockLibrary* blocksPtr = nullptr;
         int correctionReplays = 0;
-        physics::State state;
+        // Holds the local player only, until other actors move here too. The parts that are components stay
+        // out of this class.
+        entt::registry actors;
+        const entt::entity self = actors.create();
+        physics::State& state = actors.emplace<physics::State>(self);
         physics::State previous;
         bool initialised = false;
         uint64_t worldSeen = 0;
@@ -316,11 +321,9 @@ namespace perlin {
         float cameraControlYaw = 0.0f;
         std::optional<std::array<float, 3>> cameraView;
         bool sprintToggle = false, sneakToggle = false, sprintLatch = false, sneakLatch = false;
-        bool gliding = false;
         bool crawling = false;
         bool sentCrawling = false;
         bool sentGliding = false;
-        bool hasElytra = false;
         bool sneaking = false;
         float sneakSpeed = 0.3f;
         bool jumpHeld = false;
@@ -372,7 +375,6 @@ namespace perlin {
         int javaSprintTicks = 0;
 
         bool prevSneakInput = false, prevForwardHigh = false;
-        int fallFlyTicks = 0;
 
         float freezeStrength = 0;
         void SyncFreeze(GameSession& session);

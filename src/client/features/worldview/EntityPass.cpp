@@ -268,8 +268,6 @@ namespace perlin::worldview {
         if (player.Sneaking() && !player.Crawling())
             self.SetFlag(entity::flag::Sneaking);
         self.crawling = player.Crawling() || (self.flagsExtended & proto::FlagsMetadataFlags2::Crawling) != 0;
-        player.SetElytra(hudState.armorItems[1].name == "minecraft:elytra" &&
-                         hudState.armorItems[1].aux < 431);
         if (player.Gliding()) {
             self.SetFlag(entity::flag::Gliding);
             const auto& state = player.State();

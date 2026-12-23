@@ -319,7 +319,8 @@ namespace perlin {
                 state.x = position[0];
                 state.y = position[1];
                 state.z = position[2];
-                sprinting = sneaking = swimming = crawling = gliding = false;
+                sprinting = sneaking = swimming = crawling = false;
+                SetGliding(false);
                 jumpHeld = sprintHeld = sneakHeld = prevForwardHigh = prevSneakInput = false;
                 sprintTapTicks = flyTapTicks = javaSprintTicks = 0;
                 if (session.javaPlayer.AwaitingSpawn()) {
@@ -449,8 +450,8 @@ namespace perlin {
             const float targetEye =
                 rideLock ? (rideSeatKnown ? standEye : 1.2f)
                 : session.IsJava1122()
-                    ? physics::java1122::EyeHeight(state, sneaking, session.Player().Sleeping(), gliding)
-                : (crawling || gliding || swimming || state.spinAttack)
+                    ? physics::java1122::EyeHeight(state, sneaking, session.Player().Sleeping(), Gliding())
+                : (crawling || Gliding() || swimming || state.spinAttack)
                     ? static_cast<float>(physics::kCrawlEye)
                 : sneaking
                     ? static_cast<float>(session.gameEdition() == SessionEdition::Java ? javaSneakEye

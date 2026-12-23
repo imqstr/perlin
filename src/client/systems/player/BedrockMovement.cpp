@@ -1,6 +1,7 @@
 #include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/player/MovementState.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/sprites/ItemData.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/PowderSnow.hpp"
@@ -37,6 +38,11 @@ namespace perlin {
             return yaw;
         }
 
+        // A worn elytra keeps its last point of durability and stops working instead of breaking.
+        bool EnablesFlight(const GameSession::ItemStackInfo& chest) {
+            return !chest.Empty() && chest.name == "minecraft:elytra" &&
+                   chest.damage < ui::MaxDurability(chest.name) - 1;
+        }
     }
     void LocalPlayer::Tick(GameSession& session, const InputManager& input, const Camera& cameraIn,
                            const physics::World& world, const BeforeTick& beforeTick) {
@@ -246,13 +252,13 @@ namespace perlin {
             return height > eyeY;
         };
         const bool headInWaterBeforePose =
-            headInWaterAt(static_cast<float>((swimming || crawling || gliding) ? physics::kCrawlEye
-                                             : sneaking                        ? physics::kSneakEye
-                                                                               : physics::kStandEye));
+            headInWaterAt(static_cast<float>((swimming || crawling || Gliding()) ? physics::kCrawlEye
+                                             : sneaking                          ? physics::kSneakEye
+                                                                                 : physics::kStandEye));
         bool forcedSneak = false;
         bool wantCrawl = false;
 
-        if (!flying && !rideLock && !gliding && !swimming && !state.spinAttack) {
+        if (!flying && !rideLock && !Gliding() && !swimming && !state.spinAttack) {
             if (!physics::PoseFits(state, world, physics::kStandHeight)) {
                 if (physics::PoseFits(state, world, physics::kSneakHeight))
                     forcedSneak = true;
@@ -320,31 +326,32 @@ namespace perlin {
             }
         }
 
-        if (!gliding && hasElytra && jump && !jumpHeld && !state.onGround && !flying && !rideLock)
-            gliding = true;
+        const auto actorFlags = session.Player().ActorFlags();
+        const auto boots = session.GetArmorItem(3);
+        const bool leatherBoots =
+            !boots.Empty() && (boots.name == "minecraft:leather_boots" || boots.name == "leather_boots");
+        const bool canClimb = (actorFlags[0] & proto::FlagsMetadataFlags1::CanClimb) != 0;
+        const bool wallClimbing = (actorFlags[0] & proto::FlagsMetadataFlags1::Wallclimbing) != 0;
+        const auto feet = world.Query(static_cast<int>(std::floor(state.x)),
+                                      static_cast<int>(std::floor(static_cast<float>(state.y))),
+                                      static_cast<int>(std::floor(state.z)));
+        const bool onLadder = canClimb && (feet.climbable || (feet.powderSnow && leatherBoots));
 
-        if (gliding) {
-            const auto glideFlags = session.Player().ActorFlags();
-            const auto glideFeet = world.Query(static_cast<int>(std::floor(state.x)),
-                                               static_cast<int>(std::floor(static_cast<float>(state.y))),
-                                               static_cast<int>(std::floor(state.z)));
-            const auto glideBoots = session.GetArmorItem(3);
-            const bool leatherBoots = !glideBoots.Empty() && (glideBoots.name == "minecraft:leather_boots" ||
-                                                              glideBoots.name == "leather_boots");
-            const bool climbing = (glideFlags[0] & proto::FlagsMetadataFlags1::Wallclimbing) != 0 ||
-                                  ((glideFlags[0] & proto::FlagsMetadataFlags1::CanClimb) != 0 &&
-                                   (glideFeet.climbable || (glideFeet.powderSnow && leatherBoots)));
-            if (!hasElytra || state.onGround || state.inWater || flying || rideLock || climbing ||
-                (jump && !jumpHeld && !session.Player().Instabuild() && fallFlyTicks > 10))
-                gliding = false;
-        }
+        actors.emplace_or_replace<movement::JumpInput>(self, jump, jump && !jumpHeld);
+        movement::setFlag<movement::ArmorFlyEnabled>(actors, self, EnablesFlight(session.GetArmorItem(1)));
+        movement::setFlag<movement::Climbing>(actors, self, wallClimbing || onLadder);
+        movement::setFlag<movement::Flying>(actors, self, flying);
+        movement::setFlag<movement::Instabuild>(actors, self, session.Player().Instabuild());
+        movement::setFlag<movement::Passenger>(actors, self, rideLock);
+        movement::startGliding(actors);
+        movement::stopGliding(actors);
+        movement::steerGliding(actors);
+        const auto* glide = actors.try_get<movement::Gliding>(self);
 
-        const bool glideLift = gliding && jump && session.Player().Instabuild() && fallFlyTicks >= 11;
-        fallFlyTicks = gliding ? fallFlyTicks + 1 : 0;
         physics::Input in;
         in.immobile = session.Player().IsImmobile();
-        in.gliding = gliding;
-        in.glideLift = glideLift;
+        in.gliding = glide != nullptr;
+        in.glideLift = glide && glide->lifting;
         in.crawl = crawling;
         in.forceCrouch = forcedSneak;
         if (pendingRiptide > 0 && simulate)
@@ -353,11 +360,10 @@ namespace perlin {
             in.mobBoxes = mobBoxes;
         pendingRiptide = 0;
         in.pitch = BedrockPitch(camera.pitch);
-        in.swimming = swimming && !gliding;
-        in.headInWater =
-            headInWaterAt(static_cast<float>((swimming || crawling || gliding) ? physics::kCrawlEye
-                                             : sneaking                        ? physics::kSneakEye
-                                                                               : physics::kStandEye));
+        in.swimming = swimming && !glide;
+        in.headInWater = headInWaterAt(static_cast<float>((swimming || crawling || glide) ? physics::kCrawlEye
+                                                          : sneaking ? physics::kSneakEye
+                                                                     : physics::kStandEye));
         in.lookY = lookY;
         in.forward = move.forward;
         in.strafe = move.strafe;
@@ -371,9 +377,8 @@ namespace perlin {
         in.noClip = flying && (session.NoClip() || session.Spectator());
         in.creativeFlight = session.GameType() == 1 ||
                             (session.GameType() == 5 && session.World().Settings().worldGameMode == 1);
-        const auto actorFlags = session.Player().ActorFlags();
-        in.canClimb = (actorFlags[0] & proto::FlagsMetadataFlags1::CanClimb) != 0;
-        in.wallClimbing = (actorFlags[0] & proto::FlagsMetadataFlags1::Wallclimbing) != 0;
+        in.canClimb = canClimb;
+        in.wallClimbing = wallClimbing;
         in.actorMovementFlags = static_cast<uint8_t>(actorFlags[0]);
         in.pushTowardsClosestSpace =
             (actorFlags[1] & proto::FlagsMetadataFlags2::PushTowardsClosestSpace) != 0;
@@ -382,9 +387,7 @@ namespace perlin {
         in.gravity.overScaffolding = (actorFlags[1] & proto::FlagsMetadataFlags2::OverScaffolding) != 0;
         in.gravity.descendThroughBlock =
             (actorFlags[1] & proto::FlagsMetadataFlags2::FallThroughScaffolding) != 0;
-        const auto boots = session.GetArmorItem(3);
-        in.canStandOnPowderSnow =
-            !boots.Empty() && (boots.name == "minecraft:leather_boots" || boots.name == "leather_boots");
+        in.canStandOnPowderSnow = leatherBoots;
         const auto contactBox = physics::BoundingBox(state, wasSneaking);
         const auto scaffold = physics::bds::SenseScaffolding(
             physics::bds::CollisionBox{static_cast<float>(contactBox.x0), static_cast<float>(contactBox.y0),
@@ -544,7 +547,7 @@ namespace perlin {
             f.push_back(Flag::WantUp);
         }
         // Preserve actual takeoff across camera changes and frames spanning multiple ticks.
-        if (before.onGround || state.onGround || flying || rideLock || gliding || tickTeleport ||
+        if (before.onGround || state.onGround || flying || rideLock || glide || tickTeleport ||
             state.inWater || state.inLava || state.onClimbable)
             jumpGait = false;
         if (jumpInitiated) {
@@ -596,15 +599,15 @@ namespace perlin {
         if (!crawling && sentCrawling)
             f.push_back(Flag::StopCrawling);
         sentCrawling = crawling;
-        if (gliding && !sentGliding)
+        if (glide && !sentGliding)
             f.push_back(Flag::StartGliding);
-        if (!gliding && sentGliding)
+        if (!glide && sentGliding)
             f.push_back(Flag::StopGliding);
         if (in.riptideLevel > 0)
             f.push_back(Flag::StartSpinAttack);
         if ((before.spinAttack || in.riptideLevel > 0) && !state.spinAttack)
             f.push_back(Flag::StopSpinAttack);
-        sentGliding = gliding;
+        sentGliding = glide != nullptr;
 
         if (flying && jump)
             f.push_back(Flag::Ascend);

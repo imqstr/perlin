@@ -266,7 +266,7 @@ namespace perlin {
         const bool asleep = session.Player().Sleeping();
         sneaking = sneak && !asleep;
         swimming = crawling = false;
-        gliding = modern && session.Player().ServerGliding() && !flying && !riding && !asleep;
+        SetGliding(modern && session.Player().ServerGliding() && !flying && !riding && !asleep);
         physics::java189::Controls controls;
         if (java1201 && !flying && !riding && !state.onGround && !state.inWater && !travel.levitation &&
             session.GetArmorItem(1).name == "minecraft:elytra") {
@@ -416,13 +416,13 @@ namespace perlin {
                     physics::java1122::BoostAttachedRockets(state, javaPitch,
                                                             session.javaPlayer.AttachedRocketCount());
 
-                gliding = state.gliding;
+                SetGliding(state.gliding);
                 swimming = state.swimming;
                 crawling = state.crawling;
                 sneaking = state.collisionHeight == 1.5f;
             } else if (modern) {
                 const double startX = state.x, startZ = state.z;
-                physics::java1122::Tick(state, controls, bounded, javaPitch, gliding, levitation);
+                physics::java1122::Tick(state, controls, bounded, javaPitch, Gliding(), levitation);
                 physics::java1122::BoostAttachedRockets(state, javaPitch,
                                                         session.javaPlayer.AttachedRocketCount());
                 // Entity.move: distanceWalkedModified grows by 0.6 per block moved, except while
@@ -470,10 +470,10 @@ namespace perlin {
         if (java1201) {
             packet.javaCollisionPose = {state.collisionHeight, state.fallDistance, sneak,
                                         travel.leatherBoots};
-            const bool lowPose = gliding || swimming || crawling;
+            const bool lowPose = Gliding() || swimming || crawling;
             packet.eyeHeight = lowPose ? 0.4f : sneaking ? 1.27f : physics::java189::kEyeHeight;
         } else if (modern) {
-            packet.eyeHeight = physics::java1122::EyeHeight(state, sneaking, asleep, gliding);
+            packet.eyeHeight = physics::java1122::EyeHeight(state, sneaking, asleep, Gliding());
         } else {
             packet.eyeHeight = sneaking ? physics::java189::kSneakEyeHeight : physics::java189::kEyeHeight;
         }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "client/systems/player/LocalPlayer.hpp"
+#include "world/level/block/BlockPalette.hpp"
 
 namespace perlin {
     struct MovementProtocolTestAccess {
@@ -76,6 +77,10 @@ namespace perlin {
             player.futureTeleports.clear();
             player.futureEffectUpdates.clear();
             player.futureAttributeUpdates.clear();
+        }
+        static void Wear(GameSession& session, size_t armorSlot, std::string item) {
+            session.inventory.armor[armorSlot].name = std::move(item);
+            session.inventory.armor[armorSlot].count = 1;
         }
         static void Attributes(LocalPlayer& player, GameSession& session) {
             player.ApplyAttributeUpdates(session);

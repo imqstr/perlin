@@ -198,7 +198,7 @@ namespace perlin::selftest {
             }
             {
                 Rig rig(protocol);
-                rig.player.SetElytra(true);
+                MovementProtocolTestAccess::Wear(rig.session, 1, "minecraft:elytra");
                 rig.input.OnKeyDown(rig.options.GetKey(Action::Jump).code);
                 rig.Effect(24, 0, 100);
                 rig.Place(0);
@@ -221,7 +221,7 @@ namespace perlin::selftest {
                 // The server's gliding flag counts from the tick it is stamped with.
                 Rig rig(protocol);
                 MovementProtocolTestAccess::SetRewindWindow(rig.session, 20);
-                rig.player.SetElytra(true);
+                MovementProtocolTestAccess::Wear(rig.session, 1, "minecraft:elytra");
                 rig.Place(-0.1f);
                 const auto before = rig.Step(t).tick;
                 const auto jump = rig.options.GetKey(Action::Jump).code;

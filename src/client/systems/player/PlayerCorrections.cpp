@@ -405,7 +405,7 @@ namespace perlin {
                 sprinting = update.sprinting;
                 session.SetMovementSprint(sprinting);
             }
-            const bool predicted = at < history.size() ? history[at].input.gliding : gliding;
+            const bool predicted = at < history.size() ? history[at].input.gliding : Gliding();
             if (predicted == update.gliding)
                 continue;
             size_t i = std::min(at + 1, history.size());
@@ -415,8 +415,8 @@ namespace perlin {
                 history[i].input.gliding = update.gliding;
                 first = std::min(first, i);
             }
-            if (i == history.size() && gliding == predicted && !(update.gliding && blocked(state)))
-                gliding = update.gliding;
+            if (i == history.size() && Gliding() == predicted && !(update.gliding && blocked(state)))
+                SetGliding(update.gliding);
         }
         ReplayFrom(session, first);
     }
