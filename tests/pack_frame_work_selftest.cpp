@@ -77,21 +77,67 @@ namespace {
         assert(std::count(flippedBefore.begin(), flippedBefore.end(), true) == 3);
     }
 
+    void CheckSamplerSlots() {
+        for (unsigned mask = 0; mask < 256; ++mask) {
+            PackSamplerSlots<8> slots;
+            for (unsigned slot = 0; slot < 8; ++slot)
+                if (mask & (1u << slot)) {
+                    slots.include(slot);
+                    slots.include(slot);
+                }
+            unsigned seen = 0;
+            slots.visit([&](size_t slot) {
+                assert(slot < 8 && !(seen & (1u << slot)));
+                seen |= 1u << slot;
+            });
+            assert((seen & mask) == mask);
+            assert(std::popcount(seen & ~mask) == (mask == 255 ? 0 : 1));
+        }
+        PackSamplerSlots<48> slots;
+        slots.include(47);
+        std::vector<size_t> visited;
+        slots.visit([&](size_t slot) {
+            visited.push_back(slot);
+        });
+        assert((visited == std::vector<size_t>{0, 47}));
+    }
+
     void CheckRegisterWindow() {
         PackDrawRegisters window;
+        PackUniformReuse<unsigned>::Scratch scratch;
         std::array<float, 1024> block{};
         window.include(176, 4);
         window.include(165, 1);
         window.include(177, 1);
-        assert(window.key(block).size() == 60 && window.key(block).data() == block.data() + 660);
+        assert(window.key(block, scratch).size() == 60 &&
+               window.key(block, scratch).data() == block.data() + 660);
         PackUniformReuse<unsigned> uniforms;
         unsigned location = 0;
-        uniforms.put(11, window.key(block), 13);
+        uniforms.put(11, window.key(block, scratch), 13);
         block[660] = -0.f;
-        assert(!uniforms.get(11, window.key(block), location));
+        assert(!uniforms.get(11, window.key(block, scratch), location));
         block[660] = 0.f;
-        assert(uniforms.get(11, window.key(block), location) && location == 13);
-        assert(!uniforms.get(12, window.key(block), location));
+        assert(uniforms.get(11, window.key(block, scratch), location) && location == 13);
+        assert(!uniforms.get(12, window.key(block, scratch), location));
+
+        window.include(0, 2);
+        window.include(254, 2);
+        window.include(1, 2);
+        const auto sparse = window.key(block, scratch);
+        assert(sparse.size() == 40 && sparse.data() == scratch.data());
+        uniforms.put(12, sparse, 42);
+        block[500] = 5;
+        assert(uniforms.get(12, window.key(block, scratch), location) && location == 42);
+        for (const auto index : {0, 11, 660, 663, 704, 719, 1016, 1023}) {
+            block[index] = -0.0f;
+            assert(!uniforms.get(12, window.key(block, scratch), location));
+            block[index] = 0.0f;
+        }
+        assert(!uniforms.get(13, window.key(block, scratch), location));
+        window.include(3, 162);
+        assert(window.key(block, scratch).empty());
+        window.include(0, 256);
+        assert(window.key(block, scratch).size() == block.size());
     }
 
     void CheckBuckets(std::mt19937& rng) {
@@ -232,6 +278,7 @@ int main() {
     CheckDepthAndClearPolicy();
     CheckTextureGroups();
     CheckAttachmentFlips();
+    CheckSamplerSlots();
     CheckRegisterWindow();
     std::mt19937 rng(721);
     CheckBuckets(rng);

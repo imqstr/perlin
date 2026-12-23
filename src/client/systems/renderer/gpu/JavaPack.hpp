@@ -5,6 +5,8 @@
 #include "client/systems/renderer/gpu/GpuChunkCull.hpp"
 #include "client/systems/renderer/gpu/PackVisibilityPolicy.hpp"
 #include "client/systems/renderer/gpu/PackFrameWork.hpp"
+#include "client/systems/renderer/gpu/pack/TextureSet.hpp"
+#include "client/systems/renderer/gpu/pack/StorageBarriers.hpp"
 #include <chrono>
 #include <span>
 #include "client/systems/javashaders/BlockStates.hpp"
@@ -88,8 +90,12 @@ namespace perlin::gpu {
             return lastError;
         }
 
-        bool TessellationFailed() const { return tessellationFailed; }
-        bool PipelinePending() const { return pipelinePending; }
+        bool TessellationFailed() const {
+            return tessellationFailed;
+        }
+        bool PipelinePending() const {
+            return pipelinePending;
+        }
 
         void SetDimension(const std::string& folder);
         void SetAtlas(const uint8_t* rgba, int tilePx, int tiles);
@@ -105,8 +111,12 @@ namespace perlin::gpu {
         bool TerrainUsable();
 
         void GatherGeometry(const GpuChunkCull* cull = nullptr);
-        bool GpuTerrainEligible() const { return gpuTerrainEligible; }
-        bool FrustumCulling() const { return config.frustumCulling; }
+        bool GpuTerrainEligible() const {
+            return gpuTerrainEligible;
+        }
+        bool FrustumCulling() const {
+            return config.frustumCulling;
+        }
         void SetViewFrustum(const Frustum& f, int radius) {
             viewFrustum = f;
             terrainCullRadius = radius;
@@ -281,6 +291,7 @@ namespace perlin::gpu {
             conduit::texture_dim dim = conduit::texture_dim::tex2d;
             uint32_t w = 1, h = 1, d = 1;
             bool integer = false;
+            bool clearAsTarget = false;
             int colorBuffer = -1;
         };
         struct UniformSlot {
@@ -295,6 +306,7 @@ namespace perlin::gpu {
             uint32_t patchControlPoints = 0;
             int regs = 0;
             std::vector<SamplerBind> samplers;
+            PackSamplerSlots<kTextureSlots> samplerSlots;
             std::vector<UniformSlot> frameSlots, drawSlots;
             std::vector<int> attachments;
             uint32_t silentMask = 0;
@@ -351,14 +363,7 @@ namespace perlin::gpu {
             conduit::color_mask mask = conduit::color_mask::all;
             bool firstTargetOnly = false, glintFallback = false;
         };
-        struct PackSet {
-            std::array<conduit::texture_handle, kTextureSlots> texture{};
-            std::array<uint8_t, kTextureSlots> sampler{};
-            std::array<conduit::texture_dim, kTextureSlots> dim{};
-            bool operator==(const PackSet& o) const {
-                return texture == o.texture && sampler == o.sampler && dim == o.dim;
-            }
-        };
+        using PackSet = pack_detail::TextureSet<kTextureSlots>;
         struct PackSetHash {
             size_t operator()(const PackSet& s) const;
         };
@@ -388,7 +393,8 @@ namespace perlin::gpu {
         void DestroyTargets();
         void ReleaseAll();
         conduit::texture_handle MakeTexture(uint32_t w, uint32_t h, conduit::format format,
-                                            conduit::texture_usage usage, const char* name, uint32_t mips = 1);
+                                            conduit::texture_usage usage, const char* name,
+                                            uint32_t mips = 1);
         conduit::sampler_handle SamplerFor(int id);
         void BuildBlockMap();
         PackBlock ResolveBlock(uint16_t palette);
@@ -432,8 +438,11 @@ namespace perlin::gpu {
         void FillUniforms(Program& p, const jshader::PackDrawState& draw, bool perDrawOnly);
         bool BindUniforms(conduit::command_list& list, Program& p, const jshader::PackDrawState& draw,
                           bool bind = true);
+        enum class DepthSampling { Pack, BaseOnly };
         conduit::bind_group_handle Textures(conduit::command_list& list, Program& p,
-                                            const std::vector<conduit::texture_handle>& attached);
+                                            const std::vector<conduit::texture_handle>& attached,
+                                            conduit::texture_handle readOnlyDepth = {},
+                                            DepthSampling depthSampling = DepthSampling::Pack);
         conduit::bind_group_handle GroupFor(const PackSet& set);
 
         bool CreateStorage();
@@ -456,10 +465,11 @@ namespace perlin::gpu {
         jshader::PackDrawState TerrainDraw() const;
         bool SceneAttachments(const Program& program, bool shadow,
                               std::vector<conduit::texture_handle>& colors, const char* name);
+        enum class DepthAccess { Writable, ReadOnly, Overwrite };
         void BeginPass(conduit::command_list& list, const std::vector<conduit::texture_handle>& colors,
                        conduit::texture_handle depth, uint32_t w, uint32_t h, bool clearDepth,
                        const std::vector<std::array<float, 4>>* clears, const char* name,
-                       bool overwrite = false);
+                       bool overwrite = false, DepthAccess access = DepthAccess::Writable);
         bool RunPass(conduit::command_list& list, const std::string& name, bool toBackbuffer,
                      const Output& out);
         bool RunChain(conduit::command_list& list, const char* base);
@@ -580,7 +590,7 @@ namespace perlin::gpu {
         std::unordered_map<PipeKey, conduit::pipeline_handle, PipeKeyHash> pipelines;
         PackRecent<PipeKey, conduit::pipeline_handle> recentPipelines;
         std::unordered_map<PackSet, conduit::bind_group_handle, PackSetHash> groups;
-        PackRecent<PackSet, conduit::bind_group_handle> recentGroups;
+        PackRecent<pack_detail::TextureSetRef<PackSet>, conduit::bind_group_handle> recentGroups;
 
         conduit::bind_layout_handle textureLayout, imageLayout, bufferLayout;
         std::vector<Image> images;
@@ -614,6 +624,7 @@ namespace perlin::gpu {
         bool overrideRepeat = false;
         bool resolvingFullscreen = false;
         PackMipValidity mipValidity;
+        pack_detail::PendingImageWrites<kImageSlots> pendingImageWrites;
         uint32_t statPasses = 0, statCopies = 0;
         static constexpr uint32_t kTimerMarks = 96;
         struct GpuTiming {

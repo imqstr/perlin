@@ -165,7 +165,7 @@ namespace perlin::gpu {
             draws.clear();
             const auto& bucket = externalByKind[static_cast<size_t>(kind)];
             draws.reserve(bucket.size());
-            bool testsDepth = shadowPass;
+            PackDepthUsage depthUsage{shadowPass, shadowPass};
             for (size_t index : bucket) {
                 const ExternalDraw& d = queued[index];
                 if (shadowPass) {
@@ -178,7 +178,7 @@ namespace perlin::gpu {
                 } else if (d.shadowOnly) {
                     continue;
                 }
-                testsDepth |= d.depthTest;
+                depthUsage.add(d.depthTest, PackExternalDepthWrite(d.depthTest, d.depthWrite, d.glintBlend));
                 draws.push_back(&d);
             }
             if (draws.empty())
@@ -195,7 +195,8 @@ namespace perlin::gpu {
                     programName = "gbuffers_entities";
                     break;
                 case K::EntityTranslucent:
-                    programName = config.separateEntityDraws ? "gbuffers_entities_translucent" : "gbuffers_entities";
+                    programName =
+                        config.separateEntityDraws ? "gbuffers_entities_translucent" : "gbuffers_entities";
                     break;
                 case K::Eyes:
                     programName = "gbuffers_spidereyes";
@@ -211,7 +212,8 @@ namespace perlin::gpu {
                     break;
                 case K::ParticleTranslucent:
                     programName = config.particleOrder == jshader::ParticleOrder::Mixed
-                                      ? "gbuffers_particles_translucent" : "gbuffers_particles";
+                                      ? "gbuffers_particles_translucent"
+                                      : "gbuffers_particles";
                     break;
                 case K::Weather:
                     programName = "gbuffers_weather";
@@ -223,7 +225,8 @@ namespace perlin::gpu {
                     programName = "gbuffers_block";
                     break;
                 case K::BlockTranslucent:
-                    programName = config.separateEntityDraws ? "gbuffers_block_translucent" : "gbuffers_block";
+                    programName =
+                        config.separateEntityDraws ? "gbuffers_block_translucent" : "gbuffers_block";
                     break;
                 case K::Glint:
                 case K::HandGlint:
@@ -314,10 +317,13 @@ namespace perlin::gpu {
             }
             static thread_local std::vector<conduit::texture_handle> attached;
             attached = colors;
-            if (PackAttachDepth(testsDepth, !colors.empty(), base->mayWriteDepth))
-                attached.push_back(depthTarget);
-            else
+            const bool readOnly = depthUsage.canSample(PackDirectSampling(gpu.Api()), base->mayWriteDepth);
+            // Textures snapshots writable attachments. A read-only DSV can share
+            // the actual depth image with the sampler throughout this batch.
+            if (!PackAttachDepth(depthUsage.tests, !colors.empty(), base->mayWriteDepth))
                 depthTarget = {};
+            else if (!readOnly)
+                attached.push_back(depthTarget);
             const jshader::ProgramConfig* pc = BlendConfigFor(programName);
 
             ready.clear();
@@ -372,15 +378,17 @@ namespace perlin::gpu {
                 if (!recentTextures.get(texKey, r.textures)) {
                     r.textures = textureGroups.get(r.program, texKey.second, [&] {
                         textureOverride = skin;
-                        const auto group = Textures(list, p, attached);
+                        const auto group =
+                            Textures(list, p, attached, readOnly ? depthTarget : conduit::texture_handle{});
                         textureOverride = {};
                         return group;
                     });
-                    recentTextures.put(texKey, r.textures);
+                    recentTextures.insertAfterMiss(texKey, r.textures);
                 }
                 PipeState st = commonPipe;
                 st.depthTest = shadowPass || d->depthTest;
-                st.depthWrite = shadowPass || (d->depthTest && d->depthWrite);
+                st.depthWrite =
+                    shadowPass || PackExternalDepthWrite(d->depthTest, d->depthWrite, d->glintBlend);
                 st.depthOp = shadowPass ? conduit::compare_op::less_equal : d->depthOp;
                 st.mask = shadowPass ? conduit::color_mask::all : d->colorMask;
                 st.blend = !shadowPass && (d->blend || d->additive || d->glintBlend);
@@ -417,7 +425,6 @@ namespace perlin::gpu {
                     st.srcA = conduit::blend_factor::zero;
                     st.dstA = conduit::blend_factor::one;
                     st.depthOp = conduit::compare_op::equal;
-                    st.depthWrite = false;
                     st.mask = conduit::color_mask::rgb;
                     st.glintFallback = !p.source || p.source->sourceName != "gbuffers_armor_glint";
                 }
@@ -432,7 +439,8 @@ namespace perlin::gpu {
                 }
                 r.pipe = PipelineFor(p, st);
                 if (!r.textures || !r.pipe) {
-                    if ((!r.textures || !pipelinePending) && loggedMissing
+                    if ((!r.textures || !pipelinePending) &&
+                        loggedMissing
                             .insert(std::string("draw-state:") + programName + (shadowPass ? ":s" : ":m"))
                             .second)
                         Log("jshader", "{}: {} unavailable, draws skipped", programName,
@@ -469,7 +477,8 @@ namespace perlin::gpu {
             if (shadowPass && loggedMissing.insert(std::string("shadow-drawn:") + programName).second)
                 Log("jshader", "{}: {} draws into the {}x{} shadow map", programName, ready.size(), w, h);
             BeginPass(list, colors, depthTarget, w, h, false, nullptr,
-                      shadowPass ? "pack entity shadows" : programName);
+                      shadowPass ? "pack entity shadows" : programName, false,
+                      readOnly ? DepthAccess::ReadOnly : DepthAccess::Writable);
             bool anyStorage = false;
             conduit::pipeline_handle boundPipeline{};
             conduit::bind_group_handle boundTextures{};

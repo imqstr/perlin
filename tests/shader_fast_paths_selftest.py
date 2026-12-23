@@ -62,3 +62,38 @@ for f in ["rd_block_sampling.slang", "vv_block_sampling.slang"]:
                     assert tuple(math.floor((u+t/size)*d)%d for u,t in zip(uv,tap)) == center
             checks += 1
 print(f"100000 RGSS mip-zero through terminal cases: {checks} collapsed; {old_reads} -> {new_reads} modeled taps")
+
+# Exhaust every legal endpoint pair and probe both sides of each cutoff in float32.
+from struct import pack, unpack
+
+
+def f32(value):
+    return unpack("f", pack("f", value))[0]
+
+
+def coverage(near, far):
+    return max(0.0, f32(0.5 - f32(near / (near + far))))
+
+
+aa = (root / "edge_aa.slang").read_text()
+assert aa.index("searchSlope > searchLimit") < aa.index("float left = perlinAALumaAt")
+cases = skipped = 0
+for steps in range(1, 17):
+    for near in range(1, steps):
+        bound = coverage(near, steps)
+        for sample in (0.0, 0.35, 0.75, bound - 1e-5, bound - 1e-7, bound, bound + 1e-7, bound + 1e-5):
+            subpixel = f32(max(0.0, sample))
+            limit = f32(f32(f32(0.5 - subpixel) * steps) + f32(1e-5))
+            stop = f32(near * f32(0.5 + subpixel)) > limit
+            for far in range(near, steps + 1):
+                expected = max(subpixel, coverage(near, far))
+                assert (subpixel if stop else expected) == expected
+                cases += 1
+                skipped += int(stop)
+assert skipped > 0
+print(f"{cases} AA endpoint cases matched, including {skipped} bounded exits")
+
+assert src.index("if (contrast <= 0.006)") < src.index("float limit = min(lum")
+for contrast in (0.0, 0.005999, 0.006):
+    t = max(0.0, min(1.0, (contrast - 0.006) / (0.045 - 0.006)))
+    assert t * t * (3.0 - 2.0 * t) == 0.0

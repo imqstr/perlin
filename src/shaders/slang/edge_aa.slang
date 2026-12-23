@@ -43,11 +43,24 @@ float3 perlinEdgeAATuned(float2 uv, float2 texel, float3 center, float quality, 
     float edgeLuma = 0.5 * (m + (towardA ? sideA : sideB));
     float threshold = gradient * 0.25;
     int steps = int(clamp(quality, 1.0, 16.0));
+    // A small, bounded subpixel component catches single-pixel geometry while
+    // avoiding the wide texture-smearing taps of the old filter.
+    float average = (2.0 * (n + s + w + e) + nw + ne + sw + se) / 12.0;
+    float subpixel = saturate(abs(average - m) / max(contrast, 1.0e-5));
+    subpixel = subpixel * subpixel * (3.0 - 2.0 * subpixel);
+    subpixel = subpixel * subpixel * subpixelStrength;
+
+    // At distance i the largest remaining coverage is 0.5 - i/(i + steps).
+    // Stop once even that endpoint cannot change the final subpixel offset.
+    // Keep near ties in the search to cover floating-point rounding.
+    float searchLimit = (0.5 - subpixel) * float(steps) + 1.0e-5;
+    float searchSlope = 0.5 + subpixel;
     // Both searches end at steps even if their last sample misses. Equal
     // distances have zero coverage, so the final samples cannot affect it.
     float coverage = 0.0;
     [loop] for (int i = 1; i < steps; ++i)
     {
+        if (float(i) * searchSlope > searchLimit) break;
         float left = perlinAALumaAt(edge - tangent * float(i)) - edgeLuma;
         float right = perlinAALumaAt(edge + tangent * float(i)) - edgeLuma;
         bool hitLeft = abs(left) >= threshold;
@@ -73,12 +86,6 @@ float3 perlinEdgeAATuned(float2 uv, float2 texel, float3 center, float quality, 
         break;
     }
 
-    // A small, bounded subpixel component catches single-pixel geometry while
-    // avoiding the wide texture-smearing taps of the old filter.
-    float average = (2.0 * (n + s + w + e) + nw + ne + sw + se) / 12.0;
-    float subpixel = saturate(abs(average - m) / max(contrast, 1.0e-5));
-    subpixel = subpixel * subpixel * (3.0 - 2.0 * subpixel);
-    subpixel = subpixel * subpixel * subpixelStrength;
     float offset = max(coverage, subpixel);
     [branch] if (offset < 1.0e-4) return center;
     return texture2DLod(s_cur, uv + normal * min(offset, 0.5), 0.0).rgb;

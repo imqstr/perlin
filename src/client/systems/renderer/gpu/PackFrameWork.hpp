@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <bit>
 #include <string_view>
 #include <cstddef>
 #include <vector>
@@ -18,6 +19,24 @@ namespace perlin::gpu {
         return depthTest || !hasColor || fragmentDepth;
     }
 
+    constexpr bool PackExternalDepthWrite(bool test, bool write, bool glint) {
+        return test && write && !glint;
+    }
+
+    // Every pipeline in the pass must agree with a read-only depth attachment.
+    struct PackDepthUsage {
+        bool tests = false;
+        bool writes = false;
+
+        constexpr void add(bool test, bool write) {
+            tests |= test;
+            writes |= test && write;
+        }
+        constexpr bool canSample(bool supported, bool fragmentDepth) const {
+            return supported && tests && !writes && !fragmentDepth;
+        }
+    };
+
     // A previous-frame snapshot must survive shadow rasterization if the
     // shadow shaders themselves read it. Other passes see the same base
     // and mip contents when there is no water draw after the snapshot.
@@ -30,6 +49,14 @@ namespace perlin::gpu {
     // targets have the same format, extent and single mip level.
     constexpr bool PackShareDepth(bool first, bool second, bool hand, bool glint) {
         return first && second && !hand && !glint;
+    }
+
+    template <class Draw>
+    bool PackHandWritesDepth(const std::vector<Draw>& draws, std::span<const size_t> indices) {
+        return std::ranges::any_of(indices, [&](size_t i) {
+            const auto& d = draws[i];
+            return !d.shadowOnly && PackExternalDepthWrite(d.depthTest, d.depthWrite, d.glintBlend);
+        });
     }
 
     // A GLSL storage block requires the "buffer" keyword. Accept false
@@ -55,6 +82,29 @@ namespace perlin::gpu {
                                         bool otherDepthConsumer) {
         return generate || !directPlan || worldDraws || otherDepthConsumer;
     }
+
+    // Unassigned sampler slots all point at the same white texture. Only its
+    // first occurrence needs a transition, even when a shader uses sparse slots.
+    template <size_t Slots> class PackSamplerSlots {
+        static_assert(Slots > 0 && Slots < 64);
+        uint64_t assigned = 0;
+
+    public:
+        void include(unsigned slot) {
+            if (slot < Slots)
+                assigned |= uint64_t{1} << slot;
+        }
+        template <class Visit> void visit(Visit&& emit) const {
+            auto mask = assigned;
+            const auto firstEmpty = static_cast<unsigned>(std::countr_one(assigned));
+            if (firstEmpty < Slots)
+                mask |= uint64_t{1} << firstEmpty;
+            while (mask) {
+                emit(static_cast<size_t>(std::countr_zero(mask)));
+                mask &= mask - 1;
+            }
+        }
+    };
 
     // One scratch table per recording thread. A pass may see thousands
     // of skins in arbitrary order. Only growth relocates existing entries.
@@ -120,7 +170,16 @@ namespace perlin::gpu {
             Value value{};
         };
         std::array<Entry, Count> entries{};
+        // Reorder indices so alternating materials never move full texture arrays.
+        std::array<std::size_t, Count> order{};
         std::size_t used = 0;
+
+        void promote(std::size_t index) {
+            const auto slot = order[index];
+            for (; index > 0; --index)
+                order[index] = order[index - 1];
+            order[0] = slot;
+        }
 
     public:
         void clear() {
@@ -128,51 +187,84 @@ namespace perlin::gpu {
         }
         bool get(const Key& key, Value& value) {
             for (std::size_t i = 0; i < used; ++i) {
-                if (!(entries[i].key == key))
-                    continue;
-                value = entries[i].value;
-                if (i) {
-                    auto hit = std::move(entries[i]);
-                    for (; i > 0; --i)
-                        entries[i] = std::move(entries[i - 1]);
-                    entries[0] = std::move(hit);
+                const auto& entry = entries[order[i]];
+                if (entry.key == key) {
+                    value = entry.value;
+                    if (i)
+                        promote(i);
+                    return true;
                 }
-                return true;
             }
             return false;
         }
         void put(const Key& key, Value value) {
             for (std::size_t i = 0; i < used; ++i) {
-                if (entries[i].key == key) {
-                    entries[i].value = value;
-                    Value ignored{};
-                    get(key, ignored);
+                auto& entry = entries[order[i]];
+                if (entry.key == key) {
+                    entry.value = value;
+                    promote(i);
                     return;
                 }
             }
-            if (used < Count)
+            insertAfterMiss(key, value);
+        }
+
+        // A failed lookup already compared all keys in this cache.
+        void insertAfterMiss(const Key& key, Value value) {
+            if (used < Count) {
+                order[used] = used;
                 ++used;
-            for (std::size_t i = used - 1; i > 0; --i)
-                entries[i] = std::move(entries[i - 1]);
-            entries[0] = {key, value};
+            }
+            promote(used - 1);
+            auto& entry = entries[order[0]];
+            entry.key = key;
+            entry.value = value;
         }
     };
 
-    // Within a program and frame all values outside this interval are immutable.
-    // Include any frame constants between dynamic registers to keep the key contiguous.
-    struct PackDrawRegisters {
-        size_t begin = 0, end = 0;
+    // Frame constants between draw registers cannot change before the program's
+    // reuse cache is cleared. Plan the disjoint ranges once at shader creation.
+    class PackDrawRegisters {
+        struct Range {
+            size_t first, end;
+        };
+        std::vector<Range> ranges;
+        static constexpr size_t floatsPerRegister = 4;
+
+    public:
         void include(size_t first, size_t count) {
             if (!count)
                 return;
-            begin = end == 0 ? first : std::min(begin, first);
-            end = std::max(end, first + count);
+            Range merged{first, first + count};
+            auto pos = ranges.begin();
+            while (pos != ranges.end() && pos->end < first)
+                ++pos;
+            while (pos != ranges.end() && pos->first <= merged.end) {
+                merged.first = std::min(merged.first, pos->first);
+                merged.end = std::max(merged.end, pos->end);
+                pos = ranges.erase(pos);
+            }
+            ranges.insert(pos, merged);
         }
-        std::span<const float> key(std::span<const float> block) const {
-            constexpr size_t floatsPerRegister = 4;
-            if (!end || end > block.size() / floatsPerRegister)
+
+        std::span<const float> key(std::span<const float> block, std::span<float> scratch) const {
+            if (ranges.empty() || ranges.back().end > block.size() / floatsPerRegister)
                 return block;
-            return block.subspan(begin * floatsPerRegister, (end - begin) * floatsPerRegister);
+            const size_t start = ranges.front().first * floatsPerRegister;
+            const size_t length = ranges.back().end * floatsPerRegister - start;
+            if (length <= scratch.size() || ranges.size() == 1)
+                return block.subspan(start, length);
+
+            size_t used = 0;
+            for (const auto& range : ranges) {
+                const size_t size = (range.end - range.first) * floatsPerRegister;
+                if (size > scratch.size() - used)
+                    return {};
+                std::memcpy(scratch.data() + used, block.data() + range.first * floatsPerRegister,
+                            size * sizeof(float));
+                used += size;
+            }
+            return scratch.first(used);
         }
     };
 
@@ -198,6 +290,8 @@ namespace perlin::gpu {
         }
 
     public:
+        using Scratch = std::array<float, MaxFloats>;
+
         void clear() {
             next = used = 0;
         }

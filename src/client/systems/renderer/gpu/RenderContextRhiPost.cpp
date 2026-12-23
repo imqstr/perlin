@@ -1,4 +1,5 @@
 #include "client/systems/renderer/gpu/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/PackMipPolicy.hpp"
 #include "client/systems/renderer/gpu/passes/PostTargets.hpp"
 #include "client/systems/renderer/gpu/PostEffects.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
@@ -442,30 +443,29 @@ namespace perlin {
         // Keep a completed image even at native resolution, with AA disabled.
         const bool keepPackImage =
             PackRunning() && ProgramIndex(Program::Upscale) >= 0 && width > 0 && height > 0;
-        const auto retirePackImage = [this, keepPackImage] {
-            post.packLowValid = post.packWaiting = false;
+        const auto retirePackImage = [this](uint64_t nextPixels) {
+            post.packLowValid = post.packWaiting = post.upHistoryValid = false;
             ReleasePostTexture(post.packDepth);
-            post.upHistoryValid = false;
-            if (post.packLow) {
-                if (gpu.Api() != conduit::api::webgpu)
-                    gpu.Dev().wait_idle();
-                postTextures.erase(std::remove(postTextures.begin(), postTextures.end(), post.packLow),
-                                   postTextures.end());
-                gpu.DestroyTexture(post.packLow);
-                if (!keepPackImage) {
-                    post.packLow = {};
-                    post.packLowW = post.packLowH = 0;
-                }
-            }
+            if (!post.packLow)
+                return;
+            const auto api = gpu.Api();
+            const uint64_t previousPixels = uint64_t{post.packLowW} * post.packLowH;
+            const bool deferred = gpu::PackDirectSampling(api) &&
+                                  (!nextPixels || gpu::CanOverlapPackResize(gpu.Dev().query_memory_budget(),
+                                                                            previousPixels, nextPixels));
+            if (api != conduit::api::webgpu && !deferred)
+                gpu.Dev().wait_idle();
+            ReleasePostTexture(post.packLow);
+            post.packLowW = post.packLowH = 0;
         };
         if (!keepPackImage) {
-            retirePackImage();
+            retirePackImage(0);
             return false;
         }
         const uint32_t inputWidth = std::max(1u, static_cast<uint32_t>(static_cast<float>(width) * scale));
         const uint32_t inputHeight = std::max(1u, static_cast<uint32_t>(static_cast<float>(height) * scale));
         if (!post.packLow || post.packLowW != inputWidth || post.packLowH != inputHeight) {
-            retirePackImage();
+            retirePackImage(uint64_t{inputWidth} * inputHeight);
             post.packLow = MakeTarget(gpu, inputWidth, inputHeight, conduit::format::rgba8_unorm, kColorRt,
                                       "pack completed color");
             post.packLowW = post.packLow ? inputWidth : 0;

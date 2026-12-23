@@ -1,3 +1,4 @@
+#include "client/systems/renderer/gpu/pack/StorageBarriers.hpp"
 #include "client/systems/renderer/gpu/pack/ProgramResources.hpp"
 #include "client/systems/renderer/gpu/FeedbackPoolPlan.hpp"
 #include "client/systems/renderer/gpu/PackTargetPolicy.hpp"
@@ -25,6 +26,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -65,8 +67,8 @@ namespace perlin::gpu {
         }
     }
 
-    bool JavaPack::BindUniforms(conduit::command_list& list, Program& p,
-                                const jshader::PackDrawState& drawIn, bool bind) {
+    bool JavaPack::BindUniforms(conduit::command_list& list, Program& p, const jshader::PackDrawState& drawIn,
+                                bool bind) {
         if (p.frameStamp != frameStamp) {
             p.frameStamp = frameStamp;
             p.haveDraw = false;
@@ -95,7 +97,8 @@ namespace perlin::gpu {
         // uniform bytes from this GPU frame, never a previous ring lifetime.
         const auto gpuFrame = gpu.FrameNumber();
         Program::UniformLocation cached{};
-        const auto drawKey = p.dynamicRegisters.key(p.drawRegs);
+        decltype(p.uniformReuse)::Scratch scratch;
+        const auto drawKey = p.dynamicRegisters.key(p.drawRegs, scratch);
         if (p.anyPerDraw && p.uniformReuse.get(gpuFrame, drawKey, cached)) {
             p.uniformFrame = gpuFrame;
             p.uniformChunk = cached.chunk;
@@ -115,7 +118,7 @@ namespace perlin::gpu {
         }
         std::memcpy(slice.data, p.drawRegs.data(), static_cast<size_t>(bytes));
         const uint32_t offset = static_cast<uint32_t>(slice.offset);
-        p.uniformFrame = gpu.FrameNumber();
+        p.uniformFrame = gpuFrame;
         p.uniformChunk = slice.chunk;
         p.uniformOffset = offset;
         p.uniformReady = true;
@@ -128,11 +131,11 @@ namespace perlin::gpu {
 
     conduit::bind_group_handle JavaPack::GroupFor(const PackSet& set) {
         conduit::bind_group_handle hot{};
-        if (recentGroups.get(set, hot))
+        if (recentGroups.get({&set}, hot))
             return hot;
         const auto it = groups.find(set);
         if (it != groups.end()) {
-            recentGroups.put(set, it->second);
+            recentGroups.insertAfterMiss({&it->first}, it->second);
             return it->second;
         }
         std::array<conduit::bind_group_entry, kTextureSlots * 2> entries{};
@@ -151,8 +154,8 @@ namespace perlin::gpu {
         gd.name = "java pack textures";
         const conduit::bind_group_handle g = gpu.Dev().create_bind_group(gd);
         if (g) {
-            groups.emplace(set, g);
-            recentGroups.put(set, g);
+            const auto stored = groups.emplace(set, g).first;
+            recentGroups.insertAfterMiss({&stored->first}, stored->second);
         }
         return g;
     }
@@ -192,19 +195,21 @@ namespace perlin::gpu {
         }
     }
 
-    std::string JavaPack::MergeHlslSamplers(const std::string& src,
-                                            const std::vector<SamplerBind>& binds,
+    std::string JavaPack::MergeHlslSamplers(const std::string& src, const std::vector<SamplerBind>& binds,
                                             const jshader::ProgramSource* source) const {
         return jshader::MergeHlslSamplers(src, [&](const std::string& texture, bool) -> std::string {
             for (const SamplerBind& b : binds)
                 if (b.name == texture)
-                    return b.kind == Kind::Atlas ? std::string("atlas") : std::to_string(ChooseSampler(b, source));
+                    return b.kind == Kind::Atlas ? std::string("atlas")
+                                                 : std::to_string(ChooseSampler(b, source));
             return {};
         });
     }
 
     conduit::bind_group_handle JavaPack::Textures(conduit::command_list& list, Program& p,
-                                                  const std::vector<conduit::texture_handle>& attached) {
+                                                  const std::vector<conduit::texture_handle>& attached,
+                                                  conduit::texture_handle readOnlyDepth,
+                                                  DepthSampling depthSampling) {
         PackSet set;
         set.texture.fill(white);
         set.sampler.fill(SLinearClamp);
@@ -228,6 +233,8 @@ namespace perlin::gpu {
                 break;
             }
             case Kind::Depth:
+                if (depthSampling == DepthSampling::BaseOnly)
+                    smp = SPointBaseClamp;
                 t = sharedDepthSnapshot && s.index == 2 ? depth[1]
                     : depthTexUsed[s.index]             ? depth[s.index]
                                                         : depth[0];
@@ -290,14 +297,17 @@ namespace perlin::gpu {
                     std::fprintf(stderr, "[jshader] %s samples %s while drawing to it\n",
                                  p.source ? p.source->name.c_str() : "?", s.name.c_str());
                 t = FeedbackCopy(list, t);
-                if (!t) return {};
+                if (!t)
+                    return {};
                 if (s.kind == Kind::Color && p.source && p.source->colorMips[static_cast<size_t>(s.index)] &&
-                    !GeneratePackMips(list, t)) return {};
+                    !GeneratePackMips(list, t))
+                    return {};
             }
             if (t && s.kind == Kind::ShadowColor && config.shadowColorMipmap[s.index] &&
-                !GeneratePackMips(list, t)) return {};
-            if (t && s.kind == Kind::Depth && config.depthMipmap && s.index == 0 &&
                 !GeneratePackMips(list, t))
+                return {};
+            if (t && s.kind == Kind::Depth && depthSampling == DepthSampling::Pack && config.depthMipmap &&
+                s.index == 0 && !GeneratePackMips(list, t))
                 return {};
             if (!t) {
                 t = white;
@@ -309,31 +319,28 @@ namespace perlin::gpu {
 
         static thread_local std::vector<Gpu::TextureTransition> transitions;
         transitions.clear();
-        bool sawWhite = false;
-        for (const auto texture : set.texture) {
-            if (!texture)
-                continue;
-            if (texture == white) {
-                if (sawWhite)
-                    continue;
-                sawWhite = true;
-            }
-            if (!stored(texture))
-                AppendPackRead(transitions, texture, conduit::state::shader_read);
+        p.samplerSlots.visit([&](size_t slot) {
+            const auto texture = set.texture[slot];
+            if (texture && !stored(texture))
+                AppendPackRead(transitions, texture,
+                               texture == readOnlyDepth ? conduit::state::depth_read_sampled
+                                                        : conduit::state::shader_read);
+        });
+        for (int slot : p.imageSlots) {
+            const auto texture = images[static_cast<size_t>(slot)].tex;
+            if (texture)
+                transitions.push_back(
+                    {texture, conduit::state::shader_write, pendingImageWrites.consume(texture)});
         }
-        for (int slot : p.imageSlots)
-            if (images[static_cast<size_t>(slot)].tex)
-                transitions.push_back({images[static_cast<size_t>(slot)].tex, conduit::state::shader_write});
         gpu.TransitionBatch(list, transitions);
         return GroupFor(set);
     }
 
     bool JavaPack::CreateStorage() {
         conduit::device& dev = gpu.Dev();
-        constexpr conduit::texture_usage kImage = conduit::texture_usage::sampled |
-                                                  conduit::texture_usage::storage |
-                                                  conduit::texture_usage::copy_dst |
-                                                  conduit::texture_usage::copy_src;
+        constexpr conduit::texture_usage kImage =
+            conduit::texture_usage::sampled | conduit::texture_usage::storage |
+            conduit::texture_usage::copy_dst | conduit::texture_usage::copy_src;
         uint64_t zero = 256;
         for (Image& img : images) {
             if (img.colorBuffer >= 0)
@@ -355,7 +362,16 @@ namespace perlin::gpu {
             td.depth_or_layers = img.d;
             td.usage = kImage;
             td.name = info.name.c_str();
+            img.clearAsTarget =
+                PackImageTargetClear(gpu.Api(), img.dim, gpu.Caps().format_support(img.format), info.clear);
+            if (img.clearAsTarget)
+                td.usage = kImage | conduit::texture_usage::color_target;
             img.tex = dev.create_texture(td);
+            if (!img.tex && img.clearAsTarget) {
+                img.clearAsTarget = false;
+                td.usage = kImage;
+                img.tex = dev.create_texture(td);
+            }
             if (!img.tex) {
                 Log("jshader", "image {} ({}x{}x{}) could not be created", info.name.c_str(), img.w, img.h,
                     img.d);
@@ -364,6 +380,8 @@ namespace perlin::gpu {
             }
             gpu.SetState(img.tex, conduit::state::undefined);
             owned.push_back(img.tex);
+            if (img.clearAsTarget)
+                continue;
             const uint64_t pitch =
                 (static_cast<uint64_t>(img.w) * conduit::get_format_info(img.format).bytes_per_block + 255) &
                 ~uint64_t(255);
@@ -393,7 +411,8 @@ namespace perlin::gpu {
                 lastError = "could not allocate shader buffer " + std::to_string(b.index);
                 return false;
             }
-            zero = std::max(zero, bd.size);
+            if (!NativePackBufferFill(gpu.Api(), bd.size))
+                zero = std::max(zero, bd.size);
         }
         bd.size = 256;
         bd.name = "pack dummy ssbo";
@@ -438,20 +457,33 @@ namespace perlin::gpu {
                 list.barrier(
                     conduit::buffer_barrier{zeroBuffer, conduit::state::copy_dst, conduit::state::copy_src});
             }
-            for (conduit::buffer_handle b : ssbo) {
-                if (!b)
-                    continue;
-                const conduit::buffer_desc* d = gpu.Dev().get_desc(b);
-                list.barrier(conduit::buffer_barrier{b, storageInitialized ? conduit::state::shader_write :
-                                                                        conduit::state::undefined,
-                                                    conduit::state::copy_dst});
-                if (d)
-                    list.copy_buffer(b, 0, zeroBuffer, 0, std::min(d->size, zeroBytes));
-                list.barrier(
-                    conduit::buffer_barrier{b, conduit::state::copy_dst, conduit::state::shader_write});
+            std::array<conduit::buffer_barrier, kSsboSlots> transitions;
+            size_t count = 0;
+            for (auto buffer : ssbo) {
+                if (buffer)
+                    transitions[count++] = {
+                        buffer, storageInitialized ? conduit::state::shader_write : conduit::state::undefined,
+                        conduit::state::copy_dst};
+            }
+            if (count) {
+                auto active = std::span(transitions).first(count);
+                list.barrier({}, active);
+                for (auto& transition : active) {
+                    if (const auto* desc = gpu.Dev().get_desc(transition.buffer)) {
+                        if (NativePackBufferFill(gpu.Api(), desc->size))
+                            list.fill_buffer(transition.buffer, 0, desc->size, 0);
+                        else
+                            list.copy_buffer(transition.buffer, 0, zeroBuffer, 0,
+                                             std::min(desc->size, zeroBytes));
+                    }
+                    transition.before = conduit::state::copy_dst;
+                    transition.after = conduit::state::shader_write;
+                }
+                list.barrier({}, active);
             }
             if (!storageInitialized)
-                list.barrier(conduit::buffer_barrier{dummySsbo, conduit::state::undefined, conduit::state::shader_write});
+                list.barrier(conduit::buffer_barrier{dummySsbo, conduit::state::undefined,
+                                                     conduit::state::shader_write});
             gpu.Transition(list, dummyStorage, conduit::state::shader_write);
             storageInitialized = true;
         }
@@ -460,12 +492,14 @@ namespace perlin::gpu {
         static thread_local std::vector<Gpu::TextureTransition> clears;
         clears.clear();
         for (const Image& img : images)
-            if (img.colorBuffer < 0 && img.tex && (all || storageFresh || img.info.clear))
+            if (!img.clearAsTarget && img.colorBuffer < 0 && img.tex &&
+                (all || storageFresh || img.info.clear))
                 clears.push_back({img.tex, conduit::state::copy_dst});
         if (!clears.empty())
             gpu.TransitionBatch(list, clears);
         for (Image& img : images) {
-            if (img.colorBuffer >= 0 || !img.tex || !(all || storageFresh || img.info.clear))
+            if (img.clearAsTarget || img.colorBuffer >= 0 || !img.tex ||
+                !(all || storageFresh || img.info.clear))
                 continue;
             mipValidity.written(img.tex);
             conduit::buffer_texture_copy c;
@@ -515,25 +549,37 @@ namespace perlin::gpu {
     }
 
     void JavaPack::StorageBarrier(conduit::command_list& list, const Program& p) {
-        for (int slot : p.imageSlots) {
-            const auto tex = images[static_cast<size_t>(slot)].tex;
-            if (tex) {
+        if (!p.imageMask && (!p.mayUseBuffers || config.bufferObjects.empty()))
+            return;
+        std::array<conduit::texture_handle, kImageSlots> textures;
+        std::array<conduit::buffer_handle, kSsboSlots> buffers;
+        size_t textureCount = 0, bufferCount = 0;
+        const bool usesBuffers = p.mayUseBuffers && !config.bufferObjects.empty();
+        const bool deferImages = !usesBuffers && BatchImageWrites<conduit::command_list>(gpu.Api());
+        for (auto mask = p.imageMask; mask; mask &= mask - 1) {
+            const auto tex = images[static_cast<size_t>(std::countr_zero(mask))].tex;
+            if (tex && std::find(textures.begin(), textures.begin() + textureCount, tex) ==
+                           textures.begin() + textureCount) {
                 mipValidity.written(tex);
-                list.uav_barrier(tex);
+                if (!deferImages || !pendingImageWrites.add(tex))
+                    textures[textureCount++] = tex;
             }
         }
-        if (p.mayUseBuffers && !config.bufferObjects.empty())
-            for (conduit::buffer_handle b : ssbo)
-                if (b)
-                    list.uav_barrier(b);
+        if (usesBuffers)
+            for (auto buffer : ssbo)
+                if (buffer)
+                    buffers[bufferCount++] = buffer;
+        StorageBarriers(list, std::span(textures).first(textureCount), std::span(buffers).first(bufferCount));
     }
 
     JavaPack::Program* JavaPack::GetCompute(const std::string& progName, size_t index) {
         const std::string key = "cs:" + progName + ":" + std::to_string(index);
         static const char* const skip = std::getenv("JSHADER_SKIP");
-        if (gpu.Api() == conduit::api::webgpu || (skip &&
-            (" " + std::string(skip) + " ").contains(" " + progName + ":" + std::to_string(index) + " "))) {
-            if (!programs.contains(key)) programs[key] = std::make_unique<Program>();
+        if (gpu.Api() == conduit::api::webgpu ||
+            (skip &&
+             (" " + std::string(skip) + " ").contains(" " + progName + ":" + std::to_string(index) + " "))) {
+            if (!programs.contains(key))
+                programs[key] = std::make_unique<Program>();
             lastError = progName + ": compute unavailable or disabled";
             return nullptr;
         }
@@ -560,14 +606,16 @@ namespace perlin::gpu {
                     jshader::ImageFormatQualifier(images[static_cast<size_t>(slot)].info.internalFormat);
             }
             const conduit::api api = gpu.Api();
-            const jshader::RhiShaderKind kind = (api == conduit::api::vulkan || (api == conduit::api::gles || api == conduit::api::opengl))
-                                                    ? jshader::RhiShaderKind::SpirV
-                                                : api == conduit::api::d3d12  ? jshader::RhiShaderKind::Dxbc
-                                                : api == conduit::api::webgpu ? jshader::RhiShaderKind::Wgsl
-                                                : api == conduit::api::metal  ? jshader::RhiShaderKind::Msl
-                                                                              : jshader::RhiShaderKind::Hlsl;
+            const jshader::RhiShaderKind kind =
+                (api == conduit::api::vulkan || (api == conduit::api::gles || api == conduit::api::opengl))
+                    ? jshader::RhiShaderKind::SpirV
+                : api == conduit::api::d3d12  ? jshader::RhiShaderKind::Dxbc
+                : api == conduit::api::webgpu ? jshader::RhiShaderKind::Wgsl
+                : api == conduit::api::metal  ? jshader::RhiShaderKind::Msl
+                                              : jshader::RhiShaderKind::Hlsl;
             const jshader::DxbcCompiler dxbc = jshader::SystemDxbcCompiler();
-            const jshader::DxbcCompiler dxil = api == conduit::api::d3d12 ? jshader::SystemDxbcCompiler(true) : jshader::DxbcCompiler{};
+            const jshader::DxbcCompiler dxil =
+                api == conduit::api::d3d12 ? jshader::SystemDxbcCompiler(true) : jshader::DxbcCompiler{};
             auto computeText = source->compute[index];
             if (shadowResPatch > 0)
                 PatchShadowResolution(computeText.text, shadowResPatch);
@@ -584,7 +632,9 @@ namespace perlin::gpu {
                     if (!c->computeProgram.ok) {
                         const std::string modernError = c->computeProgram.error;
                         c->computeProgram = jshader::BuildRhiCompute(c->computeTransform, kind, dxbc);
-                        if (!c->computeProgram.ok) c->computeProgram.error = "DXC: " + modernError + "\nFXC: " + c->computeProgram.error;
+                        if (!c->computeProgram.ok)
+                            c->computeProgram.error =
+                                "DXC: " + modernError + "\nFXC: " + c->computeProgram.error;
                     }
                 } else {
                     c->computeProgram = jshader::BuildRhiCompute(c->computeTransform, kind, dxbc);
@@ -615,7 +665,8 @@ namespace perlin::gpu {
                 std::fprintf(stderr, "---- %s compute\n%s\n", progName.c_str(),
                              c->computeTransform.stage.glsl.c_str());
         auto* result = FinishCompute(key, progName, *c);
-        if (result) result->source = instance->Program(progName);
+        if (result)
+            result->source = instance->Program(progName);
         return result;
     }
 
@@ -687,14 +738,19 @@ namespace perlin::gpu {
                     lastError = progName + ": native compute pipeline failed";
                 return false;
             }
-            if (!PreparePassMips(list, source.get())) return false;
+            if (!PreparePassMips(list, source.get()))
+                return false;
             ++passSerial; // Each dispatch must snapshot current storage, not the previous pass.
             const conduit::bind_group_handle textures = Textures(list, *p, {});
-            if (!textures) { lastError = progName + ": compute texture bindings failed"; return false; }
+            if (!textures) {
+                lastError = progName + ": compute texture bindings failed";
+                return false;
+            }
             list.set_pipeline(p->computePipeline);
             jshader::PackDrawState d;
             d.viewHeight = static_cast<int>(renderH);
-            if (!BindUniforms(list, *p, d)) return false;
+            if (!BindUniforms(list, *p, d))
+                return false;
             list.set_bind_group(1, textures);
             BindStorage(list, *p);
             const jshader::ComputeResult& cr = p->dispatch;
@@ -714,7 +770,10 @@ namespace perlin::gpu {
             if (groups[0] && groups[1] && groups[2] && groups[0] <= limit && groups[1] <= limit &&
                 groups[2] <= limit)
                 list.dispatch(groups[0], groups[1], groups[2]);
-            else { lastError = progName + ": invalid compute dispatch dimensions"; return false; }
+            else {
+                lastError = progName + ": invalid compute dispatch dimensions";
+                return false;
+            }
             StorageBarrier(list, *p);
             if (trace)
                 std::fprintf(stderr, "[jshader] compute %s #%zu groups %ux%ux%u\n", progName.c_str(), i,
