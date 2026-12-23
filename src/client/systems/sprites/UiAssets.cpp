@@ -290,7 +290,7 @@ namespace perlin::ui {
         stemIndexBuilt = prepared.stemIndexBuilt;
     }
 
-    bool UiAssets::DecodeEntityImage(const std::string& vanilla, const std::string& rel, Texture& out) {
+    bool UiAssets::DecodeDetached(const std::string& vanilla, const std::string& rel, Texture& out) {
         // Decoder threads own their directory caches. No file IO or pixel decoding
         // while holding the live HUD's asset lock. The pack archive has its own lock.
         static thread_local UiAssets reader;

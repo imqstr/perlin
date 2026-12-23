@@ -63,7 +63,9 @@ namespace perlin::ui {
         // A private workspace for HUD preparation. Only the render thread publishes it.
         void PrepareHudImages(const std::string& vanilla, const std::vector<std::string>& paths);
         void PublishHudImages(UiAssets& prepared);
-        static bool DecodeEntityImage(const std::string& vanilla, const std::string& rel, Texture& out);
+        // Image for worker threads. Image itself keeps the assets locked while it reads and decodes the file,
+        // and the render thread needs them many times a frame.
+        static bool DecodeDetached(const std::string& vanilla, const std::string& rel, Texture& out);
         bool Image(const std::string& rel, Texture& out);
         bool PackImage(const std::string& rel, Texture& out);
         // A special item model's texture: a pack image, or a sheet the client extracted from the Java jar

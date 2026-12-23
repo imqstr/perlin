@@ -253,7 +253,7 @@ namespace perlin::entity {
                          rgb = layer.maskRgb, packSplit] {
                             DecodedTexture result;
                             auto& t = result.body;
-                            result.found = ui::UiAssets::DecodeEntityImage(root, path, t) && t.width > 0;
+                            result.found = ui::UiAssets::DecodeDetached(root, path, t) && t.width > 0;
                             if (result.found) {
                                 if (mask)
                                     BakeColorMask(t, rgb);
