@@ -525,10 +525,11 @@ namespace perlin::server {
                     for (const abi::ContentSpawn& rule : e.spawns) {
                         if (static_cast<int>(rule.dimension) != d || worldRng() % 100 >= rule.weight)
                             continue;
-                        int near = 0;
+                        int nearby = 0;
                         for (const Mob& m : MobsIn(d).All())
-                            near += m.def && e.id == m.def->id && std::hypot(m.x - p->X(), m.z - p->Z()) < 64;
-                        if (near >= 8)
+                            nearby +=
+                                m.def && e.id == m.def->id && std::hypot(m.x - p->X(), m.z - p->Z()) < 64;
+                        if (nearby >= 8)
                             continue;
                         const double a = static_cast<double>(worldRng() % 6283) / 1000.0,
                                      r = 24 + worldRng() % 24;

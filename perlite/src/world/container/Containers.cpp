@@ -653,11 +653,11 @@ namespace perlin::server {
         }
         if (opening ? viewers != 1 : viewers != 0)
             return; // only the first opening and the last closing move the lid
-        const std::vector<Session*> near = PlayersIn(dimension);
+        const std::vector<Session*> nearby = PlayersIn(dimension);
         if (kind == 0 || kind == container::Shulker || kind == container::EnderChest) {
             const auto it = containers.find(key);
             const auto* other = it != containers.end() ? ChestPartner(it->second) : nullptr;
-            for (Session* s : near) {
+            for (Session* s : nearby) {
                 s->SendBlockEvent(x, y, z, 1, viewers);
                 if (other)
                     s->SendBlockEvent(other->x, other->y, other->z, 1, viewers);
@@ -683,7 +683,7 @@ namespace perlin::server {
         if (changed)
             ApplyBlock(dimension, x, y, z,
                        BlockRegistry::Instance().Intern(BlockRegistry::Instance().Name(current), states));
-        for (Session* s : near)
+        for (Session* s : nearby)
             s->PlaySound(opening ? "BarrelOpen" : "BarrelClose", x + 0.5, y + 0.5, z + 0.5);
     }
 

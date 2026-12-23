@@ -125,9 +125,9 @@ static void TestBatchCodec() {
     BatchCodec plain, comp;
     comp.EnableCompression(64);
     std::vector<uint8_t> content;
-    const std::vector<uint8_t> small = {1, 2, 3};
+    const std::vector<uint8_t> little = {1, 2, 3};
     const std::vector<uint8_t> big(5000, 7);
-    BatchCodec::AppendPacket(content, 9, small);
+    BatchCodec::AppendPacket(content, 9, little);
     BatchCodec::AppendPacket(content, 58, big);
 
     for (BatchCodec* codec : {&plain, &comp}) {
@@ -144,7 +144,7 @@ static void TestBatchCodec() {
     }
     CHECK(comp.Seal(content).size() < 200 && comp.Seal(content)[0] == 0x00);
     std::vector<uint8_t> tiny;
-    BatchCodec::AppendPacket(tiny, 9, small);
+    BatchCodec::AppendPacket(tiny, 9, little);
     CHECK(comp.Seal(tiny)[0] == 0xFF);
 
     std::vector<uint8_t> junk;

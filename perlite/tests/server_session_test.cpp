@@ -364,11 +364,11 @@ int main(int argc, char** argv) {
         CHECK(targetUpdates(bob.Take<proto::UpdateBlockPacket>()).empty());
         CHECK(alice.Take<proto::UpdateBlockPacket>().size() >= 1);
 
-        proto::InventoryTransactionPacket far = place;
+        proto::InventoryTransactionPacket distant = place;
         proto::TransactionUseItem farUse = use;
         farUse.blockPosition = {120, -61, 120};
-        far.transaction.transactionData = farUse;
-        alice.Send(far);
+        distant.transaction.transactionData = farUse;
+        alice.Send(distant);
         alice.Settle();
         CHECK(server.GetBlock(120, -60, 120, name) != perlin::abi::Status::Ok || name == "minecraft:air");
 

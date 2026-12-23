@@ -34,7 +34,7 @@ def conflicts(source):
 
 def main(root):
     problems = []
-    for directory in ('src', 'tests', 'tools'):
+    for directory in ('src', 'tests', 'tools', 'perlite'):
         for path in sorted((root / directory).rglob('*')):
             if path.suffix not in EXTENSIONS or any(p in SKIP_DIRS for p in path.relative_to(root).parts):
                 continue

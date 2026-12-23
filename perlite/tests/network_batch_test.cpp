@@ -51,8 +51,8 @@ int main() {
     bad = {0x80, 0x80, 0x80, 0x80, 0x10};
     expect(!BatchCodec::Split(bad, [&](auto, auto) {}), "overflowing VarInt rejected");
     const std::vector<uint8_t> shortPacket = {1, 2, 3};
-    auto small = codec.Seal(shortPacket);
-    expect(small[0] == 0xFF && codec.Open(small, decoded) && decoded == shortPacket,
+    auto little = codec.Seal(shortPacket);
+    expect(little[0] == 0xFF && codec.Open(little, decoded) && decoded == shortPacket,
            "below-threshold payload");
     // A valid highly-compressible frame exceeding the protocol's local decoded size budget.
     body.assign((64u << 20) + 1, 0);

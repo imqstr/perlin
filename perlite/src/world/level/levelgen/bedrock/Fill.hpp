@@ -172,7 +172,7 @@ namespace perlin::server::bedrock {
             std::array<size_t, 12> slots{};
             std::array<GridPoint, 12> points{};
             std::array<int64_t, 12> horizontal{};
-        } near;
+        } nearby;
     };
 
     inline int FloorDiv(int a, int b) {

@@ -186,11 +186,11 @@ namespace perlin::server {
                 const int bx = f.x + s[0], by = f.y + s[1], bz = f.z + s[2];
                 if (!world.Peek({bx >> 4, bz >> 4}))
                     continue;
-                const uint16_t near = world.GetBlock(bx, by, bz);
-                const int burn = FlammabilityOf(near).burn;
+                const uint16_t nearby = world.GetBlock(bx, by, bz);
+                const int burn = FlammabilityOf(nearby).burn;
                 if (burn == 0 || static_cast<int>(rng() % (s[1] != 0 ? 250u : 300u)) >= burn)
                     continue;
-                if (BlockRegistry::Instance().Name(near) == "minecraft:tnt") {
+                if (BlockRegistry::Instance().Name(nearby) == "minecraft:tnt") {
                     ApplyBlock(f.dimension, bx, by, bz, BlockRegistry::kAir);
                     MobsIn(f.dimension).SpawnPrimedTnt(bx + 0.5, by, bz + 0.5, 80);
                     continue;

@@ -592,10 +592,10 @@ namespace perlin::server {
         case dragonphase::Scanning: {
             // Turns to the nearest player within 20 blocks and breathes at them; with nobody close
             // for five seconds it takes off, charging at someone up to 150 blocks away.
-            Session* near = Nearest(m, 20.0, true);
-            if (near) {
+            Session* nearby = Nearest(m, 20.0, true);
+            if (nearby) {
                 const float want =
-                    static_cast<float>(std::atan2(-(near->X() - m.x), near->Z() - m.z) * 180.0 / kPi);
+                    static_cast<float>(std::atan2(-(nearby->X() - m.x), nearby->Z() - m.z) * 180.0 / kPi);
                 float diff = std::remainder(want - m.yaw, 360.0f);
                 m.yaw += std::clamp(diff, -10.0f, 10.0f);
                 m.headYaw = m.yaw;
@@ -606,11 +606,11 @@ namespace perlin::server {
                         s->PlaySoundTo("mob.enderdragon.growl", m.x, m.y, m.z, 4.0f, 1.0f);
                 }
             } else if (m.phaseTicks >= 100) {
-                if (Session* far = Nearest(m, 150.0, true)) {
+                if (Session* distant = Nearest(m, 150.0, true)) {
                     m.phase = dragonphase::Charging;
-                    m.goalX = far->X();
-                    m.goalY = far->Y() - 1.62;
-                    m.goalZ = far->Z();
+                    m.goalX = distant->X();
+                    m.goalY = distant->Y() - 1.62;
+                    m.goalZ = distant->Z();
                 } else {
                     m.phase = dragonphase::Takeoff;
                 }

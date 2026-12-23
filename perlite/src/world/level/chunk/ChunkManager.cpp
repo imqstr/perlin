@@ -472,7 +472,7 @@ namespace perlin::server {
     }
 
     size_t ChunkManager::UnloadFar(const std::vector<Viewer>& viewers, int margin) {
-        const auto far = [&](ChunkPos p) {
+        const auto distant = [&](ChunkPos p) {
             for (const Viewer& v : viewers)
                 if (std::abs(p.x - v.center.x) <= v.radius + margin &&
                     std::abs(p.z - v.center.z) <= v.radius + margin)
@@ -481,7 +481,7 @@ namespace perlin::server {
         };
         size_t dropped = 0;
         for (auto it = chunks.begin(); it != chunks.end();) {
-            if (!far(it->first)) {
+            if (!distant(it->first)) {
                 ++it;
                 continue;
             }

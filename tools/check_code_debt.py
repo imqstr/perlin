@@ -30,8 +30,11 @@ DEBTS = {
 }
 
 
-def matches(root, pattern, scopes):
-    src = root / "src"
+PROGRAMS = ("src", "perlite/src")
+
+
+def matches(root, program, pattern, scopes):
+    src = root / program
     for path in sorted(src.rglob("*")):
         rel = path.relative_to(src).as_posix()
         if path.suffix not in {".cpp", ".hpp", ".inc", ".mm"} or "selftest" in rel.lower():
@@ -40,7 +43,7 @@ def matches(root, pattern, scopes):
             continue
         for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
             for _ in re.finditer(pattern, line):
-                yield f"src/{rel}:{number}: {line.strip()}"
+                yield f"{program}/{rel}:{number}: {line.strip()}"
 
 
 def main():
@@ -52,26 +55,30 @@ def main():
 
     if args.list:
         pattern, _, scopes = DEBTS[args.list]
-        print(*matches(args.root, pattern, scopes), sep="\n")
+        for program in PROGRAMS:
+            print(*matches(args.root, program, pattern, scopes), sep="\n")
         return 0
 
     baseline_path = args.root / "tools" / "code_debt_baseline.json"
-    counts = {name: sum(1 for _ in matches(args.root, pattern, scopes))
-              for name, (pattern, _, scopes) in DEBTS.items()}
+    counts = {program: {name: sum(1 for _ in matches(args.root, program, pattern, scopes))
+                        for name, (pattern, _, scopes) in DEBTS.items()}
+              for program in PROGRAMS}
     if args.update:
         baseline_path.write_text(json.dumps(counts, indent=2) + "\n")
         return 0
 
     baseline = json.loads(baseline_path.read_text())
     grown = 0
-    for name, count in counts.items():
-        change = count - baseline[name]
-        print(f"{'FAIL' if change > 0 else 'ok  '} {name}: {count} ({change:+})")
-        if change > 0:
-            print(f"     {DEBTS[name][1]} Find the lines with --list {name}.")
-            grown += 1
-        elif change < 0:
-            print("     Record the improvement with --update.")
+    for program, numbers in counts.items():
+        print(program)
+        for name, count in numbers.items():
+            change = count - baseline[program][name]
+            print(f"{'FAIL' if change > 0 else 'ok  '} {name}: {count} ({change:+})")
+            if change > 0:
+                print(f"     {DEBTS[name][1]} Find the lines with --list {name}.")
+                grown += 1
+            elif change < 0:
+                print("     Record the improvement with --update.")
     return 1 if grown else 0
 
 

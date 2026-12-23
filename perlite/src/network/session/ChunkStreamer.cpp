@@ -242,11 +242,11 @@ namespace perlin::server {
                 return;
         }
         if (!spawnSent && state == State::Loading) {
-            size_t near = 0;
+            size_t nearby = 0;
             for (const ChunkPos& p : sent)
                 if (std::abs(p.x - center.x) <= 1 && std::abs(p.z - center.z) <= 1)
-                    near++;
-            if (near >= 9 || (radius < 2 && !sent.empty())) {
+                    nearby++;
+            if (nearby >= 9 || (radius < 2 && !sent.empty())) {
                 proto::PlayStatusPacket spawn;
                 spawn.status = proto::PlayStatusPacketStatus::PlayerSpawn;
                 Send(spawn);

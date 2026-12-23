@@ -93,13 +93,13 @@ static void TestVanillaEntities(const std::string& pack) {
     CHECK(slime != nullptr);
     if (slime) {
         CHECK(slime->sizes.size() == 3);
-        bool small = false, medium = false, large = false;
+        bool little = false, medium = false, large = false;
         for (const VanillaSize& s : slime->sizes) {
-            small |= s.variant == 1;
+            little |= s.variant == 1;
             medium |= s.variant == 2;
             large |= s.variant == 4;
         }
-        CHECK(small && medium && large);
+        CHECK(little && medium && large);
     }
 }
 

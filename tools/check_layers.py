@@ -80,25 +80,46 @@ def module(rel):
     return parts[0]
 
 
-def load(src):
+def sources(src):
     files = {}
     for directory, _, names in os.walk(src):
         for name in names:
             if name.endswith((".cpp", ".hpp", ".h", ".inc")):
                 full = os.path.join(directory, name)
                 files[os.path.relpath(full, src).replace(os.sep, "/")] = full
+    return files
+
+
+def includes(path):
+    with open(path, errors="ignore") as handle:
+        return [match.group(1) for match in map(INCLUDE.match, handle) if match]
+
+
+def perlite_problems(root, shared):
+    """Perlite uses the util, network and world folders of the client, and the client only its public headers."""
+    server = sources(os.path.join(root, "perlite", "src"))
+    for rel in sorted(server.keys() & shared.keys()):
+        yield f"[perlite] both src and perlite/src have {rel}"
+    for folder in ("src", "include", "tests"):
+        for rel, full in sources(os.path.join(root, "perlite", folder)).items():
+            for target in includes(full):
+                if target in shared and target not in server and \
+                        target.split("/")[0] not in ("util", "network", "world"):
+                    yield f"[perlite] only util, network and world are shared: perlite/{folder}/{rel} -> {target}"
+    for rel, full in shared.items():
+        for target in includes(full):
+            if target in server and target not in shared:
+                yield f"[perlite] the client may include perlite/include only: {rel} -> {target}"
+
+
+def load(files):
     edges = {}
     for rel, full in files.items():
-        with open(full, errors="ignore") as handle:
-            for line in handle:
-                match = INCLUDE.match(line)
-                if not match:
-                    continue
-                target = match.group(1)
-                local = os.path.normpath(os.path.join(os.path.dirname(rel), target)).replace(os.sep, "/")
-                resolved = target if target in files else local if local in files else None
-                if resolved:
-                    edges.setdefault((module(rel), module(resolved)), []).append((rel, resolved))
+        for target in includes(full):
+            local = os.path.normpath(os.path.join(os.path.dirname(rel), target)).replace(os.sep, "/")
+            resolved = target if target in files else local if local in files else None
+            if resolved:
+                edges.setdefault((module(rel), module(resolved)), []).append((rel, resolved))
     return edges
 
 
@@ -142,8 +163,9 @@ def components(edges):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
-    edges = load(os.path.join(root, "src"))
-    problems = []
+    files = sources(os.path.join(root, "src"))
+    edges = load(files)
+    problems = list(perlite_problems(root, files))
     for name, why, bad in FORBIDDEN:
         for (a, b), uses in edges.items():
             if bad(a, b):

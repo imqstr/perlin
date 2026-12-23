@@ -347,11 +347,11 @@ namespace perlin::server {
             std::max(0.0f, d->health) / std::max(1.0f, d->maxHealth > 0 ? d->maxHealth : d->def->health);
         for (Session* s : players) {
             // Players within 192 blocks of the island's centre see the bar.
-            const bool near = std::hypot(s->X(), s->Z()) < 192.0;
-            if (near && !barShown.contains(s->Id())) {
+            const bool nearby = std::hypot(s->X(), s->Z()) < 192.0;
+            if (nearby && !barShown.contains(s->Id())) {
                 s->BossBar(d->id, 0, "Ender Dragon", health);
                 barShown.insert(s->Id());
-            } else if (!near) {
+            } else if (!nearby) {
                 HideBossBar(*s);
             } else if (health != barHealth) {
                 s->BossBar(d->id, 4, "Ender Dragon", health);

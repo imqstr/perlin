@@ -267,32 +267,32 @@ namespace perlin::server::bedrock {
         const int gridX = FloorDiv(x - 5, kCellXZ), gridY = FloorDiv(y + 1, kCellY),
                   gridZ = FloorDiv(z - 5, kCellXZ);
         const std::array<int, 3> key{gridX, gridY, gridZ};
-        if (near.key != key) {
+        if (nearby.key != key) {
             size_t index = 0;
             for (int sx = 0; sx < 2; sx++)
                 for (int sy = -1; sy <= 1; sy++)
                     for (int sz = 0; sz < 2; sz++) {
                         const int gx = gridX + sx, gy = gridY + sy, gz = gridZ + sz;
                         const size_t slot = Slot(gx, gy, gz);
-                        near.points[index] = Point(slot, gx, gy, gz);
-                        near.slots[index] = slot;
+                        nearby.points[index] = Point(slot, gx, gy, gz);
+                        nearby.slots[index] = slot;
                         index++;
                     }
-            near.key = key;
-            near.column.reset();
+            nearby.key = key;
+            nearby.column.reset();
         }
-        if (near.column != std::pair<int, int>{x, z}) {
+        if (nearby.column != std::pair<int, int>{x, z}) {
             for (size_t i = 0; i < 12; i++) {
-                const int64_t dx = near.points[i].x - x, dz = near.points[i].z - z;
-                near.horizontal[i] = dx * dx + dz * dz;
+                const int64_t dx = nearby.points[i].x - x, dz = nearby.points[i].z - z;
+                nearby.horizontal[i] = dx * dx + dz * dz;
             }
-            near.column = std::pair<int, int>{x, z};
+            nearby.column = std::pair<int, int>{x, z};
         }
         std::pair<uint64_t, size_t> closest[3] = {{UINT64_MAX, 0}, {UINT64_MAX, 0}, {UINT64_MAX, 0}};
         for (size_t i = 0; i < 12; i++) {
-            const int64_t dy = near.points[i].y - y;
-            const uint64_t distance = static_cast<uint64_t>(near.horizontal[i] + dy * dy);
-            const size_t slot = near.slots[i];
+            const int64_t dy = nearby.points[i].y - y;
+            const uint64_t distance = static_cast<uint64_t>(nearby.horizontal[i] + dy * dy);
+            const size_t slot = nearby.slots[i];
             if (closest[0].first >= distance) {
                 closest[2] = closest[1];
                 closest[1] = closest[0];
