@@ -1,11 +1,15 @@
 #include "client/systems/player/component/Flying.hpp"
 #include "client/systems/player/component/ForcedSneak.hpp"
+#include "client/systems/player/component/HeadInWater.hpp"
 #include "client/systems/player/component/Headroom.hpp"
+#include "client/systems/player/component/Hungry.hpp"
+#include "client/systems/player/component/MovingPlayer.hpp"
+#include "client/systems/player/component/OpenAbove.hpp"
 #include "client/systems/player/component/Passenger.hpp"
 #include "client/systems/player/component/SwimBlocked.hpp"
-#include "client/systems/player/component/SwimInput.hpp"
 #include "client/systems/player/component/SwimRequest.hpp"
 #include "client/systems/player/component/Swimming.hpp"
+#include "client/systems/player/component/TouchesWater.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
@@ -28,20 +32,25 @@ namespace {
     // A player under water who sprints forward.
     struct Diver {
         entt::registry actors;
-        entt::entity player = actors.create();
-        physics::State& state = actors.emplace<physics::State>(player);
+        entt::entity player = spawn(actors, MovingPlayer{});
+        physics::State& state = actors.get<physics::State>(player);
         Headroom& headroom = actors.emplace<Headroom>(player, Headroom::Standing);
-        SwimInput& input = actors.emplace<SwimInput>(player, SwimInput{.headInWater = true,
-                                                                       .touchesWater = true,
-                                                                       .canDive = true,
-                                                                       .sprints = true,
-                                                                       .pushes = true,
-                                                                       .moves = true});
+        StickInput& stick = actors.get<StickInput>(player);
 
         Diver() {
             state.inWater = true;
+            stick.forward = 1.0f;
+            holdSprint(true);
+            actors.emplace<TouchesWater>(player);
+            actors.emplace<HeadInWater>(player);
         }
 
+        void holdSprint(bool held) {
+            actors.get<SprintInput>(player).update(held);
+        }
+        void lookUp() {
+            actors.get<Look>(player).pitch = 60.0f;
+        }
         void tick() {
             ecs::run(bedrockMovement.tick, actors);
         }
@@ -57,17 +66,17 @@ namespace {
         }
     };
 
-    void checkNeeds(bool SwimInput::* need, const char* what) {
+    template <class Setup> void checkNeeds(Setup without, const char* what) {
         Diver diver;
-        diver.input.*need = false;
+        without(diver);
         diver.tick();
         check(!diver.swimming(), what);
     }
 
-    void checkEnds(bool SwimInput::* input, bool value, const char* what) {
+    template <class Event> void checkEnds(Event event, const char* what) {
         Diver diver;
         diver.tick();
-        diver.input.*input = value;
+        event(diver);
         diver.tick();
         check(!diver.swimming() && diver.requested(SwimRequest::Stop), what);
     }
@@ -82,16 +91,48 @@ int main() {
         diver.tick();
         check(diver.swimming() && !diver.actors.all_of<SwimRequest>(diver.player),
               "the start is reported once");
-        diver.input.sprints = diver.input.canDive = diver.input.headInWater = false;
+        diver.holdSprint(false);
+        diver.actors.remove<HeadInWater>(diver.player);
         diver.tick();
         check(diver.swimming(), "a swimmer who surfaces keeps swimming while they move");
     }
-    checkNeeds(&SwimInput::headInWater, "wading does not start to swim");
-    checkNeeds(&SwimInput::sprints, "sinking does not start to swim");
-    checkNeeds(&SwimInput::canDive, "looking up at the surface does not start to swim");
-    checkEnds(&SwimInput::moves, false, "a swimmer who stops moving stands up");
-    checkEnds(&SwimInput::touchesWater, false, "leaving the water ends the swim");
-    checkEnds(&SwimInput::hungry, true, "a hungry swimmer stands up");
+    checkNeeds(
+        [](Diver& diver) {
+            diver.actors.remove<HeadInWater>(diver.player);
+        },
+        "wading does not start to swim");
+    checkNeeds(
+        [](Diver& diver) {
+            diver.holdSprint(false);
+        },
+        "sinking does not start to swim");
+    checkNeeds(
+        [](Diver& diver) {
+            diver.lookUp();
+            diver.actors.emplace<OpenAbove>(diver.player);
+        },
+        "looking up at the surface does not start to swim");
+    {
+        Diver diver;
+        diver.lookUp();
+        diver.tick();
+        check(diver.swimming(), "looking up in deep water starts to swim");
+    }
+    checkEnds(
+        [](Diver& diver) {
+            diver.stick.forward = 0.0f;
+        },
+        "a swimmer who stops moving stands up");
+    checkEnds(
+        [](Diver& diver) {
+            diver.actors.remove<TouchesWater>(diver.player);
+        },
+        "leaving the water ends the swim");
+    checkEnds(
+        [](Diver& diver) {
+            diver.actors.emplace<Hungry>(diver.player);
+        },
+        "a hungry swimmer stands up");
     {
         Diver diver;
         diver.actors.emplace<Flying>(diver.player);
@@ -109,13 +150,14 @@ int main() {
         Diver diver;
         diver.tick();
         diver.actors.remove<Swimming>(diver.player);
-        diver.input.sprints = false;
+        diver.actors.remove<HeadInWater>(diver.player);
         diver.tick();
         check(!diver.actors.all_of<SwimRequest>(diver.player), "a stop from the server is not reported back");
     }
     {
         Diver diver;
-        diver.input = {.touchesWater = true};
+        diver.actors.remove<HeadInWater>(diver.player);
+        diver.stick.forward = 0.0f;
         diver.headroom = Headroom::Crawling;
         diver.tick();
         check(diver.swimming(), "a low flooded gap forces the player to swim");
@@ -128,11 +170,11 @@ int main() {
         diver.headroom = Headroom::Sneaking;
         diver.tick();
         check(diver.swimming() && !diver.blocked(), "a swimmer who pushes on passes a sneaking gap");
-        diver.input.pushes = false;
+        diver.stick.forward = 0.0f;
         diver.tick();
         check(!diver.swimming() && diver.blocked(), "a swimmer who lets go in a sneaking gap stops");
         check(diver.actors.all_of<ForcedSneak>(diver.player), "they sneak instead");
-        diver.input.pushes = true;
+        diver.stick.forward = 1.0f;
         diver.headroom = Headroom::Standing;
         diver.tick();
         check(diver.swimming() && !diver.blocked() && !diver.actors.all_of<ForcedSneak>(diver.player),

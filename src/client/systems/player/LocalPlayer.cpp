@@ -316,7 +316,7 @@ namespace perlin {
         if (!initialised) {
             javaBoatRuntime = 0;
             state = {};
-            jumpGait = false;
+            actors.remove<movement::JumpGait>(self);
             state.x = pose.x;
             state.y = pose.y;
             state.z = pose.z;
@@ -327,10 +327,11 @@ namespace perlin {
                 state.x = position[0];
                 state.y = position[1];
                 state.z = position[2];
-                sprinting = sneaking = false;
-                actors.remove<movement::Swimming, movement::Crawling>(self);
+                actors
+                    .remove<movement::Sprinting, movement::Sneaking, movement::Swimming, movement::Crawling>(
+                        self);
                 SetGliding(false);
-                jumpHeld = sprintHeld = sneakHeld = prevForwardHigh = prevSneakInput = false;
+                jumpHeld = prevForwardHigh = prevSneakInput = false;
                 sprintTapTicks = javaSprintTicks = 0;
                 actors.remove<movement::FlightTap>(self);
                 if (session.javaPlayer.AwaitingSpawn()) {
@@ -499,7 +500,7 @@ namespace perlin {
     }
 
     float LocalPlayer::EyeHeight(const GameSession& session) const {
-        return session.Rules().eyeHeight(state, {.sneaking = sneaking,
+        return session.Rules().eyeHeight(state, {.sneaking = Sneaking(),
                                                  .sleeping = session.Player().Sleeping(),
                                                  .gliding = Gliding(),
                                                  .horizontal = Swimming() || Crawling() || state.spinAttack});

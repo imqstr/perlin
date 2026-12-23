@@ -401,9 +401,9 @@ namespace perlin {
                 at = static_cast<size_t>((stamped == oldest ? oldest : std::prev(stamped)) - history.begin());
             }
             // The speed boost stays as it is: only our own start or stop changes it.
-            if (update.sprinting != (at < history.size() ? history[at].input.sprint : sprinting)) {
-                sprinting = update.sprinting;
-                session.SetMovementSprint(sprinting);
+            if (update.sprinting != (at < history.size() ? history[at].input.sprint : Sprinting())) {
+                SetSprinting(update.sprinting);
+                session.SetMovementSprint(update.sprinting);
             }
             const bool predicted = at < history.size() ? history[at].input.gliding : Gliding();
             if (predicted == update.gliding)
@@ -464,7 +464,9 @@ namespace perlin {
     }
 
     void LocalPlayer::JavaAttackKnockback(GameSession& session) {
+        bool sprinting = Sprinting();
         physics::java189::ApplyAttackSlowdown(state, sprinting, javaSprintTicks);
+        SetSprinting(sprinting);
         session.javaPlayer.SetSprintingAttribute(false);
     }
 

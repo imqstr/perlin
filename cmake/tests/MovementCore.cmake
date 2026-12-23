@@ -11,11 +11,14 @@ perlin_selftest(version_rules_selftest
 file(GLOB PERLIN_MOVEMENT_SYSTEM_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/*.cpp")
 add_library(perlin_movement_systems OBJECT ${PERLIN_MOVEMENT_SYSTEM_SOURCES})
-target_include_directories(perlin_movement_systems PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_include_directories(perlin_movement_systems PRIVATE
+    src "${CMAKE_CURRENT_BINARY_DIR}/generated" "${glm_SOURCE_DIR}")
 target_compile_features(perlin_movement_systems PRIVATE cxx_std_23)
 target_link_libraries(perlin_movement_systems PRIVATE EnTT::EnTT)
-foreach(name IN ITEMS crawling flight gliding swimming)
-    perlin_selftest(${name}_selftest tests/${name}_selftest.cpp $<TARGET_OBJECTS:perlin_movement_systems>)
+foreach(name IN ITEMS crawling flight gliding player_tick sneaking sprinting swimming)
+    perlin_selftest(${name}_selftest tests/${name}_selftest.cpp
+        $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
+    target_include_directories(${name}_selftest PRIVATE "${glm_SOURCE_DIR}")
     target_link_libraries(${name}_selftest PRIVATE EnTT::EnTT)
 endforeach()
 

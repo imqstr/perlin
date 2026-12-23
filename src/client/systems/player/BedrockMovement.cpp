@@ -2,41 +2,33 @@
 #include "client/systems/player/MovementState.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
 #include "client/systems/player/component/ArmorFlyEnabled.hpp"
-#include "client/systems/player/component/Climbing.hpp"
+#include "client/systems/player/component/Blind.hpp"
 #include "client/systems/player/component/CrawlRequest.hpp"
 #include "client/systems/player/component/FlightRequest.hpp"
 #include "client/systems/player/component/FlightToggleEnabled.hpp"
-#include "client/systems/player/component/ForcedSneak.hpp"
+#include "client/systems/player/component/FreezeImmune.hpp"
 #include "client/systems/player/component/GlideRequest.hpp"
-#include "client/systems/player/component/Headroom.hpp"
+#include "client/systems/player/component/Hungry.hpp"
 #include "client/systems/player/component/Instabuild.hpp"
-#include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/component/ItemUseSlowdown.hpp"
+#include "client/systems/player/component/JumpStarted.hpp"
 #include "client/systems/player/component/Passenger.hpp"
-#include "client/systems/player/component/SwimBlocked.hpp"
-#include "client/systems/player/component/SwimInput.hpp"
+#include "client/systems/player/component/Simulated.hpp"
+#include "client/systems/player/component/SneakRequest.hpp"
+#include "client/systems/player/component/SprintRequest.hpp"
 #include "client/systems/player/component/SwimRequest.hpp"
+#include "client/systems/player/component/Teleported.hpp"
+#include "client/systems/player/component/Terrain.hpp"
+#include "client/systems/player/component/TouchInput.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
 #include "world/item/Items.hpp"
 
-#include "client/systems/blocks/BlockCollision.hpp"
-#include "world/movement/PowderSnow.hpp"
-#include "world/movement/java/1.8.9/Physics.hpp"
-#include "world/movement/java/1.12.2/Physics.hpp"
-#include "world/movement/Scaffolding.hpp"
-#include "world/movement/SineTable.hpp"
-#include "world/movement/StatusEffect.hpp"
 #include "protocol/Packets.hpp"
-#include "world/level/block/BlockPalette.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
 #include "util/Env.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
-#include <iostream>
-#include <iomanip>
-#include <limits>
-#include <sstream>
 #include <string_view>
 #include <utility>
 #include "util/Log.hpp"
@@ -58,16 +50,176 @@ namespace perlin {
             return !chest.Empty() && item.glides && chest.damage < item.maxDurability - 1;
         }
 
-        movement::Headroom SenseHeadroom(const physics::State& state, const physics::World& world) {
-            using movement::Headroom;
-            if (physics::PoseFits(state, world, physics::kStandHeight))
-                return Headroom::Standing;
-            if (physics::PoseFits(state, world, physics::kSneakHeight))
-                return Headroom::Sneaking;
-            return physics::PoseFits(state, world, physics::kCrawlHeight) ? Headroom::Crawling
-                                                                          : Headroom::None;
+        bool PlaysAs(GameSession& session, int gameMode) {
+            return session.GameType() == gameMode ||
+                   (session.GameType() == 5 && session.World().Settings().worldGameMode == gameMode);
         }
+
+        std::string_view ItemName(const GameSession::ItemStackInfo& item) {
+            std::string_view name = item.Empty() ? std::string_view{} : item.name;
+            if (name.starts_with("minecraft:"))
+                name.remove_prefix(10);
+            return name;
+        }
+
+        bool WearsLeather(GameSession& session) {
+            for (const auto& piece : session.GetArmor()) {
+                const std::string_view name = ItemName(piece);
+                if (name == "leather_helmet" || name == "leather_chestplate" || name == "leather_leggings" ||
+                    name == "leather_boots")
+                    return true;
+            }
+            return false;
+        }
+
+        // What the server decides about the next step. The systems add what the player does.
+        physics::Input ServerInput(GameSession& session, bool flying) {
+            const auto flags = session.Player().ActorFlags();
+            physics::Input in;
+            in.immobile = session.Player().IsImmobile();
+            in.flying = flying;
+            in.creativeFlight = PlaysAs(session, 1);
+            in.canClimb = (flags[0] & proto::FlagsMetadataFlags1::CanClimb) != 0;
+            in.wallClimbing = (flags[0] & proto::FlagsMetadataFlags1::Wallclimbing) != 0;
+            in.actorMovementFlags = static_cast<uint8_t>(flags[0]);
+            in.pushTowardsClosestSpace =
+                (flags[1] & proto::FlagsMetadataFlags2::PushTowardsClosestSpace) != 0;
+            in.gravity.hasGravity = (flags[0] & proto::FlagsMetadataFlags1::AffectedByGravity) != 0;
+            in.canStandOnPowderSnow = ItemName(session.GetArmorItem(3)) == "leather_boots";
+            return in;
+        }
+
+        physics::Attributes ServerAttributes(GameSession& session,
+                                             const std::vector<GameSession::EffectState>& effects) {
+            physics::Attributes attributes;
+            attributes.flySpeed = session.Player().FlySpeed();
+            attributes.verticalFlySpeed = session.Player().VFlySpeed();
+            attributes.airDrag = session.Player().AirDragAttribute();
+            attributes.waterWalkSpeedEnchant = session.WaterWalkSpeedEnchant();
+            attributes.soulSpeed = session.SoulSpeedEnchant() > 0;
+            attributes.underwaterSpeed = session.Player().UnderwaterMovementSpeedAttribute();
+            attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
+            for (const auto& effect : effects) {
+                if (effect.id == 8)
+                    attributes.jumpBoost = effect.amplifier + 1;
+                else if (effect.id == 24)
+                    attributes.levitation = effect.amplifier + 1;
+                else if (effect.id == 27)
+                    attributes.slowFalling = true;
+                else if (effect.id == 33)
+                    attributes.weaving = true;
+            }
+            return attributes;
+        }
+
+        // What the player did this tick, in the order the server has always received it.
+        class MoveReport {
+        public:
+            MoveReport(const entt::registry& actors, entt::entity self) : actors(actors), self(self) {}
+
+            std::vector<uint32_t> Flags() {
+                const auto& stick = actors.get<movement::StickInput>(self);
+                const bool left = stick.strafe < 0.0f, right = stick.strafe > 0.0f;
+                const bool forward = stick.forward > 0.0f, back = stick.forward < 0.0f;
+                Add(forward, {InputFlag::Up});
+                Add(back, {InputFlag::Down});
+                Add(left, {InputFlag::Left});
+                Add(right, {InputFlag::Right});
+                Add(forward && left, {Flag::UpLeft});
+                Add(forward && right, {Flag::UpRight});
+                Add(back && left, {Flag::DownLeft});
+                Add(back && right, {Flag::DownRight});
+
+                const auto& jump = actors.get<movement::JumpInput>(self);
+                Add(jump.held, {Flag::JumpDown, Flag::Jumping, Flag::JumpCurrentRaw, Flag::WantUp});
+                Add(Is<movement::JumpStarted>(), {Flag::StartJumping});
+                Add(jump.pressed, {Flag::JumpPressedRaw});
+                Add(jump.released, {Flag::JumpReleasedRaw});
+
+                const auto& sneak = actors.get<movement::SneakInput>(self);
+                Add(sneak.held, {Flag::Sneaking, Flag::SneakDown, Flag::SneakCurrentRaw, Flag::WantDown});
+                AddRequest<movement::SneakRequest>(Flag::StartSneaking, Flag::StopSneaking);
+                Add(sneak.pressed, {Flag::SneakPressedRaw});
+                Add(sneak.released, {Flag::SneakReleasedRaw});
+
+                Add(actors.get<movement::SprintInput>(self).held, {Flag::SprintDown});
+                Add(Is<movement::Sprinting>(), {Flag::Sprinting});
+                AddRequest<movement::SprintRequest>(Flag::StartSprinting, Flag::StopSprinting);
+                AddRequest<movement::SwimRequest>(Flag::StartSwimming, Flag::StopSwimming);
+                AddRequest<movement::CrawlRequest>(Flag::StartCrawling, Flag::StopCrawling);
+                AddRequest<movement::GlideRequest>(Flag::StartGliding, Flag::StopGliding);
+
+                const auto& state = actors.get<physics::State>(self);
+                const bool startsSpin = actors.get<physics::Input>(self).riptideLevel > 0;
+                const bool spun = startsSpin || actors.get<movement::PreviousState>(self).state.spinAttack;
+                Add(startsSpin, {Flag::StartSpinAttack});
+                Add(spun && !state.spinAttack, {Flag::StopSpinAttack});
+
+                Add(Is<movement::Flying>() && jump.held, {Flag::Ascend});
+                Add(Is<movement::Flying>() && sneak.held, {Flag::Descend});
+                AddRequest<movement::FlightRequest>(InputFlag::StartFlying, InputFlag::StopFlying);
+                Add(state.horizontalCollision, {Flag::HorizontalCollision});
+                Add(state.verticalCollision, {Flag::VerticalCollision});
+                return std::move(flags);
+            }
+
+        private:
+            template <class T> bool Is() const {
+                return actors.all_of<T>(self);
+            }
+            void Add(bool on, std::initializer_list<uint32_t> added) {
+                if (on)
+                    flags.insert(flags.end(), added);
+            }
+            template <class Request> void AddRequest(uint32_t start, uint32_t stop) {
+                if (const auto* request = actors.try_get<Request>(self))
+                    flags.push_back(*request == Request::Start ? start : stop);
+            }
+
+            const entt::registry& actors;
+            entt::entity self;
+            std::vector<uint32_t> flags;
+        };
     }
+
+    // The player's keys, stick and camera become components.
+    void LocalPlayer::ReadInput(const GameSession& session, const InputManager& input, const Camera& camera) {
+        const bool asleep = session.Player().Sleeping();
+        actors.emplace_or_replace<movement::StickInput>(
+            self, asleep ? 0.0f : input.Axis(Action::Forward, Action::Back),
+            asleep ? 0.0f : input.Axis(Action::Right, Action::Left));
+        actors.get<movement::JumpInput>(self).update(!asleep && input.IsDown(Action::Jump));
+        actors.get<movement::SneakInput>(self).update(sneakToggle ? sneakLatch : input.IsDown(Action::Sneak));
+        actors.get<movement::SprintInput>(self).update(
+            sprintToggle ? sprintLatch || input.InjectedDown(Action::Sprint) : input.IsDown(Action::Sprint));
+        movement::setFlag<movement::TouchInput>(actors, self, input.Device() == InputDevice::Touch);
+        actors.emplace_or_replace<movement::Look>(self, camera.yaw, camera.pitch);
+        if (itemSlow && input.IsDown(Action::Use) && (!itemSlowUntil || tickCounter < itemSlowUntil))
+            actors.emplace_or_replace<movement::ItemUseSlowdown>(self, itemSlowModifier);
+        else
+            actors.remove<movement::ItemUseSlowdown>(self);
+    }
+
+    // What the server says about the player becomes components.
+    void LocalPlayer::ReadSession(GameSession& session,
+                                  const std::vector<GameSession::EffectState>& effects) {
+        const auto& abilities = session.Player();
+        const auto vitals = session.GetVitals();
+        movement::setFlag<movement::Hungry>(actors, self,
+                                            vitals.known && vitals.hunger <= 6.0f && !abilities.MayFly());
+        movement::setFlag<movement::Blind>(actors, self,
+                                           std::ranges::contains(effects, 15, &GameSession::EffectState::id));
+        movement::setFlag<movement::ArmorFlyEnabled>(actors, self, EnablesFlight(session.GetArmorItem(1)));
+        movement::setFlag<movement::FlightToggleEnabled>(
+            actors, self, abilities.MayFly() && !session.Spectator() && !rideLock);
+        movement::setFlag<movement::Instabuild>(actors, self, abilities.Instabuild());
+        movement::setFlag<movement::Passenger>(actors, self, rideLock);
+        movement::setFlag<movement::FreezeImmune>(actors, self, WearsLeather(session) || PlaysAs(session, 6));
+        actors.get<movement::SneakSpeed>(self).swiftSneak = session.SwiftSneakEnchant();
+        actors.emplace_or_replace<physics::Input>(self, ServerInput(session, Flying()));
+        actors.emplace_or_replace<physics::Attributes>(self, ServerAttributes(session, effects));
+    }
+
     void LocalPlayer::Tick(GameSession& session, const InputManager& input, const Camera& cameraIn,
                            const physics::World& world, const BeforeTick& beforeTick) {
         if (session.gameEdition() == SessionEdition::Java) {
@@ -109,327 +261,44 @@ namespace perlin {
         if (beforeTick)
             beforeTick();
         previous = state;
-        const physics::State before = state;
         const auto effects = session.GetEffects();
-        const bool currentWater = physics::TouchingWater(state, world);
-        const bool itemSlow =
-            this->itemSlow && input.IsDown(Action::Use) && (!itemSlowUntil || tickCounter < itemSlowUntil);
-
-        const float forward = asleep ? 0.0f : input.Axis(Action::Forward, Action::Back);
-        const float strafe = asleep ? 0.0f : input.Axis(Action::Right, Action::Left);
-        const bool jump = !asleep && input.IsDown(Action::Jump);
-        const bool sneakHeldKey = input.IsDown(Action::Sneak);
-        const bool sneakKey = sneakToggle ? sneakLatch : sneakHeldKey;
-        if (rideLock && sneakKey && !sneakHeld && !(session.Player().InputLocks() & 256u))
+        const bool simulate = session.ColumnSettled(static_cast<int>(std::floor(state.x)) >> 4,
+                                                    static_cast<int>(std::floor(state.z)) >> 4) &&
+                              !asleep && !dimensionChanging;
+        ReadInput(session, input, camera);
+        ReadSession(session, effects);
+        actors.emplace_or_replace<movement::InputTick>(self, nextTick);
+        movement::setFlag<movement::Simulated>(actors, self, simulate);
+        movement::setFlag<movement::Teleported>(actors, self, tickTeleport.has_value());
+        if (rideLock && actors.get<movement::SneakInput>(self).pressed &&
+            !(session.Player().InputLocks() & 256u))
             session.Actions().SendLeaveVehicle();
-        const bool sprintHeldKey = input.IsDown(Action::Sprint);
-        const bool sprintKey =
-            sprintToggle ? (sprintLatch || input.InjectedDown(Action::Sprint)) : sprintHeldKey;
 
-        const bool wasSprinting = sprinting;
-
-        const bool sneakScaled = (sneakKey || sneaking) && !Flying() && !Swimming();
-        physics::MoveVector move =
-            physics::ProcessMoveInput(forward, strafe, sneakScaled, currentWater, 1.0f, sneakSpeed);
-        // CameraInputTransformSystem follows normalized/sneak-scaled input and precedes
-        // ItemUseSlowdownApplySystem in the matched 1.26.51 client.
-        const float moveLength = std::sqrt(move.forward * move.forward + move.strafe * move.strafe);
-        if (!asleep && !rideLock && moveLength > std::numeric_limits<float>::epsilon()) {
-            if (cameraScheme == 1) {
-                const float cy = glm::radians(cameraControlYaw);
-                const float wx = move.forward * std::cos(cy) - move.strafe * std::sin(cy);
-                const float wz = move.forward * std::sin(cy) + move.strafe * std::cos(cy);
-                camera.yaw = glm::degrees(std::atan2(wz, wx));
-                forcedYaw = camera.yaw;
-                camera.pitch = 0.0f;
-                forcedPitch = camera.pitch;
-                move.forward = moveLength;
-                move.strafe = 0.0f;
-            } else if (cameraScheme == 2) {
-                camera.pitch = 0.0f;
-                forcedPitch = camera.pitch;
-                const float coordinate = physics::bds::detail::Round(
-                    physics::bds::detail::Round((cameraControlYaw - camera.yaw) * 0.017453292f) * 10430.378f);
-                const float sine = physics::bds::CurrentSineEntry(physics::bds::SineIndex(coordinate));
-                const float cosine = physics::bds::CurrentSineEntry(
-                    physics::bds::SineIndex(physics::bds::detail::Round(coordinate + 16384.0f)));
-                const float relativeForward = move.forward * cosine - move.strafe * sine;
-                move.strafe = move.strafe * cosine + move.forward * sine;
-                move.forward = relativeForward;
-            } else if (cameraScheme == 3) {
-                if (moveLength <= 0.1f) {
-                    move = {};
-                } else {
-                    camera.pitch = 0.0f;
-                    forcedPitch = camera.pitch;
-                    const float fromForward = 1.0f - move.forward;
-                    const float turn = move.forward < 0.0f ? 2.0f - fromForward : fromForward;
-                    if (turn > 0.23f) {
-                        const float shifted = turn - 1.0f;
-                        const float amount = (1.0f + shifted * shifted * shifted) * 10.0f;
-                        camera.yaw += move.strafe > 0.0f ? amount : -amount;
-                        forcedYaw = camera.yaw;
-                    }
-                    if (turn > 0.66f)
-                        move = {};
-                }
-            }
-        }
-        if (itemSlow) {
-            const float useScale = itemSlowModifier * itemSlowModifier;
-            move.forward *= useScale;
-            move.strafe *= useScale;
-        }
-
-        sneakSpeed = physics::SneakSpeed(session.SwiftSneakEnchant(), sneaking);
-
-        const GameSession::Vitals vitals = session.GetVitals();
-        tooHungryToSprint = vitals.known && vitals.hunger <= 6.0f && !session.Player().MayFly();
-        bool blind = false;
-        for (const auto& effect : effects)
-            if (effect.id == 15)
-                blind = true;
-
-        if (itemSlow) {
-            sprintTapTicks = 0;
-            // Starting use must end an existing sprint as well as prevent
-            // a new one. Retain the toggle latch so sprint can resume on release.
-            sprinting = false;
-        }
-        if (sprintTapTicks > 0)
-            --sprintTapTicks;
-
-        constexpr float kSprintAxis = 0.70710677f;
-        bool sprintIntent = sprinting, sprintStarted = false, moveStop = false;
-        if (!itemSlow && move.forward >= kSprintAxis && !tooHungryToSprint && !sprinting && !blind) {
-            if (sprintKey) {
-                sprintStarted = true;
-            } else if ((currentWater || state.onGround || Flying()) && !prevSneakInput && !prevForwardHigh) {
-
-                if (sprintTapTicks > 0)
-                    sprintStarted = true;
-                else
-                    sprintTapTicks = 7;
-            }
-            sprintIntent = sprintStarted;
-            if (sprintStarted)
-                sprintFromKey = sprintKey;
-        }
-        if (sprintIntent) {
-            moveStop = true;
-
-            const float forwardSq = move.forward * move.forward;
-            const float strafeSq = move.strafe * move.strafe;
-            const float length = std::sqrt(forwardSq + strafeSq);
-            if (move.forward > 0.0f && length >= kSprintAxis && std::fabs(move.strafe) <= kSprintAxis) {
-
-                const float requestX = std::fabs(state.requestX), requestZ = std::fabs(state.requestZ);
-                const bool stuckZ = requestZ > requestX &&
-                                    std::fabs(static_cast<float>(state.z) - state.requestFromZ) < 0.00005f;
-                const bool stuckX = requestX > requestZ &&
-                                    std::fabs(static_cast<float>(state.x) - state.requestFromX) < 0.00005f;
-                // On touch, releasing the sprint button ends the sprint it started.
-                const bool released = sprintFromKey && !sprintKey && input.Device() == InputDevice::Touch;
-                moveStop = stuckZ || stuckX || released;
-            }
-            bool stop;
-            if (Swimming())
-                stop = !currentWater;
-            else if (currentWater && jumpHeld)
-                stop = true;
-            else
-                stop = moveStop || tooHungryToSprint;
-
-            if (stop)
-                sprinting = false;
-            else if (sprintStarted)
-                sprinting = true;
-        }
-
-        const bool flyingTravel = Flying();
-        const bool wasSneaking = sneaking;
-        const auto headInWaterAt = [&](float eyeHeight) {
-            const int x = static_cast<int>(std::floor(state.x)), z = static_cast<int>(std::floor(state.z));
-            const float eyeY = static_cast<float>(state.y) + eyeHeight;
-            const int y = static_cast<int>(std::floor(eyeY));
-            const auto cell = world.Query(x, y, z);
-            if (cell.fluid != 1)
-                return false;
-
-            const int depth = cell.fluidDepth < 8 ? cell.fluidDepth + 1 : 1;
-            const float drop = static_cast<float>(depth) / 9.0f + std::bit_cast<float>(0xbde38e39u);
-            const float height = static_cast<float>(y + 1) - drop;
-            return height > eyeY;
-        };
-        const auto poseEye = [&] {
-            return static_cast<float>(Swimming() || Crawling() || Gliding() ? physics::kCrawlEye
-                                      : sneaking                            ? physics::kSneakEye
-                                                                            : physics::kStandEye);
-        };
-        const bool headInWaterBeforePose = headInWaterAt(poseEye());
-
-        const bool column = session.ColumnSettled(static_cast<int>(std::floor(state.x)) >> 4,
-                                                  static_cast<int>(std::floor(state.z)) >> 4);
-        const bool simulate = column && !asleep && !dimensionChanging;
-
-        const auto swimBox = physics::BoundingBox(state, wasSneaking);
-
-        const auto boxCentre = [](double lo, double hi) {
-            const float half = (static_cast<float>(hi) - static_cast<float>(lo)) * 0.5f;
-            return static_cast<int>(std::floor(half + static_cast<float>(lo)));
-        };
-        const auto aboveSwimBox =
-            world.Query(boxCentre(swimBox.x0, swimBox.x1), boxCentre(swimBox.y0, swimBox.y1) + 1,
-                        boxCentre(swimBox.z0, swimBox.z1));
-        const float lookPitch =
-            physics::bds::InterpolateAngle(state.previousRotation.pitch, BedrockPitch(camera.pitch), 1.0f);
-        const float lookCoordinate =
-            physics::bds::detail::Round(physics::bds::detail::Round(lookPitch * -0.017453292f) * 10430.378f);
-        const float lookY = physics::bds::CurrentSineEntry(physics::bds::SineIndex(lookCoordinate));
-        const bool canStartSwimUp =
-            lookY < 0.15f || !aboveSwimBox.isAir || aboveSwimBox.fluid != 0 || !aboveSwimBox.Empty();
-
-        const auto actorFlags = session.Player().ActorFlags();
-        const auto boots = session.GetArmorItem(3);
-        const bool leatherBoots =
-            !boots.Empty() && (boots.name == "minecraft:leather_boots" || boots.name == "leather_boots");
-        const bool canClimb = (actorFlags[0] & proto::FlagsMetadataFlags1::CanClimb) != 0;
-        const bool wallClimbing = (actorFlags[0] & proto::FlagsMetadataFlags1::Wallclimbing) != 0;
-        const auto feet = world.Query(static_cast<int>(std::floor(state.x)),
-                                      static_cast<int>(std::floor(static_cast<float>(state.y))),
-                                      static_cast<int>(std::floor(state.z)));
-        const bool onLadder = canClimb && (feet.climbable || (feet.powderSnow && leatherBoots));
-
-        actors.emplace_or_replace<movement::JumpInput>(self, jump, jump && !jumpHeld);
-        movement::setFlag<movement::ArmorFlyEnabled>(actors, self, EnablesFlight(session.GetArmorItem(1)));
-        movement::setFlag<movement::Climbing>(actors, self, wallClimbing || onLadder);
-        movement::setFlag<movement::FlightToggleEnabled>(
-            actors, self, session.Player().MayFly() && !session.Spectator() && !rideLock);
-        movement::setFlag<movement::Instabuild>(actors, self, session.Player().Instabuild());
-        movement::setFlag<movement::Passenger>(actors, self, rideLock);
-        actors.emplace_or_replace<movement::Headroom>(self, SenseHeadroom(state, world));
-        actors.emplace_or_replace<movement::SwimInput>(
-            self,
-            movement::SwimInput{
-                .headInWater = headInWaterBeforePose,
-                .touchesWater = currentWater,
-                .canDive = canStartSwimUp,
-                .sprints = sprintIntent && !moveStop,
-                .hungry = tooHungryToSprint,
-                .pushes = forward * forward + strafe * strafe >= 0.49999997f,
-                .moves = std::sqrt(move.forward * move.forward + move.strafe * move.strafe) >= kSprintAxis,
-            });
+        actors.ctx().insert_or_assign(movement::Terrain{&world});
+        ecs::run(systems->sense, actors);
         ecs::run(systems->tick, actors);
-        const auto* glide = actors.try_get<movement::Gliding>(self);
-        const bool swimming = Swimming(), crawling = Crawling();
-        const bool forcedSneak = actors.all_of<movement::ForcedSneak>(self);
-        sneaking = (sneakKey && !Flying()) || forcedSneak || crawling;
-        if (crawling || actors.all_of<movement::SwimBlocked>(self))
-            sprinting = false;
+        ecs::run(systems->prepare, actors);
 
-        physics::Input in;
-        in.immobile = session.Player().IsImmobile();
-        in.gliding = glide != nullptr;
-        in.glideLift = glide && glide->lifting;
-        in.crawl = crawling;
-        in.forceCrouch = forcedSneak;
-        if (pendingRiptide > 0 && simulate)
-            in.riptideLevel = pendingRiptide;
-        if (in.riptideLevel > 0 || state.spinAttack)
-            in.mobBoxes = mobBoxes;
-        pendingRiptide = 0;
-        in.pitch = BedrockPitch(camera.pitch);
-        in.swimming = swimming && !glide;
-        in.headInWater = headInWaterAt(poseEye());
-        in.lookY = lookY;
-        in.forward = move.forward;
-        in.strafe = move.strafe;
-        in.jump = jump;
-        in.sneak = sneakKey;
-        in.sprint = sprinting;
-        in.flying = Flying();
-        in.flyToggled = in.flying != flyingTravel;
-        in.flyUp = in.flying && jump;
-        in.flyDown = in.flying && sneakKey;
-        in.noClip = in.flying && session.Spectator();
-        in.creativeFlight = session.GameType() == 1 ||
-                            (session.GameType() == 5 && session.World().Settings().worldGameMode == 1);
-        in.canClimb = canClimb;
-        in.wallClimbing = wallClimbing;
-        in.actorMovementFlags = static_cast<uint8_t>(actorFlags[0]);
-        in.pushTowardsClosestSpace =
-            (actorFlags[1] & proto::FlagsMetadataFlags2::PushTowardsClosestSpace) != 0;
-        in.gravity.hasGravity = (actorFlags[0] & proto::FlagsMetadataFlags1::AffectedByGravity) != 0;
-        in.gravity.inScaffolding = (actorFlags[1] & proto::FlagsMetadataFlags2::InScaffolding) != 0;
-        in.gravity.overScaffolding = (actorFlags[1] & proto::FlagsMetadataFlags2::OverScaffolding) != 0;
-        in.gravity.descendThroughBlock =
-            (actorFlags[1] & proto::FlagsMetadataFlags2::FallThroughScaffolding) != 0;
-        in.canStandOnPowderSnow = leatherBoots;
-        const auto contactBox = physics::BoundingBox(state, wasSneaking);
-        const auto scaffold = physics::bds::SenseScaffolding(
-            physics::bds::CollisionBox{static_cast<float>(contactBox.x0), static_cast<float>(contactBox.y0),
-                                       static_cast<float>(contactBox.z0), static_cast<float>(contactBox.x1),
-                                       static_cast<float>(contactBox.y1), static_cast<float>(contactBox.z1)},
-            [&](int32_t x, int32_t y, int32_t z) {
-                return world.ClimberCell(x, y, z);
-            },
-            in.canStandOnPowderSnow);
-        in.gravity.inScaffolding = scaffold.inside;
-        in.gravity.overScaffolding = scaffold.over;
-        in.inAscendableBlock = scaffold.ascendable;
-        in.overDescendableBlock = scaffold.descendable;
-        in.gravity.descendThroughBlock = in.sneak && in.overDescendableBlock;
+        const auto& look = actors.get<movement::Look>(self);
+        if (look.yaw != camera.yaw)
+            forcedYaw = look.yaw;
+        if (look.pitch != camera.pitch)
+            forcedPitch = look.pitch;
+        state.yaw = BedrockYaw(look.yaw);
 
-        bool leatherArmor = false;
-        const auto armor = session.GetArmor();
-        for (const auto& piece : armor) {
-            std::string_view name = piece.name;
-            if (name.starts_with("minecraft:"))
-                name.remove_prefix(10);
-            leatherArmor |= !piece.Empty() && (name == "leather_helmet" || name == "leather_chestplate" ||
-                                               name == "leather_leggings" || name == "leather_boots");
-        }
-        const bool spectatorMode = session.GameType() == 6 ||
-                                   (session.GameType() == 5 && session.World().Settings().worldGameMode == 6);
-
-        physics::Attributes attributes;
-        GameSession::MovementAttributeState movementAttribute;
+        auto& in = actors.get<physics::Input>(self);
+        auto& attributes = actors.get<physics::Attributes>(self);
+        Record rec;
         attributes.speed =
-            session.PredictedMovementSpeed(sprinting, freezeStrength, movementAttribute, effects);
-        attributes.flySpeed = session.Player().FlySpeed();
-        attributes.verticalFlySpeed = session.Player().VFlySpeed();
-        attributes.airDrag = session.Player().AirDragAttribute();
-        attributes.waterWalkSpeedEnchant = session.WaterWalkSpeedEnchant();
-        attributes.soulSpeed = session.SoulSpeedEnchant() > 0;
-        attributes.underwaterSpeed = session.Player().UnderwaterMovementSpeedAttribute();
-        attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
-        for (const auto& effect : effects) {
-            if (effect.id == 8)
-                attributes.jumpBoost = effect.amplifier + 1;
-            else if (effect.id == 24)
-                attributes.levitation = effect.amplifier + 1;
-            else if (effect.id == 27)
-                attributes.slowFalling = true;
-            else if (effect.id == 33)
-                attributes.weaving = true;
-        }
-
-        if (predictGlideBoost && simulate)
-            in.movementEffects.push_back(
-                {nextTick, 20, static_cast<int32_t>(physics::bds::MovementEffectType::GlideBoost)});
-        predictGlideBoost = false;
+            session.PredictedMovementSpeed(Sprinting(), freezeStrength, rec.movementAttribute, effects);
         if (simulate) {
             in.movementEffects.insert(in.movementEffects.end(), futureMovementEffects.begin(),
                                       futureMovementEffects.end());
             futureMovementEffects.clear();
         }
-
-        state.yaw = BedrockYaw(camera.yaw);
         mods::PresentationOverrides::Get().ApplyMovement(in, attributes);
-        Record rec;
         rec.input = in;
         rec.attributes = attributes;
-        rec.movementAttribute = std::move(movementAttribute);
         rec.attributePresence = session.Player().MovementAttributePresence();
         const size_t recordedAttributeCount = futureAttributeUpdates.size();
         rec.attributeUpdates = futureAttributeUpdates;
@@ -450,38 +319,22 @@ namespace perlin {
         }
         futureMotion.clear();
         ApplyMotion(state, rec.motion);
-        bool groundJumpStarted = false;
-        if (simulate) {
-            groundJumpStarted = physics::Step(state, in, attributes, world);
-        } else {
-            state.vx = state.vy = state.vz = 0;
-        }
 
-        const bool drivingVehicle = TickVehicle(session, forward, strafe, jump, in.pitch, world);
-        if (rideLock) {
-            state.x = rideX;
-            state.y = rideY;
-            state.z = rideZ;
-            state.vx = state.vy = state.vz = 0;
-            state.onGround = true;
-            actors.remove<movement::Flying>(self);
-        }
-        const auto frozenBox =
-            physics::BoundingBox(state, state.collisionHeight == static_cast<float>(physics::kSneakHeight));
-        rec.freezeRising =
-            !leatherArmor && !spectatorMode &&
-            physics::bds::TouchesPowderSnow(
-                static_cast<float>(frozenBox.x0), static_cast<float>(frozenBox.y0),
-                static_cast<float>(frozenBox.z0), static_cast<float>(frozenBox.x1),
-                static_cast<float>(frozenBox.y1), static_cast<float>(frozenBox.z1), [&](int x, int y, int z) {
-                    return world.Query(x, y, z).powderSnow;
-                });
-        freezeStrength = physics::bds::FreezeStep(freezeStrength, rec.freezeRising);
-        const double horizontalTravel = std::hypot(state.x - before.x, state.z - before.z);
-        const double verticalTravel = state.y - before.y;
+        const auto& stick = actors.get<movement::StickInput>(self);
+        const bool drivingVehicle = TickVehicle(session, stick.forward, stick.strafe,
+                                                actors.get<movement::JumpInput>(self).held, in.pitch, world);
+        if (auto* passenger = actors.try_get<movement::Passenger>(self))
+            passenger->seat = {rideX, rideY, rideZ};
+        ecs::run(systems->travel, actors);
+
+        rec.freezeRising = actors.get<movement::Freezing>(self).rising;
+        if (actors.all_of<movement::JumpStarted>(self))
+            ++jumpSerial;
+        const double horizontalTravel = std::hypot(state.x - previous.x, state.z - previous.z);
+        const double verticalTravel = state.y - previous.y;
         const double horizontalVelocity = attributes.speed > 0.0f ? std::hypot(state.vx, state.vz) : 0.0;
         walkBob.Tick(horizontalTravel, horizontalVelocity, state.onGround && !Flying(),
-                     state.inWater && sprinting, verticalTravel, sneaking);
+                     state.inWater && Sprinting(), verticalTravel, Sneaking());
         // Measure the simulated step, excluding teleports and prediction corrections.
         tickTravelDistance = std::hypot(horizontalTravel, verticalTravel);
         travelDistance += tickTravelDistance;
@@ -495,101 +348,10 @@ namespace perlin {
                                        fovEffectsEnabled ? 1.0f : 0.0f));
 
         GameSession::MoveInput packet;
-        std::vector<uint32_t>& f = packet.flags;
-        const bool goLeft = strafe < 0.0f, goRight = strafe > 0.0f;
-        const bool goForward = forward > 0.0f, goBack = forward < 0.0f;
-        if (goForward)
-            f.push_back(InputFlag::Up);
-        if (goBack)
-            f.push_back(InputFlag::Down);
-        if (goLeft)
-            f.push_back(InputFlag::Left);
-        if (goRight)
-            f.push_back(InputFlag::Right);
-        if (goForward && goLeft)
-            f.push_back(Flag::UpLeft);
-        if (goForward && goRight)
-            f.push_back(Flag::UpRight);
-        if (goBack && goLeft)
-            f.push_back(Flag::DownLeft);
-        if (goBack && goRight)
-            f.push_back(Flag::DownRight);
-
-        const bool jumpInitiated =
-            !Flying() && (groundJumpStarted || (before.jumpDelay == 0 && state.jumpDelay == 9));
-        if (jump) {
-            f.push_back(Flag::JumpDown);
-            f.push_back(Flag::Jumping);
-            f.push_back(Flag::JumpCurrentRaw);
-            f.push_back(Flag::WantUp);
-        }
-        // Preserve actual takeoff across camera changes and frames spanning multiple ticks.
-        if (before.onGround || state.onGround || Flying() || rideLock || glide || tickTeleport ||
-            state.inWater || state.inLava || state.onClimbable)
-            jumpGait = false;
-        if (jumpInitiated) {
-            jumpGait = true;
-            f.push_back(Flag::StartJumping);
-            ++jumpSerial;
-        }
-        if (jump && !jumpHeld)
-            f.push_back(Flag::JumpPressedRaw);
-        if (!jump && jumpHeld)
-            f.push_back(Flag::JumpReleasedRaw);
-        jumpHeld = jump;
-
-        prevSneakInput = sneakKey;
-        prevForwardHigh = move.forward >= kSprintAxis;
-
-        if (sneakKey) {
-            f.push_back(Flag::Sneaking);
-            f.push_back(Flag::SneakDown);
-            f.push_back(Flag::SneakCurrentRaw);
-            f.push_back(Flag::WantDown);
-        }
-        if (sneaking && !wasSneaking)
-            f.push_back(Flag::StartSneaking);
-        if (!sneaking && wasSneaking)
-            f.push_back(Flag::StopSneaking);
-        if (sneakKey && !sneakHeld)
-            f.push_back(Flag::SneakPressedRaw);
-        if (!sneakKey && sneakHeld)
-            f.push_back(Flag::SneakReleasedRaw);
-        sneakHeld = sneakKey;
-
-        if (sprintKey)
-            f.push_back(Flag::SprintDown);
-        if (sprinting)
-            f.push_back(Flag::Sprinting);
-        if (sprinting && !wasSprinting)
-            f.push_back(Flag::StartSprinting);
-        if (!sprinting && wasSprinting)
-            f.push_back(Flag::StopSprinting);
-        sprintHeld = sprintKey;
-        if (const auto* request = actors.try_get<movement::SwimRequest>(self))
-            f.push_back(*request == movement::SwimRequest::Start ? Flag::StartSwimming : Flag::StopSwimming);
-        if (const auto* request = actors.try_get<movement::CrawlRequest>(self))
-            f.push_back(*request == movement::CrawlRequest::Start ? Flag::StartCrawling : Flag::StopCrawling);
-        if (const auto* request = actors.try_get<movement::GlideRequest>(self))
-            f.push_back(*request == movement::GlideRequest::Start ? Flag::StartGliding : Flag::StopGliding);
-        if (in.riptideLevel > 0)
-            f.push_back(Flag::StartSpinAttack);
-        if ((before.spinAttack || in.riptideLevel > 0) && !state.spinAttack)
-            f.push_back(Flag::StopSpinAttack);
-
-        if (Flying() && jump)
-            f.push_back(Flag::Ascend);
-        if (Flying() && sneakKey)
-            f.push_back(Flag::Descend);
-        if (const auto* request = actors.try_get<movement::FlightRequest>(self))
-            f.push_back(*request == movement::FlightRequest::Start ? InputFlag::StartFlying
-                                                                   : InputFlag::StopFlying);
+        packet.flags = MoveReport(actors, self).Flags();
         actors.remove<movement::FlightRequest>(self);
-        if (state.horizontalCollision)
-            f.push_back(Flag::HorizontalCollision);
-        if (state.verticalCollision)
-            f.push_back(Flag::VerticalCollision);
 
+        const auto& move = actors.get<physics::MoveVector>(self);
         packet.moveX = -move.strafe;
         packet.moveZ = move.forward;
         packet.rawX = asleep ? 0.0f : -input.AxisBeforeServerLocks(Action::Right, Action::Left);
@@ -599,8 +361,8 @@ namespace perlin {
         packet.analogZ = analog.forward;
         packet.device = input.Device();
         packet.interaction = input.Interaction();
-        packet.yaw = BedrockYaw(camera.yaw);
-        packet.pitch = BedrockPitch(camera.pitch);
+        packet.yaw = BedrockYaw(look.yaw);
+        packet.pitch = BedrockPitch(look.pitch);
         packet.cameraOrientation = cameraView;
         packet.eyeHeight = kPlayerEyeHeight;
         packet.position[0] = static_cast<float>(state.x);

@@ -128,7 +128,7 @@ namespace perlin {
         // run before the player entity's update sends its movement packets.
         session.javaPlayer.BeginTick();
         if (const int sprintState = session.javaPlayer.TakeSprintState(); sprintState >= 0)
-            sprinting = sprintState != 0;
+            SetSprinting(sprintState != 0);
         if (beforeTick)
             beforeTick();
         previous = state;
@@ -153,7 +153,8 @@ namespace perlin {
                                                       static_cast<int>(std::floor(state.z))))
             return;
         session.javaPlayer.TickAttackCooldown();
-        const bool oldSprint = sprinting, oldSneak = sneaking;
+        const bool oldSprint = Sprinting(), oldSneak = Sneaking();
+        bool sprinting = oldSprint, sneaking = oldSneak;
         // GuiDownloadTerrain releases every key.
         const bool keys = !session.javaPlayer.BehindTerrainScreen();
         const bool jump = keys && input.IsDown(Action::Jump);
@@ -439,11 +440,11 @@ namespace perlin {
             actors.emplace_or_replace<movement::FlightRequest>(self, movement::FlightRequest::Stop);
             reportFlight();
         }
+        SetSprinting(sprinting);
+        SetSneaking(sneaking);
         jumpHeld = jump;
         prevForwardHigh = sprintForward >= 0.8f;
         prevSneakInput = sneak;
-        sneakHeld = sneak;
-        sprintHeld = sprint;
         const double horizontal = std::hypot(state.x - previous.x, state.z - previous.z),
                      vertical = state.y - previous.y;
         walkBob.Tick(horizontal, std::hypot(state.vx, state.vz), state.onGround && !Flying(), false, vertical,

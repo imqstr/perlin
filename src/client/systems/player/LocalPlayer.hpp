@@ -11,8 +11,14 @@
 #include "world/movement/java/1.12.2/Boat.hpp"
 #include "client/systems/player/component/Crawling.hpp"
 #include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/GlideBoostRequest.hpp"
 #include "client/systems/player/component/Gliding.hpp"
+#include "client/systems/player/component/JumpGait.hpp"
+#include "client/systems/player/component/MovingPlayer.hpp"
+#include "client/systems/player/component/RiptideRequest.hpp"
 #include "client/systems/player/component/SetFlag.hpp"
+#include "client/systems/player/component/Sneaking.hpp"
+#include "client/systems/player/component/Sprinting.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
 #include "client/systems/player/component/Swimming.hpp"
 #include "client/systems/player/PlayerFov.hpp"
@@ -72,7 +78,7 @@ namespace perlin {
             return teleportSerial;
         }
         bool JumpGait() const {
-            return jumpGait && !state.onGround && !Flying();
+            return actors.all_of<movement::JumpGait>(self) && !state.onGround && !Flying();
         }
         uint32_t JumpSerial() const {
             return jumpSerial;
@@ -98,10 +104,10 @@ namespace perlin {
         void ReadEquipment(const GameSession& session);
         float EyeHeight(const GameSession& session) const;
         bool Sneaking() const {
-            return sneaking;
+            return actors.all_of<movement::Sneaking>(self);
         }
         bool Sprinting() const {
-            return sprinting;
+            return actors.all_of<movement::Sprinting>(self);
         }
         bool InWater() const {
             return state.inWater;
@@ -114,10 +120,13 @@ namespace perlin {
         }
 
         void SetCameraControl(int scheme, float cameraYaw) {
-            if (scheme != cameraScheme)
-                resetControlPitch = scheme == 2 || scheme == 4;
-            cameraScheme = scheme;
-            cameraControlYaw = cameraYaw;
+            using Scheme = movement::CameraSteering::Scheme;
+            const auto next = static_cast<Scheme>(scheme);
+            auto& steering = actors.get<movement::CameraSteering>(self);
+            if (next != steering.scheme)
+                resetControlPitch =
+                    next == Scheme::CameraRelativeStrafe || next == Scheme::PlayerRelativeStrafe;
+            steering = {next, cameraYaw};
         }
         void RequestCameraControlPitchReset() {
             resetControlPitch = true;
@@ -166,21 +175,21 @@ namespace perlin {
         void ReleaseTrident(int riptideLevel, bool raining) {
             if (riptideLevel > 0 && tickCounter - itemUseStart >= 10 && (state.inWater || raining) &&
                 !rideLock)
-                pendingRiptide = riptideLevel;
+                actors.emplace_or_replace<movement::RiptideRequest>(self, riptideLevel);
         }
 
         void UseFirework() {
             if (Gliding())
-                predictGlideBoost = true;
+                actors.emplace_or_replace<movement::GlideBoostRequest>(self);
         }
         bool SpinAttack() const {
             return state.spinAttack;
         }
         bool NeedsMobBoxes() const {
-            return pendingRiptide > 0 || state.spinAttack;
+            return actors.all_of<movement::RiptideRequest>(self) || state.spinAttack;
         }
         void SwapMobBoxes(std::vector<physics::Box>& boxes) {
-            mobBoxes.swap(boxes);
+            actors.get<movement::NearbyMobs>(self).boxes.swap(boxes);
         }
 
         void ModMotion(bool add, double x, double y, double z, bool ax, bool ay, bool az);
@@ -239,6 +248,12 @@ namespace perlin {
         void SetGliding(bool on) {
             movement::setFlag<movement::Gliding>(actors, self, on);
         }
+        void SetSprinting(bool on) {
+            movement::setFlag<movement::Sprinting>(actors, self, on);
+        }
+        void SetSneaking(bool on) {
+            movement::setFlag<movement::Sneaking>(actors, self, on);
+        }
         void ApplyServerMotion(GameSession& session, Camera& camera, GameSession::ServerMotion motion);
         void ApplyAbilityUpdates(const GameSession& session);
         void ApplyAttributeUpdates(GameSession& session);
@@ -251,6 +266,8 @@ namespace perlin {
 
         bool TickVehicle(GameSession& session, float forward, float strafe, bool jump, float riderPitch,
                          const physics::World& world);
+        void ReadInput(const GameSession& session, const InputManager& input, const Camera& camera);
+        void ReadSession(GameSession& session, const std::vector<GameSession::EffectState>& effects);
         void Tick(GameSession& session, const InputManager& input, const Camera& camera,
                   const physics::World& world, const BeforeTick& beforeTick = {});
 
@@ -293,12 +310,12 @@ namespace perlin {
         const BlockLibrary* blocksPtr = nullptr;
         int correctionReplays = 0;
         entt::registry actors;
-        const entt::entity self = actors.create();
-        physics::State& state = actors.emplace<physics::State>(self);
+        const entt::entity self = movement::spawn(actors, movement::MovingPlayer{});
+        physics::State& state = actors.get<physics::State>(self);
+        physics::State& previous = actors.get<movement::PreviousState>(self).state;
         Equipment& equipment = actors.emplace<Equipment>(self);
         const movement::MovementSystems* systems = &movement::bedrockMovement;
         EquipmentSnapshot<GameSession::ItemStackInfo> received;
-        physics::State previous;
         bool initialised = false;
         uint64_t worldSeen = 0;
         double accumulator = 0.0;
@@ -306,7 +323,6 @@ namespace perlin {
         uint64_t tickCounter = 0;
         uint64_t teleportSerial = 0;
         uint32_t jumpSerial = 0;
-        bool jumpGait = false;
         double travelDistance = 0.0;
         double tickTravelDistance = 0.0;
 
@@ -320,21 +336,13 @@ namespace perlin {
         PlayerFov fov;
         bool fovEffectsEnabled = true, fovBow = false, fovScope = false;
         uint32_t abilitiesSeq = 0;
-        bool sprinting = false;
-        bool sprintFromKey = false;
         bool tooHungryToSprint = false;
-        int cameraScheme = -1;
         std::optional<float> forcedYaw;
         std::optional<float> forcedPitch;
         bool resetControlPitch = false;
-        float cameraControlYaw = 0.0f;
         std::optional<std::array<float, 3>> cameraView;
         bool sprintToggle = false, sneakToggle = false, sprintLatch = false, sneakLatch = false;
-        bool sneaking = false;
-        float sneakSpeed = 0.3f;
         bool jumpHeld = false;
-        bool sprintHeld = false;
-        bool sneakHeld = false;
         bool rideLock = false;
         bool itemSlow = false;
         float itemSlowModifier = 0.35f;
@@ -369,16 +377,13 @@ namespace perlin {
         float eyeOffset = static_cast<float>(physics::kStandEye);
         float eyeDrop = 0.0f, eyeDropPrevious = 0.0f;
         uint64_t itemUseStart = 0;
-        int pendingRiptide = 0;
-        bool predictGlideBoost = false;
-        std::vector<physics::Box> mobBoxes;
 
         int sprintTapTicks = 0;
         int javaSprintTicks = 0;
 
         bool prevSneakInput = false, prevForwardHigh = false;
 
-        float freezeStrength = 0;
+        float& freezeStrength = actors.get<movement::Freezing>(self).strength;
         void SyncFreeze(GameSession& session);
     };
 }

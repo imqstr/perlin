@@ -1,7 +1,6 @@
 #pragma once
+#include "client/systems/player/component/Button.hpp"
 
 namespace perlin::movement {
-    struct JumpInput {
-        bool held = false, pressed = false;
-    };
+    using JumpInput = Button<struct JumpKey>;
 }

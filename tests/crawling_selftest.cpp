@@ -4,9 +4,9 @@
 #include "client/systems/player/component/ForcedSneak.hpp"
 #include "client/systems/player/component/Gliding.hpp"
 #include "client/systems/player/component/Headroom.hpp"
+#include "client/systems/player/component/MovingPlayer.hpp"
 #include "client/systems/player/component/Passenger.hpp"
 #include "client/systems/player/component/SwimBlocked.hpp"
-#include "client/systems/player/component/SwimInput.hpp"
 #include "client/systems/player/component/Swimming.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
 #include "world/movement/PlayerPhysics.hpp"
@@ -30,12 +30,8 @@ namespace {
     // A player on dry ground under a ceiling.
     struct Tunnel {
         entt::registry actors;
-        entt::entity player = actors.create();
-        physics::State& state = actors.emplace<physics::State>(player);
-
-        Tunnel() {
-            actors.emplace<SwimInput>(player);
-        }
+        entt::entity player = spawn(actors, MovingPlayer{});
+        physics::State& state = actors.get<physics::State>(player);
 
         void tick(Headroom headroom) {
             actors.emplace_or_replace<Headroom>(player, headroom);
