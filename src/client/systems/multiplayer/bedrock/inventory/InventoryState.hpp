@@ -91,7 +91,13 @@ namespace perlin::bedrock {
 
         int craftedRecipe = -1;
         std::atomic_flag pumping = ATOMIC_FLAG_INIT;
-        std::deque<std::function<bool(proto::ItemStackRequest&)>> queue;
+        using Action = std::function<bool(proto::ItemStackRequest&)>;
+        struct QueuedAction {
+            Action run;
+            bool joins = false; // sent in the same packet as the action before it
+            bool drag = false;  // starts a stack split over several slots
+        };
+        std::deque<QueuedAction> queue;
         bool closeWanted = false;
         std::map<int32_t, std::chrono::steady_clock::time_point> inFlight;
 
@@ -122,13 +128,22 @@ namespace perlin::bedrock {
         InvSnapshot CaptureInventoryLocked() const;
         void RecordInventoryPredictionLocked(InvSnapshot& snapshot);
         void RollbackInventoryLocked(const InvSnapshot& snapshot);
+        // Requests sent together build on each other: refusing one takes back every later one too.
+        void RollbackRequestsLocked(int32_t refused);
         void ForgetInventoryRequestsLocked(bool rollback);
         bool BuildLegacyInventoryLocked(const InvSnapshot& before, proto::InventoryTransactionPacket& packet);
         int WearableSwapSlotLocked(int heldAddress, bool creative);
         void RecomputeOutputLocked();
         session::ItemStackInfo& InfoLocked(int addr);
         proto::ItemV4& RawLocked(int addr);
-        void Enqueue(std::function<bool(proto::ItemStackRequest&)> op);
+        void Enqueue(Action action);
+        void EnqueueDrag(std::vector<Action> transfers);
+        struct SpreadPlan {
+            std::vector<int> targets;
+            int each = 0;
+        };
+        SpreadPlan PlanSpreadLocked(const std::vector<int>& slots, int mode);
+        bool SpreadIntoLocked(const SpreadPlan& plan, size_t target, proto::ItemStackRequest& request);
         bool SendCloseNow();
         void ResetContainerStateLocked();
         bool ItemOnCooldownLocked(const proto::ItemV4& item,

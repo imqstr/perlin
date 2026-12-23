@@ -280,7 +280,7 @@ namespace perlin {
                         continue;
                     if (r.status != ItemStackResponsesEntryStatus::Ok) {
                         if (before) {
-                            items.RollbackInventoryLocked(*before);
+                            items.RollbackRequestsLocked(r.requestId);
                             items.queue.clear();
                         }
                         Log("inventory", "request {} rejected, status {}", r.requestId,

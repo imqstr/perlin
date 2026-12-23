@@ -155,24 +155,34 @@ namespace perlin {
             items.StackAddress(action.source, src, sourceRaw);
         items.StackAddress(action.destination, dst, destinationRaw);
         request.actions.push_back(action);
+        // Until the server answers, a changed stack goes by the ID of the request that changed it. Some
+        // servers give it a new ID at once and refuse the old one in the very next action.
+        const auto rename = [&](ItemV4& raw) {
+            raw.stackId = request.requestId;
+            raw.hasStackId = true;
+        };
+        const bool renames = !items.legacyInventory;
         if (destinationInfo.Empty()) {
+            const bool split = n != sourceInfo.count;
             destinationInfo = sourceInfo;
             destinationRaw = sourceRaw;
             destinationInfo.count = n;
             destinationRaw.count = static_cast<uint16_t>(n);
-            if (n != sourceInfo.count) {
-                destinationRaw.stackId = request.requestId;
-                destinationRaw.hasStackId = true;
-            }
+            if (split || renames)
+                rename(destinationRaw);
         } else {
             destinationInfo.count += n;
             destinationRaw.count = static_cast<uint16_t>(destinationRaw.count + n);
+            if (renames)
+                rename(destinationRaw);
         }
         sourceInfo.count -= n;
         sourceRaw.count = static_cast<uint16_t>(sourceRaw.count - n);
         if (sourceInfo.count <= 0) {
             sourceInfo = GameSession::ItemStackInfo{};
             sourceRaw = ItemV4{};
+        } else if (renames) {
+            rename(sourceRaw);
         }
         return true;
     }

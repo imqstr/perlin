@@ -12,6 +12,7 @@
 #include "util/Json.hpp"
 #include "util/SimClock.hpp"
 
+#include <map>
 #include <algorithm>
 #include <bit>
 #include <cstdio>
@@ -511,8 +512,147 @@ namespace {
     };
 }
 
+namespace {
+    // A server that gives a stack a new ID on every change and refuses any request naming an old one.
+    struct StrictStacks {
+        struct Stack {
+            int count = 0;
+            int32_t id = 0;
+            int32_t request = 0;
+        };
+        std::map<std::pair<perlin::proto::ContainerSlotType, int>, Stack> slots;
+        int32_t nextId = 1000;
+
+        bool Named(const Stack& stack, int32_t quoted) const {
+            return quoted < 0 ? stack.request == quoted : stack.id == quoted;
+        }
+
+        bool Apply(const perlin::proto::ItemStackRequest& request) {
+            const auto before = slots;
+            for (const auto& action : request.actions) {
+                Stack& source = slots[{action.source.slotType.containerId, action.source.slot}];
+                Stack& target = slots[{action.destination.slotType.containerId, action.destination.slot}];
+                if (!Named(source, action.source.stackId) || !Named(target, action.destination.stackId) ||
+                    source.count < action.count || target.count + action.count > 64) {
+                    slots = before;
+                    return false;
+                }
+                source.count -= action.count;
+                target.count += action.count;
+                for (Stack* changed : {&source, &target})
+                    *changed = changed->count ? Stack{changed->count, nextId++, request.requestId} : Stack{};
+            }
+            return true;
+        }
+    };
+
+    void SplitDrag() {
+        using namespace perlin;
+        using C = proto::ContainerSlotType;
+        constexpr auto dragId = proto::ServerboundCursorItemDragPacket::kId;
+        constexpr auto requestId = proto::ItemStackRequestPacket::kId;
+        const std::vector<int> slots{18, 19, 20, 9, 10, 0, 8};
+        const auto uiWindow = static_cast<int>(proto::WindowIDVarint::Ui);
+        const auto hold = [&](InventoryRig& rig, StrictStacks& server) {
+            rig.Store(uiWindow, C::Cursor, 0, 64, 20);
+            server.slots[{C::Cursor, 0}] = {64, 20, 0};
+        };
+        const auto countAt = [](InventoryRig& rig, int slot) {
+            const auto view = rig.session.GetInventory();
+            return slot < inventory::kHotbarCount ? view.hotbar[slot].count
+                                                  : view.main[slot - inventory::kHotbarCount].count;
+        };
+
+        for (int protocol : {2193, kBedrockProtocol}) {
+            InventoryRig rig(protocol);
+            StrictStacks server;
+            hold(rig, server);
+            std::vector<uint32_t> order;
+            std::vector<uint8_t> markers;
+            rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
+                if (id != dragId && id != requestId)
+                    return;
+                order.push_back(id);
+                if (id == dragId) {
+                    markers.insert(markers.end(), body.begin(), body.end());
+                    return;
+                }
+                proto::ItemStackRequestPacket packet;
+                net::ReadStream stream(body.data(), body.size());
+                Check(proto::Read(stream, packet), "split drag: the requests decode");
+                rig.requests = packet.requests;
+            });
+            rig.session.Inventory().Spread(slots, 0);
+            if (protocol == kBedrockProtocol)
+                Check(order == std::vector<uint32_t>{dragId, requestId, dragId} &&
+                          markers == std::vector<uint8_t>{0, 1},
+                      "split drag: one packet of requests goes out between the start and stop markers");
+            else
+                Check(order == std::vector<uint32_t>{requestId},
+                      "split drag: versions without the marker only get the requests");
+            Check(rig.requests.size() == slots.size() && std::ranges::all_of(rig.requests,
+                                                                             [](const auto& r) {
+                                                                                 return r.actions.size() == 1;
+                                                                             }),
+                  "split drag: every slot has a request of its own");
+            Check(std::ranges::all_of(rig.requests,
+                                      [&](const auto& r) {
+                                          return server.Apply(r);
+                                      }),
+                  "split drag: a server that renames changed stacks accepts every request");
+            Check(server.slots[{C::Cursor, 0}].count == 1 &&
+                      std::ranges::all_of(slots,
+                                          [&](int slot) {
+                                              return countAt(rig, slot) == 9;
+                                          }) &&
+                      rig.session.GetInventory().cursor.count == 1,
+                  "split drag: both sides end with the same stacks");
+        }
+
+        for (size_t refused : {size_t{0}, size_t{3}}) {
+            InventoryRig rig;
+            StrictStacks server;
+            hold(rig, server);
+            rig.session.Inventory().Spread(slots, 0);
+            const auto requests = rig.requests;
+            Check(requests.size() == slots.size(), "refused split drag: the requests are sent");
+            proto::ItemStackResponsePacket reply;
+            for (size_t i = 0; i < requests.size(); ++i) {
+                proto::ItemStackResponsesEntry answer;
+                answer.requestId = requests[i].requestId;
+                answer.status = i < refused ? proto::ItemStackResponsesEntryStatus::Ok
+                                            : proto::ItemStackResponsesEntryStatus::Error;
+                if (i < refused)
+                    answer.containers.emplace();
+                reply.responses.push_back(answer);
+            }
+            Inject(rig.session, reply);
+            int placed = 0;
+            for (int slot : slots)
+                placed += countAt(rig, slot);
+            Check(placed == static_cast<int>(refused) * 9 &&
+                      rig.session.GetInventory().cursor.count == 64 - placed &&
+                      !rig.session.Inventory().Busy(),
+                  "refused split drag: the stacks return to the last accepted request");
+        }
+
+        InventoryRig rig;
+        StrictStacks server;
+        rig.Open(proto::WindowType::Container);
+        rig.Store(1, C::Container, 0, 40, 30);
+        rig.Store(0, C::HotbarAndInventory, 0, 50, 31);
+        rig.requests.clear();
+        server.slots = {{{C::Container, 0}, {40, 30, 0}}, {{C::HotbarAndInventory, 0}, {50, 31, 0}}};
+        rig.session.Inventory().ShiftClick(inventory::kChest0);
+        Check(rig.requests.size() == 1 && rig.requests[0].actions.size() == 2 &&
+                  server.Apply(rig.requests[0]),
+              "quick move: a stack that fills two slots names itself by the request after the first");
+    }
+}
+
 namespace perlin::selftest {
     int HandlerDispatch() {
+        SplitDrag();
         handler::CheckLoginAndPlayer();
         MountedPlayerPackets();
         HeldMapPackets();

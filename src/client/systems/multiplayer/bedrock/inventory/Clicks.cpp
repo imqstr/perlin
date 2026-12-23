@@ -8,6 +8,7 @@
 #include <iterator>
 #include <array>
 #include <iostream>
+#include <memory>
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/inventory/Actions.hpp"
 
@@ -320,61 +321,79 @@ namespace perlin {
         SwapOffhand(slot);
     }
 
+    bedrock::InventoryState::SpreadPlan
+    bedrock::InventoryState::PlanSpreadLocked(const std::vector<int>& slots, int mode) {
+        SpreadPlan plan;
+        const auto& cursor = InfoLocked(inventory::kCursor);
+        if (cursor.Empty())
+            return plan;
+        const ItemV4& cursorRaw = RawLocked(inventory::kCursor);
+        for (int address : slots) {
+            if (address < 0 || (address >= inventory::kPlayerSlots && address < inventory::kChest0) ||
+                address >= inventory::kTotal || address == inventory::kCursor ||
+                address == inventory::kOutput ||
+                !ContainerSlotAvailable(game.inventory, address, legacyInventory))
+                continue;
+            if (address >= inventory::kArmor0 && address < inventory::kOffhand &&
+                ArmorSlotOf(cursor.name) != address - inventory::kArmor0)
+                continue;
+            if (address == inventory::kOffhand && !OffhandAllowed(cursor.name, game.BedrockOffhandParity()))
+                continue;
+            if (!InfoLocked(address).Empty() && !SameStack(RawLocked(address), cursorRaw))
+                continue;
+            if (address >= inventory::kChest0 &&
+                (!(game.inventory.chestOpen || game.inventory.furnaceKind >= 0) ||
+                 address - inventory::kChest0 >= game.inventory.chestSlots ||
+                 (game.inventory.furnaceKind >= 0 && address == kFurnaceOutput)))
+                continue;
+            if (std::ranges::find(plan.targets, address) == plan.targets.end())
+                plan.targets.push_back(address);
+        }
+        if (!plan.targets.empty())
+            plan.each = mode == kSpreadOnePerSlot
+                            ? 1
+                            : std::max(1, cursor.count / static_cast<int>(plan.targets.size()));
+        return plan;
+    }
+
+    bool bedrock::InventoryState::SpreadIntoLocked(const SpreadPlan& plan, size_t target,
+                                                   ItemStackRequest& request) {
+        const auto& cursor = InfoLocked(inventory::kCursor);
+        if (target >= plan.targets.size() || cursor.Empty())
+            return false;
+        const int address = plan.targets[target];
+        const int room = StackLimit(cursor.name) - InfoLocked(address).count;
+        const int count = std::min({plan.each, room, cursor.count});
+        InventoryMover mover{*this, request};
+        if (count <= 0 || !mover.Move(inventory::kCursor, address, count))
+            return false;
+        if (game.IsCraftAddr(address))
+            RecomputeOutputLocked();
+        return true;
+    }
+
     void bedrock::InventoryState::Spread(const std::vector<int>& slots, int mode) {
         if (slots.empty())
             return;
-        Enqueue([this, slots, mode](ItemStackRequest& request) {
-            InventoryMover mover{*this, request};
-            auto& cursor = InfoLocked(inventory::kCursor);
-            if (cursor.Empty())
-                return false;
-            const ItemV4 cursorRaw = RawLocked(inventory::kCursor);
-            const int max = StackLimit(cursor.name);
-            std::vector<int> valid;
-            for (int address : slots) {
-                if (address < 0 || (address >= inventory::kPlayerSlots && address < inventory::kChest0) ||
-                    address >= inventory::kTotal || address == inventory::kCursor ||
-                    address == inventory::kOutput ||
-                    !ContainerSlotAvailable(game.inventory, address, legacyInventory))
-                    continue;
-                if (address >= inventory::kArmor0 && address < inventory::kOffhand &&
-                    ArmorSlotOf(cursor.name) != address - inventory::kArmor0)
-                    continue;
-                if (address == inventory::kOffhand &&
-                    !OffhandAllowed(cursor.name, game.BedrockOffhandParity()))
-                    continue;
-                const session::ItemStackInfo& slotItem = InfoLocked(address);
-                if (!slotItem.Empty() && !SameStack(RawLocked(address), cursorRaw))
-                    continue;
-                if (address >= inventory::kChest0 &&
-                    (!(game.inventory.chestOpen || game.inventory.furnaceKind >= 0) ||
-                     address - inventory::kChest0 >= game.inventory.chestSlots ||
-                     (game.inventory.furnaceKind >= 0 && address == kFurnaceOutput)))
-                    continue;
-                if (std::ranges::find(valid, address) == valid.end())
-                    valid.push_back(address);
-            }
-            if (valid.empty())
-                return false;
-            const int total = cursor.count;
-            const int each =
-                mode == kSpreadOnePerSlot ? 1 : std::max(1, total / static_cast<int>(valid.size()));
-            for (int address : valid) {
-                if (InfoLocked(inventory::kCursor).Empty())
-                    break;
-                const int room = max - InfoLocked(address).count;
-                const int count = std::min({each, room, InfoLocked(inventory::kCursor).count});
-                if (count <= 0)
-                    continue;
-                mover.Move(inventory::kCursor, address, count);
-            }
-            for (int address : valid)
-                if (game.IsCraftAddr(address)) {
-                    RecomputeOutputLocked();
-                    break;
-                }
-            return !request.actions.empty();
-        });
+        if (legacyInventory) {
+            Enqueue([this, slots, mode](ItemStackRequest& request) {
+                const SpreadPlan plan = PlanSpreadLocked(slots, mode);
+                bool moved = false;
+                for (size_t target = 0; target < plan.targets.size(); ++target)
+                    moved |= SpreadIntoLocked(plan, target, request);
+                return moved;
+            });
+            return;
+        }
+        // Like the game, every slot gets a request of its own and all of them share one packet.
+        const auto plan = std::make_shared<SpreadPlan>();
+        std::vector<Action> transfers;
+        for (size_t target = 0; target < slots.size(); ++target)
+            transfers.push_back([this, slots, mode, plan, target](ItemStackRequest& request) {
+                if (target == 0)
+                    *plan = PlanSpreadLocked(slots, mode);
+                return SpreadIntoLocked(*plan, target, request);
+            });
+        EnqueueDrag(std::move(transfers));
     }
-
 }
