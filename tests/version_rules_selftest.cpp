@@ -1,6 +1,7 @@
 #include "client/systems/multiplayer/session/VersionRules.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
+#include <cmath>
 #include <cstdio>
 
 using namespace perlin;
@@ -60,6 +61,25 @@ int main() {
           "only 1.8.9 wears the held item before the server answers");
     check(java189.settlesUseInTick && !java1122.settlesUseInTick && !java1201.settlesUseInTick,
           "only 1.8.9 ends an item use at the end of the tick");
+
+    check(bedrockRules.pick.entityNeedsLead && !bedrockRules.pick.farEntityCoversBlock,
+          "Bedrock prefers the block at the same distance");
+    for (const auto* rules : {&java189, &java1122, &java1201}) {
+        check(rules->pick.farEntityCoversBlock && !rules->pick.entityNeedsLead,
+              "a Java entity out of reach covers the block behind it");
+        check(rules->pick.entityMargin("minecraft:fireball") == 1.0, "a Java fireball is easy to hit");
+    }
+    check(!java189.pick.entityMargin("minecraft:arrow"), "the 1.8.9 crosshair passes through arrows");
+    check(java1122.pick.entityMargin("minecraft:zombie") == 0.0, "1.12.2 picks the entity's own box");
+
+    double clock = 0.0;
+    check(bedrockRules.dueTicks(clock, 0.08) == 1 && std::abs(clock - 0.03) < 1e-9,
+          "a tick leaves the rest of the frame on the clock");
+    check(bedrockRules.dueTicks(clock, 5.0) == 2, "Bedrock catches up on a tenth of a second at most");
+    clock = 0.0;
+    check(java189.dueTicks(clock, 0.7) == 10, "Java catches up on ten ticks at most");
+    check(java1122.dueTicks(clock, 0.02) == 0 && java1201.dueTicks(clock, 0.04) == 1,
+          "the Java clock adds up short frames");
 
     std::puts(failures ? "version rules selftest FAILED" : "version rules selftest ok");
     return failures ? 1 : 0;

@@ -171,7 +171,7 @@ namespace perlin {
             } else {
                 seat = entityRenderer.SeatPosition(seatVehicle);
             }
-            player.SetRidePosition(true, seat.x, seat.y, seat.z);
+            player.Sit(seat);
             seated = true;
         }
         frameLocals.rideViewLocked = lockView;
@@ -188,7 +188,7 @@ namespace perlin {
             }
         }
         if (!seated)
-            player.SetRidePosition(false, 0, 0, 0);
+            player.StandUp();
         const double feetY = player.State().y;
         auto& mobs = frameLocals.mobScratch;
         mobs.clear();

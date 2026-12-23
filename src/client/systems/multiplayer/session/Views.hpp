@@ -6,6 +6,7 @@
 #include "client/systems/model/EntityTracker.hpp"
 #include "client/systems/model/MapMarker.hpp"
 #include "client/systems/multiplayer/MovementSpeedEffect.hpp"
+#include "client/systems/multiplayer/session/VehicleCorrection.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaWorldEvents.hpp"
 #include "protocol/Packets.hpp"
@@ -71,15 +72,6 @@ namespace perlin::session {
         bool filtering = false;
         int32_t layout = 0;
         uint64_t serial = 0;
-    };
-
-    struct VehicleCorrection {
-        uint64_t tick = 0;
-        float pos[3] = {0, 0, 0};
-        float delta[3] = {0, 0, 0};
-        float rotation[2] = {0, 0};
-        std::optional<float> angularVelocity;
-        bool onGround = false;
     };
 
     struct ServerMotion {

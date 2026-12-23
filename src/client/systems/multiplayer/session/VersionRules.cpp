@@ -2,7 +2,9 @@
 
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
+#include "world/movement/java/1.8.9/Interaction.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace perlin::session {
@@ -17,14 +19,34 @@ namespace perlin::session {
             return pose.sleeping ? 0.2f : standing;
         }
 
+        std::optional<double> bedrockEntityMargin(std::string_view) {
+            return static_cast<double>(0.1f);
+        }
+
+        std::optional<double> modernEntityMargin(std::string_view type) {
+            const bool fireball = type == "minecraft:fireball" || type == "minecraft:small_fireball" ||
+                                  type == "minecraft:wither_skull" || type == "minecraft:dragon_fireball";
+            return fireball ? 1.0 : 0.0;
+        }
+
+        int dueBedrockTicks(double& clock, double seconds) {
+            clock += std::min(seconds, static_cast<double>(0.1f));
+            int due = 0;
+            for (; clock >= physics::kTickSeconds; ++due) {
+                clock -= physics::kTickSeconds;
+            }
+            return due;
+        }
+
         const VersionRules java189{
             .eyeHeight =
                 [](const physics::State&, const EyePose& pose) {
                     return eyeHeight(pose, 1.62f, 1.62f - 0.08f);
                 },
             .standingEye = 1.62f,
-            .pick = PickRules::Java189,
             .playerModel = PlayerModel::Java189,
+            .pick = {.entityMargin = physics::java189::interact::PickRadius, .farEntityCoversBlock = true},
+            .dueTicks = physics::java189::AdvanceTickClock,
             .playerTicksFirst = true,
             .everyUseSlows = true,
             .predictsItemWear = true,
@@ -39,8 +61,9 @@ namespace perlin::session {
                     return physics::java1122::EyeHeight(state, pose.sneaking, pose.sleeping, pose.gliding);
                 },
             .standingEye = 1.62f,
-            .pick = PickRules::JavaModern,
             .playerModel = PlayerModel::Java1122,
+            .pick = {.entityMargin = modernEntityMargin, .farEntityCoversBlock = true},
+            .dueTicks = physics::java189::AdvanceTickClock,
             .offhand = true,
             .attackCooldown = true,
             .everyUseSlows = true,
@@ -54,8 +77,9 @@ namespace perlin::session {
                     return eyeHeight(pose, 1.62f, 1.27f);
                 },
             .standingEye = 1.62f,
-            .pick = PickRules::JavaModern,
             .playerModel = PlayerModel::Java1201,
+            .pick = {.entityMargin = modernEntityMargin, .farEntityCoversBlock = true},
+            .dueTicks = physics::java189::AdvanceTickClock,
             .offhand = true,
             .attackCooldown = true,
             .everyUseSlows = true,
@@ -70,8 +94,9 @@ namespace perlin::session {
                 return eyeHeight(pose, 1.62001f, 1.62001f - 0.35f);
             },
         .standingEye = 1.62001f,
-        .pick = PickRules::Bedrock,
         .playerModel = PlayerModel::Bedrock,
+        .pick = {.entityMargin = bedrockEntityMargin, .entityNeedsLead = true},
+        .dueTicks = dueBedrockTicks,
         .easesEyeHeight = true,
         .bottomY = -64,
         .topY = 319,

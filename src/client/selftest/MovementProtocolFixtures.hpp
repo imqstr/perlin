@@ -72,11 +72,11 @@ namespace perlin {
         static void Place(LocalPlayer& player, const physics::State& state) {
             player.state = state;
             player.previous = state;
-            player.history.clear();
-            player.futureMotion.clear();
-            player.futureTeleports.clear();
-            player.futureEffectUpdates.clear();
-            player.futureAttributeUpdates.clear();
+            player.history.ticks.clear();
+            player.upcoming.motion.clear();
+            player.upcoming.teleports.clear();
+            player.upcoming.effects.clear();
+            player.upcoming.attributes.clear();
         }
         static void Wear(GameSession& session, size_t armorSlot, std::string item) {
             session.inventory.armor[armorSlot].name = std::move(item);
@@ -87,7 +87,7 @@ namespace perlin {
         }
         static void AttributeFrame(LocalPlayer& player, GameSession& session, uint64_t tick,
                                    const physics::Input& input, float freeze) {
-            LocalPlayer::Record record;
+            movement::PredictedTick record;
             record.tick = tick;
             record.input = input;
             record.freeze = freeze;
@@ -97,22 +97,22 @@ namespace perlin {
             record.attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
             record.attributes.airDrag = session.Player().AirDragAttribute();
             record.attributePresence = session.Player().MovementAttributePresence();
-            record.attributeUpdates.swap(player.futureAttributeUpdates);
+            record.attributeUpdates.swap(player.upcoming.attributes);
             record.before = record.after = player.state;
-            player.history.push_back(std::move(record));
+            player.history.ticks.push_back(std::move(record));
         }
         static size_t AttributeEvents(const LocalPlayer& player, size_t index) {
-            return player.history.at(index).attributeUpdates.size();
+            return player.history.ticks.at(index).attributeUpdates.size();
         }
         static const GameSession::MovementAttributeState& FrameMovementAttribute(const LocalPlayer& player,
                                                                                  size_t index) {
-            return player.history.at(index).movementAttribute;
+            return player.history.ticks.at(index).movementAttribute;
         }
         static const physics::State& FrameBefore(const LocalPlayer& player, size_t index) {
-            return player.history.at(index).before;
+            return player.history.ticks.at(index).before;
         }
         static size_t PendingAttributes(const LocalPlayer& player) {
-            return player.futureAttributeUpdates.size();
+            return player.upcoming.attributes.size();
         }
         static void SetRewindWindow(GameSession& session, int32_t ticks) {
             session.motionState.rewindHistorySize = ticks;
@@ -126,35 +126,35 @@ namespace perlin {
         static void EffectFrame(LocalPlayer& player, uint64_t tick,
                                 const std::vector<GameSession::EffectState>& effects,
                                 const physics::Attributes& attributes) {
-            LocalPlayer::Record record;
+            movement::PredictedTick record;
             record.tick = tick;
             record.effects = effects;
             record.attributes = attributes;
             record.before = record.after = player.state;
-            player.history.push_back(std::move(record));
+            player.history.ticks.push_back(std::move(record));
         }
         static const physics::Attributes& FrameAttributes(const LocalPlayer& player, size_t index) {
-            return player.history.at(index).attributes;
+            return player.history.ticks.at(index).attributes;
         }
         static const physics::Input& FrameInput(const LocalPlayer& player, size_t index) {
-            return player.history.at(index).input;
+            return player.history.ticks.at(index).input;
         }
         static void Replay(LocalPlayer& player, GameSession& session, size_t first) {
             player.ReplayFrom(session, first);
         }
         static const std::vector<GameSession::EffectState>& FrameEffects(const LocalPlayer& player,
                                                                          size_t index) {
-            return player.history.at(index).effects;
+            return player.history.ticks.at(index).effects;
         }
         static size_t EffectEvents(const LocalPlayer& player, size_t index) {
-            return player.history.at(index).effectUpdates.size();
+            return player.history.ticks.at(index).effectUpdates.size();
         }
         static const GameSession::EffectUpdate& EffectEvent(const LocalPlayer& player, size_t frame,
                                                             size_t index) {
-            return player.history.at(frame).effectUpdates.at(index);
+            return player.history.ticks.at(frame).effectUpdates.at(index);
         }
         static size_t PendingEffects(const LocalPlayer& player) {
-            return player.futureEffectUpdates.size();
+            return player.upcoming.effects.size();
         }
         static bool ItemSlow(const LocalPlayer& player) {
             return player.itemSlow;

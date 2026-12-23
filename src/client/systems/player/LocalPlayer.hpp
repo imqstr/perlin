@@ -7,7 +7,6 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/VehiclePhysics.hpp"
 #include "world/movement/java/1.12.2/Boat.hpp"
 #include "client/systems/player/component/Crawling.hpp"
 #include "client/systems/player/component/Flying.hpp"
@@ -16,17 +15,22 @@
 #include "client/systems/player/component/JumpGait.hpp"
 #include "client/systems/player/component/MovingPlayer.hpp"
 #include "client/systems/player/component/RiptideRequest.hpp"
+#include "client/systems/player/component/Passenger.hpp"
+#include "client/systems/player/component/PredictedTick.hpp"
+#include "client/systems/player/component/RiderInput.hpp"
 #include "client/systems/player/component/SetFlag.hpp"
 #include "client/systems/player/component/Sneaking.hpp"
 #include "client/systems/player/component/Sprinting.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
 #include "client/systems/player/component/Swimming.hpp"
+#include "client/systems/player/component/UpcomingUpdates.hpp"
+#include "client/systems/player/EyeLevel.hpp"
 #include "client/systems/player/PlayerFov.hpp"
+#include "client/systems/player/VehiclePose.hpp"
 #include "client/systems/player/PlayerCorrectionOffset.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 
 #include <chrono>
-#include <deque>
 #include <vector>
 #include <mutex>
 #include <optional>
@@ -89,7 +93,7 @@ namespace perlin {
                     static_cast<float>(state.z - previous.z)};
         }
         size_t PredictionHistorySize() const {
-            return history.size();
+            return history.ticks.size();
         }
         using TickObserver = std::function<void(uint64_t, const physics::State&, const physics::Input&)>;
         void ObserveTicks(TickObserver observer) {
@@ -116,7 +120,7 @@ namespace perlin {
             return actors.all_of<movement::Swimming>(self);
         }
         bool Riding() const {
-            return rideLock;
+            return actors.all_of<movement::Passenger>(self);
         }
 
         void SetCameraControl(int scheme, float cameraYaw) {
@@ -162,19 +166,15 @@ namespace perlin {
             itemSlow = slow;
             itemSlowModifier = slow ? modifier : 0.35f;
         }
-        void SetRidePosition(bool riding, double x, double y, double z) {
-            rideLock = riding;
-            rideX = x;
-            rideY = y;
-            rideZ = z;
-        }
+        void Sit(const glm::dvec3& seat);
+        void StandUp();
         void BeginItemUse() {
             itemUseStart = tickCounter;
         }
 
         void ReleaseTrident(int riptideLevel, bool raining) {
             if (riptideLevel > 0 && tickCounter - itemUseStart >= 10 && (state.inWater || raining) &&
-                !rideLock)
+                !Riding())
                 actors.emplace_or_replace<movement::RiptideRequest>(self, riptideLevel);
         }
 
@@ -254,22 +254,47 @@ namespace perlin {
         void SetSneaking(bool on) {
             movement::setFlag<movement::Sneaking>(actors, self, on);
         }
-        void ApplyServerMotion(GameSession& session, Camera& camera, GameSession::ServerMotion motion);
+        void ReceiveJavaMotion(GameSession& session, Camera& camera, const session::ServerMotion& motion);
+        void ReceiveBedrockMotion(GameSession& session, Camera& camera, const session::ServerMotion& motion);
+        bool ReplayTeleport(GameSession& session, const session::ServerMotion& motion);
+        bool CorrectPosition(GameSession& session, const session::ServerMotion& motion);
+        void MoveNow(GameSession& session, const session::ServerMotion& motion);
+        void ReportPose(GameSession& session) const;
+        void EnterWorld(GameSession& session, Camera& camera, const BlockLibrary& blocks);
+        void EnterJavaWorld(GameSession& session, Camera& camera, const BlockLibrary& blocks);
+        void ReadToggles(const InputManager& input);
+        void ReceiveUpdates(GameSession& session, Camera& camera);
+        void PlaceCamera(const session::VersionRules& rules, Camera& camera);
+        float SeatedEyeHeight(const GameSession& session) const;
+        void WatchPlacement(const session::ServerMotion& motion);
+        void CheckPlacement(const Level& level, const physics::World& world);
         void ApplyAbilityUpdates(const GameSession& session);
         void ApplyAttributeUpdates(GameSession& session);
         void ApplyEffectUpdates(GameSession& session);
         void ApplyMovementEffectUpdates(GameSession& session);
         void ApplyMovementFlagUpdates(GameSession& session);
-        void ApplyMotionUpdate(GameSession& session, const GameSession::MotionUpdate& update);
         void ReplayFrom(GameSession& session, size_t first);
         void ApplyVehicleCorrections(GameSession& session);
 
-        bool TickVehicle(GameSession& session, float forward, float strafe, bool jump, float riderPitch,
+        struct Driven {
+            int64_t uniqueId;
+            uint64_t runtimeId;
+            movement::VehiclePose pose;
+        };
+        std::optional<Driven> Vehicle() const;
+        void SteerVehicle(const entity::Entity* vehicle, const movement::RiderInput& rider);
+        void TickVehicle(GameSession& session, const movement::RiderInput& rider,
                          const physics::World& world);
         void ReadInput(const GameSession& session, const InputManager& input, const Camera& camera);
         void ReadSession(GameSession& session, const std::vector<GameSession::EffectState>& effects);
+        void ShowVehicle(GameSession& session);
+        void StampVehicleTick(uint64_t tick);
         void Tick(GameSession& session, const InputManager& input, const Camera& camera,
-                  const physics::World& world, const BeforeTick& beforeTick = {});
+                  const physics::World& world, const BeforeTick& beforeTick = {}) {
+            (this->*version->tick)(session, input, camera, world, beforeTick);
+        }
+        void TickBedrock(GameSession& session, const InputManager& input, const Camera& camera,
+                         const physics::World& world, const BeforeTick& beforeTick);
 
         std::optional<movement::MoveInput::JavaVehiclePose>
         TickJava1201Boat(GameSession& session, const physics::World& world, entity::Entity& mount,
@@ -278,32 +303,6 @@ namespace perlin {
         void TickJava(GameSession& session, const InputManager& input, const Camera& camera,
                       const physics::World& world, const BeforeTick& beforeTick);
 
-        struct Record {
-            uint64_t tick = 0;
-            bool simulated = false;
-            physics::Input input;
-            physics::Attributes attributes;
-            GameSession::MovementAttributeState movementAttribute;
-            std::array<bool, 4> attributePresence{};
-            std::vector<GameSession::AttributeUpdate> attributeUpdates;
-            std::vector<GameSession::EffectState> effects;
-            std::vector<GameSession::EffectUpdate> effectUpdates;
-            float yaw = 0;
-            physics::State before;
-            physics::State after;
-            std::optional<std::array<double, 3>> motion;
-            std::optional<GameSession::ServerMotion> teleport;
-
-            float freeze = 0;
-            bool freezeRising = false;
-        };
-        std::deque<Record> history;
-        std::deque<GameSession::MotionUpdate> futureMotion;
-        std::deque<GameSession::ServerMotion> futureTeleports;
-        std::vector<physics::bds::MovementEffect> futureMovementEffects;
-        std::vector<GameSession::EffectUpdate> futureEffectUpdates;
-        std::vector<GameSession::AttributeUpdate> futureAttributeUpdates;
-        std::optional<uint64_t> teleportMotionBoundary;
         std::optional<int> replayDimension;
         PlayerCorrectionOffset correctionOffset;
 
@@ -314,10 +313,20 @@ namespace perlin {
         physics::State& state = actors.get<physics::State>(self);
         physics::State& previous = actors.get<movement::PreviousState>(self).state;
         Equipment& equipment = actors.emplace<Equipment>(self);
-        const movement::MovementSystems* systems = &movement::bedrockMovement;
+        movement::PredictedTicks& history = actors.emplace<movement::PredictedTicks>(self);
+        movement::UpcomingUpdates& upcoming = actors.emplace<movement::UpcomingUpdates>(self);
+
+        // The parts of a tick that differ by version, chosen when the session starts.
+        struct Version {
+            void (LocalPlayer::*tick)(GameSession&, const InputManager&, const Camera&, const physics::World&,
+                                      const BeforeTick&);
+            void (LocalPlayer::*receive)(GameSession&, Camera&, const session::ServerMotion&);
+            const movement::MovementSystems& systems;
+        };
+        static const Version bedrockVersion, javaVersion;
+        const Version* version = &bedrockVersion;
         EquipmentSnapshot<GameSession::ItemStackInfo> received;
-        bool initialised = false;
-        uint64_t worldSeen = 0;
+        std::optional<uint64_t> worldSeen;
         double accumulator = 0.0;
         WalkBob walkBob;
         uint64_t tickCounter = 0;
@@ -326,11 +335,12 @@ namespace perlin {
         double travelDistance = 0.0;
         double tickTravelDistance = 0.0;
 
-        struct PlacementProbe {
-            bool active = false;
-            double x = 0, y = 0, z = 0;
-            uint64_t tick = 0;
-        } placement;
+        // The last far teleport. A fall soon after it is logged with the blocks below.
+        struct Placement {
+            glm::dvec3 at;
+            uint64_t tick;
+        };
+        std::optional<Placement> placement;
         TickObserver tickObserver;
 
         PlayerFov fov;
@@ -343,39 +353,15 @@ namespace perlin {
         std::optional<std::array<float, 3>> cameraView;
         bool sprintToggle = false, sneakToggle = false, sprintLatch = false, sneakLatch = false;
         bool jumpHeld = false;
-        bool rideLock = false;
         bool itemSlow = false;
         float itemSlowModifier = 0.35f;
         uint64_t itemSlowUntil = 0;
-        double rideX = 0, rideY = 0, rideZ = 0;
-
-        bool rideSeatKnown = false;
-        struct BoatRecord {
-            uint64_t tick = 0;
-            physics::vehicle::BoatInput input;
-            physics::vehicle::Boat after;
-        };
-        std::deque<BoatRecord> boatHistory;
-        physics::vehicle::Boat boat;
-        bool boatActive = false;
         physics::java1122::BoatState javaBoat;
         physics::java1201::BoatMotion javaBoatMotion;
         uint64_t javaBoatRuntime = 0, javaBoatSpawn = 0;
         uint32_t javaBoatCorrection = 0;
-        int64_t boatUid = 0;
-        uint64_t boatRuntime = 0;
-        struct HorseRecord {
-            uint64_t tick = 0;
-            physics::vehicle::HorseInput input;
-            physics::vehicle::Horse after;
-        };
-        std::deque<HorseRecord> horseHistory;
-        physics::vehicle::Horse horse;
-        bool horseActive = false;
-        int64_t horseUid = 0;
-        uint64_t horseRuntime = 0;
         float eyeOffset = static_cast<float>(physics::kStandEye);
-        float eyeDrop = 0.0f, eyeDropPrevious = 0.0f;
+        EyeLevel eyeLevel;
         uint64_t itemUseStart = 0;
 
         int sprintTapTicks = 0;

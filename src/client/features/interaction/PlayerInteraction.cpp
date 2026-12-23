@@ -223,7 +223,7 @@ namespace perlin::interaction {
             const glm::dvec3 eye = javaTickAim ? javaTickAim->eye
                                    : live      ? player.AimEye()
                                                : glm::dvec3(camera.x, camera.y, camera.z);
-            const auto pickRules = live ? live->Rules().pick : PickRules::Bedrock;
+            const auto& rules = live ? live->Rules() : session::bedrockRules;
             const glm::dvec3 look = AimDirection(f);
             aimHit = Raycast(
                 live ? live->NetLevel() : *previewLevel, blocks, aimEntities,
@@ -234,7 +234,7 @@ namespace perlin::interaction {
                 eye, look,
                 java ? physics::java189::BlockReach(creative)
                      : PickRange(creative, static_cast<int>(input.ActiveDevice())),
-                entityReach, FluidAimFor(aimedItem.name), pickRules,
+                entityReach, FluidAimFor(aimedItem.name), rules.pick,
                 live && !java ? player.PartialTick() : 1.0);
 
             if (const auto face = heldbuild::BridgeFace(look);

@@ -20,6 +20,8 @@
 #include "client/systems/player/component/Teleported.hpp"
 #include "client/systems/player/component/Terrain.hpp"
 #include "client/systems/player/component/TouchInput.hpp"
+#include "client/systems/player/correction/EffectCorrection.hpp"
+#include "client/systems/player/correction/Replay.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
 #include "world/item/Items.hpp"
 
@@ -211,30 +213,25 @@ namespace perlin {
                                            std::ranges::contains(effects, 15, &GameSession::EffectState::id));
         movement::setFlag<movement::ArmorFlyEnabled>(actors, self, EnablesFlight(session.GetArmorItem(1)));
         movement::setFlag<movement::FlightToggleEnabled>(
-            actors, self, abilities.MayFly() && !session.Spectator() && !rideLock);
+            actors, self, abilities.MayFly() && !session.Spectator() && !Riding());
         movement::setFlag<movement::Instabuild>(actors, self, abilities.Instabuild());
-        movement::setFlag<movement::Passenger>(actors, self, rideLock);
         movement::setFlag<movement::FreezeImmune>(actors, self, WearsLeather(session) || PlaysAs(session, 6));
         actors.get<movement::SneakSpeed>(self).swiftSneak = session.SwiftSneakEnchant();
         actors.emplace_or_replace<physics::Input>(self, ServerInput(session, Flying()));
         actors.emplace_or_replace<physics::Attributes>(self, ServerAttributes(session, effects));
     }
 
-    void LocalPlayer::Tick(GameSession& session, const InputManager& input, const Camera& cameraIn,
-                           const physics::World& world, const BeforeTick& beforeTick) {
-        if (session.gameEdition() == SessionEdition::Java) {
-            TickJava(session, input, cameraIn, world, beforeTick);
-            return;
-        }
+    void LocalPlayer::TickBedrock(GameSession& session, const InputManager& input, const Camera& cameraIn,
+                                  const physics::World& world, const BeforeTick& beforeTick) {
         session.TickItemCooldowns();
         const bool asleep = session.Player().Sleeping();
         const int dimension = session.World().DimensionId();
         const bool dimensionChanged = replayDimension && *replayDimension != dimension;
         replayDimension = dimension;
         const bool dimensionChanging = session.World().DimensionChanging();
-        const bool savePrediction = !asleep && !rideLock && !dimensionChanged && !dimensionChanging;
+        const bool savePrediction = !asleep && !Riding() && !dimensionChanged && !dimensionChanging;
         if (!savePrediction)
-            history.clear();
+            history.ticks.clear();
         ApplyAttributeUpdates(session);
         Camera camera = cameraIn;
         forcedYaw.reset();
@@ -244,16 +241,8 @@ namespace perlin {
             forcedPitch = camera.pitch;
         }
         const uint64_t nextTick = session.Movement().LastAuthTick() + 1;
-        std::optional<GameSession::ServerMotion> tickTeleport;
-        for (auto it = futureTeleports.begin(); it != futureTeleports.end();) {
-            if (it->tick < nextTick) {
-                tickTeleport = *it;
-                it = futureTeleports.erase(it);
-            } else {
-                ++it;
-            }
-        }
-        ApplyTeleport(state, tickTeleport);
+        const auto tickTeleport = upcoming.takeTeleport(nextTick);
+        movement::applyTeleport(state, tickTeleport);
         if (tickTeleport) {
             ++teleportSerial;
             tickTravelDistance = 0.0;
@@ -270,14 +259,14 @@ namespace perlin {
         actors.emplace_or_replace<movement::InputTick>(self, nextTick);
         movement::setFlag<movement::Simulated>(actors, self, simulate);
         movement::setFlag<movement::Teleported>(actors, self, tickTeleport.has_value());
-        if (rideLock && actors.get<movement::SneakInput>(self).pressed &&
+        if (Riding() && actors.get<movement::SneakInput>(self).pressed &&
             !(session.Player().InputLocks() & 256u))
             session.Actions().SendLeaveVehicle();
 
         actors.ctx().insert_or_assign(movement::Terrain{&world});
-        ecs::run(systems->sense, actors);
-        ecs::run(systems->tick, actors);
-        ecs::run(systems->prepare, actors);
+        ecs::run(version->systems.sense, actors);
+        ecs::run(version->systems.tick, actors);
+        ecs::run(version->systems.prepare, actors);
 
         const auto& look = actors.get<movement::Look>(self);
         if (look.yaw != camera.yaw)
@@ -288,44 +277,37 @@ namespace perlin {
 
         auto& in = actors.get<physics::Input>(self);
         auto& attributes = actors.get<physics::Attributes>(self);
-        Record rec;
+        movement::PredictedTick rec;
         attributes.speed =
             session.PredictedMovementSpeed(Sprinting(), freezeStrength, rec.movementAttribute, effects);
         if (simulate) {
-            in.movementEffects.insert(in.movementEffects.end(), futureMovementEffects.begin(),
-                                      futureMovementEffects.end());
-            futureMovementEffects.clear();
+            in.movementEffects.insert(in.movementEffects.end(), upcoming.movementEffects.begin(),
+                                      upcoming.movementEffects.end());
+            upcoming.movementEffects.clear();
         }
         mods::PresentationOverrides::Get().ApplyMovement(in, attributes);
         rec.input = in;
         rec.attributes = attributes;
         rec.attributePresence = session.Player().MovementAttributePresence();
-        const size_t recordedAttributeCount = futureAttributeUpdates.size();
-        rec.attributeUpdates = futureAttributeUpdates;
+        rec.attributeUpdates = upcoming.attributes;
         rec.effects = effects;
-        const size_t recordedEffectCount = futureEffectUpdates.size();
-        for (const auto& update : futureEffectUpdates)
-            rec.effectUpdates.push_back(AgeEffectUpdate(update, nextTick - 1));
+        for (const auto& update : upcoming.effects)
+            rec.effectUpdates.push_back(movement::aged(update, nextTick - 1));
         rec.yaw = state.yaw;
         rec.before = state;
         rec.simulated = simulate;
         rec.freeze = freezeStrength;
         rec.teleport = tickTeleport;
 
-        for (const auto& pending : futureMotion) {
-            rec.motion = pending.velocity;
-            if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
-                Log("move", "motion_apply stamp={} target={}", pending.tick, nextTick);
-        }
-        futureMotion.clear();
-        ApplyMotion(state, rec.motion);
+        rec.motion = upcoming.takeMotion();
+        movement::applyMotion(state, rec.motion);
 
         const auto& stick = actors.get<movement::StickInput>(self);
-        const bool drivingVehicle = TickVehicle(session, stick.forward, stick.strafe,
-                                                actors.get<movement::JumpInput>(self).held, in.pitch, world);
-        if (auto* passenger = actors.try_get<movement::Passenger>(self))
-            passenger->seat = {rideX, rideY, rideZ};
-        ecs::run(systems->travel, actors);
+        TickVehicle(
+            session,
+            {stick.forward, stick.strafe, actors.get<movement::JumpInput>(self).held, state.yaw, in.pitch},
+            world);
+        ecs::run(version->systems.travel, actors);
 
         rec.freezeRising = actors.get<movement::Freezing>(self).rising;
         if (actors.all_of<movement::JumpStarted>(self))
@@ -375,48 +357,25 @@ namespace perlin {
         packet.onGround = state.onGround;
 
         session.SetPose(packet.position[0], packet.position[1], packet.position[2], packet.yaw, packet.pitch);
-        if (drivingVehicle && boatActive) {
-
+        if (const auto driven = Vehicle()) {
+            const auto& vehicle = driven->pose;
             packet.eyeHeight = 0.0f;
-            packet.position[0] = boat.x;
-            packet.position[1] = boat.y;
-            packet.position[2] = boat.z;
-            packet.delta[0] = boat.vx;
-            packet.delta[1] = boat.vy;
-            packet.delta[2] = boat.vz;
-            packet.vehicleRotation = std::array<float, 2>{boat.pitch, boat.yaw};
-            packet.predictedVehicle = boatUid;
-        } else if (drivingVehicle && horseActive) {
-            const auto& h = horse.state;
-            packet.eyeHeight = 0.0f;
-            packet.position[0] = static_cast<float>(h.x);
-            packet.position[1] = static_cast<float>(h.y);
-            packet.position[2] = static_cast<float>(h.z);
-            packet.delta[0] = static_cast<float>(h.vx);
-            packet.delta[1] = static_cast<float>(h.vy);
-            packet.delta[2] = static_cast<float>(h.vz);
-            packet.vehicleRotation = std::array<float, 2>{horse.pitch, horse.yaw};
-            packet.predictedVehicle = horseUid;
+            for (int axis = 0; axis < 3; ++axis) {
+                packet.position[axis] = static_cast<float>(vehicle.position[axis]);
+                packet.delta[axis] = static_cast<float>(vehicle.velocity[axis]);
+            }
+            packet.vehicleRotation = std::array<float, 2>{vehicle.pitch, vehicle.yaw};
+            packet.predictedVehicle = driven->uniqueId;
         }
         if (session.Actions().SendMove(packet)) {
-            futureAttributeUpdates.erase(futureAttributeUpdates.begin(),
-                                         futureAttributeUpdates.begin() +
-                                             std::min(recordedAttributeCount, futureAttributeUpdates.size()));
-            futureEffectUpdates.erase(futureEffectUpdates.begin(),
-                                      futureEffectUpdates.begin() +
-                                          std::min(recordedEffectCount, futureEffectUpdates.size()));
-            if (drivingVehicle && boatActive && !boatHistory.empty())
-                boatHistory.back().tick = session.Movement().LastAuthTick();
-            if (drivingVehicle && horseActive && !horseHistory.empty())
-                horseHistory.back().tick = session.Movement().LastAuthTick();
+            upcoming.forget(rec);
+            StampVehicleTick(session.Movement().LastAuthTick());
             rec.tick = session.Movement().LastAuthTick();
             rec.after = state;
             if (tickObserver)
                 tickObserver(rec.tick, state, rec.input);
             if (savePrediction)
-                history.push_back(rec);
-            while (history.size() > 200)
-                history.pop_front();
+                history.record(std::move(rec));
         }
     }
 

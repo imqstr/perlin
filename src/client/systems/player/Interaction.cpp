@@ -1,7 +1,5 @@
 #include "client/systems/player/Interaction.hpp"
 
-#include "world/movement/java/1.8.9/Interaction.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -37,10 +35,9 @@ namespace perlin {
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                    const glm::dvec3& dirIn, double reach, double entityReach, FluidAim fluids,
-                   PickRules rules, double actorPartialTick) {
-        const bool javaEdition = rules != PickRules::Bedrock;
+                   const session::PickRules& rules, double actorPartialTick) {
         AimHit best;
-        best.distance = javaEdition ? std::max(reach, entityReach) : reach;
+        best.distance = rules.farEntityCoversBlock ? std::max(reach, entityReach) : reach;
         const double len = glm::length(dirIn);
         if (len < 1e-9)
             return best;
@@ -126,31 +123,24 @@ namespace perlin {
                 if (d.x * d.x + d.y * d.y + d.z * d.z > maxSearchDistance * maxSearchDistance)
                     continue;
             }
-            double pad = targeting::PickRadius;
-            if (rules == PickRules::Java189) {
-                const auto radius = physics::java189::interact::PickRadius(e.type);
-                if (!radius)
-                    continue;
-                pad = *radius;
-            } else if (rules == PickRules::JavaModern) {
-                const bool fireball =
-                    e.type == "minecraft:fireball" || e.type == "minecraft:small_fireball" ||
-                    e.type == "minecraft:wither_skull" || e.type == "minecraft:dragon_fireball";
-                pad = fireball ? 1.0 : 0.0;
-            }
+            const auto margin = rules.entityMargin(e.type);
+            if (!margin)
+                continue;
+            const double pad = *margin;
             const glm::vec2 wh = bounds(e);
             const double hw = wh.x * 0.5;
             const glm::dvec3 lo(feet.x - hw - pad, feet.y - pad, feet.z - hw - pad),
                 hi(feet.x + hw + pad, feet.y + wh.y + pad, feet.z + hw + pad);
             double t;
             int f;
-            const double cap =
-                javaEdition ? std::max(reach, entityReach) : (entityReach >= 0.0 ? entityReach : reach);
+            const double cap = rules.farEntityCoversBlock ? std::max(reach, entityReach)
+                               : entityReach >= 0.0       ? entityReach
+                                                          : reach;
             const double limit = std::min(best.distance, cap);
             if (RayBox(eye, dir, lo, hi, limit, t, f) &&
                 (best.kind == AimHit::Kind::Entity
                      ? t < best.distance
-                     : (javaEdition ? t < limit : targeting::EntityBeforeLimit(t, limit)))) {
+                     : (rules.entityNeedsLead ? targeting::EntityBeforeLimit(t, limit) : t < limit))) {
                 best.kind = AimHit::Kind::Entity;
                 best.entity = e.runtimeId;
                 best.distance = t;
@@ -162,9 +152,7 @@ namespace perlin {
                 best.shape.emplace_back(best.boxLo, best.boxHi);
             }
         }
-        // In Java survival an entity between the three-block entity limit and
-        // the block ray's endpoint obscures the block but is not selectable.
-        if (javaEdition && best.kind == AimHit::Kind::Entity && entityReach >= 0 &&
+        if (rules.farEntityCoversBlock && best.kind == AimHit::Kind::Entity && entityReach >= 0 &&
             best.distance > entityReach)
             return AimHit{};
         return best;

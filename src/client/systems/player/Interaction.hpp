@@ -34,6 +34,7 @@ namespace perlin {
                    const std::vector<entity::Entity>& entities,
                    const std::function<glm::vec2(const entity::Entity&)>& bounds, const glm::dvec3& eye,
                    const glm::dvec3& direction, double reach, double entityReach = -1.0,
-                   FluidAim fluids = FluidAim::None, PickRules rules = PickRules::Bedrock,
+                   FluidAim fluids = FluidAim::None,
+                   const session::PickRules& rules = session::bedrockRules.pick,
                    double actorPartialTick = 1.0);
 }

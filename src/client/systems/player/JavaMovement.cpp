@@ -132,7 +132,6 @@ namespace perlin {
         if (beforeTick)
             beforeTick();
         previous = state;
-        history.clear();
         forcedYaw.reset();
         forcedPitch.reset();
         SyncJavaRotation(camera);
@@ -226,7 +225,7 @@ namespace perlin {
         actors.emplace_or_replace<movement::JumpInput>(self, jump, jump && !jumpHeld);
         movement::setFlag<movement::FlightToggleEnabled>(actors, self,
                                                          session.Player().MayFly() && !session.Spectator());
-        ecs::run(systems->tick, actors);
+        ecs::run(version->systems.tick, actors);
         const auto reportFlight = [&] {
             if (actors.all_of<movement::FlightRequest>(self) && session.javaPlayer.SendAbilities(Flying()))
                 actors.remove<movement::FlightRequest>(self);
@@ -304,8 +303,9 @@ namespace perlin {
                                !session.javaWorld.CameraEntity();
         if (!driveBoat)
             javaBoatRuntime = 0;
-        if (modern || java1201)
-            rideSeatKnown = javaBoatMounted;
+        auto* passenger = actors.try_get<movement::Passenger>(self);
+        if (passenger)
+            passenger->seatKnown = javaBoatMounted;
         if (asleep || session.javaWorld.CameraEntity()) {
             state.vx = state.vy = state.vz = 0;
             sprinting = false;
@@ -394,10 +394,10 @@ namespace perlin {
             state.z = seat[2];
             state.vx = state.vy = state.vz = 0;
             state.hasBox = false;
-        } else if (rideLock) {
-            state.x = rideX;
-            state.y = rideY;
-            state.z = rideZ;
+        } else if (passenger) {
+            state.x = passenger->seat.x;
+            state.y = passenger->seat.y;
+            state.z = passenger->seat.z;
             state.vx = state.vy = state.vz = 0;
             state.hasBox = false;
         } else {
