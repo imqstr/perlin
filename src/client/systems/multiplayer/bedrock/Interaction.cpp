@@ -471,7 +471,9 @@ namespace perlin {
         a.hand = game.attackOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Attack;
-        a.playerPos = V(eye);
+        // The position of the last movement tick, like every other action. The eye is drawn between two
+        // ticks, a place the server never saw a moving player at, and it can refuse the hit for that.
+        a.playerPos = game.HeadPos(eye);
         a.clickPos = V(click);
         p.transaction.transactionData = a;
         return game.Send(p);
@@ -493,7 +495,7 @@ namespace perlin {
         a.hand = game.useOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Interact;
-        a.playerPos = V(eye);
+        a.playerPos = game.HeadPos(eye);
         a.clickPos = V(click);
         p.transaction.transactionData = a;
         Log("interact", "entity {}", targetRuntimeId);

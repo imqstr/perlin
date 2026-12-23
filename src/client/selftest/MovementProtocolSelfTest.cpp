@@ -104,6 +104,30 @@ namespace perlin::selftest {
                     "latency replies encode the native nanosecond timestamp and server flag");
             rig.session.SetSentTap({});
         }
+        {
+            Rig rig;
+            rig.move.position[0] = 3;
+            rig.session.Actions().SendMove(rig.move);
+            const auto ticked = rig.attempts.back().position;
+            std::vector<proto::TransactionTransactionDataCase1> sent;
+            rig.session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
+                proto::InventoryTransactionPacket packet;
+                net::ReadStream stream(bytes.data(), bytes.size());
+                if (id == packet.kId && proto::Read(stream, packet))
+                    if (const auto* data = std::get_if<proto::TransactionTransactionDataCase1>(
+                            &packet.transaction.transactionData))
+                        sent.push_back(*data);
+            });
+            // The frame is drawn between two ticks while the player moves.
+            const float eye[3] = {3.14f, 65.7f, 0.2f}, click[3] = {5, 65, 0};
+            rig.session.Actions().SendAttackEntity(9, eye, click);
+            rig.session.Actions().SendInteractEntity(9, eye, click);
+            t.Equal(sent.size(), size_t{2}, "a hit and an interaction are sent");
+            for (const auto& action : sent)
+                t.Check(action.playerPos.x == ticked.x && action.playerPos.y == ticked.y &&
+                            action.playerPos.z == ticked.z && action.clickPos.x == click[0],
+                        "acting on an entity reports the position of the last movement tick");
+        }
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(protocol);
             rig.session.NetLevel().EnsureChunk(0, 0);
