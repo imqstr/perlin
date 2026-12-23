@@ -23,16 +23,16 @@ namespace perlin::entity {
     }
 
     void flyBedrockProjectiles(
-        Query<ReadWrite<Actor>, ReadWrite<Transform>, ReadWrite<PreviousTransform>, ReadWrite<Velocity>,
-              ReadWrite<Projectile>, Without<Collected>, Maybe<CollisionBox>>
+        Query<ReadWrite<ProjectileView>, ReadWrite<Transform>, ReadWrite<PreviousTransform>,
+              ReadWrite<Velocity>, ReadWrite<Projectile>, Without<Collected>, Maybe<CollisionBox>>
             projectiles,
         Shared<BlockCollision> blocks) {
-        for (const auto [actor, e, transform, previous, velocity, projectile] : projectiles.each()) {
+        for (const auto [actor, view, transform, previous, velocity, projectile] : projectiles.each()) {
             const auto* box = projectiles.find<CollisionBox>(actor);
             if (!predicted(velocity, projectile)) {
                 continue;
             }
-            const bool resting = ageProjectile(e, projectile);
+            const bool resting = ageProjectile(view, projectile);
             const auto correction = projectile.correction * 0.5;
             const bool corrects = glm::dot(correction, correction) > 1e-10;
             if (resting && !corrects) {
@@ -52,7 +52,7 @@ namespace perlin::entity {
             }
             if (!corrects) {
                 projectile.correction = glm::dvec3(0.0);
-            } else if (moveProjectile(e, transform, projectile, correction,
+            } else if (moveProjectile(view, transform, projectile, correction,
                                       sweep(*blocks, transform.pos, correction))) {
                 projectile.correction -= correction;
             } else {
@@ -67,10 +67,10 @@ namespace perlin::entity {
             }
             const auto delta = next - transform.pos;
             if (const auto contact = sweep(*blocks, transform.pos, delta)) {
-                moveProjectile(e, transform, projectile, delta, contact);
+                moveProjectile(view, transform, projectile, delta, contact);
                 continue;
             }
-            turnTowardsVelocity(e, velocity);
+            turnTowardsVelocity(view, velocity);
             transform.pos = next;
             velocity.vel = motion::AdvanceVelocity(velocity.vel, projectile.profile, water, false);
         }

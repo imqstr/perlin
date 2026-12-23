@@ -67,14 +67,16 @@ namespace perlin::entity {
                 if (falling)
                     receiveFalling(transform, previous, velocity, *falling, next.pos, onGround);
                 else
-                    receiveProjectile(e, transform, previous, velocity, *projectile, next.pos, onGround);
+                    receiveProjectile(world.get<ProjectileView>(actor), transform, previous, velocity,
+                                      *projectile, next.pos, onGround);
                 transform.pitch = next.pitch;
                 transform.yaw = next.yaw;
                 transform.headYaw = next.headYaw;
             } else if (restart || !ticked) {
                 world.remove<Interpolation>(actor);
                 if (projectile)
-                    placeProjectile(e, velocity, *projectile, next.pos, onGround, restart);
+                    placeProjectile(world.get<ProjectileView>(actor), velocity, *projectile, next.pos,
+                                    onGround, restart);
                 if (falling)
                     placeFalling(velocity, *falling, next.pos, onGround);
                 transform = {next};
@@ -137,7 +139,7 @@ namespace perlin::entity {
             world.emplace_or_replace<ServerPose>(actor, next);
             actors->set<OnGround>(actor, onGround);
             if (onGround && projectile) {
-                world.get<Actor>(actor).projGrounded = true;
+                world.get<ProjectileView>(actor).projGrounded = true;
                 stopProjectile(world.get<Velocity>(actor), *projectile);
             }
             return;
@@ -203,15 +205,15 @@ namespace perlin::entity {
         if (actor == entt::null)
             return false;
         auto& world = actors->world;
-        auto& e = world.get<Actor>(actor);
         const auto* motion = world.try_get<JavaMotion>(actor);
-        if (e.spawnSerial != mount.spawnSerial ||
+        if (world.get<Actor>(actor).spawnSerial != mount.spawnSerial ||
             (motion && motion->javaVehicleCorrectionSerial != mount.javaVehicleCorrectionSerial))
             return false;
 
         if (paddles) {
-            e.props.Set("java_left_paddle", (*paddles)[0] ? 1.f : 0.f);
-            e.props.Set("java_right_paddle", (*paddles)[1] ? 1.f : 0.f);
+            auto& props = world.get_or_emplace<Properties>(actor).props;
+            props.Set("java_left_paddle", (*paddles)[0] ? 1.f : 0.f);
+            props.Set("java_right_paddle", (*paddles)[1] ? 1.f : 0.f);
         }
 
         auto& transform = world.get<Transform>(actor);
@@ -275,7 +277,7 @@ namespace perlin::entity {
             if (headYaw)
                 transform.headYaw = server.headYaw = *headYaw;
             if (onGround && projectile) {
-                e.projGrounded = true;
+                world.get<ProjectileView>(actor).projGrounded = true;
                 stopProjectile(velocity, *projectile);
             }
             if (falling) {
@@ -352,7 +354,6 @@ namespace perlin::entity {
             glm::dot(velocity, velocity) > 4096.0)
             return;
         auto& world = actors->world;
-        auto& e = world.get<Actor>(actor);
         auto& moving = world.get<Velocity>(actor);
         moving.vel = velocity;
         auto* java = world.try_get<JavaMotion>(actor);
@@ -371,28 +372,33 @@ namespace perlin::entity {
                 moving.vel.y = 0.0;
         }
         if (auto* projectile = world.try_get<Projectile>(actor))
-            launchProjectile(e, world.get<Transform>(actor).pos, moving, *projectile,
-                             onGround.value_or(false), java != nullptr);
-        if (e.isItem)
+            launchProjectile(world.get<ProjectileView>(actor), world.get<Transform>(actor).pos, moving,
+                             *projectile, onGround.value_or(false), java != nullptr);
+        if (world.get<Actor>(actor).isItem)
             world.get_or_emplace<DroppedItem>(actor);
     }
 
     void EntityTracker::SetFuseLength(uint64_t rid, int ticks) {
-        if (auto* e = FindActor(rid); e && e->type == "minecraft:tnt")
-            e->fuseTicks = std::clamp(ticks, 0, 72000);
+        const auto actor = actors->find(rid);
+        if (actor == entt::null)
+            return;
+        if (auto* fuse = actors->world.try_get<Fuse>(actor))
+            fuse->fuseTicks = std::clamp(ticks, 0, 72000);
     }
 
     void EntityTracker::ArrowShake(uint64_t rid) {
         const auto actor = actors->find(rid);
-        if (actor == entt::null || actors->world.get<Actor>(actor).type != "minecraft:arrow")
+        if (actor == entt::null)
             return;
-        auto& e = actors->world.get<Actor>(actor);
-        e.arrowShakeTicks = 7;
-        e.arrowStopped = true;
-        if (auto* projectile = actors->world.try_get<Projectile>(actor)) {
-            projectile->motionFresh = false;
-            stopProjectile(actors->world.get<Velocity>(actor), *projectile);
-        }
+        auto& world = actors->world;
+        auto* projectile = world.try_get<Projectile>(actor);
+        if (!projectile || !projectile->arrow)
+            return;
+        auto& view = world.get<ProjectileView>(actor);
+        view.arrowShakeTicks = 7;
+        view.arrowStopped = true;
+        projectile->motionFresh = false;
+        stopProjectile(world.get<Velocity>(actor), *projectile);
     }
 
     void EntityTracker::SetItemCollider(ItemCollider hit) {

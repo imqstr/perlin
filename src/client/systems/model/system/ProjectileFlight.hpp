@@ -1,29 +1,33 @@
 #pragma once
-#include "client/systems/model/EntityTracker.hpp"
 #include "client/systems/model/component/BlockCollision.hpp"
+#include "client/systems/model/component/CollisionBox.hpp"
+#include "client/systems/model/component/PreviousTransform.hpp"
 #include "client/systems/model/component/Projectile.hpp"
+#include "client/systems/model/component/ProjectileView.hpp"
+#include "client/systems/model/component/Transform.hpp"
+#include "client/systems/model/component/Velocity.hpp"
 
 #include <optional>
 
 namespace perlin::entity {
     bool predicted(const Velocity& velocity, const Projectile& projectile);
     // Counts the tick and returns whether the projectile rests.
-    bool ageProjectile(const Actor& e, Projectile& projectile);
+    bool ageProjectile(const ProjectileView& view, Projectile& projectile);
     std::optional<double> sweepBlocks(const BlockCollision& blocks, const glm::dvec3& from,
                                       const glm::dvec3& delta);
     double projectileHalfWidth(const CollisionBox* box, const Projectile& projectile);
     void noteWater(Projectile& projectile);
-    void turnTowardsVelocity(Actor& e, const Velocity& velocity);
+    void turnTowardsVelocity(ProjectileView& view, const Velocity& velocity);
 
     // Moves up to the first contact and returns whether the way was free.
-    bool moveProjectile(Actor& e, Transform& transform, Projectile& projectile, const glm::dvec3& delta,
-                        std::optional<double> contact);
+    bool moveProjectile(ProjectileView& view, Transform& transform, Projectile& projectile,
+                        const glm::dvec3& delta, std::optional<double> contact);
 
-    void receiveProjectile(Actor& e, Transform& transform, PreviousTransform& previous, Velocity& velocity,
-                           Projectile& projectile, const glm::dvec3& pos, bool onGround);
-    void placeProjectile(Actor& e, Velocity& velocity, Projectile& projectile, const glm::dvec3& pos,
-                         bool onGround, bool restart);
-    void launchProjectile(Actor& e, const glm::dvec3& pos, Velocity& velocity, Projectile& projectile,
-                          bool onGround, bool java);
+    void receiveProjectile(ProjectileView& view, Transform& transform, PreviousTransform& previous,
+                           Velocity& velocity, Projectile& projectile, const glm::dvec3& pos, bool onGround);
+    void placeProjectile(ProjectileView& view, Velocity& velocity, Projectile& projectile,
+                         const glm::dvec3& pos, bool onGround, bool restart);
+    void launchProjectile(ProjectileView& view, const glm::dvec3& pos, Velocity& velocity,
+                          Projectile& projectile, bool onGround, bool java);
     void stopProjectile(Velocity& velocity, Projectile& projectile);
 }

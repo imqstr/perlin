@@ -103,5 +103,36 @@ int main() {
     checkBosses();
     actors.Clear();
     checkBosses();
+
+    // A reused snapshot slot keeps nothing of the actor that was in it.
+    std::vector<perlin::entity::Entity> slots;
+    for (const char* type : {"minecraft:tnt", "minecraft:arrow", "minecraft:slime", "minecraft:boat"}) {
+        add(1, type);
+        actors.ArrowShake(1);
+        actors.SetBoundingBox(1, 1, 1);
+        actors.SetProperty(1, "test:key", 1);
+        actors.Snapshot(slots);
+        assert(slots.size() == 1 && slots[0].boxSent && slots[0].javaEdition && slots[0].props.size() == 1);
+        assert((slots[0].fuseTicks == 80) == (slots[0].type == "minecraft:tnt"));
+        assert(slots[0].arrowStopped == (slots[0].type == "minecraft:arrow"));
+        actors.Clear();
+        actors.AddEntity(2, 2, "minecraft:cow", {}, 0, 0, 0, 0, 1, 0, 0, 0);
+        actors.Snapshot(slots);
+        const auto& cow = slots[0];
+        assert(slots.size() == 1 && cow.runtimeId == 2 && cow.fuseTicks == -1 && !cow.arrowStopped);
+        assert(cow.arrowShakeTicks == 0 && !cow.boxSent && cow.boxWidth == -1 && !cow.javaEdition);
+        assert(cow.props.empty() && cow.onGround && !cow.ticked);
+        actors.Clear();
+    }
+    local.type = "minecraft:tnt";
+    local.variables = {{"test", 1.f}};
+    assert(actors.UpsertLocalActor(localId, local));
+    actors.SetFlags(localId, 1);
+    local.type = "minecraft:cow";
+    local.variables.clear();
+    assert(actors.UpsertLocalActor(localId, local));
+    actors.Snapshot(slots);
+    assert(slots.size() == 1 && slots[0].localOnly && slots[0].flags == 0);
+    assert(slots[0].molangVariables.empty());
     SimClock::ExitVirtual();
 }

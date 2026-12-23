@@ -14,15 +14,16 @@ namespace perlin::entity {
         }
     }
 
-    void flyJavaProjectiles(Query<ReadWrite<Actor>, ReadWrite<Transform>, ReadWrite<Velocity>,
+    void flyJavaProjectiles(Query<ReadWrite<ProjectileView>, ReadWrite<Transform>, ReadWrite<Velocity>,
                                   ReadWrite<Projectile>, Without<Collected>>
                                 projectiles,
                             Shared<BlockCollision> blocks) {
-        for (const auto [actor, e, transform, velocity, projectile] : projectiles.each()) {
+        for (const auto [actor, view, transform, velocity, projectile] : projectiles.each()) {
             if (!predicted(velocity, projectile)) {
                 continue;
             }
-            const bool resting = ageProjectile(e, projectile) || glm::dot(velocity.vel, velocity.vel) < 1e-10;
+            const bool resting =
+                ageProjectile(view, projectile) || glm::dot(velocity.vel, velocity.vel) < 1e-10;
             const auto correction = projectile.correction * 0.5;
             const bool corrects = glm::dot(correction, correction) > 1e-10;
             if (resting && !corrects) {
@@ -31,7 +32,7 @@ namespace perlin::entity {
             const glm::dvec3 next = transform.pos + correction + velocity.vel;
             if (!corrects) {
                 projectile.correction = glm::dvec3(0.0);
-            } else if (moveProjectile(e, transform, projectile, correction,
+            } else if (moveProjectile(view, transform, projectile, correction,
                                       sweepBlocks(*blocks, transform.pos, correction))) {
                 projectile.correction -= correction;
             } else {
@@ -46,7 +47,7 @@ namespace perlin::entity {
             }
             const auto delta = next - transform.pos;
             if (const auto contact = sweepBlocks(*blocks, transform.pos, delta)) {
-                moveProjectile(e, transform, projectile, delta, contact);
+                moveProjectile(view, transform, projectile, delta, contact);
                 continue;
             }
             transform.pos = next;

@@ -8,10 +8,8 @@
 #include "client/systems/model/component/Death.hpp"
 #include "client/systems/model/component/Falling.hpp"
 #include "client/systems/model/component/Interpolation.hpp"
-#include "client/systems/model/component/OnGround.hpp"
 #include "client/systems/model/component/ServerPose.hpp"
 #include "client/systems/model/component/Squish.hpp"
-#include "client/systems/model/component/Ticked.hpp"
 #include "client/systems/model/system/ActorTick.hpp"
 #include "client/systems/model/system/FallingMotion.hpp"
 
@@ -80,7 +78,10 @@ namespace perlin::entity {
 
         void assignType(entt::entity actor, const std::string& type) {
             world.get<Actor>(actor).type = type;
-            set<Squish>(actor, type == "minecraft:slime" || type == "minecraft:magma_cube");
+            const bool slime = type == "minecraft:slime" || type == "minecraft:magma_cube";
+            set<Squish>(actor, slime);
+            set<SquishView>(actor, slime);
+            set<Rowing>(actor, type == "minecraft:boat" || type == "minecraft:chest_boat");
             set<Boss>(actor, type == "minecraft:wither" || type == "minecraft:ender_dragon");
         }
 
@@ -178,14 +179,6 @@ namespace perlin::entity {
             changed();
             order.shrink_to_fit();
             solids.shrink_to_fit();
-        }
-
-        void read(entt::entity actor, Entity& out) const {
-            reader.read(actor, out);
-            out.onGround = world.all_of<OnGround>(actor);
-            out.ticked = world.all_of<Ticked>(actor);
-            out.boxSent = world.all_of<CollisionBox>(actor);
-            out.javaEdition = world.all_of<JavaMotion>(actor);
         }
 
         void markDying(entt::entity actor, double now) {

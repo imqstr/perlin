@@ -1,17 +1,24 @@
 #include "client/systems/model/system/StartTickSystem.hpp"
 
 namespace perlin::entity {
-    void startTick(Query<Read<Transform>, ReadWrite<PreviousTransform>, ReadWrite<Actor>> actors,
-                   Change<Ticked> ticked) {
-        for (const auto [actor, transform, previous, e] : actors.each()) {
+    void startTick(Query<Read<Transform>, ReadWrite<PreviousTransform>> actors,
+                   Query<Read<Transform>, Without<Ticked>> fresh, Change<Ticked> ticked,
+                   Query<ReadWrite<ProjectileView>> projectiles, Query<ReadWrite<Fuse>> fuses) {
+        for (const auto [actor, transform, previous] : actors.each()) {
             previous.set(transform);
-            e.prevFlightAngles = e.flightAngles;
-            ticked.set(actor, true);
-            if (e.fuseTicks > 0) {
-                --e.fuseTicks;
+        }
+        for (const auto [actor, transform] : fresh.each()) {
+            ticked.put(actor);
+        }
+        for (const auto [actor, view] : projectiles.each()) {
+            view.prevFlightAngles = view.flightAngles;
+            if (view.arrowShakeTicks > 0) {
+                --view.arrowShakeTicks;
             }
-            if (e.arrowShakeTicks > 0) {
-                --e.arrowShakeTicks;
+        }
+        for (const auto [actor, fuse] : fuses.each()) {
+            if (fuse.fuseTicks > 0) {
+                --fuse.fuseTicks;
             }
         }
     }

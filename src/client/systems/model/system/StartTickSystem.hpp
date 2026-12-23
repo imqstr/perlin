@@ -1,11 +1,15 @@
 #pragma once
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/model/component/Fuse.hpp"
+#include "client/systems/model/component/PreviousTransform.hpp"
+#include "client/systems/model/component/ProjectileView.hpp"
 #include "client/systems/model/component/Ticked.hpp"
+#include "client/systems/model/component/Transform.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::entity {
     using namespace ecs;
 
-    void startTick(Query<Read<Transform>, ReadWrite<PreviousTransform>, ReadWrite<Actor>> actors,
-                   Change<Ticked> ticked);
+    void startTick(Query<Read<Transform>, ReadWrite<PreviousTransform>> actors,
+                   Query<Read<Transform>, Without<Ticked>> fresh, Change<Ticked> ticked,
+                   Query<ReadWrite<ProjectileView>> projectiles, Query<ReadWrite<Fuse>> fuses);
 }

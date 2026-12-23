@@ -1,5 +1,8 @@
 #pragma once
 #include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/model/component/OnGround.hpp"
+#include "client/systems/model/component/Self.hpp"
+#include "client/systems/model/component/Ticked.hpp"
 
 #include <entt/entity/registry.hpp>
 #include <tuple>
@@ -11,32 +14,41 @@ namespace perlin::entity {
     template <class... Core, class... Extra> class ActorReader<ActorView<Core...>, ActorView<Extra...>> {
     public:
         explicit ActorReader(entt::registry& world)
-            : core(world.storage<Core>()...), extras(world.storage<Extra>()...) {
+            : columns(world.storage<Core>()..., world.storage<Extra>()..., world.storage<OnGround>(),
+                      world.storage<Ticked>(), world.storage<Self>()) {
             static_cast<void>(world.group<Core...>());
         }
 
         void read(entt::entity actor, Entity& out) const {
-            const auto index = std::get<0>(core).index(actor);
+            const auto index = column<Transform>().index(actor);
             ((static_cast<Core&>(out) = at<Core>(index)), ...);
             ((static_cast<Extra&>(out) = findOr<Extra>(actor, absent)), ...);
+            out.onGround = column<OnGround>().contains(actor);
+            out.ticked = column<Ticked>().contains(actor);
+            out.isSelf = column<Self>().contains(actor);
+            out.boxSent = column<CollisionBox>().contains(actor);
+            out.javaEdition = column<JavaMotion>().contains(actor);
+            out.localOnly = column<LocalOnly>().contains(actor);
         }
 
     private:
         template <class Component> using Column = const entt::storage_for_t<Component>&;
 
+        template <class Component> Column<Component> column() const {
+            return std::get<Column<Component>>(columns);
+        }
+
         template <class Component> const Component& at(std::size_t index) const {
             constexpr auto page = entt::component_traits<Component>::page_size;
-            return std::get<Column<Component>>(core).raw()[index / page][index % page];
+            return column<Component>().raw()[index / page][index % page];
         }
 
         template <class Component>
         const Component& findOr(entt::entity actor, const Component& fallback) const {
-            const auto& column = std::get<Column<Component>>(extras);
-            return column.contains(actor) ? column.get(actor) : fallback;
+            return column<Component>().contains(actor) ? column<Component>().get(actor) : fallback;
         }
 
         static inline const ActorView<Extra...> absent{};
-        std::tuple<Column<Core>...> core;
-        std::tuple<Column<Extra>...> extras;
+        std::tuple<Column<Core>..., Column<Extra>..., Column<OnGround>, Column<Ticked>, Column<Self>> columns;
     };
 }

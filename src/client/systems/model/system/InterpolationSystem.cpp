@@ -32,13 +32,13 @@ namespace perlin::entity {
         }
     }
 
-    void interpolate(Query<Read<Actor>, Read<Velocity>, ReadWrite<Transform>, ReadWrite<Interpolation>,
-                           Without<Collected, DroppedItem, Falling>, Maybe<Projectile>>
+    void interpolate(Query<Read<Velocity>, ReadWrite<Transform>, ReadWrite<Interpolation>,
+                           Without<Collected, DroppedItem, Falling, LocalOnly, Self>, Maybe<Projectile>>
                          moving,
                      Change<Interpolation> interpolations) {
-        for (const auto [actor, e, velocity, transform, motion] : moving.each()) {
+        for (const auto [actor, velocity, transform, motion] : moving.each()) {
             const auto* projectile = moving.find<Projectile>(actor);
-            if (e.isSelf || e.localOnly || (projectile && predicted(velocity, *projectile))) {
+            if (projectile && predicted(velocity, *projectile)) {
                 continue;
             }
             if (motion.queued) {

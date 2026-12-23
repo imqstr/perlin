@@ -3,9 +3,15 @@
 
 #include "client/systems/model/BedrockRiderRotation.hpp"
 #include "client/systems/model/component/CollisionBox.hpp"
+#include "client/systems/model/component/Fuse.hpp"
 #include "client/systems/model/component/JavaMotion.hpp"
+#include "client/systems/model/component/LocalOnly.hpp"
 #include "client/systems/model/component/MoveSerial.hpp"
 #include "client/systems/model/component/PreviousTransform.hpp"
+#include "client/systems/model/component/ProjectileView.hpp"
+#include "client/systems/model/component/Properties.hpp"
+#include "client/systems/model/component/Rowing.hpp"
+#include "client/systems/model/component/SquishView.hpp"
 #include "client/systems/model/component/Transform.hpp"
 #include "client/systems/model/component/Velocity.hpp"
 #include <algorithm>
@@ -166,15 +172,8 @@ namespace perlin::entity {
         uint64_t runtimeId = 0;
         uint64_t spawnSerial = 0;
         int64_t uniqueId = 0;
-        bool projBlocked = false, projGrounded = false, arrowStopped = false, flightKnown = false;
-        glm::vec2 flightAngles{0.0f}, prevFlightAngles{0.0f};
-        int arrowShakeTicks = 0, fuseTicks = -1;
-        float squish = 0.0f, prevSquish = 0.0f;
         std::string type;
         bool isPlayer = false;
-        bool localOnly = false;
-        SnapshotProperties<float> molangVariables;
-        bool isSelf = false;
         bool spectator = false;
         std::optional<uint8_t> javaSkinParts;
         std::string name, uuid;
@@ -214,7 +213,6 @@ namespace perlin::entity {
         BedrockRiderRotation riderRotation;
         float riderRootYOffset = 0;
         std::optional<JavaPassengerSeat> javaSeat;
-        std::array<float, 2> javaRowing{};
         std::string mainHand, offHand;
         std::string mainHandHeadTexture, offHandHeadTexture;
         int mainHandAux = 0, offHandAux = 0;
@@ -225,8 +223,6 @@ namespace perlin::entity {
         // default brown).
         int64_t armorColor[4] = {-1, -1, -1, -1};
         std::shared_ptr<const SkinData> skin;
-        SnapshotProperties<float> props;
-        SnapshotProperties<std::string> propText;
         struct Attribute {
             float min = 0, value = 0, max = 0;
         };
@@ -248,12 +244,15 @@ namespace perlin::entity {
     template <class... Components> struct ActorView : Components... {};
     // Every actor has the core.
     using ActorCore = ActorView<Transform, PreviousTransform, Velocity, MoveSerial, Actor>;
-    using ActorExtras = ActorView<CollisionBox, JavaMotion>;
+    using ActorExtras =
+        ActorView<CollisionBox, JavaMotion, ProjectileView, Fuse, SquishView, Rowing, Properties, LocalOnly>;
 
     // One actor as rendering and gameplay read it.
     struct Entity : ActorCore, ActorExtras {
         bool onGround = true;
         bool ticked = false;
+        bool isSelf = false;
+        bool localOnly = false;
         bool boxSent = false;
         bool javaEdition = false;
 
@@ -460,8 +459,7 @@ namespace perlin::entity {
         std::string_view localSpearItem;
         int localSpearSlot = -1;
         ServerAnimations localServerAnimations;
-        SnapshotProperties<float> localProps;
-        SnapshotProperties<std::string> localPropText;
+        Properties localProperties;
         emotes::Playback localEmote;
     };
 

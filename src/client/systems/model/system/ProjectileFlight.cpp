@@ -10,10 +10,10 @@ namespace perlin::entity {
         return projectile.heardFromServer || glm::dot(velocity.vel, velocity.vel) > 1e-8;
     }
 
-    bool ageProjectile(const Actor& e, Projectile& projectile) {
+    bool ageProjectile(const ProjectileView& view, Projectile& projectile) {
         projectile.ticksSinceServer = std::min(projectile.ticksSinceServer + 1, 1000000);
         projectile.motionAge = std::min(projectile.motionAge + 1, 1000000);
-        return e.arrowStopped || e.projGrounded || e.projBlocked ||
+        return view.arrowStopped || view.projGrounded || view.projBlocked ||
                std::min(projectile.ticksSinceServer, projectile.motionAge) > motion::kMaxPredictionTicks;
     }
 
@@ -45,7 +45,7 @@ namespace perlin::entity {
         }
     }
 
-    void turnTowardsVelocity(Actor& e, const Velocity& velocity) {
+    void turnTowardsVelocity(ProjectileView& view, const Velocity& velocity) {
         if (glm::dot(velocity.vel, velocity.vel) == 0) {
             return;
         }
@@ -55,31 +55,31 @@ namespace perlin::entity {
         const glm::vec2 direction(std::atan2(-v.x, v.z) * toDegrees,
                                   -std::atan2(v.y, std::sqrt(v.x * v.x + v.z * v.z)) * toDegrees);
         // Bedrock also treats an all-zero previous rotation as uninitialised.
-        if (!e.flightKnown || e.flightAngles == glm::vec2(0)) {
-            e.prevFlightAngles = e.flightAngles = direction;
-            e.flightKnown = true;
+        if (!view.flightKnown || view.flightAngles == glm::vec2(0)) {
+            view.prevFlightAngles = view.flightAngles = direction;
+            view.flightKnown = true;
             return;
         }
         for (int i = 0; i < 2; ++i) {
-            e.flightAngles[i] += math::WrapDegrees(direction[i] - e.flightAngles[i]) * 0.2f;
+            view.flightAngles[i] += math::WrapDegrees(direction[i] - view.flightAngles[i]) * 0.2f;
         }
     }
 
-    bool moveProjectile(Actor& e, Transform& transform, Projectile& projectile, const glm::dvec3& delta,
-                        std::optional<double> contact) {
+    bool moveProjectile(ProjectileView& view, Transform& transform, Projectile& projectile,
+                        const glm::dvec3& delta, std::optional<double> contact) {
         if (!contact) {
             transform.pos += delta;
             return true;
         }
         // The server decides impact, bounce and removal.
         transform.pos += delta * *contact;
-        e.projBlocked = true;
+        view.projBlocked = true;
         projectile.correction = glm::dvec3(0.0);
         return false;
     }
 
-    void receiveProjectile(Actor& e, Transform& transform, PreviousTransform& previous, Velocity& velocity,
-                           Projectile& projectile, const glm::dvec3& pos, bool onGround) {
+    void receiveProjectile(ProjectileView& view, Transform& transform, PreviousTransform& previous,
+                           Velocity& velocity, Projectile& projectile, const glm::dvec3& pos, bool onGround) {
         const glm::dvec3 jump = pos - transform.pos;
         const glm::dvec3 delta = pos - projectile.lastServer;
         const double dist2 = glm::dot(delta, delta);
@@ -89,29 +89,28 @@ namespace perlin::entity {
             const auto end = motion::EndVelocity(delta, ticks, projectile.profile, projectile.waterTicks);
             if (glm::dot(end, end) < 4096.0) {
                 velocity.vel = end;
-                if (e.arrowShakeTicks == 0) {
-                    e.arrowStopped = false;
+                if (view.arrowShakeTicks == 0) {
+                    view.arrowStopped = false;
                 }
             }
         }
-        const bool arrow = e.type == "minecraft:arrow";
-        const bool stopped = comparable && dist2 <= 1e-10 && (arrow || e.type == "minecraft:thrown_trident");
-        if (stopped && arrow) {
-            e.arrowStopped = true;
+        const bool stopped = comparable && dist2 <= 1e-10 && projectile.sticks;
+        if (stopped && projectile.arrow) {
+            view.arrowStopped = true;
         }
-        const bool wasBlocked = e.projBlocked;
+        const bool wasBlocked = view.projBlocked;
         projectile.motionFresh = false;
         projectile.heardFromServer = true;
         projectile.lastServer = pos;
         projectile.ticksSinceServer = 0;
         projectile.waterTicks = 0;
-        e.projBlocked = false;
-        e.projGrounded = onGround || stopped;
-        if (e.projGrounded || e.arrowStopped) {
+        view.projBlocked = false;
+        view.projGrounded = onGround || stopped;
+        if (view.projGrounded || view.arrowStopped) {
             velocity.vel = glm::dvec3(0.0);
         }
         // A large correction or an impact is final. A small one is eased in while it keeps flying.
-        if (e.projGrounded || e.arrowStopped || wasBlocked || glm::dot(jump, jump) > 4.0) {
+        if (view.projGrounded || view.arrowStopped || wasBlocked || glm::dot(jump, jump) > 4.0) {
             transform.pos = pos;
             if (glm::dot(jump, jump) > 144.0) {
                 previous.prevPos = pos;
@@ -122,27 +121,29 @@ namespace perlin::entity {
         }
     }
 
-    void placeProjectile(Actor& e, Velocity& velocity, Projectile& projectile, const glm::dvec3& pos,
-                         bool onGround, bool restart) {
+    void placeProjectile(ProjectileView& view, Velocity& velocity, Projectile& projectile,
+                         const glm::dvec3& pos, bool onGround, bool restart) {
         projectile = {.profile = projectile.profile,
+                      .arrow = projectile.arrow,
+                      .sticks = projectile.sticks,
                       .heardFromServer = true,
                       .lastServer = pos,
                       .motionAge = projectile.motionAge};
-        e.projBlocked = false;
-        e.projGrounded = onGround;
+        view.projBlocked = false;
+        view.projGrounded = onGround;
         if (!restart) {
             return;
         }
-        e.flightKnown = false;
-        e.arrowStopped = onGround;
-        e.arrowShakeTicks = 0;
+        view.flightKnown = false;
+        view.arrowStopped = onGround;
+        view.arrowShakeTicks = 0;
         if (onGround) {
             velocity.vel = glm::dvec3(0.0);
         }
     }
 
-    void launchProjectile(Actor& e, const glm::dvec3& pos, Velocity& velocity, Projectile& projectile,
-                          bool onGround, bool java) {
+    void launchProjectile(ProjectileView& view, const glm::dvec3& pos, Velocity& velocity,
+                          Projectile& projectile, bool onGround, bool java) {
         const bool moving = glm::dot(velocity.vel, velocity.vel) >= 1e-8;
         // A zero spawn vector is not evidence against a subsequent position-only launch.
         projectile.motionFresh = java || moving || projectile.heardFromServer;
@@ -152,19 +153,19 @@ namespace perlin::entity {
             projectile.lastServer = pos;
             projectile.ticksSinceServer = 0;
         }
-        e.projGrounded = !moving || onGround;
-        if (e.projGrounded) {
+        view.projGrounded = !moving || onGround;
+        if (view.projGrounded) {
             stopProjectile(velocity, projectile);
         } else {
-            e.projBlocked = false;
-            if (!java && !e.flightKnown) {
-                turnTowardsVelocity(e, velocity);
+            view.projBlocked = false;
+            if (!java && !view.flightKnown) {
+                turnTowardsVelocity(view, velocity);
             }
         }
-        if (e.type == "minecraft:arrow") {
-            e.arrowStopped = e.projGrounded;
-            if (!e.arrowStopped) {
-                e.arrowShakeTicks = 0;
+        if (projectile.arrow) {
+            view.arrowStopped = view.projGrounded;
+            if (!view.arrowStopped) {
+                view.arrowShakeTicks = 0;
             }
         }
     }

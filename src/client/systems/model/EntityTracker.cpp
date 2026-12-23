@@ -29,8 +29,7 @@ namespace perlin::entity {
     void EntityTracker::Clear() {
         actors->clear();
         localServerAnimations.clear();
-        localProps = {};
-        localPropText = {};
+        localProperties = {};
         localSpearRecoil = {};
         localSpearItem = {};
         localSpearSlot = -1;
@@ -63,8 +62,7 @@ namespace perlin::entity {
 
     void EntityTracker::CopyLocalPresentation(Entity& self) const {
         self.serverAnimations = localServerAnimations;
-        self.props = localProps;
-        self.propText = localPropText;
+        static_cast<Properties&>(self) = localProperties;
         self.emote = localEmote;
     }
 
@@ -73,12 +71,14 @@ namespace perlin::entity {
     }
 
     bool EntityTracker::StartRemoteEmote(uint64_t rid, emotes::Id id) {
-        auto* actor = FindActor(rid);
-        if (!rid || rid == selfRuntime || !actor || actors->world.all_of<JavaMotion>(actors->find(rid)))
+        const auto actor = actors->find(rid);
+        if (!rid || rid == selfRuntime || actor == entt::null ||
+            actors->world.any_of<JavaMotion, Self, LocalOnly>(actor))
             return false;
-        if (!actor->isPlayer || actor->isSelf || actor->dying || actor->localOnly)
+        auto& e = actors->world.get<Actor>(actor);
+        if (!e.isPlayer || e.dying)
             return false;
-        return actor->emote.Start(id, SimClock::Now());
+        return e.emote.Start(id, SimClock::Now());
     }
 
     void EntityTracker::ClearServerAnimations() {
@@ -112,7 +112,8 @@ namespace perlin::entity {
         }
         if (const auto actor = find(rid); actor != entt::null) {
             const auto& e = world.get<Actor>(actor);
-            if (e.uniqueId == uid && e.type == type && e.uuid == uuid && !e.dying && !e.localOnly)
+            if (e.uniqueId == uid && e.type == type && e.uuid == uuid && !e.dying &&
+                !world.all_of<LocalOnly>(actor))
                 return actor;
             destroy(actor);
         }
@@ -146,7 +147,7 @@ namespace perlin::entity {
         e.mainHandAux = 0;
         e.mainHandCrossbow = {};
         e.mainHandHeadTexture.clear();
-        e.isSelf = rid == selfRuntime && rid != 0;
+        actors->set<Self>(actor, rid == selfRuntime && rid != 0);
         actors->revive(actor);
         ++world.get<MoveSerial>(actor).moveSerial;
         actors->byUnique[uid] = rid;
@@ -163,16 +164,19 @@ namespace perlin::entity {
         if (const auto profile = motion::Profile(type, javaEdition)) {
             // AddActor can resynchronise an existing runtime ID.
             if (!javaEdition) {
-                world.remove<Projectile, OnGround>(actor);
-                e.projBlocked = e.projGrounded = e.arrowStopped = e.flightKnown = false;
-                e.arrowShakeTicks = 0;
+                world.remove<Projectile, ProjectileView, OnGround>(actor);
                 world.get<Velocity>(actor) = {};
             }
-            world.get_or_emplace<Projectile>(actor, *profile);
+            const bool arrow = type == "minecraft:arrow";
+            world.get_or_emplace<Projectile>(
+                actor, Projectile{.profile = *profile,
+                                  .arrow = arrow,
+                                  .sticks = arrow || type == "minecraft:thrown_trident"});
+            world.get_or_emplace<ProjectileView>(actor);
         }
         const bool tnt = type == "minecraft:tnt";
-        if (tnt && e.fuseTicks < 0)
-            e.fuseTicks = 80;
+        if (tnt)
+            world.get_or_emplace<Fuse>(actor, 80);
         if (tnt || type == "minecraft:falling_block") {
             world.emplace_or_replace<Falling>(actor, Falling{.tnt = tnt,
                                                              .gravityFirst = tnt && !javaEdition,
@@ -224,7 +228,7 @@ namespace perlin::entity {
         auto& world = actors->world;
         const auto uid = static_cast<int64_t>(rid);
         auto actor = actors->find(rid);
-        if ((actor != entt::null && !world.get<Actor>(actor).localOnly) ||
+        if ((actor != entt::null && !world.all_of<LocalOnly>(actor)) ||
             (actors->byUnique.contains(uid) && actors->byUnique.at(uid) != rid))
             return false;
         const bool fresh = actor == entt::null || world.get<Actor>(actor).type != local.type;
@@ -235,7 +239,6 @@ namespace perlin::entity {
         }
         Actor& e = world.get<Actor>(actor);
         e.uniqueId = uid;
-        e.localOnly = true;
         const ActorPose pose{{local.x, local.y, local.z}, local.pitch, local.yaw, local.headYaw};
         auto& transform = world.get<Transform>(actor);
         world.get<PreviousTransform>(actor).set(fresh ? pose : transform);
@@ -246,7 +249,7 @@ namespace perlin::entity {
         e.scale = local.scale;
         e.nameTag = local.nameTag;
         actors->set<OnGround>(actor, local.onGround);
-        e.molangVariables.assignSorted(local.variables);
+        world.get_or_emplace<LocalOnly>(actor).molangVariables.assignSorted(local.variables);
         ++world.get<MoveSerial>(actor).moveSerial;
         world.remove<Interpolation, ServerPose>(actor);
         // Local actors are visual only: they cannot be raycast, attacked or ridden on the server.
@@ -257,7 +260,7 @@ namespace perlin::entity {
 
     bool EntityTracker::RemoveLocalActor(uint64_t rid) {
         const auto actor = actors->find(rid);
-        if (actor == entt::null || !actors->world.get<Actor>(actor).localOnly)
+        if (actor == entt::null || !actors->world.all_of<LocalOnly>(actor))
             return false;
         actors->destroy(actor);
         return true;
@@ -556,16 +559,16 @@ namespace perlin::entity {
 
     void EntityTracker::SetProperty(uint64_t rid, const std::string& key, float value) {
         if (rid && rid == selfRuntime)
-            localProps.Set(key, value);
-        if (auto* entity = FindActor(rid))
-            entity->props.Set(key, value);
+            localProperties.props.Set(key, value);
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<Properties>(actor).props.Set(key, value);
     }
 
     void EntityTracker::SetPropertyText(uint64_t rid, const std::string& key, const std::string& text) {
         if (rid && rid == selfRuntime)
-            localPropText.Set(key, text);
-        if (auto* entity = FindActor(rid))
-            entity->propText.Set(key, text);
+            localProperties.propText.Set(key, text);
+        if (const auto actor = actors->find(rid); actor != entt::null)
+            actors->world.get_or_emplace<Properties>(actor).propText.Set(key, text);
     }
 
     void EntityTracker::SetSkin(const std::string& uuid, std::shared_ptr<const SkinData> skin, bool listed) {
@@ -584,7 +587,7 @@ namespace perlin::entity {
         const auto actor = actors->find(rid);
         if (actor == entt::null)
             return false;
-        actors->read(actor, out);
+        actors->reader.read(actor, out);
         return true;
     }
 
@@ -592,25 +595,23 @@ namespace perlin::entity {
         const auto actor = actors->findUnique(uid);
         if (actor == entt::null)
             return false;
-        actors->read(actor, out);
+        actors->reader.read(actor, out);
         return true;
     }
 
     void EntityTracker::SetSelf(uint64_t rid, const std::string& uuid) {
         if (selfRuntime != rid) {
-            localProps = {};
-            localPropText = {};
+            localProperties = {};
             localEmote = {};
-            if (auto* old = FindActor(selfRuntime))
-                old->isSelf = false;
+            actors->world.clear<Self>();
             localSpearRecoil = {};
             localSpearItem = {};
             localSpearSlot = -1;
         }
         selfRuntime = rid;
         selfUuid = uuid;
-        if (auto* self = FindActor(rid))
-            self->isSelf = true;
+        if (const auto self = actors->find(rid); self != entt::null)
+            actors->set<Self>(self, true);
     }
 
     void EntityTracker::SetViewer(uint64_t rid, glm::dvec3 feet) {
@@ -652,7 +653,7 @@ namespace perlin::entity {
     void EntityTracker::Visit(const std::function<void(const Entity&)>& visit) const {
         Entity view;
         for (const auto actor : actors->ordered()) {
-            actors->read(actor, view);
+            actors->reader.read(actor, view);
             visit(view);
         }
     }
@@ -689,7 +690,7 @@ namespace perlin::entity {
         const auto& order = actors->ordered();
         out.resize(order.size());
         const auto read = [&](size_t i) {
-            actors->read(order[i], out[i]);
+            actors->reader.read(order[i], out[i]);
         };
         if (!helpers || out.size() < 512) {
             for (size_t i = 0; i < out.size(); ++i)
@@ -707,16 +708,18 @@ namespace perlin::entity {
         // Riptide needs every mob.
         const auto& candidates = includeMobs ? actors->ordered() : actors->solid();
         static const CollisionBox noBox;
+        const auto core = actors->world.view<const Actor, const Transform>();
+        const auto& boxes = actors->world.storage<CollisionBox>();
+        const auto& java = actors->world.storage<JavaMotion>();
         size_t i = 0;
         for (const auto actor : candidates) {
             if (i == out.size())
                 out.emplace_back();
-            const auto& e = actors->world.get<Actor>(actor);
-            const auto* box = actors->world.try_get<CollisionBox>(actor);
+            const auto& e = core.get<const Actor>(actor);
             const bool living = includeMobs && (e.isPlayer || e.attributes.contains("minecraft:health"));
-            if (CopyCollisionActor({e.runtimeId, e.uniqueId, e.type, actors->world.get<Transform>(actor).pos,
-                                    box ? *box : noBox, actors->world.all_of<JavaMotion>(actor), living,
-                                    e.Has(flag::Stackable), e.dying},
+            if (CopyCollisionActor({e.runtimeId, e.uniqueId, e.type, core.get<const Transform>(actor).pos,
+                                    boxes.contains(actor) ? boxes.get(actor) : noBox, java.contains(actor),
+                                    living, e.Has(flag::Stackable), e.dying},
                                    out[i]))
                 ++i;
         }
@@ -729,8 +732,8 @@ namespace perlin::entity {
         out.clear();
         for (const auto actor : actors->ordered()) {
             const auto& e = actors->world.get<Actor>(actor);
-            if (!actors->world.all_of<JavaMotion>(actor) || e.dying || e.localOnly ||
-                e.runtimeId == selfRuntime || (ridingUid != 0 && e.uniqueId == ridingUid))
+            if (!actors->world.all_of<JavaMotion>(actor) || e.dying || e.runtimeId == selfRuntime ||
+                (ridingUid != 0 && e.uniqueId == ridingUid))
                 continue;
             const bool solid = e.type == "minecraft:boat" || e.type == "minecraft:chest_boat" ||
                                e.type == "minecraft:shulker";
