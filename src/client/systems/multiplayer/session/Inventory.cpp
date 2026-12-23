@@ -21,6 +21,10 @@ namespace perlin {
         return std::exchange(inventoryWindow.chestJustOpened, false);
     }
 
+    bool GameSession::ContainerJustOpened() const {
+        return inventoryWindow.chestJustOpened || inventoryWindow.workbenchJustOpened;
+    }
+
     bool GameSession::TakeWorkbenchOpened() {
         return std::exchange(inventoryWindow.workbenchJustOpened, false);
     }

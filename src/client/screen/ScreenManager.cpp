@@ -14,27 +14,27 @@ namespace perlin::screen {
             std::unique_ptr<Screen> screen;
         };
         struct CoversGame {};
-        struct ReceivesNotices {};
+        struct InWorld {};
 
         entt::registry world;
         std::array<Screen*, kScreenCount> covering{};
-        std::array<Screen*, kScreenCount> notices{};
+        std::array<Screen*, kScreenCount> inWorld{};
         std::size_t coveringCount = 0;
-        std::size_t noticeCount = 0;
+        std::size_t inWorldCount = 0;
 
         // Registration is infrequent. Build ordered lists once and keep EnTT lookups out of the frame loop.
         void rebuild() {
-            coveringCount = noticeCount = 0;
+            coveringCount = inWorldCount = 0;
             for (auto [entity, controller] : world.view<Controller, CoversGame>().each()) {
                 covering[coveringCount++] = controller.screen.get();
             }
-            for (auto [entity, controller] : world.view<Controller, ReceivesNotices>().each()) {
-                notices[noticeCount++] = controller.screen.get();
+            for (auto [entity, controller] : world.view<Controller, InWorld>().each()) {
+                inWorld[inWorldCount++] = controller.screen.get();
             }
             const auto rank = [](Screen* screen) {
                 return std::ranges::find(kUpdateOrder, screen->GetId()) - kUpdateOrder.begin();
             };
-            std::ranges::sort(std::span{notices}.first(noticeCount), {}, rank);
+            std::ranges::sort(std::span{inWorld}.first(inWorldCount), {}, rank);
         }
     };
 
@@ -65,7 +65,7 @@ namespace perlin::screen {
             case Id::Bed:
             case Id::Chat:
             case Id::Emotes:
-                world.emplace<Registry::ReceivesNotices>(entity);
+                world.emplace<Registry::InWorld>(entity);
                 break;
             default:
                 break;
@@ -93,9 +93,16 @@ namespace perlin::screen {
         return changed;
     }
 
-    void Manager::CloseAll(std::initializer_list<Screen*> screens) {
-        for (Screen* screen : screens)
+    bool Manager::LeaveWorld(GameSession* live) {
+        bool left = false;
+        for (Screen* screen : std::span{registry->inWorld}.first(registry->inWorldCount)) {
+            if (!screen->IsOpen())
+                continue;
+            screen->Leave(live);
             Close(*screen);
+            left = true;
+        }
+        return left;
     }
 
     bool Manager::IsOpen(Id id) const {
@@ -131,7 +138,7 @@ namespace perlin::screen {
         if (owner) {
             return owner;
         }
-        for (const Screen* screen : std::span{registry->notices}.first(registry->noticeCount)) {
+        for (const Screen* screen : std::span{registry->inWorld}.first(registry->inWorldCount)) {
             if (screen->IsOpen()) {
                 return screen->GetId();
             }

@@ -39,6 +39,11 @@ namespace {
             return claim;
         }
 
+        void Leave(perlin::GameSession*) override {
+            journal.push_back(kLeft + static_cast<int>(GetId()));
+        }
+
+        static constexpr int kLeft = 100;
         Claim claim;
         std::function<void(Frame&)> onUpdate;
 
@@ -141,8 +146,14 @@ int main() {
         CHECK(!m.FrameOwner().has_value());
         journal.clear();
 
-        m.CloseAll({&title, &pause, &chat});
-        CHECK(!m.Close(chat));
+        m.Open(title);
+        m.Open(pause);
+        CHECK(m.LeaveWorld(nullptr));
+        CHECK((journal == std::vector<int>{TestScreen::kLeft + static_cast<int>(Id::Pause),
+                                           TestScreen::kLeft + static_cast<int>(Id::Chat)}));
+        CHECK(m.IsOpen(Id::Title) && !m.IsOpen(Id::Pause) && !m.IsOpen(Id::Chat));
+        CHECK(!m.LeaveWorld(nullptr));
+        journal.clear();
         CHECK(m.Find(Id::Form) == nullptr);
         CHECK(m.Find(Id::Chat) == &chat);
     }

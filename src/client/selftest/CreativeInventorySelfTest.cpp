@@ -1,9 +1,9 @@
 #include "client/selftest/Check.hpp"
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/selftest/ScreenFixture.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/screen/screens/inventory/CreativeScreen.hpp"
 #include "client/screen/screens/inventory/InventoryScreen.hpp"
-#include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
@@ -17,45 +17,6 @@
 
 namespace {
     using namespace perlin;
-
-    // Exercise the real scene layout/hit testing and inventory mouse routing
-    // without a window, graphics device or texture-dependent assertions.
-    struct UiRenderer final : RenderContext {
-        uint32_t next = 1;
-        bool Initialize(RenderSurface&, const Options&) override {
-            return true;
-        }
-        void Shutdown() override {}
-        void BeginFrame(const FrameParams&) override {}
-        bool EndFrame() override {
-            return false;
-        }
-        void RequestScreenshot(const std::string&) override {}
-        void UploadCrosshair(const Texture&) override {}
-        void DrawHudCursor(const ui::CursorLayers&) override;
-        void UploadSkyTextures(const Texture&, const Texture&, const Texture&) override {}
-        void UploadAtlas(const uint8_t*, int, int) override {}
-        void UpdateAtlasRegion(int, const uint8_t*) override {}
-        uint32_t UiCreateTexture(int, int, const uint8_t*, bool, bool = false) override {
-            return next++;
-        }
-        void UiDestroyTexture(uint32_t) override {}
-        uint32_t UiCreateMesh(const UiVertex*, uint32_t, const uint32_t*, uint32_t) override {
-            return next++;
-        }
-        void UiDestroyMesh(uint32_t) override {}
-        void UiSubmit(UiLayer, const UiDraw&) override {}
-        void FramebufferSize(int& width, int& height) const override {
-            width = 640;
-            height = 480;
-        }
-        void UpdateChunkMesh(int, int, const Tessellator&, uint64_t) override {}
-        void RemoveChunkMesh(int, int) override {}
-        void ClearChunkMeshes() override {}
-        void DrawChunkMeshes(const Frustum&, float, float) override {}
-    };
-
-    void UiRenderer::DrawHudCursor(const ui::CursorLayers&) {}
 
     proto::ItemLegacy Item(int32_t id, std::string_view label = {}, uint8_t damage = 0) {
         proto::ItemLegacy item;
@@ -146,7 +107,7 @@ namespace {
                           advanced};
         screen::InventoryScreen& inventory = screens.Emplace<screen::InventoryScreen>(
             screen::Id::Inventory, screen::Traits{true}, host, selftest::G().uiAssets);
-        UiRenderer renderer;
+        selftest::UiRenderer renderer;
         ui::Hud hud;
         bedrock::GameSession session;
         std::vector<proto::ItemStackRequest> requests;

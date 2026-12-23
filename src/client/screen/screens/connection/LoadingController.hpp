@@ -31,6 +31,7 @@ namespace perlin::screen {
         LoadingController& operator=(const LoadingController&) = delete;
 
         bool Update(ui::Hud& hud, int fbW, int fbH);
+        void WorldChanged(TimePoint now);
 
     private:
         bool PollLeaseJoin(ui::Hud& hud);

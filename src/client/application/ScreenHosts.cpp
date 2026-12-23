@@ -1,5 +1,6 @@
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/AppPlatform.hpp"
+#include "client/screen/screens/ScreenSupport.hpp"
 
 #include <utility>
 
@@ -139,9 +140,8 @@ namespace perlin {
                 startAssetDownloads();
             },
             [this] {
-                screens.CloseAll({&pause, &inventory, &death, &emoteScreen});
-                pause.signature.clear();
-                death.signature.clear();
+                if (hud)
+                    screen::LeaveWorldScreens(screenHost, *hud, OwnedSession());
             },
             [this] {
                 screen::ConnectionPorts::SingleplayerSetup out;

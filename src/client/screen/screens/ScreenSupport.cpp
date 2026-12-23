@@ -50,6 +50,13 @@ namespace perlin::screen {
             host.input.SetTextMode(false);
     }
 
+    void LeaveWorldScreens(const Host& host, ui::Hud& hud, GameSession* live) {
+        if (!host.screens.LeaveWorld(live))
+            return;
+        hud.Overlay().ClearOverlay();
+        host.input.SetTextMode(false);
+    }
+
     void CenterCursorForGui(const Host& host) {
         if (host.options.centerCursor)
             host.input.RequestCursorCenter();

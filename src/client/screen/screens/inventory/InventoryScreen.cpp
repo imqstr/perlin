@@ -135,12 +135,18 @@ namespace perlin::screen {
         screen::CenterCursorForGui(host);
     }
 
-    void InventoryScreen::Close(ui::Hud& hud, GameSession* live) {
-        if (live)
+    void InventoryScreen::Leave(GameSession* live) {
+        OverlayScreen::Leave(live);
+        // The next world may already have opened a window of its own.
+        if (live && !live->ContainerJustOpened())
             live->Inventory().Close();
+        pointer.hover = {};
+    }
+
+    void InventoryScreen::Close(ui::Hud& hud, GameSession* live) {
+        Leave(live);
         hud.Overlay().ClearOverlay();
         host.screens.Close(*this);
-        pointer.hover = {};
         if (!host.chat.IsOpen() && !host.screens.IsOpen(Id::Death))
             host.input.SetTextMode(false);
     }

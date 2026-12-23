@@ -32,6 +32,7 @@ namespace perlin::screen {
         InventoryScreen(Id id, Traits traits, const Host& host, ui::UiAssets& assets)
             : OverlayScreen(id, traits), chestUi(assets), host(host) {}
         Claim Update(Frame& frame) override;
+        void Leave(GameSession* live) override;
         void Open(TimePoint now);
         void ApplyServerOptions(GameSession& live);
 

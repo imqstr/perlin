@@ -1,18 +1,24 @@
 #include "client/screen/screens/connection/AssetDownloadController.hpp"
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/screen/screens/DeathScreen.hpp"
+#include "client/screen/screens/ScreenSupport.hpp"
 #include "client/screen/screens/connection/DisconnectController.hpp"
 #include "client/screen/screens/connection/LoadingController.hpp"
 #include "client/screen/screens/forms/FormScreen.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/ui/TenFont.hpp"
+#include "client/selftest/ScreenFixture.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/TestEnvironment.hpp"
+#include "client/systems/model/PauseNavigation.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 
 #include <algorithm>
 #include <fstream>
+#include <functional>
 #include <memory>
 
 namespace {
@@ -91,8 +97,11 @@ namespace {
         assets::Job& SamplesRefreshJob() override {
             return refreshJob;
         }
+        std::function<void()> closeGameplayScreens;
         void CloseGameplayScreens() override {
             calls.push_back("CloseGameplayScreens");
+            if (closeGameplayScreens)
+                closeGameplayScreens();
         }
     };
 
@@ -121,6 +130,208 @@ namespace {
             screen::DisconnectController::Deps{disconnect, screens, input, options, chat, panorama, ports}};
         ui::Hud hud;
     };
+
+    // A player in a world, with the real screens and the real way out of them.
+    struct WorldRig : selftest::WorldScreens {
+        ui::PanoramaBackdrop panorama{options, renderer, selftest::G().uiAssets, selftest::G().texturePack,
+                                      selftest::G().serverPacks};
+        screen::LoadingScreen& loading =
+            screens.Emplace<screen::LoadingScreen>(screen::Id::Loading, screen::Traits{true});
+        screen::DeathScreen& death =
+            screens.Emplace<screen::DeathScreen>(screen::Id::Death, screen::Traits{true}, host);
+        screen::CallbackScreen& chatScreen =
+            screens.Emplace<screen::CallbackScreen>(screen::Id::Chat, screen::Traits{false});
+        FakeConnection ports;
+        screen::LoadingController controller{screen::LoadingController::Deps{
+            loading, titleScreen, screens, input, options, chat, panorama, ports}};
+        selftest::UiRenderer overlayRenderer;
+        ui::Hud hud;
+        std::unique_ptr<GameSession> session;
+
+        explicit WorldRig(std::unique_ptr<GameSession> joined) : session(std::move(joined)) {
+            titleScreen.active = false;
+            loading.done = true;
+            ports.session = session.get();
+            ports.ready = true;
+            ports.closeGameplayScreens = [this] {
+                screen::LeaveWorldScreens(host, hud, session.get());
+            };
+            chatScreen.isOpen = [this] {
+                return chat.IsOpen();
+            };
+            chatScreen.leave = [this] {
+                chat.Close();
+            };
+            hud.Overlay().Initialize(overlayRenderer);
+        }
+        ~WorldRig() {
+            hud.Overlay().Shutdown();
+        }
+
+        void UpdatePause() {
+            pause.UpdatePauseScreen(hud, session.get(), 640, 480);
+        }
+        void OpenPause() {
+            pauseHost.inSingleplayer = [] {
+                return true;
+            };
+            input.RequestFocusPause();
+            UpdatePause();
+        }
+        void OpenVideoSettings() {
+            OpenPause();
+            pause.view = pause_view::kOptions;
+            pause.optionsUi.page = options_page::kVideo;
+            hud.Overlay().ClearOverlay();
+            UpdatePause();
+        }
+        void ShowPicture() {
+            std::string error;
+            hud.Overlay().SetOverlay(ui::BuildLoadingScreen({.title = "a screen"}, 640, 480), error);
+            input.SetTextMode(true);
+        }
+        void OpenInventory() {
+            inventory.Open(std::chrono::steady_clock::now());
+            ShowPicture();
+        }
+        void OpenForm() {
+            screens.Open(form);
+            ShowPicture();
+        }
+        void OpenChat() {
+            chat.Open("half a message", 0);
+            ShowPicture();
+        }
+        void OpenDeath() {
+            screens.Open(death);
+            death.textMode = true;
+            ShowPicture();
+        }
+
+        bool UpdateLoading() {
+            return controller.Update(hud, 640, 480);
+        }
+        void ArriveInWorld() {
+            loading.done = true;
+            UpdateLoading();
+            UpdatePause();
+        }
+        bool ShowsAScreen() {
+            return screens.AnyOpen() && hud.Overlay().HasOverlay() && input.TextMode();
+        }
+        bool Playing() {
+            return !screens.AnyOpen() && !hud.Overlay().HasOverlay() && !input.TextMode() &&
+                   pause.view == pause_view::kMenu;
+        }
+    };
+
+    struct OpenScreen {
+        const char* name;
+        void (WorldRig::*open)();
+    };
+    constexpr OpenScreen openScreens[] = {
+        {"pause menu", &WorldRig::OpenPause},    {"video settings", &WorldRig::OpenVideoSettings},
+        {"inventory", &WorldRig::OpenInventory}, {"server form", &WorldRig::OpenForm},
+        {"chat", &WorldRig::OpenChat},           {"death screen", &WorldRig::OpenDeath},
+    };
+
+    void CheckWorldChanges(selftest::Checker& t) {
+        using namespace std::chrono_literals;
+        using Transition = screen::WorldTransition;
+        const auto bedrockWorld = [] {
+            return std::make_unique<bedrock::GameSession>();
+        };
+        const auto now = std::chrono::steady_clock::now;
+
+        for (const auto& [name, open] : openScreens) {
+            const auto check = [&](bool ok, const char* what) {
+                t.Check(ok, (std::string(name) + ": " + what).c_str());
+            };
+            {
+                WorldRig r(bedrockWorld());
+                (r.*open)();
+                check(r.ShowsAScreen(), "opens in the old world");
+                r.controller.WorldChanged(now());
+                check(r.Playing(), "a world change gives control back at once");
+                check(!r.UpdateLoading() && r.Playing(), "nothing opens while the old picture stays up");
+                (r.*open)();
+                r.controller.WorldChanged(now());
+                check(r.Playing(), "the second half of the same move closes what was opened in between");
+                r.ArriveInWorld();
+                check(r.Playing() && r.ports.Count("CloseGameplayScreens") == 2,
+                      "a switch too short for the loading screen leaves no screen behind");
+            }
+            {
+                WorldRig r(bedrockWorld());
+                (r.*open)();
+                r.controller.WorldChanged(now() - Transition::kHoldLimit - 1ms);
+                (r.*open)();
+                check(r.UpdateLoading() && r.loading.IsOpen() && r.ShowsAScreen(),
+                      "a slow switch shows the loading screen");
+                r.screens.Close(r.loading);
+                check(!r.screens.AnyOpen(), "only the loading screen is open during a slow switch");
+                r.screens.Open(r.loading);
+                r.ArriveInWorld();
+                check(r.Playing(), "the player has control after the loading screen");
+            }
+            {
+                WorldRig r(std::make_unique<java::GameSession>(java::Version::Release1201));
+                (r.*open)();
+                r.controller.WorldChanged(now());
+                check(r.UpdateLoading() && r.loading.IsOpen(),
+                      "a Java world shows the loading screen at once");
+                r.ArriveInWorld();
+                check(r.Playing(), "the player has control in the next Java world");
+            }
+        }
+        {
+            WorldRig r(bedrockWorld());
+            r.OpenVideoSettings();
+            r.options.vsync = !r.options.vsync;
+            r.controller.WorldChanged(now());
+            t.Check(Options::Load().vsync == r.options.vsync && r.texturePackCommits == 1,
+                    "a world change saves the options like closing the settings");
+        }
+        {
+            WorldRig r(bedrockWorld());
+            r.OpenPause();
+            r.pause.view = pause_view::kOptions;
+            r.pause.optionsUi.bindCapture = 1;
+            r.pause.optionsUi.touchEditing = true;
+            r.input.SetPadCapture(true);
+            r.controller.WorldChanged(now());
+            t.Check(!r.input.PadCapture() && r.pause.optionsUi.bindCapture < 0 &&
+                        !r.pause.optionsUi.touchEditing,
+                    "a world change ends a key binding and a touch layout edit");
+        }
+        {
+            WorldRig r(bedrockWorld());
+            r.controller.WorldChanged(now());
+            r.UpdateLoading();
+            t.Check(r.Playing() && r.loading.transition.Active(),
+                    "a world change without a screen only keeps the old picture");
+        }
+        {
+            auto joined = std::make_unique<bedrock::GameSession>();
+            joined->BeginReplayMode("window-after-a-world-change", 7, kBedrockProtocol);
+            WorldRig r(std::move(joined));
+            const net::context::ScopedSettings context({kBedrockProtocol, -1});
+            proto::ContainerOpenPacket window;
+            window.windowId = static_cast<proto::WindowID>(4);
+            window.windowType = proto::WindowType::Container;
+            window.runtimeEntityId = -1;
+            r.session->InjectIncoming(window.kId, net::Encode(window));
+            r.OpenInventory();
+            r.ports.CloseGameplayScreens();
+            t.Check(r.Playing() && r.session->InventoryIsOpen(),
+                    "a window that the next world just opened is not closed with the old screen");
+            r.session->TakeChestOpened();
+            r.OpenInventory();
+            r.ports.CloseGameplayScreens();
+            t.Check(r.Playing() && !r.session->InventoryIsOpen(),
+                    "leaving an open container closes it for the server too");
+        }
+    }
 }
 
 namespace perlin::selftest {
@@ -329,6 +540,7 @@ namespace perlin::selftest {
                             !r.loading.transition.Active(),
                         "the next world ends the change");
             }
+            CheckWorldChanges(t);
             {
                 using namespace std::chrono_literals;
                 bedrock::GameSession session;

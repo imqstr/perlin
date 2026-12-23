@@ -12,6 +12,7 @@ namespace perlin {
 
     void ClientApplication::leaveToServerList(ui::Hud& hud) {
         Log("perlin", "left {}, back to the server list", options.server);
+        screen::LeaveWorldScreens(screenHost, hud, OwnedSession());
         replayStudio.FinishRecording("you left the server");
         replayCtl.DetachSession();
         connectGeneration++;
@@ -39,12 +40,6 @@ namespace perlin {
         loading.signature.clear();
         loading.startAt = {};
         loading.transition.End();
-        screens.CloseAll({&pause, &inventory, &death, &form, &emoteScreen});
-        death.textMode = false;
-        pause.signature.clear();
-        death.signature.clear();
-        if (chat.IsOpen())
-            chat.Close();
         packManager.RequestLevelUnload();
         titleScreen.active = true;
         titleScreen.returnToServers = !inSingleplayer;
@@ -62,20 +57,6 @@ namespace perlin {
 
         return titleScreen.active || titleScreen.IsOpen() || loading.IsOpen() || disconnect.IsOpen() ||
                (session && !loading.done && !loading.modHidden && !holdsPicture());
-    }
-
-    void ClientApplication::onDimensionChanged() {
-        // Loading stops the clock of a replay, and with it the packets the loading waits for.
-        if (session->IsReplay())
-            return;
-        // Only a world the player was looking at leaves a picture to keep.
-        if (loading.done && session->Rules().keepsPictureBetweenWorlds) {
-            loading.transition.Begin(Clock::now());
-            connectionPorts.CloseGameplayScreens();
-        }
-        loading.done = false;
-        loading.startAt = {};
-        loading.chunkBase = session->Loading().ChunksReceived();
     }
 
     bool ClientApplication::holdsPicture() const {

@@ -216,6 +216,7 @@ namespace perlin::screen {
     struct FormScreen : OverlayScreen {
         FormScreen(Id id, Traits traits, const Host& host) : OverlayScreen(id, traits), host(host) {}
         Claim Update(Frame& frame) override;
+        void Leave(GameSession* live) override;
 
         ui::FormModel model;
         std::optional<ui::BookScreenModel> book;
@@ -248,6 +249,7 @@ namespace perlin::screen {
     private:
         // The command of the first hotbar key in `typed` that the form binds to a button.
         std::string TypedShortcut(const std::vector<InputManager::Typed>& typed) const;
+        void Respond(GameSession* live, const std::string* response);
         void UpdateForm(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         bool UpdateBook(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         const Host& host;

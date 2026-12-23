@@ -195,6 +195,20 @@ namespace perlin::screen {
         return loading.IsOpen() ? loading.openedAt : loading.startAt;
     }
 
+    void LoadingController::WorldChanged(TimePoint now) {
+        const GameSession& session = *ports.Session();
+        // Loading stops the clock of a replay, and with it the packets the loading waits for.
+        if (session.IsReplay())
+            return;
+        ports.CloseGameplayScreens();
+        // Only a world the player was looking at leaves a picture to keep.
+        if (loading.done && session.Rules().keepsPictureBetweenWorlds)
+            loading.transition.Begin(now);
+        loading.done = false;
+        loading.startAt = {};
+        loading.chunkBase = session.Loading().ChunksReceived();
+    }
+
     void LoadingController::Hide(ui::Hud& hud) {
         loading.transition.End();
         if (LevelRenderer* levelRenderer = ports.Level())
@@ -221,15 +235,15 @@ namespace perlin::screen {
         t.cancel = tr("gui.cancel", "Cancel");
         if (t.progress >= 0.0f && t.detail.empty())
             t.detail = std::to_string(static_cast<int>(std::clamp(t.progress, 0.0f, 1.0f) * 100.0f)) + "%";
-        if (!input.TextMode())
-            input.SetTextMode(true);
-        loading.textMode = true;
         if (!loading.IsOpen()) {
+            ports.CloseGameplayScreens();
             loading.openedAt = now;
             loading.leftDown = true;
             screens.Open(loading);
-            ports.CloseGameplayScreens();
         }
+        if (!input.TextMode())
+            input.SetTextMode(true);
+        loading.textMode = true;
         const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
         const bool modHidden = ports.ModHidesLoading();
         loading.modHidden = modHidden;

@@ -61,6 +61,9 @@ namespace perlin {
     }
 
     void ReplayHostAdapter::ClosePause() {
+        if (!deps.pause.IsOpen())
+            return;
+        deps.pause.Leave(nullptr);
         deps.screens.Close(deps.pause);
     }
 

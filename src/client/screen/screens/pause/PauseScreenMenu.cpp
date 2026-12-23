@@ -29,6 +29,31 @@ namespace perlin::screen {
         return Claim::None;
     }
 
+    void PauseScreen::Leave(GameSession* live) {
+        OverlayScreen::Leave(live);
+        if (view != pause_view::kMenu) {
+            if (view == pause_view::kOptions && optionsUi.page == options_page::kModSettings)
+                services.manager.SettingsClosed(services.modRequest.settingsFor);
+            if (panelSaved)
+                CommitPanelPacks();
+            services.commitTexturePacks();
+            services.options.Save();
+        }
+        CloseModEditor();
+        CloseAdvancements(live);
+        packUi.browser.focused = false;
+        packUi.shaderPendingInit = packUi.closeWhenLoaded = false;
+        optionsUi.bindCapture = optionsUi.typingRow = optionsUi.drag = -1;
+        optionsUi.touchEditing = optionsUi.touchEditSeen = false;
+        optionsUi.signature.clear();
+        host.input.SetPadCapture(false);
+        if (services.title.options) {
+            services.title.options = false;
+            services.title.signature.clear();
+        }
+        view = pause_view::kMenu;
+    }
+
     void PauseScreen::UpdatePauseScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
         const bool preview = PERLIN_ENV("PERLIN_PREVIEW_PAUSE") != nullptr;
         const auto now = Clock::now();
@@ -324,12 +349,7 @@ namespace perlin::screen {
             packUi.browser.focused = false;
         }
         if (resume) {
-            CloseAdvancements(live);
-            if (services.title.options) {
-                services.title.options = false;
-                services.title.signature.clear();
-            }
-            this->view = pause_view::kMenu;
+            Leave(live);
             hud.Overlay().ClearOverlay();
             host.screens.Close(*this);
             if (!host.chat.IsOpen() && !host.screens.IsOpen(Id::Death) && !host.screens.IsOpen(Id::Inventory))

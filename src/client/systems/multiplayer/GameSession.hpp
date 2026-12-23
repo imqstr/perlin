@@ -287,6 +287,7 @@ namespace perlin {
         bool HorseOpen() const;
         int64_t InventoryHorseEntity() const;
         bool TakeChestOpened();
+        bool ContainerJustOpened() const;
         bool ChestOpen() const;
 
         bool previewOffhand = false;

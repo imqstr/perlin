@@ -29,7 +29,8 @@ namespace perlin::screen {
 
         bool Open(Screen& screen);
         bool Close(Screen& screen);
-        void CloseAll(std::initializer_list<Screen*> screens);
+        // Closes every screen that belongs to the world and says whether one was open.
+        bool LeaveWorld(GameSession* live);
 
         bool IsOpen(Id id) const;
         bool AnyOpen(std::initializer_list<Id> ids) const;

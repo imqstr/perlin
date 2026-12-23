@@ -24,5 +24,7 @@ namespace perlin::screen {
     bool MatchesBinding(const Options& options, const InputManager::Typed& event, Action action);
     void DumpGenerated(const std::string& relative, std::string_view text);
     void CloseOverlay(const Host& host, ui::Hud& hud, OverlayScreen& screen);
+    // The world the open screens belong to goes away, and the game gets the overlay and the input back.
+    void LeaveWorldScreens(const Host& host, ui::Hud& hud, GameSession* live);
     void CenterCursorForGui(const Host& host);
 }

@@ -408,7 +408,6 @@ namespace perlin::screen {
              -1.0f, [this](float, bool click) {
                  if (!click || services.benchmarkRunning())
                      return;
-                 host.screens.Close(*this);
                  services.startBenchmark(bench::Settings{});
              }});
 #endif

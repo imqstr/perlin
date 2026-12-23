@@ -60,6 +60,9 @@ namespace perlin {
         chatScreen.isOpen = [this] {
             return chat.IsOpen();
         };
+        chatScreen.leave = [this] {
+            chat.Close();
+        };
     }
 
     void ClientApplication::updateServerLayer(ui::Hud& hud, GameSession* live, int fbW, int fbH) {

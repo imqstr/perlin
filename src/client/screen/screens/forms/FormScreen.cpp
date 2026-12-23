@@ -79,6 +79,29 @@ namespace perlin::screen {
         return Claim::None;
     }
 
+    void FormScreen::Respond(GameSession* live, const std::string* response) {
+        if (live && ddui) {
+            live->CloseDduiScreen(ddui->formId, "ClientCanceled");
+            ddui.reset();
+        } else if (live)
+            live->SendFormResponse(model.id, response, false);
+        else
+            Log("form", "preview answer: {}", (response ? *response : std::string("closed")));
+    }
+
+    void FormScreen::Leave(GameSession* live) {
+        OverlayScreen::Leave(live);
+        if (live && book)
+            live->CancelBook(book->document.token);
+        else if (live && (!live->TakeFormClosed() || ddui))
+            Respond(live, nullptr);
+        book.reset();
+        ddui.reset();
+        closing = false;
+        dragSlider = -1;
+        scrollDrag = {};
+    }
+
     void FormScreen::UpdateForm(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
         const auto now = std::chrono::steady_clock::now();
 
@@ -91,15 +114,6 @@ namespace perlin::screen {
             closing = false;
             return;
         }
-        const auto respond = [&](const std::string* response) {
-            if (live && ddui) {
-                live->CloseDduiScreen(ddui->formId, "ClientCanceled");
-                ddui.reset();
-            } else if (live)
-                live->SendFormResponse(model.id, response, false);
-            else
-                Log("form", "preview answer: {}", (response ? *response : std::string("closed")));
-        };
         const auto beginClose = [&] {
             if (closing)
                 return;
@@ -126,7 +140,7 @@ namespace perlin::screen {
             CloseOverlay(host, hud, *this);
         };
         const auto respondAndClose = [&](const std::string* response) {
-            respond(response);
+            Respond(live, response);
             beginClose();
         };
         if (now - lastWarm > std::chrono::seconds(2)) {

@@ -4,6 +4,7 @@
 #include "client/screen/screens/HudScreen.hpp"
 #include "client/screen/screens/inventory/windows/InventoryWindow.hpp"
 #include "client/selftest/Check.hpp"
+#include "client/selftest/ScreenFixture.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
@@ -14,76 +15,7 @@
 namespace {
     using namespace perlin;
 
-    struct Rig {
-        Options options;
-        Input input;
-        InputManager inputManager{input, options};
-        screen::Manager screens;
-        ui::ChatLog chat;
-        ui::HudState hudState;
-        bool advancedTooltips = false;
-        screen::Host host{screens,
-                          input,
-                          inputManager,
-                          options,
-                          [](bool) {},
-                          [] {
-                              return std::vector<std::string>{};
-                          },
-                          chat,
-                          hudState,
-                          [](int, bool, bool) {
-                              return false;
-                          },
-                          advancedTooltips};
-        screen::FormScreen& form =
-            screens.Emplace<screen::FormScreen>(screen::Id::Form, screen::Traits{true}, host);
-        screen::InventoryScreen& inventory = screens.Emplace<screen::InventoryScreen>(
-            screen::Id::Inventory, screen::Traits{true}, host, selftest::G().uiAssets);
-        replay::ReplayController replayCtl;
-        screen::TitleScreen titleScreen{screen::Id::Title, screen::Traits{true}};
-        std::unique_ptr<RenderContext> renderer;
-        std::string runningRenderer;
-        std::string javaPackPending;
-        mods::UiRequest modUi;
-        ShaderPackCache packCache;
-        screen::PauseHost pauseHost{options,
-                                    renderer,
-                                    runningRenderer,
-                                    javaPackPending,
-                                    replayCtl,
-                                    titleScreen,
-                                    selftest::G().uiAssets,
-                                    selftest::G().modManager,
-                                    modUi,
-                                    [](const std::string&) {},
-                                    [] {
-                                        return false;
-                                    },
-                                    [](const bench::Settings&) {},
-                                    [](bool) {},
-                                    [](bool) {},
-                                    [](ui::Hud&) {},
-                                    [] {},
-                                    [] {},
-                                    [] {},
-                                    [] {
-                                        return false;
-                                    },
-                                    [] {
-                                        return false;
-                                    },
-                                    [](const std::string&) {},
-                                    [](const char*) {
-                                        return false;
-                                    },
-                                    packCache,
-                                    [] {
-                                        return std::string();
-                                    },
-                                    [](const std::string&, const std::string&, const std::string&) {}};
-        screen::PauseScreen& pause =
-            screens.Emplace<screen::PauseScreen>(screen::Id::Pause, screen::Traits{true}, host, pauseHost);
+    struct Rig : selftest::WorldScreens {
         ui::UiAssets& uiAssets = selftest::G().uiAssets;
         bool underwater = false;
         ui::HudAnimation hudAnim;

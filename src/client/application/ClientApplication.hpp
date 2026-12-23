@@ -235,7 +235,6 @@ namespace perlin {
         }
 
         bool worldCovered() const;
-        void onDimensionChanged();
         bool holdsPicture() const;
         void leaveToServerList(ui::Hud& hud);
         int frameGenMultiplier();

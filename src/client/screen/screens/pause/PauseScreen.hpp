@@ -314,6 +314,7 @@ namespace perlin::screen {
         PauseScreen(Id id, Traits traits, const Host& host, const PauseHost& services)
             : OverlayScreen(id, traits), host(host), services(services) {}
         Claim Update(Frame& frame) override;
+        void Leave(GameSession* live) override;
         void UpdatePauseScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         bool OnChatSettings() const {
             return view == pause_view::kOptions && (optionsUi.page == options_page::kChat ||

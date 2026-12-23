@@ -59,9 +59,9 @@ namespace perlin::screen {
             }
         }
         if (!disconnect.IsOpen()) {
+            ports.CloseGameplayScreens();
             screens.Open(disconnect);
             disconnect.openedAt = now;
-            ports.CloseGameplayScreens();
             Log("ui", "disconnect screen shown");
         }
         if (!disconnect.textMode) {

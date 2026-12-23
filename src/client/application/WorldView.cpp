@@ -6,7 +6,7 @@ namespace perlin {
     worldview::ViewEnvironment ClientApplication::CreateViewEnvironment() {
         return worldview::ViewEnvironment{worldview::ViewEnvironment::Deps{
             modHost, blockPalette, lightCache, replayStudio, camera, debugOverlay, replayCtl, [this] {
-                onDimensionChanged();
+                loadingController.WorldChanged(Clock::now());
             }}};
     }
 
