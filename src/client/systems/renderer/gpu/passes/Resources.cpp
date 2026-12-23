@@ -250,7 +250,9 @@ namespace perlin {
             return false;
         // Both native compute pipelines can compile synchronously on first use.
         // Keep that cost out of the first player draw and its end-frame submission.
-        if (!offscreen && (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan) &&
+        if (!offscreen &&
+            (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan ||
+             gpu.Api() == conduit::api::metal) &&
             EnsureSkinning())
             EnsureSkinBatch();
         return true;

@@ -345,7 +345,7 @@ namespace perlin {
                       offsetof(SkinParams, pad) == 108);
         struct SkinJob {
             conduit::buffer_handle skin;
-            gpu::RingSlice bones, indices, uniform;
+            gpu::RingSlice bones, indices;
             uint64_t bonesBytes = 0;
             uint32_t boneCount = 0, skinToken = 0;
             size_t poseOffset = 0;

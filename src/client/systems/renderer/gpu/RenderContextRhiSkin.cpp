@@ -40,16 +40,16 @@ namespace perlin {
         if (off || !gpu.RingStorage() || !caps.features.compute_dispatch)
             return false;
         const conduit::shader_target target = gpu.ShaderTarget();
-        // WebGPU has no push constants. Keep the native fast path where it is
-        // supported, and use the existing CPU pose path on other unsupported backends.
-        skinning.uniformParams = gpu.Api() == conduit::api::webgpu;
-        if (skinning.uniformParams && target != conduit::shader_target::wgsl) {
+        // WebGPU and Metal have no push constants.
+        const bool webgpu = gpu.Api() == conduit::api::webgpu;
+        skinning.uniformParams = webgpu || gpu.Api() == conduit::api::metal;
+        if (webgpu && target != conduit::shader_target::wgsl) {
             Log("render", "WebGPU shader target mismatch; entities are posed on the cpu");
             return false;
         }
         // Low-end browser devices benefit from avoiding a compute pass and its
         // per-entity binding overhead; never risk an invalid GPU skinning dispatch.
-        if (skinning.uniformParams && deviceTier <= conduit::tier::low) {
+        if (webgpu && deviceTier <= conduit::tier::low) {
             Log("render",
                 "WebGPU low-tier CPU entity skinning; world rendering remains hardware accelerated");
             return false;
@@ -58,8 +58,10 @@ namespace perlin {
             Log("render", "minimal-tier device: entities are posed on the cpu");
             return false;
         }
-        if (!skinning.uniformParams && caps.limits.max_push_constant_bytes < sizeof(SkinParams))
+        if (!skinning.uniformParams && caps.limits.max_push_constant_bytes < sizeof(SkinParams)) {
+            Log("render", "no push constants for skinning: entities are posed on the cpu");
             return false;
+        }
         const char* name = skinning.uniformParams ? "entity_skin_uniform" : "entity_skin";
         const conduit::shader_library& library = gpu.Library();
         const conduit::program_info* info = library.find(name);
@@ -116,7 +118,8 @@ namespace perlin {
         if (skinning.batchAttempted)
             return false;
         skinning.batchAttempted = true;
-        if ((gpu.Api() != conduit::api::d3d12 && gpu.Api() != conduit::api::vulkan) ||
+        if ((gpu.Api() != conduit::api::d3d12 && gpu.Api() != conduit::api::vulkan &&
+             gpu.Api() != conduit::api::metal) ||
             PERLIN_ENV("PERLIN_NO_SKIN_BATCH"))
             return false;
         const auto target = gpu.ShaderTarget();
@@ -366,15 +369,6 @@ namespace perlin {
             std::memcpy(job.indices.data, skinning.quadIndices.data(),
                         static_cast<size_t>(indexCount) * sizeof(uint32_t));
         }
-        if (!job.recorded && skinning.uniformParams) {
-            // A separate aligned range for every dispatch. The frame ring is
-            // flushed before submission and kept alive until the GPU is done.
-            const uint64_t alignment = std::max<uint64_t>(16, gpu.Caps().limits.uniform_buffer_alignment);
-            job.uniform = gpu.Ring(sizeof(SkinParams), alignment);
-            if (!job.uniform.data)
-                return 0;
-            std::memcpy(job.uniform.data, &p, sizeof(p));
-        }
         const uint32_t id = store(job);
         if (!id)
             return 0;
@@ -419,8 +413,13 @@ namespace perlin {
             entries[2].buffer = {skinning.out, 0, 0};
             conduit::bind_group_desc bg;
             if (skinning.uniformParams) {
+                const uint64_t alignment = std::max<uint64_t>(16, gpu.Caps().limits.uniform_buffer_alignment);
+                const auto uniform = gpu.Ring(sizeof(SkinParams), alignment);
+                if (!uniform.data)
+                    return;
+                std::memcpy(uniform.data, &job.params, sizeof(job.params));
                 entries[3].binding = 3;
-                entries[3].buffer = {job.uniform.buffer, job.uniform.offset, sizeof(SkinParams)};
+                entries[3].buffer = {uniform.buffer, uniform.offset, sizeof(SkinParams)};
             }
             bg.layout = skinning.bindLayout;
             bg.entries = std::span(entries, skinning.uniformParams ? 4u : 3u);

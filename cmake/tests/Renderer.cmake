@@ -210,6 +210,11 @@ add_executable(render_bench tools/render_bench.cpp tests/gpu_context_stubs.cpp
 target_include_directories(render_bench PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(render_bench PRIVATE glaze::glaze miniz perlin_gpu)
 target_include_directories(render_bench BEFORE PRIVATE tests/stubs src "${glm_SOURCE_DIR}")
+if(APPLE AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME metal_skinning_smoke COMMAND render_bench "${PERLIN_SHADER_PACK}" 2 30 0 metal -1 320 180)
+    set_tests_properties(metal_skinning_smoke PROPERTIES ENVIRONMENT "PERLIN_SCENE_TEST_ENTITIES=256"
+        PASS_REGULAR_EXPRESSION "total compute [1-9]" SKIP_REGULAR_EXPRESSION "no device|minimal-tier")
+endif()
 
 perlin_selftest(web_wgsl_resources_selftest tests/web_wgsl_resources_selftest.cpp
     tools/web/shader-translator/WgslResources.cpp)
