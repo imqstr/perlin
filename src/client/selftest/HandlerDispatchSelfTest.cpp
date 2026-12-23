@@ -731,6 +731,25 @@ namespace perlin::selftest {
                       actor.NameTagText() == "Custom name",
                   "nametag: visibility returns without requiring show-name bits");
 
+            spawn.gamemode = GameMode::Spectator;
+            spawn.runtimeId = 93;
+            spawn.uniqueId = 930;
+            Inject(session, spawn);
+            Check(session.Entities().Find(93, actor) && actor.spectator,
+                  "spectator: a player can spawn in spectator mode");
+            MovementProtocolTestAccess::SetUniqueId(session, 1);
+            UpdatePlayerGameTypePacket mode;
+            mode.playerUniqueId = 930;
+            mode.gamemode = GameMode::Survival;
+            Inject(session, mode);
+            Check(session.Entities().Find(93, actor) && !actor.spectator,
+                  "spectator: another player's mode change shows them again");
+            mode.gamemode = GameMode::Spectator;
+            Inject(session, mode);
+            Check(session.Entities().Find(93, actor) && actor.spectator && !session.Spectator(),
+                  "spectator: another player's mode never changes the local one");
+            session.Entities().Remove(930);
+
             session.Entities().AddEntity(92, 920, "minecraft:armor_stand", {}, 0, 0, 0,
                                          entity::flag::Invisible, 0, 0, 0, 0);
             tag.value.emplace<4>().emplace<5>("Hologram");

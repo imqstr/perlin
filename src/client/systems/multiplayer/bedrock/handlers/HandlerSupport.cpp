@@ -29,6 +29,13 @@ namespace perlin::handlers {
         }
     }
 
+    bool IsSpectator(const GameSession& game, GameMode mode) {
+        if (mode == GameMode::Fallback)
+            mode = static_cast<GameMode>(game.World().Settings().worldGameMode);
+        return mode == GameMode::Spectator || mode == GameMode::SurvivalSpectator ||
+               mode == GameMode::CreativeSpectator;
+    }
+
     std::string UuidKey(const Uuid& u) {
         static const char* hex = "0123456789abcdef";
         std::string s;

@@ -66,8 +66,10 @@ namespace perlin {
         });
 
         game.On<UpdatePlayerGameTypePacket>([&game](const UpdatePlayerGameTypePacket& p) {
-            if (game.motionState.uniqueId != 0 && p.playerUniqueId != game.motionState.uniqueId)
+            if (game.motionState.uniqueId != 0 && p.playerUniqueId != game.motionState.uniqueId) {
+                game.entities.SetSpectator(p.playerUniqueId, IsSpectator(game, p.gamemode));
                 return;
+            }
             game.playerState.gameType = static_cast<int>(p.gamemode);
             int worldGameType;
             {

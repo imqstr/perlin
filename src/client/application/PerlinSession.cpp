@@ -68,9 +68,17 @@ namespace perlin {
             return;
         live->Update();
         live->chunkPipeline.PumpRequests(256);
+        const auto snapshotEntities = [&] {
+            live->Entities().Snapshot(frameEntities, workers.get());
+            // Bedrock shows a spectator to other spectators only. Nobody else can see or aim at them.
+            if (!live->IsJava() && !live->Spectator())
+                std::erase_if(frameEntities, [](const entity::Entity& e) {
+                    return e.spectator;
+                });
+        };
         if (f.localPaused) {
             // Drain network/terrain updates without advancing player physics.
-            live->Entities().Snapshot(frameEntities, workers.get());
+            snapshotEntities();
             return;
         }
         UpdateRiding(*live, frameLocals.collisionActors);
@@ -100,7 +108,7 @@ namespace perlin {
                           });
         }
 
-        live->Entities().Snapshot(frameEntities, workers.get());
+        snapshotEntities();
     }
 
     void Perlin::UpdateRiding(GameSession& live, const std::vector<entity::CollisionActor>& frameEntities) {

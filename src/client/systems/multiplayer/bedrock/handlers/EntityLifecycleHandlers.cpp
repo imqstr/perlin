@@ -53,6 +53,7 @@ namespace perlin {
             game.entities.AddPlayer(p.runtimeId, p.uniqueId, UuidKey(p.uuid), p.username,
                                     {p.position.x, p.position.y, p.position.z}, p.pitch, p.yaw, p.headYaw,
                                     MetaFlags(p.metadata), held);
+            game.entities.SetSpectator(p.uniqueId, IsSpectator(game, p.gamemode));
             const CrossbowState crossbow = held == "minecraft:crossbow"
                                                ? game.inventoryState.ConvertItemStack(p.heldItem).crossbow
                                                : CrossbowState{};

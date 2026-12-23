@@ -940,4 +940,13 @@ namespace perlin::entity {
             e->bedPosition.reset();
         }
     }
+
+    void EntityTracker::SetSpectator(int64_t uid, bool spectator) {
+        std::lock_guard lock(mutex);
+        const auto it = byUnique.find(uid);
+        if (it == byUnique.end())
+            return;
+        if (auto* e = FindLocked(it->second); e && e->isPlayer)
+            e->spectator = spectator;
+    }
 }

@@ -31,6 +31,9 @@ namespace perlin::handlers {
     bool SaneWorldPos(float x, float y, float z);
     bool SanePlayerMove(const MovePlayerPacket& packet);
 
+    // The fallback mode stands for the world's default.
+    bool IsSpectator(const GameSession& game, GameMode mode);
+
     std::string UuidKey(const Uuid& u);
 
     bool MetaNumber(const MetadataDictionaryEntry& m, double& out);

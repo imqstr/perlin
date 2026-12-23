@@ -440,6 +440,7 @@ namespace perlin::entity {
         void SetBedState(uint64_t rid, std::optional<bool> actorAsleep, std::optional<bool> playerAsleep,
                          std::optional<glm::ivec3> position);
         void WakePlayer(uint64_t rid);
+        void SetSpectator(int64_t uid, bool spectator);
 
         using ItemCollider = std::function<bool(double, double, double, double, double, double)>;
         void SetItemCollider(ItemCollider hit);
