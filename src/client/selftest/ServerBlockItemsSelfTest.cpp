@@ -58,7 +58,10 @@ namespace perlin::selftest {
         definitions.Add({.name = "test:shaped",
                          .json = R"({"components":{"minecraft:geometry":"minecraft:geometry.full_block",
                              "minecraft:material_instances":{"*":{"texture":"test:side"}}}})"});
-        definitions.SetItem({.name = "test:labelled", .icon = "test:badge"});
+        CustomItemDef labelled;
+        labelled.name = "test:labelled";
+        labelled.icon = "test:badge";
+        definitions.SetItem(std::move(labelled));
 
         BlockLibrary blocks;
         MesherTestAccess::MakeReady(blocks);

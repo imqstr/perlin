@@ -1,6 +1,5 @@
 #include "client/systems/hand/ItemNames.hpp"
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
-#include "client/systems/blocks/BlockUse.hpp"
 #include "client/systems/hand/JumpTilt.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
@@ -968,7 +967,7 @@ namespace perlin {
                                usedItemName == item.name && (useOffhandAnim || mainSlot == usedItemSlot);
         if (!spear && !useAnim) {
             if (consuming) {
-                const float duration = static_cast<float>(blockuse::VanillaUseTicks(item.name, true));
+                const float duration = static_cast<float>(items::find(item.name).useTicks);
                 m = m * entity::bedrock::FirstPersonConsumeTransform(ConsumeTicks(in.partial), duration,
                                                                      equip, in.aspect, !rightArm);
             } else if (!nativeConsume && eatTicks > 0 && activeHand && consumable) {

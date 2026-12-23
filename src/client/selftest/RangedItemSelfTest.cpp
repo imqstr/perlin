@@ -1,7 +1,7 @@
 #include "client/selftest/Check.hpp"
 #include "client/systems/player/AmmoRules.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
-#include "client/systems/blocks/BlockUse.hpp"
+#include "world/item/Items.hpp"
 #include "network/Stream.hpp"
 
 #include <string_view>
@@ -242,8 +242,8 @@ namespace perlin::selftest {
                 const auto view = rig.session.GetInventory().hotbar[0];
                 test.Check(view.enchants.size() == 1 && view.enchants[0] == std::pair{35, level} &&
                                rig.session.HeldItemEnchantLevel(35) == level &&
-                               blockuse::VanillaUseTicks(
-                                   view.name, false, rig.session.HeldItemEnchantLevel(35)) == 25 - 5 * level,
+                               items::useTicks(items::find(view.name),
+                                               rig.session.HeldItemEnchantLevel(35)) == 25 - 5 * level,
                            "authoritative Quick Charge enchantment supplies the native crossbow duration");
             }
             rig.Slot(0, EnchantedItem(10, 105, 35, 3, std::nullopt, true));
@@ -254,8 +254,8 @@ namespace perlin::selftest {
                        "duplicate active enchantments use the first list entry rather than the maximum");
             rig.Slot(0, EnchantedItem(10, 105, 0x123, -1));
             test.Check(rig.session.HeldItemEnchantLevel(35) == -1 &&
-                           blockuse::VanillaUseTicks("minecraft:crossbow", false,
-                                                     rig.session.HeldItemEnchantLevel(35)) == 25,
+                           items::useTicks(items::find("minecraft:crossbow"),
+                                           rig.session.HeldItemEnchantLevel(35)) == 25,
                        "native enchant loading narrows ids to a byte and preserves signed short levels");
             rig.Slot(0, {}, true);
             rig.session.SetUseOffhand(true);

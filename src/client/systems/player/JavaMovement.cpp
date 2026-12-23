@@ -6,6 +6,7 @@
 #include "client/systems/player/system/MovementStateTick.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
+#include "world/item/Items.hpp"
 #include "world/movement/PowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
@@ -266,7 +267,7 @@ namespace perlin {
         SetGliding(modern && session.Player().ServerGliding() && !Flying() && !riding && !asleep);
         physics::java189::Controls controls;
         if (java1201 && !Flying() && !riding && !state.onGround && !state.inWater && !travel.levitation &&
-            session.GetArmorItem(1).name == "minecraft:elytra") {
+            items::find(session.GetArmorItem(1).name).glides) {
             travel.glide = state.gliding || session.Player().ServerGliding();
 
             if (!travel.glide && jump && !jumpHeld)

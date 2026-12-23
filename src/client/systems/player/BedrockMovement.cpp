@@ -16,7 +16,7 @@
 #include "client/systems/player/component/SwimInput.hpp"
 #include "client/systems/player/component/SwimRequest.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
-#include "client/systems/sprites/ItemData.hpp"
+#include "world/item/Items.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/PowderSnow.hpp"
@@ -54,8 +54,8 @@ namespace perlin {
         }
 
         bool EnablesFlight(const GameSession::ItemStackInfo& chest) {
-            return !chest.Empty() && chest.name == "minecraft:elytra" &&
-                   chest.damage < ui::MaxDurability(chest.name) - 1;
+            const auto& item = items::find(chest.name);
+            return !chest.Empty() && item.glides && chest.damage < item.maxDurability - 1;
         }
 
         movement::Headroom SenseHeadroom(const physics::State& state, const physics::World& world) {

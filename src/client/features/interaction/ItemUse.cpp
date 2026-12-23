@@ -519,11 +519,11 @@ namespace perlin::interaction {
             held.name == "minecraft:brush" || bedrock::FindSpear(held.name))
             return -1; // Retain use until the button is released.
         if (held.name == "minecraft:crossbow")
-            return blockuse::VanillaUseTicks(held.name, false, live.HeldItemEnchantLevel(35));
+            return items::useTicks(items::find(held.name), live.HeldItemEnchantLevel(35));
         CustomItemDef custom;
         if (serverBlocks.Item(held.name, custom) && custom.useTicks > 0)
             return custom.useTicks;
-        return blockuse::VanillaUseTicks(held.name, ui::IsFood(held.name));
+        return items::find(held.name).useTicks;
     }
 
     void Player::BeginHeldItemUse(const ui::HudItem& held, GameSession& live) {

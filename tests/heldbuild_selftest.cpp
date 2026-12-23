@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <limits>
 #include <map>
 
 using namespace perlin;
@@ -23,21 +22,6 @@ constexpr physics::Box kCube{0, 0, 0, 1, 1, 1};
 constexpr physics::Box kSlab{0, 0, 0, 1, 0.5, 1};
 
 int main() {
-    {
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false) == 25);
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, -1) == 25);
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, 1) == 20);
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, 2) == 15);
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, 3) == 10);
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, 5) == 0);
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, 6) == -5);
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, std::numeric_limits<int32_t>::max()) ==
-              -2147483618);
-        CHECK(blockuse::VanillaUseTicks("minecraft:bow", false, 3) == 72000);
-        CHECK(blockuse::VanillaUseTicks("minecraft:apple", true, 3) == 32);
-        CHECK(blockuse::VanillaUseTicks("minecraft:dried_kelp", true) == 16);
-        CHECK(blockuse::VanillaUseTicks("minecraft:honey_bottle", true) == 40);
-    }
     {
         constexpr int64_t ms = 1000000;
         heldbuild::HeldBuild build;
@@ -198,7 +182,9 @@ int main() {
         heldbuild::HeldBuild build;
         const heldbuild::Hit hit{true, {{1, 0, 0}, 5}, {2, 0.5f, 0.5f}};
         const glm::vec3 step{0.6f, 0, 0}; // 12 blocks/s
-        const auto solid = [](glm::ivec3) { return false; };
+        const auto solid = [](glm::ivec3) {
+            return false;
+        };
         build.Start(20, true);
         build.Built({1, 0, 0}, false, false, 1000 * ms, false);
         const auto poll = [&](int64_t now) {

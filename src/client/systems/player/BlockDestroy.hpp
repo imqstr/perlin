@@ -1,6 +1,7 @@
 #pragma once
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace perlin::destroy {
     struct BlockInfo {
@@ -11,8 +12,8 @@ namespace perlin::destroy {
     };
     BlockInfo Lookup(const std::string& blockName, std::optional<float> customHardness = std::nullopt);
 
-    bool NeedsSupportBelow(const std::string& blockName);
-    bool BreaksWholeStack(const std::string& blockName);
+    bool NeedsSupportBelow(std::string_view blockName);
+    bool BreaksWholeStack(std::string_view blockName);
 
     struct Conditions {
         std::string heldItem;

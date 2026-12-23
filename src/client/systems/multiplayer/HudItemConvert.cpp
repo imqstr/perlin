@@ -1,8 +1,6 @@
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
 
-#include "client/systems/sprites/ItemData.hpp"
-
 #include <algorithm>
 
 namespace perlin {
@@ -32,12 +30,7 @@ namespace perlin {
         item.lore = info.lore;
         item.canDestroy = info.canDestroy;
         item.canPlaceOn = info.canPlaceOn;
-        item.maxDamage = ui::MaxDurability(info.name);
-        if (info.name.contains(':') && !info.name.starts_with("minecraft:")) {
-            CustomItemDef custom;
-            if (ServerBlocks::Instance().Item(info.name, custom) && custom.maxDurability)
-                item.maxDamage = custom.maxDurability;
-        }
+        item.maxDamage = ServerBlocks::Instance().ItemRules(info.name).maxDurability;
         item.aux = item.maxDamage > 0 ? std::clamp(info.damage, 0, item.maxDamage) : info.aux;
     }
 }

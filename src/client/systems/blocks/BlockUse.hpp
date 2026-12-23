@@ -1,11 +1,12 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace perlin::blockuse {
     enum class Use { Nothing, Interact, Place, Brush };
 
-    bool IsReplaceable(const std::string& blockName);
+    bool IsReplaceable(std::string_view blockName);
     bool IsReplaceableCell(bool loaded, uint16_t blockId, const std::string& blockName);
     bool IsUpperSlabPlacement(int face, float clickY);
 
@@ -14,13 +15,11 @@ namespace perlin::blockuse {
     int StairDirection(float yaw);
 
     int PillarAxis(int face);
-    bool IsInteractive(const std::string& blockName);
+    bool IsInteractive(std::string_view blockName);
     inline constexpr int kMaxAnchorCharge = 4;
     // Whether the block answers the click itself, before the held item is placed or used. A respawn
     // anchor only does so to take glowstone or to spend a charge.
     bool TakesUse(const std::string& blockName, int anchorCharge, const std::string& heldName);
-
-    int VanillaUseTicks(const std::string& itemName, bool food, int quickChargeLevel = 0);
 
     struct Result {
         Use use = Use::Nothing;

@@ -590,7 +590,10 @@ int main() {
               perlin::bedrock::BaseSwingTicks("minecraft:trident") == 6 &&
               !perlin::bedrock::FindSpear("example:wooden_spear"),
           "only vanilla melee spears use the material swing clock");
-    for (const auto& spear : perlin::bedrock::kSpearTimings) {
+    for (const auto& [name, item] : perlin::items::kItems) {
+        if (!item.spear)
+            continue;
+        const auto& spear = *item.spear;
         const auto stand = bedrock::SampleSpear(spear, 0, -1);
         const float duration = static_cast<float>(spear.swingTicks) / 20;
         const auto windup = bedrock::SampleSpear(spear, 0.05f / duration, -1);

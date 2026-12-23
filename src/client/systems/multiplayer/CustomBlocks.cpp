@@ -116,10 +116,12 @@ namespace perlin {
             def.name = item.name;
             def.repeatsAirUse =
                 FindKey(nbt, "minecraft:throwable") || FindKey(nbt, "minecraft:legacy_trigger_on_use");
-            def.maxStack = itemvisual::PositiveLimit(FindKey(nbt, "item_properties"), "max_stack_size", 255);
-            if (!def.maxStack)
-                def.maxStack =
-                    itemvisual::PositiveLimit(FindKey(nbt, "minecraft:max_stack_size"), "value", 255);
+            if (const int limit =
+                    itemvisual::PositiveLimit(FindKey(nbt, "item_properties"), "max_stack_size", 255))
+                def.maxStack = limit;
+            else if (const int component =
+                         itemvisual::PositiveLimit(FindKey(nbt, "minecraft:max_stack_size"), "value", 255))
+                def.maxStack = component;
             def.maxDurability =
                 itemvisual::PositiveLimit(FindKey(nbt, "minecraft:durability"), "max_durability", 65535);
             def.icon = itemvisual::IconKey(FindKey(nbt, "minecraft:icon"));
@@ -141,10 +143,11 @@ namespace perlin {
                                                      "slot.armor.feet"};
                 for (int i = 0; i < 4; i++)
                     if (where == kSlots[i])
-                        def.armorSlot = i;
+                        def.armorSlot = static_cast<items::ArmorSlot>(i);
             }
 
             if (const json::Value* mods = FindKey(nbt, "minecraft:use_modifiers"); mods && mods->IsObject()) {
+                // The component's own default; without it an item keeps 0.35.
                 def.useMovementModifier = 1.0f;
                 if (const json::Value* m = mods->Find("movement_modifier"); m && m->IsNumber()) {
                     const float modifier = static_cast<float>(m->NumberOr(1.0));
@@ -159,6 +162,7 @@ namespace perlin {
                     def.useTicks = static_cast<int>(d->NumberOr(0));
             if (def.useTicks == 0 && FindKey(nbt, "minecraft:food"))
                 def.useTicks = 32;
+            def.useTicks = std::max(def.useTicks, 0);
             ServerBlocks::Instance().SetItem(std::move(def));
             count++;
         }

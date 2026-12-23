@@ -14,6 +14,10 @@ namespace perlin {
     struct Frustum;
 }
 
+namespace perlin::blocks {
+    enum class AmbientParticles : uint8_t;
+}
+
 namespace perlin::particle {
 
     enum class Kind : uint8_t {
@@ -173,7 +177,7 @@ namespace perlin::particle {
         void Step(Particle& p, const WorldAccess& world);
         void Ambient(const WorldAccess& world, const glm::dvec3& around);
         std::vector<std::pair<glm::dvec3, glm::dvec3>> pendingSmoke;
-        std::vector<int8_t> ambientKind;
+        std::vector<std::optional<blocks::AmbientParticles>> ambientBlocks;
     };
 
 }

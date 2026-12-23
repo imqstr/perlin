@@ -31,7 +31,7 @@ namespace perlin::entity {
         localServerAnimations.clear();
         localProperties = {};
         localSpearRecoil = {};
-        localSpearItem = {};
+        localSpear = nullptr;
         localSpearSlot = -1;
         localEmote = {};
     }
@@ -542,16 +542,17 @@ namespace perlin::entity {
         const auto* spear = perlin::bedrock::FindSpear(item);
         if (!spear)
             return;
-        if (slot != localSpearSlot || spear->item != localSpearItem)
+        if (slot != localSpearSlot || spear != localSpear)
             localSpearRecoil = {};
         localSpearSlot = slot;
-        localSpearItem = spear->item;
+        localSpear = spear;
         localSpearRecoil.Hit(SimClock::Now());
     }
 
     perlin::bedrock::SpearRecoil EntityTracker::LocalSpearRecoil(std::string_view item, int slot) const {
-        return slot == localSpearSlot && item == localSpearItem ? localSpearRecoil
-                                                                : perlin::bedrock::SpearRecoil{};
+        return slot == localSpearSlot && perlin::bedrock::FindSpear(item) == localSpear
+                   ? localSpearRecoil
+                   : perlin::bedrock::SpearRecoil{};
     }
 
     void EntityTracker::SetProperty(uint64_t rid, const std::string& key, float value) {
@@ -602,7 +603,7 @@ namespace perlin::entity {
             localEmote = {};
             actors->world.clear<Self>();
             localSpearRecoil = {};
-            localSpearItem = {};
+            localSpear = nullptr;
             localSpearSlot = -1;
         }
         selfRuntime = rid;

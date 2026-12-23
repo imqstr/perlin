@@ -36,6 +36,7 @@
 #include "client/systems/model/LocalActor.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "network/java/JavaVersions.hpp"
+#include "world/item/ItemDefinition.hpp"
 #include "client/systems/model/EntityVisibility.hpp"
 #include <unordered_set>
 #include <vector>
@@ -456,7 +457,7 @@ namespace perlin::entity {
         std::string selfUuid;
         uint64_t selfRuntime = 0;
         perlin::bedrock::SpearRecoil localSpearRecoil;
-        std::string_view localSpearItem;
+        const items::SpearTiming* localSpear = nullptr;
         int localSpearSlot = -1;
         ServerAnimations localServerAnimations;
         Properties localProperties;

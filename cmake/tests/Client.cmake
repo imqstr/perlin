@@ -206,7 +206,6 @@ add_test(NAME helddestroy_selftest COMMAND helddestroy_selftest)
 
 set(PERLIN_BEDROCK_POSE_SOURCES
     src/client/systems/entity/BedrockAnimation.cpp
-    src/client/systems/sprites/ItemData.cpp
     src/client/systems/attachable/BedrockHandAnimation.cpp
     src/client/systems/attachable/Geometry.cpp
     src/client/systems/attachable/Animation.cpp ${PERLIN_MOLANG_SOURCES} src/util/JsonValue.cpp)
@@ -321,6 +320,8 @@ add_test(NAME notification_experiment_selftest COMMAND notification_selftest)
 set_tests_properties(notification_experiment_selftest PROPERTIES ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 
 perlin_selftest(interaction_rules_selftest tests/interaction_rules_selftest.cpp)
+perlin_selftest(item_definitions_selftest tests/item_definitions_selftest.cpp)
+perlin_selftest(block_definitions_selftest tests/block_definitions_selftest.cpp)
 
 set_tests_properties(lang_selftest PROPERTIES ENVIRONMENT "PERLIN_RESOURCES=${CMAKE_SOURCE_DIR}/resources")
 perlin_selftest(world_icon_selftest tests/world_icon_selftest.cpp)

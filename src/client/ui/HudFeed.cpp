@@ -1,5 +1,7 @@
 #include "client/ui/HudFeed.hpp"
 
+#include "world/item/Items.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,20 +12,7 @@ namespace perlin::ui {
         constexpr double kPi = 3.14159265358979323846;
         constexpr double kLocatorHalfWidthDegrees = 60.0;
         constexpr int kHeadSize = 8;
-        constexpr std::array<const char*, 6> kUncommon = {"experience_bottle", "nether_star",
-                                                          "totem_of_undying",  "heart_of_the_sea",
-                                                          "dragon_breath",     "enchanted_book"};
-        constexpr std::array<const char*, 3> kRare = {"golden_apple", "beacon", "conduit"};
-        constexpr std::array<const char*, 7> kEpic = {
-            "enchanted_golden_apple",  "dragon_egg",      "command_block", "chain_command_block",
-            "repeating_command_block", "structure_block", "jigsaw"};
         constexpr std::array<const char*, 4> kRarityCode = {"f", "e", "b", "d"};
-
-        template <size_t N> bool OneOf(std::string_view name, const std::array<const char*, N>& names) {
-            return std::ranges::any_of(names, [&](const char* n) {
-                return name == n;
-            });
-        }
     }
 
     GameMode GameModeFromProtocol(int gameType) {
@@ -100,18 +89,11 @@ namespace perlin::ui {
     }
 
     int ItemRarity(std::string_view shortName, bool enchanted) {
-        int rarity = 0;
-        if (OneOf(shortName, kUncommon))
-            rarity = 1;
-        if (OneOf(shortName, kRare))
-            rarity = 2;
-        if (OneOf(shortName, kEpic))
-            rarity = 3;
-        if (shortName.starts_with("music_disc_"))
-            rarity = 2;
-        if (enchanted && shortName != "enchanted_book" && shortName != "enchanted_golden_apple")
-            rarity = rarity <= 1 ? 2 : 3;
-        return rarity;
+        using enum items::Rarity;
+        const auto rarity = items::find(shortName).rarity;
+        if (!enchanted || shortName == "enchanted_book")
+            return static_cast<int>(rarity);
+        return static_cast<int>(rarity <= Uncommon ? Rare : Epic);
     }
 
     std::string RarityItemName(int rarity, bool customNamed, const std::string& name) {

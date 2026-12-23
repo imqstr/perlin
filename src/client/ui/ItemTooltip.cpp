@@ -2,6 +2,7 @@
 #include "util/Resources.hpp"
 #include "network/java/JavaEnchants.hpp"
 
+#include "client/ui/HudFeed.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/systems/text/McFont.hpp"
@@ -219,28 +220,7 @@ namespace perlin::ui {
     }
 
     int ItemRarity(const HudItem& item) {
-        const std::string n = std::string(str::StripAnyNamespace(item.name));
-        int rarity = 0;
-        static const char* const kUncommon[] = {"experience_bottle", "nether_star",   "totem_of_undying",
-                                                "heart_of_the_sea",  "dragon_breath", "enchanted_book"};
-        static const char* const kRare[] = {"golden_apple", "beacon", "conduit"};
-        static const char* const kEpic[] = {
-            "enchanted_golden_apple",  "dragon_egg",      "command_block", "chain_command_block",
-            "repeating_command_block", "structure_block", "jigsaw"};
-        for (const char* k : kUncommon)
-            if (n == k)
-                rarity = 1;
-        for (const char* k : kRare)
-            if (n == k)
-                rarity = 2;
-        for (const char* k : kEpic)
-            if (n == k)
-                rarity = 3;
-        if (n.starts_with("music_disc_"))
-            rarity = 2;
-        if (!item.enchants.empty() && n != "enchanted_book")
-            rarity = rarity <= 1 ? 2 : 3;
-        return rarity;
+        return ItemRarity(str::StripAnyNamespace(item.name), !item.enchants.empty());
     }
 
     namespace {
@@ -268,7 +248,11 @@ namespace perlin::ui {
                 return false;
             static const double kMaterial[] = {0, 1, 2, 0, 3};
             const std::string kind = name.substr(name.find('_') + 1);
-            const double base = kind == "sword" ? 4 : kind == "axe" ? 3 : kind == "pickaxe" ? 2 : kind == "shovel" ? 1 : -1;
+            const double base = kind == "sword"     ? 4
+                                : kind == "axe"     ? 3
+                                : kind == "pickaxe" ? 2
+                                : kind == "shovel"  ? 1
+                                                    : -1;
             if (base < 0)
                 return false;
             damage = base + kMaterial[tier];
@@ -310,8 +294,8 @@ namespace perlin::ui {
             if (protocol != 340 && protocol != 763)
                 return false;
             const bool r1122 = protocol == 340;
-            if (r1122 && (shortName.starts_with("netherite_") || shortName == "trident" || shortName == "mace" ||
-                          shortName == "turtle_helmet"))
+            if (r1122 && (shortName.starts_with("netherite_") || shortName == "trident" ||
+                          shortName == "mace" || shortName == "turtle_helmet"))
                 return true;
             if (!r1122 && shortName == "mace")
                 return true;
@@ -361,7 +345,8 @@ namespace perlin::ui {
                 if (attr.toughness > 0)
                     lines.push_back({"+" + Num(attr.toughness) + " Armor Toughness", kBlue, false});
                 if (attr.knockback > 0) // shown multiplied by ten
-                    lines.push_back({"+" + Num(attr.knockback * 10.0) + " Knockback Resistance", kBlue, false});
+                    lines.push_back(
+                        {"+" + Num(attr.knockback * 10.0) + " Knockback Resistance", kBlue, false});
             }
             return true;
         }

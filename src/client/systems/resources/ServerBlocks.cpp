@@ -1,4 +1,6 @@
 #include "client/systems/resources/ServerBlocks.hpp"
+#include "util/Strings.hpp"
+#include "world/item/Items.hpp"
 
 namespace perlin {
     ServerBlocks& ServerBlocks::Instance() {
@@ -135,6 +137,15 @@ namespace perlin {
             return false;
         out = it->second;
         return true;
+    }
+
+    items::ItemDefinition ServerBlocks::ItemRules(const std::string& name) const {
+        if (str::StripNamespace(name).contains(':')) {
+            std::lock_guard lock(mutex);
+            if (const auto it = items.find(name); it != items.end())
+                return it->second;
+        }
+        return items::find(name);
     }
 
     void ServerBlocks::ClearItems() {

@@ -1,31 +1,13 @@
 #include "client/systems/blocks/BlockUse.hpp"
 
+#include "util/Strings.hpp"
+#include "world/level/block/BlockDefinition.hpp"
+
 #include <algorithm>
-#include <bit>
-#include <string_view>
-#include <unordered_map>
 
 namespace perlin::blockuse {
-    namespace {
-        std::string_view Bare(const std::string& name) {
-            std::string_view v = name;
-            if (v.starts_with("minecraft:"))
-                v.remove_prefix(10);
-            return v;
-        }
-        bool OneOf(std::string_view v, std::initializer_list<std::string_view> names) {
-            return std::ranges::find(names, v) != names.end();
-        }
-    }
-
-    bool IsReplaceable(const std::string& name) {
-        const std::string_view v = Bare(name);
-        return v.empty() ||
-               OneOf(v, {"air",          "short_grass",    "tallgrass",    "red_shrub",      "tall_grass",
-                         "fern",         "large_fern",     "deadbush",     "dead_bush",      "vine",
-                         "glow_lichen",  "seagrass",       "water",        "flowing_water",  "lava",
-                         "flowing_lava", "fire",           "soul_fire",    "structure_void", "crimson_roots",
-                         "warped_roots", "nether_sprouts", "hanging_roots"});
+    bool IsReplaceable(std::string_view name) {
+        return name.empty() || blocks::find(name).replaceable;
     }
 
     bool IsReplaceableCell(bool loaded, uint16_t id, const std::string& name) {
@@ -62,50 +44,8 @@ namespace perlin::blockuse {
         return face >= 2 && face <= 5 ? kAxis[face - 2] : 0;
     }
 
-    bool IsInteractive(const std::string& name) {
-        const std::string_view v = Bare(name);
-        if (v == "iron_door" || v == "iron_trapdoor")
-            return false;
-        if (v == "lever" || v.ends_with("_door") || v.ends_with("_trapdoor") || v.ends_with("_button") ||
-            v.ends_with("fence_gate"))
-            return true;
-        if (v.ends_with("chest") || v.ends_with("shulker_box") || v.ends_with("_bed") || v == "bed")
-            return true;
-        return OneOf(v, {"crafting_table",
-                         "furnace",
-                         "lit_furnace",
-                         "blast_furnace",
-                         "lit_blast_furnace",
-                         "smoker",
-                         "lit_smoker",
-                         "barrel",
-                         "anvil",
-                         "chipped_anvil",
-                         "damaged_anvil",
-                         "enchanting_table",
-                         "brewing_stand",
-                         "hopper",
-                         "dropper",
-                         "dispenser",
-                         "crafter",
-                         "loom",
-                         "stonecutter_block",
-                         "grindstone",
-                         "cartography_table",
-                         "smithing_table",
-                         "beacon",
-                         "noteblock",
-                         "unpowered_repeater",
-                         "powered_repeater",
-                         "unpowered_comparator",
-                         "powered_comparator",
-                         "daylight_detector",
-                         "daylight_detector_inverted",
-                         "bell",
-                         "lectern",
-                         "composter",
-                         "cake",
-                         "jukebox"});
+    bool IsInteractive(std::string_view name) {
+        return blocks::find(name).interactive;
     }
 
     bool TakesUse(const std::string& blockName, int anchorCharge, const std::string& heldName) {
@@ -126,7 +66,7 @@ namespace perlin::blockuse {
             r.use = Use::Interact;
             return r;
         }
-        if (brushing && holdsItem && !clickedName.empty() && Bare(clickedName) != "air") {
+        if (brushing && holdsItem && !clickedName.empty() && str::StripNamespace(clickedName) != "air") {
             std::copy_n(clicked, 3, r.dest);
             r.use = Use::Brush;
             return r;
@@ -134,28 +74,5 @@ namespace perlin::blockuse {
         if (holdsBlock && (clickedReplaceable || IsReplaceable(neighbourName)))
             r.use = Use::Place;
         return r;
-    }
-
-    int VanillaUseTicks(const std::string& itemName, bool food, int quickChargeLevel) {
-
-        if (Bare(itemName) == "crossbow" && quickChargeLevel > 0) {
-            // The native getter falls back only for a nonpositive enchantment
-            // level; it does not clamp zero/negative calculated durations.
-            // Preserve the x64 getter's 32-bit arithmetic without signed UB.
-            return std::bit_cast<int32_t>(uint32_t{25} -
-                                          uint32_t{5} * static_cast<uint32_t>(quickChargeLevel));
-        }
-
-        static const std::unordered_map<std::string_view, int> kVanilla = {
-            {"bow", 72000},           {"crossbow", 25},           {"trident", 72000},
-            {"spyglass", 1200},       {"goat_horn", 140},         {"potion", 32},
-            {"milk_bucket", 32},      {"honey_bottle", 40},       {"ominous_bottle", 32},
-            {"dried_kelp", 16},       {"wooden_spear", 72000},    {"stone_spear", 72000},
-            {"copper_spear", 72000},  {"iron_spear", 72000},      {"golden_spear", 72000},
-            {"diamond_spear", 72000}, {"netherite_spear", 72000},
-        };
-        if (const auto it = kVanilla.find(Bare(itemName)); it != kVanilla.end())
-            return it->second;
-        return food ? 32 : 0;
     }
 }

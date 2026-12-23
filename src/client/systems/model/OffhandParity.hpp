@@ -1,4 +1,6 @@
 #pragma once
+#include "world/item/Items.hpp"
+
 #include <string>
 #include <string_view>
 
@@ -14,18 +16,8 @@ namespace perlin::offhand {
                key == "experimentaloffhand";
     }
 
-    inline bool Allowed(std::string_view name, bool parity) {
-        if (name.empty())
-            return false;
-        if (parity)
-            return true;
-        if (name.starts_with("minecraft:"))
-            name.remove_prefix(10);
-        else if (name.find(':') != std::string_view::npos)
-            return false;
-        return name == "shield" || name == "totem_of_undying" || name == "arrow" ||
-               name == "spectral_arrow" || name == "tipped_arrow" || name == "firework_rocket" ||
-               name == "filled_map" || name == "empty_map" || name == "map";
+    constexpr bool Allowed(std::string_view name, bool parity) {
+        return !name.empty() && (parity || items::find(name).allowedInOffhand);
     }
 
     inline bool ShieldBlocking(bool parity, bool sneaking, bool shieldEquipped, bool usingShield) {

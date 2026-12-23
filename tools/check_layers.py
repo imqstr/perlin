@@ -6,7 +6,7 @@ import sys
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 
 LAYERS = [
-    ("foundation", ["util", "render", "network", "world/level", "world/movement", "client/screen",
+    ("foundation", ["util", "render", "network", "world/item", "world/level", "world/movement", "client/screen",
                     "client/systems/bindings", "client/systems/camera", "client/systems/diagnostics"]),
     ("services", ["client/systems/config", "client/services/account", "client/services/control",
                   "client/services/discord", "client/systems/model", "client/systems/mods",

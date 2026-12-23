@@ -4,24 +4,12 @@
 #include <algorithm>
 #include <cmath>
 
+#include "world/level/block/BlockDefinition.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 namespace perlin::particle {
 
     namespace {
-        enum Ambient : int8_t {
-            kNone = -1,
-            kUnknown = 0,
-            kTorch = 1,
-            kSoulTorch = 2,
-            kRedstoneTorch = 3,
-            kLava = 4,
-            kFire = 5,
-            kCandle = 6,
-            kBubbleUp = 7,
-            kBubbleDown = 8
-        };
-
         uint32_t Pack(const glm::vec3& c, float a) {
             const auto b = [](float v) {
                 return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
@@ -923,31 +911,18 @@ namespace perlin::particle {
             const uint16_t id = world.block(x, y, z);
             if (id == 0)
                 continue;
-            if (id >= ambientKind.size())
-                ambientKind.resize(static_cast<size_t>(id) + 256, kUnknown);
-            int8_t& kind = ambientKind[id];
-            if (kind == kUnknown) {
-                const std::string name = pal.Name(id);
-                kind = kNone;
-                if (name == "minecraft:torch" || name == "minecraft:copper_torch")
-                    kind = kTorch;
-                else if (name == "minecraft:soul_torch")
-                    kind = kSoulTorch;
-                else if (name == "minecraft:redstone_torch")
-                    kind = kRedstoneTorch;
-                else if (name == "minecraft:lava" || name == "minecraft:flowing_lava")
-                    kind = kLava;
-                else if (name == "minecraft:fire")
-                    kind = kFire;
-                else if (name == "minecraft:bubble_column")
-                    kind = pal.StateInt(id, "drag_down", 0) != 0 ? kBubbleDown : kBubbleUp;
-            }
-            if (kind == kNone)
+            if (id >= ambientBlocks.size())
+                ambientBlocks.resize(static_cast<size_t>(id) + 256);
+            auto& ambient = ambientBlocks[id];
+            if (!ambient)
+                ambient = blocks::find(pal.Name(id)).ambient;
+            if (*ambient == blocks::AmbientParticles::None)
                 continue;
             const double bx = x + 0.5, bz = z + 0.5;
-            switch (kind) {
-            case kTorch:
-            case kSoulTorch: {
+            using enum blocks::AmbientParticles;
+            switch (*ambient) {
+            case Torch:
+            case SoulTorch: {
                 double ox = 0, oz = 0, oy = 0.7;
                 const std::string facing = pal.StateString(id, "torch_facing_direction", "top");
                 if (facing != "top" && facing != "unknown") {
@@ -959,34 +934,34 @@ namespace perlin::particle {
                 Spawn(Kind::Smoke, at);
                 const auto start = particles.size();
                 Spawn(Kind::Flame, at);
-                if (kind == kSoulTorch)
+                if (*ambient == SoulTorch)
                     for (auto j = start; j < particles.size(); ++j) {
                         particles[j].cellX = 2;
                         particles[j].cellY = 3;
                     }
                 break;
             }
-            case kRedstoneTorch: {
+            case RedstoneTorch: {
                 Spawn(Kind::Dust,
                       {bx + (Rand() - 0.5) * 0.2, y + 0.7 + (Rand() - 0.5) * 0.2, bz + (Rand() - 0.5) * 0.2});
                 break;
             }
-            case kLava: {
+            case Lava: {
                 if (world.block(x, y + 1, z) == 0 && RandInt(100) == 0)
                     Spawn(Kind::Lava, {x + Rand(), y + 1.0, z + Rand()});
                 break;
             }
-            case kFire: {
+            case Fire: {
                 for (int n = 0; n < 3; n++)
                     Spawn(Kind::LargeSmoke, {x + Rand(), y + Rand() * 0.5 + 0.5, z + Rand()});
                 break;
             }
-            case kBubbleUp: {
-                Spawn(Kind::Bubble, {bx, y + 0.1, bz}, glm::dvec3(0.0, 0.2, 0.0));
-                Spawn(Kind::Bubble, {x + Rand(), y + Rand(), z + Rand()}, glm::dvec3(0.0, 0.2, 0.0));
-                break;
-            }
-            case kBubbleDown: {
+            case BubbleColumn: {
+                if (pal.StateInt(id, "drag_down", 0) == 0) {
+                    Spawn(Kind::Bubble, {bx, y + 0.1, bz}, glm::dvec3(0.0, 0.2, 0.0));
+                    Spawn(Kind::Bubble, {x + Rand(), y + Rand(), z + Rand()}, glm::dvec3(0.0, 0.2, 0.0));
+                    break;
+                }
                 const auto start = particles.size();
                 Spawn(Kind::Bubble, {bx, y + 0.8, z + Rand()}, glm::dvec3(0.0, -0.2, 0.0));
                 for (auto j = start; j < particles.size(); ++j) {

@@ -28,29 +28,6 @@ int main() {
         check(SlotCapacity(a, 64) ==
               ((a >= kArmor0 && a < kOffhand) || a == kHorse0 || a == kHorse0 + 1 ? 1 : 64));
     }
-    check(VanillaStackLimit("minecraft:book") == 64);
-    check(VanillaStackLimit("minecraft:enchanted_book") == 1);
-    check(VanillaStackLimit("minecraft:wind_charge") == 64);
-    check(VanillaStackLimit("minecraft:ender_pearl") == 16);
-    check(VanillaStackLimit("minecraft:milk_bucket") == 1);
-    check(VanillaStackLimit("minecraft:diamond_helmet") == 1);
-    check(VanillaStackLimit("minecraft:iron_ingot") == 64);
-    check(VanillaStackLimit("minecraft:oak_hanging_sign") == 16);
-    check(VanillaStackLimit("minecraft:cake") == 64);
-    check(VanillaStackLimit("minecraft:armor_stand") == 64);
-    check(VanillaStackLimit("minecraft:written_book") == 16);
-    check(VanillaStackLimit("minecraft:banner") == 16);
-    check(VanillaStackLimit("minecraft:blue_egg") == 16);
-    check(VanillaStackLimit("minecraft:brown_egg") == 16);
-    check(VanillaStackLimit("minecraft:straw_bed") == 16);
-    check(VanillaStackLimit("minecraft:bed") == 1);
-    check(VanillaStackLimit("minecraft:black_cushion") == 16);
-    check(VanillaStackLimit("minecraft:goat_horn") == 1);
-    check(VanillaStackLimit("minecraft:iron_spear") == 1);
-    check(VanillaStackLimit("minecraft:diamond_nautilus_armor") == 1);
-    check(VanillaStackLimit("minecraft:potion") == 1);
-    check(VanillaStackLimit("minecraft:splash_potion") == 1);
-    check(VanillaStackLimit("minecraft:lingering_potion") == 1);
     check(WearableTransferAllowed(64, 0));
     check(!WearableTransferAllowed(64, 1));
     check(WearableTransferAllowed(1, 1));

@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/resources/BlockTransform.hpp"
+#include "world/item/ItemDefinition.hpp"
 #include "world/movement/BlockOffset.hpp"
 #include <array>
 #include <atomic>
@@ -41,19 +42,11 @@ namespace perlin {
         float miningHardness = 0.0f;
     };
 
-    struct CustomItemDef {
+    struct CustomItemDef : items::ItemDefinition {
         std::string name;
         std::string icon;
         std::string blockIcon;
         std::string displayName;
-        int maxStack = 0;
-        int maxDurability = 0;
-        int armorSlot = -1;
-        int useTicks = 0;
-        // Native ComponentItem defaults to .35 without UseModifiers, but to
-        // 1.0 when that component exists and omits movement_modifier.
-        float useMovementModifier = 0.35f;
-        bool repeatsAirUse = false;
     };
 
     class ServerBlocks {
@@ -85,6 +78,7 @@ namespace perlin {
 
         void SetItem(CustomItemDef item);
         bool Item(const std::string& name, CustomItemDef& out) const;
+        items::ItemDefinition ItemRules(const std::string& name) const;
         void ClearItems();
 
     private:

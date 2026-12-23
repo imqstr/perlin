@@ -18,32 +18,11 @@ namespace perlin {
     using inventory::SameStack;
     namespace bedrock::actions {
         int StackLimit(const std::string& full) {
-            if (full.contains(':') && !full.starts_with("minecraft:")) {
-                CustomItemDef item;
-                if (ServerBlocks::Instance().Item(full, item) && item.maxStack)
-                    return item.maxStack;
-            }
-            return inventory::VanillaStackLimit(full);
+            return ServerBlocks::Instance().ItemRules(full).maxStack;
         }
 
         int ArmorSlotOf(const std::string& full) {
-            CustomItemDef custom;
-            if (ServerBlocks::Instance().Item(full, custom) && custom.armorSlot >= 0)
-                return custom.armorSlot;
-            if (full.contains(':') && !full.starts_with("minecraft:"))
-                return -1;
-            const std::string n = full.starts_with("minecraft:") ? full.substr(10) : full;
-            if (n.ends_with("_helmet") || n == "carved_pumpkin" || n.ends_with("_head") ||
-                n.ends_with("_skull"))
-                return 0;
-            if (n.ends_with("_chestplate") || n == "elytra")
-                return 1;
-            if (n.ends_with("_leggings"))
-                return 2;
-            if (n.ends_with("_boots"))
-                return 3;
-
-            return -1;
+            return static_cast<int>(ServerBlocks::Instance().ItemRules(full).armorSlot);
         }
 
         bool OffhandAllowed(const std::string& full, bool parity) {

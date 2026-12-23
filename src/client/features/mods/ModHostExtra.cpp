@@ -5,7 +5,6 @@
 #include "client/features/mods/ModHostGpu.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/ui/HudRenderers.hpp"
-#include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/Strings.hpp"
 
@@ -40,43 +39,6 @@ namespace perlin {
                     return false;
             return true;
         }
-        int GuessMaxStack(const std::string& id, int durability) {
-            if (durability > 0)
-                return 1;
-            const std::string n = std::string(str::StripNamespace(id));
-            static const std::set<std::string> sixteen = {"ender_pearl", "snowball",     "egg",
-                                                          "bucket",      "honey_bottle", "armor_stand",
-                                                          "banner",      "oak_sign"};
-            static const std::set<std::string> single = {"potion",
-                                                         "splash_potion",
-                                                         "lingering_potion",
-                                                         "saddle",
-                                                         "cake",
-                                                         "minecart",
-                                                         "chest_minecart",
-                                                         "hopper_minecart",
-                                                         "tnt_minecart",
-                                                         "furnace_minecart",
-                                                         "totem_of_undying",
-                                                         "writable_book",
-                                                         "bed",
-                                                         "water_bucket",
-                                                         "lava_bucket",
-                                                         "milk_bucket",
-                                                         "powder_snow_bucket",
-                                                         "mushroom_stew",
-                                                         "rabbit_stew",
-                                                         "beetroot_soup",
-                                                         "suspicious_stew"};
-            if (sixteen.contains(n) || n.ends_with("_sign") || n.ends_with("_banner") ||
-                n.ends_with("_hanging_sign"))
-                return 16;
-            if (single.contains(n) || n.ends_with("_boat") || n.ends_with("_bed") || n.ends_with("_bucket") ||
-                n.starts_with("music_disc"))
-                return 1;
-            return 64;
-        }
-
     }
 
     void ModHost::SetupModExtra() {
@@ -92,15 +54,9 @@ namespace perlin {
             info.found = true;
             info.name = id;
             info.displayName = ui::UiAssets::Instance().ItemName(id, 0);
-            info.maxDurability = ui::MaxDurability(id);
-            info.maxStack = GuessMaxStack(id, info.maxDurability);
-            CustomItemDef custom;
-            if (ServerBlocks::Instance().Item(id, custom)) {
-                if (custom.maxDurability)
-                    info.maxDurability = custom.maxDurability;
-                if (custom.maxStack)
-                    info.maxStack = custom.maxStack;
-            }
+            const auto rules = ServerBlocks::Instance().ItemRules(id);
+            info.maxDurability = rules.maxDurability;
+            info.maxStack = rules.maxStack;
             w.write(info);
             return Status::Ok;
         });
