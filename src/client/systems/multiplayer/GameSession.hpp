@@ -221,7 +221,7 @@ namespace perlin {
         using MovementAttributeState = session::MovementAttributeState;
         using AttributeUpdate = session::AttributeUpdate;
         using FreezeUpdate = session::FreezeUpdate;
-        using GlideUpdate = session::GlideUpdate;
+        using MovementFlagUpdate = session::MovementFlagUpdate;
         using MotionUpdate = session::MotionUpdate;
         using ServerMovementEffect = session::ServerMovementEffect;
 
@@ -246,7 +246,8 @@ namespace perlin {
         void ApplyAttributeUpdate(const AttributeUpdate& update);
         std::vector<AttributeUpdate> TakeAttributeUpdates();
         std::vector<FreezeUpdate> TakeFreezeUpdates();
-        std::vector<GlideUpdate> TakeGlideUpdates();
+        std::vector<MovementFlagUpdate> TakeMovementFlagUpdates();
+        void SetMovementSprint(bool sprinting);
         float PredictedMovementSpeed(bool sprinting, std::optional<float> freezeStrength = std::nullopt,
                                      std::span<const EffectState> effects = {});
         static float PredictedMovementSpeed(MovementAttributeState& state, bool sprinting,

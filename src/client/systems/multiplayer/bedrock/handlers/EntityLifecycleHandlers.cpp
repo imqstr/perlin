@@ -265,8 +265,9 @@ namespace perlin {
                             player.ownFlagWords[word] = static_cast<uint64_t>(integer);
                             player.ownFlagWordsKnown[word] = true;
                             if (word == 0)
-                                player.glideUpdates.push_back(
-                                    {p.tick, (integer & proto::FlagsMetadataFlags1::Gliding) != 0});
+                                player.movementFlagUpdates.push_back(
+                                    {p.tick, (integer & proto::FlagsMetadataFlags1::Gliding) != 0,
+                                     (integer & proto::FlagsMetadataFlags1::Sprinting) != 0});
                         }
                         continue;
                     }

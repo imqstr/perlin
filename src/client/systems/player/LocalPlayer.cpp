@@ -347,7 +347,7 @@ namespace perlin {
             history.clear();
             ApplyAttributeUpdates(session);
             session.TakeEffectUpdates();
-            session.TakeGlideUpdates();
+            session.TakeMovementFlagUpdates();
             futureMotion.clear();
             futureTeleports.clear();
             GameSession::ServerMotion ignored;
@@ -361,7 +361,7 @@ namespace perlin {
             ApplyAttributeUpdates(session);
             ApplyEffectUpdates(session);
             ApplyMovementEffectUpdates(session);
-            ApplyGlideUpdates(session);
+            ApplyMovementFlagUpdates(session);
             GameSession::ServerMotion motion;
             while (session.TakeServerMotion(motion))
                 ApplyServerMotion(session, camera, motion);

@@ -118,6 +118,7 @@ namespace perlin::session {
         bool known = false;
         std::vector<proto::PlayerAttributesEntryModifiersEntry> modifiers;
         std::array<MovementSpeedEffect, physics::bds::kEffectSpeedModifiers.size()> speedEffects{};
+        bool sprinting = false;
         std::array<float, 3> base{};
         std::array<float, 2> limits{};
         float value = 0.1f;
@@ -128,11 +129,13 @@ namespace perlin::session {
     struct AttributeUpdate {
         uint64_t tick = 0;
         std::vector<proto::PlayerAttributesEntry> attributes;
+        std::vector<EffectState> effects;
     };
 
-    struct GlideUpdate {
+    struct MovementFlagUpdate {
         uint64_t tick = 0;
         bool gliding = false;
+        bool sprinting = false;
     };
 
     struct FreezeUpdate {

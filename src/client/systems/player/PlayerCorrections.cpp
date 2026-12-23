@@ -217,7 +217,7 @@ namespace perlin {
                 continue;
             }
 
-            GameSession::AttributeUpdate live{update.tick, {}};
+            GameSession::AttributeUpdate live{update.tick, {}, update.effects};
             const Record& atBoundary = history[comparison];
             for (const auto& entry : update.attributes) {
                 const size_t index = MovementAttributeIndex(entry.name);
@@ -240,6 +240,8 @@ namespace perlin {
 
             history[boundary].attributeUpdates.push_back(update);
             auto movement = history[boundary].movementAttribute;
+            // The snapshot comes before the sprint of its frame starts or stops.
+            movement.sprinting = history[boundary - 1].input.sprint;
             auto attributes = history[boundary].attributes;
             auto presence = history[boundary].attributePresence;
             for (size_t i = boundary; i < history.size(); ++i) {
@@ -379,24 +381,29 @@ namespace perlin {
         }
     }
 
-    // The server stamps its gliding flag with a tick. It holds from the next tick on, until our own
-    // input starts or stops the glide after it.
-    void LocalPlayer::ApplyGlideUpdates(GameSession& session) {
+    // The server sends its own gliding and sprinting flags. One that disagrees with the tick it is
+    // stamped with replaces ours, until our own input starts or stops the glide or the sprint again.
+    void LocalPlayer::ApplyMovementFlagUpdates(GameSession& session) {
         size_t first = history.size();
         const auto window = static_cast<size_t>(std::max(session.Movement().rewindHistorySize, 0));
         const auto blocked = [](const physics::State& at) {
             return at.onGround || at.inWater;
         };
-        for (const auto& update : session.TakeGlideUpdates()) {
-            // Without a rewind window the flag applies now. A stamp older than the window counts
-            // from its oldest tick.
+        for (const auto& update : session.TakeMovementFlagUpdates()) {
+            // Without a stamp or a rewind window the flags apply now. A stamp older than the window
+            // counts from its oldest tick.
             size_t at = history.size();
-            if (window > 1 && !history.empty()) {
+            if (update.tick != 0 && window > 1 && !history.empty()) {
                 const auto oldest =
                     history.end() - static_cast<std::ptrdiff_t>(std::min(window, history.size()));
                 auto stamped =
                     std::ranges::upper_bound(oldest, history.end(), update.tick, {}, &Record::tick);
                 at = static_cast<size_t>((stamped == oldest ? oldest : std::prev(stamped)) - history.begin());
+            }
+            // The speed boost stays as it is: only our own start or stop changes it.
+            if (update.sprinting != (at < history.size() ? history[at].input.sprint : sprinting)) {
+                sprinting = update.sprinting;
+                session.SetMovementSprint(sprinting);
             }
             const bool predicted = at < history.size() ? history[at].input.gliding : gliding;
             if (predicted == update.gliding)

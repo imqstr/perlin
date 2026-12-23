@@ -87,6 +87,18 @@ namespace {
             MovementProtocolTestAccess::Effects(player, session);
         }
 
+        void ServerFlags(int64_t value) {
+            proto::SetEntityDataPacket packet;
+            packet.runtimeEntityId = 7;
+            auto& flags = packet.metadata.emplace_back();
+            flags.key = proto::MetadataDictionaryEntryKey::Flags;
+            flags.type = proto::MetadataDictionaryEntryType::Long;
+            flags.value.emplace<1>(value);
+            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            session.InjectIncoming(packet.kId, net::Encode(packet));
+            MovementProtocolTestAccess::Flags(player, session);
+        }
+
         void Seed(float value = .1f, std::optional<float> base = std::nullopt) {
             Update({Attribute("minecraft:movement", value, base),
                     Attribute("minecraft:underwater_movement", .03f),
@@ -172,12 +184,16 @@ namespace perlin::selftest {
                     return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
                                                               rig.session.GetEffects());
                 };
-                t.Check(approxEqual(live(false), .14f) && approxEqual(live(true), .182f) &&
-                            approxEqual(live(false), .14f),
-                        "a live speed effect survives sprint toggles after a modifier-free attribute update");
+                t.Check(approxEqual(live(false), .14f) && approxEqual(live(true), .13f),
+                        "a sprint start evaluates the server's modifier list, which omits the effect");
+                rig.Update({Attribute("minecraft:movement", .182f, .1f)}, 0);
+                t.Check(approxEqual(live(true), .182f) && approxEqual(live(false), .182f),
+                        "the server's answer to the sprint holds until its answer to the end");
+                rig.Update({Attribute("minecraft:movement", .14f, .1f)}, 0);
+                t.Check(approxEqual(live(false), .14f), "the server's walking speed applies as sent");
                 rig.Effect(2, 0, 0);
-                t.Check(approxEqual(live(false), .1f * 1.4f * .85f),
-                        "slowness stacks with speed on the live movement attribute");
+                t.Check(approxEqual(live(false), .085f),
+                        "a new effect evaluates the server's modifier list with its own modifier");
             }
             {
                 Rig rig(protocol);
@@ -230,50 +246,18 @@ namespace perlin::selftest {
                 t.Check(std::fabs(live(false) - .12f) < 1e-6f && std::fabs(live(true) - .156f) < 1e-6f,
                         "Speed I already included in the server default is counted once on its first tick");
             }
-            {
-                Rig rig(protocol);
-                rig.Seed();
-                rig.Effect(1, 0, 0);
-                const auto live = [&](bool sprinting) {
-                    return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
-                                                              rig.session.GetEffects());
-                };
-                t.Check(std::fabs(live(false) - .12f) < 1e-6f,
-                        "Speed I is already being predicted when the attribute snapshot arrives");
-                rig.Update({Attribute("minecraft:movement", .12f, .1f)}, 0);
-                t.Check(
-                    std::fabs(live(true) - .156f) < 1e-6f,
-                    "sprint preserves Speed I from a snapshot with an unchanged default and no modifiers");
-                t.Check(std::fabs(live(false) - .12f) < 1e-6f,
-                        "ending sprint keeps the snapshot's walking speed");
-                rig.Effect(1, 0, 0, proto::MobEffectPacketEventId::Remove);
-                t.Check(std::fabs(live(false) - .1f) < 1e-6f, "a later removal restores the plain speed");
-            }
-            {
-                Rig rig(protocol);
-                rig.Seed();
-                rig.Effect(1, 1, 0);
-                const auto live = [&](bool sprinting) {
-                    return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
-                                                              rig.session.GetEffects());
-                };
-                t.Check(std::fabs(live(true) - .182f) < 1e-6f, "Speed II and sprint are already active");
-                rig.Update({Attribute("minecraft:movement", .182f, .1f)}, 0);
-                t.Check(std::fabs(live(true) - .182f) < 1e-6f,
-                        "a snapshot with the combined sprint and Speed II value preserves both modifiers");
-                t.Check(std::fabs(live(false) - .14f) < 1e-6f,
-                        "stopping sprint after that snapshot leaves only Speed II");
-            }
             for (float defaultSpeed : {.1f, .12f}) {
                 Rig rig(protocol);
                 rig.Seed();
-                rig.Frames({false, false, true, true, true, true, false, false});
+                rig.Frames({false, false, true, true, true, false, true, true});
                 rig.Effect(1, 0, 100);
                 rig.Update({Attribute("minecraft:movement", .12f, defaultSpeed)}, 103);
                 t.Check(MovementProtocolTestAccess::AttributeEvents(rig.player, 3) == 1 &&
-                            std::fabs(rig.Frame(3).speed - .156f) < 1e-6f &&
-                            std::fabs(rig.Frame(7).speed - .12f) < 1e-6f,
-                        "a replayed correction preserves Speed I with either form of the server default");
+                            std::fabs(rig.Frame(2).speed - .156f) < 1e-6f &&
+                            std::fabs(rig.Frame(3).speed - .12f) < 1e-6f &&
+                            std::fabs(rig.Frame(5).speed - .12f) < 1e-6f &&
+                            std::fabs(rig.Frame(6).speed - defaultSpeed * 1.3f) < 1e-6f,
+                        "a replayed correction holds through the sprint it arrives in, until the next start");
             }
             {
                 Rig rig(protocol);
@@ -413,6 +397,28 @@ namespace perlin::selftest {
                             rig.session.Player().CaptureMovementAttribute().base[2] == .7f &&
                             MovementProtocolTestAccess::AttributeEvents(rig.player, 1) == 1,
                         "a substituted default value is not mistaken for a present matching attribute");
+            }
+            {
+                // Fast sprint resets at a high ping: the server's answers arrive in later sprints.
+                Rig rig(protocol);
+                rig.Seed();
+                rig.input.OnKeyDown(rig.options.GetKey(Action::Forward).code);
+                rig.input.OnKeyDown(rig.options.GetKey(Action::Sprint).code);
+                const auto step = [&] {
+                    rig.Tick();
+                    return rig.Frame(rig.player.PredictionHistorySize() - 1).speed;
+                };
+                t.Check(std::fabs(step() - .13f) < 1e-6f, "the sprint boost applies on the tick it starts");
+                rig.Update({Attribute("minecraft:movement", .1f)}, 0);
+                t.Check(step() == .1f && step() == .1f && rig.player.Sprinting(),
+                        "a late walking speed holds while the sprint goes on");
+                rig.ServerFlags(0);
+                t.Check(!rig.player.Sprinting(), "the server's unstamped flags replace ours");
+                const float restarted = step();
+                t.Check(std::fabs(restarted - .13f) < 1e-6f && rig.player.Sprinting() &&
+                            std::ranges::find(rig.sent.back().inputData, proto::InputData::StartSprinting) !=
+                                rig.sent.back().inputData.end(),
+                        "the held key starts the sprint again and tells the server");
             }
             {
                 Rig rig(protocol);

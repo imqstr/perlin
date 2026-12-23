@@ -222,7 +222,7 @@ namespace perlin {
         void ApplyAttributeUpdates(GameSession& session);
         void ApplyEffectUpdates(GameSession& session);
         void ApplyMovementEffectUpdates(GameSession& session);
-        void ApplyGlideUpdates(GameSession& session);
+        void ApplyMovementFlagUpdates(GameSession& session);
         void ApplyMotionUpdate(GameSession& session, const GameSession::MotionUpdate& update);
         void ReplayFrom(GameSession& session, size_t first);
         void ApplyVehicleCorrections(GameSession& session);
@@ -296,6 +296,7 @@ namespace perlin {
         bool serverFlying = false;
         uint32_t abilitiesSeq = 0;
         bool sprinting = false;
+        bool sprintFromKey = false;
         bool tooHungryToSprint = false;
         bool swimming = false;
         bool sentSwimming = false;

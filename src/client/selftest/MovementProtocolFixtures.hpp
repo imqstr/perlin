@@ -93,8 +93,8 @@ namespace perlin {
         static void SetRewindWindow(GameSession& session, int32_t ticks) {
             session.motionState.rewindHistorySize = ticks;
         }
-        static void Glide(LocalPlayer& player, GameSession& session) {
-            player.ApplyGlideUpdates(session);
+        static void Flags(LocalPlayer& player, GameSession& session) {
+            player.ApplyMovementFlagUpdates(session);
         }
         static void Effects(LocalPlayer& player, GameSession& session) {
             player.ApplyEffectUpdates(session);

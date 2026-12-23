@@ -64,7 +64,7 @@ namespace perlin::session {
         MovementAttributeState movementState;
         std::vector<AttributeUpdate> pendingAttributeUpdates;
         std::vector<FreezeUpdate> freezeUpdates;
-        std::vector<GlideUpdate> glideUpdates;
+        std::vector<MovementFlagUpdate> movementFlagUpdates;
 
         int64_t ownPlayerFlags = 0;
         std::optional<glm::ivec3> ownBedPosition;

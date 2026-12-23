@@ -107,7 +107,7 @@ namespace {
             flags.value.emplace<1>(gliding ? static_cast<int64_t>(proto::FlagsMetadataFlags1::Gliding) : 0);
             const net::context::ScopedSettings context({session.ServerProtocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
-            MovementProtocolTestAccess::Glide(player, session);
+            MovementProtocolTestAccess::Flags(player, session);
         }
 
         void ServerFlying(bool flying) {

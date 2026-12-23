@@ -209,9 +209,10 @@ namespace perlin {
                 return;
             }
             {
+                auto effects = game.GetEffects();
                 std::lock_guard lk(player.attrMutex);
                 if (!p.attributes.empty())
-                    player.pendingAttributeUpdates.push_back({p.tick, p.attributes});
+                    player.pendingAttributeUpdates.push_back({p.tick, p.attributes, std::move(effects)});
                 for (const PlayerAttributesEntry& a : p.attributes) {
                     // The movement consumer compares stamped values with its
                     // saved frame before deciding whether live prediction

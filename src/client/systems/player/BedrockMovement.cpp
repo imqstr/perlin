@@ -182,6 +182,8 @@ namespace perlin {
                     sprintTapTicks = 7;
             }
             sprintIntent = sprintStarted;
+            if (sprintStarted)
+                sprintFromKey = sprintKey;
         }
         if (sprintIntent) {
             moveStop = true;
@@ -196,7 +198,9 @@ namespace perlin {
                                     std::fabs(static_cast<float>(state.z) - state.requestFromZ) < 0.00005f;
                 const bool stuckX = requestX > requestZ &&
                                     std::fabs(static_cast<float>(state.x) - state.requestFromX) < 0.00005f;
-                moveStop = stuckZ || stuckX;
+                // On touch, releasing the sprint button ends the sprint it started.
+                const bool released = sprintFromKey && !sprintKey && input.Device() == InputDevice::Touch;
+                moveStop = stuckZ || stuckX || released;
             }
             bool stop;
             if (swimming)

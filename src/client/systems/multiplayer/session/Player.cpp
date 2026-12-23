@@ -7,6 +7,7 @@
 #include <cmath>
 #include <mutex>
 #include <string_view>
+#include <utility>
 
 namespace perlin {
     using namespace proto;
@@ -147,7 +148,6 @@ namespace perlin {
     }
 
     void GameSession::ApplyAttributeUpdate(const AttributeUpdate& update) {
-        const auto effects = GetEffects();
         std::lock_guard lock(playerState.attrMutex);
         for (const PlayerAttributesEntry& entry : update.attributes) {
             if (!IsMovementAttribute(entry.name))
@@ -155,7 +155,7 @@ namespace perlin {
             playerState.ownAttributes[entry.name] = entry.current;
             if (entry.name == "minecraft:movement") {
                 playerState.movementAttribute = entry;
-                ApplyMovementAttribute(playerState.movementState, entry, effects);
+                ApplyMovementAttribute(playerState.movementState, entry, update.effects);
             }
         }
     }
@@ -187,14 +187,13 @@ namespace perlin {
             state.previousDefault = state.base[2];
             state.pendingDefaultFrames = 2;
         }
-        MatchEffectsInMovementDefault(state, entry.default_, activeEffects);
-        const auto sprint = std::ranges::find_if(state.modifiers, IsSprintModifier);
-        const auto previousSprint =
-            sprint == state.modifiers.end() ? std::nullopt : std::make_optional(*sprint);
+        // The snapshot replaces every modifier. Sprint and the effects active when it arrived add
+        // theirs back only when they next start.
         state.known = true;
         state.modifiers = entry.modifiers;
-        for (auto& effect : state.speedEffects)
-            effect.owned = false;
+        for (size_t i = 0; i < state.speedEffects.size(); ++i)
+            state.speedEffects[i] = {SpeedEffectLevel(activeEffects, physics::bds::kEffectSpeedModifiers[i]),
+                                     false};
         const float baseMin = std::fmin(entry.defaultMax, entry.defaultMin);
         state.base = {baseMin, entry.defaultMax,
                       entry.defaultMax < entry.default_ ? entry.defaultMax
@@ -202,50 +201,12 @@ namespace perlin {
         state.limits = {std::fmin(entry.max, entry.min), entry.max};
         state.value = physics::ClampAttribute(entry.current, state.limits[0], state.limits[1],
                                               ModifierValues(state.modifiers));
-
-        const bool hasSpeedEffect = std::ranges::any_of(state.speedEffects, [](const auto& effect) {
-            return effect.level > 0;
-        });
-        if (state.value == state.base[2] || !hasSpeedEffect)
-            return;
-
-        // Some servers send the final speed and the unmodified default, with
-        // the effect modifier absent. Preserve the effect across a subsequent
-        // sprint recalculation when it accounts for the received speed.
-        auto modifiers = state.modifiers;
-        auto effects = state.speedEffects;
-        bool restored = false;
-        for (size_t i = 0; i < effects.size(); ++i) {
-            effects[i].level = 0;
-            restored |= effects[i].Sync(modifiers, physics::bds::kEffectSpeedModifiers[i],
-                                        state.speedEffects[i].level);
-        }
-        if (!restored)
-            return;
-
-        const auto matchesSnapshot = [&] {
-            auto limits = state.limits;
-            const float recomputed =
-                physics::RecalculateAttribute(state.base, ModifierValues(modifiers), state.base[2], limits);
-            return std::nextafter(recomputed, state.value) == state.value;
-        };
-        bool matches = matchesSnapshot();
-        if (!matches && previousSprint && std::ranges::none_of(modifiers, IsSprintModifier)) {
-            // A sprint acknowledgement can include both bonuses in the
-            // current value while still omitting both from the modifier list.
-            modifiers.push_back(*previousSprint);
-            matches = matchesSnapshot();
-        }
-        if (matches) {
-            state.modifiers = std::move(modifiers);
-            state.speedEffects = effects;
-        }
     }
 
     float GameSession::PredictedMovementSpeed(MovementAttributeState& state, bool sprinting,
                                               std::optional<float> freezeStrength,
                                               std::span<const EffectState> effects) {
-
+        const bool sprintChanged = std::exchange(state.sprinting, sprinting) != sprinting;
         std::optional<float> freeze;
         if (freezeStrength && std::fabs(*freezeStrength) > 0.00000011920929f)
             freeze = *freezeStrength * -0.05f;
@@ -289,10 +250,13 @@ namespace perlin {
             effectsChanged |=
                 state.speedEffects[i].Sync(state.modifiers, modifier, SpeedEffectLevel(effects, modifier));
         }
+        // The boost follows the start and the end of a sprint, not its state. A server snapshot that
+        // arrives in the middle of a sprint keeps the value it sent.
         const bool present = std::ranges::any_of(state.modifiers, IsSprintModifier);
-        if (sprinting == present && !effectsChanged)
+        const bool boostChanged = sprintChanged && sprinting != present;
+        if (!boostChanged && !effectsChanged)
             return withFreeze(state.value);
-        if (sprinting && !present) {
+        if (boostChanged && sprinting) {
             PlayerAttributesEntryModifiersEntry boost;
             boost.id = "d208fc00-42aa-4aad-9276-d5446530de43";
             boost.name = "Sprinting speed boost";
@@ -301,7 +265,7 @@ namespace perlin {
             boost.operand = 2;
             boost.serializable = false;
             state.modifiers.push_back(boost);
-        } else if (!sprinting) {
+        } else if (boostChanged) {
             std::erase_if(state.modifiers, IsSprintModifier);
         }
         state.value = physics::RecalculateAttribute(state.base, ModifierValues(state.modifiers), state.value,
@@ -391,11 +355,16 @@ namespace perlin {
         return updates;
     }
 
-    std::vector<GameSession::GlideUpdate> GameSession::TakeGlideUpdates() {
+    std::vector<GameSession::MovementFlagUpdate> GameSession::TakeMovementFlagUpdates() {
         std::lock_guard lock(playerState.attrMutex);
-        std::vector<GlideUpdate> updates;
-        updates.swap(playerState.glideUpdates);
+        std::vector<MovementFlagUpdate> updates;
+        updates.swap(playerState.movementFlagUpdates);
         return updates;
+    }
+
+    void GameSession::SetMovementSprint(bool sprinting) {
+        std::lock_guard lock(playerState.attrMutex);
+        playerState.movementState.sprinting = sprinting;
     }
 
     void GameSession::ResetLocalPlayer() {

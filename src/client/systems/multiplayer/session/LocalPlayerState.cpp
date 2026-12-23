@@ -196,7 +196,7 @@ namespace perlin::session {
         movementState = {};
         pendingAttributeUpdates.clear();
         freezeUpdates.clear();
-        glideUpdates.clear();
+        movementFlagUpdates.clear();
         ownScale = 1.0f;
         ownWidth = 0.6f;
         ownHeight = 1.8f;
