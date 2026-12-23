@@ -2,6 +2,7 @@
 #include "server/ViewDistance.hpp"
 #include <cstdlib>
 #include "world/level/chunk/ChunkManager.hpp"
+#include "world/level/chunk/PackedTerrain.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/block/PistonArm.hpp"
 
@@ -122,50 +123,68 @@ namespace perlite {
 
     std::vector<std::shared_ptr<const ChunkColumn>> ChunkManager::Raws(const std::vector<ChunkPos>& wanted) {
         std::vector<std::shared_ptr<const ChunkColumn>> out(wanted.size());
-        std::vector<ChunkPos> mine;
+        std::vector<size_t> mine;
+        std::vector<std::pair<size_t, std::shared_ptr<PendingColumn>>> waiting;
+        std::vector<std::pair<size_t, std::shared_ptr<const PackedTerrain>>> restore;
+        bool pack = false;
         {
             std::lock_guard lock(mutex);
-            for (const ChunkPos& p : wanted)
-                if (!raw.contains(p) && !rawPending.contains(p)) {
-                    rawPending.insert(p);
-                    mine.push_back(p);
+            pack = terrainLimit != 0;
+            for (size_t i = 0; i < wanted.size(); ++i) {
+                const auto p = wanted[i];
+                if (const auto hit = raw.find(p); hit != raw.end())
+                    out[i] = hit->second;
+                else if (const auto saved = terrain.find(p); saved != terrain.end())
+                    restore.emplace_back(i, saved->second);
+                else if (auto [it, inserted] = rawPending.try_emplace(p); inserted)
+                    mine.push_back(i);
+                else {
+                    if (!it->second)
+                        it->second = std::make_shared<PendingColumn>();
+                    waiting.emplace_back(i, it->second);
                 }
+            }
         }
         const size_t step = std::max<size_t>(1, backend->PreferredBatch());
         for (size_t i = 0; i < mine.size(); i += step) {
             const size_t n = std::min(step, mine.size() - i);
+            std::vector<ChunkPos> positions;
+            positions.reserve(n);
+            for (size_t k = 0; k < n; ++k)
+                positions.push_back(wanted[mine[i + k]]);
             std::vector<ChunkColumn> columns(n);
-            backend->Generate(std::span<const ChunkPos>(mine.data() + i, n), columns);
-            std::lock_guard lock(mutex);
-            for (size_t k = 0; k < n; k++) {
-                const ChunkPos p = mine[i + k];
-                raw[p] = std::make_shared<const ChunkColumn>(std::move(columns[k]));
+            backend->Generate(positions, columns);
+            for (size_t k = 0; k < n; ++k) {
+                const auto p = positions[k];
+                auto& column = out[mine[i + k]];
+                column = std::make_shared<const ChunkColumn>(std::move(columns[k]));
+                auto saved = pack ? std::make_shared<const PackedTerrain>(*column) : nullptr;
+                std::lock_guard lock(mutex);
+                raw.emplace(p, column);
                 rawOrder.push_back(p);
-                rawPending.erase(p);
-            }
-            while (raw.size() > rawCap && !rawOrder.empty()) {
-                raw.erase(rawOrder.front());
-                rawOrder.pop_front();
+                auto pending = rawPending.extract(p);
+                if (pending.mapped())
+                    pending.mapped()->result = column;
+                if (saved && terrainLimit) {
+                    terrainBytes += saved->Bytes();
+                    terrain.emplace(p, std::move(saved));
+                    terrainOrder.push_back(p);
+                    TrimTerrain();
+                }
+                while (raw.size() > rawCap) {
+                    raw.erase(rawOrder.front());
+                    rawOrder.pop_front();
+                }
             }
             rawReady.notify_all();
         }
-        std::unique_lock lock(mutex);
-        for (size_t i = 0; i < wanted.size(); i++) {
-            rawReady.wait(lock, [&] { return stopping || raw.contains(wanted[i]) || !rawPending.contains(wanted[i]); });
-            if (const auto it = raw.find(wanted[i]); it != raw.end()) {
-                out[i] = it->second;
-            } else if (!stopping) {
-                rawPending.insert(wanted[i]);
-                lock.unlock();
-                std::vector<ChunkColumn> one(1);
-                backend->Generate(std::span<const ChunkPos>(&wanted[i], 1), one);
-                auto made = std::make_shared<const ChunkColumn>(std::move(one[0]));
-                lock.lock();
-                raw[wanted[i]] = made;
-                rawOrder.push_back(wanted[i]);
-                rawPending.erase(wanted[i]);
-                rawReady.notify_all();
-                out[i] = made;
+        for (const auto& [index, saved] : restore)
+            out[index] = std::make_shared<const ChunkColumn>(saved->Unpack());
+        if (!waiting.empty()) {
+            std::unique_lock lock(mutex);
+            for (const auto& [index, pending] : waiting) {
+                rawReady.wait(lock, [&] { return stopping || pending->result; });
+                out[index] = pending->result;
             }
         }
         return out;
@@ -202,9 +221,31 @@ namespace perlite {
         }
     }
 
+    void ChunkManager::TrimTerrain() {
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || defined(__arm__)
+        constexpr size_t budget = 32u << 20;
+#else
+        constexpr size_t budget = 128u << 20;
+#endif
+        while (terrain.size() > terrainLimit || terrainBytes > budget) {
+            const auto it = terrain.find(terrainOrder.front());
+            terrainBytes -= it->second->Bytes();
+            terrain.erase(it);
+            terrainOrder.pop_front();
+        }
+    }
+
     void ChunkManager::SetViewers(std::vector<Viewer> v) {
+        size_t limit = 0;
+        constexpr size_t columnsPerRadius = 8 * kDecorationSide;
+        for (const auto& viewer : v)
+            if (viewer.radius > 8)
+                limit = std::max(limit, columnsPerRadius *
+                                            static_cast<size_t>(std::min(viewer.radius, kMaxViewDistance)));
         std::lock_guard lock(mutex);
         viewers = std::move(v);
+        terrainLimit = limit;
+        TrimTerrain();
     }
 
     // Called with the mutex held. Picks up to `take` queued chunks nearest a viewer and drops those out

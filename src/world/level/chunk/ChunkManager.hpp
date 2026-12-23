@@ -16,6 +16,7 @@
 namespace perlite {
 
     class ChunkStore;
+    class PackedTerrain;
 
     struct ChunkEntry {
         ChunkColumn column;
@@ -116,10 +117,17 @@ namespace perlite {
         std::vector<std::pair<ChunkPos, std::shared_ptr<ChunkEntry>>> done;
         bool stopping = false;
         std::unordered_map<ChunkPos, std::shared_ptr<const ChunkColumn>, ChunkPosHash> raw;
-        std::unordered_set<ChunkPos, ChunkPosHash> rawPending;
+        struct PendingColumn {
+            std::shared_ptr<const ChunkColumn> result;
+        };
+        std::unordered_map<ChunkPos, std::shared_ptr<PendingColumn>, ChunkPosHash> rawPending;
         std::deque<ChunkPos> rawOrder;
         std::condition_variable rawReady;
-        size_t rawCap = 192;
+        static constexpr size_t rawCap = 192;
+        std::unordered_map<ChunkPos, std::shared_ptr<const PackedTerrain>, ChunkPosHash> terrain;
+        std::deque<ChunkPos> terrainOrder;
+        size_t terrainLimit = 0, terrainBytes = 0;
+        void TrimTerrain();
 
         std::vector<std::thread> workers;
     };

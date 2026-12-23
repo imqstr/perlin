@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 namespace perlite::bedrock {
     namespace { uint8_t TableIndexOf(int biomeId); }
@@ -181,11 +182,12 @@ namespace perlite::bedrock {
         const NoiseChunk noise = NoiseChunk::Assemble(*own, *east, *south, *se);
         const SurfaceAt surfaceAt = [this](int qx, int qz) { return PreliminarySurface(qx, qz); };
         fill->Run(*terrain, noise, chunk, surfaceAt);
-        const BiomeVolume volume = BiomeVolume::Resolve(BiomeSamples(cx, cz), LevelSeed32(seed), cx, cz, def.minY, def.height);
+        BiomeVolume volume =
+            BiomeVolume::Resolve(BiomeSamples(cx, cz), LevelSeed32(seed), cx, cz, def.minY, def.height);
         surface->Build(*terrain, chunk, volume);
         carvers->Carve(fill->Aquifer(), *terrain, surfaceAt, chunk);
         if (biomesOut)
-            *biomesOut = volume;
+            *biomesOut = std::move(volume);
         return chunk;
     }
 

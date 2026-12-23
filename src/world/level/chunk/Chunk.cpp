@@ -226,16 +226,36 @@ namespace perlite {
     }
 
     std::vector<uint8_t> ChunkColumn::DecorationBiomes() const {
-        std::array<bool,256> seen{};
+        std::array<bool, 256> seen{};
         std::vector<uint8_t> result;
-        auto add=[&](uint8_t id){if(!seen[id]){seen[id]=true;result.push_back(id);}};
-        // Traverse from the sky down to include distinct cave biomes after
-        // surface biomes. Uniform sections need no per-cell scan.
-        for(int section=kSections-1;section>=0;--section) {
-            const auto& b=blockBiomes[static_cast<size_t>(section)];
-            if(b.present&&!b.cells) {add(b.uniform);continue;}
-            for(int y=15;y>=0;--y)for(int x=0;x<16;++x)for(int z=0;z<16;++z)
-                add(BlockNetBiome(x,kMinY+section*16+y,z));
+        auto add = [&](uint8_t id) {
+            if (!seen[id]) {
+                seen[id] = true;
+                result.push_back(id);
+            }
+        };
+        bool surfaceVisited = false;
+        for (int section = kSections - 1; section >= 0; --section) {
+            const auto& b = blockBiomes[static_cast<size_t>(section)];
+            if (b.present) {
+                if (!b.cells) {
+                    add(b.uniform);
+                    continue;
+                }
+                for (int y = 15; y >= 0; --y)
+                    for (int x = 0; x < 16; ++x)
+                        for (int z = 0; z < 16; ++z)
+                            add((*b.cells)[CellIndex(x, y, z)]);
+            } else if (hasQuartBiomes) {
+                for (int y = 3; y >= 0; --y)
+                    for (int x = 0; x < 4; ++x)
+                        for (int z = 0; z < 4; ++z)
+                            add(quartNet[QuartIndex(x, section * 4 + y, z)]);
+            } else if (!surfaceVisited) {
+                for (const auto id : netBiomes)
+                    add(id);
+                surfaceVisited = true;
+            }
         }
         return result;
     }

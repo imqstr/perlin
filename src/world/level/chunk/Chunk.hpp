@@ -55,6 +55,8 @@ namespace perlite {
     };
 
     class ChunkColumn {
+        friend class PackedTerrain;
+
     public:
         std::vector<GeneratedExtra> generated;
         bool generatedNow = false; // made by the generator, not loaded; cleared once the server has seen it
