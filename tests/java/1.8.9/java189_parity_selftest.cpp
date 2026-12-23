@@ -1,3 +1,4 @@
+#include "../PlayerRig.hpp"
 #include "world/movement/java/1.8.9/Collision.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "world/level/Level.hpp"
@@ -14,6 +15,9 @@
 using namespace perlin;
 using namespace perlin::physics;
 using namespace perlin::physics::java189;
+using rig::move189;
+using rig::sprint189;
+using rig::tick189;
 static int checks = 0;
 static void Check(bool pass, const char* name) {
     ++checks;
@@ -214,14 +218,14 @@ int main() {
     // Tick reference constants and web/soul-sand movement ordering.
     w.blocks.clear();
     w.ground = true;
-    State s;
+    rig::Walker s;
     s.x = s.z = .5;
     s.y = 1;
     s.onGround = true;
     s.vy = -.0784;
-    Controls c;
+    rig::Controls c;
     c.forward = 1;
-    Tick(s, c, w);
+    tick189(s, c, w);
     const float fr = .6f * .91f;
     float accel = .1f * (.16277136f / (fr * fr * fr));
     Check(Close(s.z, .5 + (.98f * accel)) && Close(s.vz, (.98f * accel) * fr), "first flat ground tick");
@@ -231,16 +235,16 @@ int main() {
     s.onGround = true;
     c = {};
     c.jump = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(Close(s.y, 1 + double(.42f)) && Close(s.vy, (double(.42f) - .08) * .98f), "first jump tick");
     w.blocks[{0, 1, 0}] = Raw(30);
     s = {};
     s.x = s.z = .5;
     s.y = 1;
     s.vx = .1;
-    Move(s, w, .1, 0, 0, false, false);
-    Check(s.javaWebPending && Close(s.x, .6), "web schedules next motion");
-    Move(s, w, .1, 0, 0, false, false);
+    move189(s, w, .1, 0, 0, false, false);
+    Check(s.stuck && Close(s.x, .6), "web schedules next motion");
+    move189(s, w, .1, 0, 0, false, false);
     Check(Close(s.x, .625) && Close(s.vx, 0), "web next motion quarter speed");
     w.blocks.clear();
     w.blocks[{0, 0, 0}] = Raw(88);
@@ -248,7 +252,7 @@ int main() {
     s.x = s.z = .5;
     s.y = .875;
     s.vx = .1;
-    Move(s, w, .1, 0, 0, false, false);
+    move189(s, w, .1, 0, 0, false, false);
     Check(Close(s.vx, .04), "soul sand callback");
     w.blocks.clear();
     w.blocks[{0, 1, 0}] = Raw(8, 0);
@@ -257,9 +261,9 @@ int main() {
     s.x = s.z = .5;
     s.y = 1;
     c = {};
-    auto water = Sense(w, s);
-    Check(water.water && water.flowX > 0, "water current direction");
-    Tick(s, c, w);
+    auto water = rig::sense189(s, w);
+    Check(water.water && water.pushX > 0, "water current direction");
+    tick189(s, c, w);
     Check(s.x > .5, "water current acceleration");
     using namespace perlin::java;
     Check(CanonicalUuid("ABCDEF01234567890123456789ABCDEF") == "abcdef01-2345-6789-0123-456789abcdef",
@@ -349,13 +353,13 @@ int main() {
     c = {};
     c.flying = true;
     c.sneak = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(Close(s.y, 10 - double(3.f * c.flySpeed)), "flight sneak descends");
     s = {};
     s.x = s.z = .5;
     s.y = 10;
     c.jump = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(Close(s.y, 10), "flight up/down cancels");
     s = {};
     s.x = s.z = .5;
@@ -363,13 +367,13 @@ int main() {
     c = {};
     c.flying = true;
     c.forward = 1;
-    Tick(s, c, w);
+    tick189(s, c, w);
     double forwardFlight = s.z - .5;
     s = {};
     s.x = s.z = .5;
     s.y = 10;
     c.sneak = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(Close(s.z - .5, forwardFlight * .3), "flight sneak horizontal movement");
     TeamBook book;
     TeamUpdate team;
@@ -393,26 +397,25 @@ int main() {
     // EntityPlayerSP sprint transition order: double tap, item slowdown, collision, timer refresh.
     bool sprint = false;
     int duration = 0, tap = 0;
-    UpdateSprint(sprint, duration, tap, false, false, 1, true, false, false, true, false, false);
+    sprint189(sprint, duration, tap, false, false, 1, true, false, false, true, false, false);
     Check(!sprint && tap == 7, "first forward tap arms sprint");
-    UpdateSprint(sprint, duration, tap, false, true, 0, true, false, false, true, false, false);
-    UpdateSprint(sprint, duration, tap, false, false, 1, true, false, false, true, false, false);
+    sprint189(sprint, duration, tap, false, true, 0, true, false, false, true, false, false);
+    sprint189(sprint, duration, tap, false, false, 1, true, false, false, true, false, false);
     Check(sprint && duration == 600, "second forward tap starts sprint");
-    UpdateSprint(sprint, duration, tap, false, true, InputForward(1, false, true), true, false, false, true,
-                 true, false);
+    sprint189(sprint, duration, tap, false, true, .2f, true, false, false, true, true, false);
     Check(!sprint && duration == 0 && tap == 0, "using item stops sprint and clears tap timer");
-    UpdateSprint(sprint, duration, tap, true, false, 1, true, false, false, true, false, false);
+    sprint189(sprint, duration, tap, true, false, 1, true, false, false, true, false, false);
     Check(!sprint && tap == 0, "releasing sneak does not arm double tap");
-    UpdateSprint(sprint, duration, tap, false, false, 1, true, true, true, true, false, false);
+    sprint189(sprint, duration, tap, false, false, 1, true, true, true, true, false, false);
     Check(!sprint && duration == 0, "wall collision stops sprint even with key held");
-    UpdateSprint(sprint, duration, tap, false, true, 1, false, false, true, true, false, false);
+    sprint189(sprint, duration, tap, false, true, 1, false, false, true, true, false, false);
     Check(sprint && duration == 600, "sprint key works in air");
     duration = 1;
-    UpdateSprint(sprint, duration, tap, false, true, 1, false, false, true, true, false, false);
+    sprint189(sprint, duration, tap, false, true, 1, false, false, true, true, false, false);
     Check(sprint && duration == 600, "sprint timeout restarts with held key");
-    UpdateSprint(sprint, duration, tap, false, true, 1, true, false, true, false, false, false);
+    sprint189(sprint, duration, tap, false, true, 1, true, false, true, false, false, false);
     Check(!sprint && duration == 0, "hunger stops sprint");
-    UpdateSprint(sprint, duration, tap, false, false, 1, true, false, true, true, false, true);
+    sprint189(sprint, duration, tap, false, false, 1, true, false, true, true, false, true);
     Check(!sprint, "blindness prevents starting sprint");
     // World.handleMaterialAcceleration uses integer-cell bounds, not an AABB
     // intersection with the fluid's fractional surface; fall distance resets in water.
@@ -422,20 +425,20 @@ int main() {
     s = {};
     s.x = s.z = .5;
     s.y = 1.2;
-    Check(Sense(w, s).water, "shallow flowing water uses integer cell bounds");
+    Check(rig::sense189(s, w).water, "shallow flowing water uses integer cell bounds");
     w.loaded = false;
-    Check(Sense(w, s).water, "a missing chunk nearby does not hide the water that is loaded");
+    Check(rig::sense189(s, w).water, "a missing chunk nearby does not hide the water that is loaded");
     w.loaded = true;
     s.fallDistance = 9;
     c = {};
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(s.inWater && s.fallDistance == 0, "water resets accumulated fall distance");
     w.blocks.clear();
     w.blocks[{0, 1, 0}] = Raw(10, 7);
     s = {};
     s.x = s.z = .5;
     s.y = 1.2;
-    Check(Sense(w, s).lava, "lava material detection uses integer bounds");
+    Check(rig::sense189(s, w).lava, "lava material detection uses integer bounds");
     w.blocks.clear();
     s = {};
     s.x = s.z = .5;
@@ -443,7 +446,7 @@ int main() {
     s.vy = .003;
     c = {};
     c.flying = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(s.y == 10 && s.vy == 0, "creative flight zeroes tiny velocity before moving");
     s = {};
     s.x = s.z = .5;
@@ -452,7 +455,7 @@ int main() {
     c.flying = true;
     c.jump = true;
     c.flySpeed = .001f;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(s.y == 10 && s.vy == 0, "creative vertical input precedes velocity cutoff");
     // Compare the compact appearance key with the original string resolver for
     // all contextual metadata and mixed neighborhoods, including invalid states.

@@ -14,10 +14,11 @@ namespace perlin::movement {
     void boardBoats(Query<Read<JavaVehicle>, Maybe<Immobile>> riders, Change<BoatPassenger> passengers,
                     Change<BoatDriver> drivers);
 
-    void rowJava1122Boats(
-        Query<ReadWrite<physics::State>, Read<JavaVehicle>, Has<BoatDriver>, Maybe<RowedBoat1122>> drivers,
-        Query<Read<RowedBoat1122>, Without<BoatDriver>> left, Shared<JavaTerrain> terrain,
-        Change<RowedBoat1122> rowed, Change<VehicleMove> moves);
+    void rowJava1122Boats(Query<Read<physics::State>, Read<JavaVehicle>, ReadWrite<BorderSide>,
+                                Has<BoatDriver>, Maybe<RowedBoat1122>>
+                              drivers,
+                          Query<Read<RowedBoat1122>, Without<BoatDriver>> left, Shared<JavaTerrain> terrain,
+                          Change<RowedBoat1122> rowed, Change<VehicleMove> moves);
     void rowJava1201Boats(Query<Read<JavaVehicle>, Has<BoatDriver>, Maybe<RowedBoat1201>> drivers,
                           Query<Read<RowedBoat1201>, Without<BoatDriver>> left, Shared<JavaTerrain> terrain,
                           Change<RowedBoat1201> rowed, Change<VehicleMove> moves);

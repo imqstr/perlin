@@ -3,30 +3,39 @@
 #include "world/movement/java/1.8.9/Physics.hpp"
 
 namespace perlin::physics::java1201 {
-    struct TravelInput {
-        float pitch = 0;
-        bool glide = false;
-        bool slowFalling = false;
-        bool dolphinsGrace = false;
-        bool ultraWarm = false;
-        bool leatherBoots = false;
-        bool soulSpeed = false;
-        int swiftSneak = 0;
-        int minimumY = -64;
-        int levitation = 0;
+    constexpr double kShapeEpsilon = 1e-7;
+
+    // Scaffolding and powder snow have other collision boxes for each player.
+    class PlayerWorld final : public World {
+    public:
+        PlayerWorld(const World& source, const State& player, bool descending, bool leatherBoots)
+            : source(source), player(player), descending(descending), leatherBoots(leatherBoots) {}
+        BlockShape Query(int x, int y, int z) const override;
+        BlockShape CollisionQuery(int x, int y, int z) const override;
+        bool CollisionColumnPresent(int x, int z) const override;
+        bool CollisionChunkReady(int x, int z) const override;
+        const std::vector<Box>* CollisionEntityBoxes() const override;
+
+    private:
+        const World& source;
+        const State& player;
+        bool descending;
+        bool leatherBoots;
     };
 
-    struct SprintInput {
-        float forward = 0;
-        bool previousSneak = false;
-        bool previousForward = false;
-        bool key = false;
-        bool enoughFood = true;
-        bool usingItem = false;
-        bool blind = false;
-        bool underwater = false;
-        bool riding = false;
+    bool Blocked(const World& world, const Box& region);
+    bool FitsPose(const World& world, const Box& body, float height);
+
+    BlockShape Support(const State& state, const World& world);
+
+    struct FluidContact {
+        bool touched = false;
+        double depth = 0;
+        java189::Flow push;
     };
+
+    FluidContact TouchFluid(const World& world, const Box& body, uint8_t fluid, double strength, double vx,
+                            double vz, bool normalize = false);
 
     struct SweepResult {
         Box box;
@@ -44,7 +53,6 @@ namespace perlin::physics::java1201 {
                        bool leatherBoots);
 
     bool Underwater(const State& state, const World& world);
-    bool UpdateSprint(const State& state, const SprintInput& input, bool& sprinting, int& tapTicks);
 
     struct Passenger {
         double offset = 0;
@@ -87,6 +95,8 @@ namespace perlin::physics::java1201 {
         bool sword = false;
         float speed = 0;
         int knockback = 0;
+        // The distance of the last tick.
+        float walked = 0;
     };
 
     struct AttackResult {
@@ -105,6 +115,4 @@ namespace perlin::physics::java1201 {
     bool WithinSweep(const State& player, const Box& primary, const Box& candidate);
 
     float AttackStrength(uint64_t ticks, double speed, float partial = 0.5f);
-
-    void Tick(State& state, const java189::Controls& controls, const TravelInput& input, const World& world);
 }

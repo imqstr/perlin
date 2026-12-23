@@ -1,3 +1,4 @@
+#include "../PlayerRig.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "world/movement/java/1.12.2/Collision.hpp"
 #include "world/movement/java/InteractionRules.hpp"
@@ -30,15 +31,14 @@ struct Terrain final : World {
 };
 int main() {
     bool sprint = true;
-    int duration = 600, tap = 0;
+    int duration = 0, tap = 0;
     for (int i = 0; i < 800; ++i) {
-        modern::UpdateSprint(sprint, duration, tap, false, true, 1, true, false, false, true, false, false);
+        rig::sprint1122(sprint, duration, tap, false, true, 1, true, false, false, true, false, false);
         Check(sprint && duration == 0, "1.12 sprint has no expiration timer");
     }
-    Check(
-        modern::UpdateSprint(sprint, duration, tap, false, true, 0, true, false, false, true, false, false) &&
-            !sprint,
-        "sprint ends when forward released");
+    Check(rig::sprint1122(sprint, duration, tap, false, true, 0, true, false, false, true, false, false) &&
+              !sprint,
+          "sprint ends when forward released");
     Terrain world;
     State s;
     s.x = s.z = .5;
@@ -56,18 +56,18 @@ int main() {
               modern::EyeHeight(s, false, false, true) == .4f,
           "elytra pose");
     Check(modern::ResizePose(s, world, false, false, false) && s.collisionHeight == 1.8f, "stand again");
-    State a;
+    rig::Walker a;
     a.y = 100;
     a.vx = .004;
-    State b = a;
-    old::Tick(a, {}, world);
-    modern::Tick(b, {}, world, 0, false, 0);
+    rig::Walker b = a;
+    rig::tick189(a, {}, world);
+    rig::tick1122(b, {}, world, 0, false, 0);
     Check(a.x == 0 && b.x > .0039, "version-specific velocity epsilon");
     // Entity.moveRelative uses multiplication by the stored radians constant in 1.12.
     for (int angle = -36000; angle <= 36000; angle += 137) {
-        State rotated;
+        rig::Walker rotated;
         rotated.yaw = float(angle) / 7;
-        old::Accelerate(rotated, .98f, .4f, .1f, true);
+        rig::accelerate1122(rotated, world, .98f, .4f, .1f);
         const float scale = .1f / std::max(1.f, std::sqrt(.98f * .98f + .4f * .4f));
         const float sn = old::JavaSin(rotated.yaw * .017453292f),
                     cs = old::JavaCos(rotated.yaw * .017453292f);
@@ -75,29 +75,29 @@ int main() {
                   rotated.vz == double((.98f * scale) * cs - (.4f * scale) * sn),
               "1.12 yaw conversion and acceleration");
     }
-    State lev;
+    rig::Walker lev;
     lev.y = 100;
     lev.fallDistance = 4;
-    modern::Tick(lev, {}, world, 0, false, 1);
+    rig::tick1122(lev, {}, world, 0, false, 1);
     Check(std::abs(lev.vy - .01 * double(.98f)) < 1e-10, "levitation gravity replacement");
     Check(lev.fallDistance == 0, "levitation clears fall distance");
-    State flight;
+    rig::Walker flight;
     flight.y = 100;
     flight.vz = 1;
-    modern::Tick(flight, {}, world, 0, true, 0);
-    Check(flight.gliding && flight.collisionHeight == .6f && flight.z > .98 && flight.vy < 0 &&
+    rig::tick1122(flight, {}, world, 0, true, 0);
+    Check(flight.glides && flight.collisionHeight == .6f && flight.z > .98 && flight.vy < 0 &&
               flight.vy > -.03,
           "level elytra travel");
-    State boosted;
-    boosted.gliding = true;
+    rig::Walker boosted;
+    boosted.glides = true;
     boosted.yaw = 0;
-    modern::BoostAttachedRockets(boosted, 0, 1);
+    rig::boost(boosted, world, 0, 1);
     Check(std::abs(boosted.vz - .85) < 1e-6 && std::abs(boosted.vy) < 1e-8, "one attached rocket");
-    modern::BoostAttachedRockets(boosted, 0, 1);
+    rig::boost(boosted, world, 0, 1);
     Check(std::abs(boosted.vz - 1.275) < 1e-6, "two attached rocket ticks");
     const auto prevBoost = boosted.vz;
-    boosted.gliding = false;
-    modern::BoostAttachedRockets(boosted, 0, 5);
+    boosted.glides = false;
+    rig::boost(boosted, world, 0, 5);
     Check(boosted.vz == prevBoost, "no boost outside gliding");
     const auto get = [](int, int, int) {
         return uint16_t(0);
@@ -127,17 +127,17 @@ int main() {
           "versioned bed bounce");
     world.blocks.clear();
     world.blocks[{0, 0, 0}] = 26 << 4;
-    State bounce;
+    rig::Walker bounce;
     bounce.x = bounce.z = .5;
     bounce.y = 1;
     bounce.vy = -1;
-    old::Move(bounce, world, 0, -1, 0, false, false);
+    rig::move189(bounce, world, 0, -1, 0, false, false);
     Check(bounce.onGround && std::abs(bounce.vy - double(.66f)) < 1e-9, "bed impact bounces");
-    State crouched;
+    rig::Walker crouched;
     crouched.x = crouched.z = .5;
     crouched.y = 1;
     crouched.vy = -1;
-    old::Move(crouched, world, 0, -1, 0, true, false);
+    rig::move189(crouched, world, 0, -1, 0, true, false);
     Check(crouched.onGround && crouched.vy == 0, "sneaking suppresses bed bounce");
     for (int face = 2; face <= 5; ++face) {
         auto ladder = modern::Collision(uint16_t((65 << 4) | face), 0, 0, 0, get);

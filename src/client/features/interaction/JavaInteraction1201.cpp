@@ -185,7 +185,7 @@ namespace perlin::interaction {
                 const auto& state = services.player.State();
                 context.invulnerable = live.javaPlayer.Invulnerable();
                 context.creative = SessionGameMode(live) == ui::GameMode::Creative;
-                context.gliding = state.gliding;
+                context.gliding = services.player.Gliding();
                 if (name == trident) {
                     context.wet = state.inWater || hands.RainingOnPlayer(live);
                 }

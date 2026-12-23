@@ -11,7 +11,7 @@
 #include "client/systems/player/component/Passenger.hpp"
 #include "client/systems/player/component/ServerGliding.hpp"
 #include "client/systems/player/component/Spectator.hpp"
-#include "client/systems/player/component/StatusEffects.hpp"
+#include "client/systems/player/component/java/Levitation.hpp"
 #include "util/Ecs.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
@@ -25,13 +25,13 @@ namespace perlin::movement {
     void followServerGlide(Query<Has<ServerGliding>, Without<Asleep, Flying, JavaVehicle>> gliders,
                            Change<Gliding> gliding);
 
-    void endJava1201Glide(Query<Read<physics::State>, Read<StatusEffects>, Read<Gliding>,
-                                Maybe<ArmorFlyEnabled, Flying, Immobile, JavaVehicle, Passenger>>
+    void endJava1201Glide(Query<Read<physics::State>, Read<Gliding>,
+                                Maybe<ArmorFlyEnabled, Flying, Immobile, JavaVehicle, Levitation, Passenger>>
                               gliders,
                           Change<Gliding> gliding);
-    void startJava1201Glide(
-        Query<Read<physics::State>, Read<JumpInput>, Read<StatusEffects>, Has<ArmorFlyEnabled>,
-              Without<Flying, Gliding, Immobile, JavaVehicle, Passenger>, Maybe<FlightRequest, ServerGliding>>
-            actors,
-        Change<Gliding> gliding, Change<GlideRequest> requests);
+    void startJava1201Glide(Query<Read<physics::State>, Read<JumpInput>, Has<ArmorFlyEnabled>,
+                                  Without<Flying, Gliding, Immobile, JavaVehicle, Levitation, Passenger>,
+                                  Maybe<FlightRequest, ServerGliding>>
+                                actors,
+                            Change<Gliding> gliding, Change<GlideRequest> requests);
 }

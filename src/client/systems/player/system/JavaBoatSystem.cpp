@@ -19,14 +19,15 @@ namespace perlin::movement {
         }
     }
 
-    void rowJava1122Boats(
-        Query<ReadWrite<physics::State>, Read<JavaVehicle>, Has<BoatDriver>, Maybe<RowedBoat1122>> drivers,
-        Query<Read<RowedBoat1122>, Without<BoatDriver>> left, Shared<JavaTerrain> terrain,
-        Change<RowedBoat1122> rowed, Change<VehicleMove> moves) {
+    void rowJava1122Boats(Query<Read<physics::State>, Read<JavaVehicle>, ReadWrite<BorderSide>,
+                                Has<BoatDriver>, Maybe<RowedBoat1122>>
+                              drivers,
+                          Query<Read<RowedBoat1122>, Without<BoatDriver>> left, Shared<JavaTerrain> terrain,
+                          Change<RowedBoat1122> rowed, Change<VehicleMove> moves) {
         for (const auto [actor, boat] : left.each()) {
             rowed.remove(actor);
         }
-        for (const auto [actor, state, vehicle] : drivers.each()) {
+        for (const auto [actor, state, vehicle, side] : drivers.each()) {
             const auto* known = drivers.find<RowedBoat1122>(actor);
             const bool boarded = !rows(known, vehicle);
             RowedBoat1122 next = boarded ? RowedBoat1122{vehicle.runtime, vehicle.spawn} : *known;
@@ -48,7 +49,7 @@ namespace perlin::movement {
             }
             const auto& keys = vehicle.steering;
             const physics::java1122::BoatControls rowing{keys.left, keys.right, keys.forward, keys.back};
-            physics::java1122::TickBoat(boat, rowing, terrain->around(state));
+            physics::java1122::TickBoat(boat, rowing, terrain->around(state, side));
             moves.put(actor, {.position = {boat.x, boat.y, boat.z},
                               .velocity = {boat.vx, boat.vy, boat.vz},
                               .yaw = boat.yaw,
@@ -82,7 +83,8 @@ namespace perlin::movement {
             const auto& keys = vehicle.steering;
             const physics::java1201::BoatControls rowing{keys.left, keys.right, keys.forward, keys.back,
                                                          vehicle.weightless};
-            physics::java1201::TickBoat(boat, next.motion, terrain->around(boat), rowing);
+            BorderSide side;
+            physics::java1201::TickBoat(boat, next.motion, terrain->around(boat, side), rowing);
 
             if (!java::ValidPositionLook({{boat.x, boat.y, boat.z}, boat.yaw, vehicle.pitch})) {
                 rowed.remove(actor);

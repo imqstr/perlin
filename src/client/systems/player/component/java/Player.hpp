@@ -1,0 +1,37 @@
+#pragma once
+#include "client/systems/player/component/java/AirSpeed.hpp"
+#include "client/systems/player/component/ArmorPerks.hpp"
+#include "client/systems/player/component/AttachedRockets.hpp"
+#include "client/systems/player/component/java/BorderSide.hpp"
+#include "client/systems/player/component/java/FlightClimb.hpp"
+#include "client/systems/player/component/java/FluidDepth.hpp"
+#include "client/systems/player/component/java/FlySpeed.hpp"
+#include "client/systems/player/component/ForwardPush.hpp"
+#include "client/systems/player/component/java/Heading.hpp"
+#include "client/systems/player/component/HorseJump.hpp"
+#include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/component/LookPitch.hpp"
+#include "client/systems/player/component/SneakInput.hpp"
+#include "client/systems/player/component/SprintInput.hpp"
+#include "client/systems/player/component/StickInput.hpp"
+#include "client/systems/player/component/java/Stride.hpp"
+#include "client/systems/player/component/java/TravelDrag.hpp"
+#include "client/systems/player/component/java/WalkDistance.hpp"
+#include "client/systems/player/component/java/Weight.hpp"
+#include "network/java/JavaMovement.hpp"
+#include "world/movement/PlayerPhysics.hpp"
+
+#include <entt/entity/registry.hpp>
+
+namespace perlin::movement {
+    // What a player of a Java session always has, next to the physics state.
+    using JavaPlayer = entt::type_list<StickInput, JumpInput, SneakInput, SprintInput, ForwardPush,
+                                       physics::MoveVector, LookPitch, Heading, java::MovementAttribute,
+                                       FlySpeed, AirSpeed, ArmorPerks, AttachedRockets, HorseJump, FluidDepth,
+                                       Weight, Stride, TravelDrag, FlightClimb, BorderSide, WalkDistance>;
+
+    template <class... Component>
+    void resetComponents(entt::registry& actors, entt::entity actor, entt::type_list<Component...>) {
+        (actors.emplace_or_replace<Component>(actor), ...);
+    }
+}

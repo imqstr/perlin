@@ -68,6 +68,7 @@ namespace perlin::interaction::combat {
         input.speed = live.javaPlayer.MovementSpeed();
         input.riding = live.Movement().RidingUid() != 0;
         input.blind = blinded(live);
+        input.walked = player.WalkedLastTick();
         return input;
     }
 

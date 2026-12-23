@@ -22,6 +22,7 @@
 #include "client/systems/player/system/MovementStateTick.hpp"
 #include "client/systems/player/component/Swimming.hpp"
 #include "client/systems/player/component/UpcomingUpdates.hpp"
+#include "client/systems/player/component/java/WalkDistance.hpp"
 #include "client/systems/player/EyeLevel.hpp"
 #include "client/systems/player/PlayerFov.hpp"
 #include "client/systems/player/VehiclePose.hpp"
@@ -187,6 +188,11 @@ namespace perlin {
         void UseFirework() {
             if (Gliding())
                 actors.emplace_or_replace<movement::GlideBoostRequest>(self);
+        }
+        // The distance on foot in the last Java tick.
+        float WalkedLastTick() const {
+            const auto* walked = actors.try_get<movement::WalkDistance>(self);
+            return walked ? walked->lastTick() : 0.0f;
         }
         bool SpinAttack() const {
             return state.spinAttack;

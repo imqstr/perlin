@@ -20,26 +20,26 @@ namespace perlin::movement {
         }
     }
 
-    void endJava1201Glide(Query<Read<physics::State>, Read<StatusEffects>, Read<Gliding>,
-                                Maybe<ArmorFlyEnabled, Flying, Immobile, JavaVehicle, Passenger>>
+    void endJava1201Glide(Query<Read<physics::State>, Read<Gliding>,
+                                Maybe<ArmorFlyEnabled, Flying, Immobile, JavaVehicle, Levitation, Passenger>>
                               gliders,
                           Change<Gliding> gliding) {
-        for (const auto [actor, state, effects, glide] : gliders.each()) {
+        for (const auto [actor, state, glide] : gliders.each()) {
             if (!gliders.has<ArmorFlyEnabled>(actor) ||
-                gliders.hasAny<Flying, Immobile, JavaVehicle, Passenger>(actor) || state.onGround ||
-                state.inWater || effects.levitation) {
+                gliders.hasAny<Flying, Immobile, JavaVehicle, Levitation, Passenger>(actor) ||
+                state.onGround || state.inWater) {
                 gliding.remove(actor);
             }
         }
     }
 
-    void startJava1201Glide(
-        Query<Read<physics::State>, Read<JumpInput>, Read<StatusEffects>, Has<ArmorFlyEnabled>,
-              Without<Flying, Gliding, Immobile, JavaVehicle, Passenger>, Maybe<FlightRequest, ServerGliding>>
-            actors,
-        Change<Gliding> gliding, Change<GlideRequest> requests) {
-        for (const auto [actor, state, jump, effects] : actors.each()) {
-            if (state.onGround || state.inWater || effects.levitation) {
+    void startJava1201Glide(Query<Read<physics::State>, Read<JumpInput>, Has<ArmorFlyEnabled>,
+                                  Without<Flying, Gliding, Immobile, JavaVehicle, Levitation, Passenger>,
+                                  Maybe<FlightRequest, ServerGliding>>
+                                actors,
+                            Change<Gliding> gliding, Change<GlideRequest> requests) {
+        for (const auto [actor, state, jump] : actors.each()) {
+            if (state.onGround || state.inWater) {
                 continue;
             }
             if (actors.has<ServerGliding>(actor)) {

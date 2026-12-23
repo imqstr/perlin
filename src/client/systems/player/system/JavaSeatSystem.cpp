@@ -7,7 +7,6 @@ namespace perlin::movement {
             state.y = y;
             state.z = z;
             state.vx = state.vy = state.vz = 0;
-            state.gliding = state.swimming = state.crawling = false;
             state.hasBox = false;
         }
     }

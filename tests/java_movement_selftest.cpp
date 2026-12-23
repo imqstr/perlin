@@ -11,7 +11,6 @@
 #include "client/systems/player/component/Gliding.hpp"
 #include "client/systems/player/component/HorseJump.hpp"
 #include "client/systems/player/component/Immobile.hpp"
-#include "client/systems/player/component/JavaSprint.hpp"
 #include "client/systems/player/component/JavaTerrain.hpp"
 #include "client/systems/player/component/JavaVehicle.hpp"
 #include "client/systems/player/component/JumpInput.hpp"
@@ -24,8 +23,8 @@
 #include "client/systems/player/component/Spectator.hpp"
 #include "client/systems/player/component/SprintInput.hpp"
 #include "client/systems/player/component/Sprinting.hpp"
-#include "client/systems/player/component/StatusEffects.hpp"
 #include "client/systems/player/component/VehicleMove.hpp"
+#include "client/systems/player/component/java/Player.hpp"
 #include "client/systems/player/system/JavaMovementTick.hpp"
 #include "network/java/JavaMovement.hpp"
 
@@ -79,17 +78,7 @@ namespace {
         explicit Player(Version version) : systems(javaMovement(version)) {
             state.x = state.z = 0.5;
             state.onGround = true;
-            actors.emplace<JumpInput>(self);
-            actors.emplace<SneakInput>(self);
-            actors.emplace<SprintInput>(self);
-            actors.emplace<ForwardPush>(self);
-            actors.emplace<JavaSprint>(self);
-            actors.emplace<HorseJump>(self);
-            actors.emplace<StatusEffects>(self);
-            actors.emplace<LookPitch>(self);
-            actors.emplace<ArmorPerks>(self);
-            actors.emplace<AttachedRockets>(self);
-            actors.emplace<java::MovementAttribute>(self);
+            resetComponents(actors, self, JavaPlayer{});
             actors.ctx().insert_or_assign(JavaTerrain{&plain});
         }
 
@@ -99,13 +88,9 @@ namespace {
                 actors.get<JumpInput>(self).update(keys.jump);
                 actors.get<SneakInput>(self).update(keys.sneak);
                 actors.get<SprintInput>(self).update(keys.sprint);
-                physics::java189::Controls controls;
-                controls.forward = keys.forward;
-                controls.jump = keys.jump;
-                controls.sneak = keys.sneak;
-                controls.noClip = has<Spectator>();
-                actors.emplace_or_replace<physics::java189::Controls>(self, controls);
+                actors.emplace_or_replace<StickInput>(self, keys.forward);
                 perlin::ecs::run(systems.tick, actors);
+                perlin::ecs::run(systems.travel, actors);
             }
         }
         template <class T> bool has() const {
@@ -229,7 +214,8 @@ namespace {
             check(player.has<GlideRequest>() && !player.has<Gliding>(), "1.12.2 waits for the server");
             player.actors.emplace<ServerGliding>(player.self);
             player.tick();
-            check(player.has<Gliding>() && player.state.gliding, "1.12.2 glides when the server says so");
+            check(player.has<Gliding>() && player.state.collisionHeight == 0.6f,
+                  "1.12.2 glides when the server says so");
         }
         {
             Player player(Version::Release1122);

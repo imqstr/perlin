@@ -1,3 +1,4 @@
+#include "../PlayerRig.hpp"
 #include "network/java/JavaPlayState.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "client/systems/model/BlockEntities.hpp"
@@ -53,8 +54,10 @@ int main() {
     w.U8(0);
     Reader n{w.bytes};
     json::Value tag;
-    Check(ReadJavaNbt(n, tag) && !n.Remaining() && tag.Find("id")->StringOrEmpty() == "Banner", "NBT compound");
-    Check(tag.Find("Base")->NumberOr() == 5 && tag.Find("Patterns")->ArrayOrEmpty().at(0).Find("Color")->NumberOr() == 3,
+    Check(ReadJavaNbt(n, tag) && !n.Remaining() && tag.Find("id")->StringOrEmpty() == "Banner",
+          "NBT compound");
+    Check(tag.Find("Base")->NumberOr() == 5 &&
+              tag.Find("Patterns")->ArrayOrEmpty().at(0).Find("Color")->NumberOr() == 3,
           "nested list of compounds");
     BlockEntityStore store;
     store.Set(-2, 65, 3, tag);
@@ -151,31 +154,30 @@ int main() {
     auto bounds = border.Bounds(now);
     Check(bounds.minX == 0 && bounds.maxX == 20 && bounds.minZ == -20 && bounds.maxZ == 0, "border bounds");
     Air air;
-    physics::State player;
+    rig::Walker player;
     player.x = 19.5;
     player.y = 64;
     player.z = -5;
-    physics::java189::BorderedWorld inside(air, bounds, player);
-    Check(!inside.CollisionQuery(20, 64, -5).Empty() && inside.CollisionQuery(19, 64, -5).Empty(),
-          "border collision only outside cells");
-    physics::java189::Move(player, inside, 1, 0, 0, false, false);
+    const std::vector<physics::Box> nobody;
+    const auto isOpen = [&](rig::Walker& body, int x) {
+        const physics::java189::BorderedWorld world(air, bounds, body.x, body.z, body.side.outside, nobody);
+        return world.CollisionQuery(x, 64, -5).Empty();
+    };
+    Check(!isOpen(player, 20) && isOpen(player, 19), "border collision only outside cells");
+    rig::move189(player, air, 1, 0, 0, false, false, false, bounds);
     Check(player.x < 20 && player.horizontalCollision, "movement stops at border");
-    physics::State remote;
+    rig::Walker remote;
     remote.x = 21.5;
     remote.y = 64;
     remote.z = -5;
-    physics::java189::BorderedWorld outside(air, bounds, remote);
-    Check(outside.CollisionQuery(20, 64, -5).Empty() && remote.javaOutsideBorder,
-          "outside player may reenter");
+    Check(isOpen(remote, 20) && remote.side.outside, "outside player may reenter");
     remote.x = 19.5;
-    Check(outside.CollisionQuery(20, 64, -5).Empty() && remote.javaOutsideBorder,
+    Check(isOpen(remote, 20) && remote.side.outside,
           "outside player stays outside within one block of border");
     remote.x = 18.5;
-    Check(!outside.CollisionQuery(20, 64, -5).Empty() && !remote.javaOutsideBorder,
-          "solid border resumes after reentry margin");
+    Check(!isOpen(remote, 20) && !remote.side.outside, "solid border resumes after reentry margin");
     remote.x = 20.5;
-    Check(!outside.CollisionQuery(20, 64, -5).Empty() && !remote.javaOutsideBorder,
-          "inside player keeps border within one block outside");
+    Check(!isOpen(remote, 20) && !remote.side.outside, "inside player keeps border within one block outside");
     Writer center;
     center.Var(2);
     center.F64(-20);

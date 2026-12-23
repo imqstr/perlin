@@ -1,3 +1,4 @@
+#include "../PlayerRig.hpp"
 #include "network/java/JavaLegacyText.hpp"
 #include "world/movement/java/1.8.9/Collision.hpp"
 #include "network/java/JavaMovement.hpp"
@@ -144,25 +145,27 @@ int main() {
           "legacy state");
     using namespace physics;
     using namespace physics::java189;
+    using rig::move189;
+    using rig::tick189;
     FixtureWorld w;
-    State s;
+    rig::Walker s;
     s.x = s.z = .5;
     s.y = 1;
     s.onGround = true;
     s.vy = -.0784;
-    Controls c;
+    rig::Controls c;
     c.forward = 1;
     for (int i = 0; i < 10; i++)
-        Tick(s, c, w);
+        tick189(s, c, w);
     Check(s.z > 1.5 && s.onGround && std::abs(s.y - 1) < 1e-9, "walk on ground");
     c.jump = true;
     c.sprint = true;
     double before = s.y;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(s.y > before + .4 && s.vy > 0, "sprint jump");
     c.jump = false;
     for (int i = 0; i < 30; i++)
-        Tick(s, c, w);
+        tick189(s, c, w);
     Check(s.onGround && std::abs(s.y - 1) < 1e-9, "landing");
     w.kind = 1;
     s = {};
@@ -171,7 +174,7 @@ int main() {
     s.onGround = true;
     s.vx = .7;
     s.vy = -.08;
-    Move(s, w, s.vx, s.vy, 0, false, false);
+    move189(s, w, s.vx, s.vy, 0, false, false);
     Check(s.x <= .700001 && s.horizontalCollision, "wall clipping");
     w.kind = 2;
     s = {};
@@ -180,7 +183,7 @@ int main() {
     s.onGround = true;
     s.vx = .7;
     s.vy = -.08;
-    Move(s, w, s.vx, s.vy, 0, false, false);
+    move189(s, w, s.vx, s.vy, 0, false, false);
     Check(s.x > 1 && std::abs(s.y - 1.5) < 1e-8, "half slab step");
     w.kind = 3;
     s = {};
@@ -189,7 +192,7 @@ int main() {
     s.onGround = true;
     s.vx = 1;
     s.vy = -.08;
-    Move(s, w, s.vx, s.vy, 0, true, false);
+    move189(s, w, s.vx, s.vy, 0, true, false);
     Check(s.x < 1.31, "sneak ledge");
     w.kind = 4;
     s = {};
@@ -198,14 +201,14 @@ int main() {
     s.vy = 0;
     c = {};
     c.jump = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(s.inWater && s.y > 1, "water jump");
     w.kind = 5;
     s = {};
     s.x = s.z = .5;
     s.y = 1.1;
     s.vy = -.4;
-    Move(s, w, 0, s.vy, 0, false, false);
+    move189(s, w, 0, s.vy, 0, false, false);
     Check(s.vy > 0 && s.onGround, "slime rebound");
     w.kind = 6;
     s = {};
@@ -214,7 +217,7 @@ int main() {
     s.vy = -.5;
     c = {};
     c.sneak = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(s.onClimbable && s.y >= 1.49, "ladder sneak hold");
     const std::string styled = "\xc2\xa7"
                                "lBED \xc2\xa7"
@@ -238,15 +241,15 @@ int main() {
         s.y = 1;
         s.onGround = true;
         s.vy = -.0784;
-        Move(s, carpet, .7, s.vy, 0, false, false);
+        move189(s, carpet, .7, s.vy, 0, false, false);
         Check(s.hasBox && s.onGround && !s.horizontalCollision && std::abs(s.y - 1.0625) < 1e-10,
               "carpet step and ground state");
         const auto box = s.box;
-        Move(s, carpet, .4, -.0784, 0, false, false);
+        move189(s, carpet, .4, -.0784, 0, false, false);
         Check(s.onGround && s.box.x0 == box.x0 + .4 && std::abs(s.y - 1.0625) < 1e-10,
               "persistent exact box while crossing carpet");
-        Move(s, carpet, .8, -.0784, 0, false, false);
-        Move(s, carpet, .2, -.0784, 0, false, false);
+        move189(s, carpet, .8, -.0784, 0, false, false);
+        move189(s, carpet, .2, -.0784, 0, false, false);
         Check(s.onGround && std::abs(s.y - 1) < 1e-10 && !s.horizontalCollision,
               "carpet exit returns to ground");
     }
@@ -258,17 +261,17 @@ int main() {
             occupied.entities.push_back(*b);
     }
     for (int pass = 0; pass < 100; ++pass) {
-        State reference{}, contact{};
+        rig::Walker reference{}, contact{};
         reference.x = contact.x = .5;
         reference.z = contact.z = .5;
         reference.y = contact.y = 1;
         reference.onGround = contact.onGround = true;
         reference.vy = contact.vy = -.0784;
-        Controls walk;
+        rig::Controls walk;
         walk.forward = 1;
         for (int i = 0; i < 20; ++i) {
-            Tick(reference, walk, empty);
-            Tick(contact, walk, occupied);
+            tick189(reference, walk, empty);
+            tick189(contact, walk, occupied);
             Check(reference.x == contact.x && reference.y == contact.y && reference.z == contact.z &&
                       reference.vx == contact.vx && reference.vz == contact.vz,
                   "no artificial Java mob push");
@@ -283,7 +286,7 @@ int main() {
     s.onGround = true;
     s.vx = .7;
     s.vy = -.0784;
-    Move(s, occupied, s.vx, s.vy, 0, false, false);
+    move189(s, occupied, s.vx, s.vy, 0, false, false);
     Check(s.horizontalCollision && s.vx == 0 && std::abs(s.x - (1 - kHalfWidth)) < 1e-9,
           "boat wall collision");
     s = {};
@@ -291,13 +294,13 @@ int main() {
     s.z = .5;
     s.y = 2;
     s.vy = -.5;
-    Move(s, occupied, 0, s.vy, 0, false, false);
+    move189(s, occupied, 0, s.vy, 0, false, false);
     Check(s.onGround && std::abs(s.y - (1.125 + double(.6f))) < 1e-9, "land on boat");
     s = {};
     s.x = s.z = .5;
     s.y = 1;
     s.vx = 1;
-    Move(s, occupied, 1, 0, 0, false, true);
+    move189(s, occupied, 1, 0, 0, false, true);
     Check(std::abs(s.x - 1.5) < 1e-9 && !s.horizontalCollision, "spectator ignores boats");
     std::cout
         << "Java 1.8.9 teleport, movement packets, chunk coordinates and light, metadata, attributes, legacy states and physics fixtures passed\n";

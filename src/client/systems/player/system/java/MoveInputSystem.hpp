@@ -1,0 +1,28 @@
+#pragma once
+#include "client/systems/player/component/ArmorPerks.hpp"
+#include "client/systems/player/component/Crawling.hpp"
+#include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/java/Heading.hpp"
+#include "client/systems/player/component/JavaTerrain.hpp"
+#include "client/systems/player/component/java/SlowedByItem.hpp"
+#include "client/systems/player/component/SneakInput.hpp"
+#include "client/systems/player/component/StickInput.hpp"
+#include "client/systems/player/component/Swimming.hpp"
+#include "client/systems/player/system/java/Walkers.hpp"
+
+namespace perlin::movement {
+    // Turns the stick into a move, slower for a player who sneaks.
+    void
+    readJava189Stick(JavaWalkers<Read<StickInput>, Read<SneakInput>, ReadWrite<physics::MoveVector>> walkers);
+    // A low ceiling slows a player down like the sneak key.
+    void readJava1201Stick(
+        JavaWalkers<Read<physics::State>, Read<StickInput>, Read<SneakInput>, Read<ArmorPerks>,
+                    ReadWrite<physics::MoveVector>, ReadWrite<BorderSide>, Maybe<Crawling, Flying, Swimming>>
+            walkers,
+        Shared<JavaTerrain> terrain);
+    void slowJavaItemUse(JavaWalkers<ReadWrite<physics::MoveVector>, Has<SlowedByItem>> users);
+    void dampJavaMove(JavaWalkers<ReadWrite<physics::MoveVector>> walkers);
+
+    void faceJava189(JavaWalkers<Read<physics::State>, ReadWrite<Heading>> walkers);
+    void faceJava1122(JavaWalkers<Read<physics::State>, ReadWrite<Heading>> walkers);
+}

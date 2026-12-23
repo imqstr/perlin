@@ -15,7 +15,6 @@
 #include "client/systems/player/component/HorseJump.hpp"
 #include "client/systems/player/component/Hungry.hpp"
 #include "client/systems/player/component/Immobile.hpp"
-#include "client/systems/player/component/JavaSprint.hpp"
 #include "client/systems/player/component/JavaTerrain.hpp"
 #include "client/systems/player/component/JavaVehicle.hpp"
 #include "client/systems/player/component/JumpInput.hpp"
@@ -30,8 +29,19 @@
 #include "client/systems/player/component/Spectator.hpp"
 #include "client/systems/player/component/SprintInput.hpp"
 #include "client/systems/player/component/Sprinting.hpp"
-#include "client/systems/player/component/StatusEffects.hpp"
+#include "client/systems/player/component/SprintTap.hpp"
+#include "client/systems/player/component/StickInput.hpp"
 #include "client/systems/player/component/VehicleMove.hpp"
+#include "client/systems/player/component/java/DolphinsGrace.hpp"
+#include "client/systems/player/component/java/FlySpeed.hpp"
+#include "client/systems/player/component/java/JumpBoost.hpp"
+#include "client/systems/player/component/java/JumpCooldown.hpp"
+#include "client/systems/player/component/java/Levitation.hpp"
+#include "client/systems/player/component/java/Player.hpp"
+#include "client/systems/player/component/java/SlowFalling.hpp"
+#include "client/systems/player/component/java/SlowedByItem.hpp"
+#include "client/systems/player/component/java/SprintTimer.hpp"
+#include "client/systems/player/component/java/StuckInBlock.hpp"
 
 #include "network/bedrock/PlayerConstants.hpp"
 
@@ -119,13 +129,10 @@ namespace perlin {
     }
 
     void LocalPlayer::ResetJavaMovement() {
-        actors.remove<movement::BoatPassenger, movement::RowedBoat1122, movement::RowedBoat1201>(self);
-        actors.emplace_or_replace<movement::JumpInput>(self);
-        actors.emplace_or_replace<movement::SneakInput>(self);
-        actors.emplace_or_replace<movement::SprintInput>(self);
-        actors.emplace_or_replace<movement::ForwardPush>(self);
-        actors.emplace_or_replace<movement::JavaSprint>(self);
-        actors.emplace_or_replace<movement::HorseJump>(self);
+        actors.remove<movement::BoatPassenger, movement::JumpCooldown, movement::RowedBoat1122,
+                      movement::RowedBoat1201, movement::SprintTap, movement::SprintTimer,
+                      movement::StuckInBlock>(self);
+        movement::resetComponents(actors, self, movement::JavaPlayer{});
     }
 
     void LocalPlayer::ReadJavaInput(const java::GameSession& session, const InputManager& input,
@@ -141,40 +148,45 @@ namespace perlin {
             keys && (sprintToggle ? (sprintLatch || input.InjectedDown(Action::Sprint))
                                   : input.IsDown(Action::Sprint)));
 
-        physics::java189::Controls controls;
-        controls.forward = keys ? input.Axis(Action::Forward, Action::Back) : 0.0f;
-        controls.strafe = keys ? input.Axis(Action::Right, Action::Left) : 0.0f;
-        controls.jump = jump;
-        controls.sneak = sneak;
+        const movement::StickInput stick{keys ? input.Axis(Action::Forward, Action::Back) : 0.0f,
+                                         keys ? input.Axis(Action::Right, Action::Left) : 0.0f};
+        actors.emplace_or_replace<movement::StickInput>(self, stick);
         // 1.8.9 keeps using the item until runTick releases it, even behind a screen.
-        controls.usingItem = itemSlow && (input.IsDown(Action::Use) || session.Rules().settlesUseInTick) &&
-                             (!itemSlowUntil || tickCounter < itemSlowUntil) && !riding;
-        controls.noClip = session.Spectator();
-        controls.flyingAtTickStart = Flying();
-        controls.flySpeed = session.Player().FlySpeed();
-        controls.depthStrider = session.WaterWalkSpeedEnchant();
+        movement::setFlag<movement::SlowedByItem>(
+            actors, self,
+            itemSlow && (input.IsDown(Action::Use) || session.Rules().settlesUseInTick) &&
+                (!itemSlowUntil || tickCounter < itemSlowUntil) && !riding);
+        actors.emplace_or_replace<movement::FlySpeed>(self, session.Player().FlySpeed());
 
-        movement::StatusEffects effects;
-        bool blind = false;
+        int jumpBoost = 0, levitation = 0;
+        bool blind = false, slowFalling = false, dolphinsGrace = false;
         for (const auto& effect : session.GetEffects()) {
             if (effect.id == 8)
-                controls.jumpBoost = effect.amplifier + 1;
+                jumpBoost = effect.amplifier + 1;
             if (effect.id == 15)
                 blind = true;
             if (effect.id == 25)
-                effects.levitation = effect.amplifier + 1;
+                levitation = effect.amplifier + 1;
             if (effect.id == 28)
-                effects.slowFalling = true;
+                slowFalling = true;
             if (effect.id == 30)
-                effects.dolphinsGrace = true;
+                dolphinsGrace = true;
         }
+        if (jumpBoost != 0)
+            actors.emplace_or_replace<movement::JumpBoost>(self, jumpBoost);
+        else
+            actors.remove<movement::JumpBoost>(self);
+        if (levitation > 0)
+            actors.emplace_or_replace<movement::Levitation>(self, levitation);
+        else
+            actors.remove<movement::Levitation>(self);
+        movement::setFlag<movement::SlowFalling>(actors, self, slowFalling);
+        movement::setFlag<movement::DolphinsGrace>(actors, self, dolphinsGrace);
         movement::setFlag<movement::Blind>(actors, self, blind);
-        actors.emplace_or_replace<movement::StatusEffects>(self, effects);
-        actors.emplace_or_replace<physics::java189::Controls>(self, controls);
         actors.emplace_or_replace<movement::LookPitch>(self, javaPitch);
         if (riding)
             actors.emplace_or_replace<movement::JavaVehicle>(
-                self, DescribeVehicle(session, input, mount, controls.forward, controls.strafe));
+                self, DescribeVehicle(session, input, mount, stick.forward, stick.strafe));
         else
             actors.remove<movement::JavaVehicle>(self);
     }
@@ -200,6 +212,7 @@ namespace perlin {
         actors.emplace_or_replace<java::MovementAttribute>(self, session.javaPlayer.SpeedAttribute());
         actors.emplace_or_replace<movement::ArmorPerks>(
             self, movement::ArmorPerks{
+                      .depthStrider = session.WaterWalkSpeedEnchant(),
                       .swiftSneak = session.SwiftSneakEnchant(),
                       .soulSpeed = session.SoulSpeedEnchant() > 0,
                       .leatherBoots = session.GetArmorItem(3).name == "minecraft:leather_boots",
@@ -248,7 +261,9 @@ namespace perlin {
 
     void LocalPlayer::SendJavaMove(java::GameSession& session, const std::optional<entity::Entity>& mount,
                                    bool oldSprint, bool oldSneak) {
-        const auto& controls = actors.get<physics::java189::Controls>(self);
+        const auto& stick = actors.get<movement::StickInput>(self);
+        const bool jump = actors.get<movement::JumpInput>(self).held;
+        const bool sneak = actors.get<movement::SneakInput>(self).held;
         GameSession::MoveInput packet;
         packet.javaPosition = std::array<double, 3>{state.x, state.y, state.z};
         packet.position[0] = static_cast<float>(state.x);
@@ -257,9 +272,9 @@ namespace perlin {
         packet.yaw = javaYaw;
         packet.pitch = javaPitch;
         packet.onGround = state.onGround;
-        packet.moveX = -controls.strafe;
-        packet.moveZ = controls.forward;
-        packet.javaCollisionPose = {state.collisionHeight, state.fallDistance, controls.sneak,
+        packet.moveX = -stick.strafe;
+        packet.moveZ = stick.forward;
+        packet.javaCollisionPose = {state.collisionHeight, state.fallDistance, sneak,
                                     actors.get<movement::ArmorPerks>(self).leatherBoots};
         packet.eyeHeight = EyeHeight(session);
         packet.delta[0] = static_cast<float>(state.vx);
@@ -284,16 +299,16 @@ namespace perlin {
         if (actors.all_of<movement::JavaVehicle>(self)) {
             // MovementInputFromOptions (sneak scales by 0.3 in double) then the 0.98 decay of
             // EntityLivingBase.onLivingUpdate; vanilla strafe is positive to the left.
-            float moveStrafe = -controls.strafe, moveForward = controls.forward;
-            if (controls.sneak) {
+            float moveStrafe = -stick.strafe, moveForward = stick.forward;
+            if (sneak) {
                 moveStrafe = static_cast<float>(static_cast<double>(moveStrafe) * 0.3);
                 moveForward = static_cast<float>(static_cast<double>(moveForward) * 0.3);
             }
             packet.javaRiding = true;
             packet.javaStrafe = moveStrafe * 0.98f;
             packet.javaForward = moveForward * 0.98f;
-            packet.javaJump = controls.jump;
-            packet.javaSneak = controls.sneak;
+            packet.javaJump = jump;
+            packet.javaSneak = sneak;
         }
         const bool sprinting = Sprinting(), sneaking = Sneaking();
         if (sprinting)
@@ -325,6 +340,7 @@ namespace perlin {
         ReadJavaPlayer(session);
         ReadJavaTerrain(session, world);
         ecs::run(version.systems->tick, actors);
+        ecs::run(version.systems->travel, actors);
 
         if (auto* passenger = actors.try_get<movement::Passenger>(self))
             passenger->seatKnown = actors.all_of<movement::BoatPassenger>(self);
@@ -355,11 +371,11 @@ namespace perlin {
         ecs::run(version.systems->afterMove, actors);
 
         if (tickObserver) {
-            const auto& controls = actors.get<physics::java189::Controls>(self);
+            const auto& stick = actors.get<movement::StickInput>(self);
             physics::Input in;
-            in.forward = controls.forward;
-            in.strafe = controls.strafe;
-            in.jump = controls.jump;
+            in.forward = stick.forward;
+            in.strafe = stick.strafe;
+            in.jump = actors.get<movement::JumpInput>(self).held;
             in.sprint = Sprinting();
             in.sneak = Sneaking();
             in.flying = Flying();

@@ -3,6 +3,7 @@
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.20.1/Pistons.hpp"
 #include "network/java/JavaMovement.hpp"
+#include "../PlayerRig.hpp"
 #include <array>
 #include <bit>
 #include <cmath>
@@ -14,6 +15,17 @@
 using namespace perlin::physics;
 using namespace perlin::physics::java189;
 using namespace perlin::java;
+using perlin::movement::JumpCooldown;
+using perlin::movement::StuckInBlock;
+using rig::Controls;
+using rig::escape189;
+using rig::move189;
+using rig::sense189;
+using rig::sprint1201;
+using rig::sprint189;
+using rig::tick1201;
+using rig::tick189;
+using rig::Walker;
 static int checks = 0;
 static void Check(bool ok, const char* what) {
     ++checks;
@@ -54,8 +66,8 @@ BlockShape Terrain::Query(int x, int y, int z) const {
     });
 }
 
-static State Player(double x = .5, double y = 1, double z = .5) {
-    State s;
+static Walker Player(double x = .5, double y = 1, double z = .5) {
+    Walker s;
     s.x = x;
     s.y = y;
     s.z = z;
@@ -258,7 +270,7 @@ static void TestModernInputVectors() {
         controls.speed = example.speed;
         controls.forward = example.forward;
         controls.strafe = example.right;
-        java1201::Tick(state, controls, {}, world);
+        tick1201(state, controls, {}, world);
 
         constexpr float drag = 0.6f * 0.91f;
         Check(state.vx == example.x * drag, "modern input X component after friction");
@@ -324,7 +336,7 @@ static void TestModernCorners() {
         auto state = Player();
         state.vx = x;
         state.vz = z;
-        java1201::Tick(state, {}, {}, world);
+        tick1201(state, {}, {}, world);
 
         Check(state.x == 0.5 + expectedX && state.z == 0.5 + expectedZ, "modern collision axis order");
         Check(state.horizontalCollisionX == (x != expectedX), "modern corner X contact");
@@ -336,13 +348,13 @@ static void TestModernCorners() {
     world.blocks[{1, 1, 0}] = 44 << 4;
     auto state = Player();
     state.vx = 0.4;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.y == 1.5 && state.x == 0.9 && state.onGround, "modern step onto a lower slab");
 
     world.blocks[{0, 3, 0}] = 16;
     state = Player();
     state.vx = 0.4;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.x == 0.5 + clipped && state.y == 1, "modern step blocked by low ceiling");
 }
 
@@ -350,34 +362,34 @@ static void TestModernSprint() {
     auto state = Player();
     bool sprinting = false;
     int tapTicks = 0;
-    java1201::SprintInput input;
+    rig::Sprint input;
     input.forward = 1;
 
-    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    sprint1201(state, input, sprinting, tapTicks);
     Check(!sprinting && tapTicks == 7, "modern sprint first tap");
     input.forward = 0;
-    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    sprint1201(state, input, sprinting, tapTicks);
     input.forward = 1;
-    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    sprint1201(state, input, sprinting, tapTicks);
     Check(sprinting, "modern sprint second tap");
 
     input.previousForward = true;
     for (int tick = 0; tick < 650; ++tick)
-        java1201::UpdateSprint(state, input, sprinting, tapTicks);
+        sprint1201(state, input, sprinting, tapTicks);
 
     Check(sprinting, "modern sprint continues while moving");
     input.forward = 0.3f;
-    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    sprint1201(state, input, sprinting, tapTicks);
     Check(sprinting, "reduced forward impulse while already sprinting");
     state.horizontalCollision = true;
-    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    sprint1201(state, input, sprinting, tapTicks);
     Check(!sprinting, "blocking wall ends sprint");
 
     state.horizontalCollision = false;
     input.forward = 1;
     input.key = true;
     input.enoughFood = false;
-    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    sprint1201(state, input, sprinting, tapTicks);
     Check(!sprinting, "hunger blocks sprint");
 }
 
@@ -437,36 +449,36 @@ static void TestModernContacts() {
     world.ground = false;
     auto& block = world.modernStates[{0, 0, 0}];
     block = 20943;
-    java1201::TravelInput travel;
+    rig::Travel travel;
     auto state = Player();
-    java1201::Tick(state, {}, travel, world);
-    Check(state.y < 1 && state.stuckY == 1.5f, "powder snow without boots");
+    tick1201(state, {}, travel, world);
+    Check(state.y < 1 && state.stuck && state.stuck->vertical == 1.5f, "powder snow without boots");
 
     travel.leatherBoots = true;
     state = Player();
-    java1201::Tick(state, {}, travel, world);
+    tick1201(state, {}, travel, world);
     Check(state.y == 1 && state.onGround, "leather boots support player on powder snow");
 
     Controls sneak;
     sneak.sneak = true;
-    java1201::Tick(state, sneak, travel, world);
+    tick1201(state, sneak, travel, world);
     Check(state.y < 1 && !state.onGround, "sneak to enter powder snow");
 
     state = Player();
     state.fallDistance = 3;
     state.onGround = false;
     state.vy = -0.5;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.y == double(0.9f) && state.onGround, "powder snow cushions a long fall");
 
     block = 18232;
     state = Player();
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.y == 1 && state.onGround, "scaffolding supports player from above");
-    java1201::Tick(state, sneak, {}, world);
+    tick1201(state, sneak, {}, world);
     Check(state.y < 1 && !state.onGround, "descend through scaffolding");
     const double inside = state.y;
-    java1201::Tick(state, sneak, {}, world);
+    tick1201(state, sneak, {}, world);
     Check(state.y < inside, "sneak on scaffolding differs from ladder");
 
     block = 19304;
@@ -474,7 +486,7 @@ static void TestModernContacts() {
     state.onGround = false;
     state.vy = -0.25;
     state.vz = 0.1;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.fallDistance == 0 && state.vy == (-0.05 - 0.08) * 0.98f, "honey side slide");
     Check(state.vz == (0.1 * 0.2) * 0.91f, "honey horizontal slide");
 
@@ -482,9 +494,9 @@ static void TestModernContacts() {
         block = id;
         state = Player(0.5, 0.5, 0.5);
         state.onGround = false;
-        java1201::Tick(state, {}, {}, world);
+        tick1201(state, {}, {}, world);
         state.vx = 0.1;
-        java1201::Tick(state, {}, {}, world);
+        tick1201(state, {}, {}, world);
         Check(state.x == 0.5 + 0.1 * factor && state.vx == 0, "delayed bush or web slowdown");
     }
 }
@@ -511,7 +523,7 @@ static void TestModernTrajectory() {
         input.jump = tick == 6;
         input.forward = tick < 20 ? 1 : 0;
         input.strafe = tick >= 12 && tick < 22 ? 1 : 0;
-        java1201::Tick(state, input, {}, world);
+        tick1201(state, input, {}, world);
 
         const auto& expected = frames[tick];
         const bool position = state.x == expected.x && state.y == expected.y && state.z == expected.z;
@@ -529,21 +541,21 @@ static void TestModernEscape() {
     Terrain world;
     world.modernStates[{0, 1, 0}] = 1;
     auto state = Player(0.05, 1, 0.5);
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.x == -0.05 && state.z == 0.5, "escape stone toward west by exactly 0.1");
 
     world.modernStates[{0, 1, 0}] = 519;
     state = Player(0.05, 1, 0.5);
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.x == 0.05 && state.z == 0.5, "glass has full collision without suffocation");
 
     world.modernStates[{0, 1, 0}] = 5851;
     state = Player(0.05, 1.875, 0.5);
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.x == 0.05 && state.z == 0.5, "soul sand surface allows contact");
 
     state = Player(0.05, 1.85, 0.5);
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.x == -0.05 && state.z == 0.5, "soul sand beneath its surface pushes the player out");
 }
 
@@ -553,14 +565,14 @@ static void TestModernPoseTransitions() {
     auto state = Player();
     state.collisionHeight = 1.5f;
     state.vx = 0.4;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.x == 0.9 && state.collisionHeight == 1.5f, "release sneak while entering low gap");
 
     state = Player();
     state.vx = 0.4;
     Controls sneak;
     sneak.sneak = true;
-    java1201::Tick(state, sneak, {}, world);
+    tick1201(state, sneak, {}, world);
     Check(state.x == 1 - kHalfWidth && state.collisionHeight == 1.5f, "crouch after first sweep");
 
     world.entities.clear();
@@ -568,14 +580,14 @@ static void TestModernPoseTransitions() {
     world.modernStates[{1, 2, 0}] = 11022;
     state = Player();
     state.collisionHeight = 0.6f;
-    state.swimming = true;
-    java1201::Tick(state, {}, {}, world);
-    Check(!state.swimming && state.crawling && state.collisionHeight == 0.6f, "leave water in tunnel");
+    state.swims = true;
+    tick1201(state, {}, {}, world);
+    Check(!state.swims && state.crawls && state.collisionHeight == 0.6f, "leave water in tunnel");
     state.vx = 1;
-    java1201::Tick(state, {}, {}, world);
-    Check(!state.crawling && state.collisionHeight == 1.5f, "expand to crouch under upper slab");
+    tick1201(state, {}, {}, world);
+    Check(!state.crawls && state.collisionHeight == 1.5f, "expand to crouch under upper slab");
     state.vx = 1;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.collisionHeight == 1.8f, "stand on leaving the slab");
 
     world = Terrain{};
@@ -583,14 +595,14 @@ static void TestModernPoseTransitions() {
         world.entities = {{0, 1.0 + double(1.8f) - overlap, 0, 1, 4, 1}};
         state = Player();
         state.collisionHeight = 1.5f;
-        java1201::Tick(state, {}, {}, world);
+        tick1201(state, {}, {}, world);
         Check(state.collisionHeight == (overlap < 1e-7 ? 1.8f : 1.5f), "pose clearance at entity face");
     }
 
     world.entities = {{0, 1.5, 0, 1, 3, 1}};
     state = Player();
     state.collisionHeight = 1.5f;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.collisionHeight == 1.5f, "preserve pose when all candidates intersect");
 
     world.entities.clear();
@@ -598,15 +610,15 @@ static void TestModernPoseTransitions() {
     state = Player();
     Controls sprint;
     sprint.sprint = true;
-    java1201::Tick(state, sprint, {}, world);
-    Check(state.inWater && !state.swimming, "water at eyes alone cannot start swimming");
+    tick1201(state, sprint, {}, world);
+    Check(state.inWater && !state.swims, "water at eyes alone cannot start swimming");
 
     world.blocks[{0, 1, 0}] = 9 << 4;
-    java1201::Tick(state, sprint, {}, world);
-    Check(state.swimming && state.collisionHeight == 0.6f, "swim with feet and eyes underwater");
+    tick1201(state, sprint, {}, world);
+    Check(state.swims && state.collisionHeight == 0.6f, "swim with feet and eyes underwater");
     world.blocks[{0, 2, 0}] = 16;
-    java1201::Tick(state, {}, {}, world);
-    Check(!state.swimming && state.crawling && java1201::Underwater(state, world),
+    tick1201(state, {}, {}, world);
+    Check(!state.swims && state.crawls && java1201::Underwater(state, world),
           "retain low eye height underwater after sprint ends");
 }
 
@@ -617,10 +629,10 @@ static void TestModernEnchantedTravel() {
     Controls controls;
     controls.sneak = true;
     controls.forward = 1;
-    java1201::TravelInput travel;
+    rig::Travel travel;
     travel.swiftSneak = 3;
-    java1201::Tick(normal, controls, {}, world);
-    java1201::Tick(enchanted, controls, travel, world);
+    tick1201(normal, controls, {}, world);
+    tick1201(enchanted, controls, travel, world);
     Check(enchanted.z > normal.z, "swift sneak increases crouched movement");
 
     world.modernStates[{0, 0, 0}] = 5851;
@@ -628,8 +640,8 @@ static void TestModernEnchantedTravel() {
     normal.vz = 0.1;
     enchanted = normal;
     travel.soulSpeed = true;
-    java1201::Tick(normal, {}, {}, world);
-    java1201::Tick(enchanted, {}, travel, world);
+    tick1201(normal, {}, {}, world);
+    tick1201(enchanted, {}, travel, world);
     Check(enchanted.vz > normal.vz && normal.vz > 0, "soul speed bypasses soul sand drag");
 }
 
@@ -645,7 +657,7 @@ static void TestModernFlightAndLava() {
     controls.forward = 1;
     controls.flying = true;
     controls.sprint = true;
-    java1201::Tick(state, controls, {}, world);
+    tick1201(state, controls, {}, world);
     Check(state.y == 3 + double(3.f * controls.flySpeed), "flight ascent");
     Check(state.vy == double(3.f * controls.flySpeed) * 0.6, "flight vertical drag");
     Check(state.z == 0.5 + double(0.98f) * double(0.1f), "sprint flight speed");
@@ -653,7 +665,7 @@ static void TestModernFlightAndLava() {
     world.blocks[{0, 3, 1}] = 16;
     controls.noClip = true;
     state.vz = 1;
-    java1201::Tick(state, controls, {}, world);
+    tick1201(state, controls, {}, world);
     Check(state.z > 1 && !state.collision, "spectator passes through wall");
 
     world.blocks.clear();
@@ -661,12 +673,12 @@ static void TestModernFlightAndLava() {
     state = Player(0.5, 3, 0.5);
     state.vy = 0;
     state.onGround = false;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.inLava && state.vy == -0.02, "deep lava gravity");
     state.y = 3.75;
     state.hasBox = false;
     state.vy = 0;
-    java1201::Tick(state, {}, {}, world);
+    tick1201(state, {}, {}, world);
     Check(state.inLava && state.vy == -0.025, "shallow lava gravity");
 }
 
@@ -710,9 +722,9 @@ static void TestModernAttacks() {
     auto hit = PredictAttack(state, input, "minecraft:player");
     Check(hit.accepted && hit.sweep && !hit.critical && hit.knockback == 2, "stationary sword sweep");
 
-    state.javaWalkDistance = input.speed;
+    input.walked = input.speed;
     Check(!PredictAttack(state, input, "minecraft:player").sweep, "walk speed boundary excludes sweep");
-    state.javaPreviousWalkDistance = state.javaWalkDistance;
+    input.walked = 0;
     input.sprinting = true;
     for (const auto* type : {"player", "boat", "chest_boat", "end_crystal", "minecart", "chest_minecart",
                              "furnace_minecart", "command_block_minecart", "tnt_minecart", "hopper_minecart",
@@ -762,29 +774,29 @@ static void TestModernTravel() {
     state.vy = 0;
 
     Controls controls;
-    java1201::TravelInput travel;
+    rig::Travel travel;
     travel.glide = true;
-    java1201::Tick(state, controls, travel, world);
+    tick1201(state, controls, travel, world);
 
-    Check(state.gliding && state.collisionHeight == 0.6f, "gliding pose");
+    Check(state.glides && state.collisionHeight == 0.6f, "gliding pose");
     Check(std::abs(state.vy + 0.018 * double(0.98f)) < 1e-10, "level glide descent");
     Check(std::abs(state.vz - 0.0018 * double(0.99f)) < 1e-10, "glide lift into forward motion");
 
     travel.glide = false;
     travel.slowFalling = true;
     state.vy = 0;
-    java1201::Tick(state, controls, travel, world);
-    Check(!state.gliding && std::abs(state.vy + 0.01 * double(0.98f)) < 1e-10, "slow falling");
+    tick1201(state, controls, travel, world);
+    Check(!state.glides && std::abs(state.vy + 0.01 * double(0.98f)) < 1e-10, "slow falling");
 
     travel.slowFalling = false;
     travel.levitation = 1;
     state.vy = 0;
-    java1201::Tick(state, controls, travel, world);
+    tick1201(state, controls, travel, world);
     Check(std::abs(state.vy - 0.01 * double(0.98f)) < 1e-10, "levitation");
 
     travel.levitation = 0;
     controls.sneak = true;
-    java1201::Tick(state, controls, travel, world);
+    tick1201(state, controls, travel, world);
     Check(state.collisionHeight == 1.5f, "modern crouch box");
 
     Terrain water;
@@ -795,15 +807,15 @@ static void TestModernTravel() {
     controls.sneak = false;
     controls.sprint = true;
     controls.forward = 1;
-    java1201::Tick(state, controls, travel, water);
-    Check(state.swimming && state.vz > 0 && state.collisionHeight == 0.6f, "sprint swimming");
+    tick1201(state, controls, travel, water);
+    Check(state.swims && state.vz > 0 && state.collisionHeight == 0.6f, "sprint swimming");
 
     state.y = 3.7;
     state.hasBox = false;
     state.vy = 0;
-    java1201::Tick(state, controls, travel, water);
-    java1201::Tick(state, controls, travel, water);
-    Check(state.swimming && state.inWater, "short swimming box across two water blocks");
+    tick1201(state, controls, travel, water);
+    tick1201(state, controls, travel, water);
+    Check(state.swims && state.inWater, "short swimming box across two water blocks");
 }
 
 static double Volume(const Box& box) {
@@ -1002,7 +1014,7 @@ static void TestJava189Traces() {
                     ApplyVelocity(state, {-.312625, .375125, .431125}, false);
                 if (tick % 97 == 33)
                     ApplyVelocity(state, {.012f, .167f, -.111f}, true);
-                Tick(state, input, course);
+                tick189(state, input, course);
                 for (double value : {state.x, state.y, state.z, state.vx, state.vy, state.vz})
                     record(std::bit_cast<uint64_t>(value));
                 record(state.onGround);
@@ -1046,31 +1058,31 @@ int main() {
         modern.vx = 0.004;
         auto legacy = modern;
         Controls controls;
-        Tick(legacy, controls, world);
+        tick189(legacy, controls, world);
 
-        java1201::Tick(modern, controls, {}, world);
+        tick1201(modern, controls, {}, world);
 
         Check(legacy.x == 0.5 && modern.x > 0.5, "version-specific horizontal velocity cutoff");
     }
 
     {
-        State motion = Player();
-        motion.jumpDelay = 4;
+        Walker motion = Player();
+        motion.cooldown = JumpCooldown{4};
         ApplyVelocity(motion, {-0.25, 0.5, 0.125}, false);
         Check(motion.vx == -0.25 && motion.vy == 0.5 && motion.vz == 0.125 && motion.onGround &&
-                  motion.jumpDelay == 4,
+                  motion.cooldown->ticks == 4,
               "S12 replaces all three motion axes without touching contacts");
         ApplyVelocity(motion, {0.125, 0.25, -0.5}, true);
         Check(motion.vx == -0.125 && motion.vy == 0.75 && motion.vz == -0.375,
               "S27 adds explosion motion to preceding S12");
         bool sprint = true;
         int duration = 347;
-        ApplyAttackSlowdown(motion, sprint, duration);
+        rig::attack(motion, sprint, duration);
         Check(motion.vx == -0.125 * 0.6 && motion.vz == -0.375 * 0.6 && motion.vy == 0.75 && !sprint &&
                   !duration,
               "knockback attack slows only horizontal motion and resets sprint timer");
         ApplyPositionCorrection(motion, 10, 20, 30, 2);
-        Check(motion.vx == 0 && motion.vy == 0.75 && motion.vz == 0 && motion.jumpDelay == 4,
+        Check(motion.vx == 0 && motion.vy == 0.75 && motion.vz == 0 && motion.cooldown->ticks == 4,
               "S08 resets absolute axes but preserves relative velocity");
         PositionLook p{{1234567.1234, 63.0, -1234567.5678}, 43200.0f, 90.0f, 0};
         Check(ValidPositionLook(p), "Java keeps double position and unwrapped yaw");
@@ -1109,22 +1121,21 @@ int main() {
     w.blocks.clear();
     w.blocks[{0, 255, 0}] = 16;
     w.blocks[{0, 4095, 0}] = 16;
-    State boundedPlayer;
-    BorderedWorld bounded(w, {}, boundedPlayer);
+    TickBlocks bounded(&w);
     Check(!bounded.Query(0, 255, 0).isAir && bounded.Query(0, -1, 0).isAir && bounded.Query(0, 4095, 0).isAir,
           "Java world height bounds");
     w.blocks.clear();
     auto s = Player(.9);
     w.blocks[{1, 1, 0}] = 16;
-    PushOutOfBlocks(s, w);
+    escape189(s, w);
     Check(s.vx == -double(.1f) && s.vz == 0, "stone overlap pushes west");
     s = Player(.9);
     w.blocks[{1, 1, 0}] = 20 * 16;
-    PushOutOfBlocks(s, w);
+    escape189(s, w);
     Check(s.vx == 0 && s.vz == 0, "glass has a collision box but is not a normal cube");
     s = Player(.9);
     w.blocks[{1, 2, 0}] = 16;
-    PushOutOfBlocks(s, w);
+    escape189(s, w);
     Check(s.vx == -double(.1f), "head obstruction is also tested");
     w.blocks.clear();
     Check(NormalCube(1) && NormalCube(166) && NormalCube(174) && !NormalCube(20) && !NormalCube(46) &&
@@ -1140,16 +1151,16 @@ int main() {
     Controls c;
     c.forward = 1;
     c.sprint = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(std::abs(s.z - (.5 + double(.98f * .02f))) < 1e-12,
           "first sprint air tick uses old jump movement factor");
     const double oldZ = s.z, oldVz = s.vz;
     c.sprint = false;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(std::abs(s.z - (oldZ + oldVz +
                           double(.98f * static_cast<float>(double(.02f) + double(.02f) * .3)))) < 1e-12,
           "first non-sprint air tick uses previous sprint factor");
-    Check(s.javaAirSpeed == .02f, "air speed returns to walk factor");
+    Check(s.airSpeed.value == .02f, "air speed returns to walk factor");
 
     s = Player(15.5, 10, .5);
     s.onGround = false;
@@ -1158,7 +1169,7 @@ int main() {
     w.limited = true;
     c = {};
     w.blocks[{16, 10, 0}] = 16;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(s.x > 16 && s.vy == -.1 * double(.98f),
           "unloaded destination is not a solid barrier and uses unloaded gravity");
     Check(!w.CollisionColumnPresent(16, 0), "column missing");
@@ -1171,15 +1182,15 @@ int main() {
     s.vz = -.431125;
     s.horizontalCollision = true;
     s.verticalCollision = true;
-    s.javaWebPending = true;
+    s.stuck = StuckInBlock{0.25f, 0.05f};
     s.fallDistance = 7;
-    s.jumpDelay = 8;
+    s.cooldown = JumpCooldown{8};
     s.hasBox = true;
     ApplyPositionCorrection(s, 12, 8, 7, 1 | 4);
     Check(s.x == 12 && s.y == 8 && s.z == 7 && !s.hasBox, "S08 changes position and reconstructs box");
     Check(s.vx == .312625 && s.vy == 0 && s.vz == -.431125, "S08 resets absolute velocity axes only");
-    Check(s.onGround && s.horizontalCollision && s.verticalCollision && s.javaWebPending &&
-              s.fallDistance == 7 && s.jumpDelay == 8,
+    Check(s.onGround && s.horizontalCollision && s.verticalCollision && s.stuck && s.fallDistance == 7 &&
+              s.cooldown->ticks == 8,
           "S08 preserves movement flags and timers");
     ApplyPositionCorrection(s, 2, 3, 4, 0);
     Check(s.vx == 0 && s.vy == 0 && s.vz == 0, "absolute correction clears motion");
@@ -1210,25 +1221,25 @@ int main() {
     s.vx = .45;
     s.vy = 0;
     s.fallDistance = 9;
-    Check(!SenseWater(w, s).water, "player starts outside flowing water");
-    Move(s, w, s.vx, 0, 0, false, false);
+    Check(!sense189(s, w).water, "player starts outside flowing water");
+    move189(s, w, s.vx, 0, 0, false, false);
     Check(s.inWater && s.fallDistance == 0 && std::abs(s.vx - (.45 + .014)) < 1e-15,
           "entering water applies current immediately");
     const double enteredVx = s.vx;
-    Move(s, w, 0, 0, 0, false, false);
+    move189(s, w, 0, 0, 0, false, false);
     Check(s.vx == enteredVx, "already-wet player does not receive current twice during one move");
     s = Player();
     s.onGround = false;
     s.vx = .45;
     s.vy = 0;
     s.fallDistance = 9;
-    Move(s, w, s.vx, 0, 0, false, false, true);
+    move189(s, w, s.vx, 0, 0, false, false, true);
     Check(s.inWater && s.vx == .45 && s.fallDistance == 0, "flight enters water without current push");
     w.blocks.clear();
     s = Player(.5, 10, .5);
     s.onGround = false;
     s.fallDistance = 1;
-    Move(s, w, 0, -(0x1p-24 + 0x1p-50), 0, false, false);
+    move189(s, w, 0, -(0x1p-24 + 0x1p-50), 0, false, false);
     Check(s.fallDistance == std::nextafter(1.0f, 2.0f),
           "fall distance subtracts double before rounding float");
     w.blocks[{0, 10, 0}] = 65 * 16 + 2;
@@ -1239,7 +1250,7 @@ int main() {
     c = {};
     c.flying = true;
     c.noClip = true;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(!s.onClimbable && std::abs(s.x - .9) < 1e-12 && std::abs(s.y - 9.6) < 1e-12,
           "spectator passes through ladder without climb velocity cap");
     s = Player(.5, 10, .5);
@@ -1247,28 +1258,29 @@ int main() {
     s.vx = .4;
     s.vy = -.4;
     c.noClip = false;
-    Tick(s, c, w);
+    tick189(s, c, w);
     Check(s.onClimbable && std::abs(s.x - (.5 + double(.15f))) < 1e-12 && std::abs(s.y - 9.85) < 1e-12,
           "ordinary flight retains ladder velocity clamp");
     w.blocks.clear();
-    State borderPlayer = Player(21.5, 64, -5);
+    Walker borderPlayer = Player(21.5, 64, -5);
     BorderBounds limits{0, -20, 20, 0, true};
-    BorderedWorld borderWorld(w, limits, borderPlayer);
-    Check(borderWorld.CollisionQuery(20, 64, -5).Empty() && borderPlayer.javaOutsideBorder,
-          "border marks player outside beyond one-block margin");
+    const std::vector<Box> nobody;
+    const auto borderIsOpen = [&] {
+        const BorderedWorld world(w, limits, borderPlayer.x, borderPlayer.z, borderPlayer.side.outside,
+                                  nobody);
+        return world.CollisionQuery(20, 64, -5).Empty();
+    };
+    Check(borderIsOpen() && borderPlayer.side.outside, "border marks player outside beyond one-block margin");
     borderPlayer.x = 19.5;
-    Check(borderWorld.CollisionQuery(20, 64, -5).Empty(), "outside player stays outside near inner edge");
+    Check(borderIsOpen(), "outside player stays outside near inner edge");
     borderPlayer.x = 18.5;
-    Check(!borderWorld.CollisionQuery(20, 64, -5).Empty() && !borderPlayer.javaOutsideBorder,
-          "border collision restored after inward margin");
+    Check(!borderIsOpen() && !borderPlayer.side.outside, "border collision restored after inward margin");
     borderPlayer.x = 20.5;
-    Check(!borderWorld.CollisionQuery(20, 64, -5).Empty() && !borderPlayer.javaOutsideBorder,
-          "inside player remains inside near outer edge");
+    Check(!borderIsOpen() && !borderPlayer.side.outside, "inside player remains inside near outer edge");
     ApplyPositionCorrection(borderPlayer, 21.5, 64, -5, 0);
-    Check(!borderPlayer.javaOutsideBorder,
+    Check(!borderPlayer.side.outside,
           "position correction preserves border hysteresis until collision query");
-    Check(borderWorld.CollisionQuery(20, 64, -5).Empty() && borderPlayer.javaOutsideBorder,
-          "border state updates at next collision query");
+    Check(borderIsOpen() && borderPlayer.side.outside, "border state updates at next collision query");
     w.ground = true;
 
     // Repeatedly jump into walls and the inside corner with sprint held. Use
@@ -1280,7 +1292,7 @@ int main() {
     int duration = 0, tap = 0;
     for (int i = 0; i < 240; ++i) {
         const bool wall = s.horizontalCollision, wasGround = s.onGround;
-        UpdateSprint(sprint, duration, tap, false, i != 0, 1, s.onGround, wall, true, true, false, false);
+        sprint189(sprint, duration, tap, false, i != 0, 1, s.onGround, wall, true, true, false, false);
         if (wall) {
             Check(!sprint, "wall collision cancels sprint on next tick");
             ++stops;
@@ -1291,7 +1303,7 @@ int main() {
         c.sprint = sprint;
         c.speed = sprint ? float(double(.1f) * 1.300000011920929) : .1f;
         s.yaw = i < 80 ? -45.f : i < 160 ? 0.f : -90.f;
-        if (Tick(s, c, w))
+        if (tick189(s, c, w))
             ++jumps;
         if (!wasGround && s.onGround)
             ++landings;
