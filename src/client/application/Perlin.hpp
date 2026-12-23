@@ -943,6 +943,9 @@ namespace perlin {
                                                                   },
                                                                   [this] {
                                                                       platform->isRunning = false;
+                                                                  },
+                                                                  [this] {
+                                                                      return args.headless;
                                                                   }}};
         worldview::FrameParamsBuilder frameParams{
             worldview::FrameParamsBuilder::Deps{serverPacks,

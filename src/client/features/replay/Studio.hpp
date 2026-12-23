@@ -157,6 +157,9 @@ namespace perlin::replay {
 
         void ExportPreFrame(std::chrono::steady_clock::time_point& frameStart, float& dt);
         void ExportPostRender();
+        bool ExportSceneReady() const;
+        // True once nothing about the wait has moved for the whole timeout.
+        bool ExportStalled(std::chrono::steady_clock::time_point now);
         void ExportOverlay(ui::Hud& hud, int fbW, int fbH);
         void FramebufferSizeEffective(int& w, int& h);
 
@@ -345,6 +348,12 @@ namespace perlin::replay {
             int settleIters = 0, quietIters = 0;
             long long virtualUs = 0;
             TimePoint virtualBase, realStart, phaseStart, lastOverlay;
+            struct Progress {
+                size_t waiting = 0, drawn = 0;
+                int received = 0;
+                double timeMs = 0;
+                bool operator==(const Progress&) const = default;
+            } progress;
             struct CapturedFrame {
                 std::vector<uint8_t> data;
             };

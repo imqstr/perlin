@@ -151,6 +151,27 @@ int main() {
     other.TakeFrom(lv);
     assert(other.GetBlock(1, 70, 1) == 8 && !lv.HasChunk(0, 0));
     assert(other.RewindTo(1) && other.GetBlock(1, 70, 1) == 5);
+    {
+        // A replay that goes back hands the rewound world to a new session.
+        Level before, after;
+        before.EnableUndo(64u << 20);
+        before.SetEpoch(0);
+        before.EnsureChunk(0, 0);
+        before.EnsureChunk(1, 0);
+        before.SetEpoch(1);
+        before.RemoveChunk(0, 0);
+        std::vector<DirtyChunk> drawn;
+        before.DrainDirty(drawn);
+        assert(before.RewindTo(1));
+        after.TakeFrom(before);
+        drawn.clear();
+        after.DrainDirty(drawn);
+        assert(drawn.size() == 1 && drawn[0].exists && (drawn[0].pos == ChunkPos{0, 0}));
+        after.SetBlock(1, 70, 1, 5);
+        drawn.clear();
+        after.DrainDirty(drawn);
+        assert(drawn.size() == 1);
+    }
     Level limitedLevel;
     limitedLevel.EnableUndo(1);
     limitedLevel.SetEpoch(0);

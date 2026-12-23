@@ -138,6 +138,7 @@ namespace perlin {
         other.loadedBounds = {};
         lightCache.reset();
         other.lightCache.reset();
+        // Columns that a rewind just restored are still waiting here to be drawn again.
         dirty = std::move(other.dirty);
         other.dirty.clear();
         undo = std::move(other.undo);
@@ -153,9 +154,6 @@ namespace perlin {
         lodOnlyCount = other.lodOnlyCount.load();
         other.lodOnlyCount = 0;
         changeCounter++;
-        for (auto& [pos, chunk] : chunks)
-            chunk.queued = false;
-        dirty.clear();
     }
 
     std::vector<Level::SnapshotCell> Level::SnapshotRegion(int x, int y, int z, uint32_t w, uint32_t h,

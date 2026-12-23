@@ -402,6 +402,7 @@ namespace perlin::replay {
         j.phaseStart = j.realStart;
         j.lastOverlay = {};
         j.settleIters = j.quietIters = 0;
+        j.progress = {};
         {
             std::lock_guard<std::mutex> lk(j.capMutex);
             j.ready.clear();
@@ -577,6 +578,34 @@ namespace perlin::replay {
         }
     }
 
+    bool Studio::ExportSceneReady() const {
+        if (!levelRenderer || !session || levelRenderer->PendingMeshes() || levelRenderer->MeshesInFlight() ||
+            levelRenderer->PendingUploads() || !session->ChunkWorkIdle())
+            return false;
+        using Terrain = LevelRenderer::NearbyTerrain;
+        const Terrain terrain = levelRenderer->TerrainNear(session->NetLevel(), camera.x, camera.z);
+        // Later frames may be empty for a moment, for example while the player changes dimension.
+        const bool mayBeEmpty = exportJob.frame > 0 || exportJob.screenshot;
+        return terrain == Terrain::Drawn || (terrain == Terrain::Missing && mayBeEmpty);
+    }
+
+    bool Studio::ExportStalled(Clock::time_point now) {
+        ExportJob& j = exportJob;
+        ExportJob::Progress seen;
+        if (levelRenderer) {
+            seen.waiting = levelRenderer->PendingChunkColumns() + levelRenderer->PendingUploads();
+            seen.drawn = levelRenderer->UploadedChunks();
+        }
+        if (session)
+            seen.received = session->Loading().ChunksReceived();
+        seen.timeMs = replayCtl.TimeMs();
+        if (seen != j.progress) {
+            j.progress = seen;
+            j.phaseStart = now;
+        }
+        return now - j.phaseStart > kExportTimeout;
+    }
+
     void Studio::ExportPreFrame(Clock::time_point& frameStart, float& dt) {
         ExportJob& j = exportJob;
         const auto realNow = Clock::now();
@@ -636,24 +665,26 @@ namespace perlin::replay {
                 j.phase = ExportJob::Phase::Settle;
                 j.settleIters = j.quietIters = 0;
                 j.phaseStart = realNow;
-            } else if (realNow - j.phaseStart > kExportTimeout) {
+            } else if (ExportStalled(realNow)) {
                 ExportFinish(false, "timed out while seeking to the start");
                 return;
             }
             break;
         case ExportJob::Phase::Settle: {
             j.settleIters++;
-            const bool quiet = levelRenderer && levelRenderer->PendingMeshes() == 0 &&
-                               levelRenderer->MeshesInFlight() == 0 && session->ChunkWorkIdle();
-            j.quietIters = quiet ? j.quietIters + 1 : 0;
+            j.quietIters = ExportSceneReady() ? j.quietIters + 1 : 0;
             const int requiredQuietFrames = j.frame == 0 ? 3 : 1;
             const bool atTarget = !replayCtl.SeekPending() && host.LoadingDone() && sessionReady &&
                                   replayCtl.TimeMs() + 0.001 >= j.targetMs;
             if (atTarget && j.settleIters >= requiredQuietFrames && j.quietIters >= requiredQuietFrames)
                 j.phase = ExportJob::Phase::Capture;
-            else if (realNow - j.phaseStart > kExportTimeout) {
-                ExportFinish(false,
-                             "Timed out waiting for replay time or chunks; no duplicate frame was written");
+            else if (ExportStalled(realNow)) {
+                const bool empty =
+                    levelRenderer && levelRenderer->TerrainNear(session->NetLevel(), camera.x, camera.z) ==
+                                         LevelRenderer::NearbyTerrain::Missing;
+                ExportFinish(false, empty ? "there is no terrain around the camera"
+                                          : "Timed out waiting for replay time or chunks; no duplicate "
+                                            "frame was written");
                 return;
             }
             break;
@@ -725,9 +756,7 @@ namespace perlin::replay {
         // The replay has already advanced and world/mesh updates have run for this
         // frame. Capture it immediately when the scene is ready, not a duplicate.
         if (j.phase == ExportJob::Phase::Settle && j.frame > 0 && replayCtl.TimeMs() + 0.001 >= j.targetMs &&
-            !replayCtl.SeekPending() && host.LoadingDone() && sessionReady && levelRenderer &&
-            levelRenderer->PendingMeshes() == 0 && levelRenderer->MeshesInFlight() == 0 && session &&
-            session->ChunkWorkIdle())
+            !replayCtl.SeekPending() && host.LoadingDone() && sessionReady && ExportSceneReady())
             j.phase = ExportJob::Phase::Capture;
         if (j.phase != ExportJob::Phase::Capture)
             return;

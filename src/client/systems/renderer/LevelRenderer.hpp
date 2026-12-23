@@ -63,6 +63,12 @@ namespace perlin {
         void SetFastBuild(bool fast) {
             fastBuild = fast;
         }
+        // Smooth keeps frames short for a player. Unattended builds as much as it can each frame, and
+        // Export also waits for the workers, since a video frame has no deadline.
+        enum class BuildPace { Smooth, Unattended, Export };
+        void SetBuildPace(BuildPace next) {
+            pace = next;
+        }
         bool ServerBlocksSettled();
         bool AssetsBusy() const;
         struct LoadStatus {
@@ -128,6 +134,9 @@ namespace perlin {
         size_t PendingChunkColumns() const {
             return wantKey.size() + inFlight.size();
         }
+        enum class NearbyTerrain { Drawn, Building, Missing };
+        // Building while a complete column near the camera is not drawn, Missing when none is in view.
+        NearbyTerrain TerrainNear(const Level& level, float camX, float camZ) const;
         void BenchmarkMeshing(Level& level, int rounds);
         void PrintLoadProfile() const;
         bool TexturesLoaded() const {
@@ -148,6 +157,9 @@ namespace perlin {
         std::chrono::steady_clock::time_point maintenanceDeadline{};
         double frameEma = 16.0;
         double uploadBudgetMs = 1.5;
+        BuildPace pace = BuildPace::Smooth;
+        size_t frameUploads = 0;
+        uint64_t frameUploadBytes = 0;
         // Learns how much upload work per frame this machine absorbs without spikes.
         StreamingPacer streamingPacer;
         bool uploadedLastFrame = false;

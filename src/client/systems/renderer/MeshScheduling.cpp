@@ -35,6 +35,12 @@
 #include "util/Log.hpp"
 
 namespace perlin {
+    namespace {
+        constexpr double kUnattendedBudgetMs = 250.0;
+        constexpr double kUnattendedUploadShare = 8.0;
+        constexpr int kNearbyColumns = 4;
+    }
+
     void LevelRenderer::UploadFinishedMeshes() {
         // Only transfer newly completed results, never shift the entire deferred
         // queue back into the worker queue every frame.
@@ -57,11 +63,13 @@ namespace perlin {
         }
         const uint32_t current = generation.load();
         const auto uploadStart = std::chrono::steady_clock::now();
-        size_t uploaded = 0;
-        uint64_t bytes = 0;
+        size_t& uploaded = frameUploads;
+        uint64_t& bytes = frameUploadBytes;
         size_t examined = 0;
-        const uint64_t byteBudget = std::max<uint64_t>(
-            1ull << 20, static_cast<uint64_t>(static_cast<double>(uploadBytes) * streamingPacer.Scale()));
+        // Without a player the limit only bounds the memory of one frame.
+        const double share = pace == BuildPace::Smooth ? streamingPacer.Scale() : kUnattendedUploadShare;
+        const uint64_t byteBudget =
+            std::max<uint64_t>(1ull << 20, static_cast<uint64_t>(static_cast<double>(uploadBytes) * share));
         while (!pendingUploads.empty()) {
             if (examined++ && (examined % 4 == 0) && RemainingMs() <= 0)
                 break;
@@ -255,9 +263,10 @@ namespace perlin {
         drained.clear();
         // A queued writer may hold up every new reader. Retry after uploads
         // instead of switching to a blocking read after a run of busy frames.
-        const size_t limit = RemainingMs() < 0.5 ? 32 : 96;
+        const bool unattended = pace != BuildPace::Smooth;
+        const size_t limit = unattended ? 4096 : RemainingMs() < 0.5 ? 32 : 96;
         drained.reserve(limit);
-        dirtyDeferred = !level.DrainDirty(drained, false, limit);
+        dirtyDeferred = !level.DrainDirty(drained, unattended, limit);
         if (dirtyDeferred)
             return;
         if (drained.empty())
@@ -817,19 +826,25 @@ namespace perlin {
             const auto now = std::chrono::steady_clock::now();
             if (lastUpdate.time_since_epoch().count() != 0) {
                 const double dt = std::chrono::duration<double, std::milli>(now - lastUpdate).count();
-                if (dt > 0 && dt < 250)
-                    frameEma = frameEma * 0.9 + dt * 0.1;
-                streamingPacer.Observe(dt, uploadedLastFrame, !pendingUploads.empty());
+                if (pace == BuildPace::Smooth) {
+                    if (dt > 0 && dt < 250)
+                        frameEma = frameEma * 0.9 + dt * 0.1;
+                    streamingPacer.Observe(dt, uploadedLastFrame, !pendingUploads.empty());
+                }
             }
             uploadedLastFrame = false;
+            frameUploads = 0;
+            frameUploadBytes = 0;
             lastUpdate = now;
             static const double scale = [] {
                 const char* v = PERLIN_ENV("PERLIN_WORLD_BUDGET");
                 return v ? std::clamp(std::atof(v), 0.02, 0.5) : 0.12;
             }();
-            const double budget = MeshMaintenanceMs(frameEma, options.EffectiveFpsCap(), scale);
+            const bool smooth = pace == BuildPace::Smooth;
+            const double budget =
+                smooth ? MeshMaintenanceMs(frameEma, options.EffectiveFpsCap(), scale) : kUnattendedBudgetMs;
             maintenanceDeadline = now + std::chrono::microseconds(static_cast<int64_t>(budget * 1000.0));
-            uploadBudgetMs = std::max(0.20, budget * 0.65 * streamingPacer.Scale());
+            uploadBudgetMs = smooth ? std::max(0.20, budget * 0.65 * streamingPacer.Scale()) : budget;
         }
 
         viewX = camX;
@@ -862,6 +877,30 @@ namespace perlin {
             FillProbe(probeRadius, camX, camZ);
         frame::ProfileScope stage(frame::Profiler::MeshSchedule);
         Schedule(*level, camX, camZ, frustum);
+        // Drawing an unfinished video frame costs more than finishing its terrain first.
+        while (pace == BuildPace::Export && !inFlight.empty() && pendingUploads.empty() &&
+               RemainingMs() > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            UploadFinishedMeshes();
+            ApplyDirty(*level);
+            Schedule(*level, camX, camZ, frustum);
+        }
+    }
+
+    LevelRenderer::NearbyTerrain LevelRenderer::TerrainNear(const Level& level, float camX,
+                                                            float camZ) const {
+        const int cx = static_cast<int>(std::floor(camX / 16.0f)),
+                  cz = static_cast<int>(std::floor(camZ / 16.0f));
+        const int radius = std::min(kNearbyColumns, EffectiveDistance());
+        for (int z = cz - radius - 1; z <= cz + radius + 1; ++z)
+            for (int x = cx - radius - 1; x <= cx + radius + 1; ++x)
+                if (InJavaViewDistance(cx, cz, x, z, radius) && level.ColumnReady(x, z) &&
+                    !HasUploadedChunk(level, {x, z}))
+                    return NearbyTerrain::Building;
+        const bool inView = std::ranges::any_of(shown, [&](const ChunkPos& pos) {
+            return InJavaViewDistance(cx, cz, pos.x, pos.z, EffectiveDistance());
+        });
+        return inView ? NearbyTerrain::Drawn : NearbyTerrain::Missing;
     }
 
     void LevelRenderer::CollectSpecials(float camX, float camZ, float range,

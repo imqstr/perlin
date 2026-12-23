@@ -38,6 +38,7 @@ namespace perlin::worldview {
             std::unique_ptr<GameSession>& session;
             std::function<bool()> deathOpen;
             std::function<void()> requestQuit;
+            std::function<bool()> headless;
         };
 
         explicit LevelPass(Deps deps);
@@ -67,6 +68,7 @@ namespace perlin::worldview {
         std::unique_ptr<GameSession>& session;
         std::function<bool()> deathOpen;
         std::function<void()> requestQuit;
+        std::function<bool()> headless;
 
         SoftwareRayScene rayScene;
         bool swung = false, shotDone = false;

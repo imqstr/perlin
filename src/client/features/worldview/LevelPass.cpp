@@ -18,7 +18,8 @@ namespace perlin::worldview {
           handRenderer(d.handRenderer), entityRenderer(d.entityRenderer), camera(d.camera), player(d.player),
           cameraDetached(d.cameraDetached), loop(d.loop), previewEntitiesSpawned(d.previewEntitiesSpawned),
           replayCtl(d.replayCtl), session(d.session), deathOpen(std::move(d.deathOpen)),
-          requestQuit(std::move(d.requestQuit)), rayScene(d.palette, d.lights) {}
+          requestQuit(std::move(d.requestQuit)), headless(std::move(d.headless)),
+          rayScene(d.palette, d.lights) {}
 
     void LevelPass::RenderLevel(FrameContext& f) {
         auto& frameStart = f.frameStart;
@@ -48,6 +49,12 @@ namespace perlin::worldview {
         };
         if (!live && !previewLevel)
             rayScene.Reset();
+        if (levelRenderer) {
+            using Pace = LevelRenderer::BuildPace;
+            levelRenderer->SetBuildPace(replayStudio.Exporting() ? Pace::Export
+                                        : headless && headless() ? Pace::Unattended
+                                                                 : Pace::Smooth);
+        }
         if (live) {
             {
                 frame::ProfileScope p(frame::Profiler::LevelUpdate);
