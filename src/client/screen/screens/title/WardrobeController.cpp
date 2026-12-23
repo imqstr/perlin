@@ -808,6 +808,7 @@ namespace perlin::screen {
         }
         auto& options = deps.options;
         const Layout l(in.guiW, in.guiH, &p);
+        in.click = l.Click(p, in.gx, in.gy, in.click, in.down);
         const auto hit = [&](const Rect& r) {
             return r.Contains(in.gx, in.gy);
         };

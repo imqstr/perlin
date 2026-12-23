@@ -1,4 +1,5 @@
 #pragma once
+#include "ModPanel.hpp"
 #include "client/systems/model/PauseNavigation.hpp"
 #include "options/SettingsPanel.hpp"
 #include "client/screen/OverlayScreen.hpp"
@@ -369,8 +370,9 @@ namespace perlin::screen {
             ui::ScrollbarDrag scrollA, scrollB;
             int scrollPage = -1;
             std::string modSelected, modSearch;
+            mod_panel::State browser;
             std::string modTimingName, modTimingText;
-            TimePoint modTimingAt{};
+            TimePoint modTimingAt{}, modIconCheck{};
             std::string shaderPending, metaStampDir;
             bool shaderPendingEnabled = false, shaderPendingInit = false;
             bool closeWhenLoaded = false, shaderLoadWatch = false;
@@ -433,6 +435,9 @@ namespace perlin::screen {
         void CaptureBinding(PauseFrame& f);
         void UndoBinding();
         void UpdateLanguagePage(PauseFrame& f, const PackMenuInput& in);
+        void CloseModEditor();
+        void UpdateModPanel(PauseFrame&, const PackMenuInput&, const std::vector<const mods::ModInfo*>&,
+                            const std::vector<ui::ModEntry>&, int, const ui::ModDetail&);
         void UpdateModsPage(PauseFrame& f, const PackMenuInput& in);
         void UpdateOptionsMenu(PauseFrame& f);
         void UpdatePackMenu(PauseFrame& f);

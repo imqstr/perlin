@@ -1,4 +1,5 @@
 #include "client/ui/ModCardLayout.hpp"
+#include "client/screen/screens/pause/ModPanel.hpp"
 
 #include <cstddef>
 #include <cstdlib>
@@ -51,5 +52,33 @@ namespace {
 int main() {
     const auto count = CheckHeaderBounds();
     CheckDefaultIcon();
+    using namespace perlin::screen::mod_panel;
+    for (int w = 320; w <= 1500; w++) {
+        Layout layout(w, w * 9 / 16);
+        Check(layout.body + 27 + 18 < layout.bottom);
+        Check(layout.Filter(2).x + layout.Filter(2).w < layout.right);
+        Check(layout.Category(2).x + layout.Category(2).w <= layout.end);
+        Check(layout.SortBox().y + 20 + 72 <= layout.bottom);
+        for (int i = 1; i < 4; i++)
+            Check(layout.Action(i - 1).x + layout.Action(i - 1).w < layout.Action(i).x);
+    }
+    Check(Before(0, true, false, false, true, "z", "a"));
+    Check(Before(1, false, true, false, true, "z", "a"));
+    Check(Before(2, false, true, true, false, "z", "a"));
+    Check(Before(3, false, true, false, true, "a", "z"));
+    State state;
+    const auto reload = Layout(640, 360).Action(2);
+    Check(!state.ButtonClick(reload, "a", true, true));
+    Check(!state.ButtonClick(reload, "b", false, false));
+    Check(!state.ButtonClick(reload, "a", true, true));
+    Check(state.ButtonClick(reload, "a", false, false));
+    Check(!state.ButtonClick(reload, "a", false, false));
+    state.popup = Approve;
+    state.target = "old";
+    state.dropdown = 2;
+    state.drag = 1;
+    state.Select(Details);
+    Check(state.popup == None && state.target.empty() && state.dropdown < 0 && state.drag < 0);
+
     std::cout << count << " mod title/badge layout combinations and centered icon passed\n";
 }

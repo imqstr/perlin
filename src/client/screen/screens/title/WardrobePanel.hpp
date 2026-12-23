@@ -36,6 +36,8 @@ namespace perlin::screen::wardrobe_ui {
         Tab tab = Tab::Skins;
         Sort sort = Sort::Recent;
         Menu menu = Menu::Closed;
+        int heldButton = -1;
+        Menu heldMenu = Menu::Closed;
         std::string search, confirmation, message, username, lookupMessage;
         std::map<std::string, std::string> names;
         std::string editOriginal;
@@ -138,6 +140,45 @@ namespace perlin::screen::wardrobe_ui {
             }
             thumb = std::clamp(h / 10, 20, 46);
             rowHeight = std::max(34, thumb + 8);
+        }
+        // Leave list selection, text editing and drag gestures on pointer-down.
+        bool Click(Panel& panel, float x, float y, bool pressed, bool down) const {
+            if (!pressed && (down || panel.heldButton < 0))
+                return false;
+            int target = -1, index = 0;
+            const auto test = [&](Rect rect) {
+                if (rect.Contains(x, y))
+                    target = index;
+                ++index;
+            };
+            if (panel.menu == Menu::Closed) {
+                test(add);
+                test(arms);
+                for (auto r : tabs)
+                    test(r);
+                for (auto r : tools)
+                    test(r);
+                for (auto r : footer)
+                    test(r);
+            } else if (panel.menu == Menu::Player || panel.menu == Menu::Edit || panel.menu == Menu::Delete) {
+                for (auto r : actions)
+                    test(r);
+                if (panel.menu == Menu::Player)
+                    test(find);
+                if (panel.menu == Menu::Edit) {
+                    test(editStar);
+                    if (panel.editModel)
+                        test(editArms);
+                }
+            }
+            if (pressed) {
+                panel.heldMenu = panel.menu;
+                panel.heldButton = target;
+                return target < 0;
+            }
+            const bool activate = panel.heldMenu == panel.menu && panel.heldButton == target;
+            panel.heldButton = -1;
+            return activate;
         }
         // Mirror the resolution line across the divider. Keep hit boxes with the icons.
         int IconY(int rowY) const {

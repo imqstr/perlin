@@ -160,6 +160,7 @@ namespace perlin::screen {
         }
         const glm::vec2 pointer = screen::PointerOrPreview(input);
         float mx = pointer.x, my = pointer.y;
+        hud.Overlay().SetPrimaryDown(input.MenuPrimaryDown());
         hud.Overlay().MouseMove(mx / static_cast<float>(scale), my / static_cast<float>(scale));
         hud.UpdateOverlay(fbW, fbH, options.guiScale);
 

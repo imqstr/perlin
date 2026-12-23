@@ -18,6 +18,7 @@ namespace perlin::ui {
         std::string warning;
 
         bool panorama = false;
+        int phase = 0;
     };
     inline constexpr const char* kLoadingCancelId = "cancel";
 

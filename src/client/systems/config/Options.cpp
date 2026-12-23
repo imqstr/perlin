@@ -124,6 +124,7 @@ namespace perlin {
             std::vector<std::string> texturePacks;
             std::vector<std::string> disabledMods;
             std::vector<std::string> approvedMods;
+            std::vector<std::string> favoriteMods;
             bool hotReload = true;
             bool betterGrass = false;
             bool cullInnerLeaves = false;
@@ -311,6 +312,7 @@ namespace perlin {
                       o.texturePacks,
                       o.disabledMods,
                       o.approvedMods,
+                      o.favoriteMods,
                       o.hotReload,
                       o.betterGrass,
                       o.cullInnerLeaves,
@@ -402,6 +404,7 @@ namespace perlin {
             programmerart::PinLast(o.texturePacks);
         o.disabledMods = stored.disabledMods;
         o.approvedMods = stored.approvedMods;
+        o.favoriteMods = stored.favoriteMods;
         o.hotReload = stored.hotReload;
         o.betterGrass = stored.betterGrass;
         o.cullInnerLeaves = stored.cullInnerLeaves;
@@ -657,6 +660,7 @@ namespace perlin {
                       texturePacks,
                       disabledMods,
                       approvedMods,
+                      favoriteMods,
                       hotReload,
                       betterGrass,
                       cullInnerLeaves,

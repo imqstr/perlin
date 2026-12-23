@@ -4,6 +4,7 @@
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "client/ui/GuiViewport.hpp"
+#include "client/systems/config/UiExperiments.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
 
@@ -220,10 +221,16 @@ namespace perlin::screen {
         const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
         const bool modHidden = ports.ModHidesLoading();
         loading.modHidden = modHidden;
-        t.panorama = !modHidden && panorama.Draw(fbW, fbH, true);
+        t.panorama = !modHidden && !ui::UiExperiments() && panorama.Draw(fbW, fbH, true);
+        if (ui::UiExperiments() && t.progress < 0) {
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - loading.openedAt);
+            t.phase = static_cast<int>((ms.count() / 50) % 60);
+        }
         const std::string signature = std::to_string(guiW) + "x" + std::to_string(guiH) + "|" + t.title +
                                       "|" + t.message + "|" + t.detail + "|" + t.cancel +
-                                      (t.panorama ? "|p" : "|d");
+                                      (t.panorama ? "|p" : "|d") + t.warning + "|" +
+                                      std::to_string(static_cast<int>(t.progress * 1000)) + "|" +
+                                      std::to_string(t.phase);
 
         if (modHidden) {
             if (hud.Overlay().HasOverlay())
@@ -236,6 +243,7 @@ namespace perlin::screen {
         }
         const glm::vec2 pointer = screen::PointerOrPreview(input);
         float mx = pointer.x, my = pointer.y;
+        hud.Overlay().SetPrimaryDown(input.MenuPrimaryDown());
         hud.Overlay().MouseMove(mx / static_cast<float>(scale), my / static_cast<float>(scale));
         hud.UpdateOverlay(fbW, fbH, options.guiScale);
 

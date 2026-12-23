@@ -179,6 +179,7 @@ namespace perlin {
         std::vector<std::string> texturePacks;
         std::vector<std::string> disabledMods;
         std::vector<std::string> approvedMods;
+        std::vector<std::string> favoriteMods;
         bool hotReload = true;
         bool betterGrass = false;
         bool cullInnerLeaves = false;

@@ -44,13 +44,23 @@ namespace perlin::screen {
                 host.input.SetTextMode(true);
                 screen::CenterCursorForGui(host);
             }
+            if (ui::UiExperiments() && view == pause_view::kMods)
+                CloseModEditor();
             this->view = services.modRequest.openView;
             optionsUi.page = services.modRequest.openPage;
             optionsUi.sub = 0;
             if (this->view == pause_view::kWardrobe)
                 this->wardrobe.init = false;
-            if (optionsUi.page == options_page::kModSettings && !services.modRequest.settingsFor.empty())
+            if (optionsUi.page == options_page::kModSettings && !services.modRequest.settingsFor.empty()) {
                 packUi.modSelected = services.modRequest.settingsFor;
+                if (ui::UiExperiments()) {
+                    view = pause_view::kMods;
+                    optionsUi.page = options_page::kMain;
+                    packUi.browser = {};
+                    packUi.modSearch.clear();
+                    packUi.modScroll = packUi.modDetailScroll = 0;
+                }
+            }
             services.modRequest.openView = pause_view::kNoRequest;
             services.modRequest.openPage = options_page::kMain;
             this->signature.clear();
@@ -100,6 +110,8 @@ namespace perlin::screen {
         if (this->view != pause_view::kWardrobe || !this->IsOpen())
             this->wardrobe.init = false;
         if (!this->IsOpen()) {
+            if (!packUi.browser.editing.empty())
+                CloseModEditor();
             if (logUi.initialized)
                 logUi = {};
             return;
@@ -217,7 +229,40 @@ namespace perlin::screen {
                         continue;
                     }
                 }
-                if (this->view == pause_view::kMods) {
+                if (view == pause_view::kMods && ui::UiExperiments()) {
+                    auto& b = packUi.browser;
+                    const bool escape = !t.character && t.key == Key::Escape;
+                    if (b.popup != mod_panel::None || b.dropdown >= 0) {
+                        if (escape)
+                            b.Dismiss();
+                        continue;
+                    }
+                    if (!t.character && t.ctrl && t.key == 'F') {
+                        b.focused = true;
+                        continue;
+                    }
+                    if (escape && (b.focused || !packUi.modSearch.empty())) {
+                        b.focused = false;
+                        packUi.modSearch.clear();
+                        b.reveal = true;
+                        packUi.modScroll = 0;
+                        continue;
+                    }
+                    if (!escape) {
+                        if (!t.character && t.key == Key::Enter)
+                            b.focused = false;
+                        else if ((b.focused || t.character) &&
+                                 ui::TextEdit::Focused().Apply(t, packUi.modSearch,
+                                                               ui::TextLimits{.maxBytes = 96})) {
+                            b.focused = true;
+                            b.filter = 0;
+                            b.reveal = true;
+                            packUi.modScroll = 0;
+                            b.Dismiss();
+                        }
+                        continue;
+                    }
+                } else if (this->view == pause_view::kMods) {
                     ui::TextEdit::Focused().Apply(t, packUi.modSearch, ui::TextLimits{.maxBytes = 40});
                 }
                 if (!t.character && t.key == Key::Escape &&
@@ -276,6 +321,11 @@ namespace perlin::screen {
         if ((services.title.options || services.replay.Playing()) && this->IsOpen() &&
             this->view == pause_view::kMenu)
             resume = true;
+        if (ui::UiExperiments() && (resume || view != pause_view::kMods || !IsOpen())) {
+            CloseModEditor();
+            packUi.browser.Dismiss();
+            packUi.browser.focused = false;
+        }
         if (resume) {
             if (this->view == pause_view::kJavaAdvancements && live) {
                 if (live->IsJava1122())
@@ -319,6 +369,7 @@ namespace perlin::screen {
             }
         }
         const bool clickReady = now - this->openedAt > std::chrono::milliseconds(150);
+        hud.Overlay().SetPrimaryDown(down);
         PauseFrame f{hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady};
         if (this->view == pause_view::kOptions && optionsUi.page == options_page::kLogs)
             return UpdateLogsPage(f);

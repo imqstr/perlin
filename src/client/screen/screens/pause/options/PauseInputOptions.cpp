@@ -191,9 +191,10 @@ namespace perlin::screen {
                                 clickReady] = f;
         auto& mm = services.manager;
         std::string modTitle = services.modRequest.settingsFor;
-        for (const mods::ModInfo& mi : mm.List())
-            if (mi.name == services.modRequest.settingsFor && !mi.displayName.empty())
-                modTitle = mi.displayName;
+        if (!m.panel)
+            for (const mods::ModInfo& mi : mm.List())
+                if (mi.name == services.modRequest.settingsFor && !mi.displayName.empty())
+                    modTitle = mi.displayName;
         m.title = modTitle + " - " + i18n::TrOr("perlin.mods.settings", "Settings");
         const std::string owner = services.modRequest.settingsFor;
         const auto iconOf = [&](const abi::SettingDef& def) -> std::string {
@@ -298,11 +299,36 @@ namespace perlin::screen {
                 break;
             }
             if (m.rows.size() > before && !m.rows.back().header) {
-                m.rows.back().icon = iconOf(def);
+                auto& row = m.rows.back();
+                if (m.panel) {
+                    row.description = def.description;
+                    if (def.restart)
+                        row.description += (row.description.empty() ? "" : " ") +
+                                           std::string("Reloads when settings close.");
+                    row.toggle = def.kind == abi::SettingKind::Toggle;
+                    row.action = def.kind == abi::SettingKind::Button;
+                    row.keywords = def.id;
+                    if (def.kind == abi::SettingKind::Choice) {
+                        row.choice = true;
+                        for (size_t j = 0; j < def.choices.size(); ++j)
+                            row.items.push_back(j < def.choiceLabels.size() && !def.choiceLabels[j].empty()
+                                                    ? def.choiceLabels[j]
+                                                    : def.choices[j]);
+                        row.select = [this, owner, id = def.id, values = def.choices](int j) {
+                            if (j >= 0 && j < int(values.size()))
+                                services.manager.ChangeSetting(owner, id, values[j]);
+                        };
+                    }
+                }
+                row.icon = iconOf(def);
+                if (m.panel)
+                    continue;
                 packUi.modRowTips.resize(m.rows.size());
                 packUi.modRowTips[m.rows.size() - 1] = def.description;
             }
         }
+        if (m.panel)
+            return;
         if (defs.empty()) {
             m.Header(i18n::TrOr("perlin.mods.noSettings", "This mod has no settings"));
         } else {

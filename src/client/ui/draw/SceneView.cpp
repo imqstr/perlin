@@ -480,12 +480,14 @@ namespace perlin::ui::draw {
                 const bool raised = hot && !down;
                 const auto rim = Rgb(off      ? button::disabledRim
                                      : danger ? (raised ? 0xff9995 : 0xe3615f)
+                                     : down   ? button::pressedRim
                                      : raised ? button::hoverRim
                                               : button::rim);
                 const auto face = Rgb(off      ? button::disabledFace
                                       : danger ? (down     ? 0x9f2426
                                                   : raised ? 0xe34b48
                                                            : 0xc33636)
+                                      : down   ? button::pressedFace
                                       : raised ? button::hoverFace
                                                : button::face);
                 const auto shadow = Rgb(danger && !off ? 0x831c1e

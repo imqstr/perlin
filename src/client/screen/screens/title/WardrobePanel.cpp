@@ -29,16 +29,17 @@ namespace perlin::screen::wardrobe_ui {
             b.End();
         };
         auto button = [&](Rect r, std::string id, std::string label, bool off = false,
-                          bool selected = false) {
-            auto& node = kit::Button(b, id, r.x, r.y, r.w, kit::Plain(Fit(label, r.w - 6)), off);
-            if (id == "tool0" || id == "confirm")
-                node.cls += " danger";
+                          bool selected = false) -> SceneNode& {
             if (selected) {
                 for (int i : {0, 1}) {
                     kit::Rect(b, r.x, r.y + i * (r.h - 1), r.w, 1, "#ffffff", "7");
                     kit::Rect(b, r.x + i * (r.w - 1), r.y, 1, r.h, "#ffffff", "7");
                 }
             }
+            auto& node = kit::Button(b, id, r.x, r.y, r.w, kit::Plain(Fit(label, r.w - 6)), off);
+            if (id == "tool0" || id == "confirm")
+                node.cls += " danger";
+            return node;
         };
         const auto& q = l.search;
         kit::Rect(b, q.x, q.y, q.w, 20, p.focused ? "#ffffff" : "#47494f");
@@ -53,14 +54,16 @@ namespace perlin::screen::wardrobe_ui {
                                       TrOr("perlin.wardrobe.capes", "Capes"), "Favorites"};
         for (int i = 0; i < 3; ++i) {
             auto r = l.tabs[i];
-            button(r, "wardTab" + std::to_string(i), "", false, p.search.empty() && int(p.tab) == i);
+            auto& tab = button(r, "wardTab" + std::to_string(i), "", false,
+                               p.search.empty() && int(p.tab) == i);
+            SceneBuilder content(tab.children);
             auto text = Fit(labels[i], r.w - 6);
             int width = draw::StringWidth(draw::FaceFromFamily("minecraft", 8, false, false), text);
             bool icon = width + 24 <= r.w;
-            int x = r.x + (r.w - width - (icon ? 16 : 0)) / 2;
+            int x = (r.w - width - (icon ? 16 : 0)) / 2;
             if (icon)
-                kit::Image(b, x, r.y + 3, 12, 12, "mchead:ward:tab" + std::to_string(i), "6");
-            auto& n = kit::Label(b, x + (icon ? 16 : 0), r.y + 5, width + 2, "", kit::Plain(text), "6");
+                kit::Image(content, x, 3, 12, 12, "mchead:ward:tab" + std::to_string(i), "6");
+            auto& n = kit::Label(content, x + (icon ? 16 : 0), 5, width + 2, "", kit::Plain(text), "6");
             n.kind = SceneNode::Text;
             n.family = "minecraft-shadow";
             n.h = 11;
@@ -76,8 +79,9 @@ namespace perlin::screen::wardrobe_ui {
         for (int i = 0; i < int(l.tools.size()); ++i) {
             auto tool = l.tools[i];
             bool off = (i == 0 && !v.canRemove) || (i == 3 && !v.canDownload);
-            button(tool, "tool" + std::to_string(i), "", off, p.menu == Menu::SortBy && i == 1);
-            kit::Image(b, tool.x + 4, tool.y + 3, 12, 12, "mchead:ward:tab" + std::to_string(i + 3), "6");
+            auto& control = button(tool, "tool" + std::to_string(i), "", off, p.menu == Menu::SortBy && i == 1);
+            SceneBuilder content(control.children);
+            kit::Image(content, 4, 3, 12, 12, "mchead:ward:tab" + std::to_string(i + 3), "6");
             if (off)
                 kit::Rect(b, tool.x + 2, tool.y + 2, 16, 14, "#191b1e98", "7");
         }
@@ -177,9 +181,10 @@ namespace perlin::screen::wardrobe_ui {
         note.family = "minecraft-shadow";
         note.align = "center";
         auto model = v.model ? std::string(models[v.model]) : v.slim ? "Auto (Slim)" : "Auto (Classic)";
-        button(l.arms, "armModel", (l.arms.w < 158 ? "" : "Arm Model: ") + model);
+        auto& armButton = button(l.arms, "armModel", (l.arms.w < 158 ? "" : "Arm Model: ") + model);
+        SceneBuilder arrow(armButton.children);
         for (int i = 0; i < 4; ++i)
-            kit::Rect(b, l.arms.x + l.arms.w - 14 + i, l.arms.y + 8 + i, 7 - i * 2, 1, "#ffffff", "6");
+            kit::Rect(arrow, l.arms.w - 14 + i, 8 + i, 7 - i * 2, 1, "#ffffff", "6");
         if (v.dirty)
             Text(b, l.list.x, l.footer[0].y + 6, l.footer[0].x - l.list.x - 4, "Unsaved changes");
         button(l.footer[0], "undo", "Undo", !v.dirty);

@@ -1,3 +1,4 @@
+#include "client/systems/config/UiExperiments.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -149,7 +150,12 @@ namespace perlin::screen {
             std::string body = info.description.empty()
                                    ? i18n::TrOr("perlin.mods.noDescription", "A WebAssembly mod.")
                                    : info.description;
-            AppendRequestedPermissions(body, info);
+            if (ui::UiExperiments()) {
+                AppendRequestedPermissions(detail.permissions, info);
+                AppendModList(detail.permissions, "perlin.mods.permissions", "Permissions", info.permissions);
+                detail.permissions.erase(0, detail.permissions.find_first_not_of("\n"));
+            } else
+                AppendRequestedPermissions(body, info);
             if (!info.error.empty())
                 body += "\n\n" + i18n::TrOr("perlin.mods.errorLabel", "Error") + ": " + info.error;
             AppendModFile(body, info);
@@ -184,27 +190,64 @@ namespace perlin::screen {
             t.pixels.assign(pixels.begin(), pixels.end());
             assets.SetHead("mod:default", t);
         }
+        const bool experiment = ui::UiExperiments();
+        auto& browser = packUi.browser;
         const std::string needle = str::Lower(packUi.modSearch);
         std::vector<const mods::ModInfo*> shown;
         for (const mods::ModInfo& info : all) {
-            if (!needle.empty() && !str::Lower(info.displayName).contains(needle) &&
-                !str::Lower(info.name).contains(needle) && !str::Lower(info.description).contains(needle))
+            if (experiment && browser.filter && info.enabled != (browser.filter == 1))
                 continue;
+            if (!needle.empty() && !str::Lower(info.displayName).contains(needle) &&
+                !str::Lower(info.name).contains(needle) && !str::Lower(info.description).contains(needle)) {
+                if (!experiment)
+                    continue;
+                bool match = str::Lower(info.author + " " + info.version + " " + info.state).contains(needle);
+                if (!match && info.hasSettings)
+                    for (const auto& def : manager.Settings(info.name))
+                        if (str::Lower(def.label + " " + def.id + " " + def.description).contains(needle)) {
+                            match = true;
+                            break;
+                        }
+                if (!match)
+                    continue;
+            }
             shown.push_back(&info);
         }
+        if (experiment) {
+            const auto& favorites = services.options.favoriteMods;
+            auto pinned = [&](const auto* m) {
+                return std::ranges::find(favorites, m->name) != favorites.end();
+            };
+            auto name = [](const auto* m) {
+                return str::Lower(m->displayName.empty() ? m->name : m->displayName);
+            };
+            std::stable_sort(shown.begin(), shown.end(), [&](auto* a, auto* b) {
+                return mod_panel::Before(browser.sort, pinned(a), pinned(b), a->enabled, b->enabled, name(a),
+                                         name(b));
+            });
+        }
+        // Check file changes periodically, never stat every icon on every rendered frame.
+        const bool checkIcons = !experiment || now - packUi.modIconCheck >= std::chrono::seconds(1);
+        if (checkIcons)
+            packUi.modIconCheck = now;
         const auto iconFor = [&](const mods::ModInfo& info) {
             if (info.iconPath.empty())
                 return std::string("mchead:mod:default");
+            if (!checkIcons && packUi.modIconStamp.contains("mod:" + info.name) &&
+                assets.HasHead("mod:" + info.name))
+                return "mchead:mod:" + info.name;
             std::error_code error;
             const std::string stamp = std::to_string(static_cast<long long>(
                 std::filesystem::last_write_time(info.iconPath, error).time_since_epoch().count()));
             std::string& seen = packUi.modIconStamp["mod:" + info.name];
-            if (seen != stamp) {
+            if (seen != stamp || (experiment && !assets.HasHead("mod:" + info.name))) {
                 seen = stamp;
                 Texture t;
                 if (LoadTexture(info.iconPath, t))
                     assets.SetHead("mod:" + info.name, t);
             }
+            if (experiment && !assets.HasHead("mod:" + info.name))
+                return std::string("mchead:mod:default");
             return "mchead:mod:" + info.name;
         };
         int selectedIndex = -1;
@@ -212,6 +255,10 @@ namespace perlin::screen {
             if (shown[i]->name == packUi.modSelected)
                 selectedIndex = static_cast<int>(i);
         if (selectedIndex < 0 && !shown.empty()) {
+            if (experiment) {
+                browser.Dismiss();
+                packUi.modDetailScroll = 0;
+            }
             selectedIndex = 0;
             packUi.modSelected = shown[0]->name;
         }
@@ -230,6 +277,10 @@ namespace perlin::screen {
         if (selectedIndex >= 0) {
             const mods::ModInfo& info = *shown[static_cast<size_t>(selectedIndex)];
             FillModDetail(detail, info, entries[static_cast<size_t>(selectedIndex)], manager, packUi, now);
+        }
+        if (experiment) {
+            UpdateModPanel(f, in, shown, entries, selectedIndex, detail);
+            return;
         }
         const ui::ModScreenLayout layout =
             ui::ComputeModScreenLayout(static_cast<int>(entries.size()), detail, guiW, guiH);

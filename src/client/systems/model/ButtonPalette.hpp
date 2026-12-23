@@ -8,6 +8,8 @@ namespace perlin::ui::draw::button {
     inline constexpr uint32_t rim = 0x505359;
     inline constexpr uint32_t face = 0x232529;
     inline constexpr uint32_t shadow = 0x121316;
+    inline constexpr uint32_t pressedRim = 0x454951;
+    inline constexpr uint32_t pressedFace = 0x17191d;
     inline constexpr uint32_t hoverRim = 0x6c7076;
     inline constexpr uint32_t hoverFace = 0x383b40;
     inline constexpr uint32_t hoverShadow = 0x202226;

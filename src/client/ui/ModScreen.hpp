@@ -8,7 +8,8 @@ namespace perlin::ui {
     };
     struct ModDetail {
         bool valid = false;
-        std::string name, badge, version, author, icon, body, toggleLabel, reloadLabel, settingsLabel;
+        std::string name, badge, version, author, icon, body, permissions, toggleLabel, reloadLabel,
+            settingsLabel;
         int badgeColor = 0;
         bool toggleEnabled = true;
         bool hasSettings = false;

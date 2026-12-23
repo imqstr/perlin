@@ -28,6 +28,14 @@ int main() {
     for (int w : {320, 426, 640, 960}) {
         int h = w * 9 / 16;
         Layout l(w, h);
+        Panel panel;
+        for (auto tool : l.tools) {
+            assert(!l.Click(panel, tool.x + 3, tool.y + 3, true, true));
+            assert(!l.Click(panel, tool.x + 3, tool.y + 3, false, true));
+            assert(l.Click(panel, tool.x + 3, tool.y + 3, false, false));
+            assert(!l.Click(panel, tool.x + 3, tool.y + 3, true, true));
+            assert(!l.Click(panel, 0, 0, false, false));
+        }
         assert(l.list.h > l.rowHeight && l.list.x + l.list.w < l.stage.x);
         assert(l.preview.w > 0 && l.preview.y + l.preview.h < l.arms.y);
         assert(l.tabs[2].w >= 58);
