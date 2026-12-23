@@ -242,9 +242,7 @@ namespace {
             MovementProtocolTestAccess::Tick(player, session, inputManager, camera, air);
             if (blockUse) {
                 interaction::InteractionTestAccess::Hotbar(interactionPlayer, frame);
-                interaction::InteractionTestAccess::BlockUse(
-                    interactionPlayer, frame, View(false),
-                    player.Equipped().hotbar[player.Equipped().selected]);
+                interaction::InteractionTestAccess::BlockUse(interactionPlayer, frame, View(false));
             }
         }
     };
@@ -333,11 +331,11 @@ namespace perlin::selftest {
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
             r.Frame();
-            t.Check(r.interactionPlayer.usingItem && r.starts == 1 && r.attempts == 1,
+            t.Check(r.interactionPlayer.ItemInUse() && r.starts == 1 && r.attempts == 1,
                     "the horn remains raised while the accepted use is held");
             r.input.OnMouseUp(Mouse::Right);
             r.Frame();
-            t.Check(!r.interactionPlayer.usingItem, "releasing use lowers the horn");
+            t.Check(!r.interactionPlayer.ItemInUse(), "releasing use lowers the horn");
 
             const proto::ClientStartItemCooldownPacket cooldown{"goat_horn", 20};
             r.session.InjectIncoming(cooldown.kId, net::Encode(cooldown));
@@ -345,7 +343,7 @@ namespace perlin::selftest {
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
             r.Frame();
-            t.Check(r.decoded && !r.interactionPlayer.usingItem && r.starts == 1,
+            t.Check(r.decoded && !r.interactionPlayer.ItemInUse() && r.starts == 1,
                     "the horn stays down when its use is on cooldown");
         }
         {
@@ -354,16 +352,16 @@ namespace perlin::selftest {
             r.AimAtSand();
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
-            t.Check(r.interactionPlayer.usingItem && r.blockStarts == 1 && r.blockAttempts == 1 &&
+            t.Check(r.interactionPlayer.ItemInUse() && r.blockStarts == 1 && r.blockAttempts == 1 &&
                         r.attempts == 0 && MovementProtocolTestAccess::ItemSlow(r.player),
                     "brushing a block starts held use and its slowdown");
             for (int tick = 0; tick < 12; ++tick)
                 r.Frame();
-            t.Check(r.interactionPlayer.usingItem && r.blockAttempts == 1 && r.starts == 1,
+            t.Check(r.interactionPlayer.ItemInUse() && r.blockAttempts == 1 && r.starts == 1,
                     "the brush stays active through repeated strokes");
             r.interactionPlayer.aimHit.kind = AimHit::Kind::None;
             r.Frame();
-            t.Check(r.decoded && !r.interactionPlayer.usingItem && r.blockStops == 1 && r.releases == 1,
+            t.Check(r.decoded && !r.interactionPlayer.ItemInUse() && r.blockStops == 1 && r.releases == 1,
                     "losing the target stops brush use until a block is targeted again");
             r.input.OnMouseUp(Mouse::Right);
             r.Frame();
@@ -383,7 +381,7 @@ namespace perlin::selftest {
             t.Check(r.player.Sprinting(), "forward sprint is active before drawing the bow");
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
-            t.Check(r.interactionPlayer.usingItem && MovementProtocolTestAccess::ItemSlow(r.player),
+            t.Check(r.interactionPlayer.ItemInUse() && MovementProtocolTestAccess::ItemSlow(r.player),
                     "starting a bow draw activates its slowdown immediately");
             t.Check(!r.player.Sprinting() && r.lastMovement &&
                         std::fabs(r.lastMovement->moveVector.z - 0.35f * 0.35f) < 0.00001f,
@@ -402,7 +400,7 @@ namespace perlin::selftest {
                 r.session.InjectIncoming(update.kId, net::Encode(update));
                 r.Frame();
             }
-            t.Check(r.attempts == 1 && r.interactionPlayer.usingItem &&
+            t.Check(r.attempts == 1 && r.interactionPlayer.ItemInUse() &&
                         MovementProtocolTestAccess::ItemSlow(r.player),
                     "bow draw stays slow through repeated flag snapshots that omit UsingItem");
             r.input.OnMouseUp(Mouse::Right);
@@ -456,7 +454,7 @@ namespace perlin::selftest {
             r.input.OnMouseDown(Mouse::Right);
             for (int tick = 0; tick < 40; ++tick)
                 r.Frame();
-            t.Check(r.attempts == 2 && r.interactionPlayer.usingItem,
+            t.Check(r.attempts == 2 && r.interactionPlayer.ItemInUse(),
                     "held golden apple: the second air use starts the next apple");
             t.Check(r.interactionPlayer.HeldItemUseTicks() > 0 && r.interactionPlayer.HeldItemUseTicks() < 10,
                     "the second apple starts its own animation clock while use stays held");
@@ -465,44 +463,44 @@ namespace perlin::selftest {
                 serverFlags(7, false);
                 r.Frame();
             }
-            t.Check(r.attempts == 2 && r.interactionPlayer.usingItem &&
+            t.Check(r.attempts == 2 && r.interactionPlayer.ItemInUse() &&
                         MovementProtocolTestAccess::ItemSlow(r.player),
                     "unrelated flag updates with UsingItem already clear preserve local slowdown");
 
             serverFlags(7, true);
             r.Frame();
-            t.Check(r.interactionPlayer.usingItem,
+            t.Check(r.interactionPlayer.ItemInUse(),
                     "a server write that keeps UsingItem set leaves the use running");
             serverFlags(8, false);
             r.Frame();
-            t.Check(r.interactionPlayer.usingItem,
+            t.Check(r.interactionPlayer.ItemInUse(),
                     "another actor's UsingItem flag cannot stop the local use");
 
             serverFlags(7, false);
             r.Frame(false);
-            t.Check(!r.interactionPlayer.usingItem && r.releases == 0,
+            t.Check(!r.interactionPlayer.ItemInUse() && r.releases == 0,
                     "the server clearing UsingItem stops the local use without a release");
             t.Check(r.interactionPlayer.HeldItemUseTicks() == -1,
                     "a server stop clears the animation clock before the next bite starts");
             interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
             r.Frame();
-            t.Check(r.attempts == 3 && r.interactionPlayer.usingItem,
+            t.Check(r.attempts == 3 && r.interactionPlayer.ItemInUse(),
                     "the held button then starts the next apple with a new air use");
             r.input.OnMouseUp(Mouse::Right);
             r.Frame();
-            t.Check(r.releases == 1 && !r.interactionPlayer.usingItem,
+            t.Check(r.releases == 1 && !r.interactionPlayer.ItemInUse(),
                     "letting go releases the use the server is now tracking");
 
             serverFlags(7, false);
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
-            t.Check(r.attempts == 3 && !r.interactionPlayer.usingItem,
+            t.Check(r.attempts == 3 && !r.interactionPlayer.ItemInUse(),
                     "releasing food does not bypass the air-use delay on a quick re-press");
             r.input.OnMouseUp(Mouse::Right);
             r.Frame();
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
-            t.Check(r.attempts == 4 && r.interactionPlayer.usingItem,
+            t.Check(r.attempts == 4 && r.interactionPlayer.ItemInUse(),
                     "a clear received before a fresh press does not stop the use that press starts");
         }
         {
@@ -525,7 +523,7 @@ namespace perlin::selftest {
                 r.input.OnMouseDown(Mouse::Right);
                 r.Frame();
                 r.Frame(false);
-                t.Check(r.decoded && r.attempts == 1 && r.starts == 1 && r.interactionPlayer.usingItem &&
+                t.Check(r.decoded && r.attempts == 1 && r.starts == 1 && r.interactionPlayer.ItemInUse() &&
                             MovementProtocolTestAccess::ItemSlow(r.player),
                         "a received custom timed-use item starts the real held-use movement path");
                 t.Check(r.lastMovement &&
@@ -545,7 +543,7 @@ namespace perlin::selftest {
             r.Frame();
             r.Frame(false);
             t.Check(
-                r.decoded && r.attempts == 1 && r.starts == 0 && !r.interactionPlayer.usingItem,
+                r.decoded && r.attempts == 1 && r.starts == 0 && !r.interactionPlayer.ItemInUse(),
                 "dry Riptide sends the air-use attempt without starting held use or a movement start flag");
             r.input.OnMouseUp(Mouse::Right);
             r.Frame(false);
@@ -559,16 +557,16 @@ namespace perlin::selftest {
             for (int tick = 0; tick < 5; ++tick)
                 r.Frame(false);
             t.Check(
-                r.interactionPlayer.usingItem && r.starts == 1 && r.attempts == 1,
+                r.interactionPlayer.ItemInUse() && r.starts == 1 && r.attempts == 1,
                 "Quick Charge III starts one crossbow use and remains active before its duration elapses");
             r.Held(EnchantedUseItem(10, 35, 5), "minecraft:crossbow");
             r.Frame(false);
-            t.Check(r.interactionPlayer.usingItem,
+            t.Check(r.interactionPlayer.ItemInUse(),
                     "an enchantment update does not replace the duration captured for an already active use");
             for (int tick = 0; tick < 10; ++tick)
                 r.Frame(false);
             t.Check(
-                r.decoded && !r.interactionPlayer.usingItem && r.releases == 0 && r.attempts == 1,
+                r.decoded && !r.interactionPlayer.ItemInUse() && r.releases == 0 && r.attempts == 1,
                 "crossbow timer completion stops local use without inventing a release or second transaction");
             r.input.OnMouseUp(Mouse::Right);
             r.Frame(false);
@@ -579,7 +577,7 @@ namespace perlin::selftest {
             r.Frame(false);
             r.Frame(false);
             r.Frame(false);
-            t.Check(!r.interactionPlayer.usingItem && r.attempts == 2 && r.starts == 2,
+            t.Check(!r.interactionPlayer.ItemInUse() && r.attempts == 2 && r.starts == 2,
                     "the next use observes updated Quick Charge V and completes its zero-duration use");
             r.input.OnMouseUp(Mouse::Right);
             r.Frame(false);
@@ -588,11 +586,11 @@ namespace perlin::selftest {
             r.Frame();
             for (int tick = 0; tick < 15; ++tick)
                 r.Frame(false);
-            t.Check(r.interactionPlayer.usingItem && r.starts == 3,
+            t.Check(r.interactionPlayer.ItemInUse() && r.starts == 3,
                     "a negative native Quick Charge duration is retained instead of wrapping or expiring");
             r.input.OnMouseUp(Mouse::Right);
             r.Frame(false);
-            t.Check(!r.interactionPlayer.usingItem && r.releases == 1,
+            t.Check(!r.interactionPlayer.ItemInUse() && r.releases == 1,
                     "manual release still cancels a retained negative-duration use exactly once");
         }
         for (const std::string component : {"minecraft:throwable", "minecraft:legacy_trigger_on_use"}) {
@@ -677,7 +675,7 @@ namespace perlin::selftest {
                 r.Held(stack, name);
                 r.input.OnMouseDown(Mouse::Right);
                 r.Frame();
-                t.Check(r.attempts == 1 && !r.interactionPlayer.usingItem && r.starts == 0 &&
+                t.Check(r.attempts == 1 && !r.interactionPlayer.ItemInUse() && r.starts == 0 &&
                             r.session.GetInventory().hotbar[0].count == 2 &&
                             r.session.ItemCooldownTicks(name) == duration,
                         "a thrown item predicts consumption/cooldown without entering timed use");
@@ -717,7 +715,7 @@ namespace perlin::selftest {
                 r.input.OnMouseDown(Mouse::Right);
                 r.Frame();
                 r.Frame(false);
-                t.Check(r.attempts == 1 && r.starts == 1 && r.interactionPlayer.usingItem,
+                t.Check(r.attempts == 1 && r.starts == 1 && r.interactionPlayer.ItemInUse(),
                         "an uncharged crossbow starts one active loading use");
                 proto::EntityEventPacket complete;
                 complete.runtimeEntityId = 7;
@@ -736,7 +734,7 @@ namespace perlin::selftest {
                 }
                 r.Frame(false);
                 t.Check(
-                    r.interactionPlayer.usingItem && r.releases == 0,
+                    r.interactionPlayer.ItemInUse() && r.releases == 0,
                     "charge-finish cancels retained input without fabricating a release or cancelling the active timer");
                 for (int tick = 0; tick < 35; ++tick) {
                     interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
@@ -744,13 +742,13 @@ namespace perlin::selftest {
                 }
                 t.Check(
                     r.decoded && r.attempts == 1 && r.starts == 1 && r.releases == 0 &&
-                        !r.interactionPlayer.usingItem && !r.session.TakeChargedItemUseReset(),
+                        !r.interactionPlayer.ItemInUse() && !r.session.TakeChargedItemUseReset(),
                     "charged-item event and NBT in either order prevent same-press crossbow auto-fire after completion");
                 r.input.OnMouseUp(Mouse::Right);
                 r.Frame();
                 r.input.OnMouseDown(Mouse::Right);
                 r.Frame();
-                t.Check(r.attempts == 2 && r.starts == 1 && !r.interactionPlayer.usingItem,
+                t.Check(r.attempts == 2 && r.starts == 1 && !r.interactionPlayer.ItemInUse(),
                         "a fresh press fires the loaded crossbow without starting another charge");
                 for (int tick = 0; tick < 8; ++tick) {
                     interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
@@ -775,7 +773,7 @@ namespace perlin::selftest {
             selftest::ReceiveHunger(r.session, 20);
             r.Frame(false);
             t.Check(
-                r.interactionPlayer.usingItem && r.attempts == 1 && r.releases == 0 &&
+                r.interactionPlayer.ItemInUse() && r.attempts == 1 && r.releases == 0 &&
                     MovementProtocolTestAccess::ItemSlow(r.player),
                 "nonempty count, aux and hunger changes preserve active food use and its movement slowdown");
             r.player.Equipped().hotbar[1] = r.player.Equipped().hotbar[0];
@@ -784,7 +782,7 @@ namespace perlin::selftest {
             hotbarFrame.live = &r.session;
             interaction::InteractionTestAccess::Hotbar(r.interactionPlayer, hotbarFrame);
             t.Check(
-                !r.interactionPlayer.usingItem && r.releases == 0 && r.player.Equipped().selected == 1 &&
+                !r.interactionPlayer.ItemInUse() && r.releases == 0 && r.player.Equipped().selected == 1 &&
                     !MovementProtocolTestAccess::ItemSlow(r.player),
                 "changing slots cancels the old use locally without releasing a weapon or sending a consume");
             r.Frame(false);
@@ -797,7 +795,7 @@ namespace perlin::selftest {
             r.input.OnMouseDown(Mouse::Right);
             MovementProtocolTestAccess::ReplayTransport(r.session, false);
             r.Frame();
-            t.Check(!r.interactionPlayer.usingItem, "a failed air-use send does not start local held use");
+            t.Check(!r.interactionPlayer.ItemInUse(), "a failed air-use send does not start local held use");
             MovementProtocolTestAccess::ReplayTransport(r.session, true);
             r.Frame(false);
             t.Check(r.decoded && r.starts == 0 && r.attempts == 1,

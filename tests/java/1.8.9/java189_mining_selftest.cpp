@@ -1,4 +1,5 @@
 #include "world/movement/java/1.8.9/Mining.hpp"
+#include "world/movement/java/InteractionRules.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -18,7 +19,8 @@ static uint16_t Raw(int id, int meta = 0) {
     return static_cast<uint16_t>(id * 16 + meta);
 }
 static float Progress(int id, MiningConditions c, int meta = 0) {
-    return MiningProgress(Raw(id, meta), MiningProfile(Raw(id, meta), {99, MiningTool::None, 0}), c);
+    return perlin::physics::interact::java189Rules.MiningProgress(Raw(id, meta), c,
+                                                                  perlin::physics::interact::ByHand(99));
 }
 int main() {
     MiningConditions c;

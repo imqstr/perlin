@@ -1,13 +1,13 @@
 #include "world/movement/java/1.12.2/Physics.hpp"
-#include "world/movement/java/1.12.2/Interaction.hpp"
 #include "world/movement/java/1.12.2/Collision.hpp"
-#include "world/movement/java/1.12.2/Mining.hpp"
+#include "world/movement/java/InteractionRules.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <map>
 using namespace perlin::physics;
 namespace old = perlin::physics::java189;
 namespace modern = perlin::physics::java1122;
+static const auto& rules = perlin::physics::interact::java1122Rules;
 int checks = 0;
 void Check(bool value, const char* msg) {
     ++checks;
@@ -112,16 +112,16 @@ int main() {
     Check(modern::Collision((198 << 4) | 4, 0, 0, 0, get).boxes[0].x1 == 1, "horizontal end rod");
     Check(modern::Collision(217 << 4, 0, 0, 0, get).boxes.empty(), "structure void not solid");
     Check(modern::Collision(212 << 4, 0, 0, 0, get).friction == .98f, "frosted ice friction");
-    Check(!modern::StartsUsing(276, 20, false, false, false) &&
-              modern::StartsUsing(442, 20, false, false, false),
+    Check(!rules.StartsUsing(276, 0, 20, false, false, false) &&
+              rules.StartsUsing(442, 0, 20, false, false, false),
           "shield replaces sword blocking");
-    Check(modern::StartsUsing(432, 20, false, false, false), "chorus fruit at full hunger");
-    Check(!modern::StartsUsing(261, 20, false, false, false) &&
-              modern::StartsUsing(261, 20, false, false, true),
+    Check(rules.StartsUsing(432, 0, 20, false, false, false), "chorus fruit at full hunger");
+    Check(!rules.StartsUsing(261, 0, 20, false, false, false) &&
+              rules.StartsUsing(261, 0, 20, false, false, true),
           "bow needs arrows");
-    Check(modern::ThrowsOnClient(438, false) && !modern::ThrowsOnClient(438, true),
+    Check(rules.ThrowsOnClient(438, 0, false) && !rules.ThrowsOnClient(438, 0, true),
           "splash potion stack consumption");
-    Check(modern::AirUseSucceeds(401, true) && !modern::AirUseSucceeds(401, false), "elytra rocket use");
+    Check(rules.AirUseSucceeds(401, true) && !rules.AirUseSucceeds(401, false), "elytra rocket use");
     Check(modern::Collision(26 << 4, 0, 0, 0, get).javaBedBounce &&
               !old::LegacyCollision(26 << 4, 0, 0, 0, get).javaBedBounce,
           "versioned bed bounce");
@@ -164,24 +164,22 @@ int main() {
     Check(world.Query(0, 0, 0).boxes.size() == 3, "chorus bottom and flower branches");
     Check(modern::Collision(251 << 4, 0, 0, 0, get).javaNormalCube, "concrete normal cube");
     Check(!modern::Collision(218 << 4, 0, 0, 0, get).javaNormalCube, "observer not normal cube");
-    Check(modern::MiningProfile(251 << 4, {}).hardness == 1.8f &&
-              modern::MiningProfile(255 << 4, {}).hardness == -1,
+    Check(rules.block(251).mining->hardness == 1.8f && rules.block(255).mining->hardness == -1,
           "modern hardness");
-    Check(modern::MiningProfile(208 << 4, {}).tool == old::MiningTool::Shovel, "path mining tool");
+    Check(rules.block(208).mining->tool == perlin::physics::interact::MiningTool::Shovel, "path mining tool");
     for (int face = 0; face < 6; ++face) {
-        Check(modern::NewPlacedState(198, 0, face, .25f, 0, 0) == uint16_t((198 << 4) | face),
-              "end rod facing");
-        Check(modern::NewPlacedState(198, 0, face, .25f, 0, uint16_t((198 << 4) | face)) ==
+        Check(rules.PlacedState(198, 0, face, .25f, 0, 0) == uint16_t((198 << 4) | face), "end rod facing");
+        Check(rules.PlacedState(198, 0, face, .25f, 0, uint16_t((198 << 4) | face)) ==
                   uint16_t((198 << 4) | (face ^ 1)),
               "end rod flips");
-        Check(modern::NewPlacedState(216, 0, face, .25f, 0, 0) == uint16_t((216 << 4) | (face < 2   ? 0
-                                                                                         : face < 4 ? 8
-                                                                                                    : 4)),
+        Check(rules.PlacedState(216, 0, face, .25f, 0, 0) == uint16_t((216 << 4) | (face < 2   ? 0
+                                                                                    : face < 4 ? 8
+                                                                                               : 4)),
               "bone axis");
     }
-    Check(modern::NewPlacedState(205, 0, 2, .75f, 0, 0) == uint16_t((205 << 4) | 8), "purpur upper slab");
-    Check(modern::NewPlacedState(251, 13, 1, .5f, 0, 0) == uint16_t((251 << 4) | 13), "concrete color");
-    Check(!modern::NewPlacedState(218, 0, 1, .5f, 0, 0), "observer waits for server");
+    Check(rules.PlacedState(205, 0, 2, .75f, 0, 0) == uint16_t((205 << 4) | 8), "purpur upper slab");
+    Check(rules.PlacedState(251, 13, 1, .5f, 0, 0) == uint16_t((251 << 4) | 13), "concrete color");
+    Check(!rules.PlacedState(218, 0, 1, .5f, 0, 0), "observer waits for server");
     auto boat = old::SolidEntityBox("minecraft:boat", 0, 0, 0, true);
     Check(boat && boat->x1 - boat->x0 == 1.375 && boat->y1 == .5625, "modern boat box");
     std::cout << "java1122_physics_selftest: " << checks << " checks passed\n";

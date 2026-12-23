@@ -1,5 +1,6 @@
 // Java 1.8.9 client-behaviour fixtures: movement packet selection, Container.slotClick,
 // PlayerControllerMP predictions, SRV answers and lenient decoding of server packets.
+#include "client/features/interaction/MinedBlock.hpp"
 #include "network/java/JavaChat.hpp"
 #include "network/java/JavaInventory.hpp"
 #include "network/java/JavaMovement.hpp"
@@ -8,12 +9,14 @@
 #include "network/java/JavaTeams.hpp"
 #include "network/java/JavaWorldEvents.hpp"
 #include "world/movement/java/1.8.9/Interaction.hpp"
+#include "world/movement/java/InteractionRules.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <map>
 
 using namespace perlin::java;
-namespace rules = perlin::physics::java189::interact;
+namespace physics = perlin::physics;
+static const auto& rules = physics::interact::java189Rules;
 static int checks = 0;
 static void Check(bool ok, const char* what) {
     ++checks;
@@ -277,35 +280,54 @@ static void Srv() {
     Check(!ParseSrvAnswer(m.bytes), "truncated SRV answer");
 }
 
+static void Mining() {
+    perlin::interaction::MinedBlock mined{.at = {3, 70, 5}, .tool = Item(278, 1, 4)};
+    Check(mined.continues({3, 70, 5}, Item(278, 1, 9)), "wear does not change the tool");
+    Check(!mined.continues({3, 70, 5}, Item(279, 1, 4)) && !mined.continues({3, 71, 5}, Item(278, 1, 4)),
+          "another tool or block starts again");
+    Check(!mined.continues({3, 70, 5}, {}), "an empty hand starts again");
+    mined.at.y = physics::interact::java1201Rules.forgottenY;
+    Check(!mined.continues({3, -1, 5}, Item(278, 1, 4)), "1.20.1 has blocks at height -1");
+}
+
 static void Predictions() {
-    using namespace rules;
-    Check(BlockActivates(54 << 4, 0, 0, true, false) && BlockActivates(71 << 4, 0, 0, true, false),
+    using physics::interact::InteractSucceeds;
+    using physics::java189::AttackKnocksBack;
+    using physics::java189::PickRadius;
+    Check(rules.BlockActivates(54 << 4, 0, 0, true, false) &&
+              rules.BlockActivates(71 << 4, 0, 0, true, false),
           "chest and iron door");
-    Check(BlockActivates(85 << 4, 1, 0, true, false), "fences accept every right click on the client");
-    Check(!BlockActivates(84 << 4, 0, 0, true, false) && BlockActivates((84 << 4) | 1, 0, 0, true, false),
+    Check(rules.BlockActivates(85 << 4, 1, 0, true, false), "fences accept every right click on the client");
+    Check(!rules.BlockActivates(84 << 4, 0, 0, true, false) &&
+              rules.BlockActivates((84 << 4) | 1, 0, 0, true, false),
           "jukebox");
-    Check(!BlockActivates(1 << 4, 0, 0, true, false) && !BlockActivates(73 << 4, 0, 0, true, false),
+    Check(!rules.BlockActivates(1 << 4, 0, 0, true, false) &&
+              !rules.BlockActivates(73 << 4, 0, 0, true, false),
           "stone and redstone ore");
-    Check(BlockActivates(46 << 4, 259, 0, true, false) && !BlockActivates(46 << 4, 1, 0, true, false),
+    Check(rules.BlockActivates(46 << 4, 259, 0, true, false) &&
+              !rules.BlockActivates(46 << 4, 1, 0, true, false),
           "TNT and flint");
-    Check(!BlockActivates(93 << 4, 0, 0, false, false), "adventure players cannot change repeaters");
-    Check(StartsUsing(276, 0, 20, false, false, false) && !StartsUsing(261, 0, 20, false, false, false) &&
-              StartsUsing(261, 0, 20, true, true, false),
+    Check(!rules.BlockActivates(93 << 4, 0, 0, false, false), "adventure players cannot change repeaters");
+    Check(rules.StartsUsing(276, 0, 20, false, false, false) &&
+              !rules.StartsUsing(261, 0, 20, false, false, false) &&
+              rules.StartsUsing(261, 0, 20, true, true, false),
           "sword, bow without arrows, creative bow");
-    Check(!StartsUsing(297, 0, 20, false, false, false) && StartsUsing(297, 0, 19, false, false, false) &&
-              StartsUsing(322, 0, 20, false, false, false) && !StartsUsing(297, 0, 10, true, true, false),
+    Check(!rules.StartsUsing(297, 0, 20, false, false, false) &&
+              rules.StartsUsing(297, 0, 19, false, false, false) &&
+              rules.StartsUsing(322, 0, 20, false, false, false) &&
+              !rules.StartsUsing(297, 0, 10, true, true, false),
           "food needs hunger, golden apples do not, creative cannot eat");
-    Check(!StartsUsing(373, 16385, 20, false, false, false) &&
-              StartsUsing(373, 8193, 20, false, false, false),
+    Check(!rules.StartsUsing(373, 16385, 20, false, false, false) &&
+              rules.StartsUsing(373, 8193, 20, false, false, false),
           "potions");
-    Check(PlacedState(53, 0, 1, 0.f, 0.f) == ((53 << 4) | 2) &&
-              PlacedState(53, 0, 2, 0.7f, 90.f) == ((53 << 4) | 1 | 4),
+    Check(rules.PlacedState(53, 0, 1, 0.f, 0.f) == ((53 << 4) | 2) &&
+              rules.PlacedState(53, 0, 2, 0.7f, 90.f) == ((53 << 4) | 1 | 4),
           "stairs facing and half");
-    Check(PlacedState(44, 3, 1, 0.f, 0.f) == ((44 << 4) | 3) &&
-              PlacedState(44, 3, 4, 0.6f, 0.f) == ((44 << 4) | 11),
+    Check(rules.PlacedState(44, 3, 1, 0.f, 0.f) == ((44 << 4) | 3) &&
+              rules.PlacedState(44, 3, 4, 0.6f, 0.f) == ((44 << 4) | 11),
           "slab halves");
-    Check(PlacedState(17, 2, 5, 0.f, 0.f) == ((17 << 4) | 6) &&
-              PlacedState(35, 14, 1, 0.f, 0.f) == ((35 << 4) | 14),
+    Check(rules.PlacedState(17, 2, 5, 0.f, 0.f) == ((17 << 4) | 6) &&
+              rules.PlacedState(35, 14, 1, 0.f, 0.f) == ((35 << 4) | 14),
           "log axis and wool colour");
     const auto air = [](int, int, int) -> uint16_t {
         return 0;
@@ -316,10 +338,12 @@ static void Predictions() {
     const auto dirt = [](int, int y, int) -> uint16_t {
         return y == 63 ? 3 << 4 : 0;
     };
-    Check(!CanPlaceAt(50, 0, 64, 0, 1, air) && CanPlaceAt(50, 0, 64, 0, 1, stone), "torch support");
-    Check(!CanPlaceAt(38, 0, 64, 0, 1, stone) && CanPlaceAt(38, 0, 64, 0, 1, dirt), "flower soil");
-    Check(Replaceable(31 << 4) && !Replaceable(38 << 4) && Replaceable(78 << 4) &&
-              !Replaceable((78 << 4) | 1),
+    Check(!rules.CanPlaceAt(50, 0, 64, 0, 1, air) && rules.CanPlaceAt(50, 0, 64, 0, 1, stone),
+          "torch support");
+    Check(!rules.CanPlaceAt(38, 0, 64, 0, 1, stone) && rules.CanPlaceAt(38, 0, 64, 0, 1, dirt),
+          "flower soil");
+    Check(rules.Replaceable(31 << 4) && !rules.Replaceable(38 << 4) && rules.Replaceable(78 << 4) &&
+              !rules.Replaceable((78 << 4) | 1),
           "tall grass and one snow layer are replaceable");
     Check(InteractSucceeds("minecraft:villager", false, false, false, 0, 0, false, false) &&
               !InteractSucceeds("minecraft:villager", false, false, true, 0, 0, false, false),
@@ -428,6 +452,7 @@ int main() {
     Movement();
     Containers();
     Srv();
+    Mining();
     Predictions();
     Text();
     Lenient();

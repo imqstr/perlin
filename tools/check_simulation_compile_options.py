@@ -68,6 +68,7 @@ SOURCES = (
     "src/client/systems/multiplayer/java/1.8.9/Session.cpp",
     "src/client/systems/multiplayer/java/1.12.2/Session.cpp",
     "src/client/systems/multiplayer/java/1.12.2/Play.cpp",
+    "src/world/movement/java/InteractionRules.cpp",
     "src/world/movement/java/1.20.1/Physics.cpp",
     "src/world/movement/java/1.20.1/Pistons.cpp",
     "src/network/java/1.20.1/Java1201.cpp",

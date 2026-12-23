@@ -5,6 +5,8 @@
 #include "client/selftest/MovementProtocolFixtures.hpp"
 #include "client/systems/multiplayer/CustomBlocks.hpp"
 #include "client/systems/player/AmmoRules.hpp"
+#include "client/systems/player/component/PressAnswered.hpp"
+#include "client/systems/player/component/UseClock.hpp"
 #include "network/Stream.hpp"
 #include "network/Transport.hpp"
 
@@ -19,23 +21,33 @@ namespace perlin::interaction {
         player.UpdateHotbar(frame);
     }
 
-    void InteractionTestAccess::BlockUse(Player& player, FrameContext& frame, const View& view,
-                                         const ui::HudItem& held) {
+    void InteractionTestAccess::BlockUse(Player& player, FrameContext& frame, const View& view) {
         player.view = view;
-        player.mining.useClock += frame.dt;
-        player.UpdateBlockUse(frame, held, false);
+        player.ReadButtons(frame);
+        player.PassTime(frame.dt);
+        player.UpdateBlockUse(frame, false);
     }
 
     void InteractionTestAccess::BreakTick(Player& player, FrameContext& frame, const ui::HudItem& held,
                                           double elapsed) {
-        player.mining.breakClock += elapsed;
+        player.ReadButtons(frame);
+        player.PassTime(elapsed);
         player.UpdateBlockBreaking(frame, held, frame.live && frame.live->GameType() == 1);
     }
 
+    bool InteractionTestAccess::CanEat(const Player& player, const GameSession& session,
+                                       const std::string& name) {
+        return player.CanEat(session, name);
+    }
+
+    bool InteractionTestAccess::PressAnswered(Player& player) {
+        return player.player.Actor().all_of<interaction::PressAnswered>();
+    }
+
     void InteractionTestAccess::ReadyUseRepeat(Player& player) {
-        player.mining.useClock = 0.2;
-        player.lastUseSent = {};
-        player.nextBedrockAirUse = {};
+        auto& clock = player.player.Actor().get_or_emplace<UseClock>();
+        clock.sinceUse = UseClock::kRepeatSeconds;
+        clock.nextAirUse = {};
     }
 }
 namespace perlin::selftest {
@@ -597,39 +609,43 @@ namespace perlin::selftest {
             InteractionRig r;
             GameSession session;
             r.input.SetCaptured(true);
+            const auto answered = [&] {
+                return interaction::InteractionTestAccess::PressAnswered(r.interactionPlayer);
+            };
             ReceiveGameMode(session, ui::GameMode::Creative);
             r.player.Equipped().hotbar[0].name = "minecraft:apple";
             r.player.Equipped().hotbar[0].count = 3;
             FrameContext f;
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(f.blockedFoodUse, "food cannot be eaten in creative mode");
+            const auto edible = [&] {
+                return interaction::InteractionTestAccess::CanEat(r.interactionPlayer, session,
+                                                                  "minecraft:apple");
+            };
+            t.Check(!edible(), "food cannot be eaten in creative mode");
 
             ReceiveGameMode(session, ui::GameMode::Survival);
             f = FrameContext{};
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(f.blockedFoodUse, "food cannot be eaten while the hunger bar is full");
+            t.Check(!edible(), "food cannot be eaten while the hunger bar is full");
 
             ReceiveHunger(session, 12);
             f = FrameContext{};
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(!f.blockedFoodUse, "food can be eaten in survival mode");
-            t.Check(!f.earlyItemUse && !r.interactionPlayer.usingItem,
+            t.Check(edible(), "food can be eaten in survival mode");
+            t.Check(!answered() && !r.interactionPlayer.ItemInUse(),
                     "nothing is used while the use key is up");
             t.Check(r.modInteractions.empty(), "mods are not asked about an idle use key");
-
-            r.player.Equipped().hotbar[0].name = "minecraft:stone";
-            f = FrameContext{};
-            f.live = &session;
-            r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(!f.blockedFoodUse, "non-food is never reported as blocked food");
         }
         {
             InteractionRig r;
             GameSession session;
             session.BeginReplayMode("eater", 1, kBedrockProtocol);
+            const auto answered = [&] {
+                return interaction::InteractionTestAccess::PressAnswered(r.interactionPlayer);
+            };
             std::vector<proto::InventoryTransactionPacket> sent;
             session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::InventoryTransactionPacket::kId)
@@ -658,7 +674,7 @@ namespace perlin::selftest {
             FrameContext f;
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(f.earlyItemUse && r.interactionPlayer.usingItem, "pressing use with food starts eating");
+            t.Check(answered() && r.interactionPlayer.ItemInUse(), "pressing use with food starts eating");
             t.Equal(sent.size(), size_t{1}, "starting to eat sends one transaction");
             const auto* start = use(0);
             t.Check(start && start->actionType == proto::TransactionUseItemActionType::ClickAir,
@@ -674,7 +690,7 @@ namespace perlin::selftest {
             f = FrameContext{};
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(!r.interactionPlayer.usingItem, "letting go of use stops eating");
+            t.Check(!r.interactionPlayer.ItemInUse(), "letting go of use stops eating");
             t.Equal(sent.size(), size_t{2}, "letting go early sends one release");
             const auto* early = release(1);
             t.Check(early && early->actionType == proto::TransactionTransactionDataCase2ActionType::Release,
@@ -690,8 +706,7 @@ namespace perlin::selftest {
             f.frameStart += std::chrono::milliseconds(250);
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(!f.blockedFoodUse && r.interactionPlayer.usingItem,
-                    "Creative players can drink a potion at full hunger");
+            t.Check(r.interactionPlayer.ItemInUse(), "Creative players can drink a potion at full hunger");
             t.Check(use(0) && use(0)->actionType == proto::TransactionUseItemActionType::ClickAir,
                     "starting a Creative potion sends an air-use transaction");
             r.Idle();
@@ -717,6 +732,9 @@ namespace perlin::selftest {
             InteractionRig r;
             GameSession session;
             session.BeginReplayMode("cooldown-eater", 1, kBedrockProtocol);
+            const auto answered = [&] {
+                return interaction::InteractionTestAccess::PressAnswered(r.interactionPlayer);
+            };
             proto::ItemRegistryPacket registry;
             registry.itemstates.push_back(CooldownItem("minecraft:apple", 5, "test:food"));
             session.InjectIncoming(registry.kId, net::Encode(registry));
@@ -741,7 +759,7 @@ namespace perlin::selftest {
             FrameContext f;
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(f.earlyItemUse && !r.interactionPlayer.usingItem,
+            t.Check(answered() && !r.interactionPlayer.ItemInUse(),
                     "a received food cooldown sends the use attempt without starting local eating");
             r.interactionPlayer.UpdateGameInput(f, r.View(false));
             t.Equal(sent, 1, "a cooldown-blocked early use is not sent a second time in block-use input");
@@ -757,7 +775,7 @@ namespace perlin::selftest {
             f.frameStart += std::chrono::milliseconds(250);
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
-            t.Check(f.earlyItemUse && r.interactionPlayer.usingItem,
+            t.Check(answered() && r.interactionPlayer.ItemInUse(),
                     "local eating starts again after the server cooldown expires");
             t.Equal(sent, 2, "the next use after cooldown sends one new attempt");
             session.SetSentTap({});
@@ -820,26 +838,25 @@ namespace perlin::selftest {
                 context.dt = 0.05f;
                 r.interactionPlayer.UpdateEatingAndDrinking(context, session);
                 MovementProtocolTestAccess::Tick(r.player, session, r.inputManager, r.camera, air);
-                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
-                                                             r.player.Equipped().hotbar[0]);
+                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false));
             };
             for (int tick = 0; tick < 32; ++tick)
                 frame();
             t.Check(
-                airUses == 1 && releases == 0 && r.interactionPlayer.usingItem,
+                airUses == 1 && releases == 0 && r.interactionPlayer.ItemInUse(),
                 "held golden apple at full hunger starts once without repeated air-use attempts during eating");
             frame();
-            t.Check(airUses == 2 || !r.interactionPlayer.usingItem,
+            t.Check(airUses == 2 || !r.interactionPlayer.ItemInUse(),
                     "a golden apple finishes after exactly 32 ticks of use, not 33");
             for (int tick = 0; tick < 8; ++tick)
                 frame();
-            t.Check(airUses == 2 && r.interactionPlayer.usingItem,
+            t.Check(airUses == 2 && r.interactionPlayer.ItemInUse(),
                     "held food can restart through ordinary air use after the first timer completes");
             t.Equal(legacyConsumes, 0,
                     "client food continuation does not invent the server-only legacy Consume transaction");
             r.input.OnMouseUp(Mouse::Right);
             frame();
-            t.Check(releases == 1 && !r.interactionPlayer.usingItem,
+            t.Check(releases == 1 && !r.interactionPlayer.ItemInUse(),
                     "releasing during the restarted use sends one cancellation and stops local use");
             frame();
             t.Check(airUses == 2 && releases == 1,
@@ -900,8 +917,7 @@ namespace perlin::selftest {
                 r.interactionPlayer.aimHit.point = {x + 0.5, 65, 2.5};
                 FrameContext context;
                 context.live = &session;
-                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
-                                                             r.player.Equipped().hotbar[0]);
+                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false));
             };
             r.input.SetCaptured(true);
             r.input.OnMouseDown(Mouse::Right);
@@ -1007,12 +1023,10 @@ namespace perlin::selftest {
                 r.interactionPlayer.aimHit.point = {x + 0.5, 65, 2.5};
                 FrameContext context;
                 context.live = &session;
-                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
-                                                             r.player.Equipped().hotbar[0]);
+                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false));
                 r.input.OnMouseUp(Mouse::Right);
                 r.inputManager.Poll();
-                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
-                                                             r.player.Equipped().hotbar[0]);
+                interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false));
             };
             const auto charge = [&](int x) {
                 return palette.StateInt(level.GetBlock(x, 64, 2), "respawn_anchor_charge", -1);

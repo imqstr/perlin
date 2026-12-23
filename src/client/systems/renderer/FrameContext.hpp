@@ -43,7 +43,6 @@ namespace perlin {
         // animation, capes, hurt flashes and texture animation use this clock so
         // they freeze in the pause menu like the reference clients.
         double gameSeconds = 0.0;
-        bool earlyItemUse = false, blockedFoodUse = false;
         double worldTicks = frame::kNoonTick;
         bool underwater = false, eyeInLava = false, eyeInPowderSnow = false;
         FogType fogType = FogType::Air;

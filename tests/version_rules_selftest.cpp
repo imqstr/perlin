@@ -57,8 +57,6 @@ int main() {
     for (const auto* rules : {&java189, &java1122, &java1201}) {
         check(rules->everyUseSlows, "using any item slows a Java player");
     }
-    check(java189.predictsItemWear && !java1122.predictsItemWear && !java1201.predictsItemWear,
-          "only 1.8.9 wears the held item before the server answers");
     check(java189.settlesUseInTick && !java1122.settlesUseInTick && !java1201.settlesUseInTick,
           "only 1.8.9 ends an item use at the end of the tick");
     check(java189.presence == PlayerPresence::Listed && java1122.presence == PlayerPresence::Always &&

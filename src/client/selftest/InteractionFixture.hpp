@@ -5,10 +5,12 @@
 namespace perlin::interaction {
     struct InteractionTestAccess {
         static void Hotbar(Player& player, FrameContext& frame);
-        static void BlockUse(Player& player, FrameContext& frame, const View& view, const ui::HudItem& held);
+        static void BlockUse(Player& player, FrameContext& frame, const View& view);
         static void BreakTick(Player& player, FrameContext& frame, const ui::HudItem& held,
                               double elapsed = 0.05);
         static void ReadyUseRepeat(Player& player);
+        static bool CanEat(const Player& player, const GameSession& session, const std::string& name);
+        static bool PressAnswered(Player& player);
     };
 }
 namespace perlin::selftest {

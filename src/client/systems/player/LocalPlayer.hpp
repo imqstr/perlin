@@ -29,6 +29,7 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
 
 #include <chrono>
+#include <entt/entity/handle.hpp>
 #include <vector>
 #include <mutex>
 #include <optional>
@@ -96,6 +97,9 @@ namespace perlin {
         using TickObserver = std::function<void(uint64_t, const physics::State&, const physics::Input&)>;
         void ObserveTicks(TickObserver observer) {
             tickObserver = std::move(observer);
+        }
+        entt::handle Actor() {
+            return {actors, self};
         }
         const Equipment& Equipped() const {
             return equipment;

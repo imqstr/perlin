@@ -20,7 +20,8 @@ target_include_directories(perlin_movement_systems PRIVATE
 target_compile_features(perlin_movement_systems PRIVATE cxx_std_23)
 target_link_libraries(perlin_movement_systems PRIVATE EnTT::EnTT)
 foreach(name IN ITEMS
-    crawling flight gliding java_movement player_tick sneaking sprinting swimming vehicle_prediction)
+    block_breaking crawling flight gliding item_use java_movement player_tick sneaking sprinting
+    swimming vehicle_prediction)
     perlin_selftest(${name}_selftest tests/${name}_selftest.cpp
         $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
     target_include_directories(${name}_selftest PRIVATE "${glm_SOURCE_DIR}")

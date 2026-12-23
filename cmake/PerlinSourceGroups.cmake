@@ -67,3 +67,7 @@ set(PERLIN_MOLANG_SOURCES)
 
 set(PERLIN_JSON_UI_SOURCES
     src/client/ui/UiLibrary.cpp)
+
+set(PERLIN_JAVA_INTERACTION_SOURCES
+    src/world/movement/java/InteractionRules.cpp
+    src/world/movement/java/Placement.cpp)

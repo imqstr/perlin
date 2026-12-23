@@ -50,7 +50,10 @@ target_compile_features(java189_play_selftest PRIVATE cxx_std_23)
 target_link_libraries(java189_play_selftest PRIVATE Threads::Threads)
 add_test(NAME java189_play_selftest COMMAND java189_play_selftest)
 
-perlin_selftest(java189_mining_selftest tests/java/1.8.9/java189_mining_selftest.cpp)
+perlin_selftest(java189_mining_selftest tests/java/1.8.9/java189_mining_selftest.cpp
+    ${PERLIN_JAVA_INTERACTION_SOURCES})
+perlin_selftest(java_placement_selftest tests/java/java_placement_selftest.cpp
+    ${PERLIN_JAVA_INTERACTION_SOURCES})
 
 add_executable(java189_world_selftest tests/java/1.8.9/java189_world_selftest.cpp ${PERLIN_PHYSICS_SOURCES})
 target_include_directories(java189_world_selftest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -80,7 +83,7 @@ add_test(NAME java189_parity_selftest COMMAND java189_parity_selftest)
 
 add_executable(java1122_physics_selftest
     tests/java/1.12.2/java1122_physics_selftest.cpp
-    ${PERLIN_PHYSICS_SOURCES})
+    ${PERLIN_PHYSICS_SOURCES} ${PERLIN_JAVA_INTERACTION_SOURCES})
 target_include_directories(java1122_physics_selftest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(java1122_physics_selftest PRIVATE cxx_std_23)
 add_test(NAME java1122_physics_selftest COMMAND java1122_physics_selftest)
@@ -114,11 +117,15 @@ add_test(NAME java_session_sources_selftest COMMAND ${Python3_EXECUTABLE} ${CMAK
 
 perlin_selftest(java189_controller_selftest
     tests/java/1.8.9/java189_controller_selftest.cpp
-    src/util/JsonValue.cpp)
+    src/util/JsonValue.cpp ${PERLIN_JAVA_INTERACTION_SOURCES})
 target_link_libraries(java189_controller_selftest PRIVATE java_inventory_test_support)
 
-perlin_selftest(java189_screens_selftest tests/java/1.8.9/java189_screens_selftest.cpp)
+perlin_selftest(java189_screens_selftest tests/java/1.8.9/java189_screens_selftest.cpp
+    ${PERLIN_JAVA_INTERACTION_SOURCES})
 target_link_libraries(java189_screens_selftest PRIVATE java_inventory_test_support)
+foreach(java_interaction_test java189_mining_selftest java_placement_selftest java189_controller_selftest java189_screens_selftest)
+    target_include_directories(${java_interaction_test} PRIVATE "${glm_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+endforeach()
 
 add_executable(java189_teams_selftest
     tests/java/1.8.9/java189_teams_selftest.cpp

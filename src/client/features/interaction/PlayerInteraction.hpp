@@ -1,5 +1,6 @@
 #pragma once
 #include "client/features/audio/AudioDirector.hpp"
+#include "client/features/interaction/JavaInteraction.hpp"
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include "client/systems/config/Options.hpp"
@@ -15,19 +16,27 @@
 #include "client/systems/player/HeldDestroy.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/player/component/BreakingBlock.hpp"
+#include "client/systems/player/component/MiningSpeed.hpp"
+#include "client/systems/player/component/MiningStep.hpp"
+#include "client/systems/player/component/StartBreakRequest.hpp"
+#include "client/systems/player/component/UseRequest.hpp"
+#include "client/systems/player/component/UseTarget.hpp"
+#include "client/systems/player/component/UsingItem.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/systems/renderer/WeatherRenderer.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/ui/HudFeed.hpp"
+#include "util/Ecs.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
-#include <bitset>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -43,35 +52,6 @@ namespace perlin::interaction {
         bool active = false;
         int x = 0, y = 0, z = 0, stage = 0;
         float progress = 0.0f;
-    };
-
-    struct Mining {
-        bool breaking = false;
-        int x = 0, y = 0, z = 0, face = 1;
-        float progress = 0.0f;
-        int delayTicks = 0;
-        int hitTicks = 0;
-        double breakClock = 0, useClock = 0, swingClock = 0;
-        std::string javaItem;
-        int javaSlot = -1, javaEfficiency = 0;
-        uint16_t targetBlock = 0;
-    };
-
-    // Click state shared by Java sessions.
-    struct JavaController {
-        bool hitting = false;     // isHittingBlock
-        int x = 0, y = -1, z = 0; // currentBlock
-        float damage = 0.0f;      // curBlockDamageMP
-        float stepSound = 0.0f;   // stepSoundTickCounter
-        int hitDelay = 0;         // blockHitDelay
-        int leftClickCounter = 0; // Minecraft.leftClickCounter
-        int rightClickDelay = 0;  // Minecraft.rightClickDelayTimer
-        java::Slot item;          // currentItemHittingBlock
-        uint64_t itemInUse = 0;   // itemInUse, as Slot::object
-        int hotbarKey = -1;       // hotbar key pressed since the last tick
-        int attackPresses = 0, usePresses = 0, pickPresses = 0, dropPresses = 0, swapPresses = 0;
-        bool dropAll = false;
-        std::bitset<kActionCount> queued; // presses of this frame that were already counted
     };
 
     struct RecentBreak {
@@ -120,10 +100,18 @@ namespace perlin::interaction {
 
         void UpdateGameInput(FrameContext& f, const View& frameView);
         void TickCreativeBreaking(GameSession& live);
-        // Java sessions: the click handling of Minecraft.runTick, run before each player tick.
-        void TickJavaInput(GameSession& live);
         void UpdateEatingAndDrinking(FrameContext& f, GameSession& live);
+        const UsingItem* ItemInUse() const;
+        bool UsesOffhand() const;
         int HeldItemUseTicks() const;
+        // Ends the use if the hand no longer holds the item, and returns what it holds.
+        const ui::HudItem& SettleHeldUse(GameSession* live, Hand hand);
+        void BeginItemUse(GameSession& live, Hand hand, int duration,
+                          std::optional<glm::ivec3> brushedBlock = std::nullopt);
+        // Only a release tells the server.
+        void ReleaseItemUse(GameSession& live);
+        void StopItemUse();
+        void SlowForItemUse(const GameSession* live);
         void StopBreaking(GameSession* live);
         void SwingHand();
         void DropSelected(GameSession& live, bool wholeStack);
@@ -131,12 +119,22 @@ namespace perlin::interaction {
             heldBuild.Stop();
         }
 
+        // A tick picks its own target; rendering picks with the interpolated camera.
+        struct TickAim {
+            glm::dvec3 eye, direction;
+        };
+        void AimFrom(GameSession& live, const TickAim& from, const std::vector<entity::Entity>& entities);
+        const std::vector<entity::Entity>* VisibleEntities() const {
+            return view.entities;
+        }
+        bool RainingOnPlayer(GameSession& live) const;
+        std::string BlockNameAt(GameSession& live, int x, int y, int z) const;
+        void FinishBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName);
+
         AimHit aimHit;
         uint32_t selfSwing = 0;
         LocalCrack localCrack;
         RecentBreak lastLocalBreak;
-        bool usingItem = false;
-        bool offhandUse = false;
 
     private:
         void UpdateHotbar(FrameContext& f);
@@ -145,66 +143,60 @@ namespace perlin::interaction {
         glm::dvec3 AimDirection(const FrameContext& f) const;
         void ApplyTouchActions();
         Action touchHoldAction = Action::Count;
+        void ReadButtons(const FrameContext& f);
+        void PassTime(double seconds);
+        void LoseInput(FrameContext& f);
+        void StopHeldBuilding(GameSession* live);
+        void Run(std::span<const ecs::System> systems);
         void UpdateBlockBreaking(FrameContext& f, const ui::HudItem& held, bool creative);
+        void AttackOnPress(FrameContext& f, const ui::HudItem& held, bool creative);
+        void BreakCreative(GameSession* live, const ui::HudItem& held);
+        void BreakSurvival(GameSession& live, const ui::HudItem& held);
+        bool StopSurvivalBreak(GameSession& live);
+        void StartSurvivalBreak(GameSession& live, const ui::HudItem& held);
+        bool AcceptBreak(GameSession& live, const ui::HudItem& held, StartBreakRequest& request);
+        MiningSpeed SpeedOf(GameSession& live, const ui::HudItem& held, uint16_t block) const;
+        void ReportMining(GameSession& live, const MiningStep& step);
+        void SwingWhileMining(GameSession& live);
+        void ShowCrack();
         float BreakStep(GameSession& live, const ui::HudItem& held, const std::string& blockName,
                         bool onGround, bool inWater) const;
-        void HitBlock(Mining& target, uint16_t block, const std::string& blockName);
+        void HitBlock(const BreakingBlock& target, const std::string& blockName);
         void ShowBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName);
         void PlayRecordedActions(GameSession& live);
         void PlayRecordedBlockAction(GameSession& live, const GameSession::ReplayClientEvent& event);
-        float RecordedBreakStep(GameSession& live) const;
+        float RecordedBreakStep(GameSession& live);
         void TickRecordedMining(GameSession& live);
-        void UpdateJavaInput(GameSession& live);
-        void QueueJavaPresses(GameSession& live);
-        void RunJavaInput(GameSession& live);
-        void AimJavaTick(GameSession& live);
-        void SettleJavaItemUse(GameSession& live);
-        void UpdateJavaItemUse(GameSession& live);
-        void JavaSwing(GameSession& live, bool offhand = false);
-        std::string BlockNameAt(GameSession& live, int x, int y, int z) const;
-        float JavaRelativeHardness(GameSession& live, int x, int y, int z, uint16_t raw) const;
-        bool JavaHittingPosition(GameSession& live, int x, int y, int z) const;
-        bool JavaMayEdit(GameSession& live, int x, int y, int z) const;
-        bool JavaDestroyBlock(GameSession& live, int x, int y, int z);
-        void JavaClickBlockCreative(GameSession& live, int x, int y, int z, int face);
-        bool JavaClickBlock(GameSession& live, int x, int y, int z, int face);
-        bool JavaDamageBlock(GameSession& live, int x, int y, int z, int face);
-        void JavaResetBlockRemoving(GameSession& live);
-        void JavaSendClickBlockToController(GameSession& live, bool leftClick);
-        void JavaClickMouse(GameSession& live);
-        void JavaAttack1201(GameSession& live, const entity::Entity& target, bool charged);
-        // EntityPlayer.attackTargetEntityWithCurrentItem on the client for 1.8.9 and 1.12.2.
-        void JavaAttackLegacy(GameSession& live, const entity::Entity& target, bool charged);
-        bool JavaCanBlockBePlaced(GameSession& live, int block, int x, int y, int z, int face);
-        bool JavaCanPlaceItemBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face);
-        bool JavaItemOnUse(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx,
-                           float hy, float hz, bool offhand = false);
-        bool JavaRightClickBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face,
-                                 float hx, float hy, float hz, bool offhand = false);
-        void BeginJavaUse1201(GameSession& live, bool offhand);
-        void TickJavaBrush(GameSession& live);
-        bool JavaUseHeld1201(GameSession& live, const java::Slot& held, bool offhand);
-        bool JavaUseHeld(GameSession& live, const java::Slot& held, bool offhand = false);
-        void JavaRightClickMouse(GameSession& live);
-        // Set while a tick picks its target; rendering picks with the interpolated camera.
-        struct JavaTickAim {
-            glm::dvec3 eye, direction;
-        };
-        std::optional<JavaTickAim> javaTickAim;
-        std::vector<entity::Entity> javaTickEntities;
-        JavaController javaCtl;
+        JavaInteraction& Java(GameSession& live);
+        std::unique_ptr<JavaInteraction> javaClicks;
+        std::optional<TickAim> tickAim;
         bool TrackCreativeHold(GameSession& live, const ui::HudItem& held);
         bool BreakCreativeTarget(GameSession& live, helddestroy::Target target);
         bool ExtinguishTargetFire(GameSession& live, int x, int y, int z, int face);
-        void FinishBlockBreak(GameSession& live, int x, int y, int z, const std::string& blockName);
-        void UpdateBlockUse(FrameContext& f, const ui::HudItem& held, bool creative);
-        int HeldUseDuration(const ui::HudItem& held, GameSession& live) const;
-        void UpdateHeldItemMovement(bool active, const std::string& name, GameSession& live);
-        void BeginHeldItemUse(const ui::HudItem& held, GameSession& live);
-        void StopHeldItemUse();
-        void ReconcileHeldItemUse(const ui::HudItem& held, GameSession* live = nullptr);
-        bool RainingOnPlayer(GameSession& live) const;
-        void ReleaseHeldItem(GameSession* live, const ui::HudItem& held, const float eye[3]);
+        struct Click {
+            AimHit aim;
+            UseTarget target;
+            int32_t placeRuntime = 0;
+        };
+        void UpdateBlockUse(FrameContext& f, bool creative);
+        AimHit AimToBuild(FrameContext& f, bool creative, bool& due);
+        Click ChooseClick(FrameContext& f, const ui::HudItem& held, bool creative);
+        bool BuildsIntoPlayer(const Click& click, const ui::HudItem& held) const;
+        void AnswerUse(GameSession* live, const ui::HudItem& held, const Click& click, UseRequest request);
+        bool InteractWithEntity(GameSession& live, const ui::HudItem& held, const AimHit& aim);
+        void UseOnBlock(GameSession* live, const ui::HudItem& held, const Click& click);
+        void UseHeldInAir(GameSession& live, const ui::HudItem& held);
+        bool UseInAir(GameSession& live, const ui::HudItem& held, bool starts);
+        void PressItemKeys(GameSession& live);
+
+        Hand UseHand(GameSession* live) const;
+        void HoldItem(Hand hand);
+        void DescribeHeldItem(GameSession& live, const ui::HudItem& held);
+        bool CanEat(const GameSession& live, const std::string& name) const;
+        bool AimTakesUse(GameSession& live, const std::string& name) const;
+        bool StartsBeforeMovement(GameSession& live, const std::string& name) const;
+        int HeldUseDuration(const ui::HudItem& held, const GameSession& live) const;
+        void EndUse(GameSession* live);
 
         Options& options;
         BlockPalette& blockPalette;
@@ -228,29 +220,20 @@ namespace perlin::interaction {
 
         heldbuild::HeldBuild heldBuild;
         helddestroy::HeldDestroy heldDestroy;
-        const GameSession* creativeBreakSession = nullptr;
-        uint64_t creativeBreakWorld = 0, creativeBreakTeleport = 0;
-        int creativeBreakDimension = 0;
-        Mining mining;
-        Mining recorded; // the block being mined in the replay
+        // Held Creative breaking does not continue in another world or after a teleport.
+        struct BreakScope {
+            const GameSession* session = nullptr;
+            uint64_t world = 0, teleport = 0;
+            int dimension = 0;
+            bool operator==(const BreakScope&) const = default;
+        } creativeBreakScope;
+        double sinceMiningSwing = 0.0;
+        std::optional<BreakingBlock> recorded; // the block being mined in the replay
+        double recordedElapsed = 0.0;
         const GameSession* recordedSession = nullptr;
         View view;
         float scrollAccum = 0.0f;
         bool previousWheelHotbar = true, previousSpectatorWheel = false;
         int spectatorSpeed = 0;
-        uint64_t useStartTick = 0;
-        int useDuration = 0;
-        bool useConsumed = false, useWasHeld = false;
-        bool useRestartBlocked = false;
-        bool repeatAirUse = false;
-        std::string useItemName;
-        std::optional<glm::ivec3> brushingBlock;
-        int useItemSlot = 0;
-        bool useItemOffhand = false;
-
-        std::chrono::steady_clock::time_point lastUseSent{};
-        // Fresh presses can still try a block while the Bedrock air-use timer runs.
-        static constexpr auto kBedrockAirUseDelay = std::chrono::milliseconds(200);
-        std::chrono::steady_clock::time_point nextBedrockAirUse{};
     };
 }

@@ -9,12 +9,22 @@
 #include "client/systems/player/AmmoRules.hpp"
 #include "client/systems/player/OffhandRules.hpp"
 #include "client/systems/player/InteractionRules.hpp"
+#include "client/systems/player/component/AimedBlock.hpp"
+#include "client/systems/player/component/AttackInput.hpp"
+#include "client/systems/player/component/BlockReplaced.hpp"
+#include "client/systems/player/component/BreakClock.hpp"
+#include "client/systems/player/component/BreakDelay.hpp"
+#include "client/systems/player/component/RepeatingUse.hpp"
+#include "client/systems/player/component/StopBreakRequest.hpp"
+#include "client/systems/player/component/UseClock.hpp"
+#include "client/systems/player/system/BlockBreakTick.hpp"
 #include "util/Clock.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace perlin::interaction {
 
@@ -73,23 +83,24 @@ namespace perlin::interaction {
                     }
                     continue;
                 }
-                const int from = newSlot >= 0             ? newSlot
-                                 : javaCtl.hotbarKey >= 0 ? javaCtl.hotbarKey
-                                                          : player.Equipped().selected;
+                const int selected = player.Equipped().selected;
+                const int queued = javaClicks ? javaClicks->presses.hotbarSlot.value_or(selected) : selected;
+                const int from = newSlot >= 0 ? newSlot : queued;
                 newSlot = ((from - step) % 9 + 9) % 9;
             }
         }
         if (live && live->gameEdition() == SessionEdition::Java) {
             // Minecraft.runTick reads the hotbar keys after the controller reported the held slot.
             if (newSlot >= 0)
-                javaCtl.hotbarKey = newSlot;
+                Java(*live).presses.hotbarSlot = newSlot;
             return;
         }
         if (newSlot >= 0 && newSlot != player.Equipped().selected) {
             // A selection change cancels ItemInUse; it is not a manual release
             // of a charged weapon and must not trigger a Riptide launch.
-            const bool retainUse = repeatAirUse && inputManager.IsDown(Action::Use);
-            StopHeldItemUse();
+            const bool keepsThrowing = player.Actor().all_of<RepeatingUse>() &&
+                                       inputManager.IsDown(Action::Use) && !inputManager.Pressed(Action::Use);
+            StopItemUse();
             player.Equipped().selected = newSlot;
             if (!live)
                 return;
@@ -98,7 +109,8 @@ namespace perlin::interaction {
             live->Inventory().SelectHotbarSlot(newSlot);
 
             // The retained input belongs to the hand, not the stack that started it.
-            repeatAirUse = retainUse && !inputManager.Pressed(Action::Use);
+            if (keepsThrowing)
+                player.Actor().emplace_or_replace<RepeatingUse>();
         }
     }
 
@@ -123,8 +135,8 @@ namespace perlin::interaction {
     }
 
     glm::dvec3 Player::AimDirection(const FrameContext& f) const {
-        if (javaTickAim)
-            return javaTickAim->direction;
+        if (tickAim)
+            return tickAim->direction;
         glm::dvec3 forward(targeting::ViewVector(camera.yaw, camera.pitch));
         if (f.live && f.live->gameEdition() == SessionEdition::Java) {
             using namespace physics::java189;
@@ -155,6 +167,35 @@ namespace perlin::interaction {
         const double sx = (static_cast<double>(nx) * 2.0 - 1.0) * th * aspect;
         const double sy = (1.0 - static_cast<double>(ny) * 2.0) * th;
         return glm::normalize(forward + right * sx + up * sy);
+    }
+
+    void Player::AimFrom(GameSession& live, const TickAim& from,
+                         const std::vector<entity::Entity>& entities) {
+        if (!view.previewLevel)
+            return;
+        tickAim = from;
+        const auto* rendered = std::exchange(view.entities, &entities);
+        const auto mode = SessionGameMode(live);
+        FrameContext frame;
+        frame.live = &live;
+        UpdateAim(frame, mode == ui::GameMode::Spectator, mode == ui::GameMode::Creative);
+        view.entities = rendered;
+        tickAim.reset();
+    }
+
+    std::string Player::BlockNameAt(GameSession& live, int x, int y, int z) const {
+        bool loaded = false;
+        const uint16_t id = live.NetLevel().GetBlock(x, y, z, loaded);
+        return loaded ? blockPalette.Name(id) : std::string();
+    }
+
+    JavaInteraction& Player::Java(GameSession& live) {
+        const auto version = static_cast<java::Version>(live.ServerProtocol());
+        if (!javaClicks || javaClicks->version != version)
+            javaClicks = JavaInteraction::create(version, *this,
+                                                 {input, inputManager, player, entityRenderer, handRenderer,
+                                                  sounds, particles, replayPlaying, dispatchModInteract});
+        return *javaClicks;
     }
 
     void Player::ApplyTouchActions() {
@@ -189,7 +230,7 @@ namespace perlin::interaction {
         if (input.TouchInteract() && !touchAim)
             return;
         const bool java = live && live->gameEdition() == SessionEdition::Java;
-        if ((live || previewLevel) && (!spectator || java) && (levelRenderer || javaTickAim)) {
+        if ((live || previewLevel) && (!spectator || java) && (levelRenderer || tickAim)) {
             const int64_t selfUid = live ? live->Movement().SelfUid() : 0;
             const auto ridesSelf = [&](const entity::Entity& e) {
                 int64_t vehicle = e.vehicleUid;
@@ -220,9 +261,9 @@ namespace perlin::interaction {
             else if (bedrockSpear && !creative)
                 entityReach = 4.5;
             const BlockLibrary* blocks = levelRenderer ? &levelRenderer->Blocks() : nullptr;
-            const glm::dvec3 eye = javaTickAim ? javaTickAim->eye
-                                   : live      ? player.AimEye()
-                                               : glm::dvec3(camera.x, camera.y, camera.z);
+            const glm::dvec3 eye = tickAim ? tickAim->eye
+                                   : live  ? player.AimEye()
+                                           : glm::dvec3(camera.x, camera.y, camera.z);
             const auto& rules = live ? live->Rules() : session::bedrockRules;
             const glm::dvec3 look = AimDirection(f);
             aimHit = Raycast(
@@ -285,18 +326,17 @@ namespace perlin::interaction {
     }
 
     void Player::StopBreaking(GameSession* live) {
-        if (live && live->gameEdition() == SessionEdition::Java) {
-            mining.breaking = false;
-            mining.progress = 0.0f;
-            return;
+        const auto actor = player.Actor();
+        const bool java = live && live->gameEdition() == SessionEdition::Java;
+        if (const auto* breaking = actor.try_get<BreakingBlock>(); breaking && live && !java) {
+            const glm::ivec3 cell = breaking->cell;
+            live->Actions().SendBreakAction(1, cell.x, cell.y, cell.z, breaking->face);
+            live->ClearCrack(cell.x, cell.y, cell.z);
         }
-        if (mining.breaking && live) {
-            live->Actions().SendBreakAction(1, mining.x, mining.y, mining.z, mining.face);
-            live->ClearCrack(mining.x, mining.y, mining.z);
-        }
-        mining.breaking = false;
-        mining.progress = 0.0f;
-        localCrack.active = false;
+        actor.get_or_emplace<StopBreakRequest>(StopBreakRequest::Abort);
+        Run(stopBreak);
+        if (!java)
+            localCrack.active = false;
     }
 
     void Player::SwingHand() {
@@ -327,16 +367,11 @@ namespace perlin::interaction {
     }
 
     bool Player::TrackCreativeHold(GameSession& live, const ui::HudItem& held) {
-        const uint64_t world = live.World().Serial();
-        const uint64_t teleport = player.TeleportSerial();
-        const int dimension = live.World().DimensionId();
-        if (creativeBreakSession != &live || creativeBreakWorld != world ||
-            creativeBreakTeleport != teleport || creativeBreakDimension != dimension) {
+        const BreakScope scope{&live, live.World().Serial(), player.TeleportSerial(),
+                               live.World().DimensionId()};
+        if (scope != creativeBreakScope) {
             heldDestroy.Reset();
-            creativeBreakSession = &live;
-            creativeBreakWorld = world;
-            creativeBreakTeleport = teleport;
-            creativeBreakDimension = dimension;
+            creativeBreakScope = scope;
         }
         return live.Player().MayMine() && !live.Spectator() && !live.World().DimensionChanging() &&
                !live.World().Adventure().immutableWorld && !held.name.ends_with("_sword");
@@ -364,17 +399,14 @@ namespace perlin::interaction {
         }
         FinishBlockBreak(live, x, y, z, blockPalette.Name(id));
         SwingHand();
-        if (mining.swingClock > 0.3) {
-            mining.swingClock = 0;
-            live.Actions().SendSwingArm("mine");
-        }
+        SwingWhileMining(live);
         return true;
     }
 
     void Player::TickCreativeBreaking(GameSession& live) {
         if (live.gameEdition() == SessionEdition::Java) {
             heldDestroy.Reset();
-            TickJavaInput(live);
+            Java(live).tick(live);
             return;
         }
         const auto& held = player.Equipped().held();
@@ -400,11 +432,11 @@ namespace perlin::interaction {
         lastLocalBreak = {x, y, z, SimClock::Now()};
     }
 
-    void Player::HitBlock(Mining& target, uint16_t block, const std::string& blockName) {
-        particles.Crack(target.x, target.y, target.z, target.face, block);
-        if (++target.hitTicks % 4 == 0 && !blockName.empty())
-            sounds.PlayBlockEvent(blockName, "hit",
-                                  glm::dvec3(target.x + 0.5, target.y + 0.5, target.z + 0.5));
+    void Player::HitBlock(const BreakingBlock& target, const std::string& blockName) {
+        const glm::ivec3 cell = target.cell;
+        particles.Crack(cell.x, cell.y, cell.z, target.face, target.block);
+        if (target.hits % 4 == 0 && !blockName.empty())
+            sounds.PlayBlockEvent(blockName, "hit", glm::dvec3(cell) + 0.5);
     }
 
     // How much of the block one tick of mining removes.
@@ -456,229 +488,230 @@ namespace perlin::interaction {
             live.NoteBrokenSupport(x, y, z, std::move(clearedAbove));
     }
 
+    void Player::SwingWhileMining(GameSession& live) {
+        constexpr double kSwingSeconds = 0.3;
+        if (sinceMiningSwing <= kSwingSeconds)
+            return;
+        sinceMiningSwing = 0;
+        live.Actions().SendSwingArm("mine");
+    }
+
     void Player::UpdateBlockBreaking(FrameContext& f, const ui::HudItem& held, bool creative) {
-        auto& live = f.live;
-        const glm::vec3 eye = live ? glm::vec3(player.AimEye()) : glm::vec3(camera.x, camera.y, camera.z);
-        const float eyeF[3] = {eye.x, eye.y, eye.z};
-        bool& breaking = mining.breaking;
-        int& bkx = mining.x;
-        int& bky = mining.y;
-        int& bkz = mining.z;
-        int& bkFace = mining.face;
-        float& breakProgress = mining.progress;
-        int& breakDelayTicks = mining.delayTicks;
-        int& hitTicks = mining.hitTicks;
-        double& breakClock = mining.breakClock;
-        double& swingClock = mining.swingClock;
+        const auto actor = player.Actor();
         const bool spear = !held.Empty() && held.name.ends_with("_spear");
-        const bool attackHeld = inputManager.IsDown(Action::Attack) && !spear;
-        const bool attackPressed = inputManager.Pressed(Action::Attack);
-        if (attackPressed && (!spear || !usingItem)) {
-            const bool offAttack = offhand::AttackOffhand(held, player.Equipped().offhand,
-                                                          live && live->BedrockOffhandParity()) &&
-                                   aimHit.kind != AimHit::Kind::Block;
-            const auto swing = [&] {
-                if (offAttack)
-                    handRenderer.SwingOffhand();
-                else {
-                    handRenderer.Attack(options.hand, !creative);
-                    if (spear)
-                        handRenderer.SpearJab(held.name);
-                }
-                selfSwing++;
-                swingClock = 0;
-            };
-            if (!spear || !live)
-                swing();
-            if (live)
-                live->SetAttackOffhand(offAttack);
-            if (live) {
-                if (!spear)
-                    live->Actions().SendSwingArm(aimHit.kind != AimHit::Kind::Block ? "attack" : "mine");
-                if (aimHit.kind == AimHit::Kind::None && !spear)
-                    live->QueueInputFlag(InputFlag::MissedSwing);
-                entity::Entity attacked;
-                const bool mobBlocked = aimHit.kind == AimHit::Kind::Entity &&
-                                        live->World().Adventure().noPvm &&
-                                        live->Entities().Find(aimHit.entity, attacked) && !attacked.isPlayer;
-                const bool modIntercepted =
-                    aimHit.kind == AimHit::Kind::Entity && !mobBlocked &&
-                    dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity);
-                if (spear && !mobBlocked && !modIntercepted) {
-                    const glm::dvec3 direction = AimDirection(f);
-                    const float directionF[3] = {static_cast<float>(direction.x),
-                                                 static_cast<float>(direction.y),
-                                                 static_cast<float>(direction.z)};
-                    // Cooldown is reported in the transaction. Only the swing is conditional.
-                    const bool onCooldown = live->ItemAttackOnCooldown(held.name);
-                    live->Actions().SendSpearAttack(eyeF, directionF);
-                    nextBedrockAirUse = f.frameStart + kBedrockAirUseDelay;
-                    if (!onCooldown) {
-                        swing();
-                        live->Actions().SendSwingArm("attack");
-                    }
-                } else if (aimHit.kind == AimHit::Kind::Entity && !mobBlocked && !modIntercepted) {
-                    const float click[3] = {static_cast<float>(aimHit.point.x),
-                                            static_cast<float>(aimHit.point.y),
-                                            static_cast<float>(aimHit.point.z)};
-                    live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
-                }
-                live->SetAttackOffhand(false);
-            }
+        if (actor.get<AttackInput>().pressed && !(spear && ItemInUse()))
+            AttackOnPress(f, held, creative);
+        if (creative || spear || !f.live) {
+            StopBreaking(f.live);
+            actor.remove<BreakDelay>();
         }
-        if (creative) {
-            StopBreaking(live);
-            breakDelayTicks = 0;
-            if (spear) {
-                heldDestroy.Reset();
-                return;
-            }
-            if (!live || !(attackHeld || attackPressed) || !TrackCreativeHold(*live, held)) {
-                heldDestroy.Reset();
-                return;
-            }
-            std::optional<helddestroy::Target> target;
-            if (aimHit.kind == AimHit::Kind::Block)
-                target = helddestroy::Target{{aimHit.bx, aimHit.by, aimHit.bz}, aimHit.face};
-            if (attackPressed) {
-                heldDestroy.Reset();
-                if (target && BreakCreativeTarget(*live, *target)) {
-                    heldDestroy.BrokeOnPress(player.TickCount(), player.TravelDistance());
-                    live->EndBlockActionTick();
-                }
-            } else {
-                heldDestroy.Sample(target, player.TravelDistance(), player.TraveledLastTick());
-            }
+        if (creative && !spear) {
+            BreakCreative(f.live, held);
             return;
         }
         heldDestroy.Reset();
-        if (spear) {
-            StopBreaking(live);
-            breakDelayTicks = 0;
-            breakClock = 0.0;
-            localCrack.active = false;
+        if (spear)
+            actor.get<BreakClock>().elapsed = 0.0;
+        else if (f.live)
+            BreakSurvival(*f.live, held);
+    }
+
+    void Player::AttackOnPress(FrameContext& f, const ui::HudItem& held, bool creative) {
+        auto& live = f.live;
+        const bool spear = !held.Empty() && held.name.ends_with("_spear");
+        const bool offAttack =
+            offhand::AttackOffhand(held, player.Equipped().offhand, live && live->BedrockOffhandParity()) &&
+            aimHit.kind != AimHit::Kind::Block;
+        const auto swing = [&] {
+            if (offAttack)
+                handRenderer.SwingOffhand();
+            else {
+                handRenderer.Attack(options.hand, !creative);
+                if (spear)
+                    handRenderer.SpearJab(held.name);
+            }
+            selfSwing++;
+            sinceMiningSwing = 0;
+        };
+        if (!spear || !live)
+            swing();
+        if (!live)
+            return;
+        live->SetAttackOffhand(offAttack);
+        if (!spear)
+            live->Actions().SendSwingArm(aimHit.kind != AimHit::Kind::Block ? "attack" : "mine");
+        if (aimHit.kind == AimHit::Kind::None && !spear)
+            live->QueueInputFlag(InputFlag::MissedSwing);
+        const bool aimsAtEntity = aimHit.kind == AimHit::Kind::Entity;
+        entity::Entity attacked;
+        const bool intercepted =
+            aimsAtEntity && ((live->World().Adventure().noPvm &&
+                              live->Entities().Find(aimHit.entity, attacked) && !attacked.isPlayer) ||
+                             dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity));
+        const glm::vec3 eye(player.AimEye());
+        const float eyeF[3] = {eye.x, eye.y, eye.z};
+        if (spear && !intercepted) {
+            const glm::vec3 direction(AimDirection(f));
+            const float directionF[3] = {direction.x, direction.y, direction.z};
+            // Cooldown is reported in the transaction. Only the swing is conditional.
+            const bool onCooldown = live->ItemAttackOnCooldown(held.name);
+            live->Actions().SendSpearAttack(eyeF, directionF);
+            player.Actor().get<UseClock>().delayAirUse();
+            if (!onCooldown) {
+                swing();
+                live->Actions().SendSwingArm("attack");
+            }
+        } else if (aimsAtEntity && !intercepted) {
+            const float click[3] = {static_cast<float>(aimHit.point.x), static_cast<float>(aimHit.point.y),
+                                    static_cast<float>(aimHit.point.z)};
+            live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
+        }
+        live->SetAttackOffhand(false);
+    }
+
+    void Player::BreakCreative(GameSession* live, const ui::HudItem& held) {
+        const auto button = player.Actor().get<AttackInput>();
+        if (!live || !(button.held || button.pressed) || !TrackCreativeHold(*live, held)) {
+            heldDestroy.Reset();
             return;
         }
-        constexpr double tickSeconds = 0.05;
-        if (!attackHeld)
-            breakDelayTicks = 0;
-        while (breakDelayTicks > 0 && breakClock >= tickSeconds) {
-            breakClock -= tickSeconds;
-            --breakDelayTicks;
+        std::optional<helddestroy::Target> target;
+        if (aimHit.kind == AimHit::Kind::Block)
+            target = helddestroy::Target{{aimHit.bx, aimHit.by, aimHit.bz}, aimHit.face};
+        if (!button.pressed) {
+            heldDestroy.Sample(target, player.TravelDistance(), player.TraveledLastTick());
+            return;
         }
-        // The server can finish a break before local prediction. Check the original cell
-        // before following the ray through the new hole, including frames with no hit.
-        const auto interrupted = [&](uint16_t id, bool loaded) {
-            if (loaded && id == mining.targetBlock)
-                return false;
-            StopBreaking(live);
-            breakClock = 0.0;
-            breakDelayTicks = 5;
-            return true;
-        };
-        if (live && attackHeld && breaking) {
-            bool loaded = false;
-            const auto id = live->NetLevel().GetBlock(bkx, bky, bkz, loaded);
-            if (interrupted(id, loaded))
-                return;
-        }
-        if (live && attackHeld && !live->World().Adventure().immutableWorld &&
-            aimHit.kind == AimHit::Kind::Block) {
-            const bool newTarget = !breaking || aimHit.bx != bkx || aimHit.by != bky || aimHit.bz != bkz;
-            bool startingAuthoritativeBreak = false;
-            if (newTarget && breaking)
-                StopBreaking(live);
-            if (newTarget && breakDelayTicks == 0 &&
-                !dispatchModInteract(abi::InteractKind::StartBreak, aimHit.bx, aimHit.by, aimHit.bz,
-                                     aimHit.face, 0)) {
-                if (ExtinguishTargetFire(*live, aimHit.bx, aimHit.by, aimHit.bz, aimHit.face)) {
-                    live->EndBlockActionTick();
-                    breakClock = 0.0;
-                    breakDelayTicks = 5;
-                } else {
-                    bool loaded = false;
-                    const auto target = live->NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
-                    if (!loaded || !target)
-                        return;
-                    const std::string targetName = blockPalette.Name(target);
-                    const auto customHardness = serverBlocks.MiningHardness(targetName);
-                    if (MayStartBreaking(*live, held, targetName) &&
-                        destroy::Lookup(targetName, customHardness).hardness >= 0.0f) {
-                        bkx = aimHit.bx;
-                        bky = aimHit.by;
-                        bkz = aimHit.bz;
-                        bkFace = aimHit.face;
-                        mining.targetBlock = target;
-                        breaking = true;
-                        breakProgress = 0.0f;
-                        startingAuthoritativeBreak = live->ServerAuthoritativeBlockBreaking();
-                        breakClock = customHardness == 0.0f ? tickSeconds : std::min(breakClock, tickSeconds);
-                        hitTicks = 0;
-                        live->Actions().SendBreakAction(0, bkx, bky, bkz, bkFace);
-                    }
-                }
-            }
-            while (breaking && (startingAuthoritativeBreak || breakClock >= tickSeconds)) {
-                bool loaded = false;
-                const uint16_t id = live->NetLevel().GetBlock(bkx, bky, bkz, loaded);
-                if (interrupted(id, loaded))
-                    return;
-                const std::string blockName = blockPalette.Name(id);
-                const auto customHardness = serverBlocks.MiningHardness(blockName);
-                const LevelCollision world(live->NetLevel(),
-                                           levelRenderer ? &levelRenderer->Blocks() : nullptr);
-                const float step =
-                    BreakStep(*live, held, blockName, player.State().onGround, EyeInWater(world, eye));
-                // StartBreak marks time zero. Only instant breaks can finish in that input.
-                // Idle time or time spent on a previous target cannot count towards this block.
-                if (startingAuthoritativeBreak && step < 0.99999f) {
-                    breakClock = 0.0;
-                    live->EndBlockActionTick();
-                    break;
-                }
-                // Chaining one-tick blocks still consumes one tick per block at high frame rates.
-                if (breakClock < tickSeconds)
-                    break;
-                breakClock -= tickSeconds;
-                startingAuthoritativeBreak = false;
-                SwingHand();
-                if (!live->ServerAuthoritativeBlockBreaking())
-                    live->Actions().SendBreakAction(18, bkx, bky, bkz, bkFace);
-                else
-                    live->Actions().SendBreakAction(27, bkx, bky, bkz, bkFace);
-                breakProgress += step;
-                HitBlock(mining, id, blockName);
-                if (breakProgress >= 0.99999f) {
-                    live->Actions().SendBreakAction(26, bkx, bky, bkz, bkFace);
-                    if (!live->ServerAuthoritativeBlockBreaking())
-                        live->Actions().SendBreakAction(2, bkx, bky, bkz, bkFace);
-                    FinishBlockBreak(*live, bkx, bky, bkz, blockName);
-                    breaking = false;
-                    breakProgress = 0.0f;
-                    localCrack.active = false;
-                    live->ClearCrack(bkx, bky, bkz);
-                    SwingHand();
-                    // A positive custom hardness cleared in one tick can chain while Attack is held.
-                    breakDelayTicks = hitTicks > 1 || customHardness == 0.0f ? 5 : 0;
-                } else {
-                    localCrack = {breakProgress > 0.0f,
-                                  bkx,
-                                  bky,
-                                  bkz,
-                                  std::clamp(static_cast<int>(breakProgress * 10.0f), 0, 9),
-                                  std::clamp(breakProgress, 0.0f, 1.0f)};
-                }
-                live->EndBlockActionTick();
-            }
-            if (swingClock > 0.3) {
-                swingClock = 0;
-                live->Actions().SendSwingArm("mine");
-            }
-        } else if (breaking) {
-            StopBreaking(live);
-        } else {
-            localCrack.active = false;
+        heldDestroy.Reset();
+        if (target && BreakCreativeTarget(*live, *target)) {
+            heldDestroy.BrokeOnPress(player.TickCount(), player.TravelDistance());
+            live->EndBlockActionTick();
         }
     }
 
+    void Player::BreakSurvival(GameSession& live, const ui::HudItem& held) {
+        const auto actor = player.Actor();
+        const bool aims = aimHit.kind == AimHit::Kind::Block && !live.World().Adventure().immutableWorld;
+        if (aims)
+            actor.emplace_or_replace<AimedBlock>(glm::ivec3{aimHit.bx, aimHit.by, aimHit.bz}, aimHit.face);
+        else
+            actor.remove<AimedBlock>();
+        if (StopSurvivalBreak(live))
+            return;
+        Run(bedrockBlockBreaking.start);
+        StartSurvivalBreak(live, held);
+        const auto& clock = actor.get<BreakClock>();
+        while (const auto* breaking =
+                   clock.elapsed >= BreakClock::kTick ? actor.try_get<BreakingBlock>() : nullptr) {
+            actor.emplace_or_replace<MiningSpeed>(SpeedOf(live, held, breaking->block));
+            Run(bedrockBlockBreaking.mine);
+            ReportMining(live, actor.get<MiningStep>());
+        }
+        ShowCrack();
+        if (aims && actor.get<AttackInput>().held)
+            SwingWhileMining(live);
+    }
+
+    // The server can finish a break first. The rest of the frame must not mine through the new hole.
+    bool Player::StopSurvivalBreak(GameSession& live) {
+        const auto actor = player.Actor();
+        const auto* breaking = actor.try_get<BreakingBlock>();
+        bool loaded = false;
+        const bool replaced =
+            breaking && (live.NetLevel().GetBlock(breaking->cell.x, breaking->cell.y, breaking->cell.z,
+                                                  loaded) != breaking->block ||
+                         !loaded);
+        movement::setFlag<BlockReplaced>(*actor.registry(), actor, replaced);
+        Run(bedrockBlockBreaking.stop);
+        const auto* request = actor.try_get<StopBreakRequest>();
+        if (!request)
+            return false;
+        const bool endsFrame = *request == StopBreakRequest::Replaced;
+        StopBreaking(&live);
+        return endsFrame;
+    }
+
+    void Player::StartSurvivalBreak(GameSession& live, const ui::HudItem& held) {
+        const auto actor = player.Actor();
+        auto* request = actor.try_get<StartBreakRequest>();
+        if (!request)
+            return;
+        if (!AcceptBreak(live, held, *request)) {
+            actor.remove<StartBreakRequest>();
+            return;
+        }
+        const auto [cell, face, block, startsAtZero] = *request;
+        Run(startBreak);
+        live.Actions().SendBreakAction(0, cell.x, cell.y, cell.z, face);
+        if (startsAtZero)
+            live.EndBlockActionTick();
+    }
+
+    bool Player::AcceptBreak(GameSession& live, const ui::HudItem& held, StartBreakRequest& request) {
+        const auto actor = player.Actor();
+        const glm::ivec3 cell = request.cell;
+        if (dispatchModInteract(abi::InteractKind::StartBreak, cell.x, cell.y, cell.z, request.face, 0))
+            return false;
+        if (ExtinguishTargetFire(live, cell.x, cell.y, cell.z, request.face)) {
+            live.EndBlockActionTick();
+            actor.get<BreakClock>().elapsed = 0.0;
+            actor.emplace_or_replace<BreakDelay>();
+            return false;
+        }
+        bool loaded = false;
+        request.block = live.NetLevel().GetBlock(cell.x, cell.y, cell.z, loaded);
+        if (!loaded || !request.block)
+            return false;
+        const std::string name = blockPalette.Name(request.block);
+        if (!MayStartBreaking(live, held, name) ||
+            destroy::Lookup(name, serverBlocks.MiningHardness(name)).hardness < 0.0f)
+            return false;
+        const MiningSpeed speed = SpeedOf(live, held, request.block);
+        actor.emplace_or_replace<MiningSpeed>(speed);
+        // A server that counts the ticks gives the first one no progress, unless it ends the break.
+        request.startsAtZero =
+            live.ServerAuthoritativeBlockBreaking() && speed.perTick < BreakingBlock::kBroken;
+        return true;
+    }
+
+    MiningSpeed Player::SpeedOf(GameSession& live, const ui::HudItem& held, uint16_t block) const {
+        const std::string name = blockPalette.Name(block);
+        const LevelCollision world(live.NetLevel(), levelRenderer ? &levelRenderer->Blocks() : nullptr);
+        const bool inWater = EyeInWater(world, glm::vec3(player.AimEye()));
+        return {BreakStep(live, held, name, player.State().onGround, inWater),
+                serverBlocks.MiningHardness(name) == 0.0f};
+    }
+
+    void Player::ReportMining(GameSession& live, const MiningStep& step) {
+        const auto& [cell, face, block, progress, hits] = step.target;
+        const bool authoritative = live.ServerAuthoritativeBlockBreaking();
+        const std::string name = blockPalette.Name(block);
+        SwingHand();
+        live.Actions().SendBreakAction(authoritative ? 27 : 18, cell.x, cell.y, cell.z, face);
+        HitBlock(step.target, name);
+        if (step.finished) {
+            live.Actions().SendBreakAction(26, cell.x, cell.y, cell.z, face);
+            if (!authoritative)
+                live.Actions().SendBreakAction(2, cell.x, cell.y, cell.z, face);
+            FinishBlockBreak(live, cell.x, cell.y, cell.z, name);
+            live.ClearCrack(cell.x, cell.y, cell.z);
+            SwingHand();
+        }
+        live.EndBlockActionTick();
+    }
+
+    void Player::ShowCrack() {
+        const auto* breaking = player.Actor().try_get<BreakingBlock>();
+        if (!breaking) {
+            localCrack.active = false;
+            return;
+        }
+        const auto& [cell, face, block, progress, hits] = *breaking;
+        localCrack = {progress > 0.0f,
+                      cell.x,
+                      cell.y,
+                      cell.z,
+                      std::clamp(static_cast<int>(progress * 10.0f), 0, 9),
+                      std::clamp(progress, 0.0f, 1.0f)};
+    }
 }

@@ -3,7 +3,7 @@
 // activation rules of PlayerControllerMP.onPlayerRightClick.
 #include "network/java/1.8.9/JavaCreative189.hpp"
 #include "network/java/JavaWindows.hpp"
-#include "world/movement/java/1.8.9/Interaction.hpp"
+#include "world/movement/java/InteractionRules.hpp"
 #include "client/systems/text/JavaFont189.hpp"
 
 #include <cstdlib>
@@ -11,7 +11,7 @@
 #include <map>
 
 using namespace perlin::java;
-namespace rules = perlin::physics::java189::interact;
+static const auto& rules = perlin::physics::interact::java189Rules;
 static int checks = 0;
 static void Check(bool ok, const char* what) {
     ++checks;
@@ -183,54 +183,54 @@ static void Placement() {
         world[{x, y, z}] = static_cast<uint16_t>(id << 4 | meta);
     };
     set(0, 63, 0, 2);
-    Check(!rules::CanPlaceAt(32, 0, 64, 0, 1, get), "dead bushes need sand, clay or dirt");
+    Check(!rules.CanPlaceAt(32, 0, 64, 0, 1, get), "dead bushes need sand, clay or dirt");
     set(0, 63, 0, 12);
-    Check(rules::CanPlaceAt(32, 0, 64, 0, 1, get), "dead bush on sand");
-    Check(!rules::CanPlaceAt(83, 0, 64, 0, 1, get), "reeds need water beside the ground");
+    Check(rules.CanPlaceAt(32, 0, 64, 0, 1, get), "dead bush on sand");
+    Check(!rules.CanPlaceAt(83, 0, 64, 0, 1, get), "reeds need water beside the ground");
     set(1, 63, 0, 9);
-    Check(rules::CanPlaceAt(83, 0, 64, 0, 1, get), "reeds beside water");
-    Check(rules::CanPlaceAt(81, 0, 64, 0, 1, get), "cactus on sand");
+    Check(rules.CanPlaceAt(83, 0, 64, 0, 1, get), "reeds beside water");
+    Check(rules.CanPlaceAt(81, 0, 64, 0, 1, get), "cactus on sand");
     set(1, 64, 0, 1);
-    Check(!rules::CanPlaceAt(81, 0, 64, 0, 1, get), "cactus with a solid neighbour");
+    Check(!rules.CanPlaceAt(81, 0, 64, 0, 1, get), "cactus with a solid neighbour");
     world.clear();
     set(0, 63, 0, 1);
     set(1, 63, 0, 1);
     set(2, 63, 0, 1);
     set(3, 63, 0, 1);
     set(1, 64, 0, 54);
-    Check(rules::CanPlaceAt(54, 0, 64, 0, 1, get), "a chest beside a single chest");
+    Check(rules.CanPlaceAt(54, 0, 64, 0, 1, get), "a chest beside a single chest");
     set(2, 64, 0, 54);
-    Check(!rules::CanPlaceAt(54, 0, 64, 0, 1, get), "no chest beside a double chest");
+    Check(!rules.CanPlaceAt(54, 0, 64, 0, 1, get), "no chest beside a double chest");
     set(5, 64, 0, 81);
-    Check(!rules::CanPlaceAt(63, 4, 64, 0, 1, get), "no signs beside cactus");
-    Check(rules::CanPlaceAt(175, 0, 64, 5, 1,
-                            [&](int x, int y, int z) {
-                                return y == 63 ? uint16_t(2 << 4) : get(x, y, z);
-                            }),
+    Check(!rules.CanPlaceAt(63, 4, 64, 0, 1, get), "no signs beside cactus");
+    Check(rules.CanPlaceAt(175, 0, 64, 5, 1,
+                           [&](int x, int y, int z) {
+                               return y == 63 ? uint16_t(2 << 4) : get(x, y, z);
+                           }),
           "double plant on grass under air");
-    Check(rules::CanPlaceAt(
+    Check(rules.CanPlaceAt(
               39, 9, 64, 9, 1,
               [&](int, int y, int) {
                   return y == 63 ? uint16_t(1 << 4) : uint16_t(0);
               },
               4) &&
-              !rules::CanPlaceAt(
+              !rules.CanPlaceAt(
                   39, 9, 64, 9, 1,
                   [&](int, int y, int) {
                       return y == 63 ? uint16_t(1 << 4) : uint16_t(0);
                   },
                   15),
           "mushrooms need light below 13 off mycelium");
-    Check(rules::BlockActivates(63 << 4, -1, 0, true, false), "signs activate on the client");
-    Check(!rules::BlockActivates(137 << 4, -1, 0, true, false) &&
-              rules::BlockActivates(137 << 4, -1, 0, true, true, true) &&
-              !rules::BlockActivates(137 << 4, -1, 0, true, true, false),
+    Check(rules.BlockActivates(63 << 4, -1, 0, true, false), "signs activate on the client");
+    Check(!rules.BlockActivates(137 << 4, -1, 0, true, false) &&
+              rules.BlockActivates(137 << 4, -1, 0, true, true, true) &&
+              !rules.BlockActivates(137 << 4, -1, 0, true, true, false),
           "command blocks need creative and the tile entity");
-    Check(!rules::BlockActivates(140 << 4, 38, 0, true, false, true, false),
+    Check(!rules.BlockActivates(140 << 4, 38, 0, true, false, true, false),
           "a filled flower pot does not take a plant");
-    Check(rules::DefaultCollision(93) && rules::DefaultCollision(93)->maxY == 0.125, "repeaters collide");
-    Check(!rules::DefaultCollision(176), "banners do not collide");
-    Check(rules::MaterialReplaceable(78) && !rules::MaterialSolid(144), "materials");
+    Check(rules.block(93).box && rules.block(93).box->y1 == 0.125, "repeaters collide");
+    Check(!rules.block(176).box, "banners do not collide");
+    Check(rules.block(78).replaceable && !rules.block(144).solid, "materials");
 }
 
 static void Font() {

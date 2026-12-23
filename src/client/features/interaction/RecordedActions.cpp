@@ -1,17 +1,19 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
+#include "client/systems/player/component/BreakClock.hpp"
 #include "protocol/Packets.hpp"
 
 #include <algorithm>
+#include <array>
 
 namespace perlin::interaction {
     namespace {
-        LocalCrack CrackOf(const Mining& mining, bool java) {
+        LocalCrack CrackOf(const BreakingBlock& mining, bool java) {
             // Java shows the first crack one tenth later.
             const int stage = static_cast<int>(mining.progress * 10.0f) - (java ? 1 : 0);
             return {java ? stage >= 0 : mining.progress > 0.0f,
-                    mining.x,
-                    mining.y,
-                    mining.z,
+                    mining.cell.x,
+                    mining.cell.y,
+                    mining.cell.z,
                     std::clamp(stage, 0, 9),
                     std::clamp(mining.progress, 0.0f, 1.0f)};
         }
@@ -22,7 +24,7 @@ namespace perlin::interaction {
     void Player::PlayRecordedActions(GameSession& live) {
         if (recordedSession != &live) {
             recordedSession = &live;
-            recorded = {};
+            recorded.reset();
         }
         const bool java = live.gameEdition() == SessionEdition::Java;
         using Event = GameSession::ReplayClientEvent;
@@ -44,30 +46,24 @@ namespace perlin::interaction {
             }
         }
         // Java only reports the start and the end of a break, so its ticks follow the playback.
-        if (java && recorded.breaking && !view.seeking) {
-            constexpr double tickSeconds = 0.05;
-            recorded.breakClock += view.playedSeconds;
-            for (; recorded.breaking && recorded.breakClock >= tickSeconds;
-                 recorded.breakClock -= tickSeconds)
+        if (java && recorded && !view.seeking) {
+            recordedElapsed += view.playedSeconds;
+            for (; recorded && recordedElapsed >= BreakClock::kTick; recordedElapsed -= BreakClock::kTick)
                 TickRecordedMining(live);
         }
-        localCrack = recorded.breaking ? CrackOf(recorded, java) : LocalCrack{};
+        localCrack = recorded ? CrackOf(*recorded, java) : LocalCrack{};
     }
 
     void Player::PlayRecordedBlockAction(GameSession& live, const GameSession::ReplayClientEvent& event) {
         const bool java = live.gameEdition() == SessionEdition::Java;
-        const bool same =
-            recorded.breaking && event.x == recorded.x && event.y == recorded.y && event.z == recorded.z;
+        const glm::ivec3 cell{event.x, event.y, event.z};
+        const bool same = recorded && recorded->cell == cell;
         const auto start = [&] {
-            recorded = {};
-            recorded.breaking = true;
-            recorded.x = event.x;
-            recorded.y = event.y;
-            recorded.z = event.z;
-            recorded.face = event.face;
+            recorded = BreakingBlock{.cell = cell, .face = event.face};
+            recordedElapsed = 0.0;
         };
         const auto finish = [&] {
-            recorded.breaking = false;
+            recorded.reset();
             if (view.seeking)
                 return;
             if (!java)
@@ -93,35 +89,38 @@ namespace perlin::interaction {
                 finish();
             break;
         case proto::Action::AbortBreak:
-            recorded.breaking = false;
+            recorded.reset();
             break;
         default:
             break;
         }
     }
 
-    float Player::RecordedBreakStep(GameSession& live) const {
+    float Player::RecordedBreakStep(GameSession& live) {
         if (SessionGameMode(live) == ui::GameMode::Creative)
             return 1.0f;
-        const int x = recorded.x, y = recorded.y, z = recorded.z;
+        const auto [x, y, z] = std::array{recorded->cell.x, recorded->cell.y, recorded->cell.z};
         if (live.gameEdition() == SessionEdition::Java)
-            return JavaRelativeHardness(live, x, y, z, live.NetLevel().GetJavaBlock(x, y, z).value_or(0));
+            return Java(live).miningStep(live, {x, y, z});
         // A recording does not say what the player stood in. Most blocks are mined from dry ground.
         return BreakStep(live, player.Equipped().held(), BlockNameAt(live, x, y, z), true, false);
     }
 
     void Player::TickRecordedMining(GameSession& live) {
         bool loaded = false;
-        const uint16_t block = live.NetLevel().GetBlock(recorded.x, recorded.y, recorded.z, loaded);
+        const uint16_t block =
+            live.NetLevel().GetBlock(recorded->cell.x, recorded->cell.y, recorded->cell.z, loaded);
         if (!loaded || block == 0) {
-            recorded.breaking = false;
+            recorded.reset();
             return;
         }
-        recorded.progress += RecordedBreakStep(live);
+        recorded->progress += RecordedBreakStep(live);
         if (view.seeking)
             return;
         if (live.gameEdition() == SessionEdition::Bedrock)
             SwingHand();
-        HitBlock(recorded, block, blockPalette.Name(block));
+        recorded->block = block;
+        ++recorded->hits;
+        HitBlock(*recorded, blockPalette.Name(block));
     }
 }
