@@ -660,6 +660,15 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
         SyncUwpCursor();
 #else
         ApplyNativeCursorRequest();
+#ifdef SDL_PLATFORM_MACOS
+        // macOS does not give the pointer back to an application in the background. It would stay at
+        // one point, clicks included. Moving it to where it already is attaches it to the mouse again.
+        if (!SDL_GetWindowRelativeMouseMode(window)) {
+            float x = 0, y = 0;
+            SDL_GetGlobalMouseState(&x, &y);
+            SDL_WarpMouseGlobal(x, y);
+        }
+#endif
 #endif
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:

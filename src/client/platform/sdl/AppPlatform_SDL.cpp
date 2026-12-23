@@ -839,7 +839,8 @@ void AppPlatform_SDL::PumpFrame() {
 #ifndef PERLIN_UWP
         ApplyNativeCursorRequest();
 #endif
-        if (in.TakeCursorCenter() && !cursorCaptured && !touchMode && !args.hidden) {
+        // A menu opened in the background waits, so the pointer is not pulled out of another window.
+        if (WindowFocused() && in.TakeCursorCenter() && !cursorCaptured && !touchMode && !args.hidden) {
 #ifdef PERLIN_UWP
             // WinRT does not implement pointer warping. Center only the
             // controller's virtual pointer; keep physical coordinates honest.
