@@ -73,22 +73,16 @@ static void CheckInventoryHoverText() {
     item.lore = {"{not JSON", R"({"text":"literal"})"};
     CHECK(InventoryHoverText(item, "Stick") == "§6Wand\n§5§o{not JSON\n§5§o{\"text\":\"literal\"}");
 
-    const auto signature = [](const HudItem& first, const HudItem& second) {
-        std::string result;
-        AppendInventoryTextSignature(result, first);
-        AppendInventoryTextSignature(result, second);
-        return result;
-    };
     HudItem other = item;
     other.lore[0] = "{new data";
-    CHECK(signature(item, other) != signature(other, item));
+    CHECK(!(item == other));
     other = item;
     other.customName = "§6Book";
-    CHECK(signature(item, other) != signature(other, item));
+    CHECK(!(item == other));
     item.lore = {"ab", "c"};
     other = item;
     other.lore = {"a", "bc"};
-    CHECK(signature(item, other) != signature(other, item));
+    CHECK(!(item == other));
 }
 
 int main(int argc, char** argv) {

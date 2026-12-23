@@ -146,9 +146,9 @@ namespace perlin::ui {
         Builder().Add(std::move(n));
     }
 
-    void SceneWriter::BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
-                               const std::string& id, bool clip, float scroll, const BoxSound& sound,
-                               bool inheritedClip, std::string_view animatedWidgetPath) {
+    SceneNode& SceneWriter::BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
+                                     const std::string& id, bool clip, float scroll, const BoxSound& sound,
+                                     bool inheritedClip, std::string_view animatedWidgetPath) {
         count++;
         SceneNode n;
         n.kind = SceneNode::Box;
@@ -166,10 +166,11 @@ namespace perlin::ui {
         n.w = w;
         n.h = h;
         n.z = z == kAutoZ ? "auto" : std::to_string(z);
-        Builder().Begin(std::move(n));
+        SceneNode& box = Builder().Begin(std::move(n));
         origins.emplace_back(ox, oy);
         ox = ax;
         oy = ay + scroll;
+        return box;
     }
 
     void SceneWriter::BeginLayer(int z, const std::string& layer) {
@@ -499,8 +500,8 @@ namespace perlin::ui {
             return std::nullopt;
         }
 
-        // `slot` names the inventory slot the button is part of, if any.
-        std::string ButtonCommand(const LNode& n, const std::string& slot = {}) {
+        // `slot` is the inventory slot the button is part of, if any.
+        SceneHit ButtonCommand(const LNode& n, std::optional<SlotRef> slot = {}) {
             const json::Value* maps = n.Get("button_mappings");
             if (!maps || !maps->IsArray())
                 return {};
@@ -509,7 +510,7 @@ namespace perlin::ui {
                 if (!to || !to->IsString())
                     continue;
                 if (auto command = FormCommand(n, to->StringOrEmpty()))
-                    return *std::move(command);
+                    return {*std::move(command), {}};
             }
             for (const json::Value& m : maps->ArrayOrEmpty()) {
                 const json::Value* to = PointerButtonMapping(m) ? m.Find("to_button_id") : nullptr;
@@ -517,20 +518,21 @@ namespace perlin::ui {
                     continue;
                 const bool autoPlace = to->StringOrEmpty() == "button.container_auto_place_one";
                 if (to->StringOrEmpty() == "button.drop_all" && ChestDropPress(n, m))
-                    return "k" + std::to_string(n.index);
+                    return {{}, SlotRef{SlotPart::Container, n.index}};
                 if (!autoPlace && to->StringOrEmpty() != "button.container_take_all_place_all")
                     continue;
-                if (!autoPlace && !slot.empty())
-                    return slot;
+                if (!autoPlace && slot)
+                    return {{}, *slot};
                 if (n.collection == "container_items" || n.collection == "virtual_container_items")
-                    return (autoPlace ? "one:k" : "k") + std::to_string(n.index);
+                    return autoPlace ? SceneHit{{}, ControlRef{ControlKind::PlaceOne, n.index}}
+                                     : SceneHit{{}, SlotRef{SlotPart::Container, n.index}};
                 if (n.collection == "inventory_items")
-                    return "s" + std::to_string(9 + n.index);
+                    return {{}, SlotRef{SlotPart::Inventory, 9 + n.index}};
                 if (n.collection == "hotbar_items")
-                    return "s" + std::to_string(n.index);
+                    return {{}, SlotRef{SlotPart::Inventory, n.index}};
             }
-            if (!slot.empty() && !maps->ArrayOrEmpty().empty())
-                return slot;
+            if (slot && !maps->ArrayOrEmpty().empty())
+                return {{}, *slot};
             for (const json::Value& m : maps->ArrayOrEmpty()) {
                 const json::Value* to = PointerButtonMapping(m) ? m.Find("to_button_id") : nullptr;
                 if (!to || !to->IsString() || to->StringOrEmpty().empty() || to->StringOrEmpty()[0] == '$')
@@ -541,8 +543,9 @@ namespace perlin::ui {
                     from->IsString() && from->StringOrEmpty() != "button.menu_select" &&
                     from->StringOrEmpty() != "button.menu_ok")
                     continue;
-                return "jb:" + to->StringOrEmpty() +
-                       (n.index >= 0 ? ":" + std::to_string(n.index) : std::string());
+                return {"jb:" + to->StringOrEmpty() +
+                            (n.index >= 0 ? ":" + std::to_string(n.index) : std::string()),
+                        {}};
             }
             return {};
         }
@@ -608,7 +611,7 @@ namespace perlin::ui {
                 if (!to)
                     continue;
                 if (auto command = FormCommand(root, to->StringOrEmpty()); command && !command->empty())
-                    return *std::move(command);
+                    return {*std::move(command), {}};
             }
         for (const auto& child : root.kids)
             if (auto command = ShortcutCommand(*child, source); !command.empty())
@@ -649,7 +652,7 @@ namespace perlin::ui {
             return FormContentState::Present;
         if (anim.TransitionActive("screen.entrance_push") ||
             PendingFormControl(root, false, [](const LNode& n) {
-                return n.enabled && n.type == "button" && ButtonCommand(n).starts_with("fb:");
+                return n.enabled && n.type == "button" && ButtonCommand(n).id.starts_with("fb:");
             }))
             return FormContentState::Pending;
         return FormContentState::Missing;
@@ -722,9 +725,9 @@ namespace perlin::ui {
         }
     }
 
-    std::string_view SceneEmitter::FirePointerAction(AnimHost* host, const std::string& command,
+    std::string_view SceneEmitter::FirePointerAction(AnimHost* host, const SceneHit& hit,
                                                      bool secondary) const {
-        const auto it = pointerActions.find(command);
+        const auto it = pointerActions.find(hit);
         if (it == pointerActions.end())
             return {};
         const auto& action = secondary ? it->second.secondary : it->second.primary;
@@ -735,12 +738,12 @@ namespace perlin::ui {
 
     void SceneEmitter::VisitButton(const LNode& n, SceneWriter& out) {
         const bool enabled = n.enabled;
-        const std::string command = enabled ? ButtonCommand(n, currentSlot) : std::string();
+        const SceneHit command = enabled ? ButtonCommand(n, currentSlot) : SceneHit{};
         // A pack can build a slot from a plain panel, which leaves its button to stand for the slot.
-        if (slotNamer && currentSlot.empty() && !command.empty())
+        if (slotFinder && !currentSlot && !command.Empty())
             slotHoverText[command] = HasHoverText(n);
         if (const auto* mappings = n.Get("button_mappings");
-            emitLayout == EmitLayout::Chest && !command.empty() && mappings) {
+            emitLayout == EmitLayout::Chest && !command.Empty() && mappings) {
             auto& actions = pointerActions[command];
             for (const auto& mapping : mappings->ArrayOrEmpty()) {
                 if (!PointerButtonMapping(mapping))
@@ -767,16 +770,16 @@ namespace perlin::ui {
         const bool hasLocked = !enabled && !lockedName.empty() && FindKid(n, lockedName) != nullptr;
         // A form button shows its hover artwork even when nothing is mapped to it. The backend lets
         // clicks on such a button through to the controls behind it.
-        const bool pointed =
-            !command.empty() || !currentSlot.empty() || (enabled && emitLayout == EmitLayout::Screen);
+        const bool pointed = !command.Empty() || currentSlot || (enabled && emitLayout == EmitLayout::Screen);
         const bool hasHover = enabled && pointed && FindKid(n, hoverName) != nullptr;
         const bool hasPressed = enabled && emitLayout == EmitLayout::Screen && pressedName != hoverName &&
                                 pressedName != defName && FindKid(n, pressedName) != nullptr;
-        const BoxSound sound = command.empty() && currentSlot.empty() ? BoxSound() : SoundOf(n);
+        const BoxSound sound = command.Empty() && !currentSlot ? BoxSound() : SoundOf(n);
         const char* cls = pointed ? "bt" : "";
         if (HasAnimatedArtwork(n)) {
-            out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, cls, command, false, 0.0f, sound, false,
-                         pointed && enabled ? std::string_view(n.instanceKey) : std::string_view{});
+            out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, cls, command.id, false, 0.0f, sound,
+                         false, pointed && enabled ? std::string_view(n.instanceKey) : std::string_view{})
+                .target = command.target;
             for (const auto& kid : n.kids)
                 if (kid->visible && kid->paint)
                     Visit(*kid, out);
@@ -790,7 +793,8 @@ namespace perlin::ui {
         };
         // "up" artwork gives way to the pressed one while the button is held.
         const std::string released = hasPressed ? " up" : "";
-        out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, cls, command, false, 0.0f, sound);
+        out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, cls, command.id, false, 0.0f, sound).target =
+            command.target;
         for (const auto& kid : n.kids) {
             if (!kid->visible)
                 continue;
@@ -1259,8 +1263,8 @@ namespace perlin::ui {
     void SceneEmitter::VisitPlaced(const LNode& n, SceneWriter& out) {
         // Only reject bounded paint. Labels, overflowing children, slot mappings and
         // interaction targets can extend beyond a nominal control rectangle.
-        if (!paintingRow && scrollClip && !slotNamer && currentSlot.empty() && elements.empty() &&
-            n.IsImage() && n.kids.empty() && n.w > 0 && n.h > 0 &&
+        if (!paintingRow && scrollClip && !slotFinder && !currentSlot && elements.empty() && n.IsImage() &&
+            n.kids.empty() && n.w > 0 && n.h > 0 &&
             (n.ay + contentDelta + n.h < scrollClip->ay - 1 ||
              n.ay + contentDelta > scrollClip->ay + scrollClip->h + 1 || n.ax + n.w < scrollClip->ax - 1 ||
              n.ax > scrollClip->ax + scrollClip->w + 1) &&
@@ -1269,14 +1273,14 @@ namespace perlin::ui {
         if (activeEdit && activeEdit->hidePlaceholder && !activeEdit->placeholder.empty() &&
             n.id == activeEdit->placeholder)
             return;
-        if (slotNamer && currentSlot.empty() && n.enabled) {
-            if (const std::string slot = slotNamer(n); !slot.empty() && !ContainsSlotPanel(n)) {
-                out.BeginBox(n.ax, n.ay, n.w, n.h, TopLayer(n), "slot", slot, false);
+        if (slotFinder && !currentSlot && n.enabled) {
+            if (const auto slot = slotFinder(n); slot && !ContainsSlotPanel(n)) {
+                out.BeginBox(n.ax, n.ay, n.w, n.h, TopLayer(n), "slot", {}, false).target = *slot;
                 currentSlot = slot;
                 Visit(n, out);
-                currentSlot.clear();
+                currentSlot.reset();
                 out.EndBox();
-                slotHoverText[slot] = HasHoverText(n);
+                slotHoverText[{{}, *slot}] = HasHoverText(n);
                 return;
             }
         }

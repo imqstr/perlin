@@ -1,5 +1,6 @@
 #include "client/ui/HoverItems.hpp"
 #include "client/screen/screens/HudScreen.hpp"
+#include "client/screen/screens/inventory/windows/InventoryWindow.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
@@ -351,20 +352,21 @@ namespace perlin::selftest {
             options.craftingLayout = static_cast<decltype(options.craftingLayout)>(1);
             r.session->InjectIncoming(options.kId, net::Encode(options));
             r.inventory.ApplyServerOptions(*r.session);
-            t.Check(r.inventory.creative.tab == ui::kCreativeSearchTab && r.inventory.book &&
-                        r.inventory.recipeFilter,
+            t.Check(r.inventory.creative.tab == ui::kCreativeSearchTab && r.inventory.book.open &&
+                        r.inventory.book.onlyCraftable,
                     "inventory options select the server tab, book layout and craftable filter");
-            r.inventory.book = false;
+            r.inventory.book.open = false;
             r.inventory.ApplyServerOptions(*r.session);
-            t.Check(!r.inventory.book, "unchanged server preferences do not overwrite subsequent UI input");
-            r.inventory.workbench = true;
+            t.Check(!r.inventory.book.open,
+                    "unchanged server preferences do not overwrite subsequent UI input");
+            r.inventory.window = &ui::workbenchWindow;
             r.inventory.ApplyServerOptions(*r.session);
-            t.Check(!r.inventory.book, "crafting-table layout is independent of inventory layout");
+            t.Check(!r.inventory.book.open, "crafting-table layout is independent of inventory layout");
             options.craftingLayout = static_cast<decltype(options.craftingLayout)>(3);
             options.filtering = false;
             r.session->InjectIncoming(options.kId, net::Encode(options));
             r.inventory.ApplyServerOptions(*r.session);
-            t.Check(r.inventory.book && !r.inventory.recipeFilter,
+            t.Check(r.inventory.book.open && !r.inventory.book.onlyCraftable,
                     "a new server snapshot replaces UI preferences");
         }
         {

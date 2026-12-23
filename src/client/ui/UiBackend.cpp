@@ -423,7 +423,7 @@ namespace perlin::ui {
             const auto passes = [&](int hit) {
                 for (; hit >= 0; hit = d.rendered.hits[static_cast<size_t>(hit)].parent) {
                     const SceneNode* n = d.rendered.hits[static_cast<size_t>(hit)].node;
-                    if (!n->id.empty())
+                    if (!n->id.empty() || n->target != SceneTarget{})
                         return false;
                     if (draw::HasClass(*n, "bt"))
                         return true;
@@ -901,6 +901,10 @@ namespace perlin::ui {
     }
 
     std::string UiBackend::OverlayHover() {
+        return OverlayHit().id;
+    }
+
+    SceneHit UiBackend::OverlayHit() {
         if (!impl || !impl->slots[kSlotOverlay].current)
             return {};
         impl->UpdateAll();
@@ -908,8 +912,8 @@ namespace perlin::ui {
         int index = impl->ClickHit(d);
         for (; index >= 0; index = d.rendered.hits[static_cast<size_t>(index)].parent) {
             const SceneNode* n = HoveredNode(d.rendered, d.hover, index);
-            if (n && !n->id.empty())
-                return n->id;
+            if (n && (!n->id.empty() || n->target != SceneTarget{}))
+                return {n->id, n->target};
         }
         return {};
     }

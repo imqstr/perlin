@@ -1,29 +1,28 @@
 #pragma once
+#include "client/screen/Frame.hpp"
 #include "client/screen/OverlayScreen.hpp"
 #include "client/screen/ScreenHost.hpp"
-#include "client/screen/Frame.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
 #include "client/screen/screens/inventory/ChestScreen.hpp"
-#include "client/screen/screens/inventory/InventoryView.hpp"
-#include "client/screen/screens/inventory/CreativeScroll.hpp"
-#include "client/systems/multiplayer/java/shared/CreativeClick.hpp"
+#include "client/screen/screens/inventory/CreativePage.hpp"
+#include "client/screen/screens/inventory/InventoryEdition.hpp"
+#include "client/screen/screens/inventory/InventoryPointer.hpp"
+#include "client/screen/screens/inventory/RecipeBook.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
-#include <array>
+#include "util/Env.hpp"
+
 #include <chrono>
-#include <set>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace perlin::screen {
-    struct CreativeState {
-        int tab = 0;
-        bool dollVisible = false;
-        float scroll = 0.0f;
-        bool dragging = false;
-        float dragOffset = creative_scroll::kThumbCenter;
-        std::string search, signature;
-        std::set<size_t> expandedGroups;
+    struct ShownWindow {
+        ui::InventoryView view;
+        std::string packScreen;
+        unsigned packRevision = 0;
+        bool operator==(const ShownWindow&) const = default;
     };
 
     struct InventoryScreen : OverlayScreen {
@@ -36,60 +35,63 @@ namespace perlin::screen {
         void Open(TimePoint now);
         void ApplyServerOptions(GameSession& live);
 
-        CreativeState creative;
-        bool wantsKeyboard = false;
-        bool rightDown = false, middleDown = false, previewOpened = false, bookInit = false;
-        float mouseX = 0, mouseY = 0;
-        int hoverAddr = -1, picked = -1, hover = -1;
-        std::string hoverId;
-        bool workbench = false, book = false, horse = false, chest = false;
-        bool recipeFilter = false;
-        TimePoint mountAsk;
-        int dragButton = 0;
-        std::vector<int> dragSlots;
-        int bookPage = 0;
-        int menuPage = 0;
-        std::vector<GameSession::RecipeEntry> recipeAll;
-        TimePoint recipeAt;
-        float panel[4] = {};
-        bool jsonPanel = false, closeClicked = false;
-        std::string chestScreen, chestProblem;
+        bool ShowsWorkbench() const;
+        // Whether the window leaves room for the player's model, which the HUD draws.
+        bool ShowsPlayer(bool creativeMode);
+        bool ShowsMount() const;
+
+        BedrockCreative creative;
+        JavaCreative javaCreative;
+        ui::RecipeBook book;
         ui::ChestUi chestUi;
+        const ui::InventoryWindow* window = &ui::playerWindow;
+        bool wantsKeyboard = false;
+        // Whether a pack's layout is shown instead of Perlin's.
+        bool jsonPanel = false;
+        float mouseX = 0, mouseY = 0;
 
     private:
-        // Opening consumes queued input. Keyboard and pointer events have
-        // different boundaries at the end of the opening delay.
-        static constexpr auto kOpeningDelay = std::chrono::milliseconds(150);
+        void OpenWhenAsked(GameSession* live, TimePoint now);
+        // Whether a key closes the screen.
+        bool HandleKeys(const ui::InventoryView& view, GameSession* live, bool creativeMode, bool closing);
+        void HandleSlotKey(const InputManager::Typed& typed, GameSession& live);
+        void Close(ui::Hud& hud, GameSession* live);
+        InventoryFrame ReadPointer(ui::Hud& hud, GameSession* live, int fbW, int fbH);
 
-        bool AcceptsPointer(TimePoint now, bool javaEdition) const {
-            const auto delay = javaEdition ? std::chrono::milliseconds::zero() : kOpeningDelay;
-            return now - openedAt > delay;
-        }
+        void UpdateWindow(InventoryFrame& frame, ui::InventoryView& view,
+                          const std::vector<InputEvent>& events);
+        void ReadLecternPage(ui::InventoryView& view) const;
+        void ReadRecipes(ui::InventoryView& view, GameSession* live, TimePoint now);
+        void Draw(InventoryFrame& frame, const ui::InventoryView& view, const std::string& packScreen);
+        bool OutsidePanel(glm::vec2 at, const ui::InventoryView& view, const InventoryFrame& frame) const;
+        bool TakesClicks(ui::SlotRef slot, const ui::InventoryView& view) const;
+
+        void HandleEvents(InventoryFrame& frame, const ui::InventoryView& view,
+                          const std::vector<InputEvent>& events, bool scrolling);
+        void PressInMenu(InventoryFrame& frame, const ui::InventoryView& view, const InputEvent& event,
+                         glm::vec2 at, const ui::SceneHit& hit);
+        void HandleButtons(InventoryFrame& frame, const ui::InventoryView& view);
+        void Press(InventoryFrame& frame, const ui::InventoryView& view, bool secondary);
 
         bool MatchesBinding(const InputManager::Typed& event, Action action) const {
             return screen::MatchesBinding(host.options, event, action);
         }
 
-        void UpdateInventory(ui::Hud& hud, GameSession* live, int fbW, int fbH);
-        void UpdateCreative(ui::Hud& hud, GameSession* live, int fbW, int fbH);
-        void UpdateJavaCreative(ui::Hud& hud, GameSession& live, int fbW, int fbH);
-        bool JavaCreativeKey(GameSession& live, const InputManager::Typed& t);
-        // GuiContainerCreative.selectedTabIndex is static: it survives closing the screen.
-        int javaTab = 0;
-        float javaScroll = 0.0f;
-        bool javaScrollDrag = false;
-        TimePoint javaOpenedFor{};
-        std::string javaSignature;
-        std::vector<int> javaShown;
-        int javaLoadedTab = -1;
-        std::vector<GameSession::ItemStackInfo> javaTabItems;
-        std::array<GameSession::ItemStackInfo, java::creative::kTabCount> javaTabIcons;
-
         const Host& host;
+        const InventoryEdition* edition = &InventoryEditionOf(nullptr);
+        const GameSession* editionSession = nullptr;
+        InventoryPointer pointer;
+        bool rightDown = false, middleDown = false;
+        bool closeClicked = false;
+        std::optional<Drawn<ShownWindow>> drawn;
+        float panel[4] = {}; // of the pack's layout
+        std::string packProblem;
+        int menuPage = 0;
+
+        const bool preview = PERLIN_ENV("PERLIN_PREVIEW_INVENTORY") != nullptr;
+        std::optional<TimePoint> mountAsked;
+        bool previewOpened = false, previewBookOpened = false;
         TimePoint lastWarm{};
-        GameSession::CreativeCatalog creativeCatalog;
-        uint32_t creativeCatalogVersion = ~0u;
-        GameSession* creativeCatalogSession = nullptr;
         GameSession* optionsSession = nullptr;
         uint64_t optionsSerialSeen = 0;
         bool optionsWorkbench = false;

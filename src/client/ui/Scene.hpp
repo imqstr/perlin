@@ -1,4 +1,6 @@
 #pragma once
+#include "client/ui/SceneTarget.hpp"
+
 #include <cstdint>
 #include <initializer_list>
 #include <map>
@@ -62,6 +64,7 @@ namespace perlin::ui {
 
         int kind = Box;
         std::string id;
+        SceneTarget target;
         std::string cls;
         std::string snd;
         std::string vol;
@@ -118,6 +121,7 @@ namespace perlin::ui {
     };
 
     bool SceneHasId(const SceneDoc& doc, const std::string& id, bool prefix = false);
+    bool SceneHasTarget(const SceneDoc& doc, const SceneTarget& target);
     bool SceneHasText(const SceneDoc& doc, const std::string& needle);
     std::string DumpScene(const SceneDoc& doc);
 

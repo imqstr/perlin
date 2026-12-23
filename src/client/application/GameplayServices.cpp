@@ -139,7 +139,7 @@ namespace perlin {
             rainLevel,
             thunderLevel,
             [this] {
-                return ModHost::ScreenFlags{death.IsOpen(), inventory.IsOpen(),  inventory.workbench,
+                return ModHost::ScreenFlags{death.IsOpen(), inventory.IsOpen(),  inventory.ShowsWorkbench(),
                                             pause.IsOpen(), disconnect.IsOpen(), replayStudio.MenuOpen(),
                                             pause.view};
             },

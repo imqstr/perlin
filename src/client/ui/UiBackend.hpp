@@ -65,6 +65,7 @@ namespace perlin::ui {
 
         void MouseMove(float guiX, float guiY);
         std::string OverlayHover();
+        SceneHit OverlayHit();
         std::string OverlayHoveredAnimatedWidget();
         // Where the overlay leaves room for the player's 3D model, in GUI units.
         struct PlayerPreview {

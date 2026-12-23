@@ -1,6 +1,7 @@
 #include "client/ui/SceneKit.hpp"
 #include "client/screen/screens/inventory/InventoryBindings.hpp"
 #include "client/screen/screens/inventory/ChestScreen.hpp"
+#include "client/screen/screens/inventory/windows/InventoryWindow.hpp"
 #include "util/Resources.hpp"
 #include "client/ui/AssetServices.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -30,79 +31,9 @@ namespace perlin::ui {
         const char* const kScreens[] = {"small_chest_screen", "large_chest_screen", "ender_chest_screen",
                                         "barrel_screen", "shulker_box_screen"};
 
-        bool ContainerItems(const std::string& collection) {
-            return collection == "container_items" || collection == "virtual_container_items";
-        }
-
-        int FurnaceSlot(std::string_view collection) {
-            if (collection.ends_with("_ingredient_items"))
-                return 0;
-            if (collection.ends_with("_fuel_items"))
-                return 1;
-            if (collection.ends_with("_output_items") && collection != "crafting_output_items")
-                return 2;
-            return -1;
-        }
-
-        const HudItem* SlotItem(const InventoryView& v, const std::string& collection, int index) {
-            if (index < 0)
-                return nullptr;
-            if (ContainerItems(collection) && v.horse)
-                return index < v.horseChest ? &v.horseItems[static_cast<size_t>(index + 2)] : nullptr;
-            if (ContainerItems(collection))
-                return index < v.chestSlotCount && static_cast<size_t>(index) < v.chestItems.size()
-                           ? &v.chestItems[static_cast<size_t>(index)]
-                           : nullptr;
-            if (collection == "inventory_items")
-                return index < 27 ? &v.slots[static_cast<size_t>(9 + index)] : nullptr;
-            if (collection == "hotbar_items")
-                return index < 9 ? &v.slots[static_cast<size_t>(index)] : nullptr;
-            if (collection == "armor_items")
-                return index < 4 ? &v.armor[static_cast<size_t>(index)] : nullptr;
-            if (collection == "offhand_items")
-                return index == 0 ? &v.offhand : nullptr;
-            if (collection == "combined_hotbar_and_inventory_items")
-                return index < 36 ? &v.slots[static_cast<size_t>(index)] : nullptr;
-            if (collection == "crafting_input_items")
-                return v.workbench ? (index < 9 ? &v.work[static_cast<size_t>(index)] : nullptr)
-                                   : (index < 4 ? &v.craft[static_cast<size_t>(index)] : nullptr);
-            if (collection == "crafting_output_items")
-                return index == 0 ? &v.output : nullptr;
-            if (collection == "horse_equip_items")
-                return index < 2 ? &v.horseItems[static_cast<size_t>(index)] : nullptr;
-            if (v.furnace >= 0)
-                if (const int slot = FurnaceSlot(collection); slot >= 0)
-                    return &v.chestItems[static_cast<size_t>(slot)];
-            return nullptr;
-        }
-
-        std::string SlotName(const InventoryView& view, const std::string& collection, int index) {
-            if (index < 0)
-                return {};
-            if (ContainerItems(collection) && view.horse)
-                return "h" + std::to_string(index + 2);
-            if (ContainerItems(collection))
-                return "k" + std::to_string(index);
-            if (collection == "inventory_items")
-                return "s" + std::to_string(9 + index);
-            if (collection == "hotbar_items")
-                return "s" + std::to_string(index);
-            if (collection == "combined_hotbar_and_inventory_items")
-                return "s" + std::to_string(index);
-            if (collection == "armor_items")
-                return "a" + std::to_string(index);
-            if (collection == "offhand_items" && index == 0)
-                return "off";
-            if (collection == "crafting_input_items")
-                return (view.workbench ? "w" : "c") + std::to_string(index);
-            if (collection == "crafting_output_items" && index == 0)
-                return "co";
-            if (collection == "horse_equip_items")
-                return "h" + std::to_string(index);
-            if (view.furnace >= 0)
-                if (const int slot = FurnaceSlot(collection); slot >= 0)
-                    return "k" + std::to_string(slot);
-            return {};
+        const HudItem* PackItem(const InventoryView& view, std::string_view collection, int index) {
+            const auto slot = view.window->PackSlot(collection, index);
+            return slot ? ItemAt(view, *slot) : nullptr;
         }
 
         class ChestData final : public UiData {
@@ -114,7 +45,7 @@ namespace perlin::ui {
                     out = json::Value(true);
                     return true;
                 }
-                if (SupportsCraftingBook(v)) {
+                if (v.window->CraftingGrid() > 0) {
                     const auto layout = v.bookOpen ? InventoryLayout::RecipeBook : InventoryLayout::Survival;
                     if (const auto flag = InventoryLayoutFlag(name, layout)) {
                         out = json::Value(*flag);
@@ -130,39 +61,20 @@ namespace perlin::ui {
                     return true;
                 }
                 if (name == "#furnace_arrow_ratio" || name == "#furnace_flame_ratio") {
-                    out = json::Value(static_cast<double>(name == "#furnace_arrow_ratio" ? v.cook : v.burn));
+                    out = json::Value(static_cast<double>(name == "#furnace_arrow_ratio" ? v.furnace.cook
+                                                                                         : v.furnace.burn));
                     return true;
                 }
                 return false;
             }
 
             int CollectionSize(const std::string& collection) const override {
-                if (ContainerItems(collection) && v.horse)
-                    return v.horseChest;
-                if (ContainerItems(collection))
-                    return std::min(v.chestSlotCount, static_cast<int>(v.chestItems.size()));
-                if (collection == "inventory_items")
-                    return 27;
-                if (collection == "hotbar_items")
-                    return 9;
-                if (collection == "combined_hotbar_and_inventory_items")
-                    return 36;
-                if (collection == "armor_items")
-                    return 4;
-                if (collection == "offhand_items")
-                    return 1;
-                if (collection == "crafting_input_items")
-                    return v.workbench ? 9 : 4;
-                if (collection == "horse_equip_items")
-                    return 2;
-                if (collection == "crafting_output_items" || (v.furnace >= 0 && FurnaceSlot(collection) >= 0))
-                    return 1;
-                return 0;
+                return v.window->PackSlotCount(collection, v);
             }
 
             bool CollectionValue(const std::string& collection, int index, const std::string& binding,
                                  json::Value& out) const override {
-                const HudItem* item = SlotItem(v, collection, index);
+                const HudItem* item = PackItem(v, collection, index);
                 if (!item)
                     return false;
                 const auto set = [&](json::Value value) {
@@ -223,10 +135,20 @@ namespace perlin::ui {
             if (!n.visible)
                 return false;
             if (n.enabled && (n.type == "input_panel" || n.type == "button") &&
-                (!SlotName(view, n.collection, n.index).empty() || (empty && ClosesScreen(n))))
+                (view.window->PackSlot(n.collection, n.index) || (empty && ClosesScreen(n))))
                 return true;
             return std::ranges::any_of(n.kids, [&](const auto& child) {
                 return HasAnimatedControl(*child, view, empty);
+            });
+        }
+
+        bool HasContainerControl(const std::vector<SceneNode>& nodes) {
+            return std::ranges::any_of(nodes, [](const SceneNode& node) {
+                const auto* slot = std::get_if<SlotRef>(&node.target);
+                const auto* control = std::get_if<ControlRef>(&node.target);
+                return (slot && slot->part == SlotPart::Container) ||
+                       (control && control->kind == ControlKind::PlaceOne) ||
+                       HasContainerControl(node.children);
             });
         }
 
@@ -303,13 +225,13 @@ namespace perlin::ui {
                     return name && name->StringOrEmpty() == "#inventory_selected_item";
                 }))
                 return;
-            const HudItem* item = current ? SlotItem(*current, n.collection, n.index) : nullptr;
+            const HudItem* item = current ? PackItem(*current, n.collection, n.index) : nullptr;
             if (item && !item->Empty())
                 w.Item(n.ax, n.ay, n.w, n.h, n.layer, item->Key(), n.alpha, item->enchanted);
         });
-        emitter.SetSlotNamer([this](const LNode& n) {
-            return current && n.type == "input_panel" ? SlotName(*current, n.collection, n.index)
-                                                      : std::string();
+        emitter.SetSlotFinder([this](const LNode& n) {
+            return current && n.type == "input_panel" ? current->window->PackSlot(n.collection, n.index)
+                                                      : std::nullopt;
         });
         emitter.SetWidgetNamer([this](const LNode& n) {
             const bool toggle = n.type == "toggle" && !n.Bool("radio_toggle_group", false) && current &&
@@ -346,12 +268,11 @@ namespace perlin::ui {
         ++interactionRevision;
     }
 
-    std::string_view ChestUi::PointerAction(const std::string& command, bool secondary) {
+    std::string_view ChestUi::PointerAction(const SceneHit& hit, bool secondary) {
         const bool animate = !animations.host.observedEvents.empty();
         if (animate)
             animations.Sample();
-        const auto action =
-            emitter.FirePointerAction(animate ? &animations.host : nullptr, command, secondary);
+        const auto action = emitter.FirePointerAction(animate ? &animations.host : nullptr, hit, secondary);
         if (animate && !action.empty())
             ++interactionRevision;
         return action;
@@ -544,8 +465,8 @@ namespace perlin::ui {
         const Chest& chest = common[prewarmed++];
         InventoryView view;
         view.chestRows = chest.rows;
-        view.chestSlotCount = chest.rows * 9;
-        view.chestItems.resize(static_cast<size_t>(view.chestSlotCount));
+        view.window = &chestWindow;
+        view.chestItems.resize(static_cast<size_t>(chest.rows) * 9);
         view.title = i18n::Tr(chest.title);
         Evaluate(view, chest.screen, guiW, guiH);
     }
@@ -628,34 +549,33 @@ namespace perlin::ui {
         return layout;
     }
 
-    bool ChestUi::Build(const InventoryView& view, const std::string& screen, int guiW, int guiH,
-                        SceneDoc& doc, float (&panel)[4]) {
+    bool ChestUi::Build(const InventoryView& view, const std::string& screen, glm::vec2 pointer, int guiW,
+                        int guiH, SceneDoc& doc, float (&panel)[4]) {
         const LNode* root = CanBuild(screen) ? Evaluate(view, screen, guiW, guiH) : nullptr;
         if (!root)
             return false;
         current = &view;
-        emitter.SetPointer(view.mouseX, view.mouseY);
+        emitter.SetPointer(pointer.x, pointer.y);
         doc = emitter.Emit(*root, static_cast<float>(guiW), static_cast<float>(guiH), EmitLayout::Chest);
         current = nullptr;
         const bool empty = std::ranges::all_of(view.chestItems, &HudItem::Empty);
         // A fade-in can hide every slot on its first frame. Validate once controls settle.
-        if (!SceneHasId(doc, "k", true) && !SceneHasId(doc, "one:k", true) &&
-            !SceneHasId(doc, "radio:", true) && !SceneHasId(doc, "s0") &&
-            !(empty && SceneHasId(doc, "close")) &&
+        if (!HasContainerControl(doc.scene.nodes) && !SceneHasId(doc, "radio:", true) &&
+            !SceneHasTarget(doc, SlotRef{SlotPart::Inventory, 0}) && !(empty && SceneHasId(doc, "close")) &&
             !(animations.Active() && HasAnimatedControl(*root, view, empty))) {
             animations.host.animating = false;
             problem = "the UI files produced no controls";
             return false;
         }
         SceneBuilder cursor(doc.scene.lists["cursor"]);
-        AddInventoryCursor(cursor, view);
+        AddInventoryCursor(cursor, view.cursor, pointer);
         SceneBuilder tooltip(doc.scene.lists["tooltip"]);
-        if (emitter.SlotShowsHoverText(view.hoveredId))
-            AddInventoryTooltip(tooltip, view, guiW, guiH);
+        if (emitter.SlotShowsHoverText(view.hovered))
+            AddInventoryTooltip(tooltip, view, pointer, guiW, guiH);
         ui::kit::TopLayer(doc.scene.nodes, static_cast<float>(guiW), static_cast<float>(guiH), "1000",
                           doc.scene.lists["cursor"], doc.scene.lists["tooltip"]);
 
-        const float fallbackH = static_cast<float>(InventoryPanelH(view));
+        const float fallbackH = static_cast<float>(view.window->Size(view).y);
         panel[0] = static_cast<float>(guiW - kInvPanelW) * 0.5f;
         panel[1] = (static_cast<float>(guiH) - fallbackH) * 0.5f;
         panel[2] = static_cast<float>(kInvPanelW);

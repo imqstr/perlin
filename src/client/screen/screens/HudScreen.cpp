@@ -798,13 +798,13 @@ namespace perlin::screen {
         DrawPackPlayer(f, fbW, fbH);
         const bool creativeUi =
             hudState.mode == ui::GameMode::Creative || PERLIN_ENV("PERLIN_PREVIEW_CREATIVE");
-        if (inventory.IsOpen() && !inventory.jsonPanel && dollSelf && !inventory.workbench &&
-            !inventory.horse && !inventory.chest && (!creativeUi || inventory.creative.dollVisible)) {
+        if (inventory.IsOpen() && dollSelf && inventory.ShowsPlayer(creativeUi)) {
             const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
             const bool creativeDoll = creativeUi;
-            const float px = static_cast<float>(creativeDoll ? (guiW - ui::kCreativeW) / 2
-                                                             : (guiW - ui::kInvPanelW) / 2 +
-                                                                   (inventory.book ? 77 : 0)),
+            const float px =
+                            static_cast<float>(creativeDoll ? (guiW - ui::kCreativeW) / 2
+                                                            : (guiW - ui::kInvPanelW) / 2 +
+                                                                  (inventory.book.open ? ui::kBookShift : 0)),
                         py = static_cast<float>(creativeDoll ? (guiH - ui::kCreativeH) / 2
                                                              : (guiH - ui::kInvPanelH) / 2);
             const float centerX = creativeDoll ? px + 89.0f : px + 51.0f,
@@ -837,7 +837,7 @@ namespace perlin::screen {
                                       (centerY + (1.8f / 2.0f + 0.0625f) * dollScale) * scale,
                                       dollScale * scale, clip);
         }
-        if (inventory.IsOpen() && inventory.horse && live) {
+        if (inventory.IsOpen() && inventory.ShowsMount() && live) {
             const int64_t mountRuntime = live->InventoryHorseEntity();
             const int64_t riding = live->Movement().RidingUid();
             entity::Entity doll;

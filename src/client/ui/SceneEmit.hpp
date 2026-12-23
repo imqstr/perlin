@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -64,9 +65,9 @@ namespace perlin::ui {
         void Link(float ax, float ay, float w, float h, int z, const std::string& command);
 
         static constexpr int kAutoZ = INT32_MIN;
-        void BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
-                      const std::string& id, bool clip, float scroll = 0.0f, const BoxSound& sound = {},
-                      bool inheritedClip = false, std::string_view animatedWidgetPath = {});
+        SceneNode& BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
+                            const std::string& id, bool clip, float scroll = 0.0f, const BoxSound& sound = {},
+                            bool inheritedClip = false, std::string_view animatedWidgetPath = {});
         void EndBox();
         void Append(const std::vector<SceneNode>& nodes);
         void Translate(float dx, float dy) {
@@ -165,14 +166,14 @@ namespace perlin::ui {
             return followsPointer && (x != pointerX || y != pointerY);
         }
         // The returned mapping remains valid until the next emission, even without animation listeners.
-        std::string_view FirePointerAction(AnimHost* host, const std::string& command, bool secondary) const;
-        void SetSlotNamer(std::function<std::string(const LNode&)> namer) {
-            slotNamer = std::move(namer);
+        std::string_view FirePointerAction(AnimHost* host, const SceneHit& hit, bool secondary) const;
+        void SetSlotFinder(std::function<std::optional<SlotRef>(const LNode&)> finder) {
+            slotFinder = std::move(finder);
         }
-        // Whether the last emission gave slot `name` a visible hover_text control, which is what
-        // draws an item tooltip in Bedrock. Names that were not slots report true.
-        bool SlotShowsHoverText(const std::string& name) const {
-            const auto it = slotHoverText.find(name);
+        // Whether the last emission gave this slot a visible hover_text control, which is what
+        // draws an item tooltip in Bedrock. Anything that was not a slot reports true.
+        bool SlotShowsHoverText(const SceneHit& hit) const {
+            const auto it = slotHoverText.find(hit);
             return it == slotHoverText.end() || it->second;
         }
         void SetElements(std::unordered_map<std::string, std::string> map) {
@@ -238,7 +239,7 @@ namespace perlin::ui {
         struct PointerActions {
             std::string primary, secondary;
         };
-        std::unordered_map<std::string, PointerActions> pointerActions;
+        std::map<SceneHit, PointerActions> pointerActions;
         void Visit(const LNode& n, SceneWriter& out);
         void VisitProjected(const LNode& n, SceneWriter& out);
         void EmitImage(const LNode& n, SceneWriter& out);
@@ -283,9 +284,10 @@ namespace perlin::ui {
         int PanelLayer(const LNode& n) const;
         std::string viewportName;
         ScrollThumb thumb, fallbackThumb;
-        std::function<std::string(const LNode&)> slotNamer, widgetNamer;
-        std::unordered_map<std::string, bool> slotHoverText;
-        std::string currentSlot;
+        std::function<std::optional<SlotRef>(const LNode&)> slotFinder;
+        std::function<std::string(const LNode&)> widgetNamer;
+        std::map<SceneHit, bool> slotHoverText;
+        std::optional<SlotRef> currentSlot;
         std::unordered_map<std::string, std::string> elements;
         const LNode* grouped = nullptr;
 

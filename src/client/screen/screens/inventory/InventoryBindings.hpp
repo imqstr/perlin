@@ -35,17 +35,4 @@ namespace perlin::ui {
         }
         return text;
     }
-
-    inline void AppendInventoryTextSignature(std::string& signature, const HudItem& item) {
-        const auto append = [&](const std::string& value) {
-            signature += std::to_string(value.size());
-            signature += ':';
-            signature += value;
-        };
-        append(item.customName);
-        signature += std::to_string(item.lore.size());
-        signature += ':';
-        for (const auto& line : item.lore)
-            append(line);
-    }
 }

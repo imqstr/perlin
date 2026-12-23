@@ -1261,7 +1261,7 @@ jobs:
           node tests/web_viewport_recovery_selftest.mjs
           node tests/web_contextmenu_selftest.mjs
           node tests/web_nethernet_handshake_selftest.mjs
-          for test in web_frame_schedule inventory_book_policy web_offer_compatibility surface_resize; do
+          for test in web_frame_schedule web_offer_compatibility surface_resize; do
             c++ -std=c++20 -I src "tests/${test}_selftest.cpp" -o /tmp/perlin-selftest && /tmp/perlin-selftest || exit 1
           done
           c++ -std=c++20 -I tools/web/shader-translator tests/web_wgsl_resources_selftest.cpp tools/web/shader-translator/WgslResources.cpp -o /tmp/perlin-wgsl && /tmp/perlin-wgsl

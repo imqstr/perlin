@@ -1,4 +1,6 @@
 #include "client/screen/screens/inventory/ChestScreen.hpp"
+#include "client/screen/screens/inventory/InventoryPointer.hpp"
+#include "client/screen/screens/inventory/windows/InventoryWindow.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
@@ -26,7 +28,6 @@ namespace {
     struct Rig {
         explicit Rig(const std::filesystem::path& pack) : chest(selftest::G().uiAssets) {
             view.chestRows = 3;
-            view.chestSlotCount = 27;
             view.chestItems.resize(27);
             chest.Warm({pack.string()});
             for (int i = 0; i < 400 && !chest.Ready(); ++i)
@@ -35,7 +36,7 @@ namespace {
 
         bool Build(const std::string& screen) {
             float panel[4]{};
-            return chest.Build(view, screen, 320, 240, scene, panel);
+            return chest.Build(view, screen, {}, 320, 240, scene, panel);
         }
         bool Draws(const std::string& texture) const {
             return Find(scene.scene.nodes, [&](const auto& node) {
@@ -127,17 +128,110 @@ namespace {
     }
 }
 
+namespace {
+    bool Shows(const ui::InventoryView& view, const ui::SceneTarget& target) {
+        return ui::SceneHasTarget(ui::BuildInventoryScreen(view, {}, 640, 480), target);
+    }
+
+    void CheckWindowKinds(selftest::Checker& t) {
+        using ui::ControlKind, ui::ControlRef, ui::SlotPart, ui::SlotRef;
+        struct Kind {
+            const char* name;
+            const ui::InventoryWindow& window;
+            int slots; // in the container
+            bool book = false;
+        };
+        const Kind kinds[] = {{"player", ui::playerWindow, 0, true},
+                              {"workbench", ui::workbenchWindow, 0, true},
+                              {"chest", ui::chestWindow, 27},
+                              {"furnace", ui::furnaceWindow, 3},
+                              {"horse", ui::horseWindow, 0},
+                              {"hopper", ui::hopperWindow, 5},
+                              {"dispenser", ui::dispenserWindow, 9},
+                              {"brewing", ui::brewingWindow, 5},
+                              {"brewing without fuel", ui::brewingWindowWithoutFuel, 4},
+                              {"enchanting", ui::enchantingWindow, 2},
+                              {"anvil", ui::anvilWindow, 3},
+                              {"beacon", ui::beaconWindow, 1},
+                              {"villager", ui::villagerWindow, 3},
+                              {"loom", *ui::WorkstationWindow(java::WindowKind::Loom), 4}};
+        for (const auto& kind : kinds) {
+            ui::InventoryView view;
+            view.window = &kind.window;
+            view.chestRows = 3;
+            view.chestItems.resize(27);
+            const std::string name = std::string(kind.name) + " window ";
+            t.Check(Shows(view, SlotRef{SlotPart::Inventory, 0}) &&
+                        Shows(view, SlotRef{SlotPart::Inventory, 35}),
+                    (name + "shows the player's items").c_str());
+            t.Check((kind.slots == 0 || Shows(view, SlotRef{SlotPart::Container, kind.slots - 1})) &&
+                        !Shows(view, SlotRef{SlotPart::Container, kind.slots}),
+                    (name + "shows exactly its own slots").c_str());
+            t.Check(Shows(view, ControlRef{ControlKind::RecipeBook}) == kind.book,
+                    (name + "offers the recipe book only next to a crafting grid").c_str());
+        }
+        ui::InventoryView player;
+        t.Check(Shows(player, SlotRef{SlotPart::Offhand}), "the player's window has an offhand slot");
+        player.window = &ui::playerWindowWithoutOffhand;
+        t.Check(!Shows(player, SlotRef{SlotPart::Offhand}), "1.8.9 has no offhand slot");
+        ui::InventoryView lectern;
+        lectern.window = ui::WorkstationWindow(java::WindowKind::Lectern);
+        t.Check(!Shows(lectern, SlotRef{SlotPart::Inventory, 0}), "a lectern only shows its book");
+
+        t.Check(ui::horseWindow.PackSlot("container_items", 0) == SlotRef{SlotPart::Horse, 2} &&
+                    ui::workbenchWindow.PackSlot("crafting_input_items", 8) ==
+                        SlotRef{SlotPart::Workbench, 8} &&
+                    ui::smokerWindow.PackSlot("smoker_fuel_items", 0) == SlotRef{SlotPart::Container, 1} &&
+                    !ui::chestWindow.PackSlot("smoker_fuel_items", 0),
+                "each window maps a pack's collections to its own slots");
+    }
+
+    void CheckRedraws(selftest::Checker& t) {
+        ui::InventoryView drawn;
+        drawn.slots[4] = {.name = "minecraft:stone", .count = 3};
+        drawn.furnace = {.cook = 0.50f, .burn = 0.50f};
+        auto next = drawn;
+        t.Check(next == drawn, "an unchanged window is not drawn again");
+        next.furnace.cook = 0.51f;
+        t.Check(next == drawn, "progress of less than one pixel is not drawn");
+        next.furnace.cook = 0.60f;
+        t.Check(next != drawn, "visible progress is drawn");
+        next = drawn;
+        next.slots[4].lore = {"new"};
+        t.Check(next != drawn, "a changed description is drawn");
+        next = drawn;
+        next.java.anvilCost = 5;
+        t.Check(next != drawn, "a changed anvil cost is drawn");
+    }
+
+    void CheckDrag(selftest::Checker& t) {
+        screen::SlotDrag drag;
+        const ui::SlotRef first{ui::SlotPart::Inventory, 4}, second{ui::SlotPart::Container, 4};
+        drag.Start(true, first);
+        drag.Visit(first);
+        t.Check(drag.Active() && drag.slots.size() == 1, "a drag visits a slot once");
+        drag.Visit(second);
+        t.Check(drag.slots.size() == 2, "the same index in another part is another slot");
+        drag.Cancel();
+        t.Check(!drag.Active() && drag.slots.empty(), "a cancelled drag forgets its slots");
+    }
+}
+
 namespace perlin::selftest {
     int ContainerScreen() {
         Checker t("container_screen_test");
+        CheckWindowKinds(t);
+        CheckRedraws(t);
+        CheckDrag(t);
         TempDataDir data;
         const auto pack = data.Path() / "container_pack";
         WritePack(pack);
         Rig r(pack);
 
         t.Check(r.chest.Ready() && r.Build("crafting.inventory_screen"), "a pack's inventory builds");
-        t.Check(ui::SceneHasId(r.scene, "s0") && ui::SceneHasId(r.scene, "co") &&
-                    ui::SceneHasId(r.scene, "a0"),
+        t.Check(ui::SceneHasTarget(r.scene, ui::SlotRef{ui::SlotPart::Inventory}) &&
+                    ui::SceneHasTarget(r.scene, ui::SlotRef{ui::SlotPart::Output}) &&
+                    ui::SceneHasTarget(r.scene, ui::SlotRef{ui::SlotPart::Armor}),
                 "every slot keeps its own click target");
         t.Check(!ui::SceneHasId(r.scene, "jb:", true), "a slot's button acts on that slot");
         t.Check(r.Draws("textures/cell"), "plain slots draw their background");
@@ -161,7 +255,7 @@ namespace perlin::selftest {
             r.chest.ApplyEdit();
             r.Build("small_chest_screen");
             t.Check(r.Draws("textures/found"), "typed text reaches the pack's filter");
-            t.Check(!r.chest.PressWidget("k0") && !r.chest.Editing(), "clicking elsewhere stops typing");
+            t.Check(!r.chest.PressWidget({}) && !r.chest.Editing(), "clicking elsewhere stops typing");
         }
 
         const float top = r.Top("textures/left");

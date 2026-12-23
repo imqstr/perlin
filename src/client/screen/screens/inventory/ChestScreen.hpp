@@ -52,13 +52,13 @@ namespace perlin::ui {
         bool Ready() const {
             return state.load() == 2;
         }
-        std::string_view PointerAction(const std::string& command, bool secondary);
+        std::string_view PointerAction(const SceneHit& hit, bool secondary);
         bool NeedsAnimationFrame(float x, float y) const {
             return emitter.PointerMoved(x, y) || animations.NeedsFrame();
         }
         bool CanBuild(std::string_view screen) const;
-        bool Build(const InventoryView& view, const std::string& screen, int guiW, int guiH, SceneDoc& doc,
-                   float (&panel)[4]);
+        bool Build(const InventoryView& view, const std::string& screen, glm::vec2 pointer, int guiW,
+                   int guiH, SceneDoc& doc, float (&panel)[4]);
         const std::string& Problem() const {
             return problem;
         }

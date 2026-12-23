@@ -259,6 +259,7 @@ namespace perlin::session {
         std::string headTexture;
         std::optional<int64_t> mapId;
         std::vector<std::string> canPlaceOn;
+        bool operator==(const ItemStackInfo&) const = default;
         bool Empty() const {
             return name.empty() || count <= 0;
         }
@@ -337,6 +338,7 @@ namespace perlin::session {
     struct JavaTradeView {
         ItemStackInfo buy, second, sell;
         bool hasSecond = false, disabled = false;
+        bool operator==(const JavaTradeView&) const = default;
     };
 
     struct JavaScreenView {
@@ -355,6 +357,7 @@ namespace perlin::session {
         std::vector<JavaTradeView> trades;
         int tradeIndex = 0;
         bool horseArmor = false, horseChest = false;
+        bool operator==(const JavaScreenView&) const = default;
     };
 
     struct EffectUpdate {

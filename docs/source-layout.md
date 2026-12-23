@@ -2,7 +2,7 @@
 
 ## Start here
 
-Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src/client/application/) for the frame loop and session lifetime. Follow a feature from its screen or input handler into the owning system. For example, an inventory click goes from the [inventory screen](../src/client/screen/screens/inventory/InventoryScreenUpdate.cpp) through [session routing](../src/client/systems/multiplayer/session/Inventory.cpp) to [Bedrock clicks](../src/client/systems/multiplayer/bedrock/inventory/Clicks.cpp) or [Java actions](../src/client/systems/multiplayer/java/shared/InventoryActions.cpp).
+Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src/client/application/) for the frame loop and session lifetime. Follow a feature from its screen or input handler into the owning system. For example, an inventory click goes from the [inventory screen](../src/client/screen/screens/inventory/InventoryScreen.cpp) through [session routing](../src/client/systems/multiplayer/session/Inventory.cpp) to [Bedrock clicks](../src/client/systems/multiplayer/bedrock/inventory/Clicks.cpp) or [Java actions](../src/client/systems/multiplayer/java/shared/InventoryActions.cpp).
 
 | Directory | What belongs here |
 | --- | --- |
@@ -63,7 +63,7 @@ The chunk commit lock protects world publication. Queue bookkeeping is separate 
 
 The screen families live under `src/client/screen/screens/`. Start at `connection/`, `title/`, `pause/`, `inventory/`, `forms/` or `books/`. Settings models and input and video options are in `pause/options/`.
 
-- `inventory/InventoryScreen.cpp` builds the native container scene from `InventoryView`. `InventoryScreenUpdate.cpp` handles interactions. `CreativeScreenUpdate.cpp` handles the catalog. `ChestScreen.cpp` adapts a resource pack's custom chest layout while retaining the native fallback.
+- `inventory/InventoryScreen.cpp` handles opening, keys and clicks. `InventoryEdition.cpp` chooses how the played version behaves. `inventory/windows/` has one description per kind of window, and `InventoryScene.cpp` builds the native scene from it and `InventoryView`. `CreativeScreenUpdate.cpp` and `JavaCreativeScreen.cpp` handle the creative catalogs. `ChestScreen.cpp` adapts a resource pack's custom chest layout while retaining the native fallback.
 - `src/client/ui/UiLayout.cpp` coordinates the evaluation stages under `layout/`. `UiLibrary.cpp` loads UI definitions. `SceneKit.cpp` provides the shared `ContainerBackdrop`. Attach it at the viewport root and use `ScaledGuiExtent` so odd framebuffer sizes leave no uncovered pixels.
 - `HudData.cpp` supplies HUD bindings and `HudRenderers.cpp` draws widgets. `BackdropPolicy.hpp` limits suppression to authored text backplates. Keep slot graphics, bars and chat controls intact.
 

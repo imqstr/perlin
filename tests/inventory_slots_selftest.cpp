@@ -1,3 +1,4 @@
+#include "client/screen/screens/inventory/SlotAddress.hpp"
 #include "client/systems/multiplayer/InventorySlots.hpp"
 
 #include <cstdio>
@@ -102,6 +103,21 @@ int main() {
     CHECK(ResponseAddress(C::VirtualContainer, 55, shop) == inventory::kChest0 + 55);
     CHECK(ResponseAddress(C::Container, 255, shop) == inventory::kChest0 + 255);
     CHECK(ResponseAddress(C::VirtualContainer, 256, shop) == -1);
+
+    using ui::SlotAddress;
+    using ui::SlotPart;
+    CHECK(SlotAddress({SlotPart::Inventory, 0}) == 0 && SlotAddress({SlotPart::Inventory, 35}) == 35);
+    CHECK(SlotAddress({SlotPart::Armor, 3}) == inventory::kArmor0 + 3);
+    CHECK(SlotAddress({SlotPart::Offhand}) == inventory::kOffhand);
+    CHECK(SlotAddress({SlotPart::Crafting, 3}) == inventory::kCraft0 + 3);
+    CHECK(SlotAddress({SlotPart::Output}) == inventory::kOutput);
+    CHECK(SlotAddress({SlotPart::Workbench, 8}) == inventory::kWork0 + 8);
+    CHECK(SlotAddress({SlotPart::Horse, 16}) == inventory::kHorse0 + 16);
+    CHECK(SlotAddress({SlotPart::Container, 549}) == inventory::kChest0 + 549);
+    // A pack may ask for slots that no window has.
+    CHECK(!SlotAddress({SlotPart::Inventory, 36}) && !SlotAddress({SlotPart::Armor, 4}));
+    CHECK(!SlotAddress({SlotPart::Container, -1}) && !SlotAddress({SlotPart::Container, 1024}));
+    CHECK(!ui::SlotOf(ui::ControlRef{ui::ControlKind::RecipeBook}) && !ui::SlotOf({}));
     std::printf(failures ? "%d inventory slot checks failed\n" : "inventory_slots_selftest: ok\n", failures);
     return failures ? 1 : 0;
 }

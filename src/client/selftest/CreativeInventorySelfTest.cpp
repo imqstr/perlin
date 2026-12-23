@@ -253,18 +253,28 @@ namespace perlin::selftest {
             view.tab = 11;
             view.offhand.name = "minecraft:shield";
             view.offhand.count = 1;
-            const auto legacy = ui::BuildJavaCreativeScreen(view, 640, 480);
-            t.Check(std::ranges::find(legacy.scene.nodes, "off", &ui::SceneNode::id) ==
+            const ui::SceneTarget offhand = ui::SlotRef{ui::SlotPart::Offhand};
+            const auto legacy = ui::BuildJavaCreativeScreen(view, {}, 640, 480);
+            t.Check(std::ranges::find(legacy.scene.nodes, offhand, &ui::SceneNode::target) ==
                         legacy.scene.nodes.end(),
                     "1.8.9 has no creative offhand");
 
             view.hasOffhand = true;
-            const auto modern = ui::BuildJavaCreativeScreen(view, 640, 480);
-            const auto slot = std::ranges::find(modern.scene.nodes, "off", &ui::SceneNode::id);
+            const auto modern = ui::BuildJavaCreativeScreen(view, {}, 640, 480);
+            const auto slot = std::ranges::find(modern.scene.nodes, offhand, &ui::SceneNode::target);
             t.Check(slot != modern.scene.nodes.end() &&
                         std::ranges::find(slot->children, view.offhand.Key(), &ui::SceneNode::key) !=
                             slot->children.end(),
                     "creative inventory draws the equipped shield");
+
+            view.tab = 0;
+            view.slots[0] = view.offhand;
+            view.hovered = {"scroll", {}};
+            t.Check(!ui::SceneHasId(ui::BuildJavaCreativeScreen(view, {}, 640, 480), "tip"),
+                    "the scroll bar does not show the first hotbar item");
+            view.hovered = {{}, ui::SlotRef{ui::SlotPart::Inventory, 0}};
+            t.Check(ui::SceneHasId(ui::BuildJavaCreativeScreen(view, {}, 640, 480), "tip"),
+                    "the first hotbar slot shows its item");
         }
 
         const int previousProtocol = net::context::ProtocolSlot().load(std::memory_order_relaxed);
@@ -354,7 +364,7 @@ namespace perlin::selftest {
             view.gridKinds[1] = creative::CellKind::ExpandedGroup;
             view.grid[2] = view.grid[0];
             view.gridKinds[2] = creative::CellKind::GroupItem;
-            const auto doc = ui::BuildCreativeScreen(view, 640, 480);
+            const auto doc = ui::BuildCreativeScreen(view, {}, 640, 480);
             std::vector<std::string> tabs, images;
             FindImages(doc.scene.nodes, tabs, images);
             t.Equal(tabs,

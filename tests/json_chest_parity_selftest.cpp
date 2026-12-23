@@ -36,6 +36,13 @@ namespace {
                 return true;
         return false;
     }
+    std::optional<SlotRef> PanelSlot(const LNode& n) {
+        return n.type == "input_panel" ? std::optional<SlotRef>({SlotPart::Container, n.index})
+                                       : std::nullopt;
+    }
+    SceneHit Slot(int index) {
+        return {{}, SlotRef{SlotPart::Container, index}};
+    }
 #define CHECK(x)                                                                                             \
     do {                                                                                                     \
         if (!(x)) {                                                                                          \
@@ -164,9 +171,7 @@ int main() {
         };
         EvaluationCache cache;
         SceneEmitter emitter;
-        emitter.SetSlotNamer([](const LNode& n) {
-            return n.type == "input_panel" ? "k" + std::to_string(n.index) : std::string();
-        });
+        emitter.SetSlotFinder(PanelSlot);
         auto frame = [&](double time, float x, float y) {
             anim.now = time;
             const auto* root = EvaluateTree(*tree, data, svc, cache, 100, 80);
@@ -182,13 +187,13 @@ int main() {
         CHECK(!ring(frame(1, 50, 40)));
         CHECK(!emitter.PointerMoved(10, 10));
         CHECK(anim.observedEvents.contains("button.container_take_all_place_all"));
-        CHECK(emitter.FirePointerAction(&anim, "k1", false).empty());
-        CHECK(emitter.FirePointerAction(&anim, "k0", true) == "button.container_take_half_place_one");
+        CHECK(emitter.FirePointerAction(&anim, Slot(1), false).empty());
+        CHECK(emitter.FirePointerAction(&anim, Slot(0), true) == "button.container_take_half_place_one");
         CHECK(anim.events.contains("button.container_take_half_place_one"));
         CHECK(!ring(frame(2, 50, 40)));
         for (double t : {3., 4.}) {
             anim.now = t;
-            CHECK(emitter.FirePointerAction(&anim, "k0", false) == "button.container_take_all_place_all");
+            CHECK(emitter.FirePointerAction(&anim, Slot(0), false) == "button.container_take_all_place_all");
             auto doc = frame(t + .02, 30, 25);
             CHECK(ring(doc) && ring(doc)->x == 23 && ring(doc)->y == 18);
             CHECK(!draw::ResolveStyle(Theme::Chest, *ring(doc), draw::Style{}, {}, {}).pointer);
@@ -297,15 +302,13 @@ int main() {
         auto layout = EvaluateTree(*tree, data, svc, 60, 20);
         CHECK(layout);
         SceneEmitter emitter;
-        emitter.SetSlotNamer([](const LNode& n) {
-            return n.type == "input_panel" ? "k" + std::to_string(n.index) : std::string();
-        });
+        emitter.SetSlotFinder(PanelSlot);
         const SceneDoc doc = emitter.Emit(*layout, 60, 20, EmitLayout::Chest);
-        CHECK(emitter.SlotShowsHoverText("k0"));
-        CHECK(!emitter.SlotShowsHoverText("k1"));
-        CHECK(emitter.SlotShowsHoverText("k2"));
-        CHECK(!emitter.SlotShowsHoverText("k3"));
-        CHECK(emitter.SlotShowsHoverText("close"));
+        CHECK(emitter.SlotShowsHoverText(Slot(0)));
+        CHECK(!emitter.SlotShowsHoverText(Slot(1)));
+        CHECK(emitter.SlotShowsHoverText(Slot(2)));
+        CHECK(!emitter.SlotShowsHoverText(Slot(3)));
+        CHECK(emitter.SlotShowsHoverText({"close", {}}));
         CHECK(HasClassAnywhere(doc.scene.nodes, "hv"));
         CHECK(!HasClassAnywhere(doc.scene.nodes, "hl"));
     }
@@ -339,19 +342,17 @@ int main() {
         auto layout = EvaluateTree(*tree, data, svc, 120, 80);
         CHECK(layout);
         SceneEmitter emitter;
-        emitter.SetSlotNamer([](const LNode& n) {
-            return n.type == "input_panel" ? "k" + std::to_string(n.index) : std::string();
-        });
+        emitter.SetSlotFinder(PanelSlot);
         const auto doc = emitter.Emit(*layout, 120, 80, EmitLayout::Chest);
-        CHECK(!SceneHasId(doc, "k46"));
-        CHECK(SceneHasId(doc, "k1") && SceneHasId(doc, "k0"));
-        CHECK(!emitter.SlotShowsHoverText("k1"));
+        CHECK(!SceneHasTarget(doc, Slot(46).target));
+        CHECK(SceneHasTarget(doc, Slot(1).target) && SceneHasTarget(doc, Slot(0).target));
+        CHECK(!emitter.SlotShowsHoverText(Slot(1)));
         AnimHost anim;
-        CHECK(emitter.FirePointerAction(&anim, "k1", false) == "button.drop_all");
+        CHECK(emitter.FirePointerAction(&anim, Slot(1), false) == "button.drop_all");
         CHECK(anim.events.contains("button.drop_all"));
-        CHECK(emitter.FirePointerAction(nullptr, "k1", false) == "button.drop_all");
-        CHECK(emitter.FirePointerAction(&anim, "k1", true) == "button.drop_all");
-        CHECK(emitter.FirePointerAction(&anim, "k0", false) == "button.container_take_all_place_all");
+        CHECK(emitter.FirePointerAction(nullptr, Slot(1), false) == "button.drop_all");
+        CHECK(emitter.FirePointerAction(&anim, Slot(1), true) == "button.drop_all");
+        CHECK(emitter.FirePointerAction(&anim, Slot(0), false) == "button.container_take_all_place_all");
         CHECK(anim.events.contains("button.container_take_all_place_all"));
     }
     {
