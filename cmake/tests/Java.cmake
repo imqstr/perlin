@@ -231,7 +231,8 @@ set_tests_properties(java1122_connection_selftest PROPERTIES TIMEOUT 30)
 
 foreach(java_test IN ITEMS java1122_session_selftest java189_movement_selftest
         java189_inventory_selftest java189_controller_selftest java189_screens_selftest
-        java1201_selftest java_version_session_selftest java189_connection_selftest java1122_connection_selftest)
+        java1201_selftest java_session_cache_selftest java_version_session_selftest
+        java189_connection_selftest java1122_connection_selftest)
     target_sources(${java_test} PRIVATE $<TARGET_OBJECTS:java1201_test_traits>)
 endforeach()
 
