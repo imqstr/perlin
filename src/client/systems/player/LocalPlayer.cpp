@@ -1,4 +1,9 @@
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/player/component/FlightForbidden.hpp"
+#include "client/systems/player/component/FlightRequest.hpp"
+#include "client/systems/player/component/FlightTap.hpp"
+#include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/system/MovementStateTick.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/model/EntityMotion.hpp"
@@ -324,7 +329,8 @@ namespace perlin {
                 actors.remove<movement::Swimming, movement::Crawling>(self);
                 SetGliding(false);
                 jumpHeld = sprintHeld = sneakHeld = prevForwardHigh = prevSneakInput = false;
-                sprintTapTicks = flyTapTicks = javaSprintTicks = 0;
+                sprintTapTicks = javaSprintTicks = 0;
+                actors.remove<movement::FlightTap>(self);
                 if (session.javaPlayer.AwaitingSpawn()) {
                     // Entity.preparePlayerToSpawn moves the new player up to the first free space.
                     const LevelCollision level(session.NetLevel(), &blocks);
@@ -340,7 +346,8 @@ namespace perlin {
             }
             previous = state;
             initialised = true;
-            flying = session.Player().IsFlying();
+            movement::setFlag<movement::Flying>(actors, self, session.Player().IsFlying());
+            actors.remove<movement::FlightRequest>(self);
         }
         blocksPtr = &blocks;
         if (sneakToggle) {
@@ -385,29 +392,7 @@ namespace perlin {
         SyncFreeze(session);
         ApplyModCommands();
 
-        const bool spectator = session.NoClip() || session.Spectator();
-        if (spectator) {
-            if (!flying) {
-                flying = true;
-                // Java spectators are already flying (GameType.configurePlayerCapabilities);
-                // EntityPlayerSP only sends abilities when that flag was clear.
-                sendStartFlying =
-                    session.gameEdition() == SessionEdition::Bedrock || !session.Player().IsFlying();
-            }
-        } else if (flying && !session.Player().MayFly() && session.gameEdition() == SessionEdition::Bedrock) {
-            flying = false;
-            sendStopFlying = true;
-        }
-        const bool abilitiesSent = session.Player().AbilitiesSeq() != abilitiesSeq;
-        abilitiesSeq = session.Player().AbilitiesSeq();
-        if (abilitiesSent || session.Player().IsFlying() != serverFlying) {
-            serverFlying = session.Player().IsFlying();
-            if (serverFlying && session.Player().MayFly() && !flying) {
-                flying = true;
-            } else if (!serverFlying && flying && !spectator) {
-                flying = false;
-            }
-        }
+        ApplyAbilityUpdates(session);
         LevelCollision world(session.NetLevel(), &blocks);
         int javaTicks = 0;
         const bool javaMode = session.gameEdition() == SessionEdition::Java;
@@ -481,6 +466,23 @@ namespace perlin {
         camera.x = static_cast<float>(x + offset.x);
         camera.y = static_cast<float>(y + offset.y) + eyeOffset;
         camera.z = static_cast<float>(z + offset.z);
+    }
+
+    void LocalPlayer::ApplyAbilityUpdates(const GameSession& session) {
+        const auto& abilities = session.Player();
+        const bool spectator = session.Spectator();
+        if (abilities.AbilitiesSeq() != abilitiesSeq) {
+            abilitiesSeq = abilities.AbilitiesSeq();
+            const bool flying = abilities.IsFlying();
+            if (flying ? abilities.MayFly() || spectator : !spectator) {
+                movement::setFlag<movement::Flying>(actors, self, flying);
+                actors.remove<movement::FlightRequest>(self);
+            }
+        }
+        movement::setFlag<movement::Spectator>(actors, self, spectator);
+        movement::setFlag<movement::FlightForbidden>(
+            actors, self, !abilities.MayFly() && session.gameEdition() == SessionEdition::Bedrock);
+        movement::updateFlightPermission(actors);
     }
 
     void LocalPlayer::ReadEquipment(const GameSession& session) {

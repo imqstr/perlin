@@ -1,5 +1,9 @@
 #include "client/systems/player/MovementState.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/player/component/FlightRequest.hpp"
+#include "client/systems/player/component/FlightToggleEnabled.hpp"
+#include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/system/MovementStateTick.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/PowderSnow.hpp"
@@ -216,23 +220,16 @@ namespace perlin {
 
         if (sprintChanged)
             session.javaPlayer.SetSprintingAttribute(sprinting);
-        const bool flyingAtTickStart = flying;
-        bool flyChanged = sendStartFlying || sendStopFlying;
-        if (session.Player().MayFly() && !session.Spectator() && jump && !jumpHeld) {
-            if (flyTapTicks > 0) {
-                flying = !flying;
-                flyChanged = true;
-                flyTapTicks = 0;
-            } else
-                flyTapTicks = 7;
-        }
-        // EntityPlayer decrements the timer after EntityPlayerSP checks the jump edge.
-        if (flyTapTicks > 0)
-            --flyTapTicks;
-        if (flyChanged && session.javaPlayer.SendAbilities(flying)) {
-            flyChanged = false;
-            sendStartFlying = sendStopFlying = false;
-        }
+        const bool flyingAtTickStart = Flying();
+        actors.emplace_or_replace<movement::JumpInput>(self, jump, jump && !jumpHeld);
+        movement::setFlag<movement::FlightToggleEnabled>(actors, self,
+                                                         session.Player().MayFly() && !session.Spectator());
+        movement::tickJavaMovementStates(actors);
+        const auto reportFlight = [&] {
+            if (actors.all_of<movement::FlightRequest>(self) && session.javaPlayer.SendAbilities(Flying()))
+                actors.remove<movement::FlightRequest>(self);
+        };
+        reportFlight();
         // EntityPlayerSP.onLivingUpdate: horse jump charge (isRidingHorse), sent before C05/C0C.
         if (riding && session.javaPlayer.RidingHorse()) {
             if (horseJumpCounter < 0) {
@@ -256,7 +253,7 @@ namespace perlin {
             horseJumpPower = 0.0f;
         if (modern && !riding && !session.Spectator()) {
             const auto chest = session.javaInventory.PlayerStack(6);
-            if (physics::java1122::CanStartElytra(jump, javaJumpInput, state.onGround, state.vy, flying,
+            if (physics::java1122::CanStartElytra(jump, javaJumpInput, state.onGround, state.vy, Flying(),
                                                   session.Player().ServerGliding(),
                                                   chest.id == 443 && chest.count > 0, chest.damage))
                 session.javaPlayer.SendStartElytra();
@@ -266,9 +263,9 @@ namespace perlin {
         const bool asleep = session.Player().Sleeping();
         sneaking = sneak && !asleep;
         actors.remove<movement::Swimming, movement::Crawling>(self);
-        SetGliding(modern && session.Player().ServerGliding() && !flying && !riding && !asleep);
+        SetGliding(modern && session.Player().ServerGliding() && !Flying() && !riding && !asleep);
         physics::java189::Controls controls;
-        if (java1201 && !flying && !riding && !state.onGround && !state.inWater && !travel.levitation &&
+        if (java1201 && !Flying() && !riding && !state.onGround && !state.inWater && !travel.levitation &&
             session.GetArmorItem(1).name == "minecraft:elytra") {
             travel.glide = state.gliding || session.Player().ServerGliding();
 
@@ -283,7 +280,7 @@ namespace perlin {
         controls.jump = jump;
         controls.sneak = sneak;
         controls.sprint = sprinting;
-        controls.flying = flying;
+        controls.flying = Flying();
         controls.flyingAtTickStart = flyingAtTickStart;
         controls.noClip = session.Spectator();
         controls.usingItem = usingItem;
@@ -435,10 +432,11 @@ namespace perlin {
             } else
                 physics::java189::Tick(state, controls, bounded);
         }
-        if (flying && state.onGround && !session.Spectator()) {
-            flying = false;
+        if (Flying() && state.onGround && !session.Spectator()) {
+            actors.remove<movement::Flying>(self);
             // Landing may follow a flight toggle in the same tick. Send both transitions.
-            flyChanged = !session.javaPlayer.SendAbilities(false);
+            actors.emplace_or_replace<movement::FlightRequest>(self, movement::FlightRequest::Stop);
+            reportFlight();
         }
         jumpHeld = jump;
         prevForwardHigh = sprintForward >= 0.8f;
@@ -447,7 +445,7 @@ namespace perlin {
         sprintHeld = sprint;
         const double horizontal = std::hypot(state.x - previous.x, state.z - previous.z),
                      vertical = state.y - previous.y;
-        walkBob.Tick(horizontal, std::hypot(state.vx, state.vz), state.onGround && !flying, false, vertical,
+        walkBob.Tick(horizontal, std::hypot(state.vx, state.vz), state.onGround && !Flying(), false, vertical,
                      sneaking);
         tickTravelDistance = std::hypot(horizontal, vertical);
         travelDistance += tickTravelDistance;
@@ -455,8 +453,8 @@ namespace perlin {
         const int bowTicks = fovBow ? static_cast<int>(std::min<uint64_t>(
                                           tickCounter >= itemUseStart ? tickCounter - itemUseStart : 0, 20))
                                     : -1;
-        fov.Tick(JavaMovementFovTarget(controls.speed, session.Player().WalkSpeed(), flying, bowTicks, false,
-                                       fovEffectsEnabled ? 1.0f : 0.0f));
+        fov.Tick(JavaMovementFovTarget(controls.speed, session.Player().WalkSpeed(), Flying(), bowTicks,
+                                       false, fovEffectsEnabled ? 1.0f : 0.0f));
         GameSession::MoveInput packet;
         packet.javaPosition = std::array<double, 3>{state.x, state.y, state.z};
         packet.position[0] = static_cast<float>(state.x);
@@ -499,12 +497,12 @@ namespace perlin {
             packet.flags.push_back(sprinting ? Flag::StartSprinting : Flag::StopSprinting);
         if (oldSneak != sneaking)
             packet.flags.push_back(sneaking ? Flag::StartSneaking : Flag::StopSneaking);
-        if (flyChanged)
-            packet.flags.push_back(flying ? InputFlag::StartFlying : InputFlag::StopFlying);
+        if (const auto* request = actors.try_get<movement::FlightRequest>(self))
+            packet.flags.push_back(*request == movement::FlightRequest::Start ? InputFlag::StartFlying
+                                                                              : InputFlag::StopFlying);
         // EntityPlayerSP keeps sending its movement packets while asleep.
-        if (session.Actions().SendMove(packet)) {
-            sendStartFlying = sendStopFlying = false;
-        }
+        if (session.Actions().SendMove(packet))
+            actors.remove<movement::FlightRequest>(self);
         if (java1201) {
             const auto moving = session.NetLevel().AdvanceJavaPistons();
             if (!controls.noClip && !riding && !moving.empty())
@@ -520,7 +518,7 @@ namespace perlin {
             in.jump = jump;
             in.sprint = sprinting;
             in.sneak = sneaking;
-            in.flying = flying;
+            in.flying = Flying();
             tickObserver(session.Movement().LastAuthTick(), state, in);
         }
     }

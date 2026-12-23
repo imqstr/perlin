@@ -110,13 +110,13 @@ namespace {
             MovementProtocolTestAccess::Flags(player, session);
         }
 
-        void ServerFlying(bool flying) {
+        void ServerFlying(bool flying, bool mayFly = true) {
             proto::UpdateAbilitiesPacket packet;
             auto& layer = packet.abilities.emplace_back();
             layer.type = static_cast<proto::AbilityLayersType>(1);
             constexpr uint32_t flyingBit = 1u << 9, mayFlyBit = 1u << 10;
             layer.allowed = flyingBit | mayFlyBit;
-            layer.enabled = mayFlyBit | (flying ? flyingBit : 0);
+            layer.enabled = (mayFly ? mayFlyBit : 0) | (flying ? flyingBit : 0);
             const net::context::ScopedSettings context({session.ServerProtocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
         }
@@ -263,6 +263,13 @@ namespace perlin::selftest {
                 };
                 toggle();
                 t.Check(rig.player.Flying(), "a double jump starts flying before the server answers");
+                const auto reports = [&](proto::InputData flag) {
+                    return std::ranges::count_if(rig.sent, [&](const auto& packet) {
+                        return Has(packet, flag);
+                    });
+                };
+                t.Equal(reports(proto::InputData::StartFlying), std::ptrdiff_t{1},
+                        "the start is reported once");
                 rig.ServerFlying(true);
                 frame(false);
                 t.Check(rig.player.Flying(), "a confirmation keeps the flight");
@@ -274,6 +281,13 @@ namespace perlin::selftest {
                 rig.ServerFlying(false);
                 frame(false);
                 t.Check(!rig.player.Flying(), "a refusal ends the flight without waiting");
+                toggle();
+                const auto stops = reports(proto::InputData::StopFlying);
+                rig.ServerFlying(false, false);
+                frame(false);
+                t.Check(!rig.player.Flying(), "losing the permission ends the flight");
+                t.Equal(reports(proto::InputData::StopFlying), stops,
+                        "a flight that the server ended is not reported as the player's own stop");
             }
             {
                 Rig rig(protocol);

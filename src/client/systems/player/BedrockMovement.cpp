@@ -4,7 +4,8 @@
 #include "client/systems/player/component/ArmorFlyEnabled.hpp"
 #include "client/systems/player/component/Climbing.hpp"
 #include "client/systems/player/component/CrawlRequest.hpp"
-#include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/FlightRequest.hpp"
+#include "client/systems/player/component/FlightToggleEnabled.hpp"
 #include "client/systems/player/component/ForcedSneak.hpp"
 #include "client/systems/player/component/GlideRequest.hpp"
 #include "client/systems/player/component/Headroom.hpp"
@@ -127,7 +128,7 @@ namespace perlin {
 
         const bool wasSprinting = sprinting;
 
-        const bool sneakScaled = (sneakKey || sneaking) && !flying && !Swimming();
+        const bool sneakScaled = (sneakKey || sneaking) && !Flying() && !Swimming();
         physics::MoveVector move =
             physics::ProcessMoveInput(forward, strafe, sneakScaled, currentWater, 1.0f, sneakSpeed);
         // CameraInputTransformSystem follows normalized/sneak-scaled input and precedes
@@ -203,7 +204,7 @@ namespace perlin {
         if (!itemSlow && move.forward >= kSprintAxis && !tooHungryToSprint && !sprinting && !blind) {
             if (sprintKey) {
                 sprintStarted = true;
-            } else if ((currentWater || state.onGround || flying) && !prevSneakInput && !prevForwardHigh) {
+            } else if ((currentWater || state.onGround || Flying()) && !prevSneakInput && !prevForwardHigh) {
 
                 if (sprintTapTicks > 0)
                     sprintStarted = true;
@@ -245,21 +246,7 @@ namespace perlin {
                 sprinting = true;
         }
 
-        if (flyTapTicks > 0)
-            --flyTapTicks;
-
-        const bool flyingTravel = flying;
-        if (session.Player().MayFly() && !session.NoClip() && !session.Spectator() && !rideLock && jump &&
-            !jumpHeld) {
-            if (flyTapTicks > 0) {
-                flying = !flying;
-                (flying ? sendStartFlying : sendStopFlying) = true;
-                flyTapTicks = 0;
-            } else {
-                flyTapTicks = 7;
-            }
-        }
-
+        const bool flyingTravel = Flying();
         const bool wasSneaking = sneaking;
         const auto headInWaterAt = [&](float eyeHeight) {
             const int x = static_cast<int>(std::floor(state.x)), z = static_cast<int>(std::floor(state.z));
@@ -316,7 +303,8 @@ namespace perlin {
         actors.emplace_or_replace<movement::JumpInput>(self, jump, jump && !jumpHeld);
         movement::setFlag<movement::ArmorFlyEnabled>(actors, self, EnablesFlight(session.GetArmorItem(1)));
         movement::setFlag<movement::Climbing>(actors, self, wallClimbing || onLadder);
-        movement::setFlag<movement::Flying>(actors, self, flying);
+        movement::setFlag<movement::FlightToggleEnabled>(
+            actors, self, session.Player().MayFly() && !session.Spectator() && !rideLock);
         movement::setFlag<movement::Instabuild>(actors, self, session.Player().Instabuild());
         movement::setFlag<movement::Passenger>(actors, self, rideLock);
         actors.emplace_or_replace<movement::Headroom>(self, SenseHeadroom(state, world));
@@ -335,7 +323,7 @@ namespace perlin {
         const auto* glide = actors.try_get<movement::Gliding>(self);
         const bool swimming = Swimming(), crawling = Crawling();
         const bool forcedSneak = actors.all_of<movement::ForcedSneak>(self);
-        sneaking = (sneakKey && !flying) || forcedSneak || crawling;
+        sneaking = (sneakKey && !Flying()) || forcedSneak || crawling;
         if (crawling || actors.all_of<movement::SwimBlocked>(self))
             sprinting = false;
 
@@ -359,11 +347,11 @@ namespace perlin {
         in.jump = jump;
         in.sneak = sneakKey;
         in.sprint = sprinting;
-        in.flying = flying;
-        in.flyToggled = flying != flyingTravel;
-        in.flyUp = flying && jump;
-        in.flyDown = flying && sneakKey;
-        in.noClip = flying && (session.NoClip() || session.Spectator());
+        in.flying = Flying();
+        in.flyToggled = in.flying != flyingTravel;
+        in.flyUp = in.flying && jump;
+        in.flyDown = in.flying && sneakKey;
+        in.noClip = in.flying && session.Spectator();
         in.creativeFlight = session.GameType() == 1 ||
                             (session.GameType() == 5 && session.World().Settings().worldGameMode == 1);
         in.canClimb = canClimb;
@@ -476,7 +464,7 @@ namespace perlin {
             state.z = rideZ;
             state.vx = state.vy = state.vz = 0;
             state.onGround = true;
-            flying = false;
+            actors.remove<movement::Flying>(self);
         }
         const auto frozenBox =
             physics::BoundingBox(state, state.collisionHeight == static_cast<float>(physics::kSneakHeight));
@@ -492,7 +480,7 @@ namespace perlin {
         const double horizontalTravel = std::hypot(state.x - before.x, state.z - before.z);
         const double verticalTravel = state.y - before.y;
         const double horizontalVelocity = attributes.speed > 0.0f ? std::hypot(state.vx, state.vz) : 0.0;
-        walkBob.Tick(horizontalTravel, horizontalVelocity, state.onGround && !flying,
+        walkBob.Tick(horizontalTravel, horizontalVelocity, state.onGround && !Flying(),
                      state.inWater && sprinting, verticalTravel, sneaking);
         // Measure the simulated step, excluding teleports and prediction corrections.
         tickTravelDistance = std::hypot(horizontalTravel, verticalTravel);
@@ -502,7 +490,7 @@ namespace perlin {
         const int bowTicks = fovBow ? static_cast<int>(std::min<uint64_t>(
                                           tickCounter >= itemUseStart ? tickCounter - itemUseStart : 0, 20))
                                     : -1;
-        fov.Tick(JavaMovementFovTarget(attributes.speed, session.Player().WalkSpeed(), flying, bowTicks,
+        fov.Tick(JavaMovementFovTarget(attributes.speed, session.Player().WalkSpeed(), Flying(), bowTicks,
                                        fovScope && cameraIn.mode == PerspectiveMode::FirstPerson,
                                        fovEffectsEnabled ? 1.0f : 0.0f));
 
@@ -528,7 +516,7 @@ namespace perlin {
             f.push_back(Flag::DownRight);
 
         const bool jumpInitiated =
-            !flying && (groundJumpStarted || (before.jumpDelay == 0 && state.jumpDelay == 9));
+            !Flying() && (groundJumpStarted || (before.jumpDelay == 0 && state.jumpDelay == 9));
         if (jump) {
             f.push_back(Flag::JumpDown);
             f.push_back(Flag::Jumping);
@@ -536,7 +524,7 @@ namespace perlin {
             f.push_back(Flag::WantUp);
         }
         // Preserve actual takeoff across camera changes and frames spanning multiple ticks.
-        if (before.onGround || state.onGround || flying || rideLock || glide || tickTeleport ||
+        if (before.onGround || state.onGround || Flying() || rideLock || glide || tickTeleport ||
             state.inWater || state.inLava || state.onClimbable)
             jumpGait = false;
         if (jumpInitiated) {
@@ -589,18 +577,14 @@ namespace perlin {
         if ((before.spinAttack || in.riptideLevel > 0) && !state.spinAttack)
             f.push_back(Flag::StopSpinAttack);
 
-        if (flying && jump)
+        if (Flying() && jump)
             f.push_back(Flag::Ascend);
-        if (flying && sneakKey)
+        if (Flying() && sneakKey)
             f.push_back(Flag::Descend);
-        if (sendStartFlying) {
-            f.push_back(InputFlag::StartFlying);
-            sendStartFlying = false;
-        }
-        if (sendStopFlying) {
-            f.push_back(InputFlag::StopFlying);
-            sendStopFlying = false;
-        }
+        if (const auto* request = actors.try_get<movement::FlightRequest>(self))
+            f.push_back(*request == movement::FlightRequest::Start ? InputFlag::StartFlying
+                                                                   : InputFlag::StopFlying);
+        actors.remove<movement::FlightRequest>(self);
         if (state.horizontalCollision)
             f.push_back(Flag::HorizontalCollision);
         if (state.verticalCollision)

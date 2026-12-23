@@ -1,0 +1,133 @@
+#include "client/systems/player/component/FlightForbidden.hpp"
+#include "client/systems/player/component/FlightRequest.hpp"
+#include "client/systems/player/component/FlightToggleEnabled.hpp"
+#include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/system/MovementStateTick.hpp"
+
+#include <cstdio>
+#include <entt/entity/registry.hpp>
+
+using namespace perlin::movement;
+
+namespace {
+    int failures = 0;
+
+    void check(bool ok, const char* what) {
+        if (!ok) {
+            std::printf("FAIL %s\n", what);
+            ++failures;
+        }
+    }
+
+    using Tick = void (*)(entt::registry&);
+
+    // A player in creative mode.
+    struct Creative {
+        entt::registry actors;
+        entt::entity player = actors.create();
+        Tick run;
+
+        explicit Creative(Tick tick = tickMovementStates) : run(tick) {
+            actors.emplace<FlightToggleEnabled>(player);
+        }
+
+        void tick(JumpInput jump = {}) {
+            actors.clear<FlightRequest>();
+            actors.emplace_or_replace<JumpInput>(player, jump);
+            run(actors);
+        }
+        void press() {
+            tick({.held = true, .pressed = true});
+        }
+        void wait(int ticks) {
+            for (int i = 0; i < ticks; ++i) {
+                tick();
+            }
+        }
+        void doubleJump() {
+            press();
+            press();
+        }
+        bool flying() const {
+            return actors.all_of<Flying>(player);
+        }
+        bool requested(FlightRequest wanted) const {
+            const auto* request = actors.try_get<FlightRequest>(player);
+            return request && *request == wanted;
+        }
+    };
+
+    void checkDoubleJump(Tick tick) {
+        {
+            Creative creative(tick);
+            creative.press();
+            check(!creative.flying(), "one jump does not start to fly");
+            creative.wait(5);
+            creative.press();
+            check(creative.flying(), "a second jump in time starts to fly");
+            check(creative.requested(FlightRequest::Start), "the start is reported to the server");
+            creative.press();
+            check(creative.flying(), "the jump after a toggle is a first jump again");
+            creative.press();
+            check(!creative.flying(), "the next double jump stops the flight");
+            check(creative.requested(FlightRequest::Stop), "the stop is reported to the server");
+        }
+        {
+            Creative creative(tick);
+            creative.press();
+            creative.wait(6);
+            creative.press();
+            check(!creative.flying(), "a late second jump does not start to fly");
+            creative.press();
+            check(creative.flying(), "a late jump counts as a new first jump");
+        }
+        {
+            Creative creative(tick);
+            creative.press();
+            creative.tick({.held = true});
+            check(!creative.flying(), "holding the key is not a second jump");
+        }
+        {
+            Creative creative(tick);
+            creative.actors.remove<FlightToggleEnabled>(creative.player);
+            creative.doubleJump();
+            check(!creative.flying(), "a double jump needs the ability to fly");
+        }
+    }
+}
+
+int main() {
+    checkDoubleJump(tickMovementStates);
+    checkDoubleJump(tickJavaMovementStates);
+    {
+        Creative creative;
+        creative.actors.emplace<Spectator>(creative.player);
+        updateFlightPermission(creative.actors);
+        check(creative.flying(), "a spectator always flies");
+        check(creative.requested(FlightRequest::Start), "a flight that the server did not start is reported");
+        creative.actors.clear<FlightRequest>();
+        updateFlightPermission(creative.actors);
+        check(!creative.actors.all_of<FlightRequest>(creative.player), "a flying spectator reports nothing");
+        creative.actors.emplace<FlightForbidden>(creative.player);
+        updateFlightPermission(creative.actors);
+        check(creative.flying(), "a spectator needs no permission");
+        creative.actors.remove<Spectator>(creative.player);
+        updateFlightPermission(creative.actors);
+        check(!creative.flying(), "losing the permission ends the flight");
+        check(creative.requested(FlightRequest::Stop), "a stop that the server did not make is reported");
+    }
+    {
+        Creative creative;
+        creative.doubleJump();
+        creative.actors.remove<Flying>(creative.player);
+        creative.tick();
+        updateFlightPermission(creative.actors);
+        check(!creative.actors.all_of<FlightRequest>(creative.player),
+              "a stop from the server is not reported back");
+    }
+
+    std::puts(failures ? "flight selftest FAILED" : "flight selftest ok");
+    return failures ? 1 : 0;
+}

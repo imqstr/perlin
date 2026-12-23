@@ -10,6 +10,7 @@
 #include "world/movement/VehiclePhysics.hpp"
 #include "world/movement/java/1.12.2/Boat.hpp"
 #include "client/systems/player/component/Crawling.hpp"
+#include "client/systems/player/component/Flying.hpp"
 #include "client/systems/player/component/Gliding.hpp"
 #include "client/systems/player/component/SetFlag.hpp"
 #include "client/systems/player/component/Swimming.hpp"
@@ -70,7 +71,7 @@ namespace perlin {
             return teleportSerial;
         }
         bool JumpGait() const {
-            return jumpGait && !state.onGround && !flying;
+            return jumpGait && !state.onGround && !Flying();
         }
         uint32_t JumpSerial() const {
             return jumpSerial;
@@ -134,7 +135,7 @@ namespace perlin {
             return sneakToggle && sneakLatch;
         }
         bool Flying() const {
-            return flying;
+            return actors.all_of<movement::Flying>(self);
         }
         bool Gliding() const {
             return actors.all_of<movement::Gliding>(self);
@@ -238,6 +239,7 @@ namespace perlin {
             movement::setFlag<movement::Gliding>(actors, self, on);
         }
         void ApplyServerMotion(GameSession& session, Camera& camera, GameSession::ServerMotion motion);
+        void ApplyAbilityUpdates(const GameSession& session);
         void ApplyAttributeUpdates(GameSession& session);
         void ApplyEffectUpdates(GameSession& session);
         void ApplyMovementEffectUpdates(GameSession& session);
@@ -315,8 +317,6 @@ namespace perlin {
 
         PlayerFov fov;
         bool fovEffectsEnabled = true, fovBow = false, fovScope = false;
-        bool flying = false;
-        bool serverFlying = false;
         uint32_t abilitiesSeq = 0;
         bool sprinting = false;
         bool sprintFromKey = false;
@@ -333,8 +333,6 @@ namespace perlin {
         bool jumpHeld = false;
         bool sprintHeld = false;
         bool sneakHeld = false;
-        bool sendStartFlying = false;
-        bool sendStopFlying = false;
         bool rideLock = false;
         bool itemSlow = false;
         float itemSlowModifier = 0.35f;
@@ -372,8 +370,6 @@ namespace perlin {
         int pendingRiptide = 0;
         bool predictGlideBoost = false;
         std::vector<physics::Box> mobBoxes;
-
-        int flyTapTicks = 0;
 
         int sprintTapTicks = 0;
         int javaSprintTicks = 0;
