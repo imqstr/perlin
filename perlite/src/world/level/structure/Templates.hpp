@@ -1,5 +1,5 @@
 #pragma once
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 #include "world/level/structure/JavaBlocks.hpp"
 
 #include <array>

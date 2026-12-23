@@ -10,6 +10,7 @@
 #include <filesystem>
 
 using namespace perlin::server;
+namespace nbt = perlin::nbt;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 namespace {

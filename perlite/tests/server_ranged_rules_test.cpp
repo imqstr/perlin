@@ -8,6 +8,7 @@
 #include <cmath>
 
 using namespace perlin::server;
+namespace nbt = perlin::nbt;
 int main(int argc, char** argv) {
     if (argc != 2)
         return 1;

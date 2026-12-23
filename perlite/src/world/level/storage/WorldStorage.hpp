@@ -1,5 +1,5 @@
 #pragma once
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 #include "world/level/chunk/Chunk.hpp"
 #include "world/level/storage/LevelDb.hpp"
 

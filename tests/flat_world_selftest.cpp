@@ -1,6 +1,6 @@
 #include "client/screen/screens/title/WorldLibrary.hpp"
 #include "client/selftest/Check.hpp"
-#include "util/NbtLE.hpp"
+#include "util/LevelDat.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -13,16 +13,14 @@ int main() {
         fs::temp_directory_path() /
         ("perlin-flat-world-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(root / "Original");
-    nbtle::Tag level;
-    level.type = nbtle::Compound;
+    nbt::Value level;
     level.SetString("LevelName", "Original");
-    level.fields.push_back({"Generator", {.type = nbtle::Int, .integer = 2}});
-    level.fields.push_back({"RandomSeed", {.type = nbtle::Long, .integer = -27}});
+    level.SetInt("Generator", 2);
+    level.SetLong("RandomSeed", -27);
     level.SetString(
         "FlatWorldLayers",
         R"({"block_layers":[{"block_name":"minecraft:stone","count":10},{"block_name":"custom:soil","count":1}]})");
-    test.Check(nbtle::WriteLevelDat((root / "Original" / "level.dat").string(), level, 10),
-               "write source world");
+    test.Check(WriteLevelDat(root / "Original" / "level.dat", level, 10), "write source world");
     ui::TitleModel model;
     screen::WorldLaunch launch;
     screen::WorldLibrary library({model, [] {}, [](const std::string&) {},

@@ -6,7 +6,7 @@
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>

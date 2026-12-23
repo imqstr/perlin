@@ -1,5 +1,5 @@
 #pragma once
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 
 #include <cstdint>
 #include <span>

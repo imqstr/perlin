@@ -12,6 +12,7 @@
 
 using namespace perlin::server;
 namespace net = perlin::net;
+namespace nbt = perlin::nbt;
 namespace p = perlin::proto;
 using C = p::ContainerSlotType;
 using T = p::ItemStackRequestActionsEntryTypeId;

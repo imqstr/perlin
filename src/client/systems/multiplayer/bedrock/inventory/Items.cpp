@@ -5,7 +5,7 @@
 #include "client/systems/text/ChatFormat.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "util/Log.hpp"
-#include "util/NbtLE.hpp"
+#include "util/Nbt.hpp"
 #include <algorithm>
 #include <cstring>
 #include <set>
@@ -32,7 +32,7 @@ namespace perlin {
         bool FindNbtInt(const std::vector<uint8_t>& nbt, const char* name, int& out) {
             const size_t nameLength = std::strlen(name);
             for (size_t i = 0; i + nameLength + 3 <= nbt.size(); i++) {
-                if (nbt[i] != nbtle::Int)
+                if (nbt[i] != nbt::Int)
                     continue;
                 if (i + 3 + nameLength + 4 <= nbt.size() && nbt[i + 1] == nameLength && nbt[i + 2] == 0 &&
                     std::memcmp(&nbt[i + 3], name, nameLength) == 0) {
@@ -55,7 +55,7 @@ namespace perlin {
         bool FindNbtString(const std::vector<uint8_t>& nbt, const char* name, std::string& out) {
             const size_t nameLength = std::strlen(name);
             for (size_t i = 0; i + nameLength + 4 <= nbt.size(); i++) {
-                if (nbt[i] != nbtle::String)
+                if (nbt[i] != nbt::String)
                     continue;
                 size_t offset = 0;
                 if (nbt[i + 1] == nameLength && nbt[i + 2] == 0 &&

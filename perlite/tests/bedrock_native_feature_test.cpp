@@ -4,7 +4,7 @@
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Waterlog.hpp"
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -15,6 +15,7 @@
 #include <cmath>
 
 using namespace perlin::server;
+namespace nbt = perlin::nbt;
 using namespace perlin::server::bedrock;
 namespace fs = std::filesystem;
 void WriteFile(const fs::path& p, const std::string& data) {

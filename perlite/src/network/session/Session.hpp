@@ -1,6 +1,6 @@
 #pragma once
 #include <atomic>
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 #include "network/PacketCipher.hpp"
 #include "world/inventory/Inventory.hpp"
 #include "network/Batch.hpp"

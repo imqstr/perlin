@@ -3,13 +3,14 @@
 #include "world/level/block/Blocks.hpp"
 #include "world/level/block/PistonArm.hpp"
 #include "world/level/chunk/Chunk.hpp"
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 
 #include <cstdio>
 #include <map>
 #include <string>
 
 using namespace perlin::server;
+namespace nbt = perlin::nbt;
 static int failures = 0;
 #define CHECK(x)                                                                                             \
     do {                                                                                                     \

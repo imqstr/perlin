@@ -1,5 +1,5 @@
 #include "network/session/SessionInternal.hpp"
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 #include "world/inventory/ItemNbt.hpp"
 
 namespace perlin::server {

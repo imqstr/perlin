@@ -1,7 +1,7 @@
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "client/systems/multiplayer/ItemDamage.hpp"
 
-#include "util/NbtLE.hpp"
+#include "util/Nbt.hpp"
 
 #include <cstring>
 
@@ -119,35 +119,35 @@ namespace perlin {
                 if (reader.fail || depth > kMaxPayloadDepth)
                     return reader.Fail();
                 switch (type) {
-                case nbtle::Byte:
+                case nbt::Byte:
                     reader.Skip(1);
                     break;
-                case nbtle::Short:
+                case nbt::Short:
                     reader.Skip(2);
                     break;
-                case nbtle::Int:
+                case nbt::Int:
                     reader.I32();
                     break;
-                case nbtle::Long:
+                case nbt::Long:
                     reader.SkipLong();
                     break;
-                case nbtle::Float:
+                case nbt::Float:
                     reader.Skip(4);
                     break;
-                case nbtle::Double:
+                case nbt::Double:
                     reader.Skip(8);
                     break;
-                case nbtle::ByteArray: {
+                case nbt::ByteArray: {
                     const int32_t count = reader.I32();
                     if (count < 0)
                         return reader.Fail();
                     reader.Skip(static_cast<size_t>(count));
                     break;
                 }
-                case nbtle::String:
+                case nbt::String:
                     reader.Str();
                     break;
-                case nbtle::List: {
+                case nbt::List: {
                     const uint8_t elementType = reader.U8();
                     const int32_t count = reader.I32();
                     if (count < 0)
@@ -158,11 +158,11 @@ namespace perlin {
                     depth--;
                     break;
                 }
-                case nbtle::Compound: {
+                case nbt::Compound: {
                     depth++;
                     while (!reader.fail) {
                         const uint8_t type = reader.U8();
-                        if (type == nbtle::End)
+                        if (type == nbt::End)
                             break;
                         reader.Str();
                         SkipPayload(type);
@@ -170,7 +170,7 @@ namespace perlin {
                     depth--;
                     break;
                 }
-                case nbtle::IntArray: {
+                case nbt::IntArray: {
                     const int32_t count = reader.I32();
                     if (count < 0)
                         return reader.Fail();
@@ -178,7 +178,7 @@ namespace perlin {
                         reader.I32();
                     break;
                 }
-                case nbtle::LongArray: {
+                case nbt::LongArray: {
                     const int32_t count = reader.I32();
                     if (count < 0)
                         return reader.Fail();
@@ -195,7 +195,7 @@ namespace perlin {
             void Enchants(bool active) {
                 const uint8_t type = reader.U8();
                 const int32_t count = reader.I32();
-                if (type != nbtle::Compound || count < 0 || count > kMaxEnchantments)
+                if (type != nbt::Compound || count < 0 || count > kMaxEnchantments)
                     return reader.Fail();
                 for (int32_t i = 0; i < count && !reader.fail; i++) {
                     int id = -1;
@@ -203,13 +203,13 @@ namespace perlin {
                     bool hasId = false;
                     while (!reader.fail) {
                         const uint8_t fieldType = reader.U8();
-                        if (fieldType == nbtle::End)
+                        if (fieldType == nbt::End)
                             break;
                         const std::string name = reader.Str();
-                        if (fieldType == nbtle::Short && name == "id") {
+                        if (fieldType == nbt::Short && name == "id") {
                             id = reader.I16();
                             hasId = true;
-                        } else if (fieldType == nbtle::Short && name == "lvl")
+                        } else if (fieldType == nbt::Short && name == "lvl")
                             level = reader.I16();
                         else
                             SkipPayload(fieldType);
@@ -229,18 +229,18 @@ namespace perlin {
             void Display() {
                 while (!reader.fail) {
                     const uint8_t type = reader.U8();
-                    if (type == nbtle::End)
+                    if (type == nbt::End)
                         break;
                     const std::string name = reader.Str();
-                    if (type == nbtle::String && name == "Name")
+                    if (type == nbt::String && name == "Name")
                         info.customName = reader.Str();
-                    else if (type == nbtle::List && name == "Lore") {
+                    else if (type == nbt::List && name == "Lore") {
                         const uint8_t elementType = reader.U8();
                         const int32_t count = reader.I32();
                         if (count < 0 || count > kMaxLoreLines)
                             return reader.Fail();
                         for (int32_t i = 0; i < count && !reader.fail; i++) {
-                            if (elementType == nbtle::String)
+                            if (elementType == nbt::String)
                                 info.lore.push_back(reader.Str());
                             else
                                 SkipPayload(elementType);
@@ -256,18 +256,18 @@ namespace perlin {
                 ++depth;
                 while (!reader.fail) {
                     const uint8_t type = reader.U8();
-                    if (type == nbtle::End)
+                    if (type == nbt::End)
                         break;
                     const std::string name = reader.Str();
                     if (name == "Name") {
                         info.chargedItemName.clear();
-                        if (type == nbtle::String)
+                        if (type == nbt::String)
                             info.chargedItemName = reader.Str();
                         else
                             SkipPayload(type);
                     } else if (name == "Count") {
                         info.chargedItemCount = 0;
-                        if (type == nbtle::Byte)
+                        if (type == nbt::Byte)
                             info.chargedItemCount = reader.U8();
                         else
                             SkipPayload(type);
@@ -283,7 +283,7 @@ namespace perlin {
                 ++depth;
                 while (!reader.fail) {
                     const uint8_t type = reader.U8();
-                    if (type == nbtle::End)
+                    if (type == nbt::End)
                         break;
                     const std::string name = reader.Str();
                     if (!field(type, name))
@@ -295,30 +295,30 @@ namespace perlin {
             void StoredItems() {
                 const uint8_t type = reader.U8();
                 const int32_t count = reader.I32();
-                if (count < 0 || count > kMaxStoredItems || (type != nbtle::Compound && count > 0))
+                if (count < 0 || count > kMaxStoredItems || (type != nbt::Compound && count > 0))
                     return reader.Fail();
                 for (int32_t i = 0; i < count && !reader.fail; ++i) {
                     StoredItem item;
                     const auto display = [&](uint8_t type, const std::string& name) {
-                        if (type != nbtle::String || name != "Name")
+                        if (type != nbt::String || name != "Name")
                             return false;
                         item.customName = reader.Str();
                         return true;
                     };
                     const auto extra = [&](uint8_t type, const std::string& name) {
-                        if (type != nbtle::Compound || name != "display")
+                        if (type != nbt::Compound || name != "display")
                             return false;
                         Tags(display);
                         return true;
                     };
                     Tags([&](uint8_t type, const std::string& name) {
-                        if (type == nbtle::String && name == "Name")
+                        if (type == nbt::String && name == "Name")
                             item.name = reader.Str();
-                        else if (type == nbtle::Byte && name == "Count")
+                        else if (type == nbt::Byte && name == "Count")
                             item.count = reader.U8();
-                        else if (type == nbtle::Short && name == "Damage")
+                        else if (type == nbt::Short && name == "Damage")
                             item.aux = reader.I16();
-                        else if (type == nbtle::Compound && name == "tag")
+                        else if (type == nbt::Compound && name == "tag")
                             Tags(extra);
                         else
                             return false;
@@ -333,24 +333,23 @@ namespace perlin {
                 const uint8_t type = reader.U8();
                 const int32_t count = reader.I32();
                 if (count < 0 || count > kMaxStoredPages ||
-                    (type != nbtle::Compound && type != nbtle::String &&
-                     !(type == nbtle::End && count == 0))) {
+                    (type != nbt::Compound && type != nbt::String && !(type == nbt::End && count == 0))) {
                     reader.fail = true;
                     return;
                 }
                 for (int32_t i = 0; i < count && !reader.fail; ++i) {
                     book::Page page;
-                    if (type == nbtle::String)
+                    if (type == nbt::String)
                         page.text = reader.Str();
                     else {
                         while (!reader.fail) {
                             const auto tag = reader.U8();
-                            if (tag == nbtle::End)
+                            if (tag == nbt::End)
                                 break;
                             const auto name = reader.Str();
-                            if (tag == nbtle::String && name == "text")
+                            if (tag == nbt::String && name == "text")
                                 page.text = reader.Str();
-                            else if (tag == nbtle::String && name == "photoName")
+                            else if (tag == nbt::String && name == "photoName")
                                 page.photo = reader.Str();
                             else
                                 SkipPayload(tag);
@@ -361,43 +360,43 @@ namespace perlin {
             }
 
             bool Run() {
-                if (reader.U8() != nbtle::Compound)
+                if (reader.U8() != nbt::Compound)
                     return false;
                 reader.Str();
                 while (!reader.fail) {
                     const uint8_t type = reader.U8();
-                    if (type == nbtle::End)
+                    if (type == nbt::End)
                         break;
                     const std::string name = reader.Str();
                     info.tagCount++;
-                    if (type == nbtle::Short && name == "Damage") {
+                    if (type == nbt::Short && name == "Damage") {
                         info.hasDamage = true;
                         info.damageTagType = type;
                         info.damage = reader.I16();
-                    } else if (type == nbtle::Int && name == "Damage") {
+                    } else if (type == nbt::Int && name == "Damage") {
                         info.hasDamage = true;
                         info.damageTagType = type;
                         info.damage = reader.I32();
-                    } else if (type == nbtle::Byte && name == "minecraft:item_lock") {
+                    } else if (type == nbt::Byte && name == "minecraft:item_lock") {
                         info.lockedInSlot = reader.U8() == kLockInSlot;
-                    } else if (type == nbtle::Int && name == "customColor") {
+                    } else if (type == nbt::Int && name == "customColor") {
                         info.color = reader.I32();
                         info.hasColor = true;
-                    } else if (type == nbtle::Long && name == "map_uuid") {
+                    } else if (type == nbt::Long && name == "map_uuid") {
                         info.mapId = reader.I64();
-                    } else if (type == nbtle::List && (name == "ench" || name == "StoredEnchantments"))
+                    } else if (type == nbt::List && (name == "ench" || name == "StoredEnchantments"))
                         Enchants(name == "ench");
-                    else if (type == nbtle::List && name == "Items")
+                    else if (type == nbt::List && name == "Items")
                         StoredItems();
-                    else if (readBook && type == nbtle::List && name == "pages")
+                    else if (readBook && type == nbt::List && name == "pages")
                         BookPages();
-                    else if (readBook && type == nbtle::String && name == "title")
+                    else if (readBook && type == nbt::String && name == "title")
                         info.bookTitle = reader.Str();
-                    else if (readBook && type == nbtle::String && name == "author")
+                    else if (readBook && type == nbt::String && name == "author")
                         info.bookAuthor = reader.Str();
-                    else if (type == nbtle::Compound && name == "display")
+                    else if (type == nbt::Compound && name == "display")
                         Display();
-                    else if (type == nbtle::Compound && name == "chargedItem")
+                    else if (type == nbt::Compound && name == "chargedItem")
                         ChargedItem();
                     else
                         SkipPayload(type);
@@ -444,10 +443,10 @@ namespace perlin {
     }
 
     bool SetItemNbtDamage(std::vector<uint8_t>& bytes, int16_t damage) {
-        static const std::vector<uint8_t> emptyCompound{nbtle::Compound, 0, 0, nbtle::End};
+        static const std::vector<uint8_t> emptyCompound{nbt::Compound, 0, 0, nbt::End};
         const auto& source = bytes.empty() ? emptyCompound : bytes;
         ItemNbtWalker walk{Reader{source, 0, false, false}, {}, 0};
-        if (walk.reader.U8() != nbtle::Compound)
+        if (walk.reader.U8() != nbt::Compound)
             return false;
         walk.reader.Str();
         if (walk.reader.fail)
@@ -455,7 +454,7 @@ namespace perlin {
 
         std::vector<uint8_t> result(source.begin(), source.begin() + walk.reader.offset);
         const auto appendDamage = [&] {
-            static constexpr uint8_t name[]{nbtle::Int, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e'};
+            static constexpr uint8_t name[]{nbt::Int, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e'};
             result.insert(result.end(), std::begin(name), std::end(name));
             const uint32_t value = static_cast<uint32_t>(static_cast<int32_t>(damage));
             for (unsigned shift = 0; shift < 32; shift += 8)
@@ -467,12 +466,12 @@ namespace perlin {
             const uint8_t type = walk.reader.U8();
             if (walk.reader.fail)
                 return false;
-            if (type == nbtle::End) {
+            if (type == nbt::End) {
                 if (walk.reader.offset != source.size())
                     return false;
                 if (!replaced)
                     appendDamage();
-                result.push_back(nbtle::End);
+                result.push_back(nbt::End);
                 bytes = std::move(result);
                 return true;
             }

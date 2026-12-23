@@ -3,7 +3,7 @@
 
 #include "client/systems/bindings/Keys.hpp"
 #include "client/ui/TextEdit.hpp"
-#include "util/NbtLE.hpp"
+#include "util/LevelDat.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Platform.hpp"
 #include "util/Paths.hpp"
@@ -229,28 +229,28 @@ namespace perlin::screen {
             ui::WorldEntry w;
             w.folder = dir.path().filename().string();
             w.legacyExternalSave = IsLegacyExternalWorld(dir.path());
-            nbtle::Tag tag;
+            nbt::Value tag;
             uint32_t storage = 0;
             std::string version;
-            if (nbtle::ReadLevelDat(levelDat.string(), tag, storage)) {
-                w.name = tag.Str("LevelName");
+            if (ReadLevelDat(levelDat, tag, storage)) {
+                w.name = tag.String("LevelName");
                 w.lastPlayed = tag.Int("LastPlayed", 0);
                 w.gameType = static_cast<int>(tag.Int("GameType", 0));
                 w.difficulty = static_cast<int>(tag.Int("Difficulty", 2));
                 w.generator = static_cast<int>(tag.Int("Generator", 1));
                 if (w.generator == kFlatGenerator)
-                    w.flatWorldLayers = tag.Str("FlatWorldLayers");
+                    w.flatWorldLayers = tag.String("FlatWorldLayers");
                 w.seed = tag.Int("RandomSeed", 0);
                 w.cheats = tag.Int("commandsEnabled", 0) != 0;
                 w.hardcore = tag.Int("IsHardcore", 0) != 0;
                 w.structures = tag.Int("GenerateStructures", 1) != 0;
-                if (const nbtle::Tag* v = tag.Find("lastOpenedWithVersion"); v && v->type == nbtle::List) {
+                if (const nbt::Value* v = tag.Find("lastOpenedWithVersion"); v && v->type == nbt::List) {
                     // trailing zeros of the five-part version are not shown: 1.21.60
-                    size_t parts = v->items.size();
-                    while (parts > 3 && v->items[parts - 1].integer == 0)
+                    size_t parts = v->list.size();
+                    while (parts > 3 && v->list[parts - 1].integer == 0)
                         parts--;
                     for (size_t i = 0; i < parts; i++)
-                        version += (i ? "." : "") + std::to_string(v->items[i].integer);
+                        version += (i ? "." : "") + std::to_string(v->list[i].integer);
                 }
             }
             if (w.name.empty()) {
@@ -450,11 +450,11 @@ namespace perlin::screen {
         if (name.empty() || name == e.name)
             return;
         const fs::path dir = fs::path(deps.worldsDir()) / e.folder;
-        nbtle::Tag tag;
+        nbt::Value tag;
         uint32_t storage = 0;
-        if (nbtle::ReadLevelDat((dir / "level.dat").string(), tag, storage)) {
+        if (ReadLevelDat(dir / "level.dat", tag, storage)) {
             tag.SetString("LevelName", name);
-            nbtle::WriteLevelDat((dir / "level.dat").string(), tag, storage);
+            WriteLevelDat(dir / "level.dat", tag, storage);
         }
         std::ofstream(dir / "levelname.txt", std::ios::trunc) << name;
     }

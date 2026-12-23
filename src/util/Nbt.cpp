@@ -1,8 +1,9 @@
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 
-#include <cstring>
+#include <algorithm>
+#include <bit>
 
-namespace perlin::server::nbt {
+namespace perlin::nbt {
     namespace {
         constexpr int kMaxDepth = 512;
 
@@ -88,20 +89,12 @@ namespace perlin::server::nbt {
                 case Long:
                     v.integer = I64();
                     break;
-                case Float: {
-                    const uint32_t bits = static_cast<uint32_t>(RawLe(4));
-                    float f;
-                    std::memcpy(&f, &bits, 4);
-                    v.real = f;
+                case Float:
+                    v.real = std::bit_cast<float>(static_cast<uint32_t>(RawLe(4)));
                     break;
-                }
-                case Double: {
-                    const uint64_t bits = RawLe(8);
-                    double d;
-                    std::memcpy(&d, &bits, 8);
-                    v.real = d;
+                case Double:
+                    v.real = std::bit_cast<double>(RawLe(8));
                     break;
-                }
                 case ByteArray: {
                     const int32_t n = I32();
                     if (n < 0 || at + static_cast<size_t>(n) > data.size())
@@ -190,11 +183,19 @@ namespace perlin::server::nbt {
                 else
                     Le(static_cast<uint64_t>(v), 8);
             }
+            void F32(float v) {
+                Le(std::bit_cast<uint32_t>(v), 4);
+            }
+            void F64(double v) {
+                Le(std::bit_cast<uint64_t>(v), 8);
+            }
             void Str(std::string_view s) {
-                if (encoding == Encoding::Network)
+                if (encoding == Encoding::Network) {
                     VarU(s.size());
-                else
+                } else {
+                    s = s.substr(0, 0xFFFF);
                     Le(s.size(), 2);
+                }
                 out.insert(out.end(), s.begin(), s.end());
             }
 
@@ -212,19 +213,12 @@ namespace perlin::server::nbt {
                 case Long:
                     I64(v.integer);
                     break;
-                case Float: {
-                    const float f = static_cast<float>(v.real);
-                    uint32_t bits;
-                    std::memcpy(&bits, &f, 4);
-                    Le(bits, 4);
+                case Float:
+                    F32(static_cast<float>(v.real));
                     break;
-                }
-                case Double: {
-                    uint64_t bits;
-                    std::memcpy(&bits, &v.real, 8);
-                    Le(bits, 8);
+                case Double:
+                    F64(v.real);
                     break;
-                }
                 case ByteArray:
                     I32(static_cast<int32_t>(v.bytes.size()));
                     out.insert(out.end(), v.bytes.begin(), v.bytes.end());
@@ -368,5 +362,32 @@ namespace perlin::server::nbt {
         Value copy;
         const Value& r = root.type == nbt::Compound ? root : (copy = Value::Make(nbt::Compound));
         o.Payload(r);
+    }
+
+    void Writer::PutShort(std::string_view name, int16_t v) {
+        Header(Short, name);
+        Out(out, encoding).Le(static_cast<uint16_t>(v), 2);
+    }
+
+    void Writer::PutLong(std::string_view name, int64_t v) {
+        Header(Long, name);
+        Out(out, encoding).I64(v);
+    }
+
+    void Writer::PutDouble(std::string_view name, double v) {
+        Header(Double, name);
+        Out(out, encoding).F64(v);
+    }
+
+    void Writer::ElementInt(int32_t v) {
+        Out(out, encoding).I32(v);
+    }
+
+    void Writer::ElementString(std::string_view v) {
+        Out(out, encoding).Str(v);
+    }
+
+    void Writer::ElementFloat(float v) {
+        Out(out, encoding).F32(v);
     }
 }

@@ -6,6 +6,7 @@ get_filename_component(PERLIN_COMMON_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUT
 set(PERLIN_COMMON_SOURCES
     src/util/Json.cpp
     src/util/ModSocket.cpp
+    src/util/Nbt.cpp
     src/util/WebSocket.cpp)
 if(EMSCRIPTEN)
     list(APPEND PERLIN_COMMON_SOURCES src/network/HttpWeb.cpp)

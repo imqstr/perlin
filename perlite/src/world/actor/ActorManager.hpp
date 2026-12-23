@@ -1,7 +1,7 @@
 #pragma once
 #include "world/actor/mob/MobDef.hpp"
 #include "world/actor/ai/GroundNavigation.hpp"
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 
 #include <array>
 #include <atomic>

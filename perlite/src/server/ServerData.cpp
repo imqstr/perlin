@@ -1,6 +1,6 @@
 #include "server/ServerData.hpp"
 
-#include "protocol/NbtWriter.hpp"
+#include "util/Nbt.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
 
 #include <set>

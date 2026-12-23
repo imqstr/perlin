@@ -221,7 +221,8 @@ endif()
 add_test(NAME websocket_selftest COMMAND websocket_selftest)
 set_tests_properties(websocket_selftest PROPERTIES TIMEOUT 120)
 
-perlin_selftest(level_dat_utf8_selftest tests/level_dat_utf8_selftest.cpp src/util/NbtLE.cpp)
+perlin_selftest(level_dat_utf8_selftest tests/level_dat_utf8_selftest.cpp
+    src/util/LevelDat.cpp src/util/Nbt.cpp)
 
 add_test(NAME mimalloc_tls_selftest COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/mimalloc_tls_selftest.py")

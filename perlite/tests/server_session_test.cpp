@@ -1,5 +1,5 @@
 #include "test_util.hpp"
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 #include "test_auth.hpp"
 
 #include "util/Json.hpp"
@@ -23,6 +23,7 @@
 #include <filesystem>
 
 using namespace perlin::server;
+namespace nbt = perlin::nbt;
 namespace proto = perlin::proto;
 namespace net = perlin::net;
 

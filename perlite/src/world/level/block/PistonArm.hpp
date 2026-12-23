@@ -1,6 +1,6 @@
 #pragma once
 #include "world/level/block/Blocks.hpp"
-#include "protocol/NbtWriter.hpp"
+#include "util/Nbt.hpp"
 #include <array>
 #include <functional>
 #include <optional>

@@ -2,7 +2,7 @@
 
 #include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/vanilla/VanillaSurface.hpp"
-#include "protocol/NbtWriter.hpp"
+#include "util/Nbt.hpp"
 #include "world/level/block/PistonArm.hpp"
 #include <mutex>
 #include <string_view>

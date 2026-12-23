@@ -1,8 +1,8 @@
 #include "world/level/block/BlockCatalog.hpp"
 
-#include "protocol/NbtWriter.hpp"
 #include "util/Json.hpp"
 #include "util/Log.hpp"
+#include "util/Nbt.hpp"
 #include "util/FileIo.hpp"
 
 #include <algorithm>

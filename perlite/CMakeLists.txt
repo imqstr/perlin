@@ -175,7 +175,6 @@ set(PERLITE_SOURCES
     src/world/level/levelgen/vanilla/VanillaMaterials.cpp
     src/world/level/levelgen/vanilla/VanillaSurface.cpp
     src/world/level/portal/Portals.cpp
-    src/protocol/NbtTree.cpp
     src/world/level/storage/LevelDb.cpp
     src/world/level/storage/WorldStorage.cpp
     src/world/loot/BedrockLoot.cpp

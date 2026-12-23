@@ -1,5 +1,5 @@
 #pragma once
-#include "protocol/NbtTree.hpp"
+#include "util/Nbt.hpp"
 #include "world/inventory/Inventory.hpp"
 
 #include <span>
