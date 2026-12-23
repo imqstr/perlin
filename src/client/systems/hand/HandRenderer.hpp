@@ -135,6 +135,9 @@ namespace perlin {
         };
         void Render(const FrameIn& in, const HandSettings& settings);
 
+        void PrepareAttachables() {
+            attachables.PrepareServerIndex();
+        }
         void BeginWorldItems();
         void DrawWorldItem(const ui::HudItem& item, const glm::dvec3& feet, float age, uint64_t seed,
                            const glm::vec3& light, float size = 1.0f);

@@ -2,6 +2,7 @@
 #include "client/systems/attachable/RenderController.hpp"
 
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <string>
@@ -53,6 +54,9 @@ namespace perlin::attachable {
         Attachables(const Attachables&) = delete;
         Attachables& operator=(const Attachables&) = delete;
         void Configure(const std::string& root);
+        // Indexes changed server packs on a worker. Call every frame: the first item asked for waits for
+        // what is left of the scan. Returns whether the index matches the packs.
+        bool PrepareServerIndex();
         bool Has(const std::string& identifier);
         bool HasMounted(const std::string& identifier);
         struct Instance;
@@ -80,9 +84,13 @@ namespace perlin::attachable {
         void LoadSupport(Entry& entry);
         bool ReadFile(const std::string& rel, std::string& out) const;
 
+        // The file of every attachable in the server packs, by identifier.
+        using ServerIndex = std::unordered_map<std::string, std::string>;
+        static ServerIndex IndexServerPacks(const std::vector<std::string>& dirs);
         void RefreshServerIndex();
-        uint32_t serverGeneration = 0;
-        std::unordered_map<std::string, std::string> serverFiles;
+        uint32_t serverGeneration = 0, scanGeneration = 0;
+        ServerIndex serverFiles;
+        std::future<ServerIndex> serverScan;
         const Texture* TextureFor(const std::string& path);
 
         std::function<bool(const std::string&, Texture&)> loadTexture;

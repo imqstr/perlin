@@ -6,6 +6,7 @@
 #include "util/FileIo.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <sstream>
@@ -157,8 +158,6 @@ namespace perlin::attachable {
     void Attachables::Clear() {
         entries.clear();
         vanillaArmorEntries.clear();
-        serverFiles.clear();
-        serverGeneration = 0;
         animations = AnimationLibrary();
         geometries = GeometryLibrary();
         controllers.clear();
@@ -178,16 +177,8 @@ namespace perlin::attachable {
         return true;
     }
 
-    void Attachables::RefreshServerIndex() {
-        auto& packs = ServerPacks::Instance();
-        if (packs.Mounting() || serverGeneration == packs.Generation())
-            return;
-        serverGeneration = packs.Generation();
-        const auto dirs = packs.Directories();
-        ++generation;
-        serverFiles.clear();
-        entries.clear();
-        textureCache.clear();
+    Attachables::ServerIndex Attachables::IndexServerPacks(const std::vector<std::string>& dirs) {
+        ServerIndex files;
         namespace fs = std::filesystem;
         for (const std::string& dir : dirs) {
             std::error_code ec;
@@ -204,8 +195,35 @@ namespace perlin::attachable {
                 const Json* desc = att ? att->Find("description") : nullptr;
                 const Json* id = desc ? desc->Find("identifier") : nullptr;
                 if (id && id->IsString())
-                    serverFiles.insert_or_assign(id->StringOrEmpty(), it->path().string());
+                    files.insert_or_assign(id->StringOrEmpty(), it->path().string());
             }
+        }
+        return files;
+    }
+
+    bool Attachables::PrepareServerIndex() {
+        auto& packs = ServerPacks::Instance();
+        const uint32_t current = packs.Generation();
+        if (packs.Mounting() || serverGeneration == current)
+            return true;
+        // Replacing a scan that still runs would wait for it here.
+        const bool running =
+            serverScan.valid() && serverScan.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+        if (!running && (!serverScan.valid() || scanGeneration != current)) {
+            scanGeneration = current;
+            serverScan = std::async(std::launch::async, &Attachables::IndexServerPacks, packs.Directories());
+        }
+        return false;
+    }
+
+    void Attachables::RefreshServerIndex() {
+        // The first scan can be one that was started before the packs changed again.
+        while (!PrepareServerIndex()) {
+            serverFiles = serverScan.get();
+            serverGeneration = scanGeneration;
+            ++generation;
+            entries.clear();
+            textureCache.clear();
         }
     }
 

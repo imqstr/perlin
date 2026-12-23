@@ -210,7 +210,20 @@ static void CheckMountedLayers() {
     item.owner = nullptr;
     const auto inactive = items.Evaluate(item, 0);
     CHECK(inactive.valid && inactive.parts.empty());
+
+    // A lookup always sees the current packs, even when they changed during a scan.
+    items.PrepareServerIndex();
+    ServerPacks::Instance().AddDirectory((root / "empty").string());
+    items.PrepareServerIndex();
+    CHECK(file::Write(root / "second/attachables/late.json", R"json({
+        "minecraft:attachable": {"description": {"identifier": "test:late"}}})json"));
+    ServerPacks::Instance().AddDirectory((root / "second").string());
+    items.PrepareServerIndex();
+    CHECK(items.HasMounted("test:late") && items.HasMounted(item.identifier));
+    // Dropping the loaded items does not read every file of the packs again.
     fs::remove_all(root);
+    items.Clear();
+    CHECK(items.HasMounted("test:late") && !items.Has("test:late"));
 }
 
 int main(int argc, char** argv) {

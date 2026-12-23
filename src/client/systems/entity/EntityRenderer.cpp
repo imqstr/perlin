@@ -221,6 +221,8 @@ namespace perlin::entity {
     }
 
     void EntityRenderer::PrepareAssets() {
+        if (itemRenderer)
+            itemRenderer->PrepareAttachables();
         const auto before = assets.Revision();
         assetsReady = assets.ConfigureAsync(uiAssets.VanillaRoot());
         if (assets.Revision() != before) {
