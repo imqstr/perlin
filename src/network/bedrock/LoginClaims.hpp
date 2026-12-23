@@ -82,6 +82,12 @@ namespace perlin::claims {
         std::string Token;
     };
 
+    // The identity of current clients, without the certificate chain.
+    struct TokenIdentity {
+        int AuthenticationType = 2;
+        std::string Token;
+    };
+
     struct SkinAnimation {
         double Frames = 0;
         std::string Image;

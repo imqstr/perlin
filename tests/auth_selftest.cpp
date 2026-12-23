@@ -1,4 +1,5 @@
 #include "auth/AccountFixture.hpp"
+#include "network/Transport.hpp"
 using namespace perlin;
 using namespace perlin::auth_test;
 int perlin::auth_test::failures = 0;
@@ -211,16 +212,17 @@ static void TestIdentity() {
     ClientIdentity id;
     CHECK(id.Valid());
     std::string err;
-    CHECK(BuildIdentityJson(id, nullptr, err).empty());
+    CHECK(BuildIdentityJson(kOldestBedrockProtocol, id, nullptr, err).empty());
     const auto uuid = RandomUuid();
     CHECK(uuid.size() == 36 && uuid[14] == '4');
     CHECK(uuid[19] == '8' || uuid[19] == '9' || uuid[19] == 'a' || uuid[19] == 'b');
     id.BuildMultiplayerToken("Tester", uuid);
 
-    const auto offline = json::Document::Parse(BuildIdentityJson(id, nullptr, err));
+    const auto offline = json::Document::Parse(BuildIdentityJson(kOldestBedrockProtocol, id, nullptr, err));
     CHECK(offline && offline->root()["AuthenticationType"].integer(-1) == 2);
     CHECK(offline && offline->root()["Token"].str() == id.MultiplayerToken());
-    const auto named = json::Document::Parse(BuildIdentityJson(id, nullptr, err, "Tester", uuid));
+    const auto named =
+        json::Document::Parse(BuildIdentityJson(kOldestBedrockProtocol, id, nullptr, err, "Tester", uuid));
     CHECK(named);
     if (named) {
         const auto chain = json::Document::Parse(named->root()["Certificate"].str());
@@ -240,7 +242,7 @@ static void TestIdentity() {
         Jwt("{\"alg\":\"ES384\",\"x5u\":\"" + mojangA + "\"}", "{\"identityPublicKey\":\"B\"}") + "\",\"" +
         Jwt("{\"alg\":\"ES384\",\"x5u\":\"B\"}", "{\"extraData\":{\"displayName\":\"Tester\"}}") + "\"]}";
     id.SetMultiplayerToken("oidc.token.value", {});
-    const std::string online = BuildIdentityJson(id, &chainJson, err);
+    const std::string online = BuildIdentityJson(kOldestBedrockProtocol, id, &chainJson, err);
     CHECK(!online.empty());
     auto doc = json::Document::Parse(online);
     CHECK(doc && doc->root()["AuthenticationType"].integer(-1) == 0);
@@ -258,8 +260,14 @@ static void TestIdentity() {
     CHECK(cert->root()["chain"][1].str() == cert->root()["chain"][1].str());
     CHECK(cert->root()["chain"][2].str().contains('.'));
 
+    // The current client sends the token alone, signed in or not.
+    CHECK(BuildIdentityJson(kBedrockProtocol, id, &chainJson, err) ==
+          R"({"AuthenticationType":0,"Token":"oidc.token.value"})");
+    CHECK(BuildIdentityJson(kBedrockProtocol, id, nullptr, err, "Tester", uuid) ==
+          R"({"AuthenticationType":2,"Token":"oidc.token.value"})");
+
     const std::string noDots = "{\"chain\":[\"nodots\"]}";
-    CHECK(BuildIdentityJson(id, &noDots, err).empty());
+    CHECK(BuildIdentityJson(kOldestBedrockProtocol, id, &noDots, err).empty());
 }
 
 static void TestFlow() {

@@ -118,8 +118,8 @@ namespace perlin {
                 return h + "." + p + "." + B64Url(raw.data(), raw.size());
             };
 
-            const std::string identityJson =
-                BuildIdentityJson(identity, online ? &online->chainJson : nullptr, error, playerName, playerUuid);
+            const std::string identityJson = BuildIdentityJson(
+                protocol, identity, online ? &online->chainJson : nullptr, error, playerName, playerUuid);
             if (identityJson.empty())
                 return std::nullopt;
 
@@ -217,7 +217,8 @@ namespace perlin {
                     chainInfo += "(" + std::to_string(links) + " links)";
                 }
                 Log("login", "multiplayer token: {}", tokenInfo);
-                Log("login", "certificate chain: {}", chainInfo);
+                Log("login", "certificate chain: {}",
+                    SendsCertificateChain(protocol) ? chainInfo : "not sent");
                 Log("login",
                     "client data: DeviceOS={} model='{}' deviceId={} playFabId={} selfSignedId={} "
                     "thirdPartyName={} serverAddress={} gameVersion={} inputMode={}/{} platformType={}",

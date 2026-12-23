@@ -20,14 +20,17 @@ namespace perlin {
         }
     }
 
-    std::string BuildIdentityJson(ClientIdentity& identity, const std::string* onlineChainJson,
-                                  std::string& error, const std::string& displayName, const std::string& playerUuid) {
+    std::string BuildIdentityJson(int protocol, ClientIdentity& identity, const std::string* onlineChainJson,
+                                  std::string& error, const std::string& displayName,
+                                  const std::string& playerUuid) {
         const std::string& mpToken = identity.MultiplayerToken();
         const std::string cpk = identity.PublicKeyB64();
         if (!identity.Valid() || mpToken.empty() || cpk.empty()) {
             error = "no client identity";
             return {};
         }
+        if (!SendsCertificateChain(protocol))
+            return json::Write(claims::TokenIdentity{onlineChainJson ? 0 : 2, mpToken});
         if (!onlineChainJson) {
             claims::Chain self;
             self.chain.clear();
