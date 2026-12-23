@@ -37,8 +37,9 @@ namespace perlin::interaction {
                                                 MiningTool::Shovel, MiningTool::None,    MiningTool::Shears,
                                                 MiningTool::Sword};
             const auto data = destroy::Lookup(block);
-            const bool known = data.tool >= 0 && data.tool < static_cast<int>(std::size(tools));
-            return {data.hardness, known ? tools[data.tool] : MiningTool::None, data.harvestLevel};
+            const auto tool = static_cast<size_t>(data.tool);
+            return {data.hardness, tool < std::size(tools) ? tools[tool] : MiningTool::None,
+                    data.harvestLevel};
         }
     }
 

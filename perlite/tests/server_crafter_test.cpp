@@ -11,6 +11,9 @@
 
 using namespace perlin::server;
 namespace nbt = perlin::nbt;
+using perlin::BlockRegistry;
+using perlin::StateList;
+using perlin::BlockNetworkHash;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 namespace {

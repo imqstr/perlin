@@ -11,7 +11,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 
 #include <algorithm>
@@ -37,7 +37,7 @@ namespace perlin {
             const int x = static_cast<int>(std::floor(before.x)), z = static_cast<int>(std::floor(before.z));
             const int y = static_cast<int>(std::floor(before.y - 0.001));
             const auto name = [&](int dx, int dy, int dz) {
-                return BlockPalette::Instance().Name(level.GetBlock(x + dx, y + dy, z + dz));
+                return BlockRegistry::Instance().Name(level.GetBlock(x + dx, y + dy, z + dz));
             };
             std::ostringstream line;
             line << std::setprecision(std::numeric_limits<double>::max_digits10);

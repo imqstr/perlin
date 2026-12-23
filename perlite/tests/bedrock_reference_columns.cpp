@@ -12,7 +12,7 @@
 
 namespace {
     std::string DescribeBlock(uint16_t id, bool includeStates) {
-        const auto& registry = perlin::server::BlockRegistry::Instance();
+        const auto& registry = perlin::BlockRegistry::Instance();
         std::string name = registry.Name(id);
         if (!includeStates)
             return name;
@@ -53,8 +53,7 @@ int main(int argc, char** argv) {
     }
     const std::filesystem::path data(argv[1]);
     std::string error;
-    if (!BlockCatalog::Instance().Load((data / "blocks/block_states.json").string(),
-                                       (data / "blocks/block_destroy.tsv").string(), error)) {
+    if (!BlockCatalog::Instance().Load(data.string(), error)) {
         std::cerr << error << '\n';
         return 2;
     }

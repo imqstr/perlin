@@ -17,7 +17,7 @@
 #include "world/movement/SineTable.hpp"
 #include "world/movement/StatusEffect.hpp"
 #include "protocol/Packets.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
 #include "util/Env.hpp"
 
@@ -226,7 +226,7 @@ namespace perlin {
             bool loaded = false;
             const uint16_t id = level.GetBlock(cell.x, y, cell.z, loaded);
             Log("spawn", "  y={} loaded={} block='{}' collision boxes={}", y, loaded,
-                BlockPalette::Instance().Name(id), world.Query(cell.x, y, cell.z).boxes.size());
+                BlockRegistry::Instance().Name(id), world.Query(cell.x, y, cell.z).boxes.size());
         }
     }
 

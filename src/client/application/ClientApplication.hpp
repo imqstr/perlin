@@ -293,7 +293,7 @@ namespace perlin {
         BlockPalette& blockPalette = BlockPalette::Instance();
         ui::McFont& uiFont = ui::McFont::Instance();
         ServerPacks& serverPacks = ServerPacks::Instance();
-        entity::EntityRenderer entityRenderer{uiAssets, uiFont, blockPalette, serverPacks,
+        entity::EntityRenderer entityRenderer{uiAssets, uiFont, blockPalette.Registry(), serverPacks,
                                               material::Registry::Instance()};
         WeatherRenderer weather;
         particle::ParticleSystem particles;

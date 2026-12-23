@@ -7,7 +7,7 @@ add_executable(gpu_level_unload_selftest tests/gpu_context_test.cpp tests/gpu_co
 target_sources(gpu_level_unload_selftest PRIVATE
     src/client/systems/javashaders/PackSource.cpp src/client/systems/javashaders/PackSourceZip.cpp
     src/client/systems/javashaders/Properties.cpp src/client/systems/javashaders/Cond.cpp
-    src/client/systems/resources/TextureLoader.cpp src/world/level/block/BlockPalette.cpp src/util/Json.cpp)
+    src/client/systems/resources/TextureLoader.cpp src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Json.cpp)
 target_include_directories(gpu_level_unload_selftest PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(gpu_level_unload_selftest PRIVATE glaze::glaze miniz)
 target_include_directories(gpu_level_unload_selftest BEFORE PRIVATE tests/stubs src "${glm_SOURCE_DIR}")
@@ -38,7 +38,7 @@ add_executable(ui_batch_selftest tests/ui_batch_selftest.cpp tests/gpu_context_s
     src/util/JsonValue.cpp src/util/Paths.cpp src/util/Resources.cpp
     src/client/systems/javashaders/PackSource.cpp src/client/systems/javashaders/PackSourceZip.cpp
     src/client/systems/javashaders/Properties.cpp src/client/systems/javashaders/Cond.cpp
-    src/client/systems/resources/TextureLoader.cpp src/world/level/block/BlockPalette.cpp src/util/Json.cpp)
+    src/client/systems/resources/TextureLoader.cpp src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Json.cpp)
 target_include_directories(ui_batch_selftest PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(ui_batch_selftest PRIVATE glaze::glaze miniz perlin_gpu)
 target_include_directories(ui_batch_selftest BEFORE PRIVATE tests/stubs src "${glm_SOURCE_DIR}")
@@ -206,7 +206,7 @@ add_executable(render_bench tools/render_bench.cpp tests/gpu_context_stubs.cpp
     src/util/JsonValue.cpp src/util/Paths.cpp src/util/Resources.cpp
     src/client/systems/javashaders/PackSource.cpp src/client/systems/javashaders/PackSourceZip.cpp
     src/client/systems/javashaders/Properties.cpp src/client/systems/javashaders/Cond.cpp
-    src/client/systems/resources/TextureLoader.cpp src/world/level/block/BlockPalette.cpp src/util/Json.cpp)
+    src/client/systems/resources/TextureLoader.cpp src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp src/util/Json.cpp)
 target_include_directories(render_bench PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(render_bench PRIVATE glaze::glaze miniz perlin_gpu)
 target_include_directories(render_bench BEFORE PRIVATE tests/stubs src "${glm_SOURCE_DIR}")
@@ -262,7 +262,7 @@ if(PERLIN_BUILD_PACK_BENCH)
         src/client/systems/javashaders/PackSource.cpp src/client/systems/javashaders/PackSourceZip.cpp
         src/client/systems/javashaders/Properties.cpp src/client/systems/javashaders/Cond.cpp
         src/client/systems/resources/TextureLoader.cpp
-        src/world/level/block/BlockPalette.cpp
+        src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp
         src/util/Json.cpp)
     target_include_directories(java_pack_bench PRIVATE "${stb_SOURCE_DIR}")
     target_include_directories(java_pack_bench BEFORE PRIVATE tests/stubs src "${glm_SOURCE_DIR}")

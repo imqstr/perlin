@@ -1,5 +1,4 @@
 #include "client/systems/mods/PresentationOverrides.hpp"
-#include "client/features/mods/ModBlockState.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 
@@ -110,8 +109,8 @@ namespace perlin {
             modRev2.remapPaletteCount = 0;
             return;
         }
-        BlockPalette& palette = ModPalette();
-        const size_t count = palette.Count();
+        const auto& registry = BlockRegistry::Instance();
+        const size_t count = registry.Size();
         modRev2.remapPaletteCount = count;
 
         struct Rule {
@@ -134,7 +133,7 @@ namespace perlin {
         std::vector<std::string> names(count);
         std::unordered_map<std::string, std::vector<uint16_t>> byName;
         for (size_t local = 1; local < count; local++) {
-            names[local] = palette.Name(static_cast<uint16_t>(local));
+            names[local] = registry.Name(static_cast<uint16_t>(local));
             byName[std::string(str::StripNamespace(names[local]))].push_back(static_cast<uint16_t>(local));
         }
         const auto resolve = [&](const std::string& to, uint16_t from) -> uint16_t {
@@ -143,15 +142,14 @@ namespace perlin {
                 return from;
             if (it->second.size() == 1)
                 return it->second.front();
-            const auto source = palette.States(from);
+            const auto& source = registry.States(from);
             uint16_t best = it->second.front();
             int bestScore = -1;
             for (const uint16_t candidate : it->second) {
                 int score = 0;
-                for (const auto& [key, value] : palette.States(candidate)) {
+                for (const auto& [key, value] : registry.States(candidate)) {
                     for (const auto& [sourceKey, sourceValue] : source) {
-                        if (sourceKey == key &&
-                            mods::BlockStateText(sourceValue) == mods::BlockStateText(value))
+                        if (sourceKey == key && StateText(sourceValue) == StateText(value))
                             ++score;
                     }
                 }
@@ -353,7 +351,7 @@ namespace perlin {
         anim::gFirstPersonStyle.store(first, std::memory_order_relaxed);
         anim::gThirdPersonStyle.store(third, std::memory_order_relaxed);
         if ((!modRev2.remaps.empty() || !modRev2.materials.empty()) &&
-            ModPalette().Count() != modRev2.remapPaletteCount)
+            BlockRegistry::Instance().Size() != modRev2.remapPaletteCount)
             RebuildBlockRemap();
     }
 

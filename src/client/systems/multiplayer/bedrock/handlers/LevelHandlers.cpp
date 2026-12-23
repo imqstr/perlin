@@ -237,7 +237,7 @@ namespace perlin {
                     ++blockLogs;
                 Log("block", "update_block ({},{},{}) layer {} id {} {} afterAuthTick={}", p.position.x,
                     p.position.y, p.position.z, p.layer, static_cast<int32_t>(p.blockRuntimeId),
-                    palette.Name(palette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId))),
+                    palette.Registry().Name(palette.InternRuntime(static_cast<int32_t>(p.blockRuntimeId))),
                     game.motionState.LastAuthTick());
             }
             game.bedrockPlayer.NoteUnknownBlock(static_cast<int32_t>(p.blockRuntimeId));
@@ -252,7 +252,8 @@ namespace perlin {
                     const uint16_t was = level.GetBlock(x, y, z);
                     if (was != id) {
                         abi::Writer w;
-                        w.write(abi::EventBlockChanged{x, y, z, palette.Name(was), palette.Name(id)});
+                        w.write(abi::EventBlockChanged{x, y, z, palette.Registry().Name(was),
+                                                       palette.Registry().Name(id)});
                         mm.Queue(abi::Event::BlockChanged, std::move(w));
                     }
                 }

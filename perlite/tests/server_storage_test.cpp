@@ -14,8 +14,9 @@
 #include <thread>
 
 using namespace perlin::server;
-namespace net = perlin::net;
+using perlin::BlockRegistry;
 using perlin::BatchCodec;
+namespace net = perlin::net;
 namespace proto = perlin::proto;
 namespace fs = std::filesystem;
 

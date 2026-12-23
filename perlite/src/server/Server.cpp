@@ -124,7 +124,8 @@ namespace perlin::server {
             config.blockNetworkIdsAreHashes = true;
         }
         report(StartStep::LoadData);
-        LoadGameData(config.blockDataDir);
+        if (!LoadGameData(config.blockDataDir, error))
+            return false;
         // A shield stack carries one more field, so the codec needs its id before any item packet.
         if (const CatalogItem* shield = BlockCatalog::Instance().ItemByName("minecraft:shield"))
             shieldItemId = shield->networkId;

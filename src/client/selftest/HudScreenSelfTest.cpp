@@ -29,7 +29,7 @@ namespace {
         bool covered = false, replayHides = false;
         std::unique_ptr<LevelRenderer> levelRenderer;
         entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
-                                              selftest::G().blockPalette, selftest::G().serverPacks,
+                                              selftest::G().blockRegistry, selftest::G().serverPacks,
                                               selftest::G().materials};
         std::optional<entity::Entity> dollSelf;
         screen::HudScreen hudScreen{screen::HudScreen::Deps{uiAssets,

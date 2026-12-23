@@ -108,8 +108,9 @@ namespace perlin {
         if (raw.blockRuntimeId != 0 && it != itemNames.end()) {
             auto& pal = BlockPalette::Instance();
             const uint16_t local = pal.InternRuntime(static_cast<int32_t>(raw.blockRuntimeId));
-            const int32_t hash = pal.NetworkId(local);
-            if (local != 0 && pal.Name(local).empty() && pal.LearnName(hash, it->second)) {
+            const int32_t hash = pal.Registry().Hash(local);
+            if (local != 0 && pal.Registry().Name(local).empty() &&
+                pal.Registry().LearnName(hash, it->second)) {
                 Log("blocks", "learned {} for block id {} from an item stack", it->second, hash);
                 game.blockNamesLearned = true;
             }

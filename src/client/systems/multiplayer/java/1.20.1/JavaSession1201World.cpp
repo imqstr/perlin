@@ -416,27 +416,23 @@ namespace perlin {
             std::string bedrock;
             Props props;
             if (raw && slot.count && DecodeAppearance(name, slot.offset, slot.count, bedrock, props)) {
-                if (const auto hash = game.blockPalette.FindHashMatching(bedrock, props))
-                    return game.javaPlay.modernBlocks
-                        .emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
-                        .first->second;
+                if (const auto id = game.blockPalette.Registry().FindMatching(bedrock, props))
+                    return game.javaPlay.modernBlocks.emplace(state, std::pair{id, raw}).first->second;
             }
             if (raw && it == legacy.end() && name != "minecraft:snow") {
                 const std::string_view renamed = BedrockName(name);
                 if (renamed != name)
-                    if (const auto hash = game.blockPalette.FindHashMatching(std::string(renamed),
-                                                                             java::LegacyProperties(raw)))
-                        return game.javaPlay.modernBlocks
-                            .emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
-                            .first->second;
+                    if (const auto id = game.blockPalette.Registry().FindMatching(
+                            std::string(renamed), java::LegacyProperties(raw)))
+                        return game.javaPlay.modernBlocks.emplace(state, std::pair{id, raw}).first->second;
             }
         }
 
         if (raw && (it != legacy.end() || name == "minecraft:snow")) {
             local = ResolveBlock(raw);
         } else if (raw) {
-            const auto hash = game.blockPalette.FindHashMatching(name, java::LegacyProperties(raw));
-            local = hash ? game.blockPalette.Intern(hash) : ResolveBlock(raw);
+            const auto id = game.blockPalette.Registry().FindMatching(name, java::LegacyProperties(raw));
+            local = id ? id : ResolveBlock(raw);
         }
 
         return game.javaPlay.modernBlocks.emplace(state, std::pair{local, raw}).first->second;

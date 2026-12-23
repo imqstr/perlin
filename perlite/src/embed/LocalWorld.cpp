@@ -103,8 +103,10 @@ namespace perlin::server {
         mutable NetherNetServerInfo info;
     };
 
-    void PrepareWorlds(const std::string& blockDataDir) {
-        LoadGameData(blockDataDir);
+    void PrepareWorlds() {
+        // The start of a world reports the error.
+        if (std::string error; !LoadGameData({}, error))
+            return;
         // Its noise, biome and feature tables stay for the worlds to come.
         CreateTerrainBackend({}, kOverworld);
     }

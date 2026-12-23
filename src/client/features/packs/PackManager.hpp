@@ -6,7 +6,7 @@
 #include "client/ui/JsonScreen.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
 #include "client/systems/audio/AudioEngine.hpp"
 #include "client/systems/audio/SoundSystem.hpp"
@@ -42,7 +42,7 @@ namespace perlin::packs {
             ui::JsonScreens& jsonScreens;
             ui::McFont& mcFont;
             ShaderPack& shaderPack;
-            BlockPalette& blockPalette;
+            BlockRegistry& blockRegistry;
             LightRegistry& lightRegistry;
             std::unique_ptr<RenderContext>& renderer;
             std::unique_ptr<LevelRenderer>& levelRenderer;
@@ -113,7 +113,7 @@ namespace perlin::packs {
         ui::JsonScreens& jsonScreens;
         ui::McFont& mcFont;
         ShaderPack& shaderPack;
-        BlockPalette& blockPalette;
+        BlockRegistry& blockRegistry;
         LightRegistry& lightRegistry;
         std::unique_ptr<RenderContext>& renderer;
         std::unique_ptr<LevelRenderer>& levelRenderer;

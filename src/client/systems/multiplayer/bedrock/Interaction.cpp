@@ -100,7 +100,7 @@ namespace perlin {
                 return false;
             bool loaded = false;
             const auto id = level.GetBlock(dest[0], dest[1], dest[2], loaded);
-            if (!blockuse::IsReplaceableCell(loaded, id, BlockPalette::Instance().Name(id)))
+            if (!blockuse::IsReplaceableCell(loaded, id, game.blockPalette.Registry().Name(id)))
                 return false;
         }
         u.actionType = TransactionUseItemActionType::ClickBlock;
@@ -120,8 +120,7 @@ namespace perlin {
             const uint16_t clicked = level.GetBlock(bx, by, bz, loaded);
             if ((use == 2 || brushing) && !loaded)
                 return false;
-            u.blockRuntimeId =
-                loaded ? static_cast<uint32_t>(BlockPalette::Instance().RuntimeId(clicked)) : 0;
+            u.blockRuntimeId = loaded ? static_cast<uint32_t>(game.blockPalette.RuntimeId(clicked)) : 0;
         }
         static unsigned useLogCount = 0;
         if (PERLIN_ENV("PERLIN_BLOCK_DEBUG") || useLogCount < 24) {
@@ -527,9 +526,9 @@ namespace perlin {
 
     bool bedrock::Interactions::PredictBridgePlace(int x, int y, int z, int32_t heldRuntimeId, int face,
                                                    const float click[3]) {
-        auto& palette = BlockPalette::Instance();
+        auto& palette = game.blockPalette;
         const uint16_t held = palette.InternRuntime(heldRuntimeId);
-        const std::string name = palette.Name(held);
+        const std::string name = game.blockPalette.Registry().Name(held);
         if (name == "minecraft:ladder") {
             const uint16_t placed = palette.LadderFacing(face);
             if (placed == 0)
@@ -537,7 +536,7 @@ namespace perlin {
             const int32_t runtime = palette.RuntimeId(placed);
             return palette.InternRuntime(runtime) == placed && PredictPlaceState(x, y, z, runtime, true);
         }
-        auto states = palette.States(held);
+        auto states = game.blockPalette.Registry().States(held);
         const auto bareKey = [](const std::string& key) {
             return key.starts_with("minecraft:") ? key.substr(10) : key;
         };
@@ -554,21 +553,22 @@ namespace perlin {
         int resolved = 0;
         for (auto& [key, value] : states) {
             const auto bare = bareKey(key);
-            const bool text = value.kind == BlockPalette::StateValue::String;
+            const bool text = std::holds_alternative<std::string>(value);
             if (slab && bare == "top_slot_bit" && !text) {
-                value.i = upper ? 1 : 0;
+                value = NumberLike(value, upper ? 1 : 0);
                 resolved++;
             } else if (slab && bare == "vertical_half" && text) {
-                value.s = upper ? "top" : "bottom";
+                value = std::string(upper ? "top" : "bottom");
                 resolved++;
             } else if (stairs && bare == "upside_down_bit" && !text) {
-                value.i = blockuse::IsUpsideDownStairPlacement(face, click[1], value.i != 0) ? 1 : 0;
+                value = NumberLike(
+                    value, blockuse::IsUpsideDownStairPlacement(face, click[1], StateNumber(value) != 0));
                 resolved++;
             } else if (stairs && bare == "weirdo_direction" && !text) {
-                value.i = blockuse::StairDirection(game.motionState.pose.yaw);
+                value = NumberLike(value, blockuse::StairDirection(game.motionState.pose.yaw));
                 resolved++;
             } else if (pillar && text) {
-                value.s = kAxis[blockuse::PillarAxis(face)];
+                value = std::string(kAxis[blockuse::PillarAxis(face)]);
                 resolved++;
             }
         }
@@ -577,9 +577,9 @@ namespace perlin {
         std::ranges::sort(states, [](const auto& a, const auto& b) {
             return a.first < b.first;
         });
-        const uint16_t placed = palette.Intern(BlockPalette::HashState(name, states));
+        const uint16_t placed = game.blockPalette.Registry().Intern(BlockNetworkHash(name, states));
         const int32_t runtime = palette.RuntimeId(placed);
-        if (palette.Name(placed) != name || palette.InternRuntime(runtime) != placed)
+        if (game.blockPalette.Registry().Name(placed) != name || palette.InternRuntime(runtime) != placed)
             return false;
         return PredictPlaceState(x, y, z, runtime, true);
     }
@@ -590,9 +590,9 @@ namespace perlin {
 
         if (heldRuntimeId == 0)
             return false;
-        BlockPalette& pal = BlockPalette::Instance();
+        BlockPalette& pal = game.blockPalette;
         const uint16_t local = pal.InternRuntime(heldRuntimeId);
-        const std::string name = pal.Name(local);
+        const std::string name = game.blockPalette.Registry().Name(local);
         if (local == 0 || name.empty() || name == "minecraft:air")
             return false;
         static const char* const kSkipNames[] = {"slab",
@@ -672,7 +672,7 @@ namespace perlin {
             for (const char* skip : kSkipNames)
                 if (name.contains(skip))
                     return false;
-            for (const auto& [key, value] : pal.States(local)) {
+            for (const auto& [key, value] : game.blockPalette.Registry().States(local)) {
                 (void)value;
                 for (const char* skip : kSkipStates)
                     if (key.contains(skip))
@@ -687,27 +687,26 @@ namespace perlin {
             return false;
         bool loaded = false;
         const uint16_t previous = level.GetBlock(x, y, z, loaded);
-        if (!blockuse::IsReplaceableCell(loaded, previous, pal.Name(previous)))
+        if (!blockuse::IsReplaceableCell(loaded, previous, game.blockPalette.Registry().Name(previous)))
             return false;
         return ShowPrediction(x, y, z, local, previous, generation);
     }
 
     bool bedrock::Interactions::PredictAnchorCharge(int x, int y, int z) {
-        auto& palette = game.blockPalette;
         std::lock_guard commitLock(game.chunkPipeline.commitMutex);
         bool loaded = false;
         const uint16_t anchor = game.netLevel.GetBlock(x, y, z, loaded);
-        const std::string name = palette.Name(anchor);
-        const int charge = palette.StateInt(anchor, "respawn_anchor_charge", -1);
+        const std::string name = game.blockPalette.Registry().Name(anchor);
+        const int charge = game.blockPalette.Registry().StateInt(anchor, "respawn_anchor_charge", -1);
         if (!loaded || name != "minecraft:respawn_anchor" || charge < 0 ||
             charge >= blockuse::kMaxAnchorCharge)
             return false;
-        auto states = palette.States(anchor);
+        auto states = game.blockPalette.Registry().States(anchor);
         for (auto& [key, value] : states)
             if (key == "respawn_anchor_charge")
-                value.i = charge + 1;
-        const uint16_t charged = palette.Intern(BlockPalette::HashState(name, states));
-        if (palette.Name(charged) != name)
+                value = NumberLike(value, charge + 1);
+        const uint16_t charged = game.blockPalette.Registry().Intern(BlockNetworkHash(name, states));
+        if (game.blockPalette.Registry().Name(charged) != name)
             return false;
         return ShowPrediction(x, y, z, charged, anchor, game.netLevel.IngestGeneration());
     }
@@ -801,18 +800,19 @@ namespace perlin {
         const int32_t held = changes.pendingPlace.held;
         if (runtimeId != held || PERLIN_ENV("PERLIN_BLOCK_DEBUG") || changes.confirmationLogs < 24) {
             ++changes.confirmationLogs;
-            auto& pal = BlockPalette::Instance();
+            auto& pal = game.blockPalette;
             Log("place", "server put block {} ({}) at ({},{},{}), we placed with block id {} ({}){}",
-                runtimeId, pal.Name(pal.InternRuntime(runtimeId)), x, y, z, held,
-                pal.Name(pal.InternRuntime(held)), (runtimeId != held ? "  <-- different" : ""));
+                runtimeId, game.blockPalette.Registry().Name(pal.InternRuntime(runtimeId)), x, y, z, held,
+                game.blockPalette.Registry().Name(pal.InternRuntime(held)),
+                (runtimeId != held ? "  <-- different" : ""));
         }
         return true;
     }
 
     void bedrock::Interactions::NoteUnknownBlock(int32_t networkId) {
         auto& seen = game.blockChanges.unknownBlocks;
-        auto& pal = BlockPalette::Instance();
-        if (!pal.Name(pal.InternRuntime(networkId)).empty())
+        auto& pal = game.blockPalette;
+        if (!game.blockPalette.Registry().Name(pal.InternRuntime(networkId)).empty())
             return;
         if (std::ranges::find(seen, networkId) != seen.end() || seen.size() > 200)
             return;

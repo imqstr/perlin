@@ -30,6 +30,7 @@
 #include "util/ServerAddress.hpp"
 #include "util/Strings.hpp"
 #include "util/ThreadPool.hpp"
+#include "world/level/block/BlockData.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <ctime>
@@ -303,18 +304,11 @@ namespace perlin {
 #endif
         workers->Submit(
             [this] {
+                LoadBlockData();
                 if (!BedrockSamples::Ensure(options.bedrockSamplesDir))
                     return;
-                BlockPalette& palette = BlockPalette::Instance();
-                palette.LoadVanillaDefinitions(options.bedrockSamplesDir +
-                                               "/repo/metadata/vanilladata_modules/mojang-blocks.json");
-                if (!palette.SequenceLoaded()) {
-                    std::string table;
-                    if (resources::Read(resources::path::kBlockStates, table))
-                        palette.LoadServerStatesText(table, "block_states.json");
-                    if (std::string versions; resources::Read(resources::path::kBlockVersions, versions))
-                        palette.LoadVersionDeltas(versions);
-                }
+                BlockPalette::Instance().LoadVanillaDefinitions(
+                    options.bedrockSamplesDir + "/repo/metadata/vanilladata_modules/mojang-blocks.json");
             },
             true);
         if (samplesWorker)

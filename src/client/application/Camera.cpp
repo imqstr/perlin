@@ -206,8 +206,9 @@ namespace perlin {
 
         f.bedrockSleepTime = static_cast<float>(now - sleepStart);
         const auto& state = player.State();
-        const auto bed = worldview::FindSleepingBed(
-            blockPalette, live->NetLevel(), {state.x, state.y, state.z}, live->Player().BedPosition(), true);
+        const auto bed =
+            worldview::FindSleepingBed(blockPalette.Registry(), live->NetLevel(), {state.x, state.y, state.z},
+                                       live->Player().BedPosition(), true);
         if (!bed)
             return;
 

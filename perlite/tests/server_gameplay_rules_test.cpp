@@ -6,6 +6,7 @@
 #include <cmath>
 
 using namespace perlin::server;
+using perlin::BlockRegistry;
 namespace net = perlin::net;
 namespace proto = perlin::proto;
 
@@ -107,8 +108,7 @@ int main(int argc, char** argv) {
     const std::string data = argv[1];
     auto& catalog = BlockCatalog::Instance();
     std::string error;
-    if (!catalog.Load(data + "/blocks/block_states.json", data + "/blocks/block_destroy.tsv", error,
-                      data + "/items/extra_items.txt")) {
+    if (!catalog.Load(data, error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }

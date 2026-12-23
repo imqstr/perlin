@@ -189,7 +189,7 @@ namespace perlin {
                                 Log("block",
                                     "server uses sequential block ids but its air id {} does not match our "
                                     "table; treating it as air (table says '{}')",
-                                    seen, palette.Name(palette.InternRuntime(seen)));
+                                    seen, game.blockPalette.Registry().Name(palette.InternRuntime(seen)));
                             }
                         } else if (palette.SequentialAir() < 0) {
                             palette.SetSequentialAir(seen);
@@ -705,13 +705,13 @@ namespace perlin {
             local = largePalette.data();
         }
         for (size_t i = 0; i < st.palette.size(); i++) {
-            local[i] = st.persistent ? game.blockPalette.Intern(st.palette[i])
+            local[i] = st.persistent ? game.blockPalette.Registry().Intern(st.palette[i])
                        : (st.palette[i] == 0 && !game.blockPalette.Sequential())
                            ? uint16_t(0)
                            : game.blockPalette.InternRuntime(st.palette[i]);
             static std::atomic<int> unknownLogged{0};
-            if (local[i] != 0 && unknownLogged < 20 && game.blockPalette.NamesLoaded() &&
-                game.blockPalette.Name(local[i]).empty()) {
+            if (local[i] != 0 && unknownLogged < 20 && game.blockPalette.Registry().Loaded() &&
+                game.blockPalette.Registry().Name(local[i]).empty()) {
                 unknownLogged++;
                 Log("chunk", "unknown block state hash {} in sub-chunk ({},{},{})", st.palette[i], cx,
                     absSubY, cz);
@@ -732,7 +732,7 @@ namespace perlin {
                 if (ChunkCodec::ExpandIndices(ls, liquid)) {
                     std::vector<uint16_t> llocal(ls.palette.size());
                     for (size_t i = 0; i < llocal.size(); i++)
-                        llocal[i] = ls.persistent ? game.blockPalette.Intern(ls.palette[i])
+                        llocal[i] = ls.persistent ? game.blockPalette.Registry().Intern(ls.palette[i])
                                                   : game.blockPalette.InternRuntime(ls.palette[i]);
                     for (auto& cell : liquid)
                         cell = llocal[cell];

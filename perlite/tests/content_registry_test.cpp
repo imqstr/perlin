@@ -10,6 +10,7 @@
 using namespace perlin::server;
 namespace net = perlin::net;
 namespace proto = perlin::proto;
+using perlin::BlockRegistry;
 
 int main(int argc, char** argv) {
     ServerConfig config;

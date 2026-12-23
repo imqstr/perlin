@@ -5,7 +5,7 @@
 #include "client/systems/player/LocalPlayer.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/replay/ReplayController.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <memory>
 #include <optional>
@@ -18,7 +18,7 @@ namespace perlin::worldview {
     class LocalPlayerView {
     public:
         struct Deps {
-            BlockPalette& blockPalette;
+            BlockRegistry& blockRegistry;
             ModHost& modHost;
             const Options& options;
             const Camera& camera;

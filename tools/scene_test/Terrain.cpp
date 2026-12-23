@@ -15,6 +15,7 @@ int main() {
     using namespace scene_test;
     using namespace perlin;
     using namespace perlin::server;
+    using perlin::BlockRegistry;
     const int r = Setting("PERLIN_SCENE_TEST_DISTANCE", 64, 2, 96);
     const int workers =
         Setting("PERLIN_SCENE_TEST_WORKERS",
@@ -29,8 +30,7 @@ int main() {
     cfg.seed = Setting("PERLIN_SCENE_TEST_SEED", 8675309, 0, 2147483647);
     std::string error;
     const std::string data = SCENE_PERLITE_DATA;
-    if (!BlockCatalog::Instance().Load(data + "/blocks/block_states.json", data + "/blocks/block_destroy.tsv",
-                                       error, data + "/items/extra_items.txt")) {
+    if (!BlockCatalog::Instance().Load(data, error)) {
         std::fprintf(stderr, "Block catalog error: %s\n", error.c_str());
         return 1;
     }

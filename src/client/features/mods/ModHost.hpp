@@ -48,7 +48,6 @@ namespace perlin::gpu {
 }
 
 namespace perlin {
-    class BlockPalette;
     class TexturePack;
     namespace replay {
         class Studio;
@@ -198,7 +197,6 @@ namespace perlin {
         void PumpModRev2();
         void DropModRev2(const std::string& plugin);
         void RebuildBlockRemap();
-        BlockPalette& ModPalette();
         bool DetachCamera(float dt, glm::vec3 eye, PerspectiveMode& mode, bool& showSelf);
         bool DetachTakesLook();
         bool CameraDetachActive();

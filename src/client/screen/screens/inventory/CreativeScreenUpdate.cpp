@@ -51,7 +51,7 @@ namespace perlin::screen {
                 if (const char* list = PERLIN_ENV("PERLIN_PREVIEW_ONLY"))
                     only = std::string(",") + list + ",";
                 auto& palette = BlockPalette::Instance();
-                for (const auto& [hash, name] : PreviewBlockList()) {
+                for (const std::string& name : PreviewBlockList()) {
                     if (!only.empty() && !only.contains("," + name.substr(10) + ","))
                         continue;
                     GameSession::CreativeItem item;
@@ -59,7 +59,7 @@ namespace perlin::screen {
                     item.info.name = name;
                     item.info.count = 1;
                     item.info.blockRuntimeId =
-                        static_cast<uint32_t>(palette.RuntimeId(palette.Intern(static_cast<int32_t>(hash))));
+                        static_cast<uint32_t>(palette.RuntimeId(palette.Registry().FindState(name)));
                     item.group = 0;
                     catalog.items.push_back(item);
                 }

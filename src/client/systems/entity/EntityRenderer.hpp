@@ -27,7 +27,7 @@
 #include "util/BoundedVectorPool.hpp"
 
 namespace perlin {
-    class BlockPalette;
+    class BlockRegistry;
     class HandRenderer;
 }
 
@@ -38,7 +38,7 @@ namespace perlin::ui {
 namespace perlin::entity {
     class EntityRenderer {
     public:
-        EntityRenderer(ui::UiAssets& uiAssets, ui::McFont& font, BlockPalette& palette, ServerPacks& packs,
+        EntityRenderer(ui::UiAssets& uiAssets, ui::McFont& font, BlockRegistry& palette, ServerPacks& packs,
                        material::Registry& materials);
         ~EntityRenderer();
         void Initialize(RenderContext& renderer);
@@ -400,7 +400,7 @@ namespace perlin::entity {
         RenderContext* renderer = nullptr;
         ui::UiAssets& uiAssets;
         ui::McFont& font;
-        BlockPalette& palette;
+        BlockRegistry& palette;
         material::Registry& materials;
         EntityAssets assets;
         bool assetsReady = false;

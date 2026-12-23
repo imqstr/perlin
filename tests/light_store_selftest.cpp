@@ -2,7 +2,7 @@
 // value in every cell of every chunk after chunks arrive in any order, blocks change (sources, opaque, filtering
 // and half blocks), chunks go away and come back. Usage: light_store_selftest [seed] [rounds]
 #include "world/level/Level.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/level/lighting/ChunkLighting.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
 #include "world/level/lighting/LightStore.hpp"
@@ -71,10 +71,9 @@ namespace {
     }
 
     uint16_t Intern(const char* name, int32_t net) {
-        BlockPalette& pal = BlockPalette::Instance();
-        const uint16_t id = pal.Intern(net);
+        BlockRegistry& pal = BlockRegistry::Instance();
         pal.LearnName(net, name);
-        return id;
+        return pal.Intern(net);
     }
 
     void FillChunk(Level& level, int cx, int cz) {

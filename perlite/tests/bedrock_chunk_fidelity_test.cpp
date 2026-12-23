@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iterator>
 using namespace perlin::server;
+using perlin::BlockRegistry;
 #define REQUIRE(x)                                                                                           \
     do {                                                                                                     \
         if (!(x)) {                                                                                          \

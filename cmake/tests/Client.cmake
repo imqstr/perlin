@@ -147,7 +147,7 @@ set_tests_properties(ui_screen_discovery PROPERTIES
 add_executable(block_classify_dump
     tests/block_classify_dump.cpp
     ${PERLIN_BLOCK_COLLISION_SOURCES}
-    src/world/level/block/BlockPalette.cpp
+    src/world/level/block/BlockPalette.cpp src/world/level/block/Blocks.cpp
     src/util/Json.cpp
     src/util/Resources.cpp
     src/util/Paths.cpp

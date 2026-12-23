@@ -10,6 +10,7 @@
 #include <map>
 #include <unordered_set>
 #include <algorithm>
+#include "world/level/block/BlockData.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "util/Resources.hpp"
@@ -92,7 +93,9 @@ namespace perlin {
             }
             std::ranges::sort(paths);
             paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
-            std::erase_if(paths, [&](const auto& path) { return !fs::is_regular_file(path, ec); });
+            std::erase_if(paths, [&](const auto& path) {
+                return !fs::is_regular_file(path, ec);
+            });
             std::vector<Texture> decoded(paths.size());
             std::vector<char> ok(paths.size(), 0);
             ThreadPool pool(BackgroundThreads(), true);
@@ -593,23 +596,23 @@ namespace perlin {
                                                           const VanillaFlags& flags) const {
         using Shape = BlockAppearance::Shape;
         const bool perFace = names.PerFace();
-        bool flat = palette.BlockHasProperty(name, "height");
-        if (!flat && !perFace && flags.carried && palette.BlockHasProperty(name, "growth"))
+        bool flat = palette.Registry().HasProperty(name, "height");
+        if (!flat && !perFace && flags.carried && palette.Registry().HasProperty(name, "growth"))
             flat = lib.AlphaOf(app.top).holes;
         if (!flat)
             flat = std::ranges::any_of(local.flatContains, [&](const std::string& sub) {
                 return !sub.empty() && bare.contains(sub);
             });
-        const bool hasUpper = palette.BlockHasProperty(name, "upper_block_bit");
-        const bool hasHalf = palette.BlockHasProperty(name, "minecraft:vertical_half");
+        const bool hasUpper = palette.Registry().HasProperty(name, "upper_block_bit");
+        const bool hasHalf = palette.Registry().HasProperty(name, "minecraft:vertical_half");
         if ((app.top | app.side | app.bottom) == 0)
             return Shape::Cube;
         if (flat)
             return Shape::Flat;
         if (hasHalf || hasUpper)
             return hasUpper ? Shape::Cross : Shape::Cube;
-        if (!perFace && (palette.BlockHasProperty(name, "facing_direction") ||
-                         palette.BlockHasProperty(name, "vine_direction_bits")))
+        if (!perFace && (palette.Registry().HasProperty(name, "facing_direction") ||
+                         palette.Registry().HasProperty(name, "vine_direction_bits")))
             return lib.AlphaOf(app.top).holes ? Shape::Wall : Shape::Cube;
         if (!perFace) {
             const BlockLibrary::TileAlpha a = lib.AlphaOf(app.top);
@@ -856,22 +859,11 @@ namespace perlin {
     }
 
     bool BlockLibrary::EnsureNameTables(const std::string& vanillaRpRoot) {
-        BlockPalette& palette = BlockPalette::Instance();
-        if (!palette.NamesLoaded()) {
-            const std::string defs = vanillaRpRoot + "/../metadata/vanilladata_modules/mojang-blocks.json";
-            if (!palette.LoadVanillaDefinitions(defs)) {
-                Log("blocks", "cannot load {}", defs);
-                return false;
-            }
-        }
-        if (!palette.SequenceLoaded()) {
-            std::string table;
-            if (resources::Read(resources::path::kBlockStates, table))
-                palette.LoadServerStatesText(table, "block_states.json");
-            else
-                Log("blocks", "block_states.json is not bundled: sequential-id servers will read as air");
-            if (std::string versions; resources::Read(resources::path::kBlockVersions, versions))
-                palette.LoadVersionDeltas(versions);
+        LoadBlockData();
+        const std::string defs = vanillaRpRoot + "/../metadata/vanilladata_modules/mojang-blocks.json";
+        if (!BlockPalette::Instance().LoadVanillaDefinitions(defs)) {
+            Log("blocks", "cannot load {}", defs);
+            return false;
         }
         return true;
     }
@@ -967,7 +959,7 @@ namespace perlin {
         if (!EnsureNameTables(vanillaRpRoot))
             return false;
         const auto& palette = BlockPalette::Instance();
-        const std::vector<std::string> allNames = palette.AllNames();
+        const std::vector<std::string> allNames = palette.Registry().GameNames();
 
         LocalDefinitions local;
         local.Load(perlinPackDir);

@@ -15,6 +15,7 @@
 #include <filesystem>
 
 using namespace perlin::server;
+using perlin::BlockRegistry;
 using namespace perlin::server::testclient;
 
 int main() {

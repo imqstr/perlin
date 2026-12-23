@@ -55,8 +55,8 @@ namespace perlin {
 
     debug::Overlay ClientApplication::CreateDebugOverlay() {
         return debug::Overlay{debug::Overlay::Deps{
-            options, blockPalette, uiAssets, input, inputManager, camera, chat, entityRenderer, sounds,
-            levelRenderer, renderer, hud, interaction.aimHit, hudAnim.ticks,
+            options, blockPalette.Registry(), uiAssets, input, inputManager, camera, chat, entityRenderer,
+            sounds, levelRenderer, renderer, hud, interaction.aimHit, hudAnim.ticks,
             [this](int& w, int& h) {
                 platformFramebufferSize(w, h);
             },
@@ -77,7 +77,7 @@ namespace perlin {
                                                            ui::JsonScreens::Instance(),
                                                            uiFont,
                                                            ShaderPack::Instance(),
-                                                           blockPalette,
+                                                           blockPalette.Registry(),
                                                            lightRegistry,
                                                            renderer,
                                                            levelRenderer,

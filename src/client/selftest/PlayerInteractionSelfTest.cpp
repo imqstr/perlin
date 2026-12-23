@@ -247,11 +247,8 @@ namespace perlin::selftest {
             proto::SetPlayerGameTypePacket mode;
             mode.gamemode = static_cast<decltype(mode.gamemode)>(1);
             session.InjectIncoming(mode.kId, net::Encode(mode));
-            auto& palette = G().blockPalette;
-            const auto hash = BlockPalette::HashState("minecraft:stone", {});
-            palette.LearnName(hash, "minecraft:stone");
             session.NetLevel().EnsureChunk(0, 0);
-            session.NetLevel().SetBlock(2, 64, 3, palette.Intern(hash));
+            session.NetLevel().SetBlock(2, 64, 3, selftest::G().blockRegistry.Intern("minecraft:stone"));
             int destroys = 0, predictions = 0;
             session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 net::ReadStream stream(body.data(), body.size());
@@ -297,10 +294,7 @@ namespace perlin::selftest {
             r.replaying = true;
             bedrock::GameSession session;
             session.BeginReplayMode("recorded-actions", 7, kBedrockProtocol);
-            auto& palette = G().blockPalette;
-            const auto hash = BlockPalette::HashState("minecraft:stone", {});
-            palette.LearnName(hash, "minecraft:stone");
-            const uint16_t stone = palette.Intern(hash);
+            const uint16_t stone = selftest::G().blockRegistry.Intern("minecraft:stone");
             session.NetLevel().EnsureChunk(0, 0);
             session.NetLevel().SetBlock(2, 64, 3, stone);
             const auto frame = [&](bool seeking = false) {
@@ -404,9 +398,7 @@ namespace perlin::selftest {
                     "missing registry entries use signed block item IDs, not palette order");
             palette.SetSequential(false);
             const auto registerBlock = [&](const char* name) {
-                const int32_t hash = BlockPalette::HashState(name, {});
-                palette.LearnName(hash, name);
-                return palette.Intern(hash);
+                return selftest::G().blockRegistry.Intern(name);
             };
             const uint16_t torch = registerBlock("minecraft:torch");
             const uint16_t stone = registerBlock("minecraft:stone");
@@ -420,7 +412,7 @@ namespace perlin::selftest {
                 target.bz = 8;
                 glm::dvec3 lo{}, hi{};
                 const auto outline = [&]() {
-                    return worldview::BedrockOutline(target, level, palette, nullptr,
+                    return worldview::BedrockOutline(target, level, selftest::G().blockRegistry, nullptr,
                                                      &session.BlockEntities(), lo, hi);
                 };
                 t.Check(!outline(), "stale hit on air has no outline");
@@ -448,17 +440,12 @@ namespace perlin::selftest {
                 level.SetBlock(3, 64, 8, 0);
                 t.Check(outline() && hi.x <= 3, "removed chest half stops extending the outline");
                 session.BlockEntities().Remove(2, 64, 8);
-                using State = BlockPalette::StateValue;
                 level.SetBlock(2, 64, 8, registerBlock("minecraft:water"));
                 t.Check(!outline(), "bucket hit on water does not draw a block outline");
                 const auto bedHalf = [&](int head) {
-                    const std::vector<std::pair<std::string, State>> states{
-                        {"direction", {State::Int, 0, {}}},
-                        {"head_piece_bit", {State::Bool, head, {}}},
-                        {"occupied_bit", {State::Bool, 0, {}}}};
-                    const auto hash = BlockPalette::HashState("minecraft:bed", states);
-                    palette.LearnState(hash, "minecraft:bed", states);
-                    return palette.Intern(hash);
+                    const StateList states{
+                        {"direction", int32_t{0}}, {"head_piece_bit", head != 0}, {"occupied_bit", false}};
+                    return selftest::G().blockRegistry.Intern("minecraft:bed", states);
                 };
                 level.SetBlock(2, 64, 8, bedHalf(0));
                 level.SetBlock(2, 64, 9, bedHalf(1));
@@ -467,10 +454,9 @@ namespace perlin::selftest {
                 t.Check(outline() && lo.z == 8 && hi.z == 10, "bed outline is independent of aimed half");
                 target.bz = 8;
                 level.SetBlock(2, 64, 9, 0);
-                const auto potatoes =
-                    BlockPalette::HashState("minecraft:potatoes", {{"growth", {State::Int, 0, {}}}});
-                palette.LearnState(potatoes, "minecraft:potatoes", {{"growth", {State::Int, 0, {}}}});
-                level.SetBlock(2, 64, 8, palette.Intern(potatoes));
+                level.SetBlock(
+                    2, 64, 8,
+                    selftest::G().blockRegistry.Intern("minecraft:potatoes", {{"growth", int32_t{0}}}));
                 t.Check(outline() && hi.y > 64.085 && hi.y < 64.086,
                         "young potatoes use visual height instead of the taller pick box");
 
@@ -899,9 +885,9 @@ namespace perlin::selftest {
             auto& palette = G().blockPalette;
             const bool sequential = palette.Sequential();
             palette.SetSequential(false);
-            const int32_t stoneHash = BlockPalette::HashState("minecraft:stone", {});
-            palette.LearnName(stoneHash, "minecraft:stone");
-            const uint16_t stone = palette.Intern(stoneHash);
+            const int32_t stoneHash = BlockNetworkHash("minecraft:stone", {});
+            selftest::G().blockRegistry.LearnName(stoneHash, "minecraft:stone");
+            const uint16_t stone = selftest::G().blockRegistry.Intern(stoneHash);
             session.NetLevel().EnsureChunk(0, 0);
             for (int x : {2, 4, 6})
                 session.NetLevel().SetBlock(x, 64, 2, stone);
@@ -964,9 +950,9 @@ namespace perlin::selftest {
                     "a genuine second press remains responsive without a blanket click cooldown");
             r.input.OnMouseUp(Mouse::Right);
             frame(6);
-            const int32_t chestHash = BlockPalette::HashState("minecraft:chest", {});
-            palette.LearnName(chestHash, "minecraft:chest");
-            session.NetLevel().SetBlock(8, 64, 2, palette.Intern(chestHash));
+            const int32_t chestHash = BlockNetworkHash("minecraft:chest", {});
+            selftest::G().blockRegistry.LearnName(chestHash, "minecraft:chest");
+            session.NetLevel().SetBlock(8, 64, 2, selftest::G().blockRegistry.Intern(chestHash));
             definition.name = "minecraft:bow";
             definition.runtimeId = 56;
             registry.itemstates.push_back(definition);
@@ -1001,17 +987,13 @@ namespace perlin::selftest {
             const std::string anchorName = "minecraft:respawn_anchor", glowstoneName = "minecraft:glowstone";
             std::vector<int32_t> charges;
             for (int charge = 0; charge <= 4; ++charge) {
-                BlockPalette::StateValue value;
-                value.kind = BlockPalette::StateValue::Int;
-                value.i = charge;
-                const std::vector<std::pair<std::string, BlockPalette::StateValue>> states{
-                    {"respawn_anchor_charge", value}};
-                charges.push_back(BlockPalette::HashState(anchorName, states));
-                palette.LearnName(charges.back(), anchorName);
-                palette.LearnState(charges.back(), anchorName, states);
+                const StateList states{{"respawn_anchor_charge", int32_t{charge}}};
+                charges.push_back(BlockNetworkHash(anchorName, states));
+                selftest::G().blockRegistry.LearnName(charges.back(), anchorName);
+                selftest::G().blockRegistry.LearnState(charges.back(), anchorName, states);
             }
-            const int32_t glowstone = BlockPalette::HashState(glowstoneName, {});
-            palette.LearnName(glowstone, glowstoneName);
+            const int32_t glowstone = BlockNetworkHash(glowstoneName, {});
+            selftest::G().blockRegistry.LearnName(glowstone, glowstoneName);
             auto& level = session.NetLevel();
             level.EnsureChunk(0, 0);
 
@@ -1054,7 +1036,8 @@ namespace perlin::selftest {
                 interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false));
             };
             const auto charge = [&](int x) {
-                return palette.StateInt(level.GetBlock(x, 64, 2), "respawn_anchor_charge", -1);
+                return selftest::G().blockRegistry.StateInt(level.GetBlock(x, 64, 2), "respawn_anchor_charge",
+                                                            -1);
             };
             const auto server = [&](int x, int32_t block) {
                 proto::UpdateBlockPacket update;
@@ -1065,7 +1048,7 @@ namespace perlin::selftest {
             };
             r.input.SetCaptured(true);
 
-            level.SetBlock(2, 64, 2, palette.Intern(charges[0]));
+            level.SetBlock(2, 64, 2, selftest::G().blockRegistry.Intern(charges[0]));
             hold(glowstoneName, 71, glowstone);
             click(2);
             t.Check(charge(2) == 1 && level.GetBlock(2, 65, 2) == 0,
@@ -1087,11 +1070,11 @@ namespace perlin::selftest {
             hold(anchorName, 72, charges[0]);
             click(2);
             t.Check(level.GetBlock(2, 65, 2) == 0, "a charged anchor is used even with a block in hand");
-            level.SetBlock(4, 64, 2, palette.Intern(charges[0]));
+            level.SetBlock(4, 64, 2, selftest::G().blockRegistry.Intern(charges[0]));
             click(4);
-            t.Check(palette.Name(level.GetBlock(4, 65, 2)) == anchorName,
+            t.Check(selftest::G().blockRegistry.Name(level.GetBlock(4, 65, 2)) == anchorName,
                     "an empty anchor lets another block be placed on it");
-            level.SetBlock(6, 64, 2, palette.Intern(charges[4]));
+            level.SetBlock(6, 64, 2, selftest::G().blockRegistry.Intern(charges[4]));
             hold(glowstoneName, 71, glowstone);
             click(6);
             t.Check(charge(6) == 4 && level.GetBlock(6, 65, 2) == 0,

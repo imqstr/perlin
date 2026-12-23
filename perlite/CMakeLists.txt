@@ -133,7 +133,6 @@ set(PERLITE_SOURCES
     src/server/Redstone.cpp
     src/world/inventory/ItemNbt.cpp
     src/world/level/block/BlockCatalog.cpp
-    src/world/level/block/Blocks.cpp
     src/world/level/block/Waterlog.cpp
     src/world/level/chunk/Chunk.cpp
     src/world/level/chunk/ChunkManager.cpp
@@ -181,7 +180,7 @@ foreach(t perlite_objects ${PERLITE_LIB})
     target_include_directories(${t} PRIVATE src include ${PERLIN_API_INCLUDE_DIRS})
     target_compile_features(${t} PUBLIC cxx_std_23)
     set_target_properties(${t} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
-    target_compile_definitions(${t} PRIVATE PERLITE_BUILD_SHARED "PERLITE_DATA_DIR=\"${PERLIN_DATA_DIR}\"" "PERLITE_BEDROCK_DIR=\"${PERLITE_BEDROCK_DIR}\"")
+    target_compile_definitions(${t} PRIVATE PERLITE_BUILD_SHARED "PERLITE_DATA_DIR=\"${PERLIN_DATA_DIR}\"")
     target_link_libraries(${t} PRIVATE perlin_common perlin_protocol miniz)
     if(PERLITE_NETHERNET)
         target_link_libraries(${t} PRIVATE datachannel-static)
@@ -239,8 +238,6 @@ if(PERLITE_BUILD_EXE)
     install(FILES server.properties DESTINATION .)
     install(FILES "${PERLIN_DATA_DIR}/blocks/block_states.json" "${PERLIN_DATA_DIR}/blocks/block_versions.json"
         "${PERLIN_DATA_DIR}/blocks/block_destroy.tsv" DESTINATION data/blocks)
-    install(FILES "${PERLIN_DATA_DIR}/items/extra_items.txt" DESTINATION data/items)
-    install(DIRECTORY "${PERLITE_BEDROCK_DIR}/" DESTINATION data/bedrock)
 endif()
 
 # The macOS, iOS, Android, FreeBSD and web builds use libc++, which lacks some C++20/23 library

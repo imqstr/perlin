@@ -54,31 +54,29 @@ namespace perlin {
             return ResolveBlock(16);
         if (play.blocksKnown[value])
             return play.blocks[value];
-        auto& palette = game.blockPalette;
+        const auto& registry = game.blockPalette.Registry();
         const auto& rules = game.javaSession->Rules();
         const auto name = rules.blockName(value);
         if (name.ends_with("_shulker_box")) {
             play.blocksKnown[value] = true;
-            return play.blocks[value] = palette.ShulkerBox(name, value & 7);
+            return play.blocks[value] = game.blockPalette.ShulkerBox(name, value & 7);
         }
-        int32_t hash = palette.FindHashMatching(name, rules.blockProperties(value));
+        uint16_t local = registry.FindMatching(name, rules.blockProperties(value));
         // 1.12.2 names that Bedrock spells differently (these fell back to stone).
-        if (!hash && name == "minecraft:end_stone_bricks")
-            hash = palette.FindHash("minecraft:end_bricks", "", "");
-        if (!hash && name == "minecraft:light_gray_glazed_terracotta")
-            hash =
-                palette.FindHashMatching("minecraft:silver_glazed_terracotta", rules.blockProperties(value));
-        if (!hash && (value >> 4) == 30)
-            hash = palette.FindHash("minecraft:cobweb", "", "");
-        if (!hash && (value >> 4) == 165)
-            hash = palette.FindHash("minecraft:slime_block", "", "");
-        if (!hash && name == "minecraft:grass_block")
-            hash = palette.FindHash("minecraft:grass", "", "");
-        if (!hash && name == "minecraft:short_grass")
-            hash = palette.FindHash("minecraft:tallgrass", "", "");
-        if (!hash && name != "minecraft:air")
-            hash = palette.FindHash("minecraft:stone", "", "");
-        uint16_t local = name == "minecraft:air" ? 0 : palette.Intern(hash);
+        if (!local && name == "minecraft:end_stone_bricks")
+            local = registry.FindState("minecraft:end_bricks");
+        if (!local && name == "minecraft:light_gray_glazed_terracotta")
+            local = registry.FindMatching("minecraft:silver_glazed_terracotta", rules.blockProperties(value));
+        if (!local && (value >> 4) == 30)
+            local = registry.FindState("minecraft:cobweb");
+        if (!local && (value >> 4) == 165)
+            local = registry.FindState("minecraft:slime_block");
+        if (!local && name == "minecraft:grass_block")
+            local = registry.FindState("minecraft:grass");
+        if (!local && name == "minecraft:short_grass")
+            local = registry.FindState("minecraft:tallgrass");
+        if (!local && name != "minecraft:air")
+            local = registry.FindState("minecraft:stone");
         play.blocks[value] = local;
         play.blocksKnown[value] = true;
         return local;
@@ -99,9 +97,8 @@ namespace perlin {
             mapped = found->second;
         else {
             const auto appearance = java::LegacyAppearance(key);
-            auto& palette = game.blockPalette;
-            auto hash = palette.FindHashMatching(appearance.first, appearance.second);
-            mapped = hash ? palette.Intern(hash) : ResolveBlock(*raw);
+            const auto id = game.blockPalette.Registry().FindMatching(appearance.first, appearance.second);
+            mapped = id ? id : ResolveBlock(*raw);
             if (play.appearanceCache.size() < 16384)
                 play.appearanceCache.emplace(key, mapped);
         }

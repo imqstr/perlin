@@ -23,6 +23,8 @@
 #include <filesystem>
 
 using namespace perlin::server;
+using perlin::BlockRegistry;
+using perlin::BlockNetworkHash;
 namespace nbt = perlin::nbt;
 namespace proto = perlin::proto;
 namespace net = perlin::net;

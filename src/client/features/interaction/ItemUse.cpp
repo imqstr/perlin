@@ -238,7 +238,7 @@ namespace perlin::interaction {
                     return false;
                 bool loaded = false;
                 const uint16_t id = live->NetLevel().GetBlock(p.x, p.y, p.z, loaded);
-                return blockuse::IsReplaceableCell(loaded, id, blockPalette.Name(id));
+                return blockuse::IsReplaceableCell(loaded, id, blockPalette.Registry().Name(id));
             },
             creative);
         AimHit aim = aimHit;
@@ -275,7 +275,7 @@ namespace perlin::interaction {
         const auto nameAt = [&](glm::ivec3 cell) {
             bool loaded = false;
             const uint16_t id = level.GetBlock(cell.x, cell.y, cell.z, loaded);
-            return loaded ? blockPalette.Name(id) : std::string();
+            return loaded ? blockPalette.Registry().Name(id) : std::string();
         };
         static constexpr glm::ivec3 kBeside[6] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
                                                   {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
@@ -286,10 +286,10 @@ namespace perlin::interaction {
         // prevent opening a chest.
         const blockuse::Result result = blockuse::Classify(
             clickedName,
-            blockuse::TakesUse(
-                clickedName,
-                blockPalette.StateInt(level.GetBlock(cell.x, cell.y, cell.z), "respawn_anchor_charge", 0),
-                held.name),
+            blockuse::TakesUse(clickedName,
+                               blockPalette.Registry().StateInt(level.GetBlock(cell.x, cell.y, cell.z),
+                                                                "respawn_anchor_charge", 0),
+                               held.name),
             nameAt(cell + kBeside[std::clamp(click.aim.face, 0, 5)]), clicked, click.aim.face, holdsItem,
             holdsBlock, player.Sneaking(),
             live && held.name == "minecraft:brush" && !live->HeldItemUseOnCooldown());
@@ -442,7 +442,7 @@ namespace perlin::interaction {
             bool loaded = false;
             const auto id = live->NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
             if (loaded)
-                targetName = blockPalette.Name(id);
+                targetName = blockPalette.Registry().Name(id);
         }
         return offhand::UseOffhand(player.Equipped().held(), player.Equipped().offhand, parity, targetName)
                    ? Hand::Off
@@ -486,10 +486,10 @@ namespace perlin::interaction {
         if (aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
             const uint16_t id = live.NetLevel().GetBlock(aimHit.bx, aimHit.by, aimHit.bz, loaded);
-            return !loaded ||
-                   (!player.Sneaking() &&
-                    blockuse::TakesUse(blockPalette.Name(id),
-                                       blockPalette.StateInt(id, "respawn_anchor_charge", 0), name));
+            return !loaded || (!player.Sneaking() &&
+                               blockuse::TakesUse(
+                                   blockPalette.Registry().Name(id),
+                                   blockPalette.Registry().StateInt(id, "respawn_anchor_charge", 0), name));
         }
         if (aimHit.kind == AimHit::Kind::Entity) {
             entity::Entity target;

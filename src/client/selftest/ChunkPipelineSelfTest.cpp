@@ -459,9 +459,10 @@ namespace perlin::selftest {
         };
         const bool wasSequential = palette.Sequential();
         palette.SetSequential(false);
-        palette.LearnName(131, "minecraft:barrel");
-        const auto airRuntimeId = static_cast<uint32_t>(BlockPalette::AirHash());
-        check.Check(palette.InternRuntime(BlockPalette::AirHash()) == 0 && palette.InternRuntime(0) != 0,
+        selftest::G().blockRegistry.LearnName(131, "minecraft:barrel");
+        const auto airRuntimeId = static_cast<uint32_t>(BlockNetworkHash("minecraft:air", {}));
+        check.Check(palette.InternRuntime(BlockNetworkHash("minecraft:air", {})) == 0 &&
+                        palette.InternRuntime(0) != 0,
                     "hashed palette fixtures use the air hash rather than runtime zero for empty liquid");
         for (const int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(check, protocol);

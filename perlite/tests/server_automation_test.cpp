@@ -11,6 +11,9 @@
 #include <array>
 
 using namespace perlin::server;
+using perlin::BlockRegistry;
+using perlin::StateList;
+using perlin::BlockNetworkHash;
 using namespace perlin::server::testclient;
 namespace fs = std::filesystem;
 

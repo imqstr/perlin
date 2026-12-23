@@ -125,11 +125,10 @@ namespace perlin {
                 const int type = kind ? static_cast<int>(kind->NumberOr(0)) : 0;
                 if (auto raw = game.netLevel.GetJavaBlock(x, y, z);
                     raw && (*raw >> 4) == 144 && type >= 0 && type < 5) {
-                    auto& palette = game.blockPalette;
                     const int face = std::clamp(int(*raw & 7), 1, 5);
-                    if (auto hash = palette.FindHashMatching(names[type],
-                                                             {{"facing_direction", std::to_string(face)}}))
-                        game.netLevel.SetJavaAppearance(x, y, z, palette.Intern(hash));
+                    if (const auto id = game.blockPalette.Registry().FindMatching(
+                            names[type], {{"facing_direction", std::to_string(face)}}))
+                        game.netLevel.SetJavaAppearance(x, y, z, id);
                 }
             }
             game.blockEntities.Set(x, y, z, nbt);

@@ -3,7 +3,7 @@
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/actor/EntityTracker.hpp"
 #include "world/level/Level.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <limits>
 
@@ -12,7 +12,7 @@ namespace perlin::worldview {
         constexpr glm::ivec3 bedSteps[] = {{0, 0, 1}, {-1, 0, 0}, {0, 0, -1}, {1, 0, 0}};
     }
 
-    std::optional<SleepingBed> FindSleepingBed(BlockPalette& pal, const Level& level, glm::dvec3 feet,
+    std::optional<SleepingBed> FindSleepingBed(BlockRegistry& pal, const Level& level, glm::dvec3 feet,
                                                std::optional<glm::ivec3> reported, bool native) {
         const auto bedAt = [&](glm::ivec3 pos) -> std::optional<SleepingBed> {
             bool loaded = false;
@@ -56,7 +56,7 @@ namespace perlin::worldview {
         return bed;
     }
 
-    void layInBed(BlockPalette& palette, const Level& level, entity::Entity& sleeper,
+    void layInBed(BlockRegistry& palette, const Level& level, entity::Entity& sleeper,
                   bool bedrockAnimations) {
         const bool native =
             !sleeper.javaEdition && entity::bedrock::UsePlayerPose(false, false, bedrockAnimations);

@@ -9,7 +9,7 @@
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/StatusEffect.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -541,7 +541,7 @@ namespace perlin {
 
                 const std::string name =
                     actorOwned ? std::string()
-                               : BlockPalette::Instance().Name(game.netLevel.GetBlock(
+                               : BlockRegistry::Instance().Name(game.netLevel.GetBlock(
                                      p.coordinates.x, p.coordinates.y, p.coordinates.z, loaded));
                 const auto has = [&](const char* s) {
                     return name.contains(s);

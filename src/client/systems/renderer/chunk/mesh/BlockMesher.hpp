@@ -11,7 +11,7 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/blocks/BlockModels.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/gfx/BedrockLighting.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
 #include "world/level/lighting/ChunkLighting.hpp"
@@ -176,7 +176,7 @@ namespace perlin::mesh_detail {
     const BlockAppearance* LookupApp(BlockLibrary* library, uint16_t id);
     int BambooKind(uint16_t id);
     uint16_t ResolveDoor(uint16_t self, uint16_t other, bool selfUpper);
-    uint16_t ResolveWall(uint16_t id, BlockPalette& palette);
+    uint16_t ResolveWall(uint16_t id, BlockRegistry& palette);
     int SpecialKind(uint16_t id);
     bool IsDoorId(uint16_t id);
     const ModelEntry* ModelFor(BlockLibrary* library, uint16_t id);

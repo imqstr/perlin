@@ -9,7 +9,7 @@
 #include "client/features/replay/Studio.hpp"
 #include "client/features/worldview/Stage.hpp"
 #include "client/systems/camera/Camera.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
@@ -21,7 +21,7 @@ namespace perlin::worldview {
     public:
         struct Deps {
             ModHost& modHost;
-            BlockPalette& blockPalette;
+            BlockRegistry& blockRegistry;
             LightBandCache& lightCache;
             replay::Studio& replayStudio;
             Camera& camera;
@@ -50,7 +50,7 @@ namespace perlin::worldview {
 
     private:
         ModHost& modHost;
-        BlockPalette& blockPalette;
+        BlockRegistry& blockRegistry;
         LightBandCache& lightCache;
         replay::Studio& replayStudio;
         Camera& camera;

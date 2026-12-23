@@ -179,31 +179,27 @@ namespace perlin {
                     return false;
                 if (t == 0)
                     return true;
-                PersistentBlockState::Entry e;
-                if (!NbtString(r, e.key))
+                std::string key;
+                if (!NbtString(r, key))
                     return false;
                 if (t == 1) {
                     uint8_t v;
                     if (!r.ReadByte(v))
                         return false;
-                    e.kind = 0;
-                    e.number = v;
+                    out.states.emplace_back(std::move(key), v != 0);
                 } else if (t == 3) {
                     int32_t v;
                     if (!r.ReadZigzag32(v))
                         return false;
-                    e.kind = 1;
-                    e.number = v;
+                    out.states.emplace_back(std::move(key), v);
                 } else if (t == 8) {
-                    e.kind = 2;
-                    if (!NbtString(r, e.text))
+                    std::string v;
+                    if (!NbtString(r, v))
                         return false;
+                    out.states.emplace_back(std::move(key), std::move(v));
                 } else if (!SkipPayload(r, t, 1)) {
                     return false;
-                } else {
-                    continue;
                 }
-                out.states.push_back(std::move(e));
             }
         }
 

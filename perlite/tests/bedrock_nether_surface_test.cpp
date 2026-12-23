@@ -12,13 +12,13 @@
 // material selection and variable depth at positive and negative coordinates.
 int main(int argc, char** argv) {
     using namespace perlin::server;
+    using perlin::BlockRegistry;
     namespace fs = std::filesystem;
     if (argc != 2)
         return 1;
     const fs::path data(argv[1]);
     std::string error;
-    if (!BlockCatalog::Instance().Load((data / "blocks/block_states.json").string(),
-                                       (data / "blocks/block_destroy.tsv").string(), error)) {
+    if (!BlockCatalog::Instance().Load(data.string(), error)) {
         std::cerr << error << '\n';
         return 2;
     }

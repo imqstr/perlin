@@ -21,27 +21,12 @@
 
 namespace perlin {
     namespace {
-        using State = BlockPalette::StateValue;
-
         int32_t ResolvePersistent(const PersistentBlockState& block) {
-            std::vector<std::pair<std::string, State>> states;
-            states.reserve(block.states.size());
-            for (const auto& e : block.states) {
-                State v;
-                v.kind = e.kind == 0 ? State::Bool : e.kind == 1 ? State::Int : State::String;
-                v.i = e.number;
-                v.s = e.text;
-                states.emplace_back(e.key, std::move(v));
-            }
-            std::ranges::sort(states, [](const auto& a, const auto& b) {
-                return a.first < b.first;
-            });
             std::string name = block.name;
             if (!name.empty() && !name.contains(':'))
                 name = "minecraft:" + name;
-            const int32_t hash = BlockPalette::HashState(name, states);
-            BlockPalette::Instance().LearnState(hash, name, std::move(states));
-            return hash;
+            auto& registry = BlockRegistry::Instance();
+            return registry.Hash(registry.Intern(name, block.states));
         }
 
         int ParseLevel(const json::Value* v, const char* key, bool fraction) {
@@ -61,22 +46,15 @@ namespace perlin {
 
         struct Prop {
             std::string name;
-            std::vector<State> values;
+            std::vector<StateValue> values;
         };
 
-        State ToState(const json::Value& v) {
-            State s;
-            if (v.IsString()) {
-                s.kind = State::String;
-                s.s = v.StringOrEmpty();
-            } else if (v.IsBool()) {
-                s.kind = State::Bool;
-                s.i = v.BoolOr() ? 1 : 0;
-            } else {
-                s.kind = State::Int;
-                s.i = static_cast<int32_t>(v.NumberOr(0));
-            }
-            return s;
+        StateValue ToState(const json::Value& v) {
+            if (v.IsString())
+                return std::string(v.StringOrEmpty());
+            if (v.IsBool())
+                return v.BoolOr();
+            return static_cast<int32_t>(v.NumberOr(0));
         }
     }
 
@@ -247,12 +225,8 @@ namespace perlin {
                     if (has(name)) {
                         Prop prop;
                         prop.name = std::string("minecraft:") + name;
-                        for (const char* v : values) {
-                            State st;
-                            st.kind = State::String;
-                            st.s = v;
-                            prop.values.push_back(st);
-                        }
+                        for (const char* v : values)
+                            prop.values.emplace_back(std::string(v));
                         axes.push_back(std::move(prop));
                     }
                 const bool cardinal = has("cardinal_connections");
@@ -260,12 +234,7 @@ namespace perlin {
                     if (cardinal || has(dir)) {
                         Prop prop;
                         prop.name = std::string("minecraft:") + dir;
-                        for (int b = 0; b < 2; b++) {
-                            State st;
-                            st.kind = State::Bool;
-                            st.i = b;
-                            prop.values.push_back(st);
-                        }
+                        prop.values = {false, true};
                         axes.push_back(std::move(prop));
                     }
             }
@@ -287,15 +256,15 @@ namespace perlin {
             BlockPalette::CustomRun run;
             run.name = entry.name;
             for (;;) {
-                std::vector<std::pair<std::string, State>> st;
+                StateList st;
                 st.reserve(axes.size());
                 for (size_t i = 0; i < axes.size(); i++)
                     st.emplace_back(axes[i].name, axes[i].values[idx[i]]);
                 std::ranges::sort(st, [](const auto& a, const auto& b) {
                     return a.first < b.first;
                 });
-                const int32_t stateHash = BlockPalette::HashState(entry.name, st);
-                palette.LearnState(stateHash, entry.name, st);
+                const int32_t stateHash = BlockNetworkHash(entry.name, st);
+                palette.Registry().LearnState(stateHash, entry.name, st);
                 run.hashes.push_back(stateHash);
                 states++;
                 if (++emitted >= 65536)

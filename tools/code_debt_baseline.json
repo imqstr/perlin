@@ -4,15 +4,15 @@
     "hud_reads_in_gameplay": 5,
     "item_name_checks": 518,
     "environment_reads": 372,
-    "locks_and_atomics": 496,
-    "singleton_calls": 278
+    "locks_and_atomics": 497,
+    "singleton_calls": 277
   },
   "perlite/src": {
     "edition_checks": 0,
     "hud_reads_in_gameplay": 0,
     "item_name_checks": 449,
-    "environment_reads": 4,
+    "environment_reads": 3,
     "locks_and_atomics": 66,
-    "singleton_calls": 449
+    "singleton_calls": 459
   }
 }

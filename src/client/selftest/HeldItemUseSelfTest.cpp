@@ -218,11 +218,8 @@ namespace {
         }
 
         void AimAtSand() {
-            auto& palette = selftest::G().blockPalette;
-            const auto sandHash = BlockPalette::HashState("minecraft:sand", {});
-            palette.LearnName(sandHash, "minecraft:sand");
             session.NetLevel().EnsureChunk(0, 0);
-            session.NetLevel().SetBlock(1, 64, 1, palette.Intern(sandHash));
+            session.NetLevel().SetBlock(1, 64, 1, selftest::G().blockRegistry.Intern("minecraft:sand"));
             auto& aim = interactionPlayer.aimHit;
             aim.kind = AimHit::Kind::Block;
             aim.bx = 1;

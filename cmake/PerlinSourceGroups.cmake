@@ -54,7 +54,9 @@ set(PERLIN_BLOCK_COLLISION_SOURCES
 set(PERLIN_BLOCK_LIBRARY_SOURCES
     src/client/systems/blocks/BlockLibrary.cpp
     src/client/systems/blocks/BlockTiles.cpp
-    src/client/systems/blocks/CustomBlocks.cpp)
+    src/client/systems/blocks/CustomBlocks.cpp
+    src/world/level/block/BlockData.cpp
+    src/world/level/block/Harvest.cpp)
 
 set(PERLIN_PHYSICS_SOURCES
     src/world/movement/PlayerPhysics.cpp

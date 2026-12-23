@@ -19,6 +19,7 @@
 #include <vector>
 
 using namespace perlin::server;
+using perlin::BlockRegistry;
 
 namespace {
     struct Hasher {
@@ -290,10 +291,8 @@ int main(int argc, char** argv) {
     if (argc != 3) {
         return 1;
     }
-    const std::string data = argv[1];
     std::string error;
-    if (!BlockCatalog::Instance().Load(data + "/blocks/block_states.json", data + "/blocks/block_destroy.tsv",
-                                       error)) {
+    if (!BlockCatalog::Instance().Load(argv[1], error)) {
         std::printf("block data: %s\n", error.c_str());
         return 1;
     }

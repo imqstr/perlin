@@ -1,4 +1,6 @@
 #pragma once
+#include "world/item/ItemDefinition.hpp"
+
 #include <optional>
 #include <string>
 #include <string_view>
@@ -7,7 +9,7 @@ namespace perlin::destroy {
     struct BlockInfo {
         bool known = false;
         float hardness = 1.5f;
-        int tool = 0;
+        items::ToolKind tool = items::ToolKind::None;
         int harvestLevel = 0;
     };
     BlockInfo Lookup(const std::string& blockName, std::optional<float> customHardness = std::nullopt);

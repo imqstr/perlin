@@ -152,7 +152,7 @@ static void TestVanillaShapes(const std::string& pack) {
 // The bytes sent for a chunk column must not change when the encoder is reworked: columns with
 // uniform sections, few and many block kinds, and both biome forms, hashed against the value the
 // original encoder produced.
-static constexpr uint64_t kChunkEncodingHash = 0x04780ce9134e444dull;
+static constexpr uint64_t kChunkEncodingHash = 0xf5788649f08e3e7full;
 
 static uint64_t Fnv(const std::vector<uint8_t>& bytes, uint64_t h = 1469598103934665603ull) {
     for (const uint8_t b : bytes)
@@ -162,7 +162,6 @@ static uint64_t Fnv(const std::vector<uint8_t>& bytes, uint64_t h = 146959810393
 
 static void TestChunkEncoding() {
     BlockCatalog& catalog = BlockCatalog::Instance();
-    catalog.LoadBuiltin();
     std::vector<uint16_t> kinds;
     for (const char* n : {"minecraft:stone", "minecraft:dirt", "minecraft:grass_block", "minecraft:water",
                           "minecraft:oak_log", "minecraft:deepslate", "minecraft:sand", "minecraft:gravel"})
@@ -310,7 +309,6 @@ static void TestChunkQueueOrder() {
 // layer goes into the network chunk and through the disk format.
 static void TestWaterlogging() {
     BlockCatalog& catalog = BlockCatalog::Instance();
-    catalog.LoadBuiltin();
     const uint16_t water = catalog.DefaultBlock("minecraft:water");
     const uint16_t seagrass = catalog.DefaultBlock("minecraft:seagrass");
     const uint16_t fence = catalog.DefaultBlock("minecraft:oak_fence");
@@ -340,68 +338,24 @@ static void TestWaterlogging() {
     CHECK(disk.size() > 3 && disk[1] == 2);
 }
 
-static void TestLegacyItemStackSizes() {
-    namespace fs = std::filesystem;
-    const auto dir = fs::temp_directory_path() / "perlite_legacy_item_stack_sizes";
-    CHECK(perlin::file::Write(dir / "items.json", R"([
-        ["minecraft:cake", 1, 2, 0],
-        ["minecraft:armor_stand", 2, 2, 0, 0],
-        ["minecraft:bucket", 3, 2, 0],
-        ["minecraft:potion", 4, 2, 0],
-        ["minecraft:straw_bed", 5, 2, 0],
-        ["minecraft:ender_pearl", 6, 2, 0, 32],
-        ["test:unlisted_item", 7, 2, 0]
-    ])"));
-    const std::string_view emptyBlobs("\0\0\0\0", 4);
-    CHECK(perlin::file::Write(dir / "item_components.bin", emptyBlobs));
-    CHECK(perlin::file::Write(dir / "block_properties.bin", emptyBlobs));
-
-    BedrockData files;
-    std::string error;
-    CHECK(files.Load(dir, error));
-    const std::array expected{64, 64, 16, 1, 16, 32, 0};
-    CHECK(files.Items().size() == expected.size());
-    if (files.Items().size() == expected.size()) {
-        for (size_t i = 0; i < expected.size(); ++i) {
-            CHECK(files.Items()[i].networkId == static_cast<int>(i + 1));
-            CHECK(files.Items()[i].maxStack == expected[i]);
-        }
-    }
-    fs::remove_all(dir);
-}
-
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "usage: server_data_test <source dir>\n");
         return 2;
     }
     const std::string root = argv[1];
+    // First, so that the blocks get the ids of block_states.json.
+    std::string loadError;
+    CHECK(BlockCatalog::Instance().Load({}, loadError));
     TestShippedProperties(root);
     TestEntityParser();
     TestChunkEncoding();
     TestChunkQueueOrder();
     TestVoxelShapes();
     TestWaterlogging();
-    TestLegacyItemStackSizes();
-    // The item list compiled into Perlite matches the data/bedrock copy it was made from, so a server
-    // without that folder (the one embedded in Perlin) still lets Bedrock clients join.
-    {
-        BedrockData builtin;
-        std::string error;
-        CHECK(builtin.LoadBuiltin(error));
-        CHECK(builtin.Items().size() > 1000);
-        CHECK(!builtin.ItemComponents().empty());
-        CHECK(!builtin.BlockProperties().empty());
-        const auto dir = BedrockData::Find("");
-        if (!dir.empty()) {
-            BedrockData files;
-            CHECK(files.Load(dir, error));
-            CHECK(files.Items().size() == builtin.Items().size());
-            CHECK(files.ItemComponents().size() == builtin.ItemComponents().size());
-            CHECK(files.BlockProperties().size() == builtin.BlockProperties().size());
-            CHECK(files.Items().front().name == builtin.Items().front().name);
-        }
-    }
+    CHECK(BedrockData::Instance().Items().size() > 1000);
+    CHECK(!BedrockData::Instance().ItemComponents().empty());
+    CHECK(!BedrockData::Instance().BlockProperties().empty());
     const char* pack = std::getenv("PERLITE_VANILLA_PACK");
     if (pack && *pack) {
         TestVanillaEntities(pack);

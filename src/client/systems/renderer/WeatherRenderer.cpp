@@ -24,7 +24,7 @@
 #include "client/systems/blocks/BiomeTints.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "world/level/Level.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 namespace perlin {
     namespace {
@@ -70,7 +70,7 @@ namespace perlin {
         const auto found = blocking.find(id);
         if (found != blocking.end())
             return found->second;
-        const std::string name = BlockPalette::Instance().Name(id);
+        const std::string name = BlockRegistry::Instance().Name(id);
 
         auto hasToken = [&](const char* word) {
             const size_t len = std::strlen(word);

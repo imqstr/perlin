@@ -4,7 +4,7 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/renderer/SoftwareRayVolume.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 
 #include <algorithm>
@@ -21,7 +21,7 @@ namespace perlin::worldview {
     // for missing chunks, and never hold the world lock during material lookup.
     class SoftwareRayScene {
     public:
-        SoftwareRayScene(BlockPalette& palette, LightRegistry& lights) : palette(palette), lights(lights) {}
+        SoftwareRayScene(BlockRegistry& palette, LightRegistry& lights) : palette(palette), lights(lights) {}
 
         void Reset() {
             if (!valid)
@@ -205,7 +205,7 @@ namespace perlin::worldview {
                                   &changes);
         }
 
-        BlockPalette& palette;
+        BlockRegistry& palette;
         LightRegistry& lights;
 
         rayvolume::Cell Classify(uint16_t id, const BlockLibrary& blocks, rayvolume::Cell* material) {

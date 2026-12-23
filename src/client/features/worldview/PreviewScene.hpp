@@ -11,7 +11,7 @@
 #include "client/systems/renderer/FrameLoop.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -27,7 +27,7 @@ namespace perlin::worldview {
     class PreviewScene {
     public:
         struct Deps {
-            BlockPalette& blockPalette;
+            BlockRegistry& blockRegistry;
             ui::UiAssets& uiAssets;
             AimHit& aimHit;
             interaction::LocalCrack& localCrack;

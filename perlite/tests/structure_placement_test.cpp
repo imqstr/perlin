@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <filesystem>
 #include <map>
 
 using namespace perlin::server;
@@ -59,10 +58,8 @@ int main(int argc, char** argv) {
     if (argc != 2) {
         return 2;
     }
-    const std::filesystem::path blocks = std::filesystem::path(argv[1]) / "blocks";
     std::string error;
-    if (!BlockCatalog::Instance().Load((blocks / "block_states.json").string(),
-                                       (blocks / "block_destroy.tsv").string(), error)) {
+    if (!BlockCatalog::Instance().Load(argv[1], error)) {
         return Fail(error.c_str());
     }
 

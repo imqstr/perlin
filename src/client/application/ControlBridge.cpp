@@ -1,7 +1,7 @@
 #include "client/application/ControlBridge.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "util/Json.hpp"
 #include "client/features/replay/Studio.hpp"
 #include "client/systems/replay/ReplayHttpCodec.hpp"
@@ -209,7 +209,7 @@ namespace perlin {
             const auto& p = out.probePosition;
             const auto& level = session->NetLevel();
             const auto id = level.GetBlock(p[0], p[1], p[2], out.probeLoaded);
-            out.probeName = BlockPalette::Instance().Name(id);
+            out.probeName = BlockRegistry::Instance().Name(id);
             out.probeCollision.clear();
             for (const auto& b :
                  LevelCollision(level, &levelRenderer->Blocks()).Query(p[0], p[1], p[2]).boxes)

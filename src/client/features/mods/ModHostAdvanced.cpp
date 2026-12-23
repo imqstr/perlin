@@ -1,4 +1,3 @@
-#include "client/features/mods/ModBlockState.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/mods/ModTiming.hpp"
 
@@ -27,10 +26,6 @@ namespace perlin {
             for (const auto& e : edges)
                 out.push_back({c[e[0]], c[e[1]], b.color, b.width});
         }
-    }
-
-    BlockPalette& ModHost::ModPalette() {
-        return BlockPalette::Instance();
     }
 
     void ModHost::SetupModAdvanced() {
@@ -173,20 +168,17 @@ namespace perlin {
             if (!r.Ok() || q.name.empty() || q.name.size() > 128 || q.states.size() > 32)
                 return Status::BadArguments;
             const std::string name = !q.name.contains(':') ? "minecraft:" + q.name : q.name;
-            BlockPalette& palette = ModPalette();
+            BlockPalette& palette = BlockPalette::Instance();
             abi::BlockQueryResult out;
-            const size_t count = palette.Count();
+            const size_t count = palette.Registry().Size();
             for (size_t local = 1; local < count && !out.found; local++) {
                 const uint16_t id = static_cast<uint16_t>(local);
-                if (palette.Name(id) != name)
+                if (palette.Registry().Name(id) != name)
                     continue;
-                bool match = true;
-                for (const auto& [key, value] : q.states) {
-                    if (!mods::MatchesBlockState(palette.States(id), key, value)) {
-                        match = false;
-                        break;
-                    }
-                }
+                const bool match = std::ranges::all_of(q.states, [&](const auto& wanted) {
+                    const StateValue* value = palette.Registry().State(id, wanted.first);
+                    return value && StateText(*value) == wanted.second;
+                });
                 if (match) {
                     out.found = true;
                     out.runtimeId = static_cast<uint32_t>(palette.RuntimeId(id));
@@ -206,7 +198,7 @@ namespace perlin {
             scope.PostMain([this, edits] {
                 if (!modLevel)
                     return;
-                BlockPalette& palette = ModPalette();
+                BlockPalette& palette = BlockPalette::Instance();
                 for (const abi::ClientBlockEdit& e : *edits)
                     modLevel->SetBlock(e.x, e.y, e.z,
                                        palette.InternRuntime(static_cast<int32_t>(e.runtimeId)));

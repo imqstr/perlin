@@ -122,6 +122,6 @@ namespace perlin::interaction {
             SwingHand();
         recorded->block = block;
         ++recorded->hits;
-        HitBlock(*recorded, blockPalette.Name(block));
+        HitBlock(*recorded, blockPalette.Registry().Name(block));
     }
 }

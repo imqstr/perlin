@@ -2,7 +2,7 @@
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/systems/renderer/LightBandCache.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
 #include "world/level/lighting/LightStore.hpp"
 
@@ -19,7 +19,7 @@ namespace {
     struct Blocks {
         uint16_t opaque = 0, lamp = 0;
         Blocks() {
-            BlockPalette& palette = selftest::G().blockPalette;
+            BlockRegistry& palette = selftest::G().blockRegistry;
             palette.LearnName(kOpaqueNetworkId, "perlin_test:opaque");
             palette.LearnName(kLampNetworkId, "perlin_test:lamp");
             opaque = palette.Intern(kOpaqueNetworkId);

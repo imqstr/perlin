@@ -25,7 +25,7 @@ namespace perlin::audio {
             return;
         hooked = true;
         deps.sounds.SetBlockNamer([this](int32_t runtimeId) {
-            return deps.palette.Name(deps.palette.InternRuntime(runtimeId));
+            return deps.palette.Registry().Name(deps.palette.InternRuntime(runtimeId));
         });
         deps.sounds.SetBlockResourceKey([this](const std::string& name) {
             return deps.palette.ResourcePackKey(name);
@@ -173,7 +173,7 @@ namespace perlin::audio {
             const uint16_t id = level.GetBlock(x, y, z, loaded);
             if (!loaded)
                 return false;
-            name = deps.palette.Name(id);
+            name = deps.palette.Registry().Name(id);
             return true;
         };
         port.hasBlockSound = [this](const std::string& name) {

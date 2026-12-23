@@ -76,7 +76,7 @@ namespace perlin::worldview {
         if (live)
             for (entity::Entity& e : entities)
                 if (e.sleeping && e.isPlayer)
-                    layInBed(blockPalette, live->NetLevel(), e, options.bedrockAnimations);
+                    layInBed(blockPalette.Registry(), live->NetLevel(), e, options.bedrockAnimations);
         return entities;
     }
 
@@ -210,14 +210,15 @@ namespace perlin::worldview {
                         const auto& hit = interaction.aimHit;
                         const auto id = f.live->NetLevel().GetBlock(hit.bx, hit.by, hit.bz);
                         const auto& held = player.Equipped().held();
-                        if (!AdventureOutline(blockPalette.Name(id), held, f.live->Player().MayMine()))
+                        if (!AdventureOutline(blockPalette.Registry().Name(id), held,
+                                              f.live->Player().MayMine()))
                             return ein;
                     }
                 }
                 const auto& level = f.live ? f.live->NetLevel() : *previewLevel;
-                ein.outline =
-                    BedrockOutline(interaction.aimHit, level, blockPalette, &stage.levelRenderer.Blocks(),
-                                   f.live ? &f.live->BlockEntities() : nullptr, ein.outlineLo, ein.outlineHi);
+                ein.outline = BedrockOutline(
+                    interaction.aimHit, level, blockPalette.Registry(), &stage.levelRenderer.Blocks(),
+                    f.live ? &f.live->BlockEntities() : nullptr, ein.outlineLo, ein.outlineHi);
                 ein.outlineColor = 0xff000000u;
                 ein.upscaledOutline = f.params.renderScale < 1.0f;
             } else {
@@ -553,7 +554,7 @@ namespace perlin::worldview {
                                                         static_cast<int>(std::floor(burner.pos.y - 0.5)),
                                                         static_cast<int>(std::floor(burner.pos.z)), loaded);
             if (loaded) {
-                const std::string blockName = blockPalette.Name(below);
+                const std::string blockName = blockPalette.Registry().Name(below);
                 sprite.soul = blockName == "minecraft:soul_sand" || blockName == "minecraft:soul_soil";
             }
             fireSprites.push_back(sprite);

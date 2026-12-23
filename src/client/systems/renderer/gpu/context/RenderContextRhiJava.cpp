@@ -5,7 +5,7 @@
 #include "client/systems/javashaders/PackSource.hpp"
 #include "client/systems/javashaders/Properties.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include <sstream>
 
 #include <glm/gtc/matrix_inverse.hpp>
@@ -170,8 +170,8 @@ namespace perlin {
     }
 
     bool RenderContext_rhi::EnsureJavaMaterials() {
-        auto& palette = BlockPalette::Instance();
-        const size_t count = palette.Count();
+        auto& palette = BlockRegistry::Instance();
+        const size_t count = palette.Size();
         if (javaMaterials.used && count == javaMaterialCount)
             return true;
         if (!javaMaterials.used && !MakeTexture(javaMaterials, 256, 256, 1, 1, conduit::format::r32_float,
@@ -185,7 +185,7 @@ namespace perlin {
             const auto found = javaMaterialRules.find(name);
             if (found == javaMaterialRules.end())
                 continue;
-            const auto states = palette.States(static_cast<uint16_t>(local));
+            const auto& states = palette.States(static_cast<uint16_t>(local));
             for (const auto& rule : found->second) {
                 bool matches = true;
                 for (const auto& [key, expected] : rule.states) {
@@ -194,14 +194,9 @@ namespace perlin {
                         if (stateKey != key && !(key == "half" && stateKey == "upper_block_bit") &&
                             !(key == "snowy" && stateKey == "snowy_bit"))
                             continue;
-                        if (value.kind == BlockPalette::StateValue::String)
-                            actual = value.s;
-                        else if (key == "half")
-                            actual = value.i ? "upper" : "lower";
-                        else if (value.kind == BlockPalette::StateValue::Bool)
-                            actual = value.i ? "true" : "false";
-                        else
-                            actual = std::to_string(value.i);
+                        actual = StateText(value);
+                        if (key == "half" && StateNumber(value))
+                            actual = StateNumber(value) != 0 ? "upper" : "lower";
                     }
                     if (actual != expected)
                         matches = false;

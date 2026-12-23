@@ -27,8 +27,7 @@ int main(int argc, char** argv) {
     const std::filesystem::path data = argc > 1 ? argv[1] : "data";
     auto& catalog = perlin::server::BlockCatalog::Instance();
     std::string error;
-    if (!catalog.Load((data / "blocks/block_states.json").string(),
-                      (data / "blocks/block_destroy.tsv").string(), error)) {
+    if (!catalog.Load(data.string(), error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 3;
     }

@@ -42,14 +42,6 @@ namespace perlin::server {
             return "\"" + perlin::json::Escape(s) + "\"";
         }
 
-        std::string StateText(const StateValue& v) {
-            if (const bool* b = std::get_if<bool>(&v))
-                return *b ? "true" : "false";
-            if (const int32_t* i = std::get_if<int32_t>(&v))
-                return std::to_string(*i);
-            return std::get<std::string>(v);
-        }
-
         StateValue ParseState(const std::string& s) {
             if (s == "true")
                 return true;

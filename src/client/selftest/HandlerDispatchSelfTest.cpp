@@ -69,7 +69,7 @@ namespace {
         boat.prevYaw = 0;
         std::vector<entity::Entity> actors{boat, actor};
         entity::EntityRenderer renderer{selftest::G().uiAssets, selftest::G().mcFont,
-                                        selftest::G().blockPalette, selftest::G().serverPacks,
+                                        selftest::G().blockRegistry, selftest::G().serverPacks,
                                         selftest::G().materials};
         renderer.ResolveSeats(actors, true);
         Check(actors[1].pos == actor.pos && actors[1].riderRootYOffset == -3 &&

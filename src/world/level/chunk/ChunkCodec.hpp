@@ -1,4 +1,6 @@
 #pragma once
+#include "world/level/block/Blocks.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -18,14 +20,8 @@ namespace perlin {
     };
 
     struct PersistentBlockState {
-        struct Entry {
-            std::string key;
-            int kind = 0;
-            int32_t number = 0;
-            std::string text;
-        };
         std::string name;
-        std::vector<Entry> states;
+        StateList states;
     };
 
     using PersistentResolver = int32_t (*)(const PersistentBlockState&);
@@ -63,8 +59,8 @@ namespace perlin {
 
         using BiomeCells = std::array<uint8_t, kCells>;
         // Decode a single biome storage, including the 0xff previous-storage marker.
-        static bool ParseBiomeStorage(const uint8_t* data, size_t size, size_t& consumed,
-                                      BiomeCells& cells, bool havePrevious);
+        static bool ParseBiomeStorage(const uint8_t* data, size_t size, size_t& consumed, BiomeCells& cells,
+                                      bool havePrevious);
 
         using CellIndices = std::array<uint16_t, kCells>;
 

@@ -31,25 +31,19 @@ namespace perlin::worldview {
             return parts;
         }
 
-        BlockPalette::StateValue stateValue(const std::string& text) {
-            BlockPalette::StateValue value;
+        StateValue stateValue(const std::string& text) {
             if (text == "true" || text == "false") {
-                value.kind = BlockPalette::StateValue::Bool;
-                value.i = text == "true";
-            } else if (!text.empty() &&
-                       (std::isdigit(static_cast<unsigned char>(text[0])) || text[0] == '-')) {
-                value.kind = BlockPalette::StateValue::Int;
-                value.i = std::atoi(text.c_str());
-            } else {
-                value.kind = BlockPalette::StateValue::String;
-                value.s = text;
+                return text == "true";
             }
-            return value;
+            if (!text.empty() && (std::isdigit(static_cast<unsigned char>(text[0])) || text[0] == '-')) {
+                return static_cast<int32_t>(std::atoi(text.c_str()));
+            }
+            return text;
         }
 
         // name[state=value,...]
-        uint16_t internBlock(BlockPalette& palette, std::string name) {
-            std::vector<std::pair<std::string, BlockPalette::StateValue>> states;
+        uint16_t internBlock(BlockRegistry& palette, std::string name) {
+            StateList states;
             if (const size_t open = name.find('['); open != std::string::npos) {
                 for (const std::string& pair : split(name.substr(open + 1, name.size() - open - 2), ',')) {
                     if (const size_t equals = pair.find('='); equals != std::string::npos) {
@@ -59,7 +53,7 @@ namespace perlin::worldview {
                 name.resize(open);
                 std::ranges::sort(states, {}, &decltype(states)::value_type::first);
             }
-            return palette.Intern(BlockPalette::HashState(name, states));
+            return palette.Intern(BlockNetworkHash(name, states));
         }
 
         std::shared_ptr<entity::SkinData> previewSkin(ui::UiAssets& assets, const std::string& variant) {
@@ -211,7 +205,7 @@ namespace perlin::worldview {
             char name[512] = {0};
             if (std::sscanf(edit.c_str(), "%d,%d,%d,%511s", &offset.x, &offset.y, &offset.z, name) == 4) {
                 const glm::ivec3 at = origin + offset;
-                level.SetBlock(at.x, at.y, at.z, internBlock(deps.blockPalette, name));
+                level.SetBlock(at.x, at.y, at.z, internBlock(deps.blockRegistry, name));
             }
         }
         Log("preview", "edits applied");

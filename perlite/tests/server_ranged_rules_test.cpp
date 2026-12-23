@@ -15,8 +15,7 @@ int main(int argc, char** argv) {
     const std::string data = argv[1];
     auto& catalog = BlockCatalog::Instance();
     std::string err;
-    if (!catalog.Load(data + "/blocks/block_states.json", data + "/blocks/block_destroy.tsv", err,
-                      data + "/items/extra_items.txt")) {
+    if (!catalog.Load(data, err)) {
         std::fprintf(stderr, "catalog: %s\n", err.c_str());
         return 1;
     }

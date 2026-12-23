@@ -72,7 +72,7 @@ namespace perlin {
                 blockEntities.ForgetLid(cell);
                 continue;
             }
-            const bool shulkerBox = IsShulkerBox(blockPalette.Name(block));
+            const bool shulkerBox = IsShulkerBox(blockPalette.Registry().Name(block));
             const auto lid = blockEntities.TickLid(cell, shulkerBox ? rules.step : physics::kChestLidStep);
             if (shulkerBox && !lid.closed())
                 open.push_back(

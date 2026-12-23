@@ -34,7 +34,7 @@ namespace perlin::worldview {
             self.scale = f.live->Player().Scale();
             self.dying = !self.spectator && f.live->Player().DeathPending();
             if (self.sleeping) {
-                layInBed(deps.blockPalette, f.live->NetLevel(), self, deps.options.bedrockAnimations);
+                layInBed(deps.blockRegistry, f.live->NetLevel(), self, deps.options.bedrockAnimations);
             }
         }
         f.self = std::move(self);

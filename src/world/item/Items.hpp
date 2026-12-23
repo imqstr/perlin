@@ -30,6 +30,47 @@ namespace perlin::items {
         }
     }
 
+    // How much faster than a bare hand a tool of this material digs.
+    constexpr float toolSpeed(Material material) {
+        switch (material) {
+        case Material::Wooden:
+            return 2.0f;
+        case Material::Stone:
+            return 4.0f;
+        case Material::Copper:
+            return 5.0f;
+        case Material::Iron:
+            return 6.0f;
+        case Material::Diamond:
+            return 8.0f;
+        case Material::Netherite:
+            return 9.0f;
+        case Material::Golden:
+            return 12.0f;
+        default:
+            return 1.0f;
+        }
+    }
+
+    // Compare with blocks::Harvest::level.
+    constexpr int toolTier(Material material) {
+        switch (material) {
+        case Material::Wooden:
+        case Material::Golden:
+            return 1;
+        case Material::Stone:
+        case Material::Copper:
+            return 2;
+        case Material::Iron:
+            return 3;
+        case Material::Diamond:
+        case Material::Netherite:
+            return 4;
+        default:
+            return 0;
+        }
+    }
+
     struct ArmorMaterial {
         int durability = 0;
         std::array<int, 4> points{};
@@ -198,7 +239,7 @@ namespace perlin::items {
         {"fishing_rod", {.maxDurability = 64, .maxStack = 1}},
         {"flint_and_steel", {.maxDurability = 64, .maxStack = 1}},
         {"glow_berries", food()},
-        {"glow_stick", {.maxStack = 1}},
+        {"glow_stick", {.maxDurability = 100, .maxStack = 1}},
         {"goat_horn", {.maxStack = 1, .useTicks = 140, .useKind = UseKind::Horn}},
         {"golden_apple",
          {.useTicks = 32, .useKind = UseKind::Eat, .rarity = Rarity::Rare, .alwaysEdible = true}},
@@ -215,6 +256,7 @@ namespace perlin::items {
         {"golden_sword", tool(ToolKind::Sword, Material::Golden)},
         {"heart_of_the_sea", {.rarity = Rarity::Uncommon}},
         {"honey_bottle", drink(16, 40)},
+        {"ice_ball", {.maxStack = 16}},
         {"ice_bomb", {.maxStack = 16}},
         {"iron_axe", tool(ToolKind::Axe, Material::Iron)},
         {"iron_boots", armor(ArmorSlot::Feet, Material::Iron)},
@@ -249,6 +291,7 @@ namespace perlin::items {
         {"music_disc_creator", {.maxStack = 1, .rarity = Rarity::Rare}},
         {"music_disc_creator_music_box", {.maxStack = 1, .rarity = Rarity::Rare}},
         {"music_disc_far", {.maxStack = 1, .rarity = Rarity::Rare}},
+        {"music_disc_flurry", {.maxStack = 1, .rarity = Rarity::Rare}},
         {"music_disc_lava_chicken", {.maxStack = 1, .rarity = Rarity::Rare}},
         {"music_disc_mall", {.maxStack = 1, .rarity = Rarity::Rare}},
         {"music_disc_mellohi", {.maxStack = 1, .rarity = Rarity::Rare}},
@@ -292,8 +335,9 @@ namespace perlin::items {
         {"shield",
          {.maxDurability = 336, .maxStack = 1, .useKind = UseKind::Shield, .allowedInOffhand = true}},
         {"shulker_box", {.maxStack = 1}},
+        {"skull", {.armorSlot = ArmorSlot::Head}},
         {"snowball", {.maxStack = 16, .repeatsAirUse = true}},
-        {"sparkler", {.maxStack = 1}},
+        {"sparkler", {.maxDurability = 100, .maxStack = 1}},
         {"spectral_arrow", {.ammunition = Ammunition::Arrow, .allowedInOffhand = true}},
         {"spider_eye", food()},
         {"splash_potion", {.maxStack = 1, .repeatsAirUse = true}},
@@ -382,13 +426,18 @@ namespace perlin::items {
         return family ? *family : kPlainItem;
     }
 
-    // The items of a server have no tool component, so their name is the only hint.
-    constexpr ToolKind toolKind(std::string_view id) {
+    // For the tool and the armor slot of the items of a server or a mod, which have no component
+    // for them: their name is the only hint.
+    constexpr const ItemDefinition& byName(std::string_view id) {
         if (!str::StripNamespace(id).contains(':')) {
-            return find(id).tool;
+            return find(id);
         }
         const auto* family = findByEnding<ItemDefinition>(kFamilies, id);
-        return family ? family->tool : ToolKind::None;
+        return family ? *family : kPlainItem;
+    }
+
+    constexpr ToolKind toolKind(std::string_view id) {
+        return byName(id).tool;
     }
 
     constexpr bool isAmmoFor(const ItemDefinition& weapon, const ItemDefinition& item) {

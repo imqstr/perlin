@@ -578,7 +578,7 @@ namespace perlin {
                     return Status::Unavailable;
                 extension.chunks.emplace(key, ExtensionState::OwnedChunk{ctx.plugin, target.incarnation});
             }
-            auto& palette = ModPalette();
+            auto& palette = BlockPalette::Instance();
             std::vector<uint16_t> ids;
             ids.reserve(q.palette.size());
             for (auto id : q.palette)

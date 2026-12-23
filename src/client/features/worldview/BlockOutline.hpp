@@ -6,7 +6,7 @@
 #include "client/systems/hud/HudState.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include "client/systems/player/InteractionRules.hpp"
-#include "world/level/block/BlockPalette.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/movement/LidWorld.hpp"
 
 namespace perlin::worldview {
@@ -21,7 +21,7 @@ namespace perlin::worldview {
 
     // Resolve the visible selection separately from the interaction ray. A placement
     // assist or a bucket can supply a hit even without a selectable block there.
-    inline bool BedrockOutline(const AimHit& hit, const Level& level, const BlockPalette& palette,
+    inline bool BedrockOutline(const AimHit& hit, const Level& level, const BlockRegistry& palette,
                                const BlockLibrary* blocks, const BlockEntityStore* entities, glm::dvec3& lo,
                                glm::dvec3& hi) {
         if (hit.kind != AimHit::Kind::Block || hit.buildAssist)
@@ -95,7 +95,7 @@ namespace perlin::worldview {
             if (partner && palette.Name(partner) == name && direction(partner) == dir &&
                 palette.StateInt(partner, "head_piece_bit", -1) == 1 - head)
                 include(other);
-        } else if (name.ends_with("_door") || palette.BlockHasProperty(name, "upper_block_bit")) {
+        } else if (name.ends_with("_door") || palette.HasProperty(name, "upper_block_bit")) {
             const int upper = palette.StateInt(id, "upper_block_bit", -1);
             if (upper == 0 || upper == 1) {
                 const int y = pos.y + (upper ? -1 : 1);

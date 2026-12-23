@@ -363,7 +363,7 @@ namespace perlin {
             seen.levelChunks, requestsSent, seen.subChunkReplies, subChunksApplied.load(), seen.results[0],
             seen.results[1], seen.results[2], seen.results[3], seen.results[4], seen.results[5],
             seen.results[6], seen.results[7], pending, distant, game.netLevel.lodOnlyCount.load(), active,
-            game.blockPalette.Count(), statBlobHit.load(), statBlobMiss.load(),
+            game.blockPalette.Registry().Size(), statBlobHit.load(), statBlobMiss.load(),
             game.networkStats.rxWireBytes / 1024);
     }
 

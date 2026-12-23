@@ -187,7 +187,7 @@ namespace perlin::interaction {
     std::string Player::BlockNameAt(GameSession& live, int x, int y, int z) const {
         bool loaded = false;
         const uint16_t id = live.NetLevel().GetBlock(x, y, z, loaded);
-        return loaded ? blockPalette.Name(id) : std::string();
+        return loaded ? blockPalette.Registry().Name(id) : std::string();
     }
 
     JavaInteraction& Player::Java(GameSession& live) {
@@ -398,7 +398,7 @@ namespace perlin::interaction {
         } else {
             live.Actions().SendBreakAction(2, x, y, z, face);
         }
-        FinishBlockBreak(live, x, y, z, blockPalette.Name(id));
+        FinishBlockBreak(live, x, y, z, blockPalette.Registry().Name(id));
         SwingHand();
         SwingWhileMining(live);
         return true;
@@ -477,7 +477,7 @@ namespace perlin::interaction {
         for (int up = 1; up <= 4; up++) {
             bool aboveLoaded = false;
             const uint16_t aboveId = live.NetLevel().GetBlock(x, y + up, z, aboveLoaded);
-            const std::string aboveName = aboveLoaded ? blockPalette.Name(aboveId) : std::string();
+            const std::string aboveName = aboveLoaded ? blockPalette.Registry().Name(aboveId) : std::string();
             if (aboveName.empty() || !destroy::NeedsSupportBelow(aboveName))
                 break;
             live.NetLevel().SetBlock(x, y + up, z, 0);
@@ -663,7 +663,7 @@ namespace perlin::interaction {
         request.block = live.NetLevel().GetBlock(cell.x, cell.y, cell.z, loaded);
         if (!loaded || !request.block)
             return false;
-        const std::string name = blockPalette.Name(request.block);
+        const std::string name = blockPalette.Registry().Name(request.block);
         if (!MayStartBreaking(live, held, name) ||
             destroy::Lookup(name, serverBlocks.MiningHardness(name)).hardness < 0.0f)
             return false;
@@ -676,7 +676,7 @@ namespace perlin::interaction {
     }
 
     MiningSpeed Player::SpeedOf(GameSession& live, const ui::HudItem& held, uint16_t block) const {
-        const std::string name = blockPalette.Name(block);
+        const std::string name = blockPalette.Registry().Name(block);
         const LevelCollision world(live.NetLevel(), levelRenderer ? &levelRenderer->Blocks() : nullptr);
         const bool inWater = EyeInWater(world, glm::vec3(player.AimEye()));
         return {BreakStep(live, held, name, player.State().onGround, inWater),
@@ -686,7 +686,7 @@ namespace perlin::interaction {
     void Player::ReportMining(GameSession& live, const MiningStep& step) {
         const auto& [cell, face, block, progress, hits] = step.target;
         const bool authoritative = live.ServerAuthoritativeBlockBreaking();
-        const std::string name = blockPalette.Name(block);
+        const std::string name = blockPalette.Registry().Name(block);
         SwingHand();
         live.Actions().SendBreakAction(authoritative ? 27 : 18, cell.x, cell.y, cell.z, face);
         HitBlock(step.target, name);

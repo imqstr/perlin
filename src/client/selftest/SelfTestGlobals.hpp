@@ -22,6 +22,7 @@ namespace perlin::selftest {
         ui::JsonScreens& jsonScreens = ui::JsonScreens::Instance();
         ui::McFont& mcFont = ui::McFont::Instance();
         ShaderPack& shaderPack = ShaderPack::Instance();
+        BlockRegistry& blockRegistry = BlockRegistry::Instance();
         BlockPalette& blockPalette = BlockPalette::Instance();
         LightRegistry& lightRegistry = LightRegistry::Instance();
         mods::ModManager& modManager = mods::ModManager::Instance();
