@@ -147,7 +147,8 @@ namespace perlin {
                         stem = it->path().stem().string();
                         extSize = ext.size();
                     }
-                    std::string rel = it->path().lexically_relative(std::filesystem::path(dir)).generic_string();
+                    std::string rel =
+                        it->path().lexically_relative(std::filesystem::path(dir)).generic_string();
                     if (rel.size() <= extSize || rel.starts_with("../"))
                         continue;
                     rel.resize(rel.size() - extSize);
@@ -219,6 +220,18 @@ namespace perlin {
         appearances[blockName] = std::move(appearance);
     }
 
+    void BlockLibrary::StoreCustomAppearance(const std::string& blockName, BlockAppearance appearance) {
+        // The game shows a server block without geometry of its own as a full cube.
+        appearance.carriedFaces = {};
+        if (!geometry.Has(blockName)) {
+            const auto side = [&](int i) {
+                return appearance.sideTile[i] ? appearance.sideTile[i] : appearance.side;
+            };
+            appearance.carriedFaces = {appearance.bottom, appearance.top, side(3), side(2), side(1), side(0)};
+        }
+        StoreAppearance(blockName, std::move(appearance));
+    }
+
     void BlockLibrary::AddCustomAppearance(const CustomBlockDef& def, const std::string& vanillaRpRoot) {
         std::map<std::string, std::string> faceTex = def.faceTexture;
         if (faceTex.empty())
@@ -236,7 +249,7 @@ namespace perlin {
             if (const BlockAppearance* base = FindVanillaBaseFor(def.name)) {
                 BlockAppearance copy = *base;
                 copy.cutout = def.cutout || base->cutout;
-                StoreAppearance(def.name, std::move(copy));
+                StoreCustomAppearance(def.name, std::move(copy));
                 return;
             }
             const std::string guess = "textures/blocks/" + AfterColon(def.name);
@@ -266,7 +279,7 @@ namespace perlin {
         a.texSide = pSide;
         a.texBottom = pBottom.empty() ? pSide : pBottom;
         a.cutout = def.cutout;
-        StoreAppearance(def.name, std::move(a));
+        StoreCustomAppearance(def.name, std::move(a));
     }
 
     bool BlockLibrary::ApplyCustom(const std::string& vanillaRpRoot, double budgetMs) {

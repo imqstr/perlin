@@ -7,7 +7,7 @@
   "client/systems/blocks": 45,
   "client/systems/entity": 15,
   "client/systems/gfx": 1,
-  "client/systems/hand": 2,
+  "client/systems/hand": 1,
   "client/systems/i18n": 1,
   "client/systems/input": 2,
   "client/systems/mods": 1,

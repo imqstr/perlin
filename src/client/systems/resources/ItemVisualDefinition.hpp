@@ -15,9 +15,15 @@ namespace perlin::itemvisual {
         return id.contains(':') ? std::string(id) : "minecraft:" + std::string(id);
     }
 
+    // Whether an item or icon key names a server's own content.
+    constexpr bool FromServer(std::string_view key) {
+        const auto id = key.substr(0, key.find_first_of(";@!#"));
+        return id.contains(':') && !id.starts_with("minecraft:");
+    }
+
     // A fallback drawn before the terrain atlas loads must expire in both the HUD and hand caches.
     constexpr bool RetryGenericIcon(std::string_view id, bool blocksReady) {
-        return !blocksReady || (id.contains(':') && !id.starts_with("minecraft:"));
+        return !blocksReady || FromServer(id);
     }
 
     inline int PositiveLimit(const json::Value* component, const char* field, int maximum) {

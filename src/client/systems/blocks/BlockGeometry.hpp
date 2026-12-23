@@ -40,6 +40,10 @@ namespace perlin {
             std::shared_lock lock(mutex);
             return blocks.empty();
         }
+        bool Has(const std::string& name) const {
+            std::shared_lock lock(mutex);
+            return blocks.contains(name);
+        }
         size_t Count() const {
             std::shared_lock lock(mutex);
             return blocks.size();

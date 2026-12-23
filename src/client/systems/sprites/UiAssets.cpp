@@ -89,7 +89,9 @@ namespace perlin::ui {
                TexturePack::Instance().Generation();
     }
 
-    UiAssets::UiAssets() : serverPacks(ServerPacks::Instance()), texturePack(TexturePack::Instance()) {}
+    UiAssets::UiAssets()
+        : serverPacks(ServerPacks::Instance()), texturePack(TexturePack::Instance()),
+          serverBlocks(ServerBlocks::Instance()) {}
 
     UiAssets& UiAssets::Instance() {
         static UiAssets instance;
@@ -261,8 +263,7 @@ namespace perlin::ui {
                 return;
             Sidecar(path);
             int w = 0, h = 0;
-            if (!ImageSize(path, w, h) || w <= 0 || h <= 0 ||
-                static_cast<uint64_t>(w) * h > remaining / 4)
+            if (!ImageSize(path, w, h) || w <= 0 || h <= 0 || static_cast<uint64_t>(w) * h > remaining / 4)
                 continue;
             Texture t;
             if (FindImage(path, t) && t.pixels.size() <= remaining) {

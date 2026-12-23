@@ -27,6 +27,7 @@ namespace perlin::selftest {
     int PlayerInteraction();
     int HudScreen();
     int ContainerScreen();
+    int ServerBlockItems();
     int Studio();
     int Worldview();
     int TitlePorts();

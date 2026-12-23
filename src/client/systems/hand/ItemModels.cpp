@@ -6,7 +6,6 @@
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/resources/PlayerHeadTextures.hpp"
-#include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ItemVisualDefinition.hpp"
 #include "client/systems/hand/SpearAnimation.hpp"
 #include "client/systems/model/ClassicVisuals.hpp"
@@ -571,9 +570,9 @@ namespace perlin {
         // Java picks a different model per display context for some items (the trident and spyglass are
         // flat on the ground, the raised shield is shield_blocking), so the context is part of the key.
         std::string key = item.Key();
-        const bool custom = item.name.contains(':') && !item.name.starts_with("minecraft:");
+        const bool custom = itemvisual::FromServer(item.name);
         // A sprite cached while server geometry is loading must not hide the finished mesh.
-        if (custom && (!uiAssets.BlocksReady() || ServerBlocks::Instance().Pending()))
+        if (!uiAssets.BlocksReady(item.name) && custom)
             key += "|loading-blocks";
         if (bedrockRendering)
             key += "|bedrock-rendering";

@@ -54,6 +54,8 @@ namespace perlin::selftest {
             return HudScreen();
         if (name == "container_screen")
             return ContainerScreen();
+        if (name == "server_block_items")
+            return ServerBlockItems();
         if (name == "studio")
             return Studio();
         if (name == "worldview" || name == "worldview_preview")

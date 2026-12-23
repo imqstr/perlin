@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -19,7 +20,9 @@ namespace perlin::attachable {
 }
 
 namespace perlin {
+    struct BlockAppearance;
     class BlockLibrary;
+    class ServerBlocks;
     class TexturePack;
 }
 
@@ -71,7 +74,8 @@ namespace perlin::ui {
 
         const ItemSprite* Item(const std::string& key);
         bool ItemTextureFrame(const std::string& key, size_t frame, Texture& out);
-        bool BlocksReady();
+        // Whether the block an item may show is built. A server's own blocks come after the others.
+        bool BlocksReady(std::string_view itemKey = {});
         bool ItemIcon(const std::string& key, Texture& out);
         // An inventory model, carried cube or server mesh with a compact texture atlas.
         // Used for held and dropped blocks; unlike ItemIcon, it keeps 3D geometry.
@@ -102,6 +106,8 @@ namespace perlin::ui {
         // FindImage's lookup order, reading only image headers where the file is on disk.
         bool FindImageSize(const std::string& rel, int& w, int& h) const;
         void LoadItemTextureTable();
+        // The faces of a server block shown as a cube, unless its item has its own icon.
+        const BlockAppearance* CubeItem(const std::string& id) const;
         std::string FindByStem(const std::string& stem);
         void BuildStemIndex();
         void LoadLang();
@@ -115,6 +121,7 @@ namespace perlin::ui {
 
         ServerPacks& serverPacks;
         TexturePack& texturePack;
+        ServerBlocks& serverBlocks;
         std::string root;
         const BlockLibrary* blocks = nullptr;
         std::mutex mutex;

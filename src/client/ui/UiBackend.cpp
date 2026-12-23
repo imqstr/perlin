@@ -319,7 +319,7 @@ namespace perlin::ui {
                 if (!uiAssets.Head(source.substr(7), t))
                     return none;
             } else if (source.starts_with("mcicon:")) {
-                if (!uiAssets.BlocksReady()) {
+                if (!uiAssets.BlocksReady(std::string_view(source).substr(7))) {
                     if (!cacheKey)
                         return none;
                     missing.push_back({source, *cacheKey, bilinear, grayscale});

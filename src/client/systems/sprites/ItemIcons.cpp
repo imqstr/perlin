@@ -131,9 +131,20 @@ namespace perlin::ui {
         }
     }
 
-    bool UiAssets::BlocksReady() {
+    bool UiAssets::BlocksReady(std::string_view itemKey) {
+        if (itemvisual::FromServer(itemKey) && serverBlocks.Pending())
+            return false;
         std::lock_guard lock(mutex);
         return blocks && blocks->Ready();
+    }
+
+    const BlockAppearance* UiAssets::CubeItem(const std::string& id) const {
+        CustomItemDef item;
+        if (!itemvisual::FromServer(id) || !blocks || !blocks->Ready() ||
+            (serverBlocks.Item(id, item) && !item.icon.empty()))
+            return nullptr;
+        const auto* block = blocks->LookByName(id);
+        return block && block->carriedFaces[0] ? block : nullptr;
     }
 
     namespace {
@@ -173,7 +184,7 @@ namespace perlin::ui {
         auto it = items.find(key);
         if (it != items.end()) {
 
-            if (it->second.generic && blocks && blocks->Ready() && unbuiltIcons.contains(key) &&
+            if (blocks && blocks->Ready() && unbuiltIcons.contains(key) &&
                 blocks->LookByName(itemvisual::BlockAppearanceKey(key)) != nullptr) {
                 unbuiltIcons.erase(key);
                 items.erase(it);
@@ -216,8 +227,8 @@ namespace perlin::ui {
         }
 
         CustomItemDef custom;
-        const bool customItem = ServerBlocks::Instance().Item(id, custom);
-        const bool customId = id.contains(':') && !id.starts_with("minecraft:");
+        const bool customItem = serverBlocks.Item(id, custom);
+        const bool customId = itemvisual::FromServer(id);
         bool flat = false;
         if (customId) {
             for (const auto& icon : itemvisual::IconCandidates(id, custom.icon)) {
@@ -242,7 +253,8 @@ namespace perlin::ui {
                 flat = true;
             }
         }
-        if (!flat) {
+        // The file named after a cube block is one of its faces, not an item icon.
+        if (!flat && !CubeItem(id)) {
             std::vector<std::string> stems;
             if (customId)
                 stems = itemvisual::IconCandidates(id, custom.icon);
@@ -390,6 +402,9 @@ namespace perlin::ui {
             if (itemvisual::RetryGenericIcon(id, blocks && blocks->Ready()))
                 unbuiltIcons.insert(key);
         }
+        // An icon found before the server's block was built is looked up again afterwards.
+        if (customId && !(blocks && blocks->LookByName(itemvisual::BlockAppearanceKey(id))))
+            unbuiltIcons.insert(key);
         auto inserted = items.emplace(key, std::move(sprite)).first;
         return &inserted->second;
     }
@@ -508,6 +523,8 @@ namespace perlin::ui {
         };
         if (item.name.contains(':') && !item.name.starts_with("minecraft:")) {
             customQuads = blocks->Geometry().ItemQuads(item.name, item.blockRuntimeId);
+            if (const auto* cube = customQuads.empty() ? CubeItem(item.name) : nullptr)
+                customQuads = BlockGeometry::CarriedCube(cube->carriedFaces);
             if (!collect(customQuads))
                 return false;
         } else if (bedrock) {
@@ -732,8 +749,8 @@ namespace perlin::ui {
         std::vector<Texture> textures(parts.size());
         std::vector<IconQuad> quads;
         for (size_t i = 0; i < parts.size(); i++) {
-            const bool customHead = name == "player_head" && !headTexture.empty() &&
-                                    playerheads::Get(headTexture, textures[i]);
+            const bool customHead =
+                name == "player_head" && !headTexture.empty() && playerheads::Get(headTexture, textures[i]);
             if (!customHead && !ModelTexture(parts[i].texture, textures[i]))
                 continue;
             for (const attachable::Quad& q : parts[i].quads) {
@@ -768,7 +785,8 @@ namespace perlin::ui {
             const std::string base = IconBaseName(key);
             const itemdisplay::Entry& display = itemdisplay::LookupJava(base, itemdisplay::Context::Gui);
             if (display.found && display.kind == itemdisplay::Entry::Kind::Special &&
-                BakeSpecialIcon(base, out, headTexture) && (base != "shield" || special::VisibleIcon(out.pixels)))
+                BakeSpecialIcon(base, out, headTexture) &&
+                (base != "shield" || special::VisibleIcon(out.pixels)))
                 return true;
 
             if (base == "shield" && (!s || s->generic || !special::VisibleIcon(s->rgba))) {
