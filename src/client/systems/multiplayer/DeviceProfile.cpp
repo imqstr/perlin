@@ -15,6 +15,7 @@
 #elif defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 
+// clang-format off
 EM_JS(int, perlin_js_device_os, (), {
     const agent = navigator.userAgent;
     if (agent.includes('Android'))
@@ -25,6 +26,7 @@ EM_JS(int, perlin_js_device_os, (), {
         return 3;
     return agent.includes('Windows') ? 8 : 15;
 });
+// clang-format on
 #endif
 
 namespace perlin {
