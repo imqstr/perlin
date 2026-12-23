@@ -5,6 +5,14 @@ set(PERLIN_PROJECTILE_MOTION_SOURCES
 set(PERLIN_ENTITY_TRACKER_SOURCES
     src/client/systems/model/EntityTracker.cpp
     src/client/systems/model/EntityMotion.cpp
+    src/client/systems/model/system/ActorTick.cpp
+    src/client/systems/model/system/BoatRowingSystem.cpp
+    src/client/systems/model/system/DroppedItemSystem.cpp
+    src/client/systems/model/system/FallingSystem.cpp
+    src/client/systems/model/system/InterpolationSystem.cpp
+    src/client/systems/model/system/ProjectileSystem.cpp
+    src/client/systems/model/system/SquishSystem.cpp
+    src/client/systems/model/system/StartTickSystem.cpp
     ${PERLIN_PROJECTILE_MOTION_SOURCES})
 
 set(PERLIN_ENTITY_RENDERER_SOURCES

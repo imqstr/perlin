@@ -3,6 +3,11 @@
 #include <chrono>
 #include <cmath>
 #include "client/systems/model/ActorRegistry.hpp"
+#include "client/systems/model/component/Corpse.hpp"
+#include "client/systems/model/component/Death.hpp"
+#include "client/systems/model/component/Falling.hpp"
+#include "client/systems/model/component/Projectile.hpp"
+#include "client/systems/model/system/FallingSystem.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/model/SpearTiming.hpp"
 #include "util/Angles.hpp"
@@ -124,15 +129,15 @@ namespace perlin::entity {
         }
     }
 
-    Entity& EntityTracker::PrepareSpawnLocked(uint64_t rid, int64_t uid, const std::string& type,
-                                              const std::string& uuid) {
+    Actor& EntityTracker::PrepareSpawnLocked(uint64_t rid, int64_t uid, const std::string& type,
+                                             const std::string& uuid) {
         collisionDirty = true;
         if (const auto previous = byUnique.find(uid); previous != byUnique.end() && previous->second != rid)
             EraseActorLocked(previous->second);
         // A retained corpse has already been unindexed by Remove(). A new spawn
         // supersedes it, even when the server assigns a different runtime ID.
-        for (auto handle : actors->world.view<ActorRegistry::Retained>()) {
-            const auto& actor = actors->world.get<ActorRegistry::Actor>(handle);
+        for (auto handle : actors->world.view<Corpse>()) {
+            const auto& actor = actors->world.get<Actor>(handle);
             if (actor.uniqueId == uid) {
                 EraseActorLocked(actor.runtimeId);
             }
@@ -191,25 +196,26 @@ namespace perlin::entity {
                                   float pitch, float yaw, float headYaw, uint64_t flags, float scale,
                                   int variant, int markVariant, int color, bool javaEdition) {
         std::lock_guard lock(mutex);
-        Entity& e = PrepareSpawnLocked(rid, uid, type);
+        Actor& e = PrepareSpawnLocked(rid, uid, type);
+        auto& world = actors->world;
         e.javaEdition = javaEdition;
-        if (!javaEdition && motion::Profile(type)) {
+        if (const auto profile = motion::Profile(type, javaEdition)) {
             // AddActor can resynchronise an existing runtime ID.
-            e.projHaveServer = e.projBlocked = e.projGrounded = e.arrowStopped = e.flightKnown = false;
-            e.projMotionFresh = false;
-            e.projWaterTicks = 0;
-            e.arrowShakeTicks = e.projTicksSince = e.projMotionAge = 0;
-            e.projCorrection = e.vel = glm::dvec3(0);
-            e.onGround = false;
+            if (!javaEdition) {
+                world.remove<Projectile>(e.handle);
+                e.projBlocked = e.projGrounded = e.arrowStopped = e.flightKnown = false;
+                e.arrowShakeTicks = 0;
+                e.vel = glm::dvec3(0);
+                e.onGround = false;
+            }
+            world.get_or_emplace<Projectile>(e.handle, *profile);
         }
         if (type == "minecraft:tnt" && e.fuseTicks < 0)
             e.fuseTicks = 80;
         if (type == "minecraft:tnt" || type == "minecraft:falling_block") {
-            e.fallHaveServer = true;
-            e.fallLastServer = feetPos;
-            e.fallTicksSince = 0;
-            e.fallCorrection = glm::dvec3(0.0);
-            e.fallServerGrounded = e.fallMotionFresh = false;
+            world.emplace_or_replace<Falling>(
+                e.handle,
+                Falling{.tnt = type == "minecraft:tnt", .heardFromServer = true, .lastServer = feetPos});
             e.onGround = false;
         }
         e.isPlayer = type == "minecraft:player";
@@ -235,7 +241,7 @@ namespace perlin::entity {
         e.markVariant = markVariant;
         e.color = color;
         if (!e.javaEdition)
-            motion::RepairTntContact(e, itemCollider, terrain);
+            actors->settleTnt(e);
         ++e.moveSerial;
         ReviveLocked(e);
         byUnique[uid] = rid;
@@ -245,7 +251,7 @@ namespace perlin::entity {
                                 int aux, uint32_t blockRuntimeId, bool enchanted,
                                 const std::string& headTexture) {
         std::lock_guard lock(mutex);
-        Entity& e = PrepareSpawnLocked(rid, uid, "minecraft:item");
+        Actor& e = PrepareSpawnLocked(rid, uid, "minecraft:item");
         e.isItem = true;
         e.pos = e.prevPos = pos;
         e.itemName = name;
@@ -257,7 +263,7 @@ namespace perlin::entity {
         e.scale = 1.0f;
         ++e.moveSerial;
         byUnique[uid] = rid;
-        actors->world.remove<ActorRegistry::Pickup>(actors->byRuntime.at(rid).handle);
+        actors->world.remove<Collected>(e.handle);
     }
 
     bool EntityTracker::UpsertLocalActor(uint64_t rid, const LocalActor& actor) {
@@ -339,14 +345,14 @@ namespace perlin::entity {
         }
 
         const auto handle = actor->second.handle;
-        if (actors->world.all_of<ActorRegistry::Pickup>(handle)) {
+        if (actors->world.all_of<Collected>(handle)) {
             return;
         }
 
         byUnique.erase(it);
-        const auto* death = actors->world.try_get<ActorRegistry::Death>(handle);
+        const auto* death = actors->world.try_get<Death>(handle);
         if (death && actor->second.dying && NowMs() < death->startMs + kDeathMs) {
-            actors->world.emplace_or_replace<ActorRegistry::Retained>(handle);
+            actors->world.emplace_or_replace<Corpse>(handle);
             return;
         }
 
@@ -356,8 +362,7 @@ namespace perlin::entity {
 
     void EntityTracker::ReviveLocked(Entity& e) {
         e.dying = false;
-        actors->world.remove<ActorRegistry::Death, ActorRegistry::Retained>(
-            actors->byRuntime.at(e.runtimeId).handle);
+        actors->world.remove<Death, Corpse>(actors->byRuntime.at(e.runtimeId).handle);
     }
 
     void EntityTracker::MarkDyingLocked(Entity& e) {
@@ -366,23 +371,22 @@ namespace perlin::entity {
             return;
         }
         if (!e.dying) {
-            actors->world.emplace_or_replace<ActorRegistry::Death>(actors->byRuntime.at(e.runtimeId).handle,
-                                                                   NowMs());
+            actors->world.emplace_or_replace<Death>(actors->byRuntime.at(e.runtimeId).handle, NowMs());
             e.dying = true;
         }
     }
 
     void EntityTracker::StepCorpsesLocked() const {
-        auto retained = actors->world.view<ActorRegistry::Retained>();
+        auto retained = actors->world.view<Corpse>();
         if (retained.empty()) {
             return;
         }
         const double now = NowMs();
         for (auto handle : retained) {
-            const auto* death = actors->world.try_get<ActorRegistry::Death>(handle);
+            const auto* death = actors->world.try_get<Death>(handle);
             if (!death || now >= death->startMs + kDeathMs) {
                 InvalidateOrderLocked();
-                actors->destroy(actors->world.get<ActorRegistry::Actor>(handle));
+                actors->destroy(actors->world.get<Actor>(handle));
             }
         }
     }
@@ -516,8 +520,7 @@ namespace perlin::entity {
             entity->health = health;
             if (health <= 0.0f && !entity->isItem)
                 MarkDyingLocked(*entity);
-            else if (health > 0.0f &&
-                     !actors->world.all_of<ActorRegistry::Retained>(actors->byRuntime.at(rid).handle))
+            else if (health > 0.0f && !actors->world.all_of<Corpse>(actors->byRuntime.at(rid).handle))
                 ReviveLocked(*entity);
         }
     }
@@ -767,20 +770,20 @@ namespace perlin::entity {
             EraseActorLocked(rid);
             return;
         }
-        if (!actors->world.all_of<ActorRegistry::Pickup>(item.handle)) {
-            actors->world.emplace<ActorRegistry::Pickup>(item.handle, collector, NowMs(), item.pos);
+        if (!actors->world.all_of<Collected>(item.handle)) {
+            actors->world.emplace<Collected>(item.handle, collector, NowMs(), item.pos);
         }
     }
 
     void EntityTracker::stepPickupsLocked() const {
-        auto pickups = actors->world.view<ActorRegistry::Pickup>();
+        auto pickups = actors->world.view<Collected>();
         if (pickups.empty()) {
             return;
         }
         const double now = NowMs();
         for (const auto handle : pickups) {
-            auto& item = actors->world.get<ActorRegistry::Actor>(handle);
-            const auto& pickup = pickups.get<ActorRegistry::Pickup>(handle);
+            auto& item = actors->world.get<Actor>(handle);
+            const auto& pickup = pickups.get<Collected>(handle);
             const double t = (now - pickup.startMs) / kPickupMs;
             if (t >= 1.0) {
                 UnindexLocked(item);

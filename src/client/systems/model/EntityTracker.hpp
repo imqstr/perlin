@@ -300,6 +300,8 @@ namespace perlin::entity {
         float progress;
     };
 
+    struct Actor;
+
     class EntityTracker {
     public:
         EntityTracker();
@@ -414,19 +416,14 @@ namespace perlin::entity {
     private:
         Entity* FindLocked(uint64_t rid);
         void AttachSkinLocked(Entity& e);
-        Entity& PrepareSpawnLocked(uint64_t rid, int64_t uid, const std::string& type,
-                                   const std::string& uuid = {});
+        Actor& PrepareSpawnLocked(uint64_t rid, int64_t uid, const std::string& type,
+                                  const std::string& uuid = {});
         void UnindexLocked(const Entity& e) const;
         void EraseActorLocked(uint64_t rid);
         void stepPickupsLocked() const;
-        void StepItemLocked(Entity& e);
-        void StepBallisticLocked(Entity& e);
-        void StepProjectileLocked(Entity& e);
         void MarkDyingLocked(Entity& e);
         void ReviveLocked(Entity& e);
         void StepCorpsesLocked() const;
-        ItemCollider itemCollider;
-        motion::Terrain terrain;
         mutable std::mutex mutex;
         struct ActorRegistry;
         std::unique_ptr<ActorRegistry> actors;
