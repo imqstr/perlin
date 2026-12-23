@@ -41,7 +41,6 @@ public:
     }
 
     virtual void PumpFrame() {}
-    perlin::ui::StartupMeter startupMeter;
     virtual void StartupProgress(perlin::ui::StartupStage) {}
     virtual void ReleaseStartupSurface() {}
     // Called on the render thread; native window work must be deferred to the event thread.

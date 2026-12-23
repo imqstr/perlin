@@ -33,9 +33,9 @@ namespace perlin::screen {
         }
         void Button(ui::SceneBuilder& b, Rect r, std::string id, std::string label, bool off = false,
                     bool selected = false) {
-            kit::Button(b, id, r.x, r.y, r.w, kit::Plain(Fit(label, r.w - 6)), off);
+            auto& node = kit::Button(b, id, r.x, r.y, r.w, kit::Plain(Fit(label, r.w - 6)), off);
             if (selected)
-                kit::Rect(b, r.x + 1, r.y + 17, r.w - 2, 2, "#ffffff", "7");
+                node.cls += " latched";
         }
         void FrameBox(ui::SceneBuilder& b, Rect r, const char* color) {
             kit::Rect(b, r.x, r.y, r.w, r.h, "#08090b");

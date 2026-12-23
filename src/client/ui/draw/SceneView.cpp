@@ -227,6 +227,11 @@ namespace perlin::ui::draw {
                 return hover.contains(n);
             }
 
+            bool Pressed(const SceneNode& n) const {
+                return !HasClass(n, "off") &&
+                       ((out.primaryDown && Hot(&n)) || HasClass(n, "latched"));
+            }
+
             static bool CreatesContext(const Ctx& c) {
                 return c.z != INT_MIN || (c.style.clip && !c.n->inheritedClip);
             }
@@ -303,9 +308,9 @@ namespace perlin::ui::draw {
                         continue;
                     c.ax = ox + n.x;
                     c.ay = oy + n.y;
-                    if (experiments && parent >= 0 && out.primaryDown &&
+                    if (experiments && parent >= 0 &&
                         (arena[parent].bevel || arena[parent].n->kind == SceneNode::Button) &&
-                        Hot(arena[parent].n) && !HasClass(*arena[parent].n, "off") && !HasClass(n, "tip"))
+                        Pressed(*arena[parent].n) && !HasClass(n, "tip"))
                         c.ay += 1;
                     Measure(c);
                     // Independent clipping and z-order for JSON UI clip containers.
@@ -820,7 +825,7 @@ namespace perlin::ui::draw {
                 label.nowrap = true;
                 label.color = off ? Rgb(0xa0a0a0) : Rgb(0xffffff);
                 const bool bevel = experiments && w >= 5 && h >= 7;
-                const bool down = bevel && !off && hot && out.primaryDown;
+                const bool down = bevel && Pressed(n);
                 const bool useSprites = !bevel && (scene.sprites || tex.Get("mcres:ui_menu_btn.png").handle);
                 if (bevel) {
                     if (slider) {

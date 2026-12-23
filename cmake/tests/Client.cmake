@@ -305,6 +305,7 @@ perlin_selftest(material_selftest
     src/client/systems/entity/Materials.cpp
     src/util/JsonValue.cpp)
 
+perlin_selftest(account_panel_selftest tests/account_panel_selftest.cpp)
 perlin_selftest(wardrobe_panel_selftest tests/wardrobe_panel_selftest.cpp)
 
 perlin_selftest(settings_panel_selftest tests/settings_panel_selftest.cpp

@@ -21,55 +21,37 @@ int main() {
     assert(custom.Tick(start, {}, true, 10000).card);
     assert(custom.Tick(start + 5s, {}, true, 10000).remaining == .5f);
     assert(!custom.Tick(start + 10s, {}, true, 10000).card);
-    StartupMeter meter;
-    auto now = std::chrono::steady_clock::time_point{};
-    assert(meter.Sample(StartupStage::Window, now) == 0);
-    int value = meter.Sample(StartupStage::Screens, now + 5s);
-    assert(value > 0 && value < 5);
-    now += 5s;
-    for (int i = 0; i < 150; ++i) {
-        now += 8ms;
-        int next = meter.Sample(i < 70 ? StartupStage::Screens : StartupStage::Ready, now);
-        assert(next >= value && next - value <= 3);
-        if (i < 70)
-            assert(next <= 66);
-        value = next;
-    }
-    assert(value == 100);
     for (auto [w, h] : {std::pair{948, 490}, std::pair{1920, 1080}, std::pair{96, 64}, std::pair{320, 180},
-                        std::pair{720, 1280}, std::pair{1365, 767}, std::pair{3840, 2160}}) {
-        int last = 0;
-        for (int percent = 0; percent <= 100; ++percent) {
-            std::array<StartupRect, 5> rects{};
-            int n = 0, left = w, right = 0, bottom = 0;
-            const int base = percent ? 5 : 4;
-            StartupScreen(w, h, percent, [&](StartupRect r, bool white, bool logo) {
+                        std::pair{720, 1280}, std::pair{1365, 767}, std::pair{3840, 2160}, std::pair{1280, 720}}) {
+        const int scale = JavaGuiScale(w, h, 0);
+        std::array<int, 2> previous{};
+        for (int i = 0; i <= int(StartupStage::Ready); ++i) {
+            std::array<int, 2> fills{};
+            int tracks = 0, gradients = 0;
+            StartupScreen(w, h, StartupStage(i), [&](StartupRect r, uint32_t top, uint32_t bottom) {
                 assert(r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h);
-                assert(logo == (n == 1) && white == (n == 2 || n >= 4));
-                if (n < base)
-                    rects[n] = r;
-                else {
-                    assert(r.y >= rects[2].y + rects[2].h + 6 * std::max(1, std::min(w, h) / 220));
-                    left = std::min(left, r.x);
-                    right = std::max(right, r.x + r.w);
-                    bottom = std::max(bottom, r.y + r.h);
+                if (top != bottom) {
+                    assert(top == 0x1d2230 && bottom == 0x101116 && r.w == w && r.h == h);
+                    ++gradients;
+                } else if (top == 0x05060a) {
+                    assert(r.h == 5 * scale);
+                    if (w == 1280)
+                        assert(r.w == 720 && r.y == 318 + tracks * 126);
+                    ++tracks;
+                } else if (top == 0x62d26a) {
+                    assert(tracks > 0 && tracks <= 2 && r.h == 3 * scale);
+                    fills[tracks - 1] = r.w;
                 }
-                ++n;
             });
-            assert(n > base && std::abs(left + right - w) <= 1);
-            assert(std::abs(rects[1].y + bottom - h) <= 1);
-            assert(std::abs(2 * rects[1].x + rects[1].w - w) <= 1);
-            assert(bottom < h);
-            const int chars = percent == 100 ? 4 : percent >= 10 ? 3 : 2;
-            assert(right - left == (chars * 6 - 1) * std::max(1, std::min(w, h) / 220));
-            assert(rects[1].w == rects[1].h && rects[1].y + rects[1].h < rects[2].y);
-            assert(rects[1].w == std::min(w, h) / 6);
-            assert(std::abs(2 * rects[2].x + rects[2].w - w) <= 1);
-            assert(rects[2].y - rects[1].y - rects[1].h == std::min(w, h) / 15);
-            assert(rects[4].w >= last);
-            last = rects[4].w;
-            if (percent == 100)
-                assert(rects[4].w == rects[2].w - 2 * (rects[4].x - rects[2].x));
+            assert(gradients == 1 && tracks == (w == 96 ? 1 : 2));
+            for (int n = 0; n < tracks; ++n) {
+                assert(fills[n] >= previous[n]);
+                if (i == int(StartupStage::Ready))
+                    assert(fills[n] == (std::min(240, w / scale - 40) - 2) * scale);
+            }
+            if (i <= int(StartupStage::Screens))
+                assert(!fills[1]);
+            previous = fills;
         }
     }
     Notifications q;

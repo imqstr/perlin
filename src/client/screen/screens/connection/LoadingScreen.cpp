@@ -1,6 +1,5 @@
 #include "client/screen/screens/connection/LoadingScreen.hpp"
-#include "util/ResourcePaths.hpp"
-#include "client/systems/config/UiExperiments.hpp"
+#include "util/Resources.hpp"
 
 #include "client/ui/SceneEmit.hpp"
 #include "client/systems/text/FormatCodes.hpp"
@@ -10,42 +9,6 @@
 #include <cmath>
 
 namespace perlin::ui {
-    namespace {
-        // Match the native startup splash once the scene renderer and fonts are available.
-        int Splash(SceneBuilder& b, int w, int h, int bodyHeight, int footer) {
-            kit::Rect(b, 0, 0, w, h, "#141414", "1");
-            const int side = std::min(w, h);
-            const int space = h - footer - bodyHeight;
-            const int gap = std::clamp(side / 20, 6, 24);
-            const int size = std::min(side / 6, space - gap - 4);
-            if (size < 12)
-                return std::max(2, space / 2);
-            const int top = (space - size - gap) / 2;
-            kit::Image(b, (w - size) / 2, top, size, size,
-                       std::string("mcres:") + resources::path::kBadge, "2");
-            return top + size + gap;
-        }
-
-        void Meter(SceneBuilder& b, int w, int h, int y, float progress, int phase, bool failed = false) {
-            const int width = std::min(w * 3 / 5, std::min(w, h) * 4 / 5);
-            const int x = (w - width) / 2;
-            const int inner = std::max(0, width - 4);
-            const char* color = failed ? "#e3615f" : "#ffffff";
-            kit::Rect(b, x, y, width, 7, color, "2");
-            kit::Rect(b, x + 1, y + 1, width - 2, 5, "#141414", "3");
-            int start = x + 2;
-            int fill = 0;
-            if (progress >= 0) {
-                fill = static_cast<int>(std::lround(inner * std::min(progress, 1.0f)));
-            } else {
-                fill = inner / 5;
-                start += (inner - fill) * (30 - std::abs(phase % 60 - 30)) / 30;
-            }
-            if (fill > 0)
-                kit::Rect(b, start, y + 2, fill, 3, color, "4");
-        }
-    }
-
     SceneDoc BuildLoadingScreen(const LoadingScreenText& t, int guiW, int guiH) {
         const int msgY = guiH / 2 - 24;
         const bool bar = t.progress >= 0.0f;
@@ -59,21 +22,6 @@ namespace perlin::ui {
         doc.scene.sprites = true;
         SceneBuilder b(doc.scene.nodes);
         const float w = static_cast<float>(guiW), h = static_cast<float>(guiH);
-        if (UiExperiments()) {
-            const int bottom = guiH - 26;
-            const int warningSpace = t.warning.empty() ? 0 : 34;
-            const int y = Splash(b, guiW, guiH, 49, 30 + warningSpace);
-            kit::Label(b, 8, y, w - 16, "ctr",
-                       ParseFormatRuns(t.message.empty() ? t.title : t.message, "#ffffff"), "3");
-            Meter(b, guiW, guiH, y + 21, t.progress, t.phase);
-            kit::Label(b, 8, y + 35, w - 16, "ctr", ParseFormatRuns(t.detail, "#c8cbd1"), "3");
-            if (!t.warning.empty())
-                kit::Label(b, (guiW - warnW) / 2, bottom - warningSpace, warnW, "ctr",
-                           kit::Plain(t.warning, "#eabd78"), "3");
-            kit::Button(b, kLoadingCancelId, (guiW - 132) / 2, bottom, 132,
-                        kit::Plain(t.cancel.empty() ? "Cancel" : t.cancel));
-            return doc;
-        }
         kit::Backdrop(b, w, h, t.panorama);
         kit::Label(b, 0, static_cast<float>(msgY - 16), w, "ctr nowrap", ParseFormatRuns(t.title, "#ffffff"),
                    "3");
@@ -110,45 +58,29 @@ namespace perlin::ui {
         doc.scene.theme = Theme::Download;
         SceneBuilder b(doc.scene.nodes);
         const float w = static_cast<float>(guiW), h = static_cast<float>(guiH);
-        if (UiExperiments()) {
-            const int phase = static_cast<int>(std::fmod(time, 3.0) * 20);
-            y = Splash(b, guiW, guiH, 34 + rowsH, buttons ? 29 : 0);
-            kit::Label(b, 5, y, w - 10, "ctr", kit::Plain(t.title), "3");
-            kit::Label(b, 5, y + 12, w - 10, "ctr", kit::Plain(t.subtitle, "#c8cbd1"), "3");
-            y += 34;
-            for (const auto& row : t.rows) {
-                kit::Label(b, 5, y, w - 10, "ctr", kit::Plain(row.label), "3");
-                Meter(b, guiW, guiH, y + 12, row.progress, phase, row.failed);
-                kit::Label(b, 5, y + 24, w - 10, "ctr",
-                           kit::Plain(row.status, row.failed ? "#ff918f" : "#c8cbd1"), "3");
-                y += 42;
+        kit::Gradient(b, 0, 0, w, h, "vertical-gradient(#1d2230ff #101116ff)", "1");
+        kit::Label(b, 0, static_cast<float>(y), w, "ctr", kit::Plain(t.title), "3");
+        kit::Label(b, 0, static_cast<float>(y + 12), w, "ctr dim", kit::Plain(t.subtitle), "3");
+        y += 30;
+        for (const DownloadRow& r : t.rows) {
+            const int by = y + 12;
+            int fillX = x + 1, fillW = 0;
+            if (r.progress >= 0.0f) {
+                fillW = static_cast<int>(std::clamp(r.progress, 0.0f, 1.0f) * static_cast<float>(barW - 2));
+            } else {
+                const int gw = std::max(12, barW / 5);
+                const double phase = std::fmod(time * 0.8, 1.0);
+                fillX = x + 1 + static_cast<int>(phase * static_cast<double>(barW - 2 - gw));
+                fillW = gw;
             }
-            y = guiH - 30;
-        } else {
-            kit::Gradient(b, 0, 0, w, h, "vertical-gradient(#1d2230ff #101116ff)", "1");
-            kit::Label(b, 0, static_cast<float>(y), w, "ctr", kit::Plain(t.title), "3");
-            kit::Label(b, 0, static_cast<float>(y + 12), w, "ctr dim", kit::Plain(t.subtitle), "3");
-            y += 30;
-            for (const DownloadRow& r : t.rows) {
-                const int by = y + 12;
-                int fillX = x + 1, fillW = 0;
-                if (r.progress >= 0.0f) {
-                    fillW = static_cast<int>(std::clamp(r.progress, 0.0f, 1.0f) * static_cast<float>(barW - 2));
-                } else {
-                    const int gw = std::max(12, barW / 5);
-                    const double phase = std::fmod(time * 0.8, 1.0);
-                    fillX = x + 1 + static_cast<int>(phase * static_cast<double>(barW - 2 - gw));
-                    fillW = gw;
-                }
-                const float fx = static_cast<float>(x), bw = static_cast<float>(barW);
-                kit::Label(b, fx, static_cast<float>(y), bw, "nowrap", kit::Plain(r.label), "3");
-                kit::Label(b, fx, static_cast<float>(y + 20), bw,
-                           r.failed ? "right bad nowrap" : "right dim nowrap", kit::Plain(r.status), "3");
-                kit::Rect(b, fx, static_cast<float>(by), bw, 5, "#05060a", "3", "track");
-                kit::Rect(b, static_cast<float>(fillX), static_cast<float>(by + 1), static_cast<float>(fillW), 3,
-                          r.failed ? "#c84a4a" : "#62d26a", "3", r.failed ? "fill bad" : "fill");
-                y += 42;
-            }
+            const float fx = static_cast<float>(x), bw = static_cast<float>(barW);
+            kit::Label(b, fx, static_cast<float>(y), bw, "nowrap", kit::Plain(r.label), "3");
+            kit::Label(b, fx, static_cast<float>(y + 20), bw,
+                       r.failed ? "right bad nowrap" : "right dim nowrap", kit::Plain(r.status), "3");
+            kit::Rect(b, fx, static_cast<float>(by), bw, 5, "#05060a", "3", "track");
+            kit::Rect(b, static_cast<float>(fillX), static_cast<float>(by + 1), static_cast<float>(fillW), 3,
+                      r.failed ? "#c84a4a" : "#62d26a", "3", r.failed ? "fill bad" : "fill");
+            y += 42;
         }
         if (buttons) {
             const bool both = !t.retry.empty() && !t.skip.empty();

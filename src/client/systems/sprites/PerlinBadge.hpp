@@ -20,22 +20,6 @@ namespace perlin::ui {
         return source;
     }
 
-    // Flatten once so native blits and GPU pipelines with different alpha
-    // conventions sample identical pixels at the rounded corners.
-    inline const Texture& StartupBadge() {
-        static const Texture badge = [] {
-            Texture t = PerlinBadgeSource();
-            for (size_t i = 0; i + 3 < t.pixels.size(); i += 4) {
-                const int alpha = t.pixels[i + 3];
-                for (int c = 0; c < 3; ++c)
-                    t.pixels[i + c] = (t.pixels[i + c] * alpha + 20 * (255 - alpha) + 127) / 255;
-                t.pixels[i + 3] = 255;
-            }
-            return t;
-        }();
-        return badge;
-    }
-
     inline Texture PerlinBadge(int size) {
         const Texture& src = PerlinBadgeSource();
         if (src.width <= 0 || size <= 0 ||

@@ -30,13 +30,9 @@ namespace perlin::screen::wardrobe_ui {
         };
         auto button = [&](Rect r, std::string id, std::string label, bool off = false,
                           bool selected = false) -> SceneNode& {
-            if (selected) {
-                for (int i : {0, 1}) {
-                    kit::Rect(b, r.x, r.y + i * (r.h - 1), r.w, 1, "#ffffff", "7");
-                    kit::Rect(b, r.x + i * (r.w - 1), r.y, 1, r.h, "#ffffff", "7");
-                }
-            }
             auto& node = kit::Button(b, id, r.x, r.y, r.w, kit::Plain(Fit(label, r.w - 6)), off);
+            if (selected)
+                node.cls += " latched";
             if (id == "tool0" || id == "confirm")
                 node.cls += " danger";
             return node;

@@ -1,3 +1,4 @@
+#include "AccountPanel.hpp"
 #include "client/screen/screens/title/TitleWidgets.hpp"
 #include "client/screen/screens/title/TitleLayout.hpp"
 #include "client/screen/screens/title/TitleScreen.hpp"
@@ -692,6 +693,16 @@ namespace perlin::ui {
         doc.scene.theme = Theme::Title;
         doc.scene.panoSpan = static_cast<float>(std::max(guiH * 5 / 4, 64) * 4);
         SceneBuilder b(doc.scene.nodes);
+        if (UiExperiments() && (m.page == TitlePage::Accounts || m.page == TitlePage::AccountName ||
+                                m.page == TitlePage::AccountSignIn)) {
+            PanoramaFallback(b, m, guiW, guiH);
+            Shade(b, guiW, guiH);
+            account_panel::Draw(b, m, guiW, guiH);
+            const auto bar = TitleListScrollbar(m, guiW, guiH);
+            if (bar.maxScroll > 0)
+                kit::Rect(b, bar.x, bar.thumbY, bar.w - 2, bar.thumbH, "#858a92", "19");
+            return doc;
+        }
         switch (m.page) {
         case TitlePage::Main:
             Main(b, m, guiW, guiH);

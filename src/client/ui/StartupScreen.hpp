@@ -1,7 +1,8 @@
 #pragma once
+#include "client/systems/text/BuiltinGlyphs.hpp"
+#include "client/ui/GuiScale.hpp"
+#include <string_view>
 #include <algorithm>
-#include <cmath>
-#include <chrono>
 
 namespace perlin::ui {
     enum class StartupStage {
@@ -9,85 +10,92 @@ namespace perlin::ui {
         Workers, Services, Screens, Graphics, Level, Hand, Entities, Ready
     };
 
-    // The main thread hands this state to the render thread at launch.
-    // Cap frame time so blocking initialization cannot skip the animation.
-    class StartupMeter {
-        using Clock = std::chrono::steady_clock;
-        Clock::time_point previous{};
-        double shown = 0;
-        bool started = false;
-
-    public:
-        int Sample(StartupStage stage, Clock::time_point now = Clock::now()) {
-            const double target = 100.0 * int(stage) / int(StartupStage::Ready);
-            const double dt = started ? std::clamp(std::chrono::duration<double>(now - previous).count(),
-                                                   0.0, 0.032) : 0.0;
-            started = true;
-            previous = now;
-            const double delta = std::max(0.0, target - shown);
-            const double speed = std::min(360.0, 70.0 + 20.0 * shown);
-            shown += std::min(speed * dt, delta * (1.0 - std::exp(-22.0 * dt)));
-            if (delta < 0.25 && target >= shown)
-                shown = target;
-            return static_cast<int>(shown);
-        }
-    };
-
     struct StartupRect {
         int x, y, w, h;
     };
 
-    // Both the native window and the GPU use the same pixel layout.
-    template<class Draw> void StartupScreen(int w, int h, int percent, Draw draw) {
-        if (w < 32 || h < 32)
-            return;
-        const int side = std::min(w, h);
-        const int size = std::max(8, side / 6);
-        const int line = std::clamp(side / 360, 1, 4);
-        const int width = std::min(w * 3 / 5, side * 4 / 5);
-        const int height = std::max(6 * line, side / 48);
-        // Center the whole stack, including the fixed-height percentage row.
-        const int px = std::max(1, side / 220);
-        const int gap = std::max(1, side / 15);
-        const int logoY = (h - size - gap - height - 13 * px) / 2;
-        const int x = (w - width) / 2;
-        const int y = logoY + size + gap;
-        percent = std::clamp(percent, 0, 100);
-        const int fill = static_cast<int>(std::lround((width - 4 * line) * (percent / 100.f)));
-        draw(StartupRect{0, 0, w, h}, false, false);
-        draw(StartupRect{(w - size) / 2, logoY, size, size}, false, true);
-        draw(StartupRect{x, y, width, height}, true, false);
-        draw(StartupRect{x + line, y + line, width - 2 * line, height - 2 * line}, false, false);
-        if (fill)
-            draw(StartupRect{x + 2 * line, y + 2 * line, fill, height - 4 * line}, true, false);
+    // Each event marks completed work. Show the operation about to run, even before fonts load.
+    inline constexpr std::string_view kStartupTasks[] = {
+        "Preparing storage...", "Loading configuration...", "Checking resources...", "Loading mods...",
+        "Loading accounts...", "Preparing sign-in...", "Creating graphics context...", "Starting workers...",
+        "Starting services...", "Preparing menus...", "Initializing graphics...", "Preparing world renderer...",
+        "Preparing hand renderer...", "Preparing entities...", "Finishing startup...", "Done"
+    };
+    static_assert(sizeof(kStartupTasks) / sizeof(*kStartupTasks) == int(StartupStage::Ready) + 1);
 
-        // The native splash precedes font loading. Each row uses five bits.
-        static constexpr unsigned char glyphs[][7] = {
-            {14,17,19,21,25,17,14}, {4,12,4,4,4,4,31}, {14,17,1,2,4,8,31},
-            {30,1,1,14,1,1,30}, {2,6,10,18,31,2,2}, {31,16,30,1,1,17,14},
-            {6,8,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14},
-            {14,17,17,15,1,2,12}, {17,18,2,4,8,9,17}
-        };
-        const int digits[] = {percent / 100, percent / 10 % 10, percent % 10, 10};
-        const int first = percent == 100 ? 0 : percent >= 10 ? 1 : 2;
-        const int top = y + height + 6 * px;
-        if (top + 7 * px > h)
+    // The software window and GPU use the same geometry. Colors are opaque 0xRRGGBB.
+    template<class Draw> void StartupScreen(int w, int h, StartupStage stage, Draw draw) {
+        if (w <= 0 || h <= 0)
             return;
-        int left = (w - ((4 - first) * 6 - 1) * px) / 2;
-        for (int i = first; i < 4; ++i, left += 6 * px) {
-            for (int row = 0; row < 7; ++row) {
-                const int bits = glyphs[digits[i]][row];
-                for (int col = 0; col < 5;) {
-                    if (!(bits & (16 >> col))) {
-                        ++col;
-                        continue;
-                    }
-                    const int start = col++;
-                    while (col < 5 && (bits & (16 >> col)))
-                        ++col;
-                    draw(StartupRect{left + start * px, top + row * px, (col - start) * px, px}, true, false);
-                }
+        draw(StartupRect{0, 0, w, h}, 0x1d2230u, 0x101116u);
+        const int scale = JavaGuiScale(w, h, 0);
+        const int width = std::min(240, w / scale - 40);
+        if (width < 8 || h < 20)
+            return;
+        const int left = (w - width * scale) / 2;
+        const int top = (h - 112 * scale) / 2;
+        const auto solid = [&](int x, int y, int bw, int bh, uint32_t color) {
+            if (bw > 0)
+                draw(StartupRect{left + x * scale, top + y * scale, bw * scale, bh * scale}, color, color);
+        };
+        // Trim empty columns exactly as McFont::UseBuiltin does.
+        const auto glyphs = [](std::string_view str, auto emit) {
+            int pen = 0;
+            for (char ch : str) {
+                const auto& bits = kFont5x7[ch - ' '];
+                int first = 0, end = 5;
+                while (first < end && !bits[first])
+                    ++first;
+                while (end > first && !bits[end - 1])
+                    --end;
+                for (int col = first; col < end; ++col)
+                    emit(pen + col - first, bits[col]);
+                pen += ch == ' ' ? 4 : end - first + 1;
             }
+            return pen;
+        };
+        enum class Align { Left, Center, Right };
+        const auto text = [&](std::string_view str, int y, Align align, uint32_t rgb) {
+            const int size = glyphs(str, [](int, uint8_t) {});
+            const int x = align == Align::Center ? (width - size) / 2 : align == Align::Right ? width - size : 0;
+            if (left + x * scale < 0 || left + (x + size) * scale > w)
+                return;
+            for (int shadow : {1, 0}) {
+                const auto color = shadow ? (rgb >> 2) & 0x3f3f3fu : rgb;
+                glyphs(str, [&](int col, uint8_t bits) {
+                    for (int row = 0; row < 8;) {
+                        if (!(bits & (1 << row))) {
+                            ++row;
+                            continue;
+                        }
+                        const int start = row++;
+                        while (row < 8 && (bits & (1 << row)))
+                            ++row;
+                        solid(x + col + shadow, y + start + shadow, 1, row - start, color);
+                    }
+                });
+            }
+        };
+        const int step = int(stage);
+        constexpr int split = int(StartupStage::Screens), count = int(StartupStage::Ready);
+        const auto bar = [&](int y, int done, int total) {
+            solid(0, y, width, 5, 0x05060a);
+            solid(1, y + 1, (width - 2) * done / total, 3, 0x62d26a);
+        };
+        if (h < 112 || width < 170) {
+            text(kStartupTasks[step], 47, Align::Center, 0xffffff);
+            bar(59, step, count);
+            return;
         }
+        text("Launching Perlin", 0, Align::Center, 0xffffff);
+        text(step == count ? "Ready" : "Preparing the game", 12, Align::Center, 0x9a9ca6);
+        const auto row = [&](int y, std::string_view label, int begin, int end) {
+            text(label, y, Align::Left, 0xffffff);
+            bar(y + 12, std::clamp(step, begin, end) - begin, end - begin);
+            text(step < begin ? "Waiting..." : step >= end ? "Done" : kStartupTasks[step],
+                 y + 20, Align::Right, 0x9a9ca6);
+        };
+        row(30, "Resources and services", 0, split);
+        row(72, "Graphics and world", split, count);
     }
 }

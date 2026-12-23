@@ -1,6 +1,5 @@
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/StartupScreen.hpp"
-#include "client/systems/sprites/PerlinBadge.hpp"
 #include "util/AndroidPerformance.hpp"
 #include "util/BuildTitle.hpp"
 #include <algorithm>
@@ -274,24 +273,25 @@ void AppPlatform_SDL::StartupProgress(perlin::ui::StartupStage stage) {
         perlin::Log("ui", "startup surface unavailable: {}", SDL_GetError());
         return;
     }
-    const auto& badge = perlin::ui::StartupBadge();
-    const int percent = startupMeter.Sample(stage);
-    perlin::ui::StartupScreen(target->w, target->h, percent, [&](perlin::ui::StartupRect r, bool white, bool logo) {
-        const SDL_Rect rect{r.x, r.y, r.w, r.h};
-        if (logo) {
-            if (badge.pixels.empty())
-                return;
-            auto* src = SDL_CreateSurfaceFrom(badge.width, badge.height, SDL_PIXELFORMAT_RGBA32,
-                                              const_cast<unsigned char*>(badge.pixels.data()), badge.width * 4);
-            if (src) {
-                SDL_BlitSurfaceScaled(src, nullptr, target, &rect, SDL_SCALEMODE_LINEAR);
-                SDL_DestroySurface(src);
-            }
-        } else {
-            const Uint8 v = white ? 255 : 20;
-            SDL_FillSurfaceRect(target, &rect, SDL_MapSurfaceRGB(target, v, v, v));
+    const auto paint = [&](perlin::ui::StartupRect r, uint32_t top, uint32_t bottom) {
+        SDL_Rect rect{r.x, r.y, r.w, r.h};
+        if (top == bottom) {
+            SDL_FillSurfaceRect(target, &rect, SDL_MapSurfaceRGB(target, Uint8(top >> 16), Uint8(top >> 8),
+                                                               Uint8(top)));
+            return;
         }
-    });
+        rect.h = 1;
+        const int span = std::max(1, r.h - 1);
+        for (int i = 0; i < r.h; ++i) {
+            const auto channel = [&](int shift) {
+                const int a = (top >> shift) & 255, b = (bottom >> shift) & 255;
+                return Uint8((a * (span - i) + b * i + span / 2) / span);
+            };
+            rect.y = r.y + i;
+            SDL_FillSurfaceRect(target, &rect, SDL_MapSurfaceRGB(target, channel(16), channel(8), channel(0)));
+        }
+    };
+    perlin::ui::StartupScreen(target->w, target->h, stage, paint);
     if (!SDL_UpdateWindowSurface(window))
         perlin::Log("ui", "startup surface update failed: {}", SDL_GetError());
     else if (stage == perlin::ui::StartupStage::Window)

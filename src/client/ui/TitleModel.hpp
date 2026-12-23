@@ -93,6 +93,22 @@ namespace perlin::ui {
         inline constexpr int kDefault = 0, kSuperflat = 1;
     }
 
+    enum class AccountDialog { None, Editions, Link, Unlink, Remove };
+    struct AccountPanelState {
+        std::string search;
+        bool focused = false;
+        AccountDialog dialog = AccountDialog::None;
+        int edition = 0;
+        std::string target, partner;
+        std::vector<int> saved;
+        int active = -1;
+        void Dismiss() {
+            dialog = AccountDialog::None;
+            target.clear();
+            partner.clear();
+        }
+    };
+
     struct TitleModel {
         TitlePage page = TitlePage::Main;
         std::vector<ServerEntry> servers;
@@ -182,6 +198,7 @@ namespace perlin::ui {
         std::string dollSrc;
         std::string playerName;
         std::vector<AccountRow> accounts;
+        AccountPanelState accountPanel;
         int accountScroll = 0;
         std::string accountName;
         std::string signInUrl, signInCode, signInStatus;

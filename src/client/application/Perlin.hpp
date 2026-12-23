@@ -1,5 +1,6 @@
 #pragma once
 #include "client/ui/Notifications.hpp"
+#include "client/ui/StartupScreen.hpp"
 #include "client/features/debug/DebugOverlay.hpp"
 #include "client/ui/HudAnimation.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
@@ -168,8 +169,7 @@ namespace perlin {
 
         void RenderThreadMain();
         void InitRenderThread();
-        bool PresentStartup(int percent);
-        uint32_t startupBadge = 0;
+        bool PresentStartup(ui::StartupStage stage);
         TimePoint startupUntil{};
         void RecordFrameStats(bool submitted);
         // One [perf] line every 10 s: fps, frame, cpu, gpu, bound, 1% low, resolution, renderer.
