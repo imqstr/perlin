@@ -1,6 +1,6 @@
 #include "world/loot/BedrockLoot.hpp"
 #include "world/inventory/LootEnchant.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/loot/Loot.hpp"
 #include <algorithm>
@@ -14,9 +14,9 @@
 
 namespace perlin::server::bedrockloot {
     namespace {
-        using V = json::Value;
+        using V = json::View;
         namespace fs = std::filesystem;
-        std::map<std::string, V> tables;
+        std::map<std::string, json::Document> tables;
         std::set<std::string> supported, overrides;
         std::string Bare(std::string s) {
             if (s.starts_with("minecraft:"))
@@ -32,21 +32,21 @@ namespace perlin::server::bedrockloot {
             return s;
         }
         bool Number(const V& v) {
-            return v.kind == V::Kind::Number && std::isfinite(v.number);
+            return v.isNumber() && std::isfinite(v.number());
         }
         bool Range(const V& v) {
             return Number(v) ||
-                   (v.IsObject() && Number(v["min"]) && Number(v["max"]) &&
-                    v["min"].number <= v["max"].number) ||
-                   (v.IsArray() && v.items.size() == 2 && Number(v[0]) && Number(v[1]) &&
-                    v[0].number <= v[1].number);
+                   (v.isObject() && Number(v["min"]) && Number(v["max"]) &&
+                    v["min"].number() <= v["max"].number()) ||
+                   (v.isArray() && v.size() == 2 && Number(v[0]) && Number(v[1]) &&
+                    v[0].number() <= v[1].number());
         }
         std::pair<double, double> Bounds(const V& v) {
             if (Number(v))
-                return {v.number, v.number};
-            if (v.IsArray())
-                return {v[0].Number(), v[1].Number()};
-            return {v["min"].Number(), v["max"].Number()};
+                return {v.number(), v.number()};
+            if (v.isArray())
+                return {v[0].number(), v[1].number()};
+            return {v["min"].number(), v["max"].number()};
         }
         bool Limited(const V& v, double low, double high) {
             if (!Range(v))
@@ -213,12 +213,12 @@ namespace perlin::server::bedrockloot {
             return -1;
         }
         bool ConditionsValid(const V& a) {
-            if (a.IsNull())
+            if (a.isNull())
                 return true;
-            if (!a.IsArray())
+            if (!a.isArray())
                 return false;
-            for (const auto& c : a.items) {
-                const auto n = Bare(c["condition"].String());
+            for (const auto& c : a.items()) {
+                const auto n = Bare(c["condition"].str());
                 if (n == "killed_by_player" || n == "killed_by_player_or_pets" || n == "is_baby")
                     continue;
                 if (n == "random_chance" && Limited(c["chance"], 0, 1))
@@ -229,16 +229,16 @@ namespace perlin::server::bedrockloot {
                 if (n == "random_difficulty_chance" && Limited(c["default_chance"], 0, 1)) {
                     bool ok = true;
                     for (auto k : {"peaceful", "easy", "normal", "hard"})
-                        if (!c[k].IsNull() && !Limited(c[k], 0, 1))
+                        if (!c[k].isNull() && !Limited(c[k], 0, 1))
                             ok = false;
                     if (ok)
                         continue;
                 }
-                if (n == "entity_properties" && c["entity"].String() == "this" &&
-                    c["properties"].Size() == 1 && c["properties"]["on_fire"].kind == V::Kind::Bool)
+                if (n == "entity_properties" && c["entity"].str() == "this" && c["properties"].size() == 1 &&
+                    c["properties"]["on_fire"].isBool())
                     continue;
                 if ((n == "entity_killed" || n == "killed_by_entity" || n == "passenger_of_entity") &&
-                    c["entity_type"].IsString())
+                    c["entity_type"].isString())
                     continue;
                 if ((n == "has_variant" || n == "has_mark_variant") && Number(c["value"]))
                     continue;
@@ -247,45 +247,44 @@ namespace perlin::server::bedrockloot {
             return true;
         }
         bool FunctionsValid(const V& a) {
-            if (a.IsNull())
+            if (a.isNull())
                 return true;
-            if (!a.IsArray())
+            if (!a.isArray())
                 return false;
-            for (const auto& f : a.items) {
+            for (const auto& f : a.items()) {
                 if (!ConditionsValid(f["conditions"]))
                     return false;
-                const auto n = Bare(f["function"].String());
+                const auto n = Bare(f["function"].str());
                 if ((n == "set_count" || n == "looting_enchant") && Limited(f["count"], 0, 4096) &&
-                    (f["limit"].IsNull() || Limited(f["limit"], 0, 4096)))
+                    (f["limit"].isNull() || Limited(f["limit"], 0, 4096)))
                     continue;
                 if (n == "set_data" && Limited(f["data"], 0, 65535))
                     continue;
                 if (n == "set_damage" && Limited(f["damage"], 0, 1) &&
-                    (f["add"].IsNull() || (f["add"].kind == V::Kind::Bool && !f["add"].Bool())))
+                    (f["add"].isNull() || (f["add"].isBool() && !f["add"].boolean())))
                     continue;
                 if (n == "random_aux_value" && Limited(f["values"], 0, 65535))
                     continue;
                 if (n == "set_data_from_color_index" || n == "furnace_smelt" || n == "explosion_decay")
                     continue;
-                if (n == "set_potion" && Potion(f["id"].String()) >= 0)
+                if (n == "set_potion" && Potion(f["id"].str()) >= 0)
                     continue;
                 if (n == "set_ominous_bottle_amplifier" && Limited(f["amplifier"], 0, 4))
                     continue;
-                if (n == "set_armor_trim" && f["material"].IsString() && f["pattern"].IsString())
+                if (n == "set_armor_trim" && f["material"].isString() && f["pattern"].isString())
                     continue;
-                if (n == "specific_enchants" && f["enchants"].IsArray()) {
+                if (n == "specific_enchants" && f["enchants"].isArray()) {
                     bool ok = true;
-                    for (const auto& e : f["enchants"].items)
-                        if (EnchantId(e["id"].String()) < 0 || !Limited(e["level"], 1, 255))
+                    for (const auto& e : f["enchants"].items())
+                        if (EnchantId(e["id"].str()) < 0 || !Limited(e["level"], 1, 255))
                             ok = false;
                     if (ok)
                         continue;
                 }
                 if (n == "enchant_with_levels" && Limited(f["levels"], 0, 100) &&
-                    (f["treasure"].IsNull() || f["treasure"].kind == V::Kind::Bool))
+                    (f["treasure"].isNull() || f["treasure"].isBool()))
                     continue;
-                if (n == "enchant_randomly" &&
-                    (f["treasure"].IsNull() || f["treasure"].kind == V::Kind::Bool))
+                if (n == "enchant_randomly" && (f["treasure"].isNull() || f["treasure"].isBool()))
                     continue;
                 // Deliberately do not approximate regional difficulty,
                 // exploration maps, stew effects, or additive durability modifiers.
@@ -299,33 +298,33 @@ namespace perlin::server::bedrockloot {
             const auto it = tables.find(key);
             if (it == tables.end())
                 return false;
-            const auto& v = it->second;
-            if (!v["pools"].IsArray() || !FunctionsValid(v["functions"]))
+            const V v = it->second.root();
+            if (!v["pools"].isArray() || !FunctionsValid(v["functions"]))
                 return false;
             stack.insert(key);
             const bool ok = [&] {
-                for (const auto& p : v["pools"].items) {
-                    if (!p["tiers"].IsNull() || !p["bonus_rolls"].IsNull() || !Limited(p["rolls"], 0, 128) ||
-                        !p["entries"].IsArray() || !ConditionsValid(p["conditions"]) ||
+                for (const auto& p : v["pools"].items()) {
+                    if (!p["tiers"].isNull() || !p["bonus_rolls"].isNull() || !Limited(p["rolls"], 0, 128) ||
+                        !p["entries"].isArray() || !ConditionsValid(p["conditions"]) ||
                         !FunctionsValid(p["functions"]))
                         return false;
-                    for (const auto& e : p["entries"].items) {
+                    for (const auto& e : p["entries"].items()) {
                         if (!ConditionsValid(e["conditions"]) || !FunctionsValid(e["functions"]) ||
-                            (!e["weight"].IsNull() && !Limited(e["weight"], 0, 1000000)) ||
-                            (!e["quality"].IsNull() && !Limited(e["quality"], -1000, 1000)))
+                            (!e["weight"].isNull() && !Limited(e["weight"], 0, 1000000)) ||
+                            (!e["quality"].isNull() && !Limited(e["quality"], -1000, 1000)))
                             return false;
-                        const auto type = Bare(e["type"].String());
+                        const auto type = Bare(e["type"].str());
                         if (type == "empty")
                             continue;
-                        if (type == "item" && e["name"].IsString()) {
+                        if (type == "item" && e["name"].isString()) {
                             // The 26.x spear-specific enchantment registry is not yet implemented.
-                            if (e["name"].String().ends_with("_spear"))
-                                for (const auto& f : e["functions"].items)
-                                    if (Bare(f["function"].String()).starts_with("enchant_"))
+                            if (e["name"].str().ends_with("_spear"))
+                                for (const auto& f : e["functions"].items())
+                                    if (Bare(f["function"].str()).starts_with("enchant_"))
                                         return false;
                             continue;
                         }
-                        if (type == "loot_table" && TableValid(Key(e["name"].String()), stack))
+                        if (type == "loot_table" && TableValid(Key(e["name"].str()), stack))
                             continue;
                         return false;
                     }
@@ -357,8 +356,8 @@ namespace perlin::server::bedrockloot {
                 return a == b ? a : a + (b - a) * unit();
             }
             bool conditions(const V& a) {
-                for (const auto& v : a.items) {
-                    auto n = Bare(v["condition"].String());
+                for (const auto& v : a.items()) {
+                    auto n = Bare(v["condition"].str());
                     bool pass = false;
                     if (n == "killed_by_player")
                         pass = c.killedByPlayer;
@@ -374,37 +373,37 @@ namespace perlin::server::bedrockloot {
                     else if (n == "random_difficulty_chance") {
                         static constexpr const char* levels[] = {"peaceful", "easy", "normal", "hard"};
                         const auto& ch = v[levels[std::clamp(c.difficulty, 0, 3)]];
-                        pass = unit() < real(ch.IsNull() ? v["default_chance"] : ch);
+                        pass = unit() < real(ch.isNull() ? v["default_chance"] : ch);
                     } else if (n == "entity_properties")
-                        pass = c.burning == v["properties"]["on_fire"].Bool();
+                        pass = c.burning == v["properties"]["on_fire"].boolean();
                     else if (n == "entity_killed")
-                        pass = Bare(c.entity) == Bare(v["entity_type"].String());
+                        pass = Bare(c.entity) == Bare(v["entity_type"].str());
                     else if (n == "killed_by_entity")
-                        pass = Bare(c.killer) == Bare(v["entity_type"].String());
+                        pass = Bare(c.killer) == Bare(v["entity_type"].str());
                     else if (n == "passenger_of_entity")
-                        pass = Bare(c.vehicle) == Bare(v["entity_type"].String());
+                        pass = Bare(c.vehicle) == Bare(v["entity_type"].str());
                     else if (n == "has_variant")
-                        pass = c.variant == v["value"].Int();
+                        pass = c.variant == v["value"].int64();
                     else if (n == "has_mark_variant")
-                        pass = c.markVariant == v["value"].Int();
+                        pass = c.markVariant == v["value"].int64();
                     if (!pass)
                         return false;
                 }
                 return true;
             }
             void functions(Raw& d, const V& a) {
-                for (const auto& v : a.items) {
+                for (const auto& v : a.items()) {
                     if (!conditions(v["conditions"]))
                         continue;
-                    auto n = Bare(v["function"].String());
+                    auto n = Bare(v["function"].str());
                     if (n == "set_count")
                         d.count = integer(v["count"]);
                     else if (n == "looting_enchant" && c.looting > 0) {
                         d.count =
                             std::min(4096, d.count + static_cast<int>(std::lround(
                                                          std::clamp(c.looting, 0, 255) * real(v["count"]))));
-                        if (!v["limit"].IsNull() && v["limit"].Int() > 0)
-                            d.count = std::min(d.count, static_cast<int>(v["limit"].Int()));
+                        if (!v["limit"].isNull() && v["limit"].int64() > 0)
+                            d.count = std::min(d.count, static_cast<int>(v["limit"].int64()));
                     } else if (n == "set_data")
                         d.meta = integer(v["data"]);
                     else if (n == "set_damage")
@@ -422,12 +421,12 @@ namespace perlin::server::bedrockloot {
                                 ++kept;
                         d.count = kept;
                     } else if (n == "set_potion")
-                        d.meta = Potion(v["id"].String());
+                        d.meta = Potion(v["id"].str());
                     else if (n == "set_ominous_bottle_amplifier")
                         d.meta = integer(v["amplifier"]);
                     else if (n == "set_armor_trim") {
-                        d.item.trimMaterial = Bare(v["material"].String());
-                        d.item.trimPattern = Bare(v["pattern"].String());
+                        d.item.trimMaterial = Bare(v["material"].str());
+                        d.item.trimPattern = Bare(v["pattern"].str());
                     } else if (n == "enchant_with_levels" || n == "enchant_randomly") {
                         int aux = d.meta;
                         const auto item = ItemName(d.name, aux);
@@ -438,10 +437,10 @@ namespace perlin::server::bedrockloot {
                         }
                         const bool single = n == "enchant_randomly";
                         d.item.enchants = RandomLootEnchants(id->networkId, single ? 0 : integer(v["levels"]),
-                                                             v["treasure"].Bool(), single, rng);
+                                                             v["treasure"].boolean(), single, rng);
                     } else if (n == "specific_enchants")
-                        for (const auto& e : v["enchants"].items)
-                            d.item.enchants.emplace_back(static_cast<int16_t>(EnchantId(e["id"].String())),
+                        for (const auto& e : v["enchants"].items())
+                            d.item.enchants.emplace_back(static_cast<int16_t>(EnchantId(e["id"].str())),
                                                          static_cast<int16_t>(integer(e["level"])));
                 }
             }
@@ -451,24 +450,24 @@ namespace perlin::server::bedrockloot {
                 const auto it = tables.find(key);
                 if (it == tables.end())
                     return false;
-                const auto& v = it->second;
+                const V v = it->second.root();
                 const size_t start = out.size();
-                for (const auto& p : v["pools"].items) {
+                for (const auto& p : v["pools"].items()) {
                     if (!conditions(p["conditions"]))
                         continue;
                     const int rolls = integer(p["rolls"]);
                     const size_t begin = out.size();
                     for (int i = 0; i < rolls; ++i) {
-                        std::vector<std::pair<const V*, int>> candidates;
+                        std::vector<std::pair<V, int>> candidates;
                         int64_t total = 0;
-                        for (const auto& e : p["entries"].items) {
+                        for (const auto& e : p["entries"].items()) {
                             if (!conditions(e["conditions"]))
                                 continue;
-                            const int weight = std::max(0, static_cast<int>(e["weight"].Int(1)) +
-                                                               static_cast<int>(e["quality"].Int()) *
+                            const int weight = std::max(0, static_cast<int>(e["weight"].int64(1)) +
+                                                               static_cast<int>(e["quality"].int64()) *
                                                                    std::clamp(c.luck, -100, 100));
                             if (weight) {
-                                candidates.push_back({&e, weight});
+                                candidates.push_back({e, weight});
                                 total += weight;
                             }
                         }
@@ -479,17 +478,16 @@ namespace perlin::server::bedrockloot {
                             pick -= w;
                             if (pick >= 0)
                                 continue;
-                            auto type = Bare((*e)["type"].String());
+                            auto type = Bare(e["type"].str());
                             const size_t first = out.size();
                             if (type == "item") {
                                 Raw d;
-                                d.name = (*e)["name"].String();
+                                d.name = e["name"].str();
                                 out.push_back(std::move(d));
-                            } else if (type == "loot_table" &&
-                                       !table(Key((*e)["name"].String()), out, depth + 1))
+                            } else if (type == "loot_table" && !table(Key(e["name"].str()), out, depth + 1))
                                 return false;
                             for (size_t j = first; j < out.size(); ++j)
-                                functions(out[j], (*e)["functions"]);
+                                functions(out[j], e["functions"]);
                             break;
                         }
                         if (out.size() > 4096)
@@ -524,16 +522,16 @@ namespace perlin::server::bedrockloot {
             std::ifstream in(it->path());
             std::ostringstream text;
             text << in.rdbuf();
-            V v;
-            if (!json::Parse(text.str(), v))
+            auto table = json::Document::Parse(text.str());
+            if (!table)
                 continue;
             auto key = Key(it->path().lexically_relative(root).generic_string());
             // BDS deliberately represents no-loot tables by empty objects.
-            if (v.IsObject() && v.members.empty())
-                v.members["pools"].kind = V::Kind::Array;
-            if (!v["pools"].IsArray())
+            if (table->root().isObject() && table->root().empty())
+                table = json::Document::Parse(R"({"pools": []})");
+            if (!table->root()["pools"].isArray())
                 continue;
-            tables.emplace(key, std::move(v));
+            tables.emplace(key, std::move(*table));
             ++result.read;
         }
         for (const auto& [key, v] : tables) {

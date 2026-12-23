@@ -261,81 +261,80 @@ namespace perlin::server::bedrock {
     };
 
     namespace {
-        std::optional<std::string> MaterialName(const json::Value& v) {
-            std::string name = v.IsString() ? v.text : v["name"].String();
+        std::optional<std::string> MaterialName(json::View v) {
+            std::string name = v.isString() ? v.str() : v["name"].str();
             if (name.empty())
                 return std::nullopt;
-            if ((name == "minecraft:dirt" || name == "dirt") && v["states"]["dirt_type"].String() == "coarse")
+            if ((name == "minecraft:dirt" || name == "dirt") && v["states"]["dirt_type"].str() == "coarse")
                 return std::string("minecraft:coarse_dirt");
             return name;
         }
-        uint16_t BlockOr(const json::Value& v, uint16_t fallback) {
+        uint16_t BlockOr(json::View v, uint16_t fallback) {
             const auto n = MaterialName(v);
             return n ? Block(*n) : fallback;
         }
-        std::optional<uint16_t> OptionalBlock(const json::Value& v) {
+        std::optional<uint16_t> OptionalBlock(json::View v) {
             const auto n = MaterialName(v);
             return n ? std::optional<uint16_t>(Block(*n)) : std::nullopt;
         }
 
-        std::unique_ptr<BiomeSurface> ParseBiome(const json::Value& components,
-                                                 const PositionalFactory& factory, const SurfacePalette& p) {
-            const json::Value& builder = components["minecraft:surface_builder"]["builder"];
-            if (!builder.IsObject())
+        std::unique_ptr<BiomeSurface> ParseBiome(json::View components, const PositionalFactory& factory,
+                                                 const SurfacePalette& p) {
+            json::View builder = components["minecraft:surface_builder"]["builder"];
+            if (!builder.isObject())
                 return nullptr;
             auto s = std::make_unique<BiomeSurface>();
-            const std::string type = builder["type"].String();
+            const std::string type = builder["type"].str();
             if (type == "minecraft:overworld") {
                 s->kind = BuilderKind::Overworld;
             } else if (type == "minecraft:swamp") {
                 s->kind = BuilderKind::Swamp;
-                s->puddleDepth = static_cast<int>(builder["max_puddle_depth_below_sea_level"].Int(0));
+                s->puddleDepth = static_cast<int>(builder["max_puddle_depth_below_sea_level"].int64(0));
             } else if (type == "minecraft:frozen_ocean") {
                 s->kind = BuilderKind::FrozenOcean;
             } else if (type == "minecraft:mesa") {
                 s->kind = BuilderKind::Mesa;
-                s->brycePillars = builder["bryce_pillars"].Bool(false);
-                s->hasForest = builder["has_forest"].Bool(false);
+                s->brycePillars = builder["bryce_pillars"].boolean(false);
+                s->hasForest = builder["has_forest"].boolean(false);
                 s->hardClay = BlockOr(builder["hard_clay_material"], p.hardenedClay);
             } else if (type == "minecraft:noise_gradient") {
                 s->kind = BuilderKind::NoiseGradient;
-                const json::Value& d = builder["noise_descriptor"];
+                json::View d = builder["noise_descriptor"];
                 std::vector<double> amplitudes;
-                for (const auto& a : d["amplitudes"].items)
-                    amplitudes.push_back(a.Number());
-                Xoroshiro r = factory.HashOf(d["name"].String());
-                s->gradientNoise.emplace(r, static_cast<int>(d["first_octave"].Int()), amplitudes);
-                for (const auto& spec : builder["noise_block_specifiers"].items)
-                    s->specifiers.push_back(Specifier{static_cast<float>(spec["range"]["min"].Number()),
-                                                      static_cast<float>(spec["range"]["max"].Number()),
+                for (const auto& a : d["amplitudes"].items())
+                    amplitudes.push_back(a.number());
+                Xoroshiro r = factory.HashOf(d["name"].str());
+                s->gradientNoise.emplace(r, static_cast<int>(d["first_octave"].int64()), amplitudes);
+                for (const auto& spec : builder["noise_block_specifiers"].items())
+                    s->specifiers.push_back(Specifier{static_cast<float>(spec["range"]["min"].number()),
+                                                      static_cast<float>(spec["range"]["max"].number()),
                                                       BlockOr(spec["block"], 0)});
-                for (const auto& b : builder["non_replaceable_blocks"].items)
+                for (const auto& b : builder["non_replaceable_blocks"].items())
                     s->nonReplaceable.push_back(BlockOr(b, 0));
             } else {
                 return nullptr;
             }
-            s->temperature = static_cast<float>(components["minecraft:climate"]["temperature"].Number());
-            s->partiallyFrozen = !components["minecraft:partially_frozen"].IsNull();
+            s->temperature = static_cast<float>(components["minecraft:climate"]["temperature"].number());
+            s->partiallyFrozen = !components["minecraft:partially_frozen"].isNull();
             s->materials = Materials{BlockOr(builder["top_material"], 0), BlockOr(builder["mid_material"], 0),
                                      BlockOr(builder["sea_floor_material"], 0),
                                      BlockOr(builder["foundation_material"], p.stone),
                                      BlockOr(builder["sea_material"], p.water)};
-            s->seaFloorDepth = static_cast<int>(builder["sea_floor_depth"].Int(0));
-            const json::Value& steep =
-                components["minecraft:mountain_parameters"]["steep_material_adjustment"];
-            if (steep.IsObject())
-                s->steep = Steep{BlockOr(steep["material"], 0), steep["north_slopes"].Bool(false),
-                                 steep["south_slopes"].Bool(false), steep["east_slopes"].Bool(false),
-                                 steep["west_slopes"].Bool(false)};
+            s->seaFloorDepth = static_cast<int>(builder["sea_floor_depth"].int64(0));
+            json::View steep = components["minecraft:mountain_parameters"]["steep_material_adjustment"];
+            if (steep.isObject())
+                s->steep = Steep{BlockOr(steep["material"], 0), steep["north_slopes"].boolean(false),
+                                 steep["south_slopes"].boolean(false), steep["east_slopes"].boolean(false),
+                                 steep["west_slopes"].boolean(false)};
             for (const auto& entry :
-                 components["minecraft:surface_material_adjustments"]["adjustments"].items) {
-                if (!entry["height_range"].IsNull())
+                 components["minecraft:surface_material_adjustments"]["adjustments"].items()) {
+                if (!entry["height_range"].isNull())
                     continue;
-                const json::Value& m = entry["materials"];
+                json::View m = entry["materials"];
                 s->adjustments.push_back(Adjustment{
-                    static_cast<float>(entry["noise_frequency_scale"].Number()),
-                    static_cast<float>(entry["noise_range"][0].Number()),
-                    static_cast<float>(entry["noise_range"][1].Number()), OptionalBlock(m["top_material"]),
+                    static_cast<float>(entry["noise_frequency_scale"].number()),
+                    static_cast<float>(entry["noise_range"][0].number()),
+                    static_cast<float>(entry["noise_range"][1].number()), OptionalBlock(m["top_material"]),
                     OptionalBlock(m["mid_material"]), OptionalBlock(m["sea_floor_material"]),
                     OptionalBlock(m["foundation_material"]), OptionalBlock(m["sea_material"])});
             }
@@ -460,10 +459,10 @@ namespace perlin::server::bedrock {
         for (int i = 0; i < kBiomeTableSize; i++) {
             if (!kBiomeTable[i].generated)
                 continue;
-            const json::Value* c = pack.BiomeComponents(kBiomeTable[i].pack);
+            json::View c = pack.BiomeComponents(kBiomeTable[i].pack);
             if (!c)
                 continue;
-            if (auto s = ParseBiome(*c, factory, palette))
+            if (auto s = ParseBiome(c, factory, palette))
                 biomes[kBiomeTable[i].id] = std::move(s);
         }
     }

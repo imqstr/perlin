@@ -1,7 +1,7 @@
 #include "world/level/levelgen/vanilla/VanillaDimension.hpp"
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 
 #include <array>
 #include <filesystem>
@@ -33,28 +33,29 @@ int main(int argc, char** argv) {
                 continue;
             std::ifstream file(entry.path());
             const std::string contents((std::istreambuf_iterator<char>(file)), {});
-            json::Value reference;
-            if (!file || !json::Parse(contents, reference, &error))
+            const auto document = perlin::json::Document::Parse(contents, false, &error);
+            const perlin::json::View reference = perlin::json::Root(document);
+            if (!file || !document)
                 return 3;
-            const bool stateFixture = reference["permutation_palette"].IsArray();
+            const bool stateFixture = reference["permutation_palette"].isArray();
             struct Permutation {
                 std::string name;
                 StateList states;
             };
             std::vector<Permutation> palette;
             if (stateFixture) {
-                for (const auto& entry : reference["permutation_palette"].items) {
-                    Permutation p{entry[size_t{0}].String(), {}};
+                for (const auto& entry : reference["permutation_palette"].items()) {
+                    Permutation p{entry[size_t{0}].str(), {}};
                     const auto& props = entry[size_t{1}];
-                    if (p.name.empty() || !props.IsObject())
+                    if (p.name.empty() || !props.isObject())
                         return 8;
-                    for (const auto& [key, v] : props.members) {
-                        if (v.kind == json::Value::Kind::Bool)
-                            p.states.emplace_back(key, v.Bool());
-                        else if (v.kind == json::Value::Kind::Number)
-                            p.states.emplace_back(key, static_cast<int32_t>(v.Int()));
-                        else if (v.IsString())
-                            p.states.emplace_back(key, v.String());
+                    for (const auto& [key, v] : props.members()) {
+                        if (v.isBool())
+                            p.states.emplace_back(key, v.boolean());
+                        else if (v.isNumber())
+                            p.states.emplace_back(key, static_cast<int32_t>(v.int64()));
+                        else if (v.isString())
+                            p.states.emplace_back(key, v.str());
                         else
                             return 8;
                     }
@@ -62,11 +63,11 @@ int main(int argc, char** argv) {
                 }
             }
             ServerConfig cfg;
-            cfg.seed = reference["seed"].Int();
+            cfg.seed = reference["seed"].int64();
             cfg.dataDir = data.string();
             cfg.generateStructures = false;
-            const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].Int()),
-                                  static_cast<int>(reference["chunk"][size_t{1}].Int())};
+            const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].int64()),
+                                  static_cast<int>(reference["chunk"][size_t{1}].int64())};
             auto backend = vanilla::VanillaDimensionBackend::Create(cfg, kEnd, error);
             if (!backend) {
                 std::cerr << error << '\n';
@@ -85,16 +86,16 @@ int main(int argc, char** argv) {
             auto out = raw[DecorationSlot(0, 0)].Clone();
             backend->Decorate(center, region, out);
             int count = 0;
-            for (const auto& column : reference["columns"].items) {
-                const int x = static_cast<int>(column[size_t{0}].Int());
-                const int z = static_cast<int>(column[size_t{1}].Int());
-                for (const auto& run : column[size_t{2}].items) {
-                    const auto index = run[size_t{2}].Int(-1);
+            for (const auto& column : reference["columns"].items()) {
+                const int x = static_cast<int>(column[size_t{0}].int64());
+                const int z = static_cast<int>(column[size_t{1}].int64());
+                for (const auto& run : column[size_t{2}].items()) {
+                    const auto index = run[size_t{2}].int64(-1);
                     if (stateFixture && (index < 0 || static_cast<size_t>(index) >= palette.size()))
                         return 8;
                     const auto want =
-                        stateFixture ? palette[static_cast<size_t>(index)].name : run[size_t{2}].String();
-                    for (int y = static_cast<int>(run[size_t{0}].Int()); y <= run[size_t{1}].Int(); ++y) {
+                        stateFixture ? palette[static_cast<size_t>(index)].name : run[size_t{2}].str();
+                    for (int y = static_cast<int>(run[size_t{0}].int64()); y <= run[size_t{1}].int64(); ++y) {
                         const auto block = out.Get(x & 15, y, z & 15);
                         const auto got = BlockRegistry::Instance().Name(block);
                         if (want != got) {

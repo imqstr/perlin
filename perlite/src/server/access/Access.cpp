@@ -1,6 +1,6 @@
 #include "server/access/Access.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "util/Strings.hpp"
 #include "util/JsonText.hpp"
 #include "util/FileIo.hpp"
@@ -17,18 +17,19 @@ namespace perlin::server {
         std::string contents;
         if (!file::Read(path, contents))
             return;
-        json::Value root;
-        if (!json::Parse(contents, root) || !root.IsArray())
+        const auto document = json::Document::Parse(contents);
+        const json::View root = json::Root(document);
+        if (!document || !root.isArray())
             return;
-        for (const json::Value& e : root.items) {
+        for (json::View e : root.items()) {
             AccessEntry entry;
-            if (e.IsString())
-                entry.name = e.text;
+            if (e.isString())
+                entry.name = e.str();
             else {
-                entry.name = e["name"].String();
-                entry.xuid = e["xuid"].String();
-                entry.ignoresPlayerLimit = e["ignoresPlayerLimit"].Bool(false);
-                entry.permission = str::Lower(e["permission"].String());
+                entry.name = e["name"].str();
+                entry.xuid = e["xuid"].str();
+                entry.ignoresPlayerLimit = e["ignoresPlayerLimit"].boolean(false);
+                entry.permission = str::Lower(e["permission"].str());
             }
             if (kind == Kind::Permissions && entry.permission.empty())
                 entry.permission = "member";

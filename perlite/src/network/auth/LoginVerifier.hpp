@@ -1,5 +1,5 @@
 #pragma once
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 
 #include <string>
 #include <vector>
@@ -13,7 +13,7 @@ namespace perlin::server::auth {
         bool xboxVerified = false;
         std::string name, xuid, uuid;
         std::string clientKey;
-        json::Value clientData;
+        json::Document clientData;
         bool clientDataValid = false;
         std::string error;
     };
@@ -21,7 +21,7 @@ namespace perlin::server::auth {
     Login VerifyLogin(const std::string& identity, const std::string& clientToken,
                       const std::vector<std::string>& rootKeys);
 
-    void SetTokenKeys(const std::string& issuer, const json::Value& jwks);
+    void SetTokenKeys(const std::string& issuer, json::View jwks);
     bool TokenKeysReady();
     void StartTokenKeyRefresh();
 

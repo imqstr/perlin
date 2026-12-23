@@ -1,6 +1,6 @@
 #include "world/level/levelgen/vanilla/VanillaAquifer.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -61,11 +61,12 @@ namespace perlin::server::vanilla {
 
     AquiferFunctions AquiferFunctions::Load(const DataPack& pack, DensityGraph& graph) {
         AquiferFunctions a;
-        json::Value settings;
-        if (!json::Parse(pack.Read("worldgen/noise_settings/overworld.json"), settings))
+        const auto document = json::Document::Parse(pack.Read("worldgen/noise_settings/overworld.json"));
+        const json::View settings = json::Root(document);
+        if (!document)
             return a;
-        const json::Value& q = settings["aquifers"];
-        if (!q.IsObject())
+        json::View q = settings["aquifers"];
+        if (!q.isObject())
             return a;
         a.barrier = graph.Inline(q["barrier"]);
         a.floodedness = graph.Inline(q["fluid_level_floodedness"]);
@@ -73,7 +74,7 @@ namespace perlin::server::vanilla {
         a.lava = graph.Inline(q["lava"]);
         a.exclusion = graph.Inline(q["exclusion"]);
         a.surfaceLevel = graph.Inline(q["surface_level"]);
-        a.seaLevel = static_cast<int>(settings["sea_level"].Number(63));
+        a.seaLevel = static_cast<int>(settings["sea_level"].number(63));
         a.random = graph.Positional().FromHashOf("minecraft:aquifer").ForkPositional();
         a.ok = a.barrier && a.floodedness && a.spread && a.lava && a.exclusion && a.surfaceLevel;
         return a;

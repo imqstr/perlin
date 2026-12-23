@@ -27,7 +27,7 @@ namespace perlin::server::bedrock {
             Category category = Category::Creature;
             int weight = 1, minCount = 1, maxCount = 1;
             int surfaceLimit = -1, undergroundLimit = -1;
-            json::Value condition;
+            json::View condition; // inside the pack
             std::vector<Variant> variants;
             std::string ChooseType(std::mt19937& random) const;
             bool Matches(const Context& ctx) const;

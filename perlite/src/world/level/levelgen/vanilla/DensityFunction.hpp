@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "world/level/levelgen/vanilla/DataPack.hpp"
 #include "world/level/levelgen/vanilla/Noise.hpp"
 
@@ -136,7 +136,7 @@ namespace perlin::server::vanilla {
         ~DensityGraph();
 
         DfPtr Load(const std::string& id);
-        DfPtr Inline(const json::Value& v) {
+        DfPtr Inline(json::View v) {
             return Build(v);
         }
         const NormalNoise* Noise(const std::string& id) {
@@ -157,8 +157,8 @@ namespace perlin::server::vanilla {
         }
 
     private:
-        DfPtr Build(const json::Value& v);
-        std::shared_ptr<const SplineNode> BuildSpline(const json::Value& v);
+        DfPtr Build(json::View v);
+        std::shared_ptr<const SplineNode> BuildSpline(json::View v);
         const NormalNoise* NoiseFor(const std::string& id);
 
         const DataPack& pack;

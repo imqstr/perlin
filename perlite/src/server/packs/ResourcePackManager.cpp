@@ -1,6 +1,6 @@
 #include "server/packs/ResourcePackManager.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 
 #include <miniz.h>
@@ -126,23 +126,24 @@ namespace perlin::server {
             error = "no manifest.json in the archive";
             return false;
         }
-        json::Value manifest;
-        if (!json::Parse(manifestText, manifest)) {
+        const auto document = json::Document::Parse(manifestText);
+        const json::View manifest = json::Root(document);
+        if (!document) {
             error = "manifest.json is not valid json";
             return false;
         }
-        const json::Value& header = manifest["header"];
-        out.uuid = header["uuid"].String();
-        out.name = header["name"].String(p.stem().string());
-        const json::Value& version = header["version"];
-        if (version.IsArray() && version.Size() >= 3)
-            out.version = std::to_string(version[0].Int()) + "." + std::to_string(version[1].Int()) + "." +
-                          std::to_string(version[2].Int());
+        json::View header = manifest["header"];
+        out.uuid = header["uuid"].str();
+        out.name = header["name"].str(p.stem().string());
+        json::View version = header["version"];
+        if (version.isArray() && version.size() >= 3)
+            out.version = std::to_string(version[0].int64()) + "." + std::to_string(version[1].int64()) +
+                          "." + std::to_string(version[2].int64());
         else
-            out.version = version.String("1.0.0");
-        const json::Value& modules = manifest["modules"];
-        for (size_t i = 0; i < modules.Size(); i++) {
-            const std::string type = modules[i]["type"].String();
+            out.version = version.str("1.0.0");
+        json::View modules = manifest["modules"];
+        for (size_t i = 0; i < modules.size(); i++) {
+            const std::string type = modules[i]["type"].str();
             if (type == "data" || type == "script" || type == "javascript")
                 out.behavior = true;
             if (type == "script" || type == "javascript")

@@ -7,19 +7,19 @@
 
 namespace perlin::server::bedrock {
     namespace {
-        using V = json::Value;
+        using V = json::View;
         using Category = SpawnRules::Category;
         using Tags = std::set<std::string, std::less<>>;
         bool Has(const V& obj, std::string_view key) {
-            return obj.members.contains(key);
+            return obj.contains(key);
         }
         // Unknown tests never become true by falling through a negation.
         std::optional<bool> BiomeMatch(const V& f, const Tags& tags) {
-            if (f.IsNull())
+            if (f.isNull())
                 return true;
-            if (f.IsArray()) {
+            if (f.isArray()) {
                 bool result = true;
-                for (const auto& v : f.items) {
+                for (const auto& v : f.items()) {
                     const auto match = BiomeMatch(v, tags);
                     if (!match)
                         return std::nullopt;
@@ -27,13 +27,13 @@ namespace perlin::server::bedrock {
                 }
                 return result;
             }
-            if (!f.IsObject())
+            if (!f.isObject())
                 return std::nullopt;
             if (Has(f, "test")) {
-                if (f["test"].String() != "has_biome_tag" || !f["value"].IsString())
+                if (f["test"].str() != "has_biome_tag" || !f["value"].isString())
                     return std::nullopt;
-                const bool have = tags.contains(f["value"].text);
-                const auto op = f["operator"].String("==");
+                const bool have = tags.contains(f["value"].str());
+                const auto op = f["operator"].str("==");
                 if (op == "==" || op == "equals")
                     return have;
                 if (op == "!=" || op == "not")
@@ -41,11 +41,11 @@ namespace perlin::server::bedrock {
                 return std::nullopt;
             }
             bool result = true;
-            for (const auto& [op, children] : f.members) {
-                if (!children.IsArray() || (op != "all_of" && op != "any_of" && op != "none_of"))
+            for (const auto& [op, children] : f.members()) {
+                if (!children.isArray() || (op != "all_of" && op != "any_of" && op != "none_of"))
                     return std::nullopt;
                 bool any = false, all = true;
-                for (const auto& child : children.items) {
+                for (const auto& child : children.items()) {
                     const auto match = BiomeMatch(child, tags);
                     if (!match)
                         return std::nullopt;
@@ -71,7 +71,7 @@ namespace perlin::server::bedrock {
                                        "minecraft:spawns_on_block_filter",
                                        "minecraft:spawns_on_block_prevented_filter",
                                        "minecraft:permute_type"};
-            for (const auto& [key, value] : c.members) {
+            for (const auto& [key, value] : c.members()) {
                 (void)value;
                 if (!known.contains(key))
                     return false;
@@ -79,15 +79,15 @@ namespace perlin::server::bedrock {
             return true;
         }
         bool BlockListed(const V& f, std::string_view block) {
-            if (f.IsString())
-                return f.text == block;
-            for (const auto& b : f.items)
-                if (b.IsString() && b.text == block)
+            if (f.isString())
+                return f.str() == block;
+            for (const auto& b : f.items())
+                if (b.isString() && b.str() == block)
                     return true;
             return false;
         }
         bool InRange(const V& f, double n, double min, double max) {
-            return f.IsNull() || (n >= f["min"].Number(min) && n <= f["max"].Number(max));
+            return f.isNull() || (n >= f["min"].number(min) && n <= f["max"].number(max));
         }
         int Difficulty(std::string_view s, int fallback) {
             if (s == "peaceful")
@@ -109,18 +109,18 @@ namespace perlin::server::bedrock {
             const auto& b = kBiomeTable[i];
             if (b.id < 0 || b.id >= 256)
                 continue;
-            const auto* c = pack.BiomeComponents(b.pack);
+            const V c = pack.BiomeComponents(b.pack);
             if (!c)
                 continue;
             have[b.id] = true;
-            for (const auto& tag : (*c)["minecraft:tags"]["tags"].items)
-                if (tag.IsString())
-                    tags[b.id].insert(tag.text);
+            for (const auto& tag : c["minecraft:tags"]["tags"].items())
+                if (tag.isString())
+                    tags[b.id].insert(tag.str());
         }
-        for (const auto& [id, doc] : pack.SpawnRuleDocuments()) {
-            const auto& body = doc["minecraft:spawn_rules"];
-            const auto pop = body["description"]["population_control"].String();
-            for (const auto& c : body["conditions"].items) {
+        for (const auto& [id, document] : pack.SpawnRuleDocuments()) {
+            const V body = document.root()["minecraft:spawn_rules"];
+            const auto pop = body["description"]["population_control"].str();
+            for (const auto& c : body["conditions"].items()) {
                 Rule r;
                 r.type = id;
                 if (pop == "monster")
@@ -144,35 +144,36 @@ namespace perlin::server::bedrock {
                     ++unsupported;
                     continue;
                 }
-                r.weight =
-                    static_cast<int>(std::clamp<int64_t>(c["minecraft:weight"]["default"].Int(1), 0, 100000));
+                r.weight = static_cast<int>(
+                    std::clamp<int64_t>(c["minecraft:weight"]["default"].int64(1), 0, 100000));
                 if (!r.weight)
                     continue;
                 const auto& herd = c["minecraft:herd"];
                 // Variant events are not executed by the actor engine; preserve the herd size bounds.
-                if (herd.IsArray() && !herd.items.empty()) {
+                if (herd.isArray() && !herd.empty()) {
                     r.minCount = 64;
                     r.maxCount = 1;
-                    for (const auto& h : herd.items) {
+                    for (const auto& h : herd.items()) {
                         r.minCount = std::min(
-                            r.minCount, static_cast<int>(std::clamp<int64_t>(h["min_size"].Int(1), 1, 64)));
+                            r.minCount, static_cast<int>(std::clamp<int64_t>(h["min_size"].int64(1), 1, 64)));
                         r.maxCount = std::max(r.maxCount, static_cast<int>(std::clamp<int64_t>(
-                                                              h["max_size"].Int(r.minCount), 1, 64)));
+                                                              h["max_size"].int64(r.minCount), 1, 64)));
                     }
                 } else {
-                    r.minCount = static_cast<int>(std::clamp<int64_t>(herd["min_size"].Int(1), 1, 64));
+                    r.minCount = static_cast<int>(std::clamp<int64_t>(herd["min_size"].int64(1), 1, 64));
                     r.maxCount = static_cast<int>(
-                        std::clamp<int64_t>(herd["max_size"].Int(r.minCount), r.minCount, 64));
+                        std::clamp<int64_t>(herd["max_size"].int64(r.minCount), r.minCount, 64));
                 }
                 r.maxCount = std::max(r.minCount, r.maxCount);
                 const auto& density = c["minecraft:density_limit"];
-                r.surfaceLimit = static_cast<int>(std::clamp<int64_t>(density["surface"].Int(-1), -1, 10000));
+                r.surfaceLimit =
+                    static_cast<int>(std::clamp<int64_t>(density["surface"].int64(-1), -1, 10000));
                 r.undergroundLimit =
-                    static_cast<int>(std::clamp<int64_t>(density["underground"].Int(-1), -1, 10000));
-                for (const auto& v : c["minecraft:permute_type"].items) {
-                    const int w = static_cast<int>(std::clamp<int64_t>(v["weight"].Int(0), 0, 100000));
+                    static_cast<int>(std::clamp<int64_t>(density["underground"].int64(-1), -1, 10000));
+                for (const auto& v : c["minecraft:permute_type"].items()) {
+                    const int w = static_cast<int>(std::clamp<int64_t>(v["weight"].int64(0), 0, 100000));
                     if (w)
-                        r.variants.push_back({v["entity_type"].String(id), w});
+                        r.variants.push_back({v["entity_type"].str(id), w});
                 }
                 r.condition = c;
                 const size_t index = rules.size();
@@ -201,11 +202,10 @@ namespace perlin::server::bedrock {
             !InRange(c["minecraft:distance_filter"], ctx.playerDistance, 0, 1e9))
             return false;
         const auto& d = c["minecraft:difficulty_filter"];
-        if (ctx.difficulty < Difficulty(d["min"].String(), 0) ||
-            ctx.difficulty > Difficulty(d["max"].String(), 3))
+        if (ctx.difficulty < Difficulty(d["min"].str(), 0) || ctx.difficulty > Difficulty(d["max"].str(), 3))
             return false;
         const auto& allowed = c["minecraft:spawns_on_block_filter"];
-        if (!allowed.IsNull() && !BlockListed(allowed, ctx.ground))
+        if (!allowed.isNull() && !BlockListed(allowed, ctx.ground))
             return false;
         if (BlockListed(c["minecraft:spawns_on_block_prevented_filter"], ctx.ground))
             return false;

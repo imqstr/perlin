@@ -44,14 +44,16 @@ namespace perlin::server::vanilla {
         b->dimension = dimension;
         b->pack = DataPack::Embedded();
         const std::string name = dimension == kNether ? "nether" : "end";
-        json::Value settings;
-        if (!json::Parse(b->pack->Read("worldgen/noise_settings/" + name + ".json"), settings)) {
+        const auto document =
+            json::Document::Parse(b->pack->Read("worldgen/noise_settings/" + name + ".json"));
+        const json::View settings = json::Root(document);
+        if (!document) {
             error = "the built-in data has no noise_settings/" + name + ".json";
             return nullptr;
         }
         const int64_t seed = static_cast<int64_t>(config.seed);
-        b->graph = std::make_unique<DensityGraph>(*b->pack, seed, settings["legacy_random_source"].Bool());
-        const json::Value& router = settings["noise_router"];
+        b->graph = std::make_unique<DensityGraph>(*b->pack, seed, settings["legacy_random_source"].boolean());
+        json::View router = settings["noise_router"];
         if (dimension == kNether) {
             auto node = std::make_shared<DfNode>();
             node->op = DfNode::Op::NetherDensity;
@@ -88,22 +90,18 @@ namespace perlin::server::vanilla {
             b->erosion = std::move(islands);
         } else
             b->erosion = b->graph->Inline(router["erosion"]);
-        json::Value zero;
-        zero.kind = json::Value::Kind::Number;
-        zero.number = 0.0;
-        b->zero = b->graph->Inline(zero);
+        const json::Node zero(0.0);
+        b->zero = b->graph->Inline(json::View(&zero));
         if (!b->finalDensity) {
             error = "noise_settings/" + name + ".json has no final_density";
             return nullptr;
         }
-        b->seaLevel = static_cast<int>(settings["sea_level"].Int(dimension == kNether ? 32 : 0));
-        b->genMinY = static_cast<int>(settings["noise"]["min_y"].Int(0));
-        b->genHeight = static_cast<int>(settings["noise"]["height"].Int(128));
+        b->seaLevel = static_cast<int>(settings["sea_level"].int64(dimension == kNether ? 32 : 0));
+        b->genMinY = static_cast<int>(settings["noise"]["min_y"].int64(0));
+        b->genHeight = static_cast<int>(settings["noise"]["height"].int64(128));
         const BlockCatalog& catalog = BlockCatalog::Instance();
-        const std::string block =
-            settings["default_block"]["Name"].String(settings["default_block"].String());
-        const std::string fluid =
-            settings["default_fluid"]["Name"].String(settings["default_fluid"].String());
+        const std::string block = settings["default_block"]["Name"].str(settings["default_block"].str());
+        const std::string fluid = settings["default_fluid"]["Name"].str(settings["default_fluid"].str());
         b->defaultBlock = catalog.DefaultBlock(block.starts_with("minecraft:") ? block.substr(10) : block);
         b->lava = catalog.DefaultBlock("lava");
         b->aquifers.disabled = true;

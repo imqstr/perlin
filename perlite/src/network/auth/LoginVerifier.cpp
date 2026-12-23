@@ -1,8 +1,9 @@
-#include "common/TaskGroup.hpp"
 #include "network/auth/LoginVerifier.hpp"
 
-#include "common/Https.hpp"
+#include "util/Base64.hpp"
+#include "network/Http.hpp"
 #include "util/JsonText.hpp"
+#include "util/TaskGroup.hpp"
 
 #include <openssl/bn.h>
 #include <openssl/ecdsa.h>
@@ -37,7 +38,7 @@ namespace perlin::server::auth {
         using Pkey = std::unique_ptr<EVP_PKEY, PkeyFree>;
 
         Pkey LoadKey(const std::string& b64) {
-            const std::string der = json::Base64UrlDecode(b64);
+            const std::string der = base64::Decode(b64);
             const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());
             return Pkey(d2i_PUBKEY(nullptr, &p, static_cast<long>(der.size())));
         }
@@ -69,7 +70,7 @@ namespace perlin::server::auth {
 
         struct Jwt {
             std::string signingInput, signature, x5u;
-            json::Value payload;
+            json::Document payload;
         };
 
         bool Split(const std::string& token, Jwt& out) {
@@ -77,25 +78,28 @@ namespace perlin::server::auth {
             const size_t b = a == std::string::npos ? a : token.find('.', a + 1);
             if (b == std::string::npos)
                 return false;
-            json::Value header;
-            if (!json::Parse(json::Base64UrlDecode(token.substr(0, a)), header))
+            const auto headerDocument = json::Document::Parse(base64::Decode(token.substr(0, a)));
+            const json::View header = json::Root(headerDocument);
+            if (!headerDocument)
                 return false;
-            if (header["alg"].String() != "ES384")
+            if (header["alg"].str() != "ES384")
                 return false;
-            out.x5u = header["x5u"].String();
-            if (!json::Parse(json::Base64UrlDecode(token.substr(a + 1, b - a - 1)), out.payload))
+            out.x5u = header["x5u"].str();
+            auto payload = json::Document::Parse(base64::Decode(token.substr(a + 1, b - a - 1)));
+            if (!payload)
                 return false;
+            out.payload = std::move(*payload);
             out.signingInput = token.substr(0, b);
-            out.signature = json::Base64UrlDecode(token.substr(b + 1));
+            out.signature = base64::Decode(token.substr(b + 1));
             return !out.x5u.empty();
         }
 
-        bool InTime(const json::Value& payload) {
+        bool InTime(json::View payload) {
             const int64_t now = Now();
             constexpr int64_t kSlack = 300;
-            if (payload["nbf"].kind == json::Value::Kind::Number && now + kSlack < payload["nbf"].Int())
+            if (payload["nbf"].isNumber() && now + kSlack < payload["nbf"].int64())
                 return false;
-            if (payload["exp"].kind == json::Value::Kind::Number && now - kSlack > payload["exp"].Int())
+            if (payload["exp"].isNumber() && now - kSlack > payload["exp"].int64())
                 return false;
             return true;
         }
@@ -117,7 +121,7 @@ namespace perlin::server::auth {
         }
 
         Pkey RsaKey(const std::string& nB64, const std::string& eB64) {
-            const std::string n = json::Base64UrlDecode(nB64), e = json::Base64UrlDecode(eB64);
+            const std::string n = base64::Decode(nB64), e = base64::Decode(eB64);
             if (n.empty() || e.empty())
                 return nullptr;
             BIGNUM* bn = BN_bin2bn(reinterpret_cast<const unsigned char*>(n.data()),
@@ -142,7 +146,7 @@ namespace perlin::server::auth {
         }
 
         Pkey EcKey(const std::string& xB64, const std::string& yB64) {
-            const std::string x = json::Base64UrlDecode(xB64), y = json::Base64UrlDecode(yB64);
+            const std::string x = base64::Decode(xB64), y = base64::Decode(yB64);
             if (x.size() != 48 || y.size() != 48)
                 return nullptr;
             std::string point;
@@ -233,26 +237,27 @@ namespace perlin::server::auth {
                 out.error = "malformed multiplayer token";
                 return out;
             }
-            json::Value header, payload;
-            if (!json::Parse(json::Base64UrlDecode(token.substr(0, a)), header) ||
-                !json::Parse(json::Base64UrlDecode(token.substr(a + 1, b - a - 1)), payload)) {
+            const auto headerDocument = json::Document::Parse(base64::Decode(token.substr(0, a)));
+            const auto payloadDocument =
+                json::Document::Parse(base64::Decode(token.substr(a + 1, b - a - 1)));
+            const json::View header = json::Root(headerDocument), payload = json::Root(payloadDocument);
+            if (!headerDocument || !payloadDocument) {
                 out.error = "malformed multiplayer token";
                 return out;
             }
-            out.cpk = payload["cpk"].String();
+            out.cpk = payload["cpk"].str();
             if (out.cpk.empty()) {
                 out.error = "the multiplayer token names no client key";
                 return out;
             }
             out.parsed = true;
-            out.xuid = payload["xid"].String();
-            out.name = payload["xname"].String();
-            out.uuid = payload["leguuid"].String();
+            out.xuid = payload["xid"].str();
+            out.name = payload["xname"].str();
+            out.uuid = payload["leguuid"].str();
             if (out.uuid.empty() && !out.xuid.empty())
                 out.uuid = UuidFromXuid(out.xuid);
-            const std::string alg = header["alg"].String(), kid = header["kid"].String();
-            const std::string input = token.substr(0, b),
-                              signature = json::Base64UrlDecode(token.substr(b + 1));
+            const std::string alg = header["alg"].str(), kid = header["kid"].str();
+            const std::string input = token.substr(0, b), signature = base64::Decode(token.substr(b + 1));
             std::shared_ptr<TokenKey> key;
             std::string issuer;
             {
@@ -265,12 +270,12 @@ namespace perlin::server::auth {
                     key = store.keys.begin()->second;
             }
             bool audience = false;
-            const json::Value& aud = payload["aud"];
-            if (aud.IsString())
-                audience = aud.text == "api://auth-minecraft-services/multiplayer";
-            for (const json::Value& v : aud.items)
-                audience |= v.String() == "api://auth-minecraft-services/multiplayer";
-            std::string iss = payload["iss"].String();
+            json::View aud = payload["aud"];
+            if (aud.isString())
+                audience = aud.str() == "api://auth-minecraft-services/multiplayer";
+            for (json::View v : aud.items())
+                audience |= v.str() == "api://auth-minecraft-services/multiplayer";
+            std::string iss = payload["iss"].str();
             while (!iss.empty() && iss.back() == '/')
                 iss.pop_back();
             std::string want = issuer;
@@ -327,25 +332,27 @@ namespace perlin::server::auth {
     Login VerifyLogin(const std::string& identityJson, const std::string& clientToken,
                       const std::vector<std::string>& rootKeys) {
         Login out;
-        json::Value identity;
-        if (!json::Parse(identityJson, identity)) {
+        const auto identityDocument = json::Document::Parse(identityJson);
+        const json::View identity = json::Root(identityDocument);
+        if (!identityDocument) {
             out.error = "the identity is not json";
             return out;
         }
         std::vector<std::string> chain;
-        const json::Value* source = &identity;
-        json::Value inner;
-        if (identity["Certificate"].IsString()) {
-            if (!json::Parse(identity["Certificate"].text, inner)) {
+        json::View source = identity;
+        std::optional<json::Document> certificate;
+        if (identity["Certificate"].isString()) {
+            certificate = json::Document::Parse(identity["Certificate"].str());
+            if (!certificate) {
                 out.error = "the certificate is not json";
                 return out;
             }
-            source = &inner;
+            source = certificate->root();
         }
-        for (const json::Value& t : (*source)["chain"].items)
-            if (!t.String().empty())
-                chain.push_back(t.String());
-        const std::string tokenText = identity["Token"].String();
+        for (json::View t : source["chain"].items())
+            if (!t.str().empty())
+                chain.push_back(t.str());
+        const std::string tokenText = identity["Token"].str();
         if (!tokenText.empty()) {
             const TokenLogin token = ParseToken(tokenText);
             if (!token.parsed) {
@@ -362,8 +369,9 @@ namespace perlin::server::auth {
             out.chainValid = true;
             Jwt client;
             if (Split(clientToken, client) && client.x5u == out.clientKey &&
-                VerifyEs384(client.signingInput, client.signature, out.clientKey) && InTime(client.payload)) {
-                out.clientData = client.payload;
+                VerifyEs384(client.signingInput, client.signature, out.clientKey) &&
+                InTime(client.payload.root())) {
+                out.clientData = std::move(client.payload);
                 out.clientDataValid = true;
             } else {
                 out.chainValid = false;
@@ -399,7 +407,7 @@ namespace perlin::server::auth {
                             " is not signed by the key the previous link named";
                 return out;
             }
-            if (!VerifyEs384(jwt.signingInput, jwt.signature, jwt.x5u) || !InTime(jwt.payload)) {
+            if (!VerifyEs384(jwt.signingInput, jwt.signature, jwt.x5u) || !InTime(jwt.payload.root())) {
                 out.error =
                     "certificate link " + std::to_string(i) + " has a bad signature or is out of date";
                 return out;
@@ -407,15 +415,15 @@ namespace perlin::server::auth {
             for (const std::string& root : rootKeys)
                 if (jwt.x5u == root)
                     rooted = true;
-            const json::Value& extra = jwt.payload["extraData"];
-            if (extra.IsObject()) {
+            json::View extra = jwt.payload.root()["extraData"];
+            if (extra.isObject()) {
                 Identity& dst = rooted ? verified : claimed;
-                dst.name = extra["displayName"].String();
-                dst.xuid = extra["XUID"].String();
-                dst.uuid = extra["identity"].String();
+                dst.name = extra["displayName"].str();
+                dst.xuid = extra["XUID"].str();
+                dst.uuid = extra["identity"].str();
                 dst.found = true;
             }
-            expectedKey = jwt.payload["identityPublicKey"].String();
+            expectedKey = jwt.payload.root()["identityPublicKey"].str();
             if (expectedKey.empty()) {
                 out.error = "certificate link " + std::to_string(i) + " names no key";
                 return out;
@@ -435,8 +443,9 @@ namespace perlin::server::auth {
 
         Jwt client;
         if (Split(clientToken, client) && client.x5u == out.clientKey &&
-            VerifyEs384(client.signingInput, client.signature, out.clientKey) && InTime(client.payload)) {
-            out.clientData = client.payload;
+            VerifyEs384(client.signingInput, client.signature, out.clientKey) &&
+            InTime(client.payload.root())) {
+            out.clientData = std::move(client.payload);
             out.clientDataValid = true;
         } else {
             out.chainValid = false;
@@ -478,20 +487,22 @@ namespace perlin::server::auth {
             error = "the offer carries no identity assertion";
             return false;
         }
-        json::Value envelope, assertion;
-        if (!json::Parse(json::Base64UrlDecode(assertionAttr), envelope) ||
-            !json::Parse(envelope["assertion"].String(), assertion)) {
+        const auto envelope = json::Document::Parse(base64::Decode(assertionAttr));
+        const auto assertionDocument =
+            envelope ? json::Document::Parse(envelope->root()["assertion"].str()) : std::nullopt;
+        const json::View assertion = json::Root(assertionDocument);
+        if (!assertionDocument) {
             error = "the identity assertion is malformed";
             return false;
         }
-        const std::string fps = assertion["fingerprints"].String();
+        const std::string fps = assertion["fingerprints"].str();
         const size_t gap = fps.find("..");
         if (gap == std::string::npos) {
             error = "the fingerprint signature is malformed";
             return false;
         }
         const std::string signingInput = fps.substr(0, gap) + "." + B64UrlEncode(payload);
-        if (!VerifyEs384(signingInput, json::Base64UrlDecode(fps.substr(gap + 2)), clientKey)) {
+        if (!VerifyEs384(signingInput, base64::Decode(fps.substr(gap + 2)), clientKey)) {
             error = "the offer's fingerprints are not signed by the player's key";
             return false;
         }
@@ -505,18 +516,18 @@ namespace perlin::server::auth {
 #endif
 
 namespace perlin::server::auth {
-    void SetTokenKeys(const std::string& issuer, const json::Value& jwks) {
+    void SetTokenKeys(const std::string& issuer, json::View jwks) {
         std::map<std::string, std::shared_ptr<TokenKey>> keys;
-        for (const json::Value& k : jwks["keys"].items) {
+        for (json::View k : jwks["keys"].items()) {
             auto key = std::make_shared<TokenKey>();
-            key->kty = k["kty"].String();
-            key->alg = k["alg"].String();
+            key->kty = k["kty"].str();
+            key->alg = k["alg"].str();
             if (key->kty == "RSA")
-                key->key = RsaKey(k["n"].String(), k["e"].String());
+                key->key = RsaKey(k["n"].str(), k["e"].str());
             else if (key->kty == "EC")
-                key->key = EcKey(k["x"].String(), k["y"].String());
+                key->key = EcKey(k["x"].str(), k["y"].str());
             if (key->key)
-                keys[k["kid"].String()] = std::move(key);
+                keys[k["kid"].str()] = std::move(key);
         }
         TokenStore& store = Tokens();
         std::lock_guard lock(store.mutex);
@@ -531,42 +542,27 @@ namespace perlin::server::auth {
         return !store.keys.empty();
     }
 
-#ifdef PERLITE_HAS_SSL
     namespace {
-        // The shared HTTPS client (system roots on every platform; a clean failure in builds
-        // without sockets, such as the web one).
-        bool HttpsGet(const std::string& url, std::string& body) {
-            https::Response r;
-            if (!https::Get(url, r, nullptr) || r.status != 200)
-                return false;
-            body = std::move(r.body);
-            return true;
+        std::optional<json::Document> Fetch(const std::string& url) {
+            if (!url.starts_with("https://")) {
+                return std::nullopt;
+            }
+            const http::Response r = http::GetUrl(url, {}, 15);
+            return r.status == 200 ? json::Document::Parse(r.body) : std::nullopt;
         }
 
         bool RefreshTokenKeys() {
-            std::string body;
-            if (!HttpsGet(
-                    "https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.26.70",
-                    body))
-                return false;
-            json::Value discovery;
-            if (!json::Parse(body, discovery))
-                return false;
+            const auto discovery = Fetch(
+                "https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.26.70");
             std::string issuer =
-                discovery["result"]["serviceEnvironments"]["auth"]["prod"]["issuer"].String();
-            if (issuer.empty())
-                return false;
+                json::Root(discovery)["result"]["serviceEnvironments"]["auth"]["prod"]["issuer"].str();
             while (!issuer.empty() && issuer.back() == '/')
                 issuer.pop_back();
-            json::Value config;
-            if (!HttpsGet(issuer + "/.well-known/openid-configuration", body) || !json::Parse(body, config))
+            const auto config = Fetch(issuer + "/.well-known/openid-configuration");
+            const auto keys = Fetch(json::Root(config)["jwks_uri"].str());
+            if (!keys)
                 return false;
-            const std::string jwksUri = config["jwks_uri"].String();
-            json::Value jwks;
-            if (jwksUri.empty() || !HttpsGet(jwksUri, body) || !json::Parse(body, jwks))
-                return false;
-            const std::string configIssuer = config["issuer"].String();
-            SetTokenKeys(configIssuer.empty() ? issuer : configIssuer, jwks);
+            SetTokenKeys(config->root()["issuer"].str(issuer), keys->root());
             return TokenKeysReady();
         }
     }
@@ -588,7 +584,4 @@ namespace perlin::server::auth {
             }
         });
     }
-#else
-    void StartTokenKeyRefresh() {}
-#endif
 }

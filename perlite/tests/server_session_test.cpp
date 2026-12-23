@@ -2,7 +2,7 @@
 #include "protocol/NbtTree.hpp"
 #include "test_auth.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "server/commands/Commands.hpp"
 #include "server/Server.hpp"
 #include "network/session/Session.hpp"

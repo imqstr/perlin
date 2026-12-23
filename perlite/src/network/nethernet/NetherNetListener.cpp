@@ -1,4 +1,4 @@
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "server/Server.hpp"
 #include "network/Connection.hpp"
@@ -465,17 +465,18 @@ namespace perlin::server {
             }
 
             std::string LanServerData() {
-                json::Value v;
-                if (!json::Parse(infoJson(), v))
+                const auto document = json::Document::Parse(infoJson());
+                const json::View v = json::Root(document);
+                if (!document)
                     return {};
                 nethernet::lan::ServerData d;
-                d.serverName = v["name"].String();
-                d.protocol = static_cast<int32_t>(v["protocol"].Int());
-                d.version = v["version"].String();
-                d.levelName = v["level"].String();
-                d.playerCount = static_cast<int32_t>(v["players"].Int());
-                d.maxPlayerCount = static_cast<int32_t>(v["maxPlayers"].Int());
-                d.gameType = static_cast<int32_t>(v["gameType"].Int());
+                d.serverName = v["name"].str();
+                d.protocol = static_cast<int32_t>(v["protocol"].int64());
+                d.version = v["version"].str();
+                d.levelName = v["level"].str();
+                d.playerCount = static_cast<int32_t>(v["players"].int64());
+                d.maxPlayerCount = static_cast<int32_t>(v["maxPlayers"].int64());
+                d.gameType = static_cast<int32_t>(v["gameType"].int64());
                 d.acceptsOnlineAuth = true;
                 d.acceptsSelfSignedAuth = !config.xboxAuth;
                 d.nonce = lanNonce;

@@ -4,7 +4,7 @@
 #include "world/crafting/Recipes.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "world/inventory/Inventory.hpp"
 #include "world/level/block/BlockCatalog.hpp"
@@ -188,17 +188,8 @@ namespace perlin::server {
             return j + "]}";
         }
 
-        std::string ValueText(const json::Value& v) {
-            switch (v.kind) {
-            case json::Value::Kind::Bool:
-                return v.boolean ? "true" : "false";
-            case json::Value::Kind::Number:
-                return Num(v.number);
-            case json::Value::Kind::String:
-                return v.text;
-            default:
-                return {};
-            }
+        std::string ValueText(json::View v) {
+            return v.isNumber() ? Num(v.number()) : v.text();
         }
     }
 
@@ -1590,16 +1581,16 @@ namespace perlin::server {
         abi::EventFormResponse e;
         e.player = who.Id();
         e.form = form;
-        json::Value v;
-        const bool parsed = !data.empty() && json::Parse(data, v);
-        e.closed = !parsed || v.kind == json::Value::Kind::Null;
+        const auto answer = json::Document::Parse(data);
+        const json::View v = json::Root(answer);
+        e.closed = v.isNull();
         if (!e.closed) {
             if (kind == abi::FormKind::Message)
-                e.button = v.kind == json::Value::Kind::Bool ? (v.boolean ? 0 : 1) : -1;
+                e.button = v.isBool() ? (v.boolean() ? 0 : 1) : -1;
             else if (kind == abi::FormKind::Menu)
-                e.button = v.kind == json::Value::Kind::Number ? static_cast<int32_t>(v.number) : -1;
-            else if (v.kind == json::Value::Kind::Array)
-                for (const json::Value& item : v.items)
+                e.button = v.isNumber() ? static_cast<int32_t>(v.number()) : -1;
+            else if (v.isArray())
+                for (json::View item : v.items())
                     e.values.push_back(ValueText(item));
         }
         plugins->Dispatch<abi::Event::FormResponse>(e);

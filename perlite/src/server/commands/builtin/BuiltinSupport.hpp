@@ -1,7 +1,7 @@
 #pragma once
 
 #include "server/commands/Commands.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "server/Server.hpp"
 #include "world/actor/mob/MobDef.hpp"
@@ -59,28 +59,17 @@ namespace perlin::server {
             }
         }
 
-        inline void CollectText(const json::Value& v, std::string& out) {
-            switch (v.kind) {
-            case json::Value::Kind::String:
-                out += v.text;
-                break;
-            case json::Value::Kind::Number:
-                out += std::to_string(static_cast<long long>(v.number));
-                break;
-            case json::Value::Kind::Array:
-                for (const json::Value& e : v.items)
-                    CollectText(e, out);
-                break;
-            case json::Value::Kind::Object:
-                if (v["text"].IsString())
-                    out += v["text"].text;
-                else if (v["translate"].IsString())
-                    out += v["translate"].text;
-                for (const json::Value& e : v["extra"].items)
-                    CollectText(e, out);
-                break;
-            default:
-                break;
+        inline void CollectText(json::View v, std::string& out) {
+            if (v.isNumber()) {
+                out += std::to_string(v.int64());
+            }
+            out += v.str();
+            out += v["text"].str(v["translate"].str());
+            for (json::View e : v.items()) {
+                CollectText(e, out);
+            }
+            for (json::View e : v["extra"].items()) {
+                CollectText(e, out);
             }
         }
 
@@ -88,8 +77,9 @@ namespace perlin::server {
             const std::string t = str::Trim(raw);
             if (t.empty() || (t[0] != '{' && t[0] != '[' && t[0] != '"'))
                 return t;
-            json::Value v;
-            if (!json::Parse(t, v))
+            const auto document = json::Document::Parse(t);
+            const json::View v = json::Root(document);
+            if (!document)
                 return t;
             std::string out;
             CollectText(v, out);

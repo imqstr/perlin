@@ -15,6 +15,7 @@
 #include <iterator>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <optional>
 #include <set>
 #include <unordered_map>
@@ -32,7 +33,7 @@ namespace perlin::server::bedrock {
         return noise.Sum2d(x, z);
     }
     namespace {
-        using V = json::Value;
+        using V = json::View;
         using Tags = std::set<std::string, std::less<>>;
         constexpr int MaxIterations = 512;
         constexpr int MaxDepth = 16;
@@ -41,11 +42,11 @@ namespace perlin::server::bedrock {
         constexpr int ViewSide = 16 + 2 * MaxReach;
 
         std::optional<bool> MatchBiome(const V& f, const Tags& tags) {
-            if (f.IsNull())
+            if (f.isNull())
                 return true;
-            if (f.IsArray()) {
+            if (f.isArray()) {
                 bool all = true;
-                for (const auto& v : f.items) {
+                for (const auto& v : f.items()) {
                     auto b = MatchBiome(v, tags);
                     if (!b)
                         return {};
@@ -53,13 +54,13 @@ namespace perlin::server::bedrock {
                 }
                 return all;
             }
-            if (!f.IsObject())
+            if (!f.isObject())
                 return {};
-            if (f.members.contains("test")) {
-                if (f["test"].String() != "has_biome_tag" || !f["value"].IsString())
+            if (f.contains("test")) {
+                if (f["test"].str() != "has_biome_tag" || !f["value"].isString())
                     return {};
-                bool has = tags.contains(f["value"].text);
-                auto op = f["operator"].String("==");
+                bool has = tags.contains(f["value"].str());
+                auto op = f["operator"].str("==");
                 if (op == "==" || op == "equals")
                     return has;
                 if (op == "!=" || op == "not")
@@ -67,11 +68,11 @@ namespace perlin::server::bedrock {
                 return {};
             }
             bool result = true;
-            for (const auto& [k, v] : f.members) {
-                if (!v.IsArray() || (k != "any_of" && k != "all_of" && k != "none_of"))
+            for (const auto& [k, v] : f.members()) {
+                if (!v.isArray() || (k != "any_of" && k != "all_of" && k != "none_of"))
                     return {};
                 bool any = false, all = true;
-                for (const auto& child : v.items) {
+                for (const auto& child : v.items()) {
                     auto b = MatchBiome(child, tags);
                     if (!b)
                         return {};
@@ -117,12 +118,12 @@ namespace perlin::server::bedrock {
         // palette, unlike those documents, uses today's separate block names.
         std::optional<BlockSpec> Spec(const V& v) {
             BlockSpec s;
-            if (v.IsString())
-                s.name = v.text;
-            else if (v.IsObject()) {
-                s.name = v["name"].String();
-                if (s.name.empty() && v["tags"].IsString()) {
-                    std::string q = v["tags"].text;
+            if (v.isString())
+                s.name = v.str();
+            else if (v.isObject()) {
+                s.name = v["name"].str();
+                if (s.name.empty() && v["tags"].isString()) {
+                    std::string q = v["tags"].str();
                     if (!q.starts_with("query.any_tag(") || !q.ends_with(')'))
                         return {};
                     for (size_t a = q.find('\''); a != std::string::npos;) {
@@ -155,13 +156,13 @@ namespace perlin::server::bedrock {
                     return s.tags.empty() && !s.gravel ? std::nullopt
                                                        : std::optional<BlockSpec>(std::move(s));
                 }
-                for (const auto& [k, val] : v["states"].members) {
-                    if (val.kind == V::Kind::Bool)
-                        s.states.emplace_back(k, val.boolean);
-                    else if (val.kind == V::Kind::Number)
-                        s.states.emplace_back(k, static_cast<int32_t>(val.Int()));
-                    else if (val.IsString())
-                        s.states.emplace_back(k, val.text);
+                for (const auto& [k, val] : v["states"].members()) {
+                    if (val.isBool())
+                        s.states.emplace_back(k, val.boolean());
+                    else if (val.isNumber())
+                        s.states.emplace_back(k, static_cast<int32_t>(val.int64()));
+                    else if (val.isString())
+                        s.states.emplace_back(k, val.str());
                     else
                         return {};
                 }
@@ -235,8 +236,8 @@ namespace perlin::server::bedrock {
         }
         std::vector<BlockSpec> Specs(const V& v) {
             std::vector<BlockSpec> out;
-            if (v.IsArray()) {
-                for (const auto& item : v.items)
+            if (v.isArray()) {
+                for (const auto& item : v.items())
                     if (auto s = Spec(item))
                         out.push_back(std::move(*s));
             } else if (auto s = Spec(v))
@@ -253,7 +254,7 @@ namespace perlin::server::bedrock {
             });
         }
         bool IsNumber(const V& v) {
-            return v.kind == V::Kind::Number;
+            return v.isNumber();
         }
         // The supported subset of MoLang is deliberately parsed, not evaluated as code.
         // Reject expressions whose noise sources or variables have no implementation.
@@ -261,19 +262,20 @@ namespace perlin::server::bedrock {
             enum Type { Constant, Height, SolidHeight, Random, Invalid } type = Invalid;
             double a = 0, b = 0;
             static std::optional<double> Number(std::string_view s) {
-                V n;
-                if (!json::Parse(std::string(s), n) || !IsNumber(n) || !std::isfinite(n.Number()) ||
-                    std::abs(n.Number()) > 4096)
+                const std::string text(s);
+                char* end = nullptr;
+                const double n = std::strtod(text.c_str(), &end);
+                if (end == text.c_str() || *end || !std::isfinite(n) || std::abs(n) > 4096)
                     return {};
-                return n.Number();
+                return n;
             }
             static Scalar Parse(const V& v, bool height) {
                 if (IsNumber(v))
-                    return std::abs(v.Number()) <= 4096 ? Scalar{Constant, v.Number(), 0} : Scalar{};
-                if (!v.IsString())
+                    return std::abs(v.number()) <= 4096 ? Scalar{Constant, v.number(), 0} : Scalar{};
+                if (!v.isString())
                     return {};
                 std::string t;
-                for (unsigned char c : v.text)
+                for (unsigned char c : v.str())
                     if (!std::isspace(c))
                         t += static_cast<char>(std::tolower(c));
                 if (auto n = Number(t))
@@ -344,12 +346,12 @@ namespace perlin::server::bedrock {
                     return c;
                 }
                 const auto& e = v["extent"];
-                if (!e.IsArray() || e.Size() != 2)
+                if (!e.isArray() || e.size() != 2)
                     return {};
                 auto lo = Scalar::Parse(e[0], surface), hi = Scalar::Parse(e[1], surface);
                 if (!lo.Valid() || !hi.Valid())
                     return {};
-                const auto d = v["distribution"].String();
+                const auto d = v["distribution"].str();
                 Coord c;
                 c.type = d == "uniform"    ? Uniform
                          : d == "triangle" ? Triangle
@@ -409,7 +411,7 @@ namespace perlin::server::bedrock {
                 Distribution out;
                 out.iterationExpr = Scalar::Parse(d["iterations"], false);
                 if (!out.iterationExpr.Valid()) {
-                    auto expr = d["iterations"].String();
+                    auto expr = d["iterations"].str();
                     std::erase_if(expr, [](unsigned char c) {
                         return std::isspace(c);
                     });
@@ -434,28 +436,28 @@ namespace perlin::server::bedrock {
                 out.y = Coord::Parse(d["y"], true);
                 const auto& c = d["scatter_chance"];
                 if (IsNumber(c))
-                    out.chance = std::clamp(c.Number() / 100.0, 0.0, 1.0);
-                else if (c.IsObject() && c["denominator"].Number() > 0) {
-                    out.chance = std::clamp(c["numerator"].Number() / c["denominator"].Number(), 0.0, 1.0);
-                    const auto den = c["denominator"].Number(), num = c["numerator"].Number();
+                    out.chance = std::clamp(c.number() / 100.0, 0.0, 1.0);
+                else if (c.isObject() && c["denominator"].number() > 0) {
+                    out.chance = std::clamp(c["numerator"].number() / c["denominator"].number(), 0.0, 1.0);
+                    const auto den = c["denominator"].number(), num = c["numerator"].number();
                     if (den <= INT32_MAX && den == std::floor(den) && num >= 0 && num <= den &&
                         num == std::floor(num)) {
                         out.chanceDenominator = static_cast<int>(den);
                         out.chanceNumerator = static_cast<int>(num);
                     }
-                } else if (c.IsString() && c.text == "variable.is_legacy ? 0.0 : 100.0")
+                } else if (c.isString() && c.str() == "variable.is_legacy ? 0.0 : 100.0")
                     out.chance = 1;
-                else if (c.IsString() && c.text.starts_with("query.has_biome_tag('bee_habitat') ?") &&
-                         c.text.find("0.035") != std::string::npos)
+                else if (c.isString() && c.str().starts_with("query.has_biome_tag('bee_habitat') ?") &&
+                         c.str().find("0.035") != std::string::npos)
                     out.biomeBeeChance = true;
-                else if (!c.IsNull()) {
+                else if (!c.isNull()) {
                     out.iterations = 0;
                     out.noiseIterations = 0;
                     out.plainsGrassCount = false;
                     out.iterationExpr = {};
                 }
-                out.project = d["project_input_to_floor"].Bool();
-                out.order = d["coordinate_eval_order"].String("xzy");
+                out.project = d["project_input_to_floor"].boolean();
+                out.order = d["coordinate_eval_order"].str("xzy");
                 if (out.order.size() != 3 || out.order.find('x') == std::string::npos ||
                     out.order.find('y') == std::string::npos || out.order.find('z') == std::string::npos) {
                     out.iterations = 0;
@@ -593,15 +595,15 @@ namespace perlin::server::bedrock {
         using WeightedBlocks = std::vector<std::pair<BlockId, int>>;
         WeightedBlocks BlockWeights(const V& v) {
             WeightedBlocks out;
-            if (!v.IsArray()) {
+            if (!v.isArray()) {
                 if (auto id = Block(v))
                     out.emplace_back(*id, 1);
                 return out;
             }
-            for (const auto& item : v.items) {
-                const bool pair = item.IsArray() && item.Size() == 2;
+            for (const auto& item : v.items()) {
+                const bool pair = item.isArray() && item.size() == 2;
                 auto id = Block(pair ? item[0] : item["block"]);
-                const auto weight = (pair ? item[1] : item["weight"]).Int();
+                const auto weight = (pair ? item[1] : item["weight"]).int64();
                 if (!id || weight < 1 || weight > 10000)
                     return {};
                 out.emplace_back(*id, static_cast<int>(weight));
@@ -627,9 +629,10 @@ namespace perlin::server::bedrock {
             }
         };
         Range ReadRange(const V& v, int minimum, int maximum, int fallback) {
-            const int lo =
-                static_cast<int>(std::clamp<int64_t>(v.Int(v["range_min"].Int(fallback)), minimum, maximum));
-            const int hi = static_cast<int>(std::clamp<int64_t>(v.Int(v["range_max"].Int(lo)), lo, maximum));
+            const int lo = static_cast<int>(
+                std::clamp<int64_t>(v.int64(v["range_min"].int64(fallback)), minimum, maximum));
+            const int hi =
+                static_cast<int>(std::clamp<int64_t>(v.int64(v["range_max"].int64(lo)), lo, maximum));
             return {lo, hi};
         }
         struct TemplateCell {
@@ -860,11 +863,11 @@ namespace perlin::server::bedrock {
             return {};
         }
         bool ReadAttachments(const V& v, std::array<std::vector<BlockSpec>, 6>& out) {
-            if (v.IsNull())
+            if (v.isNull())
                 return true;
-            if (!v.IsObject())
+            if (!v.isObject())
                 return false;
-            for (const auto& [key, val] : v.members) {
+            for (const auto& [key, val] : v.members()) {
                 if (key == "auto_rotate" || key == "min_sides_must_attach")
                     continue;
                 auto list = Specs(val);
@@ -958,12 +961,13 @@ namespace perlin::server::bedrock {
         }
         explicit Impl(int64_t s, const Pack& pack)
             : seed(static_cast<uint32_t>(s)), multipliers(LargeFeatureMultipliers(seed)) {
-            for (const auto& [id, doc] : pack.Features()) {
-                if (const V& v = doc["minecraft:ore_feature"]; v.IsObject()) {
+            for (const auto& [id, document] : pack.Features()) {
+                const V doc = document.root();
+                if (const V& v = doc["minecraft:ore_feature"]; v.isObject()) {
                     Feature f{Feature::Ore};
-                    f.count = static_cast<int>(std::clamp<int64_t>(v["count"].Int(), 0, 64));
-                    f.discard = std::clamp(v["discard_chance_on_air_exposure"].Number(), 0.0, 1.0);
-                    for (const auto& rr : v["replace_rules"].items)
+                    f.count = static_cast<int>(std::clamp<int64_t>(v["count"].int64(), 0, 64));
+                    f.discard = std::clamp(v["discard_chance_on_air_exposure"].number(), 0.0, 1.0);
+                    for (const auto& rr : v["replace_rules"].items())
                         if (auto b = Block(rr["places_block"])) {
                             auto may = Specs(rr["may_replace"]);
                             if (!may.empty())
@@ -971,134 +975,136 @@ namespace perlin::server::bedrock {
                         }
                     if (f.count && !f.replace.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:single_block_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:single_block_feature"]; v.isObject()) {
                     Feature f{Feature::Single};
                     f.body = BlockWeights(v["places_block"]);
-                    if (f.body.empty() || v["randomize_rotation"].Bool())
+                    if (f.body.empty() || v["randomize_rotation"].boolean())
                         continue;
                     f.allowed = Specs(v["may_replace"]);
-                    if (v["may_replace"].IsNull())
+                    if (v["may_replace"].isNull())
                         f.allowed.push_back(BlockSpec{"minecraft:air"});
                     f.survive =
-                        v["enforce_survivability_rules"].Bool() || v["enforce_placement_rules"].Bool();
+                        v["enforce_survivability_rules"].boolean() || v["enforce_placement_rules"].boolean();
                     const auto& attach = v["may_attach_to"];
                     if (!ReadAttachments(attach, f.attach) ||
                         !ReadAttachments(v["may_not_attach_to"], f.deny))
                         continue;
                     f.minAttach = static_cast<int>(std::clamp<int64_t>(
-                        attach["min_sides_must_attach"].Int(attach.IsObject() ? 1 : 0), 0, 6));
-                    f.rotate = attach["auto_rotate"].Bool(false);
+                        attach["min_sides_must_attach"].int64(attach.isObject() ? 1 : 0), 0, 6));
+                    f.rotate = attach["auto_rotate"].boolean(false);
                     if (!f.allowed.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:scatter_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:scatter_feature"]; v.isObject()) {
                     Feature f{Feature::Scatter};
                     f.distribution =
-                        Distribution::Parse(v["distribution"].IsObject() ? v["distribution"] : v, false);
-                    f.children.emplace_back(v["places_feature"].String(), 1);
+                        Distribution::Parse(v["distribution"].isObject() ? v["distribution"] : v, false);
+                    f.children.emplace_back(v["places_feature"].str(), 1);
                     if (f.distribution.Valid() && !f.children[0].first.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:weighted_random_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:weighted_random_feature"]; v.isObject()) {
                     Feature f{Feature::Weighted};
-                    for (const auto& child : v["features"].items)
-                        if (child.IsArray() && child.Size() == 2 && child[0].IsString() &&
-                            child[1].Int() > 0 && child[1].Int() <= 100000)
-                            f.children.emplace_back(child[0].text, static_cast<int>(child[1].Int()));
+                    for (const auto& child : v["features"].items())
+                        if (child.isArray() && child.size() == 2 && child[0].isString() &&
+                            child[1].int64() > 0 && child[1].int64() <= 100000)
+                            f.children.emplace_back(child[0].str(), static_cast<int>(child[1].int64()));
                     if (!f.children.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:aggregate_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:aggregate_feature"]; v.isObject()) {
                     Feature f{Feature::Aggregate};
-                    for (const auto& child : v["features"].items)
-                        if (child.IsString())
-                            f.children.emplace_back(child.text, 1);
-                    const auto early = v["early_out"].String("none");
+                    for (const auto& child : v["features"].items())
+                        if (child.isString())
+                            f.children.emplace_back(child.str(), 1);
+                    const auto early = v["early_out"].str("none");
                     if (early != "none" && early != "first_success" && early != "first_failure")
                         continue;
                     f.earlyOut = early == "first_success" ? 1 : early == "first_failure" ? 2 : 0;
                     if (!f.children.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:snap_to_surface_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:snap_to_surface_feature"]; v.isObject()) {
                     Feature f{Feature::Snap};
-                    f.children.emplace_back(v["feature_to_snap"].String(), 1);
+                    f.children.emplace_back(v["feature_to_snap"].str(), 1);
                     f.searchRange =
-                        static_cast<int>(std::clamp<int64_t>(v["vertical_search_range"].Int(), 1, 64));
-                    const auto surface = v["surface"].String();
+                        static_cast<int>(std::clamp<int64_t>(v["vertical_search_range"].int64(), 1, 64));
+                    const auto surface = v["surface"].str();
                     if (surface != "floor" && surface != "ceiling" && surface != "random_horizontal")
                         continue;
                     f.direction = surface == "floor" ? -1 : surface == "ceiling" ? 1 : 0;
-                    f.allowAir = v["allow_air_placement"].Bool(true);
-                    f.allowWater = v["allow_underwater_placement"].Bool();
-                    f.embed = v["embed_in_surface"].Bool();
+                    f.allowAir = v["allow_air_placement"].boolean(true);
+                    f.allowWater = v["allow_underwater_placement"].boolean();
+                    f.embed = v["embed_in_surface"].boolean();
                     f.allowed = Specs(v["allowed_surface_blocks"]);
                     if (!f.children[0].first.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:surface_relative_threshold_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:surface_relative_threshold_feature"]; v.isObject()) {
                     Feature f{Feature::Threshold};
-                    f.children.emplace_back(v["feature_to_place"].String(), 1);
+                    f.children.emplace_back(v["feature_to_place"].str(), 1);
                     f.searchRange = static_cast<int>(
-                        std::clamp<int64_t>(v["minimum_distance_below_surface"].Int(), 0, 384));
+                        std::clamp<int64_t>(v["minimum_distance_below_surface"].int64(), 0, 384));
                     if (!f.children[0].first.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:growing_plant_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:growing_plant_feature"]; v.isObject()) {
                     Feature f{Feature::Grow};
-                    const auto dir = v["growth_direction"].String();
+                    const auto dir = v["growth_direction"].str();
                     if (dir != "UP" && dir != "DOWN")
                         continue;
                     f.direction = dir == "UP" ? 1 : -1;
                     f.body = BlockWeights(v["body_blocks"]);
                     f.head = BlockWeights(v["head_blocks"]);
-                    f.allowWater = v["allow_water"].Bool();
-                    f.ageSet = !v["age"].IsNull();
+                    f.allowWater = v["allow_water"].boolean();
+                    f.ageSet = !v["age"].isNull();
                     f.age = ReadRange(v["age"], 0, 31, 0);
-                    for (const auto& item : v["height_distribution"].items)
-                        if (item.IsArray() && item.Size() == 2 && item[1].Int() > 0 && item[1].Int() < 10000)
+                    for (const auto& item : v["height_distribution"].items())
+                        if (item.isArray() && item.size() == 2 && item[1].int64() > 0 &&
+                            item[1].int64() < 10000)
                             f.heights.emplace_back(ReadRange(item[0], 1, 64, 1),
-                                                   static_cast<int>(item[1].Int()));
+                                                   static_cast<int>(item[1].int64()));
                     if (!f.body.empty() && !f.head.empty() && !f.heights.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:search_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:search_feature"]; v.isObject()) {
                     Feature f{Feature::Search};
-                    f.children.emplace_back(v["places_feature"].String(), 1);
+                    f.children.emplace_back(v["places_feature"].str(), 1);
                     const auto& lo = v["search_volume"]["min"];
                     const auto& hi = v["search_volume"]["max"];
-                    if (!lo.IsArray() || lo.Size() != 3 || !hi.IsArray() || hi.Size() != 3)
+                    if (!lo.isArray() || lo.size() != 3 || !hi.isArray() || hi.size() != 3)
                         continue;
                     auto vec = [](const V& a) {
-                        return IVec3{static_cast<int>(std::clamp<int64_t>(a[0].Int(), -16, 16)),
-                                     static_cast<int>(std::clamp<int64_t>(a[1].Int(), -64, 64)),
-                                     static_cast<int>(std::clamp<int64_t>(a[2].Int(), -16, 16))};
+                        return IVec3{static_cast<int>(std::clamp<int64_t>(a[0].int64(), -16, 16)),
+                                     static_cast<int>(std::clamp<int64_t>(a[1].int64(), -64, 64)),
+                                     static_cast<int>(std::clamp<int64_t>(a[2].int64(), -16, 16))};
                     };
                     f.min = vec(lo);
                     f.max = vec(hi);
                     if (f.min.x > f.max.x || f.min.y > f.max.y || f.min.z > f.max.z)
                         continue;
-                    const auto axis = v["search_axis"].String();
+                    const auto axis = v["search_axis"].str();
                     if (axis != "+y" && axis != "-y")
                         continue;
                     f.direction = axis == "+y" ? 1 : -1;
-                    f.count = static_cast<int>(std::clamp<int64_t>(v["required_successes"].Int(1), 1, 64));
+                    f.count = static_cast<int>(std::clamp<int64_t>(v["required_successes"].int64(1), 1, 64));
                     if (!f.children[0].first.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:vegetation_patch_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:vegetation_patch_feature"]; v.isObject()) {
                     Feature f{Feature::Patch};
                     auto b = Block(v["ground_block"]);
                     if (!b)
                         continue;
                     f.block = *b;
                     f.allowed = Specs(v["replaceable_blocks"]);
-                    f.children.emplace_back(v["vegetation_feature"].String(), 1);
-                    const auto surface = v["surface"].String();
+                    f.children.emplace_back(v["vegetation_feature"].str(), 1);
+                    const auto surface = v["surface"].str();
                     if (surface != "floor" && surface != "ceiling")
                         continue;
                     f.direction = surface == "floor" ? -1 : 1;
                     f.patchRadius = ReadRange(v["horizontal_radius"], 1, 12, 1);
                     f.patchDepth = ReadRange(v["depth"], 1, 8, 1);
-                    f.searchRange = static_cast<int>(std::clamp<int64_t>(v["vertical_range"].Int(5), 1, 32));
-                    f.chance = std::clamp(v["vegetation_chance"].Number(), 0.0, 1.0);
-                    f.edgeChance = std::clamp(v["extra_edge_column_chance"].Number(), 0.0, 1.0);
-                    f.allowWater = v["waterlogged"].Bool();
+                    f.searchRange =
+                        static_cast<int>(std::clamp<int64_t>(v["vertical_range"].int64(5), 1, 32));
+                    f.chance = std::clamp(v["vegetation_chance"].number(), 0.0, 1.0);
+                    f.edgeChance = std::clamp(v["extra_edge_column_chance"].number(), 0.0, 1.0);
+                    f.allowWater = v["waterlogged"].boolean();
                     if (!f.allowed.empty() && !f.children[0].first.empty())
                         features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:multiface_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:multiface_feature"]; v.isObject()) {
                     Feature f{Feature::Multiface};
                     auto block = Block(v["places_block"]);
                     if (!block)
@@ -1109,29 +1115,29 @@ namespace perlin::server::bedrock {
                     f.allowed = Specs(v["can_place_on"]);
                     if (f.allowed.empty())
                         continue;
-                    f.searchRange = static_cast<int>(std::clamp<int64_t>(v["search_range"].Int(1), 1, 32));
-                    f.chance = std::clamp(v["chance_of_spreading"].Number(), 0.0, 1.0);
+                    f.searchRange = static_cast<int>(std::clamp<int64_t>(v["search_range"].int64(1), 1, 32));
+                    f.chance = std::clamp(v["chance_of_spreading"].number(), 0.0, 1.0);
                     for (auto d : kAllDirections)
                         f.faces[static_cast<int>(d)] = v[d == Direction::Down ? "can_place_on_floor"
                                                          : d == Direction::Up ? "can_place_on_ceiling"
                                                                               : "can_place_on_wall"]
-                                                           .Bool();
+                                                           .boolean();
                     if (std::ranges::any_of(f.faces, [](bool b) {
                             return b;
                         }))
                         features.emplace(id, std::move(f));
                 } else if (const V& v = doc["minecraft:partially_exposed_blob_feature"];
-                           v.IsObject() && v["exposed_face"].String() == "up") {
+                           v.isObject() && v["exposed_face"].str() == "up") {
                     Feature f{Feature::Blob};
                     auto b = Block(v["places_block"]);
                     if (!b)
                         continue;
                     f.block = *b;
-                    f.radius =
-                        static_cast<int>(std::clamp<int64_t>(v["placement_radius_around_floor"].Int(), 0, 8));
-                    f.chance = std::clamp(v["placement_probability_per_valid_position"].Number(), 0.0, 1.0);
+                    f.radius = static_cast<int>(
+                        std::clamp<int64_t>(v["placement_radius_around_floor"].int64(), 0, 8));
+                    f.chance = std::clamp(v["placement_probability_per_valid_position"].number(), 0.0, 1.0);
                     features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:geode_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:geode_feature"]; v.isObject()) {
                     Feature f{Feature::Geode};
                     Feature::GeodeSettings g;
                     bool valid = true;
@@ -1145,7 +1151,7 @@ namespace perlin::server::bedrock {
                         }
                         g.layers[i++] = *b;
                     }
-                    for (const auto& entry : v["inner_placements"].items) {
+                    for (const auto& entry : v["inner_placements"].items()) {
                         auto b = Block(entry);
                         if (!b) {
                             valid = false;
@@ -1156,57 +1162,58 @@ namespace perlin::server::bedrock {
                     if (!valid || g.buds.empty())
                         continue;
                     auto range = [&](const char* lo, const char* hi, int min, int max, int fallback) {
-                        int a = static_cast<int>(std::clamp<int64_t>(v[lo].Int(fallback), min, max));
-                        return Range{a, static_cast<int>(std::clamp<int64_t>(v[hi].Int(a), a, max))};
+                        int a = static_cast<int>(std::clamp<int64_t>(v[lo].int64(fallback), min, max));
+                        return Range{a, static_cast<int>(std::clamp<int64_t>(v[hi].int64(a), a, max))};
                     };
                     g.wall = range("min_outer_wall_distance", "max_outer_wall_distance", 4, 9, 4);
                     g.points = range("min_distribution_points", "max_distribution_points", 1, 8, 3);
                     g.offset = range("min_point_offset", "max_point_offset", 0, 5, 1);
-                    g.maxRadius = static_cast<int>(std::clamp<int64_t>(v["max_radius"].Int(16), 4, 16));
+                    g.maxRadius = static_cast<int>(std::clamp<int64_t>(v["max_radius"].int64(16), 4, 16));
                     g.invalid =
-                        static_cast<int>(std::clamp<int64_t>(v["invalid_blocks_threshold"].Int(1), 0, 32));
-                    g.crackChance = std::clamp(v["generate_crack_chance"].Number(), 0.0, 1.0);
-                    g.crackSize = std::clamp(v["base_crack_size"].Number(), 0.0, 3.0);
-                    g.crackOffset = std::clamp(v["crack_point_offset"].Number(), 0.0, 4.0);
-                    g.noise = std::clamp(v["noise_multiplier"].Number(), 0.0, 0.1);
-                    g.budChance = std::clamp(v["use_potential_placements_chance"].Number(), 0.0, 1.0);
-                    g.alternateChance = std::clamp(v["use_alternate_layer0_chance"].Number(), 0.0, 1.0);
-                    g.requireAlternate = v["placements_require_layer0_alternate"].Bool(true);
+                        static_cast<int>(std::clamp<int64_t>(v["invalid_blocks_threshold"].int64(1), 0, 32));
+                    g.crackChance = std::clamp(v["generate_crack_chance"].number(), 0.0, 1.0);
+                    g.crackSize = std::clamp(v["base_crack_size"].number(), 0.0, 3.0);
+                    g.crackOffset = std::clamp(v["crack_point_offset"].number(), 0.0, 4.0);
+                    g.noise = std::clamp(v["noise_multiplier"].number(), 0.0, 0.1);
+                    g.budChance = std::clamp(v["use_potential_placements_chance"].number(), 0.0, 1.0);
+                    g.alternateChance = std::clamp(v["use_alternate_layer0_chance"].number(), 0.0, 1.0);
+                    g.requireAlternate = v["placements_require_layer0_alternate"].boolean(true);
                     f.geode = std::move(g);
                     features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:structure_template_feature"]; v.IsObject()) {
+                } else if (const V& v = doc["minecraft:structure_template_feature"]; v.isObject()) {
                     Feature f{Feature::Template};
-                    if (v["adjustment_radius"].Int() != 0)
+                    if (v["adjustment_radius"].int64() != 0)
                         continue;
-                    f.native = ReadTemplate(pack, v["structure_name"].String());
+                    f.native = ReadTemplate(pack, v["structure_name"].str());
                     if (!f.native || f.native->cells.empty())
                         continue;
-                    f.rotate = v["rotate_around_center"].Bool();
-                    f.minHeight = static_cast<int>(std::clamp<int64_t>(v["ground_level"].Int(), -32, 32));
+                    f.rotate = v["rotate_around_center"].boolean();
+                    f.minHeight = static_cast<int>(std::clamp<int64_t>(v["ground_level"].int64(), -32, 32));
                     const auto& c = v["constraints"];
-                    f.leveled = c["leveled"].IsObject();
-                    f.unburied = c["unburied"].IsObject();
+                    f.leveled = c["leveled"].isObject();
+                    f.unburied = c["unburied"].isObject();
                     f.count =
-                        static_cast<int>(std::clamp<int64_t>(c["leveled"]["max_steepness"].Int(2), 0, 32));
+                        static_cast<int>(std::clamp<int64_t>(c["leveled"]["max_steepness"].int64(2), 0, 32));
                     f.allowed = Specs(c["block_intersection"]["block_allowlist"]);
                     f.solidOnly =
-                        c["block_intersection"]["only_check_intersection_for_motion_blocking_blocks"].Bool();
-                    if (c["block_intersection"].IsObject() && f.allowed.empty())
+                        c["block_intersection"]["only_check_intersection_for_motion_blocking_blocks"]
+                            .boolean();
+                    if (c["block_intersection"].isObject() && f.allowed.empty())
                         continue;
                     features.emplace(id, std::move(f));
-                } else if (const V& v = doc["minecraft:tree_feature"]; v.IsObject()) {
-                    const V& trunk = v["trunk"].IsObject()          ? v["trunk"]
-                                     : v["acacia_trunk"].IsObject() ? v["acacia_trunk"]
-                                     : v["fancy_trunk"].IsObject()  ? v["fancy_trunk"]
+                } else if (const V& v = doc["minecraft:tree_feature"]; v.isObject()) {
+                    const V& trunk = v["trunk"].isObject()          ? v["trunk"]
+                                     : v["acacia_trunk"].isObject() ? v["acacia_trunk"]
+                                     : v["fancy_trunk"].isObject()  ? v["fancy_trunk"]
                                                                     : v["fallen_trunk"];
-                    const V& canopy = v["canopy"].IsObject()          ? v["canopy"]
-                                      : v["spruce_canopy"].IsObject() ? v["spruce_canopy"]
-                                      : v["pine_canopy"].IsObject()   ? v["pine_canopy"]
-                                      : v["roofed_canopy"].IsObject() ? v["roofed_canopy"]
-                                      : v["acacia_canopy"].IsObject() ? v["acacia_canopy"]
+                    const V& canopy = v["canopy"].isObject()          ? v["canopy"]
+                                      : v["spruce_canopy"].isObject() ? v["spruce_canopy"]
+                                      : v["pine_canopy"].isObject()   ? v["pine_canopy"]
+                                      : v["roofed_canopy"].isObject() ? v["roofed_canopy"]
+                                      : v["acacia_canopy"].isObject() ? v["acacia_canopy"]
                                                                       : v["fancy_canopy"];
-                    const bool fallen = v["fallen_trunk"].IsObject();
-                    if (!trunk.IsObject() || (!canopy.IsObject() && !fallen))
+                    const bool fallen = v["fallen_trunk"].isObject();
+                    if (!trunk.isObject() || (!canopy.isObject() && !fallen))
                         continue;
                     auto b = Block(trunk["trunk_block"]), l = fallen ? b : Block(canopy["leaf_block"]);
                     if (!b || !l)
@@ -1216,35 +1223,37 @@ namespace perlin::server::bedrock {
                     f.leaf = *l;
                     f.ground = Specs(v["may_grow_on"]);
                     f.allowed = Specs(v["may_replace"]);
-                    f.roofed = v["roofed_canopy"].IsObject();
+                    f.roofed = v["roofed_canopy"].isObject();
                     f.fallen = fallen;
-                    f.fancy = v["fancy_trunk"].IsObject();
-                    f.vines = trunk["trunk_decoration"].IsObject();
-                    f.trunkWidth = static_cast<int>(std::clamp<int64_t>(trunk["trunk_width"].Int(1), 1, 2));
+                    f.fancy = v["fancy_trunk"].isObject();
+                    f.vines = trunk["trunk_decoration"].isObject();
+                    f.trunkWidth = static_cast<int>(std::clamp<int64_t>(trunk["trunk_width"].int64(1), 1, 2));
                     const auto& ht = fallen ? trunk["log_length"] : trunk["trunk_height"];
-                    f.minHeight =
-                        static_cast<int>(std::clamp<int64_t>(ht["range_min"].Int(ht["base"].Int(4)), 3, 20));
+                    f.minHeight = static_cast<int>(
+                        std::clamp<int64_t>(ht["range_min"].int64(ht["base"].int64(4)), 3, 20));
                     f.maxHeight = static_cast<int>(
-                        std::clamp<int64_t>(ht["range_max"].Int(f.minHeight), f.minHeight, 24));
-                    for (const auto& val : ht["intervals"].items)
-                        f.heightIntervals.push_back(static_cast<int>(std::clamp<int64_t>(val.Int(), 1, 12)));
+                        std::clamp<int64_t>(ht["range_max"].int64(f.minHeight), f.minHeight, 24));
+                    for (const auto& val : ht["intervals"].items())
+                        f.heightIntervals.push_back(
+                            static_cast<int>(std::clamp<int64_t>(val.int64(), 1, 12)));
                     if (f.fancy)
-                        f.maxHeight = std::min(16, f.minHeight + static_cast<int>(ht["variance"].Int(5)));
-                    f.conifer = v["spruce_canopy"].IsObject() || v["pine_canopy"].IsObject();
+                        f.maxHeight = std::min(16, f.minHeight + static_cast<int>(ht["variance"].int64(5)));
+                    f.conifer = v["spruce_canopy"].isObject() || v["pine_canopy"].isObject();
                     f.radius = f.conifer || f.fancy ? 3 : 2;
-                    if (v["acacia_trunk"].IsObject() && v["acacia_canopy"].IsObject()) {
+                    if (v["acacia_trunk"].isObject() && v["acacia_canopy"].isObject()) {
                         Feature::AcaciaSettings a;
                         const auto &lean = trunk["trunk_lean"], &branches = trunk["branches"],
                                    &branch = branches["branch_canopy"]["acacia_canopy"];
                         a.leanHeight = ReadRange(lean["lean_height"], 1, 24, 3);
                         a.leanSteps = ReadRange(lean["lean_steps"], 0, 8, 1);
-                        a.diagonal = lean["allow_diagonal_growth"].Bool();
+                        a.diagonal = lean["allow_diagonal_growth"].boolean();
                         a.branchLength = ReadRange(branches["branch_length"], 0, 8, 0);
                         a.branchPosition = ReadRange(branches["branch_position"], 1, 24, 2);
-                        a.branchChance = std::clamp(branches["branch_chance"].Number() / 100.0, 0.0, 1.0);
-                        a.radius = static_cast<int>(std::clamp<int64_t>(canopy["canopy_size"].Int(3), 1, 5));
+                        a.branchChance = std::clamp(branches["branch_chance"].number() / 100.0, 0.0, 1.0);
+                        a.radius =
+                            static_cast<int>(std::clamp<int64_t>(canopy["canopy_size"].int64(3), 1, 5));
                         a.branchRadius =
-                            static_cast<int>(std::clamp<int64_t>(branch["canopy_size"].Int(2), 1, 5));
+                            static_cast<int>(std::clamp<int64_t>(branch["canopy_size"].int64(2), 1, 5));
                         a.branchLeaf = Block(branch["leaf_block"]).value_or(f.leaf);
                         f.acacia = a;
                     }
@@ -1326,18 +1335,19 @@ namespace perlin::server::bedrock {
                 const auto& biome = kBiomeTable[i];
                 if (biome.id < 0 || biome.id > 255)
                     continue;
-                if (const auto* c = pack.BiomeComponents(biome.pack))
-                    for (const auto& tag : (*c)["minecraft:tags"]["tags"].items)
-                        if (tag.IsString())
-                            tags[biome.id].insert(tag.text);
+                if (const V c = pack.BiomeComponents(biome.pack))
+                    for (const auto& tag : c["minecraft:tags"]["tags"].items())
+                        if (tag.isString())
+                            tags[biome.id].insert(tag.str());
             }
-            for (const auto& [id, doc] : pack.FeatureRules()) {
+            for (const auto& [id, document] : pack.FeatureRules()) {
+                const V doc = document.root();
                 const auto& v = doc["minecraft:feature_rules"];
                 Rule r;
                 r.id = id;
-                r.feature = v["description"]["places_feature"].String();
+                r.feature = v["description"]["places_feature"].str();
                 r.salt = FeatureRuleHash(id);
-                const std::string pass = v["conditions"]["placement_pass"].String();
+                const std::string pass = v["conditions"]["placement_pass"].str();
                 r.pass = pass == "first_pass"                ? First
                          : pass == "before_underground_pass" ? BeforeUnderground
                          : pass == "underground_pass"        ? Underground

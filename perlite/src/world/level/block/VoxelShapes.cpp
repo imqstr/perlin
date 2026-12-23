@@ -3,7 +3,7 @@
 #include <cstring>
 
 #include "util/FileIo.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 
 #include <algorithm>
@@ -72,27 +72,28 @@ namespace perlin::server {
                                  std::vector<VoxelBox>& boxes) {
         if (text.size() >= 12 && text.compare(0, 4, "\x7fMCB") == 0)
             return ParseCompiledShape(text, identifier, boxes);
-        json::Value root;
-        if (!json::Parse(text, root))
+        const auto document = json::Document::Parse(text);
+        const json::View root = json::Root(document);
+        if (!document)
             return false;
-        const json::Value& shape = root["minecraft:voxel_shape"];
-        if (!shape.IsObject())
+        json::View shape = root["minecraft:voxel_shape"];
+        if (!shape.isObject())
             return false;
-        identifier = shape["description"]["identifier"].String();
+        identifier = shape["description"]["identifier"].str();
         if (identifier.empty())
             return false;
         boxes.clear();
-        const json::Value& list = shape["shape"]["boxes"];
-        for (size_t i = 0; i < list.Size(); i++) {
-            const json::Value& box = list[i];
-            const json::Value& lo = box["min"];
-            const json::Value& hi = box["max"];
-            if (lo.Size() != 3 || hi.Size() != 3)
+        json::View list = shape["shape"]["boxes"];
+        for (size_t i = 0; i < list.size(); i++) {
+            json::View box = list[i];
+            json::View lo = box["min"];
+            json::View hi = box["max"];
+            if (lo.size() != 3 || hi.size() != 3)
                 return false;
             VoxelBox b;
             for (size_t axis = 0; axis < 3; axis++) {
-                b.min[axis] = static_cast<float>(lo[axis].Number() / 16.0);
-                b.max[axis] = static_cast<float>(hi[axis].Number() / 16.0);
+                b.min[axis] = static_cast<float>(lo[axis].number() / 16.0);
+                b.max[axis] = static_cast<float>(hi[axis].number() / 16.0);
                 if (b.min[axis] > b.max[axis])
                     std::swap(b.min[axis], b.max[axis]);
             }

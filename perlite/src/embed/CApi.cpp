@@ -1,7 +1,7 @@
 #include <algorithm>
 #include "perlite/perlite.h"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "network/session/SessionInternal.hpp"
 #include "server/Server.hpp"
@@ -79,79 +79,79 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
             EmbeddedViewDistanceLimit(config.viewDistance, config.loopbackOnly, std::nullopt, std::nullopt);
         if (options && options->config_json) {
 
-            json::Value over;
-            if (json::Parse(options->config_json, over, &error)) {
-                if (over["name"].IsString())
-                    config.name = over["name"].text;
-                if (over["port"].Int(0) > 0)
-                    config.port = static_cast<uint16_t>(over["port"].Int());
+            const auto document = perlin::json::Document::Parse(options->config_json, false, &error);
+            const perlin::json::View over = perlin::json::Root(document);
+            if (document) {
+                if (over["name"].isString())
+                    config.name = over["name"].str();
+                if (over["port"].int64(0) > 0)
+                    config.port = static_cast<uint16_t>(over["port"].int64());
                 const auto distance = [&](const char* key) -> std::optional<int64_t> {
                     const auto& value = over[key];
-                    return value.kind == json::Value::Kind::Number ? std::optional<int64_t>(value.Int())
-                                                                   : std::nullopt;
+                    return value.isNumber() ? std::optional<int64_t>(value.int64()) : std::nullopt;
                 };
                 config.viewDistance =
                     EmbeddedViewDistanceLimit(config.viewDistance, config.loopbackOnly,
                                               distance("view_distance"), distance("max_view_distance"));
-                if (over["max_players"].Int(0) > 0)
-                    config.maxPlayers = static_cast<uint32_t>(over["max_players"].Int());
-                if (const int64_t gm = over["gamemode"].Int(-1); gm == 0 || gm == 1 || gm == 2 || gm == 6)
+                if (over["max_players"].int64(0) > 0)
+                    config.maxPlayers = static_cast<uint32_t>(over["max_players"].int64());
+                if (const int64_t gm = over["gamemode"].int64(-1); gm == 0 || gm == 1 || gm == 2 || gm == 6)
                     config.gameMode = static_cast<int>(gm);
                 // Never accept host plugin paths from a public network server.
-                if (config.loopbackOnly && over["host_plugins"].IsArray()) {
+                if (config.loopbackOnly && over["host_plugins"].isArray()) {
                     config.hostPluginsProvided = true;
-                    for (const auto& item : over["host_plugins"].items) {
-                        if (!item["id"].IsString() || !item["path"].IsString() ||
-                            !item["manifest"].IsString())
+                    for (const auto& item : over["host_plugins"].items()) {
+                        if (!item["id"].isString() || !item["path"].isString() ||
+                            !item["manifest"].isString())
                             continue;
-                        const auto permissions = item["permissions"].Int(-1);
+                        const auto permissions = item["permissions"].int64(-1);
                         if (permissions < 0 || permissions > 0xffffffffLL)
                             continue;
-                        config.hostPlugins.push_back({item["id"].text, item["path"].text,
-                                                      item["manifest"].text,
+                        config.hostPlugins.push_back({item["id"].str(), item["path"].str(),
+                                                      item["manifest"].str(),
                                                       static_cast<uint32_t>(permissions)});
                     }
                 }
-                if (over["plugin_dir"].IsString())
-                    config.pluginDir = over["plugin_dir"].text;
-                if (over["generator"].IsString())
-                    config.generator = over["generator"].text;
-                if (over["block_data_dir"].IsString())
-                    config.blockDataDir = over["block_data_dir"].text;
-                if (over["max_threads"].Int(0) > 0)
+                if (over["plugin_dir"].isString())
+                    config.pluginDir = over["plugin_dir"].str();
+                if (over["generator"].isString())
+                    config.generator = over["generator"].str();
+                if (over["block_data_dir"].isString())
+                    config.blockDataDir = over["block_data_dir"].str();
+                if (over["max_threads"].int64(0) > 0)
                     config.maxThreads = static_cast<decltype(config.maxThreads)>(
-                        std::clamp<int64_t>(over["max_threads"].Int(), 1, 256));
-                if (over["world_storage"].IsString())
-                    config.worldStorage = over["world_storage"].text;
-                if (over["level_name"].IsString())
-                    config.levelName = over["level_name"].text;
+                        std::clamp<int64_t>(over["max_threads"].int64(), 1, 256));
+                if (over["world_storage"].isString())
+                    config.worldStorage = over["world_storage"].str();
+                if (over["level_name"].isString())
+                    config.levelName = over["level_name"].str();
                 // New-world settings from a host's world creation screen; an existing world keeps its own
-                if (over["world_folder"].IsString())
-                    config.worldFolder = over["world_folder"].text;
-                if (const int64_t d = over["difficulty"].Int(-1); d >= 0 && d <= 3)
+                if (over["world_folder"].isString())
+                    config.worldFolder = over["world_folder"].str();
+                if (const int64_t d = over["difficulty"].int64(-1); d >= 0 && d <= 3)
                     config.difficulty = static_cast<int>(d);
-                if (over["allow_cheats"].kind == json::Value::Kind::Bool)
-                    config.allowCheats = over["allow_cheats"].boolean;
-                if (over["bonus_chest"].kind == json::Value::Kind::Bool)
-                    config.bonusChest = over["bonus_chest"].boolean;
-                if (over["flat_layers"].IsString())
-                    config.SetProperty("perlite-flat-layers", over["flat_layers"].text);
-                if (over["hardcore"].kind == json::Value::Kind::Bool)
-                    config.hardcore = over["hardcore"].boolean;
+                if (over["allow_cheats"].isBool())
+                    config.allowCheats = over["allow_cheats"].boolean();
+                if (over["bonus_chest"].isBool())
+                    config.bonusChest = over["bonus_chest"].boolean();
+                if (over["flat_layers"].isString())
+                    config.SetProperty("perlite-flat-layers", over["flat_layers"].str());
+                if (over["hardcore"].isBool())
+                    config.hardcore = over["hardcore"].boolean();
                 if (config.hardcore)
                     config.difficulty = 3;
-                if (over["generate_structures"].kind == json::Value::Kind::Bool)
-                    config.generateStructures = over["generate_structures"].boolean;
-                if (over["seed_text"].IsString() && !over["seed_text"].text.empty()) {
-                    config.levelSeedText = over["seed_text"].text;
+                if (over["generate_structures"].isBool())
+                    config.generateStructures = over["generate_structures"].boolean();
+                if (over["seed_text"].isString() && !over["seed_text"].str().empty()) {
+                    config.levelSeedText = over["seed_text"].str();
                     config.seed = ServerConfig::SeedFromText(config.levelSeedText);
                     config.randomSeed = false;
                 }
-                if (over["autosave_seconds"].kind == json::Value::Kind::Number)
-                    config.autosaveSeconds =
-                        static_cast<uint32_t>(std::clamp<int64_t>(over["autosave_seconds"].Int(), 0, 86400));
-                if (over["seed"].kind == json::Value::Kind::Number) {
-                    config.seed = static_cast<uint64_t>(over["seed"].Int());
+                if (over["autosave_seconds"].isNumber())
+                    config.autosaveSeconds = static_cast<uint32_t>(
+                        std::clamp<int64_t>(over["autosave_seconds"].int64(), 0, 86400));
+                if (over["seed"].isNumber()) {
+                    config.seed = static_cast<uint64_t>(over["seed"].int64());
                     config.randomSeed = false;
                 }
             } else {

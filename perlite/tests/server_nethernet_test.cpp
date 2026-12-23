@@ -1,7 +1,7 @@
 #include "test_util.hpp"
 #include "test_auth.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "server/Server.hpp"
 #include "network/Batch.hpp"
 
@@ -141,20 +141,23 @@ namespace {
         }
         if (identity.empty() || fingerprint.empty())
             return false;
-        json::Value envelope, assertion, claims;
-        if (!json::Parse(B64Decode(identity), envelope) || envelope["idp"]["domain"].String() != "self" ||
-            !json::Parse(envelope["assertion"].String(), assertion))
+        const auto envelope = perlin::json::Document::Parse(B64Decode(identity));
+        if (perlin::json::Root(envelope)["idp"]["domain"].str() != "self")
             return false;
-        const std::string token = assertion["token"].String();
+        const auto assertionDocument =
+            perlin::json::Document::Parse(perlin::json::Root(envelope)["assertion"].str());
+        const perlin::json::View assertion = perlin::json::Root(assertionDocument);
+        const std::string token = assertion["token"].str();
         const size_t d1 = token.find('.'), d2 = token.rfind('.');
-        if (d1 == std::string::npos || d1 == d2 ||
-            !json::Parse(B64Decode(token.substr(d1 + 1, d2 - d1 - 1)), claims))
+        if (d1 == std::string::npos || d1 == d2)
             return false;
-        const std::string x = B64Decode(claims["cpk"]["x"].String()),
-                          y = B64Decode(claims["cpk"]["y"].String());
+        const auto claimsDocument =
+            perlin::json::Document::Parse(B64Decode(token.substr(d1 + 1, d2 - d1 - 1)));
+        const perlin::json::View claims = perlin::json::Root(claimsDocument);
+        const std::string x = B64Decode(claims["cpk"]["x"].str()), y = B64Decode(claims["cpk"]["y"].str());
         if (!VerifyEs384(x, y, token.substr(0, d2), B64Decode(token.substr(d2 + 1))))
             return false;
-        const std::string detached = assertion["fingerprints"].String();
+        const std::string detached = assertion["fingerprints"].str();
         const size_t s1 = detached.find(".."), space = fingerprint.find(' ');
         if (s1 == std::string::npos || space == std::string::npos)
             return false;
@@ -361,15 +364,16 @@ namespace {
         auto probe = minihttp::Request(port, "GET", "/v1/join?version=1.26.70&protocol=2259&platform=1&id=7");
         CHECK(probe && probe->status == 200 && probe->contentType == "application/json");
         if (probe) {
-            json::Value v;
-            CHECK(json::Parse(probe->body, v) && v["maxPlayers"].Int() > 0 && !v["name"].String().empty());
+            const auto document = perlin::json::Document::Parse(probe->body);
+            const perlin::json::View v = perlin::json::Root(document);
+            CHECK(v["maxPlayers"].int64() > 0 && !v["name"].str().empty());
         }
         auto info = minihttp::Request(port, "GET", "/v1/join?info");
         CHECK(info && info->status == 200);
         if (info) {
-            json::Value v;
-            CHECK(json::Parse(info->body, v));
-            CHECK(v["protocol"].Int() == 2259 && v["version"].String() == "1.26.70");
+            const auto document = perlin::json::Document::Parse(info->body);
+            const perlin::json::View v = perlin::json::Root(document);
+            CHECK(v["protocol"].int64() == 2259 && v["version"].str() == "1.26.70");
         }
 
         rtc::Configuration rc;

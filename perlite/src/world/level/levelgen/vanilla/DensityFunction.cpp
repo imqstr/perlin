@@ -532,15 +532,16 @@ namespace perlin::server::vanilla {
         const std::string full = !id.contains(':') ? "minecraft:" + id : id;
         if (const auto it = noises.find(full); it != noises.end())
             return it->second.get();
-        json::Value v;
-        if (!json::Parse(pack.Read("worldgen/noise/" + Strip(full) + ".json"), v))
+        const auto document = json::Document::Parse(pack.Read("worldgen/noise/" + Strip(full) + ".json"));
+        const json::View v = json::Root(document);
+        if (!document)
             return nullptr;
         NoiseParameters p;
-        p.baseAmplitude = v["base_amplitude"].Number(1.0);
-        p.baseOctave = static_cast<int>(v["base_octave"].Int());
-        p.octaveCount = static_cast<int>(v["octave_count"].Int(1));
-        for (const json::Value& m : v["amplitude_modifiers"].items)
-            p.amplitudeModifiers.push_back(m.Number());
+        p.baseAmplitude = v["base_amplitude"].number(1.0);
+        p.baseOctave = static_cast<int>(v["base_octave"].int64());
+        p.octaveCount = static_cast<int>(v["octave_count"].int64(1));
+        for (json::View m : v["amplitude_modifiers"].items())
+            p.amplitudeModifiers.push_back(m.number());
         std::unique_ptr<NormalNoise> noise;
         if (full == "minecraft:nether/temperature" || full == "minecraft:nether/vegetation")
             noise = std::make_unique<NormalNoise>(NormalNoise::LegacyNetherBiome(
@@ -556,25 +557,26 @@ namespace perlin::server::vanilla {
         const std::string name = Strip(id);
         if (const auto it = functions.find(name); it != functions.end())
             return it->second;
-        json::Value v;
-        if (!json::Parse(pack.Read("worldgen/density_function/" + name + ".json"), v))
+        const auto document = json::Document::Parse(pack.Read("worldgen/density_function/" + name + ".json"));
+        const json::View v = json::Root(document);
+        if (!document)
             return nullptr;
         DfPtr node = Build(v);
         functions[name] = node;
         return node;
     }
 
-    std::shared_ptr<const SplineNode> DensityGraph::BuildSpline(const json::Value& v) {
+    std::shared_ptr<const SplineNode> DensityGraph::BuildSpline(json::View v) {
         auto s = std::make_shared<SplineNode>();
         s->coordinate = Build(v["coordinate"]);
-        for (const json::Value& p : v["points"].items) {
-            s->locations.push_back(static_cast<float>(p["location"].Number()));
-            s->derivatives.push_back(static_cast<float>(p["derivative"].Number()));
-            if (p["value"].IsObject()) {
+        for (json::View p : v["points"].items()) {
+            s->locations.push_back(static_cast<float>(p["location"].number()));
+            s->derivatives.push_back(static_cast<float>(p["derivative"].number()));
+            if (p["value"].isObject()) {
                 s->constants.push_back(0.0f);
                 s->nested.push_back(BuildSpline(p["value"]));
             } else {
-                s->constants.push_back(static_cast<float>(p["value"].Number()));
+                s->constants.push_back(static_cast<float>(p["value"].number()));
                 s->nested.push_back(nullptr);
             }
         }
@@ -631,22 +633,22 @@ namespace perlin::server::vanilla {
         }
     }
 
-    DfPtr DensityGraph::Build(const json::Value& v) {
+    DfPtr DensityGraph::Build(json::View v) {
         auto node = std::make_shared<DfNode>();
         using O = DfNode::Op;
-        if (v.kind == json::Value::Kind::Number) {
+        if (v.isNumber()) {
             node->op = O::Constant;
-            node->value = static_cast<float>(v.number);
+            node->value = static_cast<float>(v.number());
             return node;
         }
-        if (v.IsString())
-            return Load(v.text);
-        const std::string type = Strip(v["type"].String());
+        if (v.isString())
+            return Load(v.str());
+        const std::string type = Strip(v["type"].str());
         const auto child = [&](const char* key) {
             return Build(v[key]);
         };
         const auto f = [&](const char* key, double fallback = 0.0) {
-            return static_cast<float>(v[key].Number(fallback));
+            return static_cast<float>(v[key].number(fallback));
         };
         if (type == "add" || type == "sub" || type == "mul" || type == "div" || type == "min" ||
             type == "max") {
@@ -674,29 +676,27 @@ namespace perlin::server::vanilla {
             node->hi = f("max");
         } else if (type == "noise") {
             node->op = O::Noise;
-            node->noise = NoiseFor(v["noise"].String());
-            node->xzScale = v["xz_scale"].Number(1.0);
-            node->yScale = v["y_scale"].Number(1.0);
-            if (v["shift_x"].kind != json::Value::Kind::Null ||
-                v["shift_y"].kind != json::Value::Kind::Null ||
-                v["shift_z"].kind != json::Value::Kind::Null) {
+            node->noise = NoiseFor(v["noise"].str());
+            node->xzScale = v["xz_scale"].number(1.0);
+            node->yScale = v["y_scale"].number(1.0);
+            if (!v["shift_x"].isNull() || !v["shift_y"].isNull() || !v["shift_z"].isNull()) {
                 const auto zero = [] {
                     auto z = std::make_shared<DfNode>();
                     return DfPtr(z);
                 };
-                node->in = {v["shift_x"].kind == json::Value::Kind::Null ? zero() : child("shift_x"),
-                            v["shift_y"].kind == json::Value::Kind::Null ? nullptr : child("shift_y"),
-                            v["shift_z"].kind == json::Value::Kind::Null ? zero() : child("shift_z")};
+                node->in = {v["shift_x"].isNull() ? zero() : child("shift_x"),
+                            v["shift_y"].isNull() ? nullptr : child("shift_y"),
+                            v["shift_z"].isNull() ? zero() : child("shift_z")};
             }
         } else if (type == "shift_a" || type == "shift_b" || type == "shift") {
             node->op = type == "shift_a" ? O::ShiftA : type == "shift_b" ? O::ShiftB : O::Shift;
-            node->noise = NoiseFor(v["noise"].String());
+            node->noise = NoiseFor(v["noise"].str());
         } else if (type == "gradient") {
             node->op = O::Gradient;
-            const std::string axis = v["axis"].String();
+            const std::string axis = v["axis"].str();
             node->axis = axis == "x" ? 0 : axis == "y" ? 1 : 2;
-            const int from = static_cast<int>(v["from_coordinate"].Int()),
-                      to = static_cast<int>(v["to_coordinate"].Int());
+            const int from = static_cast<int>(v["from_coordinate"].int64()),
+                      to = static_cast<int>(v["to_coordinate"].int64());
             node->fromCoordinate = from;
             node->minCoordinate = std::min(from, to);
             node->maxCoordinate = std::max(from, to);
@@ -713,18 +713,18 @@ namespace perlin::server::vanilla {
         } else if (type == "interval_select") {
             node->op = O::IntervalSelect;
             node->in.push_back(child("input"));
-            for (const json::Value& fn : v["functions"].items)
+            for (json::View fn : v["functions"].items())
                 node->in.push_back(Build(fn));
-            for (const json::Value& t : v["thresholds"].items)
-                node->thresholds.push_back(static_cast<float>(t.Number()));
+            for (json::View t : v["thresholds"].items())
+                node->thresholds.push_back(static_cast<float>(t.number()));
         } else if (type == "spline") {
             node->op = O::Spline;
             node->spline = BuildSpline(v["spline"]);
         } else if (type == "interpolated") {
             node->op = O::Interpolated;
             node->in = {child("input")};
-            node->cellXz = static_cast<int>(v["cell_size_xz"].Int(4));
-            node->cellY = static_cast<int>(v["cell_size_y"].Int(8));
+            node->cellXz = static_cast<int>(v["cell_size_xz"].int64(4));
+            node->cellY = static_cast<int>(v["cell_size_y"].int64(8));
         } else if (type == "cache" || type == "flat_cache" || type == "cache_2d" || type == "cache_once" ||
                    type == "cache_all_in_cell") {
             node->op = O::Pass;
@@ -736,26 +736,26 @@ namespace perlin::server::vanilla {
         } else if (type == "find_top_surface") {
             node->op = O::FindTopSurface;
             node->in = {child("density"), child("upper_bound")};
-            node->minCoordinate = static_cast<int>(v["lower_bound"].Int());
-            node->cellY = static_cast<int>(v["cell_height"].Int(8));
+            node->minCoordinate = static_cast<int>(v["lower_bound"].int64());
+            node->cellY = static_cast<int>(v["cell_height"].int64(8));
         } else if (type == "old_blended_noise") {
             node->op = O::OldBlendedNoise;
 
             node->blended = std::make_shared<BlendedNoise>(
-                v["xz_scale"].Number(1.0), v["y_scale"].Number(1.0), v["xz_factor"].Number(80.0),
-                v["y_factor"].Number(160.0), v["smear_scale_multiplier"].Number(8.0),
+                v["xz_scale"].number(1.0), v["y_scale"].number(1.0), v["xz_factor"].number(80.0),
+                v["y_factor"].number(160.0), v["smear_scale_multiplier"].number(8.0),
                 legacy ? WorldRandom::Legacy(seed) : positional.FromHashOf("minecraft:terrain"));
         } else if (type == "slice") {
             node->op = O::Slice;
             node->in = {child("input")};
-            const std::string axis = v["axis"].String();
+            const std::string axis = v["axis"].str();
             node->axis = axis == "x" ? 0 : axis == "y" ? 1 : 2;
-            node->fromCoordinate = static_cast<int>(v["coordinate"].Int());
+            node->fromCoordinate = static_cast<int>(v["coordinate"].int64());
         } else if (type == "distance_to_point") {
             node->op = O::DistanceToPoint;
-            for (size_t i = 0; i < 3 && i < v["point"].items.size(); i++)
-                node->point[i] = static_cast<int>(v["point"].items[i].Int());
-            const std::string metric = v["metric"].String();
+            for (size_t i = 0; i < 3 && i < v["point"].size(); i++)
+                node->point[i] = static_cast<int>(v["point"][i].int64());
+            const std::string metric = v["metric"].str();
             node->metric = metric == "euclidean_squared" ? 1
                            : metric == "manhattan"       ? 2
                            : metric == "chebyshev"       ? 3

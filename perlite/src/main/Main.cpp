@@ -1,8 +1,8 @@
-#include "common/TaskGroup.hpp"
 #include "server/Config.hpp"
 #include "common/Log.hpp"
 #include "server/Server.hpp"
 #include "server/Version.hpp"
+#include "util/TaskGroup.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
 #ifdef _WIN32
@@ -205,6 +205,6 @@ int main(int argc, char** argv) {
     server.Stop();
     g_server = nullptr;
     g_stopped = true;
-    perlin::server::ProcessTasks().Shutdown();
+    perlin::ProcessTasks().Shutdown();
     return 0;
 }

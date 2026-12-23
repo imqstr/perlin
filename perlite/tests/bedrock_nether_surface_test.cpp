@@ -1,7 +1,7 @@
 #include "world/level/levelgen/vanilla/VanillaDimension.hpp"
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -35,11 +35,12 @@ int main(int argc, char** argv) {
         const auto path = data.parent_path() / "tests/fixtures" / name;
         std::ifstream file(path);
         const std::string contents((std::istreambuf_iterator<char>(file)), {});
-        json::Value reference;
-        if (!file || !json::Parse(contents, reference, &error))
+        const auto document = perlin::json::Document::Parse(contents, false, &error);
+        const perlin::json::View reference = perlin::json::Root(document);
+        if (!file || !document)
             return 3;
         ServerConfig cfg;
-        cfg.seed = reference["seed"].Int();
+        cfg.seed = reference["seed"].int64();
         cfg.dataDir = data.string();
         cfg.generateStructures = false;
         auto backend = vanilla::VanillaDimensionBackend::Create(cfg, kNether, error);
@@ -47,8 +48,8 @@ int main(int argc, char** argv) {
             std::cerr << error << '\n';
             return 4;
         }
-        const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].Int()),
-                              static_cast<int>(reference["chunk"][size_t{1}].Int())};
+        const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].int64()),
+                              static_cast<int>(reference["chunk"][size_t{1}].int64())};
         std::array<ChunkPos, kDecorationArea> positions{};
         std::array<ChunkColumn, kDecorationArea> columns{};
         const ChunkColumn* region[kDecorationArea]{};
@@ -64,12 +65,12 @@ int main(int argc, char** argv) {
         backend->Decorate(center, region, out);
         backend->Decorate(center, region, repeat);
         int matched = 0, cells = 0, soil = 0, soilMatched = 0;
-        for (const auto& column : reference["columns"].items) {
-            const int x = static_cast<int>(column[size_t{0}].Int()) & 15,
-                      z = static_cast<int>(column[size_t{1}].Int()) & 15;
-            for (const auto& run : column[size_t{2}].items) {
-                const auto want = run[size_t{2}].String();
-                for (int y = static_cast<int>(run[size_t{0}].Int()); y <= run[size_t{1}].Int(); ++y) {
+        for (const auto& column : reference["columns"].items()) {
+            const int x = static_cast<int>(column[size_t{0}].int64()) & 15,
+                      z = static_cast<int>(column[size_t{1}].int64()) & 15;
+            for (const auto& run : column[size_t{2}].items()) {
+                const auto want = run[size_t{2}].str();
+                for (int y = static_cast<int>(run[size_t{0}].int64()); y <= run[size_t{1}].int64(); ++y) {
                     const auto block = out.Get(x, y, z);
                     if (block != repeat.Get(x, y, z))
                         return 5;
@@ -100,11 +101,12 @@ int main(int argc, char** argv) {
     for (const auto* name : forestCases) {
         std::ifstream file(data.parent_path() / "tests/fixtures" / name);
         const std::string contents((std::istreambuf_iterator<char>(file)), {});
-        json::Value reference;
-        if (!file || !json::Parse(contents, reference, &error))
+        const auto document = perlin::json::Document::Parse(contents, false, &error);
+        const perlin::json::View reference = perlin::json::Root(document);
+        if (!file || !document)
             return 7;
         ServerConfig cfg;
-        cfg.seed = reference["seed"].Int();
+        cfg.seed = reference["seed"].int64();
         cfg.dataDir = data.string();
         cfg.generateStructures = false;
         auto backend = vanilla::VanillaDimensionBackend::Create(cfg, kNether, error);
@@ -112,29 +114,29 @@ int main(int argc, char** argv) {
             std::cerr << error << '\n';
             return 8;
         }
-        const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].Int()),
-                              static_cast<int>(reference["chunk"][size_t{1}].Int())};
+        const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].int64()),
+                              static_cast<int>(reference["chunk"][size_t{1}].int64())};
         std::array<ChunkPos, 1> positions{center};
         std::array<ChunkColumn, 1> raw{};
         backend->Generate(positions, raw);
-        for (const auto& column : reference["columns"].items) {
-            const int x = static_cast<int>(column[size_t{0}].Int()) & 15,
-                      z = static_cast<int>(column[size_t{1}].Int()) & 15;
-            const auto& runs = column[size_t{2}].items;
-            const auto blockName = [&](const json::Value& run) {
+        for (const auto& column : reference["columns"].items()) {
+            const int x = static_cast<int>(column[size_t{0}].int64()) & 15,
+                      z = static_cast<int>(column[size_t{1}].int64()) & 15;
+            const auto runs = column[size_t{2}];
+            const auto blockName = [&](perlin::json::View run) {
                 const auto& key = run[size_t{2}];
-                if (reference["permutation_palette"].IsArray()) {
-                    const auto index = key.Int(-1);
-                    if (index < 0 || static_cast<size_t>(index) >= reference["permutation_palette"].Size())
+                if (reference["permutation_palette"].isArray()) {
+                    const auto index = key.int64(-1);
+                    if (index < 0 || static_cast<size_t>(index) >= reference["permutation_palette"].size())
                         return std::string{};
-                    return reference["permutation_palette"][static_cast<size_t>(index)][size_t{0}].String();
+                    return reference["permutation_palette"][static_cast<size_t>(index)][size_t{0}].str();
                 }
-                return key.String();
+                return key.str();
             };
-            if (runs.size() < 2 || blockName(runs.back()) != "minecraft:bedrock")
+            if (runs.size() < 2 || blockName(runs[runs.size() - 1]) != "minecraft:bedrock")
                 return 9;
             const auto& roof = runs[runs.size() - 2];
-            const auto y = static_cast<int>(roof[size_t{1}].Int());
+            const auto y = static_cast<int>(roof[size_t{1}].int64());
             const bool want = blockName(roof) == "minecraft:nether_wart_block";
             const bool got =
                 BlockRegistry::Instance().Name(raw[0].Get(x, y, z)) == "minecraft:nether_wart_block";

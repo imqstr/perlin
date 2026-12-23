@@ -19,7 +19,7 @@
 #include "world/crafting/Recipes.hpp"
 
 #include "network/auth/LoginVerifier.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -223,9 +223,9 @@ namespace perlin::server {
                 std::ostringstream o;
                 o << "{\"name\":\"" << perlin::json::Escape(config.name)
                   << "\",\"protocol\":" << detail::kProtocol << ",\"version\":\"" << detail::kGameVersion
-                  << "\",\"level\":\""
-                  << perlin::json::Escape(config.levelName) << "\",\"players\":" << onlineCount.load()
-                  << ",\"maxPlayers\":" << config.maxPlayers << ",\"gameType\":" << config.gameMode << "}";
+                  << "\",\"level\":\"" << perlin::json::Escape(config.levelName)
+                  << "\",\"players\":" << onlineCount.load() << ",\"maxPlayers\":" << config.maxPlayers
+                  << ",\"gameType\":" << config.gameMode << "}";
                 return o.str();
             });
             if (!nethernet) {

@@ -2,7 +2,7 @@
 
 #include "host/PluginCore.hpp"
 #include "host/PluginDependencies.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "util/FileIo.hpp"
 #include "util/ModSocket.hpp"
@@ -14,12 +14,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <thread>
-
-#if __has_include(<httplib.h>)
-#include <httplib.h>
-#define PERLITE_PLUGIN_HTTP 1
-#endif
 
 namespace perlin::server {
     namespace fs = std::filesystem;
@@ -81,7 +75,6 @@ namespace perlin::server {
     }
     PluginHost::~PluginHost() {
         UnloadAll();
-        httpTasks.Shutdown();
     }
 
     PluginHost::Plugin* PluginHost::Find(const std::string& name) const {
@@ -275,76 +268,10 @@ namespace perlin::server {
             mail.emplace_back(c.plugin, m);
             return {};
         });
-        ops.Handle<Op::HttpRequest>([this](Ctx& c, const abi::HttpRequestRequest& r) -> Result<void> {
+        ops.Handle<Op::HttpRequest>([](Ctx& c, const abi::HttpRequestRequest&) -> Result<void> {
             if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Network)))
                 return std::unexpected(Status::Denied);
-#ifdef PERLITE_PLUGIN_HTTP
-            static const std::set<std::string> methods = {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"};
-            if (!methods.contains(r.method) || r.body.size() > (4u << 20) || r.headers.size() > 64)
-                return std::unexpected(Status::BadArguments);
-            const bool tls = r.url.starts_with("https://");
-            if (!tls && !r.url.starts_with("http://"))
-                return std::unexpected(Status::BadArguments);
-#ifndef CPPHTTPLIB_OPENSSL_SUPPORT
-            if (tls)
-                return std::unexpected(Status::Unavailable);
-#endif
-            if (httpActive.load() >= 8)
-                return std::unexpected(Status::Unavailable);
-            httpActive++;
-            const bool started = httpTasks.Run([this, plugin = c.plugin, r] {
-                abi::EventHttp ev;
-                ev.id = r.id;
-                const size_t schemeEnd = r.url.find("://") + 3;
-                const size_t pathAt = r.url.find('/', schemeEnd);
-                const std::string origin = r.url.substr(0, pathAt);
-                const std::string path = pathAt == std::string::npos ? "/" : r.url.substr(pathAt);
-                httplib::Client cli(origin);
-                const auto timeout = std::chrono::milliseconds(std::clamp(r.timeoutMs, 500, 60000));
-                cli.set_connection_timeout(timeout);
-                cli.set_read_timeout(timeout);
-                cli.set_follow_location(true);
-                httplib::Headers headers;
-                for (const auto& [k, v] : r.headers)
-                    headers.emplace(k, v);
-                const std::string body(r.body.begin(), r.body.end());
-                std::string type = "application/octet-stream";
-                for (const auto& [k, v] : r.headers)
-                    if (k.size() == 12 && std::equal(k.begin(), k.end(), "content-type", [](char a, char b) {
-                            return std::tolower(static_cast<unsigned char>(a)) == b;
-                        }))
-                        type = v;
-                httplib::Result res = r.method == "GET"      ? cli.Get(path, headers)
-                                      : r.method == "HEAD"   ? cli.Head(path, headers)
-                                      : r.method == "DELETE" ? cli.Delete(path, headers, body, type)
-                                      : r.method == "PUT"    ? cli.Put(path, headers, body, type)
-                                      : r.method == "PATCH"  ? cli.Patch(path, headers, body, type)
-                                                             : cli.Post(path, headers, body, type);
-                if (res) {
-                    ev.status = res->status;
-                    for (const auto& [k, v] : res->headers)
-                        ev.headers.emplace_back(k, v);
-                    ev.body.assign(res->body.begin(), res->body.end());
-                } else {
-                    ev.status = -1;
-                    ev.error = httplib::to_string(res.error());
-                }
-                {
-                    std::lock_guard lock(httpMutex);
-                    httpDone.push_back({plugin, std::move(ev)});
-                }
-                httpActive--;
-            });
-            if (!started) {
-                httpActive--;
-                return std::unexpected(Status::Unavailable);
-            }
-            return {};
-#else
-            (void)c;
-            (void)r;
             return std::unexpected(Status::Unavailable);
-#endif
         });
         ops.Handle<Op::EventAmend>([this](Ctx&, const abi::EventAmendRequest& r) -> Result<void> {
             if (dispatchDepth == 0 || r.field.empty())
@@ -369,11 +296,12 @@ namespace perlin::server {
         std::string text;
         if (!file::Read((fs::path(p.dataDir) / "settings.json").string(), text))
             return;
-        json::Value v;
-        if (!json::Parse(text, v))
+        const auto document = json::Document::Parse(text);
+        const json::View v = json::Root(document);
+        if (!document)
             return;
-        for (const auto& [k, value] : v.members)
-            p.settings[k] = value.String();
+        for (const auto& [k, value] : v.members())
+            p.settings[k] = value.str();
     }
 
     void PluginHost::SaveSettings(const Plugin& p) const {
@@ -393,15 +321,16 @@ namespace perlin::server {
     static mods::PluginDescriptor DescribePlugin(const std::string& id, const std::string& text) {
         mods::PluginDescriptor descriptor;
         descriptor.id = id;
-        json::Value m;
-        if (!json::Parse(text, m) || !m.IsObject())
+        const auto document = json::Document::Parse(text);
+        const json::View m = json::Root(document);
+        if (!document || !m.isObject())
             return descriptor;
-        descriptor.version = m["version"].String();
+        descriptor.version = m["version"].str();
         const auto& deps = m["dependencies"];
-        if (!deps.IsNull() && !deps.IsObject())
+        if (!deps.isNull() && !deps.isObject())
             descriptor.error = "invalid dependencies";
-        for (const auto& [name, version] : deps.members)
-            descriptor.dependencies.push_back({name, version.String()});
+        for (const auto& [name, version] : deps.members())
+            descriptor.dependencies.push_back({name, version.str()});
         return descriptor;
     }
 
@@ -467,20 +396,21 @@ namespace perlin::server {
             text = embedded->manifest;
         else
             file::Read(fs::path(path).replace_extension(".json").string(), text);
-        json::Value manifest;
+        const auto document = json::Document::Parse(text);
+        const json::View manifest = json::Root(document);
         bool explicitServer = false;
-        if (json::Parse(text, manifest) && manifest.IsObject()) {
-            if (std::string name = manifest["name"].String(); !name.empty())
+        if (document && manifest.isObject()) {
+            if (std::string name = manifest["name"].str(); !name.empty())
                 plugin->info.name = std::move(name);
-            plugin->info.version = manifest["version"].String();
-            plugin->info.author = manifest["author"].String();
-            plugin->info.description = manifest["description"].String();
+            plugin->info.version = manifest["version"].str();
+            plugin->info.author = manifest["author"].str();
+            plugin->info.description = manifest["description"].str();
             const auto& target = manifest["target"];
-            explicitServer = target.String() == "server";
-            if (target.IsArray())
-                for (const auto& v : target.items)
-                    explicitServer |= v.String() == "server";
-            if ((target.IsString() || target.IsArray()) && !explicitServer) {
+            explicitServer = target.str() == "server";
+            if (target.isArray())
+                for (const auto& v : target.items())
+                    explicitServer |= v.str() == "server";
+            if ((target.isString() || target.isArray()) && !explicitServer) {
                 error = "manifest does not target the server";
                 return false;
             }
@@ -557,17 +487,6 @@ namespace perlin::server {
     }
 
     void PluginHost::Pump() {
-        std::vector<HttpDone> done;
-        {
-            std::lock_guard lock(httpMutex);
-            done.swap(httpDone);
-        }
-        for (HttpDone& d : done)
-            if (Plugin* p = Find(d.plugin); p && p->info.enabled) {
-                const abi::Writer w = abi::host::Encode<abi::Event::HttpResponse>(d.event);
-                uint32_t result = 0;
-                CallPlugin(*p, abi::Event::HttpResponse, {w.Data(), w.Size()}, result);
-            }
         for (auto& p : plugins) {
             if (!p->sockets || !p->info.enabled)
                 continue;

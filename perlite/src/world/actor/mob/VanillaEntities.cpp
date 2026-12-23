@@ -2,7 +2,7 @@
 #include "world/actor/mob/NativeMobRules.hpp"
 
 #include "util/FileIo.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "util/Strings.hpp"
 
@@ -51,24 +51,22 @@ namespace perlin::server {
         }
 
         // A number, a [min, max] pair or a {range_min, range_max} object; ranges give their middle.
-        bool Amount(const json::Value& v, float& out) {
-            if (v.kind == json::Value::Kind::Number) {
-                out = static_cast<float>(v.Number());
+        bool Amount(json::View v, float& out) {
+            if (v.isNumber()) {
+                out = static_cast<float>(v.number());
                 return true;
             }
-            if (v.IsArray() && v.Size() >= 2) {
-                out = static_cast<float>((v[0].Number() + v[1].Number()) / 2);
+            if (v.isArray() && v.size() >= 2) {
+                out = static_cast<float>((v[0].number() + v[1].number()) / 2);
                 return true;
             }
-            if (v.IsObject()) {
-                if (v["range_min"].kind == json::Value::Kind::Number &&
-                    v["range_max"].kind == json::Value::Kind::Number) {
-                    out = static_cast<float>((v["range_min"].Number() + v["range_max"].Number()) / 2);
+            if (v.isObject()) {
+                if (v["range_min"].isNumber() && v["range_max"].isNumber()) {
+                    out = static_cast<float>((v["range_min"].number() + v["range_max"].number()) / 2);
                     return true;
                 }
-                if (v["min"].kind == json::Value::Kind::Number &&
-                    v["max"].kind == json::Value::Kind::Number) {
-                    out = static_cast<float>((v["min"].Number() + v["max"].Number()) / 2);
+                if (v["min"].isNumber() && v["max"].isNumber()) {
+                    out = static_cast<float>((v["min"].number() + v["max"].number()) / 2);
                     return true;
                 }
             }
@@ -82,51 +80,51 @@ namespace perlin::server {
             int variant = 0;
         };
 
-        Parts Read(const json::Value& components) {
+        Parts Read(json::View components) {
             Parts p;
-            if (!components.IsObject())
+            if (!components.isObject())
                 return p;
-            if (const json::Value& box = components["minecraft:collision_box"]; box.IsObject()) {
+            if (json::View box = components["minecraft:collision_box"]; box.isObject()) {
                 p.hasBox = true;
-                p.width = static_cast<float>(box["width"].Number(0.6));
-                p.height = static_cast<float>(box["height"].Number(1.8));
+                p.width = static_cast<float>(box["width"].number(0.6));
+                p.height = static_cast<float>(box["height"].number(1.8));
             }
-            if (const json::Value& scale = components["minecraft:scale"]; scale.IsObject())
+            if (json::View scale = components["minecraft:scale"]; scale.isObject())
                 p.hasScale = Amount(scale["value"], p.scale);
-            if (const json::Value& health = components["minecraft:health"]; health.IsObject()) {
-                if (health["max"].kind == json::Value::Kind::Number)
+            if (json::View health = components["minecraft:health"]; health.isObject()) {
+                if (health["max"].isNumber())
                     p.hasHealth = Amount(health["max"], p.health);
                 else
                     p.hasHealth = Amount(health["value"], p.health);
             }
-            if (const json::Value& move = components["minecraft:movement"]; move.IsObject())
+            if (json::View move = components["minecraft:movement"]; move.isObject())
                 p.hasSpeed = Amount(move["value"], p.speed);
-            if (const json::Value& attack = components["minecraft:attack"]; attack.IsObject())
+            if (json::View attack = components["minecraft:attack"]; attack.isObject())
                 p.hasDamage = Amount(attack["damage"], p.damage);
-            if (const json::Value& variant = components["minecraft:variant"]; variant.IsObject()) {
-                p.hasVariant = variant["value"].kind == json::Value::Kind::Number;
-                p.variant = static_cast<int>(variant["value"].Int());
+            if (json::View variant = components["minecraft:variant"]; variant.isObject()) {
+                p.hasVariant = variant["value"].isNumber();
+                p.variant = static_cast<int>(variant["value"].int64());
             }
             return p;
         }
 
         // Evaluate only player-family predicates. Unsupported predicates stay unknown,
         // so conditional goals are not accidentally promoted into unconditional targets.
-        std::optional<bool> PlayerFilter(const json::Value& f) {
-            if (!f.IsObject())
+        std::optional<bool> PlayerFilter(json::View f) {
+            if (!f.isObject())
                 return {};
-            if (f["test"].String() == "is_family") {
+            if (f["test"].str() == "is_family") {
                 const auto& subject = f["subject"];
-                if (subject.String() != "other" && subject.Int(-1) != 1)
+                if (subject.str() != "other" && subject.int64(-1) != 1)
                     return {};
-                if (!f["value"].IsString())
+                if (!f["value"].isString())
                     return {};
-                bool player = f["value"].text == "player";
+                bool player = f["value"].str() == "player";
                 // Only infer the player family positively, not every other family.
                 // E.g. players are also members of the mob family in some predicates.
                 const auto& op = f["operator"];
-                const auto text = op.String("==");
-                if (op.kind == json::Value::Kind::Number && op.Int() != 0)
+                const auto text = op.str("==");
+                if (op.isNumber() && op.int64() != 0)
                     return {};
                 if (text != "==" && text != "equals")
                     return {};
@@ -136,11 +134,11 @@ namespace perlin::server {
             }
             for (const char* key : {"any_of", "OR", "all_of", "AND"}) {
                 const auto& children = f[key];
-                if (!children.IsArray() || children.items.empty())
+                if (!children.isArray() || children.empty())
                     continue;
                 const bool any = std::string_view(key) == "any_of" || std::string_view(key) == "OR";
                 bool unknown = false;
-                for (const auto& child : children.items) {
+                for (const auto& child : children.items()) {
                     auto match = PlayerFilter(child);
                     if (!match)
                         unknown = true;
@@ -158,71 +156,70 @@ namespace perlin::server {
                        ? static_cast<int>(std::lround(seconds * 20))
                        : 0;
         }
-        VanillaRangedAttack Ranged(const json::Value& v) {
+        VanillaRangedAttack Ranged(json::View v) {
             VanillaRangedAttack r;
-            if (!v.IsObject() || v.members.contains("burst_shots") ||
-                v.members.contains("charge_shoot_trigger"))
+            if (!v.isObject() || v.contains("burst_shots") || v.contains("charge_shoot_trigger"))
                 return r;
-            double radius = v["attack_radius"].Number(v["attack_range"]["max"].Number());
+            double radius = v["attack_radius"].number(v["attack_range"]["max"].number());
             if (radius > 0 && radius <= 128)
                 r.radius = static_cast<float>(radius);
             const auto& interval = v["attack_interval"];
-            const auto& min = interval.IsObject() ? interval["min"]
-                              : interval.IsNull() ? v["attack_interval_min"]
+            const auto& min = interval.isObject() ? interval["min"]
+                              : interval.isNull() ? v["attack_interval_min"]
                                                   : interval;
-            const auto& max = interval.IsObject() ? interval["max"]
-                              : interval.IsNull() ? v["attack_interval_max"]
+            const auto& max = interval.isObject() ? interval["max"]
+                              : interval.isNull() ? v["attack_interval_max"]
                                                   : interval;
-            if (min.kind == json::Value::Kind::Number && max.kind == json::Value::Kind::Number) {
-                r.minTicks = Ticks(min.Number());
-                r.maxTicks = Ticks(max.Number());
+            if (min.isNumber() && max.isNumber()) {
+                r.minTicks = Ticks(min.number());
+                r.maxTicks = Ticks(max.number());
                 if (r.minTicks <= 0 || r.maxTicks < r.minTicks)
                     r.minTicks = r.maxTicks = 0;
             }
             return r;
         }
-        VanillaBrain ReadBrain(const json::Value& entity) {
+        VanillaBrain ReadBrain(json::View entity) {
             VanillaBrain b;
             const auto& base = entity["components"];
             const auto& target = base["minecraft:behavior.nearest_attackable_target"];
-            for (const auto& type : target["entity_types"].items) {
+            for (const auto& type : target["entity_types"].items()) {
                 auto match = PlayerFilter(type["filters"]);
                 if (!match || !*match)
                     continue;
-                double radius = type["max_dist"].Number(target["within_radius"].Number());
+                double radius = type["max_dist"].number(target["within_radius"].number());
                 if (radius > 0 && radius <= 128)
                     b.playerRange = static_cast<float>(radius);
-                b.mustSee = type["must_see"].Bool(target["must_see"].Bool(true));
-                if (target["must_see_forget_duration"].kind == json::Value::Kind::Number)
-                    b.forgetTicks = Ticks(target["must_see_forget_duration"].Number());
+                b.mustSee = type["must_see"].boolean(target["must_see"].boolean(true));
+                if (target["must_see_forget_duration"].isNumber())
+                    b.forgetTicks = Ticks(target["must_see_forget_duration"].number());
                 break;
             }
             const auto& stroll = base["minecraft:behavior.random_stroll"];
-            double speed = stroll["speed_multiplier"].Number(1);
+            double speed = stroll["speed_multiplier"].number(1);
             if (speed > 0 && speed <= 4)
                 b.strollSpeed = static_cast<float>(speed);
-            int64_t interval = stroll["interval"].Int();
+            int64_t interval = stroll["interval"].int64();
             if (interval > 0 && interval <= 72000)
                 b.strollInterval = static_cast<int>(interval);
             b.ranged = Ranged(base["minecraft:behavior.ranged_attack"]);
             const auto& groups = entity["component_groups"];
             // These named groups are the standard skeleton family difficulty modes.
-            const std::string id = entity["description"]["identifier"].String();
+            const std::string id = entity["description"]["identifier"].str();
             const auto& melee = base["minecraft:behavior.melee_attack"];
             auto bounded = [](double value, double lo, double hi, double fallback) {
                 return std::isfinite(value) && value >= lo && value <= hi ? value : fallback;
             };
-            b.meleeReach = static_cast<float>(bounded(melee["reach_multiplier"].Number(1), 0, 5, 1));
-            b.meleeSpeed = static_cast<float>(bounded(melee["speed_multiplier"].Number(1), 0.1, 4, 1));
-            const int cooldown = Ticks(melee["cooldown_time"].Number(1));
+            b.meleeReach = static_cast<float>(bounded(melee["reach_multiplier"].number(1), 0, 5, 1));
+            b.meleeSpeed = static_cast<float>(bounded(melee["speed_multiplier"].number(1), 0.1, 4, 1));
+            const int cooldown = Ticks(melee["cooldown_time"].number(1));
             if (cooldown > 0)
                 b.meleeCooldown = cooldown;
             const auto& swell = base["minecraft:behavior.swell"];
-            b.swellStart = static_cast<float>(bounded(swell["start_distance"].Number(2.5), 0.1, 16, 2.5));
-            b.swellStop = static_cast<float>(bounded(swell["stop_distance"].Number(6), b.swellStart, 32, 6));
+            b.swellStart = static_cast<float>(bounded(swell["start_distance"].number(2.5), 0.1, 16, 2.5));
+            b.swellStop = static_cast<float>(bounded(swell["stop_distance"].number(6), b.swellStart, 32, 6));
             if (id == "minecraft:creeper") {
                 const int fuse =
-                    Ticks(groups["minecraft:exploding"]["minecraft:explode"]["fuse_length"].Number(1.5));
+                    Ticks(groups["minecraft:exploding"]["minecraft:explode"]["fuse_length"].number(1.5));
                 if (fuse > 0)
                     b.fuseTicks = fuse;
             }
@@ -254,79 +251,79 @@ namespace perlin::server {
                 name = "enchanted_golden_apple";
             return name.empty() ? name : "minecraft:" + name;
         }
-        VanillaAnimal ReadAnimal(const json::Value& entity) {
+        VanillaAnimal ReadAnimal(json::View entity) {
             VanillaAnimal a;
             const auto seconds = [](double s, int fallback) {
                 return std::isfinite(s) && s > 0 ? static_cast<int>(std::clamp(s * 20, 1.0, 1728000.0))
                                                  : fallback;
             };
-            auto foods = [](const json::Value& v, auto&& fn) {
-                if (v.IsArray()) {
-                    for (const auto& item : v.items)
+            auto foods = [](json::View v, auto&& fn) {
+                if (v.isArray()) {
+                    for (const auto& item : v.items())
                         fn(item);
-                } else if (v.IsString() || v.IsObject())
+                } else if (v.isString() || v.isObject())
                     fn(v);
             };
-            auto read = [&](const json::Value& group) {
+            auto read = [&](json::View group) {
                 const auto& age = group["minecraft:ageable"];
-                if (age.IsObject()) {
-                    a.growTicks = seconds(age["duration"].Number(1200), 24000);
+                if (age.isObject()) {
+                    a.growTicks = seconds(age["duration"].number(1200), 24000);
                     bool pause = false, reset = false;
                     foods(age["pause_growth_items"], [&](const auto& f) {
-                        if (AnimalItem(f.IsString() ? f.String() : f["item"].String()) ==
+                        if (AnimalItem(f.isString() ? f.str() : f["item"].str()) ==
                             "minecraft:golden_dandelion")
                             pause = true;
                     });
                     foods(age["reset_growth_items"], [&](const auto& f) {
-                        if (AnimalItem(f.IsString() ? f.String() : f["item"].String()) ==
+                        if (AnimalItem(f.isString() ? f.str() : f["item"].str()) ==
                             "minecraft:golden_dandelion")
                             reset = true;
                     });
                     a.goldenDandelion |= pause && reset;
                     foods(age["feed_items"], [&](const auto& f) {
-                        auto n = AnimalItem(f.IsString() ? f.String() : f["item"].String());
+                        auto n = AnimalItem(f.isString() ? f.str() : f["item"].str());
                         if (!n.empty())
                             a.feed.push_back(
-                                {n, static_cast<float>(std::clamp(f["growth"].Number(.1), 0.0, 1.0))});
+                                {n, static_cast<float>(std::clamp(f["growth"].number(.1), 0.0, 1.0))});
                     });
                 }
                 const auto& breed = group["minecraft:breedable"];
-                if (breed.IsObject() && !breed["causes_pregnancy"].Bool() &&
-                    breed["breeds_with"].IsObject() &&
-                    breed["breeds_with"][entity["description"]["identifier"].String()].IsObject()) {
-                    a.requireTame = breed["require_tame"].Bool();
-                    a.requireFullHealth = breed["require_full_health"].Bool();
-                    a.allowSitting = breed["allow_sitting"].Bool();
-                    a.breedCooldown = seconds(breed["breed_cooldown"].Number(300), 6000);
+                if (breed.isObject() && !breed["causes_pregnancy"].boolean() &&
+                    breed["breeds_with"].isObject() &&
+                    breed["breeds_with"][entity["description"]["identifier"].str()].isObject()) {
+                    a.requireTame = breed["require_tame"].boolean();
+                    a.requireFullHealth = breed["require_full_health"].boolean();
+                    a.allowSitting = breed["allow_sitting"].boolean();
+                    a.breedCooldown = seconds(breed["breed_cooldown"].number(300), 6000);
                     foods(breed["breed_items"], [&](const auto& f) {
-                        auto n = AnimalItem(f.IsString() ? f.String() : f["item"].String());
+                        auto n = AnimalItem(f.isString() ? f.str() : f["item"].str());
                         if (!n.empty())
                             a.breed.push_back(n);
                     });
                 }
                 const auto& tame = group["minecraft:tameable"];
-                if (tame.IsObject()) {
-                    a.tameChance = static_cast<float>(std::clamp(tame["probability"].Number(1), 0.0, 1.0));
+                if (tame.isObject()) {
+                    a.tameChance = static_cast<float>(std::clamp(tame["probability"].number(1), 0.0, 1.0));
                     foods(tame["tame_items"], [&](const auto& f) {
-                        auto n = AnimalItem(f.IsString() ? f.String() : f["item"].String());
+                        auto n = AnimalItem(f.isString() ? f.str() : f["item"].str());
                         if (!n.empty())
                             a.tame.push_back(n);
                     });
                 }
                 foods(group["minecraft:healable"]["items"], [&](const auto& f) {
-                    auto n = AnimalItem(f["item"].String());
+                    auto n = AnimalItem(f["item"].str());
                     if (!n.empty())
                         a.heal.push_back(
-                            {n, static_cast<float>(std::clamp(f["heal_amount"].Number(), 0.0, 1000.0))});
+                            {n, static_cast<float>(std::clamp(f["heal_amount"].number(), 0.0, 1000.0))});
                 });
             };
             read(entity["components"]);
-            for (const auto& [name, group] : entity["component_groups"].members) {
+            for (const auto& [name, group] : entity["component_groups"].members()) {
                 read(group);
                 if (name.find("cat_tame") != std::string::npos ||
                     name.find("increased_max_health") != std::string::npos)
                     a.tameHealth =
-                        std::max(a.tameHealth, static_cast<float>(group["minecraft:health"]["max"].Number()));
+                        std::max(a.tameHealth, static_cast<float>(group["minecraft:health"]["max"].number()));
             }
             return a;
         }
@@ -342,14 +339,15 @@ namespace perlin::server {
     }
 
     bool VanillaEntities::ParseEntity(const std::string& text, VanillaEntity& out) {
-        json::Value root;
-        if (!json::Parse(StripComments(text), root))
+        const auto document = json::Document::Parse(StripComments(text));
+        const json::View root = json::Root(document);
+        if (!document)
             return false;
-        const json::Value& entity = root["minecraft:entity"];
-        if (!entity.IsObject())
+        json::View entity = root["minecraft:entity"];
+        if (!entity.isObject())
             return false;
         out = VanillaEntity{};
-        out.identifier = entity["description"]["identifier"].String();
+        out.identifier = entity["description"]["identifier"].str();
         if (out.identifier.empty())
             return false;
 
@@ -358,9 +356,9 @@ namespace perlin::server {
         const Parts base = Read(entity["components"]);
         Parts adult = base, baby;
         bool haveBaby = false;
-        const json::Value& groups = entity["component_groups"];
-        if (groups.IsObject()) {
-            for (const auto& [rawName, group] : groups.members) {
+        json::View groups = entity["component_groups"];
+        if (groups.isObject()) {
+            for (const auto& [rawName, group] : groups.members()) {
                 const std::string name = str::Lower(rawName);
                 const Parts g = Read(group);
                 // Size classes: a group that sets the variant the client sizes the model from, plus

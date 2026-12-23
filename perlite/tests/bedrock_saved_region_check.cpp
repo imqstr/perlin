@@ -3,7 +3,7 @@
 #include "world/level/storage/WorldStorage.hpp"
 #include "world/level/storage/LevelDb.hpp"
 #include "world/level/block/BlockCatalog.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "support/ReferenceTerrain.hpp"
 #include <array>
 #include <filesystem>
@@ -69,24 +69,25 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::ifstream in(world / "perlite-bds-pregen.json");
-    json::Value manifest;
-    if (!in || !json::Parse(std::string(std::istreambuf_iterator<char>(in), {}), manifest)) {
+    const auto document = perlin::json::Document::Parse(std::string(std::istreambuf_iterator<char>(in), {}));
+    const perlin::json::View manifest = perlin::json::Root(document);
+    if (!in || !document) {
         std::cerr << "Missing or invalid pregeneration manifest\n";
         return 1;
     }
     const auto& bounds = manifest["chunks"];
-    const auto dimName = manifest["dimension"].String();
+    const auto dimName = manifest["dimension"].str();
     const int dim = dimName == "overworld" ? kOverworld
                     : dimName == "nether"  ? kNether
                     : dimName == "the_end" ? kEnd
                                            : -1;
-    if (dim < 0 || !bounds.IsArray() || bounds.Size() != 4) {
+    if (dim < 0 || !bounds.isArray() || bounds.size() != 4) {
         std::cerr << "Invalid region\n";
         return 1;
     }
     std::array<int, 4> coords{};
     for (int i = 0; i < 4; ++i) {
-        const auto n = bounds[i].Int(INT64_MIN);
+        const auto n = bounds[i].int64(INT64_MIN);
         if (n < -1874990 || n > 1874990)
             return 1;
         coords[i] = static_cast<int>(n);
@@ -107,7 +108,7 @@ int main(int argc, char** argv) {
     if (compare) {
         std::ifstream level(world / "level.dat", std::ios::binary);
         LevelInfo info;
-        if (manifest["server_version"].String() != "1.26.66.1" || !level ||
+        if (manifest["server_version"].str() != "1.26.66.1" || !level ||
             !WorldStorage::ParseLevelDat({std::istreambuf_iterator<char>(level), {}}, info) ||
             !fs::is_directory(fs::path(argv[4]) / "structures")) {
             std::cerr

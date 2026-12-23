@@ -1,7 +1,7 @@
 #include "world/crafting/Recipes.hpp"
 #include "world/inventory/Inventory.hpp"
 #include "common/Log.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include <fstream>
 #include <filesystem>
 
@@ -596,17 +596,17 @@ namespace perlin::server {
         const fs::path dir = fs::path(packDir) / "recipes";
         if (packDir.empty() || !fs::is_directory(dir, ec))
             return;
-        const auto itemOf = [](const json::Value& v) {
-            if (v.IsString())
-                return Bare(v.String());
-            if (const std::string tag = v["tag"].String(); !tag.empty())
+        const auto itemOf = [](json::View v) {
+            if (v.isString())
+                return Bare(v.str());
+            if (const std::string tag = v["tag"].str(); !tag.empty())
                 return "#" + Bare(tag);
-            return Bare(v["item"].String());
+            return Bare(v["item"].str());
         };
-        const auto ingredientOf = [&](const json::Value& v) -> RecipeIngredient {
-            int data = static_cast<int>(v["data"].Int(-1));
+        const auto ingredientOf = [&](json::View v) -> RecipeIngredient {
+            int data = static_cast<int>(v["data"].int64(-1));
             auto name = RecipeName(itemOf(v), data);
-            return {std::move(name), static_cast<int>(v["count"].Int(1)), data};
+            return {std::move(name), static_cast<int>(v["count"].int64(1)), data};
         };
         const auto validIngredient = [](const RecipeIngredient& in) {
             if (in.count < 1 || in.count > 64 || in.item.empty())
@@ -618,10 +618,10 @@ namespace perlin::server {
                     return true;
             return false;
         };
-        const auto outputOf = [&](const json::Value& v) -> RecipeOutput {
-            int data = static_cast<int>(v["data"].Int(0));
+        const auto outputOf = [&](json::View v) -> RecipeOutput {
+            int data = static_cast<int>(v["data"].int64(0));
             const auto name = RecipeName(itemOf(v), data);
-            return {ItemId(name), static_cast<int>(v["count"].Int(1)), data};
+            return {ItemId(name), static_cast<int>(v["count"].int64(1)), data};
         };
         std::vector<fs::path> files;
         for (const auto& e : fs::recursive_directory_iterator(dir, ec))
@@ -638,20 +638,21 @@ namespace perlin::server {
             std::ifstream in(file);
             std::stringstream text;
             text << in.rdbuf();
-            json::Value doc;
             std::string contents = text.str();
             if (contents.starts_with("\xef\xbb\xbf"))
                 contents.erase(0, 3);
-            if (!json::Parse(contents, doc)) {
+            const auto document = json::Document::Parse(contents);
+            const json::View doc = json::Root(document);
+            if (!document) {
                 ++rejected;
                 continue;
             }
-            for (const auto& [kind, def] : doc.members) {
+            for (const auto& [kind, def] : doc.members()) {
                 if (!kind.starts_with("minecraft:recipe_"))
                     continue;
                 const auto has = [&](const char* t) {
-                    return std::ranges::any_of(def["tags"].items, [&](const json::Value& v) {
-                        return v.String() == t;
+                    return std::ranges::any_of(def["tags"].items(), [&](json::View v) {
+                        return v.str() == t;
                     });
                 };
                 if (has("deprecated")) {
@@ -659,10 +660,9 @@ namespace perlin::server {
                     continue;
                 }
                 if (kind == "minecraft:recipe_brewing_mix") {
-                    const int from = PotionMeta(def["input"].String()),
-                              to = PotionMeta(def["output"].String());
+                    const int from = PotionMeta(def["input"].str()), to = PotionMeta(def["output"].str());
                     int meta = 0;
-                    auto reagent = RecipeName(def["reagent"].String(), meta);
+                    auto reagent = RecipeName(def["reagent"].str(), meta);
                     if (from < 0 || to < 0 || !ItemId(reagent) || meta != 0) {
                         ++rejected;
                         continue;
@@ -671,8 +671,8 @@ namespace perlin::server {
                     continue;
                 }
                 if (kind == "minecraft:recipe_brewing_container") {
-                    const auto in = def["input"].String(), out = def["output"].String(),
-                               reagent = def["reagent"].String();
+                    const auto in = def["input"].str(), out = def["output"].str(),
+                               reagent = def["reagent"].str();
                     if ((in == "minecraft:potion" && reagent == "minecraft:gunpowder" &&
                          out == "minecraft:splash_potion") ||
                         (in == "minecraft:splash_potion" && reagent == "minecraft:dragon_breath" &&
@@ -705,8 +705,8 @@ namespace perlin::server {
                     continue;
                 }
                 CraftRecipe r;
-                r.identifier = def["description"]["identifier"].String("minecraft:" + file.stem().string());
-                r.priority = static_cast<int>(def["priority"].Int(0));
+                r.identifier = def["description"]["identifier"].str("minecraft:" + file.stem().string());
+                r.priority = static_cast<int>(def["priority"].int64(0));
                 if (kind == "minecraft:recipe_smithing_transform" ||
                     kind == "minecraft:recipe_smithing_trim") {
                     r.smithing = true;
@@ -738,8 +738,8 @@ namespace perlin::server {
                     r.shaped = kind == "minecraft:recipe_shaped";
                     if (r.shaped) {
                         std::vector<std::string> rows;
-                        for (const auto& row : def["pattern"].items)
-                            rows.push_back(row.String());
+                        for (const auto& row : def["pattern"].items())
+                            rows.push_back(row.str());
                         // Bedrock's authored patterns may omit trailing spaces (notably stairs: #, ##, ###).
                         // Pad to the widest row before encoding the rectangular network recipe.
                         size_t width = 0;
@@ -770,18 +770,18 @@ namespace perlin::server {
                             continue;
                         }
                     } else {
-                        for (const auto& i : def["ingredients"].items)
+                        for (const auto& i : def["ingredients"].items())
                             r.input.push_back(ingredientOf(i));
                     }
                     const auto& result = def["result"];
-                    const auto& primary = result.IsArray() ? result[0] : result;
+                    const auto& primary = result.isArray() ? result[0] : result;
                     const auto o = outputOf(primary);
                     r.output = o.itemId ? Bare(BlockCatalog::Instance().ItemById(o.itemId)->name) : "";
                     r.outputId = o.itemId;
                     r.outputCount = o.count;
                     r.outputData = o.metadata;
-                    if (result.IsArray())
-                        for (size_t i = 1; i < result.items.size(); ++i)
+                    if (result.isArray())
+                        for (size_t i = 1; i < result.size(); ++i)
                             r.byproducts.push_back(outputOf(result[i]));
                 } else {
                     ++unsupported;

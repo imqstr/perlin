@@ -12,42 +12,42 @@ namespace perlin::server {
         const auto entry = World().Peek({x >> 4, z >> 4});
         if (!entry)
             return;
-        const json::Value* table = World().Backend().Spawns(entry->column.GenBiome(x & 15, z & 15));
+        const json::View table = World().Backend().Spawns(entry->column.GenBiome(x & 15, z & 15));
         if (!table)
             return;
-        const json::Value& list = (*table)[category];
-        if (!list.IsArray() || list.items.empty())
+        const json::View list = table[category];
+        if (!list.isArray() || list.empty())
             return;
         int64_t total = 0;
-        for (const auto& e : list.items)
-            total += e["weight"].Int(1);
+        for (const auto& e : list.items())
+            total += e["weight"].int64(1);
         if (total <= 0)
             return;
         int64_t pick = static_cast<int64_t>(rng() % static_cast<uint64_t>(total));
-        const json::Value* chosen = nullptr;
-        for (const auto& e : list.items) {
-            pick -= e["weight"].Int(1);
+        json::View chosen;
+        for (const auto& e : list.items()) {
+            pick -= e["weight"].int64(1);
             if (pick < 0) {
-                chosen = &e;
+                chosen = e;
                 break;
             }
         }
         if (!chosen)
             return;
-        const std::string type = (*chosen)["type"].text;
+        const std::string type = chosen["type"].str();
         const MobDef* def = FindMob(type.c_str());
         if (!def)
             return;
         int count = 1;
-        const json::Value& c = (*chosen)["count"];
-        if (c.kind == json::Value::Kind::Number)
-            count = static_cast<int>(c.Int());
-        else if (c.IsObject())
+        json::View c = chosen["count"];
+        if (c.isNumber())
+            count = static_cast<int>(c.int64());
+        else if (c.isObject())
             count = static_cast<int>(
-                c["min_inclusive"].Int(1) +
-                static_cast<int64_t>(
-                    rng() % static_cast<unsigned>(std::max<int64_t>(1, c["max_inclusive"].Int(1) -
-                                                                           c["min_inclusive"].Int(1) + 1))));
+                c["min_inclusive"].int64(1) +
+                static_cast<int64_t>(rng() %
+                                     static_cast<unsigned>(std::max<int64_t>(
+                                         1, c["max_inclusive"].int64(1) - c["min_inclusive"].int64(1) + 1))));
         count = std::clamp(count, 1, 8);
         const bool water = (def->flags & mobflag::Aquatic) != 0;
         std::vector<std::pair<int, int>> taken;

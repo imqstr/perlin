@@ -1,6 +1,6 @@
 #pragma once
 #include "server/Config.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "world/level/chunk/Chunk.hpp"
 
 #include <atomic>
@@ -81,9 +81,9 @@ namespace perlin::server {
         virtual bool Decorates() const {
             return false;
         }
-        virtual const json::Value* Spawns(int tableIndex) const {
+        virtual json::View Spawns(int tableIndex) const {
             (void)tableIndex;
-            return nullptr;
+            return {};
         }
         // region: the undecorated chunks kDecorationSide x kDecorationSide around pos, row by row
         // (z, then x), pos in the middle; null where a chunk is missing.

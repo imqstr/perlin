@@ -72,10 +72,10 @@ namespace perlin::server {
         name = login2.name;
         xuid = login2.xuid;
         std::string uuidText = login2.uuid;
-        const json::Value clientData = login2.clientData;
+        const json::View clientData = login2.clientData.root();
         const bool haveClient = login2.clientDataValid;
         if (name.empty() && haveClient)
-            name = clientData["ThirdPartyName"].String();
+            name = clientData["ThirdPartyName"].str();
         if (name.empty()) {
             Kick("Invalid login: no player name");
             return;
@@ -86,11 +86,11 @@ namespace perlin::server {
         if (name.size() > 32)
             name.resize(32);
         uuid = ParseUuid(uuidText, runtimeId);
-        *skin = SkinFromClientData(haveClient ? clientData : json::Value{}, name);
+        *skin = SkinFromClientData(haveClient ? clientData : json::View(), name);
         {
             // Mojang's BuildPlatform: Google 1, iOS 2, OSX 3, Amazon 4, Win32 8, Dedicated 9,
             // Sony 11, Nintendo 12, Xbox 13, Linux 15, Unknown -1. Anything else is rejected.
-            const int64_t os = haveClient ? clientData["DeviceOS"].Int(-1) : -1;
+            const int64_t os = haveClient ? clientData["DeviceOS"].int64(-1) : -1;
             static constexpr int32_t kValid[] = {1, 2, 3, 4, 8, 9, 11, 12, 13, 15, -1};
             buildPlatform = -1;
             for (int32_t v : kValid)

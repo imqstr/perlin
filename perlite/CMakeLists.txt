@@ -54,9 +54,7 @@ include(PerliteProtocol)
 include(PerliteBedrockData)
 
 set(PERLITE_SOURCES
-    src/common/Json.cpp
     src/common/Log.cpp
-    src/common/Https.cpp
     src/embed/CApi.cpp
     src/network/Batch.cpp
     src/network/Connection.cpp

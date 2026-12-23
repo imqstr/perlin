@@ -1,6 +1,6 @@
 #include "world/level/levelgen/vanilla/VanillaMaterials.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/chunk/Chunk.hpp"
 #include "world/level/levelgen/vanilla/BiomeData.hpp"
@@ -66,13 +66,13 @@ namespace perlin::server::vanilla {
             return v < static_cast<double>(i) ? i - 1 : i;
         }
 
-        int Anchor(const json::Value& v, int bottom, int top) {
-            if (v["absolute"].kind != json::Value::Kind::Null)
-                return static_cast<int>(v["absolute"].Int());
-            if (v["above_bottom"].kind != json::Value::Kind::Null)
-                return bottom + static_cast<int>(v["above_bottom"].Int());
-            if (v["below_top"].kind != json::Value::Kind::Null)
-                return top - static_cast<int>(v["below_top"].Int());
+        int Anchor(json::View v, int bottom, int top) {
+            if (!v["absolute"].isNull())
+                return static_cast<int>(v["absolute"].int64());
+            if (!v["above_bottom"].isNull())
+                return bottom + static_cast<int>(v["above_bottom"].int64());
+            if (!v["below_top"].isNull())
+                return top - static_cast<int>(v["below_top"].int64());
             return 0;
         }
 
@@ -99,60 +99,60 @@ namespace perlin::server::vanilla {
         return BlockCatalog::Instance().DefaultBlock(name);
     }
 
-    int VanillaMaterials::CondFrom(const json::Value& v, int depth) {
+    int VanillaMaterials::CondFrom(json::View v, int depth) {
         Cond c;
         if (depth > kDepthLimit) {
             conds.push_back(c);
             return static_cast<int>(conds.size()) - 1;
         }
-        if (v.IsString()) {
-            json::Value file;
-            if (json::Parse(pack->Read("worldgen/material_condition/" + Strip(v.text) + ".json"), file))
-                return CondFrom(file, depth + 1);
+        if (v.isString()) {
+            if (const auto file = json::Document::Parse(
+                    pack->Read("worldgen/material_condition/" + Strip(v.str()) + ".json")))
+                return CondFrom(file->root(), depth + 1);
             conds.push_back(c);
             return static_cast<int>(conds.size()) - 1;
         }
         using K = Cond::Kind;
-        const std::string type = Strip(v["type"].String());
+        const std::string type = Strip(v["type"].str());
         if (type == "biome") {
             c.kind = K::Biome;
-            const json::Value& list = v["biome_is"];
+            json::View list = v["biome_is"];
             const auto add = [&](const std::string& n) {
                 if (const int i = BiomeIndex(n); i >= 0)
                     c.biomes.push_back(static_cast<uint8_t>(i));
             };
-            if (list.IsString())
-                add(list.text);
+            if (list.isString())
+                add(list.str());
             else
-                for (const json::Value& e : list.items)
-                    add(e.text);
+                for (json::View e : list.items())
+                    add(e.str());
         } else if (type == "noise_threshold") {
             c.kind = K::Noise;
-            c.noise = graph->Noise(v["noise"].String());
-            c.lo = v["min_threshold"].Number();
-            c.hi = v["max_threshold"].Number(1.7976931348623157e308);
-            c.is3d = v["is_3d"].Bool();
+            c.noise = graph->Noise(v["noise"].str());
+            c.lo = v["min_threshold"].number();
+            c.hi = v["max_threshold"].number(1.7976931348623157e308);
+            c.is3d = v["is_3d"].boolean();
         } else if (type == "vertical_gradient") {
             c.kind = K::Gradient;
-            c.random = graph->Positional().FromHashOf(v["random_name"].String()).ForkPositional();
+            c.random = graph->Positional().FromHashOf(v["random_name"].str()).ForkPositional();
             c.a = Anchor(v["true_at_and_below"], genMinY, genMaxY);
             c.b = Anchor(v["false_at_and_above"], genMinY, genMaxY);
             // The Bedrock Edition floor is not a per-block gradient: each column is solid bedrock from
             // the bottom up, 2 to 5 blocks thick with each thickness equally likely (measured on worlds
             // saved by the game). The thickness is drawn once per column. Only the overworld floor has
             // been measured, so the nether keeps the gradient.
-            if (v["random_name"].String() == "minecraft:bedrock_floor" && genMinY == kMinY)
+            if (v["random_name"].str() == "minecraft:bedrock_floor" && genMinY == kMinY)
                 c.kind = K::BedrockFloor;
         } else if (type == "y_above") {
             c.kind = K::YAbove;
             c.a = Anchor(v["anchor"], genMinY, genMaxY);
-            c.b = static_cast<int>(v["surface_depth_multiplier"].Int());
-            c.flag = v["add_stone_depth"].Bool();
+            c.b = static_cast<int>(v["surface_depth_multiplier"].int64());
+            c.flag = v["add_stone_depth"].boolean();
         } else if (type == "water") {
             c.kind = K::Water;
-            c.a = static_cast<int>(v["offset"].Int());
-            c.b = static_cast<int>(v["surface_depth_multiplier"].Int());
-            c.flag = v["add_stone_depth"].Bool();
+            c.a = static_cast<int>(v["offset"].int64());
+            c.b = static_cast<int>(v["surface_depth_multiplier"].int64());
+            c.flag = v["add_stone_depth"].boolean();
         } else if (type == "temperature") {
             c.kind = K::Temperature;
         } else if (type == "steep") {
@@ -163,10 +163,10 @@ namespace perlin::server::vanilla {
             c.kind = K::AbovePreliminary;
         } else if (type == "stone_depth") {
             c.kind = K::StoneDepth;
-            c.a = static_cast<int>(v["offset"].Int());
-            c.flag = v["add_surface_depth"].Bool();
-            c.b = static_cast<int>(v["secondary_depth_range"].Int());
-            c.ceiling = Strip(v["surface_type"].String()) == "ceiling";
+            c.a = static_cast<int>(v["offset"].int64());
+            c.flag = v["add_surface_depth"].boolean();
+            c.b = static_cast<int>(v["secondary_depth_range"].int64());
+            c.ceiling = Strip(v["surface_type"].str()) == "ceiling";
         } else if (type == "not") {
             c.kind = K::Not;
             const int inner = CondFrom(v["invert"], depth + 1);
@@ -176,30 +176,31 @@ namespace perlin::server::vanilla {
         return static_cast<int>(conds.size()) - 1;
     }
 
-    int VanillaMaterials::RuleFrom(const json::Value& v, int depth) {
+    int VanillaMaterials::RuleFrom(json::View v, int depth) {
         Rule r;
         if (depth > kDepthLimit) {
             rules.push_back(r);
             return static_cast<int>(rules.size()) - 1;
         }
-        if (v.IsString()) {
-            json::Value file;
-            if (!(externalBedrockLayers &&
-                  (Strip(v.text) == "bedrock_floor" || Strip(v.text) == "bedrock_roof")) &&
-                json::Parse(pack->Read("worldgen/material_rule/" + Strip(v.text) + ".json"), file))
-                return RuleFrom(file, depth + 1);
+        if (v.isString()) {
+            const std::string name = Strip(v.str());
+            if (!externalBedrockLayers || (name != "bedrock_floor" && name != "bedrock_roof")) {
+                if (const auto file =
+                        json::Document::Parse(pack->Read("worldgen/material_rule/" + name + ".json")))
+                    return RuleFrom(file->root(), depth + 1);
+            }
             rules.push_back(r);
             return static_cast<int>(rules.size()) - 1;
         }
         using K = Rule::Kind;
-        const std::string type = Strip(v["type"].String());
+        const std::string type = Strip(v["type"].str());
         if (type == "block") {
             r.kind = K::Block;
-            const json::Value& state = v["result_state"];
-            r.block = BlockOf(state.IsString() ? state.text : state["Name"].String());
+            json::View state = v["result_state"];
+            r.block = BlockOf(state.isString() ? state.str() : state["Name"].str());
         } else if (type == "sequence") {
             r.kind = K::Sequence;
-            for (const json::Value& e : v["sequence"].items) {
+            for (json::View e : v["sequence"].items()) {
                 const int child = RuleFrom(e, depth + 1);
                 r.children.push_back(child);
             }
@@ -212,10 +213,10 @@ namespace perlin::server::vanilla {
             r.kind = K::Bandlands;
         } else if (type == "ore_vein") {
             r.kind = K::OreVein;
-            r.ore = BlockOf(v["ore_block"].String());
-            r.raw = BlockOf(v["raw_ore_block"].String());
-            r.filler = BlockOf(v["filler_block"].String());
-            r.rawChance = static_cast<float>(v["raw_ore_chance"].Number(0.02));
+            r.ore = BlockOf(v["ore_block"].str());
+            r.raw = BlockOf(v["raw_ore_block"].str());
+            r.filler = BlockOf(v["filler_block"].str());
+            r.rawChance = static_cast<float>(v["raw_ore_chance"].number(0.02));
             r.density = graph->Inline(v["density"]);
             r.richness = graph->Inline(v["richness"]);
             r.gap = graph->Inline(v["filler_gap"]);
@@ -234,8 +235,9 @@ namespace perlin::server::vanilla {
 
     std::unique_ptr<VanillaMaterials> VanillaMaterials::Load(const DataPack& pack, DensityGraph& graph,
                                                              const Options& o) {
-        json::Value top;
-        if (!json::Parse(pack.Read("worldgen/material_rule/" + o.rules + ".json"), top))
+        const auto document = json::Document::Parse(pack.Read("worldgen/material_rule/" + o.rules + ".json"));
+        const json::View top = json::Root(document);
+        if (!document)
             return nullptr;
         std::unique_ptr<VanillaMaterials> m(new VanillaMaterials());
         m->pack = &pack;

@@ -117,10 +117,13 @@ namespace {
         void StartCipher(const std::string& token) {
             const size_t a = token.find('.');
             const size_t b = token.find('.', a + 1);
-            json::Value header, payload;
-            CHECK(json::Parse(Decode64(token.substr(0, a)), header));
-            CHECK(json::Parse(Decode64(token.substr(a + 1, b - a - 1)), payload));
-            const std::string der = Decode64(header["x5u"].String());
+            const auto headerDocument = perlin::json::Document::Parse(Decode64(token.substr(0, a)));
+            const auto payloadDocument =
+                perlin::json::Document::Parse(Decode64(token.substr(a + 1, b - a - 1)));
+            CHECK(headerDocument && payloadDocument);
+            const perlin::json::View header = perlin::json::Root(headerDocument),
+                                     payload = perlin::json::Root(payloadDocument);
+            const std::string der = Decode64(header["x5u"].str());
             const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());
             EVP_PKEY* peer = d2i_PUBKEY(nullptr, &p, static_cast<long>(der.size()));
             CHECK(peer != nullptr);
@@ -134,7 +137,7 @@ namespace {
             EVP_PKEY_derive(ctx, reinterpret_cast<unsigned char*>(secret.data()), &len);
             EVP_PKEY_CTX_free(ctx);
             EVP_PKEY_free(peer);
-            std::string material = Decode64(payload["salt"].String()) + secret;
+            std::string material = Decode64(payload["salt"].str()) + secret;
             uint8_t key[32];
             unsigned int keyLen = 0;
             EVP_Digest(material.data(), material.size(), key, &keyLen, EVP_sha256(), nullptr);

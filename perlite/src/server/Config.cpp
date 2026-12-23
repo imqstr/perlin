@@ -1,7 +1,7 @@
 #include "server/Config.hpp"
 #include "server/ViewDistance.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "util/Strings.hpp"
 #include "util/JsonText.hpp"
@@ -22,53 +22,54 @@ namespace perlin::server {
         std::string contents;
         if (!file::Read(path, contents))
             return c;
-        json::Value root;
         std::string err;
-        if (!json::Parse(contents, root, &err)) {
+        const auto document = json::Document::Parse(contents, false, &err);
+        const json::View root = json::Root(document);
+        if (!document) {
             if (error)
                 *error = path + ": " + err;
             return c;
         }
-        c.name = root["name"].String(c.name);
-        c.motd = root["motd"].String(c.motd);
-        c.levelName = root["level_name"].String(c.levelName);
-        c.xboxAuth = root["xbox_auth"].Bool(c.xboxAuth);
-        for (const json::Value& k : root["auth_root_keys"].items)
-            if (k.IsString())
-                c.authRootKeys.push_back(k.text);
-        c.pluginDir = root["plugin_dir"].String(c.pluginDir);
-        c.blockDataDir = root["block_data_dir"].String(c.blockDataDir);
+        c.name = root["name"].str(c.name);
+        c.motd = root["motd"].str(c.motd);
+        c.levelName = root["level_name"].str(c.levelName);
+        c.xboxAuth = root["xbox_auth"].boolean(c.xboxAuth);
+        for (json::View k : root["auth_root_keys"].items())
+            if (k.isString())
+                c.authRootKeys.push_back(k.str());
+        c.pluginDir = root["plugin_dir"].str(c.pluginDir);
+        c.blockDataDir = root["block_data_dir"].str(c.blockDataDir);
         c.maxPlayers =
-            static_cast<uint32_t>(std::clamp<int64_t>(root["max_players"].Int(c.maxPlayers), 1, 1000));
-        c.viewDistance = NormalizeViewDistanceLimit(root["view_distance"].Int(c.viewDistance));
-        c.tickRate = static_cast<uint32_t>(std::clamp<int64_t>(root["tick_rate"].Int(c.tickRate), 1, 200));
-        c.gameMode = static_cast<int>(root["gamemode"].Int(c.gameMode));
+            static_cast<uint32_t>(std::clamp<int64_t>(root["max_players"].int64(c.maxPlayers), 1, 1000));
+        c.viewDistance = NormalizeViewDistanceLimit(root["view_distance"].int64(c.viewDistance));
+        c.tickRate = static_cast<uint32_t>(std::clamp<int64_t>(root["tick_rate"].int64(c.tickRate), 1, 200));
+        c.gameMode = static_cast<int>(root["gamemode"].int64(c.gameMode));
         if (c.gameMode != 0 && c.gameMode != 1 && c.gameMode != 2 && c.gameMode != 6)
             c.gameMode = 0;
-        c.seed = static_cast<uint64_t>(root["seed"].Int(static_cast<int64_t>(c.seed)));
-        c.whitelist = root["whitelist"].Bool(c.whitelist);
-        c.lanDiscovery = root["lan_discovery"].Bool(c.lanDiscovery);
+        c.seed = static_cast<uint64_t>(root["seed"].int64(static_cast<int64_t>(c.seed)));
+        c.whitelist = root["whitelist"].boolean(c.whitelist);
+        c.lanDiscovery = root["lan_discovery"].boolean(c.lanDiscovery);
         c.maxThreads = static_cast<decltype(c.maxThreads)>(
-            std::clamp<int64_t>(root["max_threads"].Int(static_cast<int64_t>(c.maxThreads)), 0, 256));
+            std::clamp<int64_t>(root["max_threads"].int64(static_cast<int64_t>(c.maxThreads)), 0, 256));
         // A legacy nethernet=false setting must not silently start a public server without networking.
         c.nethernet = true;
-        c.port = static_cast<uint16_t>(std::clamp<int64_t>(root["port"].Int(c.port), 1, 65535));
-        c.bindAddress = root["bind_address"].String(c.bindAddress);
-        for (const json::Value& s : root["ice_servers"].items)
-            if (s.IsString())
-                c.iceServers.push_back(s.text);
-        for (const json::Value& o : root["operators"].items)
-            if (o.IsString())
-                c.operators.push_back(o.text);
-        c.iceUdpMux = root["ice_udp_mux"].Bool(c.iceUdpMux);
-        c.iceBindAddress = root["ice_bind_address"].String(c.iceBindAddress);
-        c.generator = root["generator"].String(c.generator);
-        if (root["flat_layers"].IsArray()) {
+        c.port = static_cast<uint16_t>(std::clamp<int64_t>(root["port"].int64(c.port), 1, 65535));
+        c.bindAddress = root["bind_address"].str(c.bindAddress);
+        for (json::View s : root["ice_servers"].items())
+            if (s.isString())
+                c.iceServers.push_back(s.str());
+        for (json::View o : root["operators"].items())
+            if (o.isString())
+                c.operators.push_back(o.str());
+        c.iceUdpMux = root["ice_udp_mux"].boolean(c.iceUdpMux);
+        c.iceBindAddress = root["ice_bind_address"].str(c.iceBindAddress);
+        c.generator = root["generator"].str(c.generator);
+        if (root["flat_layers"].isArray()) {
             c.flatLayers.clear();
-            for (const json::Value& l : root["flat_layers"].items) {
+            for (json::View l : root["flat_layers"].items()) {
                 FlatLayer layer;
-                layer.block = l["block"].String();
-                layer.count = static_cast<int>(std::clamp<int64_t>(l["count"].Int(1), 1, 384));
+                layer.block = l["block"].str();
+                layer.count = static_cast<int>(std::clamp<int64_t>(l["count"].int64(1), 1, 384));
                 if (!layer.block.empty())
                     c.flatLayers.push_back(std::move(layer));
             }

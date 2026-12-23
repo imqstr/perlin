@@ -1,25 +1,21 @@
 #include "world/level/levelgen/bedrock/Pack.hpp"
 #include "world/level/levelgen/bedrock/Biomes.hpp"
+#include "util/FileIo.hpp"
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
+#include <optional>
 
 namespace perlin::server::bedrock {
 
     namespace fs = std::filesystem;
 
     namespace {
-        bool ReadJson(const fs::path& path, json::Value& out) {
-            std::ifstream in(path, std::ios::binary);
-            if (!in)
-                return false;
-            std::stringstream ss;
-            ss << in.rdbuf();
-            // Behavior pack documents use JSON with comments and trailing commas. Keep
-            // the network JSON parser strict; normalize only these trusted local assets.
-            const std::string text = ss.str();
+        // Behavior packs use comments and trailing commas.
+        std::optional<json::Document> ReadJson(const fs::path& path) {
+            std::string text;
+            if (!file::Read(path, text))
+                return std::nullopt;
             std::string clean;
             clean.reserve(text.size());
             bool quoted = false;
@@ -43,7 +39,7 @@ namespace perlin::server::bedrock {
                     while (i + 1 < text.size() && !(text[i] == '*' && text[i + 1] == '/'))
                         ++i;
                     if (i + 1 == text.size())
-                        return false;
+                        return std::nullopt;
                     ++i;
                     clean += ' ';
                 } else
@@ -70,21 +66,21 @@ namespace perlin::server::bedrock {
                 } else
                     normalized += ch;
             }
-            return json::Parse(normalized, out);
+            return json::Document::Parse(normalized);
         }
 
         // Identifier of a feature or rule document: the description identifier inside its one top-level object.
-        std::string Identifier(const json::Value& doc) {
-            for (const auto& [key, body] : doc.members)
-                if (key != "format_version" && body.IsObject()) {
-                    const std::string id = body["description"]["identifier"].String();
+        std::string Identifier(json::View doc) {
+            for (const auto& [key, body] : doc.members())
+                if (key != "format_version" && body.isObject()) {
+                    const std::string id = body["description"]["identifier"].str();
                     if (!id.empty())
                         return id;
                 }
             return {};
         }
 
-        void LoadFolder(const fs::path& dir, std::map<std::string, json::Value>& into) {
+        void LoadFolder(const fs::path& dir, std::map<std::string, json::Document>& into) {
             std::error_code ec;
             if (!fs::is_directory(dir, ec))
                 return;
@@ -94,13 +90,11 @@ namespace perlin::server::bedrock {
                     files.push_back(entry.path());
             std::sort(files.begin(), files.end());
             for (const auto& path : files) {
-                json::Value doc;
-                if (!ReadJson(path, doc))
-                    continue;
-                std::string id = Identifier(doc);
+                auto doc = ReadJson(path);
+                std::string id = Identifier(json::Root(doc));
                 if (id.empty())
                     continue;
-                into[id] = std::move(doc);
+                into[id] = std::move(*doc);
             }
         }
     }
@@ -108,44 +102,32 @@ namespace perlin::server::bedrock {
     // Independently authored gameplay parameters. These definitions are constructed in memory;
     // no vanilla pack, game executable, or cached file is consulted.
     std::shared_ptr<const Pack> Pack::Builtin() {
-        using V = json::Value;
+        using V = json::Node;
         auto pack = std::make_shared<Pack>();
+        std::map<std::string, V> biomes, features, featureRules, spawnRules;
         const auto str = [](std::string_view s) {
-            V v;
-            v.kind = V::Kind::String;
-            v.text = s;
-            return v;
+            return V(std::string(s));
         };
         const auto num = [](double n) {
-            V v;
-            v.kind = V::Kind::Number;
-            v.number = n;
-            return v;
+            return V(n);
         };
         const auto boolean = [](bool b) {
-            V v;
-            v.kind = V::Kind::Bool;
-            v.boolean = b;
-            return v;
+            return V(b);
         };
         const auto obj = [](std::initializer_list<std::pair<std::string, V>> fields) {
-            V v;
-            v.kind = V::Kind::Object;
-            for (const auto& [k, x] : fields)
-                v.members[k] = x;
-            return v;
+            V::object_t members;
+            for (const auto& field : fields)
+                members.insert(field);
+            return V(std::move(members));
         };
         const auto array = [](std::initializer_list<V> values) {
-            V v;
-            v.kind = V::Kind::Array;
-            v.items = values;
-            return v;
+            return V(V::array_t(values));
         };
         const auto names = [&](std::initializer_list<std::string_view> values) {
-            V v = array({});
-            for (auto x : values)
-                v.items.push_back(str(x));
-            return v;
+            V::array_t out;
+            for (const auto x : values)
+                out.push_back(str(x));
+            return V(std::move(out));
         };
         for (int i = 0; i < kBiomeTableSize; ++i) {
             const auto& b = kBiomeTable[i];
@@ -182,7 +164,7 @@ namespace perlin::server::bedrock {
                                                         : .8;
             V tags = names({n, b.pack});
             auto tag = [&](std::string_view t) {
-                tags.items.push_back(str(t));
+                tags.get<V::array_t>().push_back(str(t));
             };
             if (b.generated)
                 tag("overworld");
@@ -250,8 +232,8 @@ namespace perlin::server::bedrock {
                                 {"minecraft:tags", obj({{"tags", tags}})},
                                 {"minecraft:surface_builder", obj({{"builder", builder}})}});
             if (ocean && snow)
-                components.members["minecraft:partially_frozen"] = obj({});
-            pack->biomes[b.pack] = obj({{"minecraft:biome", obj({{"components", components}})}});
+                components["minecraft:partially_frozen"] = obj({});
+            biomes[b.pack] = obj({{"minecraft:biome", obj({{"components", components}})}});
         }
         const auto filter = [&](std::string_view t) {
             return obj({{"test", str("has_biome_tag")}, {"value", str(t)}});
@@ -261,7 +243,7 @@ namespace perlin::server::bedrock {
         };
         const auto rule = [&](std::string id, std::string feature, std::string_view tag,
                               std::string_view pass, int count, V y, double chance = 100) {
-            pack->featureRules[id] =
+            featureRules[id] =
                 obj({{"minecraft:feature_rules",
                       obj({{"description", obj({{"identifier", str(id)}, {"places_feature", str(feature)}})},
                            {"conditions",
@@ -285,7 +267,7 @@ namespace perlin::server::bedrock {
                                                    "minecraft:diorite", "minecraft:andesite"})}}),
                        obj({{"places_block", str(deep)},
                             {"may_replace", names({"minecraft:deepslate", "minecraft:tuff"})}})});
-            pack->features[id] =
+            features[id] =
                 obj({{"minecraft:ore_feature", obj({{"description", obj({{"identifier", str(id)}})},
                                                     {"count", num(size)},
                                                     {"discard_chance_on_air_exposure", num(discard)},
@@ -317,7 +299,7 @@ namespace perlin::server::bedrock {
                                         "minecraft:coarse_dirt", "minecraft:moss_block"})},
                  {"may_replace", names({"minecraft:air", "minecraft:short_grass", "minecraft:fern",
                                         "minecraft:snow_layer", leaf})}});
-            pack->features[id] = obj({{"minecraft:tree_feature", t}});
+            features[id] = obj({{"minecraft:tree_feature", t}});
             rule(id + "_" + std::string(tag), id, tag, "surface_pass", tries,
                  str("query.above_top_solid(variable.worldx,variable.worldz)"));
         };
@@ -332,11 +314,11 @@ namespace perlin::server::bedrock {
              str("query.above_top_solid(variable.worldx,variable.worldz)"), 12);
         const auto single = [&](std::string_view block, std::string_view tag, int tries) {
             const std::string id = "perlite:" + std::string(block);
-            pack->features[id] = obj({{"minecraft:single_block_feature",
-                                       obj({{"description", obj({{"identifier", str(id)}})},
-                                            {"places_block", str("minecraft:" + std::string(block))},
-                                            {"may_replace", names({"minecraft:air"})},
-                                            {"enforce_survivability_rules", boolean(true)}})}});
+            features[id] = obj({{"minecraft:single_block_feature",
+                                 obj({{"description", obj({{"identifier", str(id)}})},
+                                      {"places_block", str("minecraft:" + std::string(block))},
+                                      {"may_replace", names({"minecraft:air"})},
+                                      {"enforce_survivability_rules", boolean(true)}})}});
             rule(id + "_" + std::string(tag), id, tag, "after_surface_pass", tries,
                  str("query.above_top_solid(variable.worldx,variable.worldz)"));
         };
@@ -399,23 +381,23 @@ namespace perlin::server::bedrock {
                                                                                       : 15)}})},
                        {"minecraft:height_filter", obj({{"min", num(minY)}, {"max", num(maxY)}})}});
             if (!undergroundOnly)
-                c.members["minecraft:spawns_on_surface"] = obj({});
+                c["minecraft:spawns_on_surface"] = obj({});
             if (hostile || water || undergroundOnly)
-                c.members["minecraft:spawns_underground"] = obj({});
+                c["minecraft:spawns_underground"] = obj({});
             if (water)
-                c.members["minecraft:spawns_underwater"] = obj({});
+                c["minecraft:spawns_underwater"] = obj({});
             if (ground.size())
-                c.members["minecraft:spawns_on_block_filter"] = names(ground);
+                c["minecraft:spawns_on_block_filter"] = names(ground);
             else if (pop == "animal" && !water)
-                c.members["minecraft:spawns_on_block_filter"] = names(
+                c["minecraft:spawns_on_block_filter"] = names(
                     {"minecraft:grass_block", "minecraft:podzol", "minecraft:snow", "minecraft:snow_layer"});
-            auto& doc = pack->spawnRules[id];
-            if (!doc.IsObject())
+            auto& doc = spawnRules[id];
+            if (!doc)
                 doc = obj(
                     {{"minecraft:spawn_rules",
                       obj({{"description", obj({{"identifier", str(id)}, {"population_control", str(pop)}})},
                            {"conditions", array({})}})}});
-            doc.members["minecraft:spawn_rules"].members["conditions"].items.push_back(std::move(c));
+            doc["minecraft:spawn_rules"]["conditions"].get<V::array_t>().push_back(std::move(c));
         };
         spawn("pig", "animal", "temperate_land", 10, 2, 4);
         spawn("cow", "animal", "temperate_land", 8, 2, 4);
@@ -463,6 +445,14 @@ namespace perlin::server::bedrock {
         spawn("frog", "water_animal", "swamp", 5, 1, 3, true, {}, 50, 80);
         spawn("drowned", "monster", "ocean", 8, 1, 2, true, {}, -64, 63);
         spawn("drowned", "monster", "river", 12, 1, 2, true, {}, -64, 63);
+        const auto publish = [](std::map<std::string, V>& from, std::map<std::string, json::Document>& to) {
+            for (auto& [id, tree] : from)
+                to.emplace(id, json::Document(std::move(tree)));
+        };
+        publish(biomes, pack->biomes);
+        publish(features, pack->features);
+        publish(featureRules, pack->featureRules);
+        publish(spawnRules, pack->spawnRules);
         return pack;
     }
 
@@ -481,10 +471,8 @@ namespace perlin::server::bedrock {
             if (name.size() <= suffix.size() ||
                 name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0)
                 continue;
-            json::Value doc;
-            if (!ReadJson(entry.path(), doc))
-                continue;
-            pack->biomes[name.substr(0, name.size() - suffix.size())] = std::move(doc);
+            if (auto doc = ReadJson(entry.path()))
+                pack->biomes[name.substr(0, name.size() - suffix.size())] = std::move(*doc);
         }
         if (pack->biomes.empty()) {
             error = "the vanilla behavior pack at " + folder + " has no biome documents";
@@ -496,11 +484,8 @@ namespace perlin::server::bedrock {
         return pack;
     }
 
-    const json::Value* Pack::BiomeComponents(const std::string& name) const {
+    json::View Pack::BiomeComponents(const std::string& name) const {
         const auto it = biomes.find(name);
-        if (it == biomes.end())
-            return nullptr;
-        const json::Value& c = it->second["minecraft:biome"]["components"];
-        return c.IsObject() ? &c : nullptr;
+        return it == biomes.end() ? json::View() : it->second.root()["minecraft:biome"]["components"];
     }
 }

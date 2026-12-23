@@ -1,7 +1,7 @@
 #include "world/loot/Loot.hpp"
 #include "world/loot/BedrockLoot.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
 #include <algorithm>
@@ -215,20 +215,20 @@ namespace perlin::server {
             return m;
         }
 
-        std::vector<const json::Value*> Many(const json::Value& v) {
-            std::vector<const json::Value*> out;
-            if (v.IsArray()) {
-                for (const auto& e : v.items)
-                    out.push_back(&e);
-            } else if (!v.IsNull()) {
-                out.push_back(&v);
+        std::vector<json::View> Many(json::View v) {
+            std::vector<json::View> out;
+            if (v.isArray()) {
+                for (const auto& e : v.items())
+                    out.push_back(e);
+            } else if (!v.isNull()) {
+                out.push_back(v);
             }
             return out;
         }
     }
 
     struct LootTables::Impl {
-        std::unordered_map<std::string, json::Value> tables;
+        std::unordered_map<std::string, json::Document> tables;
         std::unordered_map<std::string, std::string> overrides;
     };
 
@@ -239,9 +239,8 @@ namespace perlin::server {
 
     LootTables::LootTables() : impl(new Impl) {
         for (int i = 0; i < kLootSourceCount; i++) {
-            json::Value v;
-            if (json::Parse(kLootSources[i].json, v))
-                impl->tables.emplace(kLootSources[i].key, std::move(v));
+            if (auto table = json::Document::Parse(kLootSources[i].json))
+                impl->tables.emplace(kLootSources[i].key, std::move(*table));
         }
     }
 
@@ -264,16 +263,15 @@ namespace perlin::server {
             impl->tables.erase(key);
             for (int i = 0; i < kLootSourceCount; i++)
                 if (key == kLootSources[i].key) {
-                    json::Value v;
-                    if (json::Parse(kLootSources[i].json, v))
-                        impl->tables[key] = std::move(v);
+                    if (auto table = json::Document::Parse(kLootSources[i].json))
+                        impl->tables[key] = std::move(*table);
                 }
             return true;
         }
-        json::Value v;
-        if (!json::Parse(text, v, &error))
+        auto table = json::Document::Parse(text, false, &error);
+        if (!table)
             return false;
-        impl->tables[key] = std::move(v);
+        impl->tables[key] = std::move(*table);
         impl->overrides[key] = text;
         bedrockloot::OverrideLegacy(key, true);
         return true;
@@ -476,7 +474,7 @@ namespace perlin::server {
 
     namespace {
         struct Roller {
-            const std::unordered_map<std::string, json::Value>& tables;
+            const std::unordered_map<std::string, json::Document>& tables;
             LootContext& ctx;
             int depth = 0;
 
@@ -492,14 +490,14 @@ namespace perlin::server {
                 return lo + static_cast<int>(Rng()() % static_cast<unsigned>(hi - lo + 1));
             }
 
-            float Float(const json::Value& v) {
-                if (v.kind == json::Value::Kind::Number)
-                    return static_cast<float>(v.number);
-                if (!v.IsObject())
+            float Float(json::View v) {
+                if (v.isNumber())
+                    return static_cast<float>(v.number());
+                if (!v.isObject())
                     return 0;
-                const std::string type = v["type"].String("minecraft:uniform");
+                const std::string type = v["type"].str("minecraft:uniform");
                 if (type == "minecraft:constant")
-                    return static_cast<float>(v["value"].Number());
+                    return static_cast<float>(v["value"].number());
                 if (type == "minecraft:binomial") {
                     const int n = Int(v["n"]);
                     const float p = Float(v["p"]);
@@ -513,12 +511,12 @@ namespace perlin::server {
                 return lo + Unit() * (hi - lo);
             }
 
-            int Int(const json::Value& v) {
-                if (v.kind == json::Value::Kind::Number)
-                    return static_cast<int>(std::lround(v.number));
-                if (!v.IsObject())
+            int Int(json::View v) {
+                if (v.isNumber())
+                    return static_cast<int>(std::lround(v.number()));
+                if (!v.isObject())
                     return 0;
-                const std::string type = v["type"].String("minecraft:uniform");
+                const std::string type = v["type"].str("minecraft:uniform");
                 if (type == "minecraft:uniform")
                     return IntIn(Int(v["min"]), Int(v["max"]));
                 return static_cast<int>(std::lround(Float(v)));
@@ -535,16 +533,16 @@ namespace perlin::server {
                 return 0;
             }
 
-            bool ItemMatches(const json::Value& items, const std::string& name) {
-                for (const json::Value* it : Many(items)) {
-                    if (!it->IsString())
+            bool ItemMatches(json::View items, const std::string& name) {
+                for (json::View it : Many(items)) {
+                    if (!it.isString())
                         continue;
-                    const std::string want = it->text;
+                    const std::string want = it.str();
                     if (want.starts_with("#")) {
                         const auto tag = tables.find("tag/" + Bare(want.substr(1)));
                         if (tag != tables.end())
-                            for (const auto& v : tag->second["values"].items)
-                                if (Bare(v.String()) == Bare(name))
+                            for (const auto& v : tag->second.root()["values"].items())
+                                if (Bare(v.str()) == Bare(name))
                                     return true;
                         continue;
                     }
@@ -554,13 +552,13 @@ namespace perlin::server {
                 return false;
             }
 
-            bool ToolPredicate(const json::Value& p) {
-                if (!p["items"].IsNull() && !ItemMatches(p["items"], ctx.tool))
+            bool ToolPredicate(json::View p) {
+                if (!p["items"].isNull() && !ItemMatches(p["items"], ctx.tool))
                     return false;
-                const json::Value& enchants = p["predicates"]["minecraft:enchantments"];
-                for (const auto& e : enchants.items) {
-                    const int level = Enchant(e["enchantments"].String());
-                    const int need = static_cast<int>(e["levels"]["min"].Int(1));
+                json::View enchants = p["predicates"]["minecraft:enchantments"];
+                for (const auto& e : enchants.items()) {
+                    const int level = Enchant(e["enchantments"].str());
+                    const int need = static_cast<int>(e["levels"]["min"].int64(1));
                     if (level < need)
                         return false;
                 }
@@ -623,64 +621,63 @@ namespace perlin::server {
                 return {};
             }
 
-            bool BlockMatches(const LootBlock& b, const json::Value& blocks, const json::Value& state) {
-                if (!blocks.IsNull()) {
+            bool BlockMatches(const LootBlock& b, json::View blocks, json::View state) {
+                if (!blocks.isNull()) {
                     bool hit = false;
-                    for (const json::Value* it : Many(blocks))
-                        if (it->IsString() && Bare(it->text) == b.java)
+                    for (json::View it : Many(blocks))
+                        if (it.isString() && Bare(it.str()) == b.java)
                             hit = true;
                     if (!hit)
                         return false;
                 }
-                for (const auto& [key, want] : state.members) {
+                for (const auto& [key, want] : state.members()) {
                     const std::string have = JavaState(b, key);
-                    if (want.IsString()) {
-                        if (have != want.text)
+                    if (want.isString()) {
+                        if (have != want.str())
                             return false;
-                    } else if (want.kind == json::Value::Kind::Number) {
-                        if (std::atoi(have.c_str()) != static_cast<int>(want.number))
+                    } else if (want.isNumber()) {
+                        if (std::atoi(have.c_str()) != static_cast<int>(want.number()))
                             return false;
-                    } else if (want.IsObject()) {
+                    } else if (want.isObject()) {
                         const int h = std::atoi(have.c_str());
-                        if (!want["min"].IsNull() && h < static_cast<int>(want["min"].Number()))
+                        if (!want["min"].isNull() && h < static_cast<int>(want["min"].number()))
                             return false;
-                        if (!want["max"].IsNull() && h > static_cast<int>(want["max"].Number()))
+                        if (!want["max"].isNull() && h > static_cast<int>(want["max"].number()))
                             return false;
                     }
                 }
                 return true;
             }
 
-            bool EntityPredicate(const std::string& who, const json::Value& p) {
+            bool EntityPredicate(const std::string& who, json::View p) {
                 if (who == "this") {
-                    for (const auto& [key, value] : p.members) {
+                    for (const auto& [key, value] : p.members()) {
                         if (key == "minecraft:flags") {
-                            if (!value["is_on_fire"].IsNull() && value["is_on_fire"].Bool() != ctx.onFire)
+                            if (!value["is_on_fire"].isNull() && value["is_on_fire"].boolean() != ctx.onFire)
                                 return false;
-                            if (!value["is_baby"].IsNull() && value["is_baby"].Bool() != ctx.baby)
+                            if (!value["is_baby"].isNull() && value["is_baby"].boolean() != ctx.baby)
                                 return false;
                         } else if (key == "minecraft:components") {
-                            const json::Value& color = value["minecraft:sheep/color"];
-                            if (!color.IsNull() && color.String() != "white")
+                            json::View color = value["minecraft:sheep/color"];
+                            if (!color.isNull() && color.str() != "white")
                                 return false;
                         } else if (key == "minecraft:type_specific/sheep") {
-                            if (value["sheared"].Bool(false))
+                            if (value["sheared"].boolean(false))
                                 return false;
                         } else if (key == "minecraft:type_specific/cube_mob") {
-                            const json::Value& size = value["size"];
-                            if (size.kind == json::Value::Kind::Number &&
-                                ctx.cubeSize != static_cast<int>(size.number))
+                            json::View size = value["size"];
+                            if (size.isNumber() && ctx.cubeSize != static_cast<int>(size.number()))
                                 return false;
-                            if (size.IsObject()) {
-                                if (!size["min"].IsNull() &&
-                                    ctx.cubeSize < static_cast<int>(size["min"].Number()))
+                            if (size.isObject()) {
+                                if (!size["min"].isNull() &&
+                                    ctx.cubeSize < static_cast<int>(size["min"].number()))
                                     return false;
-                                if (!size["max"].IsNull() &&
-                                    ctx.cubeSize > static_cast<int>(size["max"].Number()))
+                                if (!size["max"].isNull() &&
+                                    ctx.cubeSize > static_cast<int>(size["max"].number()))
                                     return false;
                             }
                         } else if (key == "minecraft:entity_type") {
-                            if (!value.IsString() || Bare(value.text) != Bare(ctx.attackerEntity))
+                            if (!value.isString() || Bare(value.str()) != Bare(ctx.attackerEntity))
                                 return false;
                         } else {
                             return false;
@@ -690,18 +687,18 @@ namespace perlin::server {
                 }
                 if (ctx.attackerType.empty())
                     return false;
-                for (const auto& [key, value] : p.members) {
+                for (const auto& [key, value] : p.members()) {
                     if (key == "minecraft:entity_type") {
-                        if (!value.IsString())
+                        if (!value.isString())
                             return false;
-                        const std::string want = value.text;
+                        const std::string want = value.str();
                         if (want.starts_with("#") || Bare(want) != Bare(ctx.attackerType))
                             return false;
                     } else if (key == "minecraft:equipment") {
-                        const json::Value& hand = value["mainhand"];
-                        if (!hand["items"].IsNull() && !ItemMatches(hand["items"], ctx.tool))
+                        json::View hand = value["mainhand"];
+                        if (!hand["items"].isNull() && !ItemMatches(hand["items"], ctx.tool))
                             return false;
-                        if (!hand["predicates"]["minecraft:enchantments"].IsNull())
+                        if (!hand["predicates"]["minecraft:enchantments"].isNull())
                             return false;
                     } else {
                         return false;
@@ -710,12 +707,12 @@ namespace perlin::server {
                 return true;
             }
 
-            bool Condition(const json::Value& c) {
-                if (c.IsString()) {
-                    const auto it = tables.find("predicate/" + Bare(c.text));
-                    return it != tables.end() && Condition(it->second);
+            bool Condition(json::View c) {
+                if (c.isString()) {
+                    const auto it = tables.find("predicate/" + Bare(c.str()));
+                    return it != tables.end() && Condition(it->second.root());
                 }
-                const std::string type = Bare(c["type"].String());
+                const std::string type = Bare(c["type"].str());
                 if (type == "survives_explosion")
                     return ctx.explosionRadius <= 0 || Unit() <= 1.0f / ctx.explosionRadius;
                 if (type == "match_block")
@@ -723,13 +720,13 @@ namespace perlin::server {
                 if (type == "match_tool")
                     return ToolPredicate(c["predicate"]);
                 if (type == "any_of") {
-                    for (const auto& t : c["terms"].items)
+                    for (const auto& t : c["terms"].items())
                         if (Condition(t))
                             return true;
                     return false;
                 }
                 if (type == "all_of") {
-                    for (const auto& t : c["terms"].items)
+                    for (const auto& t : c["terms"].items())
                         if (!Condition(t))
                             return false;
                     return true;
@@ -737,89 +734,88 @@ namespace perlin::server {
                 if (type == "inverted")
                     return !Condition(c["term"]);
                 if (type == "table_bonus") {
-                    const auto& chances = c["chances"].items;
+                    const json::View chances = c["chances"];
                     if (chances.empty())
                         return false;
-                    const int level = std::clamp(Enchant(c["enchantment"].String()), 0,
-                                                 static_cast<int>(chances.size()) - 1);
-                    return Unit() < static_cast<float>(chances[static_cast<size_t>(level)].Number());
+                    const int level =
+                        std::clamp(Enchant(c["enchantment"].str()), 0, static_cast<int>(chances.size()) - 1);
+                    return Unit() < static_cast<float>(chances[static_cast<size_t>(level)].number());
                 }
                 if (type == "killed_by_player")
                     return ctx.killedByPlayer;
                 if (type == "random_chance")
                     return Unit() < Float(c["chance"]);
                 if (type == "random_chance_with_enchanted_bonus") {
-                    const int level = Enchant(c["enchantment"].String());
+                    const int level = Enchant(c["enchantment"].str());
                     if (level <= 0)
                         return Unit() < Float(c["unenchanted_chance"]);
-                    const json::Value& e = c["enchanted_chance"];
+                    json::View e = c["enchanted_chance"];
                     float chance = 0;
-                    if (e.IsObject() && Bare(e["type"].String()) == "linear")
-                        chance = static_cast<float>(e["base"].Number() +
-                                                    e["per_level_above_first"].Number() * (level - 1));
+                    if (e.isObject() && Bare(e["type"].str()) == "linear")
+                        chance = static_cast<float>(e["base"].number() +
+                                                    e["per_level_above_first"].number() * (level - 1));
                     else
                         chance = Float(e);
                     return Unit() < chance;
                 }
                 if (type == "entity_properties")
-                    return EntityPredicate(c["entity"].String("this"), c["predicate"]);
+                    return EntityPredicate(c["entity"].str("this"), c["predicate"]);
                 if (type == "damage_source_properties") {
-                    const json::Value& p = c["predicate"];
-                    const json::Value& src = p["source_entity"]["minecraft:entity_type"];
-                    if (src.IsString())
-                        return Bare(src.text) == Bare(ctx.attackerType);
+                    json::View p = c["predicate"];
+                    json::View src = p["source_entity"]["minecraft:entity_type"];
+                    if (src.isString())
+                        return Bare(src.str()) == Bare(ctx.attackerType);
                     return false;
                 }
                 if (type == "location_check") {
                     if (!ctx.neighbor)
                         return true;
-                    const LootBlock other = ctx.neighbor(static_cast<int>(c["offsetX"].Int()),
-                                                         static_cast<int>(c["offsetY"].Int()),
-                                                         static_cast<int>(c["offsetZ"].Int()));
-                    const json::Value& b = c["predicate"]["block"];
-                    if (b.IsNull())
+                    const LootBlock other = ctx.neighbor(static_cast<int>(c["offsetX"].int64()),
+                                                         static_cast<int>(c["offsetY"].int64()),
+                                                         static_cast<int>(c["offsetZ"].int64()));
+                    json::View b = c["predicate"]["block"];
+                    if (b.isNull())
                         return true;
                     return BlockMatches(other, b["blocks"], b["state"]);
                 }
                 return false;
             }
 
-            bool Conditions(const json::Value& holder) {
-                for (const json::Value* c : Many(holder["condition"]))
-                    if (!Condition(*c))
+            bool Conditions(json::View holder) {
+                for (json::View c : Many(holder["condition"]))
+                    if (!Condition(c))
                         return false;
                 return true;
             }
 
-            void Modify(LootDrop& d, const json::Value& holder) {
-                for (const json::Value* mp : Many(holder["modifier"])) {
-                    const json::Value& m = *mp;
+            void Modify(LootDrop& d, json::View holder) {
+                for (json::View m : Many(holder["modifier"])) {
                     if (!Conditions(m))
                         continue;
-                    const std::string type = Bare(m["type"].String());
+                    const std::string type = Bare(m["type"].str());
                     if (type == "set_count") {
                         const int n = Int(m["count"]);
-                        d.count = m["add"].Bool(false) ? d.count + n : n;
+                        d.count = m["add"].boolean(false) ? d.count + n : n;
                     } else if (type == "enchanted_count_increase") {
-                        const int level = Enchant(m["enchantment"].String());
+                        const int level = Enchant(m["enchantment"].str());
                         if (level > 0) {
                             d.count +=
                                 static_cast<int>(std::lround(Float(m["count"]) * static_cast<float>(level)));
-                            if (!m["limit"].IsNull() && m["limit"].Int() > 0)
-                                d.count = std::min(d.count, static_cast<int>(m["limit"].Int()));
+                            if (!m["limit"].isNull() && m["limit"].int64() > 0)
+                                d.count = std::min(d.count, static_cast<int>(m["limit"].int64()));
                         }
                     } else if (type == "apply_bonus") {
-                        const int level = Enchant(m["enchantment"].String());
-                        const std::string formula = Bare(m["formula"].String());
+                        const int level = Enchant(m["enchantment"].str());
+                        const std::string formula = Bare(m["formula"].str());
                         if (formula == "ore_drops") {
                             if (level > 0)
                                 d.count *= std::max(0, IntIn(0, level + 1) - 1) + 1;
                         } else if (formula == "uniform_bonus_count") {
                             d.count += IntIn(
-                                0, static_cast<int>(m["parameters"]["bonusMultiplier"].Number(1)) * level);
+                                0, static_cast<int>(m["parameters"]["bonusMultiplier"].number(1)) * level);
                         } else if (formula == "binomial_with_bonus_count") {
-                            const int trials = static_cast<int>(m["parameters"]["extra"].Int()) + level;
-                            const float p = static_cast<float>(m["parameters"]["probability"].Number());
+                            const int trials = static_cast<int>(m["parameters"]["extra"].int64()) + level;
+                            const float p = static_cast<float>(m["parameters"]["probability"].number());
                             for (int i = 0; i < trials; i++)
                                 if (Unit() < p)
                                     d.count++;
@@ -833,13 +829,13 @@ namespace perlin::server {
                             d.count = kept;
                         }
                     } else if (type == "limit_count") {
-                        const json::Value& l = m["limit"];
-                        if (l.kind == json::Value::Kind::Number) {
-                            d.count = std::min(d.count, static_cast<int>(l.number));
+                        json::View l = m["limit"];
+                        if (l.isNumber()) {
+                            d.count = std::min(d.count, static_cast<int>(l.number()));
                         } else {
-                            if (!l["min"].IsNull())
+                            if (!l["min"].isNull())
                                 d.count = std::max(d.count, Int(l["min"]));
-                            if (!l["max"].IsNull())
+                            if (!l["max"].isNull())
                                 d.count = std::min(d.count, Int(l["max"]));
                         }
                     } else if (type == "furnace_smelt") {
@@ -850,47 +846,47 @@ namespace perlin::server {
                 }
             }
 
-            bool Expand(const json::Value& e, std::vector<const json::Value*>& out) {
+            bool Expand(json::View e, std::vector<json::View>& out) {
                 if (!Conditions(e))
                     return false;
-                const std::string type = Bare(e["type"].String());
+                const std::string type = Bare(e["type"].str());
                 if (type == "alternatives") {
-                    for (const auto& child : e["children"].items)
+                    for (const auto& child : e["children"].items())
                         if (Expand(child, out))
                             return true;
                     return false;
                 }
                 if (type == "group") {
-                    for (const auto& child : e["children"].items)
+                    for (const auto& child : e["children"].items())
                         Expand(child, out);
                     return true;
                 }
                 if (type == "sequence") {
-                    for (const auto& child : e["children"].items)
+                    for (const auto& child : e["children"].items())
                         if (!Expand(child, out))
                             break;
                     return true;
                 }
-                out.push_back(&e);
+                out.push_back(e);
                 return true;
             }
 
-            void Generate(const json::Value& e, std::vector<LootDrop>& out) {
-                const std::string type = Bare(e["type"].String());
+            void Generate(json::View e, std::vector<LootDrop>& out) {
+                const std::string type = Bare(e["type"].str());
                 if (type == "item") {
                     LootDrop d;
-                    d.item = e["name"].String();
+                    d.item = e["name"].str();
                     d.count = 1;
                     Modify(d, e);
                     out.push_back(d);
                 } else if (type == "loot_table") {
-                    const json::Value& v = e["value"];
-                    if (v.IsString() && depth < 8) {
+                    json::View v = e["value"];
+                    if (v.isString() && depth < 8) {
                         depth++;
-                        const std::string key = v.text.substr(v.text.find(':') + 1);
+                        const std::string key = v.str().substr(v.str().find(':') + 1);
                         if (const auto it = tables.find(key); it != tables.end()) {
                             std::vector<LootDrop> nested;
-                            Table(it->second, nested);
+                            Table(it->second.root(), nested);
                             for (LootDrop& d : nested) {
                                 Modify(d, e);
                                 out.push_back(d);
@@ -901,29 +897,29 @@ namespace perlin::server {
                 }
             }
 
-            void Table(const json::Value& t, std::vector<LootDrop>& out) {
+            void Table(json::View t, std::vector<LootDrop>& out) {
                 const size_t start = out.size();
-                for (const auto& pool : t["pools"].items) {
+                for (const auto& pool : t["pools"].items()) {
                     if (!Conditions(pool))
                         continue;
-                    const int rolls = pool["rolls"].IsNull() ? 1 : Int(pool["rolls"]);
+                    const int rolls = pool["rolls"].isNull() ? 1 : Int(pool["rolls"]);
                     const size_t poolStart = out.size();
                     for (int r = 0; r < rolls; r++) {
-                        std::vector<const json::Value*> candidates;
-                        for (const auto& entry : pool["entries"].items)
+                        std::vector<json::View> candidates;
+                        for (const auto& entry : pool["entries"].items())
                             Expand(entry, candidates);
                         if (candidates.empty())
                             continue;
                         int total = 0;
-                        for (const json::Value* c : candidates)
-                            total += static_cast<int>(std::max<int64_t>(0, (*c)["weight"].Int(1)));
+                        for (json::View c : candidates)
+                            total += static_cast<int>(std::max<int64_t>(0, c["weight"].int64(1)));
                         if (total <= 0)
                             continue;
                         int pick = IntIn(0, total - 1);
-                        for (const json::Value* c : candidates) {
-                            pick -= static_cast<int>(std::max<int64_t>(0, (*c)["weight"].Int(1)));
+                        for (json::View c : candidates) {
+                            pick -= static_cast<int>(std::max<int64_t>(0, c["weight"].int64(1)));
                             if (pick < 0) {
-                                Generate(*c, out);
+                                Generate(c, out);
                                 break;
                             }
                         }
@@ -943,7 +939,7 @@ namespace perlin::server {
         if (it == impl->tables.end() || !ctx.rng)
             return out;
         Roller r{impl->tables, ctx};
-        r.Table(it->second, out);
+        r.Table(it->second.root(), out);
         std::vector<LootDrop> merged;
         for (LootDrop& d : out) {
             if (d.count <= 0)

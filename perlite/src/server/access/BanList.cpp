@@ -1,6 +1,6 @@
 #include "server/access/BanList.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 
 #include <algorithm>
@@ -48,17 +48,18 @@ namespace perlin::server {
             return;
         std::stringstream text;
         text << in.rdbuf();
-        json::Value root;
-        if (!json::Parse(text.str(), root) || !root.IsArray()) {
+        const auto document = json::Document::Parse(text.str());
+        const json::View root = json::Root(document);
+        if (!document || !root.isArray()) {
             LogWarn(path + " is not a json array; ignoring it");
             return;
         }
-        for (const json::Value& e : root.items) {
+        for (json::View e : root.items()) {
             IpBan ban;
-            ban.ip = e["ip"].String();
-            ban.reason = e["reason"].String();
-            ban.source = e["source"].String();
-            ban.created = e["created"].Int();
+            ban.ip = e["ip"].str();
+            ban.reason = e["reason"].str();
+            ban.source = e["source"].str();
+            ban.created = e["created"].int64();
             if (!ban.ip.empty())
                 bans.push_back(std::move(ban));
         }

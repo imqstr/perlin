@@ -1,7 +1,7 @@
 #include "world/level/block/BlockCatalog.hpp"
 
 #include "protocol/NbtWriter.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "util/FileIo.hpp"
 
@@ -488,9 +488,10 @@ namespace perlin::server {
             error = "cannot read " + blockStatesPath;
             return false;
         }
-        json::Value root;
         std::string parseError;
-        if (!json::Parse(statesText, root, &parseError) || !root.IsArray()) {
+        const auto document = json::Document::Parse(statesText, false, &parseError);
+        const json::View root = json::Root(document);
+        if (!document || !root.isArray()) {
             error = blockStatesPath + ": " + (parseError.empty() ? "not an array" : parseError);
             return false;
         }
@@ -498,23 +499,23 @@ namespace perlin::server {
         resolved.clear();
         hashesByName.clear();
         std::unordered_map<std::string, int32_t> defaultHash;
-        states.reserve(root.items.size());
-        for (const json::Value& entry : root.items) {
-            const std::string name = entry[1].String();
+        states.reserve(root.size());
+        for (json::View entry : root.items()) {
+            const std::string name = entry[1].str();
             if (name.empty())
                 continue;
-            const int32_t hash = static_cast<int32_t>(entry[0].Int());
+            const int32_t hash = static_cast<int32_t>(entry[0].int64());
             State s;
             s.name = name;
 
-            for (const auto& [key, v] : entry[2].members) {
-                const std::string type = v[0].String();
+            for (const auto& [key, v] : entry[2].members()) {
+                const std::string type = v[0].str();
                 if (type == "b")
-                    s.list.emplace_back(key, StateValue(v[1].Int() != 0));
+                    s.list.emplace_back(key, StateValue(v[1].int64() != 0));
                 else if (type == "i")
-                    s.list.emplace_back(key, StateValue(static_cast<int32_t>(v[1].Int())));
+                    s.list.emplace_back(key, StateValue(static_cast<int32_t>(v[1].int64())));
                 else
-                    s.list.emplace_back(key, StateValue(v[1].String()));
+                    s.list.emplace_back(key, StateValue(v[1].str()));
             }
 
             defaultHash.emplace(name, hash);

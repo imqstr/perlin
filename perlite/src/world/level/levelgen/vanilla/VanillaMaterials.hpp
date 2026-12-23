@@ -45,8 +45,8 @@ namespace perlin::server::vanilla {
 
     private:
         VanillaMaterials();
-        int RuleFrom(const json::Value& v, int depth);
-        int CondFrom(const json::Value& v, int depth);
+        int RuleFrom(json::View v, int depth);
+        int CondFrom(json::View v, int depth);
         uint16_t BlockOf(const std::string& javaName);
 
         const DataPack* pack = nullptr;

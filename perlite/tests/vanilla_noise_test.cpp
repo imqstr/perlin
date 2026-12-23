@@ -1,4 +1,4 @@
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "world/level/levelgen/vanilla/DataPack.hpp"
 #include "world/level/levelgen/vanilla/Noise.hpp"
 
@@ -86,15 +86,16 @@ int main() {
             WorldRandom root = WorldRandom::FromSeed(12345);
             const WorldRandom::Factory positional = root.ForkPositional();
             for (const Ref& ref : refs) {
-                perlin::server::json::Value v;
-                CHECK(
-                    perlin::server::json::Parse(pack->Read(std::string("worldgen/noise/") + ref.name + ".json"), v));
+                const auto document = perlin::json::Document::Parse(
+                    pack->Read(std::string("worldgen/noise/") + ref.name + ".json"));
+                CHECK(document.has_value());
+                const perlin::json::View v = perlin::json::Root(document);
                 NoiseParameters p;
-                p.baseAmplitude = v["base_amplitude"].Number(1.0);
-                p.baseOctave = static_cast<int>(v["base_octave"].Int());
-                p.octaveCount = static_cast<int>(v["octave_count"].Int(1));
-                for (const auto& m : v["amplitude_modifiers"].items)
-                    p.amplitudeModifiers.push_back(m.Number());
+                p.baseAmplitude = v["base_amplitude"].number(1.0);
+                p.baseOctave = static_cast<int>(v["base_octave"].int64());
+                p.octaveCount = static_cast<int>(v["octave_count"].int64(1));
+                for (const auto& m : v["amplitude_modifiers"].items())
+                    p.amplitudeModifiers.push_back(m.number());
                 NormalNoise noise(p, positional.FromHashOf(std::string("minecraft:") + ref.name));
                 for (int i = 0; i < 6; i++) {
                     const uint32_t got = Bits(noise.Get(pts[i][0], pts[i][1], pts[i][2]));

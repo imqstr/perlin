@@ -4,7 +4,7 @@
 #include "world/level/block/Waterlog.hpp"
 #include "server/Server.hpp"
 #include "common/Log.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "world/inventory/ItemNbt.hpp"
 #include "world/loot/BedrockLoot.hpp"
 
@@ -1715,26 +1715,27 @@ namespace perlin::server {
             std::string error;
             // Legacy parser only handles the Java schema. Do not silently install
             // unsupported native Bedrock functions as a Java override.
-            json::Value root;
-            if (!json::Parse(text.str(), root))
+            const auto document = json::Document::Parse(text.str());
+            const json::View root = json::Root(document);
+            if (!document)
                 return false;
             const auto& pools = root["pools"];
-            const auto hasNative = [](const auto& self, const json::Value& v) -> bool {
-                if (v.IsObject()) {
-                    if (v["functions"].IsArray() || v["conditions"].IsArray() ||
-                        v["type"].String() == "loot_table")
+            const auto hasNative = [](const auto& self, json::View v) -> bool {
+                if (v.isObject()) {
+                    if (v["functions"].isArray() || v["conditions"].isArray() ||
+                        v["type"].str() == "loot_table")
                         return true;
-                    for (const auto& [k, c] : v.members)
+                    for (const auto& [k, c] : v.members())
                         if (self(self, c))
                             return true;
                 }
-                if (v.IsArray())
-                    for (const auto& c : v.items)
+                if (v.isArray())
+                    for (const auto& c : v.items())
                         if (self(self, c))
                             return true;
                 return false;
             };
-            if (!pools.IsArray() || hasNative(hasNative, root))
+            if (!pools.isArray() || hasNative(hasNative, root))
                 return false;
             return LootTables::Instance().Override(key, text.str(), error);
         }

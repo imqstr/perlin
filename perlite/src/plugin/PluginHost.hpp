@@ -1,15 +1,12 @@
 #pragma once
-#include "common/TaskGroup.hpp"
 #include "plugin/PluginApi.hpp"
 #include "server/Config.hpp"
 
 #include "perlin/host.hpp"
 
-#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <set>
 #include <span>
@@ -61,10 +58,6 @@ namespace perlin::server {
             std::optional<double> number;
             std::optional<std::string> text;
         };
-        struct HttpDone {
-            std::string plugin;
-            abi::EventHttp event;
-        };
 
         void RegisterOps();
         bool DispatchEncoded(abi::Event event, std::span<const uint8_t> payload);
@@ -78,10 +71,6 @@ namespace perlin::server {
         PluginApi& api;
         std::map<std::string, Amendment> amendments;
         int dispatchDepth = 0;
-        std::mutex httpMutex;
-        std::vector<HttpDone> httpDone;
-        std::atomic<int> httpActive{0};
         std::vector<std::pair<std::string, abi::ModMessageData>> mail;
-        TaskGroup httpTasks;
     };
 }

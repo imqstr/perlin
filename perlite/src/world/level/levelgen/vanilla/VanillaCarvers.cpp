@@ -1,6 +1,6 @@
 #include "world/level/levelgen/vanilla/VanillaCarvers.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/chunk/Chunk.hpp"
 #include "world/level/levelgen/vanilla/VanillaAquifer.hpp"
@@ -94,40 +94,40 @@ namespace perlin::server::vanilla {
             return r.NextFloat() * (u.hi - u.lo) + u.lo;
         }
 
-        VanillaCarvers::Uniform ReadFloat(const json::Value& v, float fallback) {
+        VanillaCarvers::Uniform ReadFloat(json::View v, float fallback) {
             VanillaCarvers::Uniform u;
-            if (v.kind == json::Value::Kind::Null) {
+            if (v.isNull()) {
                 u.constant = fallback;
                 return u;
             }
-            if (v.kind == json::Value::Kind::Number) {
-                u.constant = static_cast<float>(v.number);
+            if (v.isNumber()) {
+                u.constant = static_cast<float>(v.number());
                 return u;
             }
-            const std::string type = v["type"].String();
+            const std::string type = v["type"].str();
             u.isConstant = false;
             if (type.ends_with("trapezoid")) {
                 u.trapezoid = true;
-                u.lo = static_cast<float>(v["min"].Number());
-                u.hi = static_cast<float>(v["max"].Number());
-                u.plateau = static_cast<float>(v["plateau"].Number());
+                u.lo = static_cast<float>(v["min"].number());
+                u.hi = static_cast<float>(v["max"].number());
+                u.plateau = static_cast<float>(v["plateau"].number());
             } else if (type.ends_with("constant")) {
                 u.isConstant = true;
-                u.constant = static_cast<float>(v["value"].Number(fallback));
+                u.constant = static_cast<float>(v["value"].number(fallback));
             } else {
-                u.lo = static_cast<float>(v["min_inclusive"].Number());
-                u.hi = static_cast<float>(v["max_exclusive"].Number());
+                u.lo = static_cast<float>(v["min_inclusive"].number());
+                u.hi = static_cast<float>(v["max_exclusive"].number());
             }
             return u;
         }
 
-        int Anchor(const json::Value& v, int minY, int height) {
-            if (v["absolute"].kind != json::Value::Kind::Null)
-                return static_cast<int>(v["absolute"].Int());
-            if (v["above_bottom"].kind != json::Value::Kind::Null)
-                return minY + static_cast<int>(v["above_bottom"].Int());
-            if (v["below_top"].kind != json::Value::Kind::Null)
-                return minY + height - 1 - static_cast<int>(v["below_top"].Int());
+        int Anchor(json::View v, int minY, int height) {
+            if (!v["absolute"].isNull())
+                return static_cast<int>(v["absolute"].int64());
+            if (!v["above_bottom"].isNull())
+                return minY + static_cast<int>(v["above_bottom"].int64());
+            if (!v["below_top"].isNull())
+                return minY + height - 1 - static_cast<int>(v["below_top"].int64());
             return 0;
         }
 
@@ -351,29 +351,30 @@ namespace perlin::server::vanilla {
         out->genMinY = minY;
         out->genHeight = height;
         for (const std::string& name : names) {
-            json::Value v;
-            if (!json::Parse(pack.Read("worldgen/carver/" + name + ".json"), v))
+            const auto document = json::Document::Parse(pack.Read("worldgen/carver/" + name + ".json"));
+            const json::View v = json::Root(document);
+            if (!document)
                 return nullptr;
             Carver c;
-            c.canyon = v["type"].String().ends_with("canyon");
-            c.probability = static_cast<float>(v["probability"].Number());
+            c.canyon = v["type"].str().ends_with("canyon");
+            c.probability = static_cast<float>(v["probability"].number());
             c.yMin = Anchor(v["y"]["min_inclusive"], minY, height);
             c.yMax = Anchor(v["y"]["max_inclusive"], minY, height);
             if (c.canyon) {
-                const json::Value& s = v["shape"];
+                json::View s = v["shape"];
                 c.verticalRotation = ReadFloat(v["vertical_rotation"], 0);
                 c.distanceFactor = ReadFloat(s["distance_factor"], 1);
                 c.thickness = ReadFloat(s["thickness"], 0);
-                c.widthSmoothness = static_cast<int>(s["width_smoothness"].Int(3));
+                c.widthSmoothness = static_cast<int>(s["width_smoothness"].int64(3));
                 c.horizontalFactor = ReadFloat(s["horizontal_radius_factor"], 1);
-                c.verticalDefault = static_cast<float>(s["vertical_radius_default_factor"].Number(1));
-                c.verticalCenter = static_cast<float>(s["vertical_radius_center_factor"].Number(0));
+                c.verticalDefault = static_cast<float>(s["vertical_radius_default_factor"].number(1));
+                c.verticalCenter = static_cast<float>(s["vertical_radius_center_factor"].number(0));
                 c.yScale = ReadFloat(s["y_scale"], 3);
             } else {
-                c.countMin = static_cast<int>(v["count"]["min_inclusive"].Int());
-                c.countMax = static_cast<int>(v["count"]["max_inclusive"].Int());
+                c.countMin = static_cast<int>(v["count"]["min_inclusive"].int64());
+                c.countMax = static_cast<int>(v["count"]["max_inclusive"].int64());
                 c.thickness = ReadFloat(v["thickness"], 1);
-                c.weirdBias = v["weird_thickness_bias"].Bool();
+                c.weirdBias = v["weird_thickness_bias"].boolean();
                 c.roomVertical = ReadFloat(v["room_vertical_radius_multiplier"], 1);
                 c.horizontal = ReadFloat(v["horizontal_radius_multiplier"], 1);
                 c.vertical = ReadFloat(v["vertical_radius_multiplier"], 1);

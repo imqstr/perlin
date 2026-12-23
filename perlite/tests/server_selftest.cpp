@@ -5,7 +5,8 @@
 
 #include "server/access/Access.hpp"
 #include "server/Config.hpp"
-#include "common/Json.hpp"
+#include "util/Base64.hpp"
+#include "util/Json.hpp"
 #include "network/Batch.hpp"
 #include "network/Connection.hpp"
 #include "plugin/PluginHost.hpp"
@@ -30,17 +31,17 @@ using namespace perlin::server;
 namespace abi = perlin::abi;
 
 static void TestJson() {
-    json::Value v;
-    CHECK(json::Parse(R"({"a":[1,2,{"b":"xé\n"}],"t":true,"n":null,"f":-1.5e1})", v));
-    CHECK(v["a"][2]["b"].String() == "x\xc3\xa9\n");
-    CHECK(v["t"].Bool() && v["n"].IsNull() && v["f"].Number() == -15.0);
-    CHECK(v["missing"]["deeper"][3].IsNull());
-    CHECK(!json::Parse("{\"a\":", v));
-    CHECK(!json::Parse("[1,2] x", v));
-    CHECK(!json::Parse(std::string(500, '[') + std::string(500, ']'), v));
-    json::Value claims;
-    CHECK(json::DecodeJwtPayload("e30.eyJleHRyYURhdGEiOnsiZGlzcGxheU5hbWUiOiJBbGljZSJ9fQ.sig", claims));
-    CHECK(claims["extraData"]["displayName"].String() == "Alice");
+    const auto document =
+        perlin::json::Document::Parse(R"({"a":[1,2,{"b":"xé\n"}],"t":true,"n":null,"f":-1.5e1})");
+    CHECK(document.has_value());
+    const perlin::json::View v = perlin::json::Root(document);
+    CHECK(v["a"][2]["b"].str() == "x\xc3\xa9\n");
+    CHECK(v["t"].boolean() && v["n"].isNull() && v["f"].number() == -15.0);
+    CHECK(v["missing"]["deeper"][3].isNull());
+    CHECK(!perlin::json::Document::Parse("{\"a\":"));
+    CHECK(!perlin::json::Document::Parse(std::string(500, '[') + std::string(500, ']')));
+    CHECK(perlin::base64::Decode("eyJhIjoiPz4ifQ==") == "{\"a\":\"?>\"}" &&
+          perlin::base64::Decode("Pz4_") == "?>?");
     CHECK(perlin::json::Escape("a\"b\\c\n") == "a\\\"b\\\\c\\n");
 }
 
@@ -423,23 +424,24 @@ static void TestBlockCatalog() {
     std::string error;
     CHECK(c.Load(states, names, error));
     CHECK(c.StateCount() > 20000 && c.Items().size() > 300);
-    json::Value root;
     std::ifstream in(states);
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    CHECK(json::Parse(text, root));
+    const auto document = perlin::json::Document::Parse(text);
+    CHECK(document.has_value());
+    const perlin::json::View root = perlin::json::Root(document);
     size_t bad = 0;
-    for (const json::Value& e : root.items) {
+    for (perlin::json::View e : root.items()) {
         StateList list;
-        for (const auto& [k, v] : e[2].members) {
-            const std::string t = v[0].String();
+        for (const auto& [k, v] : e[2].members()) {
+            const std::string t = v[0].str();
             if (t == "b")
-                list.emplace_back(k, StateValue(v[1].Int() != 0));
+                list.emplace_back(k, StateValue(v[1].int64() != 0));
             else if (t == "i")
-                list.emplace_back(k, StateValue(static_cast<int32_t>(v[1].Int())));
+                list.emplace_back(k, StateValue(static_cast<int32_t>(v[1].int64())));
             else
-                list.emplace_back(k, StateValue(v[1].String()));
+                list.emplace_back(k, StateValue(v[1].str()));
         }
-        if (BlockNetworkHash(e[1].String(), list) != static_cast<int32_t>(e[0].Int()))
+        if (BlockNetworkHash(e[1].str(), list) != static_cast<int32_t>(e[0].int64()))
             bad++;
     }
     CHECK(bad == 0);
@@ -543,7 +545,7 @@ static void TestInventory() {
 static void TestAuth() {
     using namespace perlin::server;
     for (const std::string& k : auth::DefaultRootKeys()) {
-        const std::string der = json::Base64UrlDecode(k);
+        const std::string der = perlin::base64::Decode(k);
         const unsigned char* p = reinterpret_cast<const unsigned char*>(der.data());
         EVP_PKEY* key = d2i_PUBKEY(nullptr, &p, static_cast<long>(der.size()));
         CHECK(key != nullptr);
@@ -555,7 +557,7 @@ static void TestAuth() {
     auto login = auth::VerifyLogin(alice.Identity(alice.Chain()), alice.ClientToken(), roots);
     CHECK(login.chainValid && login.xboxVerified && login.name == "Alice" &&
           login.xuid == "2535400000000001" && login.clientKey == alice.player.spki);
-    CHECK(login.clientDataValid && login.clientData["SkinId"].String() == "s");
+    CHECK(login.clientDataValid && login.clientData.root()["SkinId"].str() == "s");
 
     testauth::Key stranger;
     login = auth::VerifyLogin(alice.Identity(alice.Chain()), alice.ClientToken(), {stranger.spki});
@@ -612,11 +614,11 @@ static void TestAuth() {
                                         &pointLen);
         const std::string x = testauth::B64Url(std::string(reinterpret_cast<char*>(point) + 1, 48));
         const std::string y = testauth::B64Url(std::string(reinterpret_cast<char*>(point) + 49, 48));
-        json::Value jwks;
-        CHECK(json::Parse("{\"keys\":[{\"kty\":\"EC\",\"kid\":\"k1\",\"crv\":\"P-384\",\"x\":\"" + x +
-                              "\",\"y\":\"" + y + "\"}]}",
-                          jwks));
-        auth::SetTokenKeys("https://issuer.example/", jwks);
+        const auto jwks = perlin::json::Document::Parse(
+            "{\"keys\":[{\"kty\":\"EC\",\"kid\":\"k1\",\"crv\":\"P-384\",\"x\":\"" + x + "\",\"y\":\"" + y +
+            "\"}]}");
+        CHECK(jwks.has_value());
+        auth::SetTokenKeys("https://issuer.example/", perlin::json::Root(jwks));
         CHECK(auth::TokenKeysReady());
         const int64_t now = testauth::Now();
         const auto token = [&](const std::string& kid, const testauth::Key& signer) {

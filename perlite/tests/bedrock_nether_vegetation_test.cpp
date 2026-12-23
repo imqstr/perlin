@@ -1,7 +1,7 @@
 #include "world/level/levelgen/vanilla/VanillaDimension.hpp"
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -28,11 +28,12 @@ int main(int argc, char** argv) {
         data.parent_path() / "tests/fixtures/bds_1.26.66.1_seed1_chunk5_4_nether_none_full.json";
     std::ifstream file(path);
     const std::string contents((std::istreambuf_iterator<char>(file)), {});
-    json::Value reference;
-    if (!file || !json::Parse(contents, reference, &error))
+    const auto document = perlin::json::Document::Parse(contents, false, &error);
+    const perlin::json::View reference = perlin::json::Root(document);
+    if (!file || !document)
         return 3;
     ServerConfig cfg;
-    cfg.seed = reference["seed"].Int();
+    cfg.seed = reference["seed"].int64();
     cfg.dataDir = data.string();
     cfg.generateStructures = false;
     auto backend = vanilla::VanillaDimensionBackend::Create(cfg, kNether, error);
@@ -40,8 +41,8 @@ int main(int argc, char** argv) {
         std::cerr << error << '\n';
         return 4;
     }
-    const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].Int()),
-                          static_cast<int>(reference["chunk"][size_t{1}].Int())};
+    const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].int64()),
+                          static_cast<int>(reference["chunk"][size_t{1}].int64())};
     std::array<ChunkPos, kDecorationArea> positions{};
     std::array<ChunkColumn, kDecorationArea> columns{};
     const ChunkColumn* region[kDecorationArea]{};
@@ -61,12 +62,12 @@ int main(int argc, char** argv) {
                                                     "minecraft:nether_wart_block", "minecraft:shroomlight"};
     std::array<int, names.size()> matched{}, total{};
     int cells = 0;
-    for (const auto& column : reference["columns"].items) {
-        const int x = static_cast<int>(column[size_t{0}].Int()) & 15,
-                  z = static_cast<int>(column[size_t{1}].Int()) & 15;
-        for (const auto& run : column[size_t{2}].items) {
-            const auto want = run[size_t{2}].String();
-            for (int y = static_cast<int>(run[size_t{0}].Int()); y <= run[size_t{1}].Int(); ++y) {
+    for (const auto& column : reference["columns"].items()) {
+        const int x = static_cast<int>(column[size_t{0}].int64()) & 15,
+                  z = static_cast<int>(column[size_t{1}].int64()) & 15;
+        for (const auto& run : column[size_t{2}].items()) {
+            const auto want = run[size_t{2}].str();
+            for (int y = static_cast<int>(run[size_t{0}].int64()); y <= run[size_t{1}].int64(); ++y) {
                 const auto block = out.Get(x, y, z);
                 if (block != repeat.Get(x, y, z))
                     return 5;

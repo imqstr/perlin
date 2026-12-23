@@ -1,6 +1,6 @@
 #include "world/level/storage/WorldStorage.hpp"
 
-#include "common/Json.hpp"
+#include "util/Json.hpp"
 #include "common/Log.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/vanilla/VanillaSurface.hpp"
@@ -34,16 +34,17 @@ namespace perlin::server {
 
         // "block*count,..." from the game's FlatWorldLayers JSON.
         std::string FlatLayersText(const std::string& jsonText) {
-            json::Value doc;
-            if (jsonText.empty() || !json::Parse(jsonText, doc))
+            const auto document = json::Document::Parse(jsonText);
+            const json::View doc = json::Root(document);
+            if (jsonText.empty() || !document)
                 return {};
             std::string out;
-            for (const json::Value& l : doc["block_layers"].items) {
-                const std::string block = l["block_name"].String();
+            for (json::View l : doc["block_layers"].items()) {
+                const std::string block = l["block_name"].str();
                 if (block.empty())
                     continue;
                 out += (out.empty() ? "" : ",") + block + "*" +
-                       std::to_string(std::max<int64_t>(1, l["count"].Int(1)));
+                       std::to_string(std::max<int64_t>(1, l["count"].int64(1)));
             }
             return out;
         }
