@@ -39,6 +39,21 @@ namespace perlin::java::session {
             return SendNative(p);
         });
     }
+    std::optional<Writer> BookPayloadBody(const BookState& book, bool sign, std::string_view author) {
+        const auto payload = BookPayload(book, sign, author);
+        if (!payload)
+            return std::nullopt;
+
+        Writer body;
+        body.String(payload->first);
+        body.Raw(payload->second);
+        return body;
+    }
+    void WriteCompletionTarget(Writer& out, const std::optional<std::array<int, 3>>& block) {
+        out.U8(block.has_value());
+        if (block)
+            out.Position((*block)[0], (*block)[1], (*block)[2]);
+    }
     std::unique_ptr<Session> Create(Version version) {
         switch (version) {
         case Version::Release189:

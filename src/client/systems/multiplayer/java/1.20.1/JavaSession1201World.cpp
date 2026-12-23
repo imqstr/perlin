@@ -2,6 +2,7 @@
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/java/JavaPlayState.hpp"
+#include <chrono>
 #include <cmath>
 #include <string>
 #include <string_view>
@@ -104,12 +105,13 @@ namespace perlin {
             static constexpr int kFacing[] = {2, 3, 4, 5}; // Bedrock facing_direction
             static constexpr const char* kAxis[] = {"x", "y", "z"};
             name = std::string(BedrockName(java));
-            const bool pillarName = EndsWith(java, "_log") || EndsWith(java, "_wood") || EndsWith(java, "_stem") ||
-                                    EndsWith(java, "_hyphae") || java == "minecraft:basalt" ||
-                                    java == "minecraft:polished_basalt" || java == "minecraft:deepslate" ||
-                                    java == "minecraft:bone_block" || java == "minecraft:hay_block" ||
-                                    java == "minecraft:purpur_pillar" || java == "minecraft:quartz_pillar" ||
-                                    java == "minecraft:bamboo_block" || java == "minecraft:stripped_bamboo_block" ||
+            const bool pillarName = EndsWith(java, "_log") || EndsWith(java, "_wood") ||
+                                    EndsWith(java, "_stem") || EndsWith(java, "_hyphae") ||
+                                    java == "minecraft:basalt" || java == "minecraft:polished_basalt" ||
+                                    java == "minecraft:deepslate" || java == "minecraft:bone_block" ||
+                                    java == "minecraft:hay_block" || java == "minecraft:purpur_pillar" ||
+                                    java == "minecraft:quartz_pillar" || java == "minecraft:bamboo_block" ||
+                                    java == "minecraft:stripped_bamboo_block" ||
                                     java == "minecraft:muddy_mangrove_roots" || EndsWith(java, "_froglight");
             if (pillarName && count == 3) { // axis
                 props = {{"pillar_axis", kAxis[off]}};
@@ -175,10 +177,12 @@ namespace perlin {
             }
             static constexpr const char* kDirection[] = {"down", "up", "north", "south", "west", "east"};
             if (java == "minecraft:barrel" && count == 12) { // facing (6), open
-                props = {{"facing_direction", std::to_string(off / 2)}, {"open_bit", off % 2 == 0 ? "1" : "0"}};
+                props = {{"facing_direction", std::to_string(off / 2)},
+                         {"open_bit", off % 2 == 0 ? "1" : "0"}};
                 return true;
             }
-            if ((java == "minecraft:lantern" || java == "minecraft:soul_lantern") && count == 4) { // hanging, wl
+            if ((java == "minecraft:lantern" || java == "minecraft:soul_lantern") &&
+                count == 4) { // hanging, wl
                 props = {{"hanging", off / 2 == 0 ? "1" : "0"}};
                 return true;
             }
@@ -210,17 +214,19 @@ namespace perlin {
                  java == "minecraft:blast_furnace") &&
                 count == 8) { // facing, lit
                 if (off % 2 == 0)
-                    name = java == "minecraft:furnace" ? "minecraft:lit_furnace"
+                    name = java == "minecraft:furnace"  ? "minecraft:lit_furnace"
                            : java == "minecraft:smoker" ? "minecraft:lit_smoker"
                                                         : "minecraft:lit_blast_furnace";
                 props = {{"cardinal_direction", kHorizontal[off / 2]}};
                 return true;
             }
-            if ((java == "minecraft:dispenser" || java == "minecraft:dropper") && count == 12) { // facing, triggered
+            if ((java == "minecraft:dispenser" || java == "minecraft:dropper") &&
+                count == 12) { // facing, triggered
                 props = {{"facing_direction", std::to_string(off / 2)}, {"triggered_bit", bit(off % 2 == 0)}};
                 return true;
             }
-            if ((java == "minecraft:chest" || java == "minecraft:trapped_chest") && count == 24) { // facing, type, wl
+            if ((java == "minecraft:chest" || java == "minecraft:trapped_chest") &&
+                count == 24) { // facing, type, wl
                 props = {{"cardinal_direction", kHorizontal[off / 6]}};
                 return true;
             }
@@ -230,7 +236,8 @@ namespace perlin {
             }
             if (java == "minecraft:hopper" && count == 10) { // enabled, facing (down,north,south,west,east)
                 static constexpr int kHopper[] = {0, 2, 3, 4, 5};
-                props = {{"facing_direction", std::to_string(kHopper[off % 5])}, {"toggle_bit", bit(off / 5 != 0)}};
+                props = {{"facing_direction", std::to_string(kHopper[off % 5])},
+                         {"toggle_bit", bit(off / 5 != 0)}};
                 return true;
             }
             if (java == "minecraft:ladder" && count == 8) { // facing, waterlogged
@@ -260,8 +267,10 @@ namespace perlin {
                 props = {{"cardinal_direction", kHorizontal[off / 4]}, {"powered_bit", bit(off % 2 == 0)}};
                 return true;
             }
-            if ((java == "minecraft:beehive" || java == "minecraft:bee_nest") && count == 24) { // facing, honey
-                props = {{"direction", std::to_string(kDir4[off / 6])}, {"honey_level", std::to_string(off % 6)}};
+            if ((java == "minecraft:beehive" || java == "minecraft:bee_nest") &&
+                count == 24) { // facing, honey
+                props = {{"direction", std::to_string(kDir4[off / 6])},
+                         {"honey_level", std::to_string(off % 6)}};
                 return true;
             }
             if (java == "minecraft:loom" && count == 4) {
@@ -283,7 +292,8 @@ namespace perlin {
             }
             if (java == "minecraft:bell" && count == 32) { // attachment, facing, powered
                 static constexpr const char* kAttach[] = {"standing", "hanging", "side", "multiple"};
-                props = {{"attachment", kAttach[off / 8]}, {"direction", std::to_string(kDir4[(off / 2) % 4])},
+                props = {{"attachment", kAttach[off / 8]},
+                         {"direction", std::to_string(kDir4[(off / 2) % 4])},
                          {"toggle_bit", bit(off % 2 == 0)}};
                 return true;
             }
@@ -329,7 +339,8 @@ namespace perlin {
                 return true;
             }
             if (java == "minecraft:small_dripleaf" && count == 16) { // facing, half, waterlogged
-                props = {{"cardinal_direction", kHorizontal[off / 4]}, {"upper_block_bit", bit((off / 2) % 2 == 0)}};
+                props = {{"cardinal_direction", kHorizontal[off / 4]},
+                         {"upper_block_bit", bit((off / 2) % 2 == 0)}};
                 return true;
             }
             // Block-entity blocks: Bedrock uses one block per kind and keeps colour or pattern
@@ -366,7 +377,8 @@ namespace perlin {
                 props = {{"facing_direction", std::to_string(kFacing[off / 2])}};
                 return true;
             }
-            if (EndsWith(java, "_sign") && !EndsWith(java, "_hanging_sign") && count == 32) { // rotation, waterlogged
+            if (EndsWith(java, "_sign") && !EndsWith(java, "_hanging_sign") &&
+                count == 32) {    // rotation, waterlogged
                 if (name == java) // spruce_sign -> spruce_standing_sign
                     name = std::string(java.substr(0, java.size() - 5)) + "_standing_sign";
                 props = {{"ground_sign_direction", std::to_string(off / 2)}};
@@ -396,14 +408,15 @@ namespace perlin {
             Props props;
             if (raw && slot.count && DecodeAppearance(name, slot.offset, slot.count, bedrock, props)) {
                 if (const auto hash = game.blockPalette.FindHashMatching(bedrock, props))
-                    return game.javaPlay.modernBlocks.emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
+                    return game.javaPlay.modernBlocks
+                        .emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
                         .first->second;
             }
             if (raw && it == legacy.end() && name != "minecraft:snow") {
                 const std::string_view renamed = BedrockName(name);
                 if (renamed != name)
-                    if (const auto hash =
-                            game.blockPalette.FindHashMatching(std::string(renamed), java::LegacyProperties(raw)))
+                    if (const auto hash = game.blockPalette.FindHashMatching(std::string(renamed),
+                                                                             java::LegacyProperties(raw)))
                         return game.javaPlay.modernBlocks
                             .emplace(state, std::pair{game.blockPalette.Intern(hash), raw})
                             .first->second;
@@ -526,10 +539,21 @@ namespace perlin {
         }
 
         game.javaPlay.skyLight = dim.sky;
-        return true;
+        return respawn || AnnounceChat();
     }
 
-    std::array<uint8_t, 4096> java::PlayPackets::ExpandBiomes1201(const std::array<uint16_t, 64>& samples) const {
+    bool java::PlayPackets::AnnounceChat() {
+        const auto now = std::chrono::system_clock::now().time_since_epoch();
+        const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+        java::Writer session;
+        if (!game.javaPlay.chatSigner.Announce(game.connectionState.playerUuid, millis, session))
+            return true;
+
+        return game.javaPlay.Transport()->Send(0x06, session.bytes);
+    }
+
+    std::array<uint8_t, 4096>
+    java::PlayPackets::ExpandBiomes1201(const std::array<uint16_t, 64>& samples) const {
         std::array<uint8_t, 4096> biomes;
         for (size_t j = 0; j < biomes.size(); ++j) {
             const auto bx = (j >> 8) / 4;
@@ -831,7 +855,8 @@ namespace perlin {
 
                 states.sections[y - states.bottom] = std::move(raw);
                 states.wireSections[y - states.bottom] = std::make_shared<JavaChunkStates::Section>(cells);
-                auto biomes = std::make_shared<const std::array<uint8_t, 4096>>(ExpandBiomes1201(sections[i].biomes));
+                auto biomes =
+                    std::make_shared<const std::array<uint8_t, 4096>>(ExpandBiomes1201(sections[i].biomes));
                 prepared.push_back({y, Chunk::PrepareJavaSection(mapped.data()), std::move(biomes)});
             }
         }
@@ -877,7 +902,8 @@ namespace perlin {
         }
 
         if (full) {
-            if (!game.netLevel.SetJavaColumn(x, z, prepared, std::move(states), std::move(light), 0, true, target))
+            if (!game.netLevel.SetJavaColumn(x, z, prepared, std::move(states), std::move(light), 0, true,
+                                             target))
                 return false;
             game.blockEntities.RemoveChunk(x, z);
             for (const auto& entityUpdate : updates)

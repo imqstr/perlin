@@ -4,7 +4,7 @@
 #include "network/java/JavaPlayState.hpp"
 #include "network/java/1.20.1/Java1201.hpp"
 #include "network/java/1.12.2/Java1122Chunks.hpp"
-#include "network/java/JavaEntityMetadata.hpp"
+#include "network/java/JavaActorFields.hpp"
 #include "network/java/JavaTextures.hpp"
 #include "client/systems/model/EntityTracker.hpp"
 #include "world/level/Level.hpp"
@@ -29,6 +29,8 @@ namespace perlin::java {
         void ApplyBlockCorrection(const java::v763::BlockCorrection& correction);
         void PredictBreak(int x, int y, int z);
         void PredictPlace(int x, int y, int z, uint16_t state);
+        void PlaceNow(int x, int y, int z, uint16_t state);
+        void PlaceInSequence(int x, int y, int z, uint16_t state);
         std::pair<std::string, std::string> TabDecoration() const;
         // RendererLivingEntity / RenderLiving / RenderArmorStand / Render.canRenderName of 1.8.9.
         std::optional<std::string> NameTag(const entity::Entity& e, bool pointed, bool withinScoreRange,
@@ -39,7 +41,7 @@ namespace perlin::java {
         std::string ServerBrand() const;
         uint64_t CameraEntity() const;
         void SetSleeping(uint64_t id, bool asleep);
-        void ApplyMetadata(uint64_t eid, const std::vector<java::Metadata>& metadata);
+        void ApplyMetadata(uint64_t eid, const std::vector<java::ActorField>& fields);
         void QueueSkin(const std::string& uuid, const java::Textures& textures);
         void PumpSkins();
         bool ReadColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full,

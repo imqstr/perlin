@@ -1,5 +1,8 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 
+#include "client/systems/multiplayer/java/1.20.1/Session.hpp"
+
+#include <algorithm>
 #include <chrono>
 #include "network/Http.hpp"
 #include <openssl/crypto.h>
@@ -16,6 +19,123 @@ namespace perlin {
         OPENSSL_cleanse(response.body.data(), response.body.size());
     }
 
+    bool java::PlayerActions::Use1201(const std::optional<java::session::BlockHit>& hit, bool offhand) {
+        const auto packet = java::session::v1201::EncodeUse(*hit, offhand, game.javaPlay.sequence + 1);
+        if (!game.javaSession->SendNative(packet))
+            return false;
+
+        ++game.javaPlay.sequence;
+        return true;
+    }
+
+    bool java::PlayerActions::UseInAir1201(bool offhand, std::optional<java::PositionLook> view) {
+        const auto pose = view.value_or(java::PositionLook{game.javaPlay.position, game.motionState.pose.yaw,
+                                                           game.motionState.pose.pitch});
+        if (!java::ValidPositionLook(pose))
+            return false;
+
+        // This extra position packet does not advance the walking report timer.
+        java::Writer position;
+        java::v763::WritePlayerPose(position, pose, game.motionState.pose.onGround);
+        if (!game.javaPlay.Transport()->Send(0x15, position.bytes))
+            return false;
+
+        java::Writer use;
+        java::v763::WriteUseItem(use, offhand, game.javaPlay.sequence + 1);
+        if (!game.javaPlay.Transport()->Send(0x32, use.bytes))
+            return false;
+
+        ++game.javaPlay.sequence;
+        return true;
+    }
+
+    bool java::PlayerActions::Ride1201(const movement::MoveInput& input) {
+        auto* transport = game.javaPlay.Transport();
+        const auto* vehicle = SteeredVehicle(input);
+        entity::Entity current;
+        const bool sendBoat = vehicle && game.entities.Find(vehicle->runtime, current) &&
+                              current.spawnSerial == vehicle->spawnSerial &&
+                              current.javaVehicleCorrectionSerial == vehicle->correctionSerial;
+        if (!sendBoat)
+            return SendRiderInput(input);
+
+        const java::PositionLook pose{vehicle->position, vehicle->yaw, vehicle->pitch};
+        java::Writer paddles;
+        java::v763::WritePaddles(paddles, vehicle->paddles);
+        java::Writer position;
+        java::v763::WriteVehicle(position, pose);
+        if (!java::ValidPositionLook(pose) || !transport->Send(0x19, paddles.bytes) ||
+            !SendRiderInput(input) || !transport->Send(0x18, position.bytes))
+            return false;
+
+        // After the vehicle move a controlling passenger also reports its sprinting.
+        const bool sprinting =
+            std::ranges::contains(input.flags, 20u) || std::ranges::contains(input.flags, 25u);
+        if (sprinting != game.javaPlay.sentSprint) {
+            if (!SendCommand(sprinting ? 3 : 4))
+                return false;
+            game.javaPlay.sentSprint = sprinting;
+        }
+        return true;
+    }
+
+    bool java::InventoryActions::SendPredictedClick(const ClickRequest& click) {
+        auto& play = game.javaPlay;
+        auto predicted = play.inventory;
+        if (click.mode == 2 && click.button == 40) {
+            if (!predicted.SwapOffhand(click.slot))
+                return false;
+        } else {
+            predicted.Click(click.slot, click.button, click.mode, game.playerState.instabuild);
+        }
+
+        predicted.RefreshWorkstation(play.inventory);
+        if (predicted.kind == java::WindowKind::Smithing && predicted.container.size() == 4 &&
+            predicted.container != play.inventory.container) {
+            const auto inputs = std::span<const java::Slot>(predicted.container).first(3);
+            std::span<const uint32_t> trimmable;
+            const auto items = play.state1201.tags.find("minecraft:item");
+            if (items != play.state1201.tags.end()) {
+                const auto armor = items->second.find("minecraft:trimmable_armor");
+                if (armor != items->second.end())
+                    trimmable = armor->second;
+            }
+
+            predicted.container[3] = play.state1201.book.SmithingResult(inputs, play.trims, trimmable);
+        }
+
+        java::Writer packet;
+        packet.U8(play.inventory.window);
+        packet.Var(play.inventory.window ? play.menuState : play.playerState);
+        packet.U16(click.slot);
+        packet.U8(click.button);
+        packet.Var(click.mode);
+
+        std::vector<int> changes;
+        for (int i = 0; i < predicted.Size(); ++i) {
+            if (*predicted.At(i) != *play.inventory.At(i))
+                changes.push_back(i);
+        }
+
+        packet.Var(changes.size());
+        for (int index : changes) {
+            packet.U16(index);
+            if (!java::v763::WriteItem(packet, *predicted.At(index)))
+                return false;
+        }
+
+        if (!java::v763::WriteItem(packet, predicted.cursor))
+            return false;
+
+        if (!play.Transport()->Send(0x0b, packet.bytes))
+            return false;
+
+        play.inventory = std::move(predicted);
+        if (click.slot >= 0 && click.slot <= (play.inventory.window ? 9 : 4))
+            play.state1201.book.ghost.clear();
+        return true;
+    }
+
     bool java::PlayPackets::Send1201(uint32_t id, const java::Writer& packet) {
         java::Reader in{packet.bytes};
         java::Writer out;
@@ -26,7 +146,6 @@ namespace perlin {
             if (!in.ok || text.empty() || in.Remaining())
                 return false;
 
-            std::lock_guard lock(game.javaPlay.chatMutex);
             const bool command = text.starts_with('/');
             if (game.javaPlay.secureChat && !game.javaPlay.chatSigner.Active() && !command)
                 return false;

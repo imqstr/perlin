@@ -165,10 +165,12 @@ set_tests_properties(java1201_selftest PROPERTIES TIMEOUT 30)
 add_library(java_session_test_objects OBJECT
     src/network/java/JavaChat.cpp
     src/client/systems/multiplayer/java/Session.cpp
+    src/client/systems/multiplayer/java/ProtocolRules.cpp
     src/client/systems/multiplayer/java/1.8.9/Session.cpp
     src/client/systems/multiplayer/java/1.12.2/Session.cpp
     src/client/systems/multiplayer/java/1.20.1/Session.cpp
     src/network/java/1.20.1/Java1201.cpp src/network/java/1.20.1/Java1201Play.cpp src/network/java/1.20.1/Java1201Recipes.cpp
+    src/network/java/1.20.1/Java1201Pack.cpp
     src/network/java/JavaInventory.cpp src/network/java/JavaInventoryClicks.cpp
     src/network/java/JavaTarget.cpp src/network/java/JavaWire.cpp src/util/JsonValue.cpp)
 target_include_directories(java_session_test_objects PRIVATE src)

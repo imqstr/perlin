@@ -15,17 +15,15 @@
 #include "network/java/JavaMovement.hpp"
 #include "network/java/JavaPlayState.hpp"
 #include "network/java/JavaWindows.hpp"
-#include "network/java/1.12.2/Java1122Combat.hpp"
+#include "network/java/JavaAttackCooldown.hpp"
 #include "network/java/1.12.2/Java1122Extras.hpp"
 #include "client/systems/model/EntityTracker.hpp"
 
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <deque>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -36,6 +34,8 @@ namespace perlin {
 }
 
 namespace perlin::java {
+    struct VersionActions;
+
     struct PlayState {
         explicit PlayState(GameSession& game);
         java::Connection* Transport() const;
@@ -47,7 +47,7 @@ namespace perlin::java {
         void ClearSkinRequests();
         void ResetWorldExtras();
         void ResetMovementHistory();
-        bool modern = false;
+        const VersionActions* actions = nullptr;
         std::string profileId;
         java::v763::Dimensions dimensions;
         java::v763::ChatTypes chatTypes;
@@ -58,7 +58,6 @@ namespace perlin::java {
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> modernBlocks;
         java::v763::BlockPredictions predictions;
         movement::MoveInput::JavaCollisionPose collisionPose;
-        std::mutex chatMutex;
         java::v763::ChatHistory chatHistory;
         java::v763::ChatSigner chatSigner;
         java::v763::PlayState state1201;
@@ -76,7 +75,6 @@ namespace perlin::java {
         std::map<java::v763::Uuid, JavaChatPeer> chatPeers;
         bool secureChat = false;
         uint32_t sequence = 0;
-        java::v763::AttackCooldown attack1201;
         uint32_t menuState = 0, playerState = 0;
         std::array<std::vector<java::Slot>, 12> creativeTabs;
         uint32_t completionId = 0;
@@ -87,12 +85,7 @@ namespace perlin::java {
         std::array<bool, 4096> blocksKnown{};
         java::Inventory inventory;
         std::array<java::Slot, 46> creativeSnapshot{};
-        // Recipe and advancement changes hold worldExtraMutex. Boss IDs use serverUi.mutex and cooldowns use statusMutex.
-        std::set<uint32_t> recipes1122, highlightedRecipes1122;
         java::v1122::AdvancementState advancements1122;
-        std::string advancementTab1122;
-        bool recipeBookOpen1122 = false, recipeBookFilter1122 = false;
-        std::optional<std::pair<int, uint32_t>> lastRecipe1122;
         std::map<std::string, int64_t> bossIds;
         int64_t bossSerial = 0;
         std::map<int, int> cooldowns1122;
@@ -105,7 +98,7 @@ namespace perlin::java {
         java::PluginState plugins;
         java::CombatEvent combat;
         std::map<std::string, int32_t> statistics;
-        std::atomic<uint64_t> cameraEntity{0};
+        uint64_t cameraEntity = 0;
         std::map<uint64_t, std::chrono::steady_clock::time_point> lightning;
         // Firework attachment metadata, guarded by worldExtraMutex.
         std::set<uint64_t> attachedRockets;
@@ -116,9 +109,9 @@ namespace perlin::java {
         int sentHeldSlot = 0;
         int sentViewDistance = -1;
         bool invulnerable = false;
-        std::atomic<int> sprintState{-1};
+        std::optional<bool> sprintState;
         // EntityPlayer.itemInUse (Slot::object), or zero.
-        std::atomic<uint64_t> itemInUse{0};
+        uint64_t itemInUse = 0;
         // 1.8.9 ticks the new player between S07 and the first S08, behind GuiDownloadTerrain
         // when the dimension changed.
         bool awaitingSpawn = false, terrainScreen = false;
@@ -126,7 +119,7 @@ namespace perlin::java {
         bool terrainClosed = false;
         java::EntityPresence presence;
         java::MovementAttribute movementAttribute;
-        java::v1122::AttackCooldown attackCooldown;
+        java::AttackCooldown attackCooldown;
         std::optional<std::array<int, 3>> lookBlock;
         std::optional<java::Textures> ownTextures;
         struct SkinRequest {

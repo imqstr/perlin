@@ -1,8 +1,8 @@
 {
-  "edition_checks": 312,
+  "edition_checks": 247,
   "hud_reads_in_gameplay": 19,
-  "item_name_checks": 613,
+  "item_name_checks": 570,
   "environment_reads": 395,
-  "locks_and_atomics": 570,
+  "locks_and_atomics": 564,
   "singletons": 275
 }

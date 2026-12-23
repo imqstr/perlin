@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/VersionActions.hpp"
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include "network/java/JavaWire.hpp"
 
@@ -6,8 +7,7 @@ namespace perlin {
     java::PlayPackets::PlayPackets(GameSession& owner) : game(owner) {}
 
     bool java::PlayPackets::Send1122(const java::v1122::Packet& packet) {
-        return game.IsJava1122() &&
-               game.javaSession->SendNative({static_cast<uint32_t>(packet.id), packet.body});
+        return game.javaSession->SendNative({static_cast<uint32_t>(packet.id), packet.body});
     }
 
     void java::PlayPackets::Record(recording::Source source, uint32_t id, std::span<const uint8_t> body) {
@@ -23,28 +23,29 @@ namespace perlin {
         constexpr uint32_t digging = 0x07, heldSlot = 0x09;
         if (id == digging || id == heldSlot)
             Record(recording::Outgoing, id, packet.bytes);
-        if (game.javaPlay.modern)
-            return game.javaPlay.Transport() && Send1201(id, packet);
-
-        return game.javaSession && game.javaSession->SendShared(id, packet);
+        return game.javaPlay.Transport() && (this->*game.javaPlay.actions->send)(id, packet);
     }
 
-    bool java::PlayPackets::ReadEntityMetadata(java::Reader& in, uint64_t eid, std::string_view type,
-                                               bool player, bool living, std::vector<java::Metadata>& out) {
-        return game.javaSession && game.javaSession->ReadMetadata(
-                                       in, type, player, living || eid == game.motionState.runtimeId, out);
+    bool java::PlayPackets::SendShared(uint32_t id, const java::Writer& packet) {
+        return game.javaSession->SendShared(id, packet);
+    }
+
+    bool java::PlayPackets::ReadEntityMetadata(java::Reader& in, uint64_t eid, java::MetadataTarget target,
+                                               std::vector<java::ActorField>& out) {
+        target.living |= eid == game.motionState.runtimeId;
+        return game.javaSession && game.javaSession->ReadMetadata(in, target, out);
     }
 
     bool java::PlayPackets::Handle(uint32_t id, java::Reader& in) {
         if (!game.javaSession || !java::RegisteredPlay(game.javaSession->Protocol(), id, true))
             return false;
         Record(recording::Incoming, id, in.data.subspan(in.at));
-        if (game.javaPlay.modern)
-            return Decode1201(id, in) && in.ok && !in.Remaining();
+        return (this->*game.javaPlay.actions->decode)(id, in) && in.ok && !in.Remaining();
+    }
 
+    bool java::PlayPackets::DecodeNumbered(uint32_t id, java::Reader& in) {
         id = game.javaSession->IncomingHandler(id);
-        const bool handled = id >= 0x100 ? game.IsJava1122() && Decode1122(id, in) : Decode(id, in);
-        return handled && in.ok && in.Remaining() == 0;
+        return id >= 0x100 ? Decode1122(id, in) : Decode(id, in);
     }
 
     bool java::PlayPackets::Decode(uint32_t id, java::Reader& in) {

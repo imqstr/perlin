@@ -14,6 +14,127 @@ void Check(bool value, const char* msg) {
         std::exit(1);
     }
 }
+Reader In(const Writer& writer) {
+    return Reader{writer.bytes};
+}
+
+void TestSharedActions(const sessions::Session& legacy, const sessions::Session& middle,
+                       const sessions::Session& latest) {
+    Writer settings;
+    settings.String("en");
+    settings.U8(8);
+    settings.U8(0);
+    settings.U8(1);
+    settings.U8(0x7f);
+    const Bytes shared{2, 'e', 'n', 8, 0, 1, 0x7f};
+    Check(legacy.EncodeShared(0x15, settings)->body.bytes == shared, "1.8.9 client settings");
+    Bytes expected = shared;
+    expected.push_back(1);
+    Check(middle.EncodeShared(0x15, settings)->body.bytes == expected, "1.12.2 settings name the main hand");
+    expected.insert(expected.end(), {0, 1});
+    const auto modern = latest.EncodeShared(0x15, settings);
+    Check(modern->id == 0x08 && modern->body.bytes == expected,
+          "1.20.1 settings add text filtering and the server listing");
+
+    Writer pack;
+    pack.String("ab");
+    pack.Var(3);
+    Check(legacy.EncodeShared(0x19, pack)->body.bytes == Bytes{2, 'a', 'b', 3},
+          "1.8.9 pack reply has a hash");
+    Check(middle.EncodeShared(0x19, pack)->body.bytes == Bytes{3}, "1.12.2 pack reply has no hash");
+    const auto reply = latest.EncodeShared(0x19, pack);
+    Check(reply->id == 0x24 && reply->body.bytes == Bytes{3}, "1.20.1 pack reply has no hash");
+
+    const std::array<int, 3> origin{};
+    const auto oldText = legacy.EncodeCompletion(9, "/a", origin);
+    const auto middleText = middle.EncodeCompletion(9, "/a", std::nullopt);
+    const auto newText = latest.EncodeCompletion(9, "/a", origin);
+    Check(oldText.id == 0x14 && oldText.body.bytes == Bytes{2, '/', 'a', 1, 0, 0, 0, 0, 0, 0, 0, 0},
+          "1.8.9 completion sends the block");
+    Check(middleText.id == 0x01 && middleText.body.bytes == Bytes{2, '/', 'a', 0, 0},
+          "1.12.2 completion adds the command flag");
+    Check(newText.id == 0x09 && newText.body.bytes == Bytes{9, 2, '/', 'a'},
+          "1.20.1 completion sends the request number");
+
+    Check(!legacy.EncodeSign({0, 64, 0, false, "a"}) && !middle.EncodeSign({0, 64, 0, false, "a"}),
+          "only 1.20.1 writes the back of a sign");
+    BookState book;
+    Check(!legacy.EncodeBook(book, 0, false, "Steve") && !middle.EncodeBook(book, 0, false, "Steve") &&
+              !latest.EncodeBook(book, 0, false, "Steve"),
+          "an unchanged book is not sent");
+}
+
+void TestProtocolRules() {
+    Writer body;
+    for (int axis = 0; axis < 3; ++axis)
+        body.U32(48);
+    Reader fixed = In(body);
+    Check(protocol189.position(fixed) == std::array<double, 3>{1.5, 1.5, 1.5}, "1.8.9 positions are 1/32");
+    body = {};
+    for (int axis = 0; axis < 3; ++axis)
+        body.F64(1.5);
+    Reader exact = In(body);
+    Check(protocol1201.position(exact) == std::array<double, 3>{1.5, 1.5, 1.5},
+          "1.20.1 positions are doubles");
+
+    const auto equipment = [](const LegacyPackets& packets, const Writer& slot) {
+        Reader in{slot.bytes};
+        return packets.equipmentSlot(in);
+    };
+    Writer first, minusOne;
+    first.U16(1);
+    minusOne.U16(0xffff);
+    Check(equipment(*protocol189.legacy, first) == 2, "slot 1 of 1.8.9 is the feet");
+    Check(equipment(*protocol189.legacy, minusOne) < 0, "a negative slot is not the main hand");
+    Writer second;
+    second.Var(1);
+    Check(equipment(*protocol1122.legacy, second) == 1, "slot 1 of 1.12.2 is the off hand");
+    Check(!protocol1201.legacy, "1.20.1 has its own spawn packets");
+
+    Check(protocol189.legacy->mobType(31).empty() && protocol1122.legacy->mobType(31) == "minecraft:donkey" &&
+              protocol1122.legacy->mobType(50) == "minecraft:creeper",
+          "1.12.2 adds actors to the numbers of 1.8.9");
+    Check(protocol189.titles[2] == TitleAction::Times && protocol1122.titles[2] == TitleAction::ActionBar &&
+              protocol1122.titles[3] == TitleAction::Times,
+          "1.12.2 inserts the action bar");
+    Check(protocol189.blastCell(-0.5) == 0 && protocol1201.blastCell(-0.5) == -1, "explosion origin cell");
+    Check(protocol189.window("minecraft:brewing_stand", 4)->slots == 4 &&
+              protocol1122.window("minecraft:brewing_stand", 5)->slots == 5 &&
+              protocol1201.window("minecraft:stonecutter", 2)->kind == WindowKind::Stonecutter,
+          "window layouts");
+
+    Inventory old, middle, latest;
+    protocol189.prepareInventory(old);
+    protocol1122.prepareInventory(middle);
+    protocol1201.prepareInventory(latest);
+    Check(!old.hasOffhand && middle.hasOffhand && latest.hasOffhand && latest.shieldId != middle.shieldId,
+          "off hand and shield id");
+
+    Writer contents;
+    contents.U8(0);
+    contents.Var(7);
+    contents.Var(2);
+    for (int slot = 0; slot < 3; ++slot)
+        contents.U8(0);
+    WindowContents update;
+    Reader player = In(contents);
+    Check(!protocol1201.readContents(player, update), "the 1.20.1 player container has 46 slots");
+    contents.bytes[0] = 3;
+    update = {};
+    Reader chest = In(contents);
+    Check(protocol1201.readContents(chest, update) && update.revision == 7 && update.slots.size() == 2 &&
+              update.cursor,
+          "1.20.1 contents carry a revision and the cursor");
+    contents = {};
+    contents.U8(0);
+    contents.U16(1);
+    contents.U16(0xffff);
+    update = {};
+    Reader partial = In(contents);
+    Check(protocol189.readContents(partial, update) && update.slots.size() == 1 && !update.cursor,
+          "1.8.9 contents may be shorter than the player container");
+}
+
 int main() {
     auto latest = sessions::Create(Version::Release1201);
     Check(latest && latest->Protocol() == Version::Release1201, "1.20.1 session");
@@ -35,11 +156,12 @@ int main() {
     Check(publish.id == 0x0e && publish.body.bytes == Bytes{8, 1, 1, 'B', 1, 1, 'T'},
           "1.20.1 signing includes title");
 
-    const auto sign = sessions::v1201::EncodeSignEdit(0, 0, 0, false, "A\nB");
+    const auto sign = latest->EncodeSign({0, 0, 0, false, "A\nB"});
     Check(sign && sign->id == 0x2e &&
               sign->body.bytes == Bytes{0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 'A', 1, 'B', 0, 0},
           "1.20.1 back of sign pads missing lines");
-    Check(!sessions::v1201::EncodeSignEdit(0, 0, 0, true, std::string(385, 'x')),
+    const std::string longLine(385, 'x');
+    Check(!latest->EncodeSign({0, 0, 0, true, longLine}),
           "1.20.1 rejects an oversized sign line before sending");
 
     Writer glide;
@@ -206,12 +328,24 @@ int main() {
     w.U8(3);
     w.U8(255);
     Reader meta{w.bytes};
-    std::vector<Metadata> result;
-    Check(modern->ReadMetadata(meta, "minecraft:player", true, true, result) && result.size() == 2,
+    std::vector<ActorField> result;
+    Check(modern->ReadMetadata(meta, {"minecraft:player", true, true}, result) && result.size() == 2,
           "metadata conversion");
-    Check((result[0].integer & 0x80) && !(result[0].integer & 0x10),
+    Check(result[0].integer == Gliding && !(result[0].sent & UsingItem),
           "elytra flag preserved independently of active hand");
-    Check(result[1].index == v1122::kActiveHandMetadata && result[1].integer == 3, "offhand active flag");
+    Check(result[1].kind == ActorFieldKind::ActiveHand && result[1].integer == 3, "offhand active flag");
+
+    w = {};
+    w.U8(0);
+    w.U8(0x18);
+    w.U8(12);
+    w.U8(0xff);
+    w.U8(127);
+    Reader pig{w.bytes};
+    Check(legacy->ReadMetadata(pig, {"minecraft:pig", false, true}, result) && result.size() == 2 &&
+              result[0].integer == (Sprinting | UsingItem) && result[1].kind == ActorFieldKind::Baby &&
+              result[1].integer == 1,
+          "1.8.9 item use is a flag and a baby has a negative age");
     auto interaction = v1122::InteractEntity(300, v1122::Hand::Off);
     Check(interaction.id == v1122::Serverbound::UseEntity &&
               interaction.body.bytes == Bytes({0xac, 0x02, 0, 1}),
@@ -221,5 +355,17 @@ int main() {
     Check(at.Var() == 7 && at.Var() == 2 && at.F32() == 1 && at.F32() == 2 && at.F32() == 3 &&
               at.Var() == 1 && v1122::Complete(at),
           "interact-at hand follows vector");
+
+    w = {};
+    w.Raw(Bytes(24));
+    w.F32(450);
+    w.F32(10);
+    w.U8(0);
+    Reader turned{w.bytes};
+    Check(legacy->ReadCorrection(turned, {}, correction) && correction.pose.yaw == 90,
+          "1.8.9 correction drops full turns");
+
+    TestSharedActions(*legacy, *modern, *latest);
+    TestProtocolRules();
     std::cout << "java_version_session_selftest: " << checks << " checks passed\n";
 }

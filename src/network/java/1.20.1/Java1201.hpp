@@ -107,6 +107,8 @@ namespace perlin::java::v763 {
 
     std::optional<Menu> MenuLayout(uint32_t id);
 
+    // Slots number items without a 1.8.9 id from here.
+    inline constexpr int kFirstOwnItem = 4096;
     std::string_view ItemName(int id);
     int ItemId(std::string_view name);
     Slot ItemStack(int id, int count);
@@ -115,9 +117,7 @@ namespace perlin::java::v763 {
     bool ReadOffers(Reader& in, std::vector<Trade>& offers);
     bool WriteSign(Writer& out, int x, int y, int z, bool front, std::string_view text);
     bool ReadTeamUpdate(Reader& in, TeamUpdate& update);
-    // `present` lists every field of the packet, including the ones `fields` leaves out.
-    bool MetadataFields(Reader& in, std::vector<Metadata>& fields, std::string_view entity = {},
-                        std::vector<uint8_t>* present = nullptr);
+    bool ReadMetadata(Reader& in, std::vector<Metadata>& fields);
     bool ReadItem(Reader& in, Slot& item);
     bool WriteItem(Writer& out, const Slot& item);
     uint64_t Position(int x, int y, int z);
@@ -128,6 +128,13 @@ namespace perlin::java::v763 {
         int bottom = 0, sections = 0;
         bool sky = false;
         bool ultraWarm = false;
+
+        int Bottom() const {
+            return bottom * 16;
+        }
+        int Top() const {
+            return (bottom + sections) * 16;
+        }
     };
     using Dimensions = std::unordered_map<std::string, Dimension>;
     using Biomes = std::unordered_map<uint16_t, std::string>;

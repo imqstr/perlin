@@ -1,8 +1,9 @@
 #include "network/java/1.12.2/Java1122Extras.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
+#include "network/java/JavaActorFields.hpp"
 #include "network/java/JavaCreative.hpp"
 #include "network/java/1.12.2/Java1122Sounds.hpp"
-#include "network/java/1.12.2/Java1122Combat.hpp"
+#include "network/java/JavaAttackCooldown.hpp"
 #include "network/java/JavaForgeStatus.hpp"
 #include <iostream>
 #include <cstdlib>
@@ -46,9 +47,13 @@ int main() {
     std::vector<v::MetadataValue> values;
     Check(v::ReadMetadata(metadata, values) && v::Complete(metadata) && values.size() == 3,
           "modern metadata");
-    auto shared = v::SharedMetadata(values, "minecraft:player", true, true);
-    Check(shared.size() == 3 && shared[0].integer == 8 && shared[1].index == 6 && shared[1].real == 19.5f &&
-              shared[2].index == 10,
+    using Kind = ActorFieldKind;
+    const auto fields = [&](const MetadataTarget& target) {
+        return ActorFields(values, kMetadata1122, target);
+    };
+    auto shared = fields({"minecraft:player", true, true});
+    Check(shared.size() == 3 && shared[0].integer == Sprinting && !(shared[0].sent & UsingItem) &&
+              shared[1].kind == Kind::Health && shared[1].real == 19.5f && shared[2].kind == Kind::SkinParts,
           "semantic conversion");
     for (size_t n = 0; n < p.bytes.size(); ++n) {
         Reader truncated{std::span(p.bytes).first(n)};
@@ -148,11 +153,10 @@ int main() {
     p.U8(255);
     Reader rocket{p.bytes};
     Check(v::ReadMetadata(rocket, values), "rocket metadata decode");
-    shared = v::SharedMetadata(values, "minecraft:fireworks_rocket", false, false);
-    Check(shared.size() == 1 && shared[0].index == v::kRocketAttachmentMetadata && shared[0].integer == 42,
-          "rocket target semantic index");
-    Check(v::SharedMetadata(values, "minecraft:item", false, false).empty(),
-          "rocket metadata isolated by entity type");
+    shared = fields({"minecraft:fireworks_rocket"});
+    Check(shared.size() == 1 && shared[0].kind == Kind::RocketTarget && shared[0].integer == 42,
+          "rocket target");
+    Check(fields({"minecraft:item"}).empty(), "rocket metadata isolated by entity type");
     p = {};
     p.U8(6);
     p.Position(0, 0, 0);
@@ -259,9 +263,9 @@ int main() {
     p.U8(255);
     Reader babyRead{p.bytes};
     Check(v::ReadMetadata(babyRead, values), "read baby flag");
-    auto baby = v::SharedMetadata(values, "minecraft:llama", false, true);
-    Check(baby.size() == 1 && baby[0].index == v::kBabyMetadata && baby[0].integer == 1, "baby llama flag");
-    Check(v::SharedMetadata(values, "minecraft:creeper", false, true).empty(), "baby index type isolation");
+    auto baby = fields({"minecraft:llama", false, true});
+    Check(baby.size() == 1 && baby[0].kind == Kind::Baby && baby[0].integer == 1, "baby llama flag");
+    Check(fields({"minecraft:creeper", false, true}).empty(), "baby index type isolation");
     p = {};
     p.U8(9);
     p.Var(1);
@@ -275,12 +279,12 @@ int main() {
     p.U8(255);
     Reader boatRead{p.bytes};
     Check(v::ReadMetadata(boatRead, values), "boat metadata decode");
-    auto boat = v::SharedMetadata(values, "minecraft:boat", false, false);
-    Check(boat.size() == 3 && boat[0].index == v::kBoatTypeMetadata && boat[0].integer == 5 &&
-              boat[1].index == v::kBoatLeftPaddleMetadata && boat[1].integer == 1 &&
-              boat[2].index == v::kBoatRightPaddleMetadata && boat[2].integer == 0,
+    auto boat = fields({"minecraft:boat"});
+    Check(boat.size() == 3 && boat[0].kind == Kind::BoatType && boat[0].integer == 5 &&
+              boat[1].kind == Kind::LeftPaddle && boat[1].integer == 1 && boat[2].kind == Kind::RightPaddle &&
+              boat[2].integer == 0,
           "boat variant and paddles");
-    Check(v::SharedMetadata(values, "minecraft:item", false, false).empty(), "boat metadata isolation");
+    Check(fields({"minecraft:item"}).empty(), "boat metadata isolation");
     perlin::json::Value status;
     std::string error;
     Check(
@@ -296,25 +300,25 @@ int main() {
     Reader signRead{sign->bytes};
     signRead.U64();
     Check(signRead.String() == "hello", "plain modern sign");
-    v::AttackCooldown cooldown;
+    AttackCooldown cooldown;
     auto sword = MakeStack(276, 1, 0);
     cooldown.speed = 1.6;
     cooldown.Tick(sword);
-    Check(cooldown.ticks == 0 && !cooldown.SprintBonus(), "new item resets attack timer");
+    Check(cooldown.ticks == 0 && cooldown.Strength(.5f) <= .9f, "new item resets attack timer");
     for (int i = 0; i < 12; ++i)
         cooldown.Tick(sword);
-    Check(cooldown.Strength() == 1.f && cooldown.SprintBonus(), "sword recharge");
+    Check(cooldown.Strength(.5f) == 1.f && cooldown.Strength(.5f) > .9f, "sword recharge");
     sword.damage = 1;
     cooldown.Tick(sword);
-    Check(cooldown.SprintBonus(), "durability does not reset timer");
+    Check(cooldown.Strength(.5f) > .9f, "durability does not reset timer");
     auto tagged = sword;
     tagged.encoded.pop_back();
     tagged.encoded.insert(tagged.encoded.end(), {10, 0, 0, 0});
     cooldown.Tick(tagged);
-    Check(cooldown.SprintBonus(), "NBT change does not reset attack timer");
+    Check(cooldown.Strength(.5f) > .9f, "NBT change does not reset attack timer");
     cooldown.Tick(MakeStack(267, 1, 0));
     Check(cooldown.ticks == 0, "new weapon resets cooldown");
-    cooldown.Reset();
-    Check(!cooldown.SprintBonus(), "attack reset");
+    cooldown.ticks = 0;
+    Check(cooldown.Strength(.5f) <= .9f, "attack reset");
     std::cout << "java1122_session_selftest: " << checks << " checks passed\n";
 }

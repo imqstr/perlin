@@ -40,6 +40,7 @@ namespace perlin {
         auto& play = game.javaPlay;
         auto& entities = game.entities;
         auto& uiState = game.serverUi;
+        const auto& rules = game.javaSession->Rules();
 
         switch (id) {
         case 0x0a: {
@@ -80,7 +81,7 @@ namespace perlin {
                     entities.Hurt(eid);
             } else if (action == 2) {
                 world.SetSleeping(eid, false);
-            } else if (play.modern && (action == 4 || action == 5)) {
+            } else if (rules.animatesCriticalHits && (action == 4 || action == 5)) {
                 perlin::session::ParticleEvent event;
                 event.javaCriticalTarget = eid;
                 event.data = action;
@@ -91,11 +92,12 @@ namespace perlin {
         case 0x0c: {
             auto eid = in.Var();
             auto uuid = java_session_detail::HexUuid(in.Raw(16));
-            auto pos = EntityPosition(in, game.IsJava1122() || play.modern);
+            auto pos = EntityPosition(in, rules);
             float yaw = Angle(in.U8()), pitch = Angle(in.U8());
-            auto item = (game.IsJava1122() || play.modern) ? -1 : static_cast<int16_t>(in.U16());
-            std::vector<java::Metadata> meta;
-            if (!play.modern && !ReadEntityMetadata(in, eid, "minecraft:player", true, true, meta))
+            auto item = rules.playerSpawnHasItem ? static_cast<int16_t>(in.U16()) : -1;
+            std::vector<java::ActorField> meta;
+            if (rules.playerSpawnHasMetadata &&
+                !ReadEntityMetadata(in, eid, {"minecraft:player", true, true}, meta))
                 return false;
             std::string name;
             int mode = -1;
@@ -122,26 +124,27 @@ namespace perlin {
         }
         case 0x0d: {
             auto item = in.Var(), collector = in.Var();
-            if (game.IsJava1122())
-                in.Var(); // number of items collected
+            if (rules.legacy->pickupHasCount)
+                in.Var();
             if (in.ok)
                 entities.Pickup(item, collector);
             return in.ok;
         }
         case 0x0e: {
             auto eid = in.Var();
-            if (game.IsJava1122())
-                in.Raw(16); // object UUID
+            const auto& legacy = *rules.legacy;
+            in.Raw(legacy.spawnUuidBytes);
             auto kind = in.U8();
-            auto pos = EntityPosition(in, game.IsJava1122());
+            auto pos = EntityPosition(in, rules);
             float pitch = Angle(in.U8()), yaw = Angle(in.U8());
             int32_t data = static_cast<int32_t>(in.U32());
             glm::dvec3 velocity{0};
-            if (game.IsJava1122() || data > 0)
+            const bool moves = legacy.objectAlwaysMoves || data > 0;
+            if (moves)
                 velocity = EntityVelocity(in);
             if (!in.ok)
                 return false;
-            auto type = ObjectType(kind, game.IsJava1122());
+            const std::string type(legacy.objectType(kind));
             if (!type.empty()) {
                 int variant = kind == 10 ? data : 0;
                 if (kind == 70) {
@@ -151,8 +154,7 @@ namespace perlin {
                 }
                 entities.AddEntity(eid, eid, type, pos, pitch, yaw, yaw, 0, 1, variant, 0, 0, true);
                 if (kind == 1)
-                    entities.SetBoundingBox(eid, game.IsJava1122() ? 1.375f : 1.5f,
-                                            game.IsJava1122() ? .5625f : .6f);
+                    entities.SetBoundingBox(eid, legacy.boatBox.first, legacy.boatBox.second);
                 else if (kind == 10)
                     entities.SetBoundingBox(eid, .98f, .7f);
                 else if (kind == 71) {
@@ -160,21 +162,21 @@ namespace perlin {
                     entities.SetProperty(eid, "item_frame_direction", static_cast<float>(data));
                 } else if (kind == 78)
                     entities.SetBoundingBox(eid, .5f, 1.975f);
-                if ((game.IsJava1122() || data > 0) && kind != 71)
+                if (moves && kind != 71)
                     entities.SetMotion(eid, velocity);
             }
             return true;
         }
         case 0x0f: {
             auto eid = in.Var();
-            if (game.IsJava1122())
-                in.Raw(16);
-            auto type = MobType(game.IsJava1122() ? static_cast<int>(in.Var()) : in.U8(), game.IsJava1122());
-            auto pos = EntityPosition(in, game.IsJava1122());
+            const auto& legacy = *rules.legacy;
+            in.Raw(legacy.spawnUuidBytes);
+            const std::string type(legacy.mobType(legacy.mobId(in)));
+            auto pos = EntityPosition(in, rules);
             float yaw = Angle(in.U8()), pitch = Angle(in.U8()), head = Angle(in.U8());
             auto velocity = EntityVelocity(in);
-            std::vector<java::Metadata> meta;
-            if (!ReadEntityMetadata(in, eid, type, false, true, meta))
+            std::vector<java::ActorField> meta;
+            if (!ReadEntityMetadata(in, eid, {type, false, true}, meta))
                 return false;
             if (!type.empty()) {
                 entities.AddEntity(eid, eid, type, pos, pitch, yaw, head, 0, 1, 0, 0, 0, true);
@@ -185,8 +187,7 @@ namespace perlin {
         }
         case 0x10: {
             auto eid = in.Var();
-            if (game.IsJava1122())
-                in.Raw(16);
+            in.Raw(rules.legacy->spawnUuidBytes);
             auto motive = in.String(128);
             int x, y, z;
             in.Position(x, y, z);
@@ -201,7 +202,7 @@ namespace perlin {
         }
         case 0x11: {
             auto eid = in.Var();
-            auto pos = EntityPosition(in, game.IsJava1122());
+            auto pos = EntityPosition(in, rules);
             auto count = in.U16();
             if (in.ok)
                 entities.AddEntity(eid, eid, "minecraft:xp_orb", pos, 0, 0, 0, 0, 1, count, 0, 0);
@@ -244,7 +245,7 @@ namespace perlin {
                     play.passengers.erase(vehicle);
                 }
 
-                if (game.IsJava1122() || play.modern) {
+                {
                     std::lock_guard lock(game.worldExtraMutex);
                     play.attachedRockets.erase(eid);
                 }
@@ -264,13 +265,9 @@ namespace perlin {
             float yaw = 0, pitch = 0;
             bool move = id != 0x16, look = id != 0x15;
             if (move) {
-                const auto coordinate = [&] {
-                    return (game.IsJava1122() || play.modern) ? java::v1122::RelativeCoordinate(in)
-                                                              : static_cast<int8_t>(in.U8()) / 32.0;
-                };
-                x = coordinate();
-                y = coordinate();
-                z = coordinate();
+                x = rules.relativeMove(in);
+                y = rules.relativeMove(in);
+                z = rules.relativeMove(in);
             }
             if (look) {
                 yaw = Angle(in.U8());
@@ -284,7 +281,7 @@ namespace perlin {
         }
         case 0x18: {
             auto eid = in.Var();
-            const auto pos = EntityPosition(in, game.IsJava1122());
+            const auto pos = EntityPosition(in, rules);
             float yaw = Angle(in.U8()), pitch = Angle(in.U8());
             bool ground = in.U8() != 0;
             if (in.ok)
@@ -332,7 +329,7 @@ namespace perlin {
                 } else
                     entities.Die(eid);
             } else if (action == 9 && eid == motion.runtimeId) {
-                if (!game.IsJava1122() && !play.modern)
+                if (rules.finishesUseOnStatus)
                     game.javaInventory.FinishItemUse();
                 game.playerState.serverStoppedUsingItem = true;
             }
@@ -387,12 +384,14 @@ namespace perlin {
         }
         case 0x1c: {
             auto eid = in.Var();
-            std::vector<java::Metadata> meta;
+            std::vector<java::ActorField> meta;
             entity::Entity e;
             const bool known = entities.Find(eid, e);
             const bool player = eid == motion.runtimeId || (known && e.isPlayer);
-            if (!ReadEntityMetadata(in, eid, known ? std::string_view(e.type) : std::string_view{}, player,
-                                    player || (known && !e.isItem), meta))
+            if (!ReadEntityMetadata(in, eid,
+                                    {known ? std::string_view(e.type) : std::string_view{}, player,
+                                     player || (known && !e.isItem)},
+                                    meta))
                 return false;
             world.ApplyMetadata(eid, meta);
             return true;
@@ -403,7 +402,7 @@ namespace perlin {
             const int amp = static_cast<int8_t>(in.U8());
             const auto duration = static_cast<int32_t>(in.Var());
             const auto effectFlags = in.U8();
-            bool particles = game.IsJava1122() ? (effectFlags & 2) != 0 : effectFlags != 0;
+            const bool particles = (effectFlags & rules.legacy->effectParticleBits) != 0;
             if (!in.ok)
                 return false;
             if (eid == motion.runtimeId) {
@@ -415,7 +414,7 @@ namespace perlin {
                 });
                 // PotionEffect.combine: an effect the player already has only changes to a
                 // stronger one, or to a longer one of the same strength.
-                if (!play.modern && current != active.end()) {
+                if (current != active.end()) {
                     const int left =
                         physics::bds::StatusEffectTicksAt(current->duration, current->appliedTick, now);
                     if (amp > current->amplifier || (amp == current->amplifier && left < duration)) {
@@ -426,8 +425,6 @@ namespace perlin {
                     current->particles = particles;
                     return true;
                 }
-                if (current != active.end())
-                    active.erase(current);
                 active.push_back({effect, amp, duration, now, false, particles});
             }
             return true;
@@ -458,18 +455,16 @@ namespace perlin {
         }
         case 0x20: {
             auto eid = in.Var();
-            auto count = play.modern ? in.Var() : in.U32();
+            const bool local = eid == motion.runtimeId;
+            auto count = rules.count(in);
             if (!in.ok || count > in.Remaining() / 10)
                 return false;
             for (uint32_t i = 0; i < count; i++) {
-                auto name = in.String(play.modern ? 32767 * 4 : 64 * 4);
-                if (play.modern) {
-                    if (name == "minecraft:generic.movement_speed")
-                        name = "generic.movementSpeed";
-                    else if (name == "minecraft:generic.max_health")
-                        name = "generic.maxHealth";
-                }
-
+                const auto name = in.String(rules.attributeNameBytes);
+                const auto known =
+                    std::ranges::find(rules.attributes, std::string_view(name), &java::AttributeName::name);
+                const auto attribute =
+                    known == rules.attributes.end() ? std::nullopt : std::optional(known->attribute);
                 double base = in.F64();
                 auto n = in.Var();
                 if (!in.ok || n > in.Remaining() / 25)
@@ -482,7 +477,7 @@ namespace perlin {
                     auto op = in.U8();
                     if (!in.ok || op > 2)
                         return false; // AttributeModifier rejects other operations.
-                    if (eid == motion.runtimeId && name == "generic.movementSpeed" &&
+                    if (local && attribute == java::Attribute::MovementSpeed &&
                         uuid == "662a6b8d-da3e-4c1c-8813-96ea6097278d" && op == 2) {
                         sprintMult = 1 + amount;
                         continue;
@@ -493,32 +488,38 @@ namespace perlin {
                         sum[op] += amount;
                 }
                 double value = java::AttributeValue(base, sum, mult);
-                if (!std::isfinite(value))
+                if (!attribute || !std::isfinite(value))
                     continue;
-                if (eid == motion.runtimeId && name == "generic.movementSpeed") {
-                    std::lock_guard lock(game.playerState.attrMutex);
-                    if (std::isfinite(sprintMult)) {
+
+                switch (*attribute) {
+                case java::Attribute::MovementSpeed:
+                    if (local && std::isfinite(sprintMult)) {
+                        std::lock_guard lock(game.playerState.attrMutex);
                         play.movementAttribute = {value, sprintMult};
                         game.playerState.ownAttributes["minecraft:movement"] =
                             static_cast<float>(std::clamp(value, 0.0, 1024.0));
                     }
-                } else if (play.modern && eid != motion.runtimeId &&
-                           name == "minecraft:generic.knockback_resistance") {
-                    entities.SetJavaKnockbackResistance(eid, value);
-                } else if (play.modern && eid == motion.runtimeId &&
-                           name == "minecraft:generic.attack_speed") {
-                    std::lock_guard lock(game.playerState.attrMutex);
-                    play.attack1201.speed = std::clamp(value, 0.0, 1024.0);
-                } else if (game.IsJava1122() && eid == motion.runtimeId && name == "generic.attackSpeed") {
-                    std::lock_guard lock(game.playerState.attrMutex);
-                    play.attackCooldown.speed = std::clamp(value, 0.0, 1024.0);
-                } else if (eid == motion.runtimeId && name == "generic.maxHealth") {
-                    std::lock_guard lock(game.statusMutex);
-                    game.playerState.vitals.maxHealth = static_cast<float>(std::clamp(value, 1.0, 1024.0));
-                } else if (name == "generic.maxHealth")
-                    entities.SetAttribute(eid, "minecraft:health", 0,
-                                          static_cast<float>(std::clamp(value, 1.0, 1024.0)),
-                                          static_cast<float>(std::clamp(value, 1.0, 1024.0)));
+                    break;
+                case java::Attribute::AttackSpeed:
+                    if (local) {
+                        std::lock_guard lock(game.playerState.attrMutex);
+                        play.attackCooldown.speed = std::clamp(value, 0.0, 1024.0);
+                    }
+                    break;
+                case java::Attribute::KnockbackResistance:
+                    if (!local)
+                        entities.SetJavaKnockbackResistance(eid, value);
+                    break;
+                case java::Attribute::MaxHealth: {
+                    const auto health = static_cast<float>(std::clamp(value, 1.0, 1024.0));
+                    if (local) {
+                        std::lock_guard lock(game.statusMutex);
+                        game.playerState.vitals.maxHealth = health;
+                    } else
+                        entities.SetAttribute(eid, "minecraft:health", 0, health, health);
+                    break;
+                }
+                }
             }
             return in.ok;
         }

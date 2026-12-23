@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/VersionActions.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
 #include "network/java/JavaChat.hpp"
 #include "network/java/JavaLegacyBlocks.hpp"
@@ -94,7 +95,7 @@ namespace perlin {
     }
 
     void java::InventoryActions::FinishItemUse() {
-        const uint64_t object = game.javaPlay.itemInUse.exchange(0);
+        const uint64_t object = std::exchange(game.javaPlay.itemInUse, 0);
         std::lock_guard lock(game.statusMutex);
         auto& inventory = game.javaPlay.inventory;
         auto& held = inventory.player[36 + std::clamp(game.inventory.selected, 0, 8)];
@@ -508,39 +509,23 @@ namespace perlin {
         perlin::session::ItemStackInfo view;
         if (java::Empty(item))
             return view;
-        if (game.javaPlay.modern && item.id >= 4096)
-            view.name = java::v763::ItemName(item.id - 4096);
-        else
-            view.name = game.IsJava1122() ? java::v1122::ItemName(item.id, item.damage)
-                                          : java::ItemName(item.id, item.damage);
-
+        const auto& rules = game.javaSession->Rules();
+        view.name = rules.itemName(item);
         view.count = item.count;
         view.aux = item.damage;
-        view.damage = item.damage;
         view.networkId = item.id;
-        if (item.id == 355 && !game.IsJava1122())
-            view.aux = 14; // Java 1.8 beds are red; preserve wire slot metadata separately.
-        if (item.id > 0 && item.id <= (game.IsJava1122() ? 255 : 197))
+        if (item.id == 355)
+            view.aux = rules.bedColor.value_or(item.damage);
+        if (item.id > 0 && item.id <= rules.lastBlockItem)
             view.blockRuntimeId = static_cast<uint32_t>(game.blockPalette.RuntimeId(
                 game.javaWorld.ResolveBlock(static_cast<uint16_t>((item.id << 4) | (item.damage & 15)))));
-        java::SlotDetails details;
-        if (game.javaPlay.modern) {
-            auto info = java::v763::DescribeItem(item);
-            view.nbtTags = info.tags;
-            view.enchanted = info.enchanted;
-            view.damage = info.damage;
-            if (item.id == 358 && info.map >= 0)
-                view.aux = info.map;
-
-            details = std::move(info.display);
-        } else {
-            details = java::DescribeSlot(item);
-            details.name = java::LegacyDisplayText(details.name);
-            for (auto& line : details.lore)
-                line = java::LegacyDisplayText(line);
-
-            view.enchanted = !details.enchants.empty();
-        }
+        auto info = rules.describeItem(item);
+        auto& details = info.display;
+        view.nbtTags = info.tags;
+        view.enchanted = info.enchanted;
+        view.damage = info.damage;
+        if (item.id == 358 && info.map >= 0)
+            view.aux = info.map;
 
         view.customName = std::move(details.name);
         if (view.name == "minecraft:player_head")
@@ -640,8 +625,7 @@ namespace perlin {
         auto& slots = game.inventory;
 
         game.javaPlay.inventory.Close();
-        if (game.javaPlay.modern)
-            game.javaPlay.state1201.book.ghost.clear();
+        game.javaPlay.state1201.book.ghost.clear();
 
         clicks.clear();
         pendingClicks.clear();
@@ -664,7 +648,7 @@ namespace perlin {
             if (game.javaPlay.inventory.window || game.inventoryWindow.open)
                 return true;
         }
-        if (!game.javaPlayer.RidingHorse() && !game.IsJava1122() && !game.javaPlay.modern) {
+        if (game.javaSession->Rules().reportsInventory && !game.javaPlayer.RidingHorse()) {
             java::Writer p;
             p.Var(2);
             game.javaPackets.Send(0x16, p);
@@ -687,6 +671,23 @@ namespace perlin {
             closeWanted = true;
         }
         Pump();
+        return true;
+    }
+
+    bool java::InventoryActions::SendNumberedClick(const ClickRequest& click) {
+        auto& window = game.javaPlay.inventory;
+        const auto clicked = window.Click(click.slot, click.button, click.mode, game.playerState.instabuild);
+        const uint16_t action = static_cast<uint16_t>(window.action + 1);
+        const auto packet = window.ClickPacket(click.slot, click.button, click.mode, clicked, action);
+        if (!game.javaPackets.Send(0x0e, packet)) {
+            clicks.clear();
+            closeWanted = true;
+            return false;
+        }
+        window.action = action;
+        if (pendingClicks.empty())
+            clickAt = std::chrono::steady_clock::now();
+        pendingClicks.push_back(action);
         return true;
     }
 
@@ -715,78 +716,8 @@ namespace perlin {
         while (!clicks.empty() && pendingClicks.size() < 32) {
             const auto click = clicks.front();
             clicks.pop_front();
-            if (play.modern) {
-                auto predicted = play.inventory;
-                if (click.mode == 2 && click.button == 40) {
-                    if (!predicted.SwapOffhand(click.slot))
-                        continue;
-                } else {
-                    predicted.Click(click.slot, click.button, click.mode, game.playerState.instabuild);
-                }
-
-                predicted.RefreshWorkstation(play.inventory);
-                if (predicted.kind == java::WindowKind::Smithing && predicted.container.size() == 4 &&
-                    predicted.container != play.inventory.container) {
-                    const auto inputs = std::span<const java::Slot>(predicted.container).first(3);
-                    std::span<const uint32_t> trimmable;
-                    const auto items = play.state1201.tags.find("minecraft:item");
-                    if (items != play.state1201.tags.end()) {
-                        const auto armor = items->second.find("minecraft:trimmable_armor");
-                        if (armor != items->second.end())
-                            trimmable = armor->second;
-                    }
-
-                    predicted.container[3] =
-                        play.state1201.book.SmithingResult(inputs, play.trims, trimmable);
-                }
-
-                java::Writer packet;
-                packet.U8(play.inventory.window);
-                packet.Var(play.inventory.window ? play.menuState : play.playerState);
-                packet.U16(click.slot);
-                packet.U8(click.button);
-                packet.Var(click.mode);
-
-                std::vector<int> changes;
-                for (int i = 0; i < predicted.Size(); ++i) {
-                    if (*predicted.At(i) != *play.inventory.At(i))
-                        changes.push_back(i);
-                }
-
-                packet.Var(changes.size());
-                for (int index : changes) {
-                    packet.U16(index);
-                    if (!java::v763::WriteItem(packet, *predicted.At(index)))
-                        return;
-                }
-
-                if (!java::v763::WriteItem(packet, predicted.cursor))
-                    return;
-
-                if (!play.Transport()->Send(0x0b, packet.bytes))
-                    return;
-
-                play.inventory = std::move(predicted);
-                if (click.slot >= 0 && click.slot <= (play.inventory.window ? 9 : 4))
-                    play.state1201.book.ghost.clear();
+            if ((this->*play.actions->sendClick)(click))
                 changed = true;
-                continue;
-            }
-
-            auto clicked =
-                play.inventory.Click(click.slot, click.button, click.mode, game.playerState.instabuild);
-            const uint16_t action = static_cast<uint16_t>(play.inventory.action + 1);
-            auto p = play.inventory.ClickPacket(click.slot, click.button, click.mode, clicked, action);
-            if (!game.javaPackets.Send(0x0e, p)) {
-                clicks.clear();
-                closeWanted = true;
-                break;
-            }
-            play.inventory.action = action;
-            if (pendingClicks.empty())
-                clickAt = now;
-            pendingClicks.push_back(action);
-            changed = true;
         }
         if (changed) {
             if (play.inventory.window)
@@ -799,6 +730,7 @@ namespace perlin {
         auto& panel = game.inventoryWindow;
         auto& screens = game.javaScreens;
         auto& play = game.javaPlay;
+        const auto& rules = game.javaSession->Rules();
 
         if (id == 0x2d) { // S2D: every type opens a screen and takes the server's window id.
             auto window = in.U8();
@@ -810,12 +742,7 @@ namespace perlin {
                 horse = static_cast<int32_t>(in.U32());
             if (!in.ok)
                 return false;
-            auto spec = java::DescribeWindow(type, count, play.modern || game.IsJava1122());
-            if (play.modern) {
-                if (const auto* menu = java::WorkstationFor(type))
-                    spec = java::WindowSpec{menu->kind, menu->slots};
-            }
-
+            auto spec = rules.window(type, count);
             if (spec && horse >= 0) {
                 entity::Entity e;
                 if (!game.entities.Find(static_cast<uint64_t>(horse), e) || e.type != "minecraft:horse")
@@ -853,15 +780,15 @@ namespace perlin {
             return true;
         }
         if (id == 0x2f) { // S2F: the window id is a signed byte.
-            const int window = static_cast<int8_t>(in.U8());
-            const auto revision = play.modern ? in.Var() : 0;
-            const int slot = static_cast<int16_t>(in.U16());
-            java::Slot item;
-            if (!(play.modern ? java::v763::ReadItem(in, item) : java::ReadSlot(in, item)))
+            java::WindowSlot update;
+            if (!rules.readSlot(in, update))
                 return false;
+            const auto window = update.window;
+            const auto slot = update.slot;
+            auto& item = update.item;
             std::lock_guard lock(game.statusMutex);
-            if (play.modern && window == play.inventory.window) {
-                (window ? play.menuState : play.playerState) = revision;
+            if (window == play.inventory.window) {
+                (window ? play.menuState : play.playerState) = update.revision;
                 if (slot >= 0 && slot <= (window ? 9 : 4))
                     play.state1201.book.ghost.clear();
             }
@@ -892,35 +819,24 @@ namespace perlin {
             return true;
         }
         if (id == 0x30) { // S30: putStacksInSlots for the player container or the open window.
-            uint8_t window = in.U8();
-            const auto revision = play.modern ? in.Var() : 0;
-            const auto count = play.modern ? in.Var() : in.U16();
-            if (count > 1024 || count > in.Remaining() / (play.modern ? 1 : 2))
+            java::WindowContents contents;
+            if (!rules.readContents(in, contents))
                 return false;
-            std::vector<java::Slot> slots(count);
-            for (auto& item : slots)
-                if (!(play.modern ? java::v763::ReadItem(in, item) : java::ReadSlot(in, item)))
-                    return false;
-            java::Slot cursor;
-            if (play.modern && !java::v763::ReadItem(in, cursor))
-                return false;
+            const auto window = contents.window;
+            auto& slots = contents.slots;
 
             std::lock_guard lock(game.statusMutex);
-            if (play.modern && window == play.inventory.window) {
-                (window ? play.menuState : play.playerState) = revision;
-                play.inventory.cursor = std::move(cursor);
+            if (window == play.inventory.window) {
+                (window ? play.menuState : play.playerState) = contents.revision;
+                if (contents.cursor)
+                    play.inventory.cursor = std::move(*contents.cursor);
                 play.state1201.book.ghost.clear();
             }
 
             if (window == 0) {
-                if (play.modern) {
-                    if (!play.inventory.SetAll(0, std::move(slots)))
-                        return false;
-                } else {
-                    const size_t n = std::min<size_t>(slots.size(), play.inventory.PlayerSize());
-                    for (size_t i = 0; i < n; ++i)
-                        play.inventory.player[i] = std::move(slots[i]);
-                }
+                const size_t n = std::min<size_t>(slots.size(), play.inventory.PlayerSize());
+                for (size_t i = 0; i < n; ++i)
+                    play.inventory.player[i] = std::move(slots[i]);
 
                 if (play.inventory.window == 0)
                     awaitWindowSync = false;
@@ -1045,7 +961,7 @@ namespace perlin {
     }
 
     void java::InventoryActions::SwapOffhand() {
-        if (game.IsJava1122() || game.javaPlay.modern) {
+        if (game.javaPlay.inventory.hasOffhand) {
             // CPacketPlayerDigging.SWAP_HELD_ITEMS, origin and DOWN. The server swaps stacks.
             game.javaPlayer.SendDigging(6, 0, 0, 0, 0);
         }
@@ -1117,7 +1033,7 @@ namespace perlin {
     void java::InventoryActions::CreativeTake(uint32_t, int) {}
 
     void java::InventoryActions::SwapOffhand(int addr) {
-        if (game.javaPlay.modern && addr != inventory::kOffhand)
+        if (game.javaSession->Rules().swapsOffhandInWindows && addr != inventory::kOffhand)
             Click(addr, 40, 2);
     }
 

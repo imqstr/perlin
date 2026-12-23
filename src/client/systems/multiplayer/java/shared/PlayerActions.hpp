@@ -62,7 +62,7 @@ namespace perlin::java {
         bool Invulnerable() const;
         void AdjustFlySpeed(float delta);
         // The local entity data watcher can independently change its sprint bit.
-        int TakeSprintState();
+        std::optional<bool> TakeSprintState();
         float MovementSpeed() const;
         java::MovementAttribute SpeedAttribute() const;
         void SetSpeedAttribute(const java::MovementAttribute& attribute);
@@ -85,10 +85,21 @@ namespace perlin::java {
         void ResetAttributesLocked();
         void SendClientSettings();
 
+        bool Ride189(const movement::MoveInput& input);
+        bool Ride1122(const movement::MoveInput& input);
+        bool Ride1201(const movement::MoveInput& input);
+        bool Use189(const std::optional<java::session::BlockHit>& hit, bool offhand);
+        bool Use1122(const std::optional<java::session::BlockHit>& hit, bool offhand);
+        bool Use1201(const std::optional<java::session::BlockHit>& hit, bool offhand);
+        bool UseWithoutTarget(bool offhand, std::optional<java::PositionLook> view);
+        bool UseInAir1201(bool offhand, std::optional<java::PositionLook> view);
+
     private:
         friend class perlin::GameSession;
         explicit PlayerActions(GameSession& game);
-        bool SendUse(const std::optional<java::session::BlockHit>& hit, bool offhand);
+        const movement::MoveInput::JavaVehiclePose* SteeredVehicle(const movement::MoveInput& input) const;
+        bool SendRiderInput(const movement::MoveInput& input);
+        bool SendCommand(uint32_t action, uint32_t data = 0);
 
         GameSession& game;
     };

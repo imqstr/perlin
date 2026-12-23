@@ -40,6 +40,7 @@ namespace perlin {
         auto& world = game.worldState;
         auto& play = game.javaPlay;
         auto& entities = game.entities;
+        const auto& rules = protocol->Rules();
 
         switch (id) {
         case 0x00: {
@@ -50,7 +51,7 @@ namespace perlin {
         case 0x01: { // Join Game
             const auto eid = in.U32();
             auto mode = in.U8();
-            int dim = game.IsJava1122() ? std::bit_cast<int32_t>(in.U32()) : static_cast<int8_t>(in.U8());
+            const int dim = rules.legacy->dimension(in);
             int difficulty = in.U8();
             in.U8();
             auto type = in.String(64);
@@ -132,9 +133,8 @@ namespace perlin {
                 return false;
             const auto& next = correction.pose;
             const auto [x, y, z] = next.position;
-            // Protocol 763 applies rotation directly, including accumulated full turns.
-            const float yaw = play.modern ? next.yaw : std::fmod(next.yaw, 360.0f);
-            const float pitch = play.modern ? next.pitch : std::fmod(next.pitch, 360.0f);
+            const float yaw = next.yaw;
+            const float pitch = next.pitch;
             const bool initial = !game.motionState.pose.known || play.awaitingSpawn;
             play.awaitingSpawn = false;
             if (std::exchange(play.terrainScreen, false))
@@ -161,8 +161,6 @@ namespace perlin {
             game.QueueServerMotion(motion);
             // The reply is sent immediately and does not update the reported position used by
             // onUpdateWalkingPlayer, so the next tick still compares against the old values.
-            correction.pose.yaw = yaw;
-            correction.pose.pitch = pitch;
             if (!protocol->SendCorrection(correction))
                 return false;
             loading.gotSpawn = true;
@@ -185,21 +183,18 @@ namespace perlin {
         }
         case 0x04: {
             auto eid = in.Var();
-            int slot = game.IsJava1122() ? static_cast<int>(in.Var()) : static_cast<int16_t>(in.U16());
+            const int slot = rules.legacy->equipmentSlot(in);
             java::Slot item;
             if (!java::ReadSlot(in, item))
                 return false;
-            auto name = game.IsJava1122() ? java::v1122::ItemName(item.id, item.damage)
-                                          : java::ItemName(item.id, item.damage);
+            const auto name = rules.itemName(item);
             const auto details = java::DescribeSlot(item);
             if (slot == 0)
                 entities.SetHeld(eid, name, item.damage, details.headTexture);
-            else if (game.IsJava1122() && slot == 1) {
+            else if (slot == 1)
                 entities.SetOffHand(eid, name, item.damage, details.headTexture);
-            } else if (slot >= (game.IsJava1122() ? 2 : 1) && slot <= (game.IsJava1122() ? 5 : 4)) {
-                entities.SetArmor(eid, (game.IsJava1122() ? 5 : 4) - slot, name, details.color,
-                                  !details.enchants.empty());
-            }
+            else if (slot >= 2 && slot <= 5)
+                entities.SetArmor(eid, 5 - slot, name, details.color, !details.enchants.empty());
             return true;
         }
         default:
@@ -249,17 +244,9 @@ namespace perlin {
         play.joined = true;
         game.javaPlayer.SendClientSettings();
         java::Writer brand;
-        brand.String(play.modern ? "minecraft:brand" : "MC|Brand");
+        brand.String(game.javaSession->Rules().brandChannel);
         brand.String("vanilla");
         Send(0x17, brand);
-
-        if (play.modern) {
-            const auto now = std::chrono::system_clock::now().time_since_epoch();
-            const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
-            java::Writer session;
-            if (play.chatSigner.Announce(game.connectionState.playerUuid, millis, session))
-                return play.Transport()->Send(0x06, session.bytes);
-        }
 
         return true;
     }
@@ -314,7 +301,7 @@ namespace perlin {
             game.playerState.ownAttributes["minecraft:movement"] = 0.1f;
             game.javaPlayer.ResetAttributesLocked();
         }
-        play.sprintState = -1;
+        play.sprintState.reset();
         game.motionState.DismountJava();
         play.passengers.clear();
         play.eyeHeight = 1.62f;
@@ -325,7 +312,7 @@ namespace perlin {
         play.position = {};
         play.sentSprint = play.sentSneak = false;
         play.itemInUse = 0;
-        if (!play.modern && !game.IsJava1122()) {
+        if (game.javaSession->Rules().respawnsBeforePosition) {
             // The player starts at WorldClient's initial spawn point (8, 64, 8), turned by
             // PlayerControllerMP.flipPlayer, and ticks there until S08 arrives.
             play.position = {8.5, 65.0, 8.5};

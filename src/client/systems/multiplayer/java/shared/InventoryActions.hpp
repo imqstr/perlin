@@ -14,6 +14,12 @@ namespace perlin {
 namespace perlin::java {
     class InventoryActions final : public perlin::session::InventoryActions {
     public:
+        struct ClickRequest {
+            int slot, button, mode;
+        };
+        // Called with statusMutex held.
+        bool SendNumberedClick(const ClickRequest& click);
+        bool SendPredictedClick(const ClickRequest& click);
         // ItemStack.stackSize changes made by the client before the server's slot update.
         void AdjustHeldCount(int delta, bool offhand = false);
         bool SendCreativeSlot(int slot, const java::Slot& item);
@@ -64,9 +70,6 @@ namespace perlin::java {
         void Spread(const std::vector<int>& slots, int mode) override;
 
     private:
-        struct ClickRequest {
-            int slot, button, mode;
-        };
         std::deque<ClickRequest> clicks;
         std::deque<uint16_t> pendingClicks;
         std::chrono::steady_clock::time_point clickAt{};

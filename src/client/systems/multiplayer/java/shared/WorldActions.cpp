@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/VersionActions.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "network/java/JavaChunks.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
@@ -6,7 +7,6 @@
 #include "network/java/JavaLegacyBlocks.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/java/JavaLegacyText.hpp"
-#include "network/java/JavaEntityMetadata.hpp"
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSkins.hpp"
 #include "util/ThreadPool.hpp"
@@ -56,15 +56,15 @@ namespace perlin {
         if (play.blocksKnown[value])
             return play.blocks[value];
         auto& palette = game.blockPalette;
-        const auto name = game.IsJava1122() ? java::v1122::BlockName(value) : java::LegacyBlock(value);
-        int32_t hash = palette.FindHashMatching(name, game.IsJava1122() ? java::v1122::BlockProperties(value)
-                                                                        : java::LegacyProperties(value));
+        const auto& rules = game.javaSession->Rules();
+        const auto name = rules.blockName(value);
+        int32_t hash = palette.FindHashMatching(name, rules.blockProperties(value));
         // 1.12.2 names that Bedrock spells differently (these fell back to stone).
         if (!hash && name == "minecraft:end_stone_bricks")
             hash = palette.FindHash("minecraft:end_bricks", "", "");
         if (!hash && name == "minecraft:light_gray_glazed_terracotta")
-            hash = palette.FindHashMatching("minecraft:silver_glazed_terracotta",
-                                            java::v1122::BlockProperties(value));
+            hash =
+                palette.FindHashMatching("minecraft:silver_glazed_terracotta", rules.blockProperties(value));
         if (!hash && (value >> 4) == 30)
             hash = palette.FindHash("minecraft:cobweb", "", "");
         if (!hash && (value >> 4) == 165)
@@ -127,9 +127,8 @@ namespace perlin {
     }
 
     void java::WorldActions::SetBlock(int x, int y, int z, uint16_t state) {
-        const int bottom = game.javaPlay.modern ? game.javaPlay.dimension.bottom * 16 : 0;
-        const int top = game.javaPlay.modern ? bottom + game.javaPlay.dimension.sections * 16 : 256;
-        if (y < bottom || y >= top)
+        const auto& dimension = game.javaPlay.dimension;
+        if (y < dimension.Bottom() || y >= dimension.Top())
             return;
 
         auto previous = game.netLevel.GetJavaBlock(x, y, z);
@@ -137,7 +136,7 @@ namespace perlin {
             game.blockEntities.Remove(x, y, z);
         game.netLevel.SetJavaBlock(x, y, z, ResolveBlock(state), state);
 
-        if (game.javaPlay.modern)
+        if (!game.javaSession->Rules().statesNeedNeighbours)
             return;
 
         JavaBlockSnapshotReader reader(game.netLevel);
@@ -330,7 +329,7 @@ namespace perlin {
     }
 
     uint64_t java::WorldActions::CameraEntity() const {
-        return game.javaPlay.cameraEntity.load();
+        return game.javaPlay.cameraEntity;
     }
 
     std::pair<std::string, std::string> java::WorldActions::TabDecoration() const {
@@ -376,11 +375,14 @@ namespace perlin {
     }
 
     void java::WorldActions::PredictPlace(int x, int y, int z, uint16_t state) {
-        if (!game.javaPlay.modern) {
-            SetBlock(x, y, z, state);
-            return;
-        }
+        (this->*game.javaPlay.actions->predictPlace)(x, y, z, state);
+    }
 
+    void java::WorldActions::PlaceNow(int x, int y, int z, uint16_t state) {
+        SetBlock(x, y, z, state);
+    }
+
+    void java::WorldActions::PlaceInSequence(int x, int y, int z, uint16_t state) {
         const uint16_t wireState = state == 0 ? 0 : UINT16_MAX;
         Predict1201(x, y, z, {ResolveBlock(state), state, wireState});
     }
@@ -452,215 +454,157 @@ namespace perlin {
         return java::LegacyDisplayText(label);
     }
 
-    void java::WorldActions::ApplyMetadata(uint64_t eid, const std::vector<java::Metadata>& metadata) {
-        auto& motion = game.motionState;
+    void java::WorldActions::ApplyMetadata(uint64_t eid, const std::vector<java::ActorField>& fields) {
+        using Kind = java::ActorFieldKind;
+        static constexpr std::pair<java::ActorFlag, uint64_t> actorFlags[] = {
+            {java::OnFire, entity::flag::Onfire},       {java::Sneaking, entity::flag::Sneaking},
+            {java::Riding, entity::flag::Riding},       {java::Sprinting, entity::flag::Sprinting},
+            {java::UsingItem, entity::flag::UsingItem}, {java::Invisible, entity::flag::Invisible},
+            {java::Swimming, entity::flag::Swimming},   {java::Gliding, entity::flag::Gliding}};
+
         auto& player = game.playerState;
         auto& entities = game.entities;
         auto& play = game.javaPlay;
+        const auto& rules = game.javaSession->Rules();
 
         entity::Entity e;
         const bool known = entities.Find(eid, e);
+        const bool local = eid == game.motionState.runtimeId;
         uint64_t flags = known ? e.flags : 0;
-        const bool modern = game.IsJava1122() || play.modern;
-        const bool local = eid == motion.runtimeId;
-        uint64_t baseMask = 63ull;
-        if (modern)
-            baseMask = (baseMask & ~uint64_t(entity::flag::UsingItem)) | entity::flag::Gliding;
-        if (play.modern)
-            baseMask |= entity::flag::Swimming;
-        uint64_t touched = 0;
-        if (local && modern) {
+        if (local) {
             std::lock_guard lock(player.attrMutex);
             flags = player.ownFlagWords[0];
         }
-        bool changed = false;
-        for (const auto& m : metadata) {
-            if (play.modern && m.index == 11 && m.type == 1) {
-                entities.SetVariant(eid, m.integer, std::nullopt, std::nullopt);
-                continue;
-            }
+        uint64_t touched = 0;
+        const auto setFlag = [&](uint64_t flag, bool on) {
+            flags = on ? flags | flag : flags & ~flag;
+            touched |= flag;
+        };
 
-            if (play.modern && m.type == 8 && m.index == 5) {
-                entities.SetProperty(eid, "java_no_gravity", m.integer ? 1.f : 0.f);
-                continue;
-            }
-
-            if (play.modern && m.type == 8 && (m.index == 12 || m.index == 13)) {
-                entities.SetProperty(eid, m.index == 12 ? "java_left_paddle" : "java_right_paddle",
-                                     m.integer ? 1.f : 0.f);
-                continue;
-            }
-
-            if (play.modern && m.type == 20 && m.index == 6 && e.isPlayer) {
-                switch (m.integer) {
-                case 1: // Fall flying
-                case 3: // Swimming
-                case 4: // Spin attack
-                    entities.SetBoundingBox(eid, 0.6f, 0.6f);
-                    break;
-                case 2: // Sleeping
-                case 7: // Dying
-                    entities.SetBoundingBox(eid, 0.2f, 0.2f);
-                    break;
-                case 5: // Crouching
-                    entities.SetBoundingBox(eid, 0.6f, 1.5f);
-                    break;
-                default:
-                    entities.SetBoundingBox(eid, 0.6f, 1.8f);
-                    break;
+        for (const auto& field : fields) {
+            const bool on = field.integer != 0;
+            switch (field.kind) {
+            case Kind::Flags:
+                for (const auto& [bit, flag] : actorFlags)
+                    if (field.sent & bit)
+                        setFlag(flag, (field.integer & bit) != 0);
+                if (local)
+                    play.sprintState = (field.integer & java::Sprinting) != 0;
+                break;
+            case Kind::ActiveHand: {
+                const bool active = (field.integer & 1) != 0;
+                setFlag(entity::flag::UsingItem, active);
+                if (!local) {
+                    entities.SetProperty(eid, "java_active_hand", (field.integer & 2) ? 1.f : 0.f);
+                } else if (player.serverUsingItem.exchange(active) && !active) {
+                    player.serverStoppedUsingItem = true;
                 }
-
-                continue;
+                break;
             }
-
-            const bool rocket = play.modern
-                                    ? m.index == 9 && m.type == 19
-                                    : m.index == java::v1122::kRocketAttachmentMetadata && m.type == 1;
-            if (modern && rocket) {
+            case Kind::Air:
+                if (local) {
+                    std::lock_guard lock(game.statusMutex);
+                    player.vitals.air = std::max(0, field.integer);
+                }
+                break;
+            case Kind::Health:
+                if (!std::isfinite(field.real))
+                    break;
+                if (local) {
+                    std::lock_guard lock(game.statusMutex);
+                    player.vitals.health = std::max(0.f, field.real);
+                } else
+                    entities.SetHealth(eid, field.real);
+                break;
+            case Kind::Name:
+                if (!e.isPlayer || !field.text.empty())
+                    entities.SetNameTag(eid, field.text);
+                break;
+            case Kind::NameShown:
+                entities.SetAlwaysShowNameTag(eid, on);
+                break;
+            case Kind::SkinParts:
+                if (e.isPlayer)
+                    entities.SetJavaSkinParts(eid, static_cast<uint8_t>(field.integer));
+                break;
+            case Kind::Pose:
+                if (e.isPlayer) {
+                    const auto [width, height] = java::PoseBox(field.integer);
+                    entities.SetBoundingBox(eid, width, height);
+                }
+                break;
+            case Kind::Baby:
+                setFlag(entity::flag::Baby, on);
+                break;
+            case Kind::ArmorStand: {
+                // Marker stands are point-sized, including for label placement and targeting.
+                const float size = (field.integer & 0x10) ? 0.f : (field.integer & 1) ? .5f : 1.f;
+                entities.SetBoundingBox(eid, .5f * size, 1.975f * size);
+                break;
+            }
+            case Kind::Wool:
+                entities.SetVariant(eid, std::nullopt, std::nullopt, field.integer & 15);
+                setFlag(entity::flag::Sheared, (field.integer & 16) != 0);
+                break;
+            case Kind::SlimeSize:
+                entities.SetScale(eid, static_cast<float>(std::clamp(field.integer, 1, 127)));
+                break;
+            case Kind::Item: {
+                if (field.item.id < 0)
+                    break;
+                const auto name = rules.itemName(field.item);
+                uint32_t block = 0;
+                if (field.item.id <= rules.lastBlockItem)
+                    block = static_cast<uint32_t>(game.blockPalette.RuntimeId(ResolveBlock(
+                        static_cast<uint16_t>((field.item.id << 4) | (field.item.damage & 15)))));
+                entities.AddItem(eid, eid, e.pos, name, field.item.count, field.item.damage, block, false,
+                                 game.javaInventory.DescribeItem(field.item).headTexture);
+                break;
+            }
+            case Kind::FramedItem:
+                entities.SetHeld(eid, rules.itemName(field.item), field.item.damage,
+                                 game.javaInventory.DescribeItem(field.item).headTexture);
+                break;
+            case Kind::FrameRotation:
+                entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(field.integer & 7));
+                break;
+            case Kind::RocketTarget: {
                 std::lock_guard lock(game.worldExtraMutex);
-                if (m.integer > 0 && uint64_t(m.integer) == motion.runtimeId)
+                if (field.integer > 0 && uint64_t(field.integer) == game.motionState.runtimeId)
                     play.attachedRockets.insert(eid);
                 else
                     play.attachedRockets.erase(eid);
-                continue;
+                break;
             }
-            if (modern && e.type == "minecraft:boat") {
-                if (m.index == java::v1122::kBoatTypeMetadata && m.integer >= 0 && m.integer <= 5)
-                    entities.SetVariant(eid, m.integer, std::nullopt, std::nullopt);
-                if (m.index == java::v1122::kBoatLeftPaddleMetadata ||
-                    m.index == java::v1122::kBoatRightPaddleMetadata)
-                    entities.SetProperty(eid,
-                                         m.index == java::v1122::kBoatLeftPaddleMetadata
-                                             ? "java_left_paddle"
-                                             : "java_right_paddle",
-                                         m.integer ? 1.f : 0.f);
-            }
-            if (m.index == 0 && m.type == 0) {
-                flags = (flags & ~baseMask) | (static_cast<uint8_t>(m.integer) & baseMask & 63ull);
-                if (modern && (m.integer & 0x80))
-                    flags |= entity::flag::Gliding;
-                if (play.modern && (m.integer & 0x10))
-                    flags |= entity::flag::Swimming;
-                touched |= baseMask;
-                changed = true;
-                if (eid == motion.runtimeId)
-                    play.sprintState = (m.integer & 8) ? 1 : 0;
-            } // EntityPlayerSP.isSprinting reads this flag.
-            const auto activeHand = play.modern ? 8 : java::v1122::kActiveHandMetadata;
-            if (modern && m.index == activeHand && m.type == 0) {
-                const bool active = (m.integer & 1) != 0;
-                flags = active ? flags | entity::flag::UsingItem : flags & ~uint64_t(entity::flag::UsingItem);
-                touched |= entity::flag::UsingItem;
-                changed = true;
-                if (local) {
-                    const bool wasActive = player.serverUsingItem.exchange(active);
-                    if (wasActive && !active)
-                        player.serverStoppedUsingItem = true;
-                } else {
-                    entities.SetProperty(eid, "java_active_hand", (m.integer & 2) ? 1.f : 0.f);
-                }
-            }
-            if (m.index == 1 && m.type == 1 && eid == motion.runtimeId) {
-                std::lock_guard lock(game.statusMutex);
-                player.vitals.air = std::max(0, m.integer);
-            }
-            if (m.index == 2 && m.type == 4 && (!e.isPlayer || !m.text.empty()))
-                entities.SetNameTag(eid, m.text);
-            if (m.index == 3 && m.type == 0)
-                entities.SetAlwaysShowNameTag(eid, m.integer != 0);
-            if ((m.index == 23 || m.index == 24) && m.type == 4 && e.type == "minecraft:minecart") {
+            case Kind::BoatType:
+                entities.SetVariant(eid, field.integer, std::nullopt, std::nullopt);
+                break;
+            case Kind::LeftPaddle:
+                entities.SetProperty(eid, "java_left_paddle", on ? 1.f : 0.f);
+                break;
+            case Kind::RightPaddle:
+                entities.SetProperty(eid, "java_right_paddle", on ? 1.f : 0.f);
+                break;
+            case Kind::NoGravity:
+                entities.SetProperty(eid, "java_no_gravity", on ? 1.f : 0.f);
+                break;
+            case Kind::CommandText:
+            case Kind::CommandOutput: {
                 std::lock_guard lock(game.worldExtraMutex);
-                auto& c = play.commandMinecarts[eid];
-                (m.index == 23 ? c.first : c.second) = m.text;
+                auto& [command, output] = play.commandMinecarts[eid];
+                (field.kind == Kind::CommandText ? command : output) = field.text;
+                break;
             }
-            // Protocol 47 armor stands have independent small and marker bits.
-            // Marker stands are point-sized, including for label placement and targeting.
-            if (m.index == 10 && m.type == 0 && e.type == "minecraft:armor_stand") {
-                const bool marker = (m.integer & 0x10) != 0, smallStand = (m.integer & 1) != 0;
-                entities.SetBoundingBox(eid,
-                                        marker       ? 0.f
-                                        : smallStand ? .25f
-                                                     : .5f,
-                                        marker       ? 0.f
-                                        : smallStand ? .9875f
-                                                     : 1.975f);
-            }
-            if (m.index == 10 && m.type == 0 && e.isPlayer)
-                entities.SetJavaSkinParts(eid, static_cast<uint8_t>(m.integer));
-            if (m.index == 6 && m.type == 3 && std::isfinite(m.real)) {
-                if (eid == motion.runtimeId) {
-                    std::lock_guard lock(game.statusMutex);
-                    player.vitals.health = std::max(0.f, m.real);
-                } else
-                    entities.SetHealth(eid, m.real);
-            }
-            if (play.modern && m.index == 12 && m.type == 0 &&
-                (e.type == "minecraft:zombified_piglin" || e.type == "minecraft:zombie_villager" ||
-                 e.type == "minecraft:piglin" || e.type == "minecraft:drowned" ||
-                 e.type == "minecraft:husk")) {
-                flags = m.integer ? flags | entity::flag::Baby : flags & ~uint64_t(entity::flag::Baby);
-                touched |= entity::flag::Baby;
-                changed = true;
-            }
-            if (modern && m.index == java::v1122::kBabyMetadata && m.type == 0) {
-                flags = m.integer ? flags | entity::flag::Baby : flags & ~uint64_t(entity::flag::Baby);
-                touched |= entity::flag::Baby;
-                changed = true;
-            }
-            if (m.index == 12 && m.type == 0 &&
-                (e.type == "minecraft:zombie" || e.type == "minecraft:zombie_pigman" ||
-                 e.type == "minecraft:pig" || e.type == "minecraft:sheep" || e.type == "minecraft:cow" ||
-                 e.type == "minecraft:chicken" || e.type == "minecraft:villager" ||
-                 e.type == "minecraft:horse" || e.type == "minecraft:rabbit" ||
-                 e.type == "minecraft:mooshroom" || e.type == "minecraft:ocelot" ||
-                 e.type == "minecraft:wolf")) {
-                const bool baby = (e.type == "minecraft:zombie" || e.type == "minecraft:zombie_pigman")
-                                      ? m.integer != 0
-                                      : m.integer < 0;
-                flags = baby ? (flags | entity::flag::Baby) : (flags & ~entity::flag::Baby);
-                changed = true;
-            }
-            if (m.index == 16 && m.type == 0 && e.type == "minecraft:sheep") {
-                entities.SetVariant(eid, std::nullopt, std::nullopt, m.integer & 15);
-                flags = (m.integer & 16) ? (flags | entity::flag::Sheared) : (flags & ~entity::flag::Sheared);
-                changed = true;
-            }
-            if (m.index == 16 && m.type == 0 &&
-                (e.type == "minecraft:slime" || e.type == "minecraft:magma_cube"))
-                entities.SetScale(eid, static_cast<float>(std::clamp(m.integer, 1, 127)));
-            if (m.index == 10 && m.type == 5 && e.type == "minecraft:item" && m.item.id >= 0) {
-                const auto name = play.modern ? game.javaInventory.DescribeItem(m.item).name
-                                  : modern    ? java::v1122::ItemName(m.item.id, m.item.damage)
-                                              : java::ItemName(m.item.id, m.item.damage);
-                uint32_t block = 0;
-                if (m.item.id <= (modern ? 255 : 197))
-                    block = static_cast<uint32_t>(game.blockPalette.RuntimeId(
-                        ResolveBlock(static_cast<uint16_t>((m.item.id << 4) | (m.item.damage & 15)))));
-                entities.AddItem(eid, eid, e.pos, name, m.item.count, m.item.damage, block, false,
-                                 game.javaInventory.DescribeItem(m.item).headTexture);
-            }
-            const bool frame =
-                e.type == "minecraft:item_frame" || (play.modern && e.type == "minecraft:glow_item_frame");
-            if (frame && m.type == 5 && m.index == 8) {
-                const auto name = play.modern ? game.javaInventory.DescribeItem(m.item).name
-                                  : modern    ? java::v1122::ItemName(m.item.id, m.item.damage)
-                                              : java::ItemName(m.item.id, m.item.damage);
-                entities.SetHeld(eid, name, m.item.damage,
-                                 game.javaInventory.DescribeItem(m.item).headTexture);
-            }
-            if (frame && m.type == 0 && m.index == 9) {
-                entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(m.integer & 7));
             }
         }
-        if (changed) {
-            if (eid == motion.runtimeId) {
-                std::lock_guard lock(player.attrMutex);
-                const uint64_t mask = modern ? touched : 63ull;
-                player.ownFlagWords[0] = (player.ownFlagWords[0] & ~mask) | (flags & mask);
-                player.ownFlagWordsKnown[0] = true;
-            } else
-                entities.SetFlags(eid, flags);
-        }
+        if (!touched)
+            return;
+        if (local) {
+            std::lock_guard lock(player.attrMutex);
+            player.ownFlagWords[0] = (player.ownFlagWords[0] & ~touched) | (flags & touched);
+            player.ownFlagWordsKnown[0] = true;
+        } else
+            entities.SetFlags(eid, flags);
     }
 
     using java_session_detail::SkinCacheKey;
@@ -769,7 +713,7 @@ namespace perlin {
     }
 
     bool java::WorldActions::PredictBlockState(int x, int y, int z, uint16_t wireState) {
-        if (!game.javaPlay.modern || java::v763::BlockName(wireState).empty())
+        if (java::v763::BlockName(wireState).empty())
             return false;
 
         const auto [local, raw] = ResolveBlock1201(wireState);

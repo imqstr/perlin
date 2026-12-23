@@ -620,20 +620,6 @@ namespace perlin::java::v763 {
         }
     }
 
-    void AttackCooldown::Tick(const Slot& held) {
-        const int next = Empty(held) ? -1 : held.id;
-        // The legacy adapter stores distinct item types (e.g. wool colours) in damage.
-        // Actual 1.20.1 durability is in NBT and does not change item identity.
-        const int nextVariant = next < 0 || Damageable(next) ? 0 : held.damage;
-        if (item != next || variant != nextVariant) {
-            item = next;
-            variant = nextVariant;
-            ticks = 0;
-        } else {
-            ++ticks;
-        }
-    }
-
     bool Recipe::Fits(unsigned side) const {
         if (type == "minecraft:crafting_shaped")
             return width <= side && height <= side;

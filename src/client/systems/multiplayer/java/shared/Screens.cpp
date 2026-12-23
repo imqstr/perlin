@@ -118,11 +118,7 @@ namespace perlin {
     std::string java::Screens::DisplayName(const java::Slot& s) const {
         if (const char* name = java::creative189::DisplayName(s.id, java::Damageable(s.id) ? 0 : s.damage))
             return name;
-        return ItemName(s);
-    }
-
-    std::string java::Screens::ItemName(const java::Slot& s) const {
-        return game.IsJava1122() ? java::v1122::ItemName(s.id, s.damage) : java::ItemName(s.id, s.damage);
+        return s.id < java::v763::kFirstOwnItem ? game.javaSession->Rules().itemName(s) : std::string{};
     }
 
     perlin::session::JavaScreenView java::Screens::Snapshot() const {
@@ -518,8 +514,8 @@ namespace perlin {
 
     void java::Screens::MenuButton(uint8_t window, int button, std::string_view choice) {
         std::lock_guard lock(game.statusMutex);
-        if (!game.javaPlay.modern || !game.inventoryWindow.open ||
-            game.javaInventory.CloseRequestedLocked() || game.javaPlay.inventory.window != window)
+        if (!game.inventoryWindow.open || game.javaInventory.CloseRequestedLocked() ||
+            game.javaPlay.inventory.window != window)
             return;
 
         const auto mode = game.playerState.gameType.load();

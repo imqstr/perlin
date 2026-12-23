@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/VersionActions.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/bedrock/ClientIdentity.hpp"
 
@@ -123,7 +124,7 @@ namespace perlin {
             javaSession = std::move(selected);
             rules = &session::javaRules(version);
             entities.UseJavaSystems(version);
-            javaPlay.modern = version == java::Version::Release1201;
+            javaPlay.actions = &java::ActionsFor(version);
         }
     }
 

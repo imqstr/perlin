@@ -38,6 +38,7 @@ namespace perlin {
         auto& changes = game.blockChanges;
         auto& world = game.worldState;
         auto& play = game.javaPlay;
+        const auto& rules = game.javaSession->Rules();
 
         switch (id) {
         case 0x21: {
@@ -101,7 +102,7 @@ namespace perlin {
             java::BlockAction action;
             if (!java::ReadBlockAction(in, action))
                 return false;
-            if (!play.modern && (action.y < 0 || action.y > 255))
+            if (action.y < play.dimension.Bottom() || action.y >= play.dimension.Top())
                 return true;
             if (action.ChestLid())
                 game.blockEntities.SetLidOpen(action.x, action.y, action.z, action.value > 0);
@@ -137,10 +138,8 @@ namespace perlin {
             std::erase_if(changes.crackStates, [&](const perlin::session::BlockChanges::CrackState& c) {
                 return c.javaBreaker == animation.entity;
             });
-            const int bottom = play.modern ? play.dimension.bottom * 16 : 0;
-            const int top = play.modern ? bottom + play.dimension.sections * 16 : 256;
-            if (!animation.Clear() && animation.y >= bottom && animation.y < top &&
-                changes.crackStates.size() < 1024) {
+            if (!animation.Clear() && animation.y >= play.dimension.Bottom() &&
+                animation.y < play.dimension.Top() && changes.crackStates.size() < 1024) {
                 perlin::session::BlockChanges::CrackState c{};
                 c.x = animation.x;
                 c.y = animation.y;
@@ -177,18 +176,18 @@ namespace perlin {
             return in.ok && in.Remaining() == 0;
         }
         case 0x27: { // S27: Explosion.doExplosionB(true) clears the listed cells, then the motion is added.
-            const double x = play.modern ? in.F64() : in.F32();
-            const double y = play.modern ? in.F64() : in.F32();
-            const double z = play.modern ? in.F64() : in.F32();
+            const double x = rules.blastCoordinate(in);
+            const double y = rules.blastCoordinate(in);
+            const double z = rules.blastCoordinate(in);
             const float radius = in.F32();
-            const auto n = play.modern ? in.Var() : in.U32();
+            const auto n = rules.count(in);
             if (!in.ok || in.Remaining() < 12 || n > (in.Remaining() - 12) / 3)
                 return false;
             const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z) &&
                                 std::abs(x) < 3.0e7f && std::abs(y) < 3.0e7f && std::abs(z) < 3.0e7f;
-            const int bx = finite ? static_cast<int>(play.modern ? std::floor(x) : x) : 0;
-            const int by = finite ? static_cast<int>(play.modern ? std::floor(y) : y) : 0;
-            const int bz = finite ? static_cast<int>(play.modern ? std::floor(z) : z) : 0;
+            const int bx = finite ? rules.blastCell(x) : 0;
+            const int by = finite ? rules.blastCell(y) : 0;
+            const int bz = finite ? rules.blastCell(z) : 0;
 
             for (uint32_t i = 0; i < n; i++) {
                 int dx = static_cast<int8_t>(in.U8()), dy = static_cast<int8_t>(in.U8()),
@@ -351,7 +350,7 @@ namespace perlin {
         }
         case 0x29: {
             java::NamedSound sound;
-            if (!java::ReadNamedSound(in, sound, game.IsJava1122()))
+            if (!rules.legacy->readSound(in, sound))
                 return false;
             if (!std::isfinite(sound.volume) || sound.volume <= 0)
                 return true;
@@ -368,7 +367,7 @@ namespace perlin {
         }
         case 0x2a: {
             java::ParticleBurst burst;
-            if (!java::ReadParticleBurst(in, burst, game.IsJava1122()))
+            if (!rules.legacy->readParticles(in, burst))
                 return false;
             if (!burst.Finite() || !burst.SpawnCount())
                 return true;
@@ -427,7 +426,7 @@ namespace perlin {
         case 0x2c: {
             auto eid = in.Var();
             auto kind = in.U8();
-            auto pos = EntityPosition(in, game.IsJava1122());
+            auto pos = EntityPosition(in, rules);
             if (!in.ok || in.Remaining())
                 return false;
             if (kind == 1) {

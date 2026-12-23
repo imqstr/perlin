@@ -48,15 +48,6 @@ namespace perlin::java::v763 {
     int UseDuration(std::string_view name, const std::vector<std::pair<int, int>>& enchantments);
     UseResult UseInAir(std::string_view name, const ItemDetails& details, const UseContext& context);
 
-    struct AttackCooldown {
-        double speed = 4.0;
-        uint64_t ticks = 0;
-        int item = -1;
-        int variant = 0;
-
-        void Tick(const Slot& held);
-    };
-
     struct Recipe {
         std::string id;
         std::string type;

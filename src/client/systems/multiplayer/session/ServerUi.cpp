@@ -351,17 +351,8 @@ namespace perlin {
 
     bool GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
         if (gameEdition() == SessionEdition::Java) {
-            if (javaPlay.modern) {
-                const auto packet = java::session::v1201::EncodeSignEdit(x, y, z, front, text);
-                return packet && javaSession->SendNative(*packet);
-            }
-
-            auto packet = java::SignEditPacket(x, y, z, text, IsJava1122());
-            if (!front || !packet)
-                return false;
-            if (IsJava1122())
-                return javaPackets.Send1122({java::v1122::Serverbound::UpdateSign, std::move(*packet)});
-            return javaPackets.Send(0x12, *packet);
+            const auto packet = javaSession->EncodeSign({x, y, z, front, text});
+            return packet && javaSession->SendNative(*packet);
         }
         const BlockEntity* old = nullptr;
         BlockEntity copy;
@@ -596,21 +587,8 @@ namespace perlin {
             book.modified = pages != book.pages || sign;
             book.pages = std::move(pages);
             book.title = document.title;
-            if (javaPlay.modern) {
-                if (book.modified) {
-                    std::optional<std::string_view> title;
-                    if (sign)
-                        title = book.title;
-
-                    const auto packet = java::session::v1201::EncodeBookEdit(state.slot, book.pages, title);
-                    ok = state.world == worldState.Serial() && javaSession->SendNative(packet);
-                }
-            } else if (const auto payload = java::BookPayload(book, sign, playerName)) {
-                java::Writer p;
-                p.String(payload->first);
-                p.Raw(payload->second);
-                ok = state.world == worldState.Serial() && javaPackets.Send(0x17, p);
-            }
+            if (const auto packet = javaSession->EncodeBook(book, state.slot, sign, playerName))
+                ok = state.world == worldState.Serial() && javaSession->SendNative(*packet);
         } else {
             for (const auto& edit : book::PlanEdits(state.original.pages, desired)) {
                 proto::BookEditPacket packet;

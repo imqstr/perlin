@@ -25,7 +25,8 @@ namespace perlin {
     }
 
     void java::Screens::SetAdvancementsOpen(bool open, const std::string& tab) {
-        if (!game.javaPlay.modern || !game.loadProgress.Initialized() || !game.javaPlay.Transport())
+        if (!game.loadProgress.Initialized() || !game.javaPlay.Transport() ||
+            !game.javaSession->Rules().reportsOpenBooks)
             return;
 
         java::Writer packet;
@@ -131,7 +132,7 @@ namespace perlin {
 
     void java::Screens::SetRecipeBookOpen(bool open) {
         std::lock_guard lock(game.statusMutex);
-        if (!game.javaPlay.modern || !game.javaPlay.Transport())
+        if (!game.javaPlay.Transport() || !game.javaSession->Rules().reportsOpenBooks)
             return;
 
         auto& settings = game.javaPlay.state1201.book.settings;
@@ -187,10 +188,8 @@ namespace perlin {
             return true;
         }
 
-        case 0x10: {
-            std::lock_guard lock(game.javaPlay.chatMutex);
+        case 0x10:
             return game.javaPlay.state1201.commands.Read(in);
-        }
 
         case 0x15: {
             const auto name = modern::ItemName(in.Var());

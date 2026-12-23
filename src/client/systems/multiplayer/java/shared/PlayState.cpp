@@ -23,13 +23,7 @@ namespace perlin {
 
     void java::PlayState::ResetWorldExtras() {
         lookBlock.reset();
-        recipes1122.clear();
-        highlightedRecipes1122.clear();
         advancements1122.Clear();
-        advancementTab1122.clear();
-        recipeBookOpen1122 = false;
-        recipeBookFilter1122 = false;
-        lastRecipe1122.reset();
     }
 
     void java::PlayState::ResetMovementHistory() {
@@ -43,6 +37,7 @@ namespace perlin {
 
     void java::PlayState::ResetConnection() {
         dimensions.clear();
+        dimension = {.bottom = 0, .sections = 16};
         game.javaScreens.CancelPack();
         modernBlocks.clear();
         worldKey.clear();
@@ -72,7 +67,7 @@ namespace perlin {
             std::lock_guard lock(game.playerState.attrMutex);
             game.javaPlayer.ResetAttributesLocked();
         }
-        sprintState = -1;
+        sprintState.reset();
         blocksKnown.fill(false);
         creativeSnapshot = {};
         commandMinecarts.clear();
@@ -101,12 +96,8 @@ namespace perlin {
         {
             std::lock_guard lock(game.statusMutex);
             inventory = {};
-            inventory.hasOffhand = game.IsJava1122() || modern;
+            game.javaSession->Rules().prepareInventory(inventory);
             creativeTabs = {};
-            if (modern) {
-                inventory.shieldId = java::v763::ItemStack(java::v763::ItemId("minecraft:shield"), 1).id;
-                inventory.takeCraftingResult = java::v763::TakeCraftingResult;
-            }
             cooldowns1122.clear();
             slotViewCache = {};
             game.javaInventory.ResetWindowLocked();

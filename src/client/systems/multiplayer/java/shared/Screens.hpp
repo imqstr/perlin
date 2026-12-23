@@ -5,7 +5,6 @@
 #include "network/java/1.20.1/Java1201Pack.hpp"
 #include <map>
 #include <memory>
-#include <mutex>
 #include <string_view>
 
 #include "client/systems/multiplayer/session/Views.hpp"
@@ -21,9 +20,6 @@ namespace perlin::java {
     public:
         java::v1122::AdvancementState Advancements() const;
         bool SelectAdvancementTab(const std::optional<std::string>& tab);
-        bool SetRecipeBookSettings(bool open, bool filter);
-        bool MarkRecipeShown(uint32_t recipe);
-        bool RequestRecipe(uint8_t window, uint32_t recipe, bool all);
         perlin::session::JavaScreenView Snapshot() const;
         void Enchant(int option);
         void SetAnvilFocus(bool focused);
@@ -62,6 +58,10 @@ namespace perlin::java {
         void OfferResourcePack(const std::string& url, const std::string& hash, bool required = false,
                                const std::string& prompt = {});
         bool HandleLocalForm(uint32_t id, const std::string* data);
+        bool CanFetchLegacyPack(const std::string& url, const std::string& hash);
+        bool CanFetchPack1201(const std::string& url, const std::string& hash);
+        void DownloadLegacyPack(const std::string& url, const std::string& hash);
+        void DownloadPack1201(const std::string& url, const std::string& hash);
 
     private:
         java::AnvilName anvil;
@@ -89,10 +89,11 @@ namespace perlin::java {
         struct PackJob {
             std::string path, hash;
             bool valid = true;
-            std::atomic<bool> done{false}, taken{false}, cancel{false};
+            bool taken = false;
+            // The download thread sets done and reads cancel.
+            std::atomic<bool> done{false}, cancel{false};
         };
-        std::atomic<uint64_t> packSerial{0};
-        mutable std::mutex packMutex;
+        uint64_t packSerial = 0;
         std::string packPath;
         std::shared_ptr<PackJob> packJob;
 
@@ -100,7 +101,6 @@ namespace perlin::java {
         explicit Screens(GameSession& game);
         void SendAnvilNameLocked();
         std::string DisplayName(const java::Slot& s) const;
-        std::string ItemName(const java::Slot& s) const;
         const std::vector<java::Slot>& CreativeStacks(int tab);
         java::Slot CatalogSlot(int index);
         void SyncCreativeLocked();
@@ -110,10 +110,11 @@ namespace perlin::java {
         void ShowCommandBlock(java::CommandBlockEdit edit);
         void SpectatorPlayers(const std::vector<std::string>& names);
         void SpectatorTeams();
-        static void Download1201Pack(std::shared_ptr<PackJob> job, std::string url, std::string username,
-                                     std::string uuid);
-        void SendPackStatus(const std::string& hash, java::v763::PackStatus status);
         void DownloadPack(const std::string& url, const std::string& hash);
+        static std::string PackDir();
+        static void Fetch1201Pack(std::shared_ptr<PackJob> job, std::string url, std::string username,
+                                  std::string uuid);
+        void SendPackStatus(const std::string& hash, java::v763::PackStatus status);
 
         GameSession& game;
     };

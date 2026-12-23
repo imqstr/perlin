@@ -1,4 +1,6 @@
 #include "network/java/1.20.1/Java1201.hpp"
+#include "network/java/JavaActorFields.hpp"
+#include "network/java/JavaAttackCooldown.hpp"
 #include "util/java/1.20.1/Java1201Traits.hpp"
 #include "util/java/MiningConditions.hpp"
 #include "network/java/1.20.1/Java1201Chat.hpp"
@@ -371,37 +373,42 @@ namespace {
         Check(history.Seen().empty(), "delete pending signature after standalone acknowledgement");
     }
 
+    std::vector<ActorField> ReadFields(const Bytes& packet, std::string_view type) {
+        Reader in{packet};
+        std::vector<Metadata> metadata;
+        Check(v763::ReadMetadata(in, metadata) && !in.Remaining(), "metadata decode");
+        return ActorFields(metadata, kMetadata1201, {type, type == "minecraft:player", true});
+    }
+
     void TestEntityMetadata() {
-        std::vector<Metadata> fields;
-        const Bytes player{6, 20, 5, 8, 0, 3, 17, 0, 127, 255};
-        Reader pose{player};
-        Check(v763::MetadataFields(pose, fields, "minecraft:player") && fields.size() == 3 &&
-                  fields[0].type == 20 && fields[0].integer == 5 && fields[1].index == 8 &&
-                  fields[2].index == 10 && fields[2].integer == 127,
+        using Kind = ActorFieldKind;
+        const auto player = ReadFields({6, 20, 5, 8, 0, 3, 17, 0, 127, 255}, "minecraft:player");
+        Check(player.size() == 3 && player[0].kind == Kind::Pose && player[0].integer == 5 &&
+                  player[1].kind == Kind::ActiveHand && player[2].kind == Kind::SkinParts &&
+                  player[2].integer == 127,
               "player pose, active hand and skin layers");
 
-        fields.clear();
         const Bytes boat{11, 1, 8, 12, 8, 1, 13, 8, 0, 5, 8, 1, 255};
-        Reader vehicle{boat};
-        Check(v763::MetadataFields(vehicle, fields, "minecraft:chest_boat") && fields.size() == 4 &&
-                  fields[0].integer == 8 && fields[1].integer == 1 && fields[2].integer == 0 &&
-                  fields[3].index == 5 && fields[3].type == 8 && fields[3].integer == 1,
+        const auto raft = ReadFields(boat, "minecraft:chest_boat");
+        Check(raft.size() == 4 && raft[0].kind == Kind::BoatType && raft[0].integer == 8 &&
+                  raft[1].kind == Kind::LeftPaddle && raft[1].integer == 1 &&
+                  raft[2].kind == Kind::RightPaddle && raft[2].integer == 0 &&
+                  raft[3].kind == Kind::NoGravity && raft[3].integer == 1,
               "bamboo chest raft, paddles and disabled gravity");
-
-        fields.clear();
-        Reader unrelated{boat};
-        Check(v763::MetadataFields(unrelated, fields, "minecraft:minecart") && fields.empty(),
+        Check(ReadFields(boat, "minecraft:minecart").empty(),
               "metadata with the same index on a different entity");
 
-        const Bytes rocket{9, 19, 43, 255};
-        Reader attachment{rocket};
-        Check(v763::MetadataFields(attachment, fields, "minecraft:firework_rocket") && fields.size() == 1 &&
-                  fields.front().integer == 42,
+        const auto rocket = ReadFields({9, 19, 43, 255}, "minecraft:firework_rocket");
+        Check(rocket.size() == 1 && rocket[0].kind == Kind::RocketTarget && rocket[0].integer == 42,
               "optional firework attachment");
+
+        const auto flags = ReadFields({0, 0, 0x90, 255}, "minecraft:zombie");
+        Check(flags.size() == 1 && flags[0].integer == (Swimming | Gliding) && !(flags[0].sent & UsingItem),
+              "bit 4 is swimming, not item use");
     }
 
     void TestAttackCooldown() {
-        v763::AttackCooldown cooldown;
+        AttackCooldown cooldown;
         Slot held;
         held.id = 276;
         held.count = 1;
@@ -595,7 +602,7 @@ namespace {
         const Bytes fields{8, 17, 2, 1, 0, 0, 32, 255};
         Reader metadata{fields};
         std::vector<Metadata> values;
-        Check(v763::MetadataFields(metadata, values) && values.size() == 1 && values.front().integer == 32 &&
+        Check(v763::ReadMetadata(metadata, values) && values.size() == 2 && values.back().integer == 32 &&
                   !metadata.Remaining(),
               "particle followed by entity flags");
 

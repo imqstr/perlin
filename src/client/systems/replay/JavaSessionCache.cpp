@@ -836,7 +836,9 @@ namespace perlin::replay {
             bool valid = false;
             if (Modern()) {
                 std::vector<java::Metadata> values;
-                valid = java::v763::MetadataFields(in, values, {}, &fields);
+                valid = java::v763::ReadMetadata(in, values);
+                for (const auto& value : values)
+                    fields.push_back(value.index);
             } else if (version == Version::Release1122) {
                 std::vector<java::v1122::MetadataValue> values;
                 valid = java::v1122::ReadMetadata(in, values);

@@ -18,7 +18,7 @@ namespace perlin {
 
     bool GameSession::SendChat(const std::string& message) {
         if (gameEdition() == SessionEdition::Java) {
-            const auto text = java::OutgoingChat(message, javaPlay.modern ? 256 : 100);
+            const auto text = java::OutgoingChat(message, javaSession->Rules().chatLength);
             if (!text)
                 return false;
             java::Writer p;

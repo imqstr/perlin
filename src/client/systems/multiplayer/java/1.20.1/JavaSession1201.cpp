@@ -65,7 +65,6 @@ namespace perlin {
     }
 
     bool java::PlayPackets::ReadPlayerChat(java::Reader& in) {
-        std::unique_lock lock(game.javaPlay.chatMutex);
         java::v763::ChatMessage message;
         message.sender = ReadUuid(in);
         message.index = in.Var();
@@ -128,7 +127,6 @@ namespace perlin {
             game.javaPlay.chatHistory.CommitOffset();
         }
 
-        lock.unlock();
         if (visible)
             game.PushRichChat(std::move(line));
 
@@ -706,14 +704,12 @@ namespace perlin {
         }
 
         case 0x19: {
-            std::unique_lock lock(game.javaPlay.chatMutex);
             auto signature = game.javaPlay.chatHistory.Unpack(in);
             if (!in.ok || in.Remaining())
                 return false;
 
             if (!signature.empty()) {
                 game.javaPlay.chatHistory.Ignore(signature);
-                lock.unlock();
                 java::RichChat remove;
                 remove.signature = std::move(signature);
                 remove.deleted = true;
@@ -735,7 +731,6 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            std::lock_guard lock(game.javaPlay.chatMutex);
             game.javaPlay.secureChat = secure;
             return true;
         }
@@ -945,20 +940,8 @@ namespace perlin {
             return true;
         }
 
-        case 0x52: {
-            const auto eid = in.Var();
-            std::vector<java::Metadata> fields;
-
-            entity::Entity target;
-            const bool known = game.entities.Find(eid, target);
-            const bool player = eid == game.motionState.runtimeId || (known && target.isPlayer);
-            const std::string_view type = player ? std::string_view("minecraft:player") : target.type;
-            if (!modern::MetadataFields(in, fields, type) || in.Remaining())
-                return false;
-
-            game.javaWorld.ApplyMetadata(eid, fields);
-            return true;
-        }
+        case 0x52:
+            return Decode(0x1c, in);
 
         case 0x55: {
             const auto eid = in.Var();

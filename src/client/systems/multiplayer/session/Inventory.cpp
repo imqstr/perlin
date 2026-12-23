@@ -69,7 +69,7 @@ namespace perlin {
     }
 
     std::vector<GameSession::RecipeEntry> GameSession::GetRecipes(int side) const {
-        if (javaPlay.modern)
+        if (gameEdition() == SessionEdition::Java)
             return javaInventory.Recipes(side);
 
         const bool filterLocked = inventoryState.RecipeBookUsesUnlocks();
@@ -288,7 +288,7 @@ namespace perlin {
         const int selected = std::clamp(inventory.selected, 0, 8);
         if (gameEdition() == SessionEdition::Java) {
             const auto& item = useOffhand ? inventory.offhand : inventory.hotbar[selected];
-            return javaPlay.modern && inventoryState.itemCooldowns.Active(item.name);
+            return inventoryState.itemCooldowns.Active(item.name);
         }
 
         const ItemV4& item = useOffhand ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]

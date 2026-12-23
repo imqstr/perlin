@@ -372,8 +372,8 @@ namespace perlin {
         // (the server's sprint flag), then key bindings, clicks and the held-block controller
         // run before the player entity's update sends its movement packets.
         session.javaPlayer.BeginTick();
-        if (const int sprintState = session.javaPlayer.TakeSprintState(); sprintState >= 0)
-            SetSprinting(sprintState != 0);
+        if (const auto sprintState = session.javaPlayer.TakeSprintState())
+            SetSprinting(*sprintState);
         if (beforeTick)
             beforeTick();
         previous = state;
