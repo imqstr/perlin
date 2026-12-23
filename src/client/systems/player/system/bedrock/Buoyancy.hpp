@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/player/vehicle/component/Position.hpp"
+#include "client/systems/player/component/bedrock/Position.hpp"
 
 namespace perlin::physics {
     class World;

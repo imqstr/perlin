@@ -1,4 +1,4 @@
-#include "client/systems/player/vehicle/system/BoatGravitySystem.hpp"
+#include "client/systems/player/system/bedrock/BoatGravitySystem.hpp"
 
 namespace perlin::movement::vehicle {
     void pullBoatsDown(Query<ReadWrite<Velocity>, Has<Boat>> boats) {

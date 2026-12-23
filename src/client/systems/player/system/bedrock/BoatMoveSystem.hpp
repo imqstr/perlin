@@ -1,9 +1,9 @@
 #pragma once
 #include "client/systems/player/component/Terrain.hpp"
-#include "client/systems/player/vehicle/component/BoatSize.hpp"
-#include "client/systems/player/vehicle/component/OnGround.hpp"
-#include "client/systems/player/vehicle/component/Position.hpp"
-#include "client/systems/player/vehicle/component/Velocity.hpp"
+#include "client/systems/player/component/bedrock/BoatSize.hpp"
+#include "client/systems/player/component/bedrock/OnGround.hpp"
+#include "client/systems/player/component/bedrock/Position.hpp"
+#include "client/systems/player/component/bedrock/Velocity.hpp"
 #include "util/Ecs.hpp"
 #include "world/movement/Collision.hpp"
 

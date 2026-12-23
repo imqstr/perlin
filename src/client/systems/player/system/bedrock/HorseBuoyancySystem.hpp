@@ -1,7 +1,7 @@
 #pragma once
 #include "client/systems/player/component/Terrain.hpp"
-#include "client/systems/player/vehicle/component/Horse.hpp"
-#include "client/systems/player/vehicle/component/WaveClock.hpp"
+#include "client/systems/player/component/bedrock/Horse.hpp"
+#include "client/systems/player/component/bedrock/WaveClock.hpp"
 #include "util/Ecs.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 

@@ -1,4 +1,4 @@
-#include "client/systems/player/vehicle/system/HorseTravelInputSystem.hpp"
+#include "client/systems/player/system/bedrock/HorseTravelInputSystem.hpp"
 
 #include <cmath>
 

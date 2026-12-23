@@ -1,13 +1,13 @@
 #pragma once
 #include "client/systems/multiplayer/session/VehicleCorrection.hpp"
-#include "client/systems/player/component/RiderInput.hpp"
+#include "client/systems/player/component/bedrock/RiderInput.hpp"
 #include "client/systems/player/component/Simulated.hpp"
-#include "client/systems/player/vehicle/VehicleHistory.hpp"
-#include "client/systems/player/vehicle/component/Boat.hpp"
-#include "client/systems/player/vehicle/component/BoatGrip.hpp"
-#include "client/systems/player/vehicle/component/BoatSize.hpp"
-#include "client/systems/player/vehicle/component/Horse.hpp"
-#include "client/systems/player/vehicle/component/VehicleId.hpp"
+#include "client/systems/player/component/bedrock/VehicleHistory.hpp"
+#include "client/systems/player/component/bedrock/Boat.hpp"
+#include "client/systems/player/component/bedrock/BoatGrip.hpp"
+#include "client/systems/player/component/bedrock/BoatSize.hpp"
+#include "client/systems/player/component/bedrock/Horse.hpp"
+#include "client/systems/player/component/bedrock/VehicleId.hpp"
 
 #include <cstdint>
 #include <entt/entity/registry.hpp>

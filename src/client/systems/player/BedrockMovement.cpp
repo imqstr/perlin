@@ -24,7 +24,7 @@
 #include "client/systems/player/correction/EffectCorrection.hpp"
 #include "client/systems/player/correction/Replay.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
-#include "client/systems/player/vehicle/DrivenVehicle.hpp"
+#include "client/systems/player/DrivenVehicle.hpp"
 #include "world/item/Items.hpp"
 
 #include "protocol/Packets.hpp"

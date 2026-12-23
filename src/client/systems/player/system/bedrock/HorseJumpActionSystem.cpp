@@ -1,4 +1,4 @@
-#include "client/systems/player/vehicle/system/HorseJumpActionSystem.hpp"
+#include "client/systems/player/system/bedrock/HorseJumpActionSystem.hpp"
 
 #include "world/movement/SineTable.hpp"
 

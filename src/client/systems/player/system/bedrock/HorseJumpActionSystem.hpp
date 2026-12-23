@@ -1,7 +1,7 @@
 #pragma once
 #include "client/systems/player/component/Terrain.hpp"
-#include "client/systems/player/vehicle/component/HorseTraits.hpp"
-#include "client/systems/player/vehicle/component/PendingJump.hpp"
+#include "client/systems/player/component/bedrock/HorseTraits.hpp"
+#include "client/systems/player/component/bedrock/PendingJump.hpp"
 #include "util/Ecs.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 

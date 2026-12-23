@@ -1,6 +1,6 @@
-#include "client/systems/player/vehicle/system/BoatFrictionSystem.hpp"
+#include "client/systems/player/system/bedrock/BoatFrictionSystem.hpp"
 
-#include "client/systems/player/vehicle/Buoyancy.hpp"
+#include "client/systems/player/system/bedrock/Buoyancy.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <cmath>

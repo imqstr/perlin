@@ -1,6 +1,6 @@
 #pragma once
-#include "client/systems/player/vehicle/component/Boat.hpp"
-#include "client/systems/player/vehicle/component/Velocity.hpp"
+#include "client/systems/player/component/bedrock/Boat.hpp"
+#include "client/systems/player/component/bedrock/Velocity.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::movement::vehicle {

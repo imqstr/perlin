@@ -15,7 +15,7 @@
 #include "client/systems/player/component/RiptideRequest.hpp"
 #include "client/systems/player/component/Passenger.hpp"
 #include "client/systems/player/component/PredictedTick.hpp"
-#include "client/systems/player/component/RiderInput.hpp"
+#include "client/systems/player/component/bedrock/RiderInput.hpp"
 #include "client/systems/player/component/SetFlag.hpp"
 #include "client/systems/player/component/Sneaking.hpp"
 #include "client/systems/player/component/Sprinting.hpp"
@@ -24,7 +24,7 @@
 #include "client/systems/player/component/UpcomingUpdates.hpp"
 #include "client/systems/player/EyeLevel.hpp"
 #include "client/systems/player/PlayerFov.hpp"
-#include "client/systems/player/vehicle/VehiclePose.hpp"
+#include "client/systems/player/VehiclePose.hpp"
 #include "client/systems/player/PlayerCorrectionOffset.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 

@@ -1,4 +1,4 @@
-#include "client/systems/player/vehicle/system/BoatMoveSystem.hpp"
+#include "client/systems/player/system/bedrock/BoatMoveSystem.hpp"
 
 #include "world/movement/PlayerPhysics.hpp"
 

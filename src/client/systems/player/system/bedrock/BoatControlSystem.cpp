@@ -1,4 +1,4 @@
-#include "client/systems/player/vehicle/system/BoatControlSystem.hpp"
+#include "client/systems/player/system/bedrock/BoatControlSystem.hpp"
 
 #include <cmath>
 

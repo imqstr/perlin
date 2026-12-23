@@ -1,6 +1,6 @@
-#include "client/systems/player/vehicle/system/BoatBuoyancySystem.hpp"
+#include "client/systems/player/system/bedrock/BoatBuoyancySystem.hpp"
 
-#include "client/systems/player/vehicle/Buoyancy.hpp"
+#include "client/systems/player/system/bedrock/Buoyancy.hpp"
 
 #include <cmath>
 
