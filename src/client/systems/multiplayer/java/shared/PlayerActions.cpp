@@ -1,3 +1,4 @@
+#include "client/systems/model/GameMode.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/java/1.8.9/Session.hpp"
 #include "client/systems/multiplayer/java/1.12.2/Session.hpp"
@@ -200,7 +201,7 @@ namespace perlin {
     void java::PlayerActions::BeginTick() {
         auto& play = game.javaPlay;
 
-        if (!game.IsJava() || !play.Transport() ||
+        if (game.gameEdition() == SessionEdition::Bedrock || !play.Transport() ||
             play.Transport()->GetState() != java::Connection::State::Play)
             return;
         SyncHeldItem();
@@ -430,9 +431,10 @@ namespace perlin {
 
         player.gameType = type;
         game.ApplyGameTypeAbilities(type);
-        if (type == 1) {
+        const auto mode = static_cast<perlin::session::GameMode>(type);
+        if (mode == perlin::session::GameMode::Creative) {
             play.invulnerable = true;
-        } else if (type == 6) {
+        } else if (mode == perlin::session::GameMode::Spectator) {
             player.mayFly = true;
             player.isFlying = true;
             player.noClip = true;

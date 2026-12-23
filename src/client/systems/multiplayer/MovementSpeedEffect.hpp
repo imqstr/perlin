@@ -1,7 +1,7 @@
 #pragma once
 
 #include "protocol/Packets.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/StatusEffect.hpp"
 
 #include <cstdint>
 #include <vector>

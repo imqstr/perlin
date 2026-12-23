@@ -37,7 +37,8 @@ namespace perlin::interaction {
         static constexpr int kSpectatorSpeeds[5] = {1, 2, 5, 10, 20};
         // Java spectators never change InventoryPlayer.currentItem: number keys belong to the
         // spectator menu and the wheel changes the local fly speed by 0.005 per event.
-        if (live && live->IsJava() && SessionGameMode(*live) == ui::GameMode::Spectator) {
+        if (live && live->gameEdition() == SessionEdition::Java &&
+            SessionGameMode(*live) == ui::GameMode::Spectator) {
             if (newSlot >= 0)
                 live->javaScreens
                     .OpenSpectatorMenu(); // GuiSpectator.onHotbarSelected opens the SpectatorMenu
@@ -51,7 +52,8 @@ namespace perlin::interaction {
             }
             return;
         }
-        const bool wheelFliesFaster = live && !live->IsJava() && hudState.mode == ui::GameMode::Spectator;
+        const bool wheelFliesFaster = live && live->gameEdition() == SessionEdition::Bedrock &&
+                                      hudState.mode == ui::GameMode::Spectator;
         if (!wheelFliesFaster)
             spectatorSpeed = 0;
         // A fractional notch collected in one mode must not leak into another.
@@ -88,12 +90,13 @@ namespace perlin::interaction {
                 return;
             }
             // The jab belongs to the previous slot. Server attack cooldowns remain in the inventory.
-            if (!live->IsJava())
+            if (live->gameEdition() == SessionEdition::Bedrock)
                 handRenderer.CancelSpearJab();
             live->Inventory().SelectHotbarSlot(newSlot);
 
             // The retained input belongs to the hand, not the stack that started it.
-            repeatAirUse = retainUse && !live->IsJava() && !inputManager.Pressed(Action::Use);
+            repeatAirUse = retainUse && live->gameEdition() == SessionEdition::Bedrock &&
+                           !inputManager.Pressed(Action::Use);
         }
     }
 
@@ -119,7 +122,7 @@ namespace perlin::interaction {
 
     glm::dvec3 Player::AimDirection(const FrameContext& f) const {
         glm::dvec3 forward(targeting::ViewVector(camera.yaw, camera.pitch));
-        if (f.live && f.live->IsJava()) {
+        if (f.live && f.live->gameEdition() == SessionEdition::Java) {
             using namespace physics::java189;
             const float yaw = -(camera.yaw - 90.0f) * .017453292f - 3.1415927f;
             const float pitch = camera.pitch * .017453292f;
@@ -181,7 +184,8 @@ namespace perlin::interaction {
         const bool touchAim = input.TouchAim(nowMs, touchX, touchY);
         if (input.TouchInteract() && !touchAim)
             return;
-        if ((live || previewLevel) && (!spectator || (live && live->IsJava())) && levelRenderer) {
+        if ((live || previewLevel) && (!spectator || (live && live->gameEdition() == SessionEdition::Java)) &&
+            levelRenderer) {
             const int64_t selfUid = live ? live->Movement().SelfUid() : 0;
             const auto ridesSelf = [&](const entity::Entity& e) {
                 int64_t vehicle = e.vehicleUid;
@@ -204,7 +208,7 @@ namespace perlin::interaction {
                     if (!ridesSelf(e))
                         unridden.push_back(e);
             const std::vector<entity::Entity>& aimEntities = anyRider ? unridden : frameEntities;
-            const bool java = live && live->IsJava();
+            const bool java = live && live->gameEdition() == SessionEdition::Java;
             const auto& aimedItem = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
             const bool bedrockSpear = !java && aimedItem.name.ends_with("_spear");
             double entityReach = EntityPickRange(creative);
@@ -277,7 +281,7 @@ namespace perlin::interaction {
     }
 
     void Player::StopBreaking(GameSession* live) {
-        if (live && live->IsJava()) {
+        if (live && live->gameEdition() == SessionEdition::Java) {
             mining.breaking = false;
             mining.progress = 0.0f;
             return;
@@ -297,7 +301,7 @@ namespace perlin::interaction {
     }
 
     void Player::DropSelected(GameSession& live, bool wholeStack) {
-        if (!live.Actions().DropSelected(wholeStack ? 0 : 1) || live.IsJava())
+        if (!live.Actions().DropSelected(wholeStack ? 0 : 1) || live.gameEdition() == SessionEdition::Java)
             return;
         SwingHand();
         live.Actions().SendSwingArm("dropitem");
@@ -345,7 +349,7 @@ namespace perlin::interaction {
             return false;
         if (ExtinguishTargetFire(live, x, y, z, face))
             return true;
-        if (!live.IsJava())
+        if (live.gameEdition() == SessionEdition::Bedrock)
             live.Actions().SendBreakAction(static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock),
                                            x, y, z, face);
         live.Actions().SendBreakAction(0, x, y, z, face);
@@ -365,7 +369,7 @@ namespace perlin::interaction {
     }
 
     void Player::TickCreativeBreaking(GameSession& live) {
-        if (live.IsJava()) {
+        if (live.gameEdition() == SessionEdition::Java) {
             heldDestroy.Reset();
             TickJavaInput(live);
             return;
@@ -394,7 +398,7 @@ namespace perlin::interaction {
                 particles.Destroy(x, y, z, oldId);
             lastLocalBreak = {x, y, z, std::chrono::steady_clock::now()};
         }
-        if (live.IsJava()) {
+        if (live.gameEdition() == SessionEdition::Java) {
             live.javaWorld.PredictBreak(x, y, z);
             live.NetLevel().PrioritizeBreak(x, z);
             return; // Java server supplies changes to dependent blocks.
@@ -449,7 +453,7 @@ namespace perlin::interaction {
                 selfSwing++;
                 swingClock = 0;
             };
-            const bool bedrockJab = spear && live && !live->IsJava();
+            const bool bedrockJab = spear && live && live->gameEdition() == SessionEdition::Bedrock;
             if (!bedrockJab)
                 swing();
             if (live)
@@ -473,7 +477,7 @@ namespace perlin::interaction {
                                            : aimHit.point;
                     const float click[3] = {static_cast<float>(point.x), static_cast<float>(point.y),
                                             static_cast<float>(point.z)};
-                    if (live->IsJava()) {
+                    if (live->gameEdition() == SessionEdition::Java) {
                         if (aimHit.kind == AimHit::Kind::Entity)
                             live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
                         live->Actions().SendSwingArm("attack");

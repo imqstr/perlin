@@ -1,9 +1,9 @@
 #pragma once
 #include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/PerlinScaffolding.hpp"
-#include "world/movement/PerlinPowderSnow.hpp"
-#include "world/movement/PerlinFallDistance.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/Scaffolding.hpp"
+#include "world/movement/PowderSnow.hpp"
+#include "world/movement/FallDistance.hpp"
+#include "world/movement/StatusEffect.hpp"
 
 #include <cmath>
 #include <bit>

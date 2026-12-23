@@ -109,7 +109,8 @@ namespace perlin::screen {
             !levelRenderer->AssetsBusy() &&
             (levelRenderer->ServerBlocksSettled() || now - loading.startAt > std::chrono::seconds(90));
         const bool placed = session->Loading().Initialized();
-        if (session->IsJava() && session::JavaWorldReady(assets, placed, session->Movement().Pose().known)) {
+        if (session->gameEdition() == SessionEdition::Java &&
+            session::JavaWorldReady(assets, placed, session->Movement().Pose().known)) {
             loading.done = true;
             return false;
         }
@@ -131,16 +132,18 @@ namespace perlin::screen {
                                   : 0;
 
         const auto pose = session->Movement().Pose();
-        const bool spawnUploaded = levelRenderer && pose.known &&
+        const bool spawnUploaded =
+            levelRenderer && pose.known &&
             perlin::session::TerrainFootprintReady(pose.x, pose.z, 0.5, [&](int x, int z) {
                 return levelRenderer->HasUploadedChunk(session->NetLevel(), ChunkPos{x, z});
             });
-        const bool enough = !session->IsJava() && freshChunks > 0 && assets && placed && spawnUploaded &&
+        const bool enough = session->gameEdition() == SessionEdition::Bedrock && freshChunks > 0 && assets &&
+                            placed && spawnUploaded &&
                             loading.transition.MayShow(session->NetLevel().HasBlocks(), now);
         const auto waited = now - loading.startAt;
-        const bool settled = !session->IsJava() && assets && placed && freshChunks > 0 && levelRenderer &&
-                             levelRenderer->PendingMeshes() == 0 && levelRenderer->MeshesInFlight() == 0 &&
-                             waited > std::chrono::seconds(8);
+        const bool settled = session->gameEdition() == SessionEdition::Bedrock && assets && placed &&
+                             freshChunks > 0 && levelRenderer && levelRenderer->PendingMeshes() == 0 &&
+                             levelRenderer->MeshesInFlight() == 0 && waited > std::chrono::seconds(8);
         if (enough || settled) {
             const auto started = LoadStartedAt();
             Log("startup", "Bedrock world ready after {} ms (spawn terrain uploaded: {})",
@@ -156,14 +159,16 @@ namespace perlin::screen {
                 t.detail = status.detail;
                 t.progress = status.progress;
             }
-        } else if (!placed || (session->IsJava() && !session->Movement().Pose().known) || freshChunks == 0) {
+        } else if (!placed ||
+                   (session->gameEdition() == SessionEdition::Java && !session->Movement().Pose().known) ||
+                   freshChunks == 0) {
             t.message = tr("perlin.loading.world", "Waiting for the world");
             if (waited > std::chrono::seconds(20)) {
-                const auto elapsed = std::to_string(static_cast<int>(
-                    std::chrono::duration_cast<std::chrono::seconds>(waited).count()));
+                const auto elapsed = std::to_string(
+                    static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(waited).count()));
                 if (freshChunks == 0)
-                    t.detail = tr("perlin.loading.worldSlow", "The server has not sent any terrain yet (%1 s)",
-                                  {elapsed});
+                    t.detail = tr("perlin.loading.worldSlow",
+                                  "The server has not sent any terrain yet (%1 s)", {elapsed});
                 else
                     t.detail = "Waiting for spawn terrain (" + elapsed + " s; " +
                                std::to_string(freshChunks) + " columns received)";
@@ -283,7 +288,7 @@ namespace perlin::screen {
         } else if (!session || (!sessionReady && session->GetState() != GameSession::State::Failed) ||
                    transferring) {
             show = true;
-            if (session && !session->IsJava()) {
+            if (session && session->gameEdition() == SessionEdition::Bedrock) {
                 if (LevelRenderer* levelRenderer = ports.Level())
                     levelRenderer->SetFastBuild(true);
             }

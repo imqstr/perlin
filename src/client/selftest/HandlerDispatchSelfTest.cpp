@@ -1025,7 +1025,8 @@ namespace perlin::selftest {
             session.SelectJavaVersion(version);
             session.BeginReplayMode("java", 7, kBedrockProtocol);
             MovementProtocolTestAccess::ReplayTransport(session, false);
-            Check(session.IsJava() && !session.CanPlayEmotes(), "Java gameplay disables the emote picker");
+            Check(session.gameEdition() == SessionEdition::Java && !session.CanPlayEmotes(),
+                  "Java gameplay disables the emote picker");
             session.PlayEmote(emotes::Id::Wave);
             entity::Entity self;
             session.Entities().CopyLocalPresentation(self);

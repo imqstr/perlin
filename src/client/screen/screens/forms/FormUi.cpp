@@ -165,8 +165,8 @@ namespace perlin::ui {
                 const std::string shown = e.value.empty() && !focused ? "\xC2\xA7"
                                                                         "8" +
                                                                             e.placeholder
-                                          : focused                   ? TextFieldPlain(e.value, true)
-                                                                      : e.value;
+                                          : focused ? TextFieldPlain(e.value, true)
+                                                    : e.value;
                 return e.text.empty() ? shown : e.text + ": " + shown;
             }
             default:

@@ -1,4 +1,6 @@
 #pragma once
+#include "client/systems/model/EntityMotionState.hpp"
+#include "client/systems/model/SnapshotProperties.hpp"
 
 #include "client/systems/model/BedrockRiderRotation.hpp"
 #include <algorithm>
@@ -156,96 +158,17 @@ namespace perlin::entity {
         }
     };
 
-    // Snapshot destinations are reused across frames. A mutation gets an
-    // identity shared by copies of that revision only. Entity removal and
-    // unordered_map reordering cannot associate old data with a new actor.
-    // Expose read-only iterators so writes cannot bypass revision tracking.
-    template <class T> class SnapshotProperties {
-        // Usually zero to a handful of keys. Contiguous entries also let
-        // vector assignment reuse existing strings when every value changes.
-        std::vector<std::pair<std::string, T>> data;
-        static auto Lower(auto& values, std::string_view key) {
-            return std::lower_bound(values.begin(), values.end(), key,
-                                    [](const auto& pair, std::string_view name) {
-                                        return pair.first < name;
-                                    });
-        }
-        inline static std::atomic<uint64_t> nextRevision{1};
-        uint64_t revision = 0;
-
-    public:
-        SnapshotProperties() = default;
-        SnapshotProperties(const SnapshotProperties&) = default;
-        SnapshotProperties(SnapshotProperties&& other) noexcept
-            : data(std::move(other.data)), revision(std::exchange(other.revision, 0)) {}
-        SnapshotProperties& operator=(SnapshotProperties&& other) noexcept {
-            if (this != &other) {
-                data = std::move(other.data);
-                revision = std::exchange(other.revision, 0);
-            }
-            return *this;
-        }
-        SnapshotProperties& operator=(const SnapshotProperties& other) {
-            if (this != &other &&
-                (revision != other.revision || (!revision && (!data.empty() || !other.data.empty())))) {
-                data = other.data;
-                revision = other.revision;
-            }
-            return *this;
-        }
-        void Set(const std::string& key, const T& value) {
-            auto it = Lower(data, key);
-            if (it != data.end() && it->first == key)
-                it->second = value;
-            else
-                data.emplace(it, key, value);
-            revision = nextRevision.fetch_add(1, std::memory_order_relaxed);
-        }
-        auto begin() const {
-            return data.begin();
-        }
-        auto end() const {
-            return data.end();
-        }
-        auto find(std::string_view key) const {
-            const auto it = Lower(data, key);
-            return it != data.end() && it->first == key ? it : data.end();
-        }
-        bool contains(std::string_view key) const {
-            return find(key) != data.end();
-        }
-        size_t size() const {
-            return data.size();
-        }
-        const T& at(const std::string& key) const {
-            const auto it = find(key);
-            if (it == data.end())
-                throw std::out_of_range("entity property");
-            return it->second;
-        }
-    };
-
-    struct Entity {
-        uint64_t runtimeId = 0;
-        uint64_t spawnSerial = 0;
-        int64_t uniqueId = 0;
+    struct Entity : EntityMotionState {
         std::string type;
         bool isPlayer = false;
         bool localOnly = false;
-        std::map<std::string, float> molangVariables;
+        SnapshotProperties<float> molangVariables;
         bool isSelf = false;
         bool spectator = false;
         bool javaEdition = false;
         std::optional<uint8_t> javaSkinParts;
         std::string name, uuid;
         std::string nameTag, scoreTag;
-        glm::dvec3 pos{0.0};
-        glm::dvec3 InterpolatedPosition(double partialTick) const {
-            const glm::dvec3 step = pos - prevPos;
-            return glm::dot(step, step) > 144.0 ? pos : prevPos + step * std::clamp(partialTick, 0.0, 1.0);
-        }
-        float yaw = 0, pitch = 0, headYaw = 0;
-        bool onGround = true;
         bool jumpGait = false;
         uint64_t flags = 0;
         uint64_t flagsExtended = 0;
@@ -273,10 +196,6 @@ namespace perlin::entity {
         }
         int variant = 0, markVariant = 0, color = 0;
         float health = -1.0f;
-        uint32_t moveSerial = 0;
-        uint32_t javaVehicleCorrectionSerial = 0;
-        uint32_t javaMotionSerial = 0;
-        double javaKnockbackResistance = 0;
         uint32_t hurtSerial = 0;
         uint32_t jumpSerial = 0;
         bool dying = false;
@@ -287,53 +206,9 @@ namespace perlin::entity {
         ServerAnimations serverAnimations;
         emotes::Playback emote;
         bool isItem = false;
-        glm::dvec3 vel{0.0};
-        bool itemPending = false;
-        glm::dvec3 itemTarget{0.0};
-        int8_t projectile = -1;
-        bool projHaveServer = false, projBlocked = false;
-        glm::dvec3 projCorrection{0.0}, projLastServer{0.0};
-        int projTicksSince = 0, projMotionAge = 0;
-        bool projMotionFresh = false, arrowStopped = false, projGrounded = false;
-        uint32_t projWaterTicks = 0;
-        bool flightKnown = false;
-        glm::vec2 flightAngles{0.0f}, prevFlightAngles{0.0f};
-        int arrowShakeTicks = 0, fuseTicks = -1;
         bool sleeping = false, sleepExt = false, sleepPlayer = false;
         std::optional<glm::ivec3> bedPosition;
         int bedDirection = -1;
-        bool simulated = false;
-        // Falling blocks and primed TNT fly on the client from their motion between the server's
-        // corrections (a vanilla server sends their position only every few ticks).
-        // Slime and magma cube squash: set on landing and jumping, eased every tick (current/previous
-        // squish value in Molang).
-        int8_t squishy = -1;
-        float squish = 0.0f, prevSquish = 0.0f, targetSquish = 0.0f;
-        bool squishWasOnGround = true;
-        int8_t ballistic = -1;
-        glm::dvec3 fallCorrection{0.0};
-        bool fallHaveServer = false, fallServerGrounded = false, fallMotionFresh = false;
-        glm::dvec3 fallLastServer{0.0};
-        int fallTicksSince = 0;
-
-        struct Lerp {
-            glm::dvec3 pos{0.0};
-            float pitch = 0, yaw = 0, headYaw = 0;
-            int steps = 0;
-            bool forceCompletion = false;
-        };
-        Lerp lerp, queued;
-        bool hasQueued = false;
-        glm::dvec3 prevPos{0.0};
-        float prevYaw = 0, prevHeadYaw = 0, prevPitch = 0;
-        bool ticked = false;
-
-        glm::dvec3 netPos{0.0};
-        float netPitch = 0, netYaw = 0, netHeadYaw = 0;
-        bool haveNet = false;
-        bool haveServerPos = false;
-        glm::dvec3 lastServerPos{0.0};
-        std::chrono::steady_clock::time_point lastServerAt;
         std::string itemName, itemHeadTexture;
         int itemCount = 0, itemAux = 0;
         uint32_t itemBlock = 0;
@@ -416,8 +291,19 @@ namespace perlin::entity {
         return true;
     }
 
+    enum class BossKind { Wither, EnderDragon };
+
+    struct BossStatus {
+        uint64_t runtimeId;
+        BossKind kind;
+        std::string nameTag;
+        float progress;
+    };
+
     class EntityTracker {
     public:
+        EntityTracker();
+        ~EntityTracker();
         void Clear();
         void AddPlayer(uint64_t rid, int64_t uid, const std::string& uuid, const std::string& name,
                        glm::dvec3 feetPos, float pitch, float yaw, float headYaw, uint64_t flags,
@@ -516,6 +402,7 @@ namespace perlin::entity {
         std::vector<Entity> Snapshot() const;
         // Reads every entity under the lock without copying them.
         void Visit(const std::function<void(const Entity&)>& visit) const;
+        [[nodiscard]] std::optional<BossStatus> nearestBoss(glm::dvec3 viewer, double radius) const;
         void Snapshot(std::vector<Entity>& out, ThreadPool* helpers = nullptr) const;
         void SnapshotCollision(std::vector<CollisionActor>& out, bool includeMobs = true) const;
         void SnapshotJavaCollisionBoxes(int64_t ridingUid, std::vector<physics::Box>& out,
@@ -531,12 +418,7 @@ namespace perlin::entity {
                                    const std::string& uuid = {});
         void UnindexLocked(const Entity& e) const;
         void EraseActorLocked(uint64_t rid);
-        struct PickupState {
-            uint64_t collector = 0;
-            double startMs = 0;
-            glm::dvec3 from{0.0};
-        };
-        void StepPickupsLocked(std::vector<uint64_t>* finished) const;
+        void stepPickupsLocked() const;
         void StepItemLocked(Entity& e);
         void StepBallisticLocked(Entity& e);
         void StepProjectileLocked(Entity& e);
@@ -546,7 +428,8 @@ namespace perlin::entity {
         ItemCollider itemCollider;
         motion::Terrain terrain;
         mutable std::mutex mutex;
-        mutable std::unordered_map<uint64_t, Entity> entities;
+        struct ActorRegistry;
+        std::unique_ptr<ActorRegistry> actors;
         // Valid under mutex. Inserts change size and erases invalidate the order,
         // including a despawn and respawn within one frame.
         mutable std::vector<const Entity*> snapshotOrder;
@@ -560,9 +443,6 @@ namespace perlin::entity {
         }
         mutable std::unordered_map<int64_t, uint64_t> byUnique;
         std::unordered_map<int64_t, int64_t> pendingBedrockRides;
-        mutable std::unordered_map<uint64_t, PickupState> pickups;
-        mutable std::unordered_map<uint64_t, double> deaths;
-        mutable std::unordered_set<uint64_t> corpses;
         uint64_t viewerRuntime = 0;
         glm::dvec3 viewerFeet{0.0};
         std::unordered_map<std::string, std::shared_ptr<const SkinData>> skins;

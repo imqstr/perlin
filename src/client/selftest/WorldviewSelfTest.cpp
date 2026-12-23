@@ -196,11 +196,11 @@ namespace perlin::selftest {
                     "a server stop lowers the food during a held press");
         }
 
-        for (const bool javaSession : {false, true}) {
+        for (const auto edition : {SessionEdition::Bedrock, SessionEdition::Java}) {
             Rig r;
-            if (javaSession)
+            if (edition == SessionEdition::Java)
                 r.session->SelectJavaVersion(java::Version::Release189);
-            c.Check(r.session->IsJava() == javaSession, "the session speaks the edition under test");
+            c.Check(r.session->gameEdition() == edition, "the session speaks the edition under test");
             r.hudState.hotbar[0].name = "minecraft:cooked_beef";
             r.hudState.hotbar[0].count = 64;
             r.hudState.food = 3;

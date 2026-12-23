@@ -1,5 +1,5 @@
 #include "client/platform/Startup.hpp"
-#include "client/platform/sdl/AppPlatform_SDL.hpp"
+#include "client/platform/sdl/SdlAppPlatform.hpp"
 #include "client/services/update/Updater.hpp"
 #include "util/GamePerformance.hpp"
 #include "util/TaskGroup.hpp"

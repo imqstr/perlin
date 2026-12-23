@@ -1,4 +1,4 @@
-#include "client/application/Perlin.hpp"
+#include "client/application/CreateApplication.hpp"
 #include "client/platform/EmbeddedProvider.hpp"
 #include "client/platform/LaunchArgs.hpp"
 #include "client/platform/Startup.hpp"
@@ -18,16 +18,11 @@
 
 #include <cstdio>
 #include <cstdlib>
-#include <memory>
 #include <optional>
 #include <string_view>
 #include <utility>
 
 namespace {
-    std::unique_ptr<perlin::Application> MakeApplication(const perlin::LaunchArgs& args) {
-        return std::make_unique<perlin::Perlin>(args);
-    }
-
     void TraceBoot(const char* message) {
         if (!std::getenv("PERLIN_BOOT_TRACE"))
             return;
@@ -76,5 +71,5 @@ int main(int argc, char** argv) {
     auto args = perlin::ParseLaunchArgs(argc, argv);
     perlin::diagnostics::ConfigureLaunchProfiling(args.profile);
     perlin::platform::StartServices(args, dataDir);
-    return perlin::platform::RunApplication(std::move(args), MakeApplication);
+    return perlin::platform::RunApplication(std::move(args), perlin::CreateApplication);
 }

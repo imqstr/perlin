@@ -1,4 +1,4 @@
-#include "world/movement/PerlinHoney.hpp"
+#include "world/movement/Honey.hpp"
 
 #include <array>
 #include <bit>

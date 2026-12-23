@@ -101,7 +101,9 @@ int main() {
           "held-item rendering uses the pose's fractional ticks only for the active hand");
 
     Entity renderPlayer;
-    renderPlayer.molangVariables = {{"map_face_icon", 1}, {"is_first_person", 0}, {"pack_state", 1}};
+    renderPlayer.molangVariables.Set("map_face_icon", 1);
+    renderPlayer.molangVariables.Set("is_first_person", 0);
+    renderPlayer.molangVariables.Set("pack_state", 1);
     renderPlayer.mainHand = "minecraft:filled_map";
     renderPlayer.offHand = "minecraft:air";
     QueryContext view;
@@ -690,8 +692,8 @@ int main() {
     Check(Close(walking.at("head").rotation.y, 10), "wrap head yaw");
     Check(Close(walking.at("rightarm").rotation.x, -57.3f), "forward arm swing");
     Check(Close(walking.at("leftleg").rotation.x, -80.22f), "opposite leg swing");
-    player.molangVariables["tcos0"] = 400;
-    player.molangVariables["attack_time"] = 1;
+    player.molangVariables.Set("tcos0", 400);
+    player.molangVariables.Set("attack_time", 1);
     Check(pose().at("rightarm").rotation == walking.at("rightarm").rotation,
           "pack variables changed native stride");
     player.mainHand = "minecraft:stick";
@@ -717,7 +719,7 @@ int main() {
     }
     player.mainHand = "minecraft:goat_horn";
     player.offHand = player.mainHand;
-    player.molangVariables["is_tooting_goat_horn"] = 1;
+    player.molangVariables.Set("is_tooting_goat_horn", 1);
     Check(!pose().contains("rightitem"), "a pack variable cannot raise an idle horn");
     c.using_ = true;
     c.pitch = -50;

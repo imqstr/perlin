@@ -12,7 +12,7 @@
 #include "client/ui/GuiViewport.hpp"
 #include "util/Clock.hpp"
 #include "util/Paths.hpp"
-#include "client/systems/sprites/PerlinBadge.hpp"
+#include "client/systems/sprites/ClientBadge.hpp"
 #include "client/systems/resources/Brand.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
@@ -179,7 +179,7 @@ namespace perlin::screen {
 
     void HudScreen::FillHudSidebar(ui::HudState& s, GameSession* live, bool preview) {
         s.sidebarVisible = false;
-        s.javaSidebar = live && live->IsJava();
+        s.javaSidebar = live && live->gameEdition() == SessionEdition::Java;
         s.sidebarTitle.clear();
         s.sidebar.clear();
         if (live) {
@@ -354,7 +354,7 @@ namespace perlin::screen {
             pause.players = false;
         s.tabOpen = inputManager.IsDown(Action::PlayerList) && !inputManager.Blocked();
         s.tabEntries.clear();
-        s.javaTab = live.IsJava();
+        s.javaTab = live.gameEdition() == SessionEdition::Java;
         s.tabHeader.clear();
         s.tabFooter.clear();
         if (!s.tabOpen)
@@ -488,10 +488,10 @@ namespace perlin::screen {
         if (!live)
             return;
         FillHudVitals(s, *live);
-        ui::SetTooltipJavaProtocol(live->IsJava() ? live->ServerProtocol() : 0);
+        ui::SetTooltipJavaProtocol(live->gameEdition() == SessionEdition::Java ? live->ServerProtocol() : 0);
         const bool attackIndicator =
-            live->IsJava1122() ||
-            (live->IsJava() && live->ServerProtocol() == static_cast<int>(java::Version::Release1201));
+            live->IsJava1122() || (live->gameEdition() == SessionEdition::Java &&
+                                   live->ServerProtocol() == static_cast<int>(java::Version::Release1201));
         // GuiIngame.renderHotbar / Gui.renderHotbar: drawn with the hotbar in any perspective
         // while the strength (partial tick 0) is below 1.
         if (attackIndicator && options.attackIndicator == "hotbar" && s.visible &&
@@ -523,7 +523,7 @@ namespace perlin::screen {
         FillHudInventory(s, *live);
         FillHudLocator(s, *live);
         FillHudTabList(s, *live);
-        FillHudHeldName(s, live->IsJava());
+        FillHudHeldName(s, live->gameEdition() == SessionEdition::Java);
         FillHudPickNotice(s, *live);
         FillHudTitleText(s, *live);
         s.paperDoll = options.paperDoll && (PaperDollActive(*live) || options.paperDollAlways);
@@ -580,14 +580,15 @@ namespace perlin::screen {
             hud->SetJavaStyle(true);
         FillHudState(hudState, live, preview);
         hudState.bossBars.clear();
-        if (live && !live->IsJava()) // Java boss bars are drawn by the server layer
+        if (live &&
+            live->gameEdition() == SessionEdition::Bedrock) // Java boss bars are drawn by the server layer
             for (const auto& b : live->BossBars()) {
                 if (hudState.bossBars.size() == 8)
                     break;
                 hudState.bossBars.push_back({b.title, b.progress, b.color, b.overlay});
             }
         hudState.sidebarVisible = false;
-        hudState.javaSidebar = live && live->IsJava();
+        hudState.javaSidebar = live && live->gameEdition() == SessionEdition::Java;
         if (!live)
             hudState.sidebar.clear();
         if (live) {
@@ -778,8 +779,9 @@ namespace perlin::screen {
     }
 
     void HudScreen::DrawJavaMap(GameSession& live, int fbW, int fbH) {
-        if (!renderer || !live.IsJava() || camera.mode != PerspectiveMode::FirstPerson ||
-            screens.AnyCoveringOpen() || worldCovered() || replayHidesHud())
+        if (!renderer || live.gameEdition() == SessionEdition::Bedrock ||
+            camera.mode != PerspectiveMode::FirstPerson || screens.AnyCoveringOpen() || worldCovered() ||
+            replayHidesHud())
             return;
         const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
         if (held.name != "minecraft:filled_map" || held.Empty())
@@ -932,7 +934,8 @@ namespace perlin::screen {
             (camera.mode == PerspectiveMode::FirstPerson || options.thirdPersonCrosshair) &&
             hudState.mode != ui::GameMode::Spectator && !inputManager.Raw().TouchInteract() &&
             // A Java pack's 15x15 crosshair keeps its own placement on Bedrock servers too.
-            hud->Cursor((live && live->IsJava()) || (levelRenderer && levelRenderer->JavaCrosshair()),
+            hud->Cursor((live && live->gameEdition() == SessionEdition::Java) ||
+                            (levelRenderer && levelRenderer->JavaCrosshair()),
                         hudState.javaAttackIndicator, cursor))
             renderer->DrawHudCursor(cursor);
     }

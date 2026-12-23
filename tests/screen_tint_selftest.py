@@ -16,7 +16,7 @@ for x in (-1, 1):
             sides.append((c - a) * (y - b) - (d - b) * (x - a))
         assert min(sides) >= 0 or max(sides) <= 0
 
-world = (gpu / "RenderContext_rhi_world.cpp").read_text()
+world = (gpu / "RenderContextRhiWorld.cpp").read_text()
 draw = world.split("::DrawScreenTint() {", 1)[1].split("\n    }", 1)[0]
 before, after = draw.split("Submit(target,", 1)
 assert "compare_op::always" in before and "cull_mode::none" in before

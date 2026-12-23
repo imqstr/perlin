@@ -1,6 +1,7 @@
+#include "client/systems/model/GameMode.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/StatusEffect.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,7 +14,8 @@ namespace perlin {
     using namespace proto;
 
     bool GameSession::CanPlayEmotes() const {
-        return !IsJava() && GetState() == State::InGame && !IsReplay() && !Transferring();
+        return gameEdition() == SessionEdition::Bedrock && GetState() == State::InGame && !IsReplay() &&
+               !Transferring();
     }
 
     void GameSession::PlayEmote(emotes::Id id) {
@@ -305,13 +307,14 @@ namespace perlin {
     }
 
     void GameSession::ApplyGameTypeAbilities(int worldGameType) {
-        const int mode = playerState.gameType.load();
-        const int type = mode == 5 ? worldGameType : mode;
-        if (type == 1) {
+        using Mode = session::GameMode;
+        const auto player = static_cast<Mode>(playerState.gameType.load());
+        const auto type = player == Mode::InheritWorld ? static_cast<Mode>(worldGameType) : player;
+        if (type == Mode::Creative) {
             playerState.mayFly = true;
             playerState.instabuild = true;
             playerState.noClip = false;
-        } else if (type == 0 || type == 2) {
+        } else if (type == Mode::Survival || type == Mode::Adventure) {
             playerState.mayFly = false;
             playerState.instabuild = false;
             playerState.isFlying = false;
@@ -320,20 +323,23 @@ namespace perlin {
     }
 
     int GameSession::GameType() const {
-        const int mode = playerState.gameType.load();
-        if (mode != 5)
-            return mode;
-        std::lock_guard<std::mutex> lk(worldState.settingsMutex);
-        return worldState.settings.worldGameMode == 5 ? 0 : worldState.settings.worldGameMode;
+        using Mode = session::GameMode;
+        const auto player = static_cast<Mode>(playerState.gameType.load());
+        if (player != Mode::InheritWorld) {
+            return static_cast<int>(player);
+        }
+        std::lock_guard lock(worldState.settingsMutex);
+        const auto world = static_cast<Mode>(worldState.settings.worldGameMode);
+        return static_cast<int>(session::resolveGameMode(player, world));
     }
 
     bool GameSession::Spectator() const {
-        const int mode = GameType();
-        return mode == 6 || mode == 3 || mode == 4 || playerState.noClip;
+        return session::spectatorMode(static_cast<session::GameMode>(GameType())) || playerState.noClip;
     }
 
     bool GameSession::NoClip() const {
-        return playerState.noClip || GameType() == 6;
+        return playerState.noClip ||
+               static_cast<session::GameMode>(GameType()) == session::GameMode::Spectator;
     }
 
     bool GameSession::IsMovementAttribute(std::string_view name) {

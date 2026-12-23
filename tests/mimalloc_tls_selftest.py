@@ -44,7 +44,7 @@ def main():
         header.write_text(HEADER)
         source.write_text(DEFINITION)
         (work / 'access.cpp').write_text(ACCESS)
-        (work / 'application.cpp').write_text(APP)
+        (work / 'ClientApplication.cpp').write_text(APP)
         (work / 'patch.cmake').write_text(
             f'include("{(ROOT / "cmake/PerlinMimalloc.cmake").as_posix()}")\n'
             f'perlin_mimalloc_static_tls("{work.as_posix()}")\n')
@@ -64,7 +64,7 @@ def main():
                       '/std:c++20', '/Iinclude']
             run(common + ['/DPERLIN_MIMALLOC_CONSTINIT_TLS=1', '/Fo:allocator.obj', 'access.cpp'], work)
             run(common + ['/DPERLIN_MIMALLOC_CONSTINIT_TLS=1', '/TP', '/Fo:definition.obj', 'src/init.c'], work)
-            run(common + ['/Fo:application.obj', 'application.cpp'], work)
+            run(common + ['/Fo:application.obj', 'ClientApplication.cpp'], work)
             allocator = run([args.objdump, '-r', 'allocator.obj'], work)
             definition = run([args.objdump, '-r', 'definition.obj'], work)
             application = run([args.objdump, '-r', 'application.obj'], work)

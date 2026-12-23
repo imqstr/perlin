@@ -1,14 +1,14 @@
 #pragma once
 #include <cstdint>
-#include "world/movement/PerlinCollision.hpp"
-#include "world/movement/PerlinVerticalMotion.hpp"
-#include "world/movement/PerlinMovementEffects.hpp"
-#include "world/movement/PerlinRotation.hpp"
-#include "world/movement/PerlinLanding.hpp"
-#include "world/movement/PerlinWorldCollision.hpp"
-#include "world/movement/PerlinBlockOffset.hpp"
-#include "world/movement/PerlinJump.hpp"
-#include "world/movement/PerlinScaffolding.hpp"
+#include "world/movement/Collision.hpp"
+#include "world/movement/VerticalMotion.hpp"
+#include "world/movement/MovementEffects.hpp"
+#include "world/movement/Rotation.hpp"
+#include "world/movement/Landing.hpp"
+#include "world/movement/WorldCollision.hpp"
+#include "world/movement/BlockOffset.hpp"
+#include "world/movement/Jump.hpp"
+#include "world/movement/Scaffolding.hpp"
 
 #include <vector>
 

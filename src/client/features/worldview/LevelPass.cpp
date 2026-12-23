@@ -145,7 +145,7 @@ namespace perlin::worldview {
             HandRenderer::FrameIn handFrame;
             handFrame.owner = fpSelf ? &*fpSelf : nullptr;
             handFrame.resources = &resources;
-            handFrame.javaEdition = live && live->IsJava();
+            handFrame.javaEdition = live && live->gameEdition() == SessionEdition::Java;
             handFrame.bedrockAnimations = options.bedrockAnimations;
             handFrame.armHurtColor = entity::ArmHurtColor(options.bedrockAnimations, options.entityDamageTint,
                                                           loop->damage.Active());
@@ -236,7 +236,8 @@ namespace perlin::worldview {
                 fin.time = f.gameSeconds;
                 fin.replay = replayCtl.Playing();
                 fin.paused = f.localPaused && !fin.replay;
-                fin.javaProtocol = f.live && f.live->IsJava() ? f.live->ServerProtocol() : 0;
+                fin.javaProtocol =
+                    f.live && f.live->gameEdition() == SessionEdition::Java ? f.live->ServerProtocol() : 0;
                 fin.bedrockOffhandParity = f.live && f.live->BedrockOffhandParity();
                 if (fin.replay)
                     fin.time = replayCtl.TimeMs() / 1000.0;

@@ -1,6 +1,6 @@
 #include "client/systems/gfx/Tessellator.hpp"
 #include "client/ui/WidgetOverrides.hpp"
-#include "world/movement/PerlinVerticalMotion.hpp"
+#include "world/movement/VerticalMotion.hpp"
 #include <cstdio>
 
 #define CHECK(condition)                                                                                     \

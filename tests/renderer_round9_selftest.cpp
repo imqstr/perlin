@@ -47,6 +47,9 @@ static void timing() {
         assert(t.Select(key, false, baseline) == baseline);
         assert(t.Select(key, true, baseline) == !baseline);
         auto other = key;
+        other.path = TerrainPath::FixedSlots;
+        assert(t.Select(other, true, baseline) == baseline);
+        other = key;
         other.width = 1280;
         assert(t.Select(other, true, baseline) == baseline);
         other = key;

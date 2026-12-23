@@ -1,107 +1,160 @@
 #pragma once
+
 #include <algorithm>
+#include <compare>
+#include <concepts>
+#include <cstddef>
 #include <cstdint>
-#include <map>
 #include <functional>
-#include <tuple>
+#include <map>
 #include <vector>
 
 namespace perlin::bedrock {
-    // Distance and tie order only depend on the column. Keep one heap entry
-    // per column and the Y coordinates in descending order for O(1) removal.
     class SubChunkQueue {
     public:
-        using Key = std::tuple<int, int, int, int>;
+        struct Key {
+            int dimension;
+            int x;
+            int y;
+            int z;
+
+            auto operator<=>(const Key&) const = default;
+        };
+
         SubChunkQueue() = default;
         SubChunkQueue(const SubChunkQueue&) = delete;
         SubChunkQueue& operator=(const SubChunkQueue&) = delete;
 
-        void SetCenter(int x, int z) {
-            if (x == cx && z == cz)
-                return;
-            cx = x;
-            cz = z;
-            for (auto& item : heap)
-                item.distance = Distance(item.column->first);
-            std::make_heap(heap.begin(), heap.end(), Later);
+        [[nodiscard]] bool empty() const noexcept {
+            return heap.empty();
         }
 
-        void push(const Key& key) {
-            const auto [dimension, x, y, z] = key;
-            auto [column, added] = columns.try_emplace(Column{dimension, x, z});
-            auto& ys = column->second;
-            const auto where = std::lower_bound(ys.begin(), ys.end(), y, std::greater<int>{});
-            if (where != ys.end() && *where == y)
+        [[nodiscard]] std::size_t size() const noexcept {
+            return pendingCount;
+        }
+
+        void setCenter(int x, int z) {
+            if (x == centerX && z == centerZ) {
                 return;
-            ys.insert(where, y);
-            ++slots;
-            if (added) {
-                heap.push_back({Distance(column->first), column});
-                std::push_heap(heap.begin(), heap.end(), Later);
+            }
+
+            centerX = x;
+            centerZ = z;
+            for (auto& entry : heap) {
+                entry.distance = distanceTo(entry.column->first);
+            }
+            std::ranges::make_heap(heap, later);
+        }
+
+        void push(Key key) {
+            auto [column, inserted] = columns.try_emplace(Column{key.dimension, key.x, key.z});
+            auto& heights = column->second;
+
+            // Descending order keeps the lowest pending subchunk at the back.
+            const auto position = std::ranges::lower_bound(heights, key.y, std::greater{});
+            if (position != heights.end() && *position == key.y) {
+                return;
+            }
+
+            heights.insert(position, key.y);
+            ++pendingCount;
+
+            if (inserted) {
+                heap.push_back({distanceTo(column->first), column});
+                std::ranges::push_heap(heap, later);
             }
         }
-        Key front() const {
-            const auto& column = *heap.front().column;
-            const auto [dimension, x, z] = column.first;
-            return {dimension, x, column.second.back(), z};
+
+        [[nodiscard]] Key front() const {
+            const auto& [column, heights] = *heap.front().column;
+            return column.atHeight(heights.back());
         }
+
         void pop() {
-            auto column = heap.front().column;
-            column->second.pop_back();
-            --slots;
-            if (column->second.empty()) {
-                std::pop_heap(heap.begin(), heap.end(), Later);
+            const auto column = heap.front().column;
+            auto& heights = column->second;
+            heights.pop_back();
+            --pendingCount;
+
+            if (heights.empty()) {
+                std::ranges::pop_heap(heap, later);
                 heap.pop_back();
                 columns.erase(column);
             }
         }
-        template <class Pred> void EraseIf(Pred&& discard) {
-            const auto removed = std::erase_if(heap, [&](const Entry& entry) {
-                const auto [dimension, x, z] = entry.column->first;
-                auto& ys = entry.column->second;
-                slots -= std::erase_if(ys, [&](int y) {
-                    return discard(Key{dimension, x, y, z});
+
+        template <std::predicate<Key> Predicate> void eraseIf(Predicate discard) {
+            const auto removedColumns = std::erase_if(heap, [&](const Entry& entry) {
+                auto& [column, heights] = *entry.column;
+                pendingCount -= std::erase_if(heights, [&](int y) {
+                    return discard(column.atHeight(y));
                 });
-                if (!ys.empty())
+
+                if (!heights.empty()) {
                     return false;
+                }
+
                 columns.erase(entry.column);
                 return true;
             });
-            if (removed)
-                std::make_heap(heap.begin(), heap.end(), Later);
+
+            if (removedColumns != 0) {
+                std::ranges::make_heap(heap, later);
+            }
         }
-        void clear() {
+
+        void clear() noexcept {
             heap.clear();
             columns.clear();
-            slots = 0;
-        }
-        bool empty() const {
-            return heap.empty();
-        }
-        size_t size() const {
-            return slots;
+            pendingCount = 0;
         }
 
     private:
-        using Column = std::tuple<int, int, int>;
+        struct Column {
+            int dimension;
+            int x;
+            int z;
+
+            auto operator<=>(const Column&) const = default;
+
+            [[nodiscard]] constexpr Key atHeight(int y) const noexcept {
+                return {dimension, x, y, z};
+            }
+        };
+
+        // The sum of two squared 32-bit coordinate differences can require 65 bits.
+        struct SquaredDistance {
+            bool carry;
+            std::uint64_t low;
+
+            auto operator<=>(const SquaredDistance&) const = default;
+        };
+
         using Columns = std::map<Column, std::vector<int>>;
-        // A sum of two squared differences of int32 coordinates takes 65 bits.
-        using Rank = std::pair<bool, uint64_t>;
+
         struct Entry {
-            Rank distance;
+            SquaredDistance distance;
             Columns::iterator column;
         };
-        Rank Distance(const Column& column) const {
-            const uint64_t dx = int64_t(std::get<1>(column)) - cx;
-            const uint64_t dz = int64_t(std::get<2>(column)) - cz;
-            const uint64_t sum = dx * dx + dz * dz;
-            return {sum < dx * dx, sum};
+
+        [[nodiscard]] SquaredDistance distanceTo(const Column& column) const noexcept {
+            const auto dx = static_cast<std::uint64_t>(std::int64_t{column.x} - centerX);
+            const auto dz = static_cast<std::uint64_t>(std::int64_t{column.z} - centerZ);
+            const auto xSquared = dx * dx;
+            const auto sum = xSquared + dz * dz;
+            return {sum < xSquared, sum};
         }
-        static bool Later(const Entry& a, const Entry& b) {
-            return a.distance != b.distance ? a.distance > b.distance : a.column->first > b.column->first;
+
+        static bool later(const Entry& left, const Entry& right) noexcept {
+            if (left.distance != right.distance) {
+                return left.distance > right.distance;
+            }
+            return left.column->first > right.column->first;
         }
-        int cx = 0, cz = 0;
-        size_t slots = 0;
+
+        int centerX = 0;
+        int centerZ = 0;
+        std::size_t pendingCount = 0;
         Columns columns;
         std::vector<Entry> heap;
     };

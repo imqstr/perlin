@@ -78,6 +78,8 @@ namespace perlin {
     class ClientIdentity;
     class BlockPalette;
 
+    enum class SessionEdition { Bedrock, Java };
+
     class GameSession {
         friend struct java::PlayState;
         friend class java::WorldActions;
@@ -137,7 +139,9 @@ namespace perlin {
         using DisconnectInfo = session::DisconnectInfo;
 
         void SelectJavaVersion(java::Version version);
-        bool IsJava() const;
+        [[nodiscard]] SessionEdition gameEdition() const noexcept {
+            return javaSession ? SessionEdition::Java : SessionEdition::Bedrock;
+        }
         bool IsJava1122() const;
         // Java 1.9+ combat and dual wielding (1.12.2 and 1.20.1): attack cooldown,
         // shields instead of sword blocking, and an off hand.
@@ -304,7 +308,9 @@ namespace perlin {
         bool ChestOpen() const;
 
         std::atomic<bool> previewOffhand{false};
-        bool BedrockOffhandParity() const { return !IsJava() && previewOffhand.load(); }
+        bool BedrockOffhandParity() const {
+            return gameEdition() == SessionEdition::Bedrock && previewOffhand.load();
+        }
         void SetUseOffhand(bool v);
         bool UsingOffhand() const;
         void SetAttackOffhand(bool v);

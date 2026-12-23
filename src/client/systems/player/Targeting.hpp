@@ -1,6 +1,6 @@
 #pragma once
 #include "client/systems/model/RayBox.hpp"
-#include "world/movement/PerlinSineTable.hpp"
+#include "world/movement/SineTable.hpp"
 
 #include <cmath>
 #include <glm/glm.hpp>

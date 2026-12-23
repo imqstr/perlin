@@ -30,7 +30,7 @@ namespace perlin::http {
 #if defined(__ANDROID__)
     const std::string& AndroidCaBundle();
 
-    // Android's own HTTP stack, reached over JNI (Http_android.cpp). Request returns false only when the
+    // Android's own HTTP stack, reached over JNI (HttpAndroid.cpp). Request returns false only when the
     // bridge cannot be reached at all; otherwise `out` holds the result, with status 0 and `error` set when
     // the request did not complete.
     namespace android {

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "world/movement/PerlinBlockOffset.hpp"
+#include "world/movement/BlockOffset.hpp"
 #include <string_view>
 
 namespace perlin::mesh_detail {

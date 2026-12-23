@@ -626,9 +626,10 @@ namespace perlin {
             if (!transfer || previousProtocol != game.connectionState.serverProtocol) {
                 std::lock_guard<std::mutex> lk(game.serverUi.mutex);
                 game.serverUi.toasts.push_back(
-                    {"Older server", "This server runs Minecraft " + game.connectionState.gameVersion +
-                                         ", older than Perlin's " + kBedrockVersion +
-                                         ". Some things may not work.", true});
+                    {"Older server",
+                     "This server runs Minecraft " + game.connectionState.gameVersion +
+                         ", older than Perlin's " + kBedrockVersion + ". Some things may not work.",
+                     true});
             }
         }
         net::context::SetProtocol(game.connectionState.serverProtocol);

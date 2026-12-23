@@ -182,16 +182,16 @@ namespace perlin::ui::draw {
             const TenFont::Page* page = ten.PageFor(emPx);
             if (!page || page->rgba.empty())
                 return 0;
+            const auto& fallbackFont = McFont::Instance();
             const float k = f.size / static_cast<float>(page->emPx);
             size_t gi = 0;
             uint32_t gc;
             while (McFont::Next(text, gi, gc))
                 if (!page->glyphs.contains(gc))
-                    McFont::Instance().Get(gc);
+                    fallbackFont.Get(gc);
             const uint32_t texture =
                 sink.Texture(std::string("mcvector:") + FontFamily(f.font) + "#" + std::to_string(emPx));
-            const uint32_t fallback =
-                sink.Texture("mcfont:atlas#" + std::to_string(McFont::Instance().Version()));
+            const uint32_t fallback = sink.Texture("mcfont:atlas#" + std::to_string(fallbackFont.Version()));
             const auto snap = [&](float v) {
                 return std::round(v * device) / device;
             };
@@ -212,7 +212,7 @@ namespace perlin::ui::draw {
                         pen += ten.Advance(cp, s);
                         continue;
                     }
-                    const McFont::Glyph& mg = McFont::Instance().Get(cp);
+                    const McFont::Glyph& mg = fallbackFont.Get(cp);
                     if (mg.width > 0) {
                         const float ks = f.size / 8.0f;
                         sink.Quad(fallback, snap(baseX + pen + mg.left * ks),

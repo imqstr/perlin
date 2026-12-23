@@ -1,3 +1,4 @@
+#include "client/systems/renderer/gpu/TerrainPlan.hpp"
 #include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -13,6 +14,15 @@
     } while (0)
 using namespace perlin::gpu;
 int main() {
+    constexpr TerrainWork work{400, false, false, true, true, false};
+    static_assert(planTerrain({true, true}, work).preferred == TerrainPath::CompactCount);
+    static_assert(planTerrain({false, true}, work).preferred == TerrainPath::FixedSlots);
+    static_assert(planTerrain({false, true}, work).measure);
+    static_assert(!planTerrain({false, false}, work).measure);
+    static_assert(!planTerrain({true, true}, {400, true, false, true, true, false}).measure);
+    static_assert(!planTerrain({true, true}, {400, false, false, true, false, false}).measure);
+    static_assert(!planTerrain({true, true}, {80, false, false, true, true, true}).baselineCpu);
+    static_assert(planTerrain({true, true}, {80, false, false, true, true, false}).baselineCpu);
     CHECK(!ForceGpuCull(nullptr));
     CHECK(!ForceGpuCull(""));
     CHECK(!ForceGpuCull("0"));

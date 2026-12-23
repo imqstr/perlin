@@ -1,4 +1,4 @@
-#include "world/movement/PerlinFluidState.hpp"
+#include "world/movement/FluidState.hpp"
 
 #include <array>
 #include <bit>

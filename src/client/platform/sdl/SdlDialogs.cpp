@@ -1,7 +1,7 @@
 #include "client/systems/resources/SkinDownload.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/config/UiExperiments.hpp"
-#include "client/platform/sdl/AppPlatform_SDL.hpp"
+#include "client/platform/sdl/SdlAppPlatform.hpp"
 #include "util/Log.hpp"
 
 #include <SDL3/SDL.h>

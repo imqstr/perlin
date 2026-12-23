@@ -1,5 +1,5 @@
 #include "client/systems/renderer/gpu/SafeMode.hpp"
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
+#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include <bit>

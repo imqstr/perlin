@@ -93,7 +93,8 @@ namespace perlin::audio {
                                                r.handle.has_value(), r.playbackPositionSeconds,
                                                r.javaSource.has_value()};
                 uint64_t id = deps.sounds.PlayNamed(r.name, at, r.volume, r.pitch, !r.global, playback);
-                if (id == 0 && live.IsJava() && (r.name == "game.player.hurt" || r.name == "game.player.die"))
+                if (id == 0 && live.gameEdition() == SessionEdition::Java &&
+                    (r.name == "game.player.hurt" || r.name == "game.player.die"))
                     id = deps.sounds.PlayNamed("damage.hit", at, r.volume, r.pitch, !r.global, playback);
                 if (r.serverInitiated && id != 0)
                     serverVoices.insert(id);
@@ -226,7 +227,7 @@ namespace perlin::audio {
             std::erase_if(serverVoices, finished);
         }
         const std::string root = deps.vanillaRoot();
-        deps.sounds.SetJavaMode(live && live->IsJava());
+        deps.sounds.SetJavaMode(live && live->gameEdition() == SessionEdition::Java);
         deps.sounds.Configure(root, deps.packDirectories(),
                               deps.packAssets ? deps.packAssets() : SoundSystem::PackAssets{});
         UpdateListener(live, background);

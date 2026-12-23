@@ -16,7 +16,7 @@ namespace perlin {
         auto& observers = game.observers;
         auto& stats = game.networkStats;
 
-        if (game.IsJava() || packetId > wire::PacketHeader::kIdMask)
+        if (game.gameEdition() == SessionEdition::Java || packetId > wire::PacketHeader::kIdMask)
             return false;
         // Every caller binds the settings for these bytes. Keep that snapshot
         // through taps and logging even if a reconnect changes the session.

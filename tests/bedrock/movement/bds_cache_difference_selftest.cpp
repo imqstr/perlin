@@ -1,4 +1,4 @@
-#include "world/movement/PerlinCacheDifference.hpp"
+#include "world/movement/CacheDifference.hpp"
 
 #include <bit>
 #include <cstdio>

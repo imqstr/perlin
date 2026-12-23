@@ -1,0 +1,458 @@
+#include "client/application/ClientApplication.hpp"
+#include "client/platform/AppPlatform.hpp"
+#include "client/platform/web/WebLoop.hpp"
+#include "client/screen/screens/ScreenSupport.hpp"
+#include "client/systems/config/UiExperiments.hpp"
+#include "client/systems/diagnostics/FrameProfiler.hpp"
+#include "client/systems/diagnostics/ProfileSettings.hpp"
+#include "client/systems/i18n/Lang.hpp"
+#include "client/systems/input/TouchControls.hpp"
+#include "client/systems/model/PauseNavigation.hpp"
+#include "client/systems/player/DamageEffect.hpp"
+#include "client/systems/player/InteractionRules.hpp"
+#include "client/systems/renderer/FrameContext.hpp"
+#include "client/systems/renderer/FrameLoop.hpp"
+#include "client/systems/renderer/chunk/ChunkMesher.hpp"
+#include "client/systems/resources/BedrockSamples.hpp"
+#include "client/systems/sprites/ItemData.hpp"
+#include "client/systems/sprites/UiAssets.hpp"
+#include "client/ui/StartupScreen.hpp"
+#include "client/ui/TenFont.hpp"
+#include "util/Clock.hpp"
+#include "util/Env.hpp"
+#include "util/FileIo.hpp"
+#include "util/GamePerformance.hpp"
+#include "util/Log.hpp"
+#include "util/Paths.hpp"
+#include "util/PerformancePolicy.hpp"
+#include "util/Strings.hpp"
+
+#include <chrono>
+#include <cstdlib>
+#include <string>
+#include <utility>
+
+#ifdef __ANDROID__
+#include "client/systems/diagnostics/AndroidFrameTimes.hpp"
+#endif
+#include "client/systems/diagnostics/Benchmark.hpp"
+#include <filesystem>
+#include <algorithm>
+#include <cmath>
+#include "util/Platform.hpp"
+#include <functional>
+#include <ctime>
+#include <vector>
+#include <thread>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
+
+namespace perlin {
+    bool ClientApplication::syncEmbeddedPause() {
+#ifdef PERLIN_SINGLEPLAYER
+        if (singleplayerServer) {
+            const bool localWorld = inSingleplayer && sessionReady && session && !session->IsReplay() &&
+                                    !session->Transferring() && session->Loading().Initialized() &&
+                                    session->GetState() == GameSession::State::InGame;
+            const bool paused = localWorld && pause.IsOpen();
+            const bool applied = singleplayerServer->SetPaused(paused) && paused;
+            if (session)
+                session->SetEmbeddedPaused(applied);
+            return applied;
+        }
+#endif
+        return false;
+    }
+
+    void ClientApplication::frameStep() {
+#ifndef __EMSCRIPTEN__
+        performance::SyncCriticalThread();
+#endif
+        if (startupUntil != TimePoint{}) {
+            // Keep servicing the platform. Never wait for a fence or lock the event thread.
+            if (Clock::now() < startupUntil && !platform->WindowMinimized() && !input.IsMouseDown(0)) {
+                if (presentStartup(ui::StartupStage::Ready))
+                    startupUntil = Clock::now();
+                platform->PumpFrame();
+#ifndef __EMSCRIPTEN__
+                std::this_thread::sleep_for(std::chrono::milliseconds(8));
+#endif
+                loop->previous = Clock::now();
+                return;
+            }
+            startupUntil = {};
+        }
+#if defined(_WIN32) || defined(PERLIN_UWP)
+        const bool startupTrace = loop->frameCounter == 0;
+        if (startupTrace)
+            Log("render", "first game frame: begin");
+#endif
+        if (!pumpBatch())
+            return;
+#ifdef PERLIN_MOBILE
+        // Do not submit GPU work while the OS has suspended the drawable.
+        // The SDL event thread and sign-in tasks remain independent.
+        if (!args.headless && platform->WindowMinimized()) {
+            loop->previous = Clock::now();
+            loop->paceDeadline = {};
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            return;
+        }
+#endif
+#ifdef __EMSCRIPTEN__
+        // A fence cannot be synchronously waited on from the JS event loop.
+        // Yield instead of overwriting an in-flight uniform/upload ring slot.
+        const auto webNow = Clock::now();
+        const bool exporting = replayStudio.Exporting();
+        const bool minimized = !exporting && platform->WindowMinimized();
+        const bool background = !exporting && !platform->WindowFocused();
+        const int webCap = web_detail::FrameCap(modHost.ModFrameLimit(options.EffectiveFpsCap()),
+                                                options.backgroundFps, background, minimized, exporting);
+        loop->frameStatsAway = background || minimized;
+        if (webCap != loop->webAppliedCap) {
+            loop->webAppliedCap = webCap;
+            loop->webFrameDeadline = {};
+        }
+        const bool webCapped = webCap > 0 && webNow + std::chrono::microseconds(250) < loop->webFrameDeadline;
+        loop->webWaitingForGpu = !renderer->FrameSlotReady();
+        if (loop->webWaitingForGpu || webCapped) {
+            if (sessionReady && session && !session->Transferring()) {
+                session->Update();
+                session->chunkPipeline.PumpRequests(256);
+            }
+            platform->PumpFrame();
+            return;
+        }
+        if (webCap > 0) {
+            const auto period = std::chrono::microseconds(1000000LL / webCap);
+            loop->webFrameDeadline =
+                performance::NextFrameDeadline<Clock>(loop->webFrameDeadline, webNow, webNow, period);
+        } else
+            loop->webFrameDeadline = {};
+#endif
+        replayStudio.PumpAutomation();
+        FrameContext f;
+        f.frameWorkers = workers.get();
+        beginFrame(f);
+        f.localPaused = syncEmbeddedPause();
+        if (f.localPaused)
+            loop->pausedSeconds += f.dt;
+        f.gameSeconds =
+            std::chrono::duration<double>(f.frameStart - loop->startedAt).count() - loop->pausedSeconds;
+        importDroppedFiles();
+        restorePlayerCamera();
+        {
+            frame::ProfileScope p(frame::Profiler::Input);
+            updateLook(f);
+            trackDamage();
+        }
+        {
+            frame::ProfileScope p(frame::Profiler::Session);
+            updateSession(f);
+            updateDiscord();
+        }
+        {
+            frame::ProfileScope p(frame::Profiler::Input);
+            updateViewSettings(f);
+            updateChat(f);
+            interaction.UpdateGameInput(f, {&loop->previewLevel, &loop->frameEntities, loop->preview});
+            view.UpdatePreviewWorld(f);
+            view.UpdateThirdPersonDistance(f.live, f.dt);
+        }
+        {
+            frame::ProfileScope p(frame::Profiler::Prep);
+            hudScreen.FillFrameHud(f);
+            debugOverlay.HandleKeys(f, loop->previewLevel.get());
+            // Chat and other non-covering screens also take precedence over F3.
+            hudState.debug = false;
+            if (debugOverlay.state.on && !screens.AnyOpen() && !worldCovered() &&
+                !pause.optionsUi.touchEditing && !replayStudio.EditorVisible())
+                debugOverlay.Fill(hudState, f.live, f.live ? &f.live->NetLevel() : loop->previewLevel.get());
+            if (PERLIN_ENV("PERLIN_PREVIEW_BORDERS"))
+                debugOverlay.state.chunkBorders = true;
+            if (PERLIN_ENV("PERLIN_PREVIEW_SUBTITLES")) {
+                hudState.subtitles = {{"Cow moos", -1, 1.0f},
+                                      {"Footsteps", 0, 0.8f},
+                                      {"Zombie groans", 1, 0.5f},
+                                      {"Explosion", 1, 0.3f}};
+            }
+        }
+        {
+            frame::ProfileScope p(frame::Profiler::Tick);
+            gameTick.TickGame(f);
+        }
+        if (!benchmarkCliStarted) {
+            benchmarkCliStarted = true;
+            const auto scene = bench::SceneFromEnvironment();
+            if (!scene.error.empty()) {
+                Log("benchmark", "{}", scene.error);
+                platform->isRunning = false;
+                return;
+            }
+            if (scene.id != bench::Scene::None) {
+                bench::Settings s;
+                s.scene = scene.id;
+                s.sceneActors = scene.actors;
+                s.requestedDistance = scene.distance;
+                s.warmupSeconds = scene.warmup;
+                s.seconds = scene.seconds;
+                s.seed = scene.seed;
+                s.output = scene.output;
+                s.exitWhenDone = true;
+                startBenchmark(std::move(s));
+            } else if (args.benchmarkSeconds > 0) {
+                bench::Settings s;
+                s.seconds = args.benchmarkSeconds;
+                if (args.benchmarkSeed)
+                    s.seed = args.benchmarkSeed;
+                s.output = args.benchmarkOut;
+                if (args.benchmarkWarmup >= 0)
+                    s.warmupSeconds = args.benchmarkWarmup;
+                s.moving = !args.benchmarkStill;
+                s.commands = args.benchmarkCommands;
+                s.exitWhenDone = true;
+                startBenchmark(std::move(s));
+            }
+        }
+        updateBenchmark(f);
+        updateWorldIcon();
+
+        updateCameraEffects(f);
+        updateSleepingCamera(f);
+        view.SampleEyeEnvironment(f, options.BedrockRendering());
+#if defined(_WIN32) || defined(PERLIN_UWP)
+        if (startupTrace)
+            Log("render", "first game frame: audio update");
+#endif
+        {
+            frame::ProfileScope profile(frame::Profiler::Audio);
+            audioDirector.Update(f.live, detail::SecondsSince(loop->startedAt, f.frameStart), f.dt,
+                                 options.sound.muteUnfocused && !platform->WindowFocused());
+        }
+#if defined(_WIN32) || defined(PERLIN_UWP)
+        if (startupTrace)
+            Log("render", "first game frame: view preparation");
+#endif
+        handRenderer.SetBedrockRendering(options.BedrockRendering());
+        frameParams.PrepareView(f);
+        // Never synthesize loading screens, inventories, menus, or unfocused windows.
+        const bool holdPicture = holdsPicture();
+        const bool frameGenSafe = (f.live || loop->previewLevel) && frameGenScreenSafe() && !holdPicture;
+        if (!frameGenSafe)
+            fgActive = 1;
+        frameParams.BuildFrameParams(f);
+        f.params.holdPicture = holdPicture;
+        const bool recording = benchmark && benchmark->Current().Current() == bench::Phase::Recording;
+        f.params.measureFrameStages = recording;
+#ifdef __ANDROID__
+        // Reuse the renderer's nonblocking stage timers while F3 is visible.
+        const bool timeAndroid = !benchmark && f.live && hudState.debug && !loop->frameStatsAway;
+        f.params.measureFrameStages |= timeAndroid;
+#endif
+        f.params.frameGenRequested = frameGenSafe && f.params.frameGenRequested && renderer &&
+                                     renderer->CanGenerateFrames() &&
+                                     fgPacer.CaptureHistory(f.params.frameGen);
+        {
+            frame::ProfileScope p(frame::Profiler::Prep);
+            // Publish new CPU asset snapshots before any frame draw can retain
+            // geometry or GPU cache handles from the previous snapshot.
+            entityRenderer.PrepareAssets();
+        }
+#if defined(_WIN32) || defined(PERLIN_UWP)
+        if (startupTrace)
+            Log("render", "first game frame: scene rendering");
+#endif
+        levelPass.RenderLevel(f);
+        levelPass.HandleLiveScreenshot(f);
+        const auto entityStart = f.params.measureFrameStages ? Clock::now() : Clock::time_point{};
+        entityPass.RenderEntities(f);
+        const double entityMs =
+            f.params.measureFrameStages
+                ? std::chrono::duration<double, std::milli>(Clock::now() - entityStart).count()
+                : 0;
+        levelPass.RenderHand(f);
+#if defined(_WIN32) || defined(PERLIN_UWP)
+        if (startupTrace)
+            Log("render", "first game frame: HUD initialization");
+#endif
+#ifdef __ANDROID__
+        const auto hudStart = timeAndroid ? Clock::now() : Clock::time_point{};
+#endif
+        updateHudAndScreens(f);
+        // Screens are routed late in the frame; publish their new state now,
+        // not a frame later (or after the next movement packet).
+        syncEmbeddedPause();
+        updateTouch(f);
+#ifdef __ANDROID__
+        using Millis = std::chrono::duration<double, std::milli>;
+        const double hudMs = timeAndroid ? Millis(Clock::now() - hudStart).count() : 0;
+#endif
+#if defined(_WIN32) || defined(PERLIN_UWP)
+        if (startupTrace)
+            Log("render", "first game frame: submit and present");
+#endif
+        const bool submitted = endFrame(f);
+        loop->previousFrameSubmitted = submitted;
+#ifdef __ANDROID__
+        static thread_local diagnostics::AndroidFrameTimes timings;
+        static thread_local Clock::time_point reportAt;
+        if (!timeAndroid) {
+            if (timings.count)
+                timings = {};
+        } else if (submitted) {
+            if (!timings.count)
+                reportAt = f.frameStart + std::chrono::seconds(10);
+            const auto now = Clock::now();
+            const auto work = renderer->LastGpuWork();
+            timings.Add({Millis(now - f.frameStart).count(), work.beginAcquireMs, work.selectionMs, entityMs,
+                         hudMs, work.submitMs, work.presentMs});
+            if (now >= reportAt) {
+                const auto report = timings.Report();
+                Log("frame-stages", "{}", report.data());
+                timings = {};
+            }
+        }
+#endif
+#if defined(_WIN32) || defined(PERLIN_UWP)
+        if (startupTrace)
+            Log("render", "first game frame: end returned (submitted={})", submitted);
+#endif
+        replayStudio.PublishAutomation();
+        const bool measure = submitted && recording && levelRenderer;
+        if (measure) {
+            benchmarkTelemetry.Observe(
+                f.width, f.height, f.params.renderScale, levelRenderer->EffectiveDistance(),
+                session && session.get() == f.live ? session->Loading().GrantedRadius() : 0,
+                levelRenderer->UploadedChunks(), levelRenderer->PendingChunkColumns(),
+                platform->WindowFocused() && !platform->WindowMinimized(),
+                options.shaderPack.empty() || renderer->JavaPackDrawing());
+            if (!f.sceneActors.empty()) {
+                benchmarkTelemetry.scenePeakConsidered =
+                    std::max(benchmarkTelemetry.scenePeakConsidered, f.sceneConsidered);
+                benchmarkTelemetry.scenePeakDrawn = std::max(benchmarkTelemetry.scenePeakDrawn, f.sceneDrawn);
+                benchmarkTelemetry.sceneDrawn += f.sceneDrawn;
+                benchmarkTelemetry.sceneEmptyFrames += f.sceneDrawn == 0;
+            }
+            const auto work = renderer->LastGpuWork();
+            benchmarkTelemetry.beginAcquireMs += work.beginAcquireMs;
+            benchmarkTelemetry.selectionMs += work.selectionMs;
+            benchmarkTelemetry.submitMs += work.submitMs;
+            benchmarkTelemetry.presentMs += work.presentMs;
+            benchmarkTelemetry.entityMs += entityMs;
+            const double gpuMs = renderer->LastGpuMs();
+            if (gpuMs > 0 && std::isfinite(gpuMs)) {
+                benchmarkTelemetry.gpuMs += gpuMs;
+                ++benchmarkTelemetry.gpuSamples;
+            }
+            benchmarkTelemetry.gpuCullFrames += work.gpuCull;
+            benchmarkTelemetry.occlusionFrames += work.occlusion;
+            benchmarkTelemetry.reusedCullFrames += work.reusedCull;
+            benchmarkTelemetry.asyncCullFrames += work.asyncCull;
+            benchmarkTelemetry.safeModeFrames += work.safeMode;
+            benchmarkTelemetry.localIndexFrames += work.localIndices;
+            benchmarkTelemetry.lateSkyFrames += work.lateSky;
+            benchmarkTelemetry.bloomMaskedFrames += work.bloomMasked;
+            benchmarkTelemetry.hizDispatches += work.hizDispatches;
+            benchmarkTelemetry.nearFirstFrames += work.nearFirst;
+            benchmarkTelemetry.terrainVertexBytes = work.terrainVertexBytes;
+            benchmarkTelemetry.terrainIndexBytes = work.terrainIndexBytes;
+            benchmarkTelemetry.packedVertexBytes = work.packedVertexBytes;
+        }
+        recordFrameStats(submitted);
+        recordPerfLine(f, submitted);
+        const auto paceStart = measure ? Clock::now() : Clock::time_point{};
+        paceFrame(f);
+        if (measure)
+            benchmarkTelemetry.pacingMs +=
+                std::chrono::duration<double, std::milli>(Clock::now() - paceStart).count();
+    }
+
+    void ClientApplication::beginFrame(FrameContext& f) {
+        auto& frameStart = f.frameStart;
+        auto& dt = f.dt;
+        auto& zoom = loop->zoom;
+        auto& previous = loop->previous;
+        auto& startedAt = loop->startedAt;
+        auto& frames = loop->frames;
+        if (packManager.TakeLevelUnloadPending()) {
+            packManager.UnloadServerPacks(true);
+        }
+#ifdef __EMSCRIPTEN__
+        platform->PumpFrame();
+#endif
+        frameStart = Clock::now();
+        if ((frames & 15) == 0)
+            i18n::Lang::Get().Configure(ui::UiAssets::Instance().VanillaRoot(), paths::DataDir(),
+                                        options.language);
+
+        if (static const char* anyShot = PERLIN_ENV("PERLIN_SHOT"); anyShot) {
+            bool& anyShotDone = frameLocals.anyShotDone;
+            int& anyShotFrames = frameLocals.anyShotFrames;
+            const std::string spec = anyShot;
+            const size_t at = spec.rfind('@');
+            const double when = at == std::string::npos ? 15.0 : std::atof(spec.c_str() + at + 1);
+            if (!anyShotDone && std::chrono::duration<double>(frameStart - startedAt).count() > when) {
+                anyShotDone = true;
+                renderer->RequestScreenshot(spec.substr(0, at));
+            } else if (anyShotDone && ++anyShotFrames > 8) {
+                platform->isRunning = false;
+            }
+        }
+        dt = std::chrono::duration<float>(frameStart - previous).count();
+        // Rendering may clamp a long frame; the Java 20 Hz timer must see elapsed time.
+        f.javaSimulationDt = dt;
+        previous = frameStart;
+        fgActive = frameGenMultiplier();
+        if (dt <= 0.0f || dt > frame::kMaxFrameDelta)
+            dt = frame::kDefaultFrameDelta;
+
+        input.SetPadDeadzone(options.padDeadzone);
+        controlBridge.Poll(ControlContext());
+        auto& mouseMods = mods::ModManager::Instance();
+        inputManager.SetPluginGrab(mouseMods.GrabsMouse(), mouseMods.GrabsKeyboard());
+        if (input.Captured() && sessionReady && session &&
+            session->GetState() == GameSession::State::InGame && !session->Transferring() &&
+            !replayCtl.Playing() && mouseMods.WantsEvent(abi::Event::MouseButton)) {
+            inputManager.Poll([&](int button, bool down, float x, float y) {
+                abi::EventMouseButton event;
+                event.button = button;
+                event.down = down;
+                event.x = x;
+                event.y = y;
+                abi::Writer payload;
+                payload.write(event);
+                return mouseMods.Dispatch(abi::Event::MouseButton, payload, 5.0);
+            });
+        } else if (ui::UiExperiments() && notifications.dismiss.serial &&
+                   (!input.Captured() || input.TextMode() || input.FreeCursor() ||
+                    screens.AnyCoveringOpen())) {
+            inputManager.Poll({}, [&](float x, float y) {
+                return notifications.DismissAt(x, y);
+            });
+        } else {
+            inputManager.Poll();
+        }
+        if (replayStudio.Exporting())
+            replayStudio.ExportPreFrame(frameStart, dt);
+        if (replayCtl.Playing())
+            camera.mode = PerspectiveMode::FirstPerson;
+        else if (inputManager.Pressed(Action::CyclePerspective))
+            camera.CycleMode();
+        zoom.SetConfig(options.zoom);
+        packManager.PollHotReload();
+        if (samplesWorker) {
+            const bool idleMenu = !session && titleScreen.active && !titleScreen.options &&
+                                  !replayCtl.Playing() && !replayStudio.EditorVisible() &&
+                                  !replayStudio.Exporting() && !pause.optionsUi.touchEditing;
+            BedrockSamples::TickRefresh(options.bedrockSamplesDir, idleMenu, *samplesWorker);
+        }
+        if (fontsDownloaded.exchange(false)) {
+            auto& assets = ui::UiAssets::Instance();
+            assets.ClearItemCache();
+            assets.LoadFont(paths::DataDir());
+        }
+        if (themeFontsDownloaded.exchange(false))
+            ui::TenFont::ReloadMissing();
+    }
+}

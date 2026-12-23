@@ -3,12 +3,12 @@
 #include "client/systems/player/LocalPlayer.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "world/movement/PerlinPowderSnow.hpp"
+#include "world/movement/PowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
-#include "world/movement/PerlinScaffolding.hpp"
-#include "world/movement/PerlinSineTable.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/Scaffolding.hpp"
+#include "world/movement/SineTable.hpp"
+#include "world/movement/StatusEffect.hpp"
 #include "protocol/Packets.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
@@ -40,7 +40,7 @@ namespace perlin {
     }
     void LocalPlayer::Tick(GameSession& session, const InputManager& input, const Camera& cameraIn,
                            const physics::World& world, const BeforeTick& beforeTick) {
-        if (session.IsJava()) {
+        if (session.gameEdition() == SessionEdition::Java) {
             TickJava(session, input, cameraIn, world, beforeTick);
             return;
         }

@@ -1,4 +1,4 @@
-#include "world/movement/PerlinInsideQuery.hpp"
+#include "world/movement/InsideQuery.hpp"
 #include <bit>
 #include <cstdio>
 #include <fstream>

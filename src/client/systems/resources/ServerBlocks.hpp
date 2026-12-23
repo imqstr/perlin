@@ -1,6 +1,6 @@
 #pragma once
 #include "client/systems/resources/BlockTransform.hpp"
-#include "world/movement/PerlinBlockOffset.hpp"
+#include "world/movement/BlockOffset.hpp"
 #include <array>
 #include <atomic>
 #include <map>

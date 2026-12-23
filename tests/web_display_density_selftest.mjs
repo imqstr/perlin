@@ -19,7 +19,7 @@ for (const [width,height,dpr,expected] of [
   assert.deepEqual(Array.from(measure(canvas,dpr)),expected);
   assert.equal(canvas.width,1354);assert.equal(canvas.height,970);
 }
-const platform=fs.readFileSync(new URL('../src/client/platform/sdl/AppPlatform_SDL.cpp',import.meta.url),'utf8');
+const platform=fs.readFileSync(new URL('../src/client/platform/sdl/SdlAppPlatform.cpp',import.meta.url),'utf8');
 assert.ok(!platform.includes('SDL_SetWindowFillDocument(window, true)'));
 assert.match(platform,/emscripten_get_canvas_element_size\("#canvas", &canvasW, &canvasH\)/);
 assert.match(platform,/next\.pixels = \{canvasW, canvasH\}/);

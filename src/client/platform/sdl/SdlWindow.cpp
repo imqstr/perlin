@@ -1,13 +1,13 @@
 #include "util/AndroidPerformance.hpp"
 #include "util/BuildTitle.hpp"
 #include <algorithm>
-#include "client/platform/sdl/AppPlatform_SDL.hpp"
+#include "client/platform/sdl/SdlAppPlatform.hpp"
 #include "client/platform/sdl/DesktopEntry.hpp"
 #include "client/platform/sdl/CursorCapturePolicy.hpp"
 #ifdef PERLIN_UWP
 #include "client/platform/sdl/UwpInputPolicy.hpp"
 #endif
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
+#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/GpuCore.hpp"
 #include "client/systems/renderer/gpu/SafeMode.hpp"
 #include "client/systems/input/Input.hpp"

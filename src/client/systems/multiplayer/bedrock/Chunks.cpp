@@ -286,8 +286,8 @@ namespace perlin {
         }
     }
 
-    size_t bedrock::ChunkPipeline::ApplyBiomeColumn(int cx, int cz, const uint8_t* data,
-                                                    size_t size, const DimensionInfo& dim) {
+    size_t bedrock::ChunkPipeline::ApplyBiomeColumn(int cx, int cz, const uint8_t* data, size_t size,
+                                                    const DimensionInfo& dim) {
         size_t off = 0;
         int parsed = 0;
         ChunkCodec::BiomeCells cells{};
@@ -324,7 +324,7 @@ namespace perlin {
         for (const SubChunkEntryEntry& e : pkt.entries) {
             const int cx = pkt.origin.x + e.dx, absY = pkt.origin.y + e.dy, cz = pkt.origin.z + e.dz;
             SubChunkBody body;
-            body.key = std::make_tuple(pkt.dimension, cx, absY, cz);
+            body.key = bedrock::SubChunkQueue::Key{static_cast<int>(pkt.dimension), cx, absY, cz};
             {
                 std::lock_guard commitLock(commitMutex);
                 if (generation != level.IngestGeneration())
@@ -390,7 +390,7 @@ namespace perlin {
         const auto decode = [this, &bodies, &prepared](size_t i) {
             const auto& body = bodies[i];
             auto& result = prepared[i];
-            const int cx = std::get<1>(body.key), absY = std::get<2>(body.key), cz = std::get<3>(body.key);
+            const int cx = body.key.x, absY = body.key.y, cz = body.key.z;
             result.chunk.absY = absY;
             if (!body.hasData)
                 return;
@@ -435,9 +435,9 @@ namespace perlin {
                 continue;
             }
             ApplyPendingChunkChanges(body.context, result.chunk);
-            const bool installed = game.netLevel.SetPreparedSubChunk(
-                std::get<1>(body.key), std::get<3>(body.key), result.chunk.absY,
-                std::move(result.chunk.storage), body.context.target);
+            const bool installed =
+                game.netLevel.SetPreparedSubChunk(body.key.x, body.key.z, result.chunk.absY,
+                                                  std::move(result.chunk.storage), body.context.target);
             if (!installed)
                 continue;
             loadOrder.RecordSectionWrite(body.context.order, result.chunk.absY);
@@ -615,7 +615,7 @@ namespace perlin {
                 return;
             nextBlobSweep = now + std::chrono::milliseconds(100);
             loadOrder.Synchronize(game.netLevel.IngestGeneration());
-            std::vector<std::tuple<int, int, int, int>> dropped;
+            std::vector<bedrock::SubChunkQueue::Key> dropped;
             bool inlineCacheExpired = false;
             {
                 std::lock_guard lock(blobMutex);

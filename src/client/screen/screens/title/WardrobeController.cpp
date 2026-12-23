@@ -224,8 +224,8 @@ namespace perlin::screen {
         const bool appliedSlim = loaded.slimArms;
         const bool javaCompatible =
             options.skin.empty() || wardrobe_ui::JavaSize(loaded.skinWidth, loaded.skinHeight);
-        if (deps.live && (!deps.live->IsJava() || javaCompatible)) {
-            if (!deps.live->IsJava())
+        if (deps.live && (deps.live->gameEdition() == SessionEdition::Bedrock || javaCompatible)) {
+            if (deps.live->gameEdition() == SessionEdition::Bedrock)
                 ApplyDefaultSkin(loaded, deps.uiAssets.VanillaRoot());
             deps.live->SetSkin(std::move(loaded));
             deps.live->SendSkinUpdate();
@@ -401,7 +401,7 @@ namespace perlin::screen {
                                          const std::string& previewKey, const std::string& defaultName,
                                          bool slimNow) {
         ui::WardrobeText wt;
-        wt.title = TrOr("perlin.wardrobe", "Wardrobe");
+        wt.title = i18n::TrHeading("perlin.wardrobe", "Wardrobe");
         wt.skins = TrOr("perlin.wardrobe.skins", "Skins");
         wt.capes = TrOr("perlin.wardrobe.capes", "Capes");
         if (state.java)
@@ -503,10 +503,9 @@ namespace perlin::screen {
     }
 
     void WardrobeController::RegisterPanelIcons() {
-        const char* files[] = {"ui/wardrobe/skins.png",     "ui/wardrobe/capes.png",
-                               "ui/wardrobe/favorites.png", "ui/wardrobe/trash.png",
-                               "ui/wardrobe/sort.png",      "ui/wardrobe/player.png",
-                               "ui/wardrobe/drop.png",      "ui/wardrobe/edit.png"};
+        const char* files[] = {"ui/wardrobe/skins.png", "ui/wardrobe/capes.png", "ui/wardrobe/favorites.png",
+                               "ui/wardrobe/trash.png", "ui/wardrobe/sort.png",  "ui/wardrobe/player.png",
+                               "ui/wardrobe/drop.png",  "ui/wardrobe/edit.png"};
         for (int i = 0; i < int(std::size(files)); ++i) {
             std::string png;
             Texture tile;

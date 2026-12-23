@@ -44,7 +44,6 @@ namespace perlin::java {
     bool ResetSkin(const Profile& profile, std::string& error);
     // An empty id hides the cape.
     bool SetActiveCape(const Profile& profile, const std::string& capeId, std::string& error);
-    bool DownloadTexture(const std::string& texturePath, std::vector<uint8_t>& out);
 }
 namespace perlin::services {
     class JavaLogin final : public AccountService::Login {

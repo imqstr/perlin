@@ -1,4 +1,4 @@
-#include "client/platform/sdl/AppPlatform_SDL.hpp"
+#include "client/platform/sdl/SdlAppPlatform.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/input/Input.hpp"

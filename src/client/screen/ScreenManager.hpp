@@ -6,13 +6,15 @@
 #include <memory>
 #include <optional>
 #include <utility>
-#include <vector>
+#include <array>
+#include <concepts>
 
 namespace perlin::screen {
 
     class Manager {
     public:
-        Manager() = default;
+        Manager();
+        ~Manager();
         Manager(const Manager&) = delete;
         Manager& operator=(const Manager&) = delete;
 
@@ -35,7 +37,26 @@ namespace perlin::screen {
         bool AnyCoveringOpen() const;
         Screen* Find(Id id) const;
 
-        void Update(Frame& frame, const std::function<bool(Id)>& replace = {});
+        [[nodiscard]] std::optional<Id> notificationTarget() const;
+
+        void Update(Frame& frame, const std::function<bool(Id)>& replace = {}) {
+            if (replace) {
+                dispatch(
+                    frame,
+                    [](Id) {
+                        return true;
+                    },
+                    replace);
+            } else {
+                dispatch(frame, nullptr, nullptr);
+            }
+        }
+
+        template <std::predicate<Id> Eligible, std::predicate<Id> Replace>
+        void Update(Frame& frame, Eligible eligible, Replace replace) {
+            dispatch(frame, eligible, replace);
+        }
+
         std::optional<Id> FrameOwner() const {
             return owner;
         }
@@ -44,9 +65,31 @@ namespace perlin::screen {
         }
 
     private:
-        std::vector<std::unique_ptr<Screen>> owned;
-        std::vector<Screen*> byId = std::vector<Screen*>(kScreenCount, nullptr);
+        template <class Eligible, class Replace>
+        void dispatch(Frame& frame, Eligible&& eligible, Replace&& replace) {
+            owner.reset();
+            // Closed screens can open in Update. Test visibility only for plugin interception.
+            for (const Id id : kUpdateOrder) {
+                Screen* screen = byId[std::to_underlying(id)];
+                if (!screen) {
+                    continue;
+                }
+                if constexpr (!std::same_as<Replace, std::nullptr_t>) {
+                    if (eligible(id) && screen->IsOpen() && replace(id)) {
+                        owner = id;
+                        return;
+                    }
+                }
+                if (screen->Update(frame) == Claim::Frame) {
+                    owner = id;
+                    return;
+                }
+            }
+        }
+
+        struct Registry;
+        std::unique_ptr<Registry> registry;
+        std::array<Screen*, kScreenCount> byId{};
         std::optional<Id> owner;
     };
-
 }

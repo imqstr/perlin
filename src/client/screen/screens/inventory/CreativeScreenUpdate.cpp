@@ -67,6 +67,7 @@ namespace perlin::screen {
                 std::string only;
                 if (const char* list = PERLIN_ENV("PERLIN_PREVIEW_ONLY"))
                     only = std::string(",") + list + ",";
+                auto& palette = BlockPalette::Instance();
                 for (const auto& [hash, name] : PreviewBlockList()) {
                     if (!only.empty() && !only.contains("," + name.substr(10) + ","))
                         continue;
@@ -74,8 +75,8 @@ namespace perlin::screen {
                     item.entryId = id++;
                     item.info.name = name;
                     item.info.count = 1;
-                    item.info.blockRuntimeId = static_cast<uint32_t>(BlockPalette::Instance().RuntimeId(
-                        BlockPalette::Instance().Intern(static_cast<int32_t>(hash))));
+                    item.info.blockRuntimeId =
+                        static_cast<uint32_t>(palette.RuntimeId(palette.Intern(static_cast<int32_t>(hash))));
                     item.group = 0;
                     creativeCatalog.items.push_back(item);
                 }
@@ -125,7 +126,7 @@ namespace perlin::screen {
 
         creative.dollVisible = creative.tab == ui::kCreativeSurvivalTab;
         ui::CreativeView v;
-        v.javaEdition = live && live->IsJava();
+        v.javaEdition = live && live->gameEdition() == SessionEdition::Java;
         v.tab = creative.tab;
         v.tabPresent = present;
         v.tabTitles[0] = i18n::TrOr("craftingScreen.tab.construction", "Construction");

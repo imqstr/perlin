@@ -116,6 +116,8 @@ namespace perlin::screen {
     }
 
     void InventoryScreen::UpdateInventory(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
+        const bool javaSessionActive = live && live->gameEdition() == SessionEdition::Java;
+        const bool bedrockSessionActive = live && !javaSessionActive;
         const bool preview = PERLIN_ENV("PERLIN_PREVIEW_INVENTORY") != nullptr;
         const auto now = Clock::now();
         if (live)
@@ -129,16 +131,16 @@ namespace perlin::screen {
         if (chestOpened)
             menuPage = 0;
 
-        if (live && !live->IsJava()) {
+        if (bedrockSessionActive) {
             if (now - lastWarm > kChestWarmInterval) {
                 lastWarm = now;
                 this->chestUi.Warm(host.serverPackDirectories());
             }
         }
         if (((!this->IsOpen() && (workbenchOpened || horseOpened || chestOpened)) ||
-             (chestOpened && live && !live->IsJava())) &&
+             (chestOpened && bedrockSessionActive)) &&
             !host.screens.IsOpen(Id::Death)) {
-            if (chestOpened && live && !live->IsJava())
+            if (chestOpened && bedrockSessionActive)
                 this->chestUi.Warm(host.serverPackDirectories());
             Open(now);
         }
@@ -164,7 +166,7 @@ namespace perlin::screen {
         }
         const auto [scale, guiW, guiH] = ui::OverlayViewport(hud, fbW, fbH);
         if (!this->IsOpen()) {
-            if (live && !live->IsJava() && scale > 0)
+            if (bedrockSessionActive && scale > 0)
                 this->chestUi.Prewarm(guiW, guiH);
             return;
         }
@@ -196,9 +198,8 @@ namespace perlin::screen {
         }
         const bool creativeMode = (live || preview) && host.hudState.mode == ui::GameMode::Creative &&
                                   !this->workbench && !this->horse && !this->chest;
-        const bool searching =
-            creativeMode && (live && live->IsJava() ? javaTab == java::creative::kSearchTab
-                                                    : creative.tab == ui::kCreativeSearchTab);
+        const bool searching = creativeMode && (javaSessionActive ? javaTab == java::creative::kSearchTab
+                                                                  : creative.tab == ui::kCreativeSearchTab);
         if (host.screens.IsOpen(Id::Death) || (live && live->Inventory().TakeServerClose()))
             close = true;
         if (this->closeClicked) {
@@ -206,7 +207,7 @@ namespace perlin::screen {
             close = true;
         }
         std::optional<session::JavaScreenView> javaScreen;
-        if (live && live->IsJava())
+        if (javaSessionActive)
             javaScreen = live->javaScreens.Snapshot();
         const bool anvilTyping = javaScreen && javaScreen->kind == ui::kJavaAnvil && javaScreen->anvilFocused;
         const bool packTyping = this->jsonPanel && this->chestUi.Editing();
@@ -220,7 +221,7 @@ namespace perlin::screen {
                 ui::TextEdit::Focused().Apply(t, this->chestUi.EditedText(),
                                               ui::TextLimits{.maxChars = this->chestUi.EditLimit()});
                 this->chestUi.ApplyEdit();
-            } else if (creativeMode && live && live->IsJava() && JavaCreativeKey(*live, t))
+            } else if (creativeMode && javaSessionActive && JavaCreativeKey(*live, t))
                 continue;
             else if (anvilTyping) {
                 // GuiRepair.keyTyped: every key the focused GuiTextField handles renames.
@@ -262,7 +263,7 @@ namespace perlin::screen {
             return;
         }
 
-        if (creativeMode && live && live->IsJava()) {
+        if (creativeMode && javaSessionActive) {
             UpdateJavaCreative(hud, *live, fbW, fbH);
             return;
         }
@@ -275,7 +276,7 @@ namespace perlin::screen {
             host.advancedTooltips = true;
         ui::InventoryView v;
         int chestSlotCount = 0;
-        v.javaEdition = live && live->IsJava();
+        v.javaEdition = javaSessionActive;
         v.java1122 = live && live->IsJava1122();
         v.java1201 = v.javaEdition && live->ServerProtocol() == static_cast<int>(java::Version::Release1201);
         v.advancedTooltips = host.advancedTooltips;
@@ -326,7 +327,7 @@ namespace perlin::screen {
                 // screen. Server packs rely on it: Hive's shops are small_chest_screen variants chosen
                 // by a title marker ("@@@4Item Shop" selects a four-row grid). The row count is only
                 // a guess for Java and for Perlin's own chest layout.
-                const bool bedrockActorContainer = inv.chestFitRows && !live->IsJava();
+                const bool bedrockActorContainer = inv.chestFitRows && bedrockSessionActive;
                 this->chestScreen = ui::ChestScreenName(
                     inv.chestFitRows ? "container.chest" : inv.chestTitle,
                     v.virtualContainer || chestSlotCount > inventory::kChestCount || bedrockActorContainer

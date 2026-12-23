@@ -1,4 +1,5 @@
 #include "client/screen/Frame.hpp"
+#include "client/features/mods/ScreenReplacements.hpp"
 #include "client/ui/OverlayTransition.hpp"
 #include "client/screen/ScreenManager.hpp"
 
@@ -52,8 +53,10 @@ namespace {
             return Claim::None;
         }
         bool IsOpen() const override {
+            ++queries;
             return external;
         }
+        mutable int queries = 0;
         bool external = false;
     };
 }
@@ -271,6 +274,66 @@ int main() {
                     CHECK(m.IsOpen(static_cast<Id>(k)) == model[k]);
             }
         }
+    }
+
+    {
+        Manager m;
+        auto& chat = m.Emplace<ExternalOpen>(Id::Chat);
+        auto& form = m.Emplace<TestScreen>(Id::Form, Traits{}, Claim::None, journal);
+        auto& title = m.Emplace<TestScreen>(Id::Title, Traits{}, Claim::Frame, journal);
+        auto& asset = m.Emplace<TestScreen>(Id::Asset, Traits{false}, Claim::None, journal);
+        CHECK(!m.notificationTarget());
+        chat.external = true;
+        CHECK(m.notificationTarget() == Id::Chat);
+        m.Open(form);
+        CHECK(m.notificationTarget() == Id::Form);
+        m.Update(frame);
+        CHECK(m.notificationTarget() == Id::Title);
+        m.Open(asset);
+        CHECK(m.notificationTarget() == Id::Asset);
+        m.Close(asset);
+        m.Close(form);
+        title.claim = Claim::None;
+        m.Update(frame);
+        CHECK(m.notificationTarget() == Id::Chat);
+        chat.external = false;
+        CHECK(!m.notificationTarget());
+    }
+    {
+        perlin::ScreenReplacements<Id::Asset> replacements;
+        Manager m;
+        auto& chat = m.Emplace<ExternalOpen>(Id::Chat);
+        chat.external = true;
+        const auto eligible = [&](Id id) {
+            return replacements.contains(id);
+        };
+        const auto replace = [&](Id id) {
+            return replacements.owner(id) == "first";
+        };
+        m.Update(frame, eligible, replace);
+        CHECK(!m.FrameOwner() && chat.queries == 0);
+        CHECK(!replacements.set(Id::Emotes, "first", true));
+        CHECK(replacements.set(Id::Chat, "first", true));
+        CHECK(!replacements.set(Id::Chat, "second", false));
+        CHECK(!replacements.set(Id::Chat, "second", true));
+        m.Update(frame, eligible, replace);
+        CHECK(m.TookFrame(Id::Chat) && chat.queries == 1);
+        CHECK(replacements.set(Id::Title, "first", true));
+        CHECK(replacements.set(Id::Pause, "second", true));
+        CHECK((replacements.routesFor("first") == std::vector{Id::Title, Id::Chat}));
+        replacements.removeOwner("first");
+        CHECK(!eligible(Id::Chat) && !eligible(Id::Title) && eligible(Id::Pause));
+        CHECK(replacements.set(Id::Pause, "second", false));
+        CHECK(!eligible(Id::Pause));
+        m.Update(frame, eligible, replace);
+        CHECK(!m.FrameOwner() && chat.queries == 1);
+
+        auto& title = m.Emplace<TestScreen>(Id::Title, Traits{}, Claim::None, journal);
+        title.onUpdate = [&](Frame&) {
+            CHECK(replacements.set(Id::Chat, "first", true));
+        };
+        m.Update(frame, eligible, replace);
+        CHECK(m.TookFrame(Id::Chat) && chat.queries == 2);
     }
 
     if (failures) {

@@ -132,8 +132,9 @@ namespace perlin::debug {
         if (brand.empty())
             brand = live ? "unknown" : "none";
         d.version = std::string("Perlin ") + kVersion +
-                    (live && live->IsJava() ? " (Java " + live->GameVersion() + "/"
-                                            : std::string(" (Bedrock ") + kBedrockVersion + "/") +
+                    (live && live->gameEdition() == SessionEdition::Java
+                         ? " (Java " + live->GameVersion() + "/"
+                         : std::string(" (Bedrock ") + kBedrockVersion + "/") +
                     brand + ")";
         d.serverBrand = brand;
         d.fps = state.fps;

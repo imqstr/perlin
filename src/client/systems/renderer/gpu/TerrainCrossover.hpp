@@ -5,6 +5,8 @@
 #include <cstdint>
 
 namespace perlin::gpu {
+    enum class TerrainPath { Cpu, FixedSlots, CompactCount };
+
     struct TerrainTimingKey {
         std::array<float, 16> projection{};
         std::array<float, 3> camera{};
@@ -12,6 +14,7 @@ namespace perlin::gpu {
         uint32_t sections = 0, width = 0, height = 0;
         int radius = 0, shadowQuality = 0, shadowDistance = 0;
         bool faces = false, cave = false, occlusion = false, rgss = false;
+        TerrainPath path = TerrainPath::CompactCount;
         bool operator==(const TerrainTimingKey&) const = default;
     };
     // A measured choice is reusable only for a similar section count and
@@ -21,10 +24,11 @@ namespace perlin::gpu {
         uint32_t sectionBand = 0, width = 0, height = 0;
         int radius = 0, shadowQuality = 0, shadowDistance = 0;
         bool faces = false, cave = false, occlusion = false, rgss = false;
+        TerrainPath path = TerrainPath::CompactCount;
         bool operator==(const TerrainTimingProfile&) const = default;
         static TerrainTimingProfile From(const TerrainTimingKey& k) {
-            return {k.sections / 64,  k.width, k.height, k.radius,    k.shadowQuality,
-                    k.shadowDistance, k.faces, k.cave,   k.occlusion, k.rgss};
+            return {k.sections / 64, k.width, k.height,    k.radius, k.shadowQuality, k.shadowDistance,
+                    k.faces,         k.cave,  k.occlusion, k.rgss,   k.path};
         }
     };
     struct TerrainTimingSample {

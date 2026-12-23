@@ -35,7 +35,7 @@ namespace perlin {
     }
 
     session::PlayerActions& GameSession::Actions() {
-        if (IsJava())
+        if (gameEdition() == SessionEdition::Java)
             return javaPlayer;
         return bedrockPlayer;
     }
@@ -45,7 +45,7 @@ namespace perlin {
     }
 
     bool GameSession::Connect(const std::string& host, uint16_t port) {
-        if (IsJava())
+        if (gameEdition() == SessionEdition::Java)
             return javaPlay.Connect(host, port);
         return bedrockSession.ConnectWithRetry(host, port, false);
     }
@@ -54,7 +54,8 @@ namespace perlin {
         std::lock_guard<std::mutex> lk(connectionState.disconnectMutex);
         // Keep the first real disconnect: a server kick followed by the transport closing
         // must still show the kick reason (and must not be treated as a dropped route).
-        if (connectionState.disconnectInfo.happened && (!lost || !connectionState.disconnectInfo.connectionLost))
+        if (connectionState.disconnectInfo.happened &&
+            (!lost || !connectionState.disconnectInfo.connectionLost))
             return;
         connectionState.disconnectInfo.happened = true;
         connectionState.disconnectInfo.reason = reason;
@@ -96,7 +97,7 @@ namespace perlin {
         std::lock_guard lock(connectionState.updateMutex);
         if (!CanUpdate())
             return;
-        if (IsJava()) {
+        if (gameEdition() == SessionEdition::Java) {
             javaPlay.Update();
             return;
         }
@@ -117,10 +118,6 @@ namespace perlin {
                                javaSession->Protocol() == java::Version::Release1201);
     }
 
-    bool GameSession::IsJava() const {
-        return static_cast<bool>(javaSession);
-    }
-
     void GameSession::SelectJavaVersion(java::Version version) {
         // A session's protocol must not change after its connection has started.
         if (state != State::Disconnected || javaPlay.Transport())
@@ -133,8 +130,8 @@ namespace perlin {
     }
 
     bool GameSession::RequestReconnect() {
-        if (IsJava() || connectionState.lastHost.empty() || connectionState.transferring ||
-            (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
+        if (gameEdition() == SessionEdition::Java || connectionState.lastHost.empty() ||
+            connectionState.transferring || (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
             return false;
         connectionState.transferHost = connectionState.lastHost;
         connectionState.transferPort = connectionState.lastPort;

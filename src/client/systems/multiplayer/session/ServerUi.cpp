@@ -1,3 +1,5 @@
+#include "client/systems/multiplayer/session/ScoreboardRanking.hpp"
+#include <limits>
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/java/1.20.1/Session.hpp"
 #include "network/java/JavaLegacyText.hpp"
@@ -138,37 +140,23 @@ namespace perlin {
     }
 
     std::vector<GameSession::BossBar> GameSession::BossBars() const {
-        if (IsJava() && !IsJava1122()) {
-            // 1.8.9 has no boss bar packet: RenderWither / RenderDragon call
-            // BossStatus.setBossStatus for the boss being rendered (servers keep an invisible
-            // wither in front of the player). Its health fraction and display name are shown.
-            std::vector<BossBar> out;
+        if (gameEdition() == SessionEdition::Java && !IsJava1122()) {
+            // Java 1.8.9 derives the HUD from nearby actors instead of a boss bar packet.
+            constexpr double legacyBossRadius = 256.0;
             const auto me = motionState.Pose();
-            double best = 1e18;
+            const auto boss = entities.nearestBoss({me.x, me.y, me.z}, legacyBossRadius);
+            if (!boss) {
+                return {};
+            }
             BossBar bar;
-            entities.Visit([&](const entity::Entity& e) {
-                const bool wither = e.type == "minecraft:wither", dragon = e.type == "minecraft:ender_dragon";
-                if (!wither && !dragon)
-                    return;
-                const double dx = e.pos.x - me.x, dy = e.pos.y - me.y, dz = e.pos.z - me.z,
-                             d = dx * dx + dy * dy + dz * dz;
-                if (d > best || d > 256.0 * 256.0)
-                    return;
-                best = d;
-                float max = wither ? 300.0f : 200.0f;
-                if (const auto it = e.attributes.find("minecraft:health");
-                    it != e.attributes.end() && it->second.max > 0)
-                    max = it->second.max;
-                const float health = e.health >= 0 ? e.health : max;
-                bar.id = static_cast<int64_t>(e.runtimeId);
-                bar.title = e.nameTag.empty() ? std::string(wither ? "Wither" : "Ender Dragon")
-                                              : java::LegacyDisplayText(e.nameTag);
-                bar.progress = std::clamp(health / max, 0.0f, 1.0f);
-                bar.color = 0; // the 1.8 bar is pink
-            });
-            if (best < 1e18)
-                out.push_back(std::move(bar));
-            return out;
+            bar.id = static_cast<int64_t>(boss->runtimeId);
+            const auto fallback = boss->kind == entity::BossKind::Wither ? "Wither" : "Ender Dragon";
+            bar.title =
+                boss->nameTag.empty() ? std::string(fallback) : java::LegacyDisplayText(boss->nameTag);
+            bar.progress = boss->progress;
+            std::vector<BossBar> bars;
+            bars.push_back(std::move(bar));
+            return bars;
         }
         std::lock_guard<std::mutex> lk(serverUi.mutex);
         return serverUi.bossBars;
@@ -207,9 +195,10 @@ namespace perlin {
     std::shared_ptr<const GameSession::ScoreboardView> GameSession::ScoreboardSnapshot() const {
         std::lock_guard<std::mutex> lk(serverUi.mutex);
         return serverUi.scoreboardCache.Get([this] {
+            const bool javaScores = gameEdition() == SessionEdition::Java;
             ScoreboardView view;
             std::string activeObjective = serverUi.sidebarObjective;
-            if (IsJava()) {
+            if (javaScores) {
                 if (const auto* team = javaPlay.teams.Find(playerName);
                     team && team->color >= 0 && team->color <= 15) {
                     const auto& colored = javaPlay.displayObjectives[3 + team->color];
@@ -223,37 +212,27 @@ namespace perlin {
             if (obj == serverUi.objectives.end())
                 return view;
             view.visible = true;
-            view.title = IsJava() ? java::LegacyDisplayText(obj->second.display) : obj->second.display;
+            view.title = javaScores ? java::LegacyDisplayText(obj->second.display) : obj->second.display;
             view.descending = obj->second.sortOrder == 1;
-            for (const auto& [key, value] : serverUi.scoreValues) {
-                if (key.objective != activeObjective || (IsJava() && value.name.starts_with('#')))
-                    continue;
-                ScoreRow row;
-                row.name =
-                    IsJava() ? java::LegacyDisplayText(javaPlay.teams.FormatSidebar(value.name)) : value.name;
-                row.score = value.score;
-                row.order = key.id;
-                view.rows.push_back(std::move(row));
-            }
-            std::ranges::stable_sort(view.rows, [&](const ScoreRow& a, const ScoreRow& b) {
-                if (a.score != b.score)
-                    return view.descending ? a.score > b.score : a.score < b.score;
-                if (IsJava()) {
-                    const auto raw = [&](int64_t id) -> std::string_view {
-                        auto it = serverUi.scoreValues.find({activeObjective, id});
-                        return it == serverUi.scoreValues.end() ? std::string_view{}
-                                                                : std::string_view(it->second.name);
-                    };
-                    const auto l = raw(a.order), r = raw(b.order);
-                    return std::lexicographical_compare(l.begin(), l.end(), r.begin(), r.end(),
-                                                        [](unsigned char x, unsigned char y) {
-                                                            return std::tolower(x) < std::tolower(y);
-                                                        });
+            const auto order =
+                javaScores ? session::ScoreTieBreak::PlayerName : session::ScoreTieBreak::EntryId;
+            session::ScoreboardRanking ranking(view.descending, order);
+            const auto& scores = serverUi.scoreValues;
+            auto it = scores.lower_bound({activeObjective, (std::numeric_limits<int64_t>::min)()});
+            for (; it != scores.end() && it->first.objective == activeObjective; ++it) {
+                const auto& [key, value] = *it;
+                if (!javaScores || !value.name.starts_with('#')) {
+                    ranking.consider({value.name, value.score, key.id});
                 }
-                return a.order < b.order;
-            });
-            if (view.rows.size() > 15)
-                view.rows.resize(15);
+            }
+            view.rows.reserve(ranking.visible().size());
+            for (const auto& entry : ranking.visible()) {
+                auto name = std::string(entry.name);
+                if (javaScores) {
+                    name = java::LegacyDisplayText(javaPlay.teams.FormatSidebar(name));
+                }
+                view.rows.push_back({std::move(name), entry.score, entry.id});
+            }
             return view;
         });
     }
@@ -371,7 +350,7 @@ namespace perlin {
     }
 
     bool GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
-        if (IsJava()) {
+        if (gameEdition() == SessionEdition::Java) {
             if (javaPlay.modern) {
                 const auto packet = java::session::v1201::EncodeSignEdit(x, y, z, front, text);
                 return packet && javaSession->SendNative(*packet);
@@ -431,7 +410,7 @@ namespace perlin {
     }
 
     void GameSession::RequestMapIfMissing(int64_t id) {
-        if (IsJava())
+        if (gameEdition() == SessionEdition::Java)
             return;
         {
             std::lock_guard lock(worldExtraMutex);
@@ -481,11 +460,12 @@ namespace perlin {
             return false;
         OpenBookState state;
         state.world = worldState.Serial();
-        state.original.edition = IsJava() ? book::Edition::Java : book::Edition::Bedrock;
+        state.original.edition =
+            gameEdition() == SessionEdition::Java ? book::Edition::Java : book::Edition::Bedrock;
         {
             std::lock_guard lock(statusMutex);
             state.slot = std::clamp(inventory.selected, 0, 8);
-            if (IsJava()) {
+            if (gameEdition() == SessionEdition::Java) {
                 const auto& held = javaPlay.inventory.player[36 + state.slot];
                 if (java::Empty(held) || (held.id != 386 && held.id != 387))
                     return false;
@@ -594,7 +574,7 @@ namespace perlin {
             std::lock_guard lock(statusMutex);
             if (state.slot != inventory.selected || state.world != worldState.Serial())
                 return false;
-            if (IsJava()) {
+            if (gameEdition() == SessionEdition::Java) {
                 if (javaPlay.inventory.player[36 + state.slot] != state.javaBook.stack)
                     return false;
             } else if (state.epoch != inventoryState.itemStateRevision ||
@@ -607,7 +587,7 @@ namespace perlin {
         if (sign && desired.empty())
             desired.emplace_back();
         bool ok = true;
-        if (IsJava()) {
+        if (gameEdition() == SessionEdition::Java) {
             auto book = state.javaBook;
             std::vector<std::string> pages;
             for (const auto& page : desired)

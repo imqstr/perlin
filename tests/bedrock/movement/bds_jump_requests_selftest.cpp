@@ -1,4 +1,4 @@
-#include "world/movement/PerlinJumpRequests.hpp"
+#include "world/movement/JumpRequests.hpp"
 
 #include <array>
 #include <cstdio>

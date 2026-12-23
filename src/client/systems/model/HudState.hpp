@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/GameMode.hpp"
 #include "client/systems/model/CrossbowState.hpp"
 #include "client/systems/model/DialFrames.hpp"
 #include "client/systems/model/EffectData.hpp"
@@ -58,7 +59,7 @@ namespace perlin::ui {
         }
     };
 
-    enum class GameMode : int { Survival = 0, Creative = 1, Adventure = 2, Spectator = 6 };
+    using GameMode = ::perlin::session::GameMode;
 
     struct LocatorMarker {
         float angle = 0.0f;

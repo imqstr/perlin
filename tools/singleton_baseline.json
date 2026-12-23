@@ -1,7 +1,7 @@
 {
   "client/application": 27,
   "client/features": 16,
-  "client/screen/screens": 14,
+  "client/screen/screens": 13,
   "client/selftest": 11,
   "client/systems/attachable": 1,
   "client/systems/blocks": 45,
@@ -19,7 +19,7 @@
   "client/systems/resources": 6,
   "client/systems/sprites": 10,
   "client/systems/text": 1,
-  "client/ui": 58,
+  "client/ui": 56,
   "world/level": 6,
   "world/movement": 1
 }

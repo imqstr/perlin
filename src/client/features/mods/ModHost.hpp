@@ -2,6 +2,7 @@
 #include "client/systems/model/PauseNavigation.hpp"
 #include "client/ui/Notifications.hpp"
 #include "perlin_abi.h"
+#include "client/features/mods/ScreenReplacements.hpp"
 #if PERLIN_API_REVISION >= 9
 #include "host/PluginDataCodec.hpp"
 #endif
@@ -155,6 +156,9 @@ namespace perlin {
         void SetupModExtensions();
         void DropModExtensions(const std::string& plugin);
         void PumpModExtensions();
+        [[nodiscard]] bool hasScreenReplacement(abi::ScreenRoute route) const {
+            return extension.replacements.contains(route);
+        }
         bool ReplaceScreen(abi::ScreenRoute route, int w, int h);
         void ApplyModPostEffect(FrameParams& params);
         void SetupModHooks();
@@ -330,7 +334,7 @@ namespace perlin {
             bool assetsDirty = false;
             std::map<std::string, std::set<uint64_t>> voices;
             std::map<std::string, audio::Volumes> mixers;
-            std::map<abi::ScreenRoute, std::string> replacements;
+            ScreenReplacements<abi::ScreenRoute::Asset> replacements;
             std::map<std::string, std::pair<TimePoint, abi::PostEffectData>> effects;
             struct OwnedChunk {
                 std::string owner;

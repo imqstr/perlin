@@ -1,4 +1,4 @@
-#include "world/movement/PerlinWorldCollision.hpp"
+#include "world/movement/WorldCollision.hpp"
 
 #include <bit>
 #include <cstdio>

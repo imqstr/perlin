@@ -47,8 +47,7 @@ namespace perlin {
                             now - changes.lastClearedAt < std::chrono::milliseconds(750))
                             return;
                     }
-                    session::BlockChanges::CrackState* c =
-                        fresh ? &changes.crackStates.emplace_back() : &*it;
+                    session::BlockChanges::CrackState* c = fresh ? &changes.crackStates.emplace_back() : &*it;
                     if (fresh || c->targetBlock != cur || p.event == LevelEventPacketEvent::BlockStartBreak) {
                         c->targetBlock = cur;
                         c->x = bx;

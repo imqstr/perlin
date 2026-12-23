@@ -437,11 +437,11 @@ static void TestSubtitles() {
 }
 
 static void LoadLanguage() {
-    std::string contents = perlin::file::Read(PERLIN_LANG_FILE);
-    contents += "\nsubtitles.block.generic.footsteps=Footsteps\nsubtitles.block.generic.break=Block broken\n"
-                "subtitles.entity.cow.ambient=Cow moos\nsubtitles.entity.zombie.ambient=Zombie groans\n"
-                "subtitles.entity.polar_bear.hurt=Polar Bear hurts\nsubtitles.entity.pig.death=Pig dies\n"
-                "subtitles.entity.generic.explode=Explosion\nentity.polar_bear.name=Polar Bear\n";
+    const std::string contents =
+        "\nsubtitles.block.generic.footsteps=Footsteps\nsubtitles.block.generic.break=Block broken\n"
+        "subtitles.entity.cow.ambient=Cow moos\nsubtitles.entity.zombie.ambient=Zombie groans\n"
+        "subtitles.entity.polar_bear.hurt=Polar Bear hurts\nsubtitles.entity.pig.death=Pig dies\n"
+        "subtitles.entity.generic.explode=Explosion\nentity.polar_bear.name=Polar Bear\n";
     perlin::i18n::Lang::Get().LoadFromText(contents);
 }
 

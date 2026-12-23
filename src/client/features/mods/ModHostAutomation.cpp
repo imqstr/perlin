@@ -301,9 +301,7 @@ namespace perlin {
         }
         if (extension.mixers.erase(plugin))
             RefreshModMixerLocked();
-        std::erase_if(extension.replacements, [&](const auto& v) {
-            return v.second == plugin;
-        });
+        extension.replacements.removeOwner(plugin);
         extension.effects.erase(plugin);
         for (auto& [_, chunk] : extension.chunks)
             if (chunk.owner == plugin)
@@ -341,19 +339,15 @@ namespace perlin {
     bool ModHost::ReplaceScreen(abi::ScreenRoute route, int w, int h) {
         if (deps.input.IsKeyDown(Key::Escape))
             return false;
-        std::string owner;
-        {
-            std::lock_guard lock(extension.mutex);
-            auto it = extension.replacements.find(route);
-            if (it == extension.replacements.end())
-                return false;
-            owner = it->second;
+        const auto owner = extension.replacements.owner(route);
+        if (!owner) {
+            return false;
         }
         const float scale = modHud ? float(std::max(1, modHud->Scale())) : 1.f;
         abi::Writer payload;
         payload.write(
             abi::EventScreenReplace{route, w, h, deps.input.MouseX() / scale, deps.input.MouseY() / scale});
-        return deps.manager.DispatchToCancellable(owner, abi::Event::ScreenReplaceFrame, payload);
+        return deps.manager.DispatchToCancellable(*owner, abi::Event::ScreenReplaceFrame, payload);
     }
     void ModHost::ApplyModPostEffect(FrameParams& params) {
         if (!deps.renderer || !deps.renderer->SupportsModPostEffect())
@@ -527,24 +521,14 @@ namespace perlin {
             return Status::Ok;
         });
         scope.Handle<Op::ScreenReplace>([this](CallContext& ctx, const abi::ScreenReplacement& q) {
-            if (static_cast<unsigned>(q.route) > 11)
+            if (!extension.replacements.valid(q.route)) {
                 return Status::BadArguments;
-            std::lock_guard lock(extension.mutex);
-            auto it = extension.replacements.find(q.route);
-            if (it != extension.replacements.end() && it->second != ctx.plugin)
-                return Status::Denied;
-            if (q.enabled)
-                extension.replacements[q.route] = ctx.plugin;
-            else if (it != extension.replacements.end())
-                extension.replacements.erase(it);
-            return Status::Ok;
+            }
+            return extension.replacements.set(q.route, ctx.plugin, q.enabled) ? Status::Ok : Status::Denied;
         });
         scope.Handle<Op::ScreenReplaceList>([this](CallContext& ctx) {
             abi::ScreenReplaceListResponse out;
-            std::lock_guard lock(extension.mutex);
-            for (const auto& [id, owner] : extension.replacements)
-                if (owner == ctx.plugin)
-                    out.routes.push_back(id);
+            out.routes = extension.replacements.routesFor(ctx.plugin);
             return out;
         });
         scope.Handle<Op::ScreenCloseCustom>([this](CallContext& ctx) {

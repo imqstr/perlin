@@ -92,7 +92,7 @@ namespace perlin {
 
     bool GameSession::ColumnSettled(int cx, int cz) const {
         std::lock_guard<std::mutex> lk(loadProgress.reqMutex);
-        if (IsJava())
+        if (gameEdition() == SessionEdition::Java)
             return netLevel.ColumnReady(cx, cz);
         if (!loadProgress.seenColumns.contains({cx, cz}))
             return false;
@@ -134,7 +134,7 @@ namespace perlin {
     }
 
     void GameSession::RequestChunkRadiusNow() {
-        if (IsJava()) {
+        if (gameEdition() == SessionEdition::Java) {
             // The Java tick sends C15 when the clamped view distance changes.
             loadProgress.grantedRadius = loadProgress.chunkRadius;
             return;

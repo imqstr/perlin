@@ -371,7 +371,7 @@ namespace perlin::screen {
     void PauseScreen::BuildVideoOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("options.videoTitle", "Video Settings");
+        m.title = i18n::TrHeading("options.videoTitle", "Video Settings");
         auto modes = services.fullscreenModes();
         const auto selected = services.options.fullscreenMode;
         if (!modes.modes.empty()) {
@@ -417,7 +417,7 @@ namespace perlin::screen {
     void PauseScreen::BuildResourcePacksOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("resourcePack.title", "Resource Packs");
+        m.title = i18n::TrHeading("resourcePack.title", "Resource Packs");
         const std::string dir = paths::DataDir() + "/texturepacks";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
@@ -473,7 +473,7 @@ namespace perlin::screen {
     void PauseScreen::BuildShaderPacksOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("perlin.shaderPacks", "Shader Packs");
+        m.title = i18n::TrHeading("perlin.shaderPacks", "Shader Packs");
         const std::string dir = paths::DataDir() + "/shaderpacks";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
@@ -550,10 +550,11 @@ namespace perlin::screen {
         const jshader::ScreenLayout layout = jshader::BuildScreen(*inst, screen);
         m.columns = layout.columns;
 
-        const std::string applyLabel = javaDirty ? "\xC2\xA7"
-                                                   "e" +
-                                                       i18n::TrOr("perlin.shaders.apply", "Apply Changes")
-                                                 : i18n::TrOr("perlin.shaders.reload", "Reload Shaders");
+        const std::string applyLabel = javaDirty
+                                           ? "\xC2\xA7"
+                                             "e" +
+                                                 i18n::TrOr("perlin.shaders.applyChanges", "Apply Changes")
+                                           : i18n::TrOr("perlin.shaders.reload", "Reload Shaders");
         m.rows.push_back({"< " + i18n::TrOr("gui.back", "Back"), "", -1.0f, [](float, bool click) {
                               if (click && !screenStack.empty())
                                   screenStack.pop_back();

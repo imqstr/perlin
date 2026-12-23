@@ -133,8 +133,8 @@ namespace perlin {
         std::erase_if(changes, [&](const auto& entry) {
             return discard(entry.first);
         });
-        const auto inColumn = [&](const std::tuple<int, int, int, int>& key) {
-            return discard({std::get<1>(key), std::get<3>(key)});
+        const auto inColumn = [&](const bedrock::SubChunkQueue::Key& key) {
+            return discard({key.x, key.z});
         };
         std::erase_if(inflight, [&](const auto& entry) {
             return inColumn(entry.first);
@@ -143,8 +143,8 @@ namespace perlin {
             return inColumn(entry.first);
         });
         std::erase_if(requestedSlots, inColumn);
-        reqQueue.EraseIf(inColumn);
-        reqQueueFar.EraseIf(inColumn);
+        reqQueue.eraseIf(inColumn);
+        reqQueueFar.eraseIf(inColumn);
         std::erase_if(colPending, [&](const auto& entry) {
             return discard({entry.first.first, entry.first.second});
         });

@@ -15,7 +15,7 @@ namespace perlin::screen {
     void PauseScreen::BuildSoundOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("options.sounds.title", "Music & Sounds");
+        m.title = i18n::TrHeading("options.sounds.title", "Music & Sounds");
         m.Volume("soundCategory.master", "Master Volume", services.options.sound.master);
         m.Volume("soundCategory.music", "Music", services.options.sound.music);
         m.Volume("soundCategory.record", "Jukebox/Note Blocks", services.options.sound.record);
@@ -33,7 +33,7 @@ namespace perlin::screen {
     void PauseScreen::BuildControlsOptions(OptionsModel& m, PauseFrame& f) {
         [[maybe_unused]] auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down,
                                 clickReady] = f;
-        m.title = i18n::TrOr("options.controls", "Controls");
+        m.title = i18n::TrHeading("options.controls", "Controls");
         static const char* kTabs[3] = {"Keyboard", "Controller", "Touch"};
         for (int t = 0; t < 3; t++) {
             OptRow tab{kTabs[t], "", -1.0f, [this, t](float, bool click) {

@@ -1,6 +1,6 @@
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/model/RayBox.hpp"
-#include "world/movement/PerlinFluidState.hpp"
+#include "world/movement/FluidState.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <algorithm>

@@ -255,7 +255,7 @@ namespace perlin::worldview {
             std::optional<BiomeWeather> serverClimate;
             const uint8_t biomeId = eyeLevel->GetBiomeWithWeather(bx, by, bz, serverClimate);
             eyeBiome = levelRenderer->Tints().NameForId(biomeId);
-            const bool java = live && live->IsJava();
+            const bool java = live && live->gameEdition() == SessionEdition::Java;
             f.eyeClimate =
                 ResolveWeatherClimateByName(serverClimate, &levelRenderer->Tints(), eyeBiome, java);
             f.eyePrecipitation = BiomeWeatherKind(*f.eyeClimate, by, java);
@@ -283,7 +283,8 @@ namespace perlin::worldview {
         if (live && session) {
             const int dim = live->World().DimensionId();
             const uint64_t world = live->World().Serial();
-            if (session::WorldTransitionObserved(lastDimId, dim, live->IsJava(), lastWorldSerial, world)) {
+            if (session::WorldTransitionObserved(lastDimId, dim, live->gameEdition() == SessionEdition::Java,
+                                                 lastWorldSerial, world)) {
                 dimensionChanged();
             }
             lastDimId = dim;

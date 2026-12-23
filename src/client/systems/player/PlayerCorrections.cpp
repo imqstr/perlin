@@ -3,13 +3,13 @@
 #include "client/systems/player/LocalPlayer.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
-#include "world/movement/PerlinPowderSnow.hpp"
+#include "world/movement/PowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
-#include "world/movement/PerlinScaffolding.hpp"
-#include "world/movement/PerlinSineTable.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/Scaffolding.hpp"
+#include "world/movement/SineTable.hpp"
+#include "world/movement/StatusEffect.hpp"
 #include "protocol/Packets.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
@@ -470,13 +470,13 @@ namespace perlin {
 
     void LocalPlayer::ApplyServerMotion(GameSession& session, Camera& camera,
                                         GameSession::ServerMotion motion) {
-        if (session.IsJava() && motion.hasVelocity && !motion.teleport) {
+        if (session.gameEdition() == SessionEdition::Java && motion.hasVelocity && !motion.teleport) {
             physics::java189::ApplyVelocity(
                 state, {motion.javaVelocity[0], motion.javaVelocity[1], motion.javaVelocity[2]},
                 motion.javaAddVelocity);
             return;
         }
-        if (session.IsJava() && motion.hasRotation) {
+        if (session.gameEdition() == SessionEdition::Java && motion.hasRotation) {
             state.yaw = motion.yaw;
             camera.yaw = CameraYaw(motion.yaw);
             camera.pitch = -std::clamp(motion.pitch, -90.0f, 90.0f);
@@ -486,7 +486,7 @@ namespace perlin {
             javaCameraPitch = camera.pitch;
         }
 
-        if (session.IsJava() && motion.teleport) {
+        if (session.gameEdition() == SessionEdition::Java && motion.teleport) {
             physics::java189::ApplyPositionCorrection(state, motion.pos[0], motion.pos[1], motion.pos[2],
                                                       motion.javaRelativeAxes);
             previous = state;
@@ -695,7 +695,7 @@ namespace perlin {
             state.vy = motion.velocity[1];
             state.vz = motion.velocity[2];
         }
-        if (motion.hasRotation && !session.IsJava()) {
+        if (motion.hasRotation && session.gameEdition() == SessionEdition::Bedrock) {
             camera.yaw = CameraYaw(motion.yaw);
             camera.pitch = std::clamp(BedrockPitch(motion.pitch), -89.0f, 89.0f);
         }

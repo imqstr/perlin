@@ -8,7 +8,7 @@
 #include "client/systems/resources/PlayerHeadTextures.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "client/systems/sprites/Glint.hpp"
-#include "client/systems/sprites/PerlinBadge.hpp"
+#include "client/systems/sprites/ClientBadge.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "client/systems/text/McFont.hpp"
 #include "client/ui/TenFont.hpp"

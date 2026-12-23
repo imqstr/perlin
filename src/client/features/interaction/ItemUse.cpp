@@ -34,7 +34,7 @@ namespace perlin::interaction {
         };
         double& useClock = mining.useClock;
         AimHit useAim = aimHit;
-        const bool java = live && live->IsJava();
+        const bool java = live && live->gameEdition() == SessionEdition::Java;
         const bool bedrockBuild = !java && !held.Empty() && held.blockRuntimeId != 0;
         const glm::vec3 buildEye =
             live ? glm::vec3(player.AimEye()) : glm::vec3(camera.x, camera.y, camera.z);
@@ -94,7 +94,7 @@ namespace perlin::interaction {
         const bool brush = live && !java && held.name == "minecraft:brush";
         const int32_t placeRuntime =
             !holdsBlock ? 0
-            : java ? static_cast<int32_t>(held.blockRuntimeId)
+            : java      ? static_cast<int32_t>(held.blockRuntimeId)
                    : blockPalette.PlacementRuntimeId(held.name, static_cast<int32_t>(held.blockRuntimeId));
         blockuse::Use use = blockuse::Use::Nothing;
         int dest[3] = {0, 0, 0};
@@ -348,7 +348,7 @@ namespace perlin::interaction {
         mining.breakClock += dt;
         mining.useClock += dt;
         mining.swingClock += dt;
-        if (live && live->IsJava()) {
+        if (live && live->gameEdition() == SessionEdition::Java) {
             UpdateJavaInput(*live);
             return;
         }
@@ -377,7 +377,7 @@ namespace perlin::interaction {
     }
 
     void Player::UpdateEatingAndDrinking(FrameContext& f, GameSession& live) {
-        if (live.IsJava()) {
+        if (live.gameEdition() == SessionEdition::Java) {
             UpdateJavaItemUse(live);
             return;
         }
@@ -507,7 +507,7 @@ namespace perlin::interaction {
     }
 
     void Player::UpdateHeldItemMovement(bool active, const std::string& name, GameSession& live) {
-        if (live.IsJava() && live.ServerProtocol() == 763) {
+        if (live.gameEdition() == SessionEdition::Java && live.ServerProtocol() == 763) {
             player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
             player.SetItemSlow(active);
             return;
@@ -523,12 +523,13 @@ namespace perlin::interaction {
                                 name == "minecraft:ominous_bottle" || name == "minecraft:bow" ||
                                 name == "minecraft:crossbow" || name == "minecraft:trident" ||
                                 name == "minecraft:spyglass" || name == "minecraft:brush" || shieldSlow ||
-                                (live.IsJava() && !live.IsJava1122() && name.ends_with("_sword"))),
+                                (live.gameEdition() == SessionEdition::Java && !live.IsJava1122() &&
+                                 name.ends_with("_sword"))),
                            0, false, customUse ? custom.useMovementModifier : 0.35f);
     }
 
     int Player::HeldUseDuration(const ui::HudItem& held, GameSession& live) const {
-        if (live.IsJava()) {
+        if (live.gameEdition() == SessionEdition::Java) {
             if (live.ServerProtocol() == 763)
                 return java::v763::UseDuration(held.name, held.enchants);
 

@@ -426,7 +426,7 @@ namespace perlin::screen {
                      : i18n::Tr("menu.disconnect");
         t.advancements = i18n::TrOr("gui.advancements", "Advancements");
         t.stats = i18n::TrOr("gui.stats", "Statistics");
-        t.showJavaStats = !preview && live && live->IsJava() &&
+        t.showJavaStats = !preview && live && live->gameEdition() == SessionEdition::Java &&
                           live->ServerProtocol() == static_cast<int>(java::Version::Release1201);
         t.showAdvancements = live && live->IsJava1122();
         t.feedback = i18n::TrOr("menu.sendFeedback", "Give Feedback");
@@ -537,7 +537,7 @@ namespace perlin::screen {
 
     void PauseScreen::UpdateJavaStatistics(PauseFrame& f) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
-        if (!live || !live->IsJava()) {
+        if (!live || live->gameEdition() == SessionEdition::Bedrock) {
             view = pause_view::kMenu;
             signature.clear();
             return;

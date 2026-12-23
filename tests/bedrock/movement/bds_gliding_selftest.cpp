@@ -1,4 +1,4 @@
-#include "world/movement/PerlinGliding.hpp"
+#include "world/movement/Gliding.hpp"
 
 #include <array>
 #include <bit>

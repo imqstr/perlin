@@ -1,7 +1,7 @@
 #pragma once
 #include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/PerlinMoveFinalization.hpp"
-#include "world/movement/PerlinWorldCollision.hpp"
+#include "world/movement/MoveFinalization.hpp"
+#include "world/movement/WorldCollision.hpp"
 #include <vector>
 
 namespace perlin::physics::collision {

@@ -8,7 +8,7 @@
 #include <cstdlib>
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/StatusEffect.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>

@@ -4,6 +4,7 @@
 #include "util/FileIo.hpp"
 
 #include <cstdio>
+#include <algorithm>
 #include <string>
 #include <unordered_map>
 
@@ -114,13 +115,20 @@ int main(int argc, char** argv) {
     CHECK(lang.Has("hello") && !lang.Has("missing.key"));
 
     if (argc > 1) {
-        const std::string contents =
-            perlin::file::Read(std::string(argv[1]) + "/localization/perlin_en_US.lang");
+        const std::string contents = perlin::file::Read(std::string(argv[1]) + "/localization/en_US.json");
         CHECK(!contents.empty());
         std::unordered_map<std::string, std::string> shipped;
-        Lang::Parse(contents, shipped);
-        CHECK(shipped.size() > 50);
-        lang.LoadFromText(contents);
+        CHECK(Lang::ParseJson(contents, shipped));
+        CHECK(shipped.size() >= 341);
+        CHECK(!Lang::ParseJson(R"({"menu.game":"changed","bad":42})", shipped));
+        CHECK(shipped.at("menu.game") == "Game Menu");
+        CHECK(!Lang::ParseJson("[]", shipped));
+        CHECK(!Lang::ParseJson("{", shipped));
+        lang.Configure("", "", "en_US");
+        CHECK(perlin::i18n::TrHeading("options.language", "Language") == "Language");
+        CHECK(lang.Tr("options.language") == "Language...");
+        CHECK(lang.Tr("perlin.shaders.applyChanges") == "Apply Changes");
+        CHECK(lang.Tr("perlin.options.fieldOfView") == "Field of View");
         CHECK(lang.Tr("perlin.debug.block", {"1", "2", "3"}) == "Block: 1 2 3");
         CHECK(lang.Tr("perlin.debug.memory", {"50", "10", "20"}) == "RAM: 50% 10/20MB");
         CHECK(lang.Tr("perlin.debug.vram", {"300", "200", "100"}) ==
@@ -134,6 +142,22 @@ int main(int argc, char** argv) {
                 std::printf("empty value for %s\n", k.c_str());
                 failures++;
             }
+    }
+    if (argc > 2) {
+        const std::string fixtures = argv[2];
+        lang.Configure(fixtures, fixtures, "xx_TEST");
+        CHECK(lang.Tr("menu.game") == "Native menu");
+        CHECK(lang.Tr("perlin.chat.server") == "Local server");
+        CHECK(lang.Tr("perlin.chat.preview_player") == "User player");
+        CHECK(lang.Tr("perlin.disconnect.rejoin") == "Rejoin");
+        const auto available = lang.Languages();
+        CHECK(std::ranges::count(available, "xx_TEST", &perlin::i18n::LanguageInfo::code) == 1);
+        const auto version = lang.Version();
+        lang.Configure(fixtures, fixtures, "xx_TEST");
+        CHECK(lang.Version() == version);
+        lang.Configure(fixtures, fixtures, "../invalid");
+        CHECK(lang.Language() == "en_US");
+        CHECK(lang.Tr("perlin.chat.server") == "Server");
     }
     std::printf(failures ? "lang_selftest FAILED (%d)\n" : "lang_selftest ok\n", failures);
     return failures ? 1 : 0;

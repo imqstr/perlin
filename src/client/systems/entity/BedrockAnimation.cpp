@@ -6,7 +6,7 @@
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/camera/CameraEffects.hpp"
 #include "util/Angles.hpp"
-#include "world/movement/PerlinSineTable.hpp"
+#include "world/movement/SineTable.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 

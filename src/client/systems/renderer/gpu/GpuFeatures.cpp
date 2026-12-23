@@ -2,6 +2,7 @@
 #include "client/systems/renderer/gpu/SafeMode.hpp"
 
 #include "util/Log.hpp"
+#include "util/Strings.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -12,26 +13,29 @@
 
 namespace perlin::gpu {
 
-    namespace {
-        constexpr const char* kEnv[GpuFeatures::kFeatureCount] = {
-            "GPU_CULL", "OCCLUSION", "FACE_CULL", "GPU_SHADOW_CULL", "GPU_ENTITY_CULL", "GPU_UI"};
-        constexpr const char* kNames[GpuFeatures::kFeatureCount] = {"gpu_cull",    "occlusion",   "face_cull",
-                                                                    "shadow_cull", "entity_cull", "gpu_ui"};
+    struct FeatureSetting {
+        const char* name;
+        const char* enable;
+        const char* disable;
+    };
 
-        bool EnvSet(const std::string& name) {
-            const char* v = std::getenv(name.c_str());
-            return v && *v && std::strcmp(v, "0") != 0;
-        }
+    static constexpr FeatureSetting settings[] = {
+        {"gpu_cull", "PERLIN_GPU_CULL", "PERLIN_NO_GPU_CULL"},
+        {"occlusion", "PERLIN_OCCLUSION", "PERLIN_NO_OCCLUSION"},
+        {"face_cull", "PERLIN_FACE_CULL", "PERLIN_NO_FACE_CULL"},
+        {"shadow_cull", "PERLIN_GPU_SHADOW_CULL", "PERLIN_NO_GPU_SHADOW_CULL"},
+        {"entity_cull", "PERLIN_GPU_ENTITY_CULL", "PERLIN_NO_GPU_ENTITY_CULL"},
+        {"gpu_ui", "PERLIN_GPU_UI", "PERLIN_NO_GPU_UI"},
+    };
+    static_assert(std::size(settings) == GpuFeatures::kFeatureCount);
 
-        std::string Lower(std::string s) {
-            for (char& c : s)
-                c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-            return s;
-        }
+    static bool envSet(const char* name) {
+        const char* value = std::getenv(name);
+        return value && *value && std::strcmp(value, "0") != 0;
     }
 
     const char* GpuFeatures::Name(Feature f) {
-        return kNames[f];
+        return settings[f].name;
     }
 
     const char* GpuFeatures::LevelName(Level level) {
@@ -51,12 +55,8 @@ namespace perlin::gpu {
     bool GpuFeatures::Software(const Profile& p) {
         if (p.type == conduit::adapter_type::cpu)
             return true;
-        const std::string n = Lower(p.name);
-        for (const char* s :
-             {"llvmpipe", "lavapipe", "softpipe", "swiftshader", "microsoft basic render", "warp"})
-            if (n.find(s) != std::string::npos)
-                return true;
-        return false;
+        return str::ContainsAny(str::Lower(p.name), {"llvmpipe", "lavapipe", "softpipe", "swiftshader",
+                                                     "microsoft basic render", "warp"});
     }
 
     bool GpuFeatures::TileBased(const Profile& p) {
@@ -75,9 +75,11 @@ namespace perlin::gpu {
 
     GpuFeatures::Level GpuFeatures::Choose(const Profile& p, std::array<bool, kFeatureCount>& out) {
         out.fill(false);
-        if (TileBased(p) && !Software(p))
-            return Level::Basic;
+        const bool tileBased = TileBased(p);
         const bool software = Software(p);
+        if (tileBased && !software) {
+            return Level::Basic;
+        }
         const bool driven = p.gpuDriven && p.compute && p.multiDraw && p.safeMode == 0;
         out[GpuUi] = p.multiDraw && p.firstInstance && p.safeMode < 2;
         if (!driven)
@@ -87,19 +89,19 @@ namespace perlin::gpu {
         out[ShadowCull] = true;
         out[EntityCull] = p.firstInstance && !software;
         const bool desktop = p.type == conduit::adapter_type::discrete ||
-                             (p.type == conduit::adapter_type::integrated && !TileBased(p));
+                             (p.type == conduit::adapter_type::integrated && !tileBased);
         // The extra depth pyramid and late pass compete with terrain on Intel UMA.
         // Keep face, entity and indirect culling. Explicit overrides still apply.
         const bool intelUma = p.vendor == 0x8086 && p.type == conduit::adapter_type::integrated;
-        out[Occlusion] = desktop && !software && !TileBased(p) && !intelUma;
+        out[Occlusion] = desktop && !software && !tileBased && !intelUma;
         return out[Occlusion] ? Level::GpuDrivenOcclusion : Level::GpuDriven;
     }
 
     void GpuFeatures::ApplyEnvironment() {
         for (int f = 0; f < kFeatureCount; f++) {
-            if (EnvSet(std::string("PERLIN_NO_") + kEnv[f]))
+            if (envSet(settings[f].disable))
                 state[f] = false;
-            else if (EnvSet(std::string("PERLIN_") + kEnv[f]))
+            else if (envSet(settings[f].enable))
                 state[f] = true;
         }
     }
@@ -119,7 +121,7 @@ namespace perlin::gpu {
             int hangs = 0;
             std::ifstream in(std::filesystem::path(dataDir) / "gpu-hang.txt");
             in >> hangs;
-            if (hangs > 0 && !EnvSet("PERLIN_GPU_RESET")) {
+            if (hangs > 0 && !envSet("PERLIN_GPU_RESET")) {
                 SafeModeLevel() = hangs;
                 p.safeMode = hangs;
             }
@@ -128,7 +130,7 @@ namespace perlin::gpu {
         ApplyEnvironment();
         std::string summary;
         for (int f = 0; f < kFeatureCount; f++)
-            summary += std::string(" ") + kNames[f] + "=" + (state[f] ? "on" : "off");
+            summary.append(" ").append(settings[f].name).append(state[f] ? "=on" : "=off");
         Log("render", "feature level: {} on {}{}{}", LevelName(level), adapter.name,
             p.safeMode ? " (safe mode after a graphics driver reset)" : "", summary);
         if (state[Occlusion] && p.type == conduit::adapter_type::integrated)
@@ -248,7 +250,7 @@ namespace perlin::gpu {
         p.valid = true;
         p.repeat = repeat;
         p.used = used;
-        p.labels = frameLabels;
+        p.labels.swap(frameLabels);
         p.sample = frameSample;
         p.terrainSample = terrainFrameSample;
         p.tunerSample = tunerFrameSample;

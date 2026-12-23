@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/bedrock/SubChunkQueue.hpp"
+#include <tuple>
 #include <chrono>
 #include <cstdio>
 #include <random>
@@ -24,11 +25,11 @@ int main() {
             insert(key);
             insert(key);
         }
-        queue.SetCenter(cx, cz);
+        queue.setCenter(cx, cz);
         const auto prune = [step](const Key& k) {
-            return (std::get<2>(k) + step) % 11 == 0 || std::get<1>(k) == step % 8;
+            return (k.y + step) % 11 == 0 || k.x == step % 8;
         };
-        queue.EraseIf(prune);
+        queue.eraseIf(prune);
         std::erase_if(reference, prune);
         const auto rank = [=](Key key) {
             const auto [dim, x, y, z] = key;
@@ -47,10 +48,10 @@ int main() {
     queue.clear();
     if (!queue.empty() || queue.size())
         return 3;
-    queue.SetCenter(INT32_MIN, INT32_MIN);
+    queue.setCenter(INT32_MIN, INT32_MIN);
     queue.push({0, INT32_MAX, 0, INT32_MAX});
     queue.push({0, INT32_MAX, 0, INT32_MIN});
-    if (std::get<3>(queue.front()) != INT32_MIN)
+    if (queue.front().z != INT32_MIN)
         return 4;
     queue.clear();
     for (int x = -16; x <= 16; ++x)
@@ -60,8 +61,8 @@ int main() {
     const auto start = std::chrono::steady_clock::now();
     int checksum = 0;
     for (int i = 0; i < 100; ++i) {
-        queue.SetCenter(i % 17 - 8, i % 11 - 5);
-        checksum += std::get<1>(queue.front());
+        queue.setCenter(i % 17 - 8, i % 11 - 5);
+        checksum += queue.front().x;
     }
     std::printf("%zu slots, 100 center changes in %.3f ms (checksum %d)\n", queue.size(),
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),

@@ -20,7 +20,7 @@ endif()
 if(EMSCRIPTEN)
     list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/network/(NetherNet|Http)\\.cpp")
 else()
-    list(FILTER PERLIN_SOURCES EXCLUDE REGEX "_web\\.cpp$")
+    list(FILTER PERLIN_SOURCES EXCLUDE REGEX "/src/network/(NetherNet|Http)Web\\.cpp$")
 endif()
 
 if(ANDROID)

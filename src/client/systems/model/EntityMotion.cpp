@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/model/ActorRegistry.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "util/Angles.hpp"
 #include "util/SimClock.hpp"
@@ -26,9 +26,8 @@ namespace perlin::entity {
             // The wire seat locates the player's eye. Perlin's model origin is at the feet.
             return vehiclePos + glm::dvec3(x * cosine - z * sine, y - kPlayerEye, x * sine + z * cosine);
         }
-    }
-    namespace {
-        void ItemServerUpdate(Entity& e, const glm::dvec3& target, bool onGround) {
+
+        static void itemServerUpdate(Entity& e, const glm::dvec3& target, bool onGround) {
             const auto now = SimClock::Now();
             if (e.haveServerPos) {
                 const double dt = std::chrono::duration<double>(now - e.lastServerAt).count();
@@ -44,16 +43,15 @@ namespace perlin::entity {
             e.itemPending = true;
             e.onGround = onGround;
         }
-    }
 
-    namespace {
-        bool IsProjectile(Entity& e) {
-            if (e.projectile < 0)
-                e.projectile = motion::Profile(e.type, e.javaEdition) ? 1 : 0;
-            return e.projectile == 1;
+        static bool isProjectile(Entity& e) {
+            if (e.projectile == MotionTrait::Unknown)
+                e.projectile =
+                    motion::Profile(e.type, e.javaEdition) ? MotionTrait::Present : MotionTrait::Absent;
+            return e.projectile == MotionTrait::Present;
         }
 
-        void UpdateFlightAngles(Entity& e) {
+        static void updateFlightAngles(Entity& e) {
             if (e.javaEdition || glm::dot(e.vel, e.vel) == 0)
                 return;
             // Perlin uses negative yaw toward +X and negative pitch upward.
@@ -71,33 +69,30 @@ namespace perlin::entity {
             }
         }
 
-        constexpr float kTntGravity = 0.04f, kTntDrag = 0.98f;
-        enum : int8_t { kNotBallistic = 0, kFallingBlock = 1, kPrimedTnt = 2 };
-        int8_t BallisticKind(Entity& e) {
-            if (e.ballistic < 0)
-                e.ballistic = e.type == "minecraft:falling_block" ? kFallingBlock
-                              : e.type == "minecraft:tnt"         ? kPrimedTnt
-                                                                  : kNotBallistic;
+        constexpr float tntGravity = 0.04f, tntDrag = 0.98f;
+        static BallisticType ballisticKind(Entity& e) {
+            if (e.ballistic == BallisticType::Unknown)
+                e.ballistic = e.type == "minecraft:falling_block" ? BallisticType::FallingBlock
+                              : e.type == "minecraft:tnt"         ? BallisticType::PrimedTnt
+                                                                  : BallisticType::None;
             return e.ballistic;
         }
 
-        double BallisticHalfWidth(const Entity& e) {
+        static double ballisticHalfWidth(const Entity& e) {
             return e.boxSent && e.boxWidth > 0 ? std::clamp(e.boxWidth * 0.5, 0.01, 2.0) : 0.49;
         }
 
-        double BallisticHeight(const Entity& e) {
+        static double ballisticHeight(const Entity& e) {
             return e.boxSent && e.boxHeight > 0 ? std::clamp(static_cast<double>(e.boxHeight), 0.01, 4.0)
                                                 : 0.98;
         }
 
-    }
-    namespace motion {
         // A contact packet can arrive between two client ticks. Resolve its
         // penetration before the renderer can interpolate a sunken TNT frame.
         bool RepairTntContact(Entity& e, const EntityTracker::ItemCollider& hit, const Terrain& terrain) {
-            if (!hit || BallisticKind(e) != kPrimedTnt)
+            if (!hit || motion::ballisticKind(e) != BallisticType::PrimedTnt)
                 return true;
-            const double half = BallisticHalfWidth(e), height = BallisticHeight(e);
+            const double half = motion::ballisticHalfWidth(e), height = motion::ballisticHeight(e);
             if (!e.javaEdition && !terrain.Ready(e.pos, e.pos, half))
                 return false;
             const auto blocked = [&](const glm::dvec3& p) {
@@ -115,24 +110,22 @@ namespace perlin::entity {
             return true;
         }
 
-    }
-    namespace {
         // A server position for a falling block or primed TNT: the simulated path is pulled onto it
         // over a few ticks instead of jumping, and a large miss (a teleport, a missed motion packet) snaps.
-        bool ReceiveBallistic(Entity& e, const glm::dvec3& next, bool onGround) {
-            if (!e.ticked || BallisticKind(e) == kNotBallistic)
+        static bool receiveBallistic(Entity& e, const glm::dvec3& next, bool onGround) {
+            if (!e.ticked || motion::ballisticKind(e) == BallisticType::None)
                 return false;
             const glm::dvec3 miss = next - e.pos;
             if (e.fallHaveServer && e.fallTicksSince > 0 && !e.fallMotionFresh && !onGround &&
                 e.fallTicksSince <= motion::kMaxPredictionTicks && glm::dot(miss, miss) > 1.0) {
                 const auto displacement = next - e.fallLastServer;
                 glm::dvec3 v;
-                if (!e.javaEdition && e.ballistic == kPrimedTnt) {
+                if (!e.javaEdition && e.ballistic == BallisticType::PrimedTnt) {
                     // TNT moves after gravity, so the recovered next displacement
                     // already includes the gravity that the next tick will apply.
-                    v = motion::EndVelocity(displacement, e.fallTicksSince, {kTntGravity, kTntDrag, kTntDrag},
-                                            0);
-                    v.y += kTntGravity;
+                    v = motion::EndVelocity(displacement, e.fallTicksSince,
+                                            {motion::tntGravity, motion::tntDrag, motion::tntDrag}, 0);
+                    v.y += motion::tntGravity;
                 } else {
                     v = displacement / static_cast<double>(e.fallTicksSince);
                     v.y -= 0.04 * e.fallTicksSince * 0.5;
@@ -153,7 +146,8 @@ namespace perlin::entity {
             }
             // Mixing the new contact height with the old footprint can put
             // the actor inside a step. Reconcile all axes at a Bedrock landing.
-            if (glm::dot(miss, miss) > 4.0 || (onGround && !e.javaEdition && e.ballistic == kPrimedTnt)) {
+            if (glm::dot(miss, miss) > 4.0 ||
+                (onGround && !e.javaEdition && e.ballistic == BallisticType::PrimedTnt)) {
                 e.pos = e.prevPos = next;
                 e.fallCorrection = glm::dvec3(0.0);
             } else {
@@ -164,7 +158,7 @@ namespace perlin::entity {
             return true;
         }
 
-        void PlaceNow(Entity& e, const Entity::Lerp& to) {
+        static void placeNow(Entity& e, const Entity::Lerp& to) {
             e.pos = e.prevPos = to.pos;
             e.pitch = e.prevPitch = to.pitch;
             e.yaw = e.prevYaw = to.yaw;
@@ -173,7 +167,7 @@ namespace perlin::entity {
             e.hasQueued = false;
         }
 
-        void LerpTo(Entity& e, const Entity::Lerp& to) {
+        static void lerpTo(Entity& e, const Entity::Lerp& to) {
             if (!to.forceCompletion && e.lerp.forceCompletion && e.lerp.steps != 0) {
                 e.queued = to;
                 e.hasQueued = true;
@@ -182,8 +176,9 @@ namespace perlin::entity {
             e.lerp = to;
         }
 
-        void Receive(Entity& e, const glm::dvec3& next, float pitch, float yaw, float headYaw,
-                     EntityTracker::MoveKind kind, uint64_t ticks, bool forceCompletion, bool onGround) {
+        static void receive(Entity& e, const glm::dvec3& next, float pitch, float yaw, float headYaw,
+                            EntityTracker::MoveKind kind, uint64_t ticks, bool forceCompletion,
+                            bool onGround) {
             if (e.isPlayer && !e.javaEdition) {
                 // Some servers send only movement for sprint jumps. Compare wire positions
                 // before interpolation, so a delayed render frame cannot hide a landing.
@@ -210,13 +205,14 @@ namespace perlin::entity {
             const bool farTeleport =
                 kind == EntityTracker::MoveKind::Teleport && glm::dot(jump, jump) >= 0.25;
             if (kind != EntityTracker::MoveKind::Place && !farTeleport &&
-                ReceiveBallistic(e, next, onGround)) {
+                motion::receiveBallistic(e, next, onGround)) {
                 e.pitch = pitch;
                 e.yaw = yaw;
                 e.headYaw = headYaw;
                 return;
             }
-            if (IsProjectile(e) && e.ticked && kind != EntityTracker::MoveKind::Place && !farTeleport) {
+            if (motion::isProjectile(e) && e.ticked && kind != EntityTracker::MoveKind::Place &&
+                !farTeleport) {
                 const auto profile = *motion::Profile(e.type, e.javaEdition);
                 const glm::dvec3 delta = next - e.projLastServer;
                 const double dist2 = glm::dot(delta, delta);
@@ -265,13 +261,13 @@ namespace perlin::entity {
 
             if (kind == EntityTracker::MoveKind::Place || farTeleport || !e.ticked) {
                 e.projCorrection = glm::dvec3(0.0);
-                e.projHaveServer = IsProjectile(e);
+                e.projHaveServer = motion::isProjectile(e);
                 e.projLastServer = next;
                 e.projTicksSince = 0;
                 e.projWaterTicks = 0;
                 e.projBlocked = false;
                 e.projGrounded = onGround;
-                if (IsProjectile(e) && (kind == EntityTracker::MoveKind::Place || farTeleport)) {
+                if (motion::isProjectile(e) && (kind == EntityTracker::MoveKind::Place || farTeleport)) {
                     e.flightKnown = false;
                     e.arrowStopped = onGround;
                     e.arrowShakeTicks = 0;
@@ -279,7 +275,7 @@ namespace perlin::entity {
                         e.vel = glm::dvec3(0.0);
                 }
                 e.projMotionFresh = false;
-                e.fallHaveServer = BallisticKind(e) != kNotBallistic;
+                e.fallHaveServer = motion::ballisticKind(e) != BallisticType::None;
                 e.fallLastServer = next;
                 e.fallTicksSince = 0;
                 e.fallServerGrounded = onGround && e.fallHaveServer;
@@ -287,27 +283,28 @@ namespace perlin::entity {
                 if (e.fallServerGrounded)
                     e.vel.y = 0.0;
                 e.fallCorrection = glm::dvec3(0.0);
-                PlaceNow(e, to);
+                motion::placeNow(e, to);
             } else
-                LerpTo(e, to);
+                motion::lerpTo(e, to);
         }
     }
 
     void EntityTracker::Move(uint64_t rid, glm::dvec3 pos, float pitch, float yaw, float headYaw,
                              bool onGround, MoveKind kind, uint64_t ticks, bool forceCompletion) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it == entities.end())
+        const auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end())
             return;
         Entity& e = it->second;
         if (e.isItem && e.simulated) {
-            ItemServerUpdate(e, pos, onGround);
+            motion::itemServerUpdate(e, pos, onGround);
             return;
         }
         const glm::dvec3 next = e.isPlayer ? glm::dvec3(pos.x, pos.y - kPlayerEye, pos.z) : pos;
         if (e.dying && e.isPlayer && glm::dot(next - e.pos, next - e.pos) > 2.25)
             e.dying = false;
-        Receive(e, next, motion::SignedPitch(pitch), yaw, headYaw, kind, ticks, forceCompletion, onGround);
+        motion::receive(e, next, motion::SignedPitch(pitch), yaw, headYaw, kind, ticks, forceCompletion,
+                        onGround);
         e.onGround = onGround;
         motion::RepairTntContact(e, itemCollider, terrain);
         e.moveSerial++;
@@ -316,8 +313,8 @@ namespace perlin::entity {
     void EntityTracker::MoveJava(uint64_t rid, glm::dvec3 position, bool relative, bool hasPosition,
                                  std::optional<float> yaw, std::optional<float> pitch, bool onGround) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it == entities.end())
+        const auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end())
             return;
         auto& e = it->second;
         const auto base = e.haveNet ? e.netPos : e.pos;
@@ -328,30 +325,30 @@ namespace perlin::entity {
         if (e.isItem && e.simulated) {
             e.haveNet = true;
             e.netPos = next;
-            ItemServerUpdate(e, next, onGround);
+            motion::itemServerUpdate(e, next, onGround);
             return;
         }
         // A rotation-only packet is not a position correction for a moving projectile.
-        if (!hasPosition && (IsProjectile(e) || BallisticKind(e) != kNotBallistic)) {
+        if (!hasPosition && (motion::isProjectile(e) || motion::ballisticKind(e) != BallisticType::None)) {
             e.yaw = e.netYaw = nextYaw;
             e.pitch = e.netPitch = nextPitch;
             e.onGround = onGround;
-            if (onGround && IsProjectile(e)) {
+            if (onGround && motion::isProjectile(e)) {
                 e.projGrounded = true;
                 e.projCorrection = glm::dvec3(0.0);
                 e.vel = glm::dvec3(0.0);
             }
             return;
         }
-        Receive(e, next, nextPitch, nextYaw, head, MoveKind::Lerp, 3, false, onGround);
+        motion::receive(e, next, nextPitch, nextYaw, head, MoveKind::Lerp, 3, false, onGround);
         e.onGround = onGround;
         ++e.moveSerial;
     }
 
     void EntityTracker::CorrectJavaVehicle(uint64_t rid, glm::dvec3 pos, float yaw, float pitch) {
         std::lock_guard lock(mutex);
-        auto it = entities.find(rid);
-        if (it == entities.end())
+        auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end())
             return;
         auto& e = it->second;
         e.pos = e.prevPos = e.netPos = pos;
@@ -365,8 +362,8 @@ namespace perlin::entity {
     }
     void EntityTracker::SetJavaKnockbackResistance(uint64_t rid, double value) {
         std::lock_guard lock(mutex);
-        auto it = entities.find(rid);
-        if (it != entities.end() && it->second.javaEdition && std::isfinite(value))
+        auto it = actors->byRuntime.find(rid);
+        if (it != actors->byRuntime.end() && it->second.javaEdition && std::isfinite(value))
             it->second.javaKnockbackResistance = std::clamp(value, 0.0, 1.0);
     }
 
@@ -375,8 +372,8 @@ namespace perlin::entity {
             return false;
 
         std::lock_guard lock(mutex);
-        auto it = entities.find(target.runtimeId);
-        if (it == entities.end())
+        auto it = actors->byRuntime.find(target.runtimeId);
+        if (it == actors->byRuntime.end())
             return false;
 
         auto& current = it->second;
@@ -394,8 +391,8 @@ namespace perlin::entity {
                                            float yaw, float pitch, bool ground,
                                            std::optional<std::array<bool, 2>> paddles) {
         std::lock_guard lock(mutex);
-        auto it = entities.find(mount.runtimeId);
-        if (it == entities.end() || it->second.spawnSerial != mount.spawnSerial ||
+        auto it = actors->byRuntime.find(mount.runtimeId);
+        if (it == actors->byRuntime.end() || it->second.spawnSerial != mount.spawnSerial ||
             it->second.javaVehicleCorrectionSerial != mount.javaVehicleCorrectionSerial)
             return false;
 
@@ -416,8 +413,8 @@ namespace perlin::entity {
     }
     void EntityTracker::RotateJavaHead(uint64_t rid, float head) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it == entities.end())
+        const auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end())
             return;
         auto& e = it->second;
         e.headYaw = e.netHeadYaw = head;
@@ -429,7 +426,7 @@ namespace perlin::entity {
 
     void EntityTracker::SetJavaPlayerInfo(const std::string& uuid, const std::string& name, int mode) {
         std::lock_guard lock(mutex);
-        for (auto& [rid, e] : entities)
+        for (auto& [rid, e] : actors->byRuntime)
             if (e.isPlayer && e.uuid == uuid) {
                 e.javaEdition = true;
                 if (!name.empty())
@@ -441,7 +438,7 @@ namespace perlin::entity {
 
     void EntityTracker::SetJavaSkinParts(uint64_t rid, uint8_t parts) {
         std::lock_guard lock(mutex);
-        if (auto it = entities.find(rid); it != entities.end())
+        if (auto it = actors->byRuntime.find(rid); it != actors->byRuntime.end())
             it->second.javaSkinParts = parts & 0x7f;
     }
 
@@ -449,12 +446,13 @@ namespace perlin::entity {
                                   const float* pitch, const float* yaw, const float* headYaw, bool onGround,
                                   bool teleport, uint64_t ticks, bool forceCompletion) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it == entities.end())
+        const auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end())
             return;
         Entity& e = it->second;
         if (e.isItem && e.simulated) {
-            ItemServerUpdate(e, glm::dvec3(x ? *x : e.pos.x, y ? *y : e.pos.y, z ? *z : e.pos.z), onGround);
+            motion::itemServerUpdate(e, glm::dvec3(x ? *x : e.pos.x, y ? *y : e.pos.y, z ? *z : e.pos.z),
+                                     onGround);
             return;
         }
         if (!e.haveNet) {
@@ -465,22 +463,22 @@ namespace perlin::entity {
         }
         // Rotation-only deltas must not reset prediction or pull a projectile
         // back to its previous positional sample.
-        if (!x && !y && !z && (IsProjectile(e) || BallisticKind(e) != kNotBallistic)) {
+        if (!x && !y && !z && (motion::isProjectile(e) || motion::ballisticKind(e) != BallisticType::None)) {
             if (pitch)
                 e.pitch = e.netPitch = motion::SignedPitch(*pitch);
             if (yaw)
                 e.yaw = e.netYaw = *yaw;
             if (headYaw)
                 e.headYaw = e.netHeadYaw = *headYaw;
-            if (onGround && IsProjectile(e)) {
+            if (onGround && motion::isProjectile(e)) {
                 e.projGrounded = true;
                 e.projCorrection = glm::dvec3(0.0);
                 e.vel = glm::dvec3(0.0);
             }
-            if (BallisticKind(e) != kNotBallistic) {
+            if (motion::ballisticKind(e) != BallisticType::None) {
                 e.fallServerGrounded = onGround;
                 if (onGround) {
-                    if (BallisticKind(e) != kPrimedTnt)
+                    if (motion::ballisticKind(e) != BallisticType::PrimedTnt)
                         e.pos.y = e.prevPos.y = e.netPos.y;
                     e.vel.y = e.fallCorrection.y = 0.0;
                 }
@@ -489,14 +487,14 @@ namespace perlin::entity {
             motion::RepairTntContact(e, itemCollider, terrain);
             return;
         }
-        const bool keepContactY = !y && onGround && BallisticKind(e) == kPrimedTnt;
+        const bool keepContactY = !y && onGround && motion::ballisticKind(e) == BallisticType::PrimedTnt;
         const double lastWireY = e.netPos.y;
         const glm::dvec3 next(x ? *x : e.netPos.x,
                               y ? (e.isPlayer ? *y - kPlayerEye : *y) : (keepContactY ? e.pos.y : lastWireY),
                               z ? *z : e.netPos.z);
-        Receive(e, next, pitch ? motion::SignedPitch(*pitch) : e.netPitch, yaw ? *yaw : e.netYaw,
-                headYaw ? *headYaw : e.netHeadYaw, teleport ? MoveKind::Teleport : MoveKind::Lerp, ticks,
-                forceCompletion, onGround);
+        motion::receive(e, next, pitch ? motion::SignedPitch(*pitch) : e.netPitch, yaw ? *yaw : e.netYaw,
+                        headYaw ? *headYaw : e.netHeadYaw, teleport ? MoveKind::Teleport : MoveKind::Lerp,
+                        ticks, forceCompletion, onGround);
         if (keepContactY)
             e.netPos.y = lastWireY;
         e.onGround = onGround;
@@ -506,8 +504,8 @@ namespace perlin::entity {
 
     void EntityTracker::RotateHead(uint64_t rid, float pitch, float headYaw, bool onGround) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it == entities.end())
+        const auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end())
             return;
         Entity& e = it->second;
         e.prevPitch = e.pitch;
@@ -520,7 +518,9 @@ namespace perlin::entity {
 
     void EntityTracker::TickInterpolation() {
         std::lock_guard lock(mutex);
-        for (auto& [rid, e] : entities) {
+        const auto& pickups = actors->world.storage<ActorRegistry::Pickup>();
+        for (auto [handle, e] : actors->world.view<ActorRegistry::Actor>().each()) {
+            const bool collecting = pickups.contains(handle);
             e.prevPos = e.pos;
             e.prevPitch = e.pitch;
             e.prevYaw = e.yaw;
@@ -542,13 +542,15 @@ namespace perlin::entity {
                 --e.fuseTicks;
             if (e.arrowShakeTicks > 0)
                 --e.arrowShakeTicks;
-            if (e.isItem && e.simulated && !pickups.contains(rid)) {
+            if (e.isItem && e.simulated && !collecting) {
                 StepItemLocked(e);
                 continue;
             }
-            if (e.squishy < 0)
-                e.squishy = e.type == "minecraft:slime" || e.type == "minecraft:magma_cube" ? 1 : 0;
-            if (e.squishy == 1) {
+            if (e.squishy == MotionTrait::Unknown)
+                e.squishy = e.type == "minecraft:slime" || e.type == "minecraft:magma_cube"
+                                ? MotionTrait::Present
+                                : MotionTrait::Absent;
+            if (e.squishy == MotionTrait::Present) {
                 e.prevSquish = e.squish;
                 e.squish += (e.targetSquish - e.squish) * 0.5f;
                 if (e.onGround && !e.squishWasOnGround)
@@ -558,13 +560,13 @@ namespace perlin::entity {
                 e.squishWasOnGround = e.onGround;
                 e.targetSquish *= 0.6f;
             }
-            if (e.isSelf || e.localOnly || pickups.contains(rid))
+            if (e.isSelf || e.localOnly || collecting)
                 continue;
-            if (IsProjectile(e) && (e.projHaveServer || glm::dot(e.vel, e.vel) > 1e-8)) {
+            if (motion::isProjectile(e) && (e.projHaveServer || glm::dot(e.vel, e.vel) > 1e-8)) {
                 StepProjectileLocked(e);
                 continue;
             }
-            if (BallisticKind(e) != kNotBallistic) {
+            if (motion::ballisticKind(e) != BallisticType::None) {
                 StepBallisticLocked(e);
                 continue;
             }
@@ -597,12 +599,10 @@ namespace perlin::entity {
         }
     }
 
-}
-namespace perlin::entity {
     void EntityTracker::SetMotion(uint64_t rid, glm::dvec3 velocity, std::optional<bool> onGround) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it == entities.end())
+        const auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end())
             return;
 
         auto& e = it->second;
@@ -613,7 +613,7 @@ namespace perlin::entity {
         if (e.javaEdition)
             ++e.javaMotionSerial;
 
-        if (BallisticKind(e) != kNotBallistic) {
+        if (motion::ballisticKind(e) != BallisticType::None) {
             e.fallMotionFresh = true;
             if (onGround)
                 e.fallServerGrounded = *onGround;
@@ -624,10 +624,10 @@ namespace perlin::entity {
         }
         if (onGround) {
             e.onGround = *onGround;
-            if (*onGround && BallisticKind(e) != kNotBallistic && e.vel.y < 0.0)
+            if (*onGround && motion::ballisticKind(e) != BallisticType::None && e.vel.y < 0.0)
                 e.vel.y = 0.0;
         }
-        if (IsProjectile(e)) {
+        if (motion::isProjectile(e)) {
             const bool moving = glm::dot(velocity, velocity) >= 1e-8;
             // A zero spawn vector is not evidence against a subsequent position-only launch.
             e.projMotionFresh = e.javaEdition || moving || e.projHaveServer;
@@ -644,7 +644,7 @@ namespace perlin::entity {
             } else {
                 e.projBlocked = false;
                 if (!e.flightKnown)
-                    UpdateFlightAngles(e);
+                    motion::updateFlightAngles(e);
             }
             if (e.type == "minecraft:arrow") {
                 e.arrowStopped = !moving || e.projGrounded;
@@ -658,15 +658,15 @@ namespace perlin::entity {
 
     void EntityTracker::SetFuseLength(uint64_t rid, int ticks) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it != entities.end() && it->second.type == "minecraft:tnt")
+        const auto it = actors->byRuntime.find(rid);
+        if (it != actors->byRuntime.end() && it->second.type == "minecraft:tnt")
             it->second.fuseTicks = std::clamp(ticks, 0, 72000);
     }
 
     void EntityTracker::ArrowShake(uint64_t rid) {
         std::lock_guard lock(mutex);
-        const auto it = entities.find(rid);
-        if (it == entities.end() || it->second.type != "minecraft:arrow")
+        const auto it = actors->byRuntime.find(rid);
+        if (it == actors->byRuntime.end() || it->second.type != "minecraft:arrow")
             return;
         auto& e = it->second;
         e.arrowShakeTicks = 7;
@@ -759,7 +759,7 @@ namespace perlin::entity {
             e.projCorrection = glm::dvec3(0);
             return;
         }
-        UpdateFlightAngles(e);
+        motion::updateFlightAngles(e);
         e.pos = next;
         e.vel = motion::AdvanceVelocity(e.vel, p, water, e.javaEdition);
     }
@@ -768,8 +768,8 @@ namespace perlin::entity {
     // feet origin and sweeping each axis against real collision shapes.
     void EntityTracker::StepBallisticLocked(Entity& e) {
         e.fallTicksSince = std::min(e.fallTicksSince + 1, 1000000);
-        const bool tnt = e.ballistic == kPrimedTnt;
-        const double half = BallisticHalfWidth(e), height = BallisticHeight(e);
+        const bool tnt = e.ballistic == BallisticType::PrimedTnt;
+        const double half = motion::ballisticHalfWidth(e), height = motion::ballisticHeight(e);
         const auto corrected = e.pos + e.fallCorrection * 0.5;
         if (!itemCollider || (!e.javaEdition && (!terrain.Ready(e.pos, corrected, half) ||
                                                  !terrain.Ready(corrected, corrected + e.vel, half)))) {
@@ -819,7 +819,7 @@ namespace perlin::entity {
         if (e.fallServerGrounded)
             e.vel.y = 0.0;
         else if (tnt)
-            e.vel.y = e.javaEdition ? e.vel.y - 0.04 : static_cast<float>(e.vel.y) - kTntGravity;
+            e.vel.y = e.javaEdition ? e.vel.y - 0.04 : static_cast<float>(e.vel.y) - motion::tntGravity;
         else
             e.vel.y = (e.vel.y - 0.04) * 0.98;
         bool grounded = e.fallServerGrounded;
@@ -843,7 +843,7 @@ namespace perlin::entity {
         moveAxis(0);
         moveAxis(2);
         if (tnt && !e.javaEdition) {
-            glm::vec3 velocity = glm::vec3(e.vel) * kTntDrag;
+            glm::vec3 velocity = glm::vec3(e.vel) * motion::tntDrag;
             if (grounded)
                 velocity *= glm::vec3(0.7f, -0.5f, 0.7f);
             e.vel = velocity;

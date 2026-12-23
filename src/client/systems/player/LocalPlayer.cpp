@@ -2,13 +2,13 @@
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/model/EntityMotion.hpp"
-#include "world/movement/PerlinPowderSnow.hpp"
+#include "world/movement/PowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "network/java/JavaMovement.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
-#include "world/movement/PerlinScaffolding.hpp"
-#include "world/movement/PerlinSineTable.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/Scaffolding.hpp"
+#include "world/movement/SineTable.hpp"
+#include "world/movement/StatusEffect.hpp"
 #include "protocol/Packets.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
@@ -314,7 +314,7 @@ namespace perlin {
             state.x = pose.x;
             state.y = pose.y;
             state.z = pose.z;
-            if (session.IsJava()) {
+            if (session.gameEdition() == SessionEdition::Java) {
                 auto position = session.javaPlayer.Position();
                 state.x = position[0];
                 state.y = position[1];
@@ -352,7 +352,7 @@ namespace perlin {
             futureTeleports.clear();
             GameSession::ServerMotion ignored;
             while (session.TakeServerMotion(ignored)) {
-                if (session.IsJava())
+                if (session.gameEdition() == SessionEdition::Java)
                     ApplyServerMotion(session, camera, ignored);
             }
             history.clear();
@@ -376,9 +376,10 @@ namespace perlin {
                 flying = true;
                 // Java spectators are already flying (GameType.configurePlayerCapabilities);
                 // EntityPlayerSP only sends abilities when that flag was clear.
-                sendStartFlying = !session.IsJava() || !session.Player().IsFlying();
+                sendStartFlying =
+                    session.gameEdition() == SessionEdition::Bedrock || !session.Player().IsFlying();
             }
-        } else if (flying && !session.Player().MayFly() && !session.IsJava()) {
+        } else if (flying && !session.Player().MayFly() && session.gameEdition() == SessionEdition::Bedrock) {
             flying = false;
             sendStopFlying = true;
         }
@@ -394,7 +395,7 @@ namespace perlin {
         }
         LevelCollision world(session.NetLevel(), &blocks);
         int javaTicks = 0;
-        const bool javaMode = session.IsJava();
+        const bool javaMode = session.gameEdition() == SessionEdition::Java;
         if (!session.Loading().Initialized()) {
             accumulator = 0.0;
             previous = state;
@@ -421,8 +422,9 @@ namespace perlin {
             if (forcedPitch)
                 camera.pitch = *forcedPitch;
 
-            const float standEye =
-                static_cast<float>(session.IsJava() ? physics::java189::kEyeHeight : physics::kStandEye);
+            const float standEye = static_cast<float>(session.gameEdition() == SessionEdition::Java
+                                                          ? physics::java189::kEyeHeight
+                                                          : physics::kStandEye);
 
             const float javaSneakEye =
                 session.ServerProtocol() == 763 ? 1.27f : physics::java189::kSneakEyeHeight;
@@ -433,12 +435,15 @@ namespace perlin {
                     ? physics::java1122::EyeHeight(state, sneaking, session.Player().Sleeping(), gliding)
                 : (crawling || gliding || swimming || state.spinAttack)
                     ? static_cast<float>(physics::kCrawlEye)
-                : sneaking ? static_cast<float>(session.IsJava() ? javaSneakEye : physics::kSneakEye)
+                : sneaking
+                    ? static_cast<float>(session.gameEdition() == SessionEdition::Java ? javaSneakEye
+                                                                                       : physics::kSneakEye)
                 : session.Player().Sleeping() ? static_cast<float>(physics::kSleepEye)
                                               : standEye;
             eyeDropPrevious = eyeDrop;
-            eyeDrop =
-                session.IsJava() ? standEye - targetEye : (standEye - targetEye - eyeDrop) * 0.5f + eyeDrop;
+            eyeDrop = session.gameEdition() == SessionEdition::Java
+                          ? standEye - targetEye
+                          : (standEye - targetEye - eyeDrop) * 0.5f + eyeDrop;
         }
 
         if (placement.active) {
@@ -469,9 +474,11 @@ namespace perlin {
         const double y = previous.y + (state.y - previous.y) * t;
         const double z = previous.z + (state.z - previous.z) * t;
         eyeOffset =
-            static_cast<float>(session.IsJava() ? physics::java189::kEyeHeight : physics::kStandEye) -
-            (session.IsJava() ? eyeDrop
-                              : eyeDropPrevious + (eyeDrop - eyeDropPrevious) * static_cast<float>(t));
+            static_cast<float>(session.gameEdition() == SessionEdition::Java ? physics::java189::kEyeHeight
+                                                                             : physics::kStandEye) -
+            (session.gameEdition() == SessionEdition::Java
+                 ? eyeDrop
+                 : eyeDropPrevious + (eyeDrop - eyeDropPrevious) * static_cast<float>(t));
         const glm::dvec3 offset = correctionOffset.Sample(t);
         camera.x = static_cast<float>(x + offset.x);
         camera.y = static_cast<float>(y + offset.y) + eyeOffset;

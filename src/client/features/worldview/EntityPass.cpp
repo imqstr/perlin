@@ -111,7 +111,8 @@ namespace perlin::worldview {
         if (live || !firstPerson || PERLIN_ENV("PERLIN_PREVIEW_SELF"))
             entities.push_back(BuildSelfEntity(f));
         FilterEntitiesForReplay(entities);
-        if (live && live->IsJava() && cameraDetached && live->javaWorld.CameraEntity()) {
+        if (live && live->gameEdition() == SessionEdition::Java && cameraDetached &&
+            live->javaWorld.CameraEntity()) {
             auto eid = live->javaWorld.CameraEntity();
             std::erase_if(entities, [eid](const auto& e) {
                 return e.runtimeId == eid;
@@ -194,7 +195,7 @@ namespace perlin::worldview {
         self.runtimeId = 0xFFFFFFFFFFFF0001ull;
         self.type = "minecraft:player";
         self.isPlayer = self.isSelf = true;
-        self.javaEdition = live && live->IsJava();
+        self.javaEdition = live && live->gameEdition() == SessionEdition::Java;
         self.name = live ? live->PlayerName() : std::string("Perlin");
         if (live) {
             const auto actorFlags = live->Player().ActorFlags();
@@ -364,7 +365,8 @@ namespace perlin::worldview {
         (void)frameStart;
         ein.replay = replayCtl.Playing();
         ein.paused = f.localPaused && !ein.replay;
-        ein.javaProtocol = f.live && f.live->IsJava() ? f.live->ServerProtocol() : 0;
+        ein.javaProtocol =
+            f.live && f.live->gameEdition() == SessionEdition::Java ? f.live->ServerProtocol() : 0;
         ein.bedrockOffhandParity = f.live && f.live->BedrockOffhandParity();
         if (ein.replay) {
             ein.time = replayCtl.TimeMs() / 1000.0;
@@ -391,8 +393,8 @@ namespace perlin::worldview {
         ein.nametagBackground = options.nametagBackground;
         ein.nametagShadow = options.nametagShadow;
         ein.perlinBadges = options.perlinBadges;
-        ein.nametagDepth = fgActive > 1 && !(f.live && f.live->IsJava());
-        if (f.live && f.live->IsJava()) {
+        ein.nametagDepth = fgActive > 1 && !(f.live && f.live->gameEdition() == SessionEdition::Java);
+        if (f.live && f.live->gameEdition() == SessionEdition::Java) {
             ein.javaNameTag = [live = f.live](const entity::Entity& e, bool pointed, bool withinScoreRange,
                                               bool ridden) {
                 return live->javaWorld.NameTag(e, pointed, withinScoreRange, ridden);
@@ -442,7 +444,7 @@ namespace perlin::worldview {
             ein.cameraPitch = camera.pitch;
         }
         ein.worldTicks = worldTicks;
-        if (f.live && f.live->IsJava()) {
+        if (f.live && f.live->gameEdition() == SessionEdition::Java) {
             const auto border = f.live->javaWorld.Border();
             if (border.active)
                 ein.javaBorder = std::array<double, 4>{border.minX, border.minZ, border.maxX, border.maxZ};
@@ -474,7 +476,7 @@ namespace perlin::worldview {
                 if (f.live) {
                     if (f.live->Spectator() || f.live->World().DimensionChanging())
                         return ein;
-                    if (!f.live->IsJava() &&
+                    if (f.live->gameEdition() == SessionEdition::Bedrock &&
                         ui::GameModeFromProtocol(f.live->GameType()) == ui::GameMode::Adventure) {
                         const auto& hit = interaction.aimHit;
                         const auto id = f.live->NetLevel().GetBlock(hit.bx, hit.by, hit.bz);
@@ -761,7 +763,7 @@ namespace perlin::worldview {
         dataParticles.SetDensity(customDensity && !options.packParticles ? 0 : amount);
         particleLevel = &entityLevel;
         particle::WorldAccess pw;
-        if (live && live->IsJava() &&
+        if (live && live->gameEdition() == SessionEdition::Java &&
             live->ServerProtocol() == static_cast<int>(java::Version::Release1201)) {
             pw.entityPosition = [live](uint32_t id) -> std::optional<glm::dvec3> {
                 if (id == live->Movement().RuntimeId()) {

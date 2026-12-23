@@ -532,7 +532,7 @@ namespace perlin::screen {
         }
         if (wants(Page::World)) {
             m.Group(Page::World, "Game");
-            if (frame.live && !frame.live->IsJava())
+            if (frame.live && frame.live->gameEdition() == SessionEdition::Bedrock)
                 BuildWorldOptions(m, frame);
             else
                 m.rows.emplace_back("Available in a Bedrock world", "", -1.f, nullptr, false, true);
@@ -595,7 +595,7 @@ namespace perlin::screen {
                 row.numericInput = false;
             }
             if (page == Page::Video && row.keywords == "field of view camera") {
-                row.label = i18n::TrOr("options.fov", "Field of View");
+                row.label = i18n::TrOr("perlin.options.fieldOfView", "Field of View");
                 row.keywords += " fov";
             }
             if (row.label == "VSync")

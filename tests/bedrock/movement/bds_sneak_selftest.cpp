@@ -1,4 +1,4 @@
-#include "world/movement/PerlinSneak.hpp"
+#include "world/movement/Sneak.hpp"
 #include <bit>
 #include <cstdio>
 #include <fstream>

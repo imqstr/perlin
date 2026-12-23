@@ -1,7 +1,7 @@
 #include "util/Env.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/StatusEffect.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 
 #include <algorithm>

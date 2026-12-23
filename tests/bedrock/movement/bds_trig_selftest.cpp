@@ -1,4 +1,4 @@
-#include "world/movement/PerlinRelativeMovement.hpp"
+#include "world/movement/RelativeMovement.hpp"
 
 #include <array>
 #include <bit>

@@ -1,5 +1,5 @@
-#include "world/movement/PerlinPhysicsNumerics.hpp"
-#include "world/movement/PerlinSineTable.hpp"
+#include "world/movement/PhysicsNumerics.hpp"
+#include "world/movement/SineTable.hpp"
 
 #include <array>
 #include <bit>

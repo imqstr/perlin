@@ -1,5 +1,5 @@
 #include "client/systems/gfx/BedrockLighting.hpp"
-#include "world/movement/PerlinSineTable.hpp"
+#include "world/movement/SineTable.hpp"
 
 #include <algorithm>
 #include <array>

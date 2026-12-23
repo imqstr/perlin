@@ -131,8 +131,7 @@ namespace perlin::selftest {
             {
                 const auto pack = data.Path() / "form_pack";
                 std::filesystem::create_directories(pack / "ui");
-                std::ofstream(pack / "ui" / "_ui_defs.json")
-                    << R"({"ui_defs":["ui/server_form.json"]})";
+                std::ofstream(pack / "ui" / "_ui_defs.json") << R"({"ui_defs":["ui/server_form.json"]})";
                 std::ofstream(pack / "ui" / "server_form.json") << R"json({
                     "namespace": "server_form",
                     "third_party_server_screen": {
@@ -184,7 +183,8 @@ namespace perlin::selftest {
                 ui::SceneDoc scene;
                 float contentHeight = 0, viewHeight = 0;
                 t.Check(formUi.Build(model, 320, 240, 0, scene, contentHeight, viewHeight) &&
-                            ui::SceneHasText(scene, "Visible row") && !ui::SceneHasText(scene, "Reserved row"),
+                            ui::SceneHasText(scene, "Visible row") &&
+                            !ui::SceneHasText(scene, "Reserved row"),
                         "the integer button count lets a pack reserve entries outside the grid");
                 t.Check(ui::SceneHasText(scene, "Server title") && ui::SceneHasText(scene, "Server body"),
                         "simple form factory passes title and body to the pack's labels");
@@ -205,8 +205,8 @@ namespace perlin::selftest {
                 for (const auto state : {State::Idle, State::Checking, State::Pending, State::Downloading,
                                          State::Staged, State::Failed, State::Done, State::CheckFailed}) {
                     r.ports.refreshState = state;
-                    r.ports.refreshJob.stage = state == State::Downloading ? assets::Stage::Downloading
-                                                                           : assets::Stage::Idle;
+                    r.ports.refreshJob.stage =
+                        state == State::Downloading ? assets::Stage::Downloading : assets::Stage::Idle;
                     t.Check(!r.assetController.Update(r.hud, 800, 600) && !r.asset.IsOpen() &&
                                 r.titleScreen.IsOpen(),
                             "updates to installed resources run in the background without covering menus");
@@ -217,7 +217,8 @@ namespace perlin::selftest {
                 r.titleScreen.active = true;
                 r.ports.refreshState = BedrockSamples::RefreshState::Downloading;
                 r.ports.samplesJob.stage = assets::Stage::Downloading;
-                t.Check(r.assetController.Update(r.hud, 800, 600) && r.asset.signature.contains("Fonts and menu art"),
+                t.Check(r.assetController.Update(r.hud, 800, 600) &&
+                            r.asset.signature.contains("Fonts and menu art"),
                         "the first install still shows its download screen");
             }
             {

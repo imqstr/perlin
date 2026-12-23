@@ -83,7 +83,7 @@ another projection). Otherwise the doll view is removed and nothing changes.
 `io.perlin.client.PerlinHttp` uses `HttpURLConnection`, so Conscrypt TLS, the system and user CA
 stores, Private DNS, per-app VPNs, proxies and the network security config all apply. It handles
 redirects (POST becomes GET on 301, 302 and 303), decodes gzip and deflate, and streams downloads to
-file with progress and cancel through a shared direct buffer. `Http_android.cpp` calls it over JNI:
+file with progress and cancel through a shared direct buffer. `HttpAndroid.cpp` calls it over JNI:
 
 - it resolves the class through the activity's class loader, so worker threads can find it;
 - it keeps every call in its own local reference frame.

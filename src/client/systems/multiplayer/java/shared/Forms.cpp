@@ -471,9 +471,11 @@ namespace perlin {
         case LocalForm::Kind::Command: {
             if (!answered || !answer.IsArray() || answer.ArrayOrEmpty().size() < 3)
                 return true; // Cancel
-            const std::string command =
-                answer.ArrayOrEmpty()[0].IsString() ? answer.ArrayOrEmpty()[0].StringOrEmpty() : f.command.command;
-            const bool track = answer.ArrayOrEmpty()[2].IsBool() ? answer.ArrayOrEmpty()[2].BoolOr() : f.command.trackOutput;
+            const std::string command = answer.ArrayOrEmpty()[0].IsString()
+                                            ? answer.ArrayOrEmpty()[0].StringOrEmpty()
+                                            : f.command.command;
+            const bool track =
+                answer.ArrayOrEmpty()[2].IsBool() ? answer.ArrayOrEmpty()[2].BoolOr() : f.command.trackOutput;
             java::Writer p;
             p.String("MC|AdvCdm");
             p.Raw(java::CommandBlockPayload(f.command, command, track));
@@ -553,7 +555,8 @@ namespace perlin {
     bool java::Screens::RequestCompletion(const std::string& text) {
         auto& play = game.javaPlay;
 
-        if (!game.IsJava() || !game.loadProgress.Initialized() || text.empty() || text.size() > 1024)
+        if (game.gameEdition() == SessionEdition::Bedrock || !game.loadProgress.Initialized() ||
+            text.empty() || text.size() > 1024)
             return false;
         {
             std::lock_guard lock(game.worldExtraMutex);
@@ -621,7 +624,8 @@ namespace perlin {
     }
 
     bool java::Screens::RequestStatistics() {
-        if (!game.IsJava() || !game.javaPlay.modern || !game.loadProgress.Initialized())
+        if (game.gameEdition() == SessionEdition::Bedrock || !game.javaPlay.modern ||
+            !game.loadProgress.Initialized())
             return false;
 
         java::Writer request;

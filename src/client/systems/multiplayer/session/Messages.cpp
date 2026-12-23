@@ -17,7 +17,7 @@ namespace perlin {
     }
 
     bool GameSession::SendChat(const std::string& message) {
-        if (IsJava()) {
+        if (gameEdition() == SessionEdition::Java) {
             const auto text = java::OutgoingChat(message, javaPlay.modern ? 256 : 100);
             if (!text)
                 return false;
@@ -35,7 +35,7 @@ namespace perlin {
     }
 
     bool GameSession::SendScriptMessage(const std::string& id, const std::string& data) {
-        if (IsJava()) {
+        if (gameEdition() == SessionEdition::Java) {
             if (!id.starts_with("perlin:") || id.size() <= 7 || id.size() > 20 || data.size() > 32767)
                 return false;
             java::Writer msg;
@@ -50,7 +50,7 @@ namespace perlin {
     }
 
     bool GameSession::SendCommand(const std::string& command) {
-        if (IsJava())
+        if (gameEdition() == SessionEdition::Java)
             return SendChat(CommandLine(command));
         proto::CommandRequestPacket p;
         p.command = CommandLine(command);
@@ -73,7 +73,8 @@ namespace perlin {
     }
 
     bool GameSession::SendSkinUpdate() {
-        if (IsJava() || state != State::InGame || (!skin.hasSkin() && !skin.hasCape()))
+        if (gameEdition() == SessionEdition::Java || state != State::InGame ||
+            (!skin.hasSkin() && !skin.hasCape()))
             return false;
         proto::PlayerSkinPacket p;
         const int64_t ownUid = motionState.SelfUid();

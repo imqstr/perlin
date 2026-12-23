@@ -1,4 +1,4 @@
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "world/movement/StatusEffect.hpp"
 
 #include <array>
 #include <cstdio>

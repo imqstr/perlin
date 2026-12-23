@@ -45,7 +45,7 @@
 #include "util/Log.hpp"
 #include "client/systems/resources/Brand.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include "client/systems/sprites/PerlinBadge.hpp"
+#include "client/systems/sprites/ClientBadge.hpp"
 #include "util/Strings.hpp"
 #include "util/Angles.hpp"
 
@@ -346,7 +346,8 @@ namespace perlin::entity {
             // changing the projected endpoints or disabling depth testing.
             const float layer = outline && in.bedrockOutline
                                     ? 1.0f - static_cast<float>(std::min(pixel, 0.003))
-                                    : outline ? 0.99975586f : 1.0f;
+                                : outline ? 0.99975586f
+                                          : 1.0f;
             const glm::vec3 a = glm::vec3(l.a - in.camera) * layer, b = glm::vec3(l.b - in.camera) * layer;
             const glm::vec3 dir = b - a;
             const float length = glm::length(dir);

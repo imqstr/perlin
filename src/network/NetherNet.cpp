@@ -373,7 +373,7 @@ namespace perlin {
         if (!openFlag) {
             const auto* why = impl->signals->reason.load();
             lastError = cancelled && cancelled->load() ? "connection cancelled"
-                        : why ? why
+                        : why                          ? why
                               : "ReliableDataChannel timed out after 20s (check server UDP reachability)";
             Log("nethernet", "channel setup stopped after {} ms: {}", elapsedMs(), lastError);
             Disconnect();

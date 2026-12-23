@@ -1,4 +1,4 @@
-#include "world/movement/PerlinBlockSlowdown.hpp"
+#include "world/movement/BlockSlowdown.hpp"
 
 #include <array>
 #include <bit>

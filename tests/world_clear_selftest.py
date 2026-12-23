@@ -6,11 +6,11 @@ import re
 root = Path(__file__).resolve().parents[1]
 gpu = root / "src/client/systems/renderer/gpu"
 recording = (gpu / "passes/StageRecording.cpp").read_text(encoding="utf-8")
-post = (gpu / "RenderContext_rhi_post.cpp").read_text(encoding="utf-8")
-world = (gpu / "RenderContext_rhi_world.cpp").read_text(encoding="utf-8")
-frame = (gpu / "RenderContext_rhi.cpp").read_text(encoding="utf-8")
+post = (gpu / "RenderContextRhiPost.cpp").read_text(encoding="utf-8")
+world = (gpu / "RenderContextRhiWorld.cpp").read_text(encoding="utf-8")
+frame = (gpu / "RenderContextRhi.cpp").read_text(encoding="utf-8")
 frame += (gpu / "passes/Frame.cpp").read_text(encoding="utf-8")
-header = (gpu / "RenderContext_rhi.hpp").read_text(encoding="utf-8")
+header = (gpu / "RenderContextRhi.hpp").read_text(encoding="utf-8")
 tuner = (gpu / "DeviceTuner.hpp").read_text(encoding="utf-8")
 
 
@@ -53,6 +53,7 @@ assert "if (i) pass.depth.load = conduit::load_op::load;" in parallel
 for name in ("worldFillFrame", "fillClear", "DrawBackgroundFill", "Tunable::WorldFill"):
     assert name not in post + recording + world + frame + header + tuner, name
 # D3D12 stock trials require timestamps, no occlusion split, and single-pass fallback.
+world = " ".join(world.split())
 gate = function(world, "const bool stockD3D =", "const bool supported =")
 for condition in ("gpu.Api() == conduit::api::d3d12", "!nativeRay", "!packActive",
                   "!features.On(gpu::GpuFeatures::Occlusion)", "gpu.Caps().features.timestamp_queries",

@@ -11,6 +11,13 @@ if(NOT PERLIN_RELEASE_VERSION MATCHES "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[
 endif()
 project(Perlin VERSION "${PERLIN_RELEASE_VERSION}" LANGUAGES C CXX)
 
+include(cmake/EnTT.cmake)
+option(PERLIN_CORE_TESTS_ONLY "Build the standalone CPU regression suite with header dependencies only" OFF)
+if(PERLIN_CORE_TESTS_ONLY)
+    include(cmake/tests/Standalone.cmake)
+    return()
+endif()
+
 include(cmake/PerlinAndroidAbi.cmake)
 include(cmake/PerlinBsd.cmake)
 
@@ -111,6 +118,7 @@ include(cmake/PerlinProtocol.cmake)
 include(cmake/PerlinEmbed.cmake)
 
 include(cmake/PerlinApplication.cmake)
+target_link_libraries(Perlin PRIVATE EnTT::EnTT)
 include(cmake/PerlinUpdater.cmake)
 include(cmake/PerlinLink.cmake)
 include(cmake/PerlinRuntimeDxc.cmake)

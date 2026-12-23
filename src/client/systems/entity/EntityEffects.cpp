@@ -45,7 +45,7 @@
 #include "util/Log.hpp"
 #include "client/systems/resources/Brand.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
-#include "client/systems/sprites/PerlinBadge.hpp"
+#include "client/systems/sprites/ClientBadge.hpp"
 #include "util/Strings.hpp"
 #include "util/Angles.hpp"
 

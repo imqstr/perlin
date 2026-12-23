@@ -1,4 +1,4 @@
-#include "world/movement/PerlinBlockGeometry.hpp"
+#include "world/movement/BlockGeometry.hpp"
 
 #include <bit>
 #include <cstdio>

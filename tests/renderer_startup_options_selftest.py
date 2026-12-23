@@ -5,8 +5,8 @@ import re
 
 root = Path(__file__).resolve().parents[1]
 gpu = root / 'src/client/systems/renderer/gpu'
-source = (gpu / 'RenderContext_rhi.cpp').read_text(encoding='utf-8')
-header = (gpu / 'RenderContext_rhi.hpp').read_text(encoding='utf-8')
+source = (gpu / 'RenderContextRhi.cpp').read_text(encoding='utf-8')
+header = (gpu / 'RenderContextRhi.hpp').read_text(encoding='utf-8')
 
 # Queue depth is owned by backend defaults, not a removed user setting.
 assert 'lowLatencyRequested' not in header+source

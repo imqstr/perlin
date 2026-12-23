@@ -1,25 +1,25 @@
 #include "world/movement/PlayerCollision.hpp"
 #include <array>
 #include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/PerlinPhysicsNumerics.hpp"
-#include "world/movement/PerlinSineTable.hpp"
-#include "world/movement/PerlinWaterDrag.hpp"
-#include "world/movement/PerlinGliding.hpp"
-#include "world/movement/PerlinRelativeMovement.hpp"
-#include "world/movement/PerlinMoveFinalization.hpp"
-#include "world/movement/PerlinSupport.hpp"
-#include "world/movement/PerlinScaffolding.hpp"
-#include "world/movement/PerlinPowderSnow.hpp"
-#include "world/movement/PerlinFallDistance.hpp"
-#include "world/movement/PerlinWorldCollision.hpp"
-#include "world/movement/PerlinBlockGeometry.hpp"
-#include "world/movement/PerlinCollisionCache.hpp"
-#include "world/movement/PerlinBlockSlowdown.hpp"
-#include "world/movement/PerlinSneak.hpp"
-#include "world/movement/PerlinInsideQuery.hpp"
-#include "world/movement/PerlinJumpRequests.hpp"
-#include "world/movement/PerlinHoney.hpp"
-#include "world/movement/PerlinFluidState.hpp"
+#include "world/movement/PhysicsNumerics.hpp"
+#include "world/movement/SineTable.hpp"
+#include "world/movement/WaterDrag.hpp"
+#include "world/movement/Gliding.hpp"
+#include "world/movement/RelativeMovement.hpp"
+#include "world/movement/MoveFinalization.hpp"
+#include "world/movement/Support.hpp"
+#include "world/movement/Scaffolding.hpp"
+#include "world/movement/PowderSnow.hpp"
+#include "world/movement/FallDistance.hpp"
+#include "world/movement/WorldCollision.hpp"
+#include "world/movement/BlockGeometry.hpp"
+#include "world/movement/CollisionCache.hpp"
+#include "world/movement/BlockSlowdown.hpp"
+#include "world/movement/Sneak.hpp"
+#include "world/movement/InsideQuery.hpp"
+#include "world/movement/JumpRequests.hpp"
+#include "world/movement/Honey.hpp"
+#include "world/movement/FluidState.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -774,8 +774,8 @@ namespace perlin::physics {
         const float friction =
             flyFrictionOverride ? bds::FlyingHorizontalRetention(frame.grounded ? frame.blockFriction : 1.0f,
                                                                  flyFrictionOverride, attr.airDrag)
-            : frame.grounded    ? 0.91f * frame.blockFriction
-                                : 0.91f;
+            : frame.grounded ? 0.91f * frame.blockFriction
+                             : 0.91f;
         const double relSpeed = MovementAcceleration(in, attr, frame, water, lava);
 
         const JumpIntent jumpIntent = ApplyFluidAndScaffoldJump(s, in, gravity, water, lava);

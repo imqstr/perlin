@@ -1,7 +1,7 @@
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/renderer/SoftwareRayVolume.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
+#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
 
 #include "scene_test/Crowd.hpp"
 #include "scene_test/Samples.hpp"

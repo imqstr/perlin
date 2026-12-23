@@ -25,7 +25,7 @@ namespace perlin {
     }
 
     session::InventoryActions& GameSession::Inventory() {
-        if (IsJava())
+        if (gameEdition() == SessionEdition::Java)
             return javaInventory;
         return inventoryState;
     }
@@ -285,7 +285,7 @@ namespace perlin {
         }
         std::lock_guard lock(statusMutex);
         const int selected = std::clamp(inventory.selected, 0, 8);
-        if (IsJava()) {
+        if (gameEdition() == SessionEdition::Java) {
             const auto& item = useOffhand ? inventory.offhand : inventory.hotbar[selected];
             return javaPlay.modern && inventoryState.itemCooldowns.Active(item.name);
         }
@@ -337,7 +337,7 @@ namespace perlin {
     int GameSession::HeldItemEnchantLevel(int id) const {
         std::lock_guard lock(statusMutex);
         const int selected = std::clamp(inventory.selected, 0, 8);
-        if (IsJava()) {
+        if (gameEdition() == SessionEdition::Java) {
             for (const auto& [enchant, level] : inventory.hotbar[selected].enchants)
                 if (enchant == id)
                     return level;
@@ -361,7 +361,7 @@ namespace perlin {
     int GameSession::WaterWalkSpeedEnchant() const {
         std::lock_guard lock(statusMutex);
         int level = 0;
-        const int enchantment = IsJava() ? 8 : 7;
+        const int enchantment = gameEdition() == SessionEdition::Java ? 8 : 7;
         for (const auto& item : inventory.armor)
             for (const auto& [id, enchantLevel] : item.enchants)
                 if (id == enchantment)

@@ -1,5 +1,5 @@
 #include "client/systems/gfx/Frustum.hpp"
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
+#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/JavaPack.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>

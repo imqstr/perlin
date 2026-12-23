@@ -1,4 +1,4 @@
-#include "world/movement/PerlinVerticalMotion.hpp"
+#include "world/movement/VerticalMotion.hpp"
 
 #include <array>
 #include <bit>

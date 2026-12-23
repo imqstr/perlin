@@ -374,7 +374,7 @@ namespace perlin::screen {
             SubmitPackOverlay(
                 hud,
                 ui::BuildLanguageScreen(
-                    rows, selectedRow, i18n::TrOr("options.language", "Language"),
+                    rows, selectedRow, i18n::TrHeading("options.language", "Language"),
                     i18n::TrOr("perlin.language.subtitle", "Language translations may not be 100% accurate"),
                     i18n::TrOr("gui.done", "Done"), packUi.shaderScroll, guiW, guiH),
                 "language");
@@ -488,7 +488,7 @@ namespace perlin::screen {
             SubmitPackOverlay(
                 hud,
                 ui::BuildShaderScreen(
-                    rows, selectedRow, 0, i18n::TrOr("perlin.shaderPacks", "Shader Packs"),
+                    rows, selectedRow, 0, i18n::TrHeading("perlin.shaderPacks", "Shader Packs"),
                     i18n::TrOr("perlin.shaders.select", "Select"),
                     "+ " + i18n::TrOr("perlin.shaders.drag", "Drag and Drop Shader Packs to add"),
                     i18n::TrOr("perlin.shaders.openFolder", "Open Shader Pack Folder..."),

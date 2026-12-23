@@ -187,3 +187,6 @@ set_tests_properties(input_experiment_press_selftest PROPERTIES ENVIRONMENT "PER
 perlin_selftest(offhand_parity_selftest tests/offhand_parity_selftest.cpp)
 
 perlin_selftest(subchunk_queue_selftest tests/subchunk_queue_selftest.cpp)
+
+perlin_selftest(scoreboard_ranking_selftest tests/scoreboard_ranking_selftest.cpp)
+perlin_selftest(game_mode_selftest tests/game_mode_selftest.cpp)

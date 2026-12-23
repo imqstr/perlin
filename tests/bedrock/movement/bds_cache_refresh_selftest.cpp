@@ -1,4 +1,4 @@
-#include "world/movement/PerlinCollisionCache.hpp"
+#include "world/movement/CollisionCache.hpp"
 
 #include <bit>
 #include <cstdio>

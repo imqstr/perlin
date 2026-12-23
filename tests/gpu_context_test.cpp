@@ -1,7 +1,7 @@
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
+#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
 #include "client/systems/renderer/SoftwareRayVolume.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>

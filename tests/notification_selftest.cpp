@@ -21,8 +21,9 @@ int main() {
     assert(custom.Tick(start, {}, true, 10000).card);
     assert(custom.Tick(start + 5s, {}, true, 10000).remaining == .5f);
     assert(!custom.Tick(start + 10s, {}, true, 10000).card);
-    for (auto [w, h] : {std::pair{948, 490}, std::pair{1920, 1080}, std::pair{96, 64}, std::pair{320, 180},
-                        std::pair{720, 1280}, std::pair{1365, 767}, std::pair{3840, 2160}, std::pair{1280, 720}}) {
+    for (auto [w, h] :
+         {std::pair{948, 490}, std::pair{1920, 1080}, std::pair{96, 64}, std::pair{320, 180},
+          std::pair{720, 1280}, std::pair{1365, 767}, std::pair{3840, 2160}, std::pair{1280, 720}}) {
         const int scale = JavaGuiScale(w, h, 0);
         std::array<int, 2> previous{};
         for (int i = 0; i <= int(StartupStage::Ready); ++i) {
@@ -111,4 +112,24 @@ int main() {
     assert(!q.Tick(t + 52s, inventory).card);
     assert(!q.Tick(t + 53s).card);
     assert(q.Tick(t + 54s, title).remaining == .8f);
+
+    Notifications overflow;
+    for (int i = 0; i < 8; ++i) {
+        overflow.Push("Pending", std::to_string(i), NoticeKind::Plugin);
+    }
+    assert(!overflow.Full());
+    assert(overflow.Tick(t).card->body == "0");
+    assert(overflow.Full());
+    overflow.Push("Menu", "active", NoticeKind::Social);
+    assert(overflow.Tick(t + 1s, title).card->body == "active");
+    overflow.Push("HUD", "new");
+    assert(overflow.Tick(t + 2s, title).remaining == .8f);
+    overflow.ResetServer();
+    assert(!overflow.Full());
+    assert(overflow.Tick(t + 3s, title).remaining == .6f);
+    for (int i = 0; i < 40; ++i) {
+        overflow.Push("Menu", std::to_string(i), NoticeKind::Plugin);
+    }
+    assert(overflow.Tick(t + 4s, title).card->body == "active");
+    assert(overflow.Tick(t + 6s, title).card->body == "9");
 }

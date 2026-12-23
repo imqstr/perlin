@@ -6,7 +6,7 @@
 #include <thread>
 #include "client/systems/renderer/gpu/InstanceCoalescing.hpp"
 #include <chrono>
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
+#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/QueueOverlapPolicy.hpp"
 #include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
 #include "client/systems/renderer/gpu/SafeMode.hpp"

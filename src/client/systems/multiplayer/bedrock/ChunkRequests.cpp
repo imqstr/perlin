@@ -18,7 +18,7 @@ namespace perlin {
         {
             std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
             for (int i = 0; i < count; i++) {
-                auto key = std::make_tuple(dim, cx, firstSubY + i, cz);
+                auto key = bedrock::SubChunkQueue::Key{dim, cx, firstSubY + i, cz};
                 if (!requestedSlots.insert(key).second)
                     continue;
                 colPending[{cx, cz}]++;
@@ -59,11 +59,11 @@ namespace perlin {
         Log("chunk", "reload requested for {} columns", cols.size());
     }
 
-    void bedrock::ChunkPipeline::DropSlot(const std::tuple<int, int, int, int>& key,
+    void bedrock::ChunkPipeline::DropSlot(const bedrock::SubChunkQueue::Key& key,
                                           std::vector<std::pair<int, int>>& completed) {
         if (requestedSlots.erase(key) == 0)
             return;
-        const std::pair<int, int> column{std::get<1>(key), std::get<3>(key)};
+        const std::pair<int, int> column{key.x, key.z};
         const auto it = colPending.find(column);
         if (it != colPending.end() && --it->second <= 0) {
             colPending.erase(it);
@@ -76,7 +76,7 @@ namespace perlin {
             game.netLevel.MarkComplete(column.first, column.second);
     }
 
-    void bedrock::ChunkPipeline::CompleteRequest(const std::tuple<int, int, int, int>& key, bool retry) {
+    void bedrock::ChunkPipeline::CompleteRequest(const bedrock::SubChunkQueue::Key& key, bool retry) {
         std::vector<std::pair<int, int>> completed;
         {
             std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
@@ -278,14 +278,14 @@ namespace perlin {
                 std::unique_lock lk(game.loadProgress.reqMutex, std::try_to_lock);
                 if (!lk.owns_lock())
                     break;
-                const size_t allowance = session::SubChunkRequestAllowance(inflight.size(),
-                                                                          game.loadProgress.Initialized());
+                const size_t allowance =
+                    session::SubChunkRequestAllowance(inflight.size(), game.loadProgress.Initialized());
                 if (allowance == 0)
                     break;
                 const bool farOk = game.netLevel.lodOnlyCount.load() < 1500;
-                reqQueue.SetCenter(game.loadProgress.viewCenterChunk[0],
+                reqQueue.setCenter(game.loadProgress.viewCenterChunk[0],
                                    game.loadProgress.viewCenterChunk[1]);
-                reqQueueFar.SetCenter(game.loadProgress.viewCenterChunk[0],
+                reqQueueFar.setCenter(game.loadProgress.viewCenterChunk[0],
                                       game.loadProgress.viewCenterChunk[1]);
                 const auto discardStale = [&](bedrock::ChunkPipeline::NearestQueue& q) {
                     while (!q.empty() && !requestedSlots.contains(q.front()))
@@ -297,15 +297,14 @@ namespace perlin {
                 if (queue.empty() || (&queue == &reqQueueFar && !farOk))
                     break;
                 auto key = queue.front();
-                dimension = std::get<0>(key);
-                cx = std::get<1>(key);
-                firstY = std::get<2>(key);
-                cz = std::get<3>(key);
+                dimension = key.dimension;
+                cx = key.x;
+                firstY = key.y;
+                cz = key.z;
                 const int limit = static_cast<int>(std::min(kMaxBatch, allowance));
                 while (!queue.empty() && count < limit) {
                     const auto k = queue.front();
-                    if (std::get<0>(k) != dimension || std::get<1>(k) != cx || std::get<3>(k) != cz ||
-                        std::get<2>(k) != int64_t(firstY) + count)
+                    if (k.dimension != dimension || k.x != cx || k.z != cz || k.y != int64_t(firstY) + count)
                         break;
                     queue.pop();
                     if (!requestedSlots.contains(k))
@@ -325,7 +324,7 @@ namespace perlin {
             if (!game.Send(req)) {
                 std::lock_guard lock(game.loadProgress.reqMutex);
                 for (int j = 0; j < count; ++j) {
-                    const auto key = std::make_tuple(dimension, cx, firstY + j, cz);
+                    const auto key = bedrock::SubChunkQueue::Key{dimension, cx, firstY + j, cz};
                     inflight.erase(key);
                     if (requestedSlots.contains(key))
                         reqQueue.push(key);

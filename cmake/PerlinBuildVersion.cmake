@@ -39,7 +39,7 @@ else()
     set(_perlin_commit "")
 endif()
 set_property(SOURCE
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/platform/sdl/AppPlatform_SDL.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/platform/sdl/SdlAppPlatform.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/client/screen/screens/title/TitleController.cpp"
     APPEND PROPERTY COMPILE_DEFINITIONS
     "PERLIN_BUILD_CHANNEL=\"${_perlin_channel}\"" "PERLIN_TITLE_COMMIT=\"${_perlin_commit}\"")

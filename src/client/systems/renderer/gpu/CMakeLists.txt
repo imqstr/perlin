@@ -61,21 +61,21 @@ if(NOT TARGET perlin_gpu)
         terrain/Culling.cpp
         GpuChunkCull.cpp
         GpuFeatures.cpp
-        RenderContext_rhi.cpp
+        RenderContextRhi.cpp
         passes/Resources.cpp
         passes/DrawCommands.cpp
         passes/Frame.cpp
-        RenderContext_rhi_java.cpp
-        RenderContext_rhi_pack.cpp
-        RenderContext_rhi_post.cpp
+        RenderContextRhiJava.cpp
+        RenderContextRhiPack.cpp
+        RenderContextRhiPost.cpp
         passes/PostTargets.cpp
         passes/PostEffects.cpp
         passes/FrameGeneration.cpp
         passes/StageRecording.cpp
-        RenderContext_rhi_shadow.cpp
-        RenderContext_rhi_ui.cpp
-        RenderContext_rhi_skin.cpp
-        RenderContext_rhi_world.cpp
+        RenderContextRhiShadow.cpp
+        RenderContextRhiUi.cpp
+        RenderContextRhiSkin.cpp
+        RenderContextRhiWorld.cpp
         passes/Atlas.cpp
         passes/Sky.cpp
         ../../../../util/GraphicsDebugger.cpp)

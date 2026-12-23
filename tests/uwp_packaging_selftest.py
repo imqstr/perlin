@@ -222,12 +222,12 @@ assert close_body.index('nativePlayback.join();') < close_body.index('std::lock_
 # Exercise the same repository-wide portability gate used by CMake, including
 # the UWP-only code paths that are not compiled on Linux or desktop Windows.
 subprocess.run([sys.executable, str(root / 'tools/check_portability.py'), str(root)], check=True)
-rhi = (root / 'src/client/systems/renderer/gpu/RenderContext_rhi.cpp').read_text()
+rhi = (root / 'src/client/systems/renderer/gpu/RenderContextRhi.cpp').read_text()
 init = rhi.split('bool RenderContext_rhi::Initialize(', 1)[1].split('bool RenderContext_rhi::StartDevice(', 1)[0]
 assert 'PresentClearImage(*list, image)' in init and 'gpu.EndFrame();' in init
-frame = (root / 'src/client/application/PerlinFrame.cpp').read_text()
+frame = (root / 'src/client/application/RenderThread.cpp').read_text()
 assert frame.index('RoInitialize(RO_INIT_MULTITHREADED)') < frame.index('renderer->Initialize(*platform, options)')
-assert 'first game frame: HUD initialization' in frame
+assert 'first game frame: HUD initialization' in (root / 'src/client/application/FrameLoop.cpp').read_text()
 presentation = (root / 'src/client/systems/renderer/gpu/passes/Frame.cpp').read_text()
 assert 'first game swapchain Present returned' in presentation
 assert 'iphlpapi winhttp xaudio2)' in (root / 'cmake/PerlinLink.cmake').read_text()

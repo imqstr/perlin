@@ -1,7 +1,10 @@
 #pragma once
+#include <atomic>
+#include <shared_mutex>
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -23,11 +26,12 @@ namespace perlin::i18n {
             configured = false;
         }
 
-        const std::string& Language() const {
+        std::string Language() const {
+            std::shared_lock lock(mutex);
             return code;
         }
         uint64_t Version() const {
-            return version;
+            return version.load(std::memory_order_acquire);
         }
 
         bool Has(const std::string& key) const;
@@ -38,16 +42,17 @@ namespace perlin::i18n {
 
         std::vector<LanguageInfo> Languages() const;
 
+        static bool ParseJson(const std::string& text, std::unordered_map<std::string, std::string>& out);
         static void Parse(const std::string& text, std::unordered_map<std::string, std::string>& out);
         void LoadFromText(const std::string& primary, const std::string& fallback = std::string());
 
     private:
         void Load();
-        mutable std::mutex mutex;
+        mutable std::shared_mutex mutex;
         std::string root, data, code = "en_US", configuredCode;
-        std::unordered_map<std::string, std::string> primary, fallback;
+        std::unordered_map<std::string, std::string> strings;
         std::vector<LanguageInfo> languages;
-        uint64_t version = 1;
+        std::atomic<uint64_t> version{1};
         bool configured = false;
     };
 
@@ -58,7 +63,21 @@ namespace perlin::i18n {
         return Lang::Get().Tr(key, args);
     }
     inline std::string TrOr(const char* key, const char* fallback) {
-        std::string v = Tr(key);
-        return v == key ? std::string(fallback) : v;
+        std::string value;
+        if (!Lang::Get().Find(key, value) || value == key)
+            return fallback;
+        return value;
+    }
+
+    // Navigation labels have an ellipsis, but the destination title does not.
+    inline std::string TrHeading(const char* key, const char* fallback) {
+        auto text = TrOr(key, fallback);
+        for (const auto suffix : {std::string_view("..."), std::string_view("…")}) {
+            if (text.ends_with(suffix)) {
+                text.resize(text.size() - suffix.size());
+                break;
+            }
+        }
+        return text;
     }
 }

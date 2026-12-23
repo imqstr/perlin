@@ -67,7 +67,6 @@ add_executable(format_codes_selftest
     src/client/systems/model/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp
     src/util/Resources.cpp src/util/Paths.cpp)
 target_include_directories(format_codes_selftest PRIVATE src "${stb_SOURCE_DIR}")
 target_compile_features(format_codes_selftest PRIVATE cxx_std_23)
@@ -90,7 +89,6 @@ add_executable(form_entrance_selftest
     src/client/systems/model/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp
     src/util/Resources.cpp src/util/Paths.cpp)
 target_include_directories(form_entrance_selftest PRIVATE src "${stb_SOURCE_DIR}")
 target_compile_features(form_entrance_selftest PRIVATE cxx_std_23)
@@ -115,7 +113,6 @@ add_executable(json_chest_parity_selftest
     src/client/systems/model/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp
     src/util/Resources.cpp src/util/Paths.cpp)
 target_include_directories(json_chest_parity_selftest PRIVATE src "${stb_SOURCE_DIR}")
 target_compile_features(json_chest_parity_selftest PRIVATE cxx_std_23)
@@ -147,7 +144,6 @@ add_executable(hud_dump
     src/client/systems/model/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp
     src/util/Resources.cpp
     src/util/Paths.cpp)
 target_include_directories(hud_dump PRIVATE src "${stb_SOURCE_DIR}")
@@ -157,7 +153,7 @@ add_test(NAME hud_backdrop_rendering COMMAND hud_dump --backdrop-selftest)
 
 perlin_selftest(hud_text_background_selftest tests/hud_text_background_selftest.cpp
     src/client/ui/HudData.cpp src/util/JsonValue.cpp src/client/systems/i18n/Lang.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp src/client/systems/resources/ServerPackRegistry.cpp
+    src/client/systems/resources/ServerPackRegistry.cpp
     src/util/Resources.cpp src/util/Paths.cpp)
 
 add_executable(screen_dump
@@ -177,7 +173,6 @@ add_executable(screen_dump
     src/client/systems/model/EffectData.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp
     src/util/Resources.cpp
     src/util/Paths.cpp)
 target_include_directories(screen_dump PRIVATE src "${stb_SOURCE_DIR}")

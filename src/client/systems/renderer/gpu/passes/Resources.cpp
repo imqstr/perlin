@@ -5,7 +5,7 @@
 #include <thread>
 #include "client/systems/renderer/gpu/InstanceCoalescing.hpp"
 #include <chrono>
-#include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
+#include "client/systems/renderer/gpu/RenderContextRhi.hpp"
 #include "client/systems/renderer/gpu/QueueOverlapPolicy.hpp"
 #include "client/systems/renderer/gpu/CullWorkPolicy.hpp"
 #include "client/systems/renderer/gpu/SafeMode.hpp"
@@ -154,7 +154,7 @@ namespace perlin {
     }
 
     bool RenderContext_rhi::CreateStaticResources() {
-        if (features.On(gpu::GpuFeatures::GpuCull) && !terrain.Ready()) {
+        if (UseMultiDraw() && features.On(gpu::GpuFeatures::GpuCull) && !terrain.Ready()) {
             if (terrain.Init(gpu, meshes)) {
                 Log("render", "terrain is gpu-driven (compute culling, indirect count draws)");
             } else {
@@ -165,7 +165,7 @@ namespace perlin {
         }
         // Prefer compact-count terrain. Only allocate the fixed-slot fallback when
         // counted terrain is unavailable; do not pay for both buffers on every GPU.
-        if (!terrain.Ready() && !PERLIN_ENV("PERLIN_NO_GPU_CULL") && !fixedCull.Ready() &&
+        if (UseMultiDraw() && !terrain.Ready() && !PERLIN_ENV("PERLIN_NO_GPU_CULL") && !fixedCull.Ready() &&
             gpu::SafeModeLevel().load() == 0 && gpu.Caps().adapter.type != conduit::adapter_type::cpu) {
             if (!fixedCull.Init(gpu))
                 fixedCull.Shutdown();

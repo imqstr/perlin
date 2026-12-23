@@ -1,5 +1,5 @@
-#include "world/movement/PerlinFluidState.hpp"
-#include "world/movement/PerlinEntityMembership.hpp"
+#include "world/movement/FluidState.hpp"
+#include "world/movement/EntityMembership.hpp"
 
 #include <algorithm>
 #include <array>

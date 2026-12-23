@@ -131,7 +131,6 @@ add_executable(ui_conformance
     src/client/ui/SceneKit.cpp
     src/client/ui/Scene.cpp
     src/client/ui/HudData.cpp src/client/systems/text/FormatCodes.cpp src/client/systems/i18n/Lang.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/util/Resources.cpp
     src/util/Paths.cpp)
@@ -264,10 +263,8 @@ add_executable(audio_selftest
     src/client/systems/audio/SoundSystem.cpp src/client/systems/audio/Subtitles.cpp src/util/JsonValue.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp
     src/util/Resources.cpp
     src/util/Paths.cpp)
-target_compile_definitions(audio_selftest PRIVATE PERLIN_LANG_FILE="${CMAKE_SOURCE_DIR}/resources/localization/perlin_en_US.lang")
 target_include_directories(audio_selftest PRIVATE src "${glm_SOURCE_DIR}" "${stb_SOURCE_DIR}")
 target_link_libraries(audio_selftest PRIVATE SDL3::SDL3)
 if(PERLIN_UWP)
@@ -283,17 +280,17 @@ add_executable(lang_selftest
     src/client/systems/text/ChatFormat.cpp
     src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
-    src/client/systems/i18n/BuiltinEnglish.cpp
     src/util/JsonValue.cpp
     src/util/Resources.cpp
     src/util/Paths.cpp)
 target_include_directories(lang_selftest PRIVATE src)
 target_link_libraries(lang_selftest PRIVATE perlin_protocol)
 target_compile_features(lang_selftest PRIVATE cxx_std_23)
-add_test(NAME lang_selftest COMMAND lang_selftest "${CMAKE_SOURCE_DIR}/resources")
+add_test(NAME lang_selftest COMMAND lang_selftest "${CMAKE_SOURCE_DIR}/resources"
+    "${CMAKE_SOURCE_DIR}/tests/fixtures/localization")
 
 perlin_selftest(connection_messages_selftest tests/connection_messages_selftest.cpp
-    src/client/systems/i18n/Lang.cpp src/client/systems/i18n/BuiltinEnglish.cpp
+    src/client/systems/i18n/Lang.cpp
     src/client/systems/resources/ServerPackRegistry.cpp
     src/util/JsonValue.cpp
     src/util/Resources.cpp
@@ -318,3 +315,6 @@ add_test(NAME notification_experiment_selftest COMMAND notification_selftest)
 set_tests_properties(notification_experiment_selftest PROPERTIES ENVIRONMENT "PERLIN_UI_EXPERIMENTS=1")
 
 perlin_selftest(interaction_rules_selftest tests/interaction_rules_selftest.cpp)
+
+set_tests_properties(lang_selftest PROPERTIES ENVIRONMENT "PERLIN_RESOURCES=${CMAKE_SOURCE_DIR}/resources")
+perlin_selftest(world_icon_selftest tests/world_icon_selftest.cpp)

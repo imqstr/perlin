@@ -362,3 +362,8 @@ target_link_libraries(streaming_work_selftest PRIVATE Threads::Threads)
 perlin_selftest(metal_presentation_selftest tests/metal_presentation_selftest.cpp)
 
 perlin_selftest(crowd_render_selftest tests/crowd_render_selftest.cpp)
+
+perlin_selftest(actor_lifecycle_selftest tests/actor_lifecycle_selftest.cpp ${PERLIN_ENTITY_TRACKER_SOURCES})
+target_include_directories(actor_lifecycle_selftest PRIVATE "${glm_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(actor_lifecycle_selftest PRIVATE Threads::Threads)
+perlin_selftest(mesh_job_lease_selftest tests/mesh_job_lease_selftest.cpp)

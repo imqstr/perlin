@@ -26,3 +26,9 @@ include(cmake/tests/Movement.cmake)
 include(cmake/tests/Meshing.cmake)
 include(cmake/tests/AccountsAndPacks.cmake)
 include(cmake/tests/Mods.cmake)
+
+foreach(target IN ITEMS actor_lerp_selftest skin_lifetime_selftest fps_v6_selftest entity_render_selftest
+        molang_query_selftest emote_selftest entity_state_selftest parallel_snapshot_selftest
+        perlin_entity_scene actor_lifecycle_selftest screen_manager_selftest)
+    target_link_libraries(${target} PRIVATE EnTT::EnTT)
+endforeach()
