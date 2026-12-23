@@ -25,9 +25,13 @@ namespace perlin::movement {
     void followServerGlide(Query<Has<ServerGliding>, Without<Asleep, Flying, JavaVehicle>> gliders,
                            Change<Gliding> gliding);
 
-    void glideJava1201(
+    void endJava1201Glide(Query<Read<physics::State>, Read<StatusEffects>, Read<Gliding>,
+                                Maybe<ArmorFlyEnabled, Flying, Immobile, JavaVehicle, Passenger>>
+                              gliders,
+                          Change<Gliding> gliding);
+    void startJava1201Glide(
         Query<Read<physics::State>, Read<JumpInput>, Read<StatusEffects>, Has<ArmorFlyEnabled>,
-              Without<Flying, Immobile, JavaVehicle, Passenger>, Maybe<FlightRequest, ServerGliding>>
+              Without<Flying, Gliding, Immobile, JavaVehicle, Passenger>, Maybe<FlightRequest, ServerGliding>>
             actors,
         Change<Gliding> gliding, Change<GlideRequest> requests);
 }

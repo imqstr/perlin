@@ -23,10 +23,11 @@ namespace perlin::movement {
     void walkJava189(JavaWalkers<> walkers, Shared<JavaTerrain> terrain);
     void walkJava1122(JavaWalkers<Read<LookPitch>, Read<StatusEffects>, Maybe<Gliding>> walkers,
                       Shared<JavaTerrain> terrain);
-    void
-    walkJava1201(JavaWalkers<Read<LookPitch>, Read<StatusEffects>, Read<ArmorPerks>, Maybe<Gliding>> walkers,
-                 Shared<JavaTerrain> terrain, Change<Gliding> gliding, Change<Swimming> swimming,
-                 Change<Crawling> crawling, Change<Sneaking> sneaking);
+    void walkJava1201(JavaWalkers<Read<LookPitch>, Read<StatusEffects>, Read<ArmorPerks>,
+                                  Maybe<Crawling, Gliding, Swimming>>
+                          walkers,
+                      Shared<JavaTerrain> terrain, Change<Gliding> gliding, Change<Swimming> swimming,
+                      Change<Crawling> crawling, Change<Sneaking> sneaking);
 
     void boostGliders(Query<ReadWrite<physics::State>, Read<LookPitch>, Read<AttachedRockets>,
                             Without<BoatPassenger, Immobile, Passenger>>

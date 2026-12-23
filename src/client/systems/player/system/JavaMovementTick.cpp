@@ -43,9 +43,10 @@ namespace perlin::movement {
         constexpr System tick1201[]{
             system<sprintJava1201>,      system<ageFlightTaps>,      system<requestFlight>,
             system<applyFlightRequests>, system<settleControls>,     system<chargeHorseJump>,
-            system<glideJava1201>,       system<keepStill>,          system<boardBoats>,
-            system<rowJava1201Boats>,    system<sitInJava1201Boats>, system<takeSeats>,
-            system<walkJava1201>,        system<boostGliders>,       system<landFlight>,
+            system<endJava1201Glide>,    system<startJava1201Glide>, system<keepStill>,
+            system<boardBoats>,          system<rowJava1201Boats>,   system<sitInJava1201Boats>,
+            system<takeSeats>,           system<walkJava1201>,       system<boostGliders>,
+            system<landFlight>,
         };
 
         constexpr System afterMove1201[]{

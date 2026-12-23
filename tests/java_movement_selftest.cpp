@@ -272,6 +272,18 @@ namespace {
             check(!player.has<Flying>() && !player.has<GlideRequest>() && !player.has<Gliding>(),
                   "the jump that ends a 1.20.1 flight does not start to glide");
         }
+        {
+            Player player(Version::Release1201);
+            player.actors.emplace<ArmorFlyEnabled>(player.self);
+            player.fall();
+            player.tick({.jump = true});
+            player.board(JavaVehicle::Kind::Other);
+            player.actors.emplace<Passenger>(player.self, glm::dvec3{0.5, 40, 0.5});
+            player.tick();
+            player.actors.remove<JavaVehicle, Passenger>(player.self);
+            player.tick();
+            check(!player.has<Gliding>(), "a player who leaves a vehicle in the air does not glide on");
+        }
     }
 }
 

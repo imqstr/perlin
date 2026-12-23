@@ -27,10 +27,15 @@ namespace perlin::movement {
         }
     }
 
-    void
-    walkJava1201(JavaWalkers<Read<LookPitch>, Read<StatusEffects>, Read<ArmorPerks>, Maybe<Gliding>> walkers,
-                 Shared<JavaTerrain> terrain, Change<Gliding> gliding, Change<Swimming> swimming,
-                 Change<Crawling> crawling, Change<Sneaking> sneaking) {
+    void walkJava1201(JavaWalkers<Read<LookPitch>, Read<StatusEffects>, Read<ArmorPerks>,
+                                  Maybe<Crawling, Gliding, Swimming>>
+                          walkers,
+                      Shared<JavaTerrain> terrain, Change<Gliding> gliding, Change<Swimming> swimming,
+                      Change<Crawling> crawling, Change<Sneaking> sneaking) {
+        for (const auto [actor, state, controls, pitch, effects, armor] : walkers.each()) {
+            state.swimming = walkers.has<Swimming>(actor);
+            state.crawling = walkers.has<Crawling>(actor);
+        }
         swimming.clear();
         crawling.clear();
         for (const auto [actor, state, controls, pitch, effects, armor] : walkers.each()) {

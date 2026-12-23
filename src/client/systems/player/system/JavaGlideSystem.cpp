@@ -20,17 +20,29 @@ namespace perlin::movement {
         }
     }
 
-    void glideJava1201(
+    void endJava1201Glide(Query<Read<physics::State>, Read<StatusEffects>, Read<Gliding>,
+                                Maybe<ArmorFlyEnabled, Flying, Immobile, JavaVehicle, Passenger>>
+                              gliders,
+                          Change<Gliding> gliding) {
+        for (const auto [actor, state, effects, glide] : gliders.each()) {
+            if (!gliders.has<ArmorFlyEnabled>(actor) ||
+                gliders.hasAny<Flying, Immobile, JavaVehicle, Passenger>(actor) || state.onGround ||
+                state.inWater || effects.levitation) {
+                gliding.remove(actor);
+            }
+        }
+    }
+
+    void startJava1201Glide(
         Query<Read<physics::State>, Read<JumpInput>, Read<StatusEffects>, Has<ArmorFlyEnabled>,
-              Without<Flying, Immobile, JavaVehicle, Passenger>, Maybe<FlightRequest, ServerGliding>>
+              Without<Flying, Gliding, Immobile, JavaVehicle, Passenger>, Maybe<FlightRequest, ServerGliding>>
             actors,
         Change<Gliding> gliding, Change<GlideRequest> requests) {
-        gliding.clear();
         for (const auto [actor, state, jump, effects] : actors.each()) {
             if (state.onGround || state.inWater || effects.levitation) {
                 continue;
             }
-            if (state.gliding || actors.has<ServerGliding>(actor)) {
+            if (actors.has<ServerGliding>(actor)) {
                 gliding.put(actor);
             } else if (jump.pressed && !state.onClimbable && !actors.has<FlightRequest>(actor)) {
                 requests.put(actor, GlideRequest::Start);
