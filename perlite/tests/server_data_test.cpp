@@ -41,7 +41,7 @@ static bool Near(float a, float b) {
 
 static void TestShippedProperties(const std::string& root) {
     std::string shipped;
-    CHECK(file::Read(root + "/server.properties", shipped));
+    CHECK(perlin::file::Read(root + "/server.properties", shipped));
     // A Windows checkout may turn the line endings into CRLF; the server reads either.
     std::erase(shipped, '\r');
     // The file in the repository is exactly what a first start writes.
@@ -345,7 +345,7 @@ static void TestWaterlogging() {
 static void TestLegacyItemStackSizes() {
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / "perlite_legacy_item_stack_sizes";
-    CHECK(file::Write(dir / "items.json", R"([
+    CHECK(perlin::file::Write(dir / "items.json", R"([
         ["minecraft:cake", 1, 2, 0],
         ["minecraft:armor_stand", 2, 2, 0, 0],
         ["minecraft:bucket", 3, 2, 0],
@@ -355,8 +355,8 @@ static void TestLegacyItemStackSizes() {
         ["test:unlisted_item", 7, 2, 0]
     ])"));
     const std::string_view emptyBlobs("\0\0\0\0", 4);
-    CHECK(file::Write(dir / "item_components.bin", emptyBlobs));
-    CHECK(file::Write(dir / "block_properties.bin", emptyBlobs));
+    CHECK(perlin::file::Write(dir / "item_components.bin", emptyBlobs));
+    CHECK(perlin::file::Write(dir / "block_properties.bin", emptyBlobs));
 
     BedrockData files;
     std::string error;
@@ -468,8 +468,8 @@ int main(int argc, char** argv) {
         std::string err;
         CHECK(perlin::server::vanillapack::ExtractPack(zipPath, target, kept, err));
         std::string text;
-        CHECK(file::Read(target + "/entities/pig.json", text) && text == "new");
-        CHECK(file::Read(target + "/entities/cow.json", text) && text == "cow");
+        CHECK(perlin::file::Read(target + "/entities/pig.json", text) && text == "new");
+        CHECK(perlin::file::Read(target + "/entities/cow.json", text) && text == "cow");
         CHECK(std::filesystem::exists(target + "/shapes/anvil.json"));
         CHECK(std::filesystem::exists(target + "/structures/village/plains/a.nbt"));
         CHECK(std::filesystem::exists(target + "/structures/trial_chambers/c.nbt"));
@@ -496,7 +496,7 @@ int main(int argc, char** argv) {
         // The compiled shape reads the same as the JSON one of the same block.
         std::string compiled, id;
         std::vector<perlin::server::VoxelBox> boxes;
-        CHECK(file::Read(target + "/shapes/fence.json", compiled) &&
+        CHECK(perlin::file::Read(target + "/shapes/fence.json", compiled) &&
               perlin::server::VoxelShapes::ParseShape(compiled, id, boxes) && id == "minecraft:fence" &&
               boxes.size() == 1 && std::abs(boxes[0].min[0] - 0.375f) < 1e-6f &&
               std::abs(boxes[0].max[1] - 1.0f) < 1e-6f);
