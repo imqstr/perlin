@@ -35,36 +35,36 @@ env:
   CCACHE_COMPILERCHECK: content
 
 jobs:
+  # Work branches only build and test one platform. Main and pull requests build them all.
+  platforms:
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - id: list
+        env:
+          ALL: ${{ github.ref == 'refs/heads/main' || github.event_name != 'push' }}
+          PLATFORMS: |
+            [
+              {"name": "linux-x64", "os": "ubuntu-24.04", "test": true},
+              {"name": "linux-arm64", "os": "ubuntu-24.04-arm", "test": true},
+              {"name": "macos-arm64", "os": "macos-15", "test": true},
+              {"name": "macos-x64", "os": "macos-15-intel", "test": true},
+              {"name": "windows-x64", "os": "windows-latest", "test": true,
+               "triplet": "x64-windows-static", "msvc_arch": "x64"},
+              {"name": "windows-arm64", "os": "windows-latest", "test": false,
+               "triplet": "arm64-windows-static", "msvc_arch": "amd64_arm64", "clang_target": "aarch64-pc-windows-msvc"}
+            ]
+        run: echo "list=$(jq -c --argjson all "$ALL" 'if $all then . else .[:1] end' <<< "$PLATFORMS")" >> "$GITHUB_OUTPUT"
+
   native:
     name: ${{ matrix.name }}
+    needs: platforms
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: windows-x64
-            os: windows-latest
-            triplet: x64-windows-static
-            msvc_arch: x64
-            test: true
-          - name: windows-arm64
-            os: windows-latest
-            triplet: arm64-windows-static
-            msvc_arch: amd64_arm64
-            clang_target: aarch64-pc-windows-msvc
-            test: false
-          - name: linux-x64
-            os: ubuntu-24.04
-            test: true
-          - name: linux-arm64
-            os: ubuntu-24.04-arm
-            test: true
-          - name: macos-arm64
-            os: macos-15
-            test: true
-          - name: macos-x64
-            os: macos-15-intel
-            test: true
+        include: ${{ fromJSON(needs.platforms.outputs.list) }}
 
     steps:
       - uses: actions/checkout@v4
@@ -283,6 +283,7 @@ jobs:
 
   freebsd:
     name: freebsd-x64
+    if: ${{ github.ref == 'refs/heads/main' || github.event_name != 'push' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
