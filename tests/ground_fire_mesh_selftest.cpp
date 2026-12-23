@@ -209,6 +209,7 @@ int main() {
     level.SetBlock(-9, 1, 8, wall("none", "short", "short", "none", false));
     level.SetBlock(-6, 1, 8, wall("tall", "none", "none", "tall", false));
     level.SetBlock(-3, 1, 8, wall("none", "none", "short", "tall", true));
+    level.SetBlock(-15, 1, 8, wall("none", "none", "short", "none", false));
 
     Tessellator::SetCaptureQuadInfo(true);
     Tessellator mesh;
@@ -218,6 +219,10 @@ int main() {
     if (!CheckWall(mesh, -12, {4, 0, 4}, {12, 16, 12}) || !CheckWall(mesh, -9, {5, 0, 0}, {11, 14, 16}) ||
         !CheckWall(mesh, -6, {0, 0, 5}, {16, 16, 11}) || !CheckWall(mesh, -3, {0, 0, 4}, {12, 16, 16})) {
         std::cerr << "Fallback wall geometry or texture scale is incorrect\n";
+        return 1;
+    }
+    if (!CheckWall(mesh, -15, {4, 0, 4}, {12, 16, 16})) {
+        std::cerr << "The end of a wall lost its post\n";
         return 1;
     }
     if (!CheckFire(mesh, blocks, fire, -12, 1, 3)) {

@@ -68,7 +68,7 @@ namespace perlin::mesh_detail {
                 !pal.Name(id).contains("double")) {
                 g.slab = true;
                 g.slabTop = pal.StateString(id, "minecraft:vertical_half",
-                                           pal.StateString(id, "vertical_half", "bottom")) == "top";
+                                            pal.StateString(id, "vertical_half", "bottom")) == "top";
             }
             if (!g.slab && pal.HasState(id, "top_slot_bit") && pal.Name(id).ends_with("_slab") &&
                 !pal.Name(id).contains("double")) {
@@ -135,6 +135,7 @@ namespace perlin::mesh_detail {
         std::vector<const ModelEntry*> model = std::vector<const ModelEntry*>(65536, nullptr);
         std::vector<int8_t> modelKnown = std::vector<int8_t>(65536, 0);
         std::vector<int8_t> bambooKind = std::vector<int8_t>(65536, -1);
+        std::vector<uint16_t> wall = std::vector<uint16_t>(65536, 0);
         std::vector<uint32_t> stamp = std::vector<uint32_t>(65536, 0);
         uint32_t epoch = 1;
         uint32_t seenGlobal = 0;
@@ -162,6 +163,7 @@ namespace perlin::mesh_detail {
             leaves[id] = -1;
             modelKnown[id] = 0;
             bambooKind[id] = -1;
+            wall[id] = 0;
             model[id] = nullptr;
         }
     };
@@ -201,6 +203,27 @@ namespace perlin::mesh_detail {
             }
         }
         return kind;
+    }
+
+    // Bedrock leaves the post out of straight walls only, whatever the state says.
+    uint16_t ResolveWall(uint16_t id, BlockPalette& palette) {
+        const GeomInfo& geometry = GeomFor(id);
+        const auto& [east, west, south, north] = geometry.wallArm;
+        const bool straight = (east && west && !south && !north) || (south && north && !east && !west);
+        if (!geometry.wall || geometry.wallPost || straight)
+            return id;
+        IdMemo& memo = Memo();
+        memo.Touch(id);
+        uint16_t& resolved = memo.wall[id];
+        if (!resolved) {
+            auto states = palette.States(id);
+            for (auto& [name, value] : states)
+                if (name == "wall_post_bit")
+                    value.i = 1;
+            std::ranges::sort(states, {}, &std::pair<std::string, BlockPalette::StateValue>::first);
+            resolved = palette.Intern(BlockPalette::HashState(palette.Name(id), states));
+        }
+        return resolved;
     }
 
     uint16_t ResolveDoor(uint16_t self, uint16_t other, bool selfUpper) {

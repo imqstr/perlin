@@ -413,11 +413,15 @@ namespace perlin::mesh_detail {
                     return;
             }
         }
-        if (pass == 1 && textured && !cache.legacyJava && IsDoorId(id)) {
-            const bool upperHalf = BlockPalette::Instance().StateInt(id, "upper_block_bit", 0) != 0;
-            const int oy = upperHalf ? y - 1 : y + 1;
-            if (oy >= cache.yBase && oy < cache.yBase + cache.yRows)
-                id = ResolveDoor(id, cache.Get(x, oy, z), upperHalf);
+        if (!cache.legacyJava) {
+            BlockPalette& palette = BlockPalette::Instance();
+            if (pass == 1 && textured && IsDoorId(id)) {
+                const bool upperHalf = palette.StateInt(id, "upper_block_bit", 0) != 0;
+                const int oy = upperHalf ? y - 1 : y + 1;
+                if (oy >= cache.yBase && oy < cache.yBase + cache.yRows)
+                    id = ResolveDoor(id, cache.Get(x, oy, z), upperHalf);
+            }
+            id = ResolveWall(id, palette);
         }
         tess.SetLayer(RenderLayer::Cutout);
         const BlockAppearance* app = nullptr;
