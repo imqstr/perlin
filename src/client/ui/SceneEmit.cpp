@@ -1370,8 +1370,7 @@ namespace perlin::ui {
         const bool visualBackdrop =
             n.IsImage() || (n.type == "custom" && n.Str("renderer") == "gradient_renderer");
         const bool hideBackdrop =
-            visualBackdrop && ((emitLayout == EmitLayout::Hud && IsHudTextBackdrop(n.id, n.instanceKey)) ||
-                               (emitLayout == EmitLayout::Chest && IsContainerScreenBackdrop(n.id)));
+            visualBackdrop && emitLayout == EmitLayout::Hud && IsHudTextBackdrop(n.id, n.instanceKey);
         if (hideBackdrop) {
             // Keep any children, labels and input mappings on the original layout.
         } else if (n.IsImage()) {
@@ -1474,10 +1473,6 @@ namespace perlin::ui {
         }
         std::vector<SceneNode> hud = std::move(writer.Nodes());
         auto& out = result.scene.nodes;
-        if (layout == EmitLayout::Chest) {
-            SceneBuilder backdrop(out);
-            kit::ContainerBackdrop(backdrop, guiW, guiH);
-        }
         auto& first = layout == EmitLayout::Screen ? chat : hud;
         auto& second = layout == EmitLayout::Screen ? hud : chat;
         if (out.empty() && (first.empty() || second.empty())) {

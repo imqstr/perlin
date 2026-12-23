@@ -52,7 +52,5 @@ int main() {
     check(!IsHudTextBackdrop("title_background", "hud/boss_bar"));
     check(!IsHudTextBackdrop("heart_background", "hud/health"));
     check(!IsHudTextBackdrop("hotbar_background", "hud/hotbar"));
-    check(IsContainerScreenBackdrop("screen_background"));
-    check(!IsContainerScreenBackdrop("slot_background"));
     std::cout << checks << " shared backdrop and HUD checks passed\n";
 }

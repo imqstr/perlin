@@ -224,6 +224,22 @@ int main() {
         CHECK(nodes.back().src == "textures/static" && nodes.back().x == 48 && nodes.back().y == 38);
     }
     {
+        // The screen's own backdrop is the only one, as dark as the game draws it.
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "screen":{"type":"panel","size":[100,80],"controls":[
+                {"bg_no_safezone_screen_panel":{"type":"image","texture":"textures/ui/screen_background","alpha":0.4}}
+            ]}
+        })json"));
+        BuildReport report;
+        auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+        CHECK(tree);
+        auto root = EvaluateTree(*tree, ChestItems{}, UiServices{}, 100, 80);
+        const auto doc = SceneEmitter{}.Emit(*root, 100, 80, EmitLayout::Chest);
+        CHECK(doc.scene.nodes.size() == 1 && doc.scene.nodes.front().src == "textures/ui/screen_background");
+        CHECK(!SceneHasId(doc, "dim"));
+    }
+    {
         // $container_title is the raw container name, so packs can switch layouts on it.
         auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
             "namespace":"chest",
