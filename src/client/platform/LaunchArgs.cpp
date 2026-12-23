@@ -3,6 +3,7 @@
 #include "client/platform/WindowSize.hpp"
 #include "client/services/discord/DiscordRpc.hpp"
 #include "client/systems/storage/LinkedWorld.hpp"
+#include "util/FileIo.hpp"
 #include "util/Platform.hpp"
 
 #include <algorithm>
@@ -33,7 +34,8 @@ namespace perlin {
                 "  --headless           render offscreen without creating a window (desktop)\n"
                 "  --replay <file>      open a replay automatically\n"
                 "  --export             export replay with default settings and quit\n"
-                "  --export-config <json>  export replay using a settings file and quit\n"
+                "  --export-config <json>  export using a file of settings and shots, and quit; the\n"
+                "                       file may name the replay (see docs/HEADLESS.md)\n"
                 "  --keep-running       remain running after automatic export\n"
                 "  --headless-timeout <seconds>  quit with status 124 on timeout\n"
                 "  --logout             forget the saved Microsoft login\n"
@@ -82,7 +84,16 @@ namespace perlin {
                 args.width = size.width;
                 args.height = size.height;
             } else if (arg == "--export-config" && i + 1 < argc) {
-                args.exportConfig = argv[++i];
+                const std::string path = argv[++i];
+                std::string text, error;
+                if (!file::Read(path, text))
+                    error = "cannot read the file";
+                else if (replay::ParseRenderPlan(text, args.renderPlan, error))
+                    error.clear();
+                if (!error.empty()) {
+                    std::fprintf(stderr, "Invalid --export-config %s: %s\n", path.c_str(), error.c_str());
+                    std::exit(2);
+                }
                 args.exportRequested = true;
             } else if (arg == "--export")
                 args.exportRequested = true;
@@ -128,7 +139,9 @@ namespace perlin {
             return true;
         }
 
-        void ValidateLaunchArgs(const LaunchArgs& args) {
+        void ValidateLaunchArgs(LaunchArgs& args) {
+            if (args.replayPath.empty())
+                args.replayPath = args.renderPlan.replay;
             if ((args.exportRequested && args.replayPath.empty()) ||
                 (!args.replayPath.empty() && !args.server.empty()) ||
                 (args.headlessTimeout > 0 && !args.headless)) {

@@ -121,6 +121,14 @@ namespace {
         profiles.renderingStyle = "bedrock";
         CHECK(!profiles.BedrockLighting() && profiles.ActiveBetterGrass());
         options.ActiveLightingStyle() = "java";
+        {
+            Options exporting = options;
+            exporting.savedShaderPack = std::exchange(exporting.shaderPack, "for the export");
+            exporting.savedSceneDistance = std::exchange(exporting.renderDistance, 32);
+            exporting.Save();
+            const auto kept = Options::Load();
+            CHECK(kept.shaderPack == options.shaderPack && kept.renderDistance == options.renderDistance);
+        }
         CHECK(options.emotePages[0][0] == emotes::Id::Wave);
         options.SetKey(Action::Jump, {});
         options.SetKey(Action::Attack, {});

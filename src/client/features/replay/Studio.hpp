@@ -23,6 +23,7 @@
 #include "client/systems/replay/ReplayController.hpp"
 #include "client/systems/replay/ReplayTickClock.hpp"
 #include "client/systems/replay/OwnedJobs.hpp"
+#include "client/systems/replay/RenderPlan.hpp"
 #include "client/systems/replay/Timeline.hpp"
 #include "client/systems/replay/TimelineEditor.hpp"
 #include "client/ui/ChatLog.hpp"
@@ -93,6 +94,10 @@ namespace perlin::replay {
         void PublishAutomation();
         bool StartAutomationExport(const ExportConfig& cfg, bool screenshot, std::string& error);
         bool OpenAutomationReplay(const std::string& path, std::string& error);
+        // Exports one shot of a render plan with its own timeline. The project's timeline is set aside
+        // until FinishShots and never saved with the shot in it.
+        bool StartShot(const RenderShot& shot, ExportConfig cfg, std::string& error);
+        void FinishShots();
 
         void ToggleRecording(bool start);
         void FinishRecording(const char* why);
@@ -279,6 +284,7 @@ namespace perlin::replay {
             float roll = 0, fovOverride = -1;
         } replayUi;
         replay::Timeline timeline;
+        std::optional<replay::Timeline> projectTimeline; // set while a shot replaces it
         bool timelineDirty = false;
         struct KeyframeDefaults {
             Interp interpolation = Interp::Smooth;

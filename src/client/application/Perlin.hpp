@@ -175,10 +175,17 @@ namespace perlin {
         // One [perf] line every 10 s: fps, frame, cpu, gpu, bound, 1% low, resolution, renderer.
         void RecordPerfLine(const FrameContext& f, bool submitted);
         void FrameStep();
+        // An unattended run: opens the replay, exports the plan's shots in order, then quits.
         bool PumpBatch();
-        bool batchStarted = false;
-        bool batchExportReported = false;
-        Clock::time_point batchStart{};
+        bool PumpExports();
+        bool StopBatch(int code, const std::string& message);
+        void ApplyRenderSettings();
+        void RestoreRenderSettings();
+        struct Batch {
+            enum class Phase { Start, Shaders, Exports, Done } phase = Phase::Start;
+            Clock::time_point start{};
+            size_t started = 0, failed = 0;
+        } batch;
         void TearDownRenderThread();
         void BeginFrame(FrameContext& f);
         void ImportDroppedFiles();

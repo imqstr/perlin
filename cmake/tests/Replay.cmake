@@ -126,6 +126,24 @@ target_link_libraries(export_form_selftest PRIVATE miniz Threads::Threads)
 target_compile_features(export_form_selftest PRIVATE cxx_std_23)
 add_test(NAME export_form_selftest COMMAND export_form_selftest)
 
+add_executable(render_plan_selftest
+    tests/render_plan_selftest.cpp
+    tests/stb_write_impl.cpp
+    src/client/systems/replay/RenderPlan.cpp
+    src/client/systems/replay/Timeline.cpp
+    src/client/systems/replay/ExportConfig.cpp
+    src/client/systems/replay/AviWriter.cpp
+    src/client/systems/replay/Ffmpeg.cpp
+    src/client/systems/replay/LibavEncoder.cpp
+    src/client/systems/replay/Process.cpp
+    src/client/systems/replay/ReplayFormat.cpp
+    src/util/JsonValue.cpp
+    src/util/Paths.cpp)
+target_include_directories(render_plan_selftest PRIVATE src "${stb_SOURCE_DIR}")
+target_link_libraries(render_plan_selftest PRIVATE miniz Threads::Threads)
+target_compile_features(render_plan_selftest PRIVATE cxx_std_23)
+add_test(NAME render_plan_selftest COMMAND render_plan_selftest)
+
 add_executable(hud_feed_selftest
     tests/hud_feed_selftest.cpp
     src/client/ui/HudFeed.cpp)

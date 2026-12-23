@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -104,7 +105,9 @@ namespace perlin {
         bool discordJoin = true;
         bool eulaAccepted = false;
         int renderDistance = 8;
-        int savedSceneDistance = 0; // Runtime only. Keep scene overrides out of options.json.
+        // Runtime only. The player's own values while a scene or an export overrides them.
+        int savedSceneDistance = 0;
+        std::optional<std::string> savedShaderPack;
         float fov = 70.0f;
         float gamma = 0.5f;
         std::string shaderPack;

@@ -240,6 +240,8 @@ namespace perlin::selftest {
             r.options.shaderPack = "startuppack";
             r.manager.PollJavaPack(nullptr);
             t.Check(r.manager.JavaPackPending().empty(), "polling without a renderer does nothing");
+            t.Check(r.manager.ShaderPackState() == packs::PackManager::ShaderState::Loading,
+                    "the shader pack is not ready before anything can draw");
         }
         {
             Rig r;

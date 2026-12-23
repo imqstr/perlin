@@ -9,8 +9,6 @@
 #include "client/systems/resources/BedrockSamples.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Log.hpp"
-#include "util/FileIo.hpp"
-#include "util/JsonValue.hpp"
 #include "util/GamePerformance.hpp"
 #include "util/PerformancePolicy.hpp"
 #ifdef __ANDROID__
@@ -1063,58 +1061,6 @@ namespace perlin {
             frames = 0;
         }
         return submitted;
-    }
-
-    bool Perlin::PumpBatch() {
-        const auto stop = [this](int code, const std::string& message) {
-            Log("batch", "{}", message);
-            platform->exitCode = code;
-            platform->isRunning = false;
-            return false;
-        };
-        if (!batchStarted) {
-            batchStarted = true;
-            batchStart = Clock::now();
-            if (!args.replayPath.empty()) {
-                std::string error;
-                if (!replayStudio.OpenAutomationReplay(args.replayPath, error))
-                    return stop(1, error);
-                if (args.exportRequested) {
-                    replay::ExportConfig cfg;
-                    if (!args.exportConfig.empty()) {
-                        std::string text;
-                        json::Value value;
-                        if (!file::Read(args.exportConfig, text) || !json::Value::Parse(text, value, error) ||
-                            !value.IsObject())
-                            return stop(2, "Cannot read export settings: " + args.exportConfig + " " + error);
-                        if (const auto* format = value.Find("container");
-                            format &&
-                            (!format->IsString() || !replay::ffmpeg::FindContainer(format->StringOrEmpty())))
-                            return stop(2, "Unknown export container");
-                        cfg = replay::ExportConfig::FromJson(text);
-                    }
-                    if (!replayStudio.StartAutomationExport(cfg, false, error))
-                        return stop(1, error);
-                }
-                replayStudio.PublishAutomation();
-            }
-        }
-        if (args.headlessTimeout > 0 &&
-            std::chrono::duration<double>(Clock::now() - batchStart).count() >= args.headlessTimeout)
-            return stop(124, "Headless timeout expired");
-        if (args.exportRequested && !batchExportReported) {
-            const auto s = replayStudio.AutomationState();
-            if (s.exportState == abi::ReplayExportState::Succeeded) {
-                batchExportReported = true;
-                if (!args.keepRunning)
-                    return stop(0, "Export complete: " + s.exportPath);
-                Log("batch", "Export complete: {}", s.exportPath);
-            } else if (s.exportState == abi::ReplayExportState::Failed ||
-                       s.exportState == abi::ReplayExportState::Cancelled) {
-                return stop(1, "Export failed or cancelled: " + s.exportError);
-            }
-        }
-        return true;
     }
 
     void Perlin::PaceFrame(FrameContext& f) {

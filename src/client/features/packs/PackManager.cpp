@@ -183,6 +183,15 @@ namespace perlin::packs {
         }
     }
 
+    PackManager::ShaderState PackManager::ShaderPackState() const {
+        if (!renderer || !startupChecked || shaderSwitchDeferred || !javaPackPending.empty() ||
+            renderer->ShaderSwitchHolding() || renderer->JavaShaderPackLoad().active)
+            return ShaderState::Loading;
+        const bool java = renderer->JavaShaderPackActive() && renderer->JavaShaderPackError().empty();
+        return options.shaderPack.empty() || shaderPack.Active() || java ? ShaderState::Ready
+                                                                         : ShaderState::Failed;
+    }
+
     void PackManager::SettleShaderSwitch() {
         if (shaderSwitchDeferred) {
             // The snapshot is taken by the next rendered frame; never wait long for it.

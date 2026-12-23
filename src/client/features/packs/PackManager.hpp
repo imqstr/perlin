@@ -68,6 +68,9 @@ namespace perlin::packs {
         void ApplyTexturePacks();
         void CommitTexturePacks(const std::vector<std::string>& pending);
         void ApplyShaderPack();
+        enum class ShaderState { Loading, Ready, Failed };
+        // Whether the shader pack chosen in the options is the one drawing the world.
+        ShaderState ShaderPackState() const;
         void UnloadServerPacks(bool leavingLevel = false);
         void PollJavaPack(GameSession* live);
         // Applies a Java server resource pack once downloaded; removes it when the session ends.

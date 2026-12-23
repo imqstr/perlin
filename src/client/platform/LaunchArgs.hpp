@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <string>
 #include "client/systems/diagnostics/ProfileSettings.hpp"
+#include "client/systems/replay/RenderPlan.hpp"
 
 namespace perlin {
     struct LaunchArgs {
@@ -26,7 +27,7 @@ namespace perlin {
         // --size: the window's initial size, or the offscreen render size with --headless. 0 = default.
         int width = 0;
         int height = 0;
-        std::string exportConfig;
+        replay::RenderPlan renderPlan; // --export-config
         double headlessTimeout = 0;
         int controlPort = 0;
         double benchmarkSeconds = 0;

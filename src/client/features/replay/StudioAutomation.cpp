@@ -212,6 +212,34 @@ namespace perlin::replay {
         return true;
     }
 
+    bool Studio::StartShot(const RenderShot& shot, ExportConfig cfg, std::string& error) {
+        if (!replayCtl.Playing() || exportJob.active) {
+            error = "Open a replay first; only one export can run at a time";
+            return false;
+        }
+        if (shot.endMs > replayCtl.DurationMs()) {
+            error = "It ends after the replay, which lasts " + std::to_string(replayCtl.DurationMs() / 1000) +
+                    " seconds";
+            return false;
+        }
+        if (!projectTimeline)
+            projectTimeline = timeline;
+        timeline = shot.timeline;
+        timeline.scene = projectTimeline->scene;
+        replayCtl.cameraMode = timeline.camera.empty() ? CameraMode::Follow : CameraMode::Keyframes;
+        cfg.range = RangeMode::Custom;
+        cfg.customStartSec = shot.startMs / 1000;
+        cfg.customEndSec = shot.endMs / 1000;
+        cfg.nameTemplate = shot.name;
+        return StartAutomationExport(cfg, false, error);
+    }
+
+    void Studio::FinishShots() {
+        if (projectTimeline)
+            timeline = std::move(*projectTimeline);
+        projectTimeline.reset();
+    }
+
     abi::ReplayCommandInfo Studio::ExecuteAutomation(uint64_t ticket, const abi::ReplayActionData& req) {
         abi::ReplayCommandInfo result{ticket, true, false, {}, {}};
         const auto fail = [&](const std::string& message) {

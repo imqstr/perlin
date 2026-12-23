@@ -620,7 +620,7 @@ namespace perlin {
                       savedSceneDistance ? savedSceneDistance : renderDistance,
                       fov,
                       gamma,
-                      shaderPack,
+                      savedShaderPack.value_or(shaderPack),
                       mouseSensitivity,
                       invertMouse,
                       server,
