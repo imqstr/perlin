@@ -47,6 +47,8 @@ namespace perlin::attachable {
 
     struct BoneAnimation {
         Channel rotation, position, scale;
+        // "relative_to": {"rotation": "entity"} turns the bone apart from its parents.
+        bool entityRelativeRotation = false;
     };
 
     struct ParticleCue {

@@ -432,6 +432,38 @@ int main(int argc, char** argv) {
             CHECK(glm::length(hand - sleeve * restHand) < .001f);
         }
     }
+    {
+        attachable::AnimationLibrary clips;
+        clips.LoadAnimations(R"({"animations":{
+          "look":{"bones":{"head":{"relative_to":{"rotation":"entity"},"rotation":[20,10,0]}}},
+          "nod":{"bones":{"head":{"rotation":[20,10,0]}}},
+          "swing":{"bones":{"body":{"rotation":[0,30,0]}}}}})");
+        const auto headAim = [&](const char* head, float weight, attachable::Pose& pose) {
+            molang::Scope scope;
+            attachable::Apply(*clips.Find(head), scope, 0, weight, pose);
+            attachable::Apply(*clips.Find("swing"), scope, 0, 1, pose);
+            glm::mat4 world;
+            glm::vec3 pivot;
+            CHECK(attachable::BoneWorld(*baseGeometry, pose, "head", world, pivot));
+            return glm::mat3(world);
+        };
+        const auto same = [](const glm::mat3& a, const glm::mat3& b) {
+            return glm::length(a[0] - b[0]) + glm::length(a[1] - b[1]) + glm::length(a[2] - b[2]) < .001f;
+        };
+        const glm::mat3 aim(attachable::EulerZYX({20, 10, 0})), torso(attachable::EulerZYX({0, 30, 0}));
+        attachable::Pose swinging, nodding, unlooked;
+        CHECK(same(headAim("look", 1, swinging), aim)); // a swing turns the torso under the head
+        CHECK(same(headAim("nod", 1, nodding), torso * aim));
+        CHECK(same(headAim("look", 0, unlooked), torso));
+        PlayerPose java{};
+        java.head.rotation.x = .3f;
+        java.body.rotation.y = .2f;
+        CHECK(ApplyPlayerPose(java, baseGeometry, swinging));
+        glm::mat4 world;
+        glm::vec3 pivot;
+        CHECK(attachable::BoneWorld(*baseGeometry, swinging, "head", world, pivot));
+        CHECK(same(glm::mat3(world), glm::mat3(JavaRotation(java.head.rotation))));
+    }
     for (bool armor : {false, true}) {
         attachable::Geometry geometry = *baseGeometry;
         if (armor) {

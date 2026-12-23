@@ -172,6 +172,9 @@ namespace perlin::attachable {
                     BoneAnimation b;
                     if (const Json* r = anim.Find("rotation"))
                         ParseChannel(*r, b.rotation);
+                    const Json* relative = anim.Find("relative_to");
+                    const Json* frame = relative ? relative->Find("rotation") : nullptr;
+                    b.entityRelativeRotation = frame && frame->StringOr("") == "entity";
                     if (const Json* p = anim.Find("position"))
                         ParseChannel(*p, b.position);
                     if (const Json* s = anim.Find("scale"))
@@ -455,6 +458,7 @@ namespace perlin::attachable {
                 if (bone == "rightarm" || bone == "leftarm")
                     r.z *= gFirstPersonPose ? 1.0f : armZ;
                 x.rotation += r * weight;
+                x.entityRelativeRotation |= anim.entityRelativeRotation && weight != 0.0f;
             }
             if (anim.position.present) {
                 setThis(bindTranslation ? x.position + bindTranslation(bone) : x.position);

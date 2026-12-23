@@ -396,6 +396,8 @@ namespace perlin::entity::java {
                 xf.position =
                     glm::vec3(fit[3]) - b.pivot + glm::mat3(attachable::EulerZYX(rotation)) * b.pivot;
                 xf.scale = glm::vec3(1);
+                // The fit above already removed the parents' rotation.
+                xf.entityRelativeRotation = false;
             }
             world[i] = parent * glm::translate(glm::mat4(1), xf.position + b.pivot) *
                        attachable::EulerZYX(b.rotation + xf.rotation) * glm::scale(glm::mat4(1), xf.scale) *

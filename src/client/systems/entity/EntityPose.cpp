@@ -95,10 +95,17 @@ namespace perlin::entity {
             const auto refit = [&](const char* name, glm::vec3 fallbackPivot, float down, float extraX) {
                 auto& x = pose[name];
                 const glm::vec3 c = pivotOf(name, fallbackPivot);
+                const glm::mat4 lowered =
+                    glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -down, 0.0f)) * oldBody;
                 glm::vec3 rot = x.rotation;
                 rot.x += extraX;
-                const glm::mat4 desired = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -down, 0.0f)) *
-                                          oldBody * local(name, c, rot, x.position);
+                if (x.entityRelativeRotation) {
+                    // The torso does not turn this bone, only its joint moves.
+                    x.rotation = rot;
+                    x.position = glm::vec3(invNew * lowered * glm::vec4(c + x.position, 1.0f)) - c;
+                    return;
+                }
+                const glm::mat4 desired = lowered * local(name, c, rot, x.position);
                 const glm::mat4 fit = invNew * desired;
                 const float b = std::asin(std::clamp(-fit[0][2], -1.0f, 1.0f));
                 const float cc = std::atan2(fit[1][2], fit[2][2]);
@@ -679,6 +686,9 @@ namespace perlin::entity {
             pose["shoulders"].rotation = glm::vec3(
                 0.0f, std::clamp(v.limbAmount, 0.0f, 1.0f) * turned * turned * turned * 60.0f, 0.0f);
         }
+        // Emotes pose the head on the torso, so the look animation stops aiming it apart.
+        if (!nativePlayer && gesture.weight > 0 && !gesture.wave)
+            pose["head"].entityRelativeRotation = false;
         if (!classicPosed && gesture.weight > 0)
             gesture.Blend(pose["rightarm"].rotation, pose["leftarm"].rotation, pose["head"].rotation,
                           pose["body"].rotation, pose["rightleg"].rotation, pose["leftleg"].rotation);
