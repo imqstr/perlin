@@ -3,8 +3,6 @@
 #include "client/systems/player/component/ForwardPush.hpp"
 #include "client/systems/player/component/Gliding.hpp"
 #include "client/systems/player/component/Hungry.hpp"
-#include "client/systems/player/component/JavaTerrain.hpp"
-#include "client/systems/player/component/JavaVehicle.hpp"
 #include "client/systems/player/component/SneakInput.hpp"
 #include "client/systems/player/component/SprintInput.hpp"
 #include "client/systems/player/component/SprintTap.hpp"
@@ -13,6 +11,8 @@
 #include "client/systems/player/component/Swimming.hpp"
 #include "client/systems/player/component/java/SlowedByItem.hpp"
 #include "client/systems/player/component/java/SprintTimer.hpp"
+#include "client/systems/player/component/java/Terrain.hpp"
+#include "client/systems/player/component/java/Vehicle.hpp"
 #include "network/java/JavaMovement.hpp"
 #include "util/Ecs.hpp"
 

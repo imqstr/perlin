@@ -1,4 +1,4 @@
-#include "client/systems/player/system/JavaSeatSystem.hpp"
+#include "client/systems/player/system/java/SeatSystem.hpp"
 
 #include "world/movement/java/1.20.1/Physics.hpp"
 

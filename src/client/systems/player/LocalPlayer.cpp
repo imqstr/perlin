@@ -4,7 +4,7 @@
 #include "client/systems/player/component/FlightRequest.hpp"
 #include "client/systems/player/component/FlightTap.hpp"
 #include "client/systems/player/component/Spectator.hpp"
-#include "client/systems/player/system/JavaMovementTick.hpp"
+#include "client/systems/player/system/java/MovementTick.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"

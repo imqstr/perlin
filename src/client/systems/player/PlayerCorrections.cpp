@@ -6,7 +6,7 @@
 #include "client/systems/player/correction/MovementFlagCorrection.hpp"
 #include "client/systems/player/correction/PositionCorrection.hpp"
 #include "client/systems/player/correction/Replay.hpp"
-#include "client/systems/player/system/JavaSprintSystem.hpp"
+#include "client/systems/player/system/java/SprintSystem.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "util/Env.hpp"

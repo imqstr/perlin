@@ -1,4 +1,4 @@
-#include "client/systems/player/system/JavaBoatSystem.hpp"
+#include "client/systems/player/system/java/BoatSystem.hpp"
 
 #include "network/java/JavaMovement.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"

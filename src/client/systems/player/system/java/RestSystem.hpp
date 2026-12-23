@@ -1,8 +1,8 @@
 #pragma once
-#include "client/systems/player/component/Asleep.hpp"
-#include "client/systems/player/component/Immobile.hpp"
-#include "client/systems/player/component/JavaTerrain.hpp"
 #include "client/systems/player/component/Sprinting.hpp"
+#include "client/systems/player/component/java/Asleep.hpp"
+#include "client/systems/player/component/java/Immobile.hpp"
+#include "client/systems/player/component/java/Terrain.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::movement {

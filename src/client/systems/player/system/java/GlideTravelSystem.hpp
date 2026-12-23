@@ -1,7 +1,7 @@
 #pragma once
-#include "client/systems/player/component/AttachedRockets.hpp"
 #include "client/systems/player/component/Gliding.hpp"
-#include "client/systems/player/component/LookPitch.hpp"
+#include "client/systems/player/component/java/AttachedRockets.hpp"
+#include "client/systems/player/component/java/LookPitch.hpp"
 #include "client/systems/player/component/java/TravelsInLava.hpp"
 #include "client/systems/player/component/java/TravelsInWater.hpp"
 #include "client/systems/player/component/java/Weight.hpp"

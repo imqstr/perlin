@@ -1,4 +1,4 @@
-#include "client/systems/player/system/HorseJumpSystem.hpp"
+#include "client/systems/player/system/java/HorseJumpSystem.hpp"
 
 namespace perlin::movement {
     void chargeHorseJump(Query<ReadWrite<HorseJump>, Read<JumpInput>, Maybe<JavaVehicle>> riders,

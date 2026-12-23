@@ -1,8 +1,8 @@
 #pragma once
-#include "client/systems/player/component/JavaTerrain.hpp"
-#include "client/systems/player/component/JavaVehicle.hpp"
-#include "client/systems/player/component/MovingBlocks.hpp"
 #include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/java/MovingBlocks.hpp"
+#include "client/systems/player/component/java/Terrain.hpp"
+#include "client/systems/player/component/java/Vehicle.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::movement {

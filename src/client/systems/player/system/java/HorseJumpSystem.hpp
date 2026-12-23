@@ -1,7 +1,7 @@
 #pragma once
-#include "client/systems/player/component/HorseJump.hpp"
-#include "client/systems/player/component/JavaVehicle.hpp"
 #include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/component/java/HorseJump.hpp"
+#include "client/systems/player/component/java/Vehicle.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::movement {

@@ -1,7 +1,7 @@
 #pragma once
 #include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/Landed.hpp"
 #include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/java/Landed.hpp"
 #include "util/Ecs.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 

@@ -1,4 +1,4 @@
-#include "client/systems/player/system/JavaSprintSystem.hpp"
+#include "client/systems/player/system/java/SprintSystem.hpp"
 
 #include "world/movement/java/1.20.1/Physics.hpp"
 

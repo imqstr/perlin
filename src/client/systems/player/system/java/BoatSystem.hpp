@@ -1,11 +1,11 @@
 #pragma once
-#include "client/systems/player/component/BoatDriver.hpp"
-#include "client/systems/player/component/BoatPassenger.hpp"
-#include "client/systems/player/component/Immobile.hpp"
-#include "client/systems/player/component/JavaTerrain.hpp"
-#include "client/systems/player/component/JavaVehicle.hpp"
-#include "client/systems/player/component/RowedBoat.hpp"
-#include "client/systems/player/component/VehicleMove.hpp"
+#include "client/systems/player/component/java/BoatDriver.hpp"
+#include "client/systems/player/component/java/BoatPassenger.hpp"
+#include "client/systems/player/component/java/Immobile.hpp"
+#include "client/systems/player/component/java/RowedBoat.hpp"
+#include "client/systems/player/component/java/Terrain.hpp"
+#include "client/systems/player/component/java/Vehicle.hpp"
+#include "client/systems/player/component/java/VehicleMove.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::movement {

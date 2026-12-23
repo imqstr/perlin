@@ -2,10 +2,10 @@
 #include "client/systems/player/component/FlightRequest.hpp"
 #include "client/systems/player/component/FlightToggleEnabled.hpp"
 #include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/JavaTerrain.hpp"
 #include "client/systems/player/component/JumpInput.hpp"
 #include "client/systems/player/component/Spectator.hpp"
-#include "client/systems/player/system/JavaMovementTick.hpp"
+#include "client/systems/player/component/java/Terrain.hpp"
+#include "client/systems/player/system/java/MovementTick.hpp"
 
 #include <cstdio>
 #include <entt/entity/registry.hpp>

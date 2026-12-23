@@ -1,4 +1,4 @@
-#include "client/systems/player/system/JavaGlideSystem.hpp"
+#include "client/systems/player/system/java/GlideSystem.hpp"
 
 namespace perlin::movement {
     void requestJava1122Glide(Query<Read<physics::State>, Read<JumpInput>, Has<ArmorFlyEnabled>,

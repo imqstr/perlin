@@ -1,11 +1,11 @@
 #pragma once
-#include "client/systems/player/component/ArmorPerks.hpp"
 #include "client/systems/player/component/Flying.hpp"
 #include "client/systems/player/component/Gliding.hpp"
-#include "client/systems/player/component/JavaTerrain.hpp"
 #include "client/systems/player/component/JumpInput.hpp"
 #include "client/systems/player/component/SneakInput.hpp"
 #include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/java/ArmorPerks.hpp"
+#include "client/systems/player/component/java/Terrain.hpp"
 #include "client/systems/player/component/java/TravelsInLava.hpp"
 #include "client/systems/player/component/java/TravelsInWater.hpp"
 #include "client/systems/player/system/java/Walkers.hpp"

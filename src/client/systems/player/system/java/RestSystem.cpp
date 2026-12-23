@@ -1,4 +1,4 @@
-#include "client/systems/player/system/JavaRestSystem.hpp"
+#include "client/systems/player/system/java/RestSystem.hpp"
 
 #include "world/movement/java/1.12.2/Physics.hpp"
 
