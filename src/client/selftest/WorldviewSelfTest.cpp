@@ -196,6 +196,36 @@ namespace perlin::selftest {
                     "a server stop lowers the food during a held press");
         }
 
+        for (const bool javaSession : {false, true}) {
+            Rig r;
+            if (javaSession)
+                r.session->SelectJavaVersion(java::Version::Release189);
+            c.Check(r.session->IsJava() == javaSession, "the session speaks the edition under test");
+            r.hudState.hotbar[0].name = "minecraft:cooked_beef";
+            r.hudState.hotbar[0].count = 64;
+            r.hudState.food = 3;
+            r.input.SetCaptured(true);
+            r.input.OnMouseDown(Mouse::Right);
+            r.inputManager.Poll();
+            FrameContext f = r.Frame(0.05f, true);
+            for (int meal = 0; meal < 3; ++meal) {
+                bool animated = true;
+                for (r.heldItemTicks = 0; r.heldItemTicks < 32; ++r.heldItemTicks) {
+                    r.tick.TickGame(f);
+                    animated &= r.handRenderer.EatTicks() == r.heldItemTicks + 1;
+                }
+                c.Check(animated, "every item eaten in one press animates and sounds for its whole use");
+                r.heldItemTicks = -1;
+                r.tick.TickGame(f);
+                c.Equal(r.handRenderer.EatTicks(), 0, "the hand rests between two items");
+            }
+            r.heldItemTicks = 31;
+            r.tick.TickGame(f);
+            r.heldItemTicks = 0;
+            r.tick.TickGame(f);
+            c.Equal(r.handRenderer.EatTicks(), 1, "an item started on the tick the last one ends restarts");
+        }
+
         {
             Rig r;
             r.loop->waterVisionTime = 5;

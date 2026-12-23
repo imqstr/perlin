@@ -108,7 +108,6 @@ namespace perlin::worldview {
                     handIn.bedrockSwingTicks = hand::ModifiedSwingTicks(mainTicks, fast, slow);
                     handIn.bedrockOffSwingTicks = hand::ModifiedSwingTicks(offTicks, fast, slow);
                 }
-                handIn.survival = hudState.Survival();
                 handIn.sneaking = player.Sneaking();
                 handIn.offhandParity = live && live->BedrockOffhandParity();
                 handIn.useOff = live && live->UsingOffhand();
@@ -128,20 +127,9 @@ namespace perlin::worldview {
                 if ((handIn.java1122 || (handIn.offhandParity && userItem.name == "minecraft:shield")) &&
                     !previewUse)
                     handIn.useHeld = acceptedUse >= 0;
-                {
-                    const std::string& mn = userItem.name;
-                    const bool drink = mn == "minecraft:potion" || mn == "minecraft:milk_bucket" ||
-                                       mn == "minecraft:honey_bottle" || mn == "minecraft:ominous_bottle";
-                    const bool always =
-                        mn == "minecraft:golden_apple" || mn == "minecraft:enchanted_golden_apple" ||
-                        mn == "minecraft:chorus_fruit" || drink || mn == "minecraft:suspicious_stew";
-                    const bool consumable = ui::IsFood(mn);
-                    handIn.eating =
-                        consumable && (previewUse || (handIn.survival && handIn.useHeld &&
-                                                      (always || ui::CanEatNow(mn, hudState.food))));
-                    if (!handIn.javaEdition && consumable)
-                        handIn.consumeTicks = previewUse ? handRenderer.EatTicks() : acceptedUse;
-                }
+                // The slowdown follows the accepted use too, so the hand and the sound cannot end before it.
+                if (ui::IsFood(userItem.name))
+                    handIn.consumeTicks = previewUse ? handRenderer.EatTicks() % 32 : acceptedUse;
                 modHost.HandTickHook(abi::Event::BeforeHandTick);
                 handRenderer.Tick(handIn, modHost.ModHand());
                 modHost.HandTickHook(abi::Event::AfterHandTick);

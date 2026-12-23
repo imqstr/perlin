@@ -46,11 +46,9 @@ namespace perlin {
             float yaw = 0;
             float pitch = 0;
             ui::HudItem main, off;
-            bool survival = true;
             bool sneaking = false;
             bool useHeld = false;
-            bool eating = false;
-            int consumeTicks = -1;
+            int consumeTicks = -1; // since the current food was started, -1 when nothing is being eaten
             bool useOff = false;
             bool javaEdition = false;
             bool java1122 = false;
@@ -294,7 +292,6 @@ namespace perlin {
         bool useHeld = false;
         int eatTicks = 0;
         int consumeTicks = -1;
-        bool eatLatched = false;
         int usedTicks = 0;
         std::string usedItemName;
         int usedItemSlot = -1;

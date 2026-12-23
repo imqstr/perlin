@@ -975,7 +975,7 @@ namespace perlin {
                                                                      equip, in.aspect, !rightArm);
             } else if (!nativeConsume && eatTicks > 0 && activeHand && consumable) {
                 const float remaining = 32.0f - (static_cast<float>(eatTicks) + in.partial) + 1.0f;
-                const float f0 = remaining / 32.0f;
+                const float f0 = std::max(0.0f, remaining / 32.0f);
                 if (f0 < 0.8f)
                     m = m * T(0.0f, std::fabs(std::cos(remaining / 4.0f * kPi) * 0.1f), 0.0f);
                 const float f3 = 1.0f - std::pow(f0, 27.0f);

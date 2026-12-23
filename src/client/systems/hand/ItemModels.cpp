@@ -181,16 +181,8 @@ namespace perlin {
         showSwing = s.swing;
         attackStrengthTicker++;
 
-        if (!in.eating)
-            eatLatched = false;
-        if (in.eating && !eatLatched) {
-            if (++eatTicks > 32) {
-                eatTicks = 0;
-                eatLatched = true;
-            }
-        } else {
-            eatTicks = 0;
-        }
+        // A held button starts the next item by itself: its clock restarts lower than the last one.
+        eatTicks = in.consumeTicks < 0 ? 0 : in.consumeTicks < consumeTicks ? 1 : eatTicks + 1;
         consumeTicks = in.consumeTicks;
         {
             const auto is = [](const ui::HudItem& i, const char* n) {
