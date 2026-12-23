@@ -602,12 +602,8 @@ namespace perlin::server {
                                       Session* shooter, double x, double z) {
         if (target.kind != actorkind::Mob || target.projectile || target.deathTime || IsDragon(target))
             return false;
-        const std::string_view name = target.def->id;
-        const bool undead = name.contains("zombie") || name.contains("skeleton") ||
-                            name == "minecraft:husk" || name == "minecraft:drowned" ||
-                            name == "minecraft:stray" || name == "minecraft:bogged" ||
-                            name == "minecraft:phantom" || name == "minecraft:wither";
-        const bool poisonImmune = undead || name == "minecraft:spider" || name == "minecraft:cave_spider";
+        const bool undead = std::string_view(target.def->families).contains("undead");
+        const bool poisonImmune = undead || (target.def->flags & mobflag::Spider) != 0;
         bool applied = false;
         for (const auto& e : potions::kEffects)
             if (e.meta == meta) {
