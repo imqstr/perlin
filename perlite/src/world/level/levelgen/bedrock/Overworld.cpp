@@ -14,12 +14,6 @@ namespace perlin::server::bedrock {
         uint8_t TableIndexOf(int biomeId);
     }
 
-    std::string PackFolder(const ServerConfig& config) {
-        if (config.vanillaPackResolved)
-            return config.resolvedVanillaPack;
-        return {};
-    }
-
     struct OverworldBackend::Caches {
         struct Shard {
             std::mutex mutex;
@@ -41,9 +35,7 @@ namespace perlin::server::bedrock {
 
     std::unique_ptr<OverworldBackend> OverworldBackend::Create(const ServerConfig& config,
                                                                std::string& error) {
-        const std::string folder = PackFolder(config);
-        // Explicit reference fixtures can still exercise the pack parser; normal worlds use native rules.
-        auto pack = folder.empty() ? Pack::Builtin() : Pack::Load(folder, error);
+        auto pack = config.referencePack.empty() ? Pack::Builtin() : Pack::Load(config.referencePack, error);
         if (!pack)
             return nullptr;
         std::unique_ptr<OverworldBackend> b(new OverworldBackend());
@@ -64,8 +56,7 @@ namespace perlin::server::bedrock {
         LogInfo("Bedrock feature rules: " + std::to_string(b->FeatureRuleCount()) + " supported, " +
                 std::to_string(b->UnsupportedFeatureRuleCount()) + " unsupported");
         if (config.generateStructures) {
-            auto store = structure::TemplateStore::Find(
-                config.structurePack.empty() ? folder : config.structurePack, config.dataDir);
+            auto store = structure::TemplateStore::Find(config.referencePack, config.dataDir);
             structure::WorldProbe probe;
             probe.seed = b->seed;
             auto* self = b.get();

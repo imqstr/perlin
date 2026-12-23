@@ -100,7 +100,6 @@ namespace {
         config.dataDir = dir.string();
         config.levelName = "Storage Test";
         config.generator = "flat";
-        config.terrainBackend = "cpu";
         config.loopbackOnly = true;
         config.worldStorage = "leveldb";
         config.seed = 424242;

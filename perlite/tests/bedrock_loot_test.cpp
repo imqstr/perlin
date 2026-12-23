@@ -53,8 +53,6 @@ int main(int argc, char** argv) {
     cfg.generator = "flat";
     cfg.loopbackOnly = true;
     cfg.worldStorage = "none";
-    cfg.downloadVanillaPack = false;
-    cfg.downloadStructures = false;
     cfg.dataDir = (dir / "world").string();
     cfg.maxThreads = 2;
     Server s(cfg);

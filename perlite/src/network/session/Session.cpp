@@ -23,10 +23,6 @@ namespace perlin::server {
         if (state == State::Closed)
             return;
         const ServerConfig& cfg = server.Config();
-        if (!cfg.debugSkipPackets.empty() &&
-            std::find(cfg.debugSkipPackets.begin(), cfg.debugSkipPackets.end(), id) !=
-                cfg.debugSkipPackets.end())
-            return;
         if (cfg.debugLogPackets && state != State::InGame)
             LogInfo(name + " <- packet " + std::to_string(id) + " (" + std::to_string(body.size()) +
                     " bytes)");

@@ -105,7 +105,7 @@ namespace perlin::server {
     // already. Touches only the entry, so different chunks can be prepared on different threads.
     void Session::PrepareChunk(ChunkEntry& entry, ChunkPos pos) {
         const ServerConfig& cfg = server.Config();
-        if (cfg.debugLogPackets || !cfg.debugSkipPackets.empty())
+        if (cfg.debugLogPackets)
             return;
         const uint32_t settings = codec.SettingsKey();
         if (entry.sealedVersion == entry.column.version && entry.sealedVersion == entry.payloadVersion &&
@@ -142,7 +142,7 @@ namespace perlin::server {
             return lc;
         };
         const ServerConfig& cfg = server.Config();
-        if (cfg.debugLogPackets || !cfg.debugSkipPackets.empty()) {
+        if (cfg.debugLogPackets) {
             Send(build());
             server.SendContainerActors(*this, pos);
             return;

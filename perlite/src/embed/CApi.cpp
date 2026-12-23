@@ -95,8 +95,6 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
                                               distance("view_distance"), distance("max_view_distance"));
                 if (over["max_players"].Int(0) > 0)
                     config.maxPlayers = static_cast<uint32_t>(over["max_players"].Int());
-                if (over["terrain_backend"].IsString())
-                    config.terrainBackend = over["terrain_backend"].text;
                 if (const int64_t gm = over["gamemode"].Int(-1); gm == 0 || gm == 1 || gm == 2 || gm == 6)
                     config.gameMode = static_cast<int>(gm);
                 // Never accept host plugin paths from a public network server.

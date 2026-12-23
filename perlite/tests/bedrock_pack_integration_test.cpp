@@ -23,8 +23,7 @@ int main(int argc, char** argv) {
     perlin::server::ServerConfig config;
     config.seed = 42;
     config.generator = "bedrock";
-    config.vanillaPackResolved = true;
-    config.resolvedVanillaPack = argv[2];
+    config.referencePack = argv[2];
     auto backend = perlin::server::bedrock::OverworldBackend::Create(config, error);
     if (!backend || !backend->BedrockSpawns() || !backend->BedrockSpawns()->Size()) {
         std::cerr << "Bedrock backend or spawn rules unavailable: " << error << '\n';

@@ -10,9 +10,7 @@ namespace perlin::server::test {
         config.seed = seed;
         config.generator = "bedrock";
         config.dataDir = data;
-        config.vanillaPackResolved = true;
-        config.resolvedVanillaPack = pack;
-        config.structurePack = pack;
+        config.referencePack = pack;
         config.generateStructures = structures;
         if (dimension == kOverworld)
             return bedrock::OverworldBackend::Create(config, error);

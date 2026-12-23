@@ -629,7 +629,6 @@ int main() {
     config.port = kPort;
     config.bindAddress = "127.0.0.1";
     config.generator = std::getenv("PS_TEST_VANILLA") ? "vanilla" : "flat";
-    config.terrainBackend = "cpu";
     config.iceServers = {"none"};
     config.iceBindAddress = "127.0.0.1";
     config.iceUdpMux = std::getenv("PS_TEST_MUX") != nullptr;

@@ -1698,7 +1698,7 @@ namespace perlin::server {
             // Loot tables come from the structure pack when one is installed, else from the vanilla behavior pack.
             const std::vector<std::string> roots = [&] {
                 std::vector<std::string> out;
-                if (const auto store = structure::TemplateStore::Find(config.structurePack, config.dataDir))
+                if (const auto store = structure::TemplateStore::Find(config.referencePack, config.dataDir))
                     out.push_back(std::filesystem::path(store->Directory()).parent_path().string());
                 return out;
             }();

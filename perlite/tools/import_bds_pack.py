@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import a locally obtained Bedrock Dedicated Server ZIP as Perlite's runtime data.
+"""Import a locally obtained Bedrock Dedicated Server ZIP.
 
 The server executable is neither extracted nor redistributed. The Minecraft EULA
 applies to the imported data. Use a NEW destination; existing packs are untouched.
@@ -139,7 +139,7 @@ def main():
     except (OSError, ValueError, RuntimeError) as exc:
         parser.exit(1, f'import failed: {exc}\n')
     print(f'Imported {count} files into {args.destination.absolute()}')
-    print('Set PERLITE_VANILLA_PACK to this directory and PERLITE_OFFLINE=1 to pin it.')
+    print('Set PERLITE_VANILLA_PACK to this directory for the tests that read a pack.')
 
 
 if __name__ == '__main__':

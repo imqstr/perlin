@@ -29,11 +29,8 @@ namespace perlin::server {
         // Villages, temples and other structures; kept in the world (level.dat) once it exists
         bool generateStructures = true;
         std::string dataDir = ".";
-        // Legacy fields retained for reference-test compatibility; ignored by server startup.
-        std::string vanillaPackDir;
-        // Runtime only: use the same behavior-pack snapshot for every subsystem.
-        std::string resolvedVanillaPack;
-        bool vanillaPackResolved = false;
+        // An imported behavior pack to generate from, for the comparisons in tests; the server never sets it.
+        std::string referencePack;
         bool xboxAuth = false;
         std::vector<std::string> authRootKeys;
         std::string pluginDir;
@@ -60,9 +57,6 @@ namespace perlin::server {
         std::string generator = "bedrock";
         std::vector<FlatLayer> flatLayers = {
             {"minecraft:bedrock", 1}, {"minecraft:dirt", 2}, {"minecraft:grass_block", 1}};
-        std::string terrainBackend = "auto";
-        std::string
-            structurePack; // a Bedrock vanilla behavior pack with structure templates (see Config.cpp)
 
         bool loopbackOnly = false;
 
@@ -75,25 +69,19 @@ namespace perlin::server {
         int difficulty = 1;
         bool forceGamemode = false;
         bool allowCheats = false;
-        std::string transport = "nethernet";
         uint16_t iceUdpPort = 0;
         bool udpPortsSet = false;
         uint16_t udpPortBegin = 0, udpPortEnd = 0;
         std::string udpPublicAddress;
         uint16_t udpPublicBegin = 0, udpPublicEnd = 0;
-        uint16_t portV6 = 19133;
         uint32_t tickDistance = 4;
-        std::vector<uint32_t> debugSkipPackets;
         bool debugLogPackets = false;
         uint32_t idleTimeoutMinutes = 30;
         uint32_t maxThreads = 8;
         std::string defaultPermission = "member";
         uint16_t compressionThreshold = 1;
         std::string compressionAlgorithm = "zlib";
-        bool clientSideChunkGeneration = true;
         bool blockNetworkIdsAreHashes = true;
-        bool disablePersona = false;
-        bool disableCustomSkins = false;
         std::string chatRestriction = "None";
         bool packetRateLimiter = true;
         bool texturepackRequired = false;
@@ -101,9 +89,6 @@ namespace perlin::server {
         bool encryptLocal = false;
         std::string worldStorage = "leveldb";
         uint32_t autosaveSeconds = 300;
-        bool downloadVanillaPack = false;
-        // Retained for source compatibility with reference tests; never downloads.
-        bool downloadStructures = false;
         std::vector<std::pair<std::string, std::string>> extraProperties;
 
         static ServerConfig LoadDirectory(const std::string& dir, std::string* error = nullptr);

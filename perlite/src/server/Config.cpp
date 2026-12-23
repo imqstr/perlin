@@ -63,7 +63,6 @@ namespace perlin::server {
         c.iceUdpMux = root["ice_udp_mux"].Bool(c.iceUdpMux);
         c.iceBindAddress = root["ice_bind_address"].String(c.iceBindAddress);
         c.generator = root["generator"].String(c.generator);
-        c.terrainBackend = root["terrain_backend"].String(c.terrainBackend);
         if (root["flat_layers"].IsArray()) {
             c.flatLayers.clear();
             for (const json::Value& l : root["flat_layers"].items) {
@@ -96,7 +95,6 @@ namespace perlin::server {
             << "  \"ice_udp_mux\": " << (iceUdpMux ? "true" : "false") << ",\n"
             << "  \"ice_bind_address\": \"" << perlin::json::Escape(iceBindAddress) << "\",\n"
             << "  \"generator\": \"" << perlin::json::Escape(generator) << "\",\n"
-            << "  \"terrain_backend\": \"" << perlin::json::Escape(terrainBackend) << "\",\n"
             << "  \"operators\": [";
         for (size_t i = 0; i < operators.size(); i++)
             out << (i ? ", " : "") << "\"" << perlin::json::Escape(operators[i]) << "\"";
@@ -285,12 +283,7 @@ namespace perlin::server {
              "None, Dropped (chat is hidden) or Disabled (the chat button is off)."},
             {"compression-threshold", "1", "Smallest packet size in bytes that is compressed (0 to 65535)."},
             {"compression-algorithm", "zlib", "Packet compression: zlib or snappy."},
-            {"client-side-chunk-generation-enabled", "true",
-             "true lets clients generate far-away terrain themselves to see beyond view-distance."},
             {"block-network-ids-are-hashes", "true", "Send block ids as hashes, as current clients expect."},
-            {"disable-persona", "false",
-             "true: persona (character creator) skins are not shown to other players."},
-            {"disable-custom-skins", "false", "true: custom skins are replaced with the default skins."},
             {"enable-packet-rate-limiter", "true", "Disconnect players who flood the server with packets."},
             {"network-encryption", "true",
              "Encrypt connections. Over NetherNet the handshake runs but DTLS already encrypts the stream."},
@@ -314,8 +307,8 @@ namespace perlin::server {
              "Extra trusted Xbox Live root keys, comma separated. Usually left empty."},
         };
 
-        // Accepted when reading older files, but not written back: they do nothing here.
-        constexpr const char* kRetiredKeys[] = {
+        // Ignored in older files and not written back: they do nothing here.
+        constexpr std::string_view kRetiredKeys[] = {
             "transport",
             "server-portv6",
             "persistent-ticking-area-max-count",
@@ -340,6 +333,13 @@ namespace perlin::server {
             "script-debugger-auto-attach",
             "emit-server-telemetry",
             "debug-skip-packets",
+            "client-side-chunk-generation-enabled",
+            "disable-persona",
+            "disable-custom-skins",
+            "perlite-terrain-backend",
+            "perlite-download-vanilla-pack",
+            "perlite-download-structures",
+            "perlite-structure-pack",
         };
 
         std::string JoinList(const std::vector<std::string>& v) {
@@ -401,6 +401,9 @@ namespace perlin::server {
     bool ServerConfig::SetProperty(const std::string& rawKey, const std::string& rawValue,
                                    std::string* warning) {
         const std::string key = rawKey.starts_with("perlin-") ? "perlite-" + rawKey.substr(7) : rawKey;
+        if (std::ranges::contains(kRetiredKeys, key)) {
+            return true;
+        }
         const std::string v = str::Trim(rawValue);
         const std::string lower = str::Lower(v);
         bool b = false;
@@ -467,8 +470,6 @@ namespace perlin::server {
             return boolean(whitelist);
         if (key == "server-port")
             return number(port, 1, 65535);
-        if (key == "server-portv6")
-            return number(portV6, 1, 65535);
         if (key == "server-ip") {
             bindAddress = v.empty() ? "0.0.0.0" : v;
             return true;
@@ -479,19 +480,6 @@ namespace perlin::server {
                 *this = std::move(trial);
             else
                 bad("a port, a first-last range, or public:local");
-            return true;
-        }
-        if (key == "transport") {
-            if (lower == "nethernet" || lower == "nethernet-only")
-                transport = "nethernet";
-            else if (lower == "raknet" || lower == "both") {
-                // RakNet is gone: Bedrock 26.60+ clients only join over NetherNet.
-                transport = "nethernet";
-                if (warning)
-                    *warning = key + "=" + v + ": RakNet support was removed, using nethernet";
-                return true;
-            } else
-                bad("nethernet");
             return true;
         }
         if (key == "enable-lan-visibility")
@@ -507,19 +495,6 @@ namespace perlin::server {
             return number(tickDistance, 4, 12);
         if (key == "debug-log-packets")
             return boolean(debugLogPackets);
-        if (key == "debug-skip-packets") {
-            debugSkipPackets.clear();
-            size_t start = 0;
-            while (start <= v.size()) {
-                const size_t comma = std::min(v.find(',', start), v.size());
-                const std::string part = v.substr(start, comma - start);
-                if (part.find_first_not_of(" ") != std::string::npos &&
-                    part.find_first_not_of("0123456789 ") == std::string::npos)
-                    debugSkipPackets.push_back(static_cast<uint32_t>(std::stoul(part)));
-                start = comma + 1;
-            }
-            return true;
-        }
         if (key == "player-idle-timeout")
             return number(idleTimeoutMinutes, 0, 1000000);
         if (key == "max-threads")
@@ -551,14 +526,8 @@ namespace perlin::server {
                 bad("zlib or snappy");
             return true;
         }
-        if (key == "client-side-chunk-generation-enabled")
-            return boolean(clientSideChunkGeneration);
         if (key == "block-network-ids-are-hashes")
             return boolean(blockNetworkIdsAreHashes);
-        if (key == "disable-persona")
-            return boolean(disablePersona);
-        if (key == "disable-custom-skins")
-            return boolean(disableCustomSkins);
         if (key == "enable-packet-rate-limiter")
             return boolean(packetRateLimiter);
         if (key == "texturepack-required")
@@ -574,8 +543,6 @@ namespace perlin::server {
         }
         if (key == "perlite-autosave-seconds")
             return number(autosaveSeconds, 0, 86400);
-        if (key == "perlite-download-vanilla-pack")
-            return true; // retired; no BDS downloads
         if (key == "chat-restriction") {
             if (lower == "none")
                 chatRestriction = "None";
@@ -591,22 +558,12 @@ namespace perlin::server {
             generator = lower == "vanilla" ? "bedrock" : lower;
             return true;
         }
-        if (key == "perlite-terrain-backend")
-            return true; // gone (terrain is always generated on the cpu); old files keep working
         if (key == "perlite-plugin-dir") {
             pluginDir = v;
             return true;
         }
         if (key == "perlite-block-data-dir") {
             blockDataDir = v;
-            return true;
-        }
-        if (key == "perlite-download-structures") {
-            downloadStructures = false;
-            return true;
-        }
-        if (key == "perlite-structure-pack") {
-            structurePack = v;
             return true;
         }
         if (key == "perlite-ice-servers") {
@@ -756,14 +713,8 @@ namespace perlin::server {
                 value = std::to_string(compressionThreshold);
             else if (key == "compression-algorithm")
                 value = compressionAlgorithm;
-            else if (key == "client-side-chunk-generation-enabled")
-                value = Bool(clientSideChunkGeneration);
             else if (key == "block-network-ids-are-hashes")
                 value = Bool(blockNetworkIdsAreHashes);
-            else if (key == "disable-persona")
-                value = Bool(disablePersona);
-            else if (key == "disable-custom-skins")
-                value = Bool(disableCustomSkins);
             else if (key == "enable-packet-rate-limiter")
                 value = Bool(packetRateLimiter);
             else if (key == "texturepack-required")
@@ -778,8 +729,6 @@ namespace perlin::server {
                 value = worldStorage;
             else if (key == "perlite-autosave-seconds")
                 value = std::to_string(autosaveSeconds);
-            else if (key == "perlite-download-vanilla-pack")
-                value = Bool(downloadVanillaPack);
             else if (key == "perlite-generator")
                 value = generator;
             else if (key == "perlite-flat-layers")
@@ -788,10 +737,6 @@ namespace perlin::server {
                 value = pluginDir;
             else if (key == "perlite-block-data-dir")
                 value = blockDataDir;
-            else if (key == "perlite-download-structures")
-                value = Bool(downloadStructures);
-            else if (key == "perlite-structure-pack")
-                value = structurePack;
             else if (key == "perlite-ice-servers")
                 value = JoinList(iceServers);
             else if (key == "perlite-ice-bind-address")
@@ -816,10 +761,7 @@ namespace perlin::server {
         }
         bool header = false;
         for (const auto& [ek, ev] : extraProperties) {
-            if (std::ranges::find(written, ek) != written.end() ||
-                std::ranges::find(kRetiredKeys, ek, [](const char* r) {
-                    return std::string(r);
-                }) != std::end(kRetiredKeys))
+            if (std::ranges::find(written, ek) != written.end())
                 continue;
             if (!header) {
                 out << "# Other settings (kept from this file).\n";

@@ -211,8 +211,6 @@ int main(int argc, char** argv) {
     cfg.nethernet = false;
     cfg.maxThreads = 2;
     cfg.worldStorage = "none";
-    cfg.downloadVanillaPack = false;
-    cfg.downloadStructures = false;
     cfg.dataDir =
         (fs::temp_directory_path() /
          ("perlite_crafting_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))

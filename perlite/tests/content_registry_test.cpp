@@ -12,7 +12,6 @@ using namespace perlin::server;
 int main(int argc, char** argv) {
     ServerConfig config;
     config.generator = "flat";
-    config.terrainBackend = "cpu";
     config.worldStorage = "none";
     config.loopbackOnly = true;
     config.maxThreads = 2;

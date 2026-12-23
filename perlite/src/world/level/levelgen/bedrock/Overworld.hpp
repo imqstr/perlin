@@ -90,7 +90,4 @@ namespace perlin::server::bedrock {
         struct Caches;
         std::unique_ptr<Caches> caches;
     };
-
-    // Only an explicitly supplied offline reference fixture; production uses native rules.
-    std::string PackFolder(const ServerConfig& config);
 }

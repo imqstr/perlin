@@ -19,7 +19,7 @@ int main() {
     perlite_options options{};
     options.loopback_only = 1;
     options.data_dir = "capi_test_data";
-    options.config_json = "{\"generator\":\"flat\",\"terrain_backend\":\"cpu\"}";
+    options.config_json = "{\"generator\":\"flat\"}";
     perlite_server* server = perlite_create(&options);
     CHECK(server != nullptr);
     if (!server)

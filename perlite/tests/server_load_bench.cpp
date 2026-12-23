@@ -141,7 +141,6 @@ int main(int argc, char** argv) {
     config.loopbackOnly = false;
     config.nethernet = false;
     config.lanDiscovery = false;
-    config.terrainBackend = "cpu";
     config.viewDistance = radius;
     config.maxPlayers = std::max(players, 10);
     config.seed = 12345;
@@ -150,7 +149,6 @@ int main(int argc, char** argv) {
     config.worldStorage = std::getenv("BENCH_STORAGE") ? "leveldb" : "none";
     if (std::getenv("BENCH_STORAGE"))
         config.autosaveSeconds = 5;
-    config.downloadVanillaPack = false;
     fs::remove_all(config.dataDir);
     fs::create_directories(config.dataDir);
     config.pluginDir = config.dataDir + "/plugins";

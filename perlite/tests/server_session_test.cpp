@@ -46,7 +46,6 @@ int main(int argc, char** argv) {
     config.generator = "flat";
     config.loopbackOnly = false;
     config.nethernet = false;
-    config.terrainBackend = std::getenv("PS_TEST_BACKEND") ? std::getenv("PS_TEST_BACKEND") : "cpu";
     config.pluginDir = plugins.string();
     config.viewDistance = 6;
     config.operators = {"Alice"};
@@ -110,8 +109,8 @@ int main(int argc, char** argv) {
     for (const auto& c : chunks) {
         std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
         size_t used = 0;
-        CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, -4, 24,
-                                               subs, used));
+        CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, -4,
+                                                      24, subs, used));
         CHECK(subs.size() == 24);
     }
     const auto spawn = alice.Take<proto::PlayStatusPacket>();
@@ -1019,8 +1018,8 @@ int main(int argc, char** argv) {
             CHECK(c.dimension == 1 && c.subChunkCount == 8);
             std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
             size_t used = 0;
-            CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, 0, 8,
-                                                   subs, used));
+            CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount,
+                                                          0, 8, subs, used));
             CHECK(subs.size() == 8);
         }
         proto::PlayerActionPacket ack;

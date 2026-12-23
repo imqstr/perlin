@@ -61,7 +61,6 @@ static void TestBlockHash() {
 static ServerConfig FlatConfig() {
     ServerConfig c;
     c.generator = "flat";
-    c.terrainBackend = "cpu";
     return c;
 }
 
@@ -98,8 +97,8 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
     size_t used = 0;
     const char* why = nullptr;
-    const bool ok = perlin::server::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections, kMinY >> 4,
-                                                     kSections, subs, used, &why);
+    const bool ok = perlin::server::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections,
+                                                            kMinY >> 4, kSections, subs, used, &why);
     CHECK(ok);
     if (!ok) {
         std::fprintf(stderr, "ParseColumn: %s\n", why ? why : "?");
@@ -459,8 +458,9 @@ static void TestBlockCatalog() {
 }
 
 static perlin::server::proto2259::ItemStackRequestActionsEntry
-Act(perlin::server::proto2259::ItemStackRequestActionsEntryTypeId type, perlin::server::proto2259::ContainerSlotType from,
-    int fromSlot, perlin::server::proto2259::ContainerSlotType to, int toSlot, int count) {
+Act(perlin::server::proto2259::ItemStackRequestActionsEntryTypeId type,
+    perlin::server::proto2259::ContainerSlotType from, int fromSlot,
+    perlin::server::proto2259::ContainerSlotType to, int toSlot, int count) {
     perlin::server::proto2259::ItemStackRequestActionsEntry a;
     a.typeId = type;
     a.count = static_cast<uint8_t>(count);

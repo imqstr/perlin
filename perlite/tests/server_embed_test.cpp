@@ -61,10 +61,8 @@ int main() {
     EmbeddedServer embedded;
     CHECK(!embedded.Running());
     std::string error;
-    CHECK(embedded.Start(
-        dir.string(),
-        "{\"terrain_backend\":\"cpu\",\"generator\":\"flat\",\"view_distance\":8,\"world_storage\":\"none\"}",
-        error));
+    CHECK(embedded.Start(dir.string(),
+                         "{\"generator\":\"flat\",\"view_distance\":8,\"world_storage\":\"none\"}", error));
     if (!embedded.Running()) {
         std::fprintf(stderr, "start: %s\n", error.c_str());
         return 1;

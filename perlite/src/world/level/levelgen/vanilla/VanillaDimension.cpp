@@ -137,9 +137,7 @@ namespace perlin::server::vanilla {
         b->endIslands = BiomeIndexOf("small_end_islands");
         b->endBarrens = BiomeIndexOf("end_barrens");
         if (config.generateStructures) {
-            auto store = structure::TemplateStore::Find(
-                config.structurePack.empty() ? config.resolvedVanillaPack : config.structurePack,
-                config.dataDir);
+            auto store = structure::TemplateStore::Find(config.referencePack, config.dataDir);
             structure::WorldProbe probe;
             probe.seed = static_cast<int64_t>(config.seed);
             probe.dimension = dimension;

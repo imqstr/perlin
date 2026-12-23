@@ -15,7 +15,6 @@ int main() {
     config.dataDir = dir.string();
     config.pluginDir = (dir / "plugins").string();
     config.generator = "flat";
-    config.terrainBackend = "cpu";
     config.worldStorage = "none";
     config.loopbackOnly = true;
     config.nethernet = false;

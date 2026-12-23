@@ -167,10 +167,6 @@ namespace perlin::server {
                 net::context::SetShieldItemID(shield->networkId);
             content.reset();
             // Native gameplay catalogs are authoritative. Never discover or import a BDS pack.
-            config.resolvedVanillaPack.clear();
-            config.structurePack.clear();
-            config.vanillaPackResolved = true;
-            config.downloadVanillaPack = config.downloadStructures = false;
             Recipes::Instance().SetPackDir({});
             bedrockloot::Load({});
             VanillaEntities::Instance().LoadBuiltin();
@@ -1754,11 +1750,6 @@ namespace perlin::server {
             return abi::Status::Unavailable;
         ApplyBlock(x, y, z, air ? BlockRegistry::kAir : BlockCatalog::Instance().RegistryId(item->blockHash));
         return abi::Status::Ok;
-    }
-
-    namespace {
-        constexpr int kFaceOffset[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
-                                           {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
     }
 
     bool Server::PlayerBreak(Session& by, int x, int y, int z) {
