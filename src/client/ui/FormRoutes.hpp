@@ -4,8 +4,9 @@
 #include <unordered_set>
 
 namespace perlin::ui {
-    // A selector with one fixed factory entry hosts a whole alternative menu.
-    // Its title comes from the parent form factory, without a local #title_text binding.
+    // A selector with one fixed factory entry hosts a whole alternative menu. Either its title comes
+    // from the parent form factory, without a local #title_text binding, or it also binds that entry,
+    // which is how packs make a menu that is only filled while it is visible.
     inline bool IsFormMenuSelector(const jsonui::engine::Node& panel) {
         if (panel.type != "collection_panel" || !panel.children.empty() || panel.factoryControls.size() != 1)
             return false;
@@ -14,15 +15,17 @@ namespace perlin::ui {
         if (!ids || ids->ArrayOrEmpty().size() != 1 ||
             ids->ArrayOrEmpty().front().StringOrEmpty() != panel.factoryControls.front().first)
             return false;
+        bool titled = true, bound = false;
         for (const auto& b : panel.bindings) {
+            const auto* written = b.Find("binding_name_override");
+            bound |= written && written->StringOrEmpty() == "#collection_length";
             const auto* target = b.Find("target_property_name");
             if (!target || (target->StringOrEmpty() != "#visible" && target->StringOrEmpty() != "#enabled"))
                 continue;
             const auto* source = b.Find("source_property_name");
-            if (!source || !source->StringOrEmpty().contains("#title_text"))
-                return false;
+            titled &= source && source->StringOrEmpty().contains("#title_text");
         }
-        return true;
+        return titled || bound;
     }
 
     // Precompute which alternative form panels can stay unexpanded. A panel
@@ -92,8 +95,11 @@ namespace perlin::ui {
             for (auto& b : panel->bindings) {
                 if (b.Find("source_control_name"))
                     independent = false;
+                // The title is bound here, or read as the form factory hands it down.
                 if (auto* name = b.Find("binding_name"))
                     title |= name->StringOrEmpty() == "#title_text";
+                if (auto* source = b.Find("source_property_name"))
+                    title |= source->StringOrEmpty().contains("#title_text");
                 if (auto* target = b.Find("target_property_name")) {
                     visibility |= target->StringOrEmpty() == "#visible";
                     enabled |= target->StringOrEmpty() == "#enabled";
@@ -116,6 +122,19 @@ namespace perlin::ui {
             }
             panel->deferDisabledPanel = independent;
         }
+        // A panel can hold a second level of selectors, one per kind of form. Every name that is
+        // read was found outside their entries, which are not compiled yet.
+        if (!unresolved.empty())
+            return;
+        const auto deferSelectors = [](const auto& self, Node& n) -> void {
+            for (auto& child : n.children) {
+                child->deferDisabledPanel |=
+                    IsFormMenuSelector(*child) && !child->factoryControls.front().second;
+                self(self, *child);
+            }
+        };
+        for (auto& panel : root.children)
+            deferSelectors(deferSelectors, *panel);
     }
 
     inline void WarmFormFactories(jsonui::engine::UiLibrary& library, jsonui::engine::Node& tree,

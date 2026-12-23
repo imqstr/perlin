@@ -58,6 +58,10 @@ int main() {
         root->children.push_back(std::move(panel));
         PrepareFormRoutes(*root);
         CHECK(root->children[0]->deferDisabledPanel);
+        // The title can also come straight from the form factory, without a binding of its own.
+        root->children[0]->bindings.erase(root->children[0]->bindings.begin());
+        PrepareFormRoutes(*root);
+        CHECK(root->children[0]->deferDisabledPanel);
         auto observer = Make("observer", "panel", "{}");
         observer->bindings.push_back(Parse(
             R"({"source_control_name":"button","source_property_name":"#enabled","target_property_name":"#visible"})"));
@@ -176,6 +180,70 @@ int main() {
         deferred->children.push_back(std::move(screen->children.back()));
         PrepareFormRoutes(*deferred);
         CHECK(!deferred->children.front()->deferDisabledPanel);
+        anim = {};
+    }
+    {
+        // One panel hosts a selector per kind of form, each reading the title through a sibling.
+        // Hidden kinds must stay empty, or every open form evaluates all of them.
+        auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "screen":{"type":"panel","controls":[{"forms":{"type":"panel","controls":[
+                {"form_title":{"type":"panel","property_bag":{"#t":"grid"}}},
+                {"list@test.kind":{"$kind":"(#t = 'list')","$entry":{"form":"@test.list_form"}}},
+                {"grid@test.kind":{"$kind":"(#t = 'grid')","$entry":{"form":"@test.grid_form"}}},
+                {"tab":{"type":"collection_panel","visible":false,"enabled":false,"collection_name":"tab",
+                    "property_bag":{"#collection_length":["form"]},
+                    "factory":{"name":"tab","control_ids":{"form":"@test.list_form"}},
+                    "bindings":[{"binding_type":"view","source_control_name":"form_title",
+                        "source_property_name":"(#t = 'tab')","target_property_name":"#visible"}]}}
+            ]}}]},
+            "kind":{"type":"collection_panel","visible":false,"enabled":false,"collection_name":"kind",
+                "property_bag":{"#collection_length":["form"]},
+                "factory":{"name":"kind","control_ids":"$entry"},
+                "bindings":[
+                    {"binding_type":"view","source_control_name":"form_title","source_property_name":"#t","target_property_name":"#t"},
+                    {"binding_type":"view","source_property_name":"$kind","target_property_name":"#visible"},
+                    {"binding_type":"view","source_property_name":"$kind","target_property_name":"#enabled"},
+                    {"binding_name":"#poll","binding_name_override":"#collection_length"}
+                ]},
+            "list_form":{"type":"panel","controls":[{"row":{"type":"label","text":"List"}}]},
+            "grid_form":{"type":"panel","controls":[{"cell":{"type":"label","text":"Grid"}}]}
+        })json"));
+        BuildReport report;
+        auto screen = BuildTree(*library, "test.screen", EngineRootVariables(), report, true);
+        CHECK(screen && screen->children.size() == 1 && screen->children.front()->children.size() == 4);
+        auto& kinds = screen->children.front()->children;
+        PrepareFormRoutes(*screen);
+        CHECK(!kinds[0]->deferDisabledPanel && kinds[1]->deferDisabledPanel && kinds[2]->deferDisabledPanel);
+        CHECK(!kinds[3]->deferDisabledPanel); // nothing says when the game fills this one
+        int compiled = 0;
+        auto services = svc;
+        services.factoryTemplate = [&](DeferredFactory& factory) {
+            ++compiled;
+            return CompileFactory(*library, factory, report);
+        };
+        EvaluationCache cache;
+        const auto sizes = [&] {
+            const auto* layout = EvaluateTree(*screen, data, services, cache, 320, 240);
+            std::vector<size_t> out;
+            for (const auto& kind : layout->kids.front()->kids)
+                out.push_back(kind->kids.size());
+            return out;
+        };
+        CHECK((sizes() == std::vector<size_t>{0, 0, 1, 1}) && compiled == 2);
+        CHECK((sizes() == std::vector<size_t>{0, 0, 1, 1})); // the hidden kind is reused empty
+        kinds[0]->props.Set("property_bag", Parse(R"({"#t":"list"})"));
+        cache.Reset();
+        CHECK((sizes() == std::vector<size_t>{0, 1, 0, 1}));
+        // A control outside reads a name that only an entry can hold.
+        auto observer = Make("observer", "panel", "{}");
+        observer->bindings.push_back(Parse(
+            R"({"source_control_name":"row","source_property_name":"#text","target_property_name":"#text"})"));
+        screen->children.push_back(std::move(observer));
+        auto again = BuildTree(*library, "test.screen", EngineRootVariables(), report, true);
+        again->children.push_back(std::move(screen->children.back()));
+        PrepareFormRoutes(*again);
+        CHECK(!again->children.front()->children[1]->deferDisabledPanel);
         anim = {};
     }
     SceneEmitter emitter;
