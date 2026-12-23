@@ -10,13 +10,25 @@
 #include <fstream>
 #include <random>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+
+EM_JS(int, perlin_js_device_os, (), {
+    const agent = navigator.userAgent;
+    if (agent.includes('Android'))
+        return 1;
+    if (agent.includes('iPhone') || agent.includes('iPad'))
+        return 2;
+    if (agent.includes('Macintosh'))
+        return 3;
+    return agent.includes('Windows') ? 8 : 15;
+});
+#endif
+
 namespace perlin {
     namespace {
-        const char* const kAndroidModels[] = {"GOOGLE Pixel 9 Pro", "GOOGLE Pixel 9",   "GOOGLE Pixel 8 Pro",
-                                              "GOOGLE Pixel 8",     "SAMSUNG SM-S928B", "SAMSUNG SM-S926B",
-                                              "SAMSUNG SM-S921B",   "SAMSUNG SM-S918B", "SAMSUNG SM-S916B",
-                                              "SAMSUNG SM-S911B"};
-
         bool ValidId(const std::string& id) {
             if (id.size() != 32)
                 return false;
@@ -41,29 +53,40 @@ namespace perlin {
         }
     }
 
-    DeviceProfile LoadDeviceProfile() {
+    DeviceOs CurrentDeviceOs() {
+#if defined(__EMSCRIPTEN__)
+        return static_cast<DeviceOs>(perlin_js_device_os());
+#elif defined(PERLIN_UWP)
+        return DeviceOs::Xbox;
+#elif defined(_WIN32)
+        return DeviceOs::Win32;
+#elif defined(__ANDROID__)
+        return DeviceOs::Android;
+#elif defined(__APPLE__) && TARGET_OS_TV
+        return DeviceOs::TvOs;
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+        return DeviceOs::Ios;
+#elif defined(__APPLE__)
+        return DeviceOs::MacOs;
+#else
+        // Bedrock has no number for the BSDs, so they count as Linux.
+        return DeviceOs::Linux;
+#endif
+    }
+
+    std::string LoadDeviceId() {
         const std::string path = paths::DataDir() + "/device.json";
-        DeviceProfile profile;
-        {
-            const std::string contents = file::Read(path);
-            profile.id = Field(contents, "id");
-            profile.model = Field(contents, "model");
-        }
-        bool known = false;
-        for (const char* m : kAndroidModels)
-            known = known || profile.model == m;
-        if (ValidId(profile.id) && known)
-            return profile;
+        std::string id = Field(file::Read(path), "id");
+        if (ValidId(id))
+            return id;
         std::random_device rd;
         char buf[33];
         std::snprintf(buf, sizeof(buf), "%08x%04x4%03x%04x%08x%04x", rd(), rd() & 0xFFFF, rd() & 0xFFF,
                       0x8000 | (rd() & 0x3FFF), rd(), rd() & 0xFFFF);
-        profile.id = buf;
-        profile.model = kAndroidModels[rd() % (sizeof(kAndroidModels) / sizeof(kAndroidModels[0]))];
+        id = buf;
         paths::EnsureDir(paths::DataDir());
-        std::ofstream out(path, std::ios::trunc);
-        out << "{\"id\":\"" << profile.id << "\",\"model\":\"" << profile.model << "\"}\n";
-        return profile;
+        std::ofstream(path, std::ios::trunc) << "{\"id\":\"" << id << "\"}\n";
+        return id;
     }
 
     std::string DeriveSelfSignedId(int64_t clientRandomId, const std::string& deviceId) {

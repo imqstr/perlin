@@ -380,6 +380,7 @@ namespace perlin {
         session->SetChunkRadius(options.renderDistance);
         session->SetMaxViewDistance(std::max(32, options.renderDistance));
         session->SetJoinOlderServers(options.joinOlderServers);
+        session->SetInputDevice(input.ActiveDevice());
     }
 
     void Perlin::LoadSessionSkin() {

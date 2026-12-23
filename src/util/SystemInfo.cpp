@@ -15,15 +15,20 @@
 #include <windows.h>
 #ifdef PERLIN_UWP
 #include "util/UwpApartment.hpp"
+#include <winrt/Windows.Security.ExchangeActiveSyncProvisioning.h>
 #include <winrt/Windows.System.h>
+#include <winrt/Windows.System.Profile.h>
 #include <atomic>
 #else
 #include <psapi.h>
 #endif
 #elif defined(__APPLE__)
+#include <TargetConditionals.h>
 #include <mach/mach.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
+#elif defined(__ANDROID__)
+#include <sys/system_properties.h>
 #elif defined(__FreeBSD__)
 #include <sys/sysctl.h>
 #include <sys/types.h>
@@ -33,6 +38,9 @@
 #include <sys/sysctl.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#endif
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#include <sys/utsname.h>
 #endif
 
 namespace perlin::sysinfo {
@@ -59,6 +67,95 @@ namespace perlin::sysinfo {
             return 0;
         }
 #endif
+
+#if defined(__ANDROID__)
+        std::string AndroidProperty(const char* name) {
+            char value[PROP_VALUE_MAX] = {};
+            return __system_property_get(name, value) > 0 ? std::string(value) : std::string();
+        }
+#elif defined(__linux__)
+        std::string FirmwareText(const char* path) {
+            std::ifstream f(path);
+            std::string line;
+            std::getline(f, line, '\0');
+            return CollapseSpaces(line);
+        }
+#elif defined(_WIN32) && !defined(PERLIN_UWP)
+        std::string FirmwareText(const char* name) {
+            char buffer[256] = {};
+            DWORD size = sizeof(buffer);
+            if (RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\BIOS", name, RRF_RT_REG_SZ,
+                             nullptr, buffer, &size) != ERROR_SUCCESS)
+                return {};
+            return CollapseSpaces(buffer);
+        }
+
+        const char* DeviceForm() {
+            using FamilyInfo = void(NTAPI*)(ULONGLONG*, DWORD*, DWORD*);
+            const auto familyInfo = reinterpret_cast<FamilyInfo>(reinterpret_cast<void*>(
+                GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetDeviceFamilyInfoEnum")));
+            DWORD form = 0;
+            if (familyInfo)
+                familyInfo(nullptr, nullptr, &form);
+            switch (form) {
+            case 2:
+                return "Tablet";
+            case 3:
+                return "Desktop";
+            case 4:
+                return "Notebook";
+            case 5:
+                return "Convertible";
+            case 6:
+                return "Detachable";
+            case 7:
+                return "All-in-One";
+            case 46:
+                return "Gaming Handheld";
+            default:
+                return "Unknown";
+            }
+        }
+#endif
+    }
+
+    std::string DeviceModel() {
+        std::string model;
+#if defined(__ANDROID__)
+        const std::string maker = AndroidProperty("ro.product.manufacturer");
+        model = AndroidProperty("ro.product.model");
+        if (!model.starts_with(maker))
+            model = str::Upper(maker) + " " + model;
+#elif defined(__linux__)
+        model = str::Trim(FirmwareText("/sys/class/dmi/id/product_name") + " " +
+                          FirmwareText("/sys/class/dmi/id/sys_vendor"));
+        if (model.empty())
+            model = FirmwareText("/proc/device-tree/model");
+#elif defined(PERLIN_UWP)
+        uwp::EnsureApartment();
+        try {
+            const winrt::Windows::Security::ExchangeActiveSyncProvisioning::EasClientDeviceInformation info;
+            model = winrt::to_string(info.SystemProductName() + L" " + info.SystemManufacturer() + L" (" +
+                                     winrt::Windows::System::Profile::AnalyticsInfo::DeviceForm() + L")");
+        } catch (...) {}
+#elif defined(_WIN32)
+        // The Windows client joins the model, the maker and the form of the machine.
+        model = str::Trim(FirmwareText("SystemProductName") + " " + FirmwareText("SystemManufacturer")) +
+                " (" + DeviceForm() + ")";
+#elif defined(__APPLE__)
+        char buffer[256] = {};
+        size_t size = sizeof(buffer);
+        if (sysctlbyname(TARGET_OS_IPHONE ? "hw.machine" : "hw.model", buffer, &size, nullptr, 0) == 0)
+            model = buffer;
+#elif defined(__EMSCRIPTEN__)
+        model = "Web browser";
+#endif
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+        utsname system{};
+        if (model.empty() && uname(&system) >= 0)
+            model = std::string(system.sysname) + " " + system.machine;
+#endif
+        return model;
     }
 
     int CpuThreads() {

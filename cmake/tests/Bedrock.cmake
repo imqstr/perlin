@@ -72,6 +72,14 @@ target_include_directories(movement_speed_effect_selftest PRIVATE src)
 target_link_libraries(movement_speed_effect_selftest PRIVATE perlin_protocol)
 add_test(NAME movement_speed_effect_selftest COMMAND movement_speed_effect_selftest)
 
+perlin_selftest(device_profile_selftest tests/device_profile_selftest.cpp
+    src/client/systems/multiplayer/DeviceProfile.cpp
+    src/util/SystemInfo.cpp
+    src/util/Paths.cpp)
+target_link_libraries(device_profile_selftest PRIVATE OpenSSL::Crypto)
+set_tests_properties(device_profile_selftest PROPERTIES
+    ENVIRONMENT "PERLIN_DATA_DIR=${CMAKE_BINARY_DIR}/device_profile_data")
+
 add_executable(armor_damage_selftest tests/armor_damage_selftest.cpp
     src/client/systems/multiplayer/ItemNbtInfo.cpp)
 target_link_libraries(armor_damage_selftest PRIVATE perlin_protocol)

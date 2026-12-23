@@ -145,6 +145,7 @@ namespace perlin {
         void SetProtocolOverride(int protocol, std::string version);
         // Whether to join a server on an older Minecraft version, with a warning, or refuse it.
         void SetJoinOlderServers(bool on);
+        void SetInputDevice(InputDevice device);
         void SetNetherNetSignaling(SignalingRoute route);
         void SetInjectedTransport(std::unique_ptr<Transport> transport);
         void SetFriendLease(std::shared_ptr<friendworld::Lease> lease);

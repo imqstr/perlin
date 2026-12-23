@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/input/InputDevice.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "network/FriendWorld.hpp"
@@ -38,6 +39,8 @@ namespace perlin::session {
         std::string playerUuid;
         std::string serverAddress;
         std::string gameVersion;
+        // The device the player uses now. The next login reports it.
+        std::atomic<InputDevice> inputDevice{InputDevice::Mouse};
         int protocolOverride = 0;
         std::atomic<bool> joinOlderServers{true};
         std::string versionOverride;

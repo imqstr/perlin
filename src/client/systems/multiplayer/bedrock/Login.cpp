@@ -96,8 +96,9 @@ namespace perlin {
         std::optional<proto::LoginPacket>
         BuildOfflineLogin(int protocol, const std::string& playerName, const std::string& gameVersion,
                           const std::string& serverAddress, ClientIdentity& identity, int maxViewDistance,
-                          const LoadedSkin& loadedSkin, const xbox::Credentials* online,
-                          const std::string& nonce, const std::string& playerUuid, std::string& error) {
+                          InputDevice inputDevice, const LoadedSkin& loadedSkin,
+                          const xbox::Credentials* online, const std::string& nonce,
+                          const std::string& playerUuid, std::string& error) {
             if (!identity.Valid() || identity.MultiplayerToken().empty()) {
                 error = "no client identity";
                 return std::nullopt;
@@ -126,15 +127,15 @@ namespace perlin {
                 loadedSkin.hasSkin() ? std::string(loadedSkin.skinRgba.begin(), loadedSkin.skinRgba.end())
                                      : std::string(64 * 64 * 4, '\xFF');
             std::random_device rd;
-            const DeviceProfile device = LoadDeviceProfile();
+            const std::string deviceId = LoadDeviceId();
             const int64_t clientRandomId =
                 static_cast<int64_t>(((static_cast<uint64_t>(rd()) << 32) | rd()) >> 1);
             claims::ClientData skin;
             skin.ClientRandomId = clientRandomId;
             skin.MaxViewDistance = maxViewDistance;
-            skin.DeviceId = device.id;
+            skin.DeviceId = deviceId;
             skin.GameVersion = gameVersion;
-            skin.SelfSignedId = DeriveSelfSignedId(clientRandomId, device.id);
+            skin.SelfSignedId = DeriveSelfSignedId(clientRandomId, deviceId);
             skin.SkinId =
                 brand::MarkSkinId(std::string("default_") + (loadedSkin.slimArms ? "CustomSlim" : "Custom"));
             skin.SkinColor = "#b37b62";
@@ -162,11 +163,12 @@ namespace perlin {
                 skin.CapeId = loadedSkin.capeId;
                 skin.CapeOnClassicSkin = true;
             }
-            skin.DeviceOS = 1;
-            skin.DeviceModel = device.model;
-            skin.PlatformType = 1;
-            skin.CurrentInputMode = 1;
-            skin.DefaultInputMode = 2;
+            const DeviceOs os = CurrentDeviceOs();
+            skin.DeviceOS = static_cast<int>(os);
+            skin.DeviceModel = sysinfo::DeviceModel();
+            skin.PlatformType = static_cast<int>(ClassOf(os));
+            skin.CurrentInputMode = static_cast<int>(inputDevice);
+            skin.DefaultInputMode = static_cast<int>(DefaultInput(ClassOf(os)));
             {
                 const uint64_t gib = sysinfo::TotalMemory() >> 20;
                 skin.MemoryTier = gib < 1536 ? 0 : gib < 2048 ? 1 : gib < 4096 ? 2 : gib < 8192 ? 3 : 4;
@@ -229,7 +231,6 @@ namespace perlin {
             login.tokens.client = skinJwt;
             return login;
         }
-
     }
 
     bool bedrock::Session::ConnectWithRetry(const std::string& host, uint16_t port, bool transfer,
@@ -675,11 +676,12 @@ namespace perlin {
 
         std::string error;
         const bool useOnlineIdentity = !connection.onlineCreds.multiplayerToken.empty();
-        const auto login =
-            BuildOfflineLogin(connection.serverProtocol, game.playerName, connection.gameVersion,
-                              connection.serverAddress, *game.identity, game.loadProgress.maxViewDistance,
-                              game.skin, useOnlineIdentity ? &connection.onlineCreds : nullptr,
-                              connection.friendLease ? connection.friendLease->nonce : std::string(), connection.playerUuid, error);
+        const auto login = BuildOfflineLogin(
+            connection.serverProtocol, game.playerName, connection.gameVersion, connection.serverAddress,
+            *game.identity, game.loadProgress.maxViewDistance, connection.inputDevice, game.skin,
+            useOnlineIdentity ? &connection.onlineCreds : nullptr,
+            connection.friendLease ? connection.friendLease->nonce : std::string(), connection.playerUuid,
+            error);
         if (!login) {
             game.lastError = "login build failed: " + error;
             return false;

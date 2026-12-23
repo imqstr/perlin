@@ -248,6 +248,10 @@ namespace perlin {
         SetAccount(nullptr, std::move(loginKey));
     }
 
+    void GameSession::SetInputDevice(InputDevice device) {
+        connectionState.inputDevice = device;
+    }
+
     void GameSession::SetJoinOlderServers(bool on) {
         connectionState.joinOlderServers = on;
     }
