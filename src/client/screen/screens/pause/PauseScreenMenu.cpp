@@ -116,6 +116,17 @@ namespace perlin::screen {
                         browser.ClearResult();
                         continue;
                     }
+                    if (browser.Editing()) {
+                        if (!t.character && t.key == Key::Enter)
+                            browser.saveEdit = true;
+                        else
+                            ui::TextEdit::Focused().Apply(
+                                t, browser.editName,
+                                ui::TextLimits{.maxBytes = 192, .maxChars = 48, .accept = [](uint32_t ch) {
+                                                   return ch >= 32 && ch != 127 && ch != 0xa7;
+                                               }});
+                        continue;
+                    }
                     if (browser.menu == Menu::Player) {
                         if (!t.character && t.key == Key::Enter)
                             browser.find = true;

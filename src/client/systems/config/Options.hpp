@@ -212,6 +212,7 @@ namespace perlin {
         std::map<std::string, bool> skinSlim;
         std::map<std::string, double> shaderSettings;
         std::map<std::string, std::map<std::string, double>> inactiveShaderSettings{};
+        std::map<std::string, std::string> wardrobeNames{};
         std::vector<std::string> wardrobeFavorites{};
         std::map<std::string, bool> wardrobeAuto{};
         KeyBindings keys = DefaultBindings();

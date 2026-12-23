@@ -6,6 +6,7 @@
 #include "client/services/account/JavaLogin.hpp"
 #include "network/java/JavaTarget.hpp"
 #include <filesystem>
+#include "util/FileIo.hpp"
 #include <fstream>
 #include <iterator>
 
@@ -15,38 +16,53 @@ namespace perlin {
         const bool accepted = tasks.Run([java, path, dir] {
             services::JavaLogin login(path);
             std::string error;
-            std::vector<perlin::java::OwnedCape> owned;
-            if (!login.SignInSaved(error) || !perlin::java::FetchCapes(login.Profile(), owned, error)) {
+            if (!login.SignInSaved(error)) {
+                Log("wardrobe", "Java sign-in: {}", error);
                 std::lock_guard lock(java->mutex);
-                java->error = error;
+                java->error = "Java sign-in failed. Sign in again.";
+                java->ready = true;
                 return;
             }
+            auto owned = login.Capes();
+            std::stable_sort(owned.begin(), owned.end(), [](const auto& l, const auto& r) {
+                return l.active && !r.active;
+            });
             std::error_code ec;
             std::filesystem::create_directories(dir, ec);
-            std::vector<screen::JavaWardrobe::Cape> capes;
-            std::string active;
+            bool failed = false;
             for (const auto& c : owned) {
-                std::string file = dir + "/" + c.id + ".png";
-                if (!std::filesystem::exists(file, ec)) {
+                const auto file = dir + "/" + c.id + ".png";
+                auto valid = [](std::string_view data) {
+                    Texture tex;
+                    return perlin::java::ValidTexturePng(data, true) &&
+                           LoadTextureMemory(reinterpret_cast<const unsigned char*>(data.data()), data.size(),
+                                             tex);
+                };
+                if (!valid(file::Read(file))) {
                     std::vector<uint8_t> png;
-                    if (perlin::java::DownloadTexture(c.texture, png))
-                        std::ofstream(file, std::ios::binary)
-                            .write(reinterpret_cast<const char*>(png.data()),
-                                   static_cast<std::streamsize>(png.size()));
+                    if (!perlin::java::DownloadTexture(c.texture, png) || png.empty()) {
+                        failed = true;
+                        continue;
+                    }
+                    std::string_view bytes(reinterpret_cast<const char*>(png.data()), png.size());
+                    if (!valid(bytes) || !file::Write(file, bytes)) {
+                        failed = true;
+                        continue;
+                    }
                 }
-                if (!std::filesystem::exists(file, ec))
-                    continue;
-                capes.push_back({file, c.id, (c.alias.empty() ? std::string("Cape") : c.alias) + " (Java)"});
+                std::lock_guard lock(java->mutex);
+                java->capes.push_back({file, c.id, c.alias.empty() ? "Cape" : c.alias});
                 if (c.active)
-                    active = c.id;
+                    java->activeId = c.id;
             }
             std::lock_guard lock(java->mutex);
-            java->capes = std::move(capes);
-            java->activeId = active;
+            if (failed)
+                java->error = "Some Java capes could not load";
             java->ready = true;
         });
         if (!accepted) {
             std::lock_guard lock(java->mutex);
+            java->ready = true;
             java->error = "Unable to load Java wardrobe";
         }
     }

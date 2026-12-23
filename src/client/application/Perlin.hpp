@@ -583,8 +583,8 @@ namespace perlin {
                 return inSingleplayer;
             },
             [this] {
-                const auto* a = Accounts().Active();
-                return a && a->IsJava() ? paths::DataDir() + "/" + a->authFile : std::string();
+                const auto* a = Accounts().ForEdition(true);
+                return a && a->IsJava() ? Accounts().AuthPath(*a) : std::string();
             },
             [this](auto wardrobe, auto path, auto dir) {
                 LoadJavaWardrobe(std::move(wardrobe), std::move(path), std::move(dir));

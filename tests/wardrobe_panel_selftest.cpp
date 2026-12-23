@@ -63,7 +63,34 @@ int main() {
     view.rows = {b, hd, owned, custom};
     view.Arrange(44, true);
     assert(view.rows[0].heading == "Skins - ALL" && view.rows[3].heading == "Capes - Bedrock Only");
+    Row steve, alex;
+    steve.builtin = alex.builtin = true;
+    alex.alex = true;
+    for (auto order : {Sort::Recent, Sort::Name, Sort::Favorites, Sort::Resolution}) {
+        std::vector<Row> skins = {alex, hd, steve, b};
+        std::stable_sort(skins.begin(), skins.end(), [&](const Row& l, const Row& r) {
+            return Before(l, r, order);
+        });
+        assert(!skins[0].builtin && skins[1].BedrockOnly() && skins[2].builtin && !skins[2].alex &&
+               skins[3].alex);
+    }
+    assert(!steve.Editable() && !none.Editable() && owned.Editable() && hd.Editable());
     Panel p;
+    p.editKey = "cape:java/id";
+    p.editName = "  New Name  ";
+    p.Rename("Migrator");
+    assert(p.names.at(p.editKey) == "New Name");
+    p.editName = "Migrator";
+    p.Rename("Migrator");
+    assert(p.names.empty());
+    p.menu = Menu::Player;
+    Layout compact(320, 180, &p);
+    assert(compact.actions[0].y - compact.input.y == 26);
+    p.lookupMessage = "Loading...";
+    assert(Layout(320, 180, &p).dialog.h > compact.dialog.h);
+    p.ready = true;
+    assert(Layout(320, 180, &p).dialog.h == 143);
+    p.ClearResult();
     p.search = "red";
     p.focused = true;
     p.menu = Menu::Player;

@@ -67,6 +67,16 @@ namespace perlin {
         constexpr int kOptionsVersion = 6;
     }
     namespace stored {
+        // Keep wardrobe additions below Glaze's aggregate member limit.
+        struct LegacyWardrobe {
+            std::vector<std::string> wardrobeFavorites;
+            std::map<std::string, bool> wardrobeAuto;
+        };
+        struct WardrobePreferences {
+            std::map<std::string, std::string> names;
+            std::vector<std::string> favorites;
+            std::map<std::string, bool> autoModels;
+        };
         struct Stored {
             int maxFps = Options::kDefaultFpsCap;
             bool vsync = Options::kDefaultVsync;
@@ -193,8 +203,7 @@ namespace perlin {
             std::string attackIndicator = "crosshair";
             std::vector<std::string> emoteSlots{"wave"};
             std::map<std::string, std::map<std::string, double>> inactiveShaderSettings{};
-            std::vector<std::string> wardrobeFavorites{};
-            std::map<std::string, bool> wardrobeAuto{};
+            WardrobePreferences wardrobe{};
         };
     }
 
@@ -332,6 +341,14 @@ namespace perlin {
                 auto candidate = stored;
                 if (glz::read<glz::opts{.error_on_unknown_keys = false}>(candidate, text))
                     return false;
+                if (text.find("\"wardrobeFavorites\"") != std::string::npos ||
+                    text.find("\"wardrobeAuto\"") != std::string::npos) {
+                    stored::LegacyWardrobe legacy;
+                    if (!glz::read<glz::opts{.error_on_unknown_keys = false}>(legacy, text)) {
+                        candidate.wardrobe.favorites = std::move(legacy.wardrobeFavorites);
+                        candidate.wardrobe.autoModels = std::move(legacy.wardrobeAuto);
+                    }
+                }
                 stored = std::move(candidate);
                 return true;
             };
@@ -440,8 +457,9 @@ namespace perlin {
 #endif
         o.shaderSettings = stored.shaderSettings;
         o.inactiveShaderSettings = stored.inactiveShaderSettings;
-        o.wardrobeFavorites = stored.wardrobeFavorites;
-        o.wardrobeAuto = stored.wardrobeAuto;
+        o.wardrobeNames = stored.wardrobe.names;
+        o.wardrobeFavorites = stored.wardrobe.favorites;
+        o.wardrobeAuto = stored.wardrobe.autoModels;
         o.shadowQuality = std::clamp(stored.shadowQuality, 0, 4);
         o.shadowEntities = stored.shadowEntities;
         o.bloom = std::clamp(stored.bloom, 0.0f, 1.0f);
@@ -719,8 +737,9 @@ namespace perlin {
         stored.forceUnicode = forceUnicode;
         stored.particleAmount = particleAmount;
         stored.inactiveShaderSettings = inactiveShaderSettings;
-        stored.wardrobeFavorites = wardrobeFavorites;
-        stored.wardrobeAuto = wardrobeAuto;
+        stored.wardrobe.names = wardrobeNames;
+        stored.wardrobe.favorites = wardrobeFavorites;
+        stored.wardrobe.autoModels = wardrobeAuto;
         stored.particleRates = particleRates;
         stored.packParticles = packParticles;
 

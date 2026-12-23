@@ -20,7 +20,26 @@ namespace perlin::java {
         std::string id, alias, texture;
         bool active = false;
     };
-    bool FetchCapes(const Profile& profile, std::vector<OwnedCape>& out, std::string& error);
+    // Keep inactive entitlements too. The public session profile only includes the worn cape.
+    inline std::vector<OwnedCape> ProfileCapes(const json::Value& profile) {
+        std::vector<OwnedCape> result;
+        auto* capes = profile.Find("capes");
+        if (!capes || !capes->IsArray())
+            return result;
+        for (const auto& entry : capes->ArrayOrEmpty()) {
+            auto field = [&](const char* key) {
+                auto* v = entry.Find(key);
+                return v ? v->StringOr("") : std::string{};
+            };
+            auto id = field("id");
+            if (id.empty() || id.size() > 128 ||
+                id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") !=
+                    std::string::npos)
+                continue;
+            result.push_back({id, field("alias"), TexturePath(field("url")), field("state") == "ACTIVE"});
+        }
+        return result;
+    }
     bool UploadSkin(const Profile& profile, const std::vector<uint8_t>& png, bool slim, std::string& error);
     bool ResetSkin(const Profile& profile, std::string& error);
     // An empty id hides the cape.
@@ -45,6 +64,10 @@ namespace perlin::services {
             std::lock_guard lock(mutex);
             return profile;
         }
+        std::vector<java::OwnedCape> Capes() const {
+            std::lock_guard lock(mutex);
+            return capes;
+        }
         static bool IsPath(const std::string& path);
 
     private:
@@ -55,5 +78,6 @@ namespace perlin::services {
         std::atomic<bool> cancelled{false};
         mutable std::mutex mutex;
         java::Profile profile;
+        std::vector<java::OwnedCape> capes;
     };
 }

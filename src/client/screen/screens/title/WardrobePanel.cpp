@@ -1,6 +1,7 @@
 #include "WardrobePanel.hpp"
 #include "client/ui/PanelText.hpp"
 #include "client/ui/TextFieldRuns.hpp"
+#include "client/ui/TextEdit.hpp"
 #include "client/systems/i18n/Lang.hpp"
 
 namespace perlin::screen::wardrobe_ui {
@@ -14,6 +15,19 @@ namespace perlin::screen::wardrobe_ui {
         doc.scene.theme = Theme::Options;
         SceneBuilder b(doc.scene.nodes);
         kit::Dim(b, w, h, 122);
+        auto nameField = [&](int x, int y, int width) {
+            size_t caret, first, last;
+            TextEdit::Focused().State(p.editName, caret, first, last);
+            auto face = draw::FaceFromFamily("minecraft", 8, false, false);
+            const int shift = std::max(0, draw::StringWidth(face, p.editName.substr(0, caret)) + 7 - width);
+            kit::Begin(b, x, y, width, 11, "clip");
+            auto& label = kit::Label(b, -shift, 0, std::max(width, draw::StringWidth(face, p.editName) + 8),
+                                     "", TextFieldRuns(p.editName, true), "6");
+            label.h = 11;
+            label.kind = SceneNode::Text;
+            label.family = "minecraft-shadow";
+            b.End();
+        };
         auto button = [&](Rect r, std::string id, std::string label, bool off = false,
                           bool selected = false) {
             kit::Button(b, id, r.x, r.y, r.w, kit::Plain(Fit(label, r.w - 6)), off);
@@ -100,7 +114,19 @@ namespace perlin::screen::wardrobe_ui {
             kit::Image(b, 4 + (l.thumb - tw) / 2, y + 3, tw, l.thumb, row.image);
             int tx = 9 + l.thumb;
             int mid = y + rh / 2;
-            Text(b, tx, mid - 11, width - tx - 24, row.label);
+            if (p.menu == Menu::Rename && p.editKey == row.key) {
+                auto field = l.NameRect(y);
+                field.x -= a.x + 2;
+                kit::Rect(b, field.x, field.y, field.w, field.h, "#ffffff");
+                kit::Rect(b, field.x + 1, field.y + 1, field.w - 2, field.h - 2, "#0c0e11");
+                nameField(tx, mid - 11, field.w - 4);
+            } else
+                Text(b, tx, mid - 11, width - tx - (row.Editable() ? 40 : 23), row.label);
+            if (row.Editable()) {
+                if (v.hover == i && v.overEdit)
+                    kit::Rect(b, width - 38, y + 2, 16, 15, "#ffffff30");
+                kit::Image(b, width - 36, y + 3, 12, 12, "mchead:ward:tab7");
+            }
             kit::Rect(b, tx, mid, width - tx - 7, 1, "#ffffff29");
             std::string resolution =
                 row.width ? std::to_string(row.width) + " x " + std::to_string(row.height) : "";
@@ -139,6 +165,8 @@ namespace perlin::screen::wardrobe_ui {
         kit::Rect(b, l.stage.x, l.stage.y, l.stage.w, l.stage.h, "#090b102e");
         kit::Image(b, r.x, r.y, r.w, r.h, preview);
         std::string hint = p.message.empty() ? TrOr("perlin.wardrobe.drag", "Drag to rotate") : p.message;
+        if (p.tab == Tab::Capes && p.message.empty() && !p.capeStatus.empty())
+            hint = p.capeStatus;
         auto& note = kit::Label(b, l.stage.x, l.stage.y + l.stage.h - 13, l.stage.w, "clip",
                                 kit::Plain(Fit(hint, l.stage.w - 4), "#c1c5cd"));
         note.kind = SceneNode::Text;
@@ -177,7 +205,7 @@ namespace perlin::screen::wardrobe_ui {
                 Text(b, 6, i * 18 + 5, first.w - 12, arms ? models[i] : sorts[i]);
             }
             b.End();
-        } else if (p.menu == Menu::Player || p.menu == Menu::Delete) {
+        } else if (p.menu == Menu::Player || p.menu == Menu::Delete || p.menu == Menu::Edit) {
             const bool player = p.menu == Menu::Player;
             kit::Begin(b, 0, 0, w, h, "clip", "wardModal", "40");
             kit::Rect(b, 0, 0, w, h, "#05070ac7");
@@ -185,10 +213,26 @@ namespace perlin::screen::wardrobe_ui {
             kit::Rect(b, d.x, d.y, d.w, d.h, "#08090b");
             kit::Rect(b, d.x + 1, d.y + 1, d.w - 2, d.h - 2, "#4a4d55");
             kit::Rect(b, d.x + 2, d.y + 2, d.w - 4, d.h - 4, "#181a20");
-            Text(b, d.x + 9, d.y + 10, d.w - 18, player ? "Import Java skin" : "Delete from collection?",
+            Text(b, d.x + 9, d.y + 10, d.w - 18,
+                 player                 ? "Import Java skin"
+                 : p.menu == Menu::Edit ? (p.editModel ? "Edit skin" : "Edit cape")
+                                        : "Delete from collection?",
                  "#ffffff", true);
             button(l.actions[0], "cancel", "Cancel");
-            if (player) {
+            if (p.menu == Menu::Edit) {
+                auto field = l.editField;
+                kit::Rect(b, field.x, field.y, field.w, 20, "#ffffff");
+                kit::Rect(b, field.x + 1, field.y + 1, field.w - 2, 18, "#0c0e11");
+                nameField(field.x + 5, field.y + 6, field.w - 10);
+                button(l.editStar, "favorite", p.editFavorite ? "Favorite: On" : "Favorite: Off");
+                if (p.editModel)
+                    button(l.editArms, "editArms", std::string("Arm Model: ") + models[p.armChoice]);
+                else
+                    Text(b, l.editArms.x + 2, l.editArms.y + 6, l.editArms.w - 4,
+                         "Display names are local to Perlin.", "#b9bdc6");
+                button(l.actions[1], "resetName", "Reset Name");
+                button(l.actions[2], "save", "Save");
+            } else if (player) {
                 auto input = l.input;
                 kit::Rect(b, input.x, input.y, input.w, 20, "#ffffff");
                 kit::Rect(b, input.x + 1, input.y + 1, input.w - 2, 18, "#0c0e11");
@@ -212,9 +256,8 @@ namespace perlin::screen::wardrobe_ui {
                                p.pin ? "mchead:ward:gold" : "mchead:ward:gray");
                     if (!p.lookupMessage.empty())
                         Text(b, x + 1, y + 52, w - 2, p.lookupMessage, "#ccd0d6");
-                } else {
-                    Text(b, d.x + 10, d.y + 66, d.w - 20,
-                         p.lookupMessage.empty() ? "Look up a public Minecraft Java skin." : p.lookupMessage);
+                } else if (!p.lookupMessage.empty()) {
+                    Text(b, d.x + 10, d.y + 52, d.w - 20, p.lookupMessage);
                 }
                 button(l.actions[1], "download", "Download PNG", !p.ready);
                 button(l.actions[2], "collect", "Add Skin", !p.ready);

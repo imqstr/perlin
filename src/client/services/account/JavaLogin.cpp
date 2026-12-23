@@ -228,8 +228,9 @@ namespace perlin::services {
             return fail("Xbox XSTS authorization");
         auto claims = y.Find("DisplayClaims");
         auto users = claims ? claims->Find("xui") : nullptr;
-        std::string uhs =
-            users && users->IsArray() && !users->ArrayOrEmpty().empty() ? Get(users->ArrayOrEmpty()[0], "uhs") : "";
+        std::string uhs = users && users->IsArray() && !users->ArrayOrEmpty().empty()
+                              ? Get(users->ArrayOrEmpty()[0], "uhs")
+                              : "";
         if (uhs.empty() || Get(y, "Token").empty())
             return fail("Xbox XSTS authorization");
         if (cancelled) {
@@ -287,18 +288,18 @@ namespace perlin::services {
                     p.textures.slim = Get(skin, "variant") == "SLIM";
                 break;
             }
-        if (const auto* capes = pr.Find("capes"); capes && capes->IsArray())
-            for (const auto& cape : capes->ArrayOrEmpty()) {
-                if (Get(cape, "state") == "ACTIVE") {
-                    p.textures.cape = java::TexturePath(Get(cape, "url"));
-                    break;
-                }
+        auto ownedCapes = java::ProfileCapes(pr);
+        for (const auto& cape : ownedCapes)
+            if (cape.active) {
+                p.textures.cape = cape.texture;
+                break;
             }
         if (cancelled) {
             error = "Cancelled";
             return false;
         }
         std::lock_guard lock(mutex);
+        capes = std::move(ownedCapes);
         profile = std::move(p);
         return true;
     }
@@ -316,30 +317,6 @@ namespace perlin::java {
                     (r.error.empty() ? "" : ": " + r.error) + ")";
             return false;
         }
-    }
-    bool FetchCapes(const Profile& p, std::vector<OwnedCape>& out, std::string& error) {
-        out.clear();
-        auto r = perlin::http::Request("api.minecraftservices.com", 443, true, "GET", "/minecraft/profile",
-                                       {}, {}, Bearer(p));
-        if (!Ok(r, "Minecraft profile", error))
-            return false;
-        Value v;
-        std::string why;
-        if (!Value::Parse(r.body, v, why)) {
-            error = "Minecraft profile: " + why;
-            return false;
-        }
-        if (const auto* capes = v.Find("capes"); capes && capes->IsArray())
-            for (const auto& c : capes->ArrayOrEmpty()) {
-                OwnedCape cape;
-                cape.id = Get(c, "id");
-                cape.alias = Get(c, "alias");
-                cape.texture = TexturePath(Get(c, "url"));
-                cape.active = Get(c, "state") == "ACTIVE";
-                if (!cape.id.empty())
-                    out.push_back(std::move(cape));
-            }
-        return true;
     }
     bool UploadSkin(const Profile& p, const std::vector<uint8_t>& png, bool slim, std::string& error) {
         const std::string boundary =

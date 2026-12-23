@@ -15,6 +15,7 @@
 #include <filesystem>
 #include "util/FileIo.hpp"
 #include "client/ui/TextFieldRuns.hpp"
+#include "client/ui/TextEdit.hpp"
 
 namespace perlin::screen {
     namespace fsys = std::filesystem;
@@ -56,6 +57,8 @@ namespace perlin::screen {
         if (ui::UiExperiments()) {
             state.panel = {};
             state.panel.favorites = deps.options.wardrobeFavorites;
+            state.panel.names = deps.options.wardrobeNames;
+            state.panel.baseCape = deps.options.cape;
             state.collection.clear();
             state.yaw = -27;
             state.pitch = 7;
@@ -80,8 +83,11 @@ namespace perlin::screen {
             state.java.reset();
             return;
         }
-        if (state.java && state.java->authPath == path)
-            return;
+        if (state.java && state.java->authPath == path) {
+            std::lock_guard lock(state.java->mutex);
+            if (!state.java->ready)
+                return;
+        }
         auto java = std::make_shared<JavaWardrobe>();
         java->authPath = path;
         // Only a choice made in the wardrobe changes the Mojang profile.
@@ -131,6 +137,7 @@ namespace perlin::screen {
             return;
         }
         ui::SkinView v;
+        v.studioLighting = ui::UiExperiments();
         v.skin = skin;
         v.skinW = sw;
         v.skinH = sh;
@@ -252,7 +259,14 @@ namespace perlin::screen {
                 capeChanged = (hideCape || javaCape) && state.java->baseCape != options.cape;
                 state.java->baseCape = options.cape;
             }
-            const std::string skinPath = options.skin;
+            std::string skinPath = options.skin;
+            // A Java reset chooses the UUID's default, not necessarily the selected model.
+            if (uploadSkin && skinPath.empty() && ui::UiExperiments()) {
+                const auto root = deps.uiAssets.VanillaRoot();
+                if (!root.empty())
+                    skinPath =
+                        root + (appliedSlim ? "/textures/entity/alex.png" : "/textures/entity/steve.png");
+            }
             const bool slim = appliedSlim;
             const std::string authPath = state.java->authPath;
             auto java = state.java;
@@ -360,6 +374,7 @@ namespace perlin::screen {
         deps.uiAssets.EraseHead("ward:cur" + std::to_string(state.previewSerial));
         state.previewSerial++;
         ui::SkinView v;
+        v.studioLighting = ui::UiExperiments();
         v.skin = state.skin.empty() ? &steve.pixels : &loaded.skinRgba;
         v.skinW = state.skin.empty() ? steve.width : loaded.skinWidth;
         v.skinH = state.skin.empty() ? steve.height : loaded.skinHeight;
@@ -487,8 +502,8 @@ namespace perlin::screen {
     }
 
     void WardrobeController::RegisterPanelIcons() {
-        const char* files[] = {"skins", "capes", "favorites", "trash", "sort", "player", "drop"};
-        for (int i = 0; i < 7; ++i) {
+        const char* files[] = {"skins", "capes", "favorites", "trash", "sort", "player", "drop", "edit"};
+        for (int i = 0; i < int(std::size(files)); ++i) {
             std::string png;
             Texture tile;
             if (!resources::Read("ui/wardrobe/" + std::string(files[i]) + ".png", png) ||
@@ -562,15 +577,55 @@ namespace perlin::screen {
             row.image = "mchead:" + key + (path.empty() ? (cape ? "none" : "default") : path);
             rows.push_back(std::move(row));
         };
-        add(false, "", TrOr("perlin.wardrobe.default", "Default"), false);
+        const auto label = TrOr("perlin.wardrobe.default", "Default");
+        add(false, "", label + " (Steve)", false);
+        rows.back().builtin = true;
+        add(false, "", label + " (Alex)", false);
+        auto& alexRow = rows.back();
+        alexRow.builtin = alexRow.alex = true;
+        alexRow.key += "alex";
+        alexRow.image = "mchead:skin:alex";
+        if (!state.stamp.contains("default:alex")) {
+            Texture alex;
+            if (deps.uiAssets.Image("textures/entity/alex.png", alex)) {
+                RenderCard("skin:alex", &alex.pixels, alex.width, alex.height, true, nullptr, 0, 0, -32.f);
+                state.stamp["default:alex"] = "1";
+            }
+        }
         for (const auto& path : state.skins)
             add(false, path, Stem(path), true);
         add(true, "", TrOr("perlin.wardrobe.noCape", "No Cape"), false);
+        auto& panel = state.panel;
+        panel.capeStatus = "Select or link a Java account for capes";
         if (state.java) {
             std::vector<JavaWardrobe::Cape> owned;
             {
                 std::lock_guard lock(state.java->mutex);
                 owned = state.java->capes;
+                panel.capeCount = owned.size();
+                panel.capesReady = state.java->ready;
+                panel.capeStatus = !state.java->ready           ? "Loading Java capes..."
+                                   : !state.java->error.empty() ? state.java->error
+                                   : owned.empty()              ? "No Java capes on this account"
+                                                                : "";
+                if (!panel.profileRead && (!state.java->activeId.empty() || state.java->ready)) {
+                    panel.profileRead = true;
+                    if (!panel.capeTouched && state.java->activeId.empty() && state.java->error.empty() &&
+                        state.cape.starts_with(paths::DataDir() + "/java-capes/")) {
+                        state.cape.clear();
+                        panel.baseCape.clear();
+                        state.java->baseCape.clear();
+                    }
+                    for (const auto& cape : owned)
+                        if (cape.id == state.java->activeId) {
+                            if (!panel.capeTouched &&
+                                (state.cape.empty() ||
+                                 state.cape.starts_with(paths::DataDir() + "/java-capes/"))) {
+                                state.cape = panel.baseCape = state.java->baseCape = cape.file;
+                            }
+                            break;
+                        }
+                }
             }
             for (const auto& c : owned)
                 add(true, c.file, c.name, false);
@@ -592,9 +647,13 @@ namespace perlin::screen {
         if (ec)
             return false;
         auto& options = deps.options;
+        state.panel.names.erase(row.key);
+        options.wardrobeNames.erase(row.key);
         std::erase(state.panel.favorites, row.key);
         std::erase(options.wardrobeFavorites, row.key);
         (row.cape ? state.cape : state.skin).clear();
+        if (row.cape && state.panel.baseCape == row.path)
+            state.panel.baseCape.clear();
         state.slim.erase(row.path);
         options.skinSlim.erase(row.path);
         // If the equipped file was removed, reset just that slot, preserving the other draft.
@@ -698,10 +757,14 @@ namespace perlin::screen {
         using namespace wardrobe_ui;
         auto& p = state.panel;
         auto& options = deps.options;
-        const Layout l(in.guiW, in.guiH);
+        const Layout l(in.guiW, in.guiH, &p);
         const auto hit = [&](const Rect& r) {
             return r.Contains(in.gx, in.gy);
         };
+        if (state.java && !rescan) {
+            std::lock_guard lock(state.java->mutex);
+            rescan = state.java->capes.size() != p.capeCount || state.java->ready != p.capesReady;
+        }
         if (rescan) {
             ScanPanel();
             deps.overlaySignature.clear();
@@ -709,6 +772,8 @@ namespace perlin::screen {
         if (!state.imported.empty()) {
             (p.capeTarget ? state.cape : state.skin) = std::move(state.imported);
             state.imported.clear();
+            if (p.capeTarget)
+                p.capeTouched = true;
             state.yaw = p.capeTarget ? 202.f : -27.f;
             p.reveal = true;
             state.previewSource.clear();
@@ -722,19 +787,22 @@ namespace perlin::screen {
         v.slim = SlimOf(state.skin);
         v.model = state.slim.contains(state.skin) ? (v.slim ? 2 : 1) : 0;
         const bool outfitChanged =
-            state.skin != options.skin || state.cape != options.cape || state.slim != options.skinSlim;
-        v.dirty = outfitChanged || options.wardrobeFavorites != p.favorites;
+            state.skin != options.skin || state.cape != p.baseCape || state.slim != options.skinSlim;
+        v.dirty =
+            outfitChanged || options.wardrobeNames != p.names || options.wardrobeFavorites != p.favorites;
         const auto query = settings::Fold(p.search);
         const Row* active = nullptr;
         for (const auto& entry : state.collection) {
             const bool favorite =
                 std::find(p.favorites.begin(), p.favorites.end(), entry.key) != p.favorites.end();
-            const bool slim = !entry.cape && SlimOf(entry.path);
+            const bool slim = entry.builtin ? entry.alex : !entry.cape && SlimOf(entry.path);
+            const auto it = p.names.find(entry.key);
+            const auto& label = it == p.names.end() ? entry.label : it->second;
             if (query.empty()) {
                 if (p.tab == Tab::Favorites ? !favorite : (p.tab == Tab::Capes) != entry.cape)
                     continue;
             } else if (!settings::Matches(
-                           query, entry.label +
+                           query, label + " " + entry.label +
                                       (entry.cape ? " capes"
                                        : slim     ? " skins slim"
                                                   : " skins classic") +
@@ -743,7 +811,9 @@ namespace perlin::screen {
                                       std::to_string(entry.width) + "x" + std::to_string(entry.height)))
                 continue;
             auto& row = v.rows.emplace_back(entry);
-            row.selected = entry.path == (entry.cape ? state.cape : state.skin);
+            row.label = label;
+            row.selected = entry.builtin ? state.skin.empty() && v.slim == entry.alex
+                                         : entry.path == (entry.cape ? state.cape : state.skin);
             row.slim = slim;
             row.favorite = favorite;
         }
@@ -784,10 +854,54 @@ namespace perlin::screen {
             v.hover = v.HitRow(y);
             if (v.hover >= 0) {
                 const auto& row = v.rows[v.hover];
-                v.overStar = !row.NoCape() && in.gx >= v.bar.x - 24 && y - row.y < 22;
+                v.overStar = !row.NoCape() && in.gx >= v.bar.x - 21 && y - row.y < 20;
+                v.overEdit =
+                    row.Editable() && in.gx >= v.bar.x - 39 && in.gx < v.bar.x - 21 && y - row.y < 20;
+                v.overName = row.Editable() && hit(l.NameRect(l.list.y + 2 + row.y - int(p.scroll)));
             }
         }
-        if (p.menu == Menu::Player)
+        if (p.Editing()) {
+            auto target = std::ranges::find(state.collection, p.editKey, &Row::key);
+            if (target == state.collection.end())
+                p.menu = Menu::Closed;
+            else {
+                if (in.click && p.menu == Menu::Edit) {
+                    if (hit(l.actions[0]))
+                        p.menu = Menu::Closed;
+                    if (hit(l.actions[1]))
+                        p.editName = p.editOriginal;
+                    if (hit(l.actions[2]))
+                        p.saveEdit = true;
+                    if (hit(l.editStar))
+                        p.editFavorite = !p.editFavorite;
+                    if (p.editModel && hit(l.editArms))
+                        p.armChoice = (p.armChoice + 1) % 3;
+                }
+                if (in.click && p.menu == Menu::Rename) {
+                    auto row = std::ranges::find(v.rows, p.editKey, &Row::key);
+                    if (row == v.rows.end() || !hit(l.NameRect(l.list.y + 2 + row->y - int(p.scroll))))
+                        p.saveEdit = true;
+                }
+                if (p.saveEdit) {
+                    p.Rename(target->label);
+                    if (p.menu == Menu::Edit) {
+                        if (!p.editFavorite)
+                            std::erase(p.favorites, p.editKey);
+                        else if (std::ranges::find(p.favorites, p.editKey) == p.favorites.end())
+                            p.favorites.push_back(p.editKey);
+                        if (p.editModel) {
+                            if (!p.armChoice)
+                                state.slim.erase(target->path);
+                            else
+                                state.slim[target->path] = p.armChoice == 2;
+                        }
+                    }
+                    p.menu = Menu::Closed;
+                    p.saveEdit = false;
+                    deps.overlaySignature.clear();
+                }
+            }
+        } else if (p.menu == Menu::Player)
             UpdatePlayer(l);
         else if (p.menu == Menu::Delete) {
             if (in.click && (hit(l.actions[0]) || hit(l.actions[2]))) {
@@ -854,16 +968,19 @@ namespace perlin::screen {
                     p.message = "Could not save PNG";
             } else if (hit(l.footer[0]) && v.dirty) {
                 state.skin = options.skin;
-                state.cape = options.cape;
+                state.cape = p.baseCape;
+                p.names = options.wardrobeNames;
                 state.slim = options.skinSlim;
                 p.favorites = options.wardrobeFavorites;
                 p.reveal = true;
             } else if (hit(l.footer[1]) || hit(l.footer[2])) {
                 if (v.dirty || hit(l.footer[2])) {
                     options.wardrobeFavorites = p.favorites;
-                    if (outfitChanged || hit(l.footer[2])) {
+                    options.wardrobeNames = p.names;
+                    if (outfitChanged) {
                         if (!Commit())
                             return Outcome::Stay;
+                        p.baseCape = state.cape;
                     } else
                         options.Save();
                 }
@@ -875,13 +992,32 @@ namespace perlin::screen {
                 p.menu = Menu::Arms;
             else if (v.hover >= 0) {
                 const auto& row = v.rows[v.hover];
-                if (v.overStar) {
+                const bool twice = v.overName && p.lastNameClick == row.key &&
+                                   in.now - p.lastClick < std::chrono::milliseconds(450);
+                p.lastNameClick = v.overName && !twice ? row.key : std::string{};
+                p.lastClick = in.now;
+                if (twice || v.overEdit) {
+                    p.menu = twice ? Menu::Rename : Menu::Edit;
+                    p.editKey = row.key;
+                    p.editName = row.label;
+                    p.editOriginal = std::ranges::find(state.collection, row.key, &Row::key)->label;
+                    p.saveEdit = false;
+                    p.editFavorite = row.favorite;
+                    p.editModel = !row.cape;
+                    p.armChoice = state.slim.contains(row.path) ? (row.slim ? 2 : 1) : 0;
+                    ui::TextEdit::Focused().Reset();
+                    ui::TextEdit::Focused().Apply({.key = 'A', .ctrl = true}, p.editName);
+                } else if (v.overStar) {
                     if (row.favorite)
                         std::erase(p.favorites, row.key);
                     else
                         p.favorites.push_back(row.key);
                 } else {
                     p.capeTarget = row.cape;
+                    if (row.cape)
+                        p.capeTouched = true;
+                    if (row.builtin)
+                        state.slim[""] = row.alex;
                     (row.cape ? state.cape : state.skin) = row.path;
                     state.yaw = row.cape ? 202.f : -27.f;
                     state.pitch = 7;
@@ -922,17 +1058,28 @@ namespace perlin::screen {
                       int(p.focused), int(v.dirty), int(v.canRemove), state.previewSerial, int(v.rows.size()),
                       v.choice, v.toolHover, v.model, int(p.pin), int(v.canDownload), int(p.ready)})
             signature += "|" + std::to_string(n);
+        signature += "|" + p.capeStatus + "|" + p.editKey + "|" +
+                     ui::TextFieldPlain(p.editName, p.Editing()) + "|" + std::to_string(p.armChoice) +
+                     std::to_string(p.editFavorite) + std::to_string(v.overEdit);
+        if (p.Editing()) {
+            size_t caret, first, last;
+            ui::TextEdit::Focused().State(p.editName, caret, first, last);
+            signature += "|" + std::to_string(first) + "|" + std::to_string(last);
+        }
         if (p.ready)
             signature += p.lookup->portrait;
+        for (const auto& [key, name] : p.names)
+            signature += "|" + key + "=" + name;
         for (const auto& row : v.rows)
             if (row.favorite)
                 signature += "|" + row.key;
         if (signature != deps.overlaySignature || !deps.hud.Overlay().HasOverlay()) {
-            deps.overlaySignature = in.click ? std::string{} : signature;
+            deps.overlaySignature =
+                in.click || (consumed && p.menu == Menu::Closed) ? std::string{} : signature;
             std::string error;
-            if (!deps.hud.Overlay().SetOverlay(
-                    Draw(in.guiW, in.guiH, l, p, v, "mchead:ward:cur" + std::to_string(state.previewSerial)),
-                    error))
+            if (!deps.hud.Overlay().SetOverlay(Draw(in.guiW, in.guiH, Layout(in.guiW, in.guiH, &p), p, v,
+                                                    "mchead:ward:cur" + std::to_string(state.previewSerial)),
+                                               error))
                 Log("ui", "wardrobe screen: {}", error);
         }
         deps.hud.Overlay().MouseMove(in.gx, in.gy);
