@@ -2,6 +2,7 @@
 #include "server/Config.hpp"
 #include "common/Log.hpp"
 #include "server/Server.hpp"
+#include "server/Version.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
 #ifdef _WIN32
@@ -109,7 +110,8 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(dir);
     SetLogThreadName("Server thread");
     OpenLogFile(dir + "/logs");
-    LogInfo("Starting Minecraft: Bedrock Edition server version 1.26.60 (protocol 2225)");
+    LogInfo(std::string("Starting Minecraft: Bedrock Edition server version ") + detail::kGameVersion +
+            " (protocol " + std::to_string(detail::kProtocol) + ")");
     LogInfo("Loading properties");
 
     const std::string propsPath = dir + "/server.properties";

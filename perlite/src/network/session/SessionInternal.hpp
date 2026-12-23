@@ -6,6 +6,7 @@
 #include "common/Json.hpp"
 #include "common/Log.hpp"
 #include "server/Server.hpp"
+#include "server/Version.hpp"
 #include "world/crafting/Recipes.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -23,8 +24,6 @@ namespace perlin::server {
     namespace proto = proto2259;
 
     namespace detail {
-        constexpr int32_t kProtocol = 2259;
-        constexpr const char* kGameVersion = "1.26.70";
         constexpr double kEyeHeight = 1.62;
         constexpr int kChunksPerTick = 6;
         constexpr auto kIdleTimeout = std::chrono::seconds(60);

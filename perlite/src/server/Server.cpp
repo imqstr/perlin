@@ -1,5 +1,6 @@
 #include "world/container/ContainerKind.hpp"
 #include "server/Server.hpp"
+#include "server/Version.hpp"
 #include "server/EmbeddedPause.hpp"
 #include "server/JoinTerrain.hpp"
 #include "network/session/GameplayRules.hpp"
@@ -221,7 +222,8 @@ namespace perlin::server {
             nethernet = CreateNetherNetListener(config, [this] {
                 std::ostringstream o;
                 o << "{\"name\":\"" << perlin::json::Escape(config.name)
-                  << "\",\"protocol\":2225,\"version\":\"1.26.60\",\"level\":\""
+                  << "\",\"protocol\":" << detail::kProtocol << ",\"version\":\"" << detail::kGameVersion
+                  << "\",\"level\":\""
                   << perlin::json::Escape(config.levelName) << "\",\"players\":" << onlineCount.load()
                   << ",\"maxPlayers\":" << config.maxPlayers << ",\"gameType\":" << config.gameMode << "}";
                 return o.str();
