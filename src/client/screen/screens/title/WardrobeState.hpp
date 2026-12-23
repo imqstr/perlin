@@ -1,6 +1,6 @@
 #pragma once
 #include "WardrobePanel.hpp"
-#include "client/platform/SkinDownload.hpp"
+#include "client/systems/resources/SkinDownload.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 
 #include <memory>

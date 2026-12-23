@@ -538,9 +538,7 @@ namespace perlin::ui {
             roots.push_back(vanilla + "/ui");
             std::error_code ec;
             std::filesystem::remove(data + "/ui_defaults/perlin_form.json", ec);
-            auto& font = TenFont::Instance();
-            if (font.Load())
-                font.PageFor(static_cast<int>(font.Em(1)) * std::clamp(scale, 1, 16));
+            TenFont::PreparePage(std::clamp(scale, 1, 16));
             library.SetRoots(roots);
             tree.reset();
             modalTree.reset();

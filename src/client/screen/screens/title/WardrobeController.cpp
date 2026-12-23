@@ -503,11 +503,14 @@ namespace perlin::screen {
     }
 
     void WardrobeController::RegisterPanelIcons() {
-        const char* files[] = {"skins", "capes", "favorites", "trash", "sort", "player", "drop", "edit"};
+        const char* files[] = {"ui/wardrobe/skins.png",     "ui/wardrobe/capes.png",
+                               "ui/wardrobe/favorites.png", "ui/wardrobe/trash.png",
+                               "ui/wardrobe/sort.png",      "ui/wardrobe/player.png",
+                               "ui/wardrobe/drop.png",      "ui/wardrobe/edit.png"};
         for (int i = 0; i < int(std::size(files)); ++i) {
             std::string png;
             Texture tile;
-            if (!resources::Read("ui/wardrobe/" + std::string(files[i]) + ".png", png) ||
+            if (!resources::Read(files[i], png) ||
                 !LoadTextureMemory(reinterpret_cast<const unsigned char*>(png.data()), png.size(), tile))
                 continue;
             deps.uiAssets.SetHead("ward:tab" + std::to_string(i), tile);

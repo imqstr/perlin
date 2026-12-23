@@ -1,4 +1,4 @@
-#include "client/platform/SkinDownload.hpp"
+#include "client/systems/resources/SkinDownload.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/platform/sdl/AppPlatform_SDL.hpp"

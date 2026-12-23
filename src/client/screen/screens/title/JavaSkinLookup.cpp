@@ -1,5 +1,4 @@
 #include "WardrobePanel.hpp"
-#include "client/services/account/JavaLogin.hpp"
 #include "network/Http.hpp"
 #include "network/java/JavaTextures.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
@@ -44,12 +43,14 @@ namespace perlin::screen::wardrobe_ui {
                 auto textures = java::ParseTextures(value->StringOrEmpty(), uuid);
                 if (textures.skin.empty())
                     break;
-                std::vector<uint8_t> bytes;
-                if (!java::DownloadTexture(textures.skin, bytes))
+                auto response =
+                    http::GetUrlSystemFirst("https://textures.minecraft.net" + textures.skin, {}, 20);
+                if (response.status != 200 || response.body.empty())
                     return "Could not download skin";
-                result.png.assign(bytes.begin(), bytes.end());
+                result.png = std::move(response.body);
                 if (!java::ValidTexturePng(result.png, false) ||
-                    !LoadTextureMemory(bytes.data(), bytes.size(), result.image))
+                    !LoadTextureMemory(reinterpret_cast<const unsigned char*>(result.png.data()),
+                                       result.png.size(), result.image))
                     return "Invalid skin image";
                 result.slim = textures.slim;
                 return {};

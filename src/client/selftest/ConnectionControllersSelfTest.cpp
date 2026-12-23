@@ -169,8 +169,7 @@ namespace perlin::selftest {
                 formUi.Warm({pack.string()}, 2);
                 t.Check(formUi.WaitReady(2000), "server form pack compiles");
 
-                auto& font = ui::TenFont::Instance();
-                t.Check(!font.Available() || font.FindPage(static_cast<int>(font.Em(1)) * 2),
+                t.Check(ui::TenFont::PagePrepared(2),
                         "form warmup prepares the title font at the active GUI scale");
                 const auto revision = formUi.Revision();
                 formUi.Warm({pack.string()}, 2);

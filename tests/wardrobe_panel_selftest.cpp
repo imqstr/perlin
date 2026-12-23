@@ -2,7 +2,7 @@
 #undef NDEBUG
 #endif
 #include "client/screen/screens/title/WardrobePanel.hpp"
-#include "client/platform/SkinDownload.hpp"
+#include "client/systems/resources/SkinDownload.hpp"
 #include "util/FileIo.hpp"
 #include <cassert>
 

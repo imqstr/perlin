@@ -174,6 +174,17 @@ namespace perlin::ui {
         return fontRevision.load(std::memory_order_acquire);
     }
 
+    void TenFont::PreparePage(int guiScale) {
+        auto& font = Instance();
+        if (font.Load())
+            font.PageFor(static_cast<int>(font.Em(1)) * guiScale);
+    }
+
+    bool TenFont::PagePrepared(int guiScale) {
+        const auto& font = Instance();
+        return !font.Available() || font.FindPage(static_cast<int>(font.Em(1)) * guiScale);
+    }
+
     bool TenFont::Load() {
         std::lock_guard lock(mutex);
         return LoadLocked();

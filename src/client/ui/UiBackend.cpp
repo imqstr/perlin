@@ -51,6 +51,7 @@ namespace perlin::ui {
 
     struct UiBackend::Impl : draw::TextureSource {
         RenderContext* renderer = nullptr;
+        UiAssets& uiAssets = UiAssets::Instance();
         int guiW = 0, guiH = 0, scale = 1;
         struct Doc {
             SceneDoc document;
@@ -113,7 +114,7 @@ namespace perlin::ui {
             return scale;
         }
         TextureSidecar Sidecar(const std::string& key) override {
-            return UiAssets::Instance().Sidecar(key);
+            return uiAssets.Sidecar(key);
         }
 
         draw::TexInfo Get(const std::string& key) override {
@@ -131,7 +132,7 @@ namespace perlin::ui {
                 if (old != textures.end()) {
                     const auto info = old->second;
                     Texture image;
-                    if (info.handle && UiAssets::Instance().Head(key.substr(7), image) &&
+                    if (info.handle && uiAssets.Head(key.substr(7), image) &&
                         image.width == info.w && image.height == info.h) {
                         Premultiply(image);
                         if (renderer->UiUpdateTexture(info.handle, 0, 0, info.w, info.h, image.pixels.data(),
@@ -227,7 +228,6 @@ namespace perlin::ui {
                 return info;
             }
             Texture t;
-            UiAssets& assets = UiAssets::Instance();
             if (source == "mc:white") {
                 t.width = t.height = 1;
                 t.pixels = {255, 255, 255, 255};
@@ -285,7 +285,7 @@ namespace perlin::ui {
                         packPath = "textures/ui/" + stem.substr(7, stem.size() - 11) + "_effect";
                     }
                     if (!packPath.empty())
-                        fromPack = assets.PackImage(packPath, t);
+                        fromPack = uiAssets.PackImage(packPath, t);
                 }
                 if (!fromPack && (!resources::Read(source.substr(6), bytes) ||
                                   !LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()),
@@ -316,17 +316,17 @@ namespace perlin::ui {
                     t.width = t.height = side;
                 }
             } else if (source.starts_with("mchead:")) {
-                if (!assets.Head(source.substr(7), t))
+                if (!uiAssets.Head(source.substr(7), t))
                     return none;
             } else if (source.starts_with("mcicon:")) {
-                if (!assets.BlocksReady()) {
+                if (!uiAssets.BlocksReady()) {
                     if (!cacheKey)
                         return none;
                     missing.push_back({source, *cacheKey, bilinear, grayscale});
                 }
-                if (!assets.ItemIcon(source.substr(7), t))
+                if (!uiAssets.ItemIcon(source.substr(7), t))
                     return none;
-            } else if (!assets.Image(source, t)) {
+            } else if (!uiAssets.Image(source, t)) {
                 if (!cacheKey)
                     return none;
                 std::string tail = source;
@@ -675,7 +675,7 @@ namespace perlin::ui {
                 }
                 auto& info = found->second;
                 Texture t;
-                if (info.handle && UiAssets::Instance().ItemIcon(it->substr(7), t) && t.width == info.w &&
+                if (info.handle && uiAssets.ItemIcon(it->substr(7), t) && t.width == info.w &&
                     t.height == info.h) {
                     Premultiply(t);
                     if (renderer->UiUpdateTexture(info.handle, 0, 0, t.width, t.height, t.pixels.data(),
