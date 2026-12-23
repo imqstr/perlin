@@ -92,6 +92,9 @@ namespace perlin {
             return java;
         }
 
+        // Blocks that can face anywhere list north, east, south, west, up, down.
+        constexpr int kFacing6[] = {2, 5, 3, 4, 1, 0};
+
         bool EndsWith(std::string_view s, std::string_view suffix) {
             return s.size() >= suffix.size() && s.substr(s.size() - suffix.size()) == suffix;
         }
@@ -175,9 +178,9 @@ namespace perlin {
                          {"output_lit_bit", powered ? "1" : "0"}};
                 return true;
             }
-            static constexpr const char* kDirection[] = {"down", "up", "north", "south", "west", "east"};
+            static constexpr const char* kDirection[] = {"north", "east", "south", "west", "up", "down"};
             if (java == "minecraft:barrel" && count == 12) { // facing (6), open
-                props = {{"facing_direction", std::to_string(off / 2)},
+                props = {{"facing_direction", std::to_string(kFacing6[off / 2])},
                          {"open_bit", off % 2 == 0 ? "1" : "0"}};
                 return true;
             }
@@ -222,7 +225,8 @@ namespace perlin {
             }
             if ((java == "minecraft:dispenser" || java == "minecraft:dropper") &&
                 count == 12) { // facing, triggered
-                props = {{"facing_direction", std::to_string(off / 2)}, {"triggered_bit", bit(off % 2 == 0)}};
+                props = {{"facing_direction", std::to_string(kFacing6[off / 2])},
+                         {"triggered_bit", bit(off % 2 == 0)}};
                 return true;
             }
             if ((java == "minecraft:chest" || java == "minecraft:trapped_chest") &&
