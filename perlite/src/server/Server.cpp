@@ -1,6 +1,7 @@
 #include "world/container/ContainerKind.hpp"
 #include "server/Server.hpp"
 #include "server/EmbeddedPause.hpp"
+#include "server/GameData.hpp"
 #include "server/JoinTerrain.hpp"
 #include "network/session/GameplayRules.hpp"
 #include "world/actor/projectile/WeatherRules.hpp"
@@ -10,8 +11,6 @@
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/block/PistonArm.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
-#include "world/actor/mob/VanillaEntities.hpp"
-#include "world/level/block/VoxelShapes.hpp"
 #include "server/vanilla/BedrockData.hpp"
 #include "server/vanilla/CreativeCatalog.hpp"
 #include "server/vanilla/CreativeCatalogData.hpp"
@@ -45,6 +44,13 @@
 
 namespace perlin::server {
     namespace {
+
+        // Mods of the last world may have left blocks, items or mobs behind.
+        bool contentLeft = false;
+
+        bool RunsPlugins(const ServerConfig& config) {
+            return !config.loopbackOnly || !config.hostPluginsProvided || !config.hostPlugins.empty();
+        }
 
         std::string FullBlockName(const std::string& n) {
             return !n.contains(':') ? "minecraft:" + n : n;
@@ -114,79 +120,15 @@ namespace perlin::server {
             LogWarn("perlite", "block-network-ids-are-hashes=false is not supported; block ids stay hashes");
             config.blockNetworkIdsAreHashes = true;
         }
-        {
-            // The embedding host runs one world at a time. Registrations from its previous
-            // server instance must not survive disabling or removing a mod.
-            MobRegistry::Instance().ClearContent();
-            LootTables::Instance().ResetOverrides();
-            BlockCatalog& catalog = BlockCatalog::Instance();
-            catalog.ClearContentAliases();
-            std::string catalogError;
-            const std::string states = BlockCatalog::FindFile(config.blockDataDir, "block_states.json");
-            const std::string names = BlockCatalog::FindFile(config.blockDataDir, "block_destroy.tsv");
-            const std::string extra = BlockCatalog::FindFile(config.blockDataDir, "extra_items.txt");
-            if (states.empty() || !catalog.Load(states, names, catalogError, extra)) {
-                catalog.LoadBuiltin();
-                LogWarn(
-                    "perlite",
-                    "block data not found{}: using the built-in list of {} blocks; set block_data_dir to a folder with block_states.json and block_destroy.tsv",
-                    (catalogError.empty() ? std::string() : " (" + catalogError + ")"),
-                    catalog.Items().size());
-            } else {
-                Log("perlite", "Block data: {} states, {} items", catalog.StateCount(),
-                    catalog.Items().size());
-            }
-            {
-                BedrockData& vanilla = BedrockData::Instance();
-                const std::filesystem::path dir = BedrockData::Find(config.blockDataDir);
-                std::string vanillaError;
-                bool vanillaLoaded = !dir.empty() && vanilla.Load(dir, vanillaError);
-                if (!vanillaLoaded) {
-                    if (!dir.empty())
-                        LogWarn("perlite",
-                                "Vanilla item data in {} is unusable ({}): using the built-in copy",
-                                dir.string(), vanillaError);
-                    vanillaError.clear();
-                    vanillaLoaded = vanilla.LoadBuiltin(vanillaError);
-                }
-                if (vanillaLoaded) {
-                    std::vector<CatalogItem> items;
-                    items.reserve(vanilla.Items().size());
-                    for (const VanillaItem& v : vanilla.Items()) {
-                        CatalogItem item;
-                        item.name = v.name;
-                        item.networkId = v.networkId;
-                        item.version = v.version;
-                        item.componentBased = v.componentBased;
-                        item.maxStack = v.maxStack;
-                        item.maxDurability = v.maxDurability;
-                        items.push_back(std::move(item));
-                    }
-                    catalog.UseVanillaItems(items);
-                    Log("perlite", "Vanilla data: {} items, {} data-driven blocks", catalog.Items().size(),
-                        vanilla.BlockProperties().size());
-                } else {
-                    LogWarn(
-                        "perlite",
-                        "Vanilla item data not found{}: Bedrock clients will not be able to join; set PERLITE_BEDROCK_DATA to the data/bedrock folder",
-                        (vanillaError.empty() ? std::string() : " (" + vanillaError + ")"));
-                }
-            }
-            // Shields carry an extra field in every item stack, so the id must be known before any item
-            // packet (creative list, recipes) is encoded; clients that know it read that field.
-            if (const CatalogItem* shield = catalog.ItemByName("minecraft:shield"))
-                shieldItemId = shield->networkId;
-            net::context::UpdateBoundShieldItemID(shieldItemId);
-            content.reset();
-            // Native gameplay catalogs are authoritative. Never discover or import a BDS pack.
-            Recipes::Instance().SetPackDir({});
-            bedrockloot::Load({});
-            VanillaEntities::Instance().LoadBuiltin();
-            MobRegistry::Instance().ApplyVanilla(VanillaEntities::Instance());
-            VoxelShapes::Instance().LoadBuiltin();
-            Log("perlite", "Using built-in gameplay, spawning, terrain and crafting rules (no BDS assets)");
-            Recipes::Instance().Load();
-        }
+        LoadGameData(config.blockDataDir);
+        // A shield stack carries one more field, so the codec needs its id before any item packet.
+        if (const CatalogItem* shield = BlockCatalog::Instance().ItemByName("minecraft:shield"))
+            shieldItemId = shield->networkId;
+        net::context::UpdateBoundShieldItemID(shieldItemId);
+        if (RunsPlugins(config) || std::exchange(contentLeft, false))
+            ResetGameContent();
+        contentLeft = RunsPlugins(config);
+        content.reset();
         BackendChoice choice = CreateTerrainBackend(config);
         if (!choice.backend) {
             error = "no terrain backend: " + choice.note;
@@ -291,7 +233,8 @@ namespace perlin::server {
             plugins->LoadEmbedded(config.hostPlugins, worldDirectory);
         } else
             plugins->LoadDirectory(config.pluginDir);
-        BlockCatalog::Instance().LockContent();
+        if (RunsPlugins(config))
+            BlockCatalog::Instance().LockContent();
         BuildItemPackets();
         if (storage)
             for (int d = 0; d < kDimensionCount; ++d) {
