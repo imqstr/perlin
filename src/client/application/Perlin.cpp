@@ -631,7 +631,9 @@ namespace perlin {
             session->Retire();
         for (auto& old : retiredSessions)
             old->Retire();
-        options.Save();
+        // An unattended run must not undo what its user changed in a normal one meanwhile.
+        if (!args.headless)
+            options.Save();
     }
 
     void Perlin::TakeScreenshot() {
