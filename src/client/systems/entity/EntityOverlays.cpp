@@ -424,6 +424,7 @@ namespace perlin::entity {
             draw.blend = 1;
             draw.depth = m.depthTest;
             draw.depthWrite = false;
+            draw.packKind = UiDraw::PackKind::ModMesh;
             glm::mat4 model(1.0f);
             model[3] = glm::vec4(glm::vec3(m.origin), 1.0f);
             std::copy_n(&model[0][0], 16, draw.model);
@@ -482,6 +483,7 @@ namespace perlin::entity {
             draw.blend = 1;
             draw.depth = m.depthTest;
             draw.depthWrite = false;
+            draw.packKind = UiDraw::PackKind::ModMesh;
             glm::mat4 model(1.0f);
             model[0] = glm::vec4(glm::vec3(left), 0.0f);
             model[1] = glm::vec4(glm::vec3(up), 0.0f);

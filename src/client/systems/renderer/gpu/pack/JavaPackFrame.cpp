@@ -548,6 +548,8 @@ namespace perlin::gpu {
         if (frameIncomplete || !RunChain(list, "deferred"))
             return false;
         GpuMark(list, "translucent");
+        // Deferred passes paint the sky wherever nothing wrote depth, and mod meshes never do.
+        DrawExternal(list, {K::ModMesh}, false);
         DrawTranslucent(list);
         if (config.separateEntityDraws)
             DrawExternal(list, {K::EntityTranslucent, K::BlockTranslucent}, false);

@@ -107,7 +107,16 @@ namespace perlin {
         const char* blockEntity = nullptr;
         int8_t blockLight = -1, skyLight = -1;
         const int8_t* vertexLight = nullptr;
-        enum class PackKind : uint8_t { Auto, Clouds, Lightning, BeaconBeam, Line, Glowing, BlockText };
+        enum class PackKind : uint8_t {
+            Auto,
+            Clouds,
+            Lightning,
+            BeaconBeam,
+            Line,
+            Glowing,
+            BlockText,
+            ModMesh
+        };
         PackKind packKind = PackKind::Auto;
         uint32_t firstIndex = 0, indexCount = 0; // GUI/Top: zero count means entire mesh
         float nametagOpacity = 1.0f;

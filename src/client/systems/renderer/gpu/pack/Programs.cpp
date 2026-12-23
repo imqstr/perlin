@@ -664,6 +664,7 @@ namespace perlin::gpu {
             {"gbuffers_clouds", 0.1f, false},
             {"gbuffers_line", -1.0f, false},
             {"gbuffers_lightning", -1.0f, false},
+            {"gbuffers_textured", 0.0001f, false},
         };
         if (config.shadowEnabled)
             for (const Want& w : std::initializer_list<Want>{{"shadow_solid", -1.0f, false},

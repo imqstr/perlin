@@ -165,8 +165,9 @@ namespace perlin {
             for (const abi::MeshVertex& v : m.triangles)
                 if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z))
                     return Status::BadArguments;
+            const std::string key = ctx.plugin + "/" + m.id;
             std::lock_guard lock(modHooks.mutex);
-            modHooks.meshes[ctx.plugin + "/" + m.id] = {mods::OverrideExpiry(m.ticks), std::move(m)};
+            modHooks.meshes[key] = {mods::OverrideExpiry(m.ticks), std::move(m)};
             return Status::Ok;
         });
 

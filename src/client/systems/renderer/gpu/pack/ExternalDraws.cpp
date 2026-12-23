@@ -241,6 +241,9 @@ namespace perlin::gpu {
                 case K::Line:
                     programName = "gbuffers_line";
                     break;
+                case K::ModMesh:
+                    programName = "gbuffers_textured";
+                    break;
                 case K::Glowing:
                     programName = "gbuffers_entities_glowing";
                     break;
@@ -274,6 +277,9 @@ namespace perlin::gpu {
                 break;
             case K::Line:
                 stage = 14;
+                break;
+            case K::ModMesh:
+                stage = 0;
                 break;
             default:
                 stage = 11;

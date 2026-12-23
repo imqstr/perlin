@@ -148,6 +148,7 @@ namespace perlin::gpu {
                 Clouds,
                 Lightning,
                 Line,
+                ModMesh,
                 Glowing
             };
             Kind kind = Kind::Entity;

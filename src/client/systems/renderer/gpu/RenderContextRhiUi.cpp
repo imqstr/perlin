@@ -502,6 +502,9 @@ namespace perlin {
                 target.alphaRef = std::max(kCutoutAlpha, draw.alphaCutoff);
             } else if (draw.packKind == UiDraw::PackKind::Line) {
                 target.kind = Kind::Line;
+            } else if (draw.packKind == UiDraw::PackKind::ModMesh) {
+                target.kind = Kind::ModMesh;
+                target.alphaRef = kEffectAlpha;
             } else if (draw.packKind == UiDraw::PackKind::Clouds) {
                 target.kind = Kind::Clouds;
                 target.alphaRef = kCutoutAlpha;
