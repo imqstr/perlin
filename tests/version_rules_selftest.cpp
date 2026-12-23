@@ -46,6 +46,14 @@ int main() {
     check(!java189.offhand && !java189.attackCooldown, "1.8.9 has one hand and no attack cooldown");
     check(java1122.offhand && java1122.attackCooldown, "1.12.2 has two hands and an attack cooldown");
     check(java1201.offhand && java1201.attackCooldown, "1.20.1 has two hands and an attack cooldown");
+    check(bedrockRules.advancements == AdvancementsScreen::None && bedrockRules.worldOptions,
+          "a Bedrock pause menu has world options and no advancements");
+    check(java189.advancements == AdvancementsScreen::None && !java189.statistics,
+          "the 1.8.9 pause menu has neither advancements nor statistics");
+    check(java1122.advancements == AdvancementsScreen::List && !java1122.statistics,
+          "the 1.12.2 pause menu lists advancements");
+    check(java1201.advancements == AdvancementsScreen::Tree && java1201.statistics,
+          "the 1.20.1 pause menu has the advancement tree and statistics");
     check(java1122.topY == 255 && java1201.topY == 319, "1.20.1 raises the build limit");
     check(java1122.bottomY == 0 && java1201.bottomY == -64, "1.20.1 lowers the bottom of the world");
 
@@ -56,6 +64,18 @@ int main() {
           "Bedrock has emotes and its own enchantment IDs");
     for (const auto* rules : {&java189, &java1122, &java1201}) {
         check(!rules->emotes && rules->depthStrider == 8, "Java has no emotes and numbers depth strider 8");
+    }
+    check(bedrockRules.hud == ui::HudStyle::Bedrock, "a Bedrock session shows the Bedrock HUD");
+    check(bedrockRules.waitsForSpawnTerrain && bedrockRules.keepsPictureBetweenWorlds,
+          "Bedrock shows a world once the terrain around the player is there");
+    check(bedrockRules.bedrockPoses && bedrockRules.solidActors && bedrockRules.hidesSpectators,
+          "Bedrock actors use its poses, block the player and hide spectators");
+    for (const auto* rules : {&java189, &java1122, &java1201}) {
+        check(rules->hud == ui::HudStyle::Java, "a Java session shows the Java HUD");
+        check(!rules->waitsForSpawnTerrain && !rules->keepsPictureBetweenWorlds,
+              "Java shows a world as soon as the player is placed");
+        check(rules->wholeMouseCounts && rules->catchesUpLongFrames && rules->serverCompletion,
+              "Java turns by whole mouse counts, keeps every tick and completes chat on the server");
     }
 
     check(!bedrockRules.everyUseSlows, "Bedrock only slows the player for some items");

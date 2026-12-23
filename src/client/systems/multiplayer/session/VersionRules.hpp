@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/HudStyle.hpp"
 #include "client/systems/model/PlayerModel.hpp"
 #include "network/java/JavaVersions.hpp"
 
@@ -9,6 +10,7 @@
 namespace perlin {
     // When a client ticks its own player. A listed player is lost together with its chunk.
     enum class PlayerPresence : uint8_t { Always, Listed, LoadedChunk };
+    enum class AdvancementsScreen : uint8_t { None, List, Tree };
 }
 
 namespace perlin::physics {
@@ -35,6 +37,7 @@ namespace perlin::session {
         float standingEye;
         PickRules pick;
         PlayerModel playerModel;
+        ui::HudStyle hud;
         // Adds a frame to the clock and takes out the whole ticks.
         int (*dueTicks)(double& clock, double seconds);
         PlayerPresence presence = PlayerPresence::Always;
@@ -47,6 +50,17 @@ namespace perlin::session {
         bool emotes = false;
         // The enchantment's numeric ID.
         int depthStrider = 8;
+        bool wholeMouseCounts = false;
+        bool catchesUpLongFrames = false;
+        bool serverCompletion = false;
+        bool bedrockPoses = false;
+        bool solidActors = false;
+        bool hidesSpectators = false;
+        bool waitsForSpawnTerrain = false;
+        bool keepsPictureBetweenWorlds = false;
+        AdvancementsScreen advancements = AdvancementsScreen::None;
+        bool statistics = false;
+        bool worldOptions = false;
         int bottomY, topY;
     };
 

@@ -219,8 +219,8 @@ namespace perlin::ui {
             ImageStyle fill = track;
             fill.v = static_cast<float>(18 - filled);
             fill.vh = static_cast<float>(filled);
-            w.Image(x, y + static_cast<float>(18 - filled) * unit, 18.0f * unit, static_cast<float>(filled) * unit,
-                    layer + 1, "mcres:attack_hotbar_fill.png", fill);
+            w.Image(x, y + static_cast<float>(18 - filled) * unit, 18.0f * unit,
+                    static_cast<float>(filled) * unit, layer + 1, "mcres:attack_hotbar_fill.png", fill);
         }
 
         void Hotbar(const HudState& s, const LNode& n, SceneWriter& w) {
@@ -303,8 +303,8 @@ namespace perlin::ui {
             if (iconW <= 0.0f || iconH <= 0.0f)
                 return;
             const float maskH = iconH * fraction;
-            w.Rect(n.ax + (n.w - iconW) * 0.5f, n.ay + (n.h - iconH) * 0.5f + iconH - maskH,
-                   iconW, maskH, n.layer, 1.0f, 1.0f, 1.0f, 0.58f * n.alpha);
+            w.Rect(n.ax + (n.w - iconW) * 0.5f, n.ay + (n.h - iconH) * 0.5f + iconH - maskH, iconW, maskH,
+                   n.layer, 1.0f, 1.0f, 1.0f, 0.58f * n.alpha);
         }
 
         void InventoryItem(const HudState& s, const LNode& n, SceneWriter& w) {
@@ -354,28 +354,9 @@ namespace perlin::ui {
 
     namespace {
         void Debug(const HudState& s, const LNode& n, SceneWriter& w) {
-            const McFont& font = McFont::Instance();
-            if (!s.debug) {
-                if (!s.moveStatus.empty()) {
-                    TextStyle ms;
-                    ms.shadow = true;
-                    ms.r = ms.g = ms.b = 1.0f;
-                    float y = 2.0f;
-                    size_t from = 0;
-                    while (from <= s.moveStatus.size()) {
-                        const size_t nl = s.moveStatus.find('\n', from);
-                        const std::string line = s.moveStatus.substr(
-                            from, nl == std::string::npos ? std::string::npos : nl - from);
-                        if (!line.empty())
-                            w.Text(2.0f, y, font.Width(line) + 2.0f, 9, n.layer + 1, {line}, ms);
-                        y += 10.0f;
-                        if (nl == std::string::npos)
-                            break;
-                        from = nl + 1;
-                    }
-                }
+            if (!s.debug)
                 return;
-            }
+            const McFont& font = McFont::Instance();
             TextStyle st;
             st.r = st.g = st.b = 224.0f / 255.0f;
             // Java F3 uses a translucent gray rectangle per non-empty line, without a text shadow.
@@ -427,7 +408,7 @@ namespace perlin::ui {
         }
 
         void JavaSidebar(const HudState& s, const LNode& n, SceneWriter& w) {
-            if (!s.visible || !s.javaSidebar || !s.sidebarVisible || s.sidebar.empty())
+            if (!s.visible || s.style != HudStyle::Java || !s.sidebarVisible || s.sidebar.empty())
                 return;
             const McFont& font = McFont::Instance();
             float width = font.Width(s.sidebarTitle);
@@ -478,7 +459,9 @@ namespace perlin::ui {
                 widest = std::max(widest, font.Width(e.name) + (e.badgeKey.empty() ? 0.0f : 9.0f));
             }
             const float maxColumn = (s.guiW - 50.0f) / static_cast<float>(columns);
-            const float cell = std::min(9.0f + widest + 4.0f + (s.javaTab ? 11.0f : 0.0f), maxColumn);
+            const bool showsPing = s.style == HudStyle::Java;
+            const float pingWidth = showsPing ? 11.0f : 0.0f;
+            const float cell = std::min(9.0f + widest + 4.0f + pingWidth, maxColumn);
             const float total = cell * static_cast<float>(columns) + static_cast<float>(columns - 1) * 1.0f;
             const float x0 = std::floor((s.guiW - total) * 0.5f);
             float y0 = 10.0f;
@@ -520,8 +503,7 @@ namespace perlin::ui {
                 }
                 return y + 2;
             };
-            if (s.javaTab)
-                y0 = decoration(s.tabHeader, y0);
+            y0 = decoration(s.tabHeader, y0);
             w.Rect(x0 - 1, y0 - 1, total + 2, static_cast<float>(rows) * 9.0f + 1.0f, z, 0, 0, 0, 0.5f);
             for (int i = 0; i < count; i++) {
                 const int col = i / rows, row = i % rows;
@@ -541,14 +523,13 @@ namespace perlin::ui {
                 ts.r = ts.g = ts.b = 1.0f;
                 if (e.spectator)
                     ts.r = ts.g = ts.b = .65f;
-                w.Text(textX, y, std::max(0.0f, cell - (textX - x) - 1.0f - (s.javaTab ? 11.0f : 0.0f)), 9,
-                       z + 2,
+                w.Text(textX, y, std::max(0.0f, cell - (textX - x) - 1.0f - pingWidth), 9, z + 2,
                        {e.spectator ? std::string("\xc2\xa7"
                                                   "o") +
                                           e.name
                                     : e.name},
                        ts);
-                if (s.javaTab) {
+                if (showsPing) {
                     const int bars = e.latency < 0      ? 0
                                      : e.latency < 150  ? 5
                                      : e.latency < 300  ? 4
@@ -563,8 +544,7 @@ namespace perlin::ui {
                     }
                 }
             }
-            if (s.javaTab)
-                decoration(s.tabFooter, y0 + rows * 9.0f + 2);
+            decoration(s.tabFooter, y0 + rows * 9.0f + 2);
         }
 
         void Chat(const HudState& s, const LNode& n, SceneWriter& w) {

@@ -3,6 +3,7 @@
 #include "client/systems/model/CrossbowState.hpp"
 #include "client/systems/model/DialFrames.hpp"
 #include "client/systems/model/EffectData.hpp"
+#include "client/systems/model/HudStyle.hpp"
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -90,13 +91,13 @@ namespace perlin::ui {
     };
 
     struct HudState {
+        HudStyle style = HudStyle::Bedrock;
         int fpsCounter = 0, hudOpacity = 100, hudTextBackground = 0;
         bool hudContrast = false;
         std::vector<HudSlotOverlay> slotOverlays;
         std::vector<HudBossBar> bossBars;
 
         bool sidebarVisible = false;
-        bool javaSidebar = false;
         std::string sidebarTitle;
         std::vector<HudSidebarRow> sidebar;
         bool locatorActive = false;
@@ -113,7 +114,6 @@ namespace perlin::ui {
         float xpProgress = 0.0f;
         int xpLevel = 0;
         bool burning = false;
-        int fireFrame = 0;
 
         bool paperDoll = false;
         int screenAnimation = -1;
@@ -137,7 +137,6 @@ namespace perlin::ui {
         uint64_t tick = 0;
         int healthBlinkUntil = 0;
         float displayHealth = 20.0f;
-        int regenIndex = -1;
 
         std::string itemName;
         float itemNameAlpha = 0.0f;
@@ -192,7 +191,6 @@ namespace perlin::ui {
             bool spectator = false;
         };
         bool tabOpen = false;
-        bool javaTab = false;
         std::string tabHeader, tabFooter;
         std::vector<TabEntry> tabEntries;
         bool chatOpen = false;
@@ -220,15 +218,9 @@ namespace perlin::ui {
         bool chatSuggestMore[2] = {false, false};
         std::string chatHint;
         bool debug = false;
-        std::string moveStatus;
-        bool advancedTooltips = false;
         std::vector<HudEffect> effects;
-        std::string gameModeSwitcher;
         std::vector<std::string> debugLeft, debugRight;
         float guiW = 0, guiH = 0;
-
-        bool showPaperDoll = false;
-        bool showCrosshair = true;
 
         bool Survival() const {
             return mode == GameMode::Survival || mode == GameMode::Adventure;

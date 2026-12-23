@@ -1,9 +1,16 @@
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace perlin::services {
+    enum class AccountEdition : uint8_t { Bedrock, Java };
+
+    // The name of the saved sign-in is where an account's edition is stored.
+    AccountEdition authFileEdition(std::string_view authPath);
+
     struct AccountEntry {
         std::string id;
         bool microsoft = false;
@@ -13,8 +20,8 @@ namespace perlin::services {
         std::string skin{}, cape{};
         // A local association, never a shared credential or proof of common ownership.
         std::string linkedId{};
-        bool IsJava() const {
-            return microsoft && authFile.starts_with("accounts/java-auth-");
+        bool signsInTo(AccountEdition edition) const {
+            return microsoft && authFileEdition(authFile) == edition;
         }
     };
 
@@ -33,8 +40,8 @@ namespace perlin::services {
         }
         bool SetActive(const std::string& id);
         const AccountEntry* Linked(const AccountEntry& entry) const;
-        const AccountEntry* ForEdition(bool javaEdition) const;
-        std::string EditionError(bool javaEdition) const;
+        const AccountEntry* ForEdition(AccountEdition edition) const;
+        std::string EditionError(AccountEdition edition) const;
         bool Link(const std::string& first, const std::string& second);
         bool Unlink(const std::string& id);
 
@@ -44,7 +51,7 @@ namespace perlin::services {
         void SetSkin(const std::string& id, const std::string& skin, const std::string& cape);
         void Remove(const std::string& id);
 
-        std::string NewAuthFile(bool java = false) const;
+        std::string NewAuthFile(AccountEdition edition) const;
         std::string AuthPath(const AccountEntry& entry) const {
             return dataDir + "/" + entry.authFile;
         }

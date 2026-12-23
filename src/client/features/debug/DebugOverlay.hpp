@@ -31,9 +31,9 @@ namespace perlin::debug {
         bool softPaused = false;
         bool advancedTooltips = false;
         int switcherIndex = -1;
-        int fps = 0;         // frames submitted, generated ones included
+        int fps = 0;           // frames submitted, generated ones included
         int displayedFps = -1; // unavailable without presentation feedback
-        int renderedFps = 0; // frames rendered
+        int renderedFps = 0;   // frames rendered
         int lowFps = 0;
         uint64_t rateTx = 0, rateRx = 0;
         int txRate = 0, rxRate = 0;
@@ -54,7 +54,6 @@ namespace perlin::debug {
             InputManager& inputManager;
             Camera& camera;
             ui::ChatLog& chat;
-            ui::HudState& hudState;
             entity::EntityRenderer& entityRenderer;
             audio::SoundSystem& sounds;
             std::unique_ptr<LevelRenderer>& levelRenderer;
@@ -73,6 +72,7 @@ namespace perlin::debug {
 
         void HandleKeys(FrameContext& f, Level* previewLevel);
         void Fill(ui::HudState& state, GameSession* live, Level* level);
+        void ShowSwitcher(ui::HudState& state) const;
 
         State state;
 
@@ -86,7 +86,6 @@ namespace perlin::debug {
         InputManager& inputManager;
         Camera& camera;
         ui::ChatLog& chat;
-        ui::HudState& hudState;
         entity::EntityRenderer& entityRenderer;
         audio::SoundSystem& sounds;
         std::unique_ptr<LevelRenderer>& levelRenderer;

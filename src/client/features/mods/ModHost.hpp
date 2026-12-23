@@ -97,7 +97,7 @@ namespace perlin {
             TexturePack& texturePack;
             Camera& camera;
             Options& options;
-            ui::HudState& hudState;
+            const ui::HudState& hudState;
             std::unique_ptr<LevelRenderer>& levelRenderer;
             HandRenderer& handRenderer;
             Input& input;

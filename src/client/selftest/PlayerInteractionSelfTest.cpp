@@ -57,7 +57,6 @@ namespace perlin::selftest {
                                               engine,
                                               camera,
                                               player,
-                                              hudState,
                                               selftest::G().blockPalette,
                                               [](const GameSession::SoundRequest&) {},
                                               [] {

@@ -94,12 +94,13 @@ static int BackdropSelfTest() {
     check(rects.size() == 3, "F3 needs one background per non-empty line");
     for (const auto* rect : rects)
         check(std::abs(std::stof(rect->alpha) - 144.0f / 255.0f) < 0.001f, "F3 opacity");
-    state.javaSidebar = state.sidebarVisible = true;
+    state.style = HudStyle::Java;
+    state.sidebarVisible = true;
     state.sidebarTitle = "Scoreboard";
     state.sidebar = {{"Kills", 2}, {"Deaths", 1}};
     scene = render("java_sidebar_renderer");
     check(backgrounds(scene).size() == 4, "Java scoreboard rows, title and separator need backgrounds");
-    state.javaSidebar = false;
+    state.style = HudStyle::Bedrock;
     check(backgrounds(render("java_sidebar_renderer")).empty(), "Bedrock must not draw a second sidebar");
     state.subtitles = {{"Footsteps", 0, 1.0f}};
     scene = render("subtitle_renderer");

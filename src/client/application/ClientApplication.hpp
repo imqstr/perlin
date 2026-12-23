@@ -1,6 +1,7 @@
 #pragma once
 #include "client/application/AppServices.hpp"
 #include "client/application/ConnectionPortsImpl.hpp"
+#include "client/application/ConnectionTarget.hpp"
 #include "client/application/ControlBridge.hpp"
 #include "client/application/ModWindow.hpp"
 #include "client/application/ReplayHostAdapter.hpp"
@@ -106,6 +107,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <future>
 #include <map>
 #include <memory>
@@ -158,11 +160,18 @@ namespace perlin {
         void stopServices();
         void connect();
         void resetLoadingForConnect();
-        bool resolveConnectTarget(std::string& host, uint16_t& port, SignalingRoute& signaling);
-        void configureSession(SignalingRoute signaling);
-        void loadSessionSkin();
-        void attachSessionAccount();
-        void startConnectWorker(const std::string& host, uint16_t port, uint64_t gen);
+        struct SessionSignIn {
+            // No login: the session joins offline.
+            services::AccountService::ConnectLogin connect;
+            std::function<bool(GameSession&)> useProfile;
+        };
+        std::optional<ConnectionTarget> nextConnection() const;
+        void createSession(const ConnectionTarget& target);
+        LoadedSkin loadAccountSkin(const services::AccountEntry* account);
+        void useAccountName(const services::AccountEntry* account);
+        SessionSignIn prepareJavaSignIn(java::Version version);
+        SessionSignIn prepareBedrockSignIn();
+        void startConnectWorker(const ConnectionTarget& target, SessionSignIn signIn, uint64_t gen);
         void startAssetDownloads();
         void setStatusHint(const std::string& text);
         void captureCursor(bool captured);
@@ -425,7 +434,6 @@ namespace perlin {
         std::string worldIconPath;
         storage::LinkedWorld launchWorld;
         WorldIconCapture worldIcon;
-        services::AccountService::ConnectLogin connectLogin;
         std::mutex statusMutex;
         std::string statusHint;
         bool onlineThisRun = false;

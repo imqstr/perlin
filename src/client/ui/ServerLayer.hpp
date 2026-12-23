@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/HudStyle.hpp"
 #include "client/ui/Scene.hpp"
 
 #include <cstdint>
@@ -20,7 +21,7 @@ namespace perlin::ui {
         std::vector<std::pair<std::string, int>> rows;
         std::string toastTitle, toastMessage;
         bool toast = false;
-        bool java = false; // draw the 1.8.9 boss bar (icons.png sprite, shadowed name)
+        HudStyle style = HudStyle::Bedrock;
         bool Empty() const {
             return bars.empty() && !scoreboard && !toast;
         }

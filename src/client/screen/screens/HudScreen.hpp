@@ -66,7 +66,6 @@ namespace perlin::screen {
 
     private:
         void FillHudChat(ui::HudState& s);
-        void FillHudSidebar(ui::HudState& s, GameSession* live, bool preview);
         void FillPreviewHud(ui::HudState& s);
         void FillHudVitals(ui::HudState& s, GameSession& live);
         void FillHudScreenAnimation(ui::HudState& s, GameSession& live);
@@ -74,7 +73,7 @@ namespace perlin::screen {
         void FillHudInventory(ui::HudState& s, GameSession* live);
         void FillHudLocator(ui::HudState& s, GameSession& live);
         void FillHudTabList(ui::HudState& s, GameSession& live);
-        void FillHudHeldName(ui::HudState& s, bool javaEdition);
+        void FillHudHeldName(ui::HudState& s);
         void FillHudPickNotice(ui::HudState& s, GameSession& live);
         void FillHudTitleText(ui::HudState& s, GameSession& live);
         void FillHudState(ui::HudState& s, GameSession* live, bool preview);

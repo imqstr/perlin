@@ -125,7 +125,7 @@ namespace perlin {
                 p.onFire = v.onFire;
             } else {
                 p.name = deps.options.playerName;
-                p.health = deps.hudState.health;
+                p.health = GameSession::Vitals{}.health;
             }
             w.write(p);
             return Status::Ok;

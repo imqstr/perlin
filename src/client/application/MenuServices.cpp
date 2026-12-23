@@ -40,26 +40,27 @@ namespace perlin {
     }
 
     servers::ServerBrowser ClientApplication::CreateServerBrowser() {
-        return servers::ServerBrowser{servers::ServerBrowser::Deps{options, uiAssets, tasks,
-                                                                   [this] {
-                                                                       return Accounts().HasBedrockAccount();
-                                                                   },
-                                                                   [this] {
-                                                                       return Accounts().BedrockAuthPath();
-                                                                   },
-                                                                   [this](const std::string& text) {
-                                                                       setStatusHint(text);
-                                                                   },
-                                                                   [this] {
-                                                                       titleScreen.active = false;
-                                                                   },
-                                                                   [this] {
-                                                                       connect();
-                                                                   },
-                                                                   [this](bool javaEdition) {
-                                                                       return Accounts().EditionError(
-                                                                           javaEdition);
-                                                                   }}};
+        return servers::ServerBrowser{servers::ServerBrowser::Deps{
+            options, uiAssets, tasks,
+            [this] {
+                return Accounts().HasBedrockAccount();
+            },
+            [this] {
+                return Accounts().BedrockAuthPath();
+            },
+            [this](const std::string& text) {
+                setStatusHint(text);
+            },
+            [this] {
+                titleScreen.active = false;
+            },
+            [this] {
+                connect();
+            },
+            [this](bool java) {
+                return Accounts().EditionError(java ? services::AccountEdition::Java
+                                                    : services::AccountEdition::Bedrock);
+            }}};
     }
 
     screen::ReplayLibrary ClientApplication::CreateReplayLibrary() {

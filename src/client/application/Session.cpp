@@ -72,21 +72,21 @@ namespace perlin {
             std::erase_if(retiredSessions, [](const std::unique_ptr<GameSession>& s) {
                 return !s->Transferring();
             });
-        if (sessionReady && session)
-            session->StartRequestedTransfer();
+        if (GameSession* owned = OwnedSession())
+            owned->StartRequestedTransfer();
         live = OwnedSession();
         if (live) {
             const physics::State& viewerState = player.State();
             live->Entities().SetViewer(live->Movement().RuntimeId(),
                                        {viewerState.x, viewerState.y, viewerState.z});
-            if (live->gameEdition() == SessionEdition::Java)
-                frameLocals.collisionActors.clear();
-            else
+            if (live->Rules().solidActors)
                 // Only Riptide consumes mob boxes. An item release later in
                 // this frame can start the spin before the next snapshot.
                 live->Entities().SnapshotCollision(frameLocals.collisionActors,
                                                    player.NeedsMobBoxes() ||
                                                        interaction.ItemInUse() != nullptr);
+            else
+                frameLocals.collisionActors.clear();
         } else {
             frameLocals.collisionActors.clear();
             if (frameLocals.collisionActors.capacity() > 512)
@@ -103,8 +103,7 @@ namespace perlin {
         player.ReadEquipment(*live);
         const auto snapshotEntities = [&] {
             live->Entities().Snapshot(frameEntities, workers.get());
-            // Bedrock shows a spectator to other spectators only. Nobody else can see or aim at them.
-            if (live->gameEdition() == SessionEdition::Bedrock && !live->Spectator())
+            if (live->Rules().hidesSpectators && !live->Spectator())
                 std::erase_if(frameEntities, [](const entity::Entity& e) {
                     return e.spectator;
                 });
@@ -116,7 +115,6 @@ namespace perlin {
         }
         updateRiding(*live, frameLocals.collisionActors);
         player.SetToggleModes(options.sprintMode == "toggle", options.sneakMode == "toggle");
-        hudState.moveStatus.clear();
         interaction.UpdateEatingAndDrinking(f, *live);
         {
             CameraEffects& cam = live->Camera();
@@ -136,7 +134,7 @@ namespace perlin {
         if (!replayCtl.Playing()) {
             player.SetFovEffects(options.fovEffects);
             player.Update(*live, inputManager, camera, levelRenderer->Blocks(),
-                          live->gameEdition() == SessionEdition::Java ? f.javaSimulationDt : dt, [&] {
+                          live->Rules().catchesUpLongFrames ? f.javaSimulationDt : dt, [&] {
                               interaction.TickCreativeBreaking(*live);
                           });
         }
@@ -153,7 +151,7 @@ namespace perlin {
         bool lockView = false;
         if (rideUid != 0 && live.Entities().FindUnique(rideUid, seatVehicle)) {
             glm::dvec3 seat;
-            if (options.bedrockAnimations && live.gameEdition() == SessionEdition::Bedrock) {
+            if (options.bedrockAnimations && live.Rules().bedrockPoses) {
                 if (const auto offset = live.OwnSeatOffset()) {
                     seat = entity::motion::BedrockPlayerSeat(seatVehicle.pos, seatVehicle.yaw, *offset);
                 } else {
@@ -288,15 +286,15 @@ namespace perlin {
         levelRenderer->ReloadAssetsIfNeeded(session || loop->previewLevel || preview);
         packManager.PollJavaPack(live);
         packManager.PollJavaServerPack(live);
-        ui::McFont::SetJavaMetrics(live && live->gameEdition() == SessionEdition::Java);
+        ui::McFont::SetJavaMetrics(live && live->Rules().hud == ui::HudStyle::Java);
     }
 
     void ClientApplication::updateChat(FrameContext& f) {
         auto& live = f.live;
         auto& preview = loop->preview;
         chat.SetLocalPlayer(live ? std::string_view(live->PlayerName()) : std::string_view{});
-        chat.UseServerCompletion(live && live->gameEdition() == SessionEdition::Java);
-        if (live && live->gameEdition() == SessionEdition::Java)
+        chat.UseServerCompletion(live && live->Rules().serverCompletion);
+        if (live)
             if (auto completion = live->javaScreens.TakeCompletion())
                 chat.ApplyServerCompletion(completion->first, std::move(completion->second));
         if (live)

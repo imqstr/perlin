@@ -20,7 +20,6 @@ namespace perlin::selftest {
         InputManager inputManager{input, options};
         Camera camera;
         LocalPlayer player;
-        ui::HudState hudState;
         entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
                                               selftest::G().blockPalette, selftest::G().serverPacks,
                                               selftest::G().materials};

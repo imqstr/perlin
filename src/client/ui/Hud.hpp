@@ -91,7 +91,6 @@ namespace perlin::ui {
         void Reload() {
             reloadRequested = true;
         }
-        void SetJavaStyle(bool java);
         const std::vector<std::string>& ChatVisibilityExpressions() const {
             return chatVisibilityExpressions;
         }
@@ -156,7 +155,6 @@ namespace perlin::ui {
         uint32_t serverPackGeneration = 0;
         double serverPacksChangedAt = -1.0;
         bool dumped = false;
-        bool javaStyle = false;
         uint64_t fontVersion = 0;
         uint64_t filterVersion = 0;
     };

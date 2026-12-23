@@ -687,7 +687,7 @@ namespace perlin {
                 e.known = source.known;
                 e.dx = source.dx;
                 e.dz = source.dz;
-                e.health = deps.hudState.health;
+                e.health = live->GetVitals().health;
                 abi::Writer w;
                 w.write(e);
                 mm.Dispatch(abi::Event::Damage, w);

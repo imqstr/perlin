@@ -323,7 +323,7 @@ namespace perlin::ui {
         if (name == "#status_effects_visible"sv)
             return set(B(hud && !s.effects.empty()));
         if (name == "#scoreboard_sidebar_visible"sv)
-            return set(B(hud && s.sidebarVisible && !s.javaSidebar));
+            return set(B(hud && s.sidebarVisible && s.style == HudStyle::Bedrock));
         if (name == "#objective_sidebar_name"sv)
             return set(json::Value(s.sidebarTitle));
         if (name == "#scoreboard_sidebar_size"sv)
@@ -551,7 +551,7 @@ namespace perlin::ui {
             mix(static_cast<uint64_t>(bar.overlay));
         }
         mix(s.sidebarVisible);
-        mix(s.javaSidebar);
+        mix(static_cast<uint64_t>(s.style));
         mixs(s.sidebarTitle);
         for (const HudSidebarRow& r : s.sidebar) {
             mixs(r.name);
@@ -613,9 +613,6 @@ namespace perlin::ui {
             mix(overlay.barColor);
         }
         mixs(s.itemName);
-        mix(s.burning);
-        if (s.burning)
-            mix(static_cast<uint64_t>(s.fireFrame));
         mixq(s.itemNameAlpha);
         mix(s.itemNameSerial);
         mixs(s.actionBar);
@@ -651,14 +648,12 @@ namespace perlin::ui {
         mix(static_cast<uint64_t>(s.maxAir));
         mix(s.saturation <= 0.0f);
         mix(s.healthBlinkUntil > static_cast<int>(s.tick));
-        mix(static_cast<uint64_t>(s.regenIndex + 1));
         mixf(s.guiW);
         mixf(s.guiH);
         mix(s.chatOpen);
         mix(s.tabOpen);
         mix(s.aimsAtEntity);
         if (s.tabOpen) {
-            mix(s.javaTab);
             mixs(s.tabHeader);
             mixs(s.tabFooter);
             for (const auto& t : s.tabEntries) {
@@ -670,8 +665,6 @@ namespace perlin::ui {
             }
         }
         mix(s.debug);
-        mixs(s.moveStatus);
-        mixs(s.gameModeSwitcher);
         if (s.debug) {
             for (const std::string& l : s.debugLeft)
                 mixs(l);

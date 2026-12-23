@@ -18,7 +18,6 @@ namespace {
         InputManager inputManager{input, options};
         Camera camera;
         ui::ChatLog chat;
-        ui::HudState hudState;
         entity::EntityRenderer entityRenderer{selftest::G().uiAssets, selftest::G().mcFont,
                                               selftest::G().blockPalette, selftest::G().serverPacks,
                                               selftest::G().materials};
@@ -33,7 +32,7 @@ namespace {
         int modHookCalls = 0;
         debug::Overlay overlay{debug::Overlay::Deps{
             options, selftest::G().blockPalette, selftest::G().uiAssets, input, inputManager, camera, chat,
-            hudState, entityRenderer, sounds, levelRenderer, renderer, hud, aim, ticks,
+            entityRenderer, sounds, levelRenderer, renderer, hud, aim, ticks,
             [](int& w, int& h) {
                 w = 1280;
                 h = 720;
@@ -154,18 +153,24 @@ namespace perlin::selftest {
         }
         {
             Rig r;
-            r.hudState.mode = ui::GameMode::Survival;
             r.Hold(Key::F3);
             t.Equal(r.overlay.state.switcherIndex, -1, "no switcher before F4");
             r.Hold(Key::F4);
             r.Release(Key::F4);
             t.Check(r.overlay.state.switcherIndex >= 0, "F3+F4 opens the game mode switcher");
+            ui::HudState shown;
+            r.overlay.ShowSwitcher(shown);
+            t.Check(!shown.actionBar.empty() && shown.actionBarAlpha == 1.0f,
+                    "the open switcher takes the action bar");
             const int first = r.overlay.state.switcherIndex;
             r.Hold(Key::F4);
             r.Release(Key::F4);
             t.Equal(r.overlay.state.switcherIndex, (first + 1) % 4, "F4 cycles the selected mode");
             r.Release(Key::F3);
             t.Equal(r.overlay.state.switcherIndex, -1, "releasing F3 closes the switcher");
+            shown = {};
+            r.overlay.ShowSwitcher(shown);
+            t.Check(shown.actionBar.empty(), "a closed switcher leaves the action bar alone");
             t.Check(!r.overlay.state.on, "using the switcher does not toggle the overlay");
         }
         {

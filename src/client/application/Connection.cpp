@@ -1,4 +1,5 @@
 #include "client/application/ClientApplication.hpp"
+#include "client/application/ConnectionTarget.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/services/account/JavaLogin.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -10,13 +11,11 @@
 #include "client/systems/resources/SkinLoader.hpp"
 #include "network/NetherNet.hpp"
 #include "network/XboxAuth.hpp"
-#include "network/java/JavaTarget.hpp"
 #include "util/Log.hpp"
 #include "util/Paths.hpp"
-#include "util/Platform.hpp"
-#include "util/ServerAddress.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -31,54 +30,33 @@ namespace perlin {
         view.ResetForConnect();
     }
 
-    bool ClientApplication::resolveConnectTarget(std::string& host, uint16_t& port,
-                                                 SignalingRoute& signaling) {
-        if (!args.stun.empty())
-            NetherNet::SetIceServers(args.stun);
-        const std::shared_ptr<friendworld::Lease>& friendLease = serverBrowser.FriendLease();
-        inSingleplayer = !friendLease && pendingSingleplayer != nullptr;
-        if (friendLease) {
-            host = friendLease->worldName.empty() ? "friend" : friendLease->worldName;
-            port = 0;
-        } else if (pendingSingleplayer) {
-            host = "singleplayer";
-            port = 1;
-        } else if (java::IsTarget(options.server)) {
-            if (!java::ParseTarget(options.server, host, port)) {
-                Log("java", "invalid Java server address");
-                return false;
-            }
-        } else {
-            const auto target = ParseServerTarget(options.server, args.secure);
-            if (!target) {
-                Log("perlin", "invalid server address '{}'", options.server);
-                return false;
-            }
-            host = target->host;
-            port = target->gamePort;
-            signaling = target->signaling;
+    std::optional<ConnectionTarget> ClientApplication::nextConnection() const {
+        if (const auto& lease = serverBrowser.FriendLease()) {
+            return ConnectionTarget::friendWorld(lease->worldName);
         }
-        return true;
+        if (pendingSingleplayer) {
+            return ConnectionTarget::singleplayer();
+        }
+        return ConnectionTarget::server(options.server, args.secure);
     }
 
-    void ClientApplication::configureSession(SignalingRoute signaling) {
-        const std::shared_ptr<friendworld::Lease>& friendLease = serverBrowser.FriendLease();
+    void ClientApplication::createSession(const ConnectionTarget& target) {
         session = std::make_unique<GameSession>();
-        if (!pendingSingleplayer && !friendLease && java::IsTarget(options.server)) {
-            const auto version = java::VersionForTarget(options.server);
+        if (target.javaVersion) {
+            const auto version = *target.javaVersion;
             session->SelectJavaVersion(version);
             if (version == java::Version::Release1201)
                 NameJavaBiomes(*session, levelRenderer.get());
             session->SetRecordTap(
                 replayCtl.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
-        }
-
-        if (pendingSingleplayer)
-            session->SetInjectedTransport(std::move(pendingSingleplayer));
-        else if (!friendLease && versionOverride.protocol > 0 && versionOverride.server == options.server)
-            session->SetProtocolOverride(versionOverride.protocol, versionOverride.version);
-        if (session->gameEdition() == SessionEdition::Bedrock)
+        } else {
+            if (target.route == ConnectionTarget::Route::Singleplayer)
+                session->SetInjectedTransport(std::move(pendingSingleplayer));
+            else if (target.route == ConnectionTarget::Route::Server && versionOverride.protocol > 0 &&
+                     versionOverride.server == options.server)
+                session->SetProtocolOverride(versionOverride.protocol, versionOverride.version);
             session->SetRecordTap(replayCtl.NewSessionTap());
+        }
         session->SetPacketHandler([this](uint32_t id, const std::vector<uint8_t>& body) {
             if (!modHost.modWantPackets.load() || body.size() > 65536)
                 return;
@@ -87,22 +65,23 @@ namespace perlin {
                 modHost.modPackets.emplace_back(id, body);
         });
         session->SetPlayerName(options.playerName);
-        session->SetNetherNetSignaling(signaling);
-        session->SetFriendLease(friendLease);
+        session->SetNetherNetSignaling(target.signaling);
+        session->SetFriendLease(serverBrowser.FriendLease());
         session->SetChunkRadius(options.renderDistance);
         session->SetMaxViewDistance(std::max(32, options.renderDistance));
         session->SetJoinOlderServers(options.joinOlderServers);
         session->SetInputDevice(input.ActiveDevice());
+        session->SetPackDirectory(paths::DataDir() + "/server_packs");
+        ServerPacks::Instance().SetRoot(paths::DataDir() + "/server_packs_extracted");
     }
 
-    void ClientApplication::loadSessionSkin() {
+    LoadedSkin ClientApplication::loadAccountSkin(const services::AccountEntry* account) {
         auto skin = options.skin, cape = options.cape;
         const auto* active = Accounts().Active();
-        const auto* edition = Accounts().ForEdition(session->gameEdition() == SessionEdition::Java);
-        if (edition && active && edition->id != active->id) {
+        if (account && active && account->id != active->id) {
             // A linked profile stores the same local appearance on both editions.
-            skin = edition->skinKnown ? edition->skin : std::string();
-            cape = edition->skinKnown ? edition->cape : std::string();
+            skin = account->skinKnown ? account->skin : std::string();
+            cape = account->skinKnown ? account->cape : std::string();
         }
         SkinConfig skinConfig = MakeSkinConfig(args.skin.empty() ? skin : args.skin,
                                                args.cape.empty() ? cape : args.cape, options.skinSlim);
@@ -124,46 +103,76 @@ namespace perlin {
                 (loadedSkin.hasCape() ? ", cape " + skinConfig.capePath : std::string()),
                 (loadedSkin.slimArms ? ", slim arms" : ""));
         }
-        if (session->gameEdition() == SessionEdition::Java && edition && !edition->linkedId.empty() &&
-            (loadedSkin.hasSkin() || loadedSkin.hasCape()))
-            session->javaPlayer.SetLocalAppearance(true);
-        if (session->gameEdition() == SessionEdition::Bedrock)
-            ApplyDefaultSkin(loadedSkin, uiAssets.VanillaRoot());
-        session->SetSkin(std::move(loadedSkin));
+        return loadedSkin;
     }
 
-    void ClientApplication::attachSessionAccount() {
-        session->SetPackDirectory(paths::DataDir() + "/server_packs");
-        ServerPacks::Instance().SetRoot(paths::DataDir() + "/server_packs_extracted");
-
-        connectLogin = {};
-        const auto* account = Accounts().ForEdition(session->gameEdition() == SessionEdition::Java);
+    void ClientApplication::useAccountName(const services::AccountEntry* account) {
         if (account && !account->name.empty() && (account->microsoft || args.playerName.empty()))
             session->SetPlayerName(account->name);
-        if (session->gameEdition() == SessionEdition::Java) {
-            onlineThisRun = account && account->IsJava() && !args.offline;
-            if (onlineThisRun)
-                connectLogin = Accounts().OpenConnectLogin(account);
-            return;
-        }
-        const auto* active = Accounts().Active();
-        // Preserve ordinary Bedrock startup/CLI overrides; a linked Java selection uses
-        // its independently authenticated Bedrock counterpart instead.
-        onlineThisRun = !args.offline && (active && active->IsJava() ? (account && account->microsoft)
-                                                                     : (options.onlineLogin || args.login));
+    }
+
+    ClientApplication::SessionSignIn ClientApplication::prepareJavaSignIn(java::Version version) {
+        const auto* account = Accounts().ForEdition(services::AccountEdition::Java);
+        auto skin = loadAccountSkin(account);
+        if (account && !account->linkedId.empty() && (skin.hasSkin() || skin.hasCape()))
+            session->javaPlayer.SetLocalAppearance(true);
+        session->SetSkin(std::move(skin));
+        useAccountName(account);
+
+        onlineThisRun = account && account->microsoft && !args.offline;
         if (!onlineThisRun)
-            return;
+            return {};
+        auto connect = Accounts().OpenConnectLogin(account);
+        auto useProfile = [login = std::static_pointer_cast<services::JavaLogin>(connect.login),
+                           version](GameSession& joining) {
+            auto profile = login->Profile();
+            if (!profile.Valid()) {
+                joining.FailConnect("No verified Java profile");
+                return false;
+            }
+            joining.SetPlayerName(profile.name);
+            joining.javaPlayer.SetProfileId(profile.uuid);
+            joining.javaPlayer.SetProfileTextures(profile.textures);
+            joining.javaPlayer.SetAuthorization([&joining, version, profile = std::move(profile)](
+                                                    const std::string& hash, std::string& error) {
+                if (!java::JoinServer(profile, hash, error))
+                    return false;
+                if (version == java::Version::Release1201)
+                    joining.javaPlayer.PrepareChat(profile.accessToken);
+                return true;
+            });
+            return true;
+        };
+        return {std::move(connect), std::move(useProfile)};
+    }
+
+    ClientApplication::SessionSignIn ClientApplication::prepareBedrockSignIn() {
+        const auto* account = Accounts().ForEdition(services::AccountEdition::Bedrock);
+        auto skin = loadAccountSkin(account);
+        ApplyDefaultSkin(skin, uiAssets.VanillaRoot());
+        session->SetSkin(std::move(skin));
+        useAccountName(account);
+
+        const auto* active = Accounts().Active();
+        // A linked Java selection signs in with its Bedrock counterpart, whatever the startup options say.
+        onlineThisRun = !args.offline && (active && active->signsInTo(services::AccountEdition::Java)
+                                              ? (account && account->microsoft)
+                                              : (options.onlineLogin || args.login));
+        if (!onlineThisRun)
+            return {};
         if (inSingleplayer) {
             // A local join can reuse a cached Bedrock identity without starting a sign-in flow.
             session->SetEmbeddedAccountCacheKey(account && account->microsoft ? Accounts().AuthPath(*account)
                                                                               : Accounts().ActiveAuthPath());
-            return;
+            return {};
         }
-        connectLogin = Accounts().OpenConnectLogin(account);
-        session->SetAccount(connectLogin.login->Native(), connectLogin.authPath);
+        auto connect = Accounts().OpenConnectLogin(account);
+        session->SetAccount(connect.login->Native(), connect.authPath);
+        return {std::move(connect), {}};
     }
 
-    void ClientApplication::startConnectWorker(const std::string& host, uint16_t port, uint64_t gen) {
+    void ClientApplication::startConnectWorker(const ConnectionTarget& target, SessionSignIn signIn,
+                                               uint64_t gen) {
         std::vector<GameSession*> retired;
         retired.reserve(retiredSessions.size());
         for (auto& old : retiredSessions)
@@ -171,8 +180,8 @@ namespace perlin {
         connectsInFlight++;
         const bool accepted =
             connectionWorker &&
-            connectionWorker->TrySubmit([this, host, port, gen, s = session.get(), connect = connectLogin,
-                                         retired = std::move(retired)] {
+            connectionWorker->TrySubmit([this, host = target.host, port = target.port, gen, s = session.get(),
+                                         signIn = std::move(signIn), retired = std::move(retired)] {
                 struct InFlight {
                     std::atomic<int>& n;
                     ~InFlight() {
@@ -191,9 +200,9 @@ namespace perlin {
                     old->Retire();
                 if (!current())
                     return;
-                if (connect.login) {
+                if (signIn.connect.login) {
                     const auto outcome = Accounts().SignInForConnect(
-                        connect, [this, &current](const std::string& url, const std::string& code) {
+                        signIn.connect, [this, &current](const std::string& url, const std::string& code) {
                             if (!current())
                                 return;
                             Log("auth", "To sign in, open {} and enter the code {}", url, code);
@@ -209,27 +218,8 @@ namespace perlin {
                         return;
                     }
                     setStatusHint({});
-                    if (s->gameEdition() == SessionEdition::Java) {
-                        auto javaLogin = std::dynamic_pointer_cast<services::JavaLogin>(connect.login);
-                        if (!javaLogin || !javaLogin->Profile().Valid()) {
-                            s->FailConnect("No verified Java profile");
-                            return;
-                        }
-                        auto profile = javaLogin->Profile();
-                        s->SetPlayerName(profile.name);
-                        s->javaPlayer.SetProfileId(profile.uuid);
-                        s->javaPlayer.SetProfileTextures(profile.textures);
-                        s->javaPlayer.SetAuthorization(
-                            [s, profile = std::move(profile)](const std::string& hash, std::string& error) {
-                                if (!java::JoinServer(profile, hash, error))
-                                    return false;
-
-                                if (s->ServerProtocol() == 763)
-                                    s->javaPlayer.PrepareChat(profile.accessToken);
-
-                                return true;
-                            });
-                    }
+                    if (signIn.useProfile && !signIn.useProfile(*s))
+                        return;
                 }
                 const bool connected = s->Connect(host, port);
                 if (!current()) {
@@ -252,11 +242,14 @@ namespace perlin {
         resetLoadingForConnect();
         setStatusHint({});
         sessionReady = false;
-        std::string host;
-        uint16_t port = 0;
-        SignalingRoute signaling;
-        if (!resolveConnectTarget(host, port, signaling))
+        if (!args.stun.empty())
+            NetherNet::SetIceServers(args.stun);
+        const auto target = nextConnection();
+        inSingleplayer = target && target->route == ConnectionTarget::Route::Singleplayer;
+        if (!target) {
+            Log("perlin", "invalid server address '{}'", options.server);
             return;
+        }
         particleLevel = nullptr;
         const uint64_t gen = ++connectGeneration;
         // Needs the session it recorded.
@@ -266,18 +259,18 @@ namespace perlin {
             retiredSessions.push_back(std::move(session));
         }
         chat.Clear();
-        configureSession(signaling);
+        createSession(*target);
         // Covers direct CLI joins and retries as well as the server browser.
         if (!inSingleplayer) {
-            auto error = Accounts().EditionError(session->gameEdition() == SessionEdition::Java);
+            auto error = Accounts().EditionError(target->accountEdition());
             if (!error.empty()) {
                 Log("accounts", "{}", error);
                 session->FailConnect(error);
                 return;
             }
         }
-        loadSessionSkin();
-        attachSessionAccount();
-        startConnectWorker(host, port, gen);
+        startConnectWorker(
+            *target, target->javaVersion ? prepareJavaSignIn(*target->javaVersion) : prepareBedrockSignIn(),
+            gen);
     }
 }

@@ -118,9 +118,9 @@ namespace perlin {
         const bool webCapped = webCap > 0 && webNow + std::chrono::microseconds(250) < loop->webFrameDeadline;
         loop->webWaitingForGpu = !renderer->FrameSlotReady();
         if (loop->webWaitingForGpu || webCapped) {
-            if (sessionReady && session && !session->Transferring()) {
-                session->Update();
-                session->chunkPipeline.PumpRequests(256);
+            if (GameSession* live = OwnedSession()) {
+                live->Update();
+                live->chunkPipeline.PumpRequests(256);
             }
             platform->PumpFrame();
             return;
@@ -166,6 +166,7 @@ namespace perlin {
             frame::ProfileScope p(frame::Profiler::Prep);
             hudScreen.FillFrameHud(f);
             debugOverlay.HandleKeys(f, loop->previewLevel.get());
+            debugOverlay.ShowSwitcher(hudState);
             // Chat and other non-covering screens also take precedence over F3.
             hudState.debug = false;
             if (debugOverlay.state.on && !screens.AnyOpen() && !worldCovered() &&
@@ -231,6 +232,7 @@ namespace perlin {
             frame::ProfileScope profile(frame::Profiler::Audio);
             audioDirector.Update(f.live, detail::SecondsSince(loop->startedAt, f.frameStart), f.dt,
                                  options.sound.muteUnfocused && !platform->WindowFocused());
+            audioDirector.FillSubtitles(hudState);
         }
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
@@ -325,7 +327,7 @@ namespace perlin {
         if (measure) {
             benchmarkTelemetry.Observe(
                 f.width, f.height, f.params.renderScale, levelRenderer->EffectiveDistance(),
-                session && session.get() == f.live ? session->Loading().GrantedRadius() : 0,
+                f.live && f.live == session.get() ? f.live->Loading().GrantedRadius() : 0,
                 levelRenderer->UploadedChunks(), levelRenderer->PendingChunkColumns(),
                 platform->WindowFocused() && !platform->WindowMinimized(),
                 options.shaderPack.empty() || renderer->JavaPackDrawing());
@@ -413,8 +415,8 @@ namespace perlin {
         controlBridge.Poll(ControlContext());
         auto& mouseMods = mods::ModManager::Instance();
         inputManager.SetPluginGrab(mouseMods.GrabsMouse(), mouseMods.GrabsKeyboard());
-        if (input.Captured() && sessionReady && session &&
-            session->GetState() == GameSession::State::InGame && !session->Transferring() &&
+        const GameSession* live = OwnedSession();
+        if (input.Captured() && live && live->GetState() == GameSession::State::InGame &&
             !replayCtl.Playing() && mouseMods.WantsEvent(abi::Event::MouseButton)) {
             inputManager.Poll([&](int button, bool down, float x, float y) {
                 abi::EventMouseButton event;

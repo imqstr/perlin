@@ -46,6 +46,9 @@ target_compile_features(account_service_test PRIVATE cxx_std_23)
 target_link_libraries(account_service_test PRIVATE Threads::Threads glaze::glaze)
 add_test(NAME account_service_test COMMAND account_service_test)
 
+perlin_selftest(connection_target_selftest tests/connection_target_selftest.cpp
+    src/client/application/ConnectionTarget.cpp src/network/java/JavaTarget.cpp)
+
 add_executable(block_entity_meshes_difftest tests/block_entity_meshes_difftest.cpp
     src/client/systems/entity/BlockEntityMeshes.cpp
     src/client/systems/text/McFont.cpp

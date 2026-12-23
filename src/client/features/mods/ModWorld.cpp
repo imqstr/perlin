@@ -575,7 +575,8 @@ namespace perlin {
             if (modLevel && deps.levelRenderer) {
                 const std::vector<entity::Entity> entities =
                     modLive ? modLive->Entities().Snapshot() : deps.previewEntities.Snapshot();
-                const bool creative = deps.hudState.mode == ui::GameMode::Creative;
+                const bool creative =
+                    modLive && modLive->GameType() == static_cast<int>(session::GameMode::Creative);
                 const AimHit hit = Raycast(
                     *modLevel, &deps.levelRenderer->Blocks(), entities,
                     [&](const entity::Entity& e) {

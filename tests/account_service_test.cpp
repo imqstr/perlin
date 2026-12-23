@@ -167,7 +167,7 @@ namespace {
     void SignInSuccess() {
         Rig r;
         CHECK(r.service->Entries().empty());
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         CHECK(r.service->SignInProgress().state == AccountService::SignInState::Waiting);
         CHECK(r.queue.size() == 1);
         r.script.gamertag = "Steve";
@@ -187,7 +187,7 @@ namespace {
         const AccountEntry* a = r.service->Active();
         CHECK(a && a->microsoft && a->name == "Steve");
         CHECK(a && r.Exists(a->authFile));
-        CHECK(r.service->ActiveIsMicrosoft());
+        CHECK(r.service->Active()->signsInTo(AccountEdition::Bedrock));
         CHECK(r.service->ActiveAuthPath() == r.service->AuthPath(*a));
         CHECK(r.service->SignInProgress().state == AccountService::SignInState::Idle);
         CHECK(Slurp(r.dir / "accounts.json").find("Steve") != std::string::npos);
@@ -196,7 +196,7 @@ namespace {
     void SignInFailure() {
         Rig r;
         r.script.signInOk = false;
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         const auto view = r.service->SignInProgress();
         CHECK(view.state == AccountService::SignInState::Failed);
@@ -211,7 +211,7 @@ namespace {
     void SignInUnnamed() {
         Rig r;
         r.script.fetchOk = false;
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         CHECK(r.service->Poll());
         CHECK(r.service->Active() && r.service->Active()->name.empty());
@@ -219,7 +219,7 @@ namespace {
 
     void CancelRemovesAuthFile() {
         Rig r;
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         std::string authRel;
         r.script.duringSignIn = [&] {};
         r.Drain();
@@ -239,8 +239,8 @@ namespace {
 
     void SupersededFlowIgnored() {
         Rig r;
-        r.service->BeginSignIn();
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         CHECK(r.queue.size() == 2);
         CHECK(r.script.cancels == 1);
         r.script.gamertag = "First";
@@ -262,7 +262,7 @@ namespace {
 
     void CancelAfterDoneDropsResult() {
         Rig r;
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         r.service->CancelSignIn();
         CHECK(!r.service->Poll());
@@ -286,7 +286,7 @@ namespace {
             return std::string("no relay");
         };
         AccountService svc(std::move(c), {});
-        svc.BeginSignIn();
+        svc.BeginSignIn(AccountEdition::Bedrock);
         const auto view = svc.SignInProgress();
         CHECK(view.state == AccountService::SignInState::Failed);
         CHECK(view.status == "no relay");
@@ -352,7 +352,7 @@ namespace {
             Rig r(false, "Alex");
             dir = r.dir;
             CHECK(r.service->Entries().size() == 1 && r.service->Active()->name == "Alex");
-            CHECK(!r.service->ActiveIsMicrosoft());
+            CHECK(!r.service->HasBedrockAccount());
             CHECK(r.service->ActiveAuthPath() == r.dir.string() + "/auth.json");
             r.service->AddOffline("Bob");
             CHECK(r.service->Active()->name == "Bob");
@@ -373,37 +373,37 @@ namespace {
             CHECK(r.service->Entries().size() == 1 && r.service->ActiveId() == firstId);
             r.service->Remove(firstId);
             CHECK(r.service->Entries().empty() && r.service->Active() == nullptr);
-            CHECK(!r.service->ActiveIsMicrosoft());
+            CHECK(!r.service->HasBedrockAccount());
         }
     }
 
     void JavaAccountPersistence() {
         Rig r;
         r.script.gamertag = "SameName";
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         CHECK(r.service->Poll());
         const auto bedrockId = r.service->ActiveId();
-        r.service->BeginSignIn(true);
+        r.service->BeginSignIn(AccountEdition::Java);
         r.Drain();
         CHECK(r.service->Poll());
         CHECK(r.service->Entries().size() == 2);
-        CHECK(r.service->Active() && r.service->Active()->IsJava());
-        CHECK(!r.service->ActiveIsMicrosoft());
+        CHECK(r.service->Active() && r.service->Active()->signsInTo(AccountEdition::Java));
+        CHECK(!r.service->Active()->signsInTo(AccountEdition::Bedrock));
         const auto javaId = r.service->ActiveId();
         CHECK(javaId != bedrockId);
         r.Make(false, {});
         CHECK(r.service->Entries().size() == 2);
         CHECK(r.service->ActiveId() == javaId);
-        CHECK(r.service->Active() && r.service->Active()->IsJava());
+        CHECK(r.service->Active() && r.service->Active()->signsInTo(AccountEdition::Java));
         CHECK(fs::exists(r.service->ActiveAuthPath()));
         r.service->SetSkin(bedrockId, "test.png", "");
         r.Make(false, {});
         CHECK(r.service->Entries().size() == 2);
         CHECK(r.service->ActiveId() == javaId);
         CHECK(r.service->SetActive(bedrockId));
-        CHECK(r.service->ActiveIsMicrosoft());
-        CHECK(r.service->Active() && !r.service->Active()->IsJava());
+        CHECK(r.service->Active()->signsInTo(AccountEdition::Bedrock));
+        CHECK(r.service->Active() && !r.service->Active()->signsInTo(AccountEdition::Java));
     }
 
     void LegacyMigration() {
@@ -444,14 +444,14 @@ namespace {
         };
         {
             AccountService svc(std::move(c), std::move(h));
-            svc.BeginSignIn();
+            svc.BeginSignIn(AccountEdition::Bedrock);
             while (!prompted)
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             svc.Stop();
             CHECK(r.script.cancels >= 1);
             // Stop owns the submitted job, not the caller's thread epilogue.
             CHECK(r.script.cancelledSignIns.load() == 1);
-            svc.BeginSignIn();
+            svc.BeginSignIn(AccountEdition::Bedrock);
             CHECK(threads.size() == 1);
             CHECK(!svc.Poll());
         }
@@ -471,7 +471,7 @@ namespace {
             return false;
         };
         AccountService svc(std::move(c), {});
-        svc.BeginSignIn();
+        svc.BeginSignIn(AccountEdition::Bedrock);
         CHECK(svc.SignInProgress().state == AccountService::SignInState::Failed);
         CHECK(svc.SignInProgress().status == "Unable to start sign-in task. Please retry.");
         const auto start = Clock::now();
@@ -499,7 +499,7 @@ namespace {
     void ConnectSignInNamesUnnamedAccount() {
         Rig r;
         r.script.fetchOk = false;
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         CHECK(r.service->Poll());
         CHECK(r.service->Active()->name.empty());
@@ -524,7 +524,7 @@ namespace {
     void ConnectSignInKeepsNamedAccount() {
         Rig r;
         r.script.gamertag = "Steve";
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         CHECK(r.service->Poll());
         r.script.gamertag = "Other";
@@ -538,7 +538,7 @@ namespace {
     void ConnectSignInFailureReportsError() {
         Rig r;
         r.script.fetchOk = false;
-        r.service->BeginSignIn();
+        r.service->BeginSignIn(AccountEdition::Bedrock);
         r.Drain();
         r.service->Poll();
         r.script.signInOk = false;
@@ -560,63 +560,63 @@ namespace {
         const auto other = service.ActiveId();
         service.AddMicrosoft("notchyves", "accounts/auth-bedrock.json");
         const auto bedrock = service.ActiveId();
-        CHECK(service.ForEdition(false)->id == bedrock);
-        CHECK(service.ForEdition(true) == nullptr);
-        CHECK(service.EditionError(true).find("Java account") != std::string::npos);
+        CHECK(service.ForEdition(AccountEdition::Bedrock)->id == bedrock);
+        CHECK(service.ForEdition(AccountEdition::Java) == nullptr);
+        CHECK(service.EditionError(AccountEdition::Java).find("Java account") != std::string::npos);
         service.AddMicrosoft("notchyves", "accounts/java-auth-java.json");
         const auto java = service.ActiveId();
         CHECK(java != bedrock);
-        CHECK(service.ForEdition(false) == nullptr);
-        CHECK(service.EditionError(false).find("Bedrock account") != std::string::npos);
+        CHECK(service.ForEdition(AccountEdition::Bedrock) == nullptr);
+        CHECK(service.EditionError(AccountEdition::Bedrock).find("Bedrock account") != std::string::npos);
         CHECK(!service.HasBedrockAccount());
         CHECK(!service.Link(java));
         service.SetSkin(java, "linked-skin.png", "linked-cape.png");
         CHECK(service.Link(bedrock));
-        CHECK(service.ForEdition(false)->skin == "linked-skin.png");
-        CHECK(service.ForEdition(false)->cape == "linked-cape.png");
+        CHECK(service.ForEdition(AccountEdition::Bedrock)->skin == "linked-skin.png");
+        CHECK(service.ForEdition(AccountEdition::Bedrock)->cape == "linked-cape.png");
         service.SetSkin(bedrock, "new-skin.png", "");
-        CHECK(service.ForEdition(true)->skin == "new-skin.png");
-        CHECK(service.ForEdition(true)->cape.empty());
+        CHECK(service.ForEdition(AccountEdition::Java)->skin == "new-skin.png");
+        CHECK(service.ForEdition(AccountEdition::Java)->cape.empty());
         CHECK(service.ActiveId() == java);
-        CHECK(service.ForEdition(false)->id == bedrock);
-        CHECK(service.ForEdition(true)->id == java);
-        CHECK(service.EditionError(false).empty());
-        CHECK(service.EditionError(true).empty());
+        CHECK(service.ForEdition(AccountEdition::Bedrock)->id == bedrock);
+        CHECK(service.ForEdition(AccountEdition::Java)->id == java);
+        CHECK(service.EditionError(AccountEdition::Bedrock).empty());
+        CHECK(service.EditionError(AccountEdition::Java).empty());
         CHECK(service.HasBedrockAccount());
         CHECK(service.BedrockAuthPath().ends_with("accounts/auth-bedrock.json"));
-        auto bedrockLogin = service.OpenConnectLogin(service.ForEdition(false));
-        auto javaLogin = service.OpenConnectLogin(service.ForEdition(true));
+        auto bedrockLogin = service.OpenConnectLogin(service.ForEdition(AccountEdition::Bedrock));
+        auto javaLogin = service.OpenConnectLogin(service.ForEdition(AccountEdition::Java));
         CHECK(bedrockLogin.authPath.ends_with("accounts/auth-bedrock.json"));
         CHECK(javaLogin.authPath.ends_with("accounts/java-auth-java.json"));
         CHECK(bedrockLogin.authPath != javaLogin.authPath);
         CHECK(!service.Link(other));
         CHECK(service.SetActive(bedrock));
-        CHECK(service.ForEdition(true)->id == java);
+        CHECK(service.ForEdition(AccountEdition::Java)->id == java);
         CHECK(service.SetActive(java));
         r.Make(false, "");
         CHECK(r.service->ActiveId() == java);
-        CHECK(r.service->ForEdition(false)->id == bedrock);
-        CHECK(r.service->ForEdition(false)->skin == "new-skin.png" &&
-              r.service->ForEdition(true)->skin == "new-skin.png");
+        CHECK(r.service->ForEdition(AccountEdition::Bedrock)->id == bedrock);
+        CHECK(r.service->ForEdition(AccountEdition::Bedrock)->skin == "new-skin.png" &&
+              r.service->ForEdition(AccountEdition::Java)->skin == "new-skin.png");
         CHECK(r.service->Unlink(bedrock));
-        CHECK(r.service->ForEdition(false) == nullptr);
+        CHECK(r.service->ForEdition(AccountEdition::Bedrock) == nullptr);
         CHECK(r.service->Link(bedrock));
         r.service->Remove(bedrock);
-        CHECK(r.service->ForEdition(false) == nullptr);
+        CHECK(r.service->ForEdition(AccountEdition::Bedrock) == nullptr);
         CHECK(r.service->Active()->linkedId.empty());
         CHECK(r.service->Link(other)); // explicit linking is allowed for different names
         r.service->AddOffline("LocalPlayer");
-        CHECK(r.service->ForEdition(false)->name == "LocalPlayer");
-        CHECK(r.service->ForEdition(true)->name == "LocalPlayer");
+        CHECK(r.service->ForEdition(AccountEdition::Bedrock)->name == "LocalPlayer");
+        CHECK(r.service->ForEdition(AccountEdition::Java)->name == "LocalPlayer");
         CHECK(!r.service->Link(java));
         CHECK(r.service->SetActive(other));
-        CHECK(r.service->ForEdition(true)->id == java);
+        CHECK(r.service->ForEdition(AccountEdition::Java)->id == java);
         // Reauthentication with a new auth file must not assume the username proves identity.
         r.service->AddMicrosoft("notchyves", "accounts/java-auth-new.json");
         CHECK(r.service->ActiveId() == java);
-        CHECK(r.service->ForEdition(false) == nullptr);
+        CHECK(r.service->ForEdition(AccountEdition::Bedrock) == nullptr);
         CHECK(r.service->SetActive(other));
-        CHECK(r.service->ForEdition(true) == nullptr);
+        CHECK(r.service->ForEdition(AccountEdition::Java) == nullptr);
     }
 
     void ConnectCancelAndStopCancelLogin() {

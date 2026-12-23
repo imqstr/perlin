@@ -67,7 +67,6 @@ namespace perlin::services {
             std::lock_guard lock(mutex);
             return capes;
         }
-        static bool IsPath(const std::string& path);
 
     private:
         bool Exchange(const std::string& msa, std::string& error);

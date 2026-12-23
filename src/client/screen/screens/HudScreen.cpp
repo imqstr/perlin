@@ -1,6 +1,7 @@
 #include "network/java/JavaLegacyText.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include <algorithm>
+#include <tuple>
 #include "client/screen/screens/HudScreen.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/ui/ItemTooltip.hpp"
@@ -22,6 +23,61 @@ namespace perlin::screen {
     using detail::Clock;
 
     namespace {
+        std::string LowerAscii(std::string v) {
+            std::ranges::transform(v, v.begin(), [](unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
+            return v;
+        }
+
+        using TabPlayers = std::vector<GameSession::TabPlayer>;
+
+        struct HudParts {
+            TabPlayers (*tabPlayers)(GameSession& live, ui::HudState& s);
+            std::string (*heldName)(int rarity, bool customNamed, const std::string& name);
+            bool drawsBossBars;
+            bool sidebarNeedsPack;
+            bool showsHeldMap;
+        };
+
+        const HudParts bedrockParts{
+            .tabPlayers =
+                [](GameSession& live, ui::HudState&) {
+                    auto players = live.ServerUi().PlayerList();
+                    std::ranges::stable_sort(players, {}, [](const GameSession::TabPlayer& p) {
+                        return LowerAscii(p.name);
+                    });
+                    return players;
+                },
+            .heldName = ui::RarityItemName,
+            .drawsBossBars = true,
+            .sidebarNeedsPack = true,
+            .showsHeldMap = false,
+        };
+
+        // The server layer draws the Java boss bars.
+        const HudParts javaParts{
+            .tabPlayers =
+                [](GameSession& live, ui::HudState& s) {
+                    std::tie(s.tabHeader, s.tabFooter) = live.javaWorld.TabDecoration();
+                    auto players = live.javaWorld.TabPlayers();
+                    if (players.size() > 80)
+                        players.resize(80);
+                    return players;
+                },
+            .heldName =
+                [](int rarity, bool, const std::string& name) {
+                    return java::LegacyDisplayText(ui::RarityItemName(rarity, false, name));
+                },
+            .drawsBossBars = false,
+            .sidebarNeedsPack = false,
+            .showsHeldMap = true,
+        };
+
+        const HudParts& PartsOf(ui::HudStyle style) {
+            return style == ui::HudStyle::Java ? javaParts : bedrockParts;
+        }
+
         void PreviewScreenAnimation(ui::HudState& s) {
             const char* anim = PERLIN_ENV("PERLIN_PREVIEW_SCREENANIM");
             if (!anim)
@@ -44,7 +100,6 @@ namespace perlin::screen {
                 return;
             s.tabOpen = true;
             s.tabEntries.clear();
-            s.javaTab = false;
             s.tabHeader.clear();
             s.tabFooter.clear();
             assets.SetHead("preview", ui::DefaultHeadTexture());
@@ -85,13 +140,6 @@ namespace perlin::screen {
             s.effects.push_back({19, 0, 600, false});
             s.effects.push_back({2, 2, 90, false});
         }
-
-        std::string LowerAscii(std::string v) {
-            std::ranges::transform(v, v.begin(), [](unsigned char c) {
-                return static_cast<char>(std::tolower(c));
-            });
-            return v;
-        }
     }
 
     HudScreen::HudScreen(Deps d)
@@ -123,33 +171,6 @@ namespace perlin::screen {
         s.chatBelowDoll = options.paperDoll;
     }
 
-    void HudScreen::FillHudSidebar(ui::HudState& s, GameSession* live, bool preview) {
-        s.sidebarVisible = false;
-        s.javaSidebar = live && live->gameEdition() == SessionEdition::Java;
-        s.sidebarTitle.clear();
-        s.sidebar.clear();
-        if (live) {
-            const auto snapshot = live->ScoreboardSnapshot();
-            const auto& sb = *snapshot;
-            s.sidebarVisible = sb.visible;
-            if (sb.visible) {
-                s.sidebarTitle = sb.title;
-                for (const auto& r : sb.rows)
-                    s.sidebar.push_back({r.name, r.score});
-            }
-        } else if (preview && PERLIN_ENV("PERLIN_PREVIEW_SCOREBOARD")) {
-            s.sidebarVisible = true;
-            s.sidebarTitle = "\xC2\xA7"
-                             "e\xC2\xA7"
-                             "lPERLIN";
-            s.sidebar = {{"Kills", 12},
-                         {"Deaths", 3},
-                         {"\xC2\xA7"
-                          "aCoins",
-                          450}};
-        }
-    }
-
     void HudScreen::FillPreviewHud(ui::HudState& s) {
         s.health = 20.0f;
         s.food = 20;
@@ -157,7 +178,6 @@ namespace perlin::screen {
         s.xpLevel = 7;
         FillHudInventory(s, nullptr);
         s.burning = PERLIN_ENV("PERLIN_PREVIEW_FIRE") != nullptr;
-        s.fireFrame = static_cast<int>(s.tick % 32);
         PreviewScreenAnimation(s);
         PreviewTabList(uiAssets, s);
         if (const char* n = PERLIN_ENV("PERLIN_PREVIEW_ITEMNAME")) {
@@ -181,7 +201,6 @@ namespace perlin::screen {
         s.xpProgress = vitals.xpProgress;
         s.air = vitals.air;
         s.burning = vitals.onFire && s.mode != ui::GameMode::Spectator;
-        s.fireFrame = static_cast<int>(s.tick % 32);
         s.maxAir = std::max(1, vitals.maxAir);
         s.poison = vitals.poison;
         s.hardcore = live.World().Hardcore();
@@ -296,7 +315,6 @@ namespace perlin::screen {
             pause.players = false;
         s.tabOpen = inputManager.IsDown(Action::PlayerList) && !inputManager.Blocked();
         s.tabEntries.clear();
-        s.javaTab = live.gameEdition() == SessionEdition::Java;
         s.tabHeader.clear();
         s.tabFooter.clear();
         if (!s.tabOpen)
@@ -308,19 +326,7 @@ namespace perlin::screen {
             if (!assets.HasHead(badgeKey))
                 assets.SetHead(badgeKey, ui::PerlinBadgeSource());
         }
-        auto players = s.javaTab ? live.javaWorld.TabPlayers() : live.ServerUi().PlayerList();
-        if (s.javaTab) {
-            if (players.size() > 80)
-                players.resize(80);
-            auto decoration = live.javaWorld.TabDecoration();
-            s.tabHeader = std::move(decoration.first);
-            s.tabFooter = std::move(decoration.second);
-        } else {
-            std::ranges::stable_sort(players, {}, [](const GameSession::TabPlayer& p) {
-                return LowerAscii(p.name);
-            });
-        }
-        for (const GameSession::TabPlayer& p : players) {
+        for (const GameSession::TabPlayer& p : PartsOf(s.style).tabPlayers(live, s)) {
             std::string key = "default";
             if (p.skin && ui::SkinHasHead(p.skin->skinWidth, p.skin->skinHeight)) {
                 key = p.uuid + ":" + std::to_string(p.skin->serial);
@@ -331,13 +337,13 @@ namespace perlin::screen {
             }
             const bool perlinUser =
                 (p.skin && brand::IsPerlinSkinId(p.skin->skinId)) || p.name == live.PlayerName();
-            s.tabEntries.push_back({s.javaTab ? p.javaDisplayName.value_or(p.name) : p.name, key,
+            s.tabEntries.push_back({p.javaDisplayName.value_or(p.name), key,
                                     perlinUser ? badgeKey : std::string(), p.javaLatency,
-                                    s.javaTab && p.javaGameMode == 3});
+                                    p.javaGameMode == 3});
         }
     }
 
-    void HudScreen::FillHudHeldName(ui::HudState& s, bool javaEdition) {
+    void HudScreen::FillHudHeldName(ui::HudState& s) {
         const ui::HudItem& held = s.hotbar[s.selectedSlot];
         if (held.Empty() || hudAnim.toolTimer <= 0 || s.mode == ui::GameMode::Spectator) {
             s.itemName.clear();
@@ -349,10 +355,8 @@ namespace perlin::screen {
                                                : std::string_view(held.name);
         const bool customNamed = !held.customName.empty();
         const std::string display = customNamed ? held.customName : uiAssets.ItemName(held.name, held.aux);
-        s.itemName = ui::RarityItemName(ui::ItemRarity(shortName, held.enchanted),
-                                        customNamed && !javaEdition, display);
-        if (javaEdition)
-            s.itemName = java::LegacyDisplayText(s.itemName);
+        s.itemName =
+            PartsOf(s.style).heldName(ui::ItemRarity(shortName, held.enchanted), customNamed, display);
         s.itemNameAlpha = ui::ItemNameAlpha(hudAnim.toolTimer);
         s.itemNameSerial = hudAnim.toolSerial;
     }
@@ -403,6 +407,7 @@ namespace perlin::screen {
     }
 
     void HudScreen::FillHudState(ui::HudState& s, GameSession* live, bool preview) {
+        s.style = live ? live->Rules().hud : ui::HudStyle::Bedrock;
         s.screenAnimation = -1;
         s.screenAnimationT = 0;
         s.javaAttackIndicator = -1;
@@ -421,8 +426,6 @@ namespace perlin::screen {
             s.chatLines.clear();
             s.chatOpen = false;
         }
-        if (!live)
-            FillHudSidebar(s, live, preview);
         if (preview) {
             FillPreviewHud(s);
             return;
@@ -431,10 +434,8 @@ namespace perlin::screen {
             return;
         FillHudVitals(s, *live);
         s.aimsAtEntity = aimHit && aimHit->kind == AimHit::Kind::Entity;
-        ui::SetTooltipJavaProtocol(live->gameEdition() == SessionEdition::Java ? live->ServerProtocol() : 0);
-        const bool attackIndicator =
-            live->IsJava1122() || (live->gameEdition() == SessionEdition::Java &&
-                                   live->ServerProtocol() == static_cast<int>(java::Version::Release1201));
+        ui::SetTooltipJavaProtocol(s.style == ui::HudStyle::Java ? live->ServerProtocol() : 0);
+        const bool attackIndicator = live->Rules().attackCooldown;
         // GuiIngame.renderHotbar / Gui.renderHotbar: drawn with the hotbar in any perspective
         // while the strength (partial tick 0) is below 1.
         if (attackIndicator && options.attackIndicator == "hotbar" && s.visible &&
@@ -466,7 +467,7 @@ namespace perlin::screen {
         FillHudInventory(s, live);
         FillHudLocator(s, *live);
         FillHudTabList(s, *live);
-        FillHudHeldName(s, live->gameEdition() == SessionEdition::Java);
+        FillHudHeldName(s);
         FillHudPickNotice(s, *live);
         FillHudTitleText(s, *live);
         s.paperDoll = options.paperDoll && (PaperDollActive(*live) || options.paperDollAlways);
@@ -499,7 +500,7 @@ namespace perlin::screen {
         }
         a.lastHealth = health;
 
-        const ui::HudItem& held = s.hotbar[std::clamp(s.selectedSlot, 0, 8)];
+        const ui::HudItem& held = s.hotbar[s.selectedSlot];
         if (held.Empty()) {
             a.toolTimer = 0;
         } else if (!a.lastTool.Empty() && a.lastTool.name == held.name &&
@@ -517,26 +518,23 @@ namespace perlin::screen {
         frame::ProfileScope profile(frame::Profiler::HudState);
         auto& live = f.live;
         auto& preview = loop->preview;
-        if (hud)
-            hud->SetJavaStyle(true);
         FillHudState(hudState, live, preview);
         hudState.bossBars.clear();
-        if (live &&
-            live->gameEdition() == SessionEdition::Bedrock) // Java boss bars are drawn by the server layer
+        const HudParts& parts = PartsOf(hudState.style);
+        if (live && parts.drawsBossBars)
             for (const auto& b : live->BossBars()) {
                 if (hudState.bossBars.size() == 8)
                     break;
                 hudState.bossBars.push_back({b.title, b.progress, b.color, b.overlay});
             }
         hudState.sidebarVisible = false;
-        hudState.javaSidebar = live && live->gameEdition() == SessionEdition::Java;
         if (!live)
             hudState.sidebar.clear();
         if (live) {
             const auto snapshot = live->ScoreboardSnapshot();
             const auto& sb = *snapshot;
             hudState.sidebarVisible = sb.visible && !pause.IsOpen() && hud &&
-                                      (hudState.javaSidebar || hud->Overrides("scoreboard"));
+                                      (!parts.sidebarNeedsPack || hud->Overrides("scoreboard"));
             hudState.sidebarTitle = sb.title;
             hudState.sidebar.resize(sb.rows.size());
             const size_t logLimit = PERLIN_ENV("PERLIN_SCOREBOARD_DEBUG") ? 512 : 16;
@@ -579,7 +577,6 @@ namespace perlin::screen {
                 if (vanillaUi)
                     uiAssets.Configure(vanillaRoot, &levelRenderer->Blocks());
                 auto candidate = std::make_unique<ui::Hud>();
-                candidate->SetJavaStyle(true);
                 if (candidate->Initialize(*renderer, vanillaRoot, paths::DataDir(), !vanillaUi)) {
                     candidate->Overlay().SetImageSource(ui::LoadFormImage);
                     hudBootstrap = !candidate->HasLevelUi();
@@ -721,11 +718,11 @@ namespace perlin::screen {
     }
 
     void HudScreen::DrawJavaMap(GameSession& live, int fbW, int fbH) {
-        if (!renderer || live.gameEdition() == SessionEdition::Bedrock ||
+        if (!renderer || !PartsOf(hudState.style).showsHeldMap ||
             camera.mode != PerspectiveMode::FirstPerson || screens.AnyCoveringOpen() || worldCovered() ||
             replayHidesHud())
             return;
-        const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& held = hudState.hotbar[hudState.selectedSlot];
         if (held.name != "minecraft:filled_map" || held.Empty())
             return;
         auto map = live.Map(held.aux);
@@ -876,7 +873,7 @@ namespace perlin::screen {
             (camera.mode == PerspectiveMode::FirstPerson || options.thirdPersonCrosshair) &&
             hudState.mode != ui::GameMode::Spectator && !inputManager.Raw().TouchInteract() &&
             // A Java pack's 15x15 crosshair keeps its own placement on Bedrock servers too.
-            hud->Cursor((live && live->gameEdition() == SessionEdition::Java) ||
+            hud->Cursor(hudState.style == ui::HudStyle::Java ||
                             (levelRenderer && levelRenderer->JavaCrosshair()),
                         hudState.javaAttackIndicator, cursor))
             renderer->DrawHudCursor(cursor);

@@ -300,12 +300,7 @@ namespace perlin::screen {
                         optionsUi.signature.clear();
                         hud.Overlay().ClearOverlay();
                     } else if (this->view != pause_view::kMenu) {
-                        if (this->view == pause_view::kJavaAdvancements && live) {
-                            if (live->IsJava1122())
-                                live->javaScreens.SelectAdvancementTab(std::nullopt);
-                            else
-                                live->javaScreens.SetAdvancementsOpen(false);
-                        }
+                        CloseAdvancements(live);
 
                         if (panelSaved)
                             CommitPanelPacks();
@@ -328,12 +323,7 @@ namespace perlin::screen {
             packUi.browser.focused = false;
         }
         if (resume) {
-            if (this->view == pause_view::kJavaAdvancements && live) {
-                if (live->IsJava1122())
-                    live->javaScreens.SelectAdvancementTab(std::nullopt);
-                else
-                    live->javaScreens.SetAdvancementsOpen(false);
-            }
+            CloseAdvancements(live);
             if (services.title.options) {
                 services.title.options = false;
                 services.title.signature.clear();
@@ -380,9 +370,9 @@ namespace perlin::screen {
             return UpdateKeybindPage(f);
         if (this->view == pause_view::kWardrobe)
             return UpdateWardrobe(f);
-        if (this->view == pause_view::kJavaAdvancements && live && live->IsJava1122())
-            return UpdateJavaAdvancements(f);
-        if (this->view == pause_view::kJavaStatistics || this->view == pause_view::kJavaAdvancements)
+        if (this->view == pause_view::kJavaAdvancements)
+            return UpdateAdvancements(f);
+        if (this->view == pause_view::kJavaStatistics)
             return UpdateJavaStatistics(f);
         if (this->view != pause_view::kOptions || optionsUi.page != options_page::kStorage) {
             storageUi.initialized = false;
@@ -426,9 +416,8 @@ namespace perlin::screen {
                      : i18n::Tr("menu.disconnect");
         t.advancements = i18n::TrOr("gui.advancements", "Advancements");
         t.stats = i18n::TrOr("gui.stats", "Statistics");
-        t.showJavaStats = !preview && live && live->gameEdition() == SessionEdition::Java &&
-                          live->ServerProtocol() == static_cast<int>(java::Version::Release1201);
-        t.showAdvancements = live && live->IsJava1122();
+        t.showJavaStats = !preview && live && live->Rules().statistics;
+        t.showAdvancements = live && live->Rules().advancements == AdvancementsScreen::List;
         t.feedback = i18n::TrOr("menu.sendFeedback", "Give Feedback");
         t.bugs = i18n::TrOr("menu.reportBugs", "Report Bugs");
         t.lan = i18n::TrOr("menu.shareToLan", "Open to LAN");
@@ -535,16 +524,40 @@ namespace perlin::screen {
         this->leftDown = down;
     }
 
+    void PauseScreen::CloseAdvancements(GameSession* live) {
+        if (view != pause_view::kJavaAdvancements || !live)
+            return;
+        switch (live->Rules().advancements) {
+        case AdvancementsScreen::List:
+            live->javaScreens.SelectAdvancementTab(std::nullopt);
+            break;
+        case AdvancementsScreen::Tree:
+            live->javaScreens.SetAdvancementsOpen(false);
+            break;
+        case AdvancementsScreen::None:
+            break;
+        }
+    }
+
+    void PauseScreen::UpdateAdvancements(PauseFrame& f) {
+        switch (f.live ? f.live->Rules().advancements : AdvancementsScreen::None) {
+        case AdvancementsScreen::List:
+            return UpdateAdvancementList(f);
+        case AdvancementsScreen::Tree:
+            return UpdateAdvancementTree(f);
+        case AdvancementsScreen::None:
+            view = pause_view::kMenu;
+            signature.clear();
+        }
+    }
+
     void PauseScreen::UpdateJavaStatistics(PauseFrame& f) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
-        if (!live || live->gameEdition() == SessionEdition::Bedrock) {
+        if (!live || !live->Rules().statistics) {
             view = pause_view::kMenu;
             signature.clear();
             return;
         }
-        if (view == pause_view::kJavaAdvancements)
-            return UpdateAdvancementTree(f);
-
         std::vector<ui::ListRow> rows;
         const auto title = i18n::TrOr("gui.stats", "Statistics");
         for (const auto& [key, value] : live->javaWorld.Statistics()) {
@@ -622,13 +635,8 @@ namespace perlin::screen {
         leftDown = f.down;
     }
 
-    void PauseScreen::UpdateJavaAdvancements(PauseFrame& f) {
+    void PauseScreen::UpdateAdvancementList(PauseFrame& f) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
-        if (!live || !live->IsJava1122()) {
-            view = pause_view::kMenu;
-            signature.clear();
-            return;
-        }
         const auto state = live->javaScreens.Advancements();
         std::vector<std::string> roots;
         for (const auto& [id, def] : state.definitions)

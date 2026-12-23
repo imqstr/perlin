@@ -126,7 +126,7 @@ namespace perlin {
         config.onlineLogin = options.onlineLogin;
         config.playerName = options.playerName;
         config.openLogin = [](const std::string& path) -> std::shared_ptr<services::AccountService::Login> {
-            if (services::JavaLogin::IsPath(path))
+            if (services::authFileEdition(path) == services::AccountEdition::Java)
                 return std::make_shared<services::JavaLogin>(path);
             return std::make_shared<services::XboxLogin>(path);
         };
@@ -157,8 +157,8 @@ namespace perlin {
         const services::AccountEntry* a = Accounts().Active();
         if (!a)
             return;
-        options.onlineLogin = a->microsoft && !a->IsJava();
-        if (!a->microsoft || a->IsJava())
+        options.onlineLogin = a->signsInTo(services::AccountEdition::Bedrock);
+        if (!options.onlineLogin)
             options.playerName = a->name;
         onlineThisRun = options.onlineLogin && !args.offline;
         if (a->skinKnown && (a->skin != options.skin || a->cape != options.cape)) {
@@ -183,7 +183,7 @@ namespace perlin {
         if (!onlineThisRun || PERLIN_ENV("PERLIN_PREVIEW"))
             return;
         const auto* active = Accounts().Active();
-        if (active && active->IsJava() && !Accounts().HasBedrockAccount())
+        if (active && active->signsInTo(services::AccountEdition::Java) && !Accounts().HasBedrockAccount())
             return;
         const std::string path =
             Accounts().HasBedrockAccount() ? Accounts().BedrockAuthPath() : Accounts().ActiveAuthPath();

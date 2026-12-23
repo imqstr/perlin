@@ -148,8 +148,8 @@ namespace perlin {
                 loop->frameMsHead = 0;
                 loop->frameStatsSettle = now + std::chrono::seconds(3);
             }
-            const bool busy = !sessionReady.load() || (levelRenderer && levelRenderer->AssetsBusy()) ||
-                              loop->frameStatsAway;
+            const bool busy =
+                !OwnedSession() || (levelRenderer && levelRenderer->AssetsBusy()) || loop->frameStatsAway;
             if (busy)
                 loop->frameStatsSettle = std::max(loop->frameStatsSettle, now + std::chrono::seconds(1));
             const float ms = std::chrono::duration<float, std::milli>(now - loop->lastFrameEnd).count();

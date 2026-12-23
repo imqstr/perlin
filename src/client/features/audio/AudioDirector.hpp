@@ -34,7 +34,6 @@ namespace perlin::audio {
             AudioEngine& engine;
             const Camera& camera;
             const LocalPlayer& player;
-            ui::HudState& hudState;
             BlockPalette& palette;
             std::function<void(const GameSession::SoundRequest&)> noteSound;
             std::function<std::string()> vanillaRoot;
@@ -48,6 +47,7 @@ namespace perlin::audio {
         AudioDirector& operator=(const AudioDirector&) = delete;
 
         void Update(GameSession* live, double now, float dt, bool background = false);
+        void FillSubtitles(ui::HudState& hud);
         void NoteLocalPlace(int x, int y, int z, Clock::time_point at) {
             lastLocalPlace = {x, y, z, at};
         }
@@ -57,7 +57,6 @@ namespace perlin::audio {
         void UpdateListener(GameSession* live, bool background);
         void DispatchRequests(GameSession& live);
         void UpdateMovement(GameSession& live, float dt);
-        void UpdateSubtitles();
         bool EchoesLocalPlace(const GameSession::SoundRequest& r, const std::string& lowered) const;
 
         Deps deps;

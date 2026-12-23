@@ -101,17 +101,17 @@ namespace perlin {
             data.toastTitle = toast.title;
             data.toastMessage = toast.message;
         }
-        // Java: this layer is the only boss bar (the Bedrock HUD would draw a second copy in
-        // Bedrock metrics, which split apart on bold names).
-        data.java = live->gameEdition() == SessionEdition::Java;
-        if (data.java || !(hud.Ready() && hud.Overrides("hud")))
+        data.style = live->Rules().hud;
+        const auto packDraws = [&](const char* screen) {
+            return data.style == ui::HudStyle::Bedrock && hud.Ready() && hud.Overrides(screen);
+        };
+        if (!packDraws("hud"))
             for (const auto& b : live->BossBars())
                 data.bars.push_back({b.title, b.progress, b.color, b.overlay});
 
         if (data.bars.size() > 8)
             data.bars.resize(8);
-        if (live->gameEdition() == SessionEdition::Bedrock && !pause.IsOpen() &&
-            !(hud.Ready() && hud.Overrides("scoreboard"))) {
+        if (data.style == ui::HudStyle::Bedrock && !pause.IsOpen() && !packDraws("scoreboard")) {
             const auto snapshot = live->ScoreboardSnapshot();
             if (snapshot->visible) {
                 data.scoreboard = true;
@@ -161,13 +161,11 @@ namespace perlin {
                     platform->OpenUrl(url);
                 else if (url.starts_with("http://") && platform)
                     platform->OpenUrl(url);
-            } else if (link.starts_with("link:java:suggest:") && live &&
-                       live->gameEdition() == SessionEdition::Java) {
+            } else if (link.starts_with("link:java:suggest:") && live) {
                 chat.Open(link.substr(18), detail::MsNow());
             } else if (link.starts_with("link:java:copy:") && platform) {
                 platform->SetClipboard(link.substr(15));
-            } else if (link.starts_with("link:java:run:") && live &&
-                       live->gameEdition() == SessionEdition::Java) {
+            } else if (link.starts_with("link:java:run:") && live) {
                 // GuiChat stays open after a RUN_COMMAND click.
                 live->javaScreens.RunChatCommand(link.substr(14));
             } else if (link.size() > 6 && link[5] == '/' && live) {

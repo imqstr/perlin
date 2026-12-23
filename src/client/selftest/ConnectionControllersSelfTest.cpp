@@ -275,6 +275,23 @@ namespace perlin::selftest {
                         "local failure has local recovery text");
             }
             {
+                const auto messageFor = [](bool online) {
+                    Rig r;
+                    r.titleScreen.active = false;
+                    r.ports.online = online;
+                    r.ports.hint = "waiting";
+                    GameSession session;
+                    r.ports.session = &session;
+                    r.loadingController.Update(r.hud, 800, 600);
+                    return r.loading.signature;
+                };
+                const std::string signingIn = messageFor(true), joining = messageFor(false);
+                t.Check(signingIn.contains("Logging in") || signingIn.contains("connect.authorizing"),
+                        "a connection with an account says that it is logging in");
+                t.Check(!joining.contains("Logging in") && !joining.contains("connect.authorizing"),
+                        "a connection without an account never says that it is logging in");
+            }
+            {
                 Rig r;
                 r.titleScreen.active = false;
                 r.ports.modHides = true;

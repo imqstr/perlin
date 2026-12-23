@@ -6,7 +6,6 @@
 #include "util/JsonValue.hpp"
 #include <chrono>
 #include <thread>
-#include <filesystem>
 #include <cctype>
 
 namespace {
@@ -65,9 +64,6 @@ namespace perlin::java {
     }
 }
 namespace perlin::services {
-    bool JavaLogin::IsPath(const std::string& path) {
-        return std::filesystem::path(path).filename().string().starts_with("java-auth-");
-    }
     bool JavaLogin::HasSavedLogin() const {
         const auto saved = auth::TokenStore::Open(path)->Refresh();
         return !saved->data.refreshToken.empty() && saved->data.oauthClientId == java::kJavaAppId;

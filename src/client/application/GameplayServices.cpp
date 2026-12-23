@@ -9,7 +9,7 @@
 namespace perlin {
     audio::AudioDirector ClientApplication::CreateAudioDirector() {
         return audio::AudioDirector{audio::AudioDirector::Deps{
-            options, sounds, audioEngine, camera, player, hudState, blockPalette,
+            options, sounds, audioEngine, camera, player, blockPalette,
             [this](const GameSession::SoundRequest& r) {
                 modHost.NoteModSound(r.name, r.x, r.y, r.z, r.volume, r.pitch);
             },
@@ -55,8 +55,8 @@ namespace perlin {
 
     debug::Overlay ClientApplication::CreateDebugOverlay() {
         return debug::Overlay{debug::Overlay::Deps{
-            options, blockPalette, uiAssets, input, inputManager, camera, chat, hudState, entityRenderer,
-            sounds, levelRenderer, renderer, hud, interaction.aimHit, hudAnim.ticks,
+            options, blockPalette, uiAssets, input, inputManager, camera, chat, entityRenderer, sounds,
+            levelRenderer, renderer, hud, interaction.aimHit, hudAnim.ticks,
             [this](int& w, int& h) {
                 platformFramebufferSize(w, h);
             },

@@ -126,21 +126,7 @@ namespace perlin::ui {
 
     void Hud::WriteDefaults() {
         const fs::path file = fs::path(dataDir) / "ui_defaults" / "_perlin_java.json";
-        std::error_code ec;
-        if (javaStyle)
-            Write(file, resources::ReadRequiredText(resources::path::kJavaHudOverrides));
-        else
-            fs::remove(file, ec);
-    }
-
-    void Hud::SetJavaStyle(bool java) {
-        if (java == javaStyle && !dataDir.empty())
-            return;
-        javaStyle = java;
-        if (dataDir.empty())
-            return;
-        WriteDefaults();
-        reloadRequested = true;
+        Write(file, resources::ReadRequiredText(resources::path::kJavaHudOverrides));
     }
 
     bool Hud::Initialize(RenderContext& renderer, const std::string& vanilla, const std::string& data_dir,

@@ -443,7 +443,9 @@ namespace perlin::screen {
         void UpdatePackMenu(PauseFrame& f);
         void UpdatePauseMenu(PauseFrame& f);
         void UpdateJavaStatistics(PauseFrame& f);
-        void UpdateJavaAdvancements(PauseFrame& f);
+        void CloseAdvancements(GameSession* live);
+        void UpdateAdvancements(PauseFrame& f);
+        void UpdateAdvancementList(PauseFrame& f);
         void UpdateAdvancementTree(PauseFrame& f);
         ui::AdvancementPanel advancementPanel;
         std::string advancementTab;

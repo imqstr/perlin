@@ -24,7 +24,7 @@ namespace {
         int vanillaCalls = 0;
         std::string root;
         audio::AudioDirector director{audio::AudioDirector::Deps{options, sounds, engine, camera, player,
-                                                                 hudState, selftest::G().blockPalette,
+                                                                 selftest::G().blockPalette,
                                                                  [this](const GameSession::SoundRequest& r) {
                                                                      noted.push_back(r);
                                                                  },
@@ -50,6 +50,7 @@ namespace perlin::selftest {
             r.hudState.subtitles.push_back({"stale", 0, 1.0f});
             r.options.sound.subtitles = false;
             r.director.Update(nullptr, 1.0, 0.016f);
+            r.director.FillSubtitles(r.hudState);
             t.Equal(r.vanillaCalls, 1, "update asks for the vanilla root each frame");
             t.Check(r.hudState.subtitles.empty(), "disabled subtitles clear stale lines");
             r.director.Update(nullptr, 1.02, 0.016f);
@@ -127,9 +128,11 @@ namespace perlin::selftest {
             Rig r;
             r.options.sound.subtitles = true;
             r.director.Update(nullptr, 4.0, 0.016f);
+            r.director.FillSubtitles(r.hudState);
             t.Check(r.hudState.subtitles.empty(), "enabled subtitles with no sounds show nothing");
             r.options.sound.subtitles = false;
             r.director.Update(nullptr, 4.1, 0.016f);
+            r.director.FillSubtitles(r.hudState);
             t.Check(r.hudState.subtitles.empty(), "turning subtitles off keeps the list empty");
         }
         return t.Finish();

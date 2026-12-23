@@ -532,7 +532,7 @@ namespace perlin::screen {
         }
         if (wants(Page::World)) {
             m.Group(Page::World, "Game");
-            if (frame.live && frame.live->gameEdition() == SessionEdition::Bedrock)
+            if (frame.live && frame.live->Rules().worldOptions)
                 BuildWorldOptions(m, frame);
             else
                 m.rows.emplace_back("Available in a Bedrock world", "", -1.f, nullptr, false, true);

@@ -274,6 +274,17 @@ namespace perlin::selftest {
         }
         {
             Rig r;
+            r.Fill();
+            t.Check(r.hudState.style == ui::HudStyle::Bedrock, "a Bedrock session shows the Bedrock HUD");
+            r.session->SelectJavaVersion(java::Version::Release1122);
+            r.Fill();
+            t.Check(r.hudState.style == ui::HudStyle::Java, "a Java session shows the Java HUD");
+            r.Fill(false);
+            t.Check(r.hudState.style == ui::HudStyle::Bedrock,
+                    "the HUD does not keep the style of the last session");
+        }
+        {
+            Rig r;
             r.hudState.health = 20.0f;
             r.hudScreen.TickHud();
             t.Equal(r.hudAnim.ticks, uint64_t{1}, "ticking advances the hud clock");

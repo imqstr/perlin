@@ -117,7 +117,7 @@ namespace perlin {
                 if (modHost.DetachTakesLook())
                     modHost.DetachLook(look.yaw, look.pitch);
                 else if (!(live && live->Camera().ApplyLook(look.yaw, look.pitch))) {
-                    if (live && live->gameEdition() == SessionEdition::Java) {
+                    if (live && live->Rules().wholeMouseCounts) {
                         player.JavaLook(camera, look.yaw, look.pitch, options.mouseSensitivity);
                         live->javaPlayer.SetRotation(player.JavaYaw(), player.JavaPitch());
                     } else
@@ -193,7 +193,7 @@ namespace perlin {
             sleepStart = -1.0;
         sleepSession = live;
         lastSleepFrame = now;
-        if (!live || live->gameEdition() == SessionEdition::Java || !options.bedrockAnimations ||
+        if (!live || !live->Rules().bedrockPoses || !options.bedrockAnimations ||
             anim::ClassicFirstPerson(options.bedrockAnimations) || !live->Player().Sleeping()) {
             sleepStart = -1.0;
             return;
@@ -231,14 +231,15 @@ namespace perlin {
         if (session && session->Transferring())
             return;
         cameraDetached = false;
-        if (!(sessionReady && session)) {
+        GameSession* live = OwnedSession();
+        if (!live) {
             if (cameraModeForced) {
                 camera.mode = cameraSavedMode;
                 cameraModeForced = false;
             }
             return;
         }
-        CameraEffects& fx = session->Camera();
+        CameraEffects& fx = live->Camera();
         const CameraPose base{glm::vec3(camera.x, camera.y, camera.z), camera.yaw, camera.pitch};
         const auto& state = player.State();
         const glm::vec3 playerCenter(static_cast<float>(state.x),
@@ -247,9 +248,9 @@ namespace perlin {
         const bool front = camera.mode == PerspectiveMode::ThirdPersonFront;
         const CameraPose renderedBase{camera.EyePosition(), camera.yaw + (front ? 180.0f : 0.0f),
                                       front ? -camera.pitch : camera.pitch};
-        const EntityLookup lookup = [this, &base, &playerCenter](int64_t uid, TrackedEntity& out) {
+        const EntityLookup lookup = [live, &base, &playerCenter](int64_t uid, TrackedEntity& out) {
             entity::Entity e;
-            if (!session->Entities().FindUnique(uid, e))
+            if (!live->Entities().FindUnique(uid, e))
                 return false;
             const float h = e.boxHeight > 0.0f ? e.boxHeight : 1.8f;
             if (e.isSelf) {
@@ -278,12 +279,11 @@ namespace perlin {
         else if (kind == Kind::ThirdPersonFront)
             wanted = PerspectiveMode::ThirdPersonFront;
         std::optional<CameraPose> javaView;
-        if (session->gameEdition() == SessionEdition::Java)
-            if (auto eid = session->javaWorld.CameraEntity()) {
-                TrackedEntity e;
-                if (lookup(static_cast<int64_t>(eid), e))
-                    javaView = CameraPose{e.eye, e.yaw, e.pitch};
-            }
+        if (auto eid = live->javaWorld.CameraEntity()) {
+            TrackedEntity e;
+            if (lookup(static_cast<int64_t>(eid), e))
+                javaView = CameraPose{e.eye, e.yaw, e.pitch};
+        }
         const bool pose = fx.PoseActive() || javaView.has_value();
         if (pose)
             wanted = PerspectiveMode::FirstPerson;
@@ -319,11 +319,11 @@ namespace perlin {
         auto& lastHurtCount = loop->lastHurtCount;
         auto& lastHurtSerial = loop->lastHurtSerial;
         auto& hurtSession = loop->hurtSession;
-        if (OwnedSession()) {
-            const uint32_t hurts = session->Player().HurtCount();
-            const auto source = session->Player().LatestHurtSource();
-            if (hurtSession != session.get()) {
-                hurtSession = session.get();
+        if (const GameSession* live = OwnedSession()) {
+            const uint32_t hurts = live->Player().HurtCount();
+            const auto source = live->Player().LatestHurtSource();
+            if (hurtSession != live) {
+                hurtSession = live;
                 lastHurtCount = hurts;
                 lastHurtSerial = source.serial;
             }

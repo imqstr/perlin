@@ -1,4 +1,5 @@
 #include "client/features/audio/AudioDirector.hpp"
+#include "client/ui/HudFeed.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -185,20 +186,20 @@ namespace perlin::audio {
             deps.sounds.PlayBlockEvent(name, event, at);
         };
         movement.Update(deps.player.State(), deps.player.Sneaking(),
-                        deps.hudState.mode == ui::GameMode::Spectator, dt, port);
+                        ui::GameModeFromProtocol(live.GameType()) == ui::GameMode::Spectator, dt, port);
     }
 
-    void AudioDirector::UpdateSubtitles() {
-        deps.hudState.subtitles.clear();
+    void AudioDirector::FillSubtitles(ui::HudState& hud) {
+        hud.subtitles.clear();
         if (!deps.options.sound.subtitles) {
             subtitles.Clear();
             return;
         }
         const Camera& c = deps.camera;
         for (const Subtitles::Line& l : subtitles.Visible({c.x, c.y, c.z}, c.yaw - 90.0f, ClockSeconds()))
-            deps.hudState.subtitles.push_back(
-                {l.text, ui::UiExperiments() && !deps.options.sound.directional ? 0 : l.direction,
-                 l.brightness});
+            hud.subtitles.push_back({l.text,
+                                     ui::UiExperiments() && !deps.options.sound.directional ? 0 : l.direction,
+                                     l.brightness});
     }
 
     void AudioDirector::Update(GameSession* live, double now, float dt, bool background) {
@@ -241,6 +242,5 @@ namespace perlin::audio {
             DispatchRequests(*live);
             UpdateMovement(*live, dt);
         }
-        UpdateSubtitles();
     }
 }

@@ -68,9 +68,8 @@ namespace perlin {
         // Loading stops the clock of a replay, and with it the packets the loading waits for.
         if (session->IsReplay())
             return;
-        // Only a world the player was looking at leaves a picture to keep. The first world of a
-        // connection and Java servers go straight to the loading screen.
-        if (loading.done && session->gameEdition() == SessionEdition::Bedrock) {
+        // Only a world the player was looking at leaves a picture to keep.
+        if (loading.done && session->Rules().keepsPictureBetweenWorlds) {
             loading.transition.Begin(Clock::now());
             connectionPorts.CloseGameplayScreens();
         }
@@ -80,8 +79,8 @@ namespace perlin {
     }
 
     bool ClientApplication::holdsPicture() const {
-        return session && session->GetState() == GameSession::State::InGame && !session->Transferring() &&
-               !disconnect.IsOpen() && !replayStudio.Exporting() &&
-               loading.transition.HoldsPicture(Clock::now());
+        const GameSession* live = OwnedSession();
+        return live && live->GetState() == GameSession::State::InGame && !disconnect.IsOpen() &&
+               !replayStudio.Exporting() && loading.transition.HoldsPicture(Clock::now());
     }
 }

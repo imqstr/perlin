@@ -1,4 +1,5 @@
 #include "client/features/debug/DebugOverlay.hpp"
+#include "client/ui/HudFeed.hpp"
 #include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/bindings/Keys.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -17,11 +18,10 @@ namespace perlin::debug {
     using Clock = std::chrono::steady_clock;
     Overlay::Overlay(Deps d)
         : options(d.options), blockPalette(d.blockPalette), uiAssets(d.uiAssets), input(d.input),
-          inputManager(d.inputManager), camera(d.camera), chat(d.chat), hudState(d.hudState),
-          entityRenderer(d.entityRenderer), sounds(d.sounds), levelRenderer(d.levelRenderer),
-          renderer(d.renderer), hud(d.hud), aimHit(d.aimHit), hudTicks(d.hudTicks),
-          framebufferSize(std::move(d.framebufferSize)), setClipboard(std::move(d.setClipboard)),
-          applyModDebugLines(std::move(d.applyModDebugLines)) {}
+          inputManager(d.inputManager), camera(d.camera), chat(d.chat), entityRenderer(d.entityRenderer),
+          sounds(d.sounds), levelRenderer(d.levelRenderer), renderer(d.renderer), hud(d.hud),
+          aimHit(d.aimHit), hudTicks(d.hudTicks), framebufferSize(std::move(d.framebufferSize)),
+          setClipboard(std::move(d.setClipboard)), applyModDebugLines(std::move(d.applyModDebugLines)) {}
 
     void Overlay::RayTargets(Level& level, glm::vec3 origin, glm::vec3 dir, double reach,
                              ui::DebugInfo& info) {
@@ -255,6 +255,7 @@ namespace perlin::debug {
 
     void Overlay::HandleKeys(FrameContext& f, Level* previewLevel) {
         auto& live = f.live;
+        const ui::GameMode mode = live ? ui::GameModeFromProtocol(live->GameType()) : ui::GameMode::Survival;
         const bool f3 = input.IsKeyDown(Key::F3) && !input.TextMode();
         const auto edge = [&](int key) {
             const bool down = f3 && input.IsKeyDown(key);
@@ -346,13 +347,12 @@ namespace perlin::debug {
             state.on = true;
         }
         if (edge('N')) {
-            const ui::GameMode current = hudState.mode;
             const auto modeName = [](int m) {
                 return m == 0 ? "survival" : m == 1 ? "creative" : m == 2 ? "adventure" : "spectator";
             };
             if (live) {
-                if (current != ui::GameMode::Spectator) {
-                    previousMode = static_cast<int>(current);
+                if (mode != ui::GameMode::Spectator) {
+                    previousMode = static_cast<int>(mode);
                     live->SendCommand("gamemode spectator");
                 } else {
                     live->SendCommand(std::string("gamemode ") + modeName(previousMode));
@@ -378,7 +378,7 @@ namespace perlin::debug {
         }
         if (edge(Key::F4)) {
             if (state.switcherIndex < 0) {
-                const int cur = static_cast<int>(hudState.mode);
+                const int cur = static_cast<int>(mode);
                 state.switcherIndex = cur == 1 ? 0 : cur == 0 ? 1 : cur == 2 ? 2 : 3;
             }
             state.switcherIndex = (state.switcherIndex + 1) % 4;
@@ -402,28 +402,30 @@ namespace perlin::debug {
         f3Was = f3;
         if (!f3)
             std::fill(std::begin(keyWas), std::end(keyWas), false);
-        if (state.switcherIndex >= 0) {
-            static const char* kKeys[4] = {"selectWorld.gameMode.creative", "selectWorld.gameMode.survival",
-                                           "selectWorld.gameMode.adventure",
-                                           "selectWorld.gameMode.spectator"};
-            std::string line;
-            for (int i = 0; i < 4; i++) {
-                const std::string name = i18n::Tr(kKeys[i]);
-                line += (i == state.switcherIndex ? "\u00a7"
-                                                    "e[ " +
-                                                        name +
-                                                        " ]\u00a7"
-                                                        "r"
-                                                  : "\u00a7"
-                                                    "7" +
-                                                        name +
-                                                        "\u00a7"
-                                                        "r");
-                if (i < 3)
-                    line += "   ";
-            }
-            hudState.actionBar = i18n::Tr("perlin.gamemode.switcher") + ": " + line;
-            hudState.actionBarAlpha = 1.0f;
+    }
+
+    void Overlay::ShowSwitcher(ui::HudState& s) const {
+        if (state.switcherIndex < 0)
+            return;
+        static const char* kKeys[4] = {"selectWorld.gameMode.creative", "selectWorld.gameMode.survival",
+                                       "selectWorld.gameMode.adventure", "selectWorld.gameMode.spectator"};
+        std::string line;
+        for (int i = 0; i < 4; i++) {
+            const std::string name = i18n::Tr(kKeys[i]);
+            line += (i == state.switcherIndex ? "\u00a7"
+                                                "e[ " +
+                                                    name +
+                                                    " ]\u00a7"
+                                                    "r"
+                                              : "\u00a7"
+                                                "7" +
+                                                    name +
+                                                    "\u00a7"
+                                                    "r");
+            if (i < 3)
+                line += "   ";
         }
+        s.actionBar = i18n::Tr("perlin.gamemode.switcher") + ": " + line;
+        s.actionBarAlpha = 1.0f;
     }
 }

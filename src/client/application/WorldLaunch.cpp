@@ -67,7 +67,7 @@ namespace perlin {
     void ClientApplication::updateWorldIcon() {
         if (!worldIcon.Active())
             return;
-        const bool ready = sessionReady && !worldCovered();
+        const bool ready = OwnedSession() && !worldCovered();
         const bool obstructed =
             !ready || !inSingleplayer || !renderer || screens.AnyCoveringOpen() || chat.IsOpen();
         if (worldIcon.Advance(Clock::now(), ready, obstructed, options.showHud))
