@@ -221,7 +221,7 @@ jobs:
           key: deps-${{ env.DEPS_CACHE_VERSION }}-${{ matrix.name }}-${{ hashFiles('perlite/CMakeLists.txt', 'perlite/cmake/**', 'cmake/PerlinApi*.cmake') }}
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release --parallel -- -k 0
 
       - name: Package
         shell: bash
