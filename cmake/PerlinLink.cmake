@@ -33,6 +33,9 @@ target_compile_definitions(Perlin PRIVATE CPPHTTPLIB_EXPECT_100_THRESHOLD=0)
 
 if(WIN32)
     target_compile_definitions(Perlin PRIVATE _WIN32_WINNT=0x0A00)
+    # The Direct3D shader compiler recurses deeply on the path tracing shaders and overflows the
+    # default 1 MB stack. Threads take this size too. It is only reserved, not committed.
+    target_link_options(Perlin PRIVATE /STACK:67108864)
 endif()
 
 target_link_libraries(Perlin PRIVATE
