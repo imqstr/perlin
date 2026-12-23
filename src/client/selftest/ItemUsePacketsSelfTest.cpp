@@ -485,9 +485,9 @@ namespace perlin::selftest {
                 "wind charges merge to their native stack limit of64 and retain the excess on the cursor");
             t.Check(rig.requests.size() == 2 && rig.requests.back().actions.size() == 1 &&
                         rig.requests.back().actions[0].count == 34 &&
-                        rig.requests.back().actions[0].source.stackId == 71 &&
+                        rig.requests.back().actions[0].source.stackId == rig.requests.front().requestId &&
                         rig.requests.back().actions[0].destination.stackId == 72,
-                    "wind-charge merge sends the exact count and original source/destination stack IDs");
+                    "wind-charge merge names the moved stack by its request and the untouched one by its ID");
             rig.AckLatest();
             rig.Slot(0, 1, Item(12, 32, 99));
             rig.session.Inventory().ClickSlot(1, true);

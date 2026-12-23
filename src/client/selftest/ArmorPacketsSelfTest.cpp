@@ -166,8 +166,9 @@ namespace perlin::selftest {
             if (rig.uses.size() == 1) {
                 const auto& held = rig.uses[0].heldItem;
                 const auto* extra = std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&held.extra);
-                Check(held.networkId == 11 && held.count == 1 && held.hasStackId && held.stackId == 102,
-                      "armor update preserves identity and network stack ID in subsequent wire data");
+                Check(held.networkId == 11 && held.count == 1 && held.hasStackId &&
+                          held.stackId == rig.requests[1].requestId,
+                      "moved armor keeps its identity and goes by the request that moved it last");
                 Check(extra && extra->nbt && ParseItemNbt(extra->nbt->nbt.bytes).damage == 35 &&
                           ParseItemNbt(extra->nbt->nbt.bytes).customName == "armor" &&
                           extra->canDestroy == std::vector<std::string>{"minecraft:stone"},
