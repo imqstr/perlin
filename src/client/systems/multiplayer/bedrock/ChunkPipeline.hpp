@@ -6,6 +6,7 @@
 #include <tuple>
 #include <unordered_map>
 #include "world/level/Level.hpp"
+#include "world/level/chunk/ChunkBounds.hpp"
 #include "world/level/chunk/ChunkLoadOrder.hpp"
 #include "protocol/Packets.hpp"
 #include "util/ThreadPool.hpp"
@@ -101,7 +102,7 @@ namespace perlin::bedrock {
         void CancelQueuedWork();
         bool Rewind(Level& level, int64_t epoch);
         void ClearBlobWaits();
-        // Both operations require the request lock. A reload retains the known columns.
+        // Both need requestMutex. A reload retains the known columns.
         void ClearRequests();
         void ClearColumns();
 
@@ -113,9 +114,10 @@ namespace perlin::bedrock {
         uint32_t barrierWaiters = 0;
         std::thread::id workerId;
 
+        // Requests, asked by the session's owner and answered on the chunk worker. Taken after commitMutex.
+        mutable std::mutex requestMutex;
         std::set<bedrock::SubChunkQueue::Key> requestedSlots;
         using NearestQueue = SubChunkQueue;
-        std::chrono::steady_clock::time_point nextBlobSweep{}, nextRequestSweep{};
         NearestQueue reqQueue;
         NearestQueue reqQueueFar;
         struct ColumnInfo {
@@ -123,13 +125,27 @@ namespace perlin::bedrock {
             std::vector<uint8_t> biomes;
         };
         std::unordered_map<ChunkPos, ColumnInfo, ChunkPosHash> columns;
-        int nearRadius = 1 << 20;
-        int lodScanCentre[2] = {INT32_MIN, INT32_MIN};
-        int lodScanRadius = -1;
         std::map<bedrock::SubChunkQueue::Key, std::chrono::steady_clock::time_point> inflight;
         std::map<bedrock::SubChunkQueue::Key, int> retries;
         static constexpr int kMaxSubChunkRetries = 3;
         std::map<std::pair<int, int>, int> colPending;
+        SeenChunkColumns seenColumns;
+
+        std::atomic<int> nearRadius{1 << 20};
+        std::atomic<int64_t> lastColumnMs{0};
+        std::atomic<uint64_t> subChunksApplied{0};
+        // Guarded by commitMutex.
+        struct Counters {
+            uint64_t levelChunks = 0, subChunkReplies = 0;
+            std::array<uint64_t, 8> results{};
+        };
+        Counters counters;
+
+        // Only the session's owner uses these.
+        int lodScanCentre[2] = {INT32_MIN, INT32_MIN};
+        int lodScanRadius = -1;
+        uint64_t filledColumns = 0, requestsSent = 0;
+        std::chrono::steady_clock::time_point nextBlobSweep{}, nextRequestSweep{}, lastFill{}, lastStatLog{};
 
         struct BlobWait {
             std::vector<uint64_t> hashes;

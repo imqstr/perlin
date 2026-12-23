@@ -52,16 +52,12 @@ namespace perlin {
     }
 
     void GameSession::SetDisconnectInfo(int reason, const std::string& message, bool lost) {
-        std::lock_guard<std::mutex> lk(connectionState.disconnectMutex);
-        // Keep the first real disconnect: a server kick followed by the transport closing
-        // must still show the kick reason (and must not be treated as a dropped route).
-        if (connectionState.disconnectInfo.happened &&
-            (!lost || !connectionState.disconnectInfo.connectionLost))
-            return;
-        connectionState.disconnectInfo.happened = true;
-        connectionState.disconnectInfo.reason = reason;
-        connectionState.disconnectInfo.message = message;
-        connectionState.disconnectInfo.connectionLost = lost;
+        connectionState.report.SetDisconnect(reason, message, lost);
+    }
+
+    void GameSession::LoseConnection(std::string error) {
+        SetDisconnectInfo(-1, error, true);
+        FailConnect(std::move(error));
     }
 
     void GameSession::Retire() {
@@ -81,10 +77,6 @@ namespace perlin {
             javaPlay.Transport()->Close();
         bedrockSession.StopBatchPipeline();
         bedrockSession.Disconnect();
-        scriptMessages.Clear();
-        entities.ClearServerAnimations();
-        bedrockSession.ResetNegotiation();
-        SetEmbeddedPaused(false);
     }
 
     bool GameSession::CanUpdate() const {
@@ -93,9 +85,6 @@ namespace perlin {
     }
 
     void GameSession::Update() {
-        if (!CanUpdate())
-            return;
-        std::lock_guard lock(connectionState.updateMutex);
         if (!CanUpdate())
             return;
         if (gameEdition() == SessionEdition::Java) {
@@ -107,7 +96,7 @@ namespace perlin {
     }
 
     void GameSession::StartRequestedTransfer() {
-        if (connectionState.transferRequested && CanUpdate() && !bedrockSession.IsTransferWorker())
+        if (CanUpdate() && connectionState.transferRequested && !bedrockSession.IsTransferWorker())
             bedrockSession.BeginTransfer();
     }
 
@@ -129,23 +118,19 @@ namespace perlin {
     }
 
     bool GameSession::RequestReconnect() {
-        if (gameEdition() == SessionEdition::Java || connectionState.lastHost.empty() ||
-            connectionState.transferring || (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
+        if (gameEdition() == SessionEdition::Java || connectionState.transferring ||
+            connectionState.lastHost.empty() || (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
             return false;
         connectionState.transferHost = connectionState.lastHost;
         connectionState.transferPort = connectionState.lastPort;
-        {
-            std::lock_guard<std::mutex> lk(connectionState.disconnectMutex);
-            connectionState.disconnectInfo = DisconnectInfo{};
-        }
+        connectionState.report.Clear();
         connectionState.reconnectRequested = true;
         connectionState.transferRequested = true;
         return true;
     }
 
     net::context::Settings GameSession::PacketCodecSettings() const {
-        std::lock_guard codecLock(connectionState.codecMutex);
-        return {connectionState.serverProtocol.load(), connectionState.shieldItemId.load()};
+        return connectionState.codec.load();
     }
 
     void GameSession::CancelConnect() noexcept {
@@ -169,7 +154,6 @@ namespace perlin {
     }
 
     std::string GameSession::ServerBrand() const {
-        std::lock_guard lock(bedrockSession.brandMutex);
         return bedrockSession.serverBrand;
     }
 
@@ -190,16 +174,15 @@ namespace perlin {
     }
 
     std::string GameSession::LastError() const {
-        return lastError;
+        return connectionState.report.Error();
     }
 
     GameSession::DisconnectInfo GameSession::GetDisconnectInfo() const {
-        std::lock_guard<std::mutex> lk(connectionState.disconnectMutex);
-        return connectionState.disconnectInfo;
+        return connectionState.report.Disconnect();
     }
 
     int GameSession::ServerProtocol() const {
-        return connectionState.serverProtocol;
+        return connectionState.Protocol();
     }
 
     const std::string& GameSession::PlayerName() const {
@@ -219,7 +202,7 @@ namespace perlin {
     }
 
     void GameSession::FailConnect(std::string error) {
-        lastError = std::move(error);
+        connectionState.report.SetError(std::move(error));
         state = State::Failed;
     }
 

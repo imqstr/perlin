@@ -39,13 +39,10 @@ namespace perlin {
 
             if (game.motionState.runtimeId != 0 && p.runtimeId == game.motionState.runtimeId)
                 return;
-            {
-                std::lock_guard<std::mutex> lk(uiState.tabMutex);
-                uiState.permByUid[p.uniqueId] = static_cast<int>(p.permissionLevel);
-                for (session::TabPlayer& t : uiState.tabPlayers)
-                    if (t.uid == p.uniqueId)
-                        t.perm = static_cast<int>(p.permissionLevel);
-            }
+            uiState.permByUid[p.uniqueId] = static_cast<int>(p.permissionLevel);
+            for (session::TabPlayer& t : uiState.tabPlayers)
+                if (t.uid == p.uniqueId)
+                    t.perm = static_cast<int>(p.permissionLevel);
             std::string held;
             if (const auto it = game.inventoryState.itemNames.find(p.heldItem.networkId);
                 p.heldItem.networkId != 0 && it != game.inventoryState.itemNames.end())
@@ -187,7 +184,7 @@ namespace perlin {
                     placeLocalActor(p.position.x, p.position.y, p.position.z, (p.flags & 1u) != 0);
                 return;
             }
-            if (p.runtimeEntityId == motion.predictedVehicleRuntime.load())
+            if (p.runtimeEntityId == motion.predictedVehicleRuntime)
                 return;
             constexpr float kByte = 360.0f / 256.0f;
             game.entities.Move(p.runtimeEntityId, {p.position.x, p.position.y, p.position.z},
@@ -207,7 +204,7 @@ namespace perlin {
                                     p.z.value_or(motion.pose.z), p.onGround);
                 return;
             }
-            if (p.runtimeEntityId == motion.predictedVehicleRuntime.load())
+            if (p.runtimeEntityId == motion.predictedVehicleRuntime)
                 return;
             constexpr float kByte = 360.0f / 256.0f;
             double x = 0, y = 0, z = 0;
@@ -253,8 +250,7 @@ namespace perlin {
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
                 game.bedrockSession.ApplyEntityProperties(p.runtimeEntityId, "minecraft:player",
                                                           p.properties);
-                std::lock_guard lk(player.attrMutex);
-                const bool wasSleeping = player.SleepingLocked();
+                const bool wasSleeping = player.Sleeping();
                 for (const MetadataDictionaryEntry& m : p.metadata) {
                     if (MetaRiderRotation(m, motion.ownRiderRotation))
                         continue;
@@ -301,7 +297,7 @@ namespace perlin {
                     else if (m.key == MetadataDictionaryEntryKey::BoundingboxHeight)
                         player.ownHeight = static_cast<float>(n);
                 }
-                if (wasSleeping && !player.SleepingLocked())
+                if (wasSleeping && !player.Sleeping())
                     player.ownBedPosition.reset();
                 return;
             }

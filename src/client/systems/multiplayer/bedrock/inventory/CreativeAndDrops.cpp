@@ -36,7 +36,6 @@ namespace perlin {
     }
 
     uint32_t bedrock::InventoryState::CreativeEntryFor(const session::ItemStackInfo& info) const {
-        std::lock_guard lock(game.statusMutex);
         for (const session::CreativeItem& candidate : game.creative.items)
             if (candidate.info.name == info.name && candidate.info.aux == info.aux &&
                 candidate.info.blockRuntimeId == info.blockRuntimeId)
@@ -49,12 +48,9 @@ namespace perlin {
 
     void bedrock::InventoryState::CreativeClone(int addr) {
         session::ItemStackInfo info;
-        {
-            std::lock_guard lock(game.statusMutex);
-            if (addr < 0 || addr >= inventory::kPlayerSlots)
-                return;
-            info = InfoLocked(addr);
-        }
+        if (addr < 0 || addr >= inventory::kPlayerSlots)
+            return;
+        info = Info(addr);
         if (info.Empty())
             return;
         if (const uint32_t entry = CreativeEntryFor(info))
@@ -63,10 +59,7 @@ namespace perlin {
 
     void bedrock::InventoryState::CreativePlace(int addr) {
         session::ItemStackInfo info;
-        {
-            std::lock_guard lock(game.statusMutex);
-            info = game.inventory.cursor;
-        }
+        info = game.inventory.cursor;
         if (info.Empty() || addr < 0 || addr >= inventory::kInventoryCount)
             return;
         const uint32_t entry = CreativeEntryFor(info);
@@ -80,12 +73,12 @@ namespace perlin {
             const auto rawIt = creativeRaw.find(entry);
             if (found == game.creative.items.end() || rawIt == creativeRaw.end())
                 return false;
-            auto& dst = InfoLocked(addr);
+            auto& dst = Info(addr);
             session::ItemStackInfo out = found->info;
             out.count = StackLimit(out.name);
             ItemV4 raw = rawIt->second;
             raw.count = static_cast<uint16_t>(out.count);
-            if (!dst.Empty() && !SameStack(RawLocked(addr), raw))
+            if (!dst.Empty() && !SameStack(Raw(addr), raw))
                 return false;
             InventoryMover mover{*this, request};
             ItemStackRequestActionsEntry craft;
@@ -110,8 +103,8 @@ namespace perlin {
             out.count = mode == kTakeOne ? 1 : StackLimit(out.name);
             ItemV4 raw = rawIt->second;
             raw.count = static_cast<uint16_t>(out.count);
-            auto& cursor = InfoLocked(inventory::kCursor);
-            const ItemV4& cursorRaw = RawLocked(inventory::kCursor);
+            auto& cursor = Info(inventory::kCursor);
+            const ItemV4& cursorRaw = Raw(inventory::kCursor);
             if (mode != kQuickMove && !cursor.Empty() &&
                 (!SameStack(cursorRaw, raw) || cursor.count + out.count > StackLimit(cursor.name)))
                 return false;
@@ -131,8 +124,8 @@ namespace perlin {
 
     void bedrock::InventoryState::DestroyCursor() {
         Enqueue([this](ItemStackRequest& request) {
-            auto& cursor = InfoLocked(inventory::kCursor);
-            auto& raw = RawLocked(inventory::kCursor);
+            auto& cursor = Info(inventory::kCursor);
+            auto& raw = Raw(inventory::kCursor);
             if (cursor.Empty())
                 return false;
             ItemStackRequestActionsEntry action;
@@ -149,8 +142,8 @@ namespace perlin {
 
     void bedrock::InventoryState::DropCursor(bool whole) {
         Enqueue([this, whole](ItemStackRequest& request) {
-            auto& cursor = InfoLocked(inventory::kCursor);
-            auto& raw = RawLocked(inventory::kCursor);
+            auto& cursor = Info(inventory::kCursor);
+            auto& raw = Raw(inventory::kCursor);
             if (cursor.Empty() || raw.networkId == 0 || raw.count != cursor.count || LockedInSlot(raw))
                 return false;
             ItemStackRequestActionsEntry action;
@@ -185,19 +178,16 @@ namespace perlin {
 
     bool bedrock::InventoryState::SendDropRequest(int slot, int count) {
         uint64_t generation;
-        {
-            std::lock_guard lock(game.statusMutex);
-            if (!DroppableSlot(game.inventory, slot, legacyInventory) || InfoLocked(slot).Empty() ||
-                LockedInSlot(RawLocked(slot)))
-                return false;
-            generation = containerGeneration;
-        }
+        if (!DroppableSlot(game.inventory, slot, legacyInventory) || Info(slot).Empty() ||
+            LockedInSlot(Raw(slot)))
+            return false;
+        generation = containerGeneration;
         Enqueue([this, slot, count, generation](ItemStackRequest& request) {
             if ((slot >= inventory::kCraft0 && generation != containerGeneration) ||
                 !DroppableSlot(game.inventory, slot, legacyInventory))
                 return false;
-            auto& shown = InfoLocked(slot);
-            auto& raw = RawLocked(slot);
+            auto& shown = Info(slot);
+            auto& raw = Raw(slot);
             if (shown.Empty() || raw.networkId == 0 || raw.count != shown.count || LockedInSlot(raw))
                 return false;
             ItemStackRequestActionsEntry action;
@@ -220,7 +210,7 @@ namespace perlin {
                 raw = {};
             }
             if (game.IsCraftAddr(slot))
-                RecomputeOutputLocked();
+                RecomputeOutput();
             return true;
         });
         return true;
@@ -229,15 +219,11 @@ namespace perlin {
     bool bedrock::InventoryState::SwapSlots(int a, int b) {
         if (a < 0 || a >= inventory::kInventoryCount || b < 0 || b >= inventory::kInventoryCount || a == b)
             return false;
-        {
-            std::lock_guard lock(game.statusMutex);
-            if ((InfoLocked(a).Empty() && InfoLocked(b).Empty()) || LockedInSlot(RawLocked(a)) ||
-                LockedInSlot(RawLocked(b)))
-                return false;
-        }
+        if ((Info(a).Empty() && Info(b).Empty()) || LockedInSlot(Raw(a)) || LockedInSlot(Raw(b)))
+            return false;
         Enqueue([this, a, b](ItemStackRequest& request) {
             InventoryMover mover{*this, request};
-            if (InfoLocked(a).Empty() && InfoLocked(b).Empty())
+            if (Info(a).Empty() && Info(b).Empty())
                 return false;
             return mover.Swap(a, b);
         });
@@ -258,7 +244,7 @@ namespace perlin {
                 InventoryMover mover{*this, request};
                 const bool ok = mover.QuickMove(src, {kHotbarRange, kMainRange});
                 if (src >= inventory::kCraft0)
-                    RecomputeOutputLocked();
+                    RecomputeOutput();
                 return ok;
             });
         }

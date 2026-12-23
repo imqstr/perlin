@@ -55,10 +55,9 @@ namespace perlin {
             replayStudio.PrepareCameraInput(platform->WindowFocused() && !platform->WindowMinimized());
             return;
         }
-        inputManager.SetServerLocks(sessionReady && session &&
-                                            session->GetState() == GameSession::State::InGame
-                                        ? session->Player().InputLocks()
-                                        : 0u);
+        GameSession* live = OwnedSession();
+        inputManager.SetServerLocks(
+            live && live->GetState() == GameSession::State::InGame ? live->Player().InputLocks() : 0u);
         const LookDelta look =
             zoom.Update(dt, inputManager.IsDown(Action::Zoom), inputManager.Scroll(), inputManager.Look());
         {
@@ -117,10 +116,10 @@ namespace perlin {
             if (!lookTaken) {
                 if (modHost.DetachTakesLook())
                     modHost.DetachLook(look.yaw, look.pitch);
-                else if (!(sessionReady && session && session->Camera().ApplyLook(look.yaw, look.pitch))) {
-                    if (sessionReady && session && session->gameEdition() == SessionEdition::Java) {
+                else if (!(live && live->Camera().ApplyLook(look.yaw, look.pitch))) {
+                    if (live && live->gameEdition() == SessionEdition::Java) {
                         player.JavaLook(camera, look.yaw, look.pitch, options.mouseSensitivity);
-                        session->javaPlayer.SetRotation(player.JavaYaw(), player.JavaPitch());
+                        live->javaPlayer.SetRotation(player.JavaYaw(), player.JavaPitch());
                     } else
                         camera.Rotate(look.yaw, look.pitch, false);
                 }

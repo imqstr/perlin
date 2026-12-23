@@ -113,7 +113,6 @@ namespace {
                                                             form,
                                                             inventory,
                                                             pause,
-                                                            session,
                                                             [this](ui::HudState&) {
                                                                 modSlotCalls++;
                                                             },
@@ -332,8 +331,10 @@ namespace perlin::selftest {
             const uint32_t serial = r.hudState.itemNameSerial;
             r.Fill();
             t.Equal(r.hudState.itemNameSerial, serial, "render frames do not replay a consumed popup");
-            for (int i = 0; i < 40; ++i)
+            for (int i = 0; i < 40; ++i) {
                 r.hudScreen.TickHud();
+                r.session->TickServerGui();
+            }
             r.Fill();
             t.Check(r.hudState.itemName.empty(), "popup presentation expires independently of inventory");
             r.session->InjectIncoming(pick.kId, net::Encode(pick));

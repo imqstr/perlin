@@ -434,13 +434,11 @@ namespace perlin {
     }
 
     java::v763::Dimension java::WorldActions::Dimension1201() const {
-        std::lock_guard lock(game.worldState.settingsMutex);
         return game.javaPlay.dimension;
     }
 
     float java::WorldActions::MiningProgress(uint16_t state,
                                              const physics::java189::MiningConditions& input) const {
-        std::lock_guard lock(game.worldExtraMutex);
         return java::v763::MiningProgress(state, game.javaPlay.state1201.tags, input);
     }
 
@@ -469,10 +467,7 @@ namespace perlin {
             if (!java::v763::Registry(in, game.javaPlay.dimensions, biomes, game.javaPlay.chatTypes, &trims))
                 return false;
 
-            {
-                std::lock_guard lock(game.statusMutex);
-                game.javaPlay.trims = std::move(trims);
-            }
+            game.javaPlay.trims = std::move(trims);
 
             game.javaPlay.biomeIds.clear();
             for (const auto& [id, name] : biomes) {
@@ -518,10 +513,7 @@ namespace perlin {
         const int wire = type == "minecraft:the_nether" ? -1 : type == "minecraft:the_end" ? 1 : 0;
         if (respawn) {
             int difficulty;
-            {
-                std::lock_guard lock(game.worldState.settingsMutex);
-                difficulty = game.worldState.settings.difficulty;
-            }
+            difficulty = game.worldState.settings.difficulty;
 
             const bool changed = game.javaPlay.worldKey != key || game.javaPlay.wireDimension != wire;
             if (!RespawnWorld(mode, wire, difficulty, flat, changed))
@@ -533,10 +525,7 @@ namespace perlin {
         game.javaPlay.predictions = {};
         game.javaPlay.collisionPose = {};
         game.javaPlay.worldKey = std::move(key);
-        {
-            std::lock_guard lock(game.worldState.settingsMutex);
-            game.javaPlay.dimension = dim;
-        }
+        game.javaPlay.dimension = dim;
 
         game.javaPlay.skyLight = dim.sky;
         return respawn || AnnounceChat();
@@ -704,8 +693,8 @@ namespace perlin {
                 !java::ValidPositionLook({{position.x, position.y, position.z}, yaw, pitch}))
                 return false;
 
-            const auto vehicle = game.motionState.ridingUid.load();
-            if (!vehicle || !game.motionState.ridingDriver.load())
+            const auto vehicle = game.motionState.ridingUid;
+            if (!vehicle || !game.motionState.ridingDriver)
                 return true;
 
             game.entities.CorrectJavaVehicle(vehicle, position, yaw, pitch);

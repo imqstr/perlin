@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <mutex>
 #include <utility>
 
 namespace perlin {
@@ -110,8 +109,7 @@ namespace perlin {
     java::PlayerActions::SteeredVehicle(const movement::MoveInput& input) const {
         const auto& motion = game.motionState;
         const auto& vehicle = input.javaVehicle;
-        const bool steered =
-            vehicle && motion.ridingDriver.load() && uint64_t(motion.ridingUid.load()) == vehicle->runtime;
+        const bool steered = vehicle && motion.ridingDriver && uint64_t(motion.ridingUid) == vehicle->runtime;
         return steered ? &*vehicle : nullptr;
     }
 
@@ -148,10 +146,7 @@ namespace perlin {
     // from the slot last reported, including after the server moved the selection with S09.
     void java::PlayerActions::SyncHeldItem() {
         int selected;
-        {
-            std::lock_guard lock(game.statusMutex);
-            selected = std::clamp(game.inventory.selected, 0, 8);
-        }
+        selected = std::clamp(game.inventory.selected, 0, 8);
         if (selected == game.javaPlay.sentHeldSlot)
             return;
         java::Writer p;
@@ -174,12 +169,10 @@ namespace perlin {
 
     void java::PlayerActions::TickAttackCooldown() {
         const auto held = game.javaInventory.HeldStack();
-        std::lock_guard lock(game.playerState.attrMutex);
         game.javaPlay.attackCooldown.Tick(held);
     }
 
     void java::PlayerActions::ResetAttackCooldown() {
-        std::lock_guard lock(game.playerState.attrMutex);
         game.javaPlay.attackCooldown.ticks = 0;
     }
 
@@ -194,7 +187,6 @@ namespace perlin {
             return 1.0f;
         }
 
-        std::lock_guard lock(game.playerState.attrMutex);
         const auto& cooldown = game.javaPlay.attackCooldown;
         if (slowAttack)
             *slowAttack = cooldown.speed > 0 && cooldown.Period() > 5.f;
@@ -203,7 +195,6 @@ namespace perlin {
     }
 
     size_t java::PlayerActions::AttachedRocketCount() const {
-        std::lock_guard lock(game.worldExtraMutex);
         return game.javaPlay.attachedRockets.size();
     }
 
@@ -290,7 +281,7 @@ namespace perlin {
 
     // PlayerControllerMP.isRidingHorse.
     bool java::PlayerActions::RidingHorse() const {
-        const int64_t vehicle = game.motionState.ridingUid.load();
+        const int64_t vehicle = game.motionState.ridingUid;
         if (!vehicle)
             return false;
         entity::Entity e;
@@ -307,7 +298,7 @@ namespace perlin {
         return SendBlockPlacement(x, y, z, face, click[0], click[1], click[2]);
     }
 
-    void java::PlayerActions::ResetAttributesLocked() {
+    void java::PlayerActions::ResetAttributes() {
         auto& player = game.playerState;
 
         game.javaPlay.movementAttribute = {};
@@ -371,27 +362,22 @@ namespace perlin {
     }
 
     float java::PlayerActions::MovementSpeed() const {
-        std::lock_guard lock(game.playerState.attrMutex);
         return game.javaPlay.movementAttribute.Speed();
     }
 
     java::MovementAttribute java::PlayerActions::SpeedAttribute() const {
-        std::lock_guard lock(game.playerState.attrMutex);
         return game.javaPlay.movementAttribute;
     }
 
     void java::PlayerActions::SetSpeedAttribute(const java::MovementAttribute& attribute) {
-        std::lock_guard lock(game.playerState.attrMutex);
         game.javaPlay.movementAttribute = attribute;
     }
 
     void java::PlayerActions::SetSprintingAttribute(bool sprint) {
-        std::lock_guard lock(game.playerState.attrMutex);
         game.javaPlay.movementAttribute.SetSprinting(sprint);
     }
 
     void java::PlayerActions::SetLookBlock(std::optional<std::array<int, 3>> block) {
-        std::lock_guard lock(game.worldExtraMutex);
         game.javaPlay.lookBlock = block;
     }
 
@@ -498,11 +484,11 @@ namespace perlin {
     }
 
     int java::PlayerActions::PassengerIndex() const {
-        return game.motionState.javaPassengerIndex.load();
+        return game.motionState.javaPassengerIndex;
     }
 
     int java::PlayerActions::PassengerCount() const {
-        return game.motionState.javaPassengerCount.load();
+        return game.motionState.javaPassengerCount;
     }
 
     void java::PlayerActions::SetProfileId(std::string uuid) {

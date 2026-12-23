@@ -11,13 +11,10 @@ namespace perlin {
             auto& uiState = game.serverUi;
             auto& player = game.playerState;
 
-            {
-                std::lock_guard<std::mutex> lk(uiState.tabMutex);
-                uiState.permByUid[p.entityUniqueId] = static_cast<int>(p.permissionLevel);
-                for (session::TabPlayer& t : uiState.tabPlayers)
-                    if (t.uid == p.entityUniqueId)
-                        t.perm = static_cast<int>(p.permissionLevel);
-            }
+            uiState.permByUid[p.entityUniqueId] = static_cast<int>(p.permissionLevel);
+            for (session::TabPlayer& t : uiState.tabPlayers)
+                if (t.uid == p.entityUniqueId)
+                    t.perm = static_cast<int>(p.permissionLevel);
             if (game.motionState.runtimeId == 0 || p.entityUniqueId != game.motionState.uniqueId)
                 return;
             // SerializedAbilitiesData replaces each named layer. Its resolved
@@ -72,24 +69,17 @@ namespace perlin {
             }
             game.playerState.gameType = static_cast<int>(p.gamemode);
             int worldGameType;
-            {
-                std::lock_guard<std::mutex> lk(game.worldState.settingsMutex);
-                worldGameType = game.worldState.settings.worldGameMode;
-            }
+            worldGameType = game.worldState.settings.worldGameMode;
             game.ApplyGameTypeAbilities(worldGameType);
         });
         game.On<SetDefaultGameTypePacket>([&game](const SetDefaultGameTypePacket& p) {
             const int mode = static_cast<int>(p.gamemode);
-            {
-                std::lock_guard<std::mutex> lk(game.worldState.settingsMutex);
-                game.worldState.settings.worldGameMode = mode;
-            }
+            game.worldState.settings.worldGameMode = mode;
             if (game.playerState.gameType == 5)
                 game.ApplyGameTypeAbilities(mode);
         });
 
         game.On<UpdateAdventureSettingsPacket>([&game](const UpdateAdventureSettingsPacket& p) {
-            std::lock_guard<std::mutex> lk(game.worldState.settingsMutex);
             game.worldState.adventure = {p.noPvm, p.noMvp, p.immutableWorld, p.showNameTags, p.autoJump};
         });
 
@@ -99,7 +89,6 @@ namespace perlin {
             ui::EffectInfo info;
             if (p.animationType > 0x7fffffffu || !ui::GetEffectInfo(static_cast<int>(p.animationType), info))
                 return;
-            std::lock_guard<std::mutex> lk(world.settingsMutex);
             if (world.screenAnimation.effect != GameSession::kTotemScreenAnimation)
                 world.screenAnimation = {static_cast<int>(p.animationType), std::chrono::steady_clock::now()};
         });
@@ -113,10 +102,7 @@ namespace perlin {
         game.On<SetPlayerGameTypePacket>([&game](const SetPlayerGameTypePacket& p) {
             game.playerState.gameType = static_cast<int>(p.gamemode);
             int worldGameType;
-            {
-                std::lock_guard<std::mutex> lk(game.worldState.settingsMutex);
-                worldGameType = game.worldState.settings.worldGameMode;
-            }
+            worldGameType = game.worldState.settings.worldGameMode;
             game.ApplyGameTypeAbilities(worldGameType);
         });
 
@@ -128,17 +114,14 @@ namespace perlin {
         game.On<CommandOutputPacket>([&game](const CommandOutputPacket& p) {
             auto& uiState = game.serverUi;
 
-            {
-                std::lock_guard lock(uiState.commandMutex);
-                ++uiState.commandResult.received;
-                uiState.commandResult.success = p.successCount;
-                uiState.commandResult.output.clear();
-                for (const auto& message : p.output) {
-                    uiState.commandResult.output += message.messageId;
-                    for (const auto& parameter : message.parameters)
-                        uiState.commandResult.output += " " + parameter;
-                    uiState.commandResult.output += '\n';
-                }
+            ++uiState.commandResult.received;
+            uiState.commandResult.success = p.successCount;
+            uiState.commandResult.output.clear();
+            for (const auto& message : p.output) {
+                uiState.commandResult.output += message.messageId;
+                for (const auto& parameter : message.parameters)
+                    uiState.commandResult.output += " " + parameter;
+                uiState.commandResult.output += '\n';
             }
             std::cout << "[bedrock] CommandOutput success=" << p.successCount << " msgs=" << p.output.size();
             for (size_t i = 0; i < p.output.size() && i < 4; i++) {

@@ -33,7 +33,6 @@ namespace perlin {
                     d.values.push_back(item.StringOr(""));
             defs.push_back(std::move(d));
         }
-        std::lock_guard<std::mutex> lk(propertyMutex);
         propertySchemas[type->StringOrEmpty()] = std::move(defs);
     }
 
@@ -41,7 +40,6 @@ namespace perlin {
                                                  const EntityProperties& props) {
         if (props.ints.empty() && props.floats.empty())
             return;
-        std::lock_guard<std::mutex> lk(propertyMutex);
         const auto schema = propertySchemas.find(type);
         if (schema == propertySchemas.end())
             return;
@@ -145,12 +143,10 @@ namespace perlin {
         });
 
         game.On<ContainerSetDataPacket>([&game](const ContainerSetDataPacket& p) {
-            std::lock_guard<std::mutex> lk(game.worldExtraMutex);
             game.serverUi.windowData[static_cast<int>(p.windowId)][p.property] = p.value;
         });
 
         game.On<ClientboundMapItemDataPacket>([&game](const ClientboundMapItemDataPacket& p) {
-            std::lock_guard<std::mutex> lk(game.worldExtraMutex);
             session::MapView& m = game.serverUi.maps[p.mapId];
             m.locked = p.locked;
             if (p.decorations) {
@@ -185,7 +181,6 @@ namespace perlin {
         });
 
         game.On<NpcDialoguePacket>([&game](const NpcDialoguePacket& p) {
-            std::lock_guard<std::mutex> lk(game.worldExtraMutex);
             session::NpcDialogueView v;
             v.entityId = p.entityId;
             v.dialogue = p.dialogue;
@@ -197,7 +192,6 @@ namespace perlin {
         });
 
         game.On<UpdateTradePacket>([&game](const UpdateTradePacket& p) {
-            std::lock_guard<std::mutex> lk(game.worldExtraMutex);
             session::TradeView t;
             t.windowId = static_cast<int>(p.windowId);
             t.title = p.displayName;

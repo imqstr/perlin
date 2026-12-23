@@ -23,7 +23,7 @@
 namespace perlin {
     using namespace proto;
 
-    void bedrock::InventoryState::ApplyPendingWindowLocked() {
+    void bedrock::InventoryState::ApplyPendingWindow() {
         auto held = pendingWindows.extract(chestWindow);
         if (held.empty())
             return;
@@ -33,7 +33,7 @@ namespace perlin {
         auto& slots = game.inventory;
         const int size = inventory::PendingSlotCount(
             slots.chestSlots, pending.size, pending.whole && !slots.virtualContainer, slots.furnaceKind >= 0);
-        SetChestSizeLocked(size);
+        SetChestSize(size);
         for (const auto& [c, raw] : pending.slots) {
             if (c >= size)
                 continue;
@@ -49,7 +49,6 @@ namespace perlin {
                                                       bool whole) {
         if (firstSlot < 0 || firstSlot >= inventory::kMaxContainerSlots)
             return;
-        std::lock_guard lock(game.statusMutex);
         const ContainerSlotType type =
             container ? container->containerId : ContainerSlotType::HotbarAndInventory;
         const bool offhand = window == WindowIDVarint::Offhand || type == ContainerSlotType::Offhand;
@@ -108,8 +107,7 @@ namespace perlin {
             return;
         }
         if (chestWin && whole && game.inventory.furnaceKind < 0) {
-            SetChestSizeLocked(
-                static_cast<int>(std::min(items.size(), size_t{inventory::kMaxContainerSlots})));
+            SetChestSize(static_cast<int>(std::min(items.size(), size_t{inventory::kMaxContainerSlots})));
             int filled = 0;
             for (const ItemV4& it : items)
                 filled += it.networkId != 0 ? 1 : 0;
@@ -117,7 +115,7 @@ namespace perlin {
         } else if (chestWin && game.inventory.furnaceKind < 0 && !items.empty()) {
             const auto end = std::min(static_cast<size_t>(firstSlot) + items.size(),
                                       size_t{inventory::kMaxContainerSlots});
-            SetChestSizeLocked(std::max(game.inventory.chestSlots, static_cast<int>(end)));
+            SetChestSize(std::max(game.inventory.chestSlots, static_cast<int>(end)));
         }
         for (size_t i = 0; i < std::min(items.size(), size_t{inventory::kMaxContainerSlots}); i++) {
             if (chestWin) {
@@ -164,11 +162,11 @@ namespace perlin {
                          type == ContainerSlotType::CreativeOutput)
                     addr = inventory::kOutput;
                 if (addr >= 0) {
-                    InfoLocked(addr) = info;
-                    RawLocked(addr) = items[i];
+                    Info(addr) = info;
+                    Raw(addr) = items[i];
                     ++itemSlotRevisions[addr];
                     if (game.IsCraftAddr(addr))
-                        RecomputeOutputLocked();
+                        RecomputeOutput();
                 }
             } else if (offhand) {
                 if (slot == 0 || (container && type == ContainerSlotType::Offhand && slot == 1)) {
@@ -263,77 +261,73 @@ namespace perlin {
             auto& items = game.inventoryState;
             auto& slots = game.inventory;
 
-            {
-                std::lock_guard lock(game.statusMutex);
-                static const bool debug = PERLIN_ENV("PERLIN_INV_DEBUG") != nullptr;
-                for (const ItemStackResponsesEntry& r : p.responses) {
-                    if (r.requestId >= 0 || (static_cast<uint32_t>(r.requestId) & 1u) == 0)
-                        continue;
-                    const auto snapshot = items.snapshots.find(r.requestId);
-                    const bedrock::InventoryState::InvSnapshot* before =
-                        snapshot == items.snapshots.end() ? nullptr : &snapshot->second;
-                    // Retired requests must not write into a newly opened window.
-                    // Preserve authoritative unsolicited corrections when idle.
-                    const bool retired = r.requestId <= bedrock::InventoryState::kFirstStackRequestId &&
-                                         r.requestId > items.nextStackRequestId;
-                    if (!before && (retired || !items.inFlight.empty()))
-                        continue;
-                    if (r.status != ItemStackResponsesEntryStatus::Ok) {
-                        if (before) {
-                            items.RollbackRequestsLocked(r.requestId);
-                            items.queue.clear();
-                        }
-                        Log("inventory", "request {} rejected, status {}", r.requestId,
-                            static_cast<int>(r.status));
-                    } else if (r.containers) {
-                        for (const auto& c : *r.containers) {
-                            for (const auto& s : c.slots) {
-                                const int slot = perlin::inventory::ResponseAddress(
-                                    c.slotType.containerId, s.slot,
-                                    {slots.chestOpen, slots.horseOpen, slots.furnaceKind, slots.chestSlots});
-                                if (slot < 0)
-                                    continue;
-                                if (before &&
-                                    (before->stateRevision != items.itemStateRevision ||
-                                     (slot >= inventory::kCraft0 &&
-                                      before->containerGeneration != items.containerGeneration) ||
-                                     before->journal.revision[slot] != items.itemSlotRevisions[slot]))
-                                    continue;
-                                auto& info = items.InfoLocked(slot);
-                                auto& raw = items.RawLocked(slot);
-                                if (s.count == 0) {
-                                    info = {};
-                                    raw = {};
-                                } else {
-                                    // A response carries counts and IDs, not an item descriptor.
-                                    // Never fabricate an item of unknown type from it.
-                                    if (raw.networkId == 0 && before) {
-                                        const auto& old = before->Raw(slot);
-                                        if (old.networkId && s.itemStackId && old.stackId == s.itemStackId) {
-                                            raw = old;
-                                            info = before->Info(slot);
-                                        }
-                                    }
-                                    if (raw.networkId == 0)
-                                        continue;
-                                    info.count = s.count;
-                                    raw.count = s.count;
-                                    if (s.itemStackId) {
-                                        raw.stackId = s.itemStackId;
-                                        raw.hasStackId = true;
+            static const bool debug = PERLIN_ENV("PERLIN_INV_DEBUG") != nullptr;
+            for (const ItemStackResponsesEntry& r : p.responses) {
+                if (r.requestId >= 0 || (static_cast<uint32_t>(r.requestId) & 1u) == 0)
+                    continue;
+                const auto snapshot = items.snapshots.find(r.requestId);
+                const bedrock::InventoryState::InvSnapshot* before =
+                    snapshot == items.snapshots.end() ? nullptr : &snapshot->second;
+                // Retired requests must not write into a newly opened window.
+                // Preserve authoritative unsolicited corrections when idle.
+                const bool retired = r.requestId <= bedrock::InventoryState::kFirstStackRequestId &&
+                                     r.requestId > items.nextStackRequestId;
+                if (!before && (retired || !items.inFlight.empty()))
+                    continue;
+                if (r.status != ItemStackResponsesEntryStatus::Ok) {
+                    if (before) {
+                        items.RollbackRequests(r.requestId);
+                        items.queue.clear();
+                    }
+                    Log("inventory", "request {} rejected, status {}", r.requestId,
+                        static_cast<int>(r.status));
+                } else if (r.containers) {
+                    for (const auto& c : *r.containers) {
+                        for (const auto& s : c.slots) {
+                            const int slot = perlin::inventory::ResponseAddress(
+                                c.slotType.containerId, s.slot,
+                                {slots.chestOpen, slots.horseOpen, slots.furnaceKind, slots.chestSlots});
+                            if (slot < 0)
+                                continue;
+                            if (before && (before->stateRevision != items.itemStateRevision ||
+                                           (slot >= inventory::kCraft0 &&
+                                            before->containerGeneration != items.containerGeneration) ||
+                                           before->journal.revision[slot] != items.itemSlotRevisions[slot]))
+                                continue;
+                            auto& info = items.Info(slot);
+                            auto& raw = items.Raw(slot);
+                            if (s.count == 0) {
+                                info = {};
+                                raw = {};
+                            } else {
+                                // A response carries counts and IDs, not an item descriptor.
+                                // Never fabricate an item of unknown type from it.
+                                if (raw.networkId == 0 && before) {
+                                    const auto& old = before->Raw(slot);
+                                    if (old.networkId && s.itemStackId && old.stackId == s.itemStackId) {
+                                        raw = old;
+                                        info = before->Info(slot);
                                     }
                                 }
-                                ++items.itemSlotRevisions[slot];
+                                if (raw.networkId == 0)
+                                    continue;
+                                info.count = s.count;
+                                raw.count = s.count;
+                                if (s.itemStackId) {
+                                    raw.stackId = s.itemStackId;
+                                    raw.hasStackId = true;
+                                }
                             }
+                            ++items.itemSlotRevisions[slot];
                         }
-                        items.RecomputeOutputLocked();
                     }
-                    if (debug && r.status == ItemStackResponsesEntryStatus::Ok)
-                        Log("inventory", "request {} ok", r.requestId);
-                    items.snapshots.erase(r.requestId);
-                    items.inFlight.erase(r.requestId);
-                    items.summaries.erase(r.requestId);
+                    items.RecomputeOutput();
                 }
+                if (debug && r.status == ItemStackResponsesEntryStatus::Ok)
+                    Log("inventory", "request {} ok", r.requestId);
+                items.snapshots.erase(r.requestId);
+                items.inFlight.erase(r.requestId);
+                items.summaries.erase(r.requestId);
             }
             game.PumpInventory();
         });
@@ -341,7 +335,6 @@ namespace perlin {
         game.On<CreativeContentPacket>([&game](const CreativeContentPacket& p) {
             auto& items = game.inventoryState;
 
-            std::lock_guard lock(game.statusMutex);
             const auto stack = [](const ItemLegacy& o) {
                 ItemV4 r;
                 if (o.networkId != 0) {
@@ -445,7 +438,6 @@ namespace perlin {
                 ri.netId = r.networkId;
                 list.push_back(std::move(ri));
             }
-            std::lock_guard lock(game.statusMutex);
             items.craftedRecipe = -1;
             if (p.clearRecipes)
                 items.recipes.clear();
@@ -457,7 +449,6 @@ namespace perlin {
         game.On<UnlockedRecipesPacket>([&game](const UnlockedRecipesPacket& p) {
             if (game.motionState.runtimeId == 0)
                 return;
-            std::lock_guard lock(game.statusMutex);
             game.inventoryState.recipeUnlocks.Apply(
                 static_cast<uint32_t>(p.unlockType), p.recipes, [&game](const std::string& id) {
                     return std::ranges::any_of(game.inventoryState.recipes,
@@ -477,7 +468,6 @@ namespace perlin {
                 return;
             Log("bedrock", "container open window {} type {}", static_cast<int>(p.windowId),
                 static_cast<int>(p.windowType));
-            std::lock_guard lock(game.statusMutex);
             // Window-scoped UI actions cannot be replayed in another container.
             ++items.containerGeneration;
             items.queue.clear();
@@ -516,15 +506,14 @@ namespace perlin {
                 slots.furnaceKind = p.windowType == WindowType::Furnace        ? 0
                                     : p.windowType == WindowType::BlastFurnace ? 1
                                                                                : 2;
-                items.SetChestSizeLocked(3);
+                items.SetChestSize(3);
                 items.chestWindow = static_cast<int>(p.windowId);
                 game.inventoryWindow.chestJustOpened = true;
                 for (int c = 0; c < 3; c++) {
                     slots.chest[c] = session::ItemStackInfo{};
                     items.chestRaw[c] = ItemV4{};
                 }
-                items.ApplyPendingWindowLocked();
-                std::lock_guard<std::mutex> lk(game.worldExtraMutex);
+                items.ApplyPendingWindow();
                 game.serverUi.windowData.erase(items.chestWindow);
             }
 
@@ -578,13 +567,13 @@ namespace perlin {
                         slots.chestCustomName = std::move(block.customName);
                 }
                 slots.chestOpen = true;
-                items.SetChestSizeLocked(27);
+                items.SetChestSize(27);
                 items.chestWindow = static_cast<int>(p.windowId);
                 game.inventoryWindow.chestJustOpened = true;
                 std::ranges::fill(slots.chest, session::ItemStackInfo{});
                 std::ranges::fill(items.chestRaw, ItemV4{});
                 // Contents that came before this open (some servers send them first).
-                items.ApplyPendingWindowLocked();
+                items.ApplyPendingWindow();
             }
             if (game.inventoryWindow.workbenchOpen) {
                 game.inventoryWindow.workbenchJustOpened = true;
@@ -592,7 +581,7 @@ namespace perlin {
                     slots.work[i] = {};
                     items.extraRaw[inventory::kWork0 - 36 + i] = {};
                 }
-                items.RecomputeOutputLocked();
+                items.RecomputeOutput();
             }
         });
         // 26.70 virtual containers: a chest-like window with no block or entity behind it
@@ -604,7 +593,6 @@ namespace perlin {
                 return;
             Log("bedrock", "virtual container open window {} session {} slots {}",
                 static_cast<int>(p.windowId), p.sessionId, p.content.size());
-            std::lock_guard lock(game.statusMutex);
             ++items.containerGeneration;
             items.queue.clear();
             items.closeWanted = false;
@@ -626,7 +614,7 @@ namespace perlin {
             game.inventory.chestFitRows = true;
             game.inventory.chestOpen = true;
             game.inventory.virtualContainer = true;
-            items.SetChestSizeLocked(
+            items.SetChestSize(
                 p.content.empty()
                     ? 27
                     : static_cast<int>(std::min(p.content.size(), size_t{inventory::kMaxContainerSlots})));
@@ -636,7 +624,7 @@ namespace perlin {
                 items.chestRaw[c] = c < static_cast<int>(p.content.size()) ? p.content[c] : ItemV4{};
                 game.inventory.chest[c] = items.ConvertItemStack(items.chestRaw[c]);
             }
-            items.ApplyPendingWindowLocked();
+            items.ApplyPendingWindow();
         });
         game.On<VirtualContainerClosePacket>([&game](const VirtualContainerClosePacket& p) {
             auto& items = game.inventoryState;
@@ -645,7 +633,6 @@ namespace perlin {
                 return;
             Log("bedrock", "virtual container close session {} kind {}", p.sessionId,
                 static_cast<int>(p.kind));
-            std::lock_guard lock(game.statusMutex);
             if (p.kind != VirtualContainerClosePacketKind::Request || !game.inventoryWindow.open ||
                 !items.virtualContainerSession || *items.virtualContainerSession != p.sessionId)
                 return;
@@ -661,18 +648,15 @@ namespace perlin {
                 return;
             Log("bedrock", "container close window {}{}", static_cast<int>(p.windowId),
                 (p.server ? " (server)" : ""));
-            {
-                std::lock_guard lock(game.statusMutex);
-                if (!game.inventoryWindow.open)
-                    return;
-                if (p.server) {
-                    // The native handler requests a screen close. The screen
-                    // controller checks the container type, and deleting the
-                    // current manager sends the one ordinary close response.
-                    items.serverClosedInventory = true;
-                    items.serverCloseWindowType = p.windowType;
-                    return;
-                }
+            if (!game.inventoryWindow.open)
+                return;
+            if (p.server) {
+                // The native handler requests a screen close. The screen
+                // controller checks the container type, and deleting the
+                // current manager sends the one ordinary close response.
+                items.serverClosedInventory = true;
+                items.serverCloseWindowType = p.windowType;
+                return;
             }
             // A response while a manager still exists is a protocol violation,
             // not an instruction to close it. Native 2193 deliberately names

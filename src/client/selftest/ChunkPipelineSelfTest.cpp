@@ -80,11 +80,9 @@ namespace perlin {
             });
         }
         static proto::ContainerSlotType ChestSlotType(GameSession& session) {
-            std::lock_guard lock(session.statusMutex);
             return session.inventoryState.chestSlotType;
         }
         static bool InventoryOpen(GameSession& session) {
-            std::lock_guard lock(session.statusMutex);
             return session.inventoryWindow.open;
         }
     };
@@ -568,9 +566,10 @@ namespace perlin::selftest {
             rig.Send(Reply(4, -4, 0, Subchunk(-4, 112)));
             const auto pendingBefore = rig.session.chunkPipeline.PendingSubChunkRequests();
             const bool stalled = ChunkPipelineTestAccess::ExpireBlobs(rig.session);
-            check.Check(stalled && rig.session.chunkPipeline.PendingSubChunkRequests() == pendingBefore &&
-                            rig.At(4, -4, 0) == local(112),
-                        "expired whole-column cache waits signal recovery without inventing subchunk requests");
+            check.Check(
+                stalled && rig.session.chunkPipeline.PendingSubChunkRequests() == pendingBefore &&
+                    rig.At(4, -4, 0) == local(112),
+                "expired whole-column cache waits signal recovery without inventing subchunk requests");
 
             ChunkCodec::CellIds biomeCells;
             for (size_t cell = 0; cell < biomeCells.size(); ++cell)

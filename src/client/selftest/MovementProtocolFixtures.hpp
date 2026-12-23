@@ -11,7 +11,7 @@ namespace perlin {
         // A joined Java session whose packets are exchanged with the caller instead of a socket.
         static void OpenJava(GameSession& session, java::Version version, java::Connection::Sink sink) {
             session.SelectJavaVersion(version);
-            session.connectionState.serverProtocol = static_cast<int>(version);
+            session.connectionState.SetProtocol(static_cast<int>(version));
             session.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
             session.blockPalette.SetSequential(false);
             session.javaSession->OpenReplay("PerlinTest", "00000000-0000-0001-0000-000000000002",
@@ -37,8 +37,8 @@ namespace perlin {
             session.motionState.authTick = tick;
         }
         static void SettleColumn(GameSession& session, int x, int z) {
-            std::lock_guard lock(session.loadProgress.reqMutex);
-            session.loadProgress.seenColumns.insert({x, z});
+            std::lock_guard lock(session.chunkPipeline.requestMutex);
+            session.chunkPipeline.seenColumns.insert({x, z});
             session.chunkPipeline.colPending.erase({x, z});
         }
         static void ReplayTransport(GameSession& session, bool available) {

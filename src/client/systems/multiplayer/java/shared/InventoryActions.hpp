@@ -17,7 +17,6 @@ namespace perlin::java {
         struct ClickRequest {
             int slot, button, mode;
         };
-        // Called with statusMutex held.
         bool SendNumberedClick(const ClickRequest& click);
         bool SendPredictedClick(const ClickRequest& click);
         // ItemStack.stackSize changes made by the client before the server's slot update.
@@ -40,9 +39,9 @@ namespace perlin::java {
         java::Slot PlayerStack(int playerSlot) const;
         bool HandleWindowPacket(uint32_t id, java::Reader& in);
         perlin::session::ItemStackInfo DescribeItem(const java::Slot& item);
-        void SyncInventoryLocked();
+        void SyncInventory();
         bool Click(int addr, int button, int mode);
-        void ResetWindowLocked();
+        void ResetWindow();
         bool Open() override;
         bool Close() override;
         void Pump() override;
@@ -54,7 +53,7 @@ namespace perlin::java {
         bool SendDropRequest(int slot, int count) override;
         void SwapOffhand(int addr) override;
         void CreativeTake(uint32_t entryId, int mode) override;
-        bool CloseRequestedLocked() const;
+        bool CloseRequested() const;
         std::vector<perlin::session::RecipeEntry> Recipes(int side) const;
         void FillRecipe(int index) override;
         bool OpenMount() override;
@@ -80,8 +79,8 @@ namespace perlin::java {
 
         friend class perlin::GameSession;
         explicit InventoryActions(GameSession& game);
-        bool ClickLocked(int slot, int button, int mode);
-        int WireSlotLocked(int addr) const;
+        bool ClickWireSlot(int slot, int button, int mode);
+        int WireSlot(int addr) const;
 
         GameSession& game;
     };

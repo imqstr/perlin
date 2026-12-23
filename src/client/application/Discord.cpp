@@ -49,10 +49,10 @@ namespace perlin {
         snapshot.server = options.server;
         snapshot.connectGeneration = connectGeneration.load();
         snapshot.realmAddress = serverBrowser.RealmAddress();
-        if (session) {
-            snapshot.worldName = session->World().Name();
-            snapshot.playerName = session->PlayerName();
-            snapshot.playerCount = static_cast<int>(session->ServerUi().PlayerCount());
+        if (const GameSession* live = OwnedSession()) {
+            snapshot.worldName = live->World().Name();
+            snapshot.playerName = live->PlayerName();
+            snapshot.playerCount = static_cast<int>(live->ServerUi().PlayerCount());
         }
         if (const auto& lease = serverBrowser.FriendLease())
             snapshot.friendWorldName = lease->worldName;

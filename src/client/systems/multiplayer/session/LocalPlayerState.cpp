@@ -3,18 +3,15 @@
 namespace perlin::session {
 
     float LocalPlayerState::MovementSpeedAttribute() const {
-        std::lock_guard lock(attrMutex);
         const auto it = ownAttributes.find("minecraft:movement");
         return it == ownAttributes.end() ? 0.1f : it->second;
     }
 
     MovementAttributeState LocalPlayerState::CaptureMovementAttribute() const {
-        std::lock_guard lock(attrMutex);
         return movementState;
     }
 
     std::array<bool, 4> LocalPlayerState::MovementAttributePresence() const {
-        std::lock_guard lock(attrMutex);
         return {ownAttributes.contains("minecraft:movement"),
                 ownAttributes.contains("minecraft:underwater_movement"),
                 ownAttributes.contains("minecraft:lava_movement"),
@@ -22,44 +19,36 @@ namespace perlin::session {
     }
 
     std::optional<proto::PlayerAttributesEntry> LocalPlayerState::MovementAttribute() const {
-        std::lock_guard lock(attrMutex);
         return movementAttribute;
     }
 
     bool LocalPlayerState::ServerSprinting() const {
-        std::lock_guard lock(attrMutex);
         return (ownFlagWords[0] & proto::FlagsMetadataFlags1::Sprinting) != 0;
     }
 
     bool LocalPlayerState::ServerSwimming() const {
-        std::lock_guard lock(attrMutex);
         return (ownFlagWords[0] & proto::FlagsMetadataFlags1::Swimming) != 0;
     }
 
     std::array<float, 2> LocalPlayerState::ActorSize() const {
-        std::lock_guard lock(attrMutex);
         return {ownWidth * ownScale, ownHeight * ownScale};
     }
 
     float LocalPlayerState::Scale() const {
-        std::lock_guard lock(attrMutex);
         return ownScale;
     }
 
     float LocalPlayerState::UnderwaterMovementSpeedAttribute() const {
-        std::lock_guard lock(attrMutex);
         const auto it = ownAttributes.find("minecraft:underwater_movement");
         return it == ownAttributes.end() ? 0.02f : it->second;
     }
 
     float LocalPlayerState::LavaMovementSpeedAttribute() const {
-        std::lock_guard lock(attrMutex);
         const auto it = ownAttributes.find("minecraft:lava_movement");
         return it == ownAttributes.end() ? 0.02f : it->second;
     }
 
     std::optional<float> LocalPlayerState::AirDragAttribute() const {
-        std::lock_guard lock(attrMutex);
         const auto it = ownAttributes.find("minecraft:air_drag_modifier");
         return it == ownAttributes.end() ? std::nullopt : std::optional<float>(it->second);
     }
@@ -85,43 +74,32 @@ namespace perlin::session {
     }
 
     bool LocalPlayerState::Invisible() const {
-        std::lock_guard lock(attrMutex);
         return (ownFlagWords[0] & (1ull << 5)) != 0;
     }
 
     bool LocalPlayerState::Sleeping() const {
-        std::lock_guard lock(attrMutex);
-        return SleepingLocked();
-    }
-
-    bool LocalPlayerState::SleepingLocked() const {
         return (ownFlagWords[1] & proto::FlagsMetadataFlags2::Sleeping) != 0 || (ownPlayerFlags & 2) != 0;
     }
 
     std::optional<glm::ivec3> LocalPlayerState::BedPosition() const {
-        std::lock_guard lock(attrMutex);
         return ownBedPosition;
     }
 
     void LocalPlayerState::WakeUp() {
-        std::lock_guard lock(attrMutex);
         ownFlagWords[1] &= ~proto::FlagsMetadataFlags2::Sleeping;
         ownPlayerFlags &= ~int64_t{2};
         ownBedPosition.reset();
     }
 
     bool LocalPlayerState::ServerGliding() const {
-        std::lock_guard<std::mutex> lk(attrMutex);
         return ((ownFlagWords[0] >> 32) & 1ull) != 0;
     }
 
     bool LocalPlayerState::PushTowardsClosestSpace() const {
-        std::lock_guard<std::mutex> lk(attrMutex);
         return (ownFlagWords[1] & proto::FlagsMetadataFlags2::PushTowardsClosestSpace) != 0;
     }
 
     std::array<uint64_t, 2> LocalPlayerState::ActorFlags() const {
-        std::lock_guard lock(attrMutex);
         auto flags = ownFlagWords;
         if (!ownFlagWordsKnown[0])
             flags[0] |= proto::FlagsMetadataFlags1::AffectedByGravity;
@@ -141,12 +119,10 @@ namespace perlin::session {
     }
 
     bool LocalPlayerState::DeathPending() const {
-        std::lock_guard<std::mutex> lk(deathMutex);
         return deathPending;
     }
 
     std::string LocalPlayerState::DeathCause() const {
-        std::lock_guard<std::mutex> lk(deathMutex);
         return deathCause;
     }
 
@@ -159,15 +135,14 @@ namespace perlin::session {
     }
 
     uint32_t LocalPlayerState::InputLocks() const {
-        return inputLocks.load();
+        return inputLocks;
     }
 
     bool LocalPlayerState::IsImmobile() const {
-        return immobile.load();
+        return immobile;
     }
 
     std::string LocalPlayerState::NameTag() const {
-        std::lock_guard lock(attrMutex);
         return ownNameTag;
     }
 
@@ -183,7 +158,7 @@ namespace perlin::session {
         ++abilitiesSeq;
     }
 
-    void LocalPlayerState::ResetAttributesLocked() {
+    void LocalPlayerState::ResetAttributes() {
         ownFlagWords = {};
         ownFlagWordsKnown = {};
         ownPlayerFlags = 0;

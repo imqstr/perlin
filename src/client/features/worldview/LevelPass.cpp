@@ -19,9 +19,8 @@ namespace perlin::worldview {
           renderer(d.renderer), levelRenderer(d.levelRenderer), handRenderer(d.handRenderer),
           entityRenderer(d.entityRenderer), camera(d.camera), player(d.player),
           cameraDetached(d.cameraDetached), loop(d.loop), previewEntitiesSpawned(d.previewEntitiesSpawned),
-          replayCtl(d.replayCtl), session(d.session), deathOpen(std::move(d.deathOpen)),
-          requestQuit(std::move(d.requestQuit)), headless(std::move(d.headless)),
-          rayScene(d.palette, d.lights) {}
+          replayCtl(d.replayCtl), deathOpen(std::move(d.deathOpen)), requestQuit(std::move(d.requestQuit)),
+          headless(std::move(d.headless)), rayScene(d.palette, d.lights) {}
 
     void LevelPass::RenderLevel(FrameContext& f) {
         auto& frameStart = f.frameStart;
@@ -189,17 +188,17 @@ namespace perlin::worldview {
             handFrame.viewEffect = handViewEffect;
             handFrame.skins3d = options.skins3d;
             const LoadedSkin* handSkin = nullptr;
-            if (session) {
-                const LoadedSkin& live = session->Skin();
-                if (liveHandSkin.skinId != live.skinId || liveHandSkin.slimArms != live.slimArms) {
-                    liveHandSkin = live;
+            if (live) {
+                const LoadedSkin& own = live->Skin();
+                if (liveHandSkin.skinId != own.skinId || liveHandSkin.slimArms != own.slimArms) {
+                    liveHandSkin = own;
                     ValidateSkinAlpha(liveHandSkin.skinRgba, liveHandSkin.skinWidth, liveHandSkin.skinHeight,
                                       false);
                 }
                 handSkin = &liveHandSkin;
 
                 if (replayCtl.Playing()) {
-                    for (const auto& tp : session->ServerUi().PlayerList()) {
+                    for (const auto& tp : live->ServerUi().PlayerList()) {
                         if (!tp.skin || tp.skin->skinRgba.empty() || tp.name != replayCtl.Meta().playerName)
                             continue;
                         if (replayHandSerial != tp.skin->serial) {
@@ -214,7 +213,7 @@ namespace perlin::worldview {
                         handSkin = &replayHandSkin;
                         break;
                     }
-                } else if (const auto worn = session->ServerUi().OwnSkin()) {
+                } else if (const auto worn = live->ServerUi().OwnSkin()) {
                     if (serverHandSerial != worn->serial) {
                         serverHandSerial = worn->serial;
                         serverHandSkin = entity::ArmSkin(*worn);

@@ -56,7 +56,7 @@ namespace perlin {
         return meta == 0x7fff || meta < 0 || meta == item.aux || item.aux == 0;
     }
 
-    void bedrock::InventoryState::RecomputeOutputLocked() {
+    void bedrock::InventoryState::RecomputeOutput() {
         craftedRecipe = -1;
         game.inventory.output = session::ItemStackInfo{};
         extraRaw[inventory::kOutput - inventory::kInventoryCount] = ItemV4{};
@@ -139,7 +139,7 @@ namespace perlin {
 
     bool bedrock::InventoryState::RecipeBookUsesUnlocks() const {
         const session::WorldSettings settings = game.worldState.Settings();
-        const int rawMode = game.playerState.gameType.load();
+        const int rawMode = game.playerState.gameType;
         const auto mode = static_cast<GameMode>(
             rawMode == static_cast<int>(GameMode::Fallback) ? settings.worldGameMode : rawMode);
         const auto rule = settings.rules.find("recipesunlock");
@@ -147,7 +147,7 @@ namespace perlin {
                (rule == settings.rules.end() || rule->second != 0);
     }
 
-    bool bedrock::InventoryState::RecipeOutputUnlockedLocked(const RecipeInfo& recipe) const {
+    bool bedrock::InventoryState::RecipeOutputUnlocked(const RecipeInfo& recipe) const {
         return std::ranges::any_of(recipes, [&](const RecipeInfo& candidate) {
             return candidate.outInfo.name == recipe.outInfo.name &&
                    candidate.outInfo.aux == recipe.outInfo.aux &&
@@ -161,24 +161,21 @@ namespace perlin {
         const bool filterLocked = RecipeBookUsesUnlocks();
         bool big;
         RecipeInfo recipe;
-        {
-            std::lock_guard lock(game.statusMutex);
-            if (index < 0 || index >= static_cast<int>(recipes.size()))
-                return;
-            recipe = recipes[static_cast<size_t>(index)];
-            if (filterLocked && !RecipeOutputUnlockedLocked(recipe))
-                return;
-            big = game.inventoryWindow.workbenchOpen;
-        }
+        if (index < 0 || index >= static_cast<int>(recipes.size()))
+            return;
+        recipe = recipes[static_cast<size_t>(index)];
+        if (filterLocked && !RecipeOutputUnlocked(recipe))
+            return;
+        big = game.inventoryWindow.workbenchOpen;
         const int side = big ? 3 : 2;
         for (int c = 0; c < side * side; c++) {
             const int addr = big ? inventory::kWork0 + c : inventory::kCraft0 + c;
             Enqueue([this, addr](ItemStackRequest& r) {
                 InventoryMover mover{*this, r};
-                if (InfoLocked(addr).Empty())
+                if (Info(addr).Empty())
                     return false;
                 const bool ok = mover.QuickMove(addr, {{0, 8}, {9, 35}});
-                RecomputeOutputLocked();
+                RecomputeOutput();
                 return ok;
             });
         }
@@ -193,11 +190,11 @@ namespace perlin {
             Enqueue([this, src, addr](ItemStackRequest& r) {
                 InventoryMover mover{*this, r};
                 for (int i = 0; i < inventory::kInventoryCount; i++) {
-                    const session::ItemStackInfo& it = InfoLocked(i);
+                    const session::ItemStackInfo& it = Info(i);
                     if (it.Empty() || !src.Matches(it))
                         continue;
                     mover.Move(i, addr, 1);
-                    RecomputeOutputLocked();
+                    RecomputeOutput();
                     return true;
                 }
                 return false;

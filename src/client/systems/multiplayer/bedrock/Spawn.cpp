@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 namespace perlin {
     void bedrock::Session::FinishLoadingIfReady() {
@@ -55,7 +56,7 @@ namespace perlin {
         proto::RequestChunkRadiusPacket p;
         const int requested = loading.chunkRadius;
         p.chunkRadius = session::RequestedStreamingRadius(requested, net && net->IsLocalLoopback(),
-                                                          loading.initializedSent.load());
+                                                          loading.initializedSent);
         p.maxRadius = std::max(requested, loading.maxViewDistance);
         Log("bedrock", "RequestChunkRadius {}", p.chunkRadius);
         if (!game.Send(p))
@@ -105,7 +106,7 @@ namespace perlin {
     void bedrock::Session::FinishDimensionChange() {
         auto& world = game.worldState;
 
-        if (!world.dimAckPending.exchange(false))
+        if (!std::exchange(world.dimAckPending, false))
             return;
         Log("startup", "dimension {} acknowledged after {} ms (spawn announced: {})",
             world.dimensionId.load(),

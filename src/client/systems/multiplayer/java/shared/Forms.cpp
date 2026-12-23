@@ -92,7 +92,7 @@ namespace perlin {
         game.javaPackets.Send(0x01, packet);
     }
 
-    uint32_t java::Screens::PushFormLocked(LocalForm form, const std::string& json) {
+    uint32_t java::Screens::PushForm(LocalForm form, const std::string& json) {
         auto& uiState = game.serverUi;
 
         const uint32_t id = kJavaFormBase + (formSerial++ & 0x0FFFFFFFu);
@@ -130,8 +130,7 @@ namespace perlin {
         LocalForm f;
         f.kind = LocalForm::Kind::Command;
         f.command = std::move(edit);
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f), form.Dump());
+        PushForm(std::move(f), form.Dump());
     }
 
     // CommandBlockLogic.tryOpenEditCommandBlock for a block (GuiCommandBlock).
@@ -164,13 +163,9 @@ namespace perlin {
         java::CommandBlockEdit e;
         e.minecart = true;
         e.entity = static_cast<int>(eid);
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            if (auto it = game.javaPlay.commandMinecarts.find(eid);
-                it != game.javaPlay.commandMinecarts.end()) {
-                e.command = it->second.first;
-                e.lastOutput = java::ChatText(it->second.second);
-            }
+        if (auto it = game.javaPlay.commandMinecarts.find(eid); it != game.javaPlay.commandMinecarts.end()) {
+            e.command = it->second.first;
+            e.lastOutput = java::ChatText(it->second.second);
         }
         ShowCommandBlock(std::move(e));
     }
@@ -182,9 +177,8 @@ namespace perlin {
             return;
         LocalForm f;
         f.kind = LocalForm::Kind::SpectatorRoot;
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f),
-                       FormButtons("Spectator", "", {"Teleport to Player", "Teleport to Team Member"}));
+        PushForm(std::move(f),
+                 FormButtons("Spectator", "", {"Teleport to Player", "Teleport to Team Member"}));
     }
 
     void java::Screens::SpectatorPlayers(const std::vector<std::string>& names) {
@@ -203,20 +197,16 @@ namespace perlin {
             buttons.push_back(p.name);
             f.actions.push_back(p.uuid);
         }
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f), FormButtons("Teleport to Player", "", buttons));
+        PushForm(std::move(f), FormButtons("Teleport to Player", "", buttons));
     }
 
     void java::Screens::SpectatorTeams() {
         std::vector<std::string> ids;
         std::map<std::string, std::vector<std::string>> members;
-        {
-            std::lock_guard lk(game.serverUi.mutex);
-            for (const auto& [name, team] : game.javaPlay.teams.membership)
-                members[team].push_back(name);
-            for (const auto& [id, team] : game.javaPlay.teams.teams)
-                ids.push_back(id);
-        }
+        for (const auto& [name, team] : game.javaPlay.teams.membership)
+            members[team].push_back(name);
+        for (const auto& [id, team] : game.javaPlay.teams.teams)
+            ids.push_back(id);
         const auto online = game.serverUi.PlayerList();
         LocalForm f;
         f.kind = LocalForm::Kind::SpectatorTeams;
@@ -236,8 +226,7 @@ namespace perlin {
                 joined += n + "\n";
             f.actions.push_back(joined);
         }
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f), FormButtons("Teleport to Team Member", "", buttons));
+        PushForm(std::move(f), FormButtons("Teleport to Team Member", "", buttons));
     }
 
     std::string java::Screens::PackDir() {
@@ -298,8 +287,7 @@ namespace perlin {
         form.Set("content", json::Value(message));
         form.Set("button1", json::Value("Yes"));
         form.Set("button2", json::Value(required ? "Disconnect" : "No"));
-        std::lock_guard lk(game.serverUi.mutex);
-        PushFormLocked(std::move(f), form.Dump());
+        PushForm(std::move(f), form.Dump());
     }
 
     // ResourcePackRepository.downloadResourcePack and HttpUtil.downloadResourcePack.
@@ -451,14 +439,11 @@ namespace perlin {
         auto& packets = game.javaPackets;
 
         LocalForm f;
-        {
-            std::lock_guard lk(game.serverUi.mutex);
-            auto it = forms.find(id);
-            if (it == forms.end())
-                return false;
-            f = std::move(it->second);
-            forms.erase(it);
-        }
+        auto it = forms.find(id);
+        if (it == forms.end())
+            return false;
+        f = std::move(it->second);
+        forms.erase(it);
         json::Value answer;
         std::string error;
         const bool answered = data && json::Value::Parse(*data, answer, error) && !answer.IsNull();
@@ -553,28 +538,20 @@ namespace perlin {
         if (game.gameEdition() == SessionEdition::Bedrock || !game.loadProgress.Initialized() ||
             text.empty() || text.size() > 1024)
             return false;
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            if (play.completionPending)
-                return false;
-            play.completionPending = text;
-            play.completion.reset();
-        }
+        if (play.completionPending)
+            return false;
+        play.completionPending = text;
+        play.completion.reset();
         std::optional<std::array<int, 3>> block;
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            block = play.lookBlock;
-        }
+        block = play.lookBlock;
         if (game.javaSession->SendNative(
                 game.javaSession->EncodeCompletion(++play.completionId, text, block)))
             return true;
-        std::lock_guard lock(game.worldExtraMutex);
         play.completionPending.reset();
         return false;
     }
 
     std::optional<std::pair<std::string, std::vector<std::string>>> java::Screens::TakeCompletion() {
-        std::lock_guard lock(game.worldExtraMutex);
         auto result = std::move(game.javaPlay.completion);
         game.javaPlay.completion.reset();
         return result;

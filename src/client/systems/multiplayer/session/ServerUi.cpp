@@ -12,12 +12,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace perlin {
     using namespace proto;
 
     bool GameSession::TakeDduiScreen(ui::DduiScreen& out) {
-        std::lock_guard lock(serverUi.mutex);
         if (serverUi.pendingDdui.empty())
             return false;
         out = std::move(serverUi.pendingDdui.front());
@@ -45,35 +45,24 @@ namespace perlin {
             p.value.data = value.StringOrEmpty();
         } else
             return false;
-        {
-            std::lock_guard lock(serverUi.mutex);
-            if (!serverUi.openDdui.contains(screen.formId))
-                return false;
-            const auto next = serverUi.dduiState.NextVariable(store, path, value);
-            if (!next)
-                return false;
-            p.updateCount = *next;
-        }
-        if (!Send(p))
-            return false;
-        // Do not hold the state lock during transport callbacks. A newer server
-        // count received in the meantime wins over the optimistic write.
-        std::lock_guard lock(serverUi.mutex);
         if (!serverUi.openDdui.contains(screen.formId))
+            return false;
+        const auto next = serverUi.dduiState.NextVariable(store, path, value);
+        if (!next)
+            return false;
+        p.updateCount = *next;
+        if (!Send(p))
             return false;
         serverUi.dduiState.SetVariable(p.variableName, p.updateCount, value);
         return true;
     }
 
     bool GameSession::CloseDduiScreen(uint32_t id, const std::string& reason) {
-        {
-            std::lock_guard lock(serverUi.mutex);
-            if (!serverUi.openDdui.erase(id))
-                return false;
-            std::erase_if(serverUi.pendingDdui, [&](const auto& s) {
-                return s.formId == id;
-            });
-        }
+        if (!serverUi.openDdui.erase(id))
+            return false;
+        std::erase_if(serverUi.pendingDdui, [&](const auto& s) {
+            return s.formId == id;
+        });
         ServerboundDataDrivenScreenClosedPacket p;
         p.formId = id;
         p.closeReason = reason;
@@ -81,7 +70,6 @@ namespace perlin {
     }
 
     bool GameSession::TakeServerForm(ServerForm& out) {
-        std::lock_guard<std::mutex> lk(serverUi.mutex);
         if (serverUi.pendingForms.empty())
             return false;
         out = std::move(serverUi.pendingForms.front());
@@ -95,14 +83,11 @@ namespace perlin {
         if (id >= 0xF0000000u) {
             SignEditRequest request;
             bool known = false;
-            {
-                std::lock_guard<std::mutex> lk(serverUi.mutex);
-                const auto it = serverUi.signForms.find(id);
-                if (it != serverUi.signForms.end()) {
-                    request = it->second;
-                    serverUi.signForms.erase(it);
-                    known = true;
-                }
+            const auto it = serverUi.signForms.find(id);
+            if (it != serverUi.signForms.end()) {
+                request = it->second;
+                serverUi.signForms.erase(it);
+                known = true;
             }
             if (!known || !data)
                 return known;
@@ -158,12 +143,10 @@ namespace perlin {
             bars.push_back(std::move(bar));
             return bars;
         }
-        std::lock_guard<std::mutex> lk(serverUi.mutex);
         return serverUi.bossBars;
     }
 
     bool GameSession::TakeToast(ServerToast& out) {
-        std::lock_guard<std::mutex> lk(serverUi.mutex);
         if (serverUi.toasts.empty())
             return false;
         out = std::move(serverUi.toasts.front());
@@ -172,17 +155,14 @@ namespace perlin {
     }
 
     bool GameSession::TakePickItemNotice(GuiDataState::Notice& out) {
-        std::lock_guard lock(serverUi.mutex);
         return serverUi.guiData.TakeNotice(out);
     }
 
     void GameSession::TickServerGui() {
-        std::lock_guard lock(serverUi.mutex);
         serverUi.guiData.Tick();
     }
 
     void GameSession::ResetServerGui() {
-        std::lock_guard lock(serverUi.mutex);
         serverUi.guiData.Clear();
         serverUi.openBook.reset();
         serverUi.pendingDdui.clear();
@@ -193,7 +173,6 @@ namespace perlin {
     }
 
     std::shared_ptr<const GameSession::ScoreboardView> GameSession::ScoreboardSnapshot() const {
-        std::lock_guard<std::mutex> lk(serverUi.mutex);
         return serverUi.scoreboardCache.Get([this] {
             const bool javaScores = gameEdition() == SessionEdition::Java;
             ScoreboardView view;
@@ -304,7 +283,6 @@ namespace perlin {
     }
 
     bool GameSession::TakeSignRequest(SignEditRequest& out) {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
         if (serverUi.signRequests.empty())
             return false;
         out = serverUi.signRequests.front();
@@ -339,7 +317,6 @@ namespace perlin {
             content.Push(std::move(input));
         }
         form.Set("content", std::move(content));
-        std::lock_guard<std::mutex> lk(serverUi.mutex);
         const uint32_t id = 0xF0000000u + serverUi.signFormSerial++;
         serverUi.signForms[id] = {x, y, z, front};
         serverUi.pendingForms.push_back({id, form.Dump()});
@@ -366,7 +343,6 @@ namespace perlin {
     }
 
     int GameSession::WindowProperty(int window, int property, int fallback) const {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
         auto w = serverUi.windowData.find(window);
         if (w == serverUi.windowData.end())
             return fallback;
@@ -375,7 +351,6 @@ namespace perlin {
     }
 
     bool GameSession::TakeNpcDialogue(NpcDialogueView& out) {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
         if (serverUi.npcDialogues.empty())
             return false;
         out = std::move(serverUi.npcDialogues.front());
@@ -384,7 +359,6 @@ namespace perlin {
     }
 
     bool GameSession::TakeTrade(TradeView& out) {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
         if (!serverUi.pendingTrade)
             return false;
         out = std::move(*serverUi.pendingTrade);
@@ -393,7 +367,6 @@ namespace perlin {
     }
 
     std::optional<GameSession::MapView> GameSession::Map(int64_t id) const {
-        std::lock_guard<std::mutex> lk(worldExtraMutex);
         auto it = serverUi.maps.find(id);
         if (it == serverUi.maps.end())
             return std::nullopt;
@@ -403,42 +376,35 @@ namespace perlin {
     void GameSession::RequestMapIfMissing(int64_t id) {
         if (gameEdition() == SessionEdition::Java)
             return;
-        {
-            std::lock_guard lock(worldExtraMutex);
-            const auto map = serverUi.maps.find(id);
-            if (map != serverUi.maps.end() && !map->second.pixels.empty())
-                return;
-            const auto now = std::chrono::steady_clock::now();
-            auto& nextRequest = serverUi.mapRequests[id];
-            if (now < nextRequest)
-                return;
-            nextRequest = now + std::chrono::seconds(1);
-        }
+        const auto map = serverUi.maps.find(id);
+        if (map != serverUi.maps.end() && !map->second.pixels.empty())
+            return;
+        const auto now = std::chrono::steady_clock::now();
+        auto& nextRequest = serverUi.mapRequests[id];
+        if (now < nextRequest)
+            return;
+        nextRequest = now + std::chrono::seconds(1);
         Send(proto::MapInfoRequestPacket{id, {}});
     }
 
     GameSession::TitleText GameSession::GetTitleText() const {
-        std::lock_guard lock(statusMutex);
         return serverUi.titleText.Snapshot(TitleText::Clock::now());
     }
 
     GameSession::ScreenAnimation GameSession::TakeScreenAnimation() {
-        std::lock_guard<std::mutex> lk(worldState.settingsMutex);
         return std::exchange(worldState.screenAnimation, ScreenAnimation{});
     }
 
     bool GameSession::TakeCreditsRequest() {
-        return worldState.creditsRequested.exchange(false);
+        return std::exchange(worldState.creditsRequested, false);
     }
 
     int GameSession::OwnPermission() const {
-        std::lock_guard<std::mutex> lk(serverUi.tabMutex);
         const auto it = serverUi.permByUid.find(motionState.uniqueId);
         return it == serverUi.permByUid.end() ? -1 : it->second;
     }
 
     bool GameSession::TakeFormClosed() {
-        std::lock_guard lock(serverUi.mutex);
         return std::exchange(serverUi.formClosed, false);
     }
 
@@ -453,58 +419,54 @@ namespace perlin {
         state.world = worldState.Serial();
         state.original.edition =
             gameEdition() == SessionEdition::Java ? book::Edition::Java : book::Edition::Bedrock;
-        {
-            std::lock_guard lock(statusMutex);
-            state.slot = std::clamp(inventory.selected, 0, 8);
-            if (gameEdition() == SessionEdition::Java) {
-                const auto& held = javaPlay.inventory.player[36 + state.slot];
-                if (java::Empty(held) || (held.id != 386 && held.id != 387))
-                    return false;
-                state.javaBook = java::ReadBook(held);
-                const auto& source = state.javaBook;
-                state.original.editable = source.editable;
-                state.original.title = source.title;
-                state.original.author = source.author;
-                for (const auto& text : source.pages) {
-                    book::Page page;
-                    if (source.editable)
-                        page.text = text;
-                    else {
-                        auto rich = java::ReadBookPage(text);
-                        page.text = std::move(rich.text);
-                        for (auto& action : rich.actions)
-                            page.actions.push_back({action.begin, action.end, std::move(action.command),
-                                                    action.hover ? action.hover->text : std::string()});
-                    }
-                    state.original.pages.push_back(std::move(page));
+        state.slot = std::clamp(inventory.selected, 0, 8);
+        if (gameEdition() == SessionEdition::Java) {
+            const auto& held = javaPlay.inventory.player[36 + state.slot];
+            if (java::Empty(held) || (held.id != 386 && held.id != 387))
+                return false;
+            state.javaBook = java::ReadBook(held);
+            const auto& source = state.javaBook;
+            state.original.editable = source.editable;
+            state.original.title = source.title;
+            state.original.author = source.author;
+            for (const auto& text : source.pages) {
+                book::Page page;
+                if (source.editable)
+                    page.text = text;
+                else {
+                    auto rich = java::ReadBookPage(text);
+                    page.text = std::move(rich.text);
+                    for (auto& action : rich.actions)
+                        page.actions.push_back({action.begin, action.end, std::move(action.command),
+                                                action.hover ? action.hover->text : std::string()});
                 }
-            } else {
-                if (useOffhand)
-                    return false;
-                const auto& info = inventory.hotbar[state.slot];
-                if (info.Empty() ||
-                    (info.name != "minecraft:writable_book" && info.name != "minecraft:written_book"))
-                    return false;
-                state.original.editable = info.name == "minecraft:writable_book";
-                state.revision = inventoryState.itemSlotRevisions[state.slot];
-                state.epoch = inventoryState.itemStateRevision;
-                if (const auto* bytes = bedrock::actions::NbtOf(inventoryState.RawLocked(state.slot))) {
-                    auto nbt = ParseItemNbt(*bytes, true);
-                    if (!nbt.ok) {
-                        Log("book", "invalid book item NBT");
-                        return true;
-                    }
-                    state.original.pages = std::move(nbt.bookPages);
-                    state.original.title = std::move(nbt.bookTitle);
-                    state.original.author = std::move(nbt.bookAuthor);
+                state.original.pages.push_back(std::move(page));
+            }
+        } else {
+            if (useOffhand)
+                return false;
+            const auto& info = inventory.hotbar[state.slot];
+            if (info.Empty() ||
+                (info.name != "minecraft:writable_book" && info.name != "minecraft:written_book"))
+                return false;
+            state.original.editable = info.name == "minecraft:writable_book";
+            state.revision = inventoryState.itemSlotRevisions[state.slot];
+            state.epoch = inventoryState.itemStateRevision;
+            if (const auto* bytes = bedrock::actions::NbtOf(inventoryState.Raw(state.slot))) {
+                auto nbt = ParseItemNbt(*bytes, true);
+                if (!nbt.ok) {
+                    Log("book", "invalid book item NBT");
+                    return true;
                 }
+                state.original.pages = std::move(nbt.bookPages);
+                state.original.title = std::move(nbt.bookTitle);
+                state.original.author = std::move(nbt.bookAuthor);
             }
         }
         // Keep oversized or legacy server books readable, but do not let an
         // editor truncate them to its writable-page limit.
         if (state.original.pages.size() > book::kMaxPages)
             state.original.editable = false;
-        std::lock_guard lock(serverUi.mutex);
         if (state.world != worldState.Serial())
             return true;
         if (serverUi.openBook && !serverUi.openBook->pending && serverUi.openBook->original.editable)
@@ -515,7 +477,6 @@ namespace perlin {
     }
 
     bool GameSession::TakeBook(book::Document& out) {
-        std::lock_guard lock(serverUi.mutex);
         if (!serverUi.openBook || !serverUi.openBook->pending ||
             serverUi.openBook->world != worldState.Serial())
             return false;
@@ -527,53 +488,42 @@ namespace perlin {
     }
 
     bool GameSession::BookOpen(uint64_t token) const {
-        std::lock_guard lock(serverUi.mutex);
         return serverUi.openBook && serverUi.openBook->original.token == token &&
                serverUi.openBook->world == worldState.Serial();
     }
 
     void GameSession::CancelBook(uint64_t token) {
-        std::lock_guard lock(serverUi.mutex);
         if (serverUi.openBook && serverUi.openBook->original.token == token)
             serverUi.openBook.reset();
     }
 
     bool GameSession::RunBookCommand(uint64_t token, size_t page, size_t action) {
         std::string command;
-        {
-            std::lock_guard lock(serverUi.mutex);
-            if (!serverUi.openBook || serverUi.openBook->original.token != token ||
-                serverUi.openBook->world != worldState.Serial() ||
-                page >= serverUi.openBook->original.pages.size() || serverUi.openBook->original.editable ||
-                action >= serverUi.openBook->original.pages[page].actions.size())
-                return false;
-            command = serverUi.openBook->original.pages[page].actions[action].value;
-        }
+        if (!serverUi.openBook || serverUi.openBook->original.token != token ||
+            serverUi.openBook->world != worldState.Serial() ||
+            page >= serverUi.openBook->original.pages.size() || serverUi.openBook->original.editable ||
+            action >= serverUi.openBook->original.pages[page].actions.size())
+            return false;
+        command = serverUi.openBook->original.pages[page].actions[action].value;
         return command.starts_with("java:run:") && SendChat(command.substr(9));
     }
 
     bool GameSession::FinishBook(const book::Document& document, bool sign) {
         OpenBookState state;
-        {
-            std::lock_guard lock(serverUi.mutex);
-            if (!serverUi.openBook || serverUi.openBook->world != worldState.Serial() ||
-                serverUi.openBook->original.token != document.token ||
-                !book::ValidEdit(serverUi.openBook->original, document, sign))
+        if (!serverUi.openBook || serverUi.openBook->world != worldState.Serial() ||
+            serverUi.openBook->original.token != document.token ||
+            !book::ValidEdit(serverUi.openBook->original, document, sign))
+            return false;
+        state = *serverUi.openBook;
+        if (state.slot != inventory.selected || state.world != worldState.Serial())
+            return false;
+        if (gameEdition() == SessionEdition::Java) {
+            if (javaPlay.inventory.player[36 + state.slot] != state.javaBook.stack)
                 return false;
-            state = *serverUi.openBook;
-        }
-        {
-            std::lock_guard lock(statusMutex);
-            if (state.slot != inventory.selected || state.world != worldState.Serial())
-                return false;
-            if (gameEdition() == SessionEdition::Java) {
-                if (javaPlay.inventory.player[36 + state.slot] != state.javaBook.stack)
-                    return false;
-            } else if (state.epoch != inventoryState.itemStateRevision ||
-                       state.revision != inventoryState.itemSlotRevisions[state.slot] ||
-                       inventory.hotbar[state.slot].name != "minecraft:writable_book")
-                return false;
-        }
+        } else if (state.epoch != inventoryState.itemStateRevision ||
+                   state.revision != inventoryState.itemSlotRevisions[state.slot] ||
+                   inventory.hotbar[state.slot].name != "minecraft:writable_book")
+            return false;
         auto desired = document.pages;
         book::TrimNewBlankPages(desired, state.original.pages.size());
         if (sign && desired.empty())

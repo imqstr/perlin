@@ -52,6 +52,11 @@ int main() {
     check(bedrockRules.playerModel == PlayerModel::Bedrock && java189.playerModel == PlayerModel::Java189 &&
               java1122.playerModel == PlayerModel::Java1122 && java1201.playerModel == PlayerModel::Java1201,
           "every version poses players with its own model");
+    check(bedrockRules.emotes && bedrockRules.depthStrider == 7,
+          "Bedrock has emotes and its own enchantment IDs");
+    for (const auto* rules : {&java189, &java1122, &java1201}) {
+        check(!rules->emotes && rules->depthStrider == 8, "Java has no emotes and numbers depth strider 8");
+    }
 
     check(!bedrockRules.everyUseSlows, "Bedrock only slows the player for some items");
     for (const auto* rules : {&java189, &java1122, &java1201}) {

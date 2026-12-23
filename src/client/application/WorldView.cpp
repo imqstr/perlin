@@ -16,6 +16,8 @@ namespace perlin {
             rainLevel, previousRainLevel, thunderLevel, previousThunderLevel, loop,
             [this] {
                 hudScreen.TickHud();
+                if (GameSession* live = OwnedSession())
+                    live->TickServerGui();
             },
             [this] {
                 return interaction.HeldItemUseTicks();
@@ -38,7 +40,6 @@ namespace perlin {
                                                          form,
                                                          inventory,
                                                          pause,
-                                                         session,
                                                          [this](ui::HudState& s) {
                                                              modHost.ApplyModSlotOverlays(s);
                                                          },
@@ -76,32 +77,19 @@ namespace perlin {
     }
 
     worldview::LevelPass ClientApplication::CreateLevelPass() {
-        return worldview::LevelPass{worldview::LevelPass::Deps{uiAssets,
-                                                               blockPalette,
-                                                               lightRegistry,
-                                                               modHost,
-                                                               replayStudio,
-                                                               options,
-                                                               renderer,
-                                                               levelRenderer,
-                                                               handRenderer,
-                                                               entityRenderer,
-                                                               camera,
-                                                               player,
-                                                               cameraDetached,
-                                                               loop,
-                                                               entityPass.previewEntitiesSpawned,
-                                                               replayCtl,
-                                                               session,
-                                                               [this] {
-                                                                   return death.IsOpen();
-                                                               },
-                                                               [this] {
-                                                                   platform->isRunning = false;
-                                                               },
-                                                               [this] {
-                                                                   return args.headless;
-                                                               }}};
+        return worldview::LevelPass{
+            worldview::LevelPass::Deps{uiAssets, blockPalette, lightRegistry, modHost, replayStudio, options,
+                                       renderer, levelRenderer, handRenderer, entityRenderer, camera, player,
+                                       cameraDetached, loop, entityPass.previewEntitiesSpawned, replayCtl,
+                                       [this] {
+                                           return death.IsOpen();
+                                       },
+                                       [this] {
+                                           platform->isRunning = false;
+                                       },
+                                       [this] {
+                                           return args.headless;
+                                       }}};
     }
 
     worldview::FrameParamsBuilder ClientApplication::CreateFrameParams() {
@@ -129,8 +117,6 @@ namespace perlin {
                                                                                  hudPartial,
                                                                                  shaderPackCache,
                                                                                  replayCtl,
-                                                                                 session,
-                                                                                 sessionReady,
                                                                                  [this] {
                                                                                      return pause.IsOpen();
                                                                                  }}};

@@ -23,7 +23,7 @@ namespace perlin::worldview {
           tickDebt(d.tickDebt), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel),
           thunderLevel(d.thunderLevel), previousThunderLevel(d.previousThunderLevel), loop(d.loop),
           hudPartial(d.hudPartial), shaderPackCache(d.shaderPackCache), replayCtl(d.replayCtl),
-          session(d.session), sessionReady(d.sessionReady), menuOpen(std::move(d.menuOpen)) {}
+          menuOpen(std::move(d.menuOpen)) {}
 
     void FrameParamsBuilder::PrepareView(FrameContext& f) {
         auto& live = f.live;
@@ -62,7 +62,7 @@ namespace perlin::worldview {
         const auto* tints = options.BedrockRendering() && levelRenderer && levelRenderer->Tints().Ready()
                                 ? &levelRenderer->Tints()
                                 : nullptr;
-        if ((sessionReady && session) || (loop->preview && tints)) {
+        if (live || (loop->preview && tints)) {
             const std::string_view root =
                 tints ? std::string_view(tints->ResourceRoot()) : std::string_view{};
             if (root != fogRoot || std::chrono::steady_clock::now() - fogCheck > std::chrono::seconds(2)) {
@@ -94,7 +94,7 @@ namespace perlin::worldview {
             const auto* biome = tints->Appearance(f.eyeBiome);
             if (biome && biome->sky)
                 envIn.biomeSkyColor = glm::make_vec3(biome->sky->data());
-            if (biome && !biome->fog.empty() && ((sessionReady && session) || loop->preview)) {
+            if (biome && !biome->fog.empty() && (live || loop->preview)) {
                 f.biomeFog = fogDefs.Resolve({biome->fog}, f.fogType);
                 if (f.fogType == FogType::Air || f.fogType == FogType::Weather) {
                     // Only the environment pass should apply time of day to biome air color.
@@ -144,12 +144,12 @@ namespace perlin::worldview {
             jumpMatrix = glm::rotate(glm::mat4(1.0f), glm::radians(pitch), glm::vec3(1, 0, 0));
         }
         const glm::mat4 hurtMatrix =
-            sessionReady && playerEffects ? damage.ViewMatrix(partial, options.damageTilt) : glm::mat4(1.0f);
+            live && playerEffects ? damage.ViewMatrix(partial, options.damageTilt) : glm::mat4(1.0f);
         camera.viewEffect = hurtMatrix * (hand.bobCamera ? cameraBob : glm::mat4(1.0f)) * jumpMatrix;
-        if (sessionReady && session) {
-            camera.viewEffect = session->Camera().ShakeMatrix() * camera.viewEffect;
-            if (session->Camera().PoseActive()) {
-                const float roll = session->Camera().Pose().roll;
+        if (live) {
+            camera.viewEffect = live->Camera().ShakeMatrix() * camera.viewEffect;
+            if (live->Camera().PoseActive()) {
+                const float roll = live->Camera().Pose().roll;
                 camera.viewEffect =
                     glm::rotate(glm::mat4(1.0f), glm::radians(roll), glm::vec3(0, 0, 1)) * camera.viewEffect;
             }
@@ -203,7 +203,7 @@ namespace perlin::worldview {
         fogInput.cloudRangeChunks = graphics.cloudRange;
         fogInput.forward = camera.Direction();
         fogInput.cameraY = eye.y;
-        if (session && session->World().Flat())
+        if (live && live->World().Flat())
             fogInput.voidDarknessOnsetRange = 1.0f;
         fogInput.rain = rain;
         fogInput.thunder = thunder;
@@ -236,9 +236,8 @@ namespace perlin::worldview {
                 fogInput.waterFogEndScale = 0.85f;
         }
         FogState fog = ComputeFog(env, fogInput);
-        const bool connected = sessionReady && session;
-        if (connected || (preview && options.BedrockRendering())) {
-            const auto fogStack = connected ? session->Camera().FogStack() : std::vector<std::string>{};
+        if (live || (preview && options.BedrockRendering())) {
+            const auto fogStack = live ? live->Camera().FogStack() : std::vector<std::string>{};
             if (!fogStack.empty() || f.biomeFog.color || f.biomeFog.start || f.biomeFog.end) {
                 const FogMedium m = fogDefs.Resolve(fogStack, f.fogType, f.biomeFog);
                 const float distance = static_cast<float>(fogInput.renderDistanceChunks * 16);
@@ -533,7 +532,7 @@ namespace perlin::worldview {
         std::copy_n(glm::value_ptr(env.sunriseColor), 4, params.sky.sunrise);
         params.sky.moonPhase = env.moonPhase;
         params.sky.darkDisc =
-            eye.y < (session && session->World().Flat() ? frame::kFlatHorizonHeight : frame::kHorizonHeight);
+            eye.y < (f.live && f.live->World().Flat() ? frame::kFlatHorizonHeight : frame::kHorizonHeight);
         params.sky.customCount = 0;
         debugOverlay.state.customSky = !options.customSkies ? "off in options"
                                        : !levelRenderer || levelRenderer->CustomSky().Empty() ? "none loaded"
@@ -620,7 +619,7 @@ namespace perlin::worldview {
         }
         const bool playerEffects = !f.live || f.live->Camera().PlayerEffectsEnabled();
         params.portalOverlay = playerEffects ? view.portalTime : 0.0f;
-        const glm::vec4 fade = sessionReady && session ? session->Camera().Tint() : glm::vec4(0.0f);
+        const glm::vec4 fade = f.live ? f.live->Camera().Tint() : glm::vec4(0.0f);
         std::copy_n(&fade[0], 4, params.screenTint);
     }
 
@@ -664,7 +663,7 @@ namespace perlin::worldview {
         {
             int64_t day = -1;
             int tick = -1;
-            if (sessionReady && session && session->World().GetTime(day, tick)) {
+            if (f.live && f.live->World().GetTime(day, tick)) {
                 params.worldDay = static_cast<int>(day);
                 params.worldTick = tick;
             } else {
@@ -684,10 +683,10 @@ namespace perlin::worldview {
 
         const bool bedrock = options.BedrockLighting();
         float nightVision = 0.0f;
-        if (sessionReady && session && session->Camera().PlayerEffectsEnabled()) {
+        if (f.live && f.live->Camera().PlayerEffectsEnabled()) {
             bool active = false;
             int ticks = 0;
-            for (const auto& fx : session->GetEffects()) {
+            for (const auto& fx : f.live->GetEffects()) {
                 if (fx.id == 16 || fx.id == 26) {
                     if (!active || fx.ticks == -1 || (ticks != -1 && fx.ticks > ticks))
                         ticks = fx.ticks;

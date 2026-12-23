@@ -17,14 +17,10 @@ namespace perlin {
         session::FurnaceProgress out;
         int window = -1;
         int kind = -1;
-        {
-            std::lock_guard lock(game.statusMutex);
-            window = chestWindow;
-            kind = game.inventory.furnaceKind;
-        }
+        window = chestWindow;
+        kind = game.inventory.furnaceKind;
         if (kind < 0 || window < 0)
             return out;
-        std::lock_guard<std::mutex> lock(game.worldExtraMutex);
         const auto it = game.serverUi.windowData.find(window);
         if (it == game.serverUi.windowData.end())
             return out;
@@ -49,16 +45,13 @@ namespace perlin {
         packet.actionId = InteractPacketActionId::OpenInventory;
         packet.targetEntityId = game.motionState.runtimeId;
         packet.hasPosition = false;
-        {
-            std::lock_guard lock(game.statusMutex);
-            ownInventoryAskedAt = std::chrono::steady_clock::now();
-        }
+        ownInventoryAskedAt = std::chrono::steady_clock::now();
         Log("inventory", "open (Interact OpenInventory, runtime id {})", game.motionState.runtimeId);
         return game.Send(packet);
     }
 
     bool bedrock::InventoryState::OpenMount() {
-        const int64_t mountId = game.motionState.ridingUid.load();
+        const int64_t mountId = game.motionState.ridingUid;
         entity::Entity mount;
         if (mountId == 0 || !game.entities.FindUnique(mountId, mount))
             return false;
@@ -72,15 +65,12 @@ namespace perlin {
 
     bool bedrock::InventoryState::Close() {
         ReturnCursor();
-        {
-            std::lock_guard lock(game.statusMutex);
-            closeWanted = true;
-        }
+        closeWanted = true;
         game.PumpInventory();
         return true;
     }
 
-    void bedrock::InventoryState::ResetContainerStateLocked() {
+    void bedrock::InventoryState::ResetContainerState() {
         auto& slots = game.inventory;
 
         ++containerGeneration;
@@ -101,30 +91,27 @@ namespace perlin {
         slots.furnaceKind = -1;
         chestWindow = -1;
         pendingWindows.clear();
-        SetChestSizeLocked(0);
+        SetChestSize(0);
         const int endAddress = inventory::kChest0 + static_cast<int>(slots.chest.size());
         for (int address = inventory::kWork0; address < endAddress; ++address) {
-            InfoLocked(address) = {};
-            RawLocked(address) = {};
+            Info(address) = {};
+            Raw(address) = {};
             ++itemSlotRevisions[address];
         }
         slots.horseChestSlots = 0;
-        RecomputeOutputLocked();
+        RecomputeOutput();
     }
 
     bool bedrock::InventoryState::SendCloseNow() {
         int window;
         std::optional<uint64_t> virtualSession;
         bool requested = false;
-        {
-            std::lock_guard lock(game.statusMutex);
-            if (!game.inventoryWindow.open)
-                return true;
-            window = inventoryWindow;
-            virtualSession = virtualContainerSession;
-            requested = virtualCloseRequested;
-            ResetContainerStateLocked();
-        }
+        if (!game.inventoryWindow.open)
+            return true;
+        window = inventoryWindow;
+        virtualSession = virtualContainerSession;
+        requested = virtualCloseRequested;
+        ResetContainerState();
         if (virtualSession) {
             // A virtual container is closed by session: the client reports the close, or
             // confirms the one the server requested.
@@ -146,7 +133,6 @@ namespace perlin {
     }
 
     bool bedrock::InventoryState::TakeServerClose() {
-        std::lock_guard lock(game.statusMutex);
         if (!serverClosedInventory || !game.inventoryWindow.open ||
             inventoryWindowType != serverCloseWindowType)
             return false;

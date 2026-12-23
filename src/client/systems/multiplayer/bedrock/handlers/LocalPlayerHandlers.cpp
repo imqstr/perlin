@@ -23,7 +23,6 @@ namespace perlin {
             correction.rotation[1] = packet.rotation.z;
             correction.angularVelocity = packet.angularVelocity;
             correction.onGround = packet.onGround;
-            std::lock_guard lock(movement.vehicleCorrectionMutex);
             movement.vehicleCorrections.push_back(correction);
             constexpr size_t maxPendingCorrections = 64;
             while (movement.vehicleCorrections.size() > maxPendingCorrections)
@@ -84,7 +83,6 @@ namespace perlin {
             const std::string text = ui::FormatTextPacket(static_cast<int>(TextPacketType::Translation), true,
                                                           std::string(), p.cause, p.messages);
             Log("bedrock", "death_info {} -> {}", p.cause, text);
-            std::lock_guard<std::mutex> lk(player.deathMutex);
             player.deathCause = text;
             player.deathPending = true;
         });
@@ -97,11 +95,8 @@ namespace perlin {
             constexpr uint8_t serverReady = 1;
             if (p.state != serverReady)
                 return;
-            {
-                std::lock_guard<std::mutex> lk(player.deathMutex);
-                player.deathCause.clear();
-                player.deathPending = false;
-            }
+            player.deathCause.clear();
+            player.deathPending = false;
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
                 game.loadProgress.spawnPoseConfirmed = true;
                 game.motionState.pose = {p.position.x,
@@ -152,11 +147,11 @@ namespace perlin {
             if (game.motionState.correctionsReceived++ < initialCorrectionLogs ||
                 game.motionState.correctionsReceived % correctionLogInterval == 0)
                 Log("move", "server correction #{} tick={} pos=({},{},{}) delta=({},{},{})",
-                    game.motionState.correctionsReceived.load(), p.tick, p.position.x, p.position.y,
-                    p.position.z, p.delta.x, p.delta.y, p.delta.z);
+                    game.motionState.correctionsReceived, p.tick, p.position.x, p.position.y, p.position.z,
+                    p.delta.x, p.delta.y, p.delta.z);
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                 Log("move", "correction_received #{} tick={} afterAuthTick={}",
-                    game.motionState.correctionsReceived.load(), p.tick, game.motionState.LastAuthTick());
+                    game.motionState.correctionsReceived, p.tick, game.motionState.LastAuthTick());
             session::ServerMotion motion;
             motion.poseChanged = true;
             motion.correction = true;

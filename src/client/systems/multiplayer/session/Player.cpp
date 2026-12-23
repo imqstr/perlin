@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <mutex>
 #include <string_view>
 #include <utility>
 
@@ -14,8 +13,7 @@ namespace perlin {
     using namespace proto;
 
     bool GameSession::CanPlayEmotes() const {
-        return gameEdition() == SessionEdition::Bedrock && GetState() == State::InGame && !IsReplay() &&
-               !Transferring();
+        return Rules().emotes && GetState() == State::InGame && !IsReplay() && !Transferring();
     }
 
     void GameSession::PlayEmote(emotes::Id id) {
@@ -25,41 +23,33 @@ namespace perlin {
 
     void GameSession::ResetPlayerState() {
         ResetLocalPlayer();
-        connectionState.shieldItemId = -1;
+        connectionState.SetShieldItem(-1);
         ResetServerGui();
         cameraEffects.Reset();
-        {
-            std::lock_guard locatorLock(serverUi.locatorMutex);
-            serverUi.locatorWaypoints.clear();
-            serverUi.trackedPlayerLocations.clear();
-        }
-        {
-            std::lock_guard lock(worldState.settingsMutex);
-            worldState.screenAnimation = {};
-        }
-        std::lock_guard lock(statusMutex);
+        serverUi.locatorWaypoints.clear();
+        serverUi.trackedPlayerLocations.clear();
+        worldState.screenAnimation = {};
         inventoryState.ResetRevisions();
         playerState.vitals = Vitals{};
-        ResetActiveEffectsLocked();
+        ResetActiveEffects();
         inventoryState.itemCooldowns.Clear();
         inventoryState.itemCooldownDefinitions.clear();
         inventory = InventoryView{};
-        inventoryState.ResetContainerStateLocked();
+        inventoryState.ResetContainerState();
         for (ItemV4& raw : inventoryState.inventoryRaw)
             raw = ItemV4{};
         for (ItemV4& raw : inventoryState.extraRaw)
             raw = ItemV4{};
-        inventoryState.ForgetInventoryRequestsLocked(false);
+        inventoryState.ForgetInventoryRequests(false);
         motionState.ridingUid = 0;
         playerState.immobile = false;
         inventoryState.recipes.clear();
-        ResetCreativeCatalogLocked();
+        ResetCreativeCatalog();
         inventoryState.craftedRecipe = -1;
         serverUi.titleText = TitleText{};
     }
 
     GameSession::Vitals GameSession::GetVitals() const {
-        std::lock_guard lock(statusMutex);
         Vitals current = playerState.vitals;
         current.regeneration = current.hungerEffect = current.poison = current.wither = false;
         const uint64_t now = motionState.LastAuthTick();
@@ -87,14 +77,12 @@ namespace perlin {
     }
 
     std::vector<GameSession::ServerMovementEffect> GameSession::TakeMovementEffects() {
-        std::lock_guard lock(statusMutex);
         std::vector<ServerMovementEffect> effects;
         effects.swap(playerState.pendingMovementEffects);
         return effects;
     }
 
     std::vector<GameSession::EffectUpdate> GameSession::TakeEffectUpdates() {
-        std::lock_guard lock(statusMutex);
         std::vector<EffectUpdate> updates;
         updates.swap(playerState.pendingEffectUpdates);
         return updates;
@@ -150,7 +138,6 @@ namespace perlin {
     }
 
     void GameSession::ApplyAttributeUpdate(const AttributeUpdate& update) {
-        std::lock_guard lock(playerState.attrMutex);
         for (const PlayerAttributesEntry& entry : update.attributes) {
             if (!IsMovementAttribute(entry.name))
                 continue;
@@ -164,14 +151,12 @@ namespace perlin {
 
     float GameSession::PredictedMovementSpeed(bool sprinting, std::optional<float> freezeStrength,
                                               std::span<const EffectState> effects) {
-        std::lock_guard lock(playerState.attrMutex);
         return PredictedMovementSpeed(playerState.movementState, sprinting, freezeStrength, effects);
     }
 
     float GameSession::PredictedMovementSpeed(bool sprinting, std::optional<float> freezeStrength,
                                               MovementAttributeState& snapshot,
                                               std::span<const EffectState> effects) {
-        std::lock_guard lock(playerState.attrMutex);
         const float result =
             PredictedMovementSpeed(playerState.movementState, sprinting, freezeStrength, effects);
         snapshot = playerState.movementState;
@@ -276,7 +261,6 @@ namespace perlin {
     }
 
     std::vector<GameSession::EffectState> GameSession::GetEffects() const {
-        std::lock_guard lock(statusMutex);
         std::vector<EffectState> out;
         const uint64_t now = motionState.LastAuthTick();
         for (const ActiveEffect& e : playerState.activeEffects) {
@@ -295,21 +279,20 @@ namespace perlin {
     }
 
     void GameSession::ClearDeath() {
-        std::lock_guard<std::mutex> lk(playerState.deathMutex);
         playerState.deathPending = false;
     }
 
     bool GameSession::TakeChargedItemUseReset() {
-        return playerState.chargedItemUseReset.exchange(false);
+        return std::exchange(playerState.chargedItemUseReset, false);
     }
 
     bool GameSession::TakeServerStoppedUsingItem() {
-        return playerState.serverStoppedUsingItem.exchange(false);
+        return std::exchange(playerState.serverStoppedUsingItem, false);
     }
 
     void GameSession::ApplyGameTypeAbilities(int worldGameType) {
         using Mode = session::GameMode;
-        const auto player = static_cast<Mode>(playerState.gameType.load());
+        const auto player = static_cast<Mode>(playerState.gameType);
         const auto type = player == Mode::InheritWorld ? static_cast<Mode>(worldGameType) : player;
         if (type == Mode::Creative) {
             playerState.mayFly = true;
@@ -325,11 +308,10 @@ namespace perlin {
 
     int GameSession::GameType() const {
         using Mode = session::GameMode;
-        const auto player = static_cast<Mode>(playerState.gameType.load());
+        const auto player = static_cast<Mode>(playerState.gameType);
         if (player != Mode::InheritWorld) {
             return static_cast<int>(player);
         }
-        std::lock_guard lock(worldState.settingsMutex);
         const auto world = static_cast<Mode>(worldState.settings.worldGameMode);
         return static_cast<int>(session::resolveGameMode(player, world));
     }
@@ -349,45 +331,38 @@ namespace perlin {
     }
 
     std::vector<GameSession::AttributeUpdate> GameSession::TakeAttributeUpdates() {
-        std::lock_guard lock(playerState.attrMutex);
         std::vector<AttributeUpdate> updates;
         updates.swap(playerState.pendingAttributeUpdates);
         return updates;
     }
 
     std::vector<GameSession::FreezeUpdate> GameSession::TakeFreezeUpdates() {
-        std::lock_guard lock(playerState.attrMutex);
         std::vector<FreezeUpdate> updates;
         updates.swap(playerState.freezeUpdates);
         return updates;
     }
 
     std::vector<GameSession::MovementFlagUpdate> GameSession::TakeMovementFlagUpdates() {
-        std::lock_guard lock(playerState.attrMutex);
         std::vector<MovementFlagUpdate> updates;
         updates.swap(playerState.movementFlagUpdates);
         return updates;
     }
 
     void GameSession::SetMovementSprint(bool sprinting) {
-        std::lock_guard lock(playerState.attrMutex);
         playerState.movementState.sprinting = sprinting;
     }
 
     void GameSession::ResetLocalPlayer() {
         playerState.ResetAbilities();
-        {
-            std::lock_guard lock(playerState.attrMutex);
-            playerState.ResetAttributesLocked();
-            motionState.ownSeatOffset.reset();
-            motionState.ownRiderRotation = {};
-        }
+        playerState.ResetAttributes();
+        motionState.ownSeatOffset.reset();
+        motionState.ownRiderRotation = {};
         playerState.chargedItemUseReset = false;
         playerState.serverUsingItem = false;
         playerState.serverStoppedUsingItem = false;
     }
 
-    void GameSession::ResetActiveEffectsLocked() {
+    void GameSession::ResetActiveEffects() {
         playerState.activeEffects.clear();
         playerState.pendingMovementEffects.clear();
         playerState.pendingEffectUpdates.clear();

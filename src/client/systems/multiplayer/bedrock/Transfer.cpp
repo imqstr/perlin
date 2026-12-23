@@ -5,7 +5,6 @@
 #include "util/Log.hpp"
 
 #include <exception>
-#include <mutex>
 #include <thread>
 #include <utility>
 
@@ -40,7 +39,7 @@ namespace perlin {
         connection.transferring = true;
         const std::string host = connection.transferHost;
         const uint16_t port = connection.transferPort;
-        const bool reconnect = connection.reconnectRequested.exchange(false);
+        const bool reconnect = std::exchange(connection.reconnectRequested, false);
         try {
             connection.transferThread = std::thread([this, host, port, reconnect] {
                 NameThisThread("perlin-transfer");
@@ -63,7 +62,7 @@ namespace perlin {
                     }
                     const bool connected = ConnectWithRetry(destination, destinationPort, true, reconnect);
                     if (!connected)
-                        Log("bedrock", "transfer failed: {}", game.lastError);
+                        Log("bedrock", "transfer failed: {}", game.LastError());
                     else
                         Log("bedrock", "transfer complete");
                 } catch (const std::exception& e) {
@@ -153,7 +152,7 @@ namespace perlin {
         StopBatchPipeline();
         game.chunkPipeline.Stop();
         game.scriptMessages.Clear();
-        loading.grantedRadius.store(0);
+        loading.grantedRadius = 0;
         loading.viewRadiusChunks = 0;
         Disconnect();
         game.ResetWorldForDimension();

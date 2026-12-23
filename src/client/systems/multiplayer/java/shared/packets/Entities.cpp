@@ -15,11 +15,9 @@
 #include "world/level/block/BlockPalette.hpp"
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <random>
 #include <span>
@@ -101,20 +99,17 @@ namespace perlin {
                 return false;
             std::string name;
             int mode = -1;
-            {
-                std::lock_guard lock(uiState.tabMutex);
-                for (auto& p : uiState.tabPlayers)
-                    if (p.uuid == uuid) {
-                        name = p.name;
-                        p.uid = eid;
-                        mode = p.javaGameMode;
-                        break;
-                    }
-                if (!play.skinRequests.contains(uuid)) {
-                    java::Textures textures;
-                    textures.slim = java::DefaultSlim(uuid);
-                    world.QueueSkin(uuid, textures);
+            for (auto& p : uiState.tabPlayers)
+                if (p.uuid == uuid) {
+                    name = p.name;
+                    p.uid = eid;
+                    mode = p.javaGameMode;
+                    break;
                 }
+            if (!play.skinRequests.contains(uuid)) {
+                java::Textures textures;
+                textures.slim = java::DefaultSlim(uuid);
+                world.QueueSkin(uuid, textures);
             }
             entities.AddPlayer(eid, eid, uuid, name, pos, pitch, yaw, yaw, 0, java::ItemName(item, 0), true);
             entities.SetJavaPlayerInfo(uuid, name, mode);
@@ -231,7 +226,7 @@ namespace perlin {
                 const auto eid = in.Var();
                 if (!in.ok)
                     return false;
-                if (static_cast<int64_t>(eid) == motion.ridingUid.load()) {
+                if (static_cast<int64_t>(eid) == motion.ridingUid) {
                     motion.DismountJava();
                 }
 
@@ -245,10 +240,7 @@ namespace perlin {
                     play.passengers.erase(vehicle);
                 }
 
-                {
-                    std::lock_guard lock(game.worldExtraMutex);
-                    play.attachedRockets.erase(eid);
-                }
+                play.attachedRockets.erase(eid);
                 entities.RemoveRuntime(eid);
             }
             return in.ok;
@@ -345,11 +337,10 @@ namespace perlin {
             entity::Entity mount;
             const bool known = vehicle >= 0 && entities.Find(static_cast<uint64_t>(vehicle), mount);
             if (static_cast<uint64_t>(static_cast<uint32_t>(eid)) == motion.runtimeId) {
-                const int64_t old = motion.ridingUid.load();
+                const int64_t old = motion.ridingUid;
                 if (known) {
                     motion.ridingUid = vehicle;
                     if (!old) {
-                        std::lock_guard lock(game.statusMutex);
                         uiState.titleText.SetAction("Press LSHIFT to dismount", TitleTextState::Clock::now());
                     }
                 } else if (old) {
@@ -406,7 +397,6 @@ namespace perlin {
             if (!in.ok)
                 return false;
             if (eid == motion.runtimeId) {
-                std::lock_guard lock(game.statusMutex);
                 const auto now = static_cast<uint64_t>(motion.authTick);
                 auto& active = game.playerState.activeEffects;
                 const auto current = std::ranges::find_if(active, [&](const auto& e) {
@@ -433,7 +423,6 @@ namespace perlin {
             auto eid = in.Var();
             auto effect = in.U8();
             if (in.ok && eid == motion.runtimeId) {
-                std::lock_guard lock(game.statusMutex);
                 std::erase_if(game.playerState.activeEffects, [&](const auto& e) {
                     return e.id == effect;
                 });
@@ -448,7 +437,6 @@ namespace perlin {
                 return false;
             if (!std::isfinite(progress))
                 progress = 0;
-            std::lock_guard lock(game.statusMutex);
             game.playerState.vitals.level = level;
             game.playerState.vitals.xpProgress = progress;
             return true;
@@ -494,7 +482,6 @@ namespace perlin {
                 switch (*attribute) {
                 case java::Attribute::MovementSpeed:
                     if (local && std::isfinite(sprintMult)) {
-                        std::lock_guard lock(game.playerState.attrMutex);
                         play.movementAttribute = {value, sprintMult};
                         game.playerState.ownAttributes["minecraft:movement"] =
                             static_cast<float>(std::clamp(value, 0.0, 1024.0));
@@ -502,7 +489,6 @@ namespace perlin {
                     break;
                 case java::Attribute::AttackSpeed:
                     if (local) {
-                        std::lock_guard lock(game.playerState.attrMutex);
                         play.attackCooldown.speed = std::clamp(value, 0.0, 1024.0);
                     }
                     break;
@@ -513,7 +499,6 @@ namespace perlin {
                 case java::Attribute::MaxHealth: {
                     const auto health = static_cast<float>(std::clamp(value, 1.0, 1024.0));
                     if (local) {
-                        std::lock_guard lock(game.statusMutex);
                         game.playerState.vitals.maxHealth = health;
                     } else
                         entities.SetAttribute(eid, "minecraft:health", 0, health, health);

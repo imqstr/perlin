@@ -5,6 +5,7 @@
 #include "world/level/Dimension.hpp"
 #include "client/systems/mods/ModManager.hpp"
 #include <mutex>
+#include <utility>
 
 namespace perlin {
 
@@ -54,8 +55,7 @@ namespace perlin {
     }
 
     void GameSession::DropFormsForWorldChange() {
-        std::lock_guard lock(serverUi.mutex);
-        serverUi.CloseFormsLocked();
+        serverUi.CloseForms();
         serverUi.openBook.reset();
         javaScreens.forms.clear();
         serverUi.signForms.clear();
@@ -81,8 +81,8 @@ namespace perlin {
             observers.usedBlobs.clear();
         }
 
-        std::lock_guard requestLock(loadProgress.reqMutex);
-        loadProgress.seenColumns.clear();
+        std::lock_guard requestLock(chunkPipeline.requestMutex);
+        chunkPipeline.seenColumns.clear();
         chunkPipeline.ClearColumns();
     }
 
@@ -97,10 +97,10 @@ namespace perlin {
     }
 
     bool GameSession::ColumnSettled(int cx, int cz) const {
-        std::lock_guard<std::mutex> lk(loadProgress.reqMutex);
+        std::lock_guard<std::mutex> lk(chunkPipeline.requestMutex);
         if (gameEdition() == SessionEdition::Java)
             return netLevel.ColumnReady(cx, cz);
-        if (!loadProgress.seenColumns.contains({cx, cz}))
+        if (!chunkPipeline.seenColumns.contains({cx, cz}))
             return false;
         return chunkPipeline.colPending.find({cx, cz}) == chunkPipeline.colPending.end();
     }
@@ -122,11 +122,11 @@ namespace perlin {
     }
 
     bool GameSession::TakeBlockNamesLearned() {
-        return blockNamesLearned.exchange(false);
+        return std::exchange(blockNamesLearned, false);
     }
 
     bool GameSession::ServerAuthoritativeBlockBreaking() const {
-        return bedrockSession.serverAuthBreaking.load();
+        return bedrockSession.serverAuthBreaking;
     }
 
     entity::EntityTracker& GameSession::Entities() {
@@ -161,25 +161,22 @@ namespace perlin {
     }
 
     void GameSession::NoteBrokenSupport(int x, int y, int z, std::vector<std::pair<int, uint16_t>> above) {
-        std::lock_guard lock(blockChanges.supportMutex);
+        std::lock_guard commitLock(chunkPipeline.commitMutex);
         blockChanges.brokenSupports.push_back({x, y, z, std::move(above), std::chrono::steady_clock::now()});
     }
 
     void GameSession::NoteTime(int64_t ticks) {
-        std::lock_guard lock(worldState.timeMutex);
         worldState.timeTotal = ticks >= 0 ? ticks : ((ticks % kTicksPerDay) + kTicksPerDay) % kTicksPerDay;
         worldState.timeAt = SimClock::Now();
     }
 
     void GameSession::NoteClock(int64_t ticks, bool paused) {
-        std::lock_guard lock(worldState.timeMutex);
         worldState.timeTotal = ticks;
         worldState.clockPaused = paused;
         worldState.timeAt = SimClock::Now();
     }
 
     void GameSession::SetEmbeddedPaused(bool paused) {
-        std::lock_guard lock(worldState.timeMutex);
         if (worldState.embeddedPaused == paused)
             return;
         worldState.CommitElapsedTicks();
@@ -187,7 +184,6 @@ namespace perlin {
     }
 
     void GameSession::SetDayCycle(bool running) {
-        std::lock_guard lock(worldState.timeMutex);
         worldState.CommitElapsedTicks();
         worldState.dayCycleRunning = running;
     }

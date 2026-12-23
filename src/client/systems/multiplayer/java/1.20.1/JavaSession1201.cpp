@@ -251,7 +251,6 @@ namespace perlin {
             if (!in.ok || in.Remaining() || !std::isfinite(update.progress))
                 return false;
 
-            std::lock_guard lock(game.serverUi.mutex);
             auto found = game.javaPlay.bossIds.find(key);
             if (found == game.javaPlay.bossIds.end()) {
                 if (action != 0)
@@ -345,7 +344,6 @@ namespace perlin {
                 return false;
 
             if (eid == game.motionState.runtimeId) {
-                std::lock_guard lock(game.statusMutex);
                 std::erase_if(game.playerState.activeEffects, [&](const auto& entry) {
                     return entry.id == int(effect);
                 });
@@ -389,7 +387,7 @@ namespace perlin {
                 game.motionState.javaPassengerCount = static_cast<int>(riders.size());
                 game.motionState.ridingDriver = self == riders.begin();
                 game.motionState.ridingUid = vehicle;
-            } else if (game.motionState.ridingUid.load() == vehicle) {
+            } else if (game.motionState.ridingUid == vehicle) {
                 game.motionState.ridingUid = 0;
                 game.motionState.ridingDriver = false;
                 game.motionState.javaPassengerIndex = 0;
@@ -472,7 +470,6 @@ namespace perlin {
 
         case 0x0f: {
             const auto request = in.Var();
-            std::lock_guard lock(game.worldExtraMutex);
             if (request != game.javaPlay.completionId || !game.javaPlay.completionPending) {
                 in.Raw(in.Remaining());
                 return in.ok;
@@ -553,7 +550,6 @@ namespace perlin {
                 return false;
 
             if (id == game.motionState.runtimeId) {
-                std::lock_guard lock(game.playerState.deathMutex);
                 game.playerState.deathCause = cause;
                 game.playerState.deathPending = true;
             }
@@ -572,7 +568,6 @@ namespace perlin {
             if (!modern::ReadTeamUpdate(in, team))
                 return false;
 
-            std::lock_guard lock(game.serverUi.mutex);
             game.javaPlay.teams.Apply(team);
             game.serverUi.scoreboardCache.Invalidate();
             return true;
@@ -698,7 +693,6 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            std::lock_guard lock(game.worldState.settingsMutex);
             game.worldState.settings.difficulty = difficulty;
             return true;
         }
@@ -743,7 +737,6 @@ namespace perlin {
                 return false;
 
             if (overlay) {
-                std::lock_guard lock(game.statusMutex);
                 game.serverUi.titleText.SetAction(line.text, TitleTextState::Clock::now());
             } else {
                 game.PushRichChat(std::move(line));
@@ -774,10 +767,9 @@ namespace perlin {
             if (!modern::ReadOffers(in, trades))
                 return false;
 
-            std::lock_guard lock(game.statusMutex);
             if (game.javaPlay.inventory.kind == java::WindowKind::Villager &&
                 window == game.javaPlay.inventory.window)
-                game.javaScreens.SetOffersLocked(std::move(trades));
+                game.javaScreens.SetOffers(std::move(trades));
 
             return true;
         }

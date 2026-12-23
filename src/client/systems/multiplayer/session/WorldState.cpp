@@ -14,7 +14,6 @@ namespace perlin::session {
     }
 
     std::string WorldState::Name() const {
-        std::lock_guard lock(settingsMutex);
         return name;
     }
 
@@ -29,16 +28,14 @@ namespace perlin::session {
     }
 
     bool WorldState::IsEmbeddedPaused() const {
-        return embeddedPaused.load();
+        return embeddedPaused;
     }
 
     AdventureSettings WorldState::Adventure() const {
-        std::lock_guard<std::mutex> lk(settingsMutex);
         return adventure;
     }
 
     WorldSettings WorldState::Settings() const {
-        std::lock_guard<std::mutex> lk(settingsMutex);
         return settings;
     }
 
@@ -47,7 +44,7 @@ namespace perlin::session {
     }
 
     bool WorldState::DimensionChanging() const {
-        return dimAckPending.load();
+        return dimAckPending;
     }
 
     float WorldState::RainTarget() const {
@@ -63,7 +60,7 @@ namespace perlin::session {
     }
 
     uint64_t WorldState::Serial() const {
-        return serial.load(std::memory_order_acquire);
+        return serial;
     }
 
     bool WorldState::Hardcore() const {
@@ -71,7 +68,6 @@ namespace perlin::session {
     }
 
     bool WorldState::GetTicks(double& outTicks) const {
-        std::lock_guard lock(timeMutex);
         if (timeTotal < 0)
             return false;
         // Rendering uses the fractional tick. The day counter and pause
@@ -85,7 +81,6 @@ namespace perlin::session {
     }
 
     bool WorldState::GetTime(int64_t& outDay, int& outTicksOfDay) const {
-        std::lock_guard lock(timeMutex);
         if (timeTotal < 0)
             return false;
         const int64_t elapsedTicks = ClockRunning() ? WholeTicks(SimClock::Now() - timeAt) : 0;

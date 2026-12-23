@@ -23,18 +23,11 @@ namespace perlin {
     void GameSession::BeginReplayMode(const std::string& name, uint64_t localRuntimeId, int protocol) {
         cameraEffects.Reset();
         ResetLocalPlayer();
-        {
-            std::lock_guard lock(statusMutex);
-            ResetSessionItemsLocked();
-        }
+        ResetSessionItems();
         observers.replayMode = true;
         playerName = name;
         motionState.runtimeId = localRuntimeId;
-        {
-            std::lock_guard codecLock(connectionState.codecMutex);
-            connectionState.serverProtocol = protocol;
-            connectionState.shieldItemId = -1;
-        }
+        connectionState.codec.store({protocol, -1});
         net::context::SetProtocol(protocol);
         state = State::InGame;
         netLevel.EnableUndo(kReplayUndoBytes);
@@ -81,7 +74,6 @@ namespace perlin {
     }
 
     void GameSession::ReplaySelectSlot(int slot) {
-        std::lock_guard lock(statusMutex);
         inventory.selected = std::clamp(slot, 0, inventory::kHotbarCount - 1);
     }
 

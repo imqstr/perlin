@@ -6,7 +6,6 @@
 #include <atomic>
 #include <chrono>
 #include <deque>
-#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -27,7 +26,8 @@ namespace perlin::session {
         PlayerPose pose;
         uint64_t runtimeId = 0;
         int64_t uniqueId = 0;
-        uint64_t authTick = 0;
+        // The chunk worker logs it.
+        std::atomic<uint64_t> authTick{0};
         uint64_t serverTick = 0;
         int32_t rewindHistorySize = 0;
         float lastAuthPos[3] = {0, 0, 0};
@@ -35,10 +35,7 @@ namespace perlin::session {
         bool haveLastAuthPos = false;
 
         bool pendingTeleportAck = false;
-        uint64_t pendingTeleportSerial = 0;
-        uint64_t movementInputEpoch = 0;
         std::vector<uint32_t> pendingInputFlags;
-        std::mutex pendingInputMutex;
 
         std::chrono::steady_clock::time_point lastSwingAt;
         std::deque<movement::BlockActionData> pendingBlockActions;
@@ -46,16 +43,15 @@ namespace perlin::session {
         std::deque<ServerMotion> serverMotions;
 
         uint64_t movePacketsSent = 0;
-        std::atomic<uint64_t> correctionsReceived{0};
+        uint64_t correctionsReceived = 0;
 
-        std::atomic<int64_t> ridingUid{0};
-        std::atomic<int> javaPassengerIndex{0}, javaPassengerCount{0};
-        std::atomic<bool> ridingDriver{false};
-        std::atomic<uint64_t> predictedVehicleRuntime{0};
+        int64_t ridingUid = 0;
+        int javaPassengerIndex = 0, javaPassengerCount = 0;
+        bool ridingDriver = false;
+        uint64_t predictedVehicleRuntime = 0;
         std::optional<std::array<float, 3>> ownSeatOffset;
         entity::BedrockRiderRotation ownRiderRotation;
 
-        std::mutex vehicleCorrectionMutex;
         std::deque<VehicleCorrection> vehicleCorrections;
     };
 }

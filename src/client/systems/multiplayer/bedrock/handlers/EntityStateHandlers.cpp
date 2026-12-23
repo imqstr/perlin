@@ -20,7 +20,7 @@ namespace perlin {
                    a.geometryJson == b.geometryJson && a.skinRgba == b.skinRgba && a.capeRgba == b.capeRgba;
         }
 
-        // Called with tabMutex held. The game keeps the player's own skin unless the server marks the
+        // The game keeps the player's own skin unless the server marks the
         // one it sends as overriding. A skin without a usable image also gives the player's own back.
         void WearServerSkin(session::ServerUiState& ui, bool overriding,
                             const std::shared_ptr<const entity::SkinData>& skin) {
@@ -40,7 +40,6 @@ namespace perlin {
                 if (r.type == PlayerRecordType::Add) {
                     auto skin = ConvertSkin(r.skinData);
                     game.entities.SetSkin(key, skin);
-                    std::lock_guard<std::mutex> lk(uiState.tabMutex);
                     if (r.entityUniqueId != 0 && r.entityUniqueId == game.motionState.SelfUid())
                         WearServerSkin(uiState, r.skinData.overridingPlayerAppearance, skin);
                     bool found = false;
@@ -63,7 +62,6 @@ namespace perlin {
                         }
                 } else {
                     game.entities.RemoveSkin(key);
-                    std::lock_guard<std::mutex> lk(uiState.tabMutex);
                     uiState.tabPlayers.erase(std::remove_if(uiState.tabPlayers.begin(),
                                                             uiState.tabPlayers.end(),
                                                             [&](const session::TabPlayer& t) {
@@ -78,7 +76,6 @@ namespace perlin {
             const std::string key = UuidKey(p.uuid);
             auto skin = ConvertSkin(p.skin);
             game.entities.SetSkin(key, skin, false);
-            std::lock_guard<std::mutex> lk(game.serverUi.tabMutex);
             for (session::TabPlayer& t : game.serverUi.tabPlayers)
                 if (t.uuid == key) {
                     t.skin = skin;
@@ -231,7 +228,6 @@ namespace perlin {
             }
             {
                 auto effects = game.GetEffects();
-                std::lock_guard lk(player.attrMutex);
                 if (!p.attributes.empty())
                     player.pendingAttributeUpdates.push_back({p.tick, p.attributes, std::move(effects)});
                 for (const PlayerAttributesEntry& a : p.attributes) {
@@ -251,7 +247,6 @@ namespace perlin {
                         a.current > 0.0f && !recent)
                         game.NoteHurt();
                     player.lastHealth = a.current;
-                    std::lock_guard<std::mutex> lk(player.deathMutex);
                     if (a.current > 0.0f && player.deathPending) {
                         player.deathPending = false;
                         player.deathCause.clear();
@@ -275,7 +270,6 @@ namespace perlin {
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId &&
                 p.eventId == EntityEventPacketEventId::DeathAnimation) {
                 Log("bedrock", "own death animation");
-                std::lock_guard<std::mutex> lk(player.deathMutex);
                 if (player.lastHealth <= 0.01f)
                     player.deathPending = true;
             }
@@ -364,7 +358,6 @@ namespace perlin {
                 return;
             glm::dvec3 at{motion.pose.x, motion.pose.y - 0.72, motion.pose.z}; // local pose is eye position
             if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
-                std::lock_guard<std::mutex> lk(game.worldState.settingsMutex);
                 game.worldState.screenAnimation = {GameSession::kTotemScreenAnimation,
                                                    std::chrono::steady_clock::now()};
             } else {

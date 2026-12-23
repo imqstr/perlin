@@ -707,7 +707,6 @@ namespace perlin {
         game.On<UpdateSoftEnumPacket>([&game](const UpdateSoftEnumPacket& p) {
             auto& uiState = game.serverUi;
 
-            std::lock_guard lock(uiState.commandMutex);
             for (ui::CommandInfo& command : uiState.commands)
                 for (auto& overload : command.overloads)
                     for (ui::CommandParam& param : overload) {
@@ -739,7 +738,7 @@ namespace perlin {
                 game.NoteKnockback(p.velocity.x, p.velocity.z);
                 return;
             }
-            if (p.entityRuntimeId != motion.predictedVehicleRuntime.load())
+            if (p.entityRuntimeId != motion.predictedVehicleRuntime)
                 game.entities.SetMotion(p.entityRuntimeId, {p.velocity.x, p.velocity.y, p.velocity.z},
                                         p.onGround);
         });

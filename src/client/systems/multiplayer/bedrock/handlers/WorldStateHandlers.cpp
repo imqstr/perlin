@@ -72,35 +72,32 @@ namespace perlin {
             const bool hasVanilla = std::ranges::any_of(p.itemstates, [](const ItemstatesEntry& item) {
                 return item.name.starts_with("minecraft:");
             });
-            {
-                std::lock_guard lock(game.statusMutex);
-                if (hasVanilla)
-                    std::erase_if(game.inventoryState.itemNames, [](const auto& entry) {
-                        return entry.second == "minecraft:shield";
-                    });
-                for (auto& [name, cooldown] : cooldowns)
-                    game.inventoryState.itemCooldownDefinitions.insert_or_assign(name, std::move(cooldown));
-                for (const ItemstatesEntry& item : p.itemstates)
-                    game.inventoryState.itemNames[item.runtimeId] = item.name;
-                const auto rename = [&game](session::ItemStackInfo& info) {
-                    if (info.name != "minecraft:unknown")
-                        return;
-                    if (const auto it = game.inventoryState.itemNames.find(info.networkId);
-                        it != game.inventoryState.itemNames.end())
-                        info.name = it->second;
-                };
-                session::InventoryView& v = game.inventory;
-                for (std::span<session::ItemStackInfo> group :
-                     {std::span<session::ItemStackInfo>(v.hotbar), std::span<session::ItemStackInfo>(v.main),
-                      std::span<session::ItemStackInfo>(v.armor), std::span<session::ItemStackInfo>(v.craft),
-                      std::span<session::ItemStackInfo>(v.work), std::span<session::ItemStackInfo>(v.horse),
-                      std::span<session::ItemStackInfo>(v.chest)})
-                    for (session::ItemStackInfo& info : group)
-                        rename(info);
-                rename(v.offhand);
-                rename(v.output);
-                rename(v.cursor);
-            }
+            if (hasVanilla)
+                std::erase_if(game.inventoryState.itemNames, [](const auto& entry) {
+                    return entry.second == "minecraft:shield";
+                });
+            for (auto& [name, cooldown] : cooldowns)
+                game.inventoryState.itemCooldownDefinitions.insert_or_assign(name, std::move(cooldown));
+            for (const ItemstatesEntry& item : p.itemstates)
+                game.inventoryState.itemNames[item.runtimeId] = item.name;
+            const auto rename = [&game](session::ItemStackInfo& info) {
+                if (info.name != "minecraft:unknown")
+                    return;
+                if (const auto it = game.inventoryState.itemNames.find(info.networkId);
+                    it != game.inventoryState.itemNames.end())
+                    info.name = it->second;
+            };
+            session::InventoryView& v = game.inventory;
+            for (std::span<session::ItemStackInfo> group :
+                 {std::span<session::ItemStackInfo>(v.hotbar), std::span<session::ItemStackInfo>(v.main),
+                  std::span<session::ItemStackInfo>(v.armor), std::span<session::ItemStackInfo>(v.craft),
+                  std::span<session::ItemStackInfo>(v.work), std::span<session::ItemStackInfo>(v.horse),
+                  std::span<session::ItemStackInfo>(v.chest)})
+                for (session::ItemStackInfo& info : group)
+                    rename(info);
+            rename(v.offhand);
+            rename(v.output);
+            rename(v.cursor);
             if (hasVanilla) {
                 int32_t shield = -1;
                 for (const ItemstatesEntry& item : p.itemstates)
@@ -108,7 +105,7 @@ namespace perlin {
                         shield = item.runtimeId;
                         break;
                     }
-                game.connectionState.shieldItemId.store(shield, std::memory_order_relaxed);
+                game.connectionState.SetShieldItem(shield);
                 net::context::UpdateBoundShieldItemID(shield);
                 net::context::SetShieldItemID(shield);
             }
@@ -251,7 +248,6 @@ namespace perlin {
                 }
                 list.push_back(std::move(info));
             }
-            std::lock_guard lock(uiState.commandMutex);
             uiState.commands = std::move(list);
             uiState.commandVersion++;
         });

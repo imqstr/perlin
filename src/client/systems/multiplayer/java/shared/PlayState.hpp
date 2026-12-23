@@ -88,7 +88,6 @@ namespace perlin::java {
         java::v1122::AdvancementState advancements1122;
         std::map<std::string, int64_t> bossIds;
         int64_t bossSerial = 0;
-        std::map<int, int> cooldowns1122;
         std::map<uint64_t, std::pair<std::string, std::string>> commandMinecarts;
         std::array<std::optional<java::Slot>, 110> slotViewCache;
         bool serverClosed = false;
@@ -100,7 +99,7 @@ namespace perlin::java {
         std::map<std::string, int32_t> statistics;
         uint64_t cameraEntity = 0;
         std::map<uint64_t, std::chrono::steady_clock::time_point> lightning;
-        // Firework attachment metadata, guarded by worldExtraMutex.
+        // Firework attachment metadata.
         std::set<uint64_t> attachedRockets;
         std::optional<std::string> completionPending;
         std::optional<std::pair<std::string, std::vector<std::string>>> completion;

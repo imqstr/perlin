@@ -44,6 +44,9 @@ namespace perlin::session {
         bool attackCooldown = false;
         bool everyUseSlows = false;
         bool settlesUseInTick = false;
+        bool emotes = false;
+        // The enchantment's numeric ID.
+        int depthStrider = 8;
         int bottomY, topY;
     };
 

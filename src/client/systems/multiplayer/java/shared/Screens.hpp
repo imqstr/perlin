@@ -45,15 +45,15 @@ namespace perlin::java {
         void CancelPack();
         bool RequestStatistics();
         void MenuButton(uint8_t window, int button, std::string_view choice);
-        void SetOffersLocked(std::vector<java::Trade> offers);
+        void SetOffers(std::vector<java::Trade> offers);
         std::vector<perlin::session::ItemStackInfo> RecipePreview(size_t cycle);
         void SetRecipeBookOpen(bool open);
         std::shared_ptr<const java::v763::AdvancementTree> AdvancementTree1201();
         void SetAdvancementsOpen(bool open, const std::string& tab = {});
         bool RequestCompletion(const std::string& text);
         std::optional<std::pair<std::string, std::vector<std::string>>> TakeCompletion();
-        void WindowOpenedLocked();
-        void WindowChangedLocked(bool serverResult = false);
+        void WindowOpened();
+        void WindowChanged(bool serverResult = false);
         bool HandleCustomPayload(const std::string& channel, java::Reader& in);
         void OfferResourcePack(const std::string& url, const std::string& hash, bool required = false,
                                const std::string& prompt = {});
@@ -99,14 +99,14 @@ namespace perlin::java {
 
         friend class perlin::GameSession;
         explicit Screens(GameSession& game);
-        void SendAnvilNameLocked();
+        void SendAnvilName();
         std::string DisplayName(const java::Slot& s) const;
         const std::vector<java::Slot>& CreativeStacks(int tab);
         java::Slot CatalogSlot(int index);
-        void SyncCreativeLocked();
+        void SyncCreative();
         bool SendCreativeSlotRaw(int slot, const java::Slot& item);
-        void DropCreativeLocked(const java::Slot& stack);
-        uint32_t PushFormLocked(LocalForm form, const std::string& json);
+        void DropCreative(const java::Slot& stack);
+        uint32_t PushForm(LocalForm form, const std::string& json);
         void ShowCommandBlock(java::CommandBlockEdit edit);
         void SpectatorPlayers(const std::vector<std::string>& names);
         void SpectatorTeams();

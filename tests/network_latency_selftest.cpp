@@ -84,17 +84,12 @@ static void CheckReceiveTotals() {
     session::NetworkStats stats;
     CHECK(stats.ReceiveTotals().packets == 0);
     CHECK(stats.PacketCounts().empty());
-    std::thread dispatch([&] {
-        for (uint32_t i = 1; i <= 1000; ++i)
-            stats.ReceivedBedrockPacket(i, 7);
-    });
-    for (int i = 0; i < 1000; ++i) {
-        const auto snapshot = stats.ReceiveTotals();
-        CHECK(snapshot.bytes == snapshot.packets * 7);
-        CHECK(snapshot.lastId == snapshot.packets);
+    for (uint32_t i = 1; i <= 1000; ++i) {
+        CHECK(stats.ReceivedBedrockPacket(i, 7) == 1);
+        CHECK(stats.ReceiveTotals().bytes == uint64_t{i} * 7);
+        CHECK(stats.ReceiveTotals().lastId == i);
     }
-    dispatch.join();
-    stats.ReceivedBedrockPacket(42, 3);
+    CHECK(stats.ReceivedBedrockPacket(42, 3) == 2);
     const auto totals = stats.ReceiveTotals();
     CHECK(totals.packets == 1001 && totals.bytes == 7003 && totals.lastId == 42);
     const auto counts = stats.PacketCounts();

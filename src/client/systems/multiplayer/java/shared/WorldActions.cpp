@@ -20,7 +20,6 @@
 #include <utility>
 #include <vector>
 #include <iterator>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -314,17 +313,14 @@ namespace perlin {
     }
 
     java::BorderBounds java::WorldActions::Border() const {
-        std::lock_guard lock(game.worldExtraMutex);
         return game.javaPlay.border.Bounds(java::WorldBorder::Clock::now());
     }
 
     std::map<std::string, int32_t> java::WorldActions::Statistics() const {
-        std::lock_guard lock(game.worldExtraMutex);
         return game.javaPlay.statistics;
     }
 
     std::string java::WorldActions::ServerBrand() const {
-        std::lock_guard lock(game.worldExtraMutex);
         return game.javaPlay.plugins.brand;
     }
 
@@ -335,13 +331,11 @@ namespace perlin {
     std::pair<std::string, std::string> java::WorldActions::TabDecoration() const {
         auto& uiState = game.serverUi;
 
-        std::lock_guard lock(uiState.tabMutex);
         return {uiState.javaTabHeader, uiState.javaTabFooter};
     }
 
     std::vector<perlin::session::TabPlayer> java::WorldActions::TabPlayers() const {
         auto players = game.serverUi.PlayerList();
-        std::lock_guard lock(game.serverUi.mutex);
         auto key = [&](const perlin::session::TabPlayer& p) {
             auto* team = game.javaPlay.teams.Find(p.name);
             return std::tuple(p.javaGameMode == 3, team ? team->id : std::string{}, p.name);
@@ -359,7 +353,6 @@ namespace perlin {
         auto& player = game.playerState;
 
         if (eid == game.motionState.runtimeId) {
-            std::lock_guard lock(player.attrMutex);
             const auto flag = proto::FlagsMetadataFlags2::Sleeping;
             if (asleep)
                 player.ownFlagWords[1] |= flag;
@@ -432,7 +425,6 @@ namespace perlin {
         }
         if (e.name.empty())
             return std::nullopt;
-        std::lock_guard lock(uiState.mutex);
         // RendererLivingEntity.canRenderName for another player: a team decides alone;
         // without a team the player must be visible and carry no passenger.
         const auto* team = play.teams.Find(e.name);
@@ -472,7 +464,6 @@ namespace perlin {
         const bool local = eid == game.motionState.runtimeId;
         uint64_t flags = known ? e.flags : 0;
         if (local) {
-            std::lock_guard lock(player.attrMutex);
             flags = player.ownFlagWords[0];
         }
         uint64_t touched = 0;
@@ -496,14 +487,13 @@ namespace perlin {
                 setFlag(entity::flag::UsingItem, active);
                 if (!local) {
                     entities.SetProperty(eid, "java_active_hand", (field.integer & 2) ? 1.f : 0.f);
-                } else if (player.serverUsingItem.exchange(active) && !active) {
+                } else if (std::exchange(player.serverUsingItem, active) && !active) {
                     player.serverStoppedUsingItem = true;
                 }
                 break;
             }
             case Kind::Air:
                 if (local) {
-                    std::lock_guard lock(game.statusMutex);
                     player.vitals.air = std::max(0, field.integer);
                 }
                 break;
@@ -511,7 +501,6 @@ namespace perlin {
                 if (!std::isfinite(field.real))
                     break;
                 if (local) {
-                    std::lock_guard lock(game.statusMutex);
                     player.vitals.health = std::max(0.f, field.real);
                 } else
                     entities.SetHealth(eid, field.real);
@@ -569,7 +558,6 @@ namespace perlin {
                 entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(field.integer & 7));
                 break;
             case Kind::RocketTarget: {
-                std::lock_guard lock(game.worldExtraMutex);
                 if (field.integer > 0 && uint64_t(field.integer) == game.motionState.runtimeId)
                     play.attachedRockets.insert(eid);
                 else
@@ -590,7 +578,6 @@ namespace perlin {
                 break;
             case Kind::CommandText:
             case Kind::CommandOutput: {
-                std::lock_guard lock(game.worldExtraMutex);
                 auto& [command, output] = play.commandMinecarts[eid];
                 (field.kind == Kind::CommandText ? command : output) = field.text;
                 break;
@@ -600,7 +587,6 @@ namespace perlin {
         if (!touched)
             return;
         if (local) {
-            std::lock_guard lock(player.attrMutex);
             player.ownFlagWords[0] = (player.ownFlagWords[0] & ~touched) | (flags & touched);
             player.ownFlagWordsKnown[0] = true;
         } else
@@ -609,7 +595,6 @@ namespace perlin {
 
     using java_session_detail::SkinCacheKey;
 
-    // Called with tabMutex held. Skin results are published on the session thread, not an HTTP worker.
     void java::WorldActions::PublishSkin(const std::string& uuid,
                                          const std::shared_ptr<const entity::SkinData>& data) {
         if (!data)
@@ -685,7 +670,6 @@ namespace perlin {
             it = play.skinJobs.erase(it);
             if (!result)
                 continue;
-            std::lock_guard lock(game.serverUi.tabMutex);
             auto current = play.skinRequests.find(request.uuid);
             if (current == play.skinRequests.end() || current->second != request.textures)
                 continue;
@@ -702,7 +686,6 @@ namespace perlin {
                 continue;
             if (auto cached = play.skinCache.find(SkinCacheKey(request.textures));
                 cached != play.skinCache.end()) {
-                std::lock_guard lock(game.serverUi.tabMutex);
                 PublishSkin(request.uuid, cached->second);
                 continue;
             }
@@ -736,7 +719,6 @@ namespace perlin {
     }
 
     bool java::WorldActions::Allied(const std::string& member) const {
-        std::lock_guard lock(game.serverUi.mutex);
         const auto* own = game.javaPlay.teams.Find(game.playerName);
         return own && game.javaPlay.teams.Find(member) == own;
     }

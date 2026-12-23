@@ -99,6 +99,8 @@ namespace perlin::session {
         .playerModel = PlayerModel::Bedrock,
         .dueTicks = dueBedrockTicks,
         .easesEyeHeight = true,
+        .emotes = true,
+        .depthStrider = 7,
         .bottomY = -64,
         .topY = 319,
     };

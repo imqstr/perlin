@@ -79,15 +79,6 @@ namespace perlin::entity {
         return e.isPlayer && e.emote.Start(id, SimClock::Now());
     }
 
-    void EntityTracker::ClearServerAnimations() {
-        localServerAnimations.clear();
-        localEmote = {};
-        for (auto [handle, actor] : actors->world.view<Actor>().each()) {
-            actor.serverAnimations.clear();
-            actor.emote = {};
-        }
-    }
-
     void EntityTracker::AttachSkin(Actor& e) {
         if (!e.isPlayer)
             return;

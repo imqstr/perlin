@@ -1,10 +1,8 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/bedrock/inventory/Actions.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
-#include "network/java/1.12.2/Java1122Registry.hpp"
 #include "world/item/Items.hpp"
 #include <algorithm>
-#include <mutex>
 #include <utility>
 
 namespace perlin {
@@ -44,27 +42,22 @@ namespace perlin {
     }
 
     bool GameSession::TakeChestOpened() {
-        std::lock_guard lock(statusMutex);
         return std::exchange(inventoryWindow.chestJustOpened, false);
     }
 
     bool GameSession::TakeWorkbenchOpened() {
-        std::lock_guard lock(statusMutex);
         return std::exchange(inventoryWindow.workbenchJustOpened, false);
     }
 
     GameSession::CreativeCatalog GameSession::Creative() const {
-        std::lock_guard lock(statusMutex);
         return creative;
     }
 
     uint32_t GameSession::CreativeVersion() const {
-        std::lock_guard lock(statusMutex);
         return creative.version;
     }
 
     bool GameSession::TakeHorseOpened() {
-        std::lock_guard lock(statusMutex);
         return std::exchange(inventoryState.horseJustOpened, false);
     }
 
@@ -73,7 +66,6 @@ namespace perlin {
             return javaInventory.Recipes(side);
 
         const bool filterLocked = inventoryState.RecipeBookUsesUnlocks();
-        std::lock_guard lock(statusMutex);
         std::vector<RecipeEntry> out;
         std::vector<bool> unlocked;
         std::map<std::string, size_t> byKey;
@@ -144,22 +136,18 @@ namespace perlin {
     }
 
     void GameSession::ReadEquipment(EquipmentSnapshot<ItemStackInfo>& out) const {
-        std::lock_guard lock(statusMutex);
         CopyEquipmentInto(inventory, out);
     }
 
     std::array<GameSession::ItemStackInfo, 4> GameSession::GetArmor() const {
-        std::lock_guard lock(statusMutex);
         return CopyArmor<ItemStackInfo>(inventory);
     }
 
     GameSession::ItemStackInfo GameSession::GetArmorItem(unsigned slot) const {
-        std::lock_guard lock(statusMutex);
         return slot < 4 ? inventory.armor[slot] : ItemStackInfo{};
     }
 
     int64_t GameSession::InventoryHorseEntity() const {
-        std::lock_guard lock(statusMutex);
         return inventory.horseEntity;
     }
 
@@ -168,7 +156,7 @@ namespace perlin {
     }
 
     bool GameSession::UsingOffhand() const {
-        return useOffhand.load();
+        return useOffhand;
     }
 
     void GameSession::SetAttackOffhand(bool v) {
@@ -176,27 +164,22 @@ namespace perlin {
     }
 
     bool GameSession::WorkbenchOpen() const {
-        std::lock_guard lock(statusMutex);
         return inventoryWindow.workbenchOpen;
     }
 
     bool GameSession::ChestOpen() const {
-        std::lock_guard lock(statusMutex);
         return inventory.chestOpen || inventory.furnaceKind >= 0;
     }
 
     bool GameSession::HorseOpen() const {
-        std::lock_guard lock(statusMutex);
         return inventory.horseOpen;
     }
 
     bool GameSession::InventoryIsOpen() const {
-        std::lock_guard lock(statusMutex);
         return inventoryWindow.open;
     }
 
     std::vector<std::string> GameSession::ItemNameList() {
-        std::lock_guard<std::mutex> lk(statusMutex);
         std::vector<std::string> out;
         out.reserve(inventoryState.itemNames.size());
         for (const auto& [id, name] : inventoryState.itemNames)
@@ -204,15 +187,15 @@ namespace perlin {
         return out;
     }
 
-    void GameSession::ResetSessionItemsLocked() {
+    void GameSession::ResetSessionItems() {
         previewOffhand = false;
         inventoryState.ResetRevisions();
         inventoryState.itemCooldowns.Clear();
-        inventoryState.ResetContainerStateLocked();
-        inventoryState.ForgetInventoryRequestsLocked(false);
+        inventoryState.ResetContainerState();
+        inventoryState.ForgetInventoryRequests(false);
     }
 
-    void GameSession::ResetCreativeCatalogLocked() {
+    void GameSession::ResetCreativeCatalog() {
         inventoryState.recipeUnlocks.Clear();
         creative.groups.clear();
         creative.items.clear();
@@ -221,29 +204,14 @@ namespace perlin {
     }
 
     GameSession::InventoryView GameSession::GetInventory() const {
-        std::lock_guard lock(statusMutex);
         return inventory;
     }
 
     void GameSession::TickItemCooldowns() {
-        std::lock_guard lock(statusMutex);
         inventoryState.itemCooldowns.Tick();
-        for (auto it = javaPlay.cooldowns1122.begin(); it != javaPlay.cooldowns1122.end();) {
-            if (--it->second <= 0)
-                it = javaPlay.cooldowns1122.erase(it);
-            else
-                ++it;
-        }
     }
 
     int32_t GameSession::ItemCooldownTicks(std::string_view itemName) const {
-        std::lock_guard lock(statusMutex);
-        if (IsJava1122()) {
-            for (const auto& [id, ticks] : javaPlay.cooldowns1122)
-                if (java::v1122::ItemName(id, 0) == itemName)
-                    return ticks;
-            return 0;
-        }
         const auto it = inventoryState.itemCooldownDefinitions.find(itemName);
         return it == inventoryState.itemCooldownDefinitions.end()
                    ? 0
@@ -251,9 +219,6 @@ namespace perlin {
     }
 
     float GameSession::ItemCooldownProgress(std::string_view itemName) const {
-        if (IsJava1122())
-            return 0.0f; // seems that java 1.12.2 does not expose progress and instead sends remaining ticks
-        std::lock_guard lock(statusMutex);
         const auto it = inventoryState.itemCooldownDefinitions.find(itemName);
         if (it == inventoryState.itemCooldownDefinitions.end())
             return 0.0f;
@@ -261,9 +226,6 @@ namespace perlin {
     }
 
     bool GameSession::ItemUseOnCooldown(std::string_view itemName) const {
-        if (IsJava1122())
-            return ItemCooldownTicks(itemName) > 0;
-        std::lock_guard lock(statusMutex);
         const auto it = inventoryState.itemCooldownDefinitions.find(itemName);
         return it != inventoryState.itemCooldownDefinitions.end() &&
                it->second.type == itemcooldown::Type::Use &&
@@ -271,7 +233,6 @@ namespace perlin {
     }
 
     bool GameSession::ItemAttackOnCooldown(std::string_view itemName) const {
-        std::lock_guard lock(statusMutex);
         const auto it = inventoryState.itemCooldownDefinitions.find(itemName);
         return it != inventoryState.itemCooldownDefinitions.end() &&
                it->second.type == itemcooldown::Type::Attack &&
@@ -279,12 +240,6 @@ namespace perlin {
     }
 
     bool GameSession::HeldItemUseOnCooldown() const {
-        if (IsJava1122()) {
-            std::lock_guard lock(statusMutex);
-            return javaPlay.cooldowns1122.contains(
-                javaPlay.inventory.player[useOffhand ? 45 : 36 + std::clamp(inventory.selected, 0, 8)].id);
-        }
-        std::lock_guard lock(statusMutex);
         const int selected = std::clamp(inventory.selected, 0, 8);
         if (gameEdition() == SessionEdition::Java) {
             const auto& item = useOffhand ? inventory.offhand : inventory.hotbar[selected];
@@ -293,18 +248,16 @@ namespace perlin {
 
         const ItemV4& item = useOffhand ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
                                         : inventoryState.inventoryRaw[selected];
-        return inventoryState.ItemOnCooldownLocked(item, itemcooldown::Type::Use);
+        return inventoryState.ItemOnCooldown(item, itemcooldown::Type::Use);
     }
 
     bool GameSession::HeldItemIsChargedCrossbow() const {
-        std::lock_guard lock(statusMutex);
         const auto& item =
             useOffhand ? inventory.offhand : inventory.hotbar[std::clamp(inventory.selected, 0, 8)];
         return IsChargedCrossbow(item, inventoryState.itemNames);
     }
 
     bool GameSession::CanStartUsingHeldItem(bool inWaterOrRain) const {
-        std::lock_guard lock(statusMutex);
         const int selected = std::clamp(inventory.selected, 0, 8);
         const auto& item = useOffhand ? inventory.offhand : inventory.hotbar[selected];
         if (item.Empty())
@@ -336,7 +289,6 @@ namespace perlin {
     }
 
     int GameSession::HeldItemEnchantLevel(int id) const {
-        std::lock_guard lock(statusMutex);
         const int selected = std::clamp(inventory.selected, 0, 8);
         if (gameEdition() == SessionEdition::Java) {
             for (const auto& [enchant, level] : inventory.hotbar[selected].enchants)
@@ -360,18 +312,15 @@ namespace perlin {
     }
 
     int GameSession::WaterWalkSpeedEnchant() const {
-        std::lock_guard lock(statusMutex);
         int level = 0;
-        const int enchantment = gameEdition() == SessionEdition::Java ? 8 : 7;
         for (const auto& item : inventory.armor)
             for (const auto& [id, enchantLevel] : item.enchants)
-                if (id == enchantment)
+                if (id == Rules().depthStrider)
                     level = std::max(level, enchantLevel);
         return level;
     }
 
     int GameSession::SoulSpeedEnchant() const {
-        std::lock_guard lock(statusMutex);
         int level = 0;
 
         for (const auto& [id, enchantLevel] : inventory.armor[3].enchants)
@@ -381,7 +330,6 @@ namespace perlin {
     }
 
     int GameSession::SwiftSneakEnchant() const {
-        std::lock_guard lock(statusMutex);
         int level = 0;
 
         for (const auto& [id, enchantLevel] : inventory.armor[2].enchants)

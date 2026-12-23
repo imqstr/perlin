@@ -7,7 +7,6 @@
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
-#include <mutex>
 #include <utility>
 #include <chrono>
 #include <thread>
@@ -56,17 +55,11 @@ namespace perlin {
         ResetPlayExtras(true);
         ClearSkinRequests();
         game.blockChanges.crackStates.clear();
-        {
-            std::lock_guard lock(game.serverUi.tabMutex);
-            game.serverUi.tabPlayers.clear();
-            game.serverUi.chatCompletions.clear();
-            game.serverUi.javaTabHeader.clear();
-            game.serverUi.javaTabFooter.clear();
-        }
-        {
-            std::lock_guard lock(game.playerState.attrMutex);
-            game.javaPlayer.ResetAttributesLocked();
-        }
+        game.serverUi.tabPlayers.clear();
+        game.serverUi.chatCompletions.clear();
+        game.serverUi.javaTabHeader.clear();
+        game.serverUi.javaTabFooter.clear();
+        game.javaPlayer.ResetAttributes();
         sprintState.reset();
         blocksKnown.fill(false);
         creativeSnapshot = {};
@@ -75,34 +68,29 @@ namespace perlin {
         game.javaSession->ResetMovement();
         ResetMovementHistory();
         game.motionState.DismountJava();
-        {
-            std::lock_guard lock(game.worldExtraMutex);
-            ResetWorldExtras();
-        }
+        ResetWorldExtras();
         scoreIds.clear();
         teamWarningAt = {};
-        {
-            std::lock_guard lock(game.serverUi.mutex);
-            teams.Clear();
-            game.serverUi.bossBars.clear();
-            bossIds.clear();
-            bossSerial = 0;
-            displayObjectives = {};
-            game.serverUi.objectives.clear();
-            game.serverUi.scoreValues.clear();
-            game.serverUi.sidebarObjective.clear();
-            game.serverUi.scoreboardCache.Invalidate();
-        }
-        {
-            std::lock_guard lock(game.statusMutex);
-            inventory = {};
-            game.javaSession->Rules().prepareInventory(inventory);
-            creativeTabs = {};
-            cooldowns1122.clear();
-            slotViewCache = {};
-            game.javaInventory.ResetWindowLocked();
-            serverClosed = false;
-        }
+        teams.Clear();
+        game.serverUi.bossBars.clear();
+        bossIds.clear();
+        bossSerial = 0;
+        displayObjectives = {};
+        game.serverUi.objectives.clear();
+        game.serverUi.scoreValues.clear();
+        game.serverUi.sidebarObjective.clear();
+        game.serverUi.scoreboardCache.Invalidate();
+        inventory = {};
+        game.javaSession->Rules().prepareInventory(inventory);
+        creativeTabs = {};
+        game.inventoryState.itemCooldowns.Clear();
+        slotViewCache = {};
+        game.javaInventory.ResetWindow();
+        serverClosed = false;
+        game.inventoryState.itemCooldowns.Clear();
+        slotViewCache = {};
+        game.javaInventory.ResetWindow();
+        serverClosed = false;
     }
 
     void java::PlayState::ResetPlayExtras(bool newConnection) {
@@ -111,7 +99,6 @@ namespace perlin {
         for (const auto& [eid, at] : lightning)
             game.entities.RemoveRuntime(eid);
         lightning.clear();
-        std::lock_guard lock(game.worldExtraMutex);
         border = {};
         combat = {};
         attachedRockets.clear();
@@ -125,7 +112,7 @@ namespace perlin {
     }
 
     void java::PlayState::PrepareProtocol(java::Version version) {
-        game.connectionState.serverProtocol = static_cast<int>(version);
+        game.connectionState.SetProtocol(static_cast<int>(version));
         game.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
         game.loadProgress.grantedRadius = game.loadProgress.chunkRadius;
         ResetConnection();

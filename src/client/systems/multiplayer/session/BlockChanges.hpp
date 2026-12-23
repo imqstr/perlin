@@ -1,17 +1,13 @@
 #pragma once
 #include "client/systems/multiplayer/session/Views.hpp"
-#include <atomic>
 #include <chrono>
-#include <mutex>
 #include <optional>
 #include <vector>
 
 namespace perlin::session {
     struct BlockChanges {
-        std::atomic<bool> itemUseOnActive{false};
+        bool itemUseOnActive = false;
         int itemUseDest[3] = {0, 0, 0};
-        mutable std::mutex placeMutex;
-        PendingPlace pendingPlace;
 
         struct PredictedPlace {
             int x = 0, y = 0, z = 0;
@@ -19,8 +15,6 @@ namespace perlin::session {
             std::chrono::steady_clock::time_point at;
             uint64_t generation = 0;
         };
-        std::mutex predictMutex;
-        std::vector<PredictedPlace> predictedPlaces;
 
         struct CrackState {
             int x = 0, y = 0, z = 0;
@@ -40,7 +34,12 @@ namespace perlin::session {
             std::vector<std::pair<int, uint16_t>> above;
             std::chrono::steady_clock::time_point at;
         };
+
+        // Guarded by the chunk commit lock: the chunk worker answers the player's changes.
+        PendingPlace pendingPlace;
+        std::vector<PredictedPlace> predictedPlaces;
         std::vector<BrokenSupport> brokenSupports;
-        std::mutex supportMutex;
+        std::vector<int32_t> unknownBlocks;
+        unsigned confirmationLogs = 0;
     };
 }

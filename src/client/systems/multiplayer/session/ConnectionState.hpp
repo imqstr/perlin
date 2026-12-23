@@ -1,12 +1,13 @@
 #pragma once
 #include "client/systems/input/InputDevice.hpp"
+#include "client/systems/multiplayer/session/ConnectionReport.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "network/FriendWorld.hpp"
+#include "network/Stream.hpp"
 #include "network/XboxAuth.hpp"
 #include <atomic>
 #include <future>
-#include <mutex>
 #include <memory>
 #include <string>
 #include <thread>
@@ -20,17 +21,15 @@ namespace perlin::session {
         std::future<std::pair<bool, std::string>> authTask;
         std::atomic<bool> cancelled{false};
         std::atomic<bool> transferring{false};
-        std::atomic<bool> transferRequested{false};
-        std::atomic<bool> reconnectRequested{false};
+        bool transferRequested = false;
+        bool reconnectRequested = false;
         std::thread transferThread;
 
-        std::mutex updateMutex;
         std::string transferHost;
         uint16_t transferPort = 0;
         std::string lastHost;
         uint16_t lastPort = 0;
-        mutable std::mutex disconnectMutex;
-        DisconnectInfo disconnectInfo;
+        ConnectionReport report;
 
         std::shared_ptr<friendworld::Lease> friendLease;
         xbox::Credentials onlineCreds;
@@ -40,15 +39,24 @@ namespace perlin::session {
         std::string serverAddress;
         std::string gameVersion;
         // The device the player uses now. The next login reports it.
-        std::atomic<InputDevice> inputDevice{InputDevice::Mouse};
+        InputDevice inputDevice = InputDevice::Mouse;
         int protocolOverride = 0;
-        std::atomic<bool> joinOlderServers{true};
+        bool joinOlderServers = true;
         std::string versionOverride;
 
-        // PacketCodecSettings reads the protocol and the shield ID as one snapshot. A writer that
-        // changes both holds codecMutex; a write of one field alone cannot tear the pair.
-        mutable std::mutex codecMutex;
-        std::atomic<int> serverProtocol{0};
-        std::atomic<int32_t> shieldItemId{-1};
+        // The owner of the session writes it. The chunk worker reads it to encode its replies.
+        std::atomic<net::context::Settings> codec{net::context::Settings{}};
+
+        int Protocol() const {
+            return codec.load().protocol;
+        }
+
+        void SetProtocol(int protocol) {
+            codec.store({protocol, codec.load().shieldItemId});
+        }
+
+        void SetShieldItem(int32_t id) {
+            codec.store({codec.load().protocol, id});
+        }
     };
 }

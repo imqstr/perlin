@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <mutex>
 #include <optional>
 
 namespace perlin {
@@ -31,27 +30,18 @@ namespace perlin {
         std::vector<movement::BlockActionData> actions;
         if (input.hasBlockAction)
             actions.push_back(input.blockAction);
-        size_t pendingFlagCount = 0, pendingActionCount = 0;
-        uint64_t inputEpoch = 0, teleportSerial = 0;
-        bool acknowledgeTeleport = false;
-        {
-            std::lock_guard lock(motion.pendingInputMutex);
-            inputEpoch = motion.movementInputEpoch;
-            pendingFlagCount = motion.pendingInputFlags.size();
-            for (uint32_t id : motion.pendingInputFlags)
-                add(id);
-            acknowledgeTeleport = motion.pendingTeleportAck;
-            teleportSerial = motion.pendingTeleportSerial;
-            if (acknowledgeTeleport)
-                add(InputFlag::HandledTeleport);
-            if (!motion.pendingBlockActions.empty()) {
-                const uint32_t group = motion.pendingBlockActions.front().group;
-                for (const auto& action : motion.pendingBlockActions) {
-                    if (action.group != group)
-                        break;
-                    actions.push_back(action);
-                    ++pendingActionCount;
-                }
+        for (uint32_t id : motion.pendingInputFlags)
+            add(id);
+        if (motion.pendingTeleportAck)
+            add(InputFlag::HandledTeleport);
+        size_t pendingActionCount = 0;
+        if (!motion.pendingBlockActions.empty()) {
+            const uint32_t group = motion.pendingBlockActions.front().group;
+            for (const auto& action : motion.pendingBlockActions) {
+                if (action.group != group)
+                    break;
+                actions.push_back(action);
+                ++pendingActionCount;
             }
         }
         const bool hasAction = !actions.empty();
@@ -132,22 +122,15 @@ namespace perlin {
         motion.authTick = packet.tick;
         if (!game.bedrockSession.Transmit(PlayerAuthInputPacket::kId, body, true))
             return false;
-        {
-            std::lock_guard lock(motion.pendingInputMutex);
-            if (inputEpoch != motion.movementInputEpoch)
-                return false;
-            motion.pendingInputFlags.erase(motion.pendingInputFlags.begin(),
-                                           motion.pendingInputFlags.begin() + pendingFlagCount);
-            for (size_t i = 0; i < pendingActionCount; ++i)
-                motion.pendingBlockActions.pop_front();
-            if (acknowledgeTeleport && teleportSerial == motion.pendingTeleportSerial)
-                motion.pendingTeleportAck = false;
-            std::copy(std::begin(input.position), std::end(input.position), std::begin(motion.lastAuthPos));
-            motion.lastAuthHead[0] = packet.position.x;
-            motion.lastAuthHead[1] = packet.position.y;
-            motion.lastAuthHead[2] = packet.position.z;
-            motion.haveLastAuthPos = true;
-        }
+        motion.pendingInputFlags.clear();
+        for (size_t i = 0; i < pendingActionCount; ++i)
+            motion.pendingBlockActions.pop_front();
+        motion.pendingTeleportAck = false;
+        std::copy(std::begin(input.position), std::end(input.position), std::begin(motion.lastAuthPos));
+        motion.lastAuthHead[0] = packet.position.x;
+        motion.lastAuthHead[1] = packet.position.y;
+        motion.lastAuthHead[2] = packet.position.z;
+        motion.haveLastAuthPos = true;
         if (motion.movePacketsSent < 3 || motion.movePacketsSent % 200 == 0)
             Log("move", "input #{} tick={} eye=({},{},{}) move=({},{}) flags={}", motion.movePacketsSent,
                 packet.tick, packet.position.x, packet.position.y, packet.position.z, packet.moveVector.x,
@@ -173,7 +156,6 @@ namespace perlin {
         proto::ClientMovementPredictionSyncPacket packet;
         {
             const auto& player = game.playerState;
-            std::lock_guard lock(player.attrMutex);
             const auto attribute = [&](const char* name) -> std::optional<float> {
                 const auto found = player.ownAttributes.find(name);
                 if (found == player.ownAttributes.end() || !std::isfinite(found->second))
@@ -229,11 +211,8 @@ namespace perlin {
                 SendBreakTransaction(bx, by, bz, face);
             return ok;
         }
-        {
-            std::lock_guard lock(motion.pendingInputMutex);
-            if (motion.pendingBlockActions.size() < 64)
-                motion.pendingBlockActions.push_back({action, bx, by, bz, face, motion.blockActionGroup});
-        }
+        if (motion.pendingBlockActions.size() < 64)
+            motion.pendingBlockActions.push_back({action, bx, by, bz, face, motion.blockActionGroup});
         return true;
     }
 
@@ -264,11 +243,8 @@ namespace perlin {
         packet.transaction.transactionType = proto::TransactionTransactionType::ItemUse;
         proto::TransactionUseItem use;
         int selected = 0;
-        {
-            std::lock_guard lock(game.statusMutex);
-            selected = std::clamp(game.inventory.selected, 0, 8);
-            use.heldItem = game.inventoryState.inventoryRaw[selected];
-        }
+        selected = std::clamp(game.inventory.selected, 0, 8);
+        use.heldItem = game.inventoryState.inventoryRaw[selected];
         use.actionType = proto::TransactionUseItemActionType::BreakBlock;
         use.triggerType = proto::TransactionUseItemTriggerType::PlayerInput;
         use.blockPosition = {bx, by, bz};

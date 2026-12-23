@@ -11,12 +11,10 @@
 #include "client/systems/multiplayer/GuiDataState.hpp"
 
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <deque>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -32,7 +30,6 @@ namespace perlin::session {
         std::vector<LocatorWaypoint> LocatorWaypoints() const;
         std::map<int64_t, std::optional<glm::vec3>> TrackedPlayerLocations() const;
         uint32_t CommandsVersion() const;
-        bool TryCommands(std::vector<ui::CommandInfo>& out, uint32_t& version) const;
         size_t PlayerCount() const;
         std::vector<ui::CommandInfo> Commands() const;
         std::vector<TabPlayer> PlayerList() const;
@@ -50,7 +47,6 @@ namespace perlin::session {
         std::map<int64_t, std::chrono::steady_clock::time_point> mapRequests;
         std::deque<NpcDialogueView> npcDialogues;
         std::optional<TradeView> pendingTrade;
-        mutable std::mutex mutex;
         std::deque<ServerForm> pendingForms;
         struct OpenBookState {
             book::Document original;
@@ -91,35 +87,29 @@ namespace perlin::session {
         InventoryUiOptions inventoryUiOptions;
         std::array<FurnaceUiOptions, 3> furnaceUiOptions{};
 
-        std::atomic<uint32_t> hiddenHud{0};
-
-        mutable std::mutex tabMutex;
+        uint32_t hiddenHud = 0;
 
         std::vector<TabPlayer> tabPlayers;
-        std::shared_ptr<const entity::SkinData> ownSkin; // guarded by tabMutex
+        std::shared_ptr<const entity::SkinData> ownSkin;
         std::set<std::string> chatCompletions;
         std::string javaTabHeader, javaTabFooter;
         std::map<int64_t, int> permByUid;
 
-        mutable std::mutex commandMutex;
         std::vector<ui::CommandInfo> commands;
-        std::atomic<uint32_t> commandVersion{0};
+        uint32_t commandVersion = 0;
 
         CommandResult commandResult;
 
-        mutable std::mutex locatorMutex;
         std::vector<LocatorWaypoint> locatorWaypoints;
         std::map<int64_t, std::optional<glm::vec3>> trackedPlayerLocations;
 
         TitleTextState titleText;
 
-        void CloseFormsLocked();
+        void CloseForms();
     };
 
-    // Packet handlers only enqueue events. The frame loop takes whole buffers
-    // and does all rendering and audio work after releasing the lock.
+    // Packet handlers add events. The frame loop takes whole buffers.
     struct EventInbox {
-        std::mutex mutex;
         std::vector<java::RichChat> chat;
         std::vector<SoundRequest> sounds;
         std::vector<ParticleEvent> particles;

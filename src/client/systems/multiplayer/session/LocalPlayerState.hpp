@@ -1,10 +1,8 @@
 #pragma once
 #include "client/systems/multiplayer/session/Views.hpp"
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <map>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -29,7 +27,6 @@ namespace perlin::session {
         uint32_t AbilitiesSeq() const;
         bool Invisible() const;
         bool Sleeping() const;
-        bool SleepingLocked() const;
         std::optional<glm::ivec3> BedPosition() const;
         void WakeUp();
         bool ServerGliding() const;
@@ -47,16 +44,14 @@ namespace perlin::session {
         std::string NameTag() const;
 
         void ResetAbilities();
-        void ResetAttributesLocked();
+        void ResetAttributes();
 
-        std::atomic<uint32_t> inputLocks{0};
-        std::atomic<bool> immobile{false};
+        uint32_t inputLocks = 0;
+        bool immobile = false;
 
-        mutable std::mutex deathMutex;
         std::string deathCause;
         bool deathPending = false;
 
-        mutable std::mutex attrMutex;
         std::map<std::string, float> ownAttributes;
         std::array<uint64_t, 2> ownFlagWords{};
         std::array<bool, 2> ownFlagWordsKnown{};
@@ -75,10 +70,10 @@ namespace perlin::session {
         bool noClip = false;
         bool instabuild = false;
         bool mayMine = true;
-        std::atomic<bool> chargedItemUseReset{false};
-        std::atomic<bool> serverUsingItem{false};
-        std::atomic<bool> serverStoppedUsingItem{false};
-        std::atomic<int> gameType{0};
+        bool chargedItemUseReset = false;
+        bool serverUsingItem = false;
+        bool serverStoppedUsingItem = false;
+        int gameType = 0;
         bool isFlying = false;
         uint32_t abilitiesSeq = 0;
         float flySpeed = 0.05f;

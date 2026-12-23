@@ -1,6 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "util/Log.hpp"
-#include <atomic>
 #include <mutex>
 
 namespace perlin {
@@ -31,7 +30,6 @@ namespace perlin {
         entity::LocalActor actor;
         if (!entity::DecodeLocalActor(body, actorId, removed, actor))
             return;
-        std::lock_guard lock(localActorMutex);
         if (removed) {
             entities.RemoveLocalActor(actorId);
             localActors.erase(actorId);
@@ -43,14 +41,13 @@ namespace perlin {
     uint64_t GameSession::SpawnLocalActor(const std::string& owner, const entity::LocalActor& actor) {
         if (owner.empty() || !entity::ValidLocalActor(actor) || GetState() != State::InGame)
             return 0;
-        std::lock_guard lock(localActorMutex);
         if (localActors.size() >= entity::kLocalActorLimit)
             return 0;
         // Keep IDs distinct across sessions, including replay restarts.
-        static std::atomic<uint64_t> next{entity::kLocalActorIdBase};
+        static uint64_t next = entity::kLocalActorIdBase;
         constexpr int kMaxIdAttempts = 1024;
         for (int attempt = 0; attempt < kMaxIdAttempts; ++attempt) {
-            const uint64_t id = next.fetch_add(1);
+            const uint64_t id = next++;
             if (!entity::IsLocalActorId(id))
                 return 0;
             if (id == motionState.RuntimeId() || localActors.contains(id))
@@ -67,7 +64,6 @@ namespace perlin {
                                        const entity::LocalActor& actor) {
         if (!entity::ValidLocalActor(actor))
             return false;
-        std::lock_guard lock(localActorMutex);
         auto it = localActors.find(id);
         if (it == localActors.end() || it->second.owner != owner || owner.empty() ||
             !entities.UpsertLocalActor(id, actor))
@@ -77,7 +73,6 @@ namespace perlin {
         return true;
     }
     bool GameSession::RemoveLocalActor(const std::string& owner, uint64_t id) {
-        std::lock_guard lock(localActorMutex);
         auto it = localActors.find(id);
         if (it == localActors.end() || it->second.owner != owner || owner.empty())
             return false;
@@ -88,7 +83,6 @@ namespace perlin {
     }
     std::vector<std::pair<uint64_t, entity::LocalActor>>
     GameSession::LocalActors(const std::string& owner) const {
-        std::lock_guard lock(localActorMutex);
         std::vector<std::pair<uint64_t, entity::LocalActor>> out;
         for (const auto& [id, owned] : localActors)
             if (!owner.empty() && owned.owner == owner)
@@ -97,14 +91,12 @@ namespace perlin {
     }
     std::optional<entity::LocalActor> GameSession::FindLocalActor(const std::string& owner,
                                                                   uint64_t id) const {
-        std::lock_guard lock(localActorMutex);
         const auto it = localActors.find(id);
         if (owner.empty() || it == localActors.end() || it->second.owner != owner)
             return std::nullopt;
         return it->second.actor;
     }
     void GameSession::SweepLocalActors(const std::set<std::string>& running) {
-        std::lock_guard lock(localActorMutex);
         for (auto it = localActors.begin(); it != localActors.end();) {
             if (it->second.owner.empty() || running.contains(it->second.owner)) {
                 ++it;
@@ -116,7 +108,6 @@ namespace perlin {
         }
     }
     void GameSession::ClearLocalActors() {
-        std::lock_guard lock(localActorMutex);
         for (const auto& [id, actor] : localActors) {
             entities.RemoveLocalActor(id);
             RecordLocalActor(id, true);

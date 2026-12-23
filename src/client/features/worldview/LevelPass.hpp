@@ -36,7 +36,6 @@ namespace perlin::worldview {
             std::unique_ptr<FrameLoop>& loop;
             bool& previewEntitiesSpawned;
             replay::ReplayController& replayCtl;
-            std::unique_ptr<GameSession>& session;
             std::function<bool()> deathOpen;
             std::function<void()> requestQuit;
             std::function<bool()> headless;
@@ -65,7 +64,6 @@ namespace perlin::worldview {
         std::unique_ptr<FrameLoop>& loop;
         bool& previewEntitiesSpawned;
         replay::ReplayController& replayCtl;
-        std::unique_ptr<GameSession>& session;
         std::function<bool()> deathOpen;
         std::function<void()> requestQuit;
         std::function<bool()> headless;

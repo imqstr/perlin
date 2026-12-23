@@ -16,11 +16,9 @@
 #include "world/level/block/BlockPalette.hpp"
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <random>
 #include <span>
@@ -76,7 +74,6 @@ namespace perlin {
                 in.Raw(in.Remaining());
                 return in.ok;
             }
-            std::lock_guard lock(game.worldExtraMutex);
             if (uiState.maps.size() >= 256 && !uiState.maps.contains(patch.id))
                 uiState.maps.erase(uiState.maps.begin());
             auto& m = uiState.maps[patch.id];
@@ -155,7 +152,6 @@ namespace perlin {
             auto action = in.Var(), count = in.Var();
             if (!in.ok || action > 4 || count > in.Remaining() / 16)
                 return false;
-            std::lock_guard lock(uiState.tabMutex);
             for (uint32_t i = 0; i < count; i++) {
                 auto uuid = java_session_detail::HexUuid(in.Raw(16));
                 auto found =
@@ -245,7 +241,6 @@ namespace perlin {
             std::vector<std::string> values;
             if (!java::ReadStringList(in, values))
                 return false;
-            std::lock_guard lock(game.worldExtraMutex);
             if (play.completionPending) {
                 play.completion = std::pair{std::move(*play.completionPending), std::move(values)};
                 play.completionPending.reset();
@@ -260,7 +255,6 @@ namespace perlin {
                 display = rules.objectiveTitle(in);
             if (!in.ok)
                 return false;
-            std::lock_guard lock(uiState.mutex);
             const bool exists = uiState.objectives.contains(name);
             if (mode == 1 && exists) {
                 uiState.objectives.erase(name);
@@ -290,7 +284,6 @@ namespace perlin {
                 return false;
             if (!in.ok)
                 return false;
-            std::lock_guard lock(uiState.mutex);
             auto [it, inserted] =
                 play.scoreIds.try_emplace(name, static_cast<int64_t>(play.scoreIds.size() + 1));
             if (action == 0)
@@ -309,7 +302,6 @@ namespace perlin {
                 return false;
             if (slot >= play.displayObjectives.size())
                 return true;
-            std::lock_guard lock(uiState.mutex);
             play.displayObjectives[slot] = uiState.objectives.contains(name) ? name : std::string{};
             uiState.sidebarObjective = play.displayObjectives[1];
             uiState.scoreboardCache.Invalidate();
@@ -330,7 +322,6 @@ namespace perlin {
                 }
                 return in.ok;
             }
-            std::lock_guard lock(uiState.mutex);
             play.teams.Apply(update);
             uiState.scoreboardCache.Invalidate();
             return true;
@@ -340,7 +331,6 @@ namespace perlin {
             if (!in.ok)
                 return false;
             if (channel == "MC|Brand" || channel == "REGISTER" || channel == "UNREGISTER") {
-                std::lock_guard lock(game.worldExtraMutex);
                 return play.plugins.Read(channel, in);
             }
             if (channel == "MC|TrList" || channel == "MC|BOpen")
@@ -365,7 +355,6 @@ namespace perlin {
             return true;
         }
         case 0x44: {
-            std::lock_guard lock(game.worldExtraMutex);
             return play.border.Read(in, java::WorldBorder::Clock::now());
         }
         case 0x45: {
@@ -386,7 +375,6 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            std::lock_guard lock(game.statusMutex);
             auto now = TitleTextState::Clock::now();
             switch (action) {
             case Action::Title:
@@ -415,7 +403,6 @@ namespace perlin {
             auto footer = Chat(in.String());
             if (!in.ok || in.Remaining())
                 return false;
-            std::lock_guard lock(uiState.tabMutex);
             uiState.javaTabHeader = std::move(header);
             uiState.javaTabFooter = std::move(footer);
             return true;
@@ -441,7 +428,6 @@ namespace perlin {
             auto difficulty = in.U8();
             if (!in.ok)
                 return false;
-            std::lock_guard lock(game.worldState.settingsMutex);
             game.worldState.settings.difficulty = std::clamp<int>(difficulty, 0, 3);
             return true;
         }
@@ -450,10 +436,8 @@ namespace perlin {
             if (!combat.Read(in))
                 return false;
             if (combat.action == 2 && combat.player == motion.runtimeId) {
-                std::lock_guard lock(game.playerState.deathMutex);
                 game.playerState.deathCause = Chat(combat.message);
             }
-            std::lock_guard lock(game.worldExtraMutex);
             play.combat = std::move(combat);
             return true;
         }
@@ -472,7 +456,6 @@ namespace perlin {
                                                        std::isfinite(health->NumberOr()) &&
                                                        health->NumberOr() >= 0 && health->NumberOr() <= 1e6) {
                     if (eid == motion.runtimeId) {
-                        std::lock_guard lock(game.statusMutex);
                         game.playerState.vitals.health = float(health->NumberOr());
                     } else
                         entities.SetHealth(eid, float(health->NumberOr()));

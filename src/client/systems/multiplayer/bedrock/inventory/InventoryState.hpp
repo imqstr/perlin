@@ -5,7 +5,6 @@
 #include "client/systems/multiplayer/ItemCooldowns.hpp"
 #include "client/systems/multiplayer/RecipeUnlocks.hpp"
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <deque>
 #include <functional>
@@ -23,7 +22,7 @@ namespace perlin::bedrock {
         explicit InventoryState(GameSession& game);
         void ResetRevisions();
 
-        std::atomic<bool> legacyInventory{false};
+        bool legacyInventory = false;
         std::vector<proto::ItemV4> legacyDrops;
 
         proto::ItemV4 inventoryRaw[inventory::kInventoryCount];
@@ -31,7 +30,7 @@ namespace perlin::bedrock {
         proto::ItemV4 horseRaw[inventory::kHorseCount];
         int horseWindow = -1;
         std::vector<proto::ItemV4> chestRaw = std::vector<proto::ItemV4>(inventory::kChestCount);
-        void SetChestSizeLocked(int size);
+        void SetChestSize(int size);
         // Contents a server sent for a container window before (or between) its ContainerOpen.
         // Some servers send InventoryContent first; the open would otherwise wipe it.
         struct PendingWindow {
@@ -41,7 +40,7 @@ namespace perlin::bedrock {
             std::chrono::steady_clock::time_point at;
         };
         std::map<int, PendingWindow> pendingWindows;
-        void ApplyPendingWindowLocked();
+        void ApplyPendingWindow();
         int chestWindow = -1;
         proto::ContainerSlotType chestSlotType = proto::ContainerSlotType::Container;
         // Session of the open 26.70 virtual container (VirtualContainerOpen), closed with
@@ -90,7 +89,7 @@ namespace perlin::bedrock {
         std::map<std::string, uint64_t, std::less<>> itemCooldownRevisions;
 
         int craftedRecipe = -1;
-        std::atomic_flag pumping = ATOMIC_FLAG_INIT;
+        bool pumping = false;
         using Action = std::function<bool(proto::ItemStackRequest&)>;
         struct QueuedAction {
             Action run;
@@ -124,30 +123,30 @@ namespace perlin::bedrock {
                                  const std::optional<proto::FullContainerName>& container, int firstSlot,
                                  const std::vector<proto::ItemV4>& items, bool whole);
         bool RecipeBookUsesUnlocks() const;
-        bool RecipeOutputUnlockedLocked(const RecipeInfo& recipe) const;
-        InvSnapshot CaptureInventoryLocked() const;
-        void RecordInventoryPredictionLocked(InvSnapshot& snapshot);
-        void RollbackInventoryLocked(const InvSnapshot& snapshot);
+        bool RecipeOutputUnlocked(const RecipeInfo& recipe) const;
+        InvSnapshot CaptureInventory() const;
+        void RecordInventoryPrediction(InvSnapshot& snapshot);
+        void RollbackInventory(const InvSnapshot& snapshot);
         // Requests sent together build on each other: refusing one takes back every later one too.
-        void RollbackRequestsLocked(int32_t refused);
-        void ForgetInventoryRequestsLocked(bool rollback);
-        bool BuildLegacyInventoryLocked(const InvSnapshot& before, proto::InventoryTransactionPacket& packet);
-        int WearableSwapSlotLocked(int heldAddress, bool creative);
-        void RecomputeOutputLocked();
-        session::ItemStackInfo& InfoLocked(int addr);
-        proto::ItemV4& RawLocked(int addr);
+        void RollbackRequests(int32_t refused);
+        void ForgetInventoryRequests(bool rollback);
+        bool BuildLegacyInventory(const InvSnapshot& before, proto::InventoryTransactionPacket& packet);
+        int WearableSwapSlot(int heldAddress, bool creative);
+        void RecomputeOutput();
+        session::ItemStackInfo& Info(int addr);
+        proto::ItemV4& Raw(int addr);
         void Enqueue(Action action);
         void EnqueueDrag(std::vector<Action> transfers);
         struct SpreadPlan {
             std::vector<int> targets;
             int each = 0;
         };
-        SpreadPlan PlanSpreadLocked(const std::vector<int>& slots, int mode);
-        bool SpreadIntoLocked(const SpreadPlan& plan, size_t target, proto::ItemStackRequest& request);
+        SpreadPlan PlanSpread(const std::vector<int>& slots, int mode);
+        bool SpreadInto(const SpreadPlan& plan, size_t target, proto::ItemStackRequest& request);
         bool SendCloseNow();
-        void ResetContainerStateLocked();
-        bool ItemOnCooldownLocked(const proto::ItemV4& item,
-                                  std::optional<itemcooldown::Type> action = std::nullopt) const;
+        void ResetContainerState();
+        bool ItemOnCooldown(const proto::ItemV4& item,
+                            std::optional<itemcooldown::Type> action = std::nullopt) const;
         bool Open() override;
         bool OpenMount() override;
         bool Close() override;

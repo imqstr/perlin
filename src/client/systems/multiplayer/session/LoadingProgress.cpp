@@ -3,7 +3,7 @@
 namespace perlin::session {
 
     bool LoadingProgress::Initialized() const {
-        return initializedSent && !spawnPlacementPending.load();
+        return initializedSent && !spawnPlacementPending;
     }
 
     int LoadingProgress::RequestedRadius() const {
@@ -11,7 +11,7 @@ namespace perlin::session {
     }
 
     int LoadingProgress::GrantedRadius() const {
-        return grantedRadius.load();
+        return grantedRadius;
     }
 
     bool LoadingProgress::HasStartPosition() const {
@@ -30,16 +30,6 @@ namespace perlin::session {
 
     int LoadingProgress::ChunksReceived() const {
         return chunksReceived;
-    }
-
-    bool LoadingProgress::HasBlockPosition() const {
-        return haveBlockPos;
-    }
-
-    void LoadingProgress::GetBlockPosition(int out[3]) const {
-        out[0] = lastBlockPos[0];
-        out[1] = lastBlockPos[1];
-        out[2] = lastBlockPos[2];
     }
 
     void LoadingProgress::ResetSpawn() {

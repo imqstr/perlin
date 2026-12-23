@@ -33,13 +33,10 @@ namespace perlin {
     }
 
     void GameSession::ResetMovementProtocolState() {
-        std::lock_guard lock(motionState.pendingInputMutex);
-        ++motionState.movementInputEpoch;
         motionState.pendingInputFlags.clear();
         motionState.pendingBlockActions.clear();
         motionState.blockActionGroup = 0;
         motionState.pendingTeleportAck = false;
-        motionState.pendingTeleportSerial = 0;
         loadProgress.initializedSent = false;
         loadProgress.spawnPlacementPending = false;
         loadProgress.spawnPoseConfirmed = false;
@@ -50,9 +47,7 @@ namespace perlin {
     }
 
     void GameSession::QueueTeleportAcknowledgment() {
-        std::lock_guard lock(motionState.pendingInputMutex);
         motionState.pendingTeleportAck = true;
-        ++motionState.pendingTeleportSerial;
     }
 
     void GameSession::QueueServerMotion(ServerMotion motion) {
@@ -72,7 +67,6 @@ namespace perlin {
     }
 
     bool GameSession::TakeVehicleCorrection(VehicleCorrection& out) {
-        std::lock_guard lock(motionState.vehicleCorrectionMutex);
         if (motionState.vehicleCorrections.empty())
             return false;
         out = motionState.vehicleCorrections.front();
@@ -107,17 +101,14 @@ namespace perlin {
     }
 
     void GameSession::EndBlockActionTick() {
-        std::lock_guard lock(motionState.pendingInputMutex);
         motionState.blockActionGroup++;
     }
 
     std::optional<std::array<float, 3>> GameSession::OwnSeatOffset() const {
-        std::lock_guard lock(playerState.attrMutex);
         return motionState.ownSeatOffset;
     }
 
     entity::BedrockRiderRotation GameSession::OwnRiderRotation() const {
-        std::lock_guard lock(playerState.attrMutex);
         return motionState.ownRiderRotation;
     }
 
@@ -131,7 +122,6 @@ namespace perlin {
     }
 
     void GameSession::QueueInputFlag(uint32_t flag) {
-        std::lock_guard lock(motionState.pendingInputMutex);
         motionState.pendingInputFlags.push_back(flag);
     }
 }

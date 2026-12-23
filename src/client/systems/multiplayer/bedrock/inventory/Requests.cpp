@@ -10,6 +10,7 @@
 #include <iostream>
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/inventory/Actions.hpp"
+#include <utility>
 
 namespace perlin {
     namespace {
@@ -32,7 +33,7 @@ namespace perlin {
     using inventory::SameRaw;
     using inventory::SameStack;
 
-    void bedrock::InventoryState::SetChestSizeLocked(int size) {
+    void bedrock::InventoryState::SetChestSize(int size) {
         size = std::clamp(size, 0, inventory::kMaxContainerSlots);
         const auto capacity = static_cast<size_t>(std::max(size, inventory::kChestCount));
         auto& view = game.inventory;
@@ -48,7 +49,7 @@ namespace perlin {
         view.chestSlots = size;
     }
 
-    session::ItemStackInfo& bedrock::InventoryState::InfoLocked(int a) {
+    session::ItemStackInfo& bedrock::InventoryState::Info(int a) {
         auto& slots = game.inventory;
 
         if (a < inventory::kHotbarCount)
@@ -72,7 +73,7 @@ namespace perlin {
         return slots.cursor;
     }
 
-    ItemV4& bedrock::InventoryState::RawLocked(int a) {
+    ItemV4& bedrock::InventoryState::Raw(int a) {
         if (a >= inventory::kChest0 && a < inventory::kTotal)
             return chestRaw[a - inventory::kChest0];
         if (a >= inventory::kHorse0 && a < inventory::kChest0)
@@ -80,13 +81,13 @@ namespace perlin {
         return a < inventory::kInventoryCount ? inventoryRaw[a] : extraRaw[a - inventory::kInventoryCount];
     }
 
-    int bedrock::InventoryState::WearableSwapSlotLocked(int heldAddress, bool creative) {
-        const auto& held = RawLocked(heldAddress);
-        const int slot = ArmorSlotOf(InfoLocked(heldAddress).name);
+    int bedrock::InventoryState::WearableSwapSlot(int heldAddress, bool creative) {
+        const auto& held = Raw(heldAddress);
+        const int slot = ArmorSlotOf(Info(heldAddress).name);
         if (slot < 0 || slot >= 4 || held.networkId == 0 || held.count == 0)
             return -1;
 
-        const auto& worn = RawLocked(inventory::kArmor0 + slot);
+        const auto& worn = Raw(inventory::kArmor0 + slot);
         if (!inventory::WearableTransferAllowed(held.count, worn.count))
             return -1;
         const auto* heldNbt = NbtOf(held);
@@ -132,7 +133,7 @@ namespace perlin {
         return view.chest[a - inventory::kChest0];
     }
 
-    bedrock::InventoryState::InvSnapshot bedrock::InventoryState::CaptureInventoryLocked() const {
+    bedrock::InventoryState::InvSnapshot bedrock::InventoryState::CaptureInventory() const {
         InvSnapshot snapshot;
         snapshot.view = game.inventory;
         std::copy(std::begin(inventoryRaw), std::end(inventoryRaw), std::begin(snapshot.raw));
@@ -145,14 +146,14 @@ namespace perlin {
         return snapshot;
     }
 
-    void bedrock::InventoryState::RecordInventoryPredictionLocked(InvSnapshot& snapshot) {
+    void bedrock::InventoryState::RecordInventoryPrediction(InvSnapshot& snapshot) {
         for (int a = 0; a < inventory::kChest0 + static_cast<int>(snapshot.chest.size()); ++a) {
-            if (!SameRaw(snapshot.Raw(a), RawLocked(a)))
+            if (!SameRaw(snapshot.Raw(a), Raw(a)))
                 snapshot.journal.Record(a, itemSlotRevisions[a]);
         }
     }
 
-    void bedrock::InventoryState::RollbackInventoryLocked(const InvSnapshot& snapshot) {
+    void bedrock::InventoryState::RollbackInventory(const InvSnapshot& snapshot) {
         if (snapshot.stateRevision != itemStateRevision)
             return;
         bool craftChanged = false;
@@ -162,16 +163,16 @@ namespace perlin {
                 continue;
             if (!snapshot.journal.Owns(a, itemSlotRevisions[a]))
                 continue;
-            RawLocked(a) = snapshot.Raw(a);
-            InfoLocked(a) = snapshot.Info(a);
+            Raw(a) = snapshot.Raw(a);
+            Info(a) = snapshot.Info(a);
             ++itemSlotRevisions[a];
             craftChanged |= game.IsCraftAddr(a) || a == inventory::kOutput;
         }
         if (craftChanged)
-            RecomputeOutputLocked();
+            RecomputeOutput();
     }
 
-    void bedrock::InventoryState::RollbackRequestsLocked(int32_t refused) {
+    void bedrock::InventoryState::RollbackRequests(int32_t refused) {
         // IDs descend, so later requests come first.
         const auto first = snapshots.find(refused);
         if (first == snapshots.end())
@@ -183,7 +184,7 @@ namespace perlin {
                     before.journal.changed.set(a);
                     before.journal.revision[a] = itemSlotRevisions[a];
                 }
-        RollbackInventoryLocked(before);
+        RollbackInventory(before);
         for (auto it = snapshots.begin(); it != std::next(first); ++it) {
             inFlight.erase(it->first);
             summaries.erase(it->first);
@@ -191,9 +192,9 @@ namespace perlin {
         snapshots.erase(snapshots.begin(), std::next(first));
     }
 
-    void bedrock::InventoryState::ForgetInventoryRequestsLocked(bool rollback) {
+    void bedrock::InventoryState::ForgetInventoryRequests(bool rollback) {
         if (rollback && !snapshots.empty())
-            RollbackRequestsLocked(snapshots.rbegin()->first);
+            RollbackRequests(snapshots.rbegin()->first);
         snapshots.clear();
         inFlight.clear();
         summaries.clear();
@@ -202,44 +203,37 @@ namespace perlin {
     }
 
     bool bedrock::InventoryState::Busy() const {
-        std::lock_guard lock(game.statusMutex);
         return !inFlight.empty() || !queue.empty();
     }
 
     void bedrock::InventoryState::Enqueue(Action action) {
-        {
-            std::lock_guard lock(game.statusMutex);
-            // Bound the backlog when a server stops acknowledging clicks.
-            if (queue.size() >= kMaxQueuedActions)
-                return;
-            queue.push_back({std::move(action)});
-        }
+        // Bound the backlog when a server stops acknowledging clicks.
+        if (queue.size() >= kMaxQueuedActions)
+            return;
+        queue.push_back({std::move(action)});
         game.PumpInventory();
     }
 
     void bedrock::InventoryState::EnqueueDrag(std::vector<Action> transfers) {
-        {
-            std::lock_guard lock(game.statusMutex);
-            if (queue.size() + transfers.size() > kMaxQueuedActions)
-                return;
-            bool first = true;
-            for (Action& transfer : transfers) {
-                queue.push_back({std::move(transfer), !first, first});
-                first = false;
-            }
+        if (queue.size() + transfers.size() > kMaxQueuedActions)
+            return;
+        bool first = true;
+        for (Action& transfer : transfers) {
+            queue.push_back({std::move(transfer), !first, first});
+            first = false;
         }
         game.PumpInventory();
     }
 
     void bedrock::InventoryState::Pump() {
         // The outer pump processes synchronous acknowledgements after game.Send
-        // returns. Reentrant or concurrent dispatch must not send recursively.
-        if (pumping.test_and_set(std::memory_order_acquire))
+        // returns. Reentrant dispatch must not send recursively.
+        if (std::exchange(pumping, true))
             return;
         struct PumpGuard {
-            std::atomic_flag& active;
+            bool& active;
             ~PumpGuard() {
-                active.clear(std::memory_order_release);
+                active = false;
             }
         } guard{pumping};
         while (!game.worldState.IsEmbeddedPaused()) {
@@ -248,64 +242,60 @@ namespace perlin {
             std::optional<InvSnapshot> legacyPrediction;
             bool send = false, close = false, legacy = false, drag = false;
             int32_t requestId = 0;
-            {
-                std::lock_guard lock(game.statusMutex);
-                if (inFlight.empty() && queue.empty() && !closeWanted)
+            if (inFlight.empty() && queue.empty() && !closeWanted)
+                return;
+            // Pausing stops dispatch, but pending requests age in real time.
+            const auto now = std::chrono::steady_clock::now();
+            if (!inFlight.empty()) {
+                if (now - inFlight.begin()->second < kRequestTimeout)
                     return;
-                // Pausing stops dispatch, but pending requests age in real time.
-                const auto now = std::chrono::steady_clock::now();
-                if (!inFlight.empty()) {
-                    if (now - inFlight.begin()->second < kRequestTimeout)
-                        return;
-                    // The server may have applied an unacknowledged request.
-                    // Revert only still-owned predictions and abandon dependent
-                    // clicks instead of replaying them against unknown IDs.
-                    Log("inventory", "request {} timed out; discarding dependent inventory actions",
-                        inFlight.begin()->first);
-                    ForgetInventoryRequestsLocked(true);
-                }
-                if (queue.empty()) {
-                    if (!closeWanted)
-                        return;
-                    closeWanted = false;
-                    close = true;
-                } else {
-                    drag = queue.front().drag && game.ServerProtocol() >= kCursorDragProtocol;
-                    do {
-                        const Action run = std::move(queue.front().run);
-                        queue.pop_front();
-                        ItemStackRequest r;
-                        r.requestId = nextStackRequestId;
-                        // Client stack requests use descending negative odd IDs.
-                        nextStackRequestId -= 2;
-                        r.cause = static_cast<ItemStackRequestCause>(-1);
-                        InvSnapshot snapshot = CaptureInventoryLocked();
+                // The server may have applied an unacknowledged request.
+                // Revert only still-owned predictions and abandon dependent
+                // clicks instead of replaying them against unknown IDs.
+                Log("inventory", "request {} timed out; discarding dependent inventory actions",
+                    inFlight.begin()->first);
+                ForgetInventoryRequests(true);
+            }
+            if (queue.empty()) {
+                if (!closeWanted)
+                    return;
+                closeWanted = false;
+                close = true;
+            } else {
+                drag = queue.front().drag && game.ServerProtocol() >= kCursorDragProtocol;
+                do {
+                    const Action run = std::move(queue.front().run);
+                    queue.pop_front();
+                    ItemStackRequest r;
+                    r.requestId = nextStackRequestId;
+                    // Client stack requests use descending negative odd IDs.
+                    nextStackRequestId -= 2;
+                    r.cause = static_cast<ItemStackRequestCause>(-1);
+                    InvSnapshot snapshot = CaptureInventory();
+                    legacyDrops.clear();
+                    const bool valid = run(r) && !r.actions.empty();
+                    RecordInventoryPrediction(snapshot);
+                    if (!valid || (legacyInventory && !BuildLegacyInventory(snapshot, legacyPacket))) {
+                        RollbackInventory(snapshot);
                         legacyDrops.clear();
-                        const bool valid = run(r) && !r.actions.empty();
-                        RecordInventoryPredictionLocked(snapshot);
-                        if (!valid ||
-                            (legacyInventory && !BuildLegacyInventoryLocked(snapshot, legacyPacket))) {
-                            RollbackInventoryLocked(snapshot);
-                            legacyDrops.clear();
-                            continue;
-                        }
-                        if (legacyInventory) {
-                            legacyPrediction = std::move(snapshot);
-                            legacy = true;
-                            break;
-                        }
-                        if (PERLIN_ENV("PERLIN_INV_DEBUG"))
-                            Log("inventory", "send request {} ({} actions)", r.requestId, r.actions.size());
-                        if (!send)
-                            requestId = r.requestId;
-                        snapshots.emplace(r.requestId, std::move(snapshot));
-                        inFlight.emplace(r.requestId, now);
-                        pkt.requests.push_back(std::move(r));
-                        send = true;
-                    } while (!queue.empty() && queue.front().joins);
-                    if (!send && !legacy)
                         continue;
-                }
+                    }
+                    if (legacyInventory) {
+                        legacyPrediction = std::move(snapshot);
+                        legacy = true;
+                        break;
+                    }
+                    if (PERLIN_ENV("PERLIN_INV_DEBUG"))
+                        Log("inventory", "send request {} ({} actions)", r.requestId, r.actions.size());
+                    if (!send)
+                        requestId = r.requestId;
+                    snapshots.emplace(r.requestId, std::move(snapshot));
+                    inFlight.emplace(r.requestId, now);
+                    pkt.requests.push_back(std::move(r));
+                    send = true;
+                } while (!queue.empty() && queue.front().joins);
+                if (!send && !legacy)
+                    continue;
             }
             if (close) {
                 SendCloseNow();
@@ -313,8 +303,7 @@ namespace perlin {
             }
             if (legacy) {
                 if (!game.Send(legacyPacket)) {
-                    std::lock_guard lock(game.statusMutex);
-                    RollbackInventoryLocked(*legacyPrediction);
+                    RollbackInventory(*legacyPrediction);
                     queue.clear();
                 }
                 continue;
@@ -328,15 +317,14 @@ namespace perlin {
             if (drag)
                 game.Send(ServerboundCursorItemDragPacket{.state = DragState::Stop});
             if (!sent) {
-                std::lock_guard lock(game.statusMutex);
-                RollbackRequestsLocked(requestId);
+                RollbackRequests(requestId);
                 queue.clear();
             }
         }
     }
 
-    bool bedrock::InventoryState::BuildLegacyInventoryLocked(const InvSnapshot& before,
-                                                             InventoryTransactionPacket& pkt) {
+    bool bedrock::InventoryState::BuildLegacyInventory(const InvSnapshot& before,
+                                                       InventoryTransactionPacket& pkt) {
         pkt.transaction.transactionType = TransactionTransactionType::Normal;
         const auto place = [&](int a, int& window, int& slot) {
             slot = a;
@@ -388,7 +376,7 @@ namespace perlin {
             if (a == inventory::kOutput)
                 continue;
             const ItemV4& was = before.Raw(a);
-            ItemV4 now = RawLocked(a);
+            ItemV4 now = Raw(a);
             if (same(was, now))
                 continue;
             int window = 0, slot = 0;

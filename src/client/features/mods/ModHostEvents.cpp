@@ -389,16 +389,14 @@ namespace perlin {
 
     void ModHost::MergePluginCommands(GameSession* live) {
         auto& mm = deps.manager;
-        uint32_t serverVersion = live ? live->ServerUi().CommandsVersion() : 0;
+        const uint32_t serverVersion = live ? live->ServerUi().CommandsVersion() : 0;
         const uint64_t pluginVersion = mm.CommandVersion();
         if (commandsPublished && commandSession == live && modCommandsVersion == serverVersion &&
             pluginCommandsVersion == pluginVersion)
             return;
         std::vector<ui::CommandInfo> list;
-        // If a packet is replacing the list, leave the previous completions
-        // intact and retry on the next frame without advancing the versions.
-        if (live && !live->ServerUi().TryCommands(list, serverVersion))
-            return;
+        if (live)
+            list = live->ServerUi().Commands();
         commandSession = live;
         commandsPublished = true;
         modCommandsVersion = serverVersion;

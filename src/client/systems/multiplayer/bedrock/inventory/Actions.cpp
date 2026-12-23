@@ -107,10 +107,10 @@ namespace perlin {
     bool bedrock::InventoryState::InventoryMover::Move(int src, int dst, int n) {
         if (src == dst)
             return false;
-        auto& sourceInfo = items.InfoLocked(src);
-        auto& destinationInfo = items.InfoLocked(dst);
-        auto& sourceRaw = items.RawLocked(src);
-        auto& destinationRaw = items.RawLocked(dst);
+        auto& sourceInfo = items.Info(src);
+        auto& destinationInfo = items.Info(dst);
+        auto& sourceRaw = items.Raw(src);
+        auto& destinationRaw = items.Raw(dst);
         if (sourceInfo.Empty() || sourceRaw.networkId == 0 || sourceRaw.count != sourceInfo.count ||
             destinationRaw.count != destinationInfo.count ||
             (destinationInfo.Empty() != (destinationRaw.networkId == 0)) || LockedInSlot(sourceRaw) ||
@@ -167,27 +167,27 @@ namespace perlin {
     }
 
     bool bedrock::InventoryState::InventoryMover::Swap(int a, int b) {
-        if (a == b || items.RawLocked(a).count != items.InfoLocked(a).count ||
-            items.RawLocked(b).count != items.InfoLocked(b).count || LockedInSlot(items.RawLocked(a)) ||
-            LockedInSlot(items.RawLocked(b)) ||
-            items.InfoLocked(a).count > inventory::SlotCapacity(b, StackLimit(items.InfoLocked(a).name)) ||
-            items.InfoLocked(b).count > inventory::SlotCapacity(a, StackLimit(items.InfoLocked(b).name)))
+        if (a == b || items.Raw(a).count != items.Info(a).count ||
+            items.Raw(b).count != items.Info(b).count || LockedInSlot(items.Raw(a)) ||
+            LockedInSlot(items.Raw(b)) ||
+            items.Info(a).count > inventory::SlotCapacity(b, StackLimit(items.Info(a).name)) ||
+            items.Info(b).count > inventory::SlotCapacity(a, StackLimit(items.Info(b).name)))
             return false;
         ItemStackRequestActionsEntry act;
         act.typeId = ItemStackRequestActionsEntryTypeId::Swap;
         act.legacyTypeId = LegacyActionId(act.typeId);
-        items.StackAddress(act.source, a, items.RawLocked(a));
-        items.StackAddress(act.destination, b, items.RawLocked(b));
+        items.StackAddress(act.source, a, items.Raw(a));
+        items.StackAddress(act.destination, b, items.Raw(b));
         request.actions.push_back(act);
-        std::swap(items.InfoLocked(a), items.InfoLocked(b));
-        std::swap(items.RawLocked(a), items.RawLocked(b));
+        std::swap(items.Info(a), items.Info(b));
+        std::swap(items.Raw(a), items.Raw(b));
         return true;
     }
 
     bool bedrock::InventoryState::InventoryMover::QuickMove(int src,
                                                             const std::vector<std::pair<int, int>>& ranges,
                                                             int limit) {
-        auto& sourceInfo = items.InfoLocked(src);
+        auto& sourceInfo = items.Info(src);
         if (sourceInfo.Empty())
             return false;
         const int max = StackLimit(sourceInfo.name);
@@ -199,9 +199,9 @@ namespace perlin {
                 for (int d = from; d <= to && sourceInfo.count > target; d++) {
                     if (d == src)
                         continue;
-                    auto& destinationInfo = items.InfoLocked(d);
+                    auto& destinationInfo = items.Info(d);
                     if (pass == 0) {
-                        if (destinationInfo.Empty() || !SameStack(items.RawLocked(d), items.RawLocked(src)) ||
+                        if (destinationInfo.Empty() || !SameStack(items.Raw(d), items.Raw(src)) ||
                             destinationInfo.count >= max)
                             continue;
                         Move(src, d, std::min(sourceInfo.count - target, max - destinationInfo.count));
@@ -236,16 +236,16 @@ namespace perlin {
         request.actions.push_back(results);
         for (int i = 0; i < (workbench ? 9 : 4); ++i) {
             const int address = CraftGridAddress(workbench, i);
-            if (items.InfoLocked(address).Empty())
+            if (items.Info(address).Empty())
                 continue;
             ItemStackRequestActionsEntry consume;
             consume.typeId = ItemStackRequestActionsEntryTypeId::Consume;
             consume.legacyTypeId = LegacyActionId(consume.typeId);
             consume.count = crafts;
-            items.StackAddress(consume.source, address, items.RawLocked(address));
+            items.StackAddress(consume.source, address, items.Raw(address));
             request.actions.push_back(consume);
-            auto& ingredient = items.InfoLocked(address);
-            auto& rawIngredient = items.RawLocked(address);
+            auto& ingredient = items.Info(address);
+            auto& rawIngredient = items.Raw(address);
             ingredient.count -= crafts;
             rawIngredient.count = static_cast<uint16_t>(rawIngredient.count - crafts);
             if (ingredient.count <= 0) {

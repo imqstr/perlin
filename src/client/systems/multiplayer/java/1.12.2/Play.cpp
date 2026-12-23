@@ -2,6 +2,7 @@
 #include "client/systems/multiplayer/java/1.12.2/Session.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "network/java/1.12.2/Java1122Extras.hpp"
+#include "network/java/1.12.2/Java1122Registry.hpp"
 #include "network/java/1.12.2/Java1122Sounds.hpp"
 #include "util/Log.hpp"
 #include <algorithm>
@@ -10,13 +11,11 @@
 
 namespace perlin {
     java::v1122::AdvancementState java::Screens::Advancements() const {
-        std::lock_guard lock(game.worldExtraMutex);
         return game.javaPlay.advancements1122;
     }
 
     bool java::Screens::SelectAdvancementTab(const std::optional<std::string>& tab) {
         if (tab) {
-            std::lock_guard lock(game.worldExtraMutex);
             auto found = game.javaPlay.advancements1122.definitions.find(*tab);
             if (found == game.javaPlay.advancements1122.definitions.end() || !found->second.parent.empty())
                 return false;
@@ -52,7 +51,6 @@ namespace perlin {
             java::v1122::BossUpdate update;
             if (!java::v1122::ReadBossUpdate(in, update))
                 return false;
-            std::lock_guard lock(uiState.mutex);
             const auto key = java_session_detail::HexUuid(update.uuid);
             auto existing = play.bossIds.find(key);
             if (update.action == 0) {
@@ -91,11 +89,8 @@ namespace perlin {
             const auto item = in.Var(), ticks = in.Var();
             if (!java::v1122::Complete(in) || item > 32767 || ticks > 0x7fffffffu)
                 return false;
-            std::lock_guard lock(game.statusMutex);
-            if (ticks)
-                play.cooldowns1122[static_cast<int>(item)] = static_cast<int>(ticks);
-            else
-                play.cooldowns1122.erase(static_cast<int>(item));
+            game.javaPlayer.SetItemCooldown(java::v1122::ItemName(static_cast<int>(item), 0),
+                                            static_cast<int>(ticks));
             return true;
         }
         case 0x129: {
@@ -105,7 +100,7 @@ namespace perlin {
             const float yaw = in.F32(), pitch = in.F32();
             if (!java::v1122::Complete(in) || !std::isfinite(yaw) || !std::isfinite(pitch))
                 return false;
-            if (const auto vehicle = motion.ridingUid.load(); vehicle && motion.ridingDriver.load()) {
+            if (const auto vehicle = motion.ridingUid; vehicle && motion.ridingDriver) {
                 entities.CorrectJavaVehicle(vehicle, {pos[0], pos[1], pos[2]}, yaw, pitch);
                 return Send1122(java::v1122::VehiclePosition({pos, yaw, pitch}));
             }
@@ -149,7 +144,7 @@ namespace perlin {
                 motion.javaPassengerCount = static_cast<int>(update.riders.size());
                 motion.ridingUid = update.vehicle;
                 motion.ridingDriver = self == update.riders.begin();
-            } else if (motion.ridingUid.load() == update.vehicle) {
+            } else if (motion.ridingUid == update.vehicle) {
                 motion.DismountJava();
             }
             return true;
@@ -176,7 +171,6 @@ namespace perlin {
             java::v1122::AdvancementUpdate update;
             if (!java::v1122::ReadAdvancements(in, update))
                 return false;
-            std::lock_guard lock(game.worldExtraMutex);
             play.advancements1122.Apply(std::move(update));
             return true;
         }

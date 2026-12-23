@@ -163,8 +163,8 @@ namespace perlin {
         return info;
     }
 
-    bool bedrock::InventoryState::ItemOnCooldownLocked(const ItemV4& item,
-                                                       std::optional<itemcooldown::Type> action) const {
+    bool bedrock::InventoryState::ItemOnCooldown(const ItemV4& item,
+                                                 std::optional<itemcooldown::Type> action) const {
         if (item.networkId == 0 || item.count == 0)
             return false;
         const auto name = itemNames.find(item.networkId);

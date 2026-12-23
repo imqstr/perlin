@@ -40,7 +40,6 @@ namespace perlin::screen {
             screen::FormScreen& form;
             screen::InventoryScreen& inventory;
             screen::PauseScreen& pause;
-            std::unique_ptr<GameSession>& session;
             std::function<void(ui::HudState&)> applyModSlotOverlays;
             std::function<void(ui::HudState&)> applyModHud;
             std::function<bool()> worldCovered;
@@ -95,7 +94,6 @@ namespace perlin::screen {
         screen::FormScreen& form;
         screen::InventoryScreen& inventory;
         screen::PauseScreen& pause;
-        std::unique_ptr<GameSession>& session;
         std::function<void(ui::HudState&)> applyModSlotOverlays;
         std::function<void(ui::HudState&)> applyModHud;
         std::function<bool()> worldCovered;

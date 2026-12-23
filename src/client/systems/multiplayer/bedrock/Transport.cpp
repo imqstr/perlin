@@ -5,7 +5,6 @@
 #include "util/Log.hpp"
 
 #include <algorithm>
-#include <set>
 #include <chrono>
 #include <mutex>
 #include <utility>
@@ -87,8 +86,7 @@ namespace perlin {
             }
         } timer{stats.dispatchLatency, dispatchStarted};
         if (!batch.error.empty()) {
-            game.lastError = std::move(batch.error);
-            game.state = GameSession::State::Failed;
+            game.FailConnect(std::move(batch.error));
             return;
         }
         stats.rxWireBytes += batch.wireBytes;
@@ -101,9 +99,9 @@ namespace perlin {
             if (result == wire::PacketReadResult::End)
                 return;
             if (result != wire::PacketReadResult::Packet) {
-                game.lastError = result == wire::PacketReadResult::TruncatedBatch ? "truncated batch"
-                                                                                  : "truncated packet header";
-                game.state = GameSession::State::Failed;
+                game.FailConnect(result == wire::PacketReadResult::TruncatedBatch
+                                     ? "truncated batch"
+                                     : "truncated packet header");
                 return;
             }
             if (!packet.header.ForPrimaryClient()) {
@@ -124,7 +122,7 @@ namespace perlin {
             return;
         const net::context::Settings codec = game.PacketCodecSettings();
         const net::context::ScopedSettings codecScope(codec);
-        game.networkStats.ReceivedBedrockPacket(id, body.size());
+        const uint64_t seen = game.networkStats.ReceivedBedrockPacket(id, body.size());
         if (game.observers.onPacket)
             game.observers.onPacket(id, body);
         if (game.observers.tapActive.load(std::memory_order_acquire)) {
@@ -137,26 +135,18 @@ namespace perlin {
             if (std::ranges::find(game.observers.dropped, id) != game.observers.dropped.end())
                 return;
         }
-        {
-            static std::atomic<unsigned> dumped{0};
-            const unsigned number = dumped.load(std::memory_order_relaxed);
-            if (number < 12 && dumped.fetch_add(1, std::memory_order_relaxed) < 12) {
-                static const char* hx = "0123456789abcdef";
-                std::string h;
-                for (size_t i = 0; i < body.size() && i < 64; i++) {
-                    h += hx[body[i] >> 4];
-                    h += hx[body[i] & 15];
-                }
-                Log("net", "packet #{} id {} len {} hex {}", number + 1, id, body.size(), h);
+        if (!injected && game.networkStats.ReceiveTotals().packets <= 12) {
+            static const char* hx = "0123456789abcdef";
+            std::string h;
+            for (size_t i = 0; i < body.size() && i < 64; i++) {
+                h += hx[body[i] >> 4];
+                h += hx[body[i] & 15];
             }
+            Log("net", "packet #{} id {} len {} hex {}", game.networkStats.ReceiveTotals().packets, id,
+                body.size(), h);
         }
-        {
-            static std::set<uint32_t> seen;
-            static std::mutex seenMutex;
-            std::lock_guard lock(seenMutex);
-            if (seen.insert(id).second)
-                Log("net", "first {} (id {}, {} bytes)", proto::PacketName(id), id, body.size());
-        }
+        if (!injected && seen == 1)
+            Log("net", "first {} (id {}, {} bytes)", proto::PacketName(id), id, body.size());
 
         if (!injected && !firstTerrainReceived &&
             (id == proto::LevelChunkPacket::kId || id == proto::SubchunkPacket::kId)) {

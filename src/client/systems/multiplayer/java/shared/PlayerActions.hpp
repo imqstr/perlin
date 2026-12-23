@@ -82,7 +82,7 @@ namespace perlin::java {
         int PassengerIndex() const;
         int PassengerCount() const;
         void ApplyGameType(int type);
-        void ResetAttributesLocked();
+        void ResetAttributes();
         void SendClientSettings();
 
         bool Ride189(const movement::MoveInput& input);

@@ -18,7 +18,7 @@ namespace perlin {
 
     // Installed by S2D: Slot.canTakeStack of the anvil output and the client-side effects of
     // taking an anvil or villager result.
-    void java::Screens::WindowOpenedLocked() {
+    void java::Screens::WindowOpened() {
         anvil = {};
         tradeIndex = 0;
         tradeUsed = -1;
@@ -61,7 +61,7 @@ namespace perlin {
     // ContainerEnchantment.onCraftMatrixChanged, and GuiRepair.sendSlotContents through
     // ContainerRepair.detectAndSendChanges. `serverResult` is set by S30, whose result slot
     // value is applied after the inputs.
-    void java::Screens::WindowChangedLocked(bool serverResult) {
+    void java::Screens::WindowChanged(bool serverResult) {
         auto& window = game.javaPlay.inventory;
 
         auto& contents = window.container;
@@ -95,7 +95,7 @@ namespace perlin {
                 anvil.text = anvil.shown;
                 anvil.enabled = has;
                 if (has)
-                    SendAnvilNameLocked();
+                    SendAnvilName();
             }
             break;
         default:
@@ -105,7 +105,7 @@ namespace perlin {
         windowSeen[1] = contents[1];
     }
 
-    void java::Screens::SendAnvilNameLocked() {
+    void java::Screens::SendAnvilName() {
         java::Writer p;
         p.String("MC|ItemName");
         java::Writer body;
@@ -125,13 +125,12 @@ namespace perlin {
         auto& items = game.javaInventory;
         auto& player = game.playerState;
 
-        std::lock_guard lock(game.statusMutex);
         perlin::session::JavaScreenView v;
         const auto& inv = game.javaPlay.inventory;
         v.kind = static_cast<int>(inv.kind);
         v.window = inv.window;
         if (java::WorkstationFor(inv.kind)) {
-            const auto mode = player.gameType.load();
+            const auto mode = player.gameType;
             v.controls = java::v763::ReadMenuControls(inv, game.javaPlay.state1201.book,
                                                       game.javaPlay.state1201.tags, mode == 0 || mode == 1);
         }
@@ -177,7 +176,6 @@ namespace perlin {
 
     // GuiEnchantment.mouseClicked: ContainerEnchantment.enchantItem, then C11.
     void java::Screens::Enchant(int option) {
-        std::lock_guard lock(game.statusMutex);
         if (!java::CanEnchant(game.javaPlay.inventory, option, game.playerState.vitals.level,
                               game.playerState.instabuild))
             return;
@@ -188,21 +186,19 @@ namespace perlin {
     }
 
     void java::Screens::SetAnvilFocus(bool focused) {
-        std::lock_guard lock(game.statusMutex);
         anvil.focused = focused;
     }
 
     // GuiRepair.keyTyped: a key the focused field handled renames (GuiTextField writes only
     // while enabled).
     void java::Screens::EditAnvilName(const std::string& text) {
-        std::lock_guard lock(game.statusMutex);
         if (game.javaPlay.inventory.kind != java::WindowKind::Anvil || !anvil.focused)
             return;
         if (anvil.enabled) {
             std::u16string units = java::Utf16(java::FilterTyped(text, java::AnvilName::kMax));
             anvil.text = java::Utf8(units);
         }
-        SendAnvilNameLocked();
+        SendAnvilName();
     }
 
     // GuiBeacon.actionPerformed for a power button: the local field changes and the
@@ -210,7 +206,6 @@ namespace perlin {
     void java::Screens::SelectBeaconEffect(int id) {
         auto& window = game.javaPlay.inventory;
 
-        std::lock_guard lock(game.statusMutex);
         if (window.kind != java::WindowKind::Beacon)
             return;
         const auto& properties = window.property;
@@ -230,7 +225,6 @@ namespace perlin {
     void java::Screens::ConfirmBeacon() {
         auto& play = game.javaPlay;
 
-        std::lock_guard lock(game.statusMutex);
         if (play.inventory.kind != java::WindowKind::Beacon)
             return;
         if (play.inventory.container.empty() || java::Empty(play.inventory.container[0]) ||
@@ -240,21 +234,19 @@ namespace perlin {
         p.String("MC|Beacon");
         p.Raw(java::BeaconPayload(play.inventory.property[1], play.inventory.property[2]));
         game.javaPackets.Send(0x17, p);
-        game.javaInventory.ResetWindowLocked();
+        game.javaInventory.ResetWindow();
         play.serverClosed = true;
     }
 
     void java::Screens::CancelBeacon() {
-        std::lock_guard lock(game.statusMutex);
         if (game.javaPlay.inventory.kind != java::WindowKind::Beacon)
             return;
-        game.javaInventory.ResetWindowLocked();
+        game.javaInventory.ResetWindow();
         game.javaPlay.serverClosed = true;
     }
 
     // GuiMerchant.actionPerformed: next / previous recipe, then MC|TrSel.
     void java::Screens::ChangeTrade(int delta) {
-        std::lock_guard lock(game.statusMutex);
         if (game.javaPlay.inventory.kind != java::WindowKind::Villager)
             return;
         const int size = static_cast<int>(trades.size());
@@ -278,7 +270,7 @@ namespace perlin {
         p.String("MC|TrSel");
         p.Raw(java::TradeSelectPayload(tradeIndex));
         game.javaPackets.Send(0x17, p);
-        game.javaInventory.SyncInventoryLocked();
+        game.javaInventory.SyncInventory();
     }
 
     // S3F channels with a vanilla consumer besides the brand.
@@ -290,7 +282,6 @@ namespace perlin {
                 Log("java", "Couldn't load trade info");
                 return true;
             }
-            std::lock_guard lock(game.statusMutex);
             if (game.javaPlay.inventory.kind == java::WindowKind::Villager &&
                 window == game.javaPlay.inventory.window)
                 trades = std::move(trades);
@@ -342,7 +333,7 @@ namespace perlin {
 
     // Container.detectAndSendChanges on the player container with CreativeCrafting listening:
     // C10 for every slot that differs from the container's own copy.
-    void java::Screens::SyncCreativeLocked() {
+    void java::Screens::SyncCreative() {
         for (int i = 0; i < game.javaPlay.inventory.PlayerSize(); ++i) {
             const auto& now = game.javaPlay.inventory.player[static_cast<size_t>(i)];
             auto& seen = game.javaPlay.creativeSnapshot[static_cast<size_t>(i)];
@@ -363,22 +354,20 @@ namespace perlin {
     }
 
     // PlayerControllerMP.sendPacketDropItem.
-    void java::Screens::DropCreativeLocked(const java::Slot& stack) {
+    void java::Screens::DropCreative(const java::Slot& stack) {
         if (game.playerState.gameType == 1 && !java::Empty(stack))
             SendCreativeSlotRaw(-1, stack);
     }
 
     void java::Screens::OpenCreative() {
-        std::lock_guard lock(game.statusMutex);
         if (game.playerState.gameType != 1)
             return;
-        SyncCreativeLocked(); // onCraftGuiOpened
+        SyncCreative(); // onCraftGuiOpened
     }
 
     void java::Screens::ClickCreative(int tab, int target, int index, int button, int clickType) {
         auto& window = game.javaPlay.inventory;
 
-        std::lock_guard lock(game.statusMutex);
         if (game.playerState.gameType != 1)
             return;
         if (target == creative::PlayerSlot && (index < 0 || index >= window.PlayerSize()))
@@ -396,11 +385,11 @@ namespace perlin {
         if (!hasSlot && !inventoryTab && clickType != creative::QuickCraft) {
             if (!java::Empty(cursor)) {
                 if (button == 0) {
-                    DropCreativeLocked(cursor);
+                    DropCreative(cursor);
                     cursor = {};
                 }
                 if (button == 1) {
-                    DropCreativeLocked(java::WithCount(cursor, 1));
+                    DropCreative(java::WithCount(cursor, 1));
                     java::Count(cursor, cursor.count - 1);
                     if (cursor.count <= 0)
                         cursor = {};
@@ -420,13 +409,13 @@ namespace perlin {
                 java::Count(s, s.count - n);
                 if (s.count <= 0)
                     s = {};
-                DropCreativeLocked(taken);
+                DropCreative(taken);
             } else if (clickType == creative::Drop && !java::Empty(cursor)) {
-                DropCreativeLocked(cursor);
+                DropCreative(cursor);
                 cursor = {};
             } else {
                 window.Click(hasSlot ? index : slotId, button, clickType, true);
-                SyncCreativeLocked();
+                SyncCreative();
             }
         } else if (clickType != creative::QuickCraft && target == creative::CatalogItem) {
             const auto& list = CreativeStacks(tab);
@@ -438,14 +427,14 @@ namespace perlin {
                 if (!java::Empty(s) && button >= 0 && button < creative::kHotbarSize) {
                     window.player[static_cast<size_t>(creative::kFirstHotbarSlot + button)] =
                         java::WithCount(s, max);
-                    SyncCreativeLocked();
+                    SyncCreative();
                 }
             } else if (clickType == creative::Clone) {
                 if (java::Empty(cursor) && !java::Empty(s))
                     cursor = java::WithCount(s, max);
             } else if (clickType == creative::Drop) {
                 if (!java::Empty(s))
-                    DropCreativeLocked(java::WithCount(s, button == 0 ? 1 : max));
+                    DropCreative(java::WithCount(s, button == 0 ? 1 : max));
             } else if (!java::Empty(cursor) && !java::Empty(s) && cursor.id == s.id &&
                        cursor.damage == s.damage) {
                 const int cmax = java::StackLimit(cursor.id);
@@ -492,7 +481,7 @@ namespace perlin {
                                     window.player[static_cast<size_t>(creative::kFirstHotbarSlot + index)]);
             }
         }
-        game.javaInventory.SyncInventoryLocked();
+        game.javaInventory.SyncInventory();
     }
 
     // GuiContainer.mouseReleased for a drag across slots: the outside/slots/outside sequence.
@@ -508,17 +497,16 @@ namespace perlin {
         ClickCreative(tab, creative::Outside, 0, 2 | modeBits, creative::QuickCraft);
     }
 
-    void java::Screens::SetOffersLocked(std::vector<java::Trade> offers) {
+    void java::Screens::SetOffers(std::vector<java::Trade> offers) {
         trades = std::move(offers);
     }
 
     void java::Screens::MenuButton(uint8_t window, int button, std::string_view choice) {
-        std::lock_guard lock(game.statusMutex);
-        if (!game.inventoryWindow.open || game.javaInventory.CloseRequestedLocked() ||
+        if (!game.inventoryWindow.open || game.javaInventory.CloseRequested() ||
             game.javaPlay.inventory.window != window)
             return;
 
-        const auto mode = game.playerState.gameType.load();
+        const auto mode = game.playerState.gameType;
         const auto controls =
             java::v763::ReadMenuControls(game.javaPlay.inventory, game.javaPlay.state1201.book,
                                          game.javaPlay.state1201.tags, mode == 0 || mode == 1);
@@ -528,6 +516,6 @@ namespace perlin {
             return;
 
         java::v763::SelectMenuChoice(game.javaPlay.inventory, game.javaPlay.state1201.book, button, choice);
-        game.javaInventory.SyncInventoryLocked();
+        game.javaInventory.SyncInventory();
     }
 }

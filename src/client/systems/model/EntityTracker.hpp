@@ -428,7 +428,6 @@ namespace perlin::entity {
         void CopyLocalPresentation(Entity& self) const;
         bool StartLocalEmote(emotes::Id id);
         bool StartRemoteEmote(uint64_t rid, emotes::Id id);
-        void ClearServerAnimations();
         void SetProperty(uint64_t rid, const std::string& key, float value);
         void SetPropertyText(uint64_t rid, const std::string& key, const std::string& text);
         void SetSkin(const std::string& uuid, std::shared_ptr<const SkinData> skin, bool listed = true);

@@ -7,7 +7,7 @@ namespace perlin::session {
     }
 
     int64_t MovementState::RidingUid() const {
-        return ridingUid.load();
+        return ridingUid;
     }
 
     int64_t MovementState::SelfUid() const {
@@ -32,7 +32,7 @@ namespace perlin::session {
     }
 
     bool MovementState::RidingAsDriver() const {
-        return ridingDriver.load();
+        return ridingDriver;
     }
 
     uint64_t MovementState::LastAuthTick() const {
@@ -40,6 +40,6 @@ namespace perlin::session {
     }
 
     uint64_t MovementState::CorrectionCount() const {
-        return correctionsReceived.load();
+        return correctionsReceived;
     }
 }

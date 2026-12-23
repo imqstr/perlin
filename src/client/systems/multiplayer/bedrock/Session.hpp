@@ -1,7 +1,6 @@
 #pragma once
 #include "network/NetherNetJoin.hpp"
 #include "client/systems/multiplayer/PackDownloader.hpp"
-#include <atomic>
 #include <chrono>
 #include <optional>
 #include <unordered_map>
@@ -87,11 +86,9 @@ namespace perlin::bedrock {
             int type = 0;
             std::vector<std::string> values;
         };
-        mutable std::mutex propertyMutex;
         std::unordered_map<std::string, std::vector<PropertyDef>> propertySchemas;
 
-        std::atomic<bool> serverAuthBreaking{true};
-        mutable std::mutex brandMutex;
+        bool serverAuthBreaking = true;
         std::string serverBrand;
         std::string lastSentSkinName;
 

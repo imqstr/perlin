@@ -19,6 +19,7 @@
 #include <iostream>
 #include <string_view>
 #include "util/Log.hpp"
+#include <utility>
 
 namespace perlin {
     using namespace proto;
@@ -55,7 +56,6 @@ namespace perlin {
         game.On<ClientStartItemCooldownPacket>([&game](const ClientStartItemCooldownPacket& p) {
             if (game.motionState.runtimeId == 0)
                 return;
-            std::lock_guard lock(game.statusMutex);
             game.inventoryState.itemCooldowns.Start(p.category, p.duration);
             ++game.inventoryState.itemCooldownRevisions[itemcooldown::CategoryKey(p.category)];
         });
@@ -63,7 +63,6 @@ namespace perlin {
         game.On<PlayerHotbarPacket>([&game](const PlayerHotbarPacket& p) {
             if (game.motionState.runtimeId == 0 || !p.selectSlot || p.selectedSlot > 8)
                 return;
-            std::lock_guard lock(game.statusMutex);
             game.inventory.selected = static_cast<int>(p.selectedSlot);
         });
 
@@ -71,7 +70,6 @@ namespace perlin {
             if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId ||
                 p.windowId != WindowID::Inventory || p.selectedSlot > 8)
                 return;
-            std::lock_guard lock(game.statusMutex);
             // The native local-player branch only selects the hotbar slot.
             // InventorySlot/Content own item replacement; equipment updates for
             // remote actors are handled separately by EntityStateHandlers.
@@ -81,7 +79,6 @@ namespace perlin {
         game.On<MobArmorEquipmentPacket>([&game](const MobArmorEquipmentPacket& p) {
             if (game.motionState.runtimeId != 0 && p.runtimeEntityId != game.motionState.runtimeId)
                 return;
-            std::lock_guard lock(game.statusMutex);
             const ItemV4* items[]{&p.helmet, &p.chestplate, &p.leggings, &p.boots};
             for (int slot = 0; slot < 4; slot++) {
                 game.inventory.armor[slot] = game.inventoryState.ConvertItemStack(*items[slot]);
@@ -95,7 +92,6 @@ namespace perlin {
 
             if (game.motionState.runtimeId == 0 || items.legacyInventory)
                 return;
-            std::lock_guard lock(game.statusMutex);
             for (const ArmorDamageEntry& entry : p.entries) {
                 const int slot = static_cast<int>(entry.armorSlot);
                 if (slot < 0 || slot >= 4)
@@ -111,7 +107,6 @@ namespace perlin {
         game.On<UpdateAttributesPacket>([&game](const UpdateAttributesPacket& p) {
             if (game.motionState.runtimeId != 0 && p.runtimeEntityId != game.motionState.runtimeId)
                 return;
-            std::lock_guard lock(game.statusMutex);
             for (const PlayerAttributesEntry& a : p.attributes) {
                 const std::string name = a.name.starts_with("minecraft:") ? a.name.substr(10) : a.name;
                 if (name == "health") {
@@ -139,7 +134,6 @@ namespace perlin {
             const auto type = static_cast<uint32_t>(p.effectType);
             if (type > 1)
                 return;
-            std::lock_guard lock(game.statusMutex);
             game.playerState.pendingMovementEffects.push_back({type, p.effectDuration, p.tick});
         });
 
@@ -161,7 +155,6 @@ namespace perlin {
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                 Log("effect", "id={} event={} duration={} serverTick={} afterAuthTick={}", p.effectId,
                     static_cast<int>(p.eventId), p.duration, p.tick, now);
-            std::lock_guard lock(game.statusMutex);
             player.pendingEffectUpdates.push_back(
                 {p.tick, p.effectId, p.amplifier, on, p.duration, p.ambient, p.particles});
             auto existing = std::find_if(player.activeEffects.begin(), player.activeEffects.end(),
@@ -207,7 +200,6 @@ namespace perlin {
 
             if (motion.runtimeId != 0 && p.runtimeEntityId != motion.runtimeId)
                 return;
-            std::lock_guard lock(game.statusMutex);
             for (const MetadataDictionaryEntry& e : p.metadata) {
                 int value = 0;
                 if (e.key == MetadataDictionaryEntryKey::Flags && IntegerOf(e, value)) {
@@ -215,7 +207,7 @@ namespace perlin {
                     if (motion.runtimeId != 0) {
                         player.immobile = (value & (1 << 16)) != 0;
                         const bool usingItem = (value & (1 << 4)) != 0;
-                        const bool wasUsingItem = player.serverUsingItem.exchange(usingItem);
+                        const bool wasUsingItem = std::exchange(player.serverUsingItem, usingItem);
                         // Flag snapshots also arrive for unrelated actor updates.
                         if (usingItem || wasUsingItem)
                             player.serverStoppedUsingItem = !usingItem;
@@ -233,7 +225,6 @@ namespace perlin {
         game.On<LocatorBarPacket>([&game](const LocatorBarPacket& p) {
             auto& uiState = game.serverUi;
 
-            std::lock_guard lock(uiState.locatorMutex);
             for (const LocatorBarWaypoint& entry : p.waypoints) {
                 const auto it =
                     std::ranges::find_if(uiState.locatorWaypoints, [&](const session::LocatorWaypoint& w) {
@@ -276,7 +267,6 @@ namespace perlin {
         game.On<SetTitlePacket>([&game](const SetTitlePacket& p) {
             auto& uiState = game.serverUi;
 
-            std::lock_guard lock(game.statusMutex);
             const auto now = std::chrono::steady_clock::now();
             switch (p.type) {
             case SetTitlePacketType::Clear:
@@ -313,10 +303,8 @@ namespace perlin {
 
         game.OnPartial<TextPacket>([&game](const TextPacket& t) {
             if (t.type == TextPacketType::Tip) {
-                std::lock_guard lock(game.statusMutex);
                 game.serverUi.titleText.SetTip(t.message, TitleTextState::Clock::now());
             } else if (t.type == TextPacketType::Popup || t.type == TextPacketType::JukeboxPopup) {
-                std::lock_guard lock(game.statusMutex);
                 game.serverUi.titleText.SetAction(t.message, TitleTextState::Clock::now());
             }
         });

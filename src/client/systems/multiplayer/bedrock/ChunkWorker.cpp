@@ -112,18 +112,18 @@ namespace perlin {
             game.blockEntities.RemoveChunk(p.x, p.z);
             game.NoteModChunk(false, p.x, p.z);
         }
-        std::lock_guard<std::mutex> lk(game.loadProgress.reqMutex);
+        std::lock_guard<std::mutex> lk(requestMutex);
         // A publisher radius reduction can remove tens of thousands of
         // columns. Sweep each request container once, not once per column.
         std::erase_if(columns, [&](const auto& entry) {
             return outside(entry.first);
         });
-        game.loadProgress.seenColumns.EraseOutside(centerX, centerZ, radius);
+        seenColumns.EraseOutside(centerX, centerZ, radius);
         loadOrder.ForgetOutside(centerX, centerZ, radius);
         ForgetColumnRequestsIf(outside, false);
     }
 
-    // Caller holds both chunkCommitMutex and reqMutex. Keep load tickets and
+    // Caller holds both commitMutex and requestMutex. Keep load tickets and
     // actual queued requests in sync; erased requestedSlots alone did not stop
     // the nearest queues from sending stale subchunk requests.
     void bedrock::ChunkPipeline::ForgetColumnRequestsIf(const std::function<bool(const ChunkPos&)>& discard,

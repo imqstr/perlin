@@ -64,7 +64,6 @@
 #include <iostream>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <set>
 #include <span>
@@ -311,9 +310,9 @@ namespace perlin {
         bool TakeChestOpened();
         bool ChestOpen() const;
 
-        std::atomic<bool> previewOffhand{false};
+        bool previewOffhand = false;
         bool BedrockOffhandParity() const {
-            return gameEdition() == SessionEdition::Bedrock && previewOffhand.load();
+            return gameEdition() == SessionEdition::Bedrock && previewOffhand;
         }
         bool CanUseOffhand() const {
             return Rules().offhand || BedrockOffhandParity();
@@ -479,6 +478,7 @@ namespace perlin {
     private:
         bool CanUpdate() const;
         void SetDisconnectInfo(int reason, const std::string& message, bool lost);
+        void LoseConnection(std::string error);
 
         net::context::Settings PacketCodecSettings() const;
 
@@ -489,9 +489,9 @@ namespace perlin {
         void DropFormsForWorldChange();
         void ResetPlayerState();
         void ResetLocalPlayer();
-        void ResetSessionItemsLocked();
-        void ResetActiveEffectsLocked();
-        void ResetCreativeCatalogLocked();
+        void ResetSessionItems();
+        void ResetActiveEffects();
+        void ResetCreativeCatalog();
         void ResetMovementProtocolState();
         void QueueTeleportAcknowledgment();
         proto::Vec3F HeadPos(const float fallback[3]) const;
@@ -512,7 +512,6 @@ namespace perlin {
 
         BlockEntityStore blockEntities;
         CameraEffects cameraEffects;
-        mutable std::mutex worldExtraMutex;
 
         session::ServerUiState serverUi;
         session::EventInbox inbox;
@@ -532,16 +531,14 @@ namespace perlin {
         SignalingRoute signalingRoute;
         std::unique_ptr<ClientIdentity> identity;
         std::atomic<State> state{State::Disconnected};
-        std::string lastError;
         session::PacketObservers observers;
         Level netLevel;
-        std::atomic<bool> blockNamesLearned{false};
+        bool blockNamesLearned = false;
         session::BlockChanges blockChanges;
 
         std::string playerName = "Perlin";
         LoadedSkin skin;
         entity::EntityTracker entities;
-        mutable std::mutex localActorMutex;
         struct OwnedLocalActor {
             std::string owner;
             entity::LocalActor actor;
@@ -551,10 +548,9 @@ namespace perlin {
         session::MovementState motionState;
         session::NetworkStats networkStats;
 
-        mutable std::mutex statusMutex;
         session::InventoryWindow inventoryWindow;
-        std::atomic<bool> useOffhand{false};
-        std::atomic<bool> attackOffhand{false};
+        bool useOffhand = false;
+        bool attackOffhand = false;
         InventoryView inventory;
         CreativeCatalog creative;
     };

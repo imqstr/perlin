@@ -4,7 +4,6 @@
 #include "util/Log.hpp"
 
 #include <chrono>
-#include <mutex>
 #include <utility>
 
 namespace perlin {
@@ -20,8 +19,7 @@ namespace perlin {
                 Log("bedrock", "terrain blob delivery stalled; reconnecting with client cache disabled");
                 game.SetDisconnectInfo(-1, "Terrain cache delivery stalled; retrying without the blob cache.",
                                        true);
-                game.lastError = "terrain cache delivery stalled";
-                game.state = GameSession::State::Failed;
+                game.FailConnect("terrain cache delivery stalled");
                 return;
             }
         }
@@ -52,8 +50,8 @@ namespace perlin {
             net && !net->IsLocalLoopback() && !game.IsReplay()) {
             const auto now = std::chrono::steady_clock::now();
             const int columns = loading.chunksReceived.load();
-            const uint64_t sections = loading.statSubChunksApplied.load();
-            const bool ack = loading.initializedSent.load();
+            const uint64_t sections = game.chunkPipeline.subChunksApplied.load();
+            const bool ack = loading.initializedSent;
             if (terrainProgressAt == std::chrono::steady_clock::time_point{} ||
                 columns != terrainProgressColumns || sections != terrainProgressSections ||
                 ack != terrainProgressAck) {
@@ -62,21 +60,21 @@ namespace perlin {
                 terrainProgressSections = sections;
                 terrainProgressAck = ack;
             } else if (now - terrainProgressAt >= std::chrono::seconds(45)) {
-                game.lastError = "initial spawn terrain stopped progressing";
-                Log("bedrock", "{} (columns={}, sections={}, spawn={}, initialized={})", game.lastError,
+                Log("bedrock",
+                    "initial spawn terrain stopped progressing (columns={}, sections={}, spawn={}, "
+                    "initialized={})",
                     columns, sections, loading.spawnSeen, ack);
                 disableCacheForRetry = true;
-                game.SetDisconnectInfo(-1, game.lastError, true);
-                game.state = GameSession::State::Failed;
+                game.LoseConnection("initial spawn terrain stopped progressing");
                 return;
             }
         } else {
             terrainProgressAt = {};
         }
         if (!game.IsReplay() && game.state == GameSession::State::InGame && loading.startGameSeen &&
-            loading.lastRequestedChunkRadius.load() !=
+            loading.lastRequestedChunkRadius !=
                 session::RequestedStreamingRadius(loading.chunkRadius, net && net->IsLocalLoopback(),
-                                                  loading.initializedSent.load()))
+                                                  loading.initializedSent))
             RequestChunkRadius();
         AcknowledgeDimensionIfReady();
         if (!game.observers.replayMode && game.state == GameSession::State::InGame &&
@@ -90,14 +88,10 @@ namespace perlin {
             if (lastPacketMs != 0 && nowMs - lastPacketMs > 120000) {
                 game.networkStats.diagLostLogged = true;
                 std::string why = "The server stopped responding (no data for 2 minutes).";
-                {
-                    std::lock_guard<std::mutex> lk(game.connectionState.disconnectMutex);
-                    if (!game.networkStats.lastViolation.empty())
-                        why += "\nThe server had just reported: " + game.networkStats.lastViolation;
-                }
+                if (!game.networkStats.lastViolation.empty())
+                    why += "\nThe server had just reported: " + game.networkStats.lastViolation;
                 game.SetDisconnectInfo(-1, why, true);
-                game.lastError = "connection lost";
-                game.state = GameSession::State::Failed;
+                game.FailConnect("connection lost");
                 Log("net", "CONNECTION LOST (silence watchdog) {}", why);
             }
         }
@@ -131,14 +125,13 @@ namespace perlin {
                 game.networkStats.diagLostLogged = true;
                 const std::string why = net->LastError().empty() ? "transport closed" : net->LastError();
                 Log("net", "CONNECTION LOST (transport closed) state={} lastError='{}' transport='{}'",
-                    static_cast<int>(game.state.load()), game.lastError, why);
+                    static_cast<int>(game.state.load()), game.LastError(), why);
                 // During a normal transfer, the old connection may close. A
                 // failed destination connection still must terminate the join.
                 if (game.state != GameSession::State::InGame ||
                     (!game.connectionState.transferring && !game.connectionState.transferRequested)) {
                     game.SetDisconnectInfo(-1, why, true);
-                    game.lastError = "connection lost: " + why;
-                    game.state = GameSession::State::Failed;
+                    game.FailConnect("connection lost: " + why);
                 }
             }
             return;
@@ -151,15 +144,10 @@ namespace perlin {
                 game.networkStats.diagAt = t;
                 const auto received = game.networkStats.ReceiveTotals();
                 const uint64_t n = received.packets;
-                bool known;
-                {
-                    std::lock_guard<std::mutex> lk(world.timeMutex);
-                    known = world.timeTotal >= 0;
-                }
                 Log("net", "5s: {} packets (last id {} {}), state={}, time {}, chunks={}",
                     (n - game.networkStats.diagPrevPackets), received.lastId,
                     game.PacketName(received.lastId), static_cast<int>(game.state.load()),
-                    (known ? "known" : "UNKNOWN"), loading.chunksReceived.load());
+                    (world.timeTotal >= 0 ? "known" : "UNKNOWN"), loading.chunksReceived.load());
                 const auto stats = net->Stats();
                 const auto queue = game.networkStats.receiveLatency.Read(),
                            codec = game.networkStats.codecLatency.Read(),
@@ -194,9 +182,9 @@ namespace perlin {
                     line += " " + std::string(game.PacketName(pid)) + "=" + std::to_string(c);
                 Log("net", "totals by packet:{}", line);
                 Log("net", "latency requests={} replies={} failed={} txPackets={} initialized={}",
-                    game.networkStats.latencyRequests.load(), game.networkStats.latencyReplies.load(),
-                    game.networkStats.latencyReplyFailures.load(), game.networkStats.txPackets.load(),
-                    loading.initializedSent.load());
+                    game.networkStats.latencyRequests, game.networkStats.latencyReplies,
+                    game.networkStats.latencyReplyFailures, game.networkStats.txPackets.load(),
+                    loading.initializedSent);
             }
         }
         PreparedBatch msg;
@@ -224,9 +212,7 @@ namespace perlin {
         if (game.state == GameSession::State::ResourcePacks) {
             const auto again = packs.Tick();
             if (again.step == PackDownloader::Step::Failed) {
-                game.lastError = "resource pack download failed: " + again.message;
-                game.SetDisconnectInfo(-1, game.lastError, true);
-                game.state = GameSession::State::Failed;
+                game.LoseConnection("resource pack download failed: " + again.message);
             } else if (again.step == PackDownloader::Step::RequestChunk) {
                 for (const uint32_t index : again.chunks)
                     if (!game.Send(proto::ResourcePackChunkRequestPacket{.packId = again.packId,

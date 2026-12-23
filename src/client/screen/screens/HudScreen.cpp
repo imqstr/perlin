@@ -98,7 +98,7 @@ namespace perlin::screen {
         : uiAssets(d.uiAssets), headUnderwater(d.headUnderwater), hudAnim(d.hudAnim), options(d.options),
           inputManager(d.inputManager), hud(d.hud), hudState(d.hudState), camera(d.camera), loop(d.loop),
           hudPartial(d.hudPartial), player(d.player), chat(d.chat), form(d.form), inventory(d.inventory),
-          pause(d.pause), session(d.session), applyModSlotOverlays(std::move(d.applyModSlotOverlays)),
+          pause(d.pause), applyModSlotOverlays(std::move(d.applyModSlotOverlays)),
           applyModHud(std::move(d.applyModHud)), worldCovered(std::move(d.worldCovered)),
           replayHidesHud(std::move(d.replayHidesHud)), renderer(d.renderer), levelRenderer(d.levelRenderer),
           entityRenderer(d.entityRenderer), dollSelf(d.dollSelf), screens(d.screens), replayCtl(d.replayCtl),
@@ -475,8 +475,6 @@ namespace perlin::screen {
     void HudScreen::TickHud() {
         if (pickNoticeTicks > 0)
             --pickNoticeTicks;
-        if (session)
-            session->TickServerGui();
         ui::HudAnimation& a = hudAnim;
         a.ticks++;
         const int tick = static_cast<int>(a.ticks);

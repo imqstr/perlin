@@ -123,12 +123,12 @@ namespace perlin {
                 changes.erase({pkt.x, pkt.z});
                 context.target = level.CaptureChunkWriteTarget(pkt.x, pkt.z);
                 {
-                    std::lock_guard lock(loading.reqMutex);
-                    loading.seenColumns.insert({pkt.x, pkt.z});
+                    std::lock_guard lock(requestMutex);
+                    seenColumns.insert({pkt.x, pkt.z});
                 }
                 loading.chunksReceived++;
-                loading.statLevelChunks++;
-                loading.lastColumnMs = static_cast<int64_t>(Level::NowMs());
+                ++counters.levelChunks;
+                lastColumnMs = static_cast<int64_t>(Level::NowMs());
             }
         }
         static int logged = 0;
@@ -161,7 +161,7 @@ namespace perlin {
                 if (!ChunkContextCurrent(context, false))
                     return;
                 {
-                    std::lock_guard lock(loading.reqMutex);
+                    std::lock_guard lock(requestMutex);
                     ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
                     c.dim = pkt.dimension;
                     c.firstSubY = dim.MinSubChunk();
@@ -221,7 +221,7 @@ namespace perlin {
                 if (level.SetPreparedSubChunk(pkt.x, pkt.z, result.chunk.absY,
                                               std::move(result.chunk.storage), context.target)) {
                     loadOrder.RecordSectionWrite(context.order, result.chunk.absY);
-                    loading.statSubChunksApplied++;
+                    subChunksApplied++;
                 }
             }
             // Inline and cache-reassembled columns carry the same biome
@@ -237,7 +237,7 @@ namespace perlin {
             ApplyBiomeColumn(pkt.x, pkt.z, pkt.payload.data(), pkt.payload.size(), dim);
             const int slots = RequestSlots(pkt, dim.slots);
             {
-                std::lock_guard lock(loading.reqMutex);
+                std::lock_guard lock(requestMutex);
                 ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
                 c.dim = pkt.dimension;
                 c.firstSubY = dim.MinSubChunk();
@@ -316,8 +316,8 @@ namespace perlin {
             if (generation != level.IngestGeneration() || pkt.dimension != game.worldState.dimensionId)
                 return;
             loadOrder.Synchronize(generation);
+            ++counters.subChunkReplies;
         }
-        game.loadProgress.statSubChunkReplies++;
         std::vector<SubChunkBody> bodies;
         bodies.reserve(pkt.entries.size());
         std::vector<uint64_t> missing, have;
@@ -325,6 +325,7 @@ namespace perlin {
             const int cx = pkt.origin.x + e.dx, absY = pkt.origin.y + e.dy, cz = pkt.origin.z + e.dz;
             SubChunkBody body;
             body.key = bedrock::SubChunkQueue::Key{static_cast<int>(pkt.dimension), cx, absY, cz};
+            const unsigned resultId = static_cast<unsigned>(e.result);
             {
                 std::lock_guard commitLock(commitMutex);
                 if (generation != level.IngestGeneration())
@@ -333,12 +334,11 @@ namespace perlin {
                 if (!body.context.target.incarnation && !pkt.cacheEnabled)
                     continue;
                 body.context.order = loadOrder.BeginSlot(cx, absY, cz);
+                ++counters.results[std::min<size_t>(resultId, counters.results.size() - 1)];
             }
             // Only packet-owned payloads are borrowed. A missing payload uses
             // this job's empty owned vector and never refers to a loop temporary.
             body.borrowed = e.payload ? &*e.payload : nullptr;
-            const unsigned resultId = static_cast<unsigned>(e.result);
-            game.loadProgress.statResult[resultId < 7 ? resultId : 7]++;
             {
                 static int shown = 0;
                 if (shown++ < 12)
@@ -371,7 +371,7 @@ namespace perlin {
                 body.borrowed = nullptr;
                 bodies.push_back(std::move(body));
             } else {
-                std::lock_guard lock(game.loadProgress.reqMutex);
+                std::lock_guard lock(requestMutex);
                 if (const auto pending = inflight.find(body.key); pending != inflight.end())
                     pending->second = std::chrono::steady_clock::now() + std::chrono::seconds(20);
             }
@@ -442,7 +442,7 @@ namespace perlin {
                 continue;
             loadOrder.RecordSectionWrite(body.context.order, result.chunk.absY);
             if (!body.allAir)
-                game.loadProgress.statSubChunksApplied++;
+                subChunksApplied++;
             CompleteRequest(body.key, false);
             const auto& bytes = body.Bytes();
             if (!body.allAir && result.consumed < bytes.size())

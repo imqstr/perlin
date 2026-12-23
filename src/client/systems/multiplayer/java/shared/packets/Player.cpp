@@ -15,11 +15,9 @@
 #include "world/level/block/BlockPalette.hpp"
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <random>
 #include <span>
@@ -65,7 +63,6 @@ namespace perlin {
             uint8_t where = in.U8();
             if (in.ok) {
                 if (where == 2) {
-                    std::lock_guard lock(game.statusMutex);
                     game.serverUi.titleText.SetAction(text.text, TitleTextState::Clock::now());
                 } else
                     game.PushRichChat(std::move(text));
@@ -102,15 +99,11 @@ namespace perlin {
                 health = 0;
             if (!std::isfinite(saturation))
                 saturation = 0;
-            {
-                std::lock_guard lock(game.statusMutex);
-                game.playerState.vitals.health = health;
-                game.playerState.vitals.hunger = float(hunger);
-                game.playerState.vitals.saturation = saturation;
-                game.playerState.vitals.known = true;
-            }
+            game.playerState.vitals.health = health;
+            game.playerState.vitals.hunger = float(hunger);
+            game.playerState.vitals.saturation = saturation;
+            game.playerState.vitals.known = true;
             if (health <= 0) {
-                std::lock_guard lock(game.playerState.deathMutex);
                 game.playerState.deathCause = "";
                 game.playerState.deathPending = true;
             }
@@ -176,7 +169,6 @@ namespace perlin {
             if (!in.ok)
                 return false;
             if (slot >= 0 && slot < 9) {
-                std::lock_guard lock(game.statusMutex);
                 game.inventory.selected = slot;
             }
             return true;
@@ -224,22 +216,16 @@ namespace perlin {
         play.cameraEntity = 0;
         play.terrainScreen = true;
         play.presence.Spawn(8.5, 65.0, 8.5, false);
-        {
-            std::lock_guard lock(world.settingsMutex);
-            world.settings.known = true;
-            world.settings.difficulty = difficulty;
-            world.settings.worldGameMode = game.playerState.gameType;
-        }
+        world.settings.known = true;
+        world.settings.difficulty = difficulty;
+        world.settings.worldGameMode = game.playerState.gameType;
         game.playerName = play.Transport()->Username();
         game.connectionState.playerUuid = java::CanonicalUuid(play.Transport()->UUID());
         game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
-        {
-            std::lock_guard lock(game.serverUi.tabMutex);
-            auto textures = play.ownTextures.value_or(java::Textures{});
-            if (!play.ownTextures)
-                textures.slim = java::DefaultSlim(game.connectionState.playerUuid);
-            game.javaWorld.QueueSkin(game.connectionState.playerUuid, textures);
-        }
+        auto textures = play.ownTextures.value_or(java::Textures{});
+        if (!play.ownTextures)
+            textures.slim = java::DefaultSlim(game.connectionState.playerUuid);
+        game.javaWorld.QueueSkin(game.connectionState.playerUuid, textures);
         world.serial = NextJavaWorld();
         play.joined = true;
         game.javaPlayer.SendClientSettings();
@@ -283,24 +269,20 @@ namespace perlin {
         // hotbar slot 0, a new player container, default attributes and no vehicle. The
         // controller (and the hotbar slot it last reported) is kept.
         {
-            std::lock_guard lock(game.statusMutex);
             const bool wasOpen = game.inventoryWindow.open || play.inventory.window;
-            game.javaInventory.ResetWindowLocked();
+            game.javaInventory.ResetWindow();
             play.inventory.ResetPlayer();
             play.creativeSnapshot = {};
             game.inventory.selected = 0;
             play.slotViewCache = {};
-            game.javaInventory.SyncInventoryLocked();
+            game.javaInventory.SyncInventory();
             play.serverClosed = wasOpen;
             game.playerState.activeEffects.clear();
-            play.cooldowns1122.clear();
+            game.inventoryState.itemCooldowns.Clear();
             game.playerState.vitals.maxHealth = 20;
         }
-        {
-            std::lock_guard lock(game.playerState.attrMutex);
-            game.playerState.ownAttributes["minecraft:movement"] = 0.1f;
-            game.javaPlayer.ResetAttributesLocked();
-        }
+        game.playerState.ownAttributes["minecraft:movement"] = 0.1f;
+        game.javaPlayer.ResetAttributes();
         play.sprintState.reset();
         game.motionState.DismountJava();
         play.passengers.clear();
@@ -328,15 +310,9 @@ namespace perlin {
         game.playerState.isFlying = false;
         game.javaPlayer.ApplyGameType(mode == 3 ? 6 : (mode <= 2 ? static_cast<int>(mode) : 0));
         world.serial = NextJavaWorld();
-        {
-            std::lock_guard lock(world.settingsMutex);
-            world.settings.difficulty = difficulty;
-            world.settings.worldGameMode = game.playerState.gameType;
-        }
-        {
-            std::lock_guard lock(game.playerState.deathMutex);
-            game.playerState.deathPending = false;
-        }
+        world.settings.difficulty = difficulty;
+        world.settings.worldGameMode = game.playerState.gameType;
+        game.playerState.deathPending = false;
         return true;
     }
 }

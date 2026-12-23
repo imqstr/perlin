@@ -714,7 +714,7 @@ namespace perlin::replay {
     void Studio::ToggleRecording(bool start) {
         if (start) {
             if (!session || session->IsReplay() || session->GetState() != GameSession::State::InGame ||
-                replayCtl.Recording()) {
+                session->Transferring() || replayCtl.Recording()) {
                 recordingError = "A live in-game session is required, and must not already be recording";
                 return;
             }

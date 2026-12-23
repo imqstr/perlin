@@ -10,7 +10,6 @@
 #include <array>
 #include <chrono>
 #include <iterator>
-#include <mutex>
 #include <optional>
 #include <string_view>
 #include <random>
@@ -28,14 +27,13 @@ namespace perlin {
     }
 
     void java::InventoryActions::AdjustHeldCount(int delta, bool offhand) {
-        std::lock_guard lock(game.statusMutex);
         auto& slot = game.javaPlay.inventory.player[offhand && game.javaPlay.inventory.hasOffhand
                                                         ? 45
                                                         : 36 + std::clamp(game.inventory.selected, 0, 8)];
         if (java::Empty(slot))
             return;
         java::Count(slot, slot.count + delta);
-        SyncInventoryLocked();
+        SyncInventory();
     }
 
     void java::InventoryActions::SetItemInUse(uint64_t object) {
@@ -43,7 +41,6 @@ namespace perlin {
     }
 
     bool java::InventoryActions::OwnInventoryOpen() const {
-        std::lock_guard lock(game.statusMutex);
         return game.inventoryWindow.open && game.javaPlay.inventory.window == 0;
     }
 
@@ -96,7 +93,6 @@ namespace perlin {
 
     void java::InventoryActions::FinishItemUse() {
         const uint64_t object = std::exchange(game.javaPlay.itemInUse, 0);
-        std::lock_guard lock(game.statusMutex);
         auto& inventory = game.javaPlay.inventory;
         auto& held = inventory.player[36 + std::clamp(game.inventory.selected, 0, 8)];
         if (!object || held.object != object || java::Empty(held))
@@ -121,7 +117,7 @@ namespace perlin {
                 inventory.AddToPlayer(bottle, false);
             }
         }
-        SyncInventoryLocked();
+        SyncInventory();
     }
 
     namespace {
@@ -172,7 +168,6 @@ namespace perlin {
     }
 
     void java::InventoryActions::DamageHeld(int amount) {
-        std::lock_guard lock(game.statusMutex);
         auto& held = game.javaPlay.inventory.player[36 + std::clamp(game.inventory.selected, 0, 8)];
         const int limit = java::Empty(held) ? 0 : MaxDamage(held.id);
         if (!limit || amount <= 0 || game.playerState.instabuild)
@@ -198,7 +193,7 @@ namespace perlin {
             held.encoded[3] = static_cast<uint8_t>(held.damage >> 8);
             held.encoded[4] = static_cast<uint8_t>(held.damage);
         }
-        SyncInventoryLocked();
+        SyncInventory();
     }
 
     void java::InventoryActions::ReleaseBow(int ticks) {
@@ -219,26 +214,21 @@ namespace perlin {
         power = (power * power + power * 2.0f) / 3.0f;
         if (static_cast<double>(power) < 0.1)
             return;
-        {
-            std::lock_guard lock(game.statusMutex);
-            auto* slot = arrow();
-            if (!slot && !infinite)
-                return;
-            if (!infinite) {
-                java::Count(*slot, slot->count - 1);
-                SyncInventoryLocked();
-            }
+        auto* slot = arrow();
+        if (!slot && !infinite)
+            return;
+        if (!infinite) {
+            java::Count(*slot, slot->count - 1);
+            SyncInventory();
         }
         DamageHeld(1);
     }
 
     java::Slot java::InventoryActions::HeldStack() const {
-        std::lock_guard lock(game.statusMutex);
         return game.javaPlay.inventory.player[36 + std::clamp(game.inventory.selected, 0, 8)];
     }
 
     java::Slot java::InventoryActions::PlayerStack(int playerSlot) const {
-        std::lock_guard lock(game.statusMutex);
         return playerSlot >= 0 && playerSlot < game.javaPlay.inventory.PlayerSize()
                    ? game.javaPlay.inventory.player[playerSlot]
                    : java::Slot{};
@@ -475,31 +465,28 @@ namespace perlin {
         const bool subtypes = HasSubtypes(item);
         std::optional<java::Slot> send;
         int sendSlot = 0;
-        {
-            std::lock_guard lock(game.statusMutex);
-            auto matches = [&](const java::Slot& s) {
-                return !java::Empty(s) && s.id == item && (!subtypes || s.damage == damage);
-            };
-            int found = -1;
-            for (int i = 0; i < 36 && found < 0; ++i)
-                if (matches(window.player[i < 9 ? 36 + i : i]))
-                    found = i;
-            if (found >= 0 && found < 9)
-                slots.selected = found;
-            else if (creative) {
-                for (int i = 0; i < 9; ++i)
-                    if (java::Empty(window.player[36 + i])) {
-                        slots.selected = i;
-                        break;
-                    }
-                const int count = found >= 0 ? window.player[found].count : 1;
-                window.player[36 + slots.selected] = java::MakeStack(item, count, damage);
-                send = window.player[36 + slots.selected];
-                sendSlot = 36 + slots.selected;
-                SyncInventoryLocked();
-            } else
-                return false;
-        }
+        auto matches = [&](const java::Slot& s) {
+            return !java::Empty(s) && s.id == item && (!subtypes || s.damage == damage);
+        };
+        int found = -1;
+        for (int i = 0; i < 36 && found < 0; ++i)
+            if (matches(window.player[i < 9 ? 36 + i : i]))
+                found = i;
+        if (found >= 0 && found < 9)
+            slots.selected = found;
+        else if (creative) {
+            for (int i = 0; i < 9; ++i)
+                if (java::Empty(window.player[36 + i])) {
+                    slots.selected = i;
+                    break;
+                }
+            const int count = found >= 0 ? window.player[found].count : 1;
+            window.player[36 + slots.selected] = java::MakeStack(item, count, damage);
+            send = window.player[36 + slots.selected];
+            sendSlot = 36 + slots.selected;
+            SyncInventory();
+        } else
+            return false;
         if (send)
             return SendCreativeSlot(sendSlot, *send);
         return true;
@@ -538,7 +525,7 @@ namespace perlin {
         return view;
     }
 
-    void java::InventoryActions::SyncInventoryLocked() {
+    void java::InventoryActions::SyncInventory() {
         auto& window = game.javaPlay.inventory;
         auto& panel = game.inventoryWindow;
         auto& slots = game.inventory;
@@ -574,7 +561,7 @@ namespace perlin {
                                      : empty);
     }
 
-    int java::InventoryActions::WireSlotLocked(int addr) const {
+    int java::InventoryActions::WireSlot(int addr) const {
         auto& window = game.javaPlay.inventory;
         auto& panel = game.inventoryWindow;
 
@@ -598,7 +585,7 @@ namespace perlin {
         return -1;
     }
 
-    bool java::InventoryActions::ClickLocked(int slot, int button, int mode) {
+    bool java::InventoryActions::ClickWireSlot(int slot, int button, int mode) {
         if (game.javaPlay.inventory.kind == java::WindowKind::Lectern)
             return false;
 
@@ -611,16 +598,13 @@ namespace perlin {
 
     bool java::InventoryActions::Click(int addr, int button, int mode) {
         bool queued;
-        {
-            std::lock_guard lock(game.statusMutex);
-            queued = ClickLocked(addr == -999 ? -999 : WireSlotLocked(addr), button, mode);
-        }
+        queued = ClickWireSlot(addr == -999 ? -999 : WireSlot(addr), button, mode);
         if (queued)
             Pump();
         return queued;
     }
 
-    void java::InventoryActions::ResetWindowLocked() {
+    void java::InventoryActions::ResetWindow() {
         auto& panel = game.inventoryWindow;
         auto& slots = game.inventory;
 
@@ -637,39 +621,32 @@ namespace perlin {
         slots.furnaceKind = -1;
         for (int i = 0; i < 5; i++)
             game.javaPlay.inventory.player[i] = {};
-        SyncInventoryLocked();
+        SyncInventory();
     }
 
     // Minecraft.runTick inventory key: C16 OPEN_INVENTORY_ACHIEVEMENT, then GuiInventory.
     // While riding a horse the key sends C0B OPEN_INVENTORY instead (OpenMountInventory).
     bool java::InventoryActions::Open() {
-        {
-            std::lock_guard lock(game.statusMutex);
-            if (game.javaPlay.inventory.window || game.inventoryWindow.open)
-                return true;
-        }
+        if (game.javaPlay.inventory.window || game.inventoryWindow.open)
+            return true;
         if (game.javaSession->Rules().reportsInventory && !game.javaPlayer.RidingHorse()) {
             java::Writer p;
             p.Var(2);
             game.javaPackets.Send(0x16, p);
         }
-        std::lock_guard lock(game.statusMutex);
         game.inventoryWindow.open = true;
         game.javaPlay.serverClosed = false;
         return true;
     }
 
     bool java::InventoryActions::Close() {
-        {
-            std::lock_guard lock(game.statusMutex);
-            if (game.javaPlay.serverClosed) {
-                game.javaPlay.serverClosed = false;
-                return true;
-            }
-            if (!game.inventoryWindow.open)
-                return true;
-            closeWanted = true;
+        if (game.javaPlay.serverClosed) {
+            game.javaPlay.serverClosed = false;
+            return true;
         }
+        if (!game.inventoryWindow.open)
+            return true;
+        closeWanted = true;
         Pump();
         return true;
     }
@@ -694,7 +671,6 @@ namespace perlin {
     void java::InventoryActions::Pump() {
         auto& play = game.javaPlay;
 
-        std::lock_guard lock(game.statusMutex);
         const bool waiting = awaitWindowSync || awaitCursorSync;
         const auto now = std::chrono::steady_clock::now();
         if ((waiting || !pendingClicks.empty()) && now - clickAt >= std::chrono::seconds(5)) {
@@ -707,7 +683,7 @@ namespace perlin {
             java::Writer p;
             p.U8(play.inventory.window);
             game.javaPackets.Send(0x0d, p);
-            ResetWindowLocked();
+            ResetWindow();
             return;
         }
         if (waiting)
@@ -721,8 +697,8 @@ namespace perlin {
         }
         if (changed) {
             if (play.inventory.window)
-                game.javaScreens.WindowChangedLocked();
-            SyncInventoryLocked();
+                game.javaScreens.WindowChanged();
+            SyncInventory();
         }
     }
 
@@ -750,10 +726,9 @@ namespace perlin {
             }
             if (!spec)
                 return true;
-            std::lock_guard lock(game.statusMutex);
-            ResetWindowLocked();
+            ResetWindow();
             play.inventory.Open(window, *spec);
-            screens.WindowOpenedLocked();
+            screens.WindowOpened();
             panel.open = true;
             play.serverClosed = false;
             panel.workbenchOpen = spec->kind == java::WindowKind::Workbench;
@@ -764,7 +739,7 @@ namespace perlin {
             game.inventory.chestTitle = std::move(title);
             game.inventory.furnaceKind = spec->kind == java::WindowKind::Furnace ? 0 : -1;
             panel.chestJustOpened = !panel.workbenchOpen;
-            SyncInventoryLocked();
+            SyncInventory();
             return true;
         }
         // S2E: EntityPlayerSP.closeScreenAndDropStack ignores the window id and closes any screen.
@@ -772,9 +747,8 @@ namespace perlin {
             in.U8();
             if (!in.ok)
                 return false;
-            std::lock_guard lock(game.statusMutex);
             const bool open = panel.open || play.inventory.window;
-            ResetWindowLocked();
+            ResetWindow();
             if (open)
                 play.serverClosed = true;
             return true;
@@ -786,7 +760,6 @@ namespace perlin {
             const auto window = update.window;
             const auto slot = update.slot;
             auto& item = update.item;
-            std::lock_guard lock(game.statusMutex);
             if (window == play.inventory.window) {
                 (window ? play.menuState : play.playerState) = update.revision;
                 if (slot >= 0 && slot <= (window ? 9 : 4))
@@ -812,10 +785,10 @@ namespace perlin {
                     changed = true;
                 }
                 if (changed && play.inventory.window)
-                    screens.WindowChangedLocked();
+                    screens.WindowChanged();
             }
             if (changed)
-                SyncInventoryLocked();
+                SyncInventory();
             return true;
         }
         if (id == 0x30) { // S30: putStacksInSlots for the player container or the open window.
@@ -825,7 +798,6 @@ namespace perlin {
             const auto window = contents.window;
             auto& slots = contents.slots;
 
-            std::lock_guard lock(game.statusMutex);
             if (window == play.inventory.window) {
                 (window ? play.menuState : play.playerState) = contents.revision;
                 if (contents.cursor)
@@ -840,12 +812,12 @@ namespace perlin {
 
                 if (play.inventory.window == 0)
                     awaitWindowSync = false;
-                SyncInventoryLocked();
+                SyncInventory();
             } else if (window == play.inventory.window) {
                 play.inventory.PutStacks(slots);
-                screens.WindowChangedLocked(true);
+                screens.WindowChanged(true);
                 awaitWindowSync = false;
-                SyncInventoryLocked();
+                SyncInventory();
             }
             return true;
         }
@@ -855,7 +827,6 @@ namespace perlin {
             auto value = static_cast<int16_t>(in.U16());
             if (!in.ok)
                 return false;
-            std::lock_guard lock(game.statusMutex);
             if (window == play.inventory.window && key >= 0 &&
                 key < static_cast<int>(std::size(play.inventory.property)))
                 play.inventory.property[key] = value;
@@ -867,7 +838,6 @@ namespace perlin {
             bool accepted = in.U8() != 0;
             if (!in.ok)
                 return false;
-            std::lock_guard lock(game.statusMutex);
             if (window != 0 && window != play.inventory.window)
                 return true;
             const bool ours = window == play.inventory.window &&
@@ -896,7 +866,6 @@ namespace perlin {
     }
 
     bool java::InventoryActions::Busy() const {
-        std::lock_guard lock(game.statusMutex);
         return !pendingClicks.empty() || !clicks.empty() || awaitWindowSync || awaitCursorSync;
     }
 
@@ -914,7 +883,6 @@ namespace perlin {
     }
 
     perlin::session::FurnaceProgress java::InventoryActions::Furnace() const {
-        std::lock_guard lock(game.statusMutex);
         perlin::session::FurnaceProgress out;
         if (game.javaPlay.inventory.kind != java::WindowKind::Furnace)
             return out;
@@ -929,13 +897,10 @@ namespace perlin {
         // a stack is sent as PICKUP_ALL (mode 6) instead of a normal click.
         const auto now = std::chrono::steady_clock::now();
         bool collect = false;
-        {
-            std::lock_guard lock(game.statusMutex);
-            const int wire = WireSlotLocked(addr);
-            collect = !right && addr == lastClickAddr && now - lastClickAt < std::chrono::milliseconds(250) &&
-                      !java::Empty(game.javaPlay.inventory.cursor) && wire >= 0 &&
-                      !game.javaPlay.inventory.CraftResult(wire);
-        }
+        const int wire = WireSlot(addr);
+        collect = !right && addr == lastClickAddr && now - lastClickAt < std::chrono::milliseconds(250) &&
+                  !java::Empty(game.javaPlay.inventory.cursor) && wire >= 0 &&
+                  !game.javaPlay.inventory.CraftResult(wire);
         if (collect) {
             lastClickAddr = -1;
             Click(addr, 0, 6);
@@ -950,7 +915,6 @@ namespace perlin {
         if (slot < 0 || slot > 8)
             return false;
         // The next tick or interaction synchronizes the selected item with the server.
-        std::lock_guard lock(game.statusMutex);
         game.inventory.selected = slot;
         return true;
     }
@@ -968,25 +932,22 @@ namespace perlin {
     }
 
     void java::InventoryActions::Spread(const std::vector<int>& slots, int mode) {
-        {
-            std::lock_guard lock(game.statusMutex);
-            if (!game.inventoryWindow.open || closeWanted || awaitWindowSync || awaitCursorSync ||
-                java::Empty(game.javaPlay.inventory.cursor))
-                return;
-            std::vector<int> wire;
-            for (int addr : slots) {
-                const int at = WireSlotLocked(addr);
-                if (at >= 0 && game.javaPlay.inventory.At(at) && std::ranges::find(wire, at) == wire.end())
-                    wire.push_back(at);
-            }
-            if (wire.empty() || clicks.size() + wire.size() + 2 > 128)
-                return;
-            const int button = mode == 1 ? 4 : 0;
-            clicks.push_back({-999, button, 5});
-            for (int at : wire)
-                clicks.push_back({at, button + 1, 5});
-            clicks.push_back({-999, button + 2, 5});
+        if (!game.inventoryWindow.open || closeWanted || awaitWindowSync || awaitCursorSync ||
+            java::Empty(game.javaPlay.inventory.cursor))
+            return;
+        std::vector<int> wire;
+        for (int addr : slots) {
+            const int at = WireSlot(addr);
+            if (at >= 0 && game.javaPlay.inventory.At(at) && std::ranges::find(wire, at) == wire.end())
+                wire.push_back(at);
         }
+        if (wire.empty() || clicks.size() + wire.size() + 2 > 128)
+            return;
+        const int button = mode == 1 ? 4 : 0;
+        clicks.push_back({-999, button, 5});
+        for (int at : wire)
+            clicks.push_back({at, button + 1, 5});
+        clicks.push_back({-999, button + 2, 5});
         Pump();
     }
 
@@ -1001,7 +962,6 @@ namespace perlin {
     }
 
     bool java::InventoryActions::TakeServerClose() {
-        std::lock_guard lock(game.statusMutex);
         return std::exchange(game.javaPlay.serverClosed, false);
     }
 
@@ -1037,7 +997,7 @@ namespace perlin {
             Click(addr, 40, 2);
     }
 
-    bool java::InventoryActions::CloseRequestedLocked() const {
+    bool java::InventoryActions::CloseRequested() const {
         return closeWanted;
     }
 }

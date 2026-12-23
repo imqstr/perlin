@@ -49,8 +49,6 @@ namespace perlin::worldview {
             float& hudPartial;
             ShaderPackCache& shaderPackCache;
             replay::ReplayController& replayCtl;
-            std::unique_ptr<GameSession>& session;
-            std::atomic<bool>& sessionReady;
             std::function<bool()> menuOpen;
         };
 
@@ -98,8 +96,6 @@ namespace perlin::worldview {
         float& hudPartial;
         ShaderPackCache& shaderPackCache;
         replay::ReplayController& replayCtl;
-        std::unique_ptr<GameSession>& session;
-        std::atomic<bool>& sessionReady;
         std::function<bool()> menuOpen;
 
         std::string fogRoot;
