@@ -218,7 +218,15 @@ namespace perlin::packs {
     }
 
     void PackManager::PollJavaServerPack(GameSession* live) {
-        const GameSession* session = live && live->gameEdition() == SessionEdition::Java ? live : nullptr;
+        GameSession* session = live && live->gameEdition() == SessionEdition::Java ? live : nullptr;
+        std::string path;
+        const bool offered = session && session->javaScreens.TakeDownloadedPack(path);
+        if (offered && path == javaServerPack && session->IsReplay()) {
+            // Seeking in a replay makes a new session with the pack that is already loaded.
+            javaPackSession = session;
+            session->javaScreens.PackApplied(true);
+            return;
+        }
         if (session != javaPackSession) {
             javaPackSession = session;
             if (!javaServerPack.empty()) {
@@ -228,13 +236,11 @@ namespace perlin::packs {
                 ApplyTexturePacks();
             }
         }
-        std::string path;
-        if (live && live->gameEdition() == SessionEdition::Java &&
-            live->javaScreens.TakeDownloadedPack(path)) {
+        if (offered) {
             javaServerPack = path;
             texturePack.SetServerOverlay(path);
             ApplyTexturePacks();
-            live->javaScreens.PackApplied(texturePack.ServerOverlayLoaded());
+            session->javaScreens.PackApplied(texturePack.ServerOverlayLoaded());
         }
     }
 

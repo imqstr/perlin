@@ -66,6 +66,10 @@ namespace perlin {
 
         game.SetPose(input.position[0], input.position[1], input.position[2], input.yaw, input.pitch);
         motion.pose.onGround = input.onGround;
+        // Java only reports what changed, so a replay gets the whole pose every tick.
+        const auto pose = recording::EncodePose(input.position[0], input.position[1] + kPlayerEyeHeight,
+                                                input.position[2], input.yaw, input.pitch);
+        packets.Record(recording::Outgoing, recording::kPoseRecord, pose);
         if (input.javaRiding) {
             const auto& vehicle = input.javaVehicle;
             const bool controlled = vehicle && motion.ridingDriver.load() &&
@@ -364,6 +368,8 @@ namespace perlin {
     }
 
     bool java::PlayerActions::SendSwing(bool offhand) {
+        constexpr uint32_t swing = 0x0a;
+        game.javaPackets.Record(recording::Outgoing, swing, {});
         return game.javaSession && game.javaSession->SendNative(game.javaSession->EncodeSwing(offhand));
     }
 

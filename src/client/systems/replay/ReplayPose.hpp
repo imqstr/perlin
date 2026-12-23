@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/PacketRecording.hpp"
 #include "client/systems/replay/ReplayFormat.hpp"
 #include "network/bedrock/PlayerEyeHeight.hpp"
 #include <algorithm>
@@ -31,10 +32,9 @@ namespace perlin::replay {
     }
     inline bool ReadAuthInputPose(const Record& record, Pose& out) {
         // Version 1 archives store the Bedrock packet prefix directly.
-        constexpr uint32_t kPlayerAuthInput = 144;
         float fields[5];
         static_assert(sizeof(fields) == 20);
-        if (record.dir != Dir::ToServer || record.id != kPlayerAuthInput ||
+        if (record.dir != Dir::ToServer || record.id != recording::kPoseRecord ||
             record.body.size() < sizeof(fields))
             return false;
         std::memcpy(fields, record.body.data(), sizeof(fields));

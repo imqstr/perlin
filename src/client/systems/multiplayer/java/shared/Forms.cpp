@@ -427,13 +427,26 @@ namespace perlin {
 
             packJob->taken = true;
             if (packJob->valid) {
-                path = packJob->path;
+                path = packPath = packJob->path;
                 return true;
             }
         }
 
         PackApplied(false);
         return false;
+    }
+
+    std::string java::Screens::PackPath() const {
+        std::lock_guard lock(packMutex);
+        return packPath;
+    }
+
+    void java::Screens::ProvidePack(const std::string& path) {
+        std::lock_guard lock(packMutex);
+        packJob = std::make_shared<PackJob>();
+        packJob->path = path;
+        packJob->valid = true;
+        packJob->done = true;
     }
 
     // The resource reload finished: C19 SUCCESSFULLY_LOADED.

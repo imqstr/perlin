@@ -1,4 +1,6 @@
 #include "client/systems/multiplayer/bedrock/ReplayPackets.hpp"
+#include "client/systems/renderer/JavaBiomeNames.hpp"
+#include "client/systems/replay/JavaSessionCache.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "util/Version.hpp"
 #include "client/features/replay/PlaybackControls.hpp"
@@ -60,16 +62,36 @@ namespace perlin::replay {
     void Studio::MakeSession() {
         const replay::Metadata& meta = replayCtl.Meta();
         session = std::make_unique<GameSession>();
-        session->BeginReplayMode(meta.playerName.empty() ? options.playerName : meta.playerName,
-                                 meta.localRuntimeId, meta.protocol);
+        const std::string& name = meta.playerName.empty() ? options.playerName : meta.playerName;
+        javaBiomesNamed = false;
+        if (meta.Java()) {
+            session->BeginJavaReplay(name, meta.playerUuid, meta.localRuntimeId,
+                                     static_cast<java::Version>(meta.protocol));
+            if (!replayJavaPack.empty())
+                session->javaScreens.ProvidePack(replayJavaPack);
+        } else {
+            session->BeginReplayMode(name, meta.localRuntimeId, meta.protocol);
+        }
         session->SetChunkRadius(options.renderDistance);
+        if (meta.Java())
+            session->RequestChunkRadiusNow();
         session->SetMaxViewDistance(std::max(32, options.renderDistance));
         session->SetPackDirectory(paths::DataDir() + "/server_packs");
         sessionReady = true;
     }
 
+    // The login packet needs them, and the renderer may still be starting.
+    bool Studio::PrepareJavaBiomes() {
+        if (replayCtl.Meta().protocol != static_cast<int>(java::Version::Release1201))
+            return true;
+        if (!javaBiomesNamed)
+            javaBiomesNamed = !levelRenderer || NameJavaBiomes(*session, levelRenderer.get());
+        return javaBiomesNamed;
+    }
+
     void Studio::MountPacks() {
         const auto stored = replayCtl.StoredPacks();
+        replayJavaPack.clear();
         const bool had = !serverPacks.Directories().empty();
         if (stored.empty() && !had)
             return;
@@ -91,7 +113,9 @@ namespace perlin::replay {
                 if (!f)
                     continue;
             }
-            if (serverPacks.Mount(out.string(), sp.uuid, sp.key))
+            if (replayCtl.Meta().Java())
+                replayJavaPack = out.string();
+            else if (serverPacks.Mount(out.string(), sp.uuid, sp.key))
                 mounted++;
         }
         Log("replay", "mounted {} of {} stored resource packs", mounted, stored.size());
@@ -277,6 +301,8 @@ namespace perlin::replay {
             entityRenderer.ResetReplayViews();
             SimClock::EnterVirtual();
         }
+        if (replayCtl.Meta().Java() && !PrepareJavaBiomes())
+            return;
         GameSession* s = session.get();
         const double before = replayCtl.TimeMs();
         double dtMs = host.LoadingDone() ? static_cast<double>(dt) * 1000.0 : 0.0;
@@ -287,15 +313,19 @@ namespace perlin::replay {
         else if (!timeline.speed.empty())
             replayCtl.SetSpeed(replayUi.baseSpeed * timeline.SpeedAt(replayCtl.TimeMs()));
         const double worldFrom = replayWorldFromMs;
-        replayCtl.SetClientSink([s](const replay::Record& r) {
-            if (bedrock::IsReplayClientPacket(r.id))
+        const bool java = replayCtl.Meta().Java();
+        const auto version = static_cast<java::Version>(replayCtl.Meta().protocol);
+        replayCtl.SetClientSink([s, java](const replay::Record& r) {
+            if (java || bedrock::IsReplayClientPacket(r.id))
                 s->InjectClientPacket(r.id, r.body);
         });
         replayCtl.Advance(
             dtMs,
-            [s, worldFrom](const replay::Record& r) {
-                if (bedrock::IsReplayWorldPacket(r.id)) {
-                    if (static_cast<double>(r.timeMs) < worldFrom)
+            [s, worldFrom, java, version](const replay::Record& r) {
+                const bool retained = static_cast<double>(r.timeMs) < worldFrom;
+                s->ReplayRetainWorld(retained);
+                if (java ? IsJavaWorldPacket(version, r.id) : bedrock::IsReplayWorldPacket(r.id)) {
+                    if (retained)
                         return;
                     s->ReplayEpoch(
                         std::max<int64_t>(r.timeMs / 1000, static_cast<int64_t>(worldFrom / 1000.0)));
@@ -653,6 +683,9 @@ namespace perlin::replay {
             info.gameVersion = session->GameVersion();
             info.playerName = session->PlayerName();
             info.protocol = session->ServerProtocol();
+            info.java = session->gameEdition() == SessionEdition::Java;
+            if (info.java)
+                info.playerUuid = session->PlayerUuid();
             info.runtimeId = session->Movement().RuntimeId();
             const auto pose = session->Movement().Pose();
             info.pose = {pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.known};
@@ -681,6 +714,10 @@ namespace perlin::replay {
         if (!replayCtl.Recording())
             return;
         const uint32_t ms = replayCtl.RecordingMs();
+        if (session && session->gameEdition() == SessionEdition::Java) {
+            if (const std::string pack = session->javaScreens.PackPath(); !pack.empty())
+                replayCtl.AddRecordingPack({pack, std::filesystem::path(pack).filename().string(), {}, {}});
+        }
         std::string path, error;
         if (replayCtl.StopRecording(path, error)) {
             lastRecordingPath = path;

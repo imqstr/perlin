@@ -25,6 +25,8 @@ namespace perlin::java {
         Connection& operator=(const Connection&) = delete;
         bool Open(std::string host, uint16_t port, std::string username, Authorize authorize,
                   bool status = false, Version version = Version::Release189, std::string profile = {});
+        // Stands in for the server of a recorded session: nothing arrives, and what is sent is dropped.
+        void OpenReplay(Version version, std::string username, std::string uuid);
         void Poll(const Receive& receive);
         bool Send(uint32_t id, std::span<const uint8_t> body = {});
         void Close();
@@ -71,6 +73,7 @@ namespace perlin::java {
         std::atomic<State> state{State::Closed};
         std::chrono::steady_clock::time_point deadline{};
         bool statusOnly = false;
+        bool replay = false;
         Version version = Version::Release189;
         std::string profile;
         std::mutex sendMutex;

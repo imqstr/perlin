@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "util/Log.hpp"
 #include <atomic>
 #include <mutex>
 
@@ -14,7 +15,13 @@ namespace perlin {
 
     void GameSession::InjectIncoming(uint32_t id, const std::vector<uint8_t>& body) {
         if (id != entity::kLocalActorRecord) {
-            bedrockSession.DispatchPacket(id, body, true);
+            if (javaSession && IsReplay()) {
+                java::Reader in{body};
+                if (!javaPackets.Handle(id, in))
+                    Log("replay", "skipped Java packet {} ({} bytes)", id, body.size());
+            } else {
+                bedrockSession.DispatchPacket(id, body, true);
+            }
             return;
         }
         if (!IsReplay())

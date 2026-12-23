@@ -47,6 +47,7 @@ namespace perlin::java::session {
 
         bool Open(const std::string& host, uint16_t port, const std::string& username,
                   const Connection::Authorize& authorize, const std::string& profile = {});
+        void OpenReplay(const std::string& username, const std::string& uuid);
         Connection* Transport() const;
         bool SendShared(uint32_t id, const Writer& body);
         bool SendNative(const Packet& packet);

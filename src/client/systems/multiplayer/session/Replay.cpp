@@ -40,6 +40,24 @@ namespace perlin {
         netLevel.EnableUndo(kReplayUndoBytes);
     }
 
+    bool GameSession::BeginJavaReplay(const std::string& name, const std::string& uuid,
+                                      uint64_t localRuntimeId, java::Version version) {
+        SelectJavaVersion(version);
+        if (!javaSession)
+            return false;
+        observers.replayMode = true;
+        playerName = name;
+        motionState.runtimeId = localRuntimeId;
+        javaPlay.OpenReplay(name, uuid);
+        state = State::InGame;
+        netLevel.EnableUndo(kReplayUndoBytes);
+        return true;
+    }
+
+    void GameSession::ReplayRetainWorld(bool retain) {
+        observers.worldRetained = retain;
+    }
+
     bool GameSession::IsReplay() const {
         return observers.replayMode;
     }
@@ -54,10 +72,41 @@ namespace perlin {
         observers.replayClientEvents.clear();
     }
 
+    void GameSession::InjectJavaClientPacket(uint32_t id, const std::vector<uint8_t>& body) {
+        java::Reader in{body};
+        ReplayClientEvent event;
+        switch (id) {
+        case 0x07: { // digging: start, abort and finish have the same numbers in both editions
+            event.kind = ReplayClientEvent::Kind::BlockAction;
+            event.action = in.U8();
+            in.Position(event.x, event.y, event.z);
+            event.face = in.U8();
+            if (event.action > 2)
+                return;
+            break;
+        }
+        case 0x09:
+            event.kind = ReplayClientEvent::Kind::Hotbar;
+            event.slot = in.U16();
+            break;
+        case 0x0a:
+            event.kind = ReplayClientEvent::Kind::Swing;
+            break;
+        default:
+            return;
+        }
+        if (in.ok)
+            observers.replayClientEvents.push_back(event);
+    }
+
     void GameSession::InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) {
-        const net::context::ScopedSettings codecScope(PacketCodecSettings());
         if (!observers.replayMode)
             return;
+        if (javaSession) {
+            InjectJavaClientPacket(id, body);
+            return;
+        }
+        const net::context::ScopedSettings codecScope(PacketCodecSettings());
         if (!observers.replayClientReady) {
             observers.replayClientReady = true;
             observers.replayClientDispatcher.On<AnimatePacket>([this](const AnimatePacket& packet) {

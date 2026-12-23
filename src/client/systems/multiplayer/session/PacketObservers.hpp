@@ -19,6 +19,7 @@ namespace perlin::session {
         std::mutex tapMutex;
         std::atomic<bool> tapActive{false};
         bool replayMode = false;
+        bool worldRetained = false;
         net::PacketDispatcher replayClientDispatcher;
         bool replayClientReady = false;
         std::vector<ReplayClientEvent> replayClientEvents;

@@ -168,6 +168,21 @@ target_include_directories(java_session_test_objects PRIVATE src)
 target_compile_features(java_session_test_objects PRIVATE cxx_std_23)
 target_link_libraries(java_session_test_objects PRIVATE miniz OpenSSL::Crypto Threads::Threads)
 
+add_executable(java_session_cache_selftest tests/java_session_cache_selftest.cpp
+    src/client/systems/replay/JavaSessionCache.cpp
+    $<TARGET_OBJECTS:java_session_test_objects>
+    src/network/java/JavaProtocol.cpp
+    src/network/java/JavaConnection.cpp
+    src/util/ModSocket.cpp
+    src/util/WebSocket.cpp)
+target_include_directories(java_session_cache_selftest PRIVATE src "${glm_SOURCE_DIR}")
+target_compile_features(java_session_cache_selftest PRIVATE cxx_std_23)
+target_link_libraries(java_session_cache_selftest PRIVATE miniz OpenSSL::Crypto Threads::Threads)
+if(WIN32)
+    target_link_libraries(java_session_cache_selftest PRIVATE ws2_32)
+endif()
+add_test(NAME java_session_cache_selftest COMMAND java_session_cache_selftest)
+
 add_executable(java_version_session_selftest tests/java_version_session_selftest.cpp
     $<TARGET_OBJECTS:java_session_test_objects>
     src/network/java/JavaProtocol.cpp

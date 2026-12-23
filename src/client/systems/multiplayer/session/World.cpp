@@ -70,9 +70,11 @@ namespace perlin {
         std::lock_guard commitLock(chunkPipeline.commitMutex);
         DropFormsForWorldChange();
         chunkPipeline.CancelQueuedWork();
-        netLevel.Clear();
+        if (!observers.worldRetained) {
+            netLevel.Clear();
+            blockEntities.Clear();
+        }
         chunkPipeline.ResetTracking();
-        blockEntities.Clear();
         chunkPipeline.ClearBlobWaits();
 
         std::lock_guard requestLock(loadProgress.reqMutex);

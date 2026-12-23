@@ -14,6 +14,11 @@ namespace perlin::java::session {
         ResetMovement();
         return connection->Open(host, port, username, authorize, false, Protocol(), profile);
     }
+    void Session::OpenReplay(const std::string& username, const std::string& uuid) {
+        connection = std::make_unique<Connection>();
+        ResetMovement();
+        connection->OpenReplay(Protocol(), username, uuid);
+    }
     bool Session::SendNative(const Packet& packet) {
         return connection && connection->Send(packet.id, packet.body.bytes);
     }

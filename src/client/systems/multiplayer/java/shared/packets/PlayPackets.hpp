@@ -1,5 +1,6 @@
 #pragma once
 
+#include "client/systems/model/PacketRecording.hpp"
 #include "network/java/1.12.2/Java1122Wire.hpp"
 #include "network/java/JavaEntityMetadata.hpp"
 #include "network/java/JavaWire.hpp"
@@ -14,6 +15,8 @@ namespace perlin::java {
         bool Send(uint32_t id, const java::Writer& packet);
         bool Send1122(const java::v1122::Packet& packet);
         bool Handle(uint32_t id, java::Reader& packet);
+        // Hands a packet to the replay recorder. Sent packets use the numbers of protocol 47.
+        void Record(recording::Source source, uint32_t id, std::span<const uint8_t> body);
 
     private:
         friend class perlin::GameSession;

@@ -3,7 +3,9 @@
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/TestEnvironment.hpp"
+#include "client/systems/replay/JavaSessionCache.hpp"
 #include "client/systems/replay/ReplayFormat.hpp"
+#include "network/java/JavaChunks.hpp"
 #include "util/SimClock.hpp"
 
 #include "protocol/Packets.hpp"
@@ -139,6 +141,229 @@ namespace {
             return {};
         return file;
     }
+
+    // Plays the part of a Java server for a session whose packets are being recorded.
+    struct JavaServer {
+        java::Version version;
+        GameSession session;
+        replay::ReplayController recorder;
+
+        explicit JavaServer(java::Version v) : version(v) {
+            session.BeginJavaReplay("Steve", "00000000-0000-0000-0000-000000000001", 1, version);
+            session.SetRecordTap(recorder.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
+        }
+        bool Old() const {
+            return version == java::Version::Release189;
+        }
+        void Send(uint32_t id189, uint32_t id1122, const java::Writer& body) {
+            session.InjectIncoming(Old() ? id189 : id1122, body.bytes);
+        }
+        void Join() {
+            java::Writer p;
+            p.U32(1);
+            p.U8(0);
+            Old() ? p.U8(0) : p.U32(0);
+            p.U8(1);
+            p.U8(20);
+            p.String("default");
+            p.U8(0);
+            Send(0x01, 0x23, p);
+        }
+        void Respawn(int dimension) {
+            java::Writer p;
+            p.U32(static_cast<uint32_t>(dimension));
+            p.U8(1);
+            p.U8(0);
+            p.String("default");
+            Send(0x07, 0x35, p);
+        }
+        void Position(double x, double y, double z) {
+            java::Writer p;
+            for (const double value : {x, y, z})
+                p.F64(value);
+            p.F32(0);
+            p.F32(0);
+            p.U8(0);
+            if (!Old())
+                p.Var(1);
+            Send(0x08, 0x2f, p);
+        }
+        // Stone from y 64 to 79.
+        void Column(bool sky) {
+            constexpr uint16_t mask = 1 << 4, stone = 1 << 4;
+            java::Writer data;
+            if (Old()) {
+                for (int i = 0; i < 4096; ++i) {
+                    data.U8(static_cast<uint8_t>(stone));
+                    data.U8(stone >> 8);
+                }
+            } else {
+                data.U8(4);
+                data.Var(1);
+                data.Var(stone);
+                data.Var(256);
+                for (int i = 0; i < 256; ++i)
+                    data.U64(0);
+            }
+            for (int i = 0; i < (sky ? 4096 : 2048) + 256; ++i)
+                data.U8(0);
+            java::Writer p;
+            p.U32(0);
+            p.U32(0);
+            p.U8(1);
+            Old() ? p.U16(mask) : p.Var(mask);
+            p.Array(data.bytes);
+            if (!Old())
+                p.Var(0);
+            Send(0x21, 0x20, p);
+        }
+        void Block(int x, int y, int z, uint32_t state) {
+            java::Writer p;
+            p.Position(x, y, z);
+            p.Var(state);
+            Send(0x23, 0x0b, p);
+        }
+        void ListPlayer(const char* name) {
+            java::Writer p;
+            p.Var(0);
+            p.Var(1);
+            for (int i = 0; i < 16; ++i)
+                p.U8(9);
+            p.String(name);
+            p.Var(0);
+            p.Var(0);
+            p.Var(20);
+            p.U8(0);
+            Send(0x38, 0x2e, p);
+        }
+        void SpawnPlayer(uint32_t id, double x, double y, double z) {
+            java::Writer p;
+            p.Var(id);
+            for (int i = 0; i < 16; ++i)
+                p.U8(9);
+            for (const double value : {x, y, z})
+                Old() ? p.U32(static_cast<uint32_t>(static_cast<int32_t>(value * 32))) : p.F64(value);
+            p.U8(0);
+            p.U8(0);
+            if (Old())
+                p.U16(0);
+            p.U8(Old() ? 127 : 255);
+            Send(0x0c, 0x05, p);
+        }
+        void Move(uint32_t id, double x) {
+            java::Writer p;
+            p.Var(id);
+            for (const double value : {x, 0.0, 0.0})
+                Old() ? p.U8(static_cast<uint8_t>(static_cast<int8_t>(value * 32)))
+                      : p.U16(static_cast<uint16_t>(static_cast<int16_t>(value * 4096)));
+            p.U8(1);
+            Send(0x15, 0x26, p);
+        }
+        void Health(float health) {
+            java::Writer p;
+            p.F32(health);
+            p.Var(18);
+            p.F32(1);
+            Send(0x06, 0x41, p);
+        }
+    };
+
+    std::optional<uint16_t> JavaBlock(GameSession& session, int x, int y, int z) {
+        return session.NetLevel().GetJavaBlock(x, y, z);
+    }
+
+    void CheckJavaReplay(selftest::Checker& t, java::Version version) {
+        JavaServer server(version);
+        t.Check(server.session.gameEdition() == SessionEdition::Java && server.session.IsReplay(),
+                "a Java replay session needs no connection");
+        server.Join();
+        server.Position(8, 80, 8);
+        server.Column(true);
+        server.ListPlayer("Alex");
+        server.SpawnPlayer(7, 4, 80, 4);
+        server.Move(7, 1);
+        server.Block(3, 70, 3, 0);
+        server.Health(13);
+        t.Check(JavaBlock(server.session, 4, 70, 4).value_or(0) != 0, "the test server built its world");
+
+        replay::ReplayController::LiveInfo info;
+        info.playerName = "Steve";
+        info.playerUuid = server.session.PlayerUuid();
+        info.protocol = static_cast<int>(version);
+        info.java = true;
+        info.runtimeId = 1;
+        std::string error, file;
+        t.Check(server.recorder.StartRecording(info, "test", error), "a Java session can be recorded");
+        movement::MoveInput input;
+        input.position[0] = input.position[2] = 8;
+        input.position[1] = 80;
+        input.yaw = 45;
+        t.Check(server.session.Actions().SendMove(input) && server.session.Actions().SendSwingArm(),
+                "the recorded player moves and swings");
+        const auto middle = server.recorder.RecordingMs();
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        // Another dimension has its own world, which the replay has to keep when it goes back.
+        server.Respawn(-1);
+        server.Position(9, 81, 9);
+        server.Column(false);
+        server.Block(5, 70, 5, 0);
+        while (server.recorder.RecordingMs() < 1300)
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        server.Block(6, 70, 6, 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        t.Check(server.recorder.StopRecording(file, error), "a Java recording is saved");
+
+        Rig r;
+        r.studio.StartPlayback(file);
+        t.Check(r.controller.Playing() && r.controller.Meta().Java() &&
+                    r.session->gameEdition() == SessionEdition::Java,
+                "a Java recording opens as a Java session");
+        const auto seek = [&](double ms) {
+            r.controller.Seek(ms);
+            for (int i = 0; i < 200 && (r.controller.SeekPending() || r.controller.NeedsRestart()); ++i)
+                r.studio.Pump(0);
+            t.Check(!r.controller.SeekPending(), "a seek in a Java replay finishes");
+        };
+        seek(middle);
+        GameSession* s = r.session.get();
+        t.Check(s->Loading().Initialized(), "the state at the start places the player");
+        t.Equal(s->PlayerUuid(), server.session.PlayerUuid(), "the player keeps their identity");
+        t.Equal(s->Player().vitals.health, 13.0f, "the state at the start has the health");
+        t.Check(JavaBlock(*s, 4, 70, 4).value_or(0) != 0, "the state at the start has the terrain");
+        t.Check(JavaBlock(*s, 3, 70, 3) == std::optional<uint16_t>(0), "and the blocks changed before it");
+        entity::Entity other;
+        t.Check(s->Entities().Find(7, other) && other.isPlayer && other.pos.x == 5 && other.name == "Alex",
+                "and the players where they stood");
+        std::vector<GameSession::ReplayClientEvent> events;
+        s->TakeReplayClientEvents(events);
+        t.Check(std::ranges::any_of(events,
+                                    [](const auto& event) {
+                                        return event.kind == GameSession::ReplayClientEvent::Kind::Swing;
+                                    }),
+                "the swing is played back");
+        const auto pose = r.controller.RecordedPose();
+        t.Check(pose.known && pose.x == 8 && pose.yaw == 45, "the camera can follow the recorded player");
+
+        seek(r.controller.DurationMs());
+        s = r.session.get();
+        t.Check(!s->Entities().Find(7, other), "another dimension drops the players of the last one");
+        t.Check(JavaBlock(*s, 5, 70, 5) == std::optional<uint16_t>(0) &&
+                    JavaBlock(*s, 6, 70, 6) == std::optional<uint16_t>(0) &&
+                    JavaBlock(*s, 3, 70, 3).value_or(0) != 0,
+                "the end shows every change of the new world");
+
+        seek(1100);
+        s = r.session.get();
+        t.Check(JavaBlock(*s, 5, 70, 5) == std::optional<uint16_t>(0) &&
+                    JavaBlock(*s, 6, 70, 6).value_or(0) != 0,
+                "going back a little keeps the world and undoes later changes");
+        seek(0);
+        s = r.session.get();
+        t.Check(JavaBlock(*s, 3, 70, 3) == std::optional<uint16_t>(0) &&
+                    JavaBlock(*s, 5, 70, 5).value_or(0) != 0 && s->Entities().Find(7, other),
+                "going back to the start restores the first world");
+        SimClock::ExitVirtual();
+    }
 }
 
 namespace perlin::selftest {
@@ -263,6 +488,8 @@ namespace perlin::selftest {
                     "first keyframe value at its time");
             SimClock::ExitVirtual();
         }
+        CheckJavaReplay(t, java::Version::Release189);
+        CheckJavaReplay(t, java::Version::Release1122);
         return t.Finish();
     }
 }

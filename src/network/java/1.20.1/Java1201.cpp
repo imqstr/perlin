@@ -956,7 +956,8 @@ namespace perlin::java::v763 {
         return true;
     }
 
-    bool MetadataFields(Reader& in, std::vector<Metadata>& fields, std::string_view entity) {
+    bool MetadataFields(Reader& in, std::vector<Metadata>& fields, std::string_view entity,
+                        std::vector<uint8_t>* present) {
         const bool player = entity == "minecraft:player";
         const bool boat = entity == "minecraft:boat" || entity == "minecraft:chest_boat";
         const bool frame = entity == "minecraft:item_frame" || entity == "minecraft:glow_item_frame";
@@ -964,6 +965,9 @@ namespace perlin::java::v763 {
             const auto index = in.U8();
             if (index == 255)
                 return in.ok;
+
+            if (present)
+                present->push_back(index);
 
             const auto type = in.Var();
             Metadata field;

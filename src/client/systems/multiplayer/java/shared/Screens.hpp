@@ -43,6 +43,9 @@ namespace perlin::java {
         void RunChatCommand(std::string_view command);
         bool TakeDownloadedPack(std::string& path);
         void PackApplied(bool loaded);
+        // The pack this session uses, for a recording, and how a replay brings that pack back.
+        std::string PackPath() const;
+        void ProvidePack(const std::string& path);
         void CancelPack();
         bool RequestStatistics();
         void MenuButton(uint8_t window, int button, std::string_view choice);
@@ -89,7 +92,8 @@ namespace perlin::java {
             std::atomic<bool> done{false}, taken{false}, cancel{false};
         };
         std::atomic<uint64_t> packSerial{0};
-        std::mutex packMutex;
+        mutable std::mutex packMutex;
+        std::string packPath;
         std::shared_ptr<PackJob> packJob;
 
         friend class perlin::GameSession;

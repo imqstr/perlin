@@ -2,7 +2,9 @@
 #include "client/platform/AppPlatform.hpp"
 #include "client/services/account/JavaLogin.hpp"
 #include "client/systems/i18n/Lang.hpp"
+#include "client/systems/renderer/JavaBiomeNames.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
+#include "client/systems/replay/JavaSessionCache.hpp"
 #include "client/systems/resources/BedrockSamples.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
@@ -65,16 +67,10 @@ namespace perlin {
         if (!pendingSingleplayer && !friendLease && java::IsTarget(options.server)) {
             const auto version = java::VersionForTarget(options.server);
             session->SelectJavaVersion(version);
-            const bool modern = version == java::Version::Release1201;
-
-            if (modern && levelRenderer && levelRenderer->Tints().Ready()) {
-                const auto& tints = levelRenderer->Tints();
-                for (int id = 0; id <= UINT8_MAX; ++id) {
-                    const auto name = tints.NameForId(id);
-                    if (tints.IdForName(name) == id)
-                        session->javaWorld.SetBiomeName(id, name);
-                }
-            }
+            if (version == java::Version::Release1201)
+                NameJavaBiomes(*session, levelRenderer.get());
+            session->SetRecordTap(
+                replayCtl.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
         }
 
         if (pendingSingleplayer)

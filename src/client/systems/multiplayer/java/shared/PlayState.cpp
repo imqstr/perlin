@@ -136,6 +136,19 @@ namespace perlin {
         }
     }
 
+    void java::PlayState::PrepareProtocol(java::Version version) {
+        game.connectionState.serverProtocol = static_cast<int>(version);
+        game.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
+        game.loadProgress.grantedRadius = game.loadProgress.chunkRadius;
+        ResetConnection();
+        game.blockPalette.SetSequential(false);
+    }
+
+    void java::PlayState::OpenReplay(const std::string& name, const std::string& uuid) {
+        PrepareProtocol(game.javaSession->Protocol());
+        game.javaSession->OpenReplay(name, uuid);
+    }
+
     bool java::PlayState::Connect(const std::string& host, uint16_t port) {
         auto& connection = game.connectionState;
 
@@ -158,11 +171,7 @@ namespace perlin {
             return false;
         }
         connection.gameVersion = std::string(profile->name);
-        connection.serverProtocol = static_cast<int>(javaVersion);
-        game.netLevel.SetJavaProtocol(static_cast<uint32_t>(javaVersion));
-        game.loadProgress.grantedRadius = game.loadProgress.chunkRadius;
-        ResetConnection();
-        game.blockPalette.SetSequential(false);
+        PrepareProtocol(javaVersion);
         game.state = GameSession::State::Connecting;
         Log("java", "connecting to {} (protocol {})", connection.serverAddress,
             static_cast<int>(javaVersion));

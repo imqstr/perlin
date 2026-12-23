@@ -207,6 +207,10 @@ namespace perlin {
         return playerName;
     }
 
+    const std::string& GameSession::PlayerUuid() const {
+        return connectionState.playerUuid;
+    }
+
     void GameSession::SetPlayerName(const std::string& name) {
         playerName = name.empty() ? std::string("Perlin") : name;
     }

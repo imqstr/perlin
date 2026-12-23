@@ -157,6 +157,7 @@ namespace perlin {
         void SetEmbeddedAccountCacheKey(std::string loginKey);
         void SetPlayerName(const std::string& name);
         const std::string& PlayerName() const;
+        const std::string& PlayerUuid() const;
         void SetSkin(LoadedSkin loaded);
         const LoadedSkin& Skin() const;
 
@@ -422,6 +423,11 @@ namespace perlin {
         void SetSentTap(SentTap t);
 
         void BeginReplayMode(const std::string& name, uint64_t localRuntimeId, int protocol);
+        bool BeginJavaReplay(const std::string& name, const std::string& uuid, uint64_t localRuntimeId,
+                             java::Version version);
+        // While set, a change of dimension leaves the blocks alone: the world was kept from later on in
+        // the replay, and these packets only catch the rest of the session up with it.
+        void ReplayRetainWorld(bool retain);
         bool IsReplay() const;
         void ReplayEpoch(int64_t epoch);
         bool ReplayCanRewind(int64_t epoch) const;
@@ -465,6 +471,7 @@ namespace perlin {
 
         net::context::Settings PacketCodecSettings() const;
 
+        void InjectJavaClientPacket(uint32_t id, const std::vector<uint8_t>& body);
         void RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor = {});
 
         void ResetWorldForDimension();

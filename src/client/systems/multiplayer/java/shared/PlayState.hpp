@@ -39,6 +39,7 @@ namespace perlin::java {
         explicit PlayState(GameSession& game);
         java::Connection* Transport() const;
         bool Connect(const std::string& host, uint16_t port);
+        void OpenReplay(const std::string& name, const std::string& uuid);
         void ResetPlayExtras(bool newConnection);
         void Update();
 
@@ -138,6 +139,7 @@ namespace perlin::java {
         std::map<std::array<uint16_t, 7>, uint16_t> appearanceCache;
 
     private:
+        void PrepareProtocol(java::Version version);
         void ResetConnection();
         GameSession& game;
     };

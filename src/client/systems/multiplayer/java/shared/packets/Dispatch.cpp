@@ -10,7 +10,19 @@ namespace perlin {
                game.javaSession->SendNative({static_cast<uint32_t>(packet.id), packet.body});
     }
 
+    void java::PlayPackets::Record(recording::Source source, uint32_t id, std::span<const uint8_t> body) {
+        auto& observers = game.observers;
+        if (!observers.tapActive.load(std::memory_order_acquire))
+            return;
+        std::lock_guard lock(observers.tapMutex);
+        if (observers.recordTap)
+            observers.recordTap(source, id, {body.begin(), body.end()});
+    }
+
     bool java::PlayPackets::Send(uint32_t id, const java::Writer& packet) {
+        constexpr uint32_t digging = 0x07, heldSlot = 0x09;
+        if (id == digging || id == heldSlot)
+            Record(recording::Outgoing, id, packet.bytes);
         if (game.javaPlay.modern)
             return game.javaPlay.Transport() && Send1201(id, packet);
 
@@ -26,6 +38,7 @@ namespace perlin {
     bool java::PlayPackets::Handle(uint32_t id, java::Reader& in) {
         if (!game.javaSession || !java::RegisteredPlay(game.javaSession->Protocol(), id, true))
             return false;
+        Record(recording::Incoming, id, in.data.subspan(in.at));
         if (game.javaPlay.modern)
             return Decode1201(id, in) && in.ok && !in.Remaining();
 

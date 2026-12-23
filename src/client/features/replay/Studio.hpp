@@ -182,6 +182,7 @@ namespace perlin::replay {
 
         void MakeSession();
         void MountPacks();
+        bool PrepareJavaBiomes();
         void ExitPlayback(ui::Hud& hud);
         void ReleaseCameraInput();
         uint8_t EditorTracks() const;
@@ -318,6 +319,8 @@ namespace perlin::replay {
         ReplayTickClock replayTickClock;
         float replayActorDelta = 0.0f;
         double replayWorldFromMs = 0;
+        std::string replayJavaPack; // the server pack stored in a Java replay
+        bool javaBiomesNamed = false;
 
         struct ExportUi {
             bool open = false, cfgLoaded = false, catQueried = false, leftDown = false;

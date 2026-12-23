@@ -43,14 +43,28 @@ namespace perlin::replay {
         }
     }
 
-    ReplayController::Tap ReplayController::NewSessionTap() {
+    std::vector<Record> ReplayController::SessionSnapshot() const {
+        return javaCache ? javaCache->Snapshot() : cache.Snapshot();
+    }
+
+    ReplayController::Tap ReplayController::NewSessionTap(std::unique_ptr<SessionCache> sessionCache) {
         std::lock_guard lock(tapGate);
         const uint64_t sessionGeneration = ++generation;
         cache.Reset();
+        javaCache = std::move(sessionCache);
         return [this, sessionGeneration](int source, uint32_t id, const std::vector<uint8_t>& body) {
             std::lock_guard lock(tapGate);
             if (generation.load() != sessionGeneration)
                 return;
+            if (javaCache) {
+                const Dir dir = source == recording::Outgoing ? Dir::ToServer : Dir::ToClient;
+                if (!javaCache->Keeps(dir, id))
+                    return;
+                javaCache->OnPacket(dir, id, body);
+                // The recorder filters by Bedrock packet numbers.
+                recorder.Push(dir, id, body, true);
+                return;
+            }
             if (source != recording::Outgoing)
                 cache.OnToClient(id, body);
             recorder.Push(source == recording::Outgoing ? Dir::ToServer : Dir::ToClient, id, body,
@@ -62,6 +76,7 @@ namespace perlin::replay {
         std::lock_guard lock(tapGate);
         generation++;
         cache.Reset();
+        javaCache.reset();
     }
 
     bool ReplayController::StartRecording(const LiveInfo& info, const std::string& perlinVersion,
@@ -74,17 +89,19 @@ namespace perlin::replay {
         metadata.server = info.server;
         metadata.gameVersion = info.gameVersion;
         metadata.playerName = info.playerName;
+        metadata.playerUuid = info.playerUuid;
+        metadata.version = info.java ? kFormatVersion : kBedrockFormatVersion;
         metadata.perlinVersion = perlinVersion;
         metadata.protocol = info.protocol;
         metadata.createdUnix = static_cast<int64_t>(std::time(nullptr));
         metadata.localRuntimeId = info.runtimeId;
         metadata.startPose = info.pose;
-        const std::vector<Record> snapshot = cache.Snapshot();
+        const std::vector<Record> snapshot = SessionSnapshot();
         recordingPacks = info.packs;
         return recorder.Start(
             WorkDir(), std::move(metadata), snapshot, error,
             [this] {
-                return cache.Snapshot();
+                return SessionSnapshot();
             },
             info.snapshotMs, kSnapshotByteLimit);
     }

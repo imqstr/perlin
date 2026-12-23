@@ -162,6 +162,8 @@ namespace perlin::replay {
         j.Set("server", json::Value(server));
         j.Set("gameVersion", json::Value(gameVersion));
         j.Set("playerName", json::Value(playerName));
+        if (!playerUuid.empty())
+            j.Set("playerUuid", json::Value(playerUuid));
         j.Set("perlinVersion", json::Value(perlinVersion));
         j.Set("protocol", json::Value(protocol));
         j.Set("createdUnix", json::Value(static_cast<double>(createdUnix)));
@@ -216,6 +218,7 @@ namespace perlin::replay {
         m.server = str("server");
         m.gameVersion = str("gameVersion");
         m.playerName = str("playerName");
+        m.playerUuid = str("playerUuid");
         m.perlinVersion = str("perlinVersion");
         m.protocol = static_cast<int>(num("protocol"));
         m.createdUnix = static_cast<int64_t>(num("createdUnix"));

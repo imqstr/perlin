@@ -277,8 +277,10 @@ namespace perlin {
         // Compare the wire IDs, not the three render dimensions: proxy IDs can map to the same render dimension.
         // A normal same-dimension death keeps the existing WorldClient, just as vanilla does.
         if (dimensionChanged) {
-            game.netLevel.Clear();
-            game.blockEntities.Clear();
+            if (!game.observers.worldRetained) {
+                game.netLevel.Clear();
+                game.blockEntities.Clear();
+            }
             game.entities.Clear();
             game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
             world.haveWorldSpawn = false;
