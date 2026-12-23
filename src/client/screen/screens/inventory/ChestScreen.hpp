@@ -26,8 +26,23 @@ namespace perlin::ui {
         ~ChestUi();
         void Reset();
         void ResetInteraction();
-        bool SelectTab(std::string_view command);
-        void Scroll(float delta);
+        // Selects a tab, flips a toggle or starts typing in a text box of the pack's screen.
+        bool PressWidget(std::string_view command);
+        bool Editing() const {
+            return !editBox.empty();
+        }
+        std::string& EditedText() {
+            return typed[editBox];
+        }
+        size_t EditLimit() const {
+            return editLimit;
+        }
+        // Shows a change to EditedText in the pack's screen.
+        void ApplyEdit() {
+            SetWidget(editLabel, editProperty, json::Value(EditedText()));
+        }
+        // The wheel turns the list under the pointer, or the longest one.
+        void Scroll(float delta, float x, float y);
         bool ScrollPointer(float x, float y, bool pressed, bool down);
         unsigned InteractionRevision() const;
         void Warm(const std::vector<std::string>& packDirs);
@@ -56,6 +71,8 @@ namespace perlin::ui {
             EvaluationCache cache;
             AnimHost animations;
         };
+        void SetWidget(std::string path, const std::string& property, json::Value value);
+        void ScrollTo(const LNode& view, float offset);
         void DropLayouts();
         void SelectLayout(const std::string& screen, const std::string& title);
         const LNode* Evaluate(const InventoryView& view, const std::string& screen, int guiW, int guiH);
@@ -77,8 +94,16 @@ namespace perlin::ui {
         std::set<std::string> dumped;
         std::unordered_set<std::string> overriddenNamespaces;
         std::unordered_map<std::string, int> radioSelection;
-        float scroll = 0;
+        // The last evaluated screen, valid until the next evaluation or cache reset.
+        const LNode* layout = nullptr;
+        // Scroll offsets, widget properties and typed text by control path.
+        std::unordered_map<std::string, float> scrollOffsets;
+        std::map<std::string, Vars, std::less<>> widgets;
+        std::unordered_map<std::string, std::string> typed;
+        std::string editBox, editLabel, editProperty;
+        size_t editLimit = 0;
         JsonScrollDrag scrollDrag;
+        std::string draggedView;
         unsigned interactionRevision = 0;
         std::thread worker;
         std::atomic<int> state{0};

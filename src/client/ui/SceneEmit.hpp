@@ -197,7 +197,29 @@ namespace perlin::ui {
         const ScrollThumb& Thumb() const {
             return thumb;
         }
+        // Whether `n` is the bar of a list that can scroll, and where that bar is.
+        static bool IsScrollBar(const LNode& n) {
+            return n.scrollTrackHeight > 0 && n.scrollMax > 0 && n.enabled;
+        }
+        static ScrollThumb ThumbOf(const LNode& n, float shift = 0) {
+            if (n.scrollHorizontal)
+                return {n.ax,
+                        n.w,
+                        n.scrollTrackX,
+                        n.scrollTrackWidth,
+                        n.scrollMax,
+                        n.scrollTrackTop,
+                        n.scrollTrackHeight,
+                        true};
+            return {n.ay + shift,        n.h,         n.scrollTrackTop,
+                    n.scrollTrackHeight, n.scrollMax, n.scrollTrackX,
+                    n.scrollTrackWidth,  false};
+        }
 
+        // Names the toggles and text boxes of a screen that is not a form.
+        void SetWidgetNamer(std::function<std::string(const LNode&)> namer) {
+            widgetNamer = std::move(namer);
+        }
         void SetEditText(
             std::function<bool(const LNode&, std::string& text, std::string& placeholder, bool& focused)>
                 fn) {
@@ -261,9 +283,9 @@ namespace perlin::ui {
         int PanelLayer(const LNode& n) const;
         std::string viewportName;
         ScrollThumb thumb, fallbackThumb;
-        std::function<std::string(const LNode&)> slotNamer;
+        std::function<std::string(const LNode&)> slotNamer, widgetNamer;
         std::unordered_map<std::string, bool> slotHoverText;
-        bool inSlot = false;
+        std::string currentSlot;
         std::unordered_map<std::string, std::string> elements;
         const LNode* grouped = nullptr;
 

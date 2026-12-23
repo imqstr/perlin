@@ -121,6 +121,14 @@ namespace perlin::ui {
                         return true;
                     }
                 }
+                if (name == "#crafting_label_text") {
+                    out = json::Value(i18n::Tr("container.crafting"));
+                    return true;
+                }
+                if (name == "#needs_crafting_table") {
+                    out = json::Value(false);
+                    return true;
+                }
                 if (name == "#furnace_arrow_ratio" || name == "#furnace_flame_ratio") {
                     out = json::Value(static_cast<double>(name == "#furnace_arrow_ratio" ? v.cook : v.burn));
                     return true;
@@ -186,8 +194,13 @@ namespace perlin::ui {
                     binding == "#slot_selected" || binding == "#is_selected_slot" ||
                     binding == "#is_item_locked" || binding == "#item_lock_cell_image_visible")
                     return set(json::Value(false));
-                if (binding == "#item_storage_total_amount" || binding == "#item_storage_current_amount")
+                // Background 0 is the plain slot and modifier 0 no icon. The other values mark recipe
+                // book entries.
+                if (binding == "#item_storage_total_amount" || binding == "#item_storage_current_amount" ||
+                    binding == "#container_item_background" || binding == "#container_item_modifier")
                     return set(json::Value(0.0));
+                if (binding == "#empty_armor_image_visible" || binding == "#empty_offhand_image_visible")
+                    return set(json::Value(empty));
                 return false;
             }
 
@@ -196,23 +209,68 @@ namespace perlin::ui {
             UiAssets& assets;
         };
 
-        bool HasAnimatedSlot(const LNode& n, const InventoryView& view) {
+        bool ClosesScreen(const LNode& n) {
+            const auto* mappings = n.Get("button_mappings");
+            return mappings && std::ranges::any_of(mappings->ArrayOrEmpty(), [](const json::Value& mapping) {
+                       const auto* to = mapping.Find("to_button_id");
+                       return to && to->StringOrEmpty() == "button.menu_exit";
+                   });
+        }
+
+        // Packs draw their slots as slot panels or as plain buttons. Until the items arrive, a pack
+        // menu may show nothing but its close button.
+        bool HasAnimatedControl(const LNode& n, const InventoryView& view, bool empty) {
             if (!n.visible)
                 return false;
-            if (n.type == "input_panel" && n.enabled && !SlotName(view, n.collection, n.index).empty())
+            if (n.enabled && (n.type == "input_panel" || n.type == "button") &&
+                (!SlotName(view, n.collection, n.index).empty() || (empty && ClosesScreen(n))))
                 return true;
             return std::ranges::any_of(n.kids, [&](const auto& child) {
-                return HasAnimatedSlot(*child, view);
+                return HasAnimatedControl(*child, view, empty);
             });
         }
 
-        const LNode* FindNode(const LNode& n, const std::string& id) {
-            if (n.id == id)
+        template <class Match> const LNode* FindNodeIf(const LNode& n, const Match& match) {
+            if (match(n))
                 return &n;
             for (const auto& kid : n.kids)
-                if (const LNode* found = FindNode(*kid, id))
+                if (const LNode* found = FindNodeIf(*kid, match))
                     return found;
             return nullptr;
+        }
+
+        const LNode* FindNode(const LNode& n, const std::string& id) {
+            return FindNodeIf(n, [&](const LNode& node) {
+                return node.id == id;
+            });
+        }
+
+        template <class Fn> void VisitScrollViews(const LNode& n, const Fn& fn) {
+            if (!n.visible)
+                return;
+            if (n.type == "scroll_view" && n.scrollRange > 0)
+                fn(n);
+            for (const auto& kid : n.kids)
+                VisitScrollViews(*kid, fn);
+        }
+
+        constexpr std::string_view kWidgetPrefix = "widget:";
+
+        bool WidgetState(const LNode& toggle) {
+            const auto* state = toggle.bag.Find("#toggle_state");
+            return state && state->IsBool() ? state->BoolOr() : toggle.Bool("toggle_default_state", false);
+        }
+
+        // Whether the game, and not the pack's screen, decides the state of this toggle.
+        bool HostToggle(const LNode& toggle, const UiData& data) {
+            return toggle.src && std::ranges::any_of(toggle.src->bindings, [&](const json::Value& binding) {
+                       const auto* name = binding.Find("binding_name");
+                       const auto* target = binding.Find("binding_name_override");
+                       if (!name || (target ? target : name)->StringOrEmpty() != "#toggle_state")
+                           return false;
+                       json::Value value;
+                       return data.Global(std::string(name->StringOrEmpty()), value);
+                   });
         }
     }
 
@@ -229,12 +287,14 @@ namespace perlin::ui {
     ChestUi::ChestUi(UiAssets& assets) : assets(assets) {
         animations.Bind(services, library);
         services.radioSelection = &radioSelection;
+        services.scrollOffsets = &scrollOffsets;
         services.factoryTemplate = [this](DeferredFactory& factory) {
             BuildReport report;
             return CompileFactory(library, factory, report);
         };
         BindAssetServices(services);
         RegisterHudRenderers(emitter, hudState, services);
+        RegisterPlayerPreviews(emitter);
         emitter.Register("inventory_item_renderer", [this](const LNode& n, SceneWriter& w) {
             // The selected item is a global cursor binding, even inside a collection row.
             // AddInventoryCursor already draws it above the menu.
@@ -251,6 +311,18 @@ namespace perlin::ui {
             return current && n.type == "input_panel" ? SlotName(*current, n.collection, n.index)
                                                       : std::string();
         });
+        emitter.SetWidgetNamer([this](const LNode& n) {
+            const bool toggle = n.type == "toggle" && !n.Bool("radio_toggle_group", false) && current &&
+                                !HostToggle(n, ChestData(*current, this->assets));
+            return n.enabled && (toggle || n.type == "edit_box") ? std::string(kWidgetPrefix) + n.instanceKey
+                                                                 : std::string();
+        });
+        emitter.SetEditText([this](const LNode& n, std::string& text, std::string&, bool& focused) {
+            if (const auto it = typed.find(n.instanceKey); it != typed.end())
+                text = it->second;
+            focused = n.instanceKey == editBox;
+            return true;
+        });
     }
 
     ChestUi::~ChestUi() {
@@ -261,8 +333,16 @@ namespace perlin::ui {
     void ChestUi::ResetInteraction() {
         animations.Restart();
         radioSelection.clear();
-        scroll = 0;
+        scrollOffsets.clear();
         scrollDrag = {};
+        typed.clear();
+        editBox.clear();
+        if (!widgets.empty()) {
+            widgets.clear();
+            services.controlOverrides = nullptr;
+            evalCache.Reset();
+            layout = nullptr;
+        }
         ++interactionRevision;
     }
 
@@ -277,35 +357,111 @@ namespace perlin::ui {
         return action;
     }
 
-    bool ChestUi::SelectTab(std::string_view command) {
-        if (!SelectRadio(command, radioSelection))
+    bool ChestUi::PressWidget(std::string_view command) {
+        if (Editing()) {
+            editBox.clear();
+            ++interactionRevision;
+        }
+        if (SelectRadio(command, radioSelection)) {
+            scrollOffsets.clear();
+            scrollDrag = {};
+            ++interactionRevision;
+            return true;
+        }
+        if (!layout || !command.starts_with(kWidgetPrefix))
             return false;
-        scroll = 0;
-        scrollDrag = {};
+        command.remove_prefix(kWidgetPrefix.size());
+        const LNode* widget = FindNodeIf(*layout, [&](const LNode& n) {
+            return n.instanceKey == command;
+        });
+        if (!widget)
+            return false;
+        if (widget->type != "edit_box") {
+            SetWidget(widget->instanceKey, "#toggle_state", json::Value(!WidgetState(*widget)));
+            return true;
+        }
+        const std::string text = widget->Str("text_control", "display_text");
+        const LNode* label = FindNodeIf(*widget, [&](const LNode& n) {
+            return n.type == "label" && n.id == text;
+        });
+        if (!label)
+            return false;
+        const auto* property = label->bag.Find("#property_field");
+        editBox = widget->instanceKey;
+        editLabel = label->instanceKey;
+        editProperty = property ? property->StringOr("#item_name") : "#item_name";
+        editLimit = static_cast<size_t>(std::clamp(widget->Num("max_length", 256), 0.0, 4096.0));
         ++interactionRevision;
         return true;
     }
 
+    void ChestUi::SetWidget(std::string path, const std::string& property, json::Value value) {
+        if (!services.controlOverrides) {
+            // The engine evaluates faster without this hook, and what it evaluated before does not
+            // know that the hook can change it.
+            services.controlOverrides = [this](std::string_view control) -> const Vars* {
+                const auto it = widgets.find(control);
+                return it == widgets.end() ? nullptr : &it->second;
+            };
+            evalCache.Reset();
+            layout = nullptr;
+        }
+        widgets[std::move(path)].insert_or_assign(property, std::move(value));
+        ++interactionRevision;
+    }
+
+    void ChestUi::ScrollTo(const LNode& view, float offset) {
+        if (offset == view.scrollOffset)
+            return;
+        scrollOffsets.insert_or_assign(view.instanceKey, offset);
+        ++interactionRevision;
+    }
+
     bool ChestUi::ScrollPointer(float x, float y, bool pressed, bool down) {
-        const float previous = scroll;
-        const auto& thumb = emitter.Thumb();
-        const bool captured = scrollDrag.Update(thumb.Bar(), thumb.horizontal, emitter.ViewportHeight(), x, y,
-                                                pressed, down, scroll);
-        if (previous != scroll)
-            ++interactionRevision;
+        if (!layout)
+            return false;
+        const LNode* view = nullptr;
+        SceneEmitter::ScrollThumb thumb;
+        VisitScrollViews(*layout, [&](const LNode& candidate) {
+            const LNode* box = FindNodeIf(candidate, SceneEmitter::IsScrollBar);
+            if (!box)
+                return;
+            const auto bar = SceneEmitter::ThumbOf(*box);
+            if (scrollDrag.active ? candidate.instanceKey == draggedView
+                                  : bar.Bar().Contains(bar.horizontal ? y : x, bar.horizontal ? x : y)) {
+                view = &candidate;
+                thumb = bar;
+            }
+        });
+        if (!view) {
+            scrollDrag = {};
+            return false;
+        }
+        float offset = view->scrollOffset;
+        const bool captured = scrollDrag.Update(thumb.Bar(), thumb.horizontal, view->scrollViewportLength, x,
+                                                y, pressed, down, offset);
+        if (captured)
+            draggedView = view->instanceKey;
+        ScrollTo(*view, offset);
         return captured;
     }
 
-    void ChestUi::Scroll(float delta) {
-        if (delta == 0)
+    void ChestUi::Scroll(float delta, float x, float y) {
+        if (delta == 0 || !layout)
             return;
-        const float range = std::max(
-            0.0f, std::max(emitter.Thumb().range, emitter.ContentHeight() - emitter.ViewportHeight()));
-        const float next = std::clamp(scroll - delta * emitter.ScrollSpeed(), 0.0f, range);
-        if (next != scroll) {
-            scroll = next;
-            ++interactionRevision;
-        }
+        const LNode* pointed = nullptr;
+        const LNode* longest = nullptr;
+        VisitScrollViews(*layout, [&](const LNode& view) {
+            if (x >= view.ax && x < view.ax + view.w && y >= view.ay && y < view.ay + view.h)
+                pointed = &view;
+            if (!longest || view.scrollRange > longest->scrollRange)
+                longest = &view;
+        });
+        const LNode* view = pointed ? pointed : longest;
+        if (!view)
+            return;
+        const float speed = std::clamp(static_cast<float>(view->Num("scroll_speed", 16.0)), 0.f, 65536.f);
+        ScrollTo(*view, std::clamp(view->scrollOffset - delta * speed, 0.f, view->scrollRange));
     }
 
     unsigned ChestUi::InteractionRevision() const {
@@ -339,6 +495,7 @@ namespace perlin::ui {
     void ChestUi::DropLayouts() {
         recentLayouts.clear();
         evalCache.Reset();
+        layout = nullptr;
         animations = ContainerAnimations{};
         contextualTree.reset();
         contextualKey.clear();
@@ -358,6 +515,7 @@ namespace perlin::ui {
         }
         contextualTree.reset();
         evalCache = {};
+        layout = nullptr;
         animations.host = {};
         contextualKey = wanted;
         if (const auto kept = std::ranges::find(recentLayouts, wanted, &Layout::key);
@@ -462,13 +620,13 @@ namespace perlin::ui {
         if (!tree)
             return nullptr;
         ChestData data(view, assets);
-        services.scrollOffset = scroll;
         // Reuse unchanged slot controls. Item artwork, cursor and tooltip still read the live view.
         services.contentGeneration = (i18n::Lang::Get().Version() << 32) ^ assets.Generation() ^
                                      ((uint64_t(McFont::Instance().Version()) + TenFont::Revision()) << 8);
         animations.Sample();
-        return EvaluateTree(*tree, data, services, evalCache, static_cast<float>(guiW),
-                            static_cast<float>(guiH));
+        layout = EvaluateTree(*tree, data, services, evalCache, static_cast<float>(guiW),
+                              static_cast<float>(guiH));
+        return layout;
     }
 
     bool ChestUi::Build(const InventoryView& view, const std::string& screen, int guiW, int guiH,
@@ -480,10 +638,12 @@ namespace perlin::ui {
         emitter.SetPointer(view.mouseX, view.mouseY);
         doc = emitter.Emit(*root, static_cast<float>(guiW), static_cast<float>(guiH), EmitLayout::Chest);
         current = nullptr;
+        const bool empty = std::ranges::all_of(view.chestItems, &HudItem::Empty);
         // A fade-in can hide every slot on its first frame. Validate once controls settle.
         if (!SceneHasId(doc, "k", true) && !SceneHasId(doc, "one:k", true) &&
             !SceneHasId(doc, "radio:", true) && !SceneHasId(doc, "s0") &&
-            !(animations.Active() && HasAnimatedSlot(*root, view))) {
+            !(empty && SceneHasId(doc, "close")) &&
+            !(animations.Active() && HasAnimatedControl(*root, view, empty))) {
             animations.host.animating = false;
             problem = "the UI files produced no controls";
             return false;

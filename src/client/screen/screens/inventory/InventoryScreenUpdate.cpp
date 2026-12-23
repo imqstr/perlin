@@ -209,13 +209,18 @@ namespace perlin::screen {
         if (live && live->IsJava())
             javaScreen = live->javaScreens.Snapshot();
         const bool anvilTyping = javaScreen && javaScreen->kind == ui::kJavaAnvil && javaScreen->anvilFocused;
-        wantsKeyboard = searching || anvilTyping;
+        const bool packTyping = this->jsonPanel && this->chestUi.Editing();
+        wantsKeyboard = searching || anvilTyping || packTyping;
         for (const auto& t : host.inputManager.TakeTyped()) {
             if (close || now - this->openedAt < kOpeningDelay)
                 continue;
             if (!t.character && t.key == Key::Escape)
                 close = true;
-            else if (creativeMode && live && live->IsJava() && JavaCreativeKey(*live, t))
+            else if (packTyping) {
+                ui::TextEdit::Focused().Apply(t, this->chestUi.EditedText(),
+                                              ui::TextLimits{.maxChars = this->chestUi.EditLimit()});
+                this->chestUi.ApplyEdit();
+            } else if (creativeMode && live && live->IsJava() && JavaCreativeKey(*live, t))
                 continue;
             else if (anvilTyping) {
                 // GuiRepair.keyTyped: every key the focused GuiTextField handles renames.
@@ -456,11 +461,11 @@ namespace perlin::screen {
         else if (v.chestRows <= 0)
             jsonScreen = v.workbench ? "crafting.crafting_screen" : "crafting.inventory_screen";
         const bool useCustomLayout = !v.javaEdition && this->chestUi.CanBuild(jsonScreen);
-        if (this->jsonPanel)
-            this->chestUi.Scroll(host.inputManager.Scroll());
         const glm::vec2 pointer = screen::PointerOrPreview(host.input);
         float mx = pointer.x, my = pointer.y;
         const float gx = mx / static_cast<float>(scale), gy = my / static_cast<float>(scale);
+        if (this->jsonPanel)
+            this->chestUi.Scroll(host.inputManager.Scroll(), gx, gy);
         const bool pointerDown = host.input.IsMouseDown(Mouse::Left);
         const bool scrollCaptured =
             this->jsonPanel &&
@@ -656,7 +661,7 @@ namespace perlin::screen {
                         this->closeClicked = true;
                         break;
                     }
-                    if (this->jsonPanel && !isRight && this->chestUi.SelectTab(id))
+                    if (this->jsonPanel && !isRight && this->chestUi.PressWidget(id))
                         continue;
                     if (this->jsonPanel && !isRight && id.starts_with("one:")) {
                         const int source = ui::InventoryAddrFromId(id.substr(4));
@@ -755,7 +760,7 @@ namespace perlin::screen {
                         if (index >= 0 && size_t(index) < choices.size())
                             live->javaScreens.MenuButton(v.java.window, index, choices[index].id);
                     }
-                } else if (this->jsonPanel && leftButton && this->chestUi.SelectTab(this->hoverId)) {
+                } else if (this->jsonPanel && leftButton && this->chestUi.PressWidget(this->hoverId)) {
                 } else if (v.javaKind == ui::kJavaEnchanting && this->hoverId.size() == 3 &&
                            this->hoverId.starts_with("en")) {
                     live->javaScreens.Enchant(this->hoverId[2] - '0');

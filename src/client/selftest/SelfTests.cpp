@@ -52,6 +52,8 @@ namespace perlin::selftest {
             return PlayerInteraction();
         if (name == "hud_screen" || name == "hud_screen_preview")
             return HudScreen();
+        if (name == "container_screen")
+            return ContainerScreen();
         if (name == "studio")
             return Studio();
         if (name == "worldview" || name == "worldview_preview")
