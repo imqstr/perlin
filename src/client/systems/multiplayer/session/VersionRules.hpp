@@ -61,6 +61,10 @@ namespace perlin::session {
         AdvancementsScreen advancements = AdvancementsScreen::None;
         bool statistics = false;
         bool worldOptions = false;
+        bool scoreboardNameTags = false;
+        bool limitsAdventureOutline = false;
+        bool fixedBiomeClimate = false;
+        bool respawnReplacesWorld = false;
         int bottomY, topY;
     };
 

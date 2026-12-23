@@ -55,6 +55,9 @@ namespace perlin::session {
             .wholeMouseCounts = true,
             .catchesUpLongFrames = true,
             .serverCompletion = true,
+            .scoreboardNameTags = true,
+            .fixedBiomeClimate = true,
+            .respawnReplacesWorld = true,
             .bottomY = 0,
             .topY = 255,
         };
@@ -76,6 +79,9 @@ namespace perlin::session {
             .catchesUpLongFrames = true,
             .serverCompletion = true,
             .advancements = AdvancementsScreen::List,
+            .scoreboardNameTags = true,
+            .fixedBiomeClimate = true,
+            .respawnReplacesWorld = true,
             .bottomY = 0,
             .topY = 255,
         };
@@ -99,6 +105,9 @@ namespace perlin::session {
             .serverCompletion = true,
             .advancements = AdvancementsScreen::Tree,
             .statistics = true,
+            .scoreboardNameTags = true,
+            .fixedBiomeClimate = true,
+            .respawnReplacesWorld = true,
             .bottomY = -64,
             .topY = 319,
         };
@@ -123,6 +132,7 @@ namespace perlin::session {
         .waitsForSpawnTerrain = true,
         .keepsPictureBetweenWorlds = true,
         .worldOptions = true,
+        .limitsAdventureOutline = true,
         .bottomY = -64,
         .topY = 319,
     };

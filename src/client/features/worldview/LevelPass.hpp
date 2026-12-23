@@ -1,6 +1,7 @@
 #pragma once
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/worldview/SoftwareRayScene.hpp"
+#include "client/features/worldview/Stage.hpp"
 #include "client/features/replay/Studio.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/ScreenHost.hpp"
@@ -26,51 +27,34 @@ namespace perlin::worldview {
             ModHost& modHost;
             replay::Studio& replayStudio;
             Options& options;
-            std::unique_ptr<RenderContext>& renderer;
-            std::unique_ptr<LevelRenderer>& levelRenderer;
             HandRenderer& handRenderer;
             entity::EntityRenderer& entityRenderer;
             Camera& camera;
             LocalPlayer& player;
-            bool& cameraDetached;
-            std::unique_ptr<FrameLoop>& loop;
-            bool& previewEntitiesSpawned;
             replay::ReplayController& replayCtl;
-            std::function<bool()> deathOpen;
-            std::function<void()> requestQuit;
-            std::function<bool()> headless;
+            bool unattended;
         };
 
         explicit LevelPass(Deps deps);
         LevelPass(const LevelPass&) = delete;
         LevelPass& operator=(const LevelPass&) = delete;
 
-        void RenderLevel(FrameContext& f);
-        void HandleLiveScreenshot(FrameContext& f);
-        void RenderHand(FrameContext& f);
+        void RenderLevel(FrameContext& f, const Stage& stage);
+        void RenderHand(FrameContext& f, const Stage& stage, bool deathOpen);
 
     private:
         ui::UiAssets& uiAssets;
         ModHost& modHost;
         replay::Studio& replayStudio;
         Options& options;
-        std::unique_ptr<RenderContext>& renderer;
-        std::unique_ptr<LevelRenderer>& levelRenderer;
         HandRenderer& handRenderer;
         entity::EntityRenderer& entityRenderer;
         Camera& camera;
         LocalPlayer& player;
-        bool& cameraDetached;
-        std::unique_ptr<FrameLoop>& loop;
-        bool& previewEntitiesSpawned;
         replay::ReplayController& replayCtl;
-        std::function<bool()> deathOpen;
-        std::function<void()> requestQuit;
-        std::function<bool()> headless;
+        bool unattended;
 
         SoftwareRayScene rayScene;
-        bool swung = false, shotDone = false;
-        int shotFrames = 0;
         LoadedSkin liveHandSkin;
         LoadedSkin replayHandSkin;
         uint64_t replayHandSerial = 0;

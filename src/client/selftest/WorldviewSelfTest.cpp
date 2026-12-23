@@ -1,4 +1,5 @@
 #include "client/features/worldview/GameTick.hpp"
+#include "client/features/worldview/LocalPlayerView.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
@@ -61,7 +62,6 @@ namespace {
         TaskGroup tasks;
         float rainLevel = 0.0f, thunderLevel = 0.0f;
         float previousRain = 0.0f, previousThunder = 0.0f;
-        double tickDebt = 0.0;
         BlockLightFlicker blockLight;
         std::unique_ptr<FrameLoop> loop = std::make_unique<FrameLoop>(options);
         int hudTicks = 0;
@@ -116,14 +116,18 @@ namespace {
                                       {},
                                       {}}};
         worldview::GameTick tick{worldview::GameTick::Deps{modHost, input, inputManager, handRenderer, sounds,
-                                                           camera, player, blockLight, tickDebt, rainLevel,
-                                                           previousRain, thunderLevel, previousThunder, loop,
+                                                           camera, player, blockLight, rainLevel,
+                                                           previousRain, thunderLevel, previousThunder,
                                                            [this] {
                                                                hudTicks++;
                                                            },
                                                            [this] {
                                                                return heldItemTicks;
                                                            }}};
+
+        replay::ReplayController replayCtl;
+        worldview::LocalPlayerView playerView{worldview::LocalPlayerView::Deps{
+            BlockPalette::Instance(), modHost, options, camera, player, handRenderer, replayCtl}};
 
         FrameContext Frame(float dt, bool live) {
             FrameContext f;
@@ -141,7 +145,7 @@ namespace perlin::selftest {
         if (preview) {
             Rig r;
             FrameContext f = r.Frame(0.05f, false);
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Equal(r.hudTicks, 1, "preview mode ticks the hud without a session");
             return c.Finish();
         }
@@ -149,27 +153,27 @@ namespace perlin::selftest {
         {
             Rig r;
             FrameContext f = r.Frame(0.025f, false);
-            r.tick.TickGame(f);
-            c.Equal(r.hudTicks, 0, "no hud tick below one tick of debt without a session");
-            c.Check(r.tickDebt > 0.49 && r.tickDebt < 0.51, "half a tick of debt is carried");
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
+            c.Equal(r.hudTicks, 0, "no hud tick before one full tick without a session");
+            c.Check(f.partial > 0.49f && f.partial < 0.51f, "half a tick is carried");
+            r.tick.TickGame(f, *r.loop);
             c.Equal(r.hudTicks, 0, "hud does not tick without a live session or preview");
-            c.Check(r.tickDebt < 0.01, "a full tick of debt is consumed");
+            c.Check(f.partial < 0.01f, "a full tick is consumed");
         }
 
         {
             Rig r;
             FrameContext f = r.Frame(0.1f, true);
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Equal(r.hudTicks, 2, "live session ticks the hud once per elapsed game tick");
-            const auto debt = r.tickDebt;
+            const auto partial = f.partial;
             f.localPaused = true;
             for (int i = 0; i < 100; ++i)
-                r.tick.TickGame(f);
+                r.tick.TickGame(f, *r.loop);
             c.Equal(r.hudTicks, 2, "local pause freezes gameplay ticks");
-            c.Check(r.tickDebt == debt, "local pause accumulates no tick debt");
+            c.Check(f.partial == partial, "local pause leaves the partial tick alone");
             f.localPaused = false;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Equal(r.hudTicks, 4, "resume advances normally without catching up paused time");
         }
 
@@ -179,11 +183,11 @@ namespace perlin::selftest {
             f.replayTicks = 0;
             r.handRenderer.Swing(r.options.hand);
             for (int i = 0; i < 4; ++i)
-                r.tick.TickGame(f);
+                r.tick.TickGame(f, *r.loop);
             c.Equal(r.handRenderer.SwingProgress(0.0f), 0.0f, "a paused replay holds the arm still");
             f.dt = 0.0f;
             f.replayTicks = 3;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             const float slow = r.handRenderer.SwingProgress(0.0f);
             c.Check(slow > 0.0f && slow < 1.0f, "the arm moves by the ticks the replay played");
         }
@@ -196,18 +200,18 @@ namespace perlin::selftest {
             r.input.OnMouseDown(Mouse::Right);
             r.inputManager.Poll();
             FrameContext f = r.Frame(0.05f, true);
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.handRenderer.ConsumeTicks(0.5f) < 0, "an unaccepted press leaves the food lowered");
             r.heldItemTicks = 4;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.handRenderer.ConsumeTicks(0.5f) == 4.5f,
                     "the render pose interpolates from the accepted use clock");
             r.heldItemTicks = 0;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.handRenderer.ConsumeTicks(0.5f) == 0.5f,
                     "the next accepted use restarts the pose with the same item and button still held");
             r.heldItemTicks = -1;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.handRenderer.ConsumeTicks(0.5f) < 0,
                     "a server stop lowers the food during a held press");
         }
@@ -226,18 +230,18 @@ namespace perlin::selftest {
             for (int meal = 0; meal < 3; ++meal) {
                 bool animated = true;
                 for (r.heldItemTicks = 0; r.heldItemTicks < 32; ++r.heldItemTicks) {
-                    r.tick.TickGame(f);
+                    r.tick.TickGame(f, *r.loop);
                     animated &= r.handRenderer.EatTicks() == r.heldItemTicks + 1;
                 }
                 c.Check(animated, "every item eaten in one press animates and sounds for its whole use");
                 r.heldItemTicks = -1;
-                r.tick.TickGame(f);
+                r.tick.TickGame(f, *r.loop);
                 c.Equal(r.handRenderer.EatTicks(), 0, "the hand rests between two items");
             }
             r.heldItemTicks = 31;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             r.heldItemTicks = 0;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Equal(r.handRenderer.EatTicks(), 1, "an item started on the tick the last one ends restarts");
         }
 
@@ -254,9 +258,9 @@ namespace perlin::selftest {
             FrameContext f = r.Frame(0.05f, true);
             const auto draw = [&](int ticks) {
                 for (r.heldItemTicks = 0; r.heldItemTicks < ticks; ++r.heldItemTicks)
-                    r.tick.TickGame(f);
+                    r.tick.TickGame(f, *r.loop);
                 r.heldItemTicks = -1;
-                r.tick.TickGame(f);
+                r.tick.TickGame(f, *r.loop);
             };
             draw(5);
             c.Check(r.handRenderer.RangedUseTicks(0.0f) < 0,
@@ -265,13 +269,13 @@ namespace perlin::selftest {
             c.Check(r.handRenderer.RangedUseTicks(0.0f) == 10.0f,
                     "a finished draw stays drawn while the server loads the arrow");
             crossbow.crossbow.projectile = CrossbowState::Projectile::Arrow;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.handRenderer.RangedUseTicks(0.0f) < 0,
                     "the loaded crossbow replaces the finished draw");
             crossbow.crossbow.projectile = CrossbowState::Projectile::None;
             draw(10);
             for (int i = 0; i < 10; ++i)
-                r.tick.TickGame(f);
+                r.tick.TickGame(f, *r.loop);
             c.Check(r.handRenderer.RangedUseTicks(0.0f) < 0,
                     "a crossbow the server never loads is lowered after half a second");
         }
@@ -281,11 +285,11 @@ namespace perlin::selftest {
             r.loop->waterVisionTime = 5;
             FrameContext f = r.Frame(0.05f, false);
             f.underwater = false;
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Equal(r.loop->waterVisionTime, 0, "water vision decays by ten and clamps at zero");
             f.underwater = true;
             for (int i = 0; i < 700; i++)
-                r.tick.TickGame(f);
+                r.tick.TickGame(f, *r.loop);
             c.Equal(r.loop->waterVisionTime, 600, "water vision climbs to the 600 tick ceiling");
         }
 
@@ -296,25 +300,25 @@ namespace perlin::selftest {
             Inject(*r.session, rain);
             c.Check(r.session->World().RainTarget() == 1.0f, "rain target follows the start rain event");
             FrameContext f = r.Frame(0.05f, true);
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.rainLevel > 0.0099f && r.rainLevel < 0.0101f, "rain rises by one hundredth per tick");
             c.Check(r.previousRain == 0.0f, "previous rain keeps the level before the step");
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.previousRain > 0.0099f && r.previousRain < 0.0101f, "previous rain trails by one tick");
             for (int i = 0; i < 150; i++)
-                r.tick.TickGame(f);
+                r.tick.TickGame(f, *r.loop);
             c.Check(r.rainLevel == 1.0f, "rain stops at the target");
 
             proto::LevelEventPacket stop;
             stop.event = proto::LevelEventPacketEvent::StopRain;
             Inject(*r.session, stop);
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.rainLevel > 0.98f && r.rainLevel < 0.9901f, "rain falls toward a zero target");
 
             proto::LevelEventPacket thunder;
             thunder.event = proto::LevelEventPacketEvent::StartThunder;
             Inject(*r.session, thunder);
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.thunderLevel > 0.0099f && r.thunderLevel < 0.0101f,
                     "thunder steps toward its own target");
         }
@@ -325,8 +329,35 @@ namespace perlin::selftest {
             rain.event = proto::LevelEventPacketEvent::StartRain;
             Inject(*r.session, rain);
             FrameContext f = r.Frame(0.05f, false);
-            r.tick.TickGame(f);
+            r.tick.TickGame(f, *r.loop);
             c.Check(r.rainLevel == 0.0f, "weather is frozen without a live session");
+        }
+
+        for (const auto version : {java::Version::Release189, java::Version::Release1122}) {
+            Rig r;
+            r.session->SelectJavaVersion(version);
+            r.options.hand.showOffhand = false;
+            r.player.Equipped().armor[1].name = "minecraft:elytra";
+            r.player.Equipped().offhand.name = "minecraft:shield";
+            FrameContext f = r.Frame(0.05f, true);
+            std::optional<entity::Entity> doll;
+            r.playerView.update(f, 7, doll);
+            c.Check(f.self && f.fpSelf && doll, "one update shows the player, the hand and the doll");
+            c.Check(f.self->armor[1] == "minecraft:elytra" && f.self->swingSerial == 7,
+                    "the shown player wears its equipment and swings");
+            c.Check(f.self->offHand.empty() == (version == java::Version::Release189),
+                    "the off hand shows in versions that have one");
+            c.Check(!f.self->Has(entity::flag::Onfire), "a player that does not burn shows no fire");
+            c.Check(doll->runtimeId != f.self->runtimeId, "the doll keeps its own pose history");
+        }
+
+        {
+            Rig r;
+            FrameContext f = r.Frame(0.05f, false);
+            f.preview.burning = true;
+            std::optional<entity::Entity> doll;
+            r.playerView.update(f, 0, doll);
+            c.Check(f.self->Has(entity::flag::Onfire), "a burning player shows its fire");
         }
 
         return c.Finish();

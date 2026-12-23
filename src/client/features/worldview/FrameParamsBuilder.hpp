@@ -4,6 +4,7 @@
 #include "client/features/debug/DebugOverlay.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/replay/Studio.hpp"
+#include "client/features/worldview/Stage.hpp"
 #include "client/features/worldview/ViewEnvironment.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/ScreenHost.hpp"
@@ -19,7 +20,6 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/ShaderPackCache.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
-#include "client/ui/Hud.hpp"
 
 namespace perlin::worldview {
     class FrameParamsBuilder {
@@ -31,46 +31,43 @@ namespace perlin::worldview {
             replay::Studio& replayStudio;
             ViewEnvironment& view;
             Options& options;
-            std::unique_ptr<RenderContext>& renderer;
-            std::unique_ptr<LevelRenderer>& levelRenderer;
-            std::unique_ptr<ui::Hud>& hud;
-            ui::HudState& hudState;
             FogDefs& fogDefs;
-            int& fgActive;
             Camera& camera;
             LocalPlayer& player;
             BlockLightFlicker& blockLight;
-            double& tickDebt;
             float& rainLevel;
             float& previousRainLevel;
             float& thunderLevel;
             float& previousThunderLevel;
-            std::unique_ptr<FrameLoop>& loop;
-            float& hudPartial;
             ShaderPackCache& shaderPackCache;
             replay::ReplayController& replayCtl;
-            std::function<bool()> menuOpen;
+        };
+
+        struct ScreenState {
+            int frameGen = 1;
+            // The scale of the open pause menu, or zero.
+            int menuScale = 0;
         };
 
         explicit FrameParamsBuilder(Deps deps);
         FrameParamsBuilder(const FrameParamsBuilder&) = delete;
         FrameParamsBuilder& operator=(const FrameParamsBuilder&) = delete;
 
-        void PrepareView(FrameContext& f);
-        void BuildFrameParams(FrameContext& f);
+        void PrepareView(FrameContext& f, const Stage& stage);
+        void BuildFrameParams(FrameContext& f, const Stage& stage, const ScreenState& screen);
 
     private:
-        FogState ComputeFrameFog(FrameContext& f);
-        void CollectDynamicLights(FrameContext& f);
-        void FillSettingsParams(FrameContext& f);
+        FogState ComputeFrameFog(FrameContext& f, const Stage& stage);
+        void CollectDynamicLights(FrameContext& f, const Stage& stage);
+        void FillSettingsParams(FrameContext& f, const Stage& stage, const ScreenState& screen);
         void FillPackAndLightParams(FrameContext& f);
         void FillCameraParams(FrameContext& f, const FogState& fog);
-        void FillUpscaleParams(FrameContext& f);
-        void FillSkyParams(FrameContext& f);
-        void FillCloudParams(FrameContext& f);
-        void FillOverlayParams(FrameContext& f);
-        void FillTimeAndTileParams(FrameContext& f);
-        void FillLightmapParams(FrameContext& f);
+        void FillUpscaleParams(FrameContext& f, const Stage& stage, const ScreenState& screen);
+        void FillSkyParams(FrameContext& f, const Stage& stage);
+        void FillCloudParams(FrameContext& f, const Stage& stage);
+        void FillOverlayParams(FrameContext& f, const Stage& stage);
+        void FillTimeAndTileParams(FrameContext& f, const Stage& stage);
+        void FillLightmapParams(FrameContext& f, const Stage& stage);
 
         ServerPacks& serverPacks;
         debug::Overlay& debugOverlay;
@@ -78,29 +75,19 @@ namespace perlin::worldview {
         replay::Studio& replayStudio;
         ViewEnvironment& view;
         Options& options;
-        std::unique_ptr<RenderContext>& renderer;
-        std::unique_ptr<LevelRenderer>& levelRenderer;
-        std::unique_ptr<ui::Hud>& hud;
-        ui::HudState& hudState;
         FogDefs& fogDefs;
-        int& fgActive;
         Camera& camera;
         LocalPlayer& player;
         BlockLightFlicker& blockLight;
-        double& tickDebt;
         float& rainLevel;
         float& previousRainLevel;
         float& thunderLevel;
         float& previousThunderLevel;
-        std::unique_ptr<FrameLoop>& loop;
-        float& hudPartial;
         ShaderPackCache& shaderPackCache;
         replay::ReplayController& replayCtl;
-        std::function<bool()> menuOpen;
 
         std::string fogRoot;
         std::chrono::steady_clock::time_point fogCheck = std::chrono::steady_clock::time_point{};
-        int once = 0;
         glm::vec3 lastCamera{0.0f};
         bool haveLastCamera = false;
 #ifdef __ANDROID__

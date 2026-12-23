@@ -63,7 +63,7 @@ assert load.index("Options::Load()") < load.index("#ifdef __ANDROID__") < load.i
 options = (client / "systems/config/Options.cpp").read_text()
 assert "std::max(o.mobileTune, 5)" in options and "stored.mobileTune = mobileTune" in options
 params = (client / "features/worldview/FrameParamsBuilder.cpp").read_text()
-assert "!f.live && !loop->previewLevel && !options.upscalerUserSelected" in params
+assert "!f.live && !stage.loop.previewLevel && !options.upscalerUserSelected" in params
 assert gpu.index("if (platform::LowMemoryAndroid())") < gpu.index("gpu.Init(s, pack, &error)")
 assert "std::min<uint64_t>(s.terrainPageBytes, 16ull << 20)" in gpu
 print("Mobile packaging and source checks passed")

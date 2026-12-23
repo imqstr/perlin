@@ -47,11 +47,6 @@ namespace perlin {
         const bool preview = PERLIN_ENV("PERLIN_PREVIEW") != nullptr;
         std::unique_ptr<Level> previewLevel;
         double previewTicks = frame::kNoonTick;
-        std::string previewShot;
-        double previewWait = 15.0;
-        int previewShotFrames = -1;
-        std::chrono::steady_clock::time_point previewReadyAt = previous;
-        size_t previewLastMeshed = 0;
 
         std::chrono::steady_clock::time_point handLightAt = previous;
         int handSky = 15, handBlock = 0;

@@ -50,6 +50,8 @@ namespace perlin {
         std::string eyeBiome = "minecraft:plains";
         std::optional<BiomeWeather> eyeClimate;
         int eyePrecipitation = -1;
+        // Ticks of the view clock in this frame, and the part of the next one.
+        int viewTicks = 0;
         float partial = 0.0f, rain = 0.0f, thunder = 0.0f;
         // Set during a replay: the ticks it played this frame. The hand follows them instead of real time,
         // so slow motion, pauses and faster playback apply to it.
@@ -65,8 +67,13 @@ namespace perlin {
         std::vector<dynlight::Light> dyn;
         int dynMode = 0;
         FrameParams params{};
-        std::optional<entity::Entity> fpSelf;
+        std::optional<entity::Entity> self, fpSelf;
         std::optional<float> bedrockSleepTime;
         std::optional<CameraPose> playerViewBeforeOverride;
+        bool cameraDetached = false;
+        // Only the preview scene sets these.
+        struct {
+            bool showSelf = false, showOutline = false, burning = false;
+        } preview;
     };
 }

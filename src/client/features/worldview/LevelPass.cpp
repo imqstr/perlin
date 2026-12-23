@@ -5,8 +5,6 @@
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/entity/ArmSkin.hpp"
 #include "util/Clock.hpp"
-#include "util/Log.hpp"
-#include "util/Env.hpp"
 #include "util/SimClock.hpp"
 
 #include <cmath>
@@ -16,116 +14,63 @@ namespace perlin::worldview {
 
     LevelPass::LevelPass(Deps d)
         : uiAssets(d.uiAssets), modHost(d.modHost), replayStudio(d.replayStudio), options(d.options),
-          renderer(d.renderer), levelRenderer(d.levelRenderer), handRenderer(d.handRenderer),
-          entityRenderer(d.entityRenderer), camera(d.camera), player(d.player),
-          cameraDetached(d.cameraDetached), loop(d.loop), previewEntitiesSpawned(d.previewEntitiesSpawned),
-          replayCtl(d.replayCtl), deathOpen(std::move(d.deathOpen)), requestQuit(std::move(d.requestQuit)),
-          headless(std::move(d.headless)), rayScene(d.palette, d.lights) {}
+          handRenderer(d.handRenderer), entityRenderer(d.entityRenderer), camera(d.camera), player(d.player),
+          replayCtl(d.replayCtl), unattended(d.unattended),
+          rayScene(d.palette, d.lights) {}
 
-    void LevelPass::RenderLevel(FrameContext& f) {
+    void LevelPass::RenderLevel(FrameContext& f, const Stage& stage) {
         auto& frameStart = f.frameStart;
         auto& live = f.live;
         auto& frustum = f.frustum;
         auto& params = f.params;
-        auto& previewLevel = loop->previewLevel;
-        auto& previewShot = loop->previewShot;
-        auto& previewWait = loop->previewWait;
-        auto& previewShotFrames = loop->previewShotFrames;
-        auto& previewReadyAt = loop->previewReadyAt;
-        auto& previewLastMeshed = loop->previewLastMeshed;
+        auto& previewLevel = stage.loop.previewLevel;
         frame::Profiler::Get().AddToAverage(
             frame::Profiler::Logic,
             std::chrono::duration<double, std::milli>(Clock::now() - frameStart).count());
-        renderer->BeginFrame(params);
+        stage.renderer.BeginFrame(params);
         const auto updateRayVolume = [&](const Level& level) {
-            if (renderer->WantsRayVolume() && levelRenderer->Blocks().Complete()) {
+            if (stage.renderer.WantsRayVolume() && stage.levelRenderer.Blocks().Complete()) {
                 frame::ProfileScope p(frame::Profiler::RayVolume);
-                const auto& blocks = levelRenderer->Blocks();
+                const auto& blocks = stage.levelRenderer.Blocks();
                 const auto& materials = blocks.RayMaterials();
-                renderer->SetRayMaterials(blocks.CacheIdentity(), materials.Count(), materials.Bytes());
-                rayScene.Update(*renderer, level, blocks, params.cameraPosition[0], params.cameraPosition[1],
-                                params.cameraPosition[2]);
+                stage.renderer.SetRayMaterials(blocks.CacheIdentity(), materials.Count(), materials.Bytes());
+                rayScene.Update(stage.renderer, level, blocks, params.cameraPosition[0],
+                                params.cameraPosition[1], params.cameraPosition[2]);
             } else
                 rayScene.Reset();
         };
         if (!live && !previewLevel)
             rayScene.Reset();
-        if (levelRenderer) {
+        {
             using Pace = LevelRenderer::BuildPace;
-            levelRenderer->SetBuildPace(replayStudio.Exporting() ? Pace::Export
-                                        : headless && headless() ? Pace::Unattended
-                                                                 : Pace::Smooth);
+            stage.levelRenderer.SetBuildPace(replayStudio.Exporting() ? Pace::Export
+                                             : unattended             ? Pace::Unattended
+                                                                      : Pace::Smooth);
         }
         if (live) {
             {
                 frame::ProfileScope p(frame::Profiler::LevelUpdate);
-                levelRenderer->Update(&live->NetLevel(), camera.x, camera.z, frustum, f.dimension);
+                stage.levelRenderer.Update(&live->NetLevel(), camera.x, camera.z, frustum, f.dimension);
             }
             updateRayVolume(live->NetLevel());
             {
                 frame::ProfileScope p(frame::Profiler::LevelRender);
-                levelRenderer->Render(frustum, camera.x, camera.z);
+                stage.levelRenderer.Render(frustum, camera.x, camera.z);
             }
         } else if (previewLevel) {
             {
                 frame::ProfileScope p(frame::Profiler::LevelUpdate);
-                levelRenderer->Update(previewLevel.get(), camera.x, camera.z, frustum, f.dimension);
+                stage.levelRenderer.Update(previewLevel.get(), camera.x, camera.z, frustum, f.dimension);
             }
             updateRayVolume(*previewLevel);
             {
                 frame::ProfileScope p(frame::Profiler::LevelRender);
-                levelRenderer->Render(frustum, camera.x, camera.z);
-            }
-            if (!previewShot.empty() && previewShotFrames < 0) {
-                const size_t meshed = levelRenderer->MeshedChunks();
-                if (meshed != previewLastMeshed) {
-                    previewLastMeshed = meshed;
-                    previewReadyAt = frameStart;
-                }
-                if (std::chrono::duration<double>(frameStart - previewReadyAt).count() > previewWait) {
-                    renderer->RequestScreenshot(previewShot);
-                    previewShotFrames = 0;
-                }
-            } else if (previewShotFrames >= 0 && ++previewShotFrames > 6) {
-                Log("preview", "screenshot saved, meshed chunks {}", levelRenderer->MeshedChunks());
-                MeshProfilePrint();
-                levelRenderer->PrintLoadProfile();
-                if (const char* bench = PERLIN_ENV("PERLIN_MESHBENCH"))
-                    levelRenderer->BenchmarkMeshing(*previewLevel, std::atoi(bench));
-                requestQuit();
+                stage.levelRenderer.Render(frustum, camera.x, camera.z);
             }
         }
     }
 
-    void LevelPass::HandleLiveScreenshot(FrameContext& f) {
-        auto& frameStart = f.frameStart;
-        auto& live = f.live;
-        auto& startedAt = loop->startedAt;
-        if (!live)
-            return;
-        static const char* shot = PERLIN_ENV("PERLIN_LIVE_SHOT");
-        static const char* swingAt = PERLIN_ENV("PERLIN_LIVE_SWING");
-        const double t = std::chrono::duration<double>(frameStart - startedAt).count();
-        if (swingAt && !swung && t > std::atof(swingAt)) {
-            swung = true;
-            handRenderer.Attack(modHost.ModHand(), true);
-            live->Actions().SendSwingArm("attack");
-        }
-        if (shot) {
-            const std::string spec = shot;
-            const size_t at = spec.rfind('@');
-            const double when = at == std::string::npos ? 20.0 : std::atof(spec.c_str() + at + 1);
-            if (!shotDone && t > when) {
-                shotDone = true;
-                renderer->RequestScreenshot(spec.substr(0, at));
-            } else if (shotDone && ++shotFrames > 8) {
-                requestQuit();
-            }
-        }
-    }
-
-    void LevelPass::RenderHand(FrameContext& f) {
-        auto& frameStart = f.frameStart;
+    void LevelPass::RenderHand(FrameContext& f, const Stage& stage, bool deathOpen) {
         auto& dt = f.dt;
         auto& live = f.live;
         auto& worldTicks = f.worldTicks;
@@ -134,14 +79,13 @@ namespace perlin::worldview {
         auto& dyn = f.dyn;
         auto& params = f.params;
         auto& fpSelf = f.fpSelf;
-        (void)loop->startedAt;
-        auto& preview = loop->preview;
-        auto& handSky = loop->handSky;
-        auto& handBlock = loop->handBlock;
+        const bool preview = stage.loop.preview;
+        auto& handSky = stage.loop.handSky;
+        auto& handBlock = stage.loop.handBlock;
         if ((live || preview) && !f.bedrockSleepTime &&
             (!replayCtl.Playing() || replayCtl.cameraMode == replay::CameraMode::Follow) &&
-            camera.mode == PerspectiveMode::FirstPerson && !cameraDetached && options.showHud &&
-            interaction::SessionGameMode(live) != ui::GameMode::Spectator && !deathOpen() &&
+            camera.mode == PerspectiveMode::FirstPerson && !f.cameraDetached && options.showHud &&
+            interaction::SessionGameMode(live) != ui::GameMode::Spectator && !deathOpen &&
             !uiAssets.VanillaRoot().empty()) {
             const auto resources = entityRenderer.Resources();
             HandRenderer::FrameIn handFrame;
@@ -150,7 +94,7 @@ namespace perlin::worldview {
             handFrame.javaEdition = live && live->gameEdition() == SessionEdition::Java;
             handFrame.bedrockAnimations = options.bedrockAnimations;
             handFrame.armHurtColor = entity::ArmHurtColor(options.bedrockAnimations, options.entityDamageTint,
-                                                          loop->damage.Active());
+                                                          stage.loop.damage.Active());
             handFrame.equippedOffhand = player.Equipped().offhand.name;
             if (live && !handFrame.javaEdition && handFrame.bedrockAnimations) {
                 handFrame.map = [this, live](int64_t id) -> HandRenderer::FrameIn::MapPaper {
@@ -278,7 +222,7 @@ namespace perlin::worldview {
             }
             {
                 int sw = 0, sh = 0;
-                renderer->FramebufferSize(sw, sh);
+                stage.renderer.FramebufferSize(sw, sh);
                 const bool bedrockScope = handFrame.bedrockAnimations && !handFrame.javaEdition &&
                                           !anim::ClassicFirstPerson(handFrame.bedrockAnimations);
                 handRenderer.RenderScope(sw, sh, partial, bedrockScope);

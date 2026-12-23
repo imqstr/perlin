@@ -79,8 +79,16 @@ int main() {
     }
 
     check(!bedrockRules.everyUseSlows, "Bedrock only slows the player for some items");
+    check(!bedrockRules.scoreboardNameTags, "Bedrock name tags come from the actor");
+    check(!bedrockRules.fixedBiomeClimate, "a Bedrock server can send its climate");
+    check(!bedrockRules.respawnReplacesWorld, "a Bedrock respawn stays in its world");
+    check(bedrockRules.limitsAdventureOutline, "Bedrock only outlines blocks an adventurer can use");
     for (const auto* rules : {&java189, &java1122, &java1201}) {
         check(rules->everyUseSlows, "using any item slows a Java player");
+        check(rules->scoreboardNameTags, "scoreboard teams decide which Java name tags show");
+        check(rules->fixedBiomeClimate, "a Java server does not send a climate");
+        check(rules->respawnReplacesWorld, "a Java respawn is a new world in the same dimension");
+        check(!rules->limitsAdventureOutline, "Java outlines every block in adventure mode");
     }
     check(java189.settlesUseInTick && !java1122.settlesUseInTick && !java1201.settlesUseInTick,
           "only 1.8.9 ends an item use at the end of the tick");

@@ -5,7 +5,6 @@
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/input/TouchControls.hpp"
 #include "client/systems/model/PauseNavigation.hpp"
 #include "client/systems/player/InteractionRules.hpp"
 #include "client/systems/renderer/CustomSky.hpp"
@@ -17,7 +16,6 @@
 #include "client/ui/GuiViewport.hpp"
 #include "client/ui/ServerLayer.hpp"
 #include "util/Clock.hpp"
-#include "util/Env.hpp"
 #include "util/FileIo.hpp"
 #include "util/Log.hpp"
 #include "util/Platform.hpp"
@@ -201,20 +199,16 @@ namespace perlin {
         auto& width = f.width;
         auto& height = f.height;
         auto& live = f.live;
-        auto& preview = loop->preview;
         TouchState touchState{.bindings = options.keys};
         touchState.flying = player.Flying();
         touchState.inWater = player.InWater() && !player.State().onGround;
         touchState.riding = live && live->Movement().RidingUid() != 0;
-        touchState.editing =
-            pause.optionsUi.touchEditing || PERLIN_ENV("PERLIN_PREVIEW_TOUCH_EDIT") != nullptr;
+        touchState.editing = pause.optionsUi.touchEditing;
         touchState.hudScale = hud ? hud->Scale() : 0;
         touchState.scale = options.touchScale;
         touchState.opacity = options.touchOpacity;
-        touchState.dpad = PERLIN_ENV("PERLIN_PREVIEW_JOYSTICK") ? false : options.touchDpad;
+        touchState.dpad = options.touchDpad;
         touchState.interaction = options.touchInteraction;
-        if (const char* m = PERLIN_ENV("PERLIN_PREVIEW_INTERACTION"))
-            touchState.interaction = std::clamp(std::atoi(m), 0, 1);
         touchState.circleSize = options.touchCircleSize;
         touchState.holdDelay = options.touchHoldDelay;
         touchState.dpadGap = options.touchDpadGap;
@@ -241,24 +235,8 @@ namespace perlin {
                 pause.optionsUi.signature.clear();
             }
         }
-        const bool previewTouch = preview && PERLIN_ENV("PERLIN_PREVIEW_TOUCH");
-        if (previewTouch) {
-            static TouchControls previewControls;
-            previewControls.SetViewport(width, height);
-            previewControls.SetState(touchState);
-            if (PERLIN_ENV("PERLIN_PREVIEW_CIRCLE")) {
-                static Input previewInput;
-                static bool pressed = false;
-                if (!pressed) {
-                    pressed = true;
-                    previewInput.SetCaptured(true);
-                    previewControls.Update(previewInput);
-                    previewControls.FingerDown(previewInput, 1, static_cast<float>(width) * 0.62f,
-                                               static_cast<float>(height) * 0.45f);
-                }
-                previewControls.Update(previewInput);
-            }
-            previewControls.Draw(*renderer, true);
+        if (previewScene.showsTouch(*loop)) {
+            previewScene.drawTouch(touchState, width, height, *renderer);
         } else if (pause.optionsUi.touchEditing ||
                    (live && hud && !asset.IsOpen() && !death.IsOpen() && !pause.IsOpen() &&
                     !inventory.IsOpen() && !emoteScreen.IsOpen() && !worldCovered())) {

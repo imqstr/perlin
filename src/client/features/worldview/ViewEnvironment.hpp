@@ -7,6 +7,7 @@
 #include "client/features/debug/DebugOverlay.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/replay/Studio.hpp"
+#include "client/features/worldview/Stage.hpp"
 #include "client/systems/camera/Camera.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
@@ -23,12 +24,9 @@ namespace perlin::worldview {
             BlockPalette& blockPalette;
             LightBandCache& lightCache;
             replay::Studio& replayStudio;
-            std::unique_ptr<LevelRenderer>& levelRenderer;
             Camera& camera;
-            std::unique_ptr<FrameLoop>& loop;
             debug::Overlay& debugOverlay;
             replay::ReplayController& replayCtl;
-            std::unique_ptr<GameSession>& session;
             std::function<void()> dimensionChanged;
         };
 
@@ -36,9 +34,9 @@ namespace perlin::worldview {
         ViewEnvironment(const ViewEnvironment&) = delete;
         ViewEnvironment& operator=(const ViewEnvironment&) = delete;
 
-        void UpdatePreviewWorld(FrameContext& f);
-        void UpdateThirdPersonDistance(GameSession* live, float dt);
-        void SampleEyeEnvironment(FrameContext& f, bool samplePreview);
+        void UpdateWorldTime(FrameContext& f, const FrameLoop& loop);
+        void UpdateThirdPersonDistance(GameSession* live, const LevelRenderer& levelRenderer, float dt);
+        void SampleEyeEnvironment(FrameContext& f, const Stage& stage, bool samplePreview);
         void ResetForConnect() {
             lastDimId = -1;
             lastWorldSerial = 0;
@@ -55,18 +53,13 @@ namespace perlin::worldview {
         BlockPalette& blockPalette;
         LightBandCache& lightCache;
         replay::Studio& replayStudio;
-        std::unique_ptr<LevelRenderer>& levelRenderer;
         Camera& camera;
-        std::unique_ptr<FrameLoop>& loop;
         debug::Overlay& debugOverlay;
         replay::ReplayController& replayCtl;
-        std::unique_ptr<GameSession>& session;
         std::function<void()> dimensionChanged;
 
         int lastDimId = -1;
         uint64_t lastWorldSerial = 0;
-        std::chrono::steady_clock::time_point lastNote{};
         std::chrono::steady_clock::time_point lastPortalAt{};
-        bool edited = false;
     };
 }

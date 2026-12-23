@@ -222,10 +222,6 @@ namespace perlin {
                 camera.mode = static_cast<PerspectiveMode>(std::atoi(m) % 3);
             if (const char* t = PERLIN_ENV("PERLIN_PREVIEW_TIME"))
                 loop->previewTicks = std::atof(t);
-            if (const char* t = PERLIN_ENV("PERLIN_PREVIEW_SHOT"))
-                loop->previewShot = t;
-            if (const char* t = PERLIN_ENV("PERLIN_PREVIEW_WAIT"))
-                loop->previewWait = std::atof(t);
             if (const char* t = PERLIN_ENV("PERLIN_PREVIEW_SWING"))
                 handRenderer.ForceSwingProgress(static_cast<float>(std::atof(t)));
             if (const char* t = PERLIN_ENV("PERLIN_PREVIEW_SLOT"))

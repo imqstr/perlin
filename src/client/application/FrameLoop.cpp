@@ -159,8 +159,9 @@ namespace perlin {
             updateChat(f);
             interaction.UpdateGameInput(f, {&loop->previewLevel, &loop->frameEntities, loop->preview,
                                             replayStudio.Seeking(), replayStudio.ActorFrameDelta()});
-            view.UpdatePreviewWorld(f);
-            view.UpdateThirdPersonDistance(f.live, f.dt);
+            view.UpdateWorldTime(f, *loop);
+            previewScene.update(f, stage());
+            view.UpdateThirdPersonDistance(f.live, *levelRenderer, f.dt);
         }
         {
             frame::ProfileScope p(frame::Profiler::Prep);
@@ -183,7 +184,8 @@ namespace perlin {
         }
         {
             frame::ProfileScope p(frame::Profiler::Tick);
-            gameTick.TickGame(f);
+            gameTick.TickGame(f, *loop);
+            hudPartial = f.partial;
         }
         if (!benchmarkCliStarted) {
             benchmarkCliStarted = true;
@@ -223,7 +225,8 @@ namespace perlin {
 
         updateCameraEffects(f);
         updateSleepingCamera(f);
-        view.SampleEyeEnvironment(f, options.BedrockRendering());
+        f.cameraDetached = cameraDetached;
+        view.SampleEyeEnvironment(f, stage(), options.BedrockRendering());
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
             Log("render", "first game frame: audio update");
@@ -239,13 +242,16 @@ namespace perlin {
             Log("render", "first game frame: view preparation");
 #endif
         handRenderer.SetBedrockRendering(options.BedrockRendering());
-        frameParams.PrepareView(f);
+        frameParams.PrepareView(f, stage());
         // Never synthesize loading screens, inventories, menus, or unfocused windows.
         const bool holdPicture = holdsPicture();
         const bool frameGenSafe = (f.live || loop->previewLevel) && frameGenScreenSafe() && !holdPicture;
         if (!frameGenSafe)
             fgActive = 1;
-        frameParams.BuildFrameParams(f);
+        frameParams.BuildFrameParams(
+            f, stage(),
+            {.frameGen = fgActive,
+             .menuScale = pause.IsOpen() && hud ? std::max(1, hud->OverlayScale()) : 0});
         f.params.holdPicture = holdPicture;
         const bool recording = benchmark && benchmark->Current().Current() == bench::Phase::Recording;
         f.params.measureFrameStages = recording;
@@ -267,15 +273,21 @@ namespace perlin {
         if (startupTrace)
             Log("render", "first game frame: scene rendering");
 #endif
-        levelPass.RenderLevel(f);
-        levelPass.HandleLiveScreenshot(f);
+        levelPass.RenderLevel(f, stage());
+        if (previewScene.capture(f, stage()))
+            platform->isRunning = false;
+        const bool showsSelf =
+            f.live || (loop->previewLevel && (camera.mode != PerspectiveMode::FirstPerson ||
+                                              f.cameraDetached || f.preview.showSelf));
+        if (showsSelf && !uiAssets.VanillaRoot().empty())
+            localPlayerView.update(f, interaction.selfSwing, dollSelf);
         const auto entityStart = f.params.measureFrameStages ? Clock::now() : Clock::time_point{};
-        entityPass.RenderEntities(f);
+        entityPass.RenderEntities(f, stage());
         const double entityMs =
             f.params.measureFrameStages
                 ? std::chrono::duration<double, std::milli>(Clock::now() - entityStart).count()
                 : 0;
-        levelPass.RenderHand(f);
+        levelPass.RenderHand(f, stage(), death.IsOpen());
 #if defined(_WIN32) || defined(PERLIN_UWP)
         if (startupTrace)
             Log("render", "first game frame: HUD initialization");

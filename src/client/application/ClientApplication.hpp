@@ -18,6 +18,8 @@
 #include "client/features/worldview/FrameParamsBuilder.hpp"
 #include "client/features/worldview/GameTick.hpp"
 #include "client/features/worldview/LevelPass.hpp"
+#include "client/features/worldview/LocalPlayerView.hpp"
+#include "client/features/worldview/PreviewScene.hpp"
 #include "client/features/worldview/ViewEnvironment.hpp"
 #include "client/platform/Application.hpp"
 #include "client/platform/LaunchArgs.hpp"
@@ -264,6 +266,10 @@ namespace perlin {
             return sessionReady && session && !session->Transferring() ? session.get() : nullptr;
         }
 
+        worldview::Stage stage() {
+            return {*renderer, *levelRenderer, *loop};
+        }
+
         ControlBridge::Context ControlContext() {
             return {input,          inputManager,        player,        camera, platform, session.get(),
                     OwnedSession(), levelRenderer.get(), renderer.get()};
@@ -311,7 +317,6 @@ namespace perlin {
         Camera camera;
         LocalPlayer player;
         BlockLightFlicker blockLight;
-        double tickDebt = 0.0;
         float rainLevel = 0.0f, thunderLevel = 0.0f;
         float previousRainLevel = 0.0f, previousThunderLevel = 0.0f;
 
@@ -491,6 +496,10 @@ namespace perlin {
         worldview::GameTick gameTick = CreateGameTick();
         screen::HudScreen CreateHudScreen();
         screen::HudScreen hudScreen = CreateHudScreen();
+        worldview::PreviewScene CreatePreviewScene();
+        worldview::PreviewScene previewScene = CreatePreviewScene();
+        worldview::LocalPlayerView CreateLocalPlayerView();
+        worldview::LocalPlayerView localPlayerView = CreateLocalPlayerView();
         worldview::EntityPass CreateEntityPass();
         worldview::EntityPass entityPass = CreateEntityPass();
         worldview::LevelPass CreateLevelPass();

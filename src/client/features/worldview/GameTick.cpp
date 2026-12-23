@@ -19,9 +19,9 @@ namespace perlin::worldview {
     GameTick::GameTick(Deps d)
         : modHost(d.modHost), input(d.input), inputManager(d.inputManager), handRenderer(d.handRenderer),
           sounds(d.sounds), camera(d.camera), player(d.player), blockLight(d.blockLight),
-          tickDebt(d.tickDebt), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel),
-          thunderLevel(d.thunderLevel), previousThunderLevel(d.previousThunderLevel), loop(d.loop),
-          tickHud(std::move(d.tickHud)), heldItemTicks(std::move(d.heldItemTicks)) {}
+          rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel), thunderLevel(d.thunderLevel),
+          previousThunderLevel(d.previousThunderLevel), tickHud(std::move(d.tickHud)),
+          heldItemTicks(std::move(d.heldItemTicks)) {}
 
     void GameTick::TickHand(GameSession* live) {
         HandRenderer::TickIn handIn;
@@ -85,22 +85,21 @@ namespace perlin::worldview {
         }
     }
 
-    void GameTick::TickGame(FrameContext& f) {
-        auto& dt = f.dt;
+    void GameTick::TickGame(FrameContext& f, FrameLoop& loop) {
         auto& live = f.live;
         auto& underwater = f.underwater;
-        auto& damage = loop->damage;
-        auto& preview = loop->preview;
-        auto& waterVisionTime = loop->waterVisionTime;
-        if (loop->darknessSession != live) {
-            loop->darkness = {};
-            loop->darknessSession = live;
+        auto& damage = loop.damage;
+        auto& preview = loop.preview;
+        auto& waterVisionTime = loop.waterVisionTime;
+        if (loop.darknessSession != live) {
+            loop.darkness = {};
+            loop.darknessSession = live;
         }
+        f.viewTicks = f.localPaused ? 0 : clock.advance(f.dt);
+        f.partial = clock.partialTick();
         if (f.localPaused)
-            return; // No accumulated catch-up ticks after leaving the menu.
-        tickDebt += dt * 20.0f;
-        while (tickDebt >= 1.0) {
-            tickDebt -= 1.0;
+            return;
+        for (int tick = 0; tick < f.viewTicks; ++tick) {
             blockLight.Tick();
             damage.Tick();
             modHost.TickMods(live);
@@ -115,7 +114,7 @@ namespace perlin::worldview {
                     };
                     const bool overworld = !live || live->World().DimensionId() == 0;
                     const int spinning32 = static_cast<int>((spin * 3u) % 32u);
-                    double ticks = preview ? loop->previewTicks : 6000.0;
+                    double ticks = preview ? loop.previewTicks : 6000.0;
                     if (live)
                         live->World().GetTicks(ticks);
                     if (overworld) {
@@ -148,7 +147,7 @@ namespace perlin::worldview {
                         if (fx.id == 30)
                             darknessTicks = fx.ticks;
             }
-            loop->darkness.Tick(darknessTicks);
+            loop.darkness.Tick(darknessTicks);
             waterVisionTime =
                 underwater ? std::min(600, waterVisionTime + 1) : std::max(0, waterVisionTime - 10);
             if (live) {

@@ -1,5 +1,6 @@
 #pragma once
 #include "client/features/mods/ModHost.hpp"
+#include "client/features/worldview/ViewClock.hpp"
 #include "client/platform/Application.hpp"
 #include "client/screen/ScreenHost.hpp"
 #include "client/systems/audio/SoundSystem.hpp"
@@ -23,12 +24,10 @@ namespace perlin::worldview {
             Camera& camera;
             LocalPlayer& player;
             BlockLightFlicker& blockLight;
-            double& tickDebt;
             float& rainLevel;
             float& previousRainLevel;
             float& thunderLevel;
             float& previousThunderLevel;
-            std::unique_ptr<FrameLoop>& loop;
             std::function<void()> tickHud;
             std::function<int()> heldItemTicks;
         };
@@ -37,7 +36,7 @@ namespace perlin::worldview {
         GameTick(const GameTick&) = delete;
         GameTick& operator=(const GameTick&) = delete;
 
-        void TickGame(FrameContext& f);
+        void TickGame(FrameContext& f, FrameLoop& loop);
 
     private:
         void TickHand(GameSession* live);
@@ -50,12 +49,11 @@ namespace perlin::worldview {
         Camera& camera;
         LocalPlayer& player;
         BlockLightFlicker& blockLight;
-        double& tickDebt;
+        ViewClock clock;
         float& rainLevel;
         float& previousRainLevel;
         float& thunderLevel;
         float& previousThunderLevel;
-        std::unique_ptr<FrameLoop>& loop;
         std::function<void()> tickHud;
         std::function<int()> heldItemTicks;
     };

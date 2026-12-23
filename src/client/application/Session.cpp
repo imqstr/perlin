@@ -1,6 +1,5 @@
 #include "client/ui/HoverItems.hpp"
 #include "client/application/ClientApplication.hpp"
-#include "client/application/PreviewItems.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/camera/CameraEffects.hpp"
@@ -93,7 +92,7 @@ namespace perlin {
                 std::vector<entity::CollisionActor>().swap(frameLocals.collisionActors);
             previewEntities.Snapshot(frameEntities, workers.get());
             if (loop->preview)
-                fillPreviewItems(player.Equipped());
+                previewScene.fillItems(player.Equipped());
         }
         modHost.PumpMods(live, live ? &live->NetLevel() : previewLevel.get(), hud.get(), dt);
         if (!live)

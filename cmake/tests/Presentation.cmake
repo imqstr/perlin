@@ -1,6 +1,7 @@
 perlin_selftest(utc_time_selftest tests/utc_time_selftest.cpp)
 
 perlin_selftest(scrollbar_selftest tests/scrollbar_selftest.cpp)
+perlin_selftest(view_clock_selftest tests/view_clock_selftest.cpp)
 
 add_executable(mod_support_selftest tests/mod_support_selftest.cpp src/client/systems/mods/ModSupport.cpp)
 target_include_directories(mod_support_selftest PRIVATE src ${PERLIN_API_INCLUDE_DIRS})

@@ -4,6 +4,7 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/replay/Studio.hpp"
+#include "client/features/worldview/Stage.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/ScreenHost.hpp"
 #include "client/systems/audio/SoundSystem.hpp"
@@ -36,9 +37,6 @@ namespace perlin::worldview {
             ModHost& modHost;
             replay::Studio& replayStudio;
             Options& options;
-            std::unique_ptr<RenderContext>& renderer;
-            std::unique_ptr<LevelRenderer>& levelRenderer;
-            ui::HudState& hudState;
             HandRenderer& handRenderer;
             entity::EntityRenderer& entityRenderer;
             WeatherRenderer& weather;
@@ -46,13 +44,8 @@ namespace perlin::worldview {
             particle::DataParticles& dataParticles;
             const Level*& particleLevel;
             audio::SoundSystem& sounds;
-            int& fgActive;
             Camera& camera;
             LocalPlayer& player;
-            bool& cameraDetached;
-            std::unique_ptr<FrameLoop>& loop;
-            entity::EntityTracker& previewEntities;
-            std::optional<entity::Entity>& dollSelf;
             replay::ReplayController& replayCtl;
         };
 
@@ -60,9 +53,7 @@ namespace perlin::worldview {
         EntityPass(const EntityPass&) = delete;
         EntityPass& operator=(const EntityPass&) = delete;
 
-        void RenderEntities(FrameContext& f);
-
-        bool previewEntitiesSpawned = false;
+        void RenderEntities(FrameContext& f, const Stage& stage);
 
     private:
         struct EntityLightEntry {
@@ -72,17 +63,18 @@ namespace perlin::worldview {
             int sky = 0, block = 0;
         };
 
-        std::vector<entity::Entity>& CollectFrameEntities(FrameContext& f);
-        entity::Entity BuildSelfEntity(FrameContext& f);
+        std::vector<entity::Entity>& CollectFrameEntities(FrameContext& f, const Stage& stage);
         void FilterEntitiesForReplay(std::vector<entity::Entity>& entities);
-        entity::EntityRenderer::FrameIn BuildEntityFrameIn(FrameContext& f, bool firstPerson);
-        void AttachBlockCracks(FrameContext& f, entity::EntityRenderer::FrameIn& ein);
-        void AttachEntityLighting(FrameContext& f, Level& entityLevel, entity::EntityRenderer::FrameIn& ein);
-        void RenderBlockEntityPass(FrameContext& f, const entity::EntityRenderer::FrameIn& ein);
-        void TickParticles(FrameContext& f, Level& entityLevel, entity::EntityRenderer::FrameIn& ein,
-                           const std::vector<entity::Entity>& entities);
-        void RenderWeather(FrameContext& f);
-        void SpawnPreviewEntities();
+        entity::EntityRenderer::FrameIn BuildEntityFrameIn(FrameContext& f, const Stage& stage,
+                                                           bool firstPerson);
+        void AttachBlockCracks(FrameContext& f, const Stage& stage, entity::EntityRenderer::FrameIn& ein);
+        void AttachEntityLighting(FrameContext& f, const Stage& stage, Level& entityLevel,
+                                  entity::EntityRenderer::FrameIn& ein);
+        void RenderBlockEntityPass(FrameContext& f, const Stage& stage,
+                                   const entity::EntityRenderer::FrameIn& ein);
+        void TickParticles(FrameContext& f, const Stage& stage, Level& entityLevel,
+                           entity::EntityRenderer::FrameIn& ein, const std::vector<entity::Entity>& entities);
+        void RenderWeather(FrameContext& f, const Stage& stage);
 
         BlockPalette& blockPalette;
         ui::UiAssets& uiAssets;
@@ -93,9 +85,6 @@ namespace perlin::worldview {
         ModHost& modHost;
         replay::Studio& replayStudio;
         Options& options;
-        std::unique_ptr<RenderContext>& renderer;
-        std::unique_ptr<LevelRenderer>& levelRenderer;
-        ui::HudState& hudState;
         HandRenderer& handRenderer;
         entity::EntityRenderer& entityRenderer;
         WeatherRenderer& weather;
@@ -103,13 +92,8 @@ namespace perlin::worldview {
         particle::DataParticles& dataParticles;
         const Level*& particleLevel;
         audio::SoundSystem& sounds;
-        int& fgActive;
         Camera& camera;
         LocalPlayer& player;
-        bool& cameraDetached;
-        std::unique_ptr<FrameLoop>& loop;
-        entity::EntityTracker& previewEntities;
-        std::optional<entity::Entity>& dollSelf;
         replay::ReplayController& replayCtl;
 
         // Four candidates per bucket bound lookup and eviction work on moving crowds.
@@ -123,17 +107,11 @@ namespace perlin::worldview {
         const Level* entityLightOwner = nullptr;
         uint64_t entityLightEpoch = 0;
         bool bedrockEntityLighting = false;
-        std::shared_ptr<const entity::SkinData> selfSkinData;
-        std::string selfSkinKey;
-        std::vector<uint64_t> previewWalk;
-        double particleClock = 0;
         std::vector<particle::Quad> particleQuads;
         std::vector<entity::EntityRenderer::FrameIn::FireSprite> fireSprites;
-        std::unordered_map<uint64_t, glm::dvec3> base;
         std::vector<SpecialBlock> specialBlocks;
         std::vector<entity::BlockEntityDraw> blockEntityDraws;
         std::vector<int8_t> solidById;
-        double burstClock = 0;
         bool bedrockParticles = false;
         std::chrono::steady_clock::time_point dataParticleCheck{};
         double nextRainSound = 0.0;
