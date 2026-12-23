@@ -3,7 +3,7 @@
 namespace perlin::entity {
     void rowBoats(Query<ReadWrite<Actor>> actors) {
         for (const auto [handle, e] : actors.each()) {
-            if (!e.javaEdition || (e.type != "minecraft:boat" && e.type != "minecraft:chest_boat")) {
+            if (e.type != "minecraft:boat" && e.type != "minecraft:chest_boat") {
                 continue;
             }
             for (const int side : {0, 1}) {

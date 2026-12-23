@@ -319,7 +319,7 @@ namespace perlin {
                 .pushes = forward * forward + strafe * strafe >= 0.49999997f,
                 .moves = std::sqrt(move.forward * move.forward + move.strafe * move.strafe) >= kSprintAxis,
             });
-        movement::tickMovementStates(actors);
+        ecs::run(systems->tick, actors);
         const auto* glide = actors.try_get<movement::Gliding>(self);
         const bool swimming = Swimming(), crawling = Crawling();
         const bool forcedSneak = actors.all_of<movement::ForcedSneak>(self);

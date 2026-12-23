@@ -352,6 +352,7 @@ namespace perlin::entity {
         void SetJavaPlayerInfo(const std::string& uuid, const std::string& name, int mode);
         void SetJavaSkinParts(uint64_t rid, uint8_t parts);
 
+        void UseJavaSystems(java::Version version);
         void TickInterpolation();
         void SetFlags(uint64_t rid, uint64_t flags);
         void SetFlagsExtended(uint64_t rid, uint64_t flags);

@@ -37,7 +37,7 @@ namespace {
 
         void tick(JumpInput jump = {}) {
             actors.emplace_or_replace<JumpInput>(player, jump);
-            tickMovementStates(actors);
+            ecs::run(bedrockMovement.tick, actors);
         }
         void press() {
             tick({.held = true, .pressed = true});

@@ -8,13 +8,15 @@
 #include "client/systems/model/component/Interpolation.hpp"
 #include "client/systems/model/component/ServerPose.hpp"
 #include "client/systems/model/component/Squish.hpp"
-#include "client/systems/model/system/FallingSystem.hpp"
+#include "client/systems/model/system/ActorTick.hpp"
+#include "client/systems/model/system/FallingMotion.hpp"
 
 #include <entt/entity/registry.hpp>
 
 namespace perlin::entity {
     struct EntityTracker::ActorRegistry {
         entt::registry world;
+        std::span<const ecs::System> systems = bedrockActorSystems();
         std::unordered_map<uint64_t, Actor&> byRuntime;
 
         std::vector<const Entity*> bossOrder;

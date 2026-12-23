@@ -8,7 +8,6 @@
 namespace perlin::movement {
     using namespace ecs;
 
-    void enforceFlightPermission(Query<Has<Spectator>, Without<Flying>> grounded,
-                                 Query<Has<Flying, FlightForbidden>, Without<Spectator>> forbidden,
-                                 Change<FlightRequest> requests);
+    void stopForbiddenFlight(Query<Has<Flying, FlightForbidden>, Without<Spectator>> flyers,
+                             Change<FlightRequest> requests);
 }

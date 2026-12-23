@@ -13,6 +13,7 @@
 #include "client/systems/player/component/Flying.hpp"
 #include "client/systems/player/component/Gliding.hpp"
 #include "client/systems/player/component/SetFlag.hpp"
+#include "client/systems/player/system/MovementStateTick.hpp"
 #include "client/systems/player/component/Swimming.hpp"
 #include "client/systems/player/PlayerFov.hpp"
 #include "client/systems/player/PlayerCorrectionOffset.hpp"
@@ -295,6 +296,7 @@ namespace perlin {
         const entt::entity self = actors.create();
         physics::State& state = actors.emplace<physics::State>(self);
         Equipment& equipment = actors.emplace<Equipment>(self);
+        const movement::MovementSystems* systems = &movement::bedrockMovement;
         EquipmentSnapshot<GameSession::ItemStackInfo> received;
         physics::State previous;
         bool initialised = false;

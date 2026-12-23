@@ -1,8 +1,14 @@
 #pragma once
-#include <entt/entity/fwd.hpp>
+#include "util/Ecs.hpp"
+
+#include <span>
 
 namespace perlin::movement {
-    void tickMovementStates(entt::registry& actors);
-    void tickJavaMovementStates(entt::registry& actors);
-    void updateFlightPermission(entt::registry& actors);
+    struct MovementSystems {
+        std::span<const ecs::System> permission;
+        std::span<const ecs::System> tick;
+    };
+
+    extern const MovementSystems bedrockMovement;
+    extern const MovementSystems javaMovement;
 }

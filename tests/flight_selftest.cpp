@@ -21,22 +21,20 @@ namespace {
         }
     }
 
-    using Tick = void (*)(entt::registry&);
-
     // A player in creative mode.
     struct Creative {
         entt::registry actors;
         entt::entity player = actors.create();
-        Tick run;
+        const MovementSystems& systems;
 
-        explicit Creative(Tick tick = tickMovementStates) : run(tick) {
+        explicit Creative(const MovementSystems& systems = bedrockMovement) : systems(systems) {
             actors.emplace<FlightToggleEnabled>(player);
         }
 
         void tick(JumpInput jump = {}) {
             actors.clear<FlightRequest>();
             actors.emplace_or_replace<JumpInput>(player, jump);
-            run(actors);
+            perlin::ecs::run(systems.tick, actors);
         }
         void press() {
             tick({.held = true, .pressed = true});
@@ -59,9 +57,9 @@ namespace {
         }
     };
 
-    void checkDoubleJump(Tick tick) {
+    void checkDoubleJump(const MovementSystems& systems) {
         {
-            Creative creative(tick);
+            Creative creative(systems);
             creative.press();
             check(!creative.flying(), "one jump does not start to fly");
             creative.wait(5);
@@ -75,7 +73,7 @@ namespace {
             check(creative.requested(FlightRequest::Stop), "the stop is reported to the server");
         }
         {
-            Creative creative(tick);
+            Creative creative(systems);
             creative.press();
             creative.wait(6);
             creative.press();
@@ -84,13 +82,13 @@ namespace {
             check(creative.flying(), "a late jump counts as a new first jump");
         }
         {
-            Creative creative(tick);
+            Creative creative(systems);
             creative.press();
             creative.tick({.held = true});
             check(!creative.flying(), "holding the key is not a second jump");
         }
         {
-            Creative creative(tick);
+            Creative creative(systems);
             creative.actors.remove<FlightToggleEnabled>(creative.player);
             creative.doubleJump();
             check(!creative.flying(), "a double jump needs the ability to fly");
@@ -99,22 +97,22 @@ namespace {
 }
 
 int main() {
-    checkDoubleJump(tickMovementStates);
-    checkDoubleJump(tickJavaMovementStates);
+    checkDoubleJump(bedrockMovement);
+    checkDoubleJump(javaMovement);
     {
         Creative creative;
         creative.actors.emplace<Spectator>(creative.player);
-        updateFlightPermission(creative.actors);
+        perlin::ecs::run(creative.systems.permission, creative.actors);
         check(creative.flying(), "a spectator always flies");
         check(creative.requested(FlightRequest::Start), "a flight that the server did not start is reported");
         creative.actors.clear<FlightRequest>();
-        updateFlightPermission(creative.actors);
+        perlin::ecs::run(creative.systems.permission, creative.actors);
         check(!creative.actors.all_of<FlightRequest>(creative.player), "a flying spectator reports nothing");
         creative.actors.emplace<FlightForbidden>(creative.player);
-        updateFlightPermission(creative.actors);
+        perlin::ecs::run(creative.systems.permission, creative.actors);
         check(creative.flying(), "a spectator needs no permission");
         creative.actors.remove<Spectator>(creative.player);
-        updateFlightPermission(creative.actors);
+        perlin::ecs::run(creative.systems.permission, creative.actors);
         check(!creative.flying(), "losing the permission ends the flight");
         check(creative.requested(FlightRequest::Stop), "a stop that the server did not make is reported");
     }
@@ -123,9 +121,17 @@ int main() {
         creative.doubleJump();
         creative.actors.remove<Flying>(creative.player);
         creative.tick();
-        updateFlightPermission(creative.actors);
+        perlin::ecs::run(creative.systems.permission, creative.actors);
         check(!creative.actors.all_of<FlightRequest>(creative.player),
               "a stop from the server is not reported back");
+    }
+
+    {
+        Creative creative(javaMovement);
+        creative.doubleJump();
+        creative.actors.emplace<FlightForbidden>(creative.player);
+        perlin::ecs::run(creative.systems.permission, creative.actors);
+        check(creative.flying(), "a Java client leaves the end of the flight to the server");
     }
 
     std::puts(failures ? "flight selftest FAILED" : "flight selftest ok");

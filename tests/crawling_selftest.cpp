@@ -39,7 +39,7 @@ namespace {
 
         void tick(Headroom headroom) {
             actors.emplace_or_replace<Headroom>(player, headroom);
-            tickMovementStates(actors);
+            ecs::run(bedrockMovement.tick, actors);
         }
         bool crawling() const {
             return actors.all_of<Crawling>(player);

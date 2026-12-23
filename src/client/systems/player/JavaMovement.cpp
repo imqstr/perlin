@@ -224,7 +224,7 @@ namespace perlin {
         actors.emplace_or_replace<movement::JumpInput>(self, jump, jump && !jumpHeld);
         movement::setFlag<movement::FlightToggleEnabled>(actors, self,
                                                          session.Player().MayFly() && !session.Spectator());
-        movement::tickJavaMovementStates(actors);
+        ecs::run(systems->tick, actors);
         const auto reportFlight = [&] {
             if (actors.all_of<movement::FlightRequest>(self) && session.javaPlayer.SendAbilities(Flying()))
                 actors.remove<movement::FlightRequest>(self);

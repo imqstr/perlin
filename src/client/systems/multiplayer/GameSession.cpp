@@ -122,6 +122,7 @@ namespace perlin {
             chunkPipeline.Stop();
             javaSession = std::move(selected);
             rules = &session::javaRules(version);
+            entities.UseJavaSystems(version);
             javaPlay.modern = version == java::Version::Release1201;
         }
     }

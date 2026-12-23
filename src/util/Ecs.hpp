@@ -1,6 +1,7 @@
 #pragma once
 #include <concepts>
 #include <entt/entity/registry.hpp>
+#include <span>
 #include <type_traits>
 #include <utility>
 
@@ -136,6 +137,12 @@ namespace perlin::ecs {
     namespace detail {
         template <class... Access> void call(void (*system)(Access...), entt::registry& world) {
             system(Access(world)...);
+        }
+    }
+
+    inline void run(std::span<const System> systems, entt::registry& world) {
+        for (const System system : systems) {
+            system(world);
         }
     }
 

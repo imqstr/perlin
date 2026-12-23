@@ -320,7 +320,9 @@ namespace perlin {
             state.x = pose.x;
             state.y = pose.y;
             state.z = pose.z;
+            systems = &movement::bedrockMovement;
             if (session.gameEdition() == SessionEdition::Java) {
+                systems = &movement::javaMovement;
                 auto position = session.javaPlayer.Position();
                 state.x = position[0];
                 state.y = position[1];
@@ -480,9 +482,8 @@ namespace perlin {
             }
         }
         movement::setFlag<movement::Spectator>(actors, self, spectator);
-        movement::setFlag<movement::FlightForbidden>(
-            actors, self, !abilities.MayFly() && session.gameEdition() == SessionEdition::Bedrock);
-        movement::updateFlightPermission(actors);
+        movement::setFlag<movement::FlightForbidden>(actors, self, !abilities.MayFly());
+        ecs::run(systems->permission, actors);
     }
 
     void LocalPlayer::ReadEquipment(const GameSession& session) {

@@ -43,7 +43,7 @@ namespace {
         }
 
         void tick() {
-            tickMovementStates(actors);
+            ecs::run(bedrockMovement.tick, actors);
         }
         bool swimming() const {
             return actors.all_of<Swimming>(player);

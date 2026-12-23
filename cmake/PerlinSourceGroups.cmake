@@ -8,9 +8,13 @@ set(PERLIN_ENTITY_TRACKER_SOURCES
     src/client/systems/model/system/ActorTick.cpp
     src/client/systems/model/system/BoatRowingSystem.cpp
     src/client/systems/model/system/DroppedItemSystem.cpp
-    src/client/systems/model/system/FallingSystem.cpp
+    src/client/systems/model/system/BedrockFallingSystem.cpp
+    src/client/systems/model/system/BedrockProjectileSystem.cpp
+    src/client/systems/model/system/FallingMotion.cpp
+    src/client/systems/model/system/JavaFallingSystem.cpp
+    src/client/systems/model/system/JavaProjectileSystem.cpp
+    src/client/systems/model/system/ProjectileFlight.cpp
     src/client/systems/model/system/InterpolationSystem.cpp
-    src/client/systems/model/system/ProjectileSystem.cpp
     src/client/systems/model/system/SquishSystem.cpp
     src/client/systems/model/system/StartTickSystem.cpp
     ${PERLIN_PROJECTILE_MOTION_SOURCES})

@@ -1,6 +1,6 @@
 #include "client/systems/model/system/InterpolationSystem.hpp"
 
-#include "client/systems/model/system/ProjectileSystem.hpp"
+#include "client/systems/model/system/ProjectileFlight.hpp"
 #include "util/Angles.hpp"
 
 #include <algorithm>

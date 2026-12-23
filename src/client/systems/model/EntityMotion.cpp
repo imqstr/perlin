@@ -8,11 +8,10 @@
 #include "client/systems/model/component/Interpolation.hpp"
 #include "client/systems/model/component/Projectile.hpp"
 #include "client/systems/model/component/ServerPose.hpp"
-#include "client/systems/model/system/ActorTick.hpp"
 #include "client/systems/model/system/DroppedItemSystem.hpp"
-#include "client/systems/model/system/FallingSystem.hpp"
+#include "client/systems/model/system/FallingMotion.hpp"
 #include "client/systems/model/system/InterpolationSystem.hpp"
-#include "client/systems/model/system/ProjectileSystem.hpp"
+#include "client/systems/model/system/ProjectileFlight.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "util/Angles.hpp"
 #include "util/SimClock.hpp"
@@ -316,8 +315,12 @@ namespace perlin::entity {
         return server ? std::optional(server->pos) : std::nullopt;
     }
 
+    void EntityTracker::UseJavaSystems(java::Version version) {
+        actors->systems = javaActorSystems(version);
+    }
+
     void EntityTracker::TickInterpolation() {
-        tickActors(actors->world);
+        ecs::run(actors->systems, actors->world);
     }
 
     void EntityTracker::SetMotion(uint64_t rid, glm::dvec3 velocity, std::optional<bool> onGround) {
