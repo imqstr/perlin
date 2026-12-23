@@ -18,11 +18,6 @@ namespace perlin::physics::java1122 {
         duration = 0;
         return changed;
     }
-    inline bool CanStartElytra(bool jump, bool previousJump, bool onGround, double motionY, bool flying,
-                               bool gliding, bool equipped, int damage) {
-        return jump && !previousJump && !onGround && motionY < 0 && !flying && !gliding && equipped &&
-               damage >= 0 && damage < 431; // 432 durability; usable while damage < maxDamage - 1
-    }
     inline float EyeHeight(const State& s, bool sneak, bool asleep, bool gliding) {
         if (asleep)
             return .2f;

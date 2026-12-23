@@ -64,6 +64,8 @@ namespace perlin::java {
         // The local entity data watcher can independently change its sprint bit.
         int TakeSprintState();
         float MovementSpeed() const;
+        java::MovementAttribute SpeedAttribute() const;
+        void SetSpeedAttribute(const java::MovementAttribute& attribute);
         void SetSprintingAttribute(bool sprint);
         bool RidingHorse() const;
         void SetLookBlock(std::optional<std::array<int, 3>> block);

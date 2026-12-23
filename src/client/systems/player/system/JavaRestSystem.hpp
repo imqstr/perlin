@@ -1,0 +1,13 @@
+#pragma once
+#include "client/systems/player/component/Asleep.hpp"
+#include "client/systems/player/component/Immobile.hpp"
+#include "client/systems/player/component/JavaTerrain.hpp"
+#include "client/systems/player/component/Sprinting.hpp"
+#include "util/Ecs.hpp"
+
+namespace perlin::movement {
+    using namespace ecs;
+
+    void keepStill(Query<ReadWrite<physics::State>, Has<Immobile>> actors, Change<Sprinting> sprinting);
+    void lieDownJava1122(Query<ReadWrite<physics::State>, Has<Asleep>> sleepers, Shared<JavaTerrain> terrain);
+}

@@ -61,6 +61,9 @@ int main() {
           "only 1.8.9 wears the held item before the server answers");
     check(java189.settlesUseInTick && !java1122.settlesUseInTick && !java1201.settlesUseInTick,
           "only 1.8.9 ends an item use at the end of the tick");
+    check(java189.presence == PlayerPresence::Listed && java1122.presence == PlayerPresence::Always &&
+              java1201.presence == PlayerPresence::LoadedChunk,
+          "1.8.9 loses its player with the chunk and 1.20.1 waits for the chunk");
 
     check(bedrockRules.pick.entityNeedsLead && !bedrockRules.pick.farEntityCoversBlock,
           "Bedrock prefers the block at the same distance");

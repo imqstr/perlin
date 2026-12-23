@@ -2,9 +2,10 @@
 #include "client/systems/player/component/FlightRequest.hpp"
 #include "client/systems/player/component/FlightToggleEnabled.hpp"
 #include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/JavaTerrain.hpp"
 #include "client/systems/player/component/JumpInput.hpp"
 #include "client/systems/player/component/Spectator.hpp"
-#include "client/systems/player/system/MovementStateTick.hpp"
+#include "client/systems/player/system/JavaMovementTick.hpp"
 
 #include <cstdio>
 #include <entt/entity/registry.hpp>
@@ -12,6 +13,9 @@
 using namespace perlin::movement;
 
 namespace {
+    using perlin::java::Version;
+    constexpr Version javaVersions[]{Version::Release189, Version::Release1122, Version::Release1201};
+
     int failures = 0;
 
     void check(bool ok, const char* what) {
@@ -29,6 +33,7 @@ namespace {
 
         explicit Creative(const MovementSystems& systems = bedrockMovement) : systems(systems) {
             actors.emplace<FlightToggleEnabled>(player);
+            actors.ctx().insert_or_assign(JavaTerrain{nullptr});
         }
 
         void tick(JumpInput jump = {}) {
@@ -98,7 +103,9 @@ namespace {
 
 int main() {
     checkDoubleJump(bedrockMovement);
-    checkDoubleJump(javaMovement);
+    for (const auto version : javaVersions) {
+        checkDoubleJump(javaMovement(version));
+    }
     {
         Creative creative;
         creative.actors.emplace<Spectator>(creative.player);
@@ -126,8 +133,8 @@ int main() {
               "a stop from the server is not reported back");
     }
 
-    {
-        Creative creative(javaMovement);
+    for (const auto version : javaVersions) {
+        Creative creative(javaMovement(version));
         creative.doubleJump();
         creative.actors.emplace<FlightForbidden>(creative.player);
         perlin::ecs::run(creative.systems.permission, creative.actors);

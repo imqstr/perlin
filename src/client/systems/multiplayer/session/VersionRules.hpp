@@ -2,8 +2,14 @@
 #include "client/systems/model/PlayerModel.hpp"
 #include "network/java/JavaVersions.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
+
+namespace perlin {
+    // When a client ticks its own player. A listed player is lost together with its chunk.
+    enum class PlayerPresence : uint8_t { Always, Listed, LoadedChunk };
+}
 
 namespace perlin::physics {
     struct State;
@@ -31,6 +37,7 @@ namespace perlin::session {
         PlayerModel playerModel;
         // Adds a frame to the clock and takes out the whole ticks.
         int (*dueTicks)(double& clock, double seconds);
+        PlayerPresence presence = PlayerPresence::Always;
         bool easesEyeHeight = false;
         bool playerTicksFirst = false;
         bool offhand = false;

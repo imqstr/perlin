@@ -70,20 +70,9 @@ namespace perlin::movement {
             system<updateJumpGait>, system<freezeInPowderSnow>,
         };
 
-        constexpr System javaTick[]{
-            system<ageFlightTaps>,
-            system<requestFlight>,
-            system<applyFlightRequests>,
-        };
-
         constexpr System bedrockPermission[]{
             system<startSpectatorFlight>,
             system<stopForbiddenFlight>,
-            system<applyFlightRequests>,
-        };
-
-        constexpr System javaPermission[]{
-            system<startSpectatorFlight>,
             system<applyFlightRequests>,
         };
     }
@@ -94,9 +83,5 @@ namespace perlin::movement {
         .tick = bedrockTick,
         .prepare = bedrockPrepare,
         .travel = bedrockTravel,
-    };
-    const MovementSystems javaMovement{
-        .permission = javaPermission,
-        .tick = javaTick,
     };
 }

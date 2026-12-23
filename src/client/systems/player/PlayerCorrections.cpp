@@ -5,6 +5,7 @@
 #include "client/systems/player/correction/MovementFlagCorrection.hpp"
 #include "client/systems/player/correction/PositionCorrection.hpp"
 #include "client/systems/player/correction/Replay.hpp"
+#include "client/systems/player/component/JavaSprint.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "util/Env.hpp"
@@ -114,7 +115,8 @@ namespace perlin {
 
     void LocalPlayer::JavaAttackKnockback(GameSession& session) {
         bool sprinting = Sprinting();
-        physics::java189::ApplyAttackSlowdown(state, sprinting, javaSprintTicks);
+        auto& sprint = actors.get_or_emplace<movement::JavaSprint>(self);
+        physics::java189::ApplyAttackSlowdown(state, sprinting, sprint.ticksLeft);
         SetSprinting(sprinting);
         session.javaPlayer.SetSprintingAttribute(false);
     }

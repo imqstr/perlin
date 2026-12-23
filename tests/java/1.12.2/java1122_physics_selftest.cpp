@@ -39,12 +39,6 @@ int main() {
         modern::UpdateSprint(sprint, duration, tap, false, true, 0, true, false, false, true, false, false) &&
             !sprint,
         "sprint ends when forward released");
-    Check(modern::CanStartElytra(true, false, false, -.1, false, false, true, 430), "usable elytra");
-    Check(!modern::CanStartElytra(true, false, false, -.1, false, false, true, 431), "broken elytra");
-    Check(!modern::CanStartElytra(true, true, false, -.1, false, false, true, 0), "jump rising edge");
-    Check(!modern::CanStartElytra(true, false, false, .1, false, false, true, 0), "no activation ascending");
-    Check(!modern::CanStartElytra(true, false, false, -.1, true, false, true, 0),
-          "no activation in creative flight");
     Terrain world;
     State s;
     s.x = s.z = .5;

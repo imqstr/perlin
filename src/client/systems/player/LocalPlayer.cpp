@@ -3,7 +3,7 @@
 #include "client/systems/player/component/FlightRequest.hpp"
 #include "client/systems/player/component/FlightTap.hpp"
 #include "client/systems/player/component/Spectator.hpp"
-#include "client/systems/player/system/MovementStateTick.hpp"
+#include "client/systems/player/system/JavaMovementTick.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
@@ -73,9 +73,10 @@ namespace perlin {
     }
 
     const LocalPlayer::Version LocalPlayer::bedrockVersion{
-        &LocalPlayer::TickBedrock, &LocalPlayer::ReceiveBedrockMotion, movement::bedrockMovement};
-    const LocalPlayer::Version LocalPlayer::javaVersion{
-        &LocalPlayer::TickJava, &LocalPlayer::ReceiveJavaMotion, movement::javaMovement};
+        &LocalPlayer::TickBedrock, &LocalPlayer::ReceiveBedrockMotion, &movement::bedrockMovement};
+    LocalPlayer::Version LocalPlayer::javaVersion(java::Version version) {
+        return {&LocalPlayer::TickJava, &LocalPlayer::ReceiveJavaMotion, &movement::javaMovement(version)};
+    }
 
     void LocalPlayer::EnterWorld(GameSession& session, Camera& camera, const BlockLibrary& blocks) {
         const auto pose = session.Movement().Pose();
@@ -86,15 +87,16 @@ namespace perlin {
         tickTravelDistance = 0.0;
         correctionOffset = {};
         fov.Reset();
-        javaBoatRuntime = 0;
         actors.remove<movement::JumpGait>(self);
         state = {};
         state.x = pose.x;
         state.y = pose.y;
         state.z = pose.z;
-        version = session.gameEdition() == SessionEdition::Java ? &javaVersion : &bedrockVersion;
-        if (version == &javaVersion)
+        version = bedrockVersion;
+        if (session.gameEdition() == SessionEdition::Java) {
+            version = javaVersion(static_cast<java::Version>(session.ServerProtocol()));
             EnterJavaWorld(session, camera, blocks);
+        }
         previous = state;
         movement::setFlag<movement::Flying>(actors, self, session.Player().IsFlying());
         actors.remove<movement::FlightRequest>(self);
@@ -109,8 +111,7 @@ namespace perlin {
         actors.remove<movement::Sprinting, movement::Sneaking, movement::Swimming, movement::Crawling,
                       movement::FlightTap>(self);
         SetGliding(false);
-        jumpHeld = prevForwardHigh = prevSneakInput = false;
-        sprintTapTicks = javaSprintTicks = 0;
+        ResetJavaMovement();
         if (session.javaPlayer.AwaitingSpawn()) {
             // Entity.preparePlayerToSpawn moves the new player up to the first free space.
             const LevelCollision level(session.NetLevel(), &blocks);
@@ -147,7 +148,7 @@ namespace perlin {
         }
         session::ServerMotion motion;
         while (session.TakeServerMotion(motion))
-            (this->*version->receive)(session, camera, motion);
+            (this->*version.receive)(session, camera, motion);
         ApplyVehicleCorrections(session);
         SyncFreeze(session);
         ApplyModCommands();
@@ -240,7 +241,7 @@ namespace perlin {
         }
         movement::setFlag<movement::Spectator>(actors, self, spectator);
         movement::setFlag<movement::FlightForbidden>(actors, self, !abilities.MayFly());
-        ecs::run(version->systems.permission, actors);
+        ecs::run(version.systems->permission, actors);
     }
 
     void LocalPlayer::ReadEquipment(const GameSession& session) {

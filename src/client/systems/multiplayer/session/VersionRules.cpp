@@ -44,9 +44,10 @@ namespace perlin::session {
                     return eyeHeight(pose, 1.62f, 1.62f - 0.08f);
                 },
             .standingEye = 1.62f,
-            .playerModel = PlayerModel::Java189,
             .pick = {.entityMargin = physics::java189::interact::PickRadius, .farEntityCoversBlock = true},
+            .playerModel = PlayerModel::Java189,
             .dueTicks = physics::java189::AdvanceTickClock,
+            .presence = PlayerPresence::Listed,
             .playerTicksFirst = true,
             .everyUseSlows = true,
             .predictsItemWear = true,
@@ -61,8 +62,8 @@ namespace perlin::session {
                     return physics::java1122::EyeHeight(state, pose.sneaking, pose.sleeping, pose.gliding);
                 },
             .standingEye = 1.62f,
-            .playerModel = PlayerModel::Java1122,
             .pick = {.entityMargin = modernEntityMargin, .farEntityCoversBlock = true},
+            .playerModel = PlayerModel::Java1122,
             .dueTicks = physics::java189::AdvanceTickClock,
             .offhand = true,
             .attackCooldown = true,
@@ -77,9 +78,10 @@ namespace perlin::session {
                     return eyeHeight(pose, 1.62f, 1.27f);
                 },
             .standingEye = 1.62f,
-            .playerModel = PlayerModel::Java1201,
             .pick = {.entityMargin = modernEntityMargin, .farEntityCoversBlock = true},
+            .playerModel = PlayerModel::Java1201,
             .dueTicks = physics::java189::AdvanceTickClock,
+            .presence = PlayerPresence::LoadedChunk,
             .offhand = true,
             .attackCooldown = true,
             .everyUseSlows = true,
@@ -94,8 +96,8 @@ namespace perlin::session {
                 return eyeHeight(pose, 1.62001f, 1.62001f - 0.35f);
             },
         .standingEye = 1.62001f,
-        .playerModel = PlayerModel::Bedrock,
         .pick = {.entityMargin = bedrockEntityMargin, .entityNeedsLead = true},
+        .playerModel = PlayerModel::Bedrock,
         .dueTicks = dueBedrockTicks,
         .easesEyeHeight = true,
         .bottomY = -64,

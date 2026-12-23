@@ -1,6 +1,7 @@
 #include "client/systems/mods/PresentationOverrides.hpp"
 #include "client/systems/player/MovementState.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/player/ArmorFlight.hpp"
 #include "client/systems/player/component/ArmorFlyEnabled.hpp"
 #include "client/systems/player/component/Blind.hpp"
 #include "client/systems/player/component/CrawlRequest.hpp"
@@ -45,11 +46,6 @@ namespace perlin {
             if (yaw < -180.0f)
                 yaw += 360.0f;
             return yaw;
-        }
-
-        bool EnablesFlight(const GameSession::ItemStackInfo& chest) {
-            const auto& item = items::find(chest.name);
-            return !chest.Empty() && item.glides && chest.damage < item.maxDurability - 1;
         }
 
         bool PlaysAs(GameSession& session, int gameMode) {
@@ -264,9 +260,9 @@ namespace perlin {
             session.Actions().SendLeaveVehicle();
 
         actors.ctx().insert_or_assign(movement::Terrain{&world});
-        ecs::run(version->systems.sense, actors);
-        ecs::run(version->systems.tick, actors);
-        ecs::run(version->systems.prepare, actors);
+        ecs::run(version.systems->sense, actors);
+        ecs::run(version.systems->tick, actors);
+        ecs::run(version.systems->prepare, actors);
 
         const auto& look = actors.get<movement::Look>(self);
         if (look.yaw != camera.yaw)
@@ -307,7 +303,7 @@ namespace perlin {
             session,
             {stick.forward, stick.strafe, actors.get<movement::JumpInput>(self).held, state.yaw, in.pitch},
             world);
-        ecs::run(version->systems.travel, actors);
+        ecs::run(version.systems->travel, actors);
 
         rec.freezeRising = actors.get<movement::Freezing>(self).rising;
         if (actors.all_of<movement::JumpStarted>(self))

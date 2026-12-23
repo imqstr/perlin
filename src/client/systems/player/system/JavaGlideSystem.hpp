@@ -1,0 +1,33 @@
+#pragma once
+#include "client/systems/player/component/ArmorFlyEnabled.hpp"
+#include "client/systems/player/component/Asleep.hpp"
+#include "client/systems/player/component/FlightRequest.hpp"
+#include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/GlideRequest.hpp"
+#include "client/systems/player/component/Gliding.hpp"
+#include "client/systems/player/component/Immobile.hpp"
+#include "client/systems/player/component/JavaVehicle.hpp"
+#include "client/systems/player/component/JumpInput.hpp"
+#include "client/systems/player/component/Passenger.hpp"
+#include "client/systems/player/component/ServerGliding.hpp"
+#include "client/systems/player/component/Spectator.hpp"
+#include "client/systems/player/component/StatusEffects.hpp"
+#include "util/Ecs.hpp"
+#include "world/movement/PlayerPhysics.hpp"
+
+namespace perlin::movement {
+    using namespace ecs;
+
+    void requestJava1122Glide(Query<Read<physics::State>, Read<JumpInput>, Has<ArmorFlyEnabled>,
+                                    Without<Flying, JavaVehicle, ServerGliding, Spectator>>
+                                  ready,
+                              Change<GlideRequest> requests);
+    void followServerGlide(Query<Has<ServerGliding>, Without<Asleep, Flying, JavaVehicle>> gliders,
+                           Change<Gliding> gliding);
+
+    void glideJava1201(
+        Query<Read<physics::State>, Read<JumpInput>, Read<StatusEffects>, Has<ArmorFlyEnabled>,
+              Without<Flying, Immobile, JavaVehicle, Passenger>, Maybe<FlightRequest, ServerGliding>>
+            actors,
+        Change<Gliding> gliding, Change<GlideRequest> requests);
+}

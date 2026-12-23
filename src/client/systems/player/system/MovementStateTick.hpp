@@ -14,8 +14,9 @@ namespace perlin::movement {
         std::span<const ecs::System> prepare = {};
         // Moves the player.
         std::span<const ecs::System> travel = {};
+        // Runs once the server knows where the player went.
+        std::span<const ecs::System> afterMove = {};
     };
 
     extern const MovementSystems bedrockMovement;
-    extern const MovementSystems javaMovement;
 }

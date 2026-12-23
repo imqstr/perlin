@@ -5,9 +5,7 @@
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/model/Equipment.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/java/1.12.2/Boat.hpp"
 #include "client/systems/player/component/Crawling.hpp"
 #include "client/systems/player/component/Flying.hpp"
 #include "client/systems/player/component/GlideBoostRequest.hpp"
@@ -235,9 +233,6 @@ namespace perlin {
         float javaCameraYaw = std::numeric_limits<float>::quiet_NaN(),
               javaCameraPitch = std::numeric_limits<float>::quiet_NaN();
         double javaLookX = 0.0, javaLookY = 0.0;
-        int horseJumpCounter = 0;
-        float horseJumpPower = 0.0f;
-        bool javaJumpInput = false;
         struct ModCommand {
             bool teleport = false, add = false, keep = false, ax = true, ay = true, az = true;
             double x = 0, y = 0, z = 0;
@@ -291,17 +286,22 @@ namespace perlin {
         void StampVehicleTick(uint64_t tick);
         void Tick(GameSession& session, const InputManager& input, const Camera& camera,
                   const physics::World& world, const BeforeTick& beforeTick = {}) {
-            (this->*version->tick)(session, input, camera, world, beforeTick);
+            (this->*version.tick)(session, input, camera, world, beforeTick);
         }
         void TickBedrock(GameSession& session, const InputManager& input, const Camera& camera,
                          const physics::World& world, const BeforeTick& beforeTick);
 
-        std::optional<movement::MoveInput::JavaVehiclePose>
-        TickJava1201Boat(GameSession& session, const physics::World& world, entity::Entity& mount,
-                         const physics::java1201::BoatControls& input);
-
+        void ResetJavaMovement();
         void TickJava(GameSession& session, const InputManager& input, const Camera& camera,
                       const physics::World& world, const BeforeTick& beforeTick);
+        void MoveJava(GameSession& session, const InputManager& input, const physics::World& world);
+        void ReadJavaInput(const GameSession& session, const InputManager& input,
+                           const std::optional<entity::Entity>& mount);
+        void ReadJavaPlayer(const GameSession& session);
+        void ReadJavaTerrain(GameSession& session, const physics::World& world);
+        void SendJavaActions(GameSession& session);
+        void SendJavaMove(GameSession& session, const std::optional<entity::Entity>& mount, bool oldSprint,
+                          bool oldSneak);
 
         std::optional<int> replayDimension;
         PlayerCorrectionOffset correctionOffset;
@@ -321,10 +321,11 @@ namespace perlin {
             void (LocalPlayer::*tick)(GameSession&, const InputManager&, const Camera&, const physics::World&,
                                       const BeforeTick&);
             void (LocalPlayer::*receive)(GameSession&, Camera&, const session::ServerMotion&);
-            const movement::MovementSystems& systems;
+            const movement::MovementSystems* systems;
         };
-        static const Version bedrockVersion, javaVersion;
-        const Version* version = &bedrockVersion;
+        static const Version bedrockVersion;
+        static Version javaVersion(java::Version version);
+        Version version = bedrockVersion;
         EquipmentSnapshot<GameSession::ItemStackInfo> received;
         std::optional<uint64_t> worldSeen;
         double accumulator = 0.0;
@@ -346,28 +347,17 @@ namespace perlin {
         PlayerFov fov;
         bool fovEffectsEnabled = true, fovBow = false, fovScope = false;
         uint32_t abilitiesSeq = 0;
-        bool tooHungryToSprint = false;
         std::optional<float> forcedYaw;
         std::optional<float> forcedPitch;
         bool resetControlPitch = false;
         std::optional<std::array<float, 3>> cameraView;
         bool sprintToggle = false, sneakToggle = false, sprintLatch = false, sneakLatch = false;
-        bool jumpHeld = false;
         bool itemSlow = false;
         float itemSlowModifier = 0.35f;
         uint64_t itemSlowUntil = 0;
-        physics::java1122::BoatState javaBoat;
-        physics::java1201::BoatMotion javaBoatMotion;
-        uint64_t javaBoatRuntime = 0, javaBoatSpawn = 0;
-        uint32_t javaBoatCorrection = 0;
         float eyeOffset = static_cast<float>(physics::kStandEye);
         EyeLevel eyeLevel;
         uint64_t itemUseStart = 0;
-
-        int sprintTapTicks = 0;
-        int javaSprintTicks = 0;
-
-        bool prevSneakInput = false, prevForwardHigh = false;
 
         float& freezeStrength = actors.get<movement::Freezing>(self).strength;
         void SyncFreeze(GameSession& session);

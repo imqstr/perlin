@@ -490,6 +490,16 @@ namespace perlin {
         return game.javaPlay.movementAttribute.Speed();
     }
 
+    java::MovementAttribute java::PlayerActions::SpeedAttribute() const {
+        std::lock_guard lock(game.playerState.attrMutex);
+        return game.javaPlay.movementAttribute;
+    }
+
+    void java::PlayerActions::SetSpeedAttribute(const java::MovementAttribute& attribute) {
+        std::lock_guard lock(game.playerState.attrMutex);
+        game.javaPlay.movementAttribute = attribute;
+    }
+
     void java::PlayerActions::SetSprintingAttribute(bool sprint) {
         std::lock_guard lock(game.playerState.attrMutex);
         game.javaPlay.movementAttribute.SetSprinting(sprint);
