@@ -1,6 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
-#include "util/Env.hpp"
 #include "util/Log.hpp"
 
 #include <algorithm>
@@ -22,8 +21,8 @@ namespace perlin {
             });
         const bool waitingForTerrain = ready == session::SpawnTerrain::Wait;
         // Some proxies send PlayerSpawn and wait for its ACK before sending any terrain.
-        if (waitingForTerrain && !session::CanAcknowledgeSpawnBeforeTerrain(
-                                     initialRemoteSpawn, current.known))
+        if (waitingForTerrain &&
+            !session::CanAcknowledgeSpawnBeforeTerrain(initialRemoteSpawn, current.known))
             return;
         // Some older proxies omit PlayerSpawn; tolerate that only after terrain actually exists.
         if (!game.loadProgress.spawnSeen && now - game.loadProgress.startGameAt <= std::chrono::seconds(8))
@@ -85,22 +84,35 @@ namespace perlin {
         return game.Send(p);
     }
 
+    void bedrock::Session::AcknowledgeDimensionIfReady() {
+        const auto& world = game.worldState;
+
+        if (!world.dimAckPending)
+            return;
+        const auto destination = game.motionState.Pose();
+        const bool local = net && net->IsLocalLoopback();
+        const auto arrival = session::DimensionArrivalFor(local, world.dimSpawnAnnounced);
+        const bool ready =
+            destination.known &&
+            session::TerrainFootprintReady(
+                destination.x, destination.z, arrival.terrainPadding, [&](int cx, int cz) {
+                    return game.ColumnSettled(cx, cz) && (!local || game.netLevel.HasChunk(cx, cz));
+                });
+        if (ready || std::chrono::steady_clock::now() - world.dimAckSince > arrival.patience)
+            FinishDimensionChange();
+    }
+
     void bedrock::Session::FinishDimensionChange() {
         auto& world = game.worldState;
 
         if (!world.dimAckPending.exchange(false))
             return;
-        Log("bedrock", "dimension {} loaded, acknowledging", world.dimensionId.load());
-        if (PERLIN_ENV("PERLIN_BLOCK_DEBUG")) {
-            const auto current = game.motionState.Pose();
-            const bool settled = game.ColumnSettled(static_cast<int>(std::floor(current.x)) >> 4,
-                                                    static_cast<int>(std::floor(current.z)) >> 4);
-            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                     std::chrono::steady_clock::now() - world.dimAckSince)
-                                     .count();
-            Log("bedrock", "dimension_ack afterAuthTick={} elapsedMs={} columnSettled={} pos=({},{},{})",
-                game.motionState.LastAuthTick(), elapsed, settled, current.x, current.y, current.z);
-        }
+        Log("startup", "dimension {} acknowledged after {} ms (spawn announced: {})",
+            world.dimensionId.load(),
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                  world.dimAckSince)
+                .count(),
+            world.dimSpawnAnnounced);
         game.bedrockPlayer.SendPlayerAction(static_cast<uint32_t>(proto::Action::DimensionChangeAck), 0, 0, 0,
                                             0);
         SendLoadingScreen(false, world.dimLoadingId);

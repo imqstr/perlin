@@ -67,6 +67,7 @@ namespace perlin::bedrock {
         void StartBatchPipeline();
         void StopBatchPipeline();
         void BindSessionPackets();
+        void AcknowledgeDimensionIfReady();
         void FinishDimensionChange();
 
         SendResult SendLocked(uint32_t id, const std::vector<uint8_t>& body, bool reliable);

@@ -23,4 +23,31 @@ function(perlin_configure_ice)
     set_property(TARGET juice-static PROPERTY SOURCES "${sources};${patched}")
 endfunction()
 
+
+# OpenSSL waits a full second before it repeats a lost handshake message, which
+# a server switch then spends on the loading screen. Start at 100 ms instead.
+# The delay still doubles after each attempt.
+function(perlin_configure_dtls)
+    if(NOT TARGET datachannel-static)
+        return()
+    endif()
+    get_target_property(root datachannel-static SOURCE_DIR)
+    get_target_property(sources datachannel-static SOURCES)
+    set(original "${root}/src/impl/dtlstransport.cpp")
+    set(patched "${CMAKE_CURRENT_BINARY_DIR}/generated/dtls/dtlstransport.cpp")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original}")
+    file(READ "${original}" code)
+    set(start "// Initiate the handshake")
+    set(timer "DTLS_set_timer_cb(mSsl, [](SSL *, unsigned int us) { return us ? us * 2 : 100000u; });")
+    string(REPLACE "${start}" "${timer}\n\t\t${start}" updated "${code}")
+    if(updated STREQUAL code OR NOT original IN_LIST sources)
+        message(FATAL_ERROR "Review the DTLS retransmission timer for this libdatachannel revision")
+    endif()
+    file(CONFIGURE OUTPUT "${patched}" CONTENT "${updated}" @ONLY)
+    list(REMOVE_ITEM sources "${original}")
+    set_property(TARGET datachannel-static PROPERTY SOURCES "${sources};${patched}")
+    target_include_directories(datachannel-static PRIVATE "${root}/src/impl")
+endfunction()
+
 perlin_configure_ice()
+perlin_configure_dtls()

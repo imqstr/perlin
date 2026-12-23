@@ -1,6 +1,7 @@
 #pragma once
 #include "network/NetherNetJoin.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -97,6 +98,18 @@ namespace perlin::session {
         // PlayerSpawn is the server's spawn permission. Some servers wait for
         // the initialization ACK before delivering the remaining terrain.
         return initialRemoteSpawn && poseKnown;
+    }
+
+    // What must have arrived before a dimension change is acknowledged, and how long to wait for it.
+    struct DimensionArrival {
+        double terrainPadding;
+        std::chrono::milliseconds patience;
+    };
+    // A server that announces the spawn has sent what it wants to send, and may hold back the rest
+    // until the acknowledgement.
+    constexpr DimensionArrival DimensionArrivalFor(bool localLoopback, bool spawnAnnounced) {
+        return {.terrainPadding = localLoopback || spawnAnnounced ? 0.5 : 16.0,
+                .patience = std::chrono::milliseconds(spawnAnnounced ? 1000 : 4000)};
     }
 
     constexpr size_t SubChunkRequestAllowance(size_t outstanding, bool initialized) {

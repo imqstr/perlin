@@ -289,6 +289,12 @@ int main() {
     CHECK(BeginsSpawnCycle(true, true));
     CHECK(BeginsSpawnCycle(false, true));
 
+    // An announced spawn needs the player's own columns only, whether or not they ever come.
+    CHECK(DimensionArrivalFor(false, false).terrainPadding == 16.0);
+    CHECK(DimensionArrivalFor(false, true).terrainPadding == 0.5);
+    CHECK(DimensionArrivalFor(true, false).terrainPadding == 0.5);
+    CHECK(DimensionArrivalFor(false, true).patience < DimensionArrivalFor(false, false).patience);
+
     CHECK(DescribeDisconnect(0, "") == "server disconnect, reason=0");
     CHECK(DescribeDisconnect(7, "bye") == "server disconnect, reason=7 message='bye'");
     CHECK(DescribeDisconnect(44, "").ends_with("--name)"));

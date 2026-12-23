@@ -194,6 +194,11 @@ if(TARGET juice-static)
     add_test(NAME ice_binding_selftest COMMAND ice_binding_selftest)
 endif()
 
+if(TARGET datachannel-static AND UNIX AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT PERLIN_IOS)
+    perlin_selftest(peer_handshake_selftest tests/peer_handshake_selftest.cpp)
+    target_link_libraries(peer_handshake_selftest PRIVATE datachannel-static)
+endif()
+
 if(NOT ANDROID AND NOT EMSCRIPTEN)
     perlin_selftest(join_http_selftest tests/join_http_selftest.cpp src/network/Http.cpp src/network/CaBundle.cpp)
     target_include_directories(join_http_selftest PRIVATE "${httplib_SOURCE_DIR}")

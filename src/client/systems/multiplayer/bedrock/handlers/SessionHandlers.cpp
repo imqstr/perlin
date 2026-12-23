@@ -185,6 +185,7 @@ namespace perlin {
                 AdvertiseCache();
                 break;
             case Action::EnterGame:
+                game.worldState.dimSpawnAnnounced = true;
                 if (session::BeginsSpawnCycle(loading.spawnSeen, loading.initializedSent.load())) {
                     loading.repeatSpawn = loading.initializedSent.load();
                     loading.initializedSent = false;

@@ -167,6 +167,7 @@ namespace perlin {
             }
             world.dimLoadingId = p.loadingScreenId;
             world.dimAckSince = std::chrono::steady_clock::now();
+            world.dimSpawnAnnounced = false;
             world.dimAckPending = true;
             game.bedrockSession.SendLoadingScreen(true, p.loadingScreenId);
         });

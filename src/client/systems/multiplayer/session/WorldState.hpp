@@ -50,6 +50,7 @@ namespace perlin::session {
 
         std::atomic<bool> dimAckPending{false};
         std::chrono::steady_clock::time_point dimAckSince;
+        bool dimSpawnAnnounced = false;
         std::optional<uint32_t> dimLoadingId;
 
         std::atomic<float> rainTarget{0.0f};

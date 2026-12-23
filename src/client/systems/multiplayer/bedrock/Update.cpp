@@ -18,7 +18,8 @@ namespace perlin {
             if (net && !net->IsLocalLoopback() && !game.IsReplay()) {
                 disableCacheForRetry = true;
                 Log("bedrock", "terrain blob delivery stalled; reconnecting with client cache disabled");
-                game.SetDisconnectInfo(-1, "Terrain cache delivery stalled; retrying without the blob cache.", true);
+                game.SetDisconnectInfo(-1, "Terrain cache delivery stalled; retrying without the blob cache.",
+                                       true);
                 game.lastError = "terrain cache delivery stalled";
                 game.state = GameSession::State::Failed;
                 return;
@@ -47,8 +48,8 @@ namespace perlin {
         }
         // Detect a stalled initial spawn independently of chat/entity traffic.
         // A slowly progressing world is not treated as a timeout.
-        if (loading.startGameSeen && !loading.Initialized() && !loading.repeatSpawn &&
-            !world.dimAckPending && net && !net->IsLocalLoopback() && !game.IsReplay()) {
+        if (loading.startGameSeen && !loading.Initialized() && !loading.repeatSpawn && !world.dimAckPending &&
+            net && !net->IsLocalLoopback() && !game.IsReplay()) {
             const auto now = std::chrono::steady_clock::now();
             const int columns = loading.chunksReceived.load();
             const uint64_t sections = loading.statSubChunksApplied.load();
@@ -77,20 +78,7 @@ namespace perlin {
                 session::RequestedStreamingRadius(loading.chunkRadius, net && net->IsLocalLoopback(),
                                                   loading.initializedSent.load()))
             RequestChunkRadius();
-        if (world.dimAckPending) {
-            const auto destination = game.motionState.Pose();
-            const bool local = net && net->IsLocalLoopback();
-            // Perlite resumes interactions after the ack. Wait for the
-            // destination columns intersecting the player's collision footprint.
-            const bool ready =
-                destination.known &&
-                session::TerrainFootprintReady(
-                    destination.x, destination.z, local ? 0.5 : 16.0, [&](int cx, int cz) {
-                        return game.ColumnSettled(cx, cz) && (!local || game.netLevel.HasChunk(cx, cz));
-                    });
-            if (ready || std::chrono::steady_clock::now() - world.dimAckSince > std::chrono::seconds(4))
-                FinishDimensionChange();
-        }
+        AcknowledgeDimensionIfReady();
         if (!game.observers.replayMode && game.state == GameSession::State::InGame &&
             !game.connectionState.transferring && !game.connectionState.transferRequested &&
             !game.networkStats.diagLostLogged && net && !net->HasLivenessTimeout()) {
@@ -231,6 +219,8 @@ namespace perlin {
                 break;
             }
         }
+        // The packets just read may complete the arrival. The server waits for this answer.
+        AcknowledgeDimensionIfReady();
         if (game.state == GameSession::State::ResourcePacks) {
             const auto again = packs.Tick();
             if (again.step == PackDownloader::Step::Failed) {

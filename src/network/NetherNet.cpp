@@ -3,6 +3,7 @@
 #include "network/NetherNet.hpp"
 #include "network/NetherNetSignal.hpp"
 #include "network/NetherNetJoin.hpp"
+#include "network/PeerTiming.hpp"
 
 #include "network/FriendWorld.hpp"
 #include "network/HttpSession.hpp"
@@ -56,7 +57,7 @@ namespace perlin {
             }
             cv.notify_all();
         }
-        bool Wait(std::atomic<bool>& flag, std::chrono::seconds timeout,
+        bool Wait(std::atomic<bool>& flag, std::chrono::milliseconds timeout,
                   const std::atomic<bool>* cancelled = nullptr) {
             const auto end = std::chrono::steady_clock::now() + timeout;
             std::unique_lock lock(mutex);
@@ -73,8 +74,8 @@ namespace perlin {
     };
 
     struct NetherNet::Impl {
+        std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
         std::shared_ptr<Signals> signals = std::make_shared<Signals>();
-        std::string offerSdp;
         std::shared_ptr<rtc::PeerConnection> pc;
         std::shared_ptr<rtc::DataChannel> reliable;
         std::shared_ptr<rtc::DataChannel> unreliable;
@@ -84,7 +85,8 @@ namespace perlin {
         std::mutex iceMutex;
         std::string iceServers;
 
-        void ConfigureDirectIce(rtc::Configuration& config) {
+        rtc::Configuration DirectConfiguration() {
+            rtc::Configuration config;
             std::string configured;
             {
                 std::lock_guard lock(iceMutex);
@@ -113,6 +115,7 @@ namespace perlin {
             }
             // Let ICE nominate the best reachable route. Do not force relay or
             // alter the transport policy for servers requiring TURN.
+            return config;
         }
     }
     void NetherNet::SetIceServers(const std::string& servers) {
@@ -188,118 +191,45 @@ namespace perlin {
             resolved = resolveIdentity();
             return resolved != nullptr;
         }};
+        // The routes to this machine do not depend on the server, so look for them during the probe.
+        if (auto built = BuildPeer(DirectConfiguration()); !built)
+            return Fail(std::move(built.error()));
+        const auto candidates = WirePeerCallbacks();
+        if (auto opened = OpenChannels(); !opened)
+            return Fail(std::move(opened.error()));
+        impl->pc->setLocalDescription();
         http::Session signaling;
         bool registered = false;
         if (!Probe(host, route, serverInfo, lastError, probeTimeout, registrationPath, &registered,
                    &signaling, &gate))
-            return false;
+            return Fail(lastError);
         const auto& identity = *resolved;
         Log("startup", "NetherNet signaling route and authentication ready after {} ms", elapsedMs());
         Log("nethernet", "probe ok: '{}' protocol {} version {}", serverInfo.name, serverInfo.protocol,
             serverInfo.version);
-        if (!nethernet::ApplyJoinProfile(serverInfo, preference)) {
-            lastError = "No supported version for the requested Bedrock protocol";
-            return false;
-        }
+        if (!nethernet::ApplyJoinProfile(serverInfo, preference))
+            return Fail("No supported version for the requested Bedrock protocol");
         Log("nethernet", "join profile: protocol {} version {} (advertised {} {})", serverInfo.protocol,
             serverInfo.version, serverInfo.advertisedProtocol, serverInfo.advertisedVersion);
 
-        impl = std::make_unique<Impl>();
-        try {
-
-            rtc::Configuration config;
-            ConfigureDirectIce(config);
-            impl->pc = std::make_shared<rtc::PeerConnection>(config);
-        } catch (const std::exception& e) {
-            lastError = std::string("PeerConnection create failed: ") + e.what();
-            Disconnect();
-            return false;
-        }
-
-        impl->pc->onGatheringStateChange(
-            [sig = impl->signals, w = std::weak_ptr<int>(life)](rtc::PeerConnection::GatheringState state) {
-                const auto keep = w.lock();
-                if (keep && state == rtc::PeerConnection::GatheringState::Complete)
-                    sig->Set(sig->gatheringDone);
-            });
-        impl->pc->onIceStateChange([sig = impl->signals](rtc::PeerConnection::IceState state) {
-            Log("nethernet", "direct ICE state {}", static_cast<int>(state));
-            if (state == rtc::PeerConnection::IceState::Failed)
-                sig->Fail("NetherNet ICE connectivity failed");
-        });
-        impl->pc->onStateChange([sig = impl->signals,
-                                 w = std::weak_ptr<int>(life)](rtc::PeerConnection::State state) {
-            const auto keep = w.lock();
-            if (!keep)
-                return;
-            if (state == rtc::PeerConnection::State::Failed || state == rtc::PeerConnection::State::Closed)
-                sig->Fail("NetherNet peer connection closed");
-        });
-
-        try {
-            impl->reliable = impl->pc->createDataChannel("ReliableDataChannel");
-
-            rtc::DataChannelInit unrel;
-            unrel.reliability.unordered = true;
-            unrel.reliability.maxRetransmits = 0u;
-            impl->unreliable = impl->pc->createDataChannel("UnreliableDataChannel", unrel);
-        } catch (const std::exception& e) {
-            lastError = std::string("DataChannel create failed: ") + e.what();
-            Disconnect();
-            return false;
-        }
-
-        impl->reliable->onOpen([sig = impl->signals, w = std::weak_ptr<int>(life)]() {
-            if (const auto keep = w.lock())
-                sig->Set(sig->reliableOpen);
-        });
-        impl->reliable->onClosed([sig = impl->signals, w = std::weak_ptr<int>(life)]() {
-            if (const auto keep = w.lock())
-                sig->Fail("NetherNet reliable data channel closed");
-        });
-        impl->reliable->onMessage([rx = receive](rtc::message_variant msg) {
-            if (auto* b = std::get_if<rtc::binary>(&msg))
-                rx->Reliable(reinterpret_cast<const uint8_t*>(b->data()), b->size());
-        });
-        impl->unreliable->onMessage([rx = receive](rtc::message_variant msg) {
-            if (auto* b = std::get_if<rtc::binary>(&msg))
-                rx->Unreliable(reinterpret_cast<const uint8_t*>(b->data()), b->size());
-        });
-
-        impl->pc->setLocalDescription();
-        Log("nethernet", "offer requested, gathering ICE...");
-
-        const bool gathered =
-            impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(15), cancelled);
-        if (!gathered) {
-            lastError = "ICE gathering did not complete (no usable host candidates?)";
-            Disconnect();
-            return false;
-        }
+        // A blocked STUN server must not hold back an offer that already names this machine.
+        if (!impl->signals->Wait(impl->signals->gatheringDone, std::chrono::milliseconds(500), cancelled) &&
+            candidates->Snapshot().empty() &&
+            !impl->signals->Wait(impl->signals->gatheringDone, std::chrono::seconds(14), cancelled))
+            return Fail("ICE gathering did not complete (no usable host candidates?)");
+        if (cancelled && cancelled->load())
+            return Fail("connection cancelled");
 
         std::string offer;
         try {
             auto desc = impl->pc->localDescription();
-            if (!desc) {
-                lastError = "no local description after gathering";
-                Disconnect();
-                return false;
-            }
+            if (!desc)
+                return Fail("no local description after gathering");
             offer = std::string(*desc);
         } catch (const std::exception& e) {
-            lastError = std::string("localDescription failed: ") + e.what();
-            Disconnect();
-            return false;
+            return Fail(std::string("localDescription failed: ") + e.what());
         }
-
-        std::string offerClean;
-        offerClean.reserve(offer.size());
-        for (size_t i = 0; i < offer.size(); i++) {
-            if (offer[i] == '\r' && i + 1 < offer.size() && offer[i + 1] == '\r')
-                continue;
-            offerClean.push_back(offer[i]);
-        }
-        offer.swap(offerClean);
+        offer = nethernet::CollapseDoubledCarriageReturns(std::move(offer));
 
         if (!identity.Valid() || identity.MultiplayerToken().empty()) {
             lastError = "no client identity for offer";
@@ -365,7 +295,8 @@ namespace perlin {
             return false;
         }
 
-        Log("nethernet", "remote description set, waiting for datachannel...");
+        Log("nethernet", "remote description set after {} ms, the {} starts the handshake", elapsedMs(),
+            answer.contains("a=setup:active") ? "server" : "client");
         // Leave time for ICE retransmissions and DTLS/SCTP setup after a
         // successful HTTP answer. Terminal peer events still wake immediately.
         const bool openFlag =
@@ -373,7 +304,7 @@ namespace perlin {
         if (!openFlag) {
             const auto* why = impl->signals->reason.load();
             lastError = cancelled && cancelled->load() ? "connection cancelled"
-                        : why                          ? why
+                        : why ? why
                               : "ReliableDataChannel timed out after 20s (check server UDP reachability)";
             Log("nethernet", "channel setup stopped after {} ms: {}", elapsedMs(), lastError);
             Disconnect();
@@ -466,18 +397,14 @@ namespace perlin {
         return false;
     }
 
-    std::expected<void, std::string>
-    NetherNet::BuildPeer(const std::vector<friendworld::IceServerInfo>& relays) {
+    std::expected<void, std::string> NetherNet::BuildPeer(const rtc::Configuration& config) {
+        static std::once_flag timing;
+        std::call_once(timing, [] {
+            rtc::SetSctpSettings(nethernet::PeerSctpSettings());
+        });
         impl = std::make_unique<Impl>();
+        Log("nethernet", "{} ICE servers", config.iceServers.size());
         try {
-            rtc::Configuration config;
-            for (const auto& relay : relays)
-                for (const std::string& url : relay.urls) {
-                    rtc::IceServer server("localhost", uint16_t(0));
-                    if (MakeIceServer(relay, url, server))
-                        config.iceServers.push_back(server);
-                }
-            Log("nethernet", "{} ICE servers", config.iceServers.size());
             impl->pc = std::make_shared<rtc::PeerConnection>(config);
         } catch (const std::exception& e) {
             return std::unexpected(std::string("PeerConnection create failed: ") + e.what());
@@ -499,14 +426,18 @@ namespace perlin {
                 text.erase(0, 2);
             candidates->Add(std::move(text));
         });
-        impl->pc->onIceStateChange([sig = impl->signals](rtc::PeerConnection::IceState state) {
-            Log("nethernet",
-                "ICE state {} (0 new, 1 checking, 2 connected, 3 completed, 4 failed, 5 disconnected, 6 "
-                "closed)",
-                static_cast<int>(state));
-            if (state == rtc::PeerConnection::IceState::Failed)
-                sig->Fail("NetherNet ICE connectivity failed");
-        });
+        impl->pc->onIceStateChange(
+            [sig = impl->signals, started = impl->started](rtc::PeerConnection::IceState state) {
+                Log("nethernet",
+                    "ICE state {} after {} ms (0 new, 1 checking, 2 connected, 3 completed, 4 failed, 5 "
+                    "disconnected, 6 closed)",
+                    static_cast<int>(state),
+                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                          started)
+                        .count());
+                if (state == rtc::PeerConnection::IceState::Failed)
+                    sig->Fail("NetherNet ICE connectivity failed");
+            });
         impl->pc->onStateChange([sig = impl->signals,
                                  w = std::weak_ptr<int>(life)](rtc::PeerConnection::State state) {
             const auto keep = w.lock();
@@ -690,7 +621,14 @@ namespace perlin {
         if (!lease.signaling->Credentials(relays, relayError))
             Log("nethernet", "no relay servers: {}", relayError);
 
-        if (auto built = BuildPeer(relays); !built)
+        rtc::Configuration config;
+        for (const auto& relay : relays)
+            for (const std::string& url : relay.urls) {
+                rtc::IceServer server("localhost", uint16_t(0));
+                if (MakeIceServer(relay, url, server))
+                    config.iceServers.push_back(server);
+            }
+        if (auto built = BuildPeer(config); !built)
             return Fail(std::move(built.error()));
         const std::shared_ptr<nethernet::CandidateLog> candidates = WirePeerCallbacks();
         if (auto opened = OpenChannels(); !opened)

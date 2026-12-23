@@ -15,6 +15,10 @@
 #include <thread>
 #include <vector>
 
+namespace rtc {
+    struct Configuration;
+}
+
 namespace perlin {
 
     namespace http {
@@ -121,7 +125,7 @@ namespace perlin {
         void OnUnreliableMessage(const uint8_t* data, size_t size);
 
         bool Fail(std::string why);
-        std::expected<void, std::string> BuildPeer(const std::vector<friendworld::IceServerInfo>& relays);
+        std::expected<void, std::string> BuildPeer(const rtc::Configuration& config);
         std::shared_ptr<nethernet::CandidateLog> WirePeerCallbacks();
         std::expected<void, std::string> OpenChannels();
         std::expected<std::string, std::string> BuildPeerOffer(const friendworld::Lease& lease,
