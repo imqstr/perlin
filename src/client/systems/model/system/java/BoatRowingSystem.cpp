@@ -1,4 +1,4 @@
-#include "client/systems/model/system/BoatRowingSystem.hpp"
+#include "client/systems/model/system/java/BoatRowingSystem.hpp"
 
 namespace perlin::entity {
     void rowBoats(Query<ReadWrite<Rowing>, Maybe<Properties>> boats) {

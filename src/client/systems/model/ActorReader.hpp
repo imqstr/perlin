@@ -1,9 +1,9 @@
 #pragma once
 #include "client/systems/model/EntityTracker.hpp"
-#include "client/systems/model/component/Death.hpp"
-#include "client/systems/model/component/OnGround.hpp"
-#include "client/systems/model/component/Self.hpp"
-#include "client/systems/model/component/Ticked.hpp"
+#include "client/systems/model/component/shared/Death.hpp"
+#include "client/systems/model/component/shared/OnGround.hpp"
+#include "client/systems/model/component/shared/Self.hpp"
+#include "client/systems/model/component/shared/Ticked.hpp"
 
 #include <entt/entity/registry.hpp>
 #include <tuple>

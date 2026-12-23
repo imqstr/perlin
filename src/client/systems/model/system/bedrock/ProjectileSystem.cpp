@@ -1,6 +1,6 @@
-#include "client/systems/model/system/BedrockProjectileSystem.hpp"
+#include "client/systems/model/system/bedrock/ProjectileSystem.hpp"
 
-#include "client/systems/model/system/ProjectileFlight.hpp"
+#include "client/systems/model/system/shared/ProjectileFlight.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <algorithm>

@@ -1,4 +1,4 @@
-#include "client/systems/model/system/StartTickSystem.hpp"
+#include "client/systems/model/system/shared/StartTickSystem.hpp"
 
 namespace perlin::entity {
     void startTick(Query<Read<Transform>, ReadWrite<PreviousTransform>> actors,

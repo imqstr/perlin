@@ -1,4 +1,4 @@
-#include "client/systems/model/system/SquishSystem.hpp"
+#include "client/systems/model/system/shared/SquishSystem.hpp"
 
 namespace perlin::entity {
     void squish(Query<ReadWrite<SquishView>, ReadWrite<Squish>, Maybe<OnGround>> slimes) {

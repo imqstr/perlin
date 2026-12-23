@@ -1,6 +1,6 @@
-#include "client/systems/model/system/JavaFallingSystem.hpp"
+#include "client/systems/model/system/java/FallingSystem.hpp"
 
-#include "client/systems/model/system/FallingMotion.hpp"
+#include "client/systems/model/system/shared/FallingMotion.hpp"
 
 #include <algorithm>
 

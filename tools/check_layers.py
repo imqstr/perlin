@@ -52,6 +52,19 @@ FORBIDDEN = [
 ]
 
 
+def edition(rel):
+    """The edition a systems file belongs to: the first folder named bedrock, java or shared."""
+    folders = rel.split("/")[:-1]
+    return next((f for f in folders if f in ("bedrock", "java", "shared")), None) \
+        if rel.startswith("client/systems/") else None
+
+
+def mixes_editions(source, target):
+    a, b = edition(source), edition(target)
+    return (a in ("bedrock", "java") and b in ("bedrock", "java") and a != b) or \
+        (a == "shared" and b in ("bedrock", "java"))
+
+
 def module(rel):
     parts = rel.split("/")
     if len(parts) == 1:
@@ -136,6 +149,10 @@ def main():
             if bad(a, b):
                 for rel, target in uses:
                     problems.append(f"[{name}] {why}: {rel} -> {target}")
+    for uses in edges.values():
+        for rel, target in uses:
+            if mixes_editions(rel, target):
+                problems.append(f"[edition] bedrock, java and shared folders must not mix: {rel} -> {target}")
     for comp in components(edges):
         problems.append("[cycle] dependency cycle among " + ", ".join(sorted(comp)))
     for (a, b), uses in edges.items():

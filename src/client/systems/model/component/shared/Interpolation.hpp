@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/component/ActorPose.hpp"
+#include "client/systems/model/component/shared/ActorPose.hpp"
 
 #include <optional>
 

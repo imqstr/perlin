@@ -5,18 +5,19 @@ set(PERLIN_PROJECTILE_MOTION_SOURCES
 set(PERLIN_ENTITY_TRACKER_SOURCES
     src/client/systems/model/EntityTracker.cpp
     src/client/systems/model/EntityMotion.cpp
-    src/client/systems/model/system/ActorTick.cpp
-    src/client/systems/model/system/BoatRowingSystem.cpp
-    src/client/systems/model/system/DroppedItemSystem.cpp
-    src/client/systems/model/system/BedrockFallingSystem.cpp
-    src/client/systems/model/system/BedrockProjectileSystem.cpp
-    src/client/systems/model/system/FallingMotion.cpp
-    src/client/systems/model/system/JavaFallingSystem.cpp
-    src/client/systems/model/system/JavaProjectileSystem.cpp
-    src/client/systems/model/system/ProjectileFlight.cpp
-    src/client/systems/model/system/InterpolationSystem.cpp
-    src/client/systems/model/system/SquishSystem.cpp
-    src/client/systems/model/system/StartTickSystem.cpp
+    src/client/systems/model/system/bedrock/ActorTick.cpp
+    src/client/systems/model/system/java/ActorTick.cpp
+    src/client/systems/model/system/java/BoatRowingSystem.cpp
+    src/client/systems/model/system/shared/DroppedItemSystem.cpp
+    src/client/systems/model/system/bedrock/FallingSystem.cpp
+    src/client/systems/model/system/bedrock/ProjectileSystem.cpp
+    src/client/systems/model/system/shared/FallingMotion.cpp
+    src/client/systems/model/system/java/FallingSystem.cpp
+    src/client/systems/model/system/java/ProjectileSystem.cpp
+    src/client/systems/model/system/shared/ProjectileFlight.cpp
+    src/client/systems/model/system/shared/InterpolationSystem.cpp
+    src/client/systems/model/system/shared/SquishSystem.cpp
+    src/client/systems/model/system/shared/StartTickSystem.cpp
     ${PERLIN_PROJECTILE_MOTION_SOURCES})
 
 set(PERLIN_ENTITY_RENDERER_SOURCES

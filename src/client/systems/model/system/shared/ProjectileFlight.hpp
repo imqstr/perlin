@@ -1,11 +1,11 @@
 #pragma once
-#include "client/systems/model/component/BlockCollision.hpp"
-#include "client/systems/model/component/CollisionBox.hpp"
-#include "client/systems/model/component/PreviousTransform.hpp"
-#include "client/systems/model/component/Projectile.hpp"
-#include "client/systems/model/component/ProjectileView.hpp"
-#include "client/systems/model/component/Transform.hpp"
-#include "client/systems/model/component/Velocity.hpp"
+#include "client/systems/model/component/shared/BlockCollision.hpp"
+#include "client/systems/model/component/shared/CollisionBox.hpp"
+#include "client/systems/model/component/shared/PreviousTransform.hpp"
+#include "client/systems/model/component/shared/Projectile.hpp"
+#include "client/systems/model/component/shared/ProjectileView.hpp"
+#include "client/systems/model/component/shared/Transform.hpp"
+#include "client/systems/model/component/shared/Velocity.hpp"
 
 #include <optional>
 

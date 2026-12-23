@@ -1,11 +1,11 @@
 #pragma once
-#include "client/systems/model/component/BlockCollision.hpp"
-#include "client/systems/model/component/Collected.hpp"
-#include "client/systems/model/component/DroppedItem.hpp"
-#include "client/systems/model/component/MoveSerial.hpp"
-#include "client/systems/model/component/OnGround.hpp"
-#include "client/systems/model/component/Transform.hpp"
-#include "client/systems/model/component/Velocity.hpp"
+#include "client/systems/model/component/shared/BlockCollision.hpp"
+#include "client/systems/model/component/shared/Collected.hpp"
+#include "client/systems/model/component/shared/DroppedItem.hpp"
+#include "client/systems/model/component/shared/MoveSerial.hpp"
+#include "client/systems/model/component/shared/OnGround.hpp"
+#include "client/systems/model/component/shared/Transform.hpp"
+#include "client/systems/model/component/shared/Velocity.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::entity {

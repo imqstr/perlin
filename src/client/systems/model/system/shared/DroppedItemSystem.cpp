@@ -1,4 +1,4 @@
-#include "client/systems/model/system/DroppedItemSystem.hpp"
+#include "client/systems/model/system/shared/DroppedItemSystem.hpp"
 
 #include "util/SimClock.hpp"
 

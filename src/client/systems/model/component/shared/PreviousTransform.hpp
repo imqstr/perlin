@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/component/Transform.hpp"
+#include "client/systems/model/component/shared/Transform.hpp"
 
 namespace perlin::entity {
     struct PreviousTransform {

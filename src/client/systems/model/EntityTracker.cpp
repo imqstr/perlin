@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include "client/systems/model/ActorRegistry.hpp"
-#include "client/systems/model/component/Projectile.hpp"
+#include "client/systems/model/component/shared/Projectile.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/model/SpearTiming.hpp"
 #include "util/Angles.hpp"

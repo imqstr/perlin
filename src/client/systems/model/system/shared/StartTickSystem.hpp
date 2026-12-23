@@ -1,9 +1,9 @@
 #pragma once
-#include "client/systems/model/component/Fuse.hpp"
-#include "client/systems/model/component/PreviousTransform.hpp"
-#include "client/systems/model/component/ProjectileView.hpp"
-#include "client/systems/model/component/Ticked.hpp"
-#include "client/systems/model/component/Transform.hpp"
+#include "client/systems/model/component/shared/Fuse.hpp"
+#include "client/systems/model/component/shared/PreviousTransform.hpp"
+#include "client/systems/model/component/shared/ProjectileView.hpp"
+#include "client/systems/model/component/shared/Ticked.hpp"
+#include "client/systems/model/component/shared/Transform.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::entity {

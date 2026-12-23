@@ -1,6 +1,6 @@
-#include "client/systems/model/system/JavaProjectileSystem.hpp"
+#include "client/systems/model/system/java/ProjectileSystem.hpp"
 
-#include "client/systems/model/system/ProjectileFlight.hpp"
+#include "client/systems/model/system/shared/ProjectileFlight.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 namespace perlin::entity {

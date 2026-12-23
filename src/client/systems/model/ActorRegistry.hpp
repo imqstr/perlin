@@ -1,17 +1,18 @@
 #pragma once
 
 #include "client/systems/model/ActorReader.hpp"
-#include "client/systems/model/component/BlockCollision.hpp"
-#include "client/systems/model/component/Boss.hpp"
-#include "client/systems/model/component/Collected.hpp"
-#include "client/systems/model/component/Corpse.hpp"
-#include "client/systems/model/component/Death.hpp"
-#include "client/systems/model/component/Falling.hpp"
-#include "client/systems/model/component/Interpolation.hpp"
-#include "client/systems/model/component/ServerPose.hpp"
-#include "client/systems/model/component/Squish.hpp"
-#include "client/systems/model/system/ActorTick.hpp"
-#include "client/systems/model/system/FallingMotion.hpp"
+#include "client/systems/model/component/shared/BlockCollision.hpp"
+#include "client/systems/model/component/shared/Boss.hpp"
+#include "client/systems/model/component/shared/Collected.hpp"
+#include "client/systems/model/component/shared/Corpse.hpp"
+#include "client/systems/model/component/shared/Death.hpp"
+#include "client/systems/model/component/shared/Falling.hpp"
+#include "client/systems/model/component/shared/Interpolation.hpp"
+#include "client/systems/model/component/shared/ServerPose.hpp"
+#include "client/systems/model/component/shared/Squish.hpp"
+#include "client/systems/model/system/bedrock/ActorTick.hpp"
+#include "client/systems/model/system/java/ActorTick.hpp"
+#include "client/systems/model/system/shared/FallingMotion.hpp"
 
 namespace perlin::entity {
     struct EntityTracker::ActorRegistry {

@@ -1,6 +1,6 @@
 #pragma once
-#include "client/systems/model/component/Properties.hpp"
-#include "client/systems/model/component/Rowing.hpp"
+#include "client/systems/model/component/shared/Properties.hpp"
+#include "client/systems/model/component/java/Rowing.hpp"
 #include "util/Ecs.hpp"
 
 namespace perlin::entity {

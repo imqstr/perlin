@@ -1,6 +1,6 @@
-#include "client/systems/model/system/BedrockFallingSystem.hpp"
+#include "client/systems/model/system/bedrock/FallingSystem.hpp"
 
-#include "client/systems/model/system/FallingMotion.hpp"
+#include "client/systems/model/system/shared/FallingMotion.hpp"
 
 #include <algorithm>
 
