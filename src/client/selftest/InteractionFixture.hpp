@@ -46,5 +46,7 @@ namespace perlin::selftest {
 
         void Update(GameSession* live, bool preview = false);
     };
+    void ReceiveGameMode(GameSession& session, ui::GameMode mode);
+    void ReceiveHunger(GameSession& session, float hunger);
     void CheckHeldItemUse(Checker& t);
 }

@@ -18,7 +18,6 @@ namespace perlin::worldview {
             ModHost& modHost;
             Input& input;
             InputManager& inputManager;
-            ui::HudState& hudState;
             HandRenderer& handRenderer;
             audio::SoundSystem& sounds;
             Camera& camera;
@@ -46,7 +45,6 @@ namespace perlin::worldview {
         ModHost& modHost;
         Input& input;
         InputManager& inputManager;
-        ui::HudState& hudState;
         HandRenderer& handRenderer;
         audio::SoundSystem& sounds;
         Camera& camera;

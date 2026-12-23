@@ -28,7 +28,6 @@ namespace perlin::worldview {
             Options& options;
             std::unique_ptr<RenderContext>& renderer;
             std::unique_ptr<LevelRenderer>& levelRenderer;
-            ui::HudState& hudState;
             HandRenderer& handRenderer;
             entity::EntityRenderer& entityRenderer;
             Camera& camera;
@@ -58,7 +57,6 @@ namespace perlin::worldview {
         Options& options;
         std::unique_ptr<RenderContext>& renderer;
         std::unique_ptr<LevelRenderer>& levelRenderer;
-        ui::HudState& hudState;
         HandRenderer& handRenderer;
         entity::EntityRenderer& entityRenderer;
         Camera& camera;

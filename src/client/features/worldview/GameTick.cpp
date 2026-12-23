@@ -17,12 +17,11 @@ namespace perlin::worldview {
     }
 
     GameTick::GameTick(Deps d)
-        : modHost(d.modHost), input(d.input), inputManager(d.inputManager), hudState(d.hudState),
-          handRenderer(d.handRenderer), sounds(d.sounds), camera(d.camera), player(d.player),
-          blockLight(d.blockLight), tickDebt(d.tickDebt), rainLevel(d.rainLevel),
-          previousRainLevel(d.previousRainLevel), thunderLevel(d.thunderLevel),
-          previousThunderLevel(d.previousThunderLevel), loop(d.loop), tickHud(std::move(d.tickHud)),
-          heldItemTicks(std::move(d.heldItemTicks)) {}
+        : modHost(d.modHost), input(d.input), inputManager(d.inputManager), handRenderer(d.handRenderer),
+          sounds(d.sounds), camera(d.camera), player(d.player), blockLight(d.blockLight),
+          tickDebt(d.tickDebt), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel),
+          thunderLevel(d.thunderLevel), previousThunderLevel(d.previousThunderLevel), loop(d.loop),
+          tickHud(std::move(d.tickHud)), heldItemTicks(std::move(d.heldItemTicks)) {}
 
     void GameTick::TickHand(GameSession* live) {
         HandRenderer::TickIn handIn;
@@ -65,8 +64,7 @@ namespace perlin::worldview {
         handIn.useHeld =
             live && !handIn.javaEdition && trackedUse && heldItemTicks && !previewUse
                 ? rawUse && acceptedUse >= 0
-                : (rawUse || previewUse) &&
-                      detail::HasAmmo(player.Equipped(), hudState.Survival(), live, userItem.name);
+                : (rawUse || previewUse) && detail::HasAmmo(player.Equipped(), live, userItem.name);
         if ((handIn.java1122 || (handIn.offhandParity && userItem.name == "minecraft:shield")) && !previewUse)
             handIn.useHeld = acceptedUse >= 0;
         // The slowdown follows the accepted use too, so the hand and the sound cannot end before it.

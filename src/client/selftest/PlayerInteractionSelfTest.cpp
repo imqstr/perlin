@@ -58,34 +58,20 @@ namespace perlin::selftest {
                                                   return 0;
                                               },
                                               {}}},
-          interactionPlayer{
-              interaction::Player::Deps{options,
-                                        selftest::G().blockPalette,
-                                        selftest::G().serverBlocks,
-                                        input,
-                                        inputManager,
-                                        camera,
-                                        player,
-                                        hudState,
-                                        entityRenderer,
-                                        handRenderer,
-                                        sounds,
-                                        director,
-                                        particles,
-                                        levelRenderer,
-                                        weather,
-                                        rain,
-                                        previousRain,
-                                        [this] {
-                                            return replaying;
-                                        },
-                                        [this](abi::InteractKind kind, int, int, int, int, uint64_t) {
-                                            modInteractions.push_back(kind);
-                                            return modConsumes;
-                                        },
-                                        [this] {
-                                            vibrations++;
-                                        }}} {}
+          interactionPlayer{interaction::Player::Deps{
+              options, selftest::G().blockPalette, selftest::G().serverBlocks, input, inputManager, camera,
+              player, entityRenderer, handRenderer, sounds, director, particles, levelRenderer, weather, rain,
+              previousRain,
+              [this] {
+                  return replaying;
+              },
+              [this](abi::InteractKind kind, int, int, int, int, uint64_t) {
+                  modInteractions.push_back(kind);
+                  return modConsumes;
+              },
+              [this] {
+                  vibrations++;
+              }}} {}
     interaction::View InteractionRig::View(bool preview) {
         interaction::View v;
         v.previewLevel = &previewLevel;
@@ -115,6 +101,24 @@ namespace perlin::selftest {
         f.live = live;
         interactionPlayer.UpdateGameInput(f, View(preview));
     }
+    void ReceiveGameMode(GameSession& session, ui::GameMode mode) {
+        const proto::SetPlayerGameTypePacket packet{static_cast<proto::GameMode>(mode)};
+        const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+        session.InjectIncoming(packet.kId, net::Encode(packet));
+    }
+
+    void ReceiveHunger(GameSession& session, float hunger) {
+        proto::PlayerAttributesEntry entry;
+        entry.name = "minecraft:player.hunger";
+        entry.max = entry.defaultMax = entry.default_ = 20;
+        entry.current = hunger;
+        proto::UpdateAttributesPacket packet;
+        packet.runtimeEntityId = session.Movement().RuntimeId();
+        packet.attributes.push_back(std::move(entry));
+        const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+        session.InjectIncoming(packet.kId, net::Encode(packet));
+    }
+
     int PlayerInteraction() {
         Checker t("player_interaction_test");
 
@@ -523,15 +527,27 @@ namespace perlin::selftest {
             t.Check(mine(2), "a torch breaks in a single Survival tick");
             t.Check(!mine(4, 0.004), "a short render frame cannot chain another instant block");
             t.Check(mine(4, 0.0461), "holding attack breaks the next one-tick block on the next tick");
+            const auto oneTickOnStone = [&] {
+                r.Idle();
+                mine(7);
+                r.Press(Action::Attack);
+                mine(6);
+                mine(6);
+                return r.interactionPlayer.localCrack.progress;
+            };
+            const float dry = oneTickOnStone();
+            session.NetLevel().SetBlock(0, 1, 0, registerBlock("minecraft:water"));
+            const float submerged = oneTickOnStone();
+            t.Check(dry > 0.0f && std::abs(dry - submerged * 5.0f) < 1e-6f,
+                    "mining with the eyes in water takes five times as long");
             grounded.onGround = false;
             MovementProtocolTestAccess::Place(r.player, grounded);
-            r.hudState.inWater = true;
             t.Check(mine(1) && mine(3),
                     "0.0001-hardness custom blocks chain in one tick even underwater and airborne");
             t.Check(!mine(7) && !r.interactionPlayer.localCrack.active,
                     "negative custom hardness prevents mining");
             t.Check(mine(5), "zero custom hardness breaks instantly");
-            r.hudState.inWater = false;
+            session.NetLevel().SetBlock(0, 1, 0, 0);
             grounded.onGround = true;
             MovementProtocolTestAccess::Place(r.player, grounded);
             for (int tick = 0; tick < 5; ++tick)
@@ -581,7 +597,7 @@ namespace perlin::selftest {
             InteractionRig r;
             GameSession session;
             r.input.SetCaptured(true);
-            r.hudState.mode = ui::GameMode::Creative;
+            ReceiveGameMode(session, ui::GameMode::Creative);
             r.player.Equipped().hotbar[0].name = "minecraft:apple";
             r.player.Equipped().hotbar[0].count = 3;
             FrameContext f;
@@ -589,14 +605,13 @@ namespace perlin::selftest {
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
             t.Check(f.blockedFoodUse, "food cannot be eaten in creative mode");
 
-            r.hudState.mode = ui::GameMode::Survival;
-            r.hudState.food = 20;
+            ReceiveGameMode(session, ui::GameMode::Survival);
             f = FrameContext{};
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
             t.Check(f.blockedFoodUse, "food cannot be eaten while the hunger bar is full");
 
-            r.hudState.food = 12;
+            ReceiveHunger(session, 12);
             f = FrameContext{};
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
@@ -635,8 +650,7 @@ namespace perlin::selftest {
                                        : nullptr;
             };
             r.input.SetCaptured(true);
-            r.hudState.mode = ui::GameMode::Survival;
-            r.hudState.food = 12;
+            ReceiveHunger(session, 12);
             r.player.Equipped().hotbar[0].name = "minecraft:apple";
             r.player.Equipped().hotbar[0].count = 3;
 
@@ -667,8 +681,8 @@ namespace perlin::selftest {
                     "letting go early releases the item instead of consuming it");
 
             sent.clear();
-            r.hudState.mode = ui::GameMode::Creative;
-            r.hudState.food = 20;
+            ReceiveGameMode(session, ui::GameMode::Creative);
+            ReceiveHunger(session, 20);
             r.player.Equipped().hotbar[0].name = "minecraft:potion";
             r.player.Equipped().hotbar[0].count = 1;
             r.Press(Action::Use);
@@ -720,8 +734,7 @@ namespace perlin::selftest {
                     ++sent;
             });
             r.input.SetCaptured(true);
-            r.hudState.mode = ui::GameMode::Survival;
-            r.hudState.food = 12;
+            ReceiveHunger(session, 12);
             r.player.Equipped().hotbar[0].name = "minecraft:apple";
             r.player.Equipped().hotbar[0].count = 3;
             r.Press(Action::Use);
@@ -771,8 +784,6 @@ namespace perlin::selftest {
             session.InjectIncoming(slot.kId, net::Encode(slot));
             r.player.Equipped().hotbar[0].name = "minecraft:golden_apple";
             r.player.Equipped().hotbar[0].count = 3;
-            r.hudState.mode = ui::GameMode::Survival;
-            r.hudState.food = 20;
             r.input.SetCaptured(true);
             r.input.OnMouseDown(Mouse::Right);
             struct Air final : physics::World {
@@ -926,8 +937,7 @@ namespace perlin::selftest {
             r.player.ReadEquipment(session);
             t.Check(r.player.Equipped().held().name == "minecraft:bow",
                     "the player holds the item of the last inventory packet");
-            r.hudState.mode = ui::GameMode::Survival;
-            t.Check(!detail::HasAmmo(r.player.Equipped(), true, &session, "minecraft:bow"),
+            t.Check(!detail::HasAmmo(r.player.Equipped(), &session, "minecraft:bow"),
                     "the interaction fixture holds a bow with no ammunition");
             r.input.OnMouseDown(Mouse::Right);
             frame(8);

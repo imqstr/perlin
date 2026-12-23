@@ -20,11 +20,11 @@ namespace perlin::interaction {
 
     Player::Player(Deps d)
         : options(d.options), blockPalette(d.blockPalette), serverBlocks(d.serverBlocks), input(d.input),
-          inputManager(d.inputManager), camera(d.camera), player(d.player), hudState(d.hudState),
-          entityRenderer(d.entityRenderer), handRenderer(d.handRenderer), sounds(d.sounds),
-          audioDirector(d.audioDirector), particles(d.particles), levelRenderer(d.levelRenderer),
-          weather(d.weather), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel),
-          replayPlaying(std::move(d.replayPlaying)), dispatchModInteract(std::move(d.dispatchModInteract)),
+          inputManager(d.inputManager), camera(d.camera), player(d.player), entityRenderer(d.entityRenderer),
+          handRenderer(d.handRenderer), sounds(d.sounds), audioDirector(d.audioDirector),
+          particles(d.particles), levelRenderer(d.levelRenderer), weather(d.weather), rainLevel(d.rainLevel),
+          previousRainLevel(d.previousRainLevel), replayPlaying(std::move(d.replayPlaying)),
+          dispatchModInteract(std::move(d.dispatchModInteract)),
           vibrateBlockBroken(std::move(d.vibrateBlockBroken)) {}
 
     void Player::UpdateHotbar(FrameContext& f) {
@@ -52,7 +52,7 @@ namespace perlin::interaction {
             return;
         }
         const bool wheelFliesFaster = live && live->gameEdition() == SessionEdition::Bedrock &&
-                                      hudState.mode == ui::GameMode::Spectator;
+                                      SessionGameMode(*live) == ui::GameMode::Spectator;
         if (!wheelFliesFaster)
             spectatorSpeed = 0;
         // A fractional notch collected in one mode must not leak into another.
@@ -265,6 +265,12 @@ namespace perlin::interaction {
     }
 
     namespace {
+        bool EyeInWater(const physics::World& world, const glm::vec3& eye) {
+            const glm::ivec3 cell(glm::floor(eye));
+            const auto water = world.Query(cell.x, cell.y, cell.z);
+            return water.fluid == 1 && (world.Query(cell.x, cell.y + 1, cell.z).fluid == 1 ||
+                                        eye.y < static_cast<float>(cell.y) + water.fluidLevel);
+        }
 
         bool MayStartBreaking(GameSession& live, const ui::HudItem& held, const std::string& blockName) {
             if (live.Spectator() || !live.Player().MayMine())
@@ -480,7 +486,7 @@ namespace perlin::interaction {
                 if (offAttack)
                     handRenderer.SwingOffhand();
                 else {
-                    handRenderer.Attack(options.hand, hudState.Survival());
+                    handRenderer.Attack(options.hand, !creative);
                     if (spear)
                         handRenderer.SpearJab(held.name);
                 }
@@ -637,8 +643,10 @@ namespace perlin::interaction {
                     return;
                 const std::string blockName = blockPalette.Name(id);
                 const auto customHardness = serverBlocks.MiningHardness(blockName);
+                const LevelCollision world(live->NetLevel(),
+                                           levelRenderer ? &levelRenderer->Blocks() : nullptr);
                 const float step =
-                    BreakStep(*live, held, blockName, player.State().onGround, hudState.inWater);
+                    BreakStep(*live, held, blockName, player.State().onGround, EyeInWater(world, eye));
                 // StartBreak marks time zero. Only instant breaks can finish in that input.
                 // Idle time or time spent on a previous target cannot count towards this block.
                 if (startingAuthoritativeBreak && step < 0.99999f) {

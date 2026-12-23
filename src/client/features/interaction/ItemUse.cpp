@@ -84,7 +84,7 @@ namespace perlin::interaction {
                     aimAt(chosen->support, chosen->face, heldbuild::FaceCenter(*chosen));
             }
         }
-        const bool ammoBlocked = !detail::HasAmmo(player.Equipped(), hudState.Survival(), live, held.name);
+        const bool ammoBlocked = !detail::HasAmmo(player.Equipped(), live, held.name);
         // A block or entity handles interaction before the held item's use
         // method. Missing ammunition must not prevent opening a chest.
         const bool useHeld = inputManager.IsDown(Action::Use);
@@ -337,8 +337,9 @@ namespace perlin::interaction {
         }
         if (!live || live->gameEdition() != SessionEdition::Java)
             UpdateHotbar(f);
-        const bool spectator = hudState.mode == ui::GameMode::Spectator;
-        const bool creative = (live ? SessionGameMode(*live) : hudState.mode) == ui::GameMode::Creative;
+        const auto mode = SessionGameMode(live);
+        const bool spectator = mode == ui::GameMode::Spectator;
+        const bool creative = mode == ui::GameMode::Creative;
         const ui::HudItem& held = player.Equipped().held();
         if (levelRenderer)
             UpdateTechnicalBlocks(held, creative, live);
@@ -420,8 +421,11 @@ namespace perlin::interaction {
         // the weapon or stop an independently active item-use timer.
         if (live.HeldItemIsChargedCrossbow() && live.TakeChargedItemUseReset())
             useRestartBlocked = use;
-        const bool drinkInCreative = hudState.mode == ui::GameMode::Creative && name == "minecraft:potion";
-        const bool eating = (hudState.Survival() || drinkInCreative) && ui::CanEatNow(name, hudState.food);
+        const auto mode = SessionGameMode(live);
+        const bool mayConsume =
+            mode == ui::GameMode::Creative ? name == "minecraft:potion" : mode != ui::GameMode::Spectator;
+        const bool eating =
+            mayConsume && ui::CanEatNow(name, static_cast<int>(std::lround(live.GetVitals().hunger)));
         blockedFoodUse = ui::IsFood(name) && !eating;
         bool aimInteracts = false;
         bool bowCanDrawHere = aimHit.kind == AimHit::Kind::None;
@@ -443,7 +447,7 @@ namespace perlin::interaction {
         // Start before movement so the first input reports both use and slowdown.
         const bool bowDraw = use && !usingItem && inputManager.Pressed(Action::Use) &&
                              name == "minecraft:bow" && bowCanDrawHere && !useRestartBlocked &&
-                             detail::HasAmmo(player.Equipped(), hudState.Survival(), &live, name) &&
+                             detail::HasAmmo(player.Equipped(), &live, name) &&
                              live.CanStartUsingHeldItem(false) && !live.HeldItemUseOnCooldown();
         const bool shieldUse = live.BedrockOffhandParity() && name == "minecraft:shield" &&
                                live.CanStartUsingHeldItem(false) && !live.HeldItemUseOnCooldown();

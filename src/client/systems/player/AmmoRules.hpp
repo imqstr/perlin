@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/model/Equipment.hpp"
+#include "client/systems/model/GameMode.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 
 #include <algorithm>
@@ -14,10 +15,14 @@ namespace perlin::detail {
         return weapon == "minecraft:crossbow" && item == "minecraft:firework_rocket";
     }
 
-    inline bool HasAmmo(const Equipment& equipment, bool survival, GameSession* live,
-                        const std::string& weapon) {
-        if ((weapon != "minecraft:bow" && weapon != "minecraft:crossbow") || !survival)
+    inline bool HasAmmo(const Equipment& equipment, GameSession* live, const std::string& weapon) {
+        if (weapon != "minecraft:bow" && weapon != "minecraft:crossbow")
             return true;
+        if (live) {
+            const auto mode = static_cast<session::GameMode>(live->GameType());
+            if (mode == session::GameMode::Creative || session::spectatorMode(mode))
+                return true;
+        }
         if (weapon == "minecraft:crossbow" && live && live->HeldItemIsChargedCrossbow())
             return true;
         const auto ammo = [&](const auto& stack) {

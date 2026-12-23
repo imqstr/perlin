@@ -12,8 +12,8 @@ namespace perlin {
 
     worldview::GameTick ClientApplication::CreateGameTick() {
         return worldview::GameTick{worldview::GameTick::Deps{
-            modHost, input, inputManager, hudState, handRenderer, sounds, camera, player, blockLight,
-            tickDebt, rainLevel, previousRainLevel, thunderLevel, previousThunderLevel, loop,
+            modHost, input, inputManager, handRenderer, sounds, camera, player, blockLight, tickDebt,
+            rainLevel, previousRainLevel, thunderLevel, previousThunderLevel, loop,
             [this] {
                 hudScreen.TickHud();
             },
@@ -84,7 +84,6 @@ namespace perlin {
                                                                options,
                                                                renderer,
                                                                levelRenderer,
-                                                               hudState,
                                                                handRenderer,
                                                                entityRenderer,
                                                                camera,

@@ -5,6 +5,7 @@
 #include "client/systems/hand/JumpTilt.hpp"
 #include "client/systems/renderer/WeatherVisuals.hpp"
 #include "client/features/worldview/FrameParamsBuilder.hpp"
+#include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/ui/GuiScale.hpp"
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/constants.hpp>
@@ -307,7 +308,7 @@ namespace perlin::worldview {
             for (const entity::Entity& le : lightEntities)
                 if (!le.isSelf || replayCtl.Playing())
                     dynlight::Collect(le, dyn);
-            if (!replayCtl.Playing() && hudState.mode != ui::GameMode::Spectator) {
+            if (!replayCtl.Playing() && interaction::SessionGameMode(live) != ui::GameMode::Spectator) {
                 const int own = std::max(dynlight::ItemLevel(player.Equipped().held().name),
                                          dynlight::ItemLevel(player.Equipped().offhand.name));
                 if (own > 0) {
@@ -371,13 +372,14 @@ namespace perlin::worldview {
             params.motionBlur = std::clamp(static_cast<float>(std::atof(mb)), 0.0f, 1.0f);
         modHost.ApplyModPostEffect(params);
         params.dynMode = dynMode;
-        params.playerHealth = hudState.health;
-        params.playerMaxHealth = hudState.maxHealth;
-        params.playerFood = static_cast<float>(hudState.food);
-        params.playerAir = static_cast<float>(hudState.air);
-        params.playerMaxAir = static_cast<float>(hudState.maxAir);
+        const auto vitals = f.live ? f.live->GetVitals() : GameSession::Vitals{};
+        params.playerHealth = vitals.health;
+        params.playerMaxHealth = std::max(1.0f, vitals.maxHealth);
+        params.playerFood = std::round(vitals.hunger);
+        params.playerAir = static_cast<float>(vitals.air);
+        params.playerMaxAir = static_cast<float>(std::max(1, vitals.maxAir));
         params.playerArmor = hudState.armor;
-        params.playerSpectator = hudState.mode == ui::GameMode::Spectator;
+        params.playerSpectator = interaction::SessionGameMode(f.live) == ui::GameMode::Spectator;
         params.playerBurning = hudState.burning && (!f.live || f.live->Camera().PlayerEffectsEnabled());
         params.playerSneaking = player.Sneaking();
         params.playerSprinting = player.Sprinting();

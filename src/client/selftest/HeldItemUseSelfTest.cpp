@@ -163,8 +163,7 @@ namespace {
             ammo.item.networkId = 11;
             ammo.item.count = 4;
             session.InjectIncoming(ammo.kId, net::Encode(ammo));
-            hudState.mode = ui::GameMode::Survival;
-            hudState.food = 10;
+            selftest::ReceiveHunger(session, 10);
             input.SetCaptured(true);
             session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 net::ReadStream stream(body.data(), body.size());
@@ -773,7 +772,7 @@ namespace perlin::selftest {
             apple.metadata = 7;
             r.Held(apple, "minecraft:apple");
             r.player.Equipped().hotbar[0].aux = 7;
-            r.hudState.food = 20;
+            selftest::ReceiveHunger(r.session, 20);
             r.Frame(false);
             t.Check(
                 r.interactionPlayer.usingItem && r.attempts == 1 && r.releases == 0 &&

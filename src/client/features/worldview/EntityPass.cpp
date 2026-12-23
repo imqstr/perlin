@@ -12,7 +12,6 @@
 #include "client/systems/model/SpearTiming.hpp"
 #include "client/systems/multiplayer/InventorySlots.hpp"
 #include "client/systems/particle/TerrainTile.hpp"
-#include "client/ui/HudFeed.hpp"
 
 #include <array>
 #include <limits>
@@ -204,7 +203,7 @@ namespace perlin::worldview {
             self.sleeping = live->Player().Sleeping();
             if (self.sleeping)
                 self.bedPosition = live->Player().BedPosition();
-            self.spectator = ui::GameModeFromProtocol(live->GameType()) == ui::GameMode::Spectator;
+            self.spectator = interaction::SessionGameMode(live) == ui::GameMode::Spectator;
             self.onGround = player.State().onGround;
             self.nameTag = live->Player().NameTag();
             live->Entities().CopyLocalPresentation(self);
@@ -477,7 +476,7 @@ namespace perlin::worldview {
                     if (f.live->Spectator() || f.live->World().DimensionChanging())
                         return ein;
                     if (f.live->gameEdition() == SessionEdition::Bedrock &&
-                        ui::GameModeFromProtocol(f.live->GameType()) == ui::GameMode::Adventure) {
+                        interaction::SessionGameMode(f.live) == ui::GameMode::Adventure) {
                         const auto& hit = interaction.aimHit;
                         const auto id = f.live->NetLevel().GetBlock(hit.bx, hit.by, hit.bz);
                         const auto& held = player.Equipped().held();
@@ -933,8 +932,7 @@ namespace perlin::worldview {
         const bool playerEffects = !live || live->Camera().PlayerEffectsEnabled();
         const bool detachedPlayerEffects =
             cameraDetached && live && live->Camera().PoseActive() && playerEffects;
-        ein.screenFire = hudState.burning && playerEffects && (ein.firstPerson || detachedPlayerEffects) &&
-                         hudState.mode != ui::GameMode::Spectator;
+        ein.screenFire = hudState.burning && playerEffects && (ein.firstPerson || detachedPlayerEffects);
         ein.particles = &particleQuads;
         ein.dataParticles = (!customDensity || (amount && options.packParticles)) ? &dataParticles : nullptr;
         // Only lighting is needed after simulation. The collision cache is local to this pass.

@@ -113,15 +113,15 @@ namespace {
                                       },
                                       {},
                                       {}}};
-        worldview::GameTick tick{worldview::GameTick::Deps{
-            modHost, input, inputManager, hudState, handRenderer, sounds, camera, player, blockLight,
-            tickDebt, rainLevel, previousRain, thunderLevel, previousThunder, loop,
-            [this] {
-                hudTicks++;
-            },
-            [this] {
-                return heldItemTicks;
-            }}};
+        worldview::GameTick tick{worldview::GameTick::Deps{modHost, input, inputManager, handRenderer, sounds,
+                                                           camera, player, blockLight, tickDebt, rainLevel,
+                                                           previousRain, thunderLevel, previousThunder, loop,
+                                                           [this] {
+                                                               hudTicks++;
+                                                           },
+                                                           [this] {
+                                                               return heldItemTicks;
+                                                           }}};
 
         FrameContext Frame(float dt, bool live) {
             FrameContext f;
@@ -190,7 +190,6 @@ namespace perlin::selftest {
             Rig r;
             r.player.Equipped().hotbar[0].name = "minecraft:cooked_beef";
             r.player.Equipped().hotbar[0].count = 1;
-            r.hudState.food = 10;
             r.input.SetCaptured(true);
             r.input.OnMouseDown(Mouse::Right);
             r.inputManager.Poll();
@@ -218,7 +217,6 @@ namespace perlin::selftest {
             c.Check(r.session->gameEdition() == edition, "the session speaks the edition under test");
             r.player.Equipped().hotbar[0].name = "minecraft:cooked_beef";
             r.player.Equipped().hotbar[0].count = 64;
-            r.hudState.food = 3;
             r.input.SetCaptured(true);
             r.input.OnMouseDown(Mouse::Right);
             r.inputManager.Poll();
@@ -247,7 +245,7 @@ namespace perlin::selftest {
             crossbow.name = "minecraft:crossbow";
             crossbow.count = 1;
             crossbow.crossbow.quickCharge = 3;
-            r.hudState.mode = ui::GameMode::Creative;
+            Inject(*r.session, proto::SetPlayerGameTypePacket{proto::GameMode::Creative});
             r.input.SetCaptured(true);
             r.input.OnMouseDown(Mouse::Right);
             r.inputManager.Poll();

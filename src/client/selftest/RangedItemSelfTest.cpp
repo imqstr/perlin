@@ -127,7 +127,7 @@ namespace {
         }
 
         bool Ammo(std::string weapon = "minecraft:crossbow") {
-            return detail::HasAmmo(equipped, true, &session, weapon);
+            return detail::HasAmmo(equipped, &session, weapon);
         }
     };
 }

@@ -19,6 +19,7 @@
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/systems/renderer/WeatherRenderer.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
+#include "client/ui/HudFeed.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <bitset>
@@ -32,7 +33,10 @@
 
 namespace perlin::interaction {
     inline ui::GameMode SessionGameMode(const GameSession& session) {
-        return static_cast<ui::GameMode>(session.GameType());
+        return ui::GameModeFromProtocol(session.GameType());
+    }
+    inline ui::GameMode SessionGameMode(const GameSession* session) {
+        return session ? SessionGameMode(*session) : ui::GameMode::Survival;
     }
 
     struct LocalCrack {
@@ -96,7 +100,6 @@ namespace perlin::interaction {
             InputManager& inputManager;
             Camera& camera;
             LocalPlayer& player;
-            ui::HudState& hudState;
             entity::EntityRenderer& entityRenderer;
             HandRenderer& handRenderer;
             audio::SoundSystem& sounds;
@@ -210,7 +213,6 @@ namespace perlin::interaction {
         InputManager& inputManager;
         Camera& camera;
         LocalPlayer& player;
-        ui::HudState& hudState;
         entity::EntityRenderer& entityRenderer;
         HandRenderer& handRenderer;
         audio::SoundSystem& sounds;

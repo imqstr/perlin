@@ -1,4 +1,5 @@
 #include "client/features/worldview/LevelPass.hpp"
+#include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
@@ -15,8 +16,8 @@ namespace perlin::worldview {
 
     LevelPass::LevelPass(Deps d)
         : uiAssets(d.uiAssets), modHost(d.modHost), replayStudio(d.replayStudio), options(d.options),
-          renderer(d.renderer), levelRenderer(d.levelRenderer), hudState(d.hudState),
-          handRenderer(d.handRenderer), entityRenderer(d.entityRenderer), camera(d.camera), player(d.player),
+          renderer(d.renderer), levelRenderer(d.levelRenderer), handRenderer(d.handRenderer),
+          entityRenderer(d.entityRenderer), camera(d.camera), player(d.player),
           cameraDetached(d.cameraDetached), loop(d.loop), previewEntitiesSpawned(d.previewEntitiesSpawned),
           replayCtl(d.replayCtl), session(d.session), deathOpen(std::move(d.deathOpen)),
           requestQuit(std::move(d.requestQuit)), headless(std::move(d.headless)),
@@ -141,7 +142,8 @@ namespace perlin::worldview {
         if ((live || preview) && !f.bedrockSleepTime &&
             (!replayCtl.Playing() || replayCtl.cameraMode == replay::CameraMode::Follow) &&
             camera.mode == PerspectiveMode::FirstPerson && !cameraDetached && options.showHud &&
-            hudState.mode != ui::GameMode::Spectator && !deathOpen() && !uiAssets.VanillaRoot().empty()) {
+            interaction::SessionGameMode(live) != ui::GameMode::Spectator && !deathOpen() &&
+            !uiAssets.VanillaRoot().empty()) {
             const auto resources = entityRenderer.Resources();
             HandRenderer::FrameIn handFrame;
             handFrame.owner = fpSelf ? &*fpSelf : nullptr;

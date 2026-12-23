@@ -39,22 +39,8 @@ namespace perlin {
 
     interaction::Player ClientApplication::CreatePlayerInteraction() {
         return interaction::Player{interaction::Player::Deps{
-            options,
-            blockPalette,
-            ServerBlocks::Instance(),
-            input,
-            inputManager,
-            camera,
-            player,
-            hudState,
-            entityRenderer,
-            handRenderer,
-            sounds,
-            audioDirector,
-            particles,
-            levelRenderer,
-            weather,
-            rainLevel,
+            options, blockPalette, ServerBlocks::Instance(), input, inputManager, camera, player,
+            entityRenderer, handRenderer, sounds, audioDirector, particles, levelRenderer, weather, rainLevel,
             previousRainLevel,
             [this] {
                 return replayCtl.Playing();
