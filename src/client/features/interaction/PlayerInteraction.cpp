@@ -526,7 +526,7 @@ namespace perlin::interaction {
             if (offAttack)
                 handRenderer.SwingOffhand();
             else {
-                handRenderer.Attack(options.hand, !creative);
+                handRenderer.Swing(options.hand);
                 if (spear)
                     handRenderer.SpearJab(held.name);
             }

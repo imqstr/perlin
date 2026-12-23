@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/SpearTiming.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,44 +7,12 @@
 #include <string_view>
 
 namespace perlin::hand::spear {
-    struct UseTiming {
-        float delay = 12.0f;
-        float dismount = 50.0f;
-        float knockback = 135.0f;
-        float damage = 225.0f;
-        float forward = 0.38f;
-    };
+    constexpr float kForward = 0.38f;
 
-    inline UseTiming Timing(std::string_view item) {
-        if (item == "minecraft:wooden_spear")
-            return {15, 100, 200, 300, 0.38f};
-        if (item == "minecraft:stone_spear")
-            return {14, 90, 180, 275, 0.38f};
-        if (item == "minecraft:copper_spear")
-            return {13, 80, 165, 250, 0.38f};
-        if (item == "minecraft:golden_spear")
-            return {14, 70, 170, 275, 0.38f};
-        if (item == "minecraft:diamond_spear")
-            return {10, 60, 130, 200, 0.38f};
-        if (item == "minecraft:netherite_spear")
-            return {8, 50, 110, 175, 0.38f};
-        return {};
-    }
-
-    inline int AttackTicks(std::string_view item) {
-        if (item == "minecraft:wooden_spear")
-            return 13;
-        if (item == "minecraft:stone_spear")
-            return 15;
-        if (item == "minecraft:copper_spear")
-            return 17;
-        if (item == "minecraft:golden_spear" || item == "minecraft:iron_spear")
-            return 19;
-        if (item == "minecraft:diamond_spear")
-            return 21;
-        if (item == "minecraft:netherite_spear")
-            return 23;
-        return 19;
+    // A spear of a server pack moves like the iron one.
+    constexpr const bedrock::SpearTiming& Timing(std::string_view item) {
+        const auto* spear = bedrock::FindSpear(item);
+        return spear ? *spear : *bedrock::FindSpear("minecraft:iron_spear");
     }
 
     inline float Progress(float time, float start, float end) {
@@ -97,11 +66,11 @@ namespace perlin::hand::spear {
         float raise = 0, raiseStart = 0, raiseMiddle = 0, raiseEnd = 0;
         float sway = 0, lower = 0, raiseBack = 0, swayIntensity = 0, swaySlow = 0, swayFast = 0;
 
-        static UseParams Of(const UseTiming& timing, float time) {
-            const float finishRaise = timing.delay;
-            const float finishSway = finishRaise + timing.dismount;
-            const float finishLower = finishRaise + timing.knockback;
-            const float finishRaiseBack = finishRaise + timing.damage;
+        static UseParams Of(const bedrock::SpearTiming& timing, float time) {
+            const float finishRaise = static_cast<float>(timing.raiseTicks);
+            const float finishSway = finishRaise + static_cast<float>(timing.dismountTicks);
+            const float finishLower = finishRaise + static_cast<float>(timing.knockbackTicks);
+            const float finishRaiseBack = finishRaise + static_cast<float>(timing.damageTicks);
             UseParams u;
             u.raise = Progress(time, 0.0f, finishRaise);
             u.sway = Progress(time, finishSway - 20.0f, finishSway);

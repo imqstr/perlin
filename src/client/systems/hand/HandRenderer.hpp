@@ -1,6 +1,8 @@
 #pragma once
 #include "client/systems/config/Options.hpp"
 #include "client/systems/hand/HandAnim.hpp"
+#include "client/systems/hand/HandRules.hpp"
+#include "client/systems/hand/JavaHandPose.hpp"
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
@@ -42,40 +44,20 @@ namespace perlin {
         void Initialize(RenderContext& renderer);
         void Shutdown();
 
-        struct TickIn {
-            float yaw = 0;
-            float pitch = 0;
-            ui::HudItem main, off;
-            bool sneaking = false;
-            bool useHeld = false;
-            int consumeTicks = -1; // since the current food was started, -1 when nothing is being eaten
-            bool useOff = false;
-            bool javaEdition = false;
-            bool java1122 = false;
-            bool offhandParity = false;
-            int slot = 0;
-            int swingTicks = 6;
-            int bedrockSwingTicks = 6;
-            int bedrockOffSwingTicks = 6;
-            // getCooledAttackStrength(1.0F) on 1.9+ Java: the main hand sinks after a hit
-            // and rises with the cooldown (equippedProgress target = strength cubed).
-            float attackStrength = 1.0f;
-        };
-        static bool ModernItem(const std::string& name);
+        using TickIn = hand::TickIn;
         int EatTicks() const {
             return eatTicks;
         }
         bool Scoping() const {
-            return scoping;
+            return use.scoping;
         }
-        void RenderScope(int width, int height, float partial, bool bedrockStyle);
+        void RenderScope(int width, int height, float partial, bool bedrockAnimations);
         void Tick(const TickIn& in, const HandSettings& settings);
         void Swing(const HandSettings& settings);
         void SwingOffhand() {
             offSwing.Start();
             bedrockSwing.Start(true);
         }
-        void Attack(const HandSettings& settings, bool resetsCooldown);
         void SpearJab(std::string_view itemName);
         void CancelSpearJab() {
             spearJabSwing = {};
@@ -100,33 +82,29 @@ namespace perlin {
         bool UseOffhandAnim() const {
             return useOffhandAnim;
         }
-        void ForceSwingProgress(float progress) {
-            forcedSwing = progress;
-        }
 
         struct FrameIn {
             const entity::Entity* owner = nullptr;
             const entity::RenderResources* resources = nullptr;
-            bool javaEdition = false;
             bool bedrockAnimations = false;
             const float* armHurtColor = nullptr;
             bool spinAttack = false;
             bool mainRigRendered = false;
-            std::string_view equippedOffhand;
             float partial = 0;
             float yaw = 0, pitch = 0;
             float aspect = 16.0f / 9.0f;
             glm::vec3 light{1.0f};
-            bool slimArm = false;
             bool leftSleeve = true, rightSleeve = true;
             glm::mat4 viewEffect{1.0f};
             const LoadedSkin* skin = nullptr;
-            uint64_t skinSerial = 0;
             bool skins3d = false;
             float spearRecoil = 0.0f;
             float offhandSpearRecoil = 0.0f;
             float breathingBob = 0.0f;
             double lifeSeconds = 0;
+            bool Slim() const {
+                return skin && skin->slimArms;
+            }
             struct MapPaper {
                 uint32_t texture = 0;
                 std::vector<MapMarker> markers;
@@ -213,7 +191,7 @@ namespace perlin {
         };
 
         bool DrawGeometryItem(const ui::HudItem& item, const glm::mat4& base, bool leftHand, bool firstPerson,
-                              bool nativePose, const glm::vec3& light);
+                              attachable::ItemPose pose, const glm::vec3& light);
         void DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
                        const glm::vec3& light, float alphaCutoff, bool glint = false,
                        const Model* cacheable = nullptr, float whiteFlash = 0.0f, bool opaqueHand = false,
@@ -244,19 +222,71 @@ namespace perlin {
                                      const itemdisplay::Transform& t, bool leftHand);
         void EnsureSkin(const FrameIn& in);
         void BuildArms(bool slim);
-        void RenderArm(const FrameIn& in, const HandSettings& s, bool rightArm, float swing, float equip);
+        struct Hand {
+            ui::HudItem item;
+            hand::ItemLook look;
+            float height = 0, oHeight = 0;
+        };
+        struct Held {
+            const ui::HudItem& item;
+            const hand::ItemLook& look;
+            bool main;
+            hand::Motion motion;
+        };
+        struct Swings {
+            float main = 0, off = 0;
+        };
+        struct Steps;
+        struct Pass {
+            const FrameIn& in;
+            const HandSettings& settings;
+            const Steps& steps;
+            glm::mat4 view;
+
+            glm::mat4 ArmSpace(bool right) const;
+            glm::mat4 ItemSpace(bool right) const;
+        };
+        // The steps of a frame that differ between the styles.
+        struct Steps {
+            Swings (HandRenderer::*swings)(float partial) const;
+            glm::mat4 (*arm)(glm::mat4 m, const hand::Motion& motion, bool slim, float scale);
+            glm::mat4 (*itemSwing)(glm::mat4 m, const hand::Motion& motion);
+            void (HandRenderer::*item)(const Pass& pass, const Held& held);
+            void (HandRenderer::*hands)(const Pass& pass, Swings swings, glm::vec2 equip);
+        };
+        static const Steps steps[static_cast<size_t>(hand::Style::Count)];
+
+        Swings SwingPerHand(float partial) const;
+        Swings SharedSwing(float partial) const;
+        void TickSwings(const TickIn& in, const HandSettings& settings);
+        void TickUse(const TickIn& in);
+        void TickHeldItems(const TickIn& in, const HandSettings& settings);
+        void DrawJavaHands(const Pass& pass, Swings swings, glm::vec2 equip);
+        void DrawBedrockHands(const Pass& pass, Swings swings, glm::vec2 equip);
+        void DrawHand(const Pass& pass, const Held& held);
+        void DrawBedrockItem(const Pass& pass, const Held& held);
+        void DrawJava189Item(const Pass& pass, const Held& held);
+        void DrawJavaItem(const Pass& pass, const Held& held);
+        void DrawPackOrJava189Item(const Pass& pass, const Held& held);
+        void DrawPackOrJavaItem(const Pass& pass, const Held& held);
+        bool DrawPackItem(const Pass& pass, const Held& held);
+        bool DrawMap(const Pass& pass, const Held& held, bool twoHanded);
+        void DrawDisplayed(const Pass& pass, const Held& held, glm::mat4 m, bool leftHand,
+                           std::string_view sprite = {});
         void DrawArm(const FrameIn& in, bool rightArm, const glm::mat4& model);
-        bool RenderMap(const FrameIn& in, const HandSettings& settings, const ui::HudItem& item,
-                       bool rightArm, bool twoHanded, float swing, float equip);
-        bool DrawPackItem(const FrameIn& in, const HandSettings& settings, const ui::HudItem& item,
-                          bool rightArm, float swing, float equip);
-        void RenderItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item, bool rightArm,
-                        float swing, float equip);
-        void RenderClassicItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item,
-                               bool rightArm, float swing, float equip);
-        glm::mat4 ClassicItemSpace(const Model& model) const;
+
+        Held MainHeld(const Pass& pass, float swing, float equip) const;
+        Held OffHeld(const Pass& pass, float swing, float equip) const;
+        bool InUse(const Held& held) const;
+        // The shown item is the one in use, not the one it replaces.
+        bool ShownInUse(const Held& held) const;
+        float ShownUseTicks(const Held& held, float partial) const;
+        bool ShieldRaised(const Held& held) const;
+        bool MainDrawsBow() const;
+
+        void DrawHeld189(const ui::HudItem& item, const hand::ItemLook& look, const Model& model,
+                         const glm::mat4& arm, bool left, const glm::vec3& light);
         uint32_t AttachableTexture(const std::string& path);
-        bool ShieldRaised(const ui::HudItem& item, bool rightArm, const HandSettings& s) const;
         void ClearItems();
         float Unwrap(float yaw);
 
@@ -269,21 +299,16 @@ namespace perlin {
         hand::Swing bedrockSwing;
         int bedrockSwingTicks = 6;
         bool useOffhandAnim = false;
-        bool modernJavaHands = false;
-        bool bedrockOffhandParity = false;
         bool showSwing = true;
-        int attackStrengthTicker = 100;
-        float forcedSwing = -1.0f;
-
-        float mainHandHeight = 0, oMainHandHeight = 0, offHandHeight = 0, oOffHandHeight = 0;
-        ui::HudItem mainShown, offShown;
+        const hand::Rules* rules = &hand::bedrockRules;
+        Hand mainHand, offHand;
+        std::string equippedOffhand;
         int mainSlot = 0;
         bool firstTick = true;
 
         float xBob = 0, xBobO = 0, yBob = 0, yBobO = 0;
         float yawUnwrapped = 0, lastYawRaw = 0;
         bool haveYaw = false;
-        float xRotNow = 0, yRotNow = 0;
 
         std::unordered_map<std::string, Model> items;
         uint32_t itemGeneration = 0;
@@ -292,17 +317,13 @@ namespace perlin {
         ui::UiAssets& uiAssets;
         attachable::Attachables attachables;
         std::unordered_map<std::string, uint32_t> attachableTextures;
-        bool useHeld = false;
+        hand::ItemUse use;
         int eatTicks = 0;
         int consumeTicks = -1;
         int usedTicks = 0;
         std::string usedItemName;
         int usedItemSlot = -1;
-        bool blocking = false;
         int shieldBlockTicks = 0;
-        bool swordBlocking = false; // Java 1.8.9 EnumAction.BLOCK of a held sword
-        bool javaItems = false;     // the frame draws Java 1.8.9 held items
-        bool scoping = false;
         std::vector<uint32_t> scopeMeshes;
         float scopeScale = 0.5f, oScopeScale = 0.5f;
         uint32_t scopeTexture = 0;
@@ -311,7 +332,6 @@ namespace perlin {
         int glintWidth = 64;
         uint64_t skinSerialUploaded = ~0ull;
         bool skinFallback = true;
-        bool uploadedSlim = false;
         ArmModel armClassic[2], armSlim[2];
         bool armsBuilt = false;
         std::vector<uint32_t> pendingMeshes;

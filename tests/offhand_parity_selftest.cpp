@@ -27,12 +27,6 @@ int main() {
         CHECK(offhand::Allowed(name, false));
     }
     CHECK(!offhand::Allowed("", true));
-    for (bool sneaking : {false, true})
-        for (bool equipped : {false, true})
-            for (bool active : {false, true}) {
-                CHECK(offhand::ShieldBlocking(true, sneaking, equipped, active) == (equipped && active));
-                CHECK(offhand::ShieldBlocking(false, sneaking, equipped, active) == (equipped && sneaking));
-            }
     ui::HudItem empty, shield, sword, axe, apple, block;
     shield.name = "minecraft:shield";
     shield.count = 1;

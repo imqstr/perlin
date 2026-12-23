@@ -1,6 +1,5 @@
 #include "client/features/worldview/LevelPass.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
-#include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/entity/ArmSkin.hpp"
@@ -15,8 +14,7 @@ namespace perlin::worldview {
     LevelPass::LevelPass(Deps d)
         : uiAssets(d.uiAssets), modHost(d.modHost), replayStudio(d.replayStudio), options(d.options),
           handRenderer(d.handRenderer), entityRenderer(d.entityRenderer), camera(d.camera), player(d.player),
-          replayCtl(d.replayCtl), unattended(d.unattended),
-          rayScene(d.palette, d.lights) {}
+          replayCtl(d.replayCtl), unattended(d.unattended), rayScene(d.palette, d.lights) {}
 
     void LevelPass::RenderLevel(FrameContext& f, const Stage& stage) {
         auto& frameStart = f.frameStart;
@@ -91,12 +89,10 @@ namespace perlin::worldview {
             HandRenderer::FrameIn handFrame;
             handFrame.owner = fpSelf ? &*fpSelf : nullptr;
             handFrame.resources = &resources;
-            handFrame.javaEdition = live && live->gameEdition() == SessionEdition::Java;
             handFrame.bedrockAnimations = options.bedrockAnimations;
             handFrame.armHurtColor = entity::ArmHurtColor(options.bedrockAnimations, options.entityDamageTint,
                                                           stage.loop.damage.Active());
-            handFrame.equippedOffhand = player.Equipped().offhand.name;
-            if (live && !handFrame.javaEdition && handFrame.bedrockAnimations) {
+            if (live) {
                 handFrame.map = [this, live](int64_t id) -> HandRenderer::FrameIn::MapPaper {
                     auto map = live->Map(id);
                     if ((!map || map->pixels.empty()) && !live->IsReplay())
@@ -110,7 +106,7 @@ namespace perlin::worldview {
             }
             handFrame.spinAttack = fpSelf && fpSelf->Has(entity::flag::SpinAttack);
             handFrame.lifeSeconds = f.gameSeconds;
-            if (fpSelf && handFrame.bedrockAnimations) {
+            if (fpSelf) {
                 const auto now = SimClock::Now();
                 handFrame.spearRecoil = entity::bedrock::SpearRecoilOffset(fpSelf->spearRecoil.Age(now));
                 handFrame.offhandSpearRecoil =
@@ -167,9 +163,6 @@ namespace perlin::worldview {
                 }
 
                 handFrame.skin = handSkin;
-                handFrame.skinSerial =
-                    std::hash<std::string>{}(handSkin->skinId) * 2 + (handSkin->slimArms ? 1 : 0);
-                handFrame.slimArm = handSkin->slimArms;
                 handFrame.leftSleeve = options.skinParts.leftSleeve;
                 handFrame.rightSleeve = options.skinParts.rightSleeve;
             }
@@ -182,7 +175,6 @@ namespace perlin::worldview {
                 const HandRenderer::RigState rs = handRenderer.Rig(partial);
                 fpSelf->mainHand = rs.main;
                 fpSelf->offHand = settings.showOffhand ? rs.off : std::string();
-                fpSelf->javaEdition = handFrame.javaEdition;
                 entity::EntityRenderer::FrameIn fin;
                 fin.bedrockAnimations = options.bedrockAnimations;
                 fin.damageTint = options.entityDamageTint;
@@ -223,9 +215,7 @@ namespace perlin::worldview {
             {
                 int sw = 0, sh = 0;
                 stage.renderer.FramebufferSize(sw, sh);
-                const bool bedrockScope = handFrame.bedrockAnimations && !handFrame.javaEdition &&
-                                          !anim::ClassicFirstPerson(handFrame.bedrockAnimations);
-                handRenderer.RenderScope(sw, sh, partial, bedrockScope);
+                handRenderer.RenderScope(sw, sh, partial, handFrame.bedrockAnimations);
             }
         }
     }

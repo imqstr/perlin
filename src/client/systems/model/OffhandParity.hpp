@@ -19,8 +19,4 @@ namespace perlin::offhand {
     constexpr bool Allowed(std::string_view name, bool parity) {
         return !name.empty() && (parity || items::find(name).allowedInOffhand);
     }
-
-    inline bool ShieldBlocking(bool parity, bool sneaking, bool shieldEquipped, bool usingShield) {
-        return shieldEquipped && (parity ? usingShield : sneaking);
-    }
 }

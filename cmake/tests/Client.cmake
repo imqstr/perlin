@@ -217,6 +217,12 @@ target_include_directories(bedrock_animation_selftest PRIVATE src "${glm_SOURCE_
 target_compile_features(bedrock_animation_selftest PRIVATE cxx_std_23)
 add_test(NAME bedrock_animation_selftest COMMAND bedrock_animation_selftest)
 
+add_executable(hand_style_selftest tests/hand_style_selftest.cpp src/client/systems/hand/HandRules.cpp
+    src/client/systems/hand/ItemLook.cpp src/client/systems/hand/JavaHandPose.cpp ${PERLIN_BEDROCK_POSE_SOURCES})
+target_include_directories(hand_style_selftest PRIVATE src "${glm_SOURCE_DIR}")
+target_compile_features(hand_style_selftest PRIVATE cxx_std_23)
+add_test(NAME hand_style_selftest COMMAND hand_style_selftest)
+
 add_executable(perlin_armor_scene tools/scene_test/Armor.cpp ${PERLIN_BEDROCK_POSE_SOURCES})
 target_include_directories(perlin_armor_scene PRIVATE src "${glm_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(perlin_armor_scene PRIVATE cxx_std_23)
