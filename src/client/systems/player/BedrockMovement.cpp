@@ -3,11 +3,17 @@
 #include "client/systems/player/LocalPlayer.hpp"
 #include "client/systems/player/component/ArmorFlyEnabled.hpp"
 #include "client/systems/player/component/Climbing.hpp"
+#include "client/systems/player/component/CrawlRequest.hpp"
 #include "client/systems/player/component/Flying.hpp"
+#include "client/systems/player/component/ForcedSneak.hpp"
 #include "client/systems/player/component/GlideRequest.hpp"
+#include "client/systems/player/component/Headroom.hpp"
 #include "client/systems/player/component/Instabuild.hpp"
 #include "client/systems/player/component/JumpInput.hpp"
 #include "client/systems/player/component/Passenger.hpp"
+#include "client/systems/player/component/SwimBlocked.hpp"
+#include "client/systems/player/component/SwimInput.hpp"
+#include "client/systems/player/component/SwimRequest.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 
@@ -49,6 +55,16 @@ namespace perlin {
         bool EnablesFlight(const GameSession::ItemStackInfo& chest) {
             return !chest.Empty() && chest.name == "minecraft:elytra" &&
                    chest.damage < ui::MaxDurability(chest.name) - 1;
+        }
+
+        movement::Headroom SenseHeadroom(const physics::State& state, const physics::World& world) {
+            using movement::Headroom;
+            if (physics::PoseFits(state, world, physics::kStandHeight))
+                return Headroom::Standing;
+            if (physics::PoseFits(state, world, physics::kSneakHeight))
+                return Headroom::Sneaking;
+            return physics::PoseFits(state, world, physics::kCrawlHeight) ? Headroom::Crawling
+                                                                          : Headroom::None;
         }
     }
     void LocalPlayer::Tick(GameSession& session, const InputManager& input, const Camera& cameraIn,
@@ -111,7 +127,7 @@ namespace perlin {
 
         const bool wasSprinting = sprinting;
 
-        const bool sneakScaled = (sneakKey || sneaking) && !flying && !swimming;
+        const bool sneakScaled = (sneakKey || sneaking) && !flying && !Swimming();
         physics::MoveVector move =
             physics::ProcessMoveInput(forward, strafe, sneakScaled, currentWater, 1.0f, sneakSpeed);
         // CameraInputTransformSystem follows normalized/sneak-scaled input and precedes
@@ -216,7 +232,7 @@ namespace perlin {
                 moveStop = stuckZ || stuckX || released;
             }
             bool stop;
-            if (swimming)
+            if (Swimming())
                 stop = !currentWater;
             else if (currentWater && jumpHeld)
                 stop = true;
@@ -258,31 +274,12 @@ namespace perlin {
             const float height = static_cast<float>(y + 1) - drop;
             return height > eyeY;
         };
-        const bool headInWaterBeforePose =
-            headInWaterAt(static_cast<float>((swimming || crawling || Gliding()) ? physics::kCrawlEye
-                                             : sneaking                          ? physics::kSneakEye
-                                                                                 : physics::kStandEye));
-        bool forcedSneak = false;
-        bool wantCrawl = false;
-
-        if (!flying && !rideLock && !Gliding() && !swimming && !state.spinAttack) {
-            if (!physics::PoseFits(state, world, physics::kStandHeight)) {
-                if (physics::PoseFits(state, world, physics::kSneakHeight))
-                    forcedSneak = true;
-
-                else if (physics::PoseFits(state, world, physics::kCrawlHeight)) {
-                    wantCrawl = !state.inWater;
-                    swimming = state.inWater;
-                } else
-                    wantCrawl = crawling || state.crawling;
-            }
-        }
-        crawling = wantCrawl;
-        sneaking = (sneakKey || forcedSneak) && !flying;
-        if (crawling) {
-            sprinting = false;
-            sneaking = true;
-        }
+        const auto poseEye = [&] {
+            return static_cast<float>(Swimming() || Crawling() || Gliding() ? physics::kCrawlEye
+                                      : sneaking                            ? physics::kSneakEye
+                                                                            : physics::kStandEye);
+        };
+        const bool headInWaterBeforePose = headInWaterAt(poseEye());
 
         const bool column = session.ColumnSettled(static_cast<int>(std::floor(state.x)) >> 4,
                                                   static_cast<int>(std::floor(state.z)) >> 4);
@@ -305,34 +302,6 @@ namespace perlin {
         const bool canStartSwimUp =
             lookY < 0.15f || !aboveSwimBox.isAir || aboveSwimBox.fluid != 0 || !aboveSwimBox.Empty();
 
-        if (!swimming) {
-            if (!flying && headInWaterBeforePose && canStartSwimUp && sprintIntent && !moveStop)
-                swimming = true;
-        } else if (physics::PoseFits(state, world, physics::kStandHeight)) {
-            const float forwardSq = move.forward * move.forward;
-            const float strafeSq = move.strafe * move.strafe;
-            const float length = std::sqrt(forwardSq + strafeSq);
-            if (length < kSprintAxis || tooHungryToSprint || rideLock || !currentWater)
-                swimming = false;
-        }
-
-        if (swimming && !physics::PoseFits(state, world, physics::kStandHeight)) {
-            const float moveSq = forward * forward + strafe * strafe;
-            const bool sneakGap = physics::PoseFits(state, world, physics::kSneakHeight);
-            const bool leaveSwim =
-                sneakGap ? moveSq < 0.49999997f
-                         : physics::PoseFits(state, world, physics::kCrawlHeight) && !state.inWater;
-            if (leaveSwim) {
-                swimming = false;
-                sprinting = false;
-                sneaking = true;
-                if (sneakGap)
-                    forcedSneak = true;
-                else
-                    crawling = true;
-            }
-        }
-
         const auto actorFlags = session.Player().ActorFlags();
         const auto boots = session.GetArmorItem(3);
         const bool leatherBoots =
@@ -350,8 +319,25 @@ namespace perlin {
         movement::setFlag<movement::Flying>(actors, self, flying);
         movement::setFlag<movement::Instabuild>(actors, self, session.Player().Instabuild());
         movement::setFlag<movement::Passenger>(actors, self, rideLock);
+        actors.emplace_or_replace<movement::Headroom>(self, SenseHeadroom(state, world));
+        actors.emplace_or_replace<movement::SwimInput>(
+            self,
+            movement::SwimInput{
+                .headInWater = headInWaterBeforePose,
+                .touchesWater = currentWater,
+                .canDive = canStartSwimUp,
+                .sprints = sprintIntent && !moveStop,
+                .hungry = tooHungryToSprint,
+                .pushes = forward * forward + strafe * strafe >= 0.49999997f,
+                .moves = std::sqrt(move.forward * move.forward + move.strafe * move.strafe) >= kSprintAxis,
+            });
         movement::tickMovementStates(actors);
         const auto* glide = actors.try_get<movement::Gliding>(self);
+        const bool swimming = Swimming(), crawling = Crawling();
+        const bool forcedSneak = actors.all_of<movement::ForcedSneak>(self);
+        sneaking = (sneakKey && !flying) || forcedSneak || crawling;
+        if (crawling || actors.all_of<movement::SwimBlocked>(self))
+            sprinting = false;
 
         physics::Input in;
         in.immobile = session.Player().IsImmobile();
@@ -366,9 +352,7 @@ namespace perlin {
         pendingRiptide = 0;
         in.pitch = BedrockPitch(camera.pitch);
         in.swimming = swimming && !glide;
-        in.headInWater = headInWaterAt(static_cast<float>((swimming || crawling || glide) ? physics::kCrawlEye
-                                                          : sneaking ? physics::kSneakEye
-                                                                     : physics::kStandEye));
+        in.headInWater = headInWaterAt(poseEye());
         in.lookY = lookY;
         in.forward = move.forward;
         in.strafe = move.strafe;
@@ -594,16 +578,10 @@ namespace perlin {
         if (!sprinting && wasSprinting)
             f.push_back(Flag::StopSprinting);
         sprintHeld = sprintKey;
-        if (swimming && !sentSwimming)
-            f.push_back(Flag::StartSwimming);
-        if (!swimming && sentSwimming)
-            f.push_back(Flag::StopSwimming);
-        sentSwimming = swimming;
-        if (crawling && !sentCrawling)
-            f.push_back(Flag::StartCrawling);
-        if (!crawling && sentCrawling)
-            f.push_back(Flag::StopCrawling);
-        sentCrawling = crawling;
+        if (const auto* request = actors.try_get<movement::SwimRequest>(self))
+            f.push_back(*request == movement::SwimRequest::Start ? Flag::StartSwimming : Flag::StopSwimming);
+        if (const auto* request = actors.try_get<movement::CrawlRequest>(self))
+            f.push_back(*request == movement::CrawlRequest::Start ? Flag::StartCrawling : Flag::StopCrawling);
         if (const auto* request = actors.try_get<movement::GlideRequest>(self))
             f.push_back(*request == movement::GlideRequest::Start ? Flag::StartGliding : Flag::StopGliding);
         if (in.riptideLevel > 0)

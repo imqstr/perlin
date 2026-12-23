@@ -9,8 +9,10 @@
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/VehiclePhysics.hpp"
 #include "world/movement/java/1.12.2/Boat.hpp"
+#include "client/systems/player/component/Crawling.hpp"
 #include "client/systems/player/component/Gliding.hpp"
 #include "client/systems/player/component/SetFlag.hpp"
+#include "client/systems/player/component/Swimming.hpp"
 #include "client/systems/player/PlayerFov.hpp"
 #include "client/systems/player/PlayerCorrectionOffset.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
@@ -99,14 +101,11 @@ namespace perlin {
         bool Sprinting() const {
             return sprinting;
         }
-        void SetSwimming(bool value) {
-            swimming = value;
-        }
         bool InWater() const {
             return state.inWater;
         }
         bool Swimming() const {
-            return swimming;
+            return actors.all_of<movement::Swimming>(self);
         }
         bool Riding() const {
             return rideLock;
@@ -141,7 +140,7 @@ namespace perlin {
             return actors.all_of<movement::Gliding>(self);
         }
         bool Crawling() const {
-            return crawling;
+            return actors.all_of<movement::Crawling>(self);
         }
 
         void SetItemSlow(bool slow, uint32_t duration = 0, bool restart = false, float modifier = 0.35f) {
@@ -322,8 +321,6 @@ namespace perlin {
         bool sprinting = false;
         bool sprintFromKey = false;
         bool tooHungryToSprint = false;
-        bool swimming = false;
-        bool sentSwimming = false;
         int cameraScheme = -1;
         std::optional<float> forcedYaw;
         std::optional<float> forcedPitch;
@@ -331,8 +328,6 @@ namespace perlin {
         float cameraControlYaw = 0.0f;
         std::optional<std::array<float, 3>> cameraView;
         bool sprintToggle = false, sneakToggle = false, sprintLatch = false, sneakLatch = false;
-        bool crawling = false;
-        bool sentCrawling = false;
         bool sneaking = false;
         float sneakSpeed = 0.3f;
         bool jumpHeld = false;

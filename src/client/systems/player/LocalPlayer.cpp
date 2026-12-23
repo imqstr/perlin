@@ -320,7 +320,8 @@ namespace perlin {
                 state.x = position[0];
                 state.y = position[1];
                 state.z = position[2];
-                sprinting = sneaking = swimming = crawling = false;
+                sprinting = sneaking = false;
+                actors.remove<movement::Swimming, movement::Crawling>(self);
                 SetGliding(false);
                 jumpHeld = sprintHeld = sneakHeld = prevForwardHigh = prevSneakInput = false;
                 sprintTapTicks = flyTapTicks = javaSprintTicks = 0;
@@ -498,6 +499,6 @@ namespace perlin {
         return session.Rules().eyeHeight(state, {.sneaking = sneaking,
                                                  .sleeping = session.Player().Sleeping(),
                                                  .gliding = Gliding(),
-                                                 .horizontal = swimming || crawling || state.spinAttack});
+                                                 .horizontal = Swimming() || Crawling() || state.spinAttack});
     }
 }

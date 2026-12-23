@@ -265,7 +265,7 @@ namespace perlin {
         // EntityPlayerSP.isSneaking: movementInput.sneak && !sleeping.
         const bool asleep = session.Player().Sleeping();
         sneaking = sneak && !asleep;
-        swimming = crawling = false;
+        actors.remove<movement::Swimming, movement::Crawling>(self);
         SetGliding(modern && session.Player().ServerGliding() && !flying && !riding && !asleep);
         physics::java189::Controls controls;
         if (java1201 && !flying && !riding && !state.onGround && !state.inWater && !travel.levitation &&
@@ -417,8 +417,8 @@ namespace perlin {
                                                             session.javaPlayer.AttachedRocketCount());
 
                 SetGliding(state.gliding);
-                swimming = state.swimming;
-                crawling = state.crawling;
+                movement::setFlag<movement::Swimming>(actors, self, state.swimming);
+                movement::setFlag<movement::Crawling>(actors, self, state.crawling);
                 sneaking = state.collisionHeight == 1.5f;
             } else if (modern) {
                 const double startX = state.x, startZ = state.z;
