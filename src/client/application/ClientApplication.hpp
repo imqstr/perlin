@@ -263,7 +263,7 @@ namespace perlin {
 
         // The session while this thread owns it, not a connection or transfer worker.
         GameSession* OwnedSession() const {
-            return sessionReady && session && !session->Transferring() ? session.get() : nullptr;
+            return sessionReady && session && !session->Connection().transferring ? session.get() : nullptr;
         }
 
         worldview::Stage stage() {

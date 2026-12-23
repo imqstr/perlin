@@ -33,49 +33,49 @@ namespace perlin {
 
     void bedrock::GameSession::Retire() {
         perlin::GameSession::Retire();
-        if (connectionState.authTask.valid())
-            connectionState.authTask.wait();
+        if (Connection().authTask.valid())
+            Connection().authTask.wait();
         chunkPipeline.Stop();
     }
 
     void bedrock::GameSession::Disconnect() {
-        connectionState.transferRequested = false;
-        if (connectionState.transferThread.joinable() && !bedrockSession.IsTransferWorker())
-            connectionState.transferThread.join();
-        state = State::Disconnected;
+        Connection().transferRequested = false;
+        if (Connection().transferThread.joinable() && !bedrockSession.IsTransferWorker())
+            Connection().transferThread.join();
+        Connection().stage = perlin::session::ConnectionStage::Disconnected;
         bedrockSession.StopBatchPipeline();
         bedrockSession.Disconnect();
     }
 
     bool bedrock::GameSession::CanUpdate() const {
-        return !Cancelled() && (!connectionState.transferring.load(std::memory_order_acquire) ||
-                                bedrockSession.IsTransferWorker());
+        return !Connection().Cancelled() && (!Connection().transferring.load(std::memory_order_acquire) ||
+                                             bedrockSession.IsTransferWorker());
     }
 
     void bedrock::GameSession::Update() {
-        if (CanUpdate() && (!connectionState.transferRequested || bedrockSession.IsTransferWorker()))
+        if (CanUpdate() && (!Connection().transferRequested || bedrockSession.IsTransferWorker()))
             bedrockSession.Update();
     }
 
     void bedrock::GameSession::StartRequestedTransfer() {
-        if (CanUpdate() && connectionState.transferRequested && !bedrockSession.IsTransferWorker())
+        if (CanUpdate() && Connection().transferRequested && !bedrockSession.IsTransferWorker())
             bedrockSession.BeginTransfer();
     }
 
     bool bedrock::GameSession::RequestReconnect() {
-        if (connectionState.transferring || connectionState.lastHost.empty() ||
+        if (Connection().transferring || Connection().lastHost.empty() ||
             (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
             return false;
-        connectionState.transferHost = connectionState.lastHost;
-        connectionState.transferPort = connectionState.lastPort;
-        connectionState.report.Clear();
-        connectionState.reconnectRequested = true;
-        connectionState.transferRequested = true;
+        Connection().transferHost = Connection().lastHost;
+        Connection().transferPort = Connection().lastPort;
+        Connection().report.Clear();
+        Connection().reconnectRequested = true;
+        Connection().transferRequested = true;
         return true;
     }
 
     net::context::Settings bedrock::GameSession::PacketCodecSettings() const {
-        return connectionState.codec.load();
+        return Connection().codec.load();
     }
 
     void bedrock::GameSession::SetPackDirectory(const std::string& dir) {
@@ -103,7 +103,7 @@ namespace perlin {
     }
 
     void bedrock::GameSession::SetEmbeddedAccountCacheKey(std::string loginKey) {
-        SetAccount(nullptr, std::move(loginKey));
+        Connection().SetAccount(nullptr, std::move(loginKey));
     }
 
     void bedrock::GameSession::PlayEmote(emotes::Id id) {
@@ -114,7 +114,7 @@ namespace perlin {
     void bedrock::GameSession::ResetPlayerState() {
         Player().Reset();
         Movement().ResetSeat();
-        connectionState.SetShieldItem(-1);
+        Connection().SetShieldItem(-1);
         ServerUi().Reset();
         cameraEffects.Reset();
         ServerUi().locatorWaypoints.clear();

@@ -156,7 +156,7 @@ namespace {
         }
 
         template <class Packet> void Inject(const Packet& packet) {
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             std::vector<uint8_t> body;
             const bool ok = net::EncodeChecked(packet, body);
             encoded &= ok;

@@ -163,7 +163,8 @@ namespace perlin::selftest {
             location.type = proto::PlayerLocationPacketType::Coordinates;
             location.position = proto::Vec3F{0, value, 0};
             invalid.InjectIncoming(location.kId, net::Encode(location));
-            t.Check(invalid.GetDisconnectInfo().happened && invalid.GetDisconnectInfo().reason == 90 &&
+            t.Check(invalid.Connection().report.Disconnect().happened &&
+                        invalid.Connection().report.Disconnect().reason == 90 &&
                         invalid.ServerUi().TrackedPlayerLocations().empty(),
                     "invalid location triggers BadPacket without contaminating locator state");
         }

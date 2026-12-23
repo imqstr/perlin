@@ -96,7 +96,7 @@ namespace perlin {
         state.z = pose.z;
         version = bedrockVersion;
         if (session.gameEdition() == SessionEdition::Java) {
-            version = javaVersion(static_cast<java::Version>(session.ServerProtocol()));
+            version = javaVersion(static_cast<java::Version>(session.Connection().Protocol()));
             EnterJavaWorld(java::Of(session), camera, blocks);
         }
         previous = state;

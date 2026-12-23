@@ -23,7 +23,7 @@ namespace {
         item.name = shield >= 0 ? "minecraft:shield" : "minecraft:stone";
         item.runtimeId = static_cast<int16_t>(shield >= 0 ? shield : 1);
         packet.itemstates.push_back(item);
-        session.InjectIncoming(packet.kId, Wire(packet, session.ServerProtocol()));
+        session.InjectIncoming(packet.kId, Wire(packet, session.Connection().Protocol()));
     }
 
     proto::InventorySlotPacket Shield(int runtimeId) {

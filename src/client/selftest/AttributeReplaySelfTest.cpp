@@ -70,7 +70,7 @@ namespace {
             packet.runtimeEntityId = actor;
             packet.tick = tick;
             packet.attributes = std::move(entries);
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
             if (drain)
                 MovementProtocolTestAccess::Attributes(player, session);
@@ -85,7 +85,7 @@ namespace {
             packet.amplifier = amplifier;
             packet.duration = 600;
             packet.tick = tick;
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
             MovementProtocolTestAccess::Effects(player, session);
         }
@@ -97,7 +97,7 @@ namespace {
             flags.key = proto::MetadataDictionaryEntryKey::Flags;
             flags.type = proto::MetadataDictionaryEntryType::Long;
             flags.value.emplace<1>(value);
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(packet.kId, net::Encode(packet));
             MovementProtocolTestAccess::Flags(player, session);
         }

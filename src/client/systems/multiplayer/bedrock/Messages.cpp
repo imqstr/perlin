@@ -18,7 +18,7 @@ namespace perlin {
         proto::TextPacket p;
         p.category = proto::TextPacketCategory::Authored;
         p.type = proto::TextPacketType::Chat;
-        p.sourceName = playerName;
+        p.sourceName = Connection().playerName;
         p.message = message;
         Log("bedrock", "chat> {}", message);
         return Send(p);
@@ -53,7 +53,8 @@ namespace perlin {
     }
 
     bool bedrock::GameSession::SendSkinUpdate() {
-        if (state != State::InGame || (!skin.hasSkin() && !skin.hasCape()))
+        const LoadedSkin& skin = Connection().skin;
+        if (!Connection().InGame() || (!skin.hasSkin() && !skin.hasCape()))
             return false;
         proto::PlayerSkinPacket p;
         const int64_t ownUid = Movement().SelfUid();

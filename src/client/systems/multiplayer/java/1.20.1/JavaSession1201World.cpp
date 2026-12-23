@@ -544,7 +544,7 @@ namespace perlin {
         const auto now = std::chrono::system_clock::now().time_since_epoch();
         const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
         java::Writer session;
-        if (!game.javaPlay.chatSigner.Announce(game.connectionState.playerUuid, millis, session))
+        if (!game.javaPlay.chatSigner.Announce(game.Connection().playerUuid, millis, session))
             return true;
 
         return game.javaPlay.Transport()->Send(0x06, session.bytes);

@@ -237,7 +237,7 @@ namespace perlin {
         if (!session.Spectator())
             session.Entities().SnapshotJavaCollisionBoxes(
                 session.Movement().RidingUid(), terrain.obstacles,
-                static_cast<java::Version>(session.ServerProtocol()));
+                static_cast<java::Version>(session.Connection().Protocol()));
         terrain.addLids(session.NetLevel().ShulkerLids());
         actors.ctx().insert_or_assign(std::move(terrain));
     }

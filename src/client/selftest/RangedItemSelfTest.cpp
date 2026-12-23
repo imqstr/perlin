@@ -115,7 +115,7 @@ namespace {
         }
 
         template <class Packet> void Inject(const Packet& packet) {
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             session.InjectIncoming(Packet::kId, net::Encode(packet));
         }
 

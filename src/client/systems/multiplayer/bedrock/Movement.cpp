@@ -16,7 +16,7 @@ namespace perlin {
         const net::context::ScopedSettings codecScope(game.PacketCodecSettings());
         if (!game.loadProgress.Initialized() || !movement::ValidMoveInput(input))
             return false;
-        game.connectionState.inputDevice = input.device;
+        game.Connection().inputDevice = input.device;
 
         std::vector<uint32_t> inputFlags;
         inputFlags.reserve(input.flags.size() + 3);

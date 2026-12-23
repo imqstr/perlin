@@ -227,7 +227,7 @@ namespace perlin::screen {
         if (signature != this->signature || !hud.Overlay().HasOverlay()) {
             this->signature = signature;
             std::string error;
-            const std::string& player = live ? live->PlayerName() : host.options.playerName;
+            const std::string& player = live ? live->Connection().playerName : host.options.playerName;
             const ui::SceneDoc doc = ui::BuildCreditsScreen(gui.w, gui.h, static_cast<int>(scroll), player);
             if (!hud.Overlay().SetOverlay(doc, error))
                 Log("ui", "credits screen: {}", error);

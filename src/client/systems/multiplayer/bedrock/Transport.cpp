@@ -13,7 +13,7 @@ namespace perlin {
 
     bool bedrock::Session::Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable) {
         auto& observers = game.observers;
-        auto& stats = game.networkStats;
+        auto& stats = game.Stats();
 
         if (packetId > wire::PacketHeader::kIdMask)
             return false;
@@ -41,7 +41,7 @@ namespace perlin {
         std::lock_guard<std::mutex> txLock(txMutex);
         const auto result = SendLocked(packetId, body, reliable);
         if (result == bedrock::Session::SendResult::CipherError) {
-            game.state = GameSession::State::Failed;
+            game.Connection().stage = session::ConnectionStage::Failed;
             return false;
         }
         const bool sent = result == bedrock::Session::SendResult::Sent;
@@ -63,7 +63,7 @@ namespace perlin {
 
     void bedrock::Session::StopBatchPipeline() {
         StopReceive();
-        game.networkStats.transportPingMs = -1.0f;
+        game.Stats().transportPingMs = -1.0f;
     }
 
     namespace {
@@ -92,7 +92,7 @@ namespace perlin {
     }
 
     void bedrock::Session::HandlePacket(Packet packet) {
-        auto& stats = game.networkStats;
+        auto& stats = game.Stats();
         const auto started = NetworkClock::now();
         stats.receiveLatency.Add(
             std::chrono::duration<double, std::milli>(started - packet.received).count());
@@ -102,9 +102,9 @@ namespace perlin {
     }
 
     void bedrock::Session::HandleBatch(PreparedBatch batch) {
-        auto& stats = game.networkStats;
+        auto& stats = game.Stats();
 
-        if (game.Cancelled())
+        if (game.Connection().Cancelled())
             return;
         const auto dispatchStarted = NetworkClock::now();
         if (batch.received != NetworkClock::time_point{})
@@ -115,7 +115,7 @@ namespace perlin {
                 std::chrono::duration<double, std::milli>(batch.ready - batch.decoding).count());
         const DispatchTimer timer{stats.dispatchLatency, dispatchStarted};
         if (!batch.error.empty()) {
-            game.FailConnect(std::move(batch.error));
+            game.Connection().Fail(std::move(batch.error));
             return;
         }
         stats.rxWireBytes += batch.wireBytes;
@@ -128,29 +128,29 @@ namespace perlin {
             if (result == wire::PacketReadResult::End)
                 return;
             if (result != wire::PacketReadResult::Packet) {
-                game.FailConnect(result == wire::PacketReadResult::TruncatedBatch
-                                     ? "truncated batch"
-                                     : "truncated packet header");
+                game.Connection().Fail(result == wire::PacketReadResult::TruncatedBatch
+                                           ? "truncated batch"
+                                           : "truncated packet header");
                 return;
             }
             if (!packet.header.ForPrimaryClient()) {
                 ++stats.otherSubClientPackets;
                 continue;
             }
-            if (game.Cancelled())
+            if (game.Connection().Cancelled())
                 return;
             DispatchPacket(packet.header.id, {packet.body.begin(), packet.body.end()});
-            if (game.Cancelled() || game.state == GameSession::State::Failed)
+            if (game.Connection().Cancelled() || game.Connection().Failed())
                 return;
         }
     }
 
     void bedrock::Session::DispatchPacket(uint32_t id, std::vector<uint8_t> body, bool injected) {
-        if (game.Cancelled())
+        if (game.Connection().Cancelled())
             return;
         const net::context::Settings codec = game.PacketCodecSettings();
         const net::context::ScopedSettings codecScope(codec);
-        const uint64_t seen = game.networkStats.ReceivedBedrockPacket(id, body.size());
+        const uint64_t seen = game.Stats().ReceivedBedrockPacket(id, body.size());
         if (game.observers.onPacket)
             game.observers.onPacket(id, body);
         if (game.observers.tapActive.load(std::memory_order_acquire)) {
@@ -163,14 +163,14 @@ namespace perlin {
             if (std::ranges::find(game.observers.dropped, id) != game.observers.dropped.end())
                 return;
         }
-        if (!injected && game.networkStats.ReceiveTotals().packets <= 12) {
+        if (!injected && game.Stats().ReceiveTotals().packets <= 12) {
             static const char* hx = "0123456789abcdef";
             std::string h;
             for (size_t i = 0; i < body.size() && i < 64; i++) {
                 h += hx[body[i] >> 4];
                 h += hx[body[i] & 15];
             }
-            Log("net", "packet #{} id {} len {} hex {}", game.networkStats.ReceiveTotals().packets, id,
+            Log("net", "packet #{} id {} len {} hex {}", game.Stats().ReceiveTotals().packets, id,
                 body.size(), h);
         }
         if (!injected && seen == 1)
@@ -225,12 +225,12 @@ namespace perlin {
         // 64-bit value. The reply writes that value and keeps the server flag.
         p.timestamp = timestamp * uint64_t{1'000'000};
         p.needsResponse = 1;
-        ++game.networkStats.latencyRequests;
+        ++game.Stats().latencyRequests;
         if (game.Send(p)) {
-            ++game.networkStats.latencyReplies;
+            ++game.Stats().latencyReplies;
             return true;
         }
-        ++game.networkStats.latencyReplyFailures;
+        ++game.Stats().latencyReplyFailures;
         return false;
     }
 }

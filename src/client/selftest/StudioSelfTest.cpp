@@ -312,7 +312,7 @@ namespace {
 
         replay::ReplayController::LiveInfo info;
         info.playerName = "Steve";
-        info.playerUuid = server.session.PlayerUuid();
+        info.playerUuid = server.session.Connection().playerUuid;
         info.protocol = static_cast<int>(version);
         info.java = true;
         info.runtimeId = 1;
@@ -351,7 +351,8 @@ namespace {
         seek(middle);
         GameSession* s = r.session.get();
         t.Check(s->Loading().Initialized(), "the state at the start places the player");
-        t.Equal(s->PlayerUuid(), server.session.PlayerUuid(), "the player keeps their identity");
+        t.Equal(s->Connection().playerUuid, server.session.Connection().playerUuid,
+                "the player keeps their identity");
         t.Equal(s->Player().vitals.health, 13.0f, "the state at the start has the health");
         t.Check(JavaBlock(*s, 4, 70, 4).value_or(0) != 0, "the state at the start has the terrain");
         t.Check(JavaBlock(*s, 3, 70, 3) == std::optional<uint16_t>(0), "and the blocks changed before it");

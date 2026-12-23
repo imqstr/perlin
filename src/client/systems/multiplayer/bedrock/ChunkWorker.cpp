@@ -87,7 +87,7 @@ namespace perlin {
         std::deque<ChunkPacket> batch;
         while (TakeBatch(batch)) {
             for (auto& packet : batch) {
-                if (IsCurrent(packet) && !game.Cancelled() &&
+                if (IsCurrent(packet) && !game.Connection().Cancelled() &&
                     packet.generation == game.netLevel.IngestGeneration()) {
                     const ChunkDispatchScope chunkScope(game.netLevel, packet.generation);
                     const net::context::ScopedSettings codecScope(packet.codec);

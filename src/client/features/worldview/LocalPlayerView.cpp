@@ -54,7 +54,7 @@ namespace perlin::worldview {
             self.flags = actorFlags[0];
             self.flagsExtended = actorFlags[1];
             self.javaEdition = live->gameEdition() == SessionEdition::Java;
-            self.name = live->PlayerName();
+            self.name = live->Connection().playerName;
             self.nameTag = state.NameTag();
             self.sleeping = state.Sleeping();
             if (self.sleeping) {
@@ -191,7 +191,7 @@ namespace perlin::worldview {
         if (auto worn = live.ServerUi().OwnSkin()) {
             return worn;
         }
-        const LoadedSkin& loaded = live.Skin();
+        const LoadedSkin& loaded = live.Connection().skin;
         const std::string key =
             loaded.skinId + (loaded.slimArms ? "/slim" : "/classic") + "/" + loaded.capeId;
         if (!ownSkin || key != ownSkinKey) {

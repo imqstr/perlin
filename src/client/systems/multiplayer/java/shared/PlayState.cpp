@@ -112,7 +112,7 @@ namespace perlin {
     }
 
     void java::PlayState::PrepareProtocol(java::Version version) {
-        game.connectionState.SetProtocol(static_cast<int>(version));
+        game.Connection().SetProtocol(static_cast<int>(version));
         game.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
         game.loadProgress.grantedRadius = game.loadProgress.chunkRadius;
         ResetConnection();
@@ -125,12 +125,12 @@ namespace perlin {
     }
 
     bool java::PlayState::Connect(const std::string& host, uint16_t port) {
-        auto& connection = game.connectionState;
+        auto& connection = game.Connection();
 
-        if (game.Cancelled())
+        if (game.Connection().Cancelled())
             return false;
         if (!authorize && !java::Loopback(host)) {
-            game.FailConnect(
+            game.Connection().Fail(
                 "Select a verified Java Account before joining a remote Java server. Offline accounts are for local testing.");
             return false;
         }
@@ -142,38 +142,37 @@ namespace perlin {
         connection.lastPort = port;
         const auto* profile = java::FindVersion(javaVersion);
         if (!profile) {
-            game.FailConnect("Unsupported Java protocol");
+            game.Connection().Fail("Unsupported Java protocol");
             return false;
         }
         connection.gameVersion = std::string(profile->name);
         PrepareProtocol(javaVersion);
-        game.state = GameSession::State::Connecting;
+        game.Connection().stage = perlin::session::ConnectionStage::Connecting;
         Log("java", "connecting to {} (protocol {})", connection.serverAddress,
             static_cast<int>(javaVersion));
-        if (!game.javaSession->Open(host, port, game.playerName, authorize, profileId)) {
-            game.FailConnect(Transport()->Error().empty() ? "Invalid Java address or username"
-                                                          : Transport()->Error());
+        if (!game.javaSession->Open(host, port, game.Connection().playerName, authorize, profileId)) {
+            game.Connection().Fail(Transport()->Error().empty() ? "Invalid Java address or username"
+                                                                : Transport()->Error());
             return false;
         }
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-        while (!game.Cancelled() && game.state != GameSession::State::InGame &&
-               game.state != GameSession::State::Failed) {
+        while (!game.Connection().Cancelled() && !game.Connection().InGame() && !game.Connection().Failed()) {
             game.Update();
             if (std::chrono::steady_clock::now() > deadline) {
-                game.FailConnect("Java world login timed out");
+                game.Connection().Fail("Java world login timed out");
                 break;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
-        return !game.Cancelled() && game.state == GameSession::State::InGame;
+        return !game.Connection().Cancelled() && game.Connection().InGame();
     }
 
     void java::PlayState::Update() {
-        auto& stats = game.networkStats;
+        auto& stats = game.Stats();
 
         auto* transport = Transport();
-        if (!transport || game.state == GameSession::State::Disconnected ||
-            game.state == GameSession::State::Failed)
+        if (!transport || game.Connection().stage == perlin::session::ConnectionStage::Disconnected ||
+            game.Connection().Failed())
             return;
         transport->Poll([this](uint32_t id, java::Reader& p) {
             return game.javaPackets.Handle(id, p);
@@ -195,8 +194,8 @@ namespace perlin {
         stats.SetJavaTotals(transport->RxBytes(), transport->RxPackets());
         if (transport->GetState() == java::Connection::State::Failed) {
             auto reason = java_session_detail::Chat(transport->Error());
-            game.SetDisconnectInfo(-1, reason, true);
-            game.FailConnect(reason);
+            game.Connection().report.SetDisconnect(-1, reason, true);
+            game.Connection().Fail(reason);
             Log("java", "{}", reason);
         }
     }

@@ -854,7 +854,7 @@ namespace perlin::screen {
 
             services.setVersionMismatchNoAsk(o.versionMismatchNoAsk);
             if (frame.live)
-                frame.live->SetJoinOlderServers(o.joinOlderServers);
+                frame.live->Connection().joinOlderServers = o.joinOlderServers;
             break;
         default:
             break;

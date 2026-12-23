@@ -54,7 +54,7 @@ namespace perlin {
     }
 
     bool GameSession::OpenHeldBook() {
-        if (GameType() == 6 || Cancelled())
+        if (GameType() == 6 || Connection().Cancelled())
             return false;
         OpenBookState state;
         state.world = worldState.Serial();

@@ -195,7 +195,7 @@ namespace perlin {
                         found->javaDisplayName = display;
                     }
                     entities.SetJavaPlayerInfo(uuid, name, mode);
-                    if (uuid == game.connectionState.playerUuid && textures.Empty() && play.ownTextures)
+                    if (uuid == game.Connection().playerUuid && textures.Empty() && play.ownTextures)
                         textures = *play.ownTextures;
                     game.javaWorld.QueueSkin(uuid, textures);
                 } else if (action == 1) {
@@ -419,8 +419,8 @@ namespace perlin {
             auto reason = Chat(in.String());
             if (!in.ok)
                 return false;
-            game.SetDisconnectInfo(-1, reason, false);
-            game.FailConnect(reason);
+            game.Connection().report.SetDisconnect(-1, reason, false);
+            game.Connection().Fail(reason);
             play.Transport()->Close();
             return true;
         }

@@ -69,7 +69,7 @@ namespace perlin {
 
         if (connectsInFlight.load() == 0)
             std::erase_if(retiredSessions, [](const std::unique_ptr<GameSession>& s) {
-                return !s->Transferring();
+                return !s->Connection().transferring;
             });
         if (GameSession* owned = OwnedSession())
             owned->StartRequestedTransfer();
@@ -291,7 +291,7 @@ namespace perlin {
     void ClientApplication::updateChat(FrameContext& f) {
         auto& live = f.live;
         auto& preview = loop->preview;
-        chat.SetLocalPlayer(live ? std::string_view(live->PlayerName()) : std::string_view{});
+        chat.SetLocalPlayer(live ? std::string_view(live->Connection().playerName) : std::string_view{});
         chat.UseServerCompletion(live && live->Rules().serverCompletion);
         if (live)
             if (auto completion = live->TakeCompletion())

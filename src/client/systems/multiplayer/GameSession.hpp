@@ -68,16 +68,6 @@ namespace perlin {
         friend struct MovementProtocolTestAccess;
 
     public:
-        enum class State {
-            Disconnected,
-            Connecting,
-            WaitingNetworkSettings,
-            WaitingPlayStatus,
-            ResourcePacks,
-            InGame,
-            Failed,
-        };
-
         virtual ~GameSession() = default;
 
         GameSession(const GameSession&) = delete;
@@ -86,6 +76,18 @@ namespace perlin {
         const session::WorldState& World() const;
         const session::LoadingProgress& Loading() const;
 
+        const session::ConnectionState& Connection() const {
+            return connectionState;
+        }
+        session::ConnectionState& Connection() {
+            return connectionState;
+        }
+        const session::NetworkStats& Stats() const {
+            return networkStats;
+        }
+        session::NetworkStats& Stats() {
+            return networkStats;
+        }
         const session::LocalPlayerState& Player() const {
             return playerState;
         }
@@ -111,53 +113,21 @@ namespace perlin {
         virtual session::InventoryActions& Inventory() = 0;
 
         // Connection and identity
-        using DisconnectInfo = session::DisconnectInfo;
-
         [[nodiscard]] virtual SessionEdition gameEdition() const noexcept = 0;
         [[nodiscard]] const session::VersionRules& Rules() const noexcept {
             return *rules;
         }
-        void SetProtocolOverride(int protocol, std::string version);
-        // Whether to join a server on an older Minecraft version, with a warning, or refuse it.
-        void SetJoinOlderServers(bool on);
-        void SetInputDevice(InputDevice device);
-        void SetFriendLease(std::shared_ptr<friendworld::Lease> lease);
-        void SetAccount(std::shared_ptr<xbox::Account> a, std::string loginKey = {});
-        void SetPlayerName(const std::string& name);
-        const std::string& PlayerName() const;
-        const std::string& PlayerUuid() const;
-        void SetSkin(LoadedSkin loaded);
-        const LoadedSkin& Skin() const;
-
         virtual bool Connect(const std::string& host, uint16_t port) = 0;
-        void FailConnect(std::string error);
         virtual void Update() = 0;
         virtual void StartRequestedTransfer() {}
         virtual void Disconnect() = 0;
-        // Retirement is sticky: an abandoned session must never publish another world.
-        void CancelConnect() noexcept;
-        bool Cancelled() const noexcept;
         virtual void Retire();
         virtual bool RequestReconnect() {
             return false;
         }
-        bool Transferring() const;
-
-        State GetState() const;
-        std::string LastError() const;
-        DisconnectInfo GetDisconnectInfo() const;
-        std::string ServerAddress() const;
         virtual std::string ServerBrand() const {
             return {};
         }
-        int ServerProtocol() const;
-        std::string GameVersion() const;
-        float TransportPingMs() const;
-        uint64_t PacketsSent() const;
-        uint64_t PacketsReceived() const;
-        uint64_t BytesSent() const;
-        uint64_t BytesReceived() const;
-
         virtual PackDownloader::Progress PackProgress() const {
             return {};
         }
@@ -352,7 +322,6 @@ namespace perlin {
         void SetPacketHandler(PacketHandler h);
         void SetDroppedPackets(std::vector<uint32_t> ids);
         void SetDroppedOutgoing(std::vector<uint32_t> ids);
-        std::vector<std::pair<uint32_t, uint32_t>> PacketCounts();
         static const char* PacketName(uint32_t id);
         virtual bool SendRaw(uint32_t, const std::vector<uint8_t>&) {
             return false;
@@ -389,9 +358,6 @@ namespace perlin {
         virtual session::ScoreboardView ReadScoreboard() const = 0;
         virtual void HandleInjected(uint32_t id, const std::vector<uint8_t>& body) = 0;
 
-        void SetDisconnectInfo(int reason, const std::string& message, bool lost);
-        void LoseConnection(std::string error);
-
         void RecordLocalActor(uint64_t id, bool removed, const entity::LocalActor& actor = {});
 
         using CrackState = session::BlockChanges::CrackState;
@@ -410,25 +376,19 @@ namespace perlin {
         session::Cooldowns cooldowns;
         session::WorldState worldState;
         session::LoadingProgress loadProgress;
-        session::ConnectionState connectionState;
         const session::VersionRules* rules = &session::bedrockRules;
 
-        std::atomic<State> state{State::Disconnected};
         session::PacketObservers observers;
         Level netLevel;
         bool blockNamesLearned = false;
         session::BlockChanges blockChanges;
 
-        std::string playerName = "Perlin";
-        LoadedSkin skin;
         entity::EntityTracker entities;
         struct OwnedLocalActor {
             std::string owner;
             entity::LocalActor actor;
         };
         std::map<uint64_t, OwnedLocalActor> localActors;
-        std::shared_ptr<xbox::Account> account;
-        session::NetworkStats networkStats;
 
         session::InventoryWindow inventoryWindow;
         bool useOffhand = false;
@@ -437,6 +397,8 @@ namespace perlin {
         CreativeCatalog creative;
 
     private:
+        session::ConnectionState connectionState;
+        session::NetworkStats networkStats;
         session::LocalPlayerState playerState;
         session::MovementState motionState;
         session::ServerUiState serverUi;

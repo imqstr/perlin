@@ -391,7 +391,7 @@ namespace perlin::selftest {
             bedrock::GameSession beforePlayer;
             proto::ClientboundControlsSchemePacket control;
             control.scheme = proto::ClientboundControlsSchemePacketScheme::CameraRelative;
-            const net::context::ScopedSettings settings({beforePlayer.ServerProtocol(), -1});
+            const net::context::ScopedSettings settings({beforePlayer.Connection().Protocol(), -1});
             beforePlayer.InjectIncoming(control.kId, net::Encode(control));
             t.Equal(beforePlayer.Camera().ControlScheme(), -1,
                     "control-scheme packets require a local player before changing input behavior");

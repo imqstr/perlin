@@ -166,7 +166,7 @@ namespace perlin {
             }
             if (p.actionId == AnimatePacketActionId::SwingArm && !self) {
                 std::optional<bool> offhand;
-                if (game.ServerProtocol() >= kAnimateHandProtocol && p.hand <= 1)
+                if (game.Connection().Protocol() >= kAnimateHandProtocol && p.hand <= 1)
                     offhand = p.hand == 1;
                 game.entities.Swing(p.runtimeEntityId, offhand);
             }

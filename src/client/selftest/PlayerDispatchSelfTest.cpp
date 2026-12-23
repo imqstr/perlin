@@ -292,7 +292,7 @@ namespace perlin::selftest::handler {
                 login.skinId = "login";
                 login.skinWidth = login.skinHeight = 64;
                 login.skinRgba.assign(64 * 64 * 4, 255);
-                session.SetSkin(login);
+                session.Connection().skin = login;
                 const auto& ui = session.ServerUi();
 
                 // A vanilla server lists the login skin without asking the client to replace its own.
@@ -340,8 +340,8 @@ namespace perlin::selftest::handler {
                 Check(session.SendSkinUpdate() && !ui.OwnSkin(),
                       "local skin: a skin picked in game shows before the server answers");
                 Inject(session, worn(self, CosmeticSkin(90)));
-                Check(ui.OwnSkin() && session.Skin().skinId == login.skinId &&
-                          session.Skin().skinRgba == login.skinRgba,
+                Check(ui.OwnSkin() && session.Connection().skin.skinId == login.skinId &&
+                          session.Connection().skin.skinRgba == login.skinRgba,
                       "local skin: the skin sent at login never becomes the server's");
             }
             {
@@ -398,7 +398,7 @@ namespace perlin::selftest::handler {
             // A primary-slot disconnect ends the fixture's handshake.
             wireTransport.incoming = {3, 0xbc, 0x08, 1, 3, 0xbc, 0x20, 3, 3, 5, 0, 1};
             const bool joined = session.Connect("127.0.0.1", 19132);
-            const auto disconnect = session.GetDisconnectInfo();
+            const auto disconnect = session.Connection().report.Disconnect();
             Check(!joined && disconnect.happened && !disconnect.connectionLost,
                   "fixture ends on the primary-slot disconnect");
             Check(session.World().Settings().difficulty == 3 && recorded == 1,

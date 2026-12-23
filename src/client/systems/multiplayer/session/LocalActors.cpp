@@ -33,7 +33,7 @@ namespace perlin {
     }
 
     uint64_t GameSession::SpawnLocalActor(const std::string& owner, const entity::LocalActor& actor) {
-        if (owner.empty() || !entity::ValidLocalActor(actor) || GetState() != State::InGame)
+        if (owner.empty() || !entity::ValidLocalActor(actor) || !Connection().InGame())
             return 0;
         if (localActors.size() >= entity::kLocalActorLimit)
             return 0;

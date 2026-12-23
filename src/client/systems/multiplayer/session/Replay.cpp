@@ -32,15 +32,6 @@ namespace perlin {
         observers.dropActive.store(!observers.dropped.empty(), std::memory_order_release);
     }
 
-    std::vector<std::pair<uint32_t, uint32_t>> GameSession::PacketCounts() {
-        const auto counts = networkStats.PacketCounts();
-        std::vector<std::pair<uint32_t, uint32_t>> out;
-        out.reserve(counts.size());
-        for (const auto& [id, count] : counts)
-            out.emplace_back(id, static_cast<uint32_t>(count));
-        return out;
-    }
-
     void GameSession::SetDroppedOutgoing(std::vector<uint32_t> ids) {
         std::lock_guard<std::mutex> lk(observers.dropMutex);
         observers.droppedOut.assign(ids.begin(), ids.end());

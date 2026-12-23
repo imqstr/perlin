@@ -257,7 +257,7 @@ namespace perlin {
         using java::v763::PackStatus;
         if (!(this->*game.javaPlay.actions->canFetchPack)(url, hash))
             return;
-        const std::string key = LowerAscii(game.connectionState.serverAddress);
+        const std::string key = LowerAscii(game.Connection().serverAddress);
         const json::Value modes = LoadModes();
         const auto* mode = modes.Find(key);
         const std::string m = mode && mode->IsString() ? mode->StringOrEmpty() : "prompt";
@@ -303,7 +303,7 @@ namespace perlin {
                    });
         job->path = (fs::path(PackDir()) / (hex ? hash : std::string("legacy"))).string();
         std::map<std::string, std::string> headers = {
-            {"X-Minecraft-Username", game.playerName},
+            {"X-Minecraft-Username", game.Connection().playerName},
             {"X-Minecraft-UUID",
              [&] {
                  std::string u =
@@ -515,7 +515,7 @@ namespace perlin {
             const auto& hash = f.actions[1];
             if (accepted || !f.required) {
                 json::Value modes = LoadModes();
-                modes.Set(LowerAscii(game.connectionState.serverAddress),
+                modes.Set(LowerAscii(game.Connection().serverAddress),
                           json::Value(accepted ? "enabled" : "disabled"));
                 std::ofstream(ModesFile()) << modes.Dump(2);
             }
@@ -526,8 +526,8 @@ namespace perlin {
                 DownloadPack(url, hash);
             } else if (f.required) {
                 const std::string reason = "The server requires its resource pack.";
-                game.SetDisconnectInfo(-1, reason, false);
-                game.FailConnect(reason);
+                game.Connection().report.SetDisconnect(-1, reason, false);
+                game.Connection().Fail(reason);
                 if (auto* connection = game.javaPlay.Transport())
                     connection->Close();
             }

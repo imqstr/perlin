@@ -29,10 +29,10 @@ namespace perlin {
     }
 
     void bedrock::Session::BeginTransfer() {
-        auto& connection = game.connectionState;
+        auto& connection = game.Connection();
 
         connection.transferRequested = false;
-        if (game.Cancelled())
+        if (game.Connection().Cancelled())
             return;
         if (connection.transferThread.joinable())
             connection.transferThread.join();
@@ -43,15 +43,15 @@ namespace perlin {
         try {
             connection.transferThread = std::thread([this, host, port, reconnect] {
                 NameThisThread("perlin-transfer");
-                TransferScope scope(this, game.connectionState.transferring);
+                TransferScope scope(this, game.Connection().transferring);
                 try {
                     Log("bedrock", "transferring to {}:{}", host, port);
-                    if (game.Cancelled())
+                    if (game.Connection().Cancelled())
                         return;
                     ResetForTransfer();
                     std::string destination = host;
                     uint16_t destinationPort = port;
-                    auto& lease = game.connectionState.friendLease;
+                    auto& lease = game.Connection().friendLease;
                     if (reconnect && lease && (lease->realmId != 0 || !lease->experienceId.empty())) {
                         if (!RefreshRealm(destination, destinationPort))
                             return;
@@ -62,23 +62,23 @@ namespace perlin {
                     }
                     const bool connected = ConnectWithRetry(destination, destinationPort, true, reconnect);
                     if (!connected)
-                        Log("bedrock", "transfer failed: {}", game.LastError());
+                        Log("bedrock", "transfer failed: {}", game.Connection().report.Error());
                     else
                         Log("bedrock", "transfer complete");
                 } catch (const std::exception& e) {
-                    game.FailConnect(e.what());
+                    game.Connection().Fail(e.what());
                 } catch (...) {
-                    game.FailConnect("server transfer failed");
+                    game.Connection().Fail("server transfer failed");
                 }
             });
         } catch (...) {
             connection.transferring.store(false, std::memory_order_release);
-            game.FailConnect("could not start server transfer worker");
+            game.Connection().Fail("could not start server transfer worker");
         }
     }
 
     bool bedrock::Session::RefreshRealm(std::string& host, uint16_t& port) {
-        auto& lease = game.connectionState.friendLease;
+        auto& lease = game.Connection().friendLease;
         if (!lease || (lease->realmId == 0 && lease->experienceId.empty()))
             return true;
         const int64_t id = lease->realmId;
@@ -90,12 +90,13 @@ namespace perlin {
         if (!experienceId.empty()) {
             featured::JoinAddress address;
             xbox::ServiceInfo service;
-            if (!game.account || !game.account->ServiceSession(kBedrockVersion, service, error) ||
+            if (!game.Connection().account ||
+                !game.Connection().account->ServiceSession(kBedrockVersion, service, error) ||
                 !featured::JoinExperience(service, experienceId, address, error)) {
                 if (error.empty())
                     error = "Could not refresh the experience connection";
-                game.SetDisconnectInfo(-1, error, true);
-                game.FailConnect(error);
+                game.Connection().report.SetDisconnect(-1, error, true);
+                game.Connection().Fail(error);
                 return false;
             }
             const bool signaling =
@@ -108,8 +109,8 @@ namespace perlin {
                                                     fresh, error)) {
                     if (error.empty())
                         error = "Could not reconnect to the experience";
-                    game.SetDisconnectInfo(-1, error, true);
-                    game.FailConnect(error);
+                    game.Connection().report.SetDisconnect(-1, error, true);
+                    game.Connection().Fail(error);
                     return false;
                 }
                 fresh->experienceId = experienceId;
@@ -127,14 +128,14 @@ namespace perlin {
         }
         realms::Address address;
         std::shared_ptr<friendworld::Lease> fresh;
-        if (!game.account || !realms::Join(*game.account, id, address, error) ||
+        if (!game.Connection().account || !realms::Join(*game.Connection().account, id, address, error) ||
             address.protocol == "DEFAULT" ||
-            !friendworld::JoinRealm(*game.account, address.host, address.protocol, kBedrockVersion, worldName,
-                                    fresh, error)) {
+            !friendworld::JoinRealm(*game.Connection().account, address.host, address.protocol,
+                                    kBedrockVersion, worldName, fresh, error)) {
             if (error.empty())
                 error = "Could not refresh the Realm connection";
-            game.SetDisconnectInfo(-1, error, true);
-            game.FailConnect(error);
+            game.Connection().report.SetDisconnect(-1, error, true);
+            game.Connection().Fail(error);
             return false;
         }
         fresh->realmId = id;
@@ -172,8 +173,8 @@ namespace perlin {
         game.Movement().ResetProtocol();
         game.loadProgress.ResetPlacement();
         game.worldState.dimAckPending = false;
-        game.networkStats.diagLostLogged = false;
+        game.Stats().diagLostLogged = false;
         loading.chunksReceived = 0;
-        game.state = GameSession::State::Connecting;
+        game.Connection().stage = session::ConnectionStage::Connecting;
     }
 }

@@ -57,13 +57,13 @@ namespace perlin {
             }
         }
 
-        session::Phase LoginPhase(GameSession::State state) {
+        session::Phase LoginPhase(session::ConnectionStage state) {
             switch (state) {
-            case GameSession::State::WaitingNetworkSettings:
+            case session::ConnectionStage::WaitingNetworkSettings:
                 return session::Phase::WaitingNetworkSettings;
-            case GameSession::State::WaitingPlayStatus:
+            case session::ConnectionStage::WaitingPlayStatus:
                 return session::Phase::WaitingPlayStatus;
-            case GameSession::State::InGame:
+            case session::ConnectionStage::InGame:
                 return session::Phase::InGame;
             default:
                 return session::Phase::Other;
@@ -96,7 +96,7 @@ namespace perlin {
             i18n::Lang::Get().Invalidate();
         }
         if (!RespondToPacks(game, PackStatus::HaveAllPacks, "downloadingfinished")) {
-            game.LoseConnection("failed to send HaveAllPacks");
+            game.Connection().Lose("failed to send HaveAllPacks");
         }
     }
 
@@ -105,7 +105,7 @@ namespace perlin {
         if (result.step == Step::Ignore)
             return;
         if (result.step == Step::Failed) {
-            game.FailConnect("resource pack download failed: " + result.message);
+            game.Connection().Fail("resource pack download failed: " + result.message);
             return;
         }
 
@@ -117,7 +117,7 @@ namespace perlin {
         }
         if (finished && packs.AllReceived()) {
             MountPacks();
-            if (packs.ReadyToMount() && game.state != GameSession::State::Failed)
+            if (packs.ReadyToMount() && !game.Connection().Failed())
                 CompletePackNegotiation();
         }
     }
@@ -129,7 +129,7 @@ namespace perlin {
         cacheStatusSent = game.Send(ClientCacheStatusPacket{.enabled = enabled});
         Log("bedrock", "ClientCacheStatus enabled={} sent={}", enabled, cacheStatusSent);
         if (!cacheStatusSent) {
-            game.LoseConnection("failed to send ClientCacheStatus");
+            game.Connection().Lose("failed to send ClientCacheStatus");
         }
     }
 
@@ -137,7 +137,7 @@ namespace perlin {
         if (!packsCompletedSent) {
             packsCompletedSent = RespondToPacks(game, PackStatus::Completed, "resourcepackstackfinished");
             if (!packsCompletedSent) {
-                game.LoseConnection("failed to send resource pack completion");
+                game.Connection().Lose("failed to send resource pack completion");
                 return;
             }
         }
@@ -151,7 +151,7 @@ namespace perlin {
             ConfigureCompression(p.compressionThreshold, algorithm);
             Log("bedrock", "NetworkSettings threshold={} algorithm={}", p.compressionThreshold, algorithm);
             if (SendLogin())
-                game.state = GameSession::State::WaitingPlayStatus;
+                game.Connection().stage = session::ConnectionStage::WaitingPlayStatus;
         });
 
         game.On<PlayStatusPacket>([this](const PlayStatusPacket& p) {
@@ -160,14 +160,14 @@ namespace perlin {
             Log("bedrock", "PlayStatus {}", static_cast<int>(p.status));
             const auto decision =
                 session::DecidePlayStatus(ClassifyStatus(p.status), static_cast<int>(p.status),
-                                          LoginPhase(game.state), cacheStatusSent);
+                                          LoginPhase(game.Connection().stage), cacheStatusSent);
             using Action = session::PlayStatusDecision::Action;
             switch (decision.action) {
             case Action::Fail:
-                game.connectionState.loginRejection = decision.loginRejection;
+                game.Connection().loginRejection = decision.loginRejection;
                 if (decision.outdated != session::OutdatedSide::None)
                     SetOutdated(decision.outdated == session::OutdatedSide::Client ? 1 : 2);
-                game.FailConnect(decision.error);
+                game.Connection().Fail(decision.error);
                 break;
             case Action::SendCacheStatus:
                 AdvertiseCache();
@@ -184,7 +184,7 @@ namespace perlin {
                     Log("bedrock", "PlayerSpawn -> waiting for local terrain before initialising (repeat={})",
                         loading.repeatSpawn);
                 }
-                game.state = GameSession::State::InGame;
+                game.Connection().stage = session::ConnectionStage::InGame;
                 break;
             case Action::Ignore:
                 break;
@@ -192,21 +192,21 @@ namespace perlin {
         });
 
         game.On<DisconnectPacket>([this](const DisconnectPacket& p) {
-            game.connectionState.loginRejection = session::OutdatedSide::None;
+            game.Connection().loginRejection = session::OutdatedSide::None;
             if (p.reason == DisconnectFailReason::OutdatedClient && !cacheStatusSent &&
-                (game.state == GameSession::State::WaitingNetworkSettings ||
-                 game.state == GameSession::State::WaitingPlayStatus))
-                game.connectionState.loginRejection = session::OutdatedSide::Client;
+                (game.Connection().stage == session::ConnectionStage::WaitingNetworkSettings ||
+                 game.Connection().stage == session::ConnectionStage::WaitingPlayStatus))
+                game.Connection().loginRejection = session::OutdatedSide::Client;
             std::string error = session::DescribeDisconnect(static_cast<int>(p.reason), p.message);
             Log("bedrock", "{}", error);
-            game.SetDisconnectInfo(static_cast<int>(p.reason), p.message, false);
+            game.Connection().report.SetDisconnect(static_cast<int>(p.reason), p.message, false);
             if (p.reason == DisconnectFailReason::OutdatedClient ||
                 p.reason == DisconnectFailReason::OutdatedServer ||
                 p.reason == DisconnectFailReason::VersionMismatch)
                 SetOutdated(p.reason == DisconnectFailReason::OutdatedClient   ? 1
                             : p.reason == DisconnectFailReason::OutdatedServer ? 2
                                                                                : 0);
-            game.FailConnect(std::move(error));
+            game.Connection().Fail(std::move(error));
         });
 
         game.On<ServerToClientHandshakePacket>([this](const ServerToClientHandshakePacket&) {
@@ -217,7 +217,7 @@ namespace perlin {
 
         game.On<ResourcePacksInfoPacket>([this](const ResourcePacksInfoPacket& info) {
             Log("bedrock", "ResourcePacksInfo ({} packs)", info.texturePacks.size());
-            game.state = GameSession::State::ResourcePacks;
+            game.Connection().stage = session::ConnectionStage::ResourcePacks;
             packsCompletedSent = false;
             std::vector<std::string> wanted = packs.Plan(info.texturePacks);
             if (wanted.empty()) {
@@ -271,7 +271,7 @@ namespace perlin {
         });
 
         game.On<TransferPacket>([this](const TransferPacket& t) {
-            auto& connection = game.connectionState;
+            auto& connection = game.Connection();
 
             Log("bedrock", "Transfer -> {}:{}", t.serverAddress, t.port);
             connection.transferHost = t.serverAddress;
@@ -327,11 +327,11 @@ namespace perlin {
         });
 
         game.On<PacketViolationWarningPacket>([this](const PacketViolationWarningPacket& p) {
-            game.networkStats.lastViolation = std::string("it could not read our ") +
-                                              game.PacketName(static_cast<uint32_t>(p.packetId)) +
-                                              " packet (" + p.reason.substr(0, 120) + ")";
+            game.Stats().lastViolation = std::string("it could not read our ") +
+                                         game.PacketName(static_cast<uint32_t>(p.packetId)) + " packet (" +
+                                         p.reason.substr(0, 120) + ")";
             if (static_cast<int>(p.severity) >= 2)
-                game.SetDisconnectInfo(
+                game.Connection().report.SetDisconnect(
                     -1,
                     std::string("The server disconnected you: it rejected a packet from Perlin "
                                 "as invalid.\nPacket: ") +
@@ -349,7 +349,7 @@ namespace perlin {
             auto& loading = game.loadProgress;
 
             game.ServerUi().DropForms();
-            palette.UseProtocol(game.connectionState.Protocol());
+            palette.UseProtocol(game.Connection().Protocol());
             world.name = p.worldName;
             ParsePropertySchema(p.propertyData.bytes);
             std::map<int, std::string> blockItems;
@@ -362,7 +362,7 @@ namespace perlin {
                 Log("blocks", "server defines {} custom blocks ({} states)", p.blockProperties.size(), n);
             const float x = p.playerPosition.x, y = p.playerPosition.y, z = p.playerPosition.z;
             motion.runtimeId = p.runtimeEntityId;
-            game.entities.SetSelf(p.runtimeEntityId, game.connectionState.playerUuid);
+            game.entities.SetSelf(p.runtimeEntityId, game.Connection().playerUuid);
             motion.uniqueId = p.entityId;
             game.Player().gameType = static_cast<int>(p.playerGamemode);
             world.settings.difficulty = p.difficulty;
@@ -452,7 +452,7 @@ namespace perlin {
             loading.spawnPlacementPending = false;
             TraceJoin("StartGame handled");
             loading.startGameAt = std::chrono::steady_clock::now();
-            game.state = GameSession::State::InGame;
+            game.Connection().stage = session::ConnectionStage::InGame;
             Log("bedrock", "StartGame handled -> waiting for PlayerSpawn");
         });
     }

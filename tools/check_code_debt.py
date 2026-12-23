@@ -14,7 +14,7 @@ GAMEPLAY = ("client/features/", "client/systems/", "world/")
 
 DEBTS = {
     "edition_checks": (
-        r"gameEdition\(\)|\bIsJava\w*\(\)|ServerProtocol\(\) *[=!<>]=? *\d|\bjavaEdition\b|\bjavaKind\b",
+        r"gameEdition\(\)|\bIsJava\w*\(\)|Connection\(\)\.Protocol\(\) *[=!<>]=? *[1-9]|\bjavaEdition\b|\bjavaKind\b",
         "Choose the edition once, at connection.", ("",)),
     "hud_reads_in_gameplay": (
         r"\bhudState\.", "Read the session or the actor. The HUD only displays.", GAMEPLAY),

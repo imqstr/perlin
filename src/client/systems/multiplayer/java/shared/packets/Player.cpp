@@ -158,7 +158,7 @@ namespace perlin {
                 return false;
             loading.gotSpawn = true;
             loading.initializedSent = true;
-            game.state = GameSession::State::InGame;
+            game.Connection().stage = perlin::session::ConnectionStage::InGame;
             if (initial)
                 Log("java", "initial position acknowledged in dimension {} ({} columns received)",
                     play.wireDimension, loading.chunksReceived.load());
@@ -219,13 +219,13 @@ namespace perlin {
         world.settings.known = true;
         world.settings.difficulty = difficulty;
         world.settings.worldGameMode = game.Player().gameType;
-        game.playerName = play.Transport()->Username();
-        game.connectionState.playerUuid = java::CanonicalUuid(play.Transport()->UUID());
-        game.entities.SetSelf(game.Movement().runtimeId, game.connectionState.playerUuid);
+        game.Connection().playerName = play.Transport()->Username();
+        game.Connection().playerUuid = java::CanonicalUuid(play.Transport()->UUID());
+        game.entities.SetSelf(game.Movement().runtimeId, game.Connection().playerUuid);
         auto textures = play.ownTextures.value_or(java::Textures{});
         if (!play.ownTextures)
-            textures.slim = java::DefaultSlim(game.connectionState.playerUuid);
-        game.javaWorld.QueueSkin(game.connectionState.playerUuid, textures);
+            textures.slim = java::DefaultSlim(game.Connection().playerUuid);
+        game.javaWorld.QueueSkin(game.Connection().playerUuid, textures);
         world.serial = NextJavaWorld();
         play.joined = true;
         game.javaPlayer.SendClientSettings();
@@ -257,7 +257,7 @@ namespace perlin {
                 game.blockEntities.Clear();
             }
             game.entities.Clear();
-            game.entities.SetSelf(game.Movement().runtimeId, game.connectionState.playerUuid);
+            game.entities.SetSelf(game.Movement().runtimeId, game.Connection().playerUuid);
             world.haveWorldSpawn = false;
             for (const auto& [uuid, texture] : play.skinRequests) {
                 if (auto cached = play.skinCache.find(SkinCacheKey(texture)); cached != play.skinCache.end())

@@ -113,10 +113,10 @@ namespace perlin::debug {
             return;
         const auto now = Clock::now();
         if (live && now - state.rateAt >= std::chrono::seconds(1)) {
-            state.txRate = static_cast<int>(live->PacketsSent() - state.rateTx);
-            state.rxRate = static_cast<int>(live->PacketsReceived() - state.rateRx);
-            state.rateTx = live->PacketsSent();
-            state.rateRx = live->PacketsReceived();
+            state.txRate = static_cast<int>(live->Stats().txPackets - state.rateTx);
+            state.rxRate = static_cast<int>(live->Stats().ReceiveTotals().packets - state.rateRx);
+            state.rateTx = live->Stats().txPackets;
+            state.rateRx = live->Stats().ReceiveTotals().packets;
             state.rateAt = now;
         }
         // The text only changes at 10 Hz. Avoid OS process queries,
@@ -133,7 +133,7 @@ namespace perlin::debug {
             brand = live ? "unknown" : "none";
         d.version = std::string("Perlin ") + kVersion +
                     (live && live->gameEdition() == SessionEdition::Java
-                         ? " (Java " + live->GameVersion() + "/"
+                         ? " (Java " + live->Connection().gameVersion + "/"
                          : std::string(" (Bedrock ") + kBedrockVersion + "/") +
                     brand + ")";
         d.serverBrand = brand;

@@ -57,8 +57,7 @@ namespace perlin {
             return;
         }
         GameSession* live = OwnedSession();
-        inputManager.SetServerLocks(
-            live && live->GetState() == GameSession::State::InGame ? live->Player().InputLocks() : 0u);
+        inputManager.SetServerLocks(live && live->Connection().InGame() ? live->Player().InputLocks() : 0u);
         const LookDelta look =
             zoom.Update(dt, inputManager.IsDown(Action::Zoom), inputManager.Scroll(), inputManager.Look());
         {
@@ -229,7 +228,7 @@ namespace perlin {
     }
 
     void ClientApplication::updateServerCameraEffects() {
-        if (session && session->Transferring())
+        if (session && session->Connection().transferring)
             return;
         cameraDetached = false;
         GameSession* live = OwnedSession();

@@ -129,7 +129,7 @@ namespace perlin::worldview {
             handFrame.skins3d = options.skins3d;
             const LoadedSkin* handSkin = nullptr;
             if (live) {
-                const LoadedSkin& own = live->Skin();
+                const LoadedSkin& own = live->Connection().skin;
                 if (liveHandSkin.skinId != own.skinId || liveHandSkin.slimArms != own.slimArms) {
                     liveHandSkin = own;
                     ValidateSkinAlpha(liveHandSkin.skinRgba, liveHandSkin.skinWidth, liveHandSkin.skinHeight,

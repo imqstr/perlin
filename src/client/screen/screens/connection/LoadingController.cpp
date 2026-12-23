@@ -300,7 +300,7 @@ namespace perlin::screen {
         bool show = false;
         GameSession* session = ports.Session();
         const bool sessionReady = ports.SessionReady();
-        const bool transferring = session && session->Transferring();
+        const bool transferring = session && session->Connection().transferring;
         if (preview) {
             show = true;
             t.message = tr("progressScreen.title.downloading", "Downloading packs %1", {"3/25"});
@@ -308,8 +308,7 @@ namespace perlin::screen {
             t.detail = "40%  -  8.7 / 21.7 MB  -  262 KB/s";
         } else if (PERLIN_ENV("PERLIN_PREVIEW") && !session) {
             show = false;
-        } else if (!session || (!sessionReady && session->GetState() != GameSession::State::Failed) ||
-                   transferring) {
+        } else if (!session || (!sessionReady && !session->Connection().Failed()) || transferring) {
             show = true;
             if (session && session->Rules().waitsForSpawnTerrain) {
                 if (LevelRenderer* levelRenderer = ports.Level())
@@ -319,7 +318,8 @@ namespace perlin::screen {
                 loading.done = false;
             // A new connection has its own loading steps to show.
             loading.transition.End();
-            const GameSession::State st = session ? session->GetState() : GameSession::State::Disconnected;
+            const session::ConnectionStage st =
+                session ? session->Connection().stage.load() : session::ConnectionStage::Disconnected;
             const auto progress = session ? session->PackProgress() : PackDownloader::Progress{};
             const std::string hint = ports.StatusHint();
             const screen::ConnectionPorts::SingleplayerSetup setup =
@@ -331,11 +331,11 @@ namespace perlin::screen {
             } else if (!hint.empty()) {
                 t.message = lines.starting.Text();
                 t.detail = hint;
-            } else if (!session || st == GameSession::State::Disconnected) {
+            } else if (!session || st == session::ConnectionStage::Disconnected) {
                 t.message = tr("progressScreen.message.resourceLoading", "Loading Resources");
-            } else if (st == GameSession::State::Connecting) {
+            } else if (st == session::ConnectionStage::Connecting) {
                 t.message = lines.locating.Text();
-            } else if (st == GameSession::State::ResourcePacks) {
+            } else if (st == session::ConnectionStage::ResourcePacks) {
                 ComposePackProgressText(t, progress, now);
             } else {
                 t.message = lines.joining.Text();

@@ -115,7 +115,7 @@ namespace perlin::selftest {
     }
     void ReceiveGameMode(GameSession& session, ui::GameMode mode) {
         const proto::SetPlayerGameTypePacket packet{static_cast<proto::GameMode>(mode)};
-        const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+        const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
         session.InjectIncoming(packet.kId, net::Encode(packet));
     }
 
@@ -127,7 +127,7 @@ namespace perlin::selftest {
         proto::UpdateAttributesPacket packet;
         packet.runtimeEntityId = session.Movement().RuntimeId();
         packet.attributes.push_back(std::move(entry));
-        const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+        const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
         session.InjectIncoming(packet.kId, net::Encode(packet));
     }
 

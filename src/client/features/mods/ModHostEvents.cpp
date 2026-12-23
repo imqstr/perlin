@@ -563,7 +563,7 @@ namespace perlin {
             return;
         }
 
-        const bool connected = live && live->GetState() == GameSession::State::InGame;
+        const bool connected = live && live->Connection().InGame();
         if (connected != modWasConnected || (connected && modChannelSession != live)) {
             modChannelSession = connected ? live : nullptr;
             remoteApiRevision = 0;
@@ -571,7 +571,7 @@ namespace perlin {
             abi::EventConnection e;
             e.server = deps.options.server;
             if (!connected && deps.session) {
-                const auto info = deps.session->GetDisconnectInfo();
+                const auto info = deps.session->Connection().report.Disconnect();
                 e.message = info.message;
                 e.reason = static_cast<abi::DisconnectReason>(info.reason);
             }

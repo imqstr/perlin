@@ -106,7 +106,7 @@ namespace perlin {
                         shield = item.runtimeId;
                         break;
                     }
-                game.connectionState.SetShieldItem(shield);
+                game.Connection().SetShieldItem(shield);
                 net::context::UpdateBoundShieldItemID(shield);
                 net::context::SetShieldItemID(shield);
             }

@@ -381,9 +381,9 @@ namespace perlin {
         stopRenderThread();
         BedrockSamples::CancelRefresh();
         if (session)
-            session->CancelConnect();
+            session->Connection().Cancel();
         for (auto& old : retiredSessions)
-            old->CancelConnect();
+            old->Connection().Cancel();
         stopServices();
         if (samplesWorker)
             samplesWorker->Stop();

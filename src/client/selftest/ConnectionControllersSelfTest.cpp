@@ -480,7 +480,7 @@ namespace perlin::selftest {
                 t.Check(!r.loading.signature.contains("Logging in") &&
                             !r.loading.signature.contains("connect.authorizing"),
                         "local setup never advertises Microsoft login");
-                session.FailConnect("sign-in failed: stale diagnostic");
+                session.Connection().Fail("sign-in failed: stale diagnostic");
                 t.Check(r.disconnectController.Update(r.hud, 800, 600), "local failure opens disconnect");
                 t.Check(!r.disconnect.signature.contains("Couldn't sign in") &&
                             !r.disconnect.signature.contains("Check your internet connection"),
@@ -558,7 +558,7 @@ namespace perlin::selftest {
                 r.ports.session = &session;
                 r.ports.hint = "enter the sign-in code";
                 t.Check(r.loadingController.Update(r.hud, 800, 600), "sign-in opens the loading screen");
-                session.FailConnect(
+                session.Connection().Fail(
                     "sign-in failed: cannot reach Microsoft sign-in (Could not establish connection)");
                 t.Check(!r.loadingController.Update(r.hud, 800, 600), "failed sign-in ends loading");
                 t.Check(r.disconnectController.Update(r.hud, 800, 600),

@@ -13,7 +13,7 @@ namespace perlin {
         // A joined Java session whose packets are exchanged with the caller instead of a socket.
         static void OpenJava(java::GameSession& session, java::Connection::Sink sink) {
             const auto version = session.javaSession->Protocol();
-            session.connectionState.SetProtocol(static_cast<int>(version));
+            session.Connection().SetProtocol(static_cast<int>(version));
             session.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
             session.blockPalette.SetSequential(false);
             session.javaSession->OpenReplay("PerlinTest", "00000000-0000-0001-0000-000000000002",
@@ -26,7 +26,7 @@ namespace perlin {
             session.Movement().uniqueId = id;
         }
         static void SetPing(GameSession& session, float ms) {
-            session.networkStats.transportPingMs = ms;
+            session.Stats().transportPingMs = ms;
         }
         // Block packets are applied by the chunk worker.
         static void FinishBlockUpdates(bedrock::GameSession& session) {

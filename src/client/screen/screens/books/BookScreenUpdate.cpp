@@ -37,7 +37,7 @@ namespace perlin::screen {
             book.emplace();
             book->document = std::move(incoming);
             if (book->document.editable)
-                book->document.author = live->PlayerName();
+                book->document.author = live->Connection().playerName;
             if (book->document.editable && book->document.edition == perlin::book::Edition::Java)
                 book->Focus(0);
             model = {};

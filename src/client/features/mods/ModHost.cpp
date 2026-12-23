@@ -103,12 +103,12 @@ namespace perlin {
             if (modLive) {
                 const session::Vitals& v = modLive->Player().vitals;
                 p.runtimeId = modLive->Movement().RuntimeId();
-                p.name = modLive->PlayerName();
+                p.name = modLive->Connection().playerName;
                 p.flying = modLive->Player().IsFlying();
                 p.mayFly = modLive->Player().MayFly();
                 p.spectator = modLive->Spectator();
                 p.riding = modLive->Movement().RidingUid() != 0;
-                p.connected = modLive->GetState() == GameSession::State::InGame;
+                p.connected = modLive->Connection().InGame();
                 p.gameMode = static_cast<abi::GameMode>(modLive->GameType());
                 p.dimension = static_cast<abi::Dimension>(modLive->World().DimensionId());
                 p.permission = static_cast<abi::PermissionLevel>(
@@ -480,7 +480,7 @@ namespace perlin {
                 deps.frameStats().fps > 0 ? 1000.0f / static_cast<float>(deps.frameStats().fps) : 0.0f;
             s.screen = CurrentScreen();
             s.paused = deps.screenFlags().pause;
-            s.connected = modLive && modLive->GetState() == GameSession::State::InGame;
+            s.connected = modLive && modLive->Connection().InGame();
             s.hudHidden = !deps.options.showHud;
             s.debug = deps.frameStats().debugOn;
             s.server = deps.options.server;

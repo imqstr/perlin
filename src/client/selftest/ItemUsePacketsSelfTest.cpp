@@ -86,7 +86,7 @@ namespace {
         }
 
         template <class Packet> bool Inject(const Packet& packet) {
-            const net::context::ScopedSettings context({session.ServerProtocol(), -1});
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
             std::vector<uint8_t> bytes;
             const bool ok = net::EncodeChecked(packet, bytes);
             check.Check(ok, "incoming item fixture encodes for the selected profile");

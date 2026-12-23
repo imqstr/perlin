@@ -89,8 +89,9 @@ namespace perlin {
                 if (!std::isfinite(p.position->x) || !std::isfinite(p.position->y) ||
                     !std::isfinite(p.position->z)) {
                     const char* error = "Invalid PlayerLocation coordinates";
-                    game.SetDisconnectInfo(static_cast<int>(DisconnectFailReason::BadPacket), error, false);
-                    game.FailConnect(error);
+                    game.Connection().report.SetDisconnect(static_cast<int>(DisconnectFailReason::BadPacket),
+                                                           error, false);
+                    game.Connection().Fail(error);
                     return;
                 }
                 position = glm::vec3{p.position->x, p.position->y, p.position->z};

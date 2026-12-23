@@ -262,7 +262,7 @@ namespace perlin {
                 closeWanted = false;
                 close = true;
             } else {
-                drag = queue.front().drag && game.ServerProtocol() >= kCursorDragProtocol;
+                drag = queue.front().drag && game.Connection().Protocol() >= kCursorDragProtocol;
                 do {
                     const Action run = std::move(queue.front().run);
                     queue.pop_front();

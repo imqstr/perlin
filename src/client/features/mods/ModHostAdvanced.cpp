@@ -239,8 +239,8 @@ namespace perlin {
             if (!modLive)
                 return Status::Unavailable;
             std::vector<abi::PacketCount> list;
-            for (const auto& [id, n] : modLive->PacketCounts())
-                list.push_back({id, n});
+            for (const auto& [id, n] : modLive->Stats().PacketCounts())
+                list.push_back({id, static_cast<uint32_t>(n)});
             w.write(list);
             return Status::Ok;
         });

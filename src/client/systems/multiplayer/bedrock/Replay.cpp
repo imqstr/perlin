@@ -29,11 +29,11 @@ namespace perlin {
         Movement().ResetSeat();
         ResetSessionItems();
         observers.replayMode = true;
-        playerName = name;
+        Connection().playerName = name;
         Movement().runtimeId = localRuntimeId;
-        connectionState.codec.store({protocol, -1});
+        Connection().codec.store({protocol, -1});
         net::context::SetProtocol(protocol);
-        state = State::InGame;
+        Connection().stage = perlin::session::ConnectionStage::InGame;
         netLevel.EnableUndo(kReplayUndoBytes);
     }
 

@@ -148,7 +148,7 @@ namespace perlin::screen {
             m.Toggle(i18n::TrOr("perlin.options.joinOlderServers", "Join Older Servers"),
                      options.joinOlderServers);
             if (live)
-                live->SetJoinOlderServers(options.joinOlderServers);
+                live->Connection().joinOlderServers = options.joinOlderServers;
         }
 
         void AddVideoLighting(OptionsModel& m, Options& options) {

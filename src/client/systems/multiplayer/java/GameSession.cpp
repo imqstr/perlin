@@ -41,13 +41,13 @@ namespace perlin {
     }
 
     void java::GameSession::Disconnect() {
-        state = State::Disconnected;
+        Connection().stage = perlin::session::ConnectionStage::Disconnected;
         if (javaPlay.Transport())
             javaPlay.Transport()->Close();
     }
 
     void java::GameSession::Update() {
-        if (!Cancelled())
+        if (!Connection().Cancelled())
             javaPlay.Update();
     }
 
@@ -103,7 +103,7 @@ namespace perlin {
 
     session::ScoreboardView java::GameSession::ReadScoreboard() const {
         std::string objective = ServerUi().sidebarObjective;
-        if (const auto* team = javaPlay.teams.Find(playerName);
+        if (const auto* team = javaPlay.teams.Find(Connection().playerName);
             team && team->color >= 0 && team->color <= 15) {
             const auto& colored = javaPlay.displayObjectives[3 + team->color];
             if (!colored.empty())
@@ -156,7 +156,7 @@ namespace perlin {
         book.modified = texts != book.pages || sign;
         book.pages = std::move(texts);
         book.title = document.title;
-        if (const auto packet = javaSession->EncodeBook(book, open.slot, sign, playerName))
+        if (const auto packet = javaSession->EncodeBook(book, open.slot, sign, Connection().playerName))
             return javaSession->SendNative(*packet);
         return true;
     }
@@ -230,10 +230,10 @@ namespace perlin {
     void java::GameSession::BeginReplay(const std::string& name, const std::string& uuid,
                                         uint64_t localRuntimeId) {
         observers.replayMode = true;
-        playerName = name;
+        Connection().playerName = name;
         Movement().runtimeId = localRuntimeId;
         javaPlay.OpenReplay(name, uuid);
-        state = State::InGame;
+        Connection().stage = perlin::session::ConnectionStage::InGame;
         netLevel.EnableUndo(kReplayUndoBytes);
     }
 

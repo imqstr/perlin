@@ -238,8 +238,8 @@ namespace perlin {
 
     void bedrock::ChunkPipeline::PumpRequests(int budget) {
         constexpr size_t kMaxBatch = 32;
-        if (game.Cancelled() || game.connectionState.transferring || game.connectionState.transferRequested ||
-            game.state != GameSession::State::InGame)
+        if (game.Connection().Cancelled() || game.Connection().transferring ||
+            game.Connection().transferRequested || !game.Connection().InGame())
             return;
         const auto now = std::chrono::steady_clock::now();
         // Timeouts are measured in seconds. Avoid contending with chunk
@@ -364,7 +364,7 @@ namespace perlin {
             seen.results[1], seen.results[2], seen.results[3], seen.results[4], seen.results[5],
             seen.results[6], seen.results[7], pending, distant, game.netLevel.lodOnlyCount.load(), active,
             game.blockPalette.Count(), statBlobHit.load(), statBlobMiss.load(),
-            game.networkStats.rxWireBytes / 1024);
+            game.Stats().rxWireBytes / 1024);
     }
 
 }

@@ -433,7 +433,7 @@ namespace perlin {
         // without a team the player must be visible and carry no passenger.
         const auto* team = play.teams.Find(e.name);
         if (team) {
-            if (!play.teams.NameVisible(e.name, game.playerName, false))
+            if (!play.teams.NameVisible(e.name, game.Connection().playerName, false))
                 return std::nullopt;
         } else if (ridden || (e.HiddenByMetadata() && game.GameType() != 6))
             return std::nullopt;
@@ -607,7 +607,7 @@ namespace perlin {
             if (p.uuid == uuid)
                 p.skin = data;
         game.entities.SetSkin(uuid, data);
-        if (uuid == game.connectionState.playerUuid && !game.javaPlay.localAppearance &&
+        if (uuid == game.Connection().playerUuid && !game.javaPlay.localAppearance &&
             !data->skinRgba.empty()) {
             LoadedSkin loaded;
             loaded.skinWidth = data->skinWidth;
@@ -619,7 +619,7 @@ namespace perlin {
             loaded.slimArms = data->slim;
             loaded.skinId = data->skinId;
             loaded.capeId = data->capeRgba.empty() ? "" : std::to_string(data->serial);
-            game.SetSkin(std::move(loaded));
+            game.Connection().skin = std::move(loaded);
         }
     }
 
@@ -654,7 +654,7 @@ namespace perlin {
             return req.uuid == uuid;
         });
         if (play.skinQueue.size() < 512) {
-            if (uuid == game.connectionState.playerUuid)
+            if (uuid == game.Connection().playerUuid)
                 play.skinQueue.push_front({uuid, textures});
             else
                 play.skinQueue.push_back({uuid, textures});
@@ -723,7 +723,7 @@ namespace perlin {
     }
 
     bool java::WorldActions::Allied(const std::string& member) const {
-        const auto* own = game.javaPlay.teams.Find(game.playerName);
+        const auto* own = game.javaPlay.teams.Find(game.Connection().playerName);
         return own && game.javaPlay.teams.Find(member) == own;
     }
 }

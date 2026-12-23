@@ -80,7 +80,7 @@ namespace perlin {
                                               const json::Value& value) {
         // Older protocols name the store, property and path separately; their
         // data store packets do not carry over to the variable form.
-        if (ServerProtocol() > 0 && ServerProtocol() < kBedrockProtocol)
+        if (Connection().Protocol() > 0 && Connection().Protocol() < kBedrockProtocol)
             return false;
         const std::string store = screen.StoreName();
         ServerboundDataStorePacket p;
@@ -229,8 +229,8 @@ namespace perlin {
         packet.inventorySlot = open.slot;
         packet.type = proto::BookEditPacketType::Sign;
         packet.title = document.title;
-        packet.author = playerName;
-        packet.xuid = connectionState.onlineCreds.xuid;
+        packet.author = Connection().playerName;
+        packet.xuid = Connection().onlineCreds.xuid;
         return open.world == worldState.Serial() && Send(packet);
     }
 }

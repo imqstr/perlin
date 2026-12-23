@@ -263,7 +263,7 @@ namespace perlin::screen {
             return preview;
         if (live->gameEdition() == SessionEdition::Bedrock)
             return bedrock;
-        switch (static_cast<java::Version>(live->ServerProtocol())) {
+        switch (static_cast<java::Version>(live->Connection().Protocol())) {
         case java::Version::Release1122:
             return java1122;
         case java::Version::Release1201:

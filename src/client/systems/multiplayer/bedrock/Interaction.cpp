@@ -324,7 +324,7 @@ namespace perlin {
         u.playerPos = game.Movement().HeadPos(eye);
         u.clickPos = {0, 0, 0};
         u.blockRuntimeId = 0;
-        if (game.ServerProtocol() == 2193) {
+        if (game.Connection().Protocol() == 2193) {
             // The matched client transaction serializer leaves descriptor
             // includeNetIds false. The local predicted stack keeps its even
             // legacy ID for subsequent ItemStackRequests; only these outgoing
@@ -407,7 +407,7 @@ namespace perlin {
         jab.clickPos = clickPos;
         jab.blockRuntimeId = 0;
         jab.clientPrediction = TransactionUseItemClientPrediction::Failure;
-        if (game.ServerProtocol() == 2193) {
+        if (game.Connection().Protocol() == 2193) {
             jab.heldItem.hasStackId = false;
             jab.heldItem.stackId.reset();
         }
@@ -424,7 +424,7 @@ namespace perlin {
                                      : game.inventoryState.inventoryRaw[selected];
         r.hand = game.useOffhand ? 1 : 0;
         // Match the held-item descriptor policy used by ClickAir in this profile.
-        if (game.ServerProtocol() == 2193) {
+        if (game.Connection().Protocol() == 2193) {
             r.heldItem.hasStackId = false;
             r.heldItem.stackId.reset();
         }
@@ -775,7 +775,8 @@ namespace perlin {
             // An answer needs a round trip; the margin allows for a ping that just dropped. Until then,
             // a state that a prediction replaced is old news: placing an anchor and charging it at once
             // must not show it empty again in between.
-            const std::chrono::duration<float, std::milli> soonestAnswer(game.TransportPingMs() * 0.75f);
+            const std::chrono::duration<float, std::milli> soonestAnswer(
+                game.Stats().transportPingMs.load(std::memory_order_relaxed) * 0.75f);
             if (newest != places.rend() && id != newest->id &&
                 std::chrono::steady_clock::now() - newest->at < soonestAnswer) {
                 const auto replaced = std::ranges::find_if(places, [&](const auto& p) {

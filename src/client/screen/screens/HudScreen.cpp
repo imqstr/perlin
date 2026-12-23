@@ -337,7 +337,7 @@ namespace perlin::screen {
                 assets.SetHead(key, ui::DefaultHeadTexture());
             }
             const bool perlinUser =
-                (p.skin && brand::IsPerlinSkinId(p.skin->skinId)) || p.name == live.PlayerName();
+                (p.skin && brand::IsPerlinSkinId(p.skin->skinId)) || p.name == live.Connection().playerName;
             s.tabEntries.push_back({p.javaDisplayName.value_or(p.name), key,
                                     perlinUser ? badgeKey : std::string(), p.javaLatency,
                                     p.javaGameMode == 3});
@@ -435,7 +435,7 @@ namespace perlin::screen {
             return;
         FillHudVitals(s, *live);
         s.aimsAtEntity = aimHit && aimHit->kind == AimHit::Kind::Entity;
-        ui::SetTooltipJavaProtocol(s.style == ui::HudStyle::Java ? live->ServerProtocol() : 0);
+        ui::SetTooltipJavaProtocol(s.style == ui::HudStyle::Java ? live->Connection().Protocol() : 0);
         const bool attackIndicator = live->Rules().attackCooldown;
         // GuiIngame.renderHotbar / Gui.renderHotbar: drawn with the hotbar in any perspective
         // while the strength (partial tick 0) is below 1.

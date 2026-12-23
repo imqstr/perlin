@@ -191,7 +191,7 @@ namespace perlin::interaction {
     }
 
     JavaInteraction& Player::Java(GameSession& live) {
-        const auto version = static_cast<java::Version>(live.ServerProtocol());
+        const auto version = static_cast<java::Version>(live.Connection().Protocol());
         if (!javaClicks || javaClicks->version != version)
             javaClicks = JavaInteraction::create(version, *this,
                                                  {input, inputManager, player, entityRenderer, handRenderer,

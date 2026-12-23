@@ -53,8 +53,7 @@ namespace perlin {
 #ifdef PERLIN_SINGLEPLAYER
         GameSession* live = OwnedSession();
         const bool localWorld = inSingleplayer && live && !live->IsReplay() &&
-                                live->Loading().Initialized() &&
-                                live->GetState() == GameSession::State::InGame;
+                                live->Loading().Initialized() && live->Connection().InGame();
         const bool paused = localWorld && pause.IsOpen();
         const bool applied = singleplayerServer.SetPaused(paused) && paused;
         if (live)
@@ -427,8 +426,8 @@ namespace perlin {
         auto& mouseMods = mods::ModManager::Instance();
         inputManager.SetPluginGrab(mouseMods.GrabsMouse(), mouseMods.GrabsKeyboard());
         const GameSession* live = OwnedSession();
-        if (input.Captured() && live && live->GetState() == GameSession::State::InGame &&
-            !replayCtl.Playing() && mouseMods.WantsEvent(abi::Event::MouseButton)) {
+        if (input.Captured() && live && live->Connection().InGame() && !replayCtl.Playing() &&
+            mouseMods.WantsEvent(abi::Event::MouseButton)) {
             inputManager.Poll([&](int button, bool down, float x, float y) {
                 abi::EventMouseButton event;
                 event.button = button;
