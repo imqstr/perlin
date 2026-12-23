@@ -34,6 +34,8 @@ namespace perlin::replay {
         };
         bool StartRecording(const LiveInfo& info, const std::string& perlinVersion, std::string& error);
         bool StopRecording(std::string& outPath, std::string& error);
+        // Where the running recording collects its terrain blobs. Close the file before stopping.
+        static std::string RecordingBlobPath();
         bool Recording() const {
             return recorder.Active();
         }

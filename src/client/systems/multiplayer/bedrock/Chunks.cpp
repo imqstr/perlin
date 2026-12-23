@@ -451,13 +451,27 @@ namespace perlin {
         }
     }
 
+    bool bedrock::ChunkPipeline::FindBlob(uint64_t hash, std::vector<uint8_t>& out) {
+        const auto& replayBlobs = game.observers.replayBlobs;
+        return (replayBlobs && replayBlobs->Get(hash, out)) || BlobCache::Instance().Get(hash, out);
+    }
+
+    void bedrock::ChunkPipeline::KeepBlob(uint64_t hash, const std::vector<uint8_t>& blob) {
+        auto& observers = game.observers;
+        std::lock_guard lock(observers.blobMutex);
+        observers.usedBlobs.insert(hash);
+        if (observers.recordedBlobs)
+            observers.recordedBlobs->Put(hash, blob.data(), blob.size());
+    }
+
     bool bedrock::ChunkPipeline::LoadBlobs(BlobWait& wait, std::vector<uint64_t>& missing,
                                            std::vector<uint64_t>& have) {
         wait.parts.assign(wait.hashes.size(), {});
         wait.filled.assign(wait.hashes.size(), false);
         wait.missing = 0;
         for (size_t i = 0; i < wait.hashes.size(); i++) {
-            if (BlobCache::Instance().Get(wait.hashes[i], wait.parts[i])) {
+            if (FindBlob(wait.hashes[i], wait.parts[i])) {
+                KeepBlob(wait.hashes[i], wait.parts[i]);
                 wait.filled[i] = true;
                 have.push_back(wait.hashes[i]);
             } else {
@@ -554,9 +568,12 @@ namespace perlin {
         if (generation != game.netLevel.IngestGeneration())
             return;
         std::vector<BlobWait> ready;
-        for (const Blob& blob : pkt.blobs)
-            BlobCache::Instance().Put(blob.hash, blob.payload.data(), blob.payload.size());
-        BlobCache::Instance().Flush();
+        BlobCache& cache = BlobCache::Instance();
+        for (const Blob& blob : pkt.blobs) {
+            KeepBlob(blob.hash, blob.payload);
+            cache.Put(blob.hash, blob.payload.data(), blob.payload.size());
+        }
+        cache.Flush();
         {
             std::lock_guard commitLock(commitMutex);
             if (generation != game.netLevel.IngestGeneration())

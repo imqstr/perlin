@@ -166,6 +166,22 @@ int main(int argc, char** argv) {
     CHECK(quick.chunks.size() == c.Meta().chunks.size());
 
     {
+        // Terrain collected while recording belongs to the replay, and a recording without any has none.
+        const fs::path work = base / "blob_work";
+        fs::create_directories(work, ec);
+        const std::string packed = (base / "blobs.perlinreplay").string(), out = (base / "out.bin").string();
+        CHECK(PackArchive(work.string(), Metadata{}, {}, packed, error));
+        Reader without;
+        CHECK(without.Open(packed, error) && !without.ExtractFile(kBlobFile, out));
+        std::ofstream(work / kBlobFile, std::ios::binary) << "terrain";
+        CHECK(PackArchive(work.string(), Metadata{}, {}, packed, error));
+        Reader with;
+        CHECK(with.Open(packed, error) && with.ExtractFile(kBlobFile, out));
+        std::string text;
+        std::ifstream(out, std::ios::binary) >> text;
+        CHECK(text == "terrain");
+    }
+    {
         const size_t chunkCount = c.Meta().chunks.size();
         c.Close();
         again.Close();

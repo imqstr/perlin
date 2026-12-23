@@ -59,6 +59,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <future>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -428,6 +429,11 @@ namespace perlin {
         // While set, a change of dimension leaves the blocks alone: the world was kept from later on in
         // the replay, and these packets only catch the rest of the session up with it.
         void ReplayRetainWorld(bool retain);
+        // Stores the terrain blobs received from now on, and copies the earlier ones in the background.
+        // The file is complete once the copy is done, the recording stopped and the store released.
+        [[nodiscard]] std::future<void> StartRecordingBlobs(std::shared_ptr<BlobCache> store);
+        void StopRecordingBlobs();
+        void SetReplayBlobs(std::shared_ptr<BlobCache> store);
         bool IsReplay() const;
         void ReplayEpoch(int64_t epoch);
         bool ReplayCanRewind(int64_t epoch) const;

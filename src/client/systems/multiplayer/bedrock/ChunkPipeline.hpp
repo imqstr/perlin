@@ -187,6 +187,8 @@ namespace perlin::bedrock {
         void DropSlot(const bedrock::SubChunkQueue::Key& key, std::vector<std::pair<int, int>>& completed);
         void FinishColumns(const std::vector<std::pair<int, int>>& columns);
         void LogChunkStats();
+        bool FindBlob(uint64_t hash, std::vector<uint8_t>& out);
+        void KeepBlob(uint64_t hash, const std::vector<uint8_t>& blob);
         bool LoadBlobs(BlobWait& wait, std::vector<uint64_t>& missing, std::vector<uint64_t>& have);
         void SendBlobStatus(const std::vector<uint64_t>& missing, const std::vector<uint64_t>& have);
         void HandleCachedColumn(const proto::LevelChunkPacket& packet, const ChunkLoadContext& context);

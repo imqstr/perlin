@@ -47,7 +47,7 @@ namespace perlin {
         return cache;
     }
 
-    BlobCache::BlobCache(std::string cachePath) : path(std::move(cachePath)) {}
+    BlobCache::BlobCache(std::string cachePath, WhenFull full) : path(std::move(cachePath)), whenFull(full) {}
 
     bool BlobCache::Usable() {
         std::lock_guard lock(mutex);
@@ -139,7 +139,7 @@ namespace perlin {
         OpenLocked();
         if (!usable || index.contains(hash))
             return;
-        if (end + kRecordHeader + size > kCapBytes)
+        if (whenFull == WhenFull::StartOver && end + kRecordHeader + size > kCapBytes)
             ResetLocked();
         uint8_t head[kRecordHeader];
         const uint32_t check = BlobChecksum(data, size);
@@ -156,6 +156,13 @@ namespace perlin {
         }
         index[hash] = {end + kRecordHeader, static_cast<uint32_t>(size), check};
         end += kRecordHeader + size;
+    }
+
+    void BlobCache::CopyTo(BlobCache& target, const std::vector<uint64_t>& hashes) {
+        std::vector<uint8_t> blob;
+        for (const uint64_t hash : hashes)
+            if (Get(hash, blob))
+                target.Put(hash, blob.data(), blob.size());
     }
 
     void BlobCache::Flush() {

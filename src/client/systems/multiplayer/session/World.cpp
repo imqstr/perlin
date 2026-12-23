@@ -76,6 +76,10 @@ namespace perlin {
         }
         chunkPipeline.ResetTracking();
         chunkPipeline.ClearBlobWaits();
+        {
+            std::lock_guard lock(observers.blobMutex);
+            observers.usedBlobs.clear();
+        }
 
         std::lock_guard requestLock(loadProgress.reqMutex);
         loadProgress.seenColumns.clear();

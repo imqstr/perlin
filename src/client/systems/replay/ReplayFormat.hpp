@@ -18,6 +18,8 @@ namespace perlin::replay {
     inline constexpr int kFormatVersion = 2;
     inline constexpr int kBedrockFormatVersion = 1;
     inline constexpr const char* kExtension = ".perlinreplay";
+    // The terrain that chunk packets only name by hash, in the format of the chunk cache.
+    inline constexpr const char* kBlobFile = "blobs.bin";
 
     enum class Dir : uint8_t { ToClient = 0, ToServer = 1, Snapshot = 2 };
 
@@ -156,6 +158,7 @@ namespace perlin::replay {
         }
         bool LoadChunk(size_t index, std::vector<Record>& out, std::string& error);
         std::string ReadFile(const std::string& name);
+        bool ExtractFile(const std::string& name, const std::string& diskPath);
         const std::string& Path() const {
             return path;
         }

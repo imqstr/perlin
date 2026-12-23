@@ -1,5 +1,6 @@
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/Check.hpp"
+#include "client/selftest/TestEnvironment.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/CustomBlocks.hpp"
 #include "util/VarInt.hpp"
@@ -33,6 +34,13 @@ namespace perlin {
         static size_t PendingBlobs(GameSession& session) {
             std::lock_guard lock(session.chunkPipeline.blobMutex);
             return session.chunkPipeline.blobWaits.size();
+        }
+        static std::vector<uint64_t> UsedBlobs(GameSession& session) {
+            std::lock_guard lock(session.observers.blobMutex);
+            std::vector<uint64_t> used(session.observers.usedBlobs.begin(),
+                                       session.observers.usedBlobs.end());
+            std::ranges::sort(used);
+            return used;
         }
         static bool ExpireBlobs(GameSession& session) {
             {
@@ -517,6 +525,44 @@ namespace perlin::selftest {
             rig.Blob(hash + 4, Subchunk(-4, 111));
             check.Check(rig.At(3, -4, 0) == local(110),
                         "a late cached column cannot erase a newer whole-column replacement");
+
+            {
+                // A server that knows the client's cache only names the terrain, so a recording has to
+                // store it for players who do not have it.
+                TempDataDir folder;
+                const auto store = [&](const char* name) {
+                    return std::make_shared<BlobCache>((folder.Path() / name).string(),
+                                                       BlobCache::WhenFull::Grow);
+                };
+                const auto recorded = store("recorded.bin");
+                Rig live(check, protocol);
+                live.PendingColumn(0, 0, 901, 1);
+                live.Blob(901, Subchunk(-4, 113));
+                live.session.StartRecordingBlobs(recorded).wait();
+                live.PendingColumn(1, 0, 902, 1);
+                live.Blob(902, Subchunk(-4, 114));
+                live.session.StopRecordingBlobs();
+                live.PendingColumn(2, 0, 903, 1);
+                live.Blob(903, Subchunk(-4, 115));
+                const auto used = ChunkPipelineTestAccess::UsedBlobs(live.session);
+                check.Check(used == std::vector<uint64_t>{901, 902, 903},
+                            "a session knows which blobs its terrain came from");
+                std::vector<uint8_t> blob;
+                check.Check(!recorded->Get(901, blob) && recorded->Get(902, blob) &&
+                                blob == Subchunk(-4, 114) && !recorded->Get(903, blob),
+                            "a recording stores the blobs that arrive while it runs");
+                const auto complete = store("complete.bin");
+                recorded->CopyTo(*complete, used);
+                check.Check(complete->Get(902, blob) && !complete->Get(901, blob),
+                            "copying skips blobs the source does not have");
+
+                Rig replay(check, protocol);
+                replay.session.SetReplayBlobs(recorded);
+                replay.PendingColumn(1, 0, 902, 1);
+                check.Check(ChunkPipelineTestAccess::PendingBlobs(replay.session) == 0 &&
+                                replay.At(1, -4, 0) == local(114),
+                            "a replay loads the terrain stored with it");
+            }
 
             rig.PendingColumn(4, 0, hash + 5, 2);
             rig.Send(Reply(4, -4, 0, Subchunk(-4, 112)));

@@ -259,11 +259,12 @@ namespace perlin {
             return;
         particleLevel = nullptr;
         const uint64_t gen = ++connectGeneration;
+        // Needs the session it recorded.
+        replayStudio.FinishRecording("the connection was reset");
         if (session) {
             session->CancelConnect();
             retiredSessions.push_back(std::move(session));
         }
-        replayStudio.FinishRecording("the connection was reset");
         chat.Clear();
         configureSession(signaling);
         // Covers direct CLI joins and retries as well as the server browser.

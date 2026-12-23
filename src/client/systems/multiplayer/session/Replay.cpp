@@ -54,6 +54,24 @@ namespace perlin {
         return true;
     }
 
+    std::future<void> GameSession::StartRecordingBlobs(std::shared_ptr<BlobCache> store) {
+        std::lock_guard lock(observers.blobMutex);
+        observers.recordedBlobs = store;
+        std::vector<uint64_t> earlier(observers.usedBlobs.begin(), observers.usedBlobs.end());
+        return std::async(std::launch::async, [store = std::move(store), earlier = std::move(earlier)] {
+            BlobCache::Instance().CopyTo(*store, earlier);
+        });
+    }
+
+    void GameSession::StopRecordingBlobs() {
+        std::lock_guard lock(observers.blobMutex);
+        observers.recordedBlobs.reset();
+    }
+
+    void GameSession::SetReplayBlobs(std::shared_ptr<BlobCache> store) {
+        observers.replayBlobs = std::move(store);
+    }
+
     void GameSession::ReplayRetainWorld(bool retain) {
         observers.worldRetained = retain;
     }

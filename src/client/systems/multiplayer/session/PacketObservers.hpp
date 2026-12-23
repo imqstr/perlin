@@ -1,10 +1,13 @@
 #pragma once
 #include "client/systems/model/PacketRecording.hpp"
+#include "client/systems/multiplayer/BlobCache.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "network/bedrock/PacketDispatcher.hpp"
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <mutex>
+#include <unordered_set>
 #include <vector>
 
 namespace perlin::session {
@@ -18,6 +21,12 @@ namespace perlin::session {
         std::atomic<bool> sentTapActive{false};
         std::mutex tapMutex;
         std::atomic<bool> tapActive{false};
+        // Servers with a client cache send the hashes of terrain the player already has. A recording
+        // stores the blobs behind them, and a replay reads them from there.
+        std::mutex blobMutex;
+        std::unordered_set<uint64_t> usedBlobs;
+        std::shared_ptr<BlobCache> recordedBlobs;
+        std::shared_ptr<BlobCache> replayBlobs; // set before the replay starts
         bool replayMode = false;
         bool worldRetained = false;
         net::PacketDispatcher replayClientDispatcher;

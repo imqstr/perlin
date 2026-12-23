@@ -71,6 +71,7 @@ namespace perlin::replay {
                 session->javaScreens.ProvidePack(replayJavaPack);
         } else {
             session->BeginReplayMode(name, meta.localRuntimeId, meta.protocol);
+            session->SetReplayBlobs(replayBlobs);
         }
         session->SetChunkRadius(options.renderDistance);
         if (meta.Java())
@@ -78,6 +79,42 @@ namespace perlin::replay {
         session->SetMaxViewDistance(std::max(32, options.renderDistance));
         session->SetPackDirectory(paths::DataDir() + "/server_packs");
         sessionReady = true;
+    }
+
+    // Unpacks the terrain a recording stored next to its packets. The copy goes away with the last session
+    // that reads it.
+    void Studio::OpenReplayBlobs() {
+        constexpr std::string_view prefix = "replay_blobs_";
+        replayBlobs.reset();
+        const fs::path dir = fs::path(paths::DataDir()) / "cache";
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        // A crash leaves its copy behind. A recent one may belong to another running Perlin.
+        const auto yesterday = fs::file_time_type::clock::now() - std::chrono::days(1);
+        for (const auto& old : fs::directory_iterator(dir, ec))
+            if (old.path().filename().string().starts_with(prefix) && old.last_write_time(ec) < yesterday)
+                fs::remove(old.path(), ec);
+
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const fs::path path = dir / (std::string(prefix) + std::to_string(stamp) + ".bin");
+        const auto discard = [path](BlobCache* blobs) {
+            delete blobs;
+            std::error_code ignored;
+            fs::remove(path, ignored);
+        };
+        if (replayCtl.GetReader()->ExtractFile(kBlobFile, path.string()))
+            replayBlobs = {new BlobCache(path.string(), BlobCache::WhenFull::Grow), discard};
+        else
+            fs::remove(path, ec);
+    }
+
+    // Closes the file by letting go of every reference to it.
+    void Studio::FinishRecordingBlobs() {
+        if (session)
+            session->StopRecordingBlobs();
+        if (blobCopy.valid())
+            blobCopy.wait();
+        blobCopy = {};
     }
 
     // The login packet needs them, and the renderer may still be starting.
@@ -151,6 +188,7 @@ namespace perlin::replay {
         replayUi = ReplayUi{};
         ReleaseCameraInput();
         MountPacks();
+        OpenReplayBlobs();
         entityRenderer.ResetReplayViews();
         SimClock::EnterVirtual();
         replayTickClock.Reset(0);
@@ -189,6 +227,7 @@ namespace perlin::replay {
             replayUi.dirty = false;
         }
         replayCtl.Close();
+        replayBlobs.reset();
         SimClock::ExitVirtual();
         replayUi = ReplayUi{};
         editorUi = EditorUi{};
@@ -693,6 +732,9 @@ namespace perlin::replay {
                 info.packs.push_back({pf.path, pf.fileName, pf.uuid, pf.key});
             std::string error;
             if (replayCtl.StartRecording(info, kVersion, error)) {
+                if (!info.java)
+                    blobCopy = session->StartRecordingBlobs(std::make_shared<BlobCache>(
+                        ReplayController::RecordingBlobPath(), BlobCache::WhenFull::Grow));
                 chat.AddMessage("\xC2\xA7"
                                 "aReplay recording started",
                                 hudTicks);
@@ -718,6 +760,7 @@ namespace perlin::replay {
             if (const std::string pack = session->javaScreens.PackPath(); !pack.empty())
                 replayCtl.AddRecordingPack({pack, std::filesystem::path(pack).filename().string(), {}, {}});
         }
+        FinishRecordingBlobs();
         std::string path, error;
         if (replayCtl.StopRecording(path, error)) {
             lastRecordingPath = path;

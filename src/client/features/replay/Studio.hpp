@@ -34,6 +34,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -183,6 +184,8 @@ namespace perlin::replay {
         void MakeSession();
         void MountPacks();
         bool PrepareJavaBiomes();
+        void OpenReplayBlobs();
+        void FinishRecordingBlobs();
         void ExitPlayback(ui::Hud& hud);
         void ReleaseCameraInput();
         uint8_t EditorTracks() const;
@@ -320,6 +323,8 @@ namespace perlin::replay {
         float replayActorDelta = 0.0f;
         double replayWorldFromMs = 0;
         std::string replayJavaPack; // the server pack stored in a Java replay
+        std::shared_ptr<BlobCache> replayBlobs;
+        std::future<void> blobCopy;
         bool javaBiomesNamed = false;
 
         struct ExportUi {

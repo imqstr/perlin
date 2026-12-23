@@ -744,6 +744,8 @@ namespace perlin::replay {
         for (const ChunkInfo& c : meta.chunks)
             ok = ok && mz_zip_writer_add_file(&za, c.file.c_str(), (dir + "/" + c.file).c_str(), nullptr, 0,
                                               MZ_DEFAULT_LEVEL);
+        if (const std::string blobs = dir + "/" + kBlobFile; fs::exists(blobs, ec))
+            ok = ok && mz_zip_writer_add_file(&za, kBlobFile, blobs.c_str(), nullptr, 0, MZ_BEST_SPEED);
         if (!thumbnail.empty())
             ok = ok && mz_zip_writer_add_mem(&za, "thumbnail.png", thumbnail.data(), thumbnail.size(),
                                              MZ_NO_COMPRESSION);
@@ -866,6 +868,13 @@ namespace perlin::replay {
         if (!ExtractAll(holder->za, name, data))
             return {};
         return std::string(data.begin(), data.end());
+    }
+
+    bool Reader::ExtractFile(const std::string& name, const std::string& diskPath) {
+        if (!zip)
+            return false;
+        auto* holder = static_cast<ZipHolder*>(zip.get());
+        return mz_zip_reader_extract_file_to_file(&holder->za, name.c_str(), diskPath.c_str(), 0);
     }
 
     namespace {

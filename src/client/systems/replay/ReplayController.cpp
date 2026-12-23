@@ -106,6 +106,10 @@ namespace perlin::replay {
             info.snapshotMs, kSnapshotByteLimit);
     }
 
+    std::string ReplayController::RecordingBlobPath() {
+        return WorkDir() + "/" + kBlobFile;
+    }
+
     bool ReplayController::StopRecording(std::string& outPath, std::string& error) {
         if (!recorder.Active()) {
             error = "not recording";
