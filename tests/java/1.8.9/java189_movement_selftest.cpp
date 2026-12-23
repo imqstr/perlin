@@ -1222,7 +1222,7 @@ int main() {
     s.vx = .45;
     s.vy = 0;
     s.fallDistance = 9;
-    Move(s, w, s.vx, 0, 0, false, false, false);
+    Move(s, w, s.vx, 0, 0, false, false, true);
     Check(s.inWater && s.vx == .45 && s.fallDistance == 0, "flight enters water without current push");
     w.blocks.clear();
     s = Player(.5, 10, .5);

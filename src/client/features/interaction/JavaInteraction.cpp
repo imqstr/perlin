@@ -631,9 +631,10 @@ namespace perlin::interaction {
     // uses rotationYawHead, so the yaw is the one last reported to the server, while the pitch is
     // already the current one. Entities are where the previous tick left them.
     void Player::AimJavaTick(GameSession& live) {
+        // Placement checks read these too, whichever way the target is picked.
+        live.Entities().Snapshot(javaTickEntities);
         if (input.TouchInteract() || !view.previewLevel)
             return; // Touch aim belongs to the frame that received the touch.
-        live.Entities().Snapshot(javaTickEntities);
         const float yaw = -player.JavaHeadYaw() * 0.017453292f - 3.1415927f;
         const float pitch = -player.JavaPitch() * 0.017453292f;
         const float level = -JavaCos(pitch);
