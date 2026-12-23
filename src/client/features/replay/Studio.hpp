@@ -159,6 +159,10 @@ namespace perlin::replay {
         float ActorFrameDelta() const {
             return replayActorDelta;
         }
+        // Game ticks played by the last step, none while it catches up with a seek.
+        int ActorTicks() const {
+            return replaySeeking ? 0 : replayActorTicks;
+        }
         // The last step only caught up with a seek.
         bool Seeking() const {
             return replaySeeking;
@@ -325,6 +329,7 @@ namespace perlin::replay {
         } editorUi;
         ReplayTickClock replayTickClock;
         float replayActorDelta = 0.0f;
+        int replayActorTicks = 0;
         bool replaySeeking = false;
         double replayWorldFromMs = 0;
         std::string replayJavaPack; // the server pack stored in a Java replay

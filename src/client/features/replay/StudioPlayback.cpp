@@ -312,6 +312,7 @@ namespace perlin::replay {
 
     void Studio::Pump(float dt) {
         replayActorDelta = 0.0f;
+        replayActorTicks = 0;
         if (!replayCtl.Playing() || !session || !session->IsReplay())
             return;
         if (replayCtl.NeedsRestart()) {
@@ -379,7 +380,8 @@ namespace perlin::replay {
                     [](double ms) {
                         SimClock::Advance(ms);
                     },
-                    [s] {
+                    [this, s] {
+                        replayActorTicks++;
                         s->Entities().TickInterpolation();
                     });
             });

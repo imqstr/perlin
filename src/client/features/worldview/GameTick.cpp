@@ -24,6 +24,67 @@ namespace perlin::worldview {
           previousThunderLevel(d.previousThunderLevel), loop(d.loop), tickHud(std::move(d.tickHud)),
           heldItemTicks(std::move(d.heldItemTicks)) {}
 
+    void GameTick::TickHand(GameSession* live) {
+        HandRenderer::TickIn handIn;
+        handIn.yaw = camera.yaw - 90.0f;
+        handIn.pitch = -camera.pitch;
+        handIn.main = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        handIn.off = hudState.offhand;
+        handIn.slot = std::clamp(hudState.selectedSlot, 0, 8);
+        handIn.javaEdition = live && live->gameEdition() == SessionEdition::Java;
+        // The hand renderer's "java1122" path is the 1.9+ one: shields, no sword
+        // blocking, cooldown and off hand. 1.20.1 must use it too.
+        handIn.java1122 = live && live->IsJavaModernCombat();
+        if (handIn.java1122)
+            handIn.attackStrength = live->javaPlayer.AttackStrength(1.0f);
+        if (live) {
+            int fast = -1, slow = -1;
+            for (const auto& fx : live->GetEffects()) {
+                if (fx.id == 3 || fx.id == 26)
+                    fast = std::max(fast, fx.amplifier);
+                else if (fx.id == 4)
+                    slow = std::max(slow, fx.amplifier);
+            }
+            handIn.swingTicks = hand::SwingTicks(6, fast, slow);
+            const int mainTicks = handIn.javaEdition ? 6 : bedrock::BaseSwingTicks(handIn.main.name);
+            const int offTicks = handIn.javaEdition ? 6 : bedrock::BaseSwingTicks(handIn.off.name);
+            handIn.bedrockSwingTicks = hand::ModifiedSwingTicks(mainTicks, fast, slow);
+            handIn.bedrockOffSwingTicks = hand::ModifiedSwingTicks(offTicks, fast, slow);
+        }
+        handIn.sneaking = player.Sneaking();
+        handIn.offhandParity = live && live->BedrockOffhandParity();
+        handIn.useOff = live && live->UsingOffhand();
+        const ui::HudItem& userItem = handIn.useOff ? handIn.off : handIn.main;
+        const bool trackedUse = userItem.name == "minecraft:bow" || userItem.name == "minecraft:crossbow" ||
+                                userItem.name == "minecraft:trident" ||
+                                userItem.name == "minecraft:spyglass" || userItem.name == "minecraft:brush" ||
+                                userItem.name == "minecraft:goat_horn" || bedrock::FindSpear(userItem.name);
+        const bool rawUse = input.Captured() && inputManager.IsDown(Action::Use);
+        const bool previewUse = PERLIN_ENV("PERLIN_PREVIEW_USE") != nullptr;
+        const int acceptedUse = live && heldItemTicks ? heldItemTicks() : -1;
+        handIn.useHeld = live && !handIn.javaEdition && trackedUse && heldItemTicks && !previewUse
+                             ? rawUse && acceptedUse >= 0
+                             : (rawUse || previewUse) && detail::HasAmmo(hudState, live, userItem.name);
+        if ((handIn.java1122 || (handIn.offhandParity && userItem.name == "minecraft:shield")) && !previewUse)
+            handIn.useHeld = acceptedUse >= 0;
+        // The slowdown follows the accepted use too, so the hand and the sound cannot end before it.
+        if (ui::IsFood(userItem.name))
+            handIn.consumeTicks = previewUse ? handRenderer.EatTicks() % 32 : acceptedUse;
+        modHost.HandTickHook(abi::Event::BeforeHandTick);
+        handRenderer.Tick(handIn, modHost.ModHand());
+        modHost.HandTickHook(abi::Event::AfterHandTick);
+        {
+            const int et = handRenderer.EatTicks();
+            if (et >= 7 && et % 4 == 3) {
+                const std::string& mn = userItem.name;
+                const bool drink = mn == "minecraft:potion" || mn == "minecraft:milk_bucket" ||
+                                   mn == "minecraft:honey_bottle" || mn == "minecraft:ominous_bottle";
+                sounds.PlayEntityEvent("minecraft:player", drink ? "drink" : "eat",
+                                       glm::dvec3(camera.x, camera.y, camera.z));
+            }
+        }
+    }
+
     void GameTick::TickGame(FrameContext& f) {
         auto& dt = f.dt;
         auto& live = f.live;
@@ -80,69 +141,12 @@ namespace perlin::worldview {
                     ui::DialFrames::recovery.store(spinning32);
                     ui::DialFrames::lodestone.store(spinning32);
                 }
-                HandRenderer::TickIn handIn;
-                handIn.yaw = camera.yaw - 90.0f;
-                handIn.pitch = -camera.pitch;
-                handIn.main = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-                handIn.off = hudState.offhand;
-                handIn.slot = std::clamp(hudState.selectedSlot, 0, 8);
-                handIn.javaEdition = live && live->gameEdition() == SessionEdition::Java;
-                // The hand renderer's "java1122" path is the 1.9+ one: shields, no sword
-                // blocking, cooldown and off hand. 1.20.1 must use it too.
-                handIn.java1122 = live && live->IsJavaModernCombat();
-                if (handIn.java1122)
-                    handIn.attackStrength = live->javaPlayer.AttackStrength(1.0f);
-                if (live) {
-                    int fast = -1, slow = -1;
-                    for (const auto& fx : live->GetEffects()) {
-                        if (fx.id == 3 || fx.id == 26)
-                            fast = std::max(fast, fx.amplifier);
-                        else if (fx.id == 4)
-                            slow = std::max(slow, fx.amplifier);
-                        else if (fx.id == 30)
+                if (!f.replayTicks)
+                    TickHand(live);
+                if (live)
+                    for (const auto& fx : live->GetEffects())
+                        if (fx.id == 30)
                             darknessTicks = fx.ticks;
-                    }
-                    handIn.swingTicks = hand::SwingTicks(6, fast, slow);
-                    const int mainTicks = handIn.javaEdition ? 6 : bedrock::BaseSwingTicks(handIn.main.name);
-                    const int offTicks = handIn.javaEdition ? 6 : bedrock::BaseSwingTicks(handIn.off.name);
-                    handIn.bedrockSwingTicks = hand::ModifiedSwingTicks(mainTicks, fast, slow);
-                    handIn.bedrockOffSwingTicks = hand::ModifiedSwingTicks(offTicks, fast, slow);
-                }
-                handIn.sneaking = player.Sneaking();
-                handIn.offhandParity = live && live->BedrockOffhandParity();
-                handIn.useOff = live && live->UsingOffhand();
-                const ui::HudItem& userItem = handIn.useOff ? handIn.off : handIn.main;
-                const bool trackedUse =
-                    userItem.name == "minecraft:bow" || userItem.name == "minecraft:crossbow" ||
-                    userItem.name == "minecraft:trident" || userItem.name == "minecraft:spyglass" ||
-                    userItem.name == "minecraft:brush" || userItem.name == "minecraft:goat_horn" ||
-                    bedrock::FindSpear(userItem.name);
-                const bool rawUse = input.Captured() && inputManager.IsDown(Action::Use);
-                const bool previewUse = PERLIN_ENV("PERLIN_PREVIEW_USE") != nullptr;
-                const int acceptedUse = live && heldItemTicks ? heldItemTicks() : -1;
-                handIn.useHeld =
-                    live && !handIn.javaEdition && trackedUse && heldItemTicks && !previewUse
-                        ? rawUse && acceptedUse >= 0
-                        : (rawUse || previewUse) && detail::HasAmmo(hudState, live, userItem.name);
-                if ((handIn.java1122 || (handIn.offhandParity && userItem.name == "minecraft:shield")) &&
-                    !previewUse)
-                    handIn.useHeld = acceptedUse >= 0;
-                // The slowdown follows the accepted use too, so the hand and the sound cannot end before it.
-                if (ui::IsFood(userItem.name))
-                    handIn.consumeTicks = previewUse ? handRenderer.EatTicks() % 32 : acceptedUse;
-                modHost.HandTickHook(abi::Event::BeforeHandTick);
-                handRenderer.Tick(handIn, modHost.ModHand());
-                modHost.HandTickHook(abi::Event::AfterHandTick);
-                {
-                    const int et = handRenderer.EatTicks();
-                    if (et >= 7 && et % 4 == 3) {
-                        const std::string& mn = userItem.name;
-                        const bool drink = mn == "minecraft:potion" || mn == "minecraft:milk_bucket" ||
-                                           mn == "minecraft:honey_bottle" || mn == "minecraft:ominous_bottle";
-                        sounds.PlayEntityEvent("minecraft:player", drink ? "drink" : "eat",
-                                               glm::dvec3(camera.x, camera.y, camera.z));
-                    }
-                }
             }
             loop->darkness.Tick(darknessTicks);
             waterVisionTime =
@@ -154,5 +158,8 @@ namespace perlin::worldview {
                 thunderLevel = StepWeather(thunderLevel, live->World().ThunderTarget());
             }
         }
+        if (live)
+            for (int tick = 0; tick < f.replayTicks.value_or(0); ++tick)
+                TickHand(live);
     }
 }

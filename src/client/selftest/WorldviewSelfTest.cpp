@@ -173,6 +173,21 @@ namespace perlin::selftest {
 
         {
             Rig r;
+            FrameContext f = r.Frame(0.25f, true);
+            f.replayTicks = 0;
+            r.handRenderer.Swing(r.options.hand);
+            for (int i = 0; i < 4; ++i)
+                r.tick.TickGame(f);
+            c.Equal(r.handRenderer.SwingProgress(0.0f), 0.0f, "a paused replay holds the arm still");
+            f.dt = 0.0f;
+            f.replayTicks = 3;
+            r.tick.TickGame(f);
+            const float slow = r.handRenderer.SwingProgress(0.0f);
+            c.Check(slow > 0.0f && slow < 1.0f, "the arm moves by the ticks the replay played");
+        }
+
+        {
+            Rig r;
             r.hudState.hotbar[0].name = "minecraft:cooked_beef";
             r.hudState.hotbar[0].count = 1;
             r.hudState.food = 10;

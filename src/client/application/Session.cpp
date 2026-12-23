@@ -63,6 +63,8 @@ namespace perlin {
             camera.aspect = static_cast<float>(width) / static_cast<float>(height);
 
         replayStudio.Pump(dt);
+        if (replayCtl.Playing())
+            f.replayTicks = replayStudio.ActorTicks();
 
         if (connectsInFlight.load() == 0)
             std::erase_if(retiredSessions, [](const std::unique_ptr<GameSession>& s) {

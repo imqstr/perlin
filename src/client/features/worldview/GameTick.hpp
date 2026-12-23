@@ -41,6 +41,8 @@ namespace perlin::worldview {
         void TickGame(FrameContext& f);
 
     private:
+        void TickHand(GameSession* live);
+
         ModHost& modHost;
         Input& input;
         InputManager& inputManager;

@@ -40,6 +40,7 @@ namespace perlin::worldview {
         auto& damage = loop->damage;
         partial = static_cast<float>(tickDebt);
         hudPartial = partial;
+        f.handPartial = f.replayTicks ? static_cast<float>(replayStudio.ActorPartialTick()) : partial;
         rain = glm::mix(previousRainLevel, rainLevel, partial);
         thunder = glm::mix(previousThunderLevel, thunderLevel, partial) * rain;
         modHost.ModClientWeather(rain, thunder);

@@ -52,6 +52,10 @@ namespace perlin {
         std::optional<BiomeWeather> eyeClimate;
         int eyePrecipitation = -1;
         float partial = 0.0f, rain = 0.0f, thunder = 0.0f;
+        // Set during a replay: the ticks it played this frame. The hand follows them instead of real time,
+        // so slow motion, pauses and faster playback apply to it.
+        std::optional<int> replayTicks;
+        float handPartial = 0.0f;
         Dimension dimension = Dimension::Overworld;
         Environment env;
         glm::mat4 handViewEffect{1.0f};

@@ -129,7 +129,7 @@ namespace perlin::worldview {
         auto& dt = f.dt;
         auto& live = f.live;
         auto& worldTicks = f.worldTicks;
-        auto& partial = f.partial;
+        const float partial = f.handPartial;
         auto& handViewEffect = f.handViewEffect;
         auto& dyn = f.dyn;
         auto& params = f.params;
@@ -250,7 +250,7 @@ namespace perlin::worldview {
                 if (fin.replay)
                     fin.time = replayCtl.TimeMs() / 1000.0;
                 fin.dt = fin.replay ? replayStudio.ActorFrameDelta() : fin.paused ? 0.0f : dt;
-                fin.partialTick = fin.replay ? static_cast<float>(replayStudio.ActorPartialTick()) : partial;
+                fin.partialTick = partial;
                 fin.ownSwingDuration = handRenderer.SwingDuration();
                 fin.ownUseOffhand = handRenderer.UseOffhandAnim();
                 fin.ownParts = options.skinParts;
