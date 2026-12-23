@@ -41,7 +41,7 @@ namespace perlin::server::fishing {
         int Draw(std::mt19937& rng, int a, int b) {
             return std::uniform_int_distribution<int>(a, b)(rng);
         }
-        void Event(Server& s, ActorManager& a, const Mob& h, proto2259::EntityEventPacketEventId event) {
+        void Event(Server& s, ActorManager& a, const Mob& h, proto::EntityEventPacketEventId event) {
             for (auto* p : s.PlayersIn(a.Dimension()))
                 p->MobEvent(h.id, static_cast<int>(event), 0);
         }
@@ -255,11 +255,11 @@ namespace perlin::server::fishing {
                     h.goalTicks = std::max(0, h.goalTicks - speed);
                     if (h.goalTicks == 0) {
                         h.attackCooldown = Draw(rng, 20, 40);
-                        Event(server, actors, h, proto2259::EntityEventPacketEventId::FishHookHook);
+                        Event(server, actors, h, proto::EntityEventPacketEventId::FishHookHook);
                         for (auto* s : server.PlayersIn(dim))
                             s->PlaySoundTo("random.splash", h.x, h.y, h.z, 0.7f, 1.0f);
                     } else if (h.goalTicks <= 20 && h.goalTicks % 5 == 0)
-                        Event(server, actors, h, proto2259::EntityEventPacketEventId::FishHookTease);
+                        Event(server, actors, h, proto::EntityEventPacketEventId::FishHookTease);
                 }
                 return false;
             }
@@ -290,7 +290,7 @@ namespace perlin::server::fishing {
                 h.inWater = true;
                 h.vx = h.vy = h.vz = 0;
                 Wait(h, *rod, rng);
-                Event(server, actors, h, proto2259::EntityEventPacketEventId::FishHookBubble);
+                Event(server, actors, h, proto::EntityEventPacketEventId::FishHookBubble);
                 return false;
             }
             for (const auto& m : actors.All()) {

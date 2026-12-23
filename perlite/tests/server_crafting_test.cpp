@@ -11,7 +11,8 @@
 #include <cstdlib>
 
 using namespace perlin::server;
-namespace p = perlin::server::proto2259;
+namespace net = perlin::net;
+namespace p = perlin::proto;
 using C = p::ContainerSlotType;
 using T = p::ItemStackRequestActionsEntryTypeId;
 

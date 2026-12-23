@@ -31,11 +31,10 @@ namespace perlin::server {
         }
 
         const ResourcePack* Find(const std::string& packId) const;
-        void FillInfo(proto2259::ResourcePacksInfoPacket& info) const;
-        void FillStack(proto2259::ResourcePackStackPacket& stack) const;
-        bool DataInfo(const std::string& packId, proto2259::ResourcePackDataInfoPacket& out) const;
-        bool Chunk(const std::string& packId, uint32_t index,
-                   proto2259::ResourcePackChunkDataPacket& out) const;
+        void FillInfo(proto::ResourcePacksInfoPacket& info) const;
+        void FillStack(proto::ResourcePackStackPacket& stack) const;
+        bool DataInfo(const std::string& packId, proto::ResourcePackDataInfoPacket& out) const;
+        bool Chunk(const std::string& packId, uint32_t index, proto::ResourcePackChunkDataPacket& out) const;
 
         static bool ReadPack(const std::string& path, ResourcePack& out, std::string& error);
 

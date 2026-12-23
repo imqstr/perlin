@@ -16,7 +16,8 @@
 #include <thread>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
+namespace net = perlin::net;
+namespace proto = perlin::proto;
 namespace fs = std::filesystem;
 
 namespace {
@@ -147,11 +148,11 @@ namespace {
 
         void Login() {
             proto::RequestNetworkSettingsPacket req;
-            req.clientProtocol = 2259;
+            req.clientProtocol = perlin::kBedrockProtocol;
             Send(req);
             Settle();
             proto::LoginPacket login;
-            login.protocolVersion = 2259;
+            login.protocolVersion = perlin::kBedrockProtocol;
             login.tokens.identity = account.Identity(account.Chain(false), 2);
             login.tokens.client = account.ClientToken();
             Send(login);

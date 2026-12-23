@@ -1,6 +1,5 @@
 #include "world/container/ContainerKind.hpp"
 #include "server/Server.hpp"
-#include "server/Version.hpp"
 #include "server/EmbeddedPause.hpp"
 #include "server/JoinTerrain.hpp"
 #include "network/session/GameplayRules.hpp"
@@ -30,6 +29,7 @@
 #include "world/level/levelgen/bedrock/BlockTraits.hpp"
 
 #include "protocol/Packets.hpp"
+#include "protocol/Version.hpp"
 #include "util/Strings.hpp"
 #include "util/JsonText.hpp"
 
@@ -84,6 +84,7 @@ namespace perlin::server {
     bool Server::Start(std::string& error) {
         if (started)
             return true;
+        const net::context::ScopedSettings codec({kBedrockProtocol, -1});
         if (config.generator == "vanilla")
             config.generator = "bedrock"; // legacy embedded hosts and configuration
         if (config.generator != "flat" && config.generator != "bedrock") {
@@ -178,7 +179,8 @@ namespace perlin::server {
             // Shields carry an extra field in every item stack, so the id must be known before any item
             // packet (creative list, recipes) is encoded; clients that know it read that field.
             if (const CatalogItem* shield = catalog.ItemByName("minecraft:shield"))
-                net::context::SetShieldItemID(shield->networkId);
+                shieldItemId = shield->networkId;
+            net::context::UpdateBoundShieldItemID(shieldItemId);
             content.reset();
             // Native gameplay catalogs are authoritative. Never discover or import a BDS pack.
             Recipes::Instance().SetPackDir({});
@@ -233,7 +235,7 @@ namespace perlin::server {
             nethernet = CreateNetherNetListener(config, [this] {
                 std::ostringstream o;
                 o << "{\"name\":\"" << perlin::json::Escape(config.name)
-                  << "\",\"protocol\":" << detail::kProtocol << ",\"version\":\"" << detail::kGameVersion
+                  << "\",\"protocol\":" << perlin::kBedrockProtocol << ",\"version\":\"" << perlin::kBedrockVersion
                   << "\",\"level\":\"" << perlin::json::Escape(config.levelName)
                   << "\",\"players\":" << onlineCount.load() << ",\"maxPlayers\":" << config.maxPlayers
                   << ",\"gameType\":" << config.gameMode << "}";
@@ -523,6 +525,7 @@ namespace perlin::server {
     }
 
     void Server::Tick() {
+        const net::context::ScopedSettings codec({kBedrockProtocol, shieldItemId});
         const auto began = std::chrono::steady_clock::now();
         tickTimes.push_back(began);
         while (tickTimes.size() > 101)
@@ -1237,6 +1240,7 @@ namespace perlin::server {
     }
 
     void Server::RunConsoleCommand(const std::string& line) {
+        const net::context::ScopedSettings codec({kBedrockProtocol, shieldItemId});
         RunCommand(nullptr, line);
     }
 
@@ -1921,16 +1925,16 @@ namespace perlin::server {
 
     void Server::BuildItemPackets() {
         BlockCatalog& catalog = BlockCatalog::Instance();
-        proto2259::ItemRegistryPacket registry;
+        proto::ItemRegistryPacket registry;
         std::unordered_map<std::string, const std::vector<uint8_t>*> components;
         for (const NamedNbt& c : BedrockData::Instance().ItemComponents())
             components[c.name] = &c.nbt;
         for (const CatalogItem& item : catalog.Items()) {
-            proto2259::ItemstatesEntry entry;
+            proto::ItemstatesEntry entry;
             entry.name = item.name;
             entry.runtimeId = item.networkId;
             entry.componentBased = item.componentBased;
-            entry.version = static_cast<proto2259::ItemstatesEntryVersion>(item.version);
+            entry.version = static_cast<proto::ItemstatesEntryVersion>(item.version);
             if (item.custom)
                 entry.nbt.bytes = item.custom->ItemComponents(item);
             else if (const auto it = components.find(item.name); it != components.end())

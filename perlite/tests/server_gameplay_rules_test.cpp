@@ -6,7 +6,8 @@
 #include <cmath>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
+namespace net = perlin::net;
+namespace proto = perlin::proto;
 
 int main(int argc, char** argv) {
     using namespace gameplay;

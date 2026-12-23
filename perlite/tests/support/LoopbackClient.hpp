@@ -4,14 +4,15 @@
 
 #include "network/Batch.hpp"
 #include "protocol/Packets.hpp"
+#include "protocol/Version.hpp"
 #include "server/Server.hpp"
 
 #include <chrono>
 #include <thread>
 
 namespace perlin::server::testclient {
-    namespace proto = perlin::server::proto2259;
-    namespace net = perlin::server::net;
+    namespace proto = perlin::proto;
+    namespace net = perlin::net;
     inline std::string B64Url(const std::string& s) {
         static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
         std::string out;
@@ -111,12 +112,12 @@ namespace perlin::server::testclient {
             return out;
         }
 
-        void Login(int protocol = 2259) {
+        void Login(int protocol = kBedrockProtocol) {
             proto::RequestNetworkSettingsPacket req;
             req.clientProtocol = protocol;
             Send(req);
             Settle();
-            if (protocol != 2259)
+            if (protocol != kBedrockProtocol)
                 return;
             proto::LoginPacket login;
             login.protocolVersion = protocol;

@@ -1067,8 +1067,8 @@ namespace perlin::selftest {
             bedrock::GameSession session;
             session.Entities().AddItem(7, 70, {1, 2, 3}, "minecraft:stone", 1, 0, 0, false);
             perlin::proto::TakeItemEntityPacket take;
-            take.runtimeEntityId = 7;
-            take.target = 99;
+            take.itemRuntimeId = 7;
+            take.takerRuntimeId = 99;
             Inject(session, take);
             const auto sounds = session.TakeSounds();
             Check(sounds.size() == 1 && sounds[0].name == "pop" &&

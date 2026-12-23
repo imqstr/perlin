@@ -8910,11 +8910,11 @@
       "container",
       [
         {
-          "name": "runtime_entity_id",
+          "name": "item_runtime_id",
           "type": "varint64"
         },
         {
-          "name": "target",
+          "name": "taker_runtime_id",
           "type": "varint64"
         }
       ]

@@ -459,11 +459,11 @@ static void TestBlockCatalog() {
     CHECK(!c.Knows("mymod:jade_block"));
 }
 
-static perlin::server::proto2259::ItemStackRequestActionsEntry
-Act(perlin::server::proto2259::ItemStackRequestActionsEntryTypeId type,
-    perlin::server::proto2259::ContainerSlotType from, int fromSlot,
-    perlin::server::proto2259::ContainerSlotType to, int toSlot, int count) {
-    perlin::server::proto2259::ItemStackRequestActionsEntry a;
+static perlin::proto::ItemStackRequestActionsEntry Act(perlin::proto::ItemStackRequestActionsEntryTypeId type,
+                                                       perlin::proto::ContainerSlotType from, int fromSlot,
+                                                       perlin::proto::ContainerSlotType to, int toSlot,
+                                                       int count) {
+    perlin::proto::ItemStackRequestActionsEntry a;
     a.typeId = type;
     a.count = static_cast<uint8_t>(count);
     a.source.slotType.containerId = from;
@@ -474,7 +474,7 @@ Act(perlin::server::proto2259::ItemStackRequestActionsEntryTypeId type,
 }
 
 static void TestInventory() {
-    namespace p = perlin::server::proto2259;
+    namespace p = perlin::proto;
     using T = p::ItemStackRequestActionsEntryTypeId;
     using C = p::ContainerSlotType;
     const CatalogItem* stone = BlockCatalog::Instance().ItemByName("minecraft:stone");

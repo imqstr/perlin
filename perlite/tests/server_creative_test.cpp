@@ -10,7 +10,8 @@
 #include <string_view>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
+namespace net = perlin::net;
+namespace proto = perlin::proto;
 
 int main(int argc, char** argv) {
     if (argc != 2)

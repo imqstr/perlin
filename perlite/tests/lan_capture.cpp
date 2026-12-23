@@ -13,6 +13,7 @@
 #include "network/Connection.hpp"
 #include "protocol/Packets.hpp"
 #include "util/Json.hpp"
+#include "protocol/Version.hpp"
 #include <rtc/rtc.hpp>
 #include "network/nethernet/LanDiscovery.hpp"
 #include <arpa/inet.h>
@@ -33,8 +34,8 @@
 #include <variant>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
-namespace net = perlin::server::net;
+namespace proto = perlin::proto;
+namespace net = perlin::net;
 
 static std::string B64(const std::string& s) {
     static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -245,7 +246,7 @@ int main(int argc, char** argv) {
                                        reinterpret_cast<const std::byte*>(p.data()) + p.size()));
     };
     proto::RequestNetworkSettingsPacket req;
-    req.clientProtocol = 2259;
+    req.clientProtocol = perlin::kBedrockProtocol;
     send(Wire(codec, req));
     std::string skin(64 * 64 * 4, '\xff');
     const std::string patch = "{\"geometry\":{\"default\":\"geometry.humanoid.custom\"}}";
@@ -307,7 +308,7 @@ int main(int argc, char** argv) {
     };
     pump(1500);
     proto::LoginPacket login;
-    login.protocolVersion = 2259;
+    login.protocolVersion = perlin::kBedrockProtocol;
     {
         // A self-signed chain as an offline client makes it.
         const int64_t now = testauth::Now();

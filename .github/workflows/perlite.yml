@@ -12,6 +12,9 @@ on:
       - cmake/PerlinOpenSSL.cmake
       - cmake/PerlinSharedDependencies.cmake
       - cmake/PerlinWasm.cmake
+      - cmake/PerlinProtocol.cmake
+      - cmake/ProtocolVersion.hpp.in
+      - tools/protogen/**
       - src/util/**
       - src/network/**
       - src/world/**

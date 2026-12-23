@@ -3,7 +3,7 @@
 #include "util/ThreadName.hpp"
 #include "main/ServerLog.hpp"
 #include "server/Server.hpp"
-#include "server/Version.hpp"
+#include "protocol/Version.hpp"
 #include "util/TaskGroup.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
     NameThisThread("Server thread");
     StartServerLog(dir + "/logs");
     Log("perlite", "Starting Minecraft: Bedrock Edition server version {} (protocol {})",
-        detail::kGameVersion, detail::kProtocol);
+        perlin::kBedrockVersion, perlin::kBedrockProtocol);
     Log("perlite", "Loading properties");
 
     const std::string propsPath = dir + "/server.properties";

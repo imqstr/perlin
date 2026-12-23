@@ -12,7 +12,11 @@
 #include <thread>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
+namespace net = perlin::net;
+using perlin::kBedrockProtocol;
+using perlin::kBedrockVersion;
+using perlin::Transport;
+namespace proto = perlin::proto;
 
 template <class P> static bool SendPacket(Transport& t, BatchCodec& codec, const P& packet) {
     std::vector<uint8_t> body, content;

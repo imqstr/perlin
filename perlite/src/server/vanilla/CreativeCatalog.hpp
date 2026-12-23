@@ -4,7 +4,7 @@
 
 namespace perlin::server {
     struct CreativeContent {
-        proto2259::CreativeContentPacket packet;
+        proto::CreativeContentPacket packet;
         std::vector<CreativeItemEntry> entries;
         std::vector<std::string> missing;
     };

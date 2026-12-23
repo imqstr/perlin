@@ -35,8 +35,8 @@
 #include <thread>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
-namespace net = perlin::server::net;
+namespace proto = perlin::proto;
+namespace net = perlin::net;
 
 namespace {
     std::string B64Url(const std::string& s) {
@@ -373,7 +373,7 @@ namespace {
         if (info) {
             const auto document = perlin::json::Document::Parse(info->body);
             const perlin::json::View v = perlin::json::Root(document);
-            CHECK(v["protocol"].int64() == 2259 && v["version"].str() == "1.26.70");
+            CHECK(v["protocol"].int64() == perlin::kBedrockProtocol && v["version"].str() == perlin::kBedrockVersion);
         }
 
         rtc::Configuration rc;
@@ -524,12 +524,12 @@ namespace {
         };
 
         proto::RequestNetworkSettingsPacket req;
-        req.clientProtocol = 2259;
+        req.clientProtocol = perlin::kBedrockProtocol;
         send(Wire(codec, req));
         CHECK(waitFor(proto::NetworkSettingsPacket::kId));
 
         proto::LoginPacket login;
-        login.protocolVersion = 2259;
+        login.protocolVersion = perlin::kBedrockProtocol;
         login.tokens.identity = identity;
         login.tokens.client = clientToken;
         send(Wire(codec, login));

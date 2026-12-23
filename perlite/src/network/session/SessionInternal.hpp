@@ -7,13 +7,13 @@
 #include "util/Json.hpp"
 #include "util/Log.hpp"
 #include "server/Server.hpp"
-#include "server/Version.hpp"
 #include "world/crafting/Recipes.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/actor/ActorManager.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
 #include "protocol/Packets.hpp"
+#include "protocol/Version.hpp"
 #include "util/Strings.hpp"
 #include <algorithm>
 #include <cmath>
@@ -22,8 +22,6 @@
 #include <unordered_map>
 
 namespace perlin::server {
-    namespace proto = proto2259;
-
     namespace detail {
         constexpr double kEyeHeight = 1.62;
         constexpr int kChunksPerTick = 6;

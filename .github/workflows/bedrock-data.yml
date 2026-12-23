@@ -64,7 +64,7 @@ jobs:
           if [ "$STATUS" = review ]; then
             git add -- "$audit"
           else
-            git add -- cmake/PerlinProtocol.cmake src/network/Transport.hpp tools/protogen/specs \
+            git add -- tools/protogen/specs \
               resources/data/blocks/block_states.json resources/data/blocks/block_versions.json
           fi
           existing=$(gh pr list --state all --base main --head "$branch" --json number --jq '.[0].number // empty')

@@ -52,11 +52,11 @@ PERLITE_API uint32_t perlite_abi_version(void) {
 }
 
 PERLITE_API int32_t perlite_bedrock_protocol(void) {
-    return perlin::server::detail::kProtocol;
+    return perlin::kBedrockProtocol;
 }
 
 PERLITE_API const char* perlite_bedrock_version(void) {
-    return perlin::server::detail::kGameVersion;
+    return perlin::kBedrockVersion;
 }
 
 PERLITE_API void perlite_set_log(perlite_log_fn fn, void* user) {

@@ -8,6 +8,8 @@
 #include <limits>
 
 using namespace perlin::server;
+namespace net = perlin::net;
+namespace proto = perlin::proto;
 
 int main(int argc, char** argv) {
     ServerConfig config;
@@ -36,7 +38,7 @@ int main(int argc, char** argv) {
             return 1;
         const auto& body = server.ItemRegistryBody();
         net::ReadStream reader(body.data(), body.size());
-        proto2259::ItemRegistryPacket registry;
+        proto::ItemRegistryPacket registry;
         CHECK(Read(reader, registry) && reader.remaining() == 0);
         CHECK(std::ranges::any_of(registry.itemstates, [&](const auto& entry) {
             return entry.name == guestItem->name && entry.runtimeId == guestItem->networkId &&

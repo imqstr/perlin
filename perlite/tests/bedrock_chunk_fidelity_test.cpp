@@ -4,7 +4,7 @@
 #include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/bedrock/BiomeVolume.hpp"
 #include "support/ChunkCodec.hpp"
-#include "support/VarInt.hpp"
+#include "util/VarInt.hpp"
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -56,7 +56,7 @@ static void CheckNetwork(const ChunkColumn& column, int dimension) {
         REQUIRE(ChunkCodec::ParseSubChunk(data.data() + offset, data.size() - offset, sub, used));
         offset += used;
     }
-    wire::Reader r(data.data() + offset, data.size() - offset);
+    perlin::wire::Reader r(data.data() + offset, data.size() - offset);
     for (int s = 0; s < range.SectionCount(); ++s) {
         uint8_t header;
         REQUIRE(r.ReadByte(header));

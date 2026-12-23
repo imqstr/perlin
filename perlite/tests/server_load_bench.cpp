@@ -25,8 +25,8 @@
 #include <vector>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
-namespace net = perlin::server::net;
+namespace proto = perlin::proto;
+namespace net = perlin::net;
 
 namespace {
     using Clock = std::chrono::steady_clock;
@@ -192,13 +192,13 @@ int main(int argc, char** argv) {
     const auto joinBegin = Clock::now();
     for (auto& c : clients) {
         proto::RequestNetworkSettingsPacket req;
-        req.clientProtocol = 2259;
+        req.clientProtocol = perlin::kBedrockProtocol;
         c->Send(req);
     }
     pumpAll(3, nullptr);
     for (auto& c : clients) {
         proto::LoginPacket login;
-        login.protocolVersion = 2259;
+        login.protocolVersion = perlin::kBedrockProtocol;
         login.tokens.identity = c->account.Identity(c->account.Chain(false), 2);
         login.tokens.client = c->account.ClientToken();
         c->Send(login);

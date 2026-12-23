@@ -30,6 +30,7 @@
 #include <string>
 
 using namespace perlin::server;
+namespace proto = perlin::proto;
 
 static bool Near(float a, float b) {
     return std::fabs(a - b) < 1e-4f;

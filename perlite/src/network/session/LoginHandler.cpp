@@ -11,15 +11,15 @@ namespace perlin::server {
             Close();
             return;
         }
-        if (req.clientProtocol != kProtocol) {
+        if (req.clientProtocol != kBedrockProtocol) {
             proto::PlayStatusPacket p;
-            p.status = req.clientProtocol < kProtocol ? proto::PlayStatusPacketStatus::FailedClient
-                                                      : proto::PlayStatusPacketStatus::FailedSpawn;
+            p.status = req.clientProtocol < kBedrockProtocol ? proto::PlayStatusPacketStatus::FailedClient
+                                                             : proto::PlayStatusPacketStatus::FailedSpawn;
             std::vector<uint8_t> out;
             net::EncodeChecked(p, out);
             SendImmediate(proto::PlayStatusPacket::kId, out);
             Log("perlite", "{}: protocol {} rejected (server speaks {})", connection->Describe(),
-                req.clientProtocol, kProtocol);
+                req.clientProtocol, kBedrockProtocol);
             Close();
             return;
         }
@@ -293,7 +293,7 @@ namespace perlin::server {
             cfg.chatRestriction == "Disabled"  ? proto::StartGamePacketChatRestrictionLevel::Disabled
             : cfg.chatRestriction == "Dropped" ? proto::StartGamePacketChatRestrictionLevel::Dropped
                                                : proto::StartGamePacketChatRestrictionLevel::None;
-        g.gameVersion = kGameVersion;
+        g.gameVersion = kBedrockVersion;
         g.levelId = cfg.levelName;
         g.worldName = cfg.name;
         g.currentTick = static_cast<int64_t>(server.TickCount());

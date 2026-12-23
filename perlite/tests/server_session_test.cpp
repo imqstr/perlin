@@ -23,8 +23,8 @@
 #include <filesystem>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
-namespace net = perlin::server::net;
+namespace proto = perlin::proto;
+namespace net = perlin::net;
 
 #include "world/inventory/Inventory.hpp"
 #include "support/LoopbackClient.hpp"

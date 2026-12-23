@@ -78,7 +78,7 @@ namespace perlin::server {
         int selected = 0;
         bool offActive = false;
 
-        ItemStack* Resolve(proto2259::ContainerSlotType type, int slot);
+        ItemStack* Resolve(proto::ContainerSlotType type, int slot);
 
         const ItemStack& Held() const {
             return offActive ? offhand : main[static_cast<size_t>(selected)];
@@ -96,7 +96,7 @@ namespace perlin::server {
         bool TakeHeld(int count);
         bool ConsumeHeldTotem();
         // Check the stack captured by a client action, without trusting its item data.
-        bool MatchesHeld(const proto2259::ItemV4& quoted) const;
+        bool MatchesHeld(const proto::ItemV4& quoted) const;
         int32_t NewStackId() {
             return nextStackId++;
         }
@@ -107,7 +107,7 @@ namespace perlin::server {
 
     struct RequestResult {
         bool ok = false;
-        std::vector<std::pair<proto2259::ContainerSlotType, int>> touched;
+        std::vector<std::pair<proto::ContainerSlotType, int>> touched;
         std::vector<ItemStack> dropped;
         size_t explicitDrops = 0; // initial dropped entries represent player-requested drops
         int levelsSpent = 0;
@@ -131,11 +131,11 @@ namespace perlin::server {
     bool TrimOf(const std::string& templateItem, const std::string& material, std::string& pattern,
                 std::string& materialId);
 
-    RequestResult ApplyStackRequest(PlayerInventory& inv, const proto2259::ItemStackRequest& request,
+    RequestResult ApplyStackRequest(PlayerInventory& inv, const proto::ItemStackRequest& request,
                                     bool creative);
 
-    proto2259::ItemStackResponsesEntry MakeResponse(PlayerInventory& inv, int32_t requestId,
-                                                    const RequestResult& result);
+    proto::ItemStackResponsesEntry MakeResponse(PlayerInventory& inv, int32_t requestId,
+                                                const RequestResult& result);
 
-    proto2259::ItemV4 ToWire(const ItemStack& stack);
+    proto::ItemV4 ToWire(const ItemStack& stack);
 }

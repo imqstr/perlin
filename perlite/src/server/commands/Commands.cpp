@@ -16,7 +16,6 @@
 
 namespace perlin::server {
     namespace {
-        namespace proto = perlin::server::proto2259;
 
         std::string StripNamespace(const std::string& s) {
             return s.starts_with("minecraft:") ? s.substr(10) : s;

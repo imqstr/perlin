@@ -352,11 +352,11 @@ namespace perlin::server::serverdata {
         return bytes;
     }
 
-    const proto2259::BiomeDefinitionListPacket& BiomeDefinitions() {
-        static const proto2259::BiomeDefinitionListPacket packet = [] {
-            proto2259::BiomeDefinitionListPacket p;
+    const proto::BiomeDefinitionListPacket& BiomeDefinitions() {
+        static const proto::BiomeDefinitionListPacket packet = [] {
+            proto::BiomeDefinitionListPacket p;
             for (const Biome& b : kBiomes) {
-                proto2259::BiomeDefinition d;
+                proto::BiomeDefinition d;
                 d.nameIndex = static_cast<int16_t>(p.stringList.size());
                 p.stringList.emplace_back(b.name);
                 d.biomeId = 0xFFFF;

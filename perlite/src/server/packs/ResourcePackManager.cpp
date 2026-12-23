@@ -208,14 +208,14 @@ namespace perlin::server {
         return nullptr;
     }
 
-    void ResourcePackManager::FillInfo(proto2259::ResourcePacksInfoPacket& info) const {
+    void ResourcePackManager::FillInfo(proto::ResourcePacksInfoPacket& info) const {
         info.mustAccept = required && !packs.empty();
         for (const ResourcePack& p : packs) {
             if (p.hasScripts)
                 info.hasScripts = true;
             if (p.behavior)
                 info.hasAddons = true;
-            proto2259::TexturePackInfosEntry e;
+            proto::TexturePackInfosEntry e;
             ParseUuid(p.uuid, e.uuid);
             e.version = p.version;
             e.size = p.archive.size();
@@ -227,11 +227,11 @@ namespace perlin::server {
         }
     }
 
-    void ResourcePackManager::FillStack(proto2259::ResourcePackStackPacket& stack) const {
+    void ResourcePackManager::FillStack(proto::ResourcePackStackPacket& stack) const {
         stack.mustAccept = required && !packs.empty();
         stack.gameVersion = "*";
         for (const ResourcePack& p : packs) {
-            proto2259::ResourcePackIdVersionsEntry e;
+            proto::ResourcePackIdVersionsEntry e;
             e.uuid = p.uuid;
             e.version = p.version;
             stack.resourcePacks.push_back(std::move(e));
@@ -239,7 +239,7 @@ namespace perlin::server {
     }
 
     bool ResourcePackManager::DataInfo(const std::string& packId,
-                                       proto2259::ResourcePackDataInfoPacket& out) const {
+                                       proto::ResourcePackDataInfoPacket& out) const {
         const ResourcePack* p = Find(packId);
         if (!p)
             return false;
@@ -249,13 +249,13 @@ namespace perlin::server {
         out.size = p->archive.size();
         out.hash = p->sha256;
         out.isPremium = false;
-        out.packType = p->behavior ? proto2259::ResourcePackDataInfoPacketPackType::Behavior
-                                   : proto2259::ResourcePackDataInfoPacketPackType::Resources;
+        out.packType = p->behavior ? proto::ResourcePackDataInfoPacketPackType::Behavior
+                                   : proto::ResourcePackDataInfoPacketPackType::Resources;
         return true;
     }
 
     bool ResourcePackManager::Chunk(const std::string& packId, uint32_t index,
-                                    proto2259::ResourcePackChunkDataPacket& out) const {
+                                    proto::ResourcePackChunkDataPacket& out) const {
         const ResourcePack* p = Find(packId);
         if (!p)
             return false;

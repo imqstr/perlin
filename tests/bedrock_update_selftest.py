@@ -21,10 +21,7 @@ class BedrockUpdateTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name) / "repo"
         shutil.copytree(ROOT / "tools/protogen", self.root / "tools/protogen", ignore=shutil.ignore_patterns("__pycache__"))
-        for path in (update.CMAKE, update.TRANSPORT):
-            target = self.root / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / path, target)
+        (self.root / "src").mkdir()
         (self.root / "src/Probe.cpp").write_text("void Session::Register() { On<TextPacket>([this](auto&) { Apply(); }); }")
         blocks = self.root / update.BLOCKS
         blocks.mkdir(parents=True)

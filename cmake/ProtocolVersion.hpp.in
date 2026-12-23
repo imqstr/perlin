@@ -1,0 +1,9 @@
+#pragma once
+
+namespace perlin {
+    constexpr int kBedrockProtocol = @PERLIN_PROTOCOL_VERSION@;
+    constexpr const char* kBedrockVersion = "@PERLIN_PROTOCOL_GAME_VERSION@";
+    constexpr int kPreviousBedrockProtocol = @PERLIN_PROTOCOL_PREVIOUS_VERSION@;
+    constexpr const char* kPreviousBedrockVersion = "@PERLIN_PROTOCOL_PREVIOUS_GAME_VERSION@";
+    constexpr int kOldestBedrockProtocol = @PERLIN_PROTOCOL_OLDEST_VERSION@;
+}

@@ -568,6 +568,7 @@ namespace perlin::server {
         uint64_t nextRuntimeId = 1;
         std::map<std::string, CommandDef> commands;
         std::vector<uint8_t> itemRegistryBody, creativeBody;
+        int32_t shieldItemId = -1;
         std::vector<ItemEntity> itemEntities;
         std::array<std::unique_ptr<ActorManager>, kDimensionCount> mobWorlds;
         std::unique_ptr<DragonFight> fight;

@@ -14,6 +14,7 @@
 #include <map>
 
 using namespace perlin::server;
+namespace proto = perlin::proto;
 namespace fs = std::filesystem;
 namespace bl = perlin::server::bedrockloot;
 static std::string name(int16_t id) {

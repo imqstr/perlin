@@ -1,6 +1,6 @@
 #include "support/ChunkCodec.hpp"
 
-#include "support/VarInt.hpp"
+#include "util/VarInt.hpp"
 
 #include <algorithm>
 #include <map>

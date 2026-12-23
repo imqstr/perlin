@@ -112,7 +112,7 @@ namespace perlin::server {
         const Connection& Conn() const {
             return *connection;
         }
-        const proto2259::Skin& GetSkin() const;
+        const proto::Skin& GetSkin() const;
         const std::array<uint8_t, 16>& UuidBytes() const {
             return uuid;
         }
@@ -226,8 +226,8 @@ namespace perlin::server {
         int ArmorValue() const;
         void DamageHeld(int amount);
         bool Shielding(double fromX, double fromZ) const;
-        void OpenWindow(int window, proto2259::WindowType type, int x, int y, int z);
-        void SendWindowContents(proto2259::ContainerSlotType type, const std::vector<ItemStack>& slots);
+        void OpenWindow(int window, proto::WindowType type, int x, int y, int z);
+        void SendWindowContents(proto::ContainerSlotType type, const std::vector<ItemStack>& slots);
         void SendWindowData(int property, int value);
         void CloseWindowFromServer();
         int OpenWindowId() const {
@@ -360,10 +360,10 @@ namespace perlin::server {
         void OnAuthInput(std::span<const uint8_t> body);
         void OnMovePlayer(std::span<const uint8_t> body);
         void OnStackRequest(std::span<const uint8_t> body);
-        void HandleStackRequests(std::span<const proto2259::ItemStackRequest> requests);
+        void HandleStackRequests(std::span<const proto::ItemStackRequest> requests);
         void ResyncStackWindows();
-        void HandleItemUse(const proto2259::TransactionUseItem& use);
-        void CorrectItemUse(const proto2259::TransactionUseItem& use);
+        void HandleItemUse(const proto::TransactionUseItem& use);
+        void CorrectItemUse(const proto::TransactionUseItem& use);
         void SelectHotbar(int slot);
         void OnMobEquipment(std::span<const uint8_t> body);
         void OnTransaction(std::span<const uint8_t> body);
@@ -382,8 +382,8 @@ namespace perlin::server {
 
         void SendStartGame();
         void SurvivalTick();
-        void MovementTick(const proto2259::PlayerAuthInputPacket& in, double previousY);
-        void HandleBlockActions(const proto2259::PlayerAuthInputPacket& in);
+        void MovementTick(const proto::PlayerAuthInputPacket& in, double previousY);
+        void HandleBlockActions(const proto::PlayerAuthInputPacket& in);
         void StartBreaking(int x, int y, int z, int face);
         void StopBreaking();
         void FinishBreaking(int x, int y, int z);
@@ -432,7 +432,7 @@ namespace perlin::server {
         // BuildPlatform from the client's DeviceOS; 0 is not a valid value, -1 means Unknown.
         int32_t buildPlatform = -1;
         std::array<uint8_t, 16> uuid{};
-        std::unique_ptr<proto2259::Skin> skin;
+        std::unique_ptr<proto::Skin> skin;
         bool isOperator = false;
         bool isVisitor = false;
         int flySpeedLevel = 1;
@@ -496,7 +496,7 @@ namespace perlin::server {
         double lastMoveX = 0, lastMoveZ = 0;
         bool sneaking = false;
         int openWindow = -1;
-        proto2259::WindowType openType = proto2259::WindowType::Inventory;
+        proto::WindowType openType = proto::WindowType::Inventory;
         bool dead = false;
         bool sleeping = false;
         int bedX = 0, bedY = 0, bedZ = 0;
@@ -524,7 +524,7 @@ namespace perlin::server {
         uint64_t inputTick = 0;
         // Last accepted nonzero movement/action tick; zero is used by legacy test clients.
         uint64_t lastAuthInputTick = 0;
-        std::vector<proto2259::ItemStackResponsesEntry> recentStackResponses;
+        std::vector<proto::ItemStackResponsesEntry> recentStackResponses;
         int dimension = kOverworld;
         bool awaitingDimensionAck = false;
         std::chrono::steady_clock::time_point dimensionChangedAt;

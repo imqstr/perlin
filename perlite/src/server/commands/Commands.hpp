@@ -1,14 +1,11 @@
 #pragma once
+#include "protocol/Packets.hpp"
 
 #include <array>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
-
-namespace perlin::server::proto2259 {
-    struct AvailableCommandsPacket;
-}
 
 namespace perlin::server {
 
@@ -117,6 +114,6 @@ namespace perlin::server {
 
     struct CommandDef;
 
-    void FillAvailableCommands(perlin::server::proto2259::AvailableCommandsPacket& out,
+    void FillAvailableCommands(perlin::proto::AvailableCommandsPacket& out,
                                const std::map<std::string, CommandDef>& commands, bool isOperator);
 }

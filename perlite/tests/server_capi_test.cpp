@@ -4,18 +4,20 @@
 
 #include "network/Batch.hpp"
 #include "protocol/Packets.hpp"
+#include "protocol/Version.hpp"
 
 #include <chrono>
 #include <string_view>
 #include <thread>
 
 using namespace perlin::server;
-namespace proto = perlin::server::proto2259;
+namespace proto = perlin::proto;
+namespace proto = perlin::proto;
 
 int main() {
     CHECK(perlite_abi_version() == 1);
-    CHECK(perlite_bedrock_protocol() == 2259);
-    CHECK(std::string_view(perlite_bedrock_version()) == "1.26.70");
+    CHECK(perlite_bedrock_protocol() == perlin::kBedrockProtocol);
+    CHECK(std::string_view(perlite_bedrock_version()) == perlin::kBedrockVersion);
     perlite_options options{};
     options.loopback_only = 1;
     options.data_dir = "capi_test_data";
@@ -29,10 +31,10 @@ int main() {
 
     perlite_conn* conn = perlite_connect_loopback(server);
     CHECK(conn != nullptr);
-    perlin::server::proto2259::RequestNetworkSettingsPacket req;
+    perlin::proto::RequestNetworkSettingsPacket req;
     req.clientProtocol = perlite_bedrock_protocol();
     std::vector<uint8_t> body, content;
-    perlin::server::net::EncodeChecked(req, body);
+    perlin::net::EncodeChecked(req, body);
     BatchCodec::AppendPacket(content, proto::RequestNetworkSettingsPacket::kId, body);
     CHECK(perlite_conn_send(conn, content.data(), content.size()) == 1);
 

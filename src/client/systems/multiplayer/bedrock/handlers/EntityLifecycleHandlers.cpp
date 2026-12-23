@@ -123,9 +123,9 @@ namespace perlin {
         });
 
         game.On<TakeItemEntityPacket>([&game](const TakeItemEntityPacket& p) {
-            game.inventoryState.droppedRaw.erase(p.runtimeEntityId);
+            game.inventoryState.droppedRaw.erase(p.itemRuntimeId);
             entity::Entity taken;
-            const bool found = game.entities.Find(p.runtimeEntityId, taken);
+            const bool found = game.entities.Find(p.itemRuntimeId, taken);
             if (found && taken.type != "minecraft:xp_orb") {
                 // Servers send no sound for a pickup: the client plays the pop for every collector.
                 session::SoundRequest r;
@@ -135,7 +135,8 @@ namespace perlin {
                 r.y = static_cast<float>(taken.pos.y);
                 r.z = static_cast<float>(taken.pos.z);
                 game.PushSound(std::move(r));
-            } else if (found && game.motionState.runtimeId != 0 && p.target == game.motionState.runtimeId) {
+            } else if (found && game.motionState.runtimeId != 0 &&
+                       p.takerRuntimeId == game.motionState.runtimeId) {
                 session::SoundRequest r;
                 r.kind = session::SoundRequest::Kind::Named;
                 r.name = "random.orb";
@@ -153,7 +154,7 @@ namespace perlin {
                 orb.y = r.y;
                 orb.z = r.z;
             }
-            game.entities.Pickup(p.runtimeEntityId, p.target);
+            game.entities.Pickup(p.itemRuntimeId, p.takerRuntimeId);
         });
 
         game.On<RemoveEntityPacket>([&game](const RemoveEntityPacket& p) {

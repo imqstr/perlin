@@ -312,34 +312,88 @@ def emit_bridge(bridge, cur, legacy, version, cur_ns, old_ns, out_dir, packets):
     write_if_changed(os.path.join(out_dir, f"Bridge{version}.cpp"), "\n".join(src) + "\n")
 
 
+def emit_dispatch(cur, legacies, differing, bridged, protocol, namespace, out_dir):
+    bh = ["#pragma once", '#include "network/Stream.hpp"', "", "namespace perlin {"]
+    for number, name, struct, mode, info in cur.registry:
+        if name in bridged:
+            bh.append(f"namespace {namespace} {{ struct {struct}; }}")
+    for version, lg in legacies:
+        bh.append(f"namespace bridge{version} {{")
+        for name in differing[version]:
+            struct = cur.by_packet[name].name
+            bh.append(f"bool ReadInto(net::ReadStream&, {namespace}::{struct}&);")
+            bh.append(f"void WriteFrom(net::WriteStream&, const {namespace}::{struct}&);")
+        bh.append("}")
+    bh.append("}")
+    write_if_changed(os.path.join(out_dir, "Bridges.hpp"), "\n".join(bh) + "\n")
+
+    older = [v for v, _ in legacies]
+    disp = [
+        '#include "protocol/Packets.hpp"',
+        '#include "protocol/Bridges.hpp"',
+        "",
+        f"namespace perlin::{namespace} {{",
+        "namespace {",
+        "int Band() {",
+        "    const int p = net::context::Protocol();",
+        f"    if (p <= 0 || p >= {protocol})",
+        "        return 0;",
+    ]
+    for v in reversed(older[1:]):
+        disp.append(f"    if (p >= {v})")
+        disp.append(f"        return {v};")
+    if older:
+        disp.append(f"    return {older[0]};")
+    else:
+        disp.append("    return 0;")
+    disp += ["}", "}", ""]
+    for number, name, struct, mode, info in cur.registry:
+        if name not in bridged:
+            continue
+        rd = [f"int BridgeRead(ReadStream& s, {struct}& v) {{", "    switch (Band()) {"]
+        wr = [f"bool BridgeWrite(WriteStream& s, const {struct}& v) {{", "    switch (Band()) {"]
+        for version in older:
+            if name in differing[version]:
+                rd.append(f"    case {version}: return bridge{version}::ReadInto(s, v) ? 1 : 0;")
+                wr.append(f"    case {version}: bridge{version}::WriteFrom(s, v); return true;")
+        rd += ["    default: return -1;", "    }", "}"]
+        wr += ["    default: return false;", "    }", "}"]
+        disp.extend(rd)
+        disp.extend(wr)
+        disp.append("")
+    disp.append("}")
+    write_if_changed(os.path.join(out_dir, "Bridge.cpp"), "\n".join(disp) + "\n")
+
+
+def load(*path):
+    with open(os.path.join(*path), encoding="utf-8") as file:
+        return json.load(file)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--spec", required=True)
+    ap.add_argument("--specs", required=True, help="directory of versions.json and the specs it names")
     ap.add_argument("--out", required=True)
     ap.add_argument("--parts", type=int, default=6)
     ap.add_argument("--legacy-parts", type=int, default=2)
-    ap.add_argument("--namespace", default="proto2259")
-    ap.add_argument("--version", type=int, default=2259)
-    ap.add_argument("--legacy", action="append", default=[], help="protocol=spec.json")
-    ap.add_argument("--no-current-alias", action="store_true")
+    ap.add_argument("--current-only", action="store_true", help="leave out the older versions")
     opts = ap.parse_args()
 
-    spec = json.load(open(opts.spec))
-    cur = generate(spec)
-
-    legacies = []
-    for item in opts.legacy:
-        version, path = item.split("=", 1)
-        version = int(version)
-        lspec = json.load(open(path))
-        legacies.append((version, lspec, generate(lspec)))
+    versions = load(opts.specs, "versions.json")
+    protocol = versions["protocol"]
+    namespace = f"proto{protocol}"
+    cur = generate(load(opts.specs, f"bedrock-{versions['version']}.json"))
+    legacies = [
+        (old["protocol"], generate(load(opts.specs, "legacy", f"bedrock-{old['version']}.json")))
+        for old in ([] if opts.current_only else versions["legacy"])
+    ]
     legacies.sort(key=lambda x: x[0])
 
     cur_gen_types = cur.gen.types
     cmemo = {}
     differing = {}
     bridged = set()
-    for version, lspec, lg in legacies:
+    for version, lg in legacies:
         lmemo = {}
         names = []
         for number, name, struct, mode, info in cur.registry:
@@ -352,8 +406,8 @@ def main():
         differing[version] = names
         bridged.update(names)
 
-    emit_namespace(cur, opts.namespace, "protocol", opts.out, opts.parts, not opts.no_current_alias, bridged)
-    for version, lspec, lg in legacies:
+    emit_namespace(cur, namespace, "protocol", opts.out, opts.parts, True, bridged)
+    for version, lg in legacies:
         emit_namespace(
             lg,
             f"proto{version}",
@@ -365,71 +419,23 @@ def main():
             None,
             False,
         )
-        bridge = Bridge(lg.gen, cur.gen, f"perlin::proto{version}", f"perlin::{opts.namespace}")
+        bridge = Bridge(lg.gen, cur.gen, f"perlin::proto{version}", f"perlin::{namespace}")
         emit_bridge(
             bridge,
             cur,
             lg,
             version,
-            f"perlin::{opts.namespace}",
+            f"perlin::{namespace}",
             f"perlin::proto{version}",
             opts.out,
             differing[version],
         )
 
-    bh = ["#pragma once", '#include "network/Stream.hpp"', "", "namespace perlin {"]
-    for number, name, struct, mode, info in cur.registry:
-        if name in bridged:
-            bh.append(f"namespace {opts.namespace} {{ struct {struct}; }}")
-    for version, lspec, lg in legacies:
-        bh.append(f"namespace bridge{version} {{")
-        for name in differing[version]:
-            struct = cur.by_packet[name].name
-            bh.append(f"bool ReadInto(net::ReadStream&, {opts.namespace}::{struct}&);")
-            bh.append(f"void WriteFrom(net::WriteStream&, const {opts.namespace}::{struct}&);")
-        bh.append("}")
-    bh.append("}")
-    write_if_changed(os.path.join(opts.out, "Bridges.hpp"), "\n".join(bh) + "\n")
-
-    versions = [v for v, _, _ in legacies]
-    disp = [
-        '#include "protocol/Packets.hpp"',
-        '#include "protocol/Bridges.hpp"',
-        "",
-        f"namespace perlin::{opts.namespace} {{",
-        "namespace {",
-        "int Band() {",
-        "    const int p = net::context::Protocol();",
-        f"    if (p <= 0 || p >= {opts.version})",
-        "        return 0;",
-    ]
-    for v in reversed(versions[1:]):
-        disp.append(f"    if (p >= {v})")
-        disp.append(f"        return {v};")
-    if versions:
-        disp.append(f"    return {versions[0]};")
-    else:
-        disp.append("    return 0;")
-    disp += ["}", "}", ""]
-    for number, name, struct, mode, info in cur.registry:
-        if name not in bridged:
-            continue
-        rd = [f"int BridgeRead(ReadStream& s, {struct}& v) {{", "    switch (Band()) {"]
-        wr = [f"bool BridgeWrite(WriteStream& s, const {struct}& v) {{", "    switch (Band()) {"]
-        for version in versions:
-            if name in differing[version]:
-                rd.append(f"    case {version}: return bridge{version}::ReadInto(s, v) ? 1 : 0;")
-                wr.append(f"    case {version}: bridge{version}::WriteFrom(s, v); return true;")
-        rd += ["    default: return -1;", "    }", "}"]
-        wr += ["    default: return false;", "    }", "}"]
-        disp.extend(rd)
-        disp.extend(wr)
-        disp.append("")
-    disp.append("}")
-    write_if_changed(os.path.join(opts.out, "Bridge.cpp"), "\n".join(disp) + "\n")
+    if legacies:
+        emit_dispatch(cur, legacies, differing, bridged, protocol, namespace, opts.out)
 
     report = [f"{len(cur.registry)} packets"]
-    for version, lspec, lg in legacies:
+    for version, lg in legacies:
         report.append(f"protocol {version}: {len(differing[version])} packets bridged, {len(lg.opaque)} opaque")
     if cur.opaque:
         report.append(f"{len(cur.opaque)} opaque packets:")
@@ -437,15 +443,19 @@ def main():
     sys.stdout.write("\n".join(report) + "\n")
 
 
+ITEM_EXTRA = "    if (v.networkId == net::context::ShieldItemID()) {"
+DEFAULT_ITEM_EXTRA = (
+    "    if constexpr (!S::kReading) { if (std::holds_alternative<std::monostate>(v.extra)) { if (v.networkId == net::context::ShieldItemID()) v.extra.template emplace<1>(); else v.extra.template emplace<2>(); } }\n"
+    + ITEM_EXTRA
+)
 CODEC_PATCHES = [
     (
         "static void Serialize(S& s, ItemV4& v) {",
-        "    if constexpr (S::kReading) v.extra = {};\n    if (v.networkId == net::context::ShieldItemID()) {",
-        "    if constexpr (S::kReading) v.extra = {};\n"
+        ITEM_EXTRA,
         "    if constexpr (!S::kReading) { if (v.networkId == 0) { uint32_t zero = 0; s.varint(zero); return; } }\n"
-        "    if constexpr (!S::kReading) { if (std::holds_alternative<std::monostate>(v.extra)) { if (v.networkId == net::context::ShieldItemID()) v.extra.template emplace<1>(); else v.extra.template emplace<2>(); } }\n"
-        "    if (v.networkId == net::context::ShieldItemID()) {",
-    )
+        + DEFAULT_ITEM_EXTRA,
+    ),
+    ("static void Serialize(S& s, ItemLegacy& v) {", ITEM_EXTRA, DEFAULT_ITEM_EXTRA),
 ]
 
 
