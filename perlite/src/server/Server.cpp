@@ -24,7 +24,6 @@
 #include "world/actor/ActorManager.hpp"
 #include "world/loot/Loot.hpp"
 #include "world/loot/BedrockLoot.hpp"
-#include "world/level/levelgen/vanilla/VanillaDimension.hpp"
 #include "world/level/levelgen/bedrock/BlockTraits.hpp"
 
 #include "protocol/Packets.hpp"
@@ -140,13 +139,12 @@ namespace perlin::server {
             return false;
         }
         report(StartStep::PrepareTerrain);
-        BackendChoice choice = CreateTerrainBackend(config);
-        if (!choice.backend) {
-            error = "no terrain backend: " + choice.note;
+        std::unique_ptr<TerrainBackend> backend = CreateTerrainBackend(config, kOverworld);
+        if (!backend) {
+            error = "unknown generator: " + config.generator;
             return false;
         }
-        Log("perlite", "Terrain generator: {}{}", choice.backend->Name(),
-            (choice.note.empty() ? "" : " (" + choice.note + ")"));
+        Log("perlite", "Terrain generator: {}", backend->Name());
         {
             int x = 0, y = FlatSurfaceY(config), z = 0;
             const auto spawnStart = std::chrono::steady_clock::now();
@@ -154,7 +152,7 @@ namespace perlin::server {
                 x = spawnX;
                 y = spawnY;
                 z = spawnZ;
-            } else if (config.generator != "flat" && choice.backend->FindSpawn(x, y, z))
+            } else if (config.generator != "flat" && backend->FindSpawn(x, y, z))
                 Log("perlite", "World spawn at {}, {}, {} ({} ms)", x, y, z,
                     static_cast<int>(std::chrono::duration<double, std::milli>(
                                          std::chrono::steady_clock::now() - spawnStart)
@@ -163,7 +161,7 @@ namespace perlin::server {
             spawnY = y;
             spawnZ = z;
         }
-        chunks = std::make_unique<ChunkManager>(std::move(choice.backend), Workers(), config.maxThreads);
+        chunks = std::make_unique<ChunkManager>(std::move(backend), Workers(), config.maxThreads);
         chunks->OnFinished([this] {
             Wake();
         });
@@ -1003,15 +1001,8 @@ namespace perlin::server {
         if (!slot && dimension == kCustom)
             return *chunks;
         if (!slot) {
-            std::string error;
-            const std::string label = dimension == kNether ? "nether" : "end";
-            std::unique_ptr<TerrainBackend> backend =
-                vanilla::VanillaDimensionBackend::Create(config, dimension, error);
-            if (!backend) {
-                LogError("perlite", "Could not start the {}: {}", label, error);
-                return *chunks;
-            }
-            Log("perlite", "Generating the {} with {}", label, backend->Name());
+            std::unique_ptr<TerrainBackend> backend = CreateTerrainBackend(config, dimension);
+            Log("perlite", "Terrain generator: {}", backend->Name());
             slot =
                 std::make_unique<ChunkManager>(std::move(backend), Workers(), config.maxThreads, dimension);
             slot->OnFinished([this] {

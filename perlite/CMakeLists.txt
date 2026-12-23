@@ -136,46 +136,6 @@ set(PERLITE_SOURCES
     src/world/level/block/Waterlog.cpp
     src/world/level/chunk/Chunk.cpp
     src/world/level/chunk/ChunkManager.cpp
-    src/world/level/levelgen/Backends.cpp
-    src/world/level/levelgen/Generator.cpp
-    src/world/level/levelgen/bedrock/BiomeTable.cpp
-    src/world/level/levelgen/bedrock/BiomeTree.cpp
-    src/world/level/levelgen/bedrock/BiomeVolume.cpp
-    src/world/level/levelgen/bedrock/BlockTraits.cpp
-    src/world/level/levelgen/bedrock/BlockTraitsData.cpp
-    src/world/level/levelgen/bedrock/Carvers.cpp
-    src/world/level/levelgen/bedrock/Pack.cpp
-    src/world/level/levelgen/bedrock/SpawnRules.cpp
-    src/world/level/levelgen/bedrock/Surface.cpp
-    src/world/level/levelgen/bedrock/Features.cpp
-    src/world/level/levelgen/bedrock/Fill.cpp
-    src/world/level/levelgen/bedrock/Overworld.cpp
-    src/world/level/levelgen/bedrock/OverworldNoise.cpp
-    src/world/level/levelgen/bedrock/Random.cpp
-    src/world/level/levelgen/bedrock/Spawn.cpp
-    src/world/level/levelgen/bedrock/Spline.cpp
-    src/world/level/levelgen/bedrock/Terrain.cpp
-    src/world/level/levelgen/vanilla/BiomeData.cpp
-    src/world/level/levelgen/vanilla/BiomeZoom.cpp
-    src/world/level/levelgen/vanilla/DataPack.cpp
-    src/world/level/levelgen/vanilla/DensityFunction.cpp
-    src/world/level/levelgen/vanilla/FeatureData.cpp
-    src/world/level/levelgen/vanilla/Noise.cpp
-    src/world/level/levelgen/vanilla/OverworldShapeData.cpp
-    src/world/level/levelgen/vanilla/VanillaAquifer.cpp
-    src/world/level/levelgen/vanilla/VanillaCarvers.cpp
-    src/world/level/levelgen/vanilla/VanillaDimension.cpp
-    src/world/level/levelgen/vanilla/NetherGen.cpp
-    src/world/level/end/EndGen.cpp
-    src/world/level/end/DragonFight.cpp
-    src/world/level/structure/JavaNbt.cpp
-    src/world/level/structure/JavaBlocks.cpp
-    src/world/level/structure/Templates.cpp
-    src/world/level/structure/Structures.cpp
-    src/world/level/structure/CodeStructures.cpp
-    src/world/level/levelgen/vanilla/VanillaFeatures.cpp
-    src/world/level/levelgen/vanilla/VanillaMaterials.cpp
-    src/world/level/levelgen/vanilla/VanillaSurface.cpp
     src/world/level/portal/Portals.cpp
     src/world/level/storage/LevelDb.cpp
     src/world/level/storage/WorldStorage.cpp
@@ -185,6 +145,11 @@ set(PERLITE_SOURCES
 
 file(GLOB_RECURSE PERLITE_MOB_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/world/actor/mob/*/*/*.cpp")
 list(APPEND PERLITE_SOURCES ${PERLITE_MOB_SOURCES})
+file(GLOB_RECURSE PERLITE_WORLDGEN_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/world/level/levelgen/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/world/level/structure/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/world/level/end/*.cpp")
+list(APPEND PERLITE_SOURCES ${PERLITE_WORLDGEN_SOURCES})
 
 if(PERLITE_NETHERNET)
     list(APPEND PERLITE_SOURCES
@@ -237,18 +202,8 @@ foreach(t perlite_objects ${PERLITE_LIB})
 endforeach()
 
 if(NOT MSVC)
-    set(PERLITE_STRICT_FP
-        src/world/level/levelgen/vanilla/Noise.cpp
-        src/world/level/levelgen/vanilla/DensityFunction.cpp
-        src/world/level/levelgen/vanilla/VanillaSurface.cpp
-        src/world/level/levelgen/vanilla/VanillaAquifer.cpp
-        src/world/level/levelgen/vanilla/VanillaMaterials.cpp
-        src/world/level/levelgen/vanilla/VanillaCarvers.cpp
-        src/world/level/levelgen/vanilla/VanillaDimension.cpp
-        src/world/level/levelgen/vanilla/NetherGen.cpp)
-    file(GLOB PERLITE_BEDROCK_GEN_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/world/level/levelgen/bedrock/*.cpp")
-    list(APPEND PERLITE_STRICT_FP ${PERLITE_BEDROCK_GEN_SOURCES})
-    set_source_files_properties(${PERLITE_STRICT_FP} TARGET_DIRECTORY perlite_objects PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+    # A seed must give the same blocks on processors with fused multiply-add.
+    set_source_files_properties(${PERLITE_WORLDGEN_SOURCES} TARGET_DIRECTORY perlite_objects PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
 
 if(PERLITE_BUILD_SHARED)

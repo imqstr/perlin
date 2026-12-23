@@ -64,6 +64,5 @@ namespace perlin::server::bedrock {
         std::vector<uint32_t> children;
     };
 
-    // The overworld climate points, worked out from the shared parameter table (see BiomeTree.cpp).
     std::vector<BiomeTree::Entry> OverworldClimateEntries();
 }

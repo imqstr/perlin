@@ -1,5 +1,5 @@
 #pragma once
-#include "world/level/levelgen/vanilla/JavaRandom.hpp"
+#include "world/level/levelgen/bedrock/Random.hpp"
 #include "world/level/structure/Structures.hpp"
 
 #include <map>
@@ -45,23 +45,23 @@ namespace perlin::server::structure {
         std::map<std::tuple<int, int, int>, size_t> at;
     };
 
-    using vanilla::WorldRandom;
+    using bedrock::LegacyRandom;
 
-    bool BuildNativeStructure(std::string_view name, WorldRandom& r, const WorldProbe& probe, int chunkX,
+    bool BuildNativeStructure(std::string_view name, LegacyRandom& r, const WorldProbe& probe, int chunkX,
                               int chunkZ, Start& start);
 
     // Each fills `start` with its pieces; false when nothing generates here.
-    bool BuildDesertPyramid(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildJunglePyramid(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildSwampHut(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildBuriedTreasure(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildMineshaft(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildStronghold(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildFortress(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildMonument(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildEndCity(WorldRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
+    bool BuildDesertPyramid(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildJunglePyramid(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildSwampHut(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildBuriedTreasure(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildMineshaft(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildStronghold(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildFortress(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildMonument(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildEndCity(LegacyRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
                       int chunkZ, Start& start);
-    bool BuildMansion(WorldRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
+    bool BuildMansion(LegacyRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
                       int chunkZ, Start& start);
 
     // Features placed inside one chunk as it decorates: dungeons, desert wells, fossils, geodes.

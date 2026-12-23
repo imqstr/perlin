@@ -11,8 +11,7 @@
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/block/Waterlog.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
-#include "world/level/levelgen/vanilla/JavaRandom.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 #include "world/level/levelgen/bedrock/Random.hpp"
 
 #include <random>
@@ -23,7 +22,7 @@
 #include <string_view>
 
 namespace perlin::server::structure {
-    using vanilla::WorldRandom;
+    using bedrock::LegacyRandom;
 
     // BDS 1.26.66.1: the two offsets and type share the same region RNG.
     // Confirmed by 32 distinct /locate observations across seeds 1 and 42.
@@ -59,7 +58,7 @@ namespace perlin::server::structure {
         int adaptation = 0;
         int weight = 1;
         // Kind::Code: builds the pieces (CodeStructures.hpp).
-        std::function<bool(vanilla::WorldRandom&, const WorldProbe&, const TemplateStore*, int, int, Start&)>
+        std::function<bool(bedrock::LegacyRandom&, const WorldProbe&, const TemplateStore*, int, int, Start&)>
             build;
     };
 
@@ -210,7 +209,7 @@ namespace perlin::server::structure {
                     fortress.weight = 2;
                     fortress.biomes = {"nether_wastes", "soul_sand_valley", "warped_forest", "crimson_forest",
                                        "basalt_deltas"};
-                    fortress.build = [](vanilla::WorldRandom& r, const WorldProbe& p, const TemplateStore*,
+                    fortress.build = [](bedrock::LegacyRandom& r, const WorldProbe& p, const TemplateStore*,
                                         int x, int z, Start& st) {
                         return BuildFortress(r, p, x, z, st);
                     };
@@ -228,7 +227,7 @@ namespace perlin::server::structure {
                 }
                 const auto code = [](const char* name, auto fn) {
                     Def d{name, Kind::Code, {}};
-                    d.build = [fn](vanilla::WorldRandom& r, const WorldProbe& p, const TemplateStore* st,
+                    d.build = [fn](bedrock::LegacyRandom& r, const WorldProbe& p, const TemplateStore* st,
                                    int x, int z, Start& out) {
                         return fn(r, p, st, x, z, out);
                     };
@@ -410,15 +409,15 @@ namespace perlin::server::structure {
         }
 
         // WorldgenRandom.setLargeFeatureSeed and setLargeFeatureWithSalt.
-        WorldRandom LargeFeature(int64_t seed, int chunkX, int chunkZ) {
-            WorldRandom r = WorldRandom::Legacy(seed);
+        LegacyRandom LargeFeature(int64_t seed, int chunkX, int chunkZ) {
+            LegacyRandom r = LegacyRandom(seed);
             const int64_t a = static_cast<int64_t>(r.NextLong()), b = static_cast<int64_t>(r.NextLong());
-            return WorldRandom::Legacy(static_cast<int64_t>(
+            return LegacyRandom(static_cast<int64_t>(
                 (static_cast<uint64_t>(chunkX) * static_cast<uint64_t>(a)) ^
                 (static_cast<uint64_t>(chunkZ) * static_cast<uint64_t>(b)) ^ static_cast<uint64_t>(seed)));
         }
-        WorldRandom WithSalt(int64_t seed, int regionX, int regionZ, int salt) {
-            return WorldRandom::Legacy(static_cast<int64_t>(
+        LegacyRandom WithSalt(int64_t seed, int regionX, int regionZ, int salt) {
+            return LegacyRandom(static_cast<int64_t>(
                 static_cast<uint64_t>(static_cast<int64_t>(regionX)) * 341873128712ull +
                 static_cast<uint64_t>(static_cast<int64_t>(regionZ)) * 132897987541ull +
                 static_cast<uint64_t>(seed) + static_cast<uint64_t>(static_cast<int64_t>(salt))));
@@ -453,7 +452,7 @@ namespace perlin::server::structure {
                 const int oz = spread();
                 return {rx * set.spacing + ox, rz * set.spacing + oz};
             }
-            WorldRandom r = WithSalt(seed, rx, rz, set.salt);
+            LegacyRandom r = WithSalt(seed, rx, rz, set.salt);
             const int k = set.spacing - set.separation;
             const auto spread = [&] {
                 return set.triangular ? (r.NextInt(k) + r.NextInt(k)) / 2 : r.NextInt(k);
@@ -466,20 +465,20 @@ namespace perlin::server::structure {
             if (set.frequency >= 1.0f)
                 return true;
             if (set.frequencyMethod == 2) {
-                WorldRandom r = WithSalt(seed, chunkX, chunkZ, 10387320);
+                LegacyRandom r = WithSalt(seed, chunkX, chunkZ, 10387320);
                 return r.NextFloat() < set.frequency;
             }
             if (set.frequencyMethod == 3) {
-                WorldRandom r = LargeFeature(seed, chunkX, chunkZ);
+                LegacyRandom r = LargeFeature(seed, chunkX, chunkZ);
                 return r.NextDouble() < set.frequency;
             }
             if (set.frequencyMethod == 1) {
                 const int i = chunkX >> 4, j = chunkZ >> 4;
-                WorldRandom r = WorldRandom::Legacy(static_cast<int64_t>(i ^ (j << 4)) ^ seed);
+                LegacyRandom r = LegacyRandom(static_cast<int64_t>(i ^ (j << 4)) ^ seed);
                 r.NextInt();
                 return r.NextInt(static_cast<int>(1.0f / set.frequency)) == 0;
             }
-            WorldRandom r = WithSalt(seed, chunkX, chunkZ, set.salt);
+            LegacyRandom r = WithSalt(seed, chunkX, chunkZ, set.salt);
             return r.NextFloat() < set.frequency;
         }
 
@@ -654,7 +653,7 @@ namespace perlin::server::structure {
         const bool bastion = std::string_view(def.name) == "bastion_remnant";
         const auto seed = static_cast<uint32_t>(bedrock::LevelSeed32(probe.seed));
         struct AssemblyRandom {
-            WorldRandom legacy;
+            LegacyRandom legacy;
             bedrock::MersenneTwister native;
             bool useNative;
             int NextInt(int n) {
@@ -692,8 +691,8 @@ namespace perlin::server::structure {
         if (village && !def.biomes.empty()) {
             const int x = chunkX * 16 + 8, z = chunkZ * 16 + 8;
             const int b = probe.biome(x, terrainHeight(x, z), z);
-            if (b < 0 || b >= vanilla::kBiomeCount ||
-                std::ranges::find(def.biomes, std::string_view(vanilla::kBiomes[b].java)) == def.biomes.end())
+            if (b < 0 || b >= static_cast<int>(kGeneratorBiomes.size()) ||
+                std::ranges::find(def.biomes, kGeneratorBiomes[b].name) == def.biomes.end())
                 return false;
         }
         const int turns = random.NextInt(4); // Rotation.getRandom
@@ -755,8 +754,8 @@ namespace perlin::server::structure {
         // The biome where it starts decides whether it is this structure.
         if (!village && !def.biomes.empty()) {
             const int b = probe.biome(centerX, y, centerZ);
-            if (b < 0 || b >= vanilla::kBiomeCount ||
-                std::ranges::find(def.biomes, std::string_view(vanilla::kBiomes[b].java)) == def.biomes.end())
+            if (b < 0 || b >= static_cast<int>(kGeneratorBiomes.size()) ||
+                std::ranges::find(def.biomes, kGeneratorBiomes[b].name) == def.biomes.end())
                 return false;
         }
         start.pieces.push_back(first);
@@ -899,7 +898,7 @@ namespace perlin::server::structure {
         start->chunkZ = chunkZ;
         start->adaptation = def.adaptation;
         if (def.kind == Kind::Code) {
-            WorldRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
+            LegacyRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
             if (!def.build || !def.build(random, probe, store.get(), chunkX, chunkZ, *start) ||
                 start->pieces.empty())
                 return nullptr;
@@ -911,12 +910,11 @@ namespace perlin::server::structure {
             const int sampleY = name == "ancient_city" ? -45 : surface - 1;
             if (!def.biomes.empty()) {
                 const int b = probe.biome(x, sampleY, z);
-                if (b < 0 || b >= vanilla::kBiomeCount ||
-                    std::ranges::find(def.biomes, std::string_view(vanilla::kBiomes[b].java)) ==
-                        def.biomes.end())
+                if (b < 0 || b >= static_cast<int>(kGeneratorBiomes.size()) ||
+                    std::ranges::find(def.biomes, kGeneratorBiomes[b].name) == def.biomes.end())
                     return nullptr;
             }
-            WorldRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
+            LegacyRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
             if (!BuildNativeStructure(name, random, probe, chunkX, chunkZ, *start) || start->pieces.empty())
                 return nullptr;
         } else if (def.kind == Kind::Jigsaw) {
@@ -947,9 +945,9 @@ namespace perlin::server::structure {
                                                     "swupsidedownbackhalfdegraded"};
             const int bx = chunkX * 16, bz = chunkZ * 16;
             const int b = probe.biome(bx + 8, probe.surface(bx + 8, bz + 8) - 1, bz + 8);
-            if (b < 0 || b >= vanilla::kBiomeCount || !probe.ground)
+            if (b < 0 || b >= static_cast<int>(kGeneratorBiomes.size()) || !probe.ground)
                 return nullptr;
-            const std::string_view biome = vanilla::kBiomes[b].java;
+            const std::string_view biome = kGeneratorBiomes[b].name;
             if (std::ranges::find(def.biomes, biome) == def.biomes.end())
                 return nullptr;
             const bool beach = biome == "beach" || biome == "snowy_beach";
@@ -1053,7 +1051,7 @@ namespace perlin::server::structure {
                     }
                 }
         } else if (!def.startPool.empty()) {
-            WorldRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
+            LegacyRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
             const int turns = random.NextInt(4);
             std::vector<std::string> names;
             for (const std::string& p : def.startPool) {
@@ -1080,9 +1078,8 @@ namespace perlin::server::structure {
                 y = probe.ground(x, z) - 1; // on the sea floor
             if (!def.biomes.empty()) {
                 const int b = probe.biome(x, y, z);
-                if (b < 0 || b >= vanilla::kBiomeCount ||
-                    std::ranges::find(def.biomes, std::string_view(vanilla::kBiomes[b].java)) ==
-                        def.biomes.end())
+                if (b < 0 || b >= static_cast<int>(kGeneratorBiomes.size()) ||
+                    std::ranges::find(def.biomes, kGeneratorBiomes[b].name) == def.biomes.end())
                     return nullptr;
             }
             Piece p{tmpl, turns, x, y, z, BoxOf(*tmpl, turns, x, y, z), false, false, 1};
@@ -1160,7 +1157,7 @@ namespace perlin::server::structure {
                         entries.push_back(&d);
                         total += d.weight;
                     }
-                    WorldRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
+                    LegacyRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
                     while (!entries.empty() && !made) {
                         int r = random.NextInt(total);
                         size_t idx = 0;

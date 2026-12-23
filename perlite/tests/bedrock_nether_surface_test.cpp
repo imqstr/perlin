@@ -1,4 +1,3 @@
-#include "world/level/levelgen/vanilla/VanillaDimension.hpp"
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "util/Json.hpp"
@@ -43,7 +42,7 @@ int main(int argc, char** argv) {
         cfg.seed = reference["seed"].int64();
         cfg.dataDir = data.string();
         cfg.generateStructures = false;
-        auto backend = vanilla::VanillaDimensionBackend::Create(cfg, kNether, error);
+        auto backend = CreateTerrainBackend(cfg, kNether);
         if (!backend) {
             std::cerr << error << '\n';
             return 4;
@@ -109,7 +108,7 @@ int main(int argc, char** argv) {
         cfg.seed = reference["seed"].int64();
         cfg.dataDir = data.string();
         cfg.generateStructures = false;
-        auto backend = vanilla::VanillaDimensionBackend::Create(cfg, kNether, error);
+        auto backend = CreateTerrainBackend(cfg, kNether);
         if (!backend) {
             std::cerr << error << '\n';
             return 8;

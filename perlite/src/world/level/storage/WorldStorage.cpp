@@ -5,7 +5,7 @@
 #include "util/LevelDat.hpp"
 #include "util/Log.hpp"
 #include "world/level/block/Blocks.hpp"
-#include "world/level/levelgen/vanilla/VanillaSurface.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -526,7 +526,7 @@ namespace perlin::server {
             for (int z = 0; z < 16; ++z) {
                 const int y = std::clamp(64, range.minY, range.MaxY());
                 const auto id = out.BlockNetBiome(x, y, z);
-                out.SetBiome(x, z, vanilla::TableBiome(id), id);
+                out.SetBiome(x, z, GeneratorBiomeOf(id), id);
             }
         return true;
     }

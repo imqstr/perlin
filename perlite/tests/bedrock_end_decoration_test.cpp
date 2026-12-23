@@ -1,4 +1,3 @@
-#include "world/level/levelgen/vanilla/VanillaDimension.hpp"
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "util/Json.hpp"
@@ -68,7 +67,7 @@ int main(int argc, char** argv) {
             cfg.generateStructures = false;
             const ChunkPos center{static_cast<int>(reference["chunk"][size_t{0}].int64()),
                                   static_cast<int>(reference["chunk"][size_t{1}].int64())};
-            auto backend = vanilla::VanillaDimensionBackend::Create(cfg, kEnd, error);
+            auto backend = CreateTerrainBackend(cfg, kEnd);
             if (!backend) {
                 std::cerr << error << '\n';
                 return 4;

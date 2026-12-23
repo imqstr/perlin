@@ -10,7 +10,7 @@
 #include "world/level/block/Blocks.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
 #include "world/level/levelgen/Generator.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 #include "world/loot/Loot.hpp"
 #include "world/inventory/Inventory.hpp"
 
@@ -91,13 +91,6 @@ namespace perlin::server {
                          "}}]}]}";
             }
             return pools + "]}";
-        }
-        int BiomeIndex(const std::string& name) {
-            const std::string bare = Bare(name);
-            for (int i = 0; i < vanilla::kBiomeCount; i++)
-                if (bare == vanilla::kBiomes[i].java)
-                    return i;
-            return -1;
         }
     }
 
@@ -229,9 +222,9 @@ namespace perlin::server {
         EnsureContent();
         ContentState::Biome b;
         b.def = r;
-        b.base = BiomeIndex(r.base);
+        b.base = GeneratorBiomeIndex(Bare(r.base));
         for (const std::string& n : r.replaces)
-            if (const int i = BiomeIndex(n); i >= 0)
+            if (const int i = GeneratorBiomeIndex(Bare(n)); i >= 0)
                 b.replaces.push_back(i);
         if (!ContentId(r.id) || b.base < 0 || b.replaces.empty() || !std::isfinite(r.share) || r.share < 0 ||
             r.share > 1)
@@ -543,7 +536,7 @@ namespace perlin::server {
                             const int b = entry->column.GenBiome(x & 15, z & 15);
                             bool ok = false;
                             for (const std::string& n : rule.biomes)
-                                ok = ok || BiomeIndex(n) == b;
+                                ok = ok || GeneratorBiomeIndex(Bare(n)) == b;
                             if (!ok)
                                 continue;
                         }

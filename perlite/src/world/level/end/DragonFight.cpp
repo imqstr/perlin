@@ -11,7 +11,7 @@
 #include "world/level/block/Blocks.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
 #include "world/level/end/EndGen.hpp"
-#include "world/level/levelgen/vanilla/JavaRandom.hpp"
+#include "world/level/levelgen/bedrock/Random.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -716,8 +716,8 @@ namespace perlin::server {
                 ix = static_cast<int>(std::floor(t.ex + 0.5));
                 iy = 75;
                 iz = static_cast<int>(std::floor(t.ez + 0.5));
-                vanilla::WorldRandom r =
-                    vanilla::WorldRandom::Legacy(server.Config().seed ^ (static_cast<int64_t>(ix) * 31 + iz));
+                bedrock::LegacyRandom r(
+                    static_cast<int64_t>(server.Config().seed ^ (static_cast<int64_t>(ix) * 31 + iz)));
                 float size = static_cast<float>(r.NextInt(3)) + 4.0f;
                 for (int i = 0; size > 0.5f; i--) {
                     for (int j = static_cast<int>(std::floor(-size)); j <= static_cast<int>(std::ceil(size));

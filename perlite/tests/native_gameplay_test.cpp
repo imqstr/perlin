@@ -36,7 +36,7 @@ int main() {
          {"village_plains", "village_desert", "village_savanna", "village_snowy", "village_taiga",
           "pillager_outpost", "bastion_remnant", "igloo", "shipwreck", "ocean_ruin", "ruined_portal",
           "ruined_portal_nether", "ancient_city", "trail_ruins", "nether_fossil"}) {
-        auto random = vanilla::WorldRandom::FromSeed(42);
+        bedrock::LegacyRandom random(42);
         structure::Start start;
         if (!structure::BuildNativeStructure(name, random, probe, 3, -2, start) || start.pieces.empty())
             return 7;

@@ -1,14 +1,16 @@
-#include "world/level/levelgen/vanilla/NetherGen.hpp"
+#include "world/level/levelgen/nether/NetherNoise.hpp"
+#include "world/level/levelgen/nether/NetherSurface.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <span>
 #include <thread>
 #include <tuple>
 #include <vector>
 
-using namespace perlin::server::vanilla;
+using namespace perlin::server::nether;
 #define CHECK(c)                                                                                             \
     do {                                                                                                     \
         if (!(c)) {                                                                                          \
@@ -25,6 +27,14 @@ namespace {
         return hash;
     }
     constexpr int kSize = 16 * 16 * 128;
+    using Densities = std::vector<float>;
+    std::span<float, kSize> All(Densities& values) {
+        return std::span<float, kSize>(values);
+    }
+    BedrockLayers NetherBedrock(int chunkX, int chunkZ) {
+        auto random = ChunkRandom(chunkX, chunkZ);
+        return DrawBedrock(random);
+    }
 }
 
 int main() {
@@ -55,10 +65,10 @@ int main() {
             }));
         }
     CHECK(NetherBedrock(-1, 0).floor != layers.floor);
-    LegacyNetherDensity a(1), b(42);
-    std::vector<float> first(kSize), second(kSize), repeat(kSize);
-    a.Fill(-1, 2, first);
-    b.Fill(-1, 2, second);
+    Density a(1), b(42);
+    Densities first(kSize), second(kSize), repeat(kSize);
+    a.Fill(-1, 2, All(first));
+    b.Fill(-1, 2, All(second));
     CHECK(first != second);
     CHECK(std::all_of(first.begin(), first.end(), [](float v) {
         return std::isfinite(v);
@@ -69,21 +79,12 @@ int main() {
     CHECK(std::any_of(first.begin(), first.end(), [](float v) {
         return v > 0.0f;
     }));
-    // An interleaved second seed and chunk must not contaminate the point cache.
-    for (int x = 0; x < 16; x += 3)
-        for (int z = 0; z < 16; z += 3) {
-            const int y = (x * 13 + z * 7) & 127;
-            const int index = (x * 16 + z) * 128 + y;
-            CHECK(a.At(x - 16, y, z + 32) == first[index]);
-            CHECK(b.At(x - 16, y, z + 32) == second[index]);
-        }
-    CHECK(a.At(0, -1, 0) < 0 && a.At(0, 128, 0) < 0);
     std::thread other([&] {
-        a.Fill(-1, 2, repeat);
+        a.Fill(-1, 2, All(repeat));
     });
     other.join();
     CHECK(first == repeat);
-    a.Fill(0, 0, repeat);
+    a.Fill(0, 0, All(repeat));
     CHECK(first != repeat);
     // Synthetic columns exercise the exact production surface writers without
     // requiring the behavior pack or a generated world. Distinct sentinel IDs
@@ -94,16 +95,16 @@ int main() {
     std::fill(substrate.begin() + 20, substrate.begin() + 30, lava);
     std::fill(substrate.begin() + 60, substrate.begin() + 70, air);
     decorated.fill(blackstone);
-    ApplyNetherForestSurface(substrate, decorated, rock, lava, nylium, 3);
+    ApplyForestSurface(substrate, decorated, rock, lava, nylium, 3);
     for (int y = 0; y < 128; ++y) {
         const uint16_t expected = (y == 19 || y == 59 || y == 124) ? nylium : substrate[y];
         CHECK(decorated[y] == expected);
     }
-    ApplyNetherForestSurface(substrate, decorated, rock, lava, rock, 5);
+    ApplyForestSurface(substrate, decorated, rock, lava, rock, 5);
     CHECK(decorated == substrate);
     constexpr uint16_t gravel = 6;
     decorated.fill(blackstone);
-    ApplyNetherCappedSurface(substrate, decorated, rock, blackstone, basalt, 2, 3, true, gravel, 20);
+    ApplyCappedSurface(substrate, decorated, rock, blackstone, basalt, 2, 3, true, gravel, 20);
     for (int y = 0; y < 128; ++y) {
         const uint16_t expected = (y == 18 || y == 19)                             ? gravel
                                   : (y == 58 || y == 59)                           ? blackstone
@@ -111,9 +112,9 @@ int main() {
                                                                                    : substrate[y];
         CHECK(decorated[y] == expected);
     }
-    ApplyNetherCappedSurface(substrate, decorated, rock, blackstone, basalt, 0, 0, false, gravel, 20);
+    ApplyCappedSurface(substrate, decorated, rock, blackstone, basalt, 0, 0, false, gravel, 20);
     CHECK(decorated == substrate);
     std::puts(
-        "bedrock_nether_density_test: reference bedrock hashes, seed/coordinate determinism, thread-local sampling and native surface column checks passed");
+        "bedrock_nether_density_test: reference bedrock hashes, seed/coordinate determinism and native surface column checks passed");
     return 0;
 }

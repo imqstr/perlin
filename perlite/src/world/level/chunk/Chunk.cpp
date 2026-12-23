@@ -1,8 +1,8 @@
 #include "world/level/chunk/Chunk.hpp"
 
 #include "world/level/block/Blocks.hpp"
-#include "world/level/levelgen/vanilla/VanillaSurface.hpp"
 #include "util/Nbt.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 #include "world/level/block/PistonArm.hpp"
 #include <mutex>
 #include <string_view>
@@ -213,7 +213,7 @@ namespace perlin::server {
 
     uint8_t ChunkColumn::QuartBiome(int qx, int qy, int qz) const {
         if (blockBiomes[static_cast<size_t>(qy / 4)].present)
-            return vanilla::TableBiome(QuartNet(qx, qy, qz));
+            return GeneratorBiomeOf(QuartNet(qx, qy, qz));
         return hasQuartBiomes ? quartBiomes[static_cast<size_t>(QuartIndex(qx, qy, qz))]
                               : genBiomes[static_cast<size_t>((qx * 4 + 1) * 16 + qz * 4 + 1)];
     }

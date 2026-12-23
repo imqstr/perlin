@@ -2,7 +2,7 @@
 
 #include "server/Server.hpp"
 #include "world/level/block/BlockCatalog.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 
 #include "protocol/Packets.hpp"
 #include "util/Strings.hpp"
@@ -702,17 +702,16 @@ namespace perlin::server {
             }
             case ArgKind::Biome: {
                 const std::string name = StripNamespace(str::Lower(t.text));
-                int found = -1;
-                for (int i = 0; i < vanilla::kBiomeCount && found < 0; i++)
-                    if (name == vanilla::kBiomes[i].bedrock || name == vanilla::kBiomes[i].java)
-                        found = i;
-                if (found < 0) {
+                const auto found = std::ranges::find_if(kGeneratorBiomes, [&](const GeneratorBiome& b) {
+                    return name == b.bedrockName || name == b.name;
+                });
+                if (found == kGeneratorBiomes.end()) {
                     st.status = 1;
                     st.error = "Unknown biome '" + t.text + "'";
                     return st;
                 }
-                v.index = found;
-                v.text = std::string("minecraft:") + vanilla::kBiomes[found].bedrock;
+                v.index = static_cast<int>(found - kGeneratorBiomes.begin());
+                v.text = "minecraft:" + std::string(found->bedrockName);
                 break;
             }
             case ArgKind::Text:
@@ -865,8 +864,8 @@ namespace perlin::server {
             if (biomeSoft < 0) {
                 proto::AvailableCommandsPacketDynamicEnumsEntry d;
                 d.name = "Biome";
-                for (int i = 0; i < vanilla::kBiomeCount; i++)
-                    d.values.push_back(std::string("minecraft:") + vanilla::kBiomes[i].bedrock);
+                for (const GeneratorBiome& b : kGeneratorBiomes)
+                    d.values.push_back("minecraft:" + std::string(b.bedrockName));
                 biomeSoft = static_cast<int>(out.dynamicEnums.size());
                 out.dynamicEnums.push_back(std::move(d));
             }

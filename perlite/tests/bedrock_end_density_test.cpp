@@ -1,14 +1,15 @@
-#include "world/level/levelgen/vanilla/NetherGen.hpp"
+#include "world/level/levelgen/end/EndDensity.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <span>
 #include <thread>
 #include <tuple>
 #include <vector>
 
-using namespace perlin::server::vanilla;
+using namespace perlin::server::theend;
 #define CHECK(c)                                                                                             \
     do {                                                                                                     \
         if (!(c)) {                                                                                          \
@@ -17,46 +18,43 @@ using namespace perlin::server::vanilla;
         }                                                                                                    \
     } while (0)
 
+constexpr int count = 16 * 16 * 128;
+
+static void Fill(const Density& density, int cx, int cz, std::vector<float>& out) {
+    density.Fill(cx, cz, density.Islands(cx, cz, cx + 1, cz + 1), std::span<float, count>(out));
+}
+
 int main() {
-    constexpr int count = 16 * 16 * 128;
-    LegacyEndDensity a(42), b(314159);
+    Density a(42), b(314159);
     std::vector<float> first(count), second(count), repeat(count);
-    a.Fill(0, 0, first);
+    Fill(a, 0, 0, first);
     CHECK(std::all_of(first.begin(), first.end(), [](float v) {
         return std::isfinite(v);
     }));
     CHECK(std::count_if(first.begin(), first.end(), [](float v) {
               return v > 0;
           }) > 10000);
-    a.Fill(64, 64, second);
+    Fill(a, 64, 64, second);
     // Actual BDS seed-42 fixture at the island/void gap is entirely air.
     CHECK(std::none_of(second.begin(), second.end(), [](float v) {
         return v > 0;
     }));
     // Actual BDS seed-314159 outer island contains over 10,000 solid cells.
-    b.Fill(80, 40, second);
+    Fill(b, 80, 40, second);
     CHECK(std::count_if(second.begin(), second.end(), [](float v) {
               return v > 0;
           }) > 9000);
-    for (int x = 0; x < 16; x += 3)
-        for (int z = 0; z < 16; z += 3) {
-            const int y = (x * 13 + z * 7) & 127;
-            CHECK(a.At(x, y, z) == first[(x * 16 + z) * 128 + y]);
-            CHECK(b.At(80 * 16 + x, y, 40 * 16 + z) == second[(x * 16 + z) * 128 + y]);
-        }
-    CHECK(a.At(0, -1, 0) < 0 && a.At(0, 128, 0) < 0);
     std::thread thread([&] {
-        b.Fill(80, 40, repeat);
+        Fill(b, 80, 40, repeat);
     });
     thread.join();
     CHECK(second == repeat);
-    a.Fill(-88, 20, repeat);
+    Fill(a, -88, 20, repeat);
     CHECK(std::all_of(repeat.begin(), repeat.end(), [](float v) {
         return std::isfinite(v);
     }));
-    CHECK(a.At(-88 * 16, 64, 20 * 16) == repeat[64]);
     // Far-world coordinates must not cause undefined permutation indices.
-    a.Fill(1874999, -1874999, repeat);
+    Fill(a, 1874999, -1874999, repeat);
     CHECK(std::all_of(repeat.begin(), repeat.end(), [](float v) {
         return std::isfinite(v);
     }));
@@ -69,8 +67,8 @@ int main() {
              std::tuple{42, -100, 0, 0x9dc0c6fb2f8b9d25ull}, std::tuple{42, 0, 0, 0xc5a0ec878b1f9bd9ull},
              std::tuple{42, 100, 0, 0x43878b3b1d8d395ull}, std::tuple{42, 64, 64, 0x8f6955bf94ec2325ull},
              std::tuple{7, 72, -49, 0xcf81cb1b6a2c5eull}}) {
-        LegacyEndDensity native(seed);
-        native.Fill(cx, cz, repeat);
+        Density native(seed);
+        Fill(native, cx, cz, repeat);
         uint64_t hash = 14695981039346656037ull;
         for (float v : repeat)
             hash = (hash ^ uint64_t(v > 0)) * 1099511628211ull;

@@ -1,6 +1,6 @@
 #include "world/level/structure/Structures.hpp"
 #include "world/level/levelgen/bedrock/Random.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include <algorithm>
@@ -160,10 +160,7 @@ int main(int argc, char** argv) {
     if (houses.size() != 20 || !houses[3].ends_with("tannery_1") || !houses[4].ends_with("library_1") ||
         !houses[9].ends_with("library_1") || !houses[10].ends_with("large_farm_1"))
         return 5;
-    int plains = -1;
-    for (int i = 0; i < vanilla::kBiomeCount; ++i)
-        if (std::string_view(vanilla::kBiomes[i].java) == "plains")
-            plains = i;
+    const int plains = GeneratorBiomeIndex("plains");
     if (plains < 0)
         return 6;
     WorldProbe probe;

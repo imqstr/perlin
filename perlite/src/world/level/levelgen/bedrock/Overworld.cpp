@@ -2,18 +2,13 @@
 
 #include "util/Log.hpp"
 #include "world/level/levelgen/bedrock/Spawn.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 
 #include <algorithm>
 #include <cstdlib>
-#include <cstring>
 #include <utility>
 
 namespace perlin::server::bedrock {
-    namespace {
-        uint8_t TableIndexOf(int biomeId);
-    }
-
     struct OverworldBackend::Caches {
         struct Shard {
             std::mutex mutex;
@@ -70,7 +65,7 @@ namespace perlin::server::bedrock {
                 return std::max(self->GroundAt(x, z), kSeaLevel + 1);
             };
             probe.biome = [self](int x, int y, int z) {
-                return TableIndexOf(self->BiomeAt(x, y, z));
+                return GeneratorBiomeOf(static_cast<uint8_t>(self->BiomeAt(x, y, z)));
             };
             b->structures =
                 std::make_unique<structure::StructureGenerator>(std::move(store), std::move(probe));
@@ -207,25 +202,6 @@ namespace perlin::server::bedrock {
         return chunk;
     }
 
-    namespace {
-        uint8_t TableIndexOf(int biomeId) {
-            static const std::vector<int> map = [] {
-                std::vector<int> m(256, 0);
-                for (int i = 0; i < kBiomeTableSize; i++) {
-                    if (kBiomeTable[i].id < 0 || kBiomeTable[i].id > 255)
-                        continue;
-                    for (int j = 0; j < vanilla::kBiomeCount; j++)
-                        if (std::strcmp(vanilla::kBiomes[j].bedrock, kBiomeTable[i].pack) == 0) {
-                            m[static_cast<size_t>(kBiomeTable[i].id)] = j;
-                            break;
-                        }
-                }
-                return m;
-            }();
-            return static_cast<uint8_t>(map[static_cast<size_t>(biomeId & 255)]);
-        }
-    }
-
     void OverworldBackend::Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) {
         for (size_t i = 0; i < std::min(positions.size(), out.size()); i++) {
             BiomeVolume volume;
@@ -268,7 +244,7 @@ namespace perlin::server::bedrock {
                 for (int z = 0; z < 16; z++) {
                     const int top = std::max<int>(chunk.tops[static_cast<size_t>((z << 4) | x)], kSeaLevel);
                     const int id = volume.IdAt(x, top, z);
-                    col.SetBiome(x, z, TableIndexOf(id), static_cast<uint8_t>(id));
+                    col.SetBiome(x, z, GeneratorBiomeOf(static_cast<uint8_t>(id)), static_cast<uint8_t>(id));
                 }
             col.generatedNow = true;
         }
@@ -290,9 +266,9 @@ namespace perlin::server::bedrock {
 
     bool OverworldBackend::LocateBiome(int biome, int fromX, int fromZ, int radius,
                                        const std::atomic<bool>& cancel, int& x, int& y, int& z) {
-        if (biome < 0 || biome >= vanilla::kBiomeCount || radius < 0)
+        if (biome < 0 || biome >= static_cast<int>(kGeneratorBiomes.size()) || radius < 0)
             return false;
-        const int index = BiomeByName(vanilla::kBiomes[biome].bedrock);
+        const int index = BiomeByName(kGeneratorBiomes[static_cast<size_t>(biome)].bedrockName);
         if (index < 0 || !kBiomeTable[index].generated)
             return false;
         const int id = kBiomeTable[index].id;

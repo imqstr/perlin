@@ -4,7 +4,7 @@
 #include "world/inventory/LootEnchant.hpp"
 
 #include "world/level/block/BlockCatalog.hpp"
-#include "world/level/levelgen/vanilla/JavaRandom.hpp"
+#include "world/level/levelgen/bedrock/Random.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -145,7 +145,7 @@ namespace perlin::server {
         }
 
         // Java's Random: the game draws the enchanting table's numbers from it.
-        using Random = vanilla::WorldRandom;
+        using Random = bedrock::LegacyRandom;
     }
 
     bool Enchantable(int16_t networkId) {
@@ -163,7 +163,7 @@ namespace perlin::server {
         const int itemSlots = book ? ~0 : SlotsOf(n);
         const int ench = Enchantability(n);
         const int b = std::min(bookshelves, 15);
-        Random costs = Random::Legacy(seed);
+        Random costs(seed);
         int levels[3];
         for (int slot = 0; slot < 3; slot++) {
             const int i = costs.NextInt(8) + 1 + (b >> 1) + costs.NextInt(b + 1);
@@ -174,7 +174,7 @@ namespace perlin::server {
         for (int slot = 0; slot < 3; slot++) {
             if (levels[slot] <= 0)
                 continue;
-            Random r = Random::Legacy(seed + static_cast<uint32_t>(slot));
+            Random r = Random(seed + static_cast<uint32_t>(slot));
             int level = levels[slot] + 1 + r.NextInt(ench / 4 + 1) + r.NextInt(ench / 4 + 1);
             const float f = (r.NextFloat() + r.NextFloat() - 1.0f) * 0.15f;
             level = std::max(1, static_cast<int>(std::lround(level + level * f)));

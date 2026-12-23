@@ -1,5 +1,5 @@
 #include "world/level/structure/Structures.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include <algorithm>
@@ -98,12 +98,7 @@ int main(int argc, char** argv) {
     fs::create_directories(temp / "ruined_portal");
     WriteTemplate(temp / "ruined_portal/portal_7.nbt");
     auto store = std::make_shared<TemplateStore>(temp.string());
-    int plains = -1;
-    for (int i = 0; i < vanilla::kBiomeCount; ++i)
-        if (std::string_view(vanilla::kBiomes[i].java) == "plains") {
-            plains = i;
-            break;
-        }
+    const int plains = GeneratorBiomeIndex("plains");
     if (plains < 0)
         return 5;
     WorldProbe probe;

@@ -7,7 +7,6 @@
 #include "world/actor/mob/MobDef.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
 #include "protocol/Packets.hpp"
 #include "util/Strings.hpp"
 #include <algorithm>

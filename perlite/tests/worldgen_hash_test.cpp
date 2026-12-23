@@ -5,8 +5,8 @@
 #include "world/level/block/Blocks.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
 #include "world/level/levelgen/bedrock/Biomes.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
-#include "world/level/levelgen/vanilla/VanillaDimension.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
+#include "world/level/levelgen/Generator.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -79,9 +79,7 @@ namespace {
     std::unique_ptr<TerrainBackend> Backend(uint64_t seed, int dimension) {
         ServerConfig config;
         config.seed = seed;
-        std::string error;
-        return dimension == kOverworld ? CreateTerrainBackend(config).backend
-                                       : vanilla::VanillaDimensionBackend::Create(config, dimension, error);
+        return CreateTerrainBackend(config, dimension);
     }
 
     class World {
@@ -125,11 +123,8 @@ namespace {
             for (const char* name : names) {
                 searches.push_back(std::async(std::launch::async, [&, name] {
                     Found f;
-                    for (int i = 0; i < vanilla::kBiomeCount; ++i) {
-                        if (std::string_view(vanilla::kBiomes[i].java) == name) {
-                            f.ok = chunks.Backend().LocateBiome(i, 0, 0, radius, cancel, f.x, f.y, f.z);
-                        }
-                    }
+                    f.ok = chunks.Backend().LocateBiome(GeneratorBiomeIndex(name), 0, 0, radius, cancel, f.x,
+                                                        f.y, f.z);
                     return f;
                 }));
             }

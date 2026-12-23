@@ -1,4 +1,4 @@
-#include "world/level/levelgen/vanilla/NetherGen.hpp"
+#include "world/level/levelgen/nether/NetherFeatures.hpp"
 #include "world/level/levelgen/Generator.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -9,8 +9,8 @@
 #include <cstdio>
 #include <vector>
 
-using namespace perlin::server::vanilla;
-using F = NetherLegacyFeature;
+using namespace perlin::server::nether;
+using F = ScatterKind;
 #define CHECK(c)                                                                                             \
     do {                                                                                                     \
         if (!(c)) {                                                                                          \
@@ -184,8 +184,9 @@ int main() {
         const auto expected = scenario ? std::span<const Origin>(offset) : std::span<const Origin>(origin);
         std::vector<Origin> actual;
         std::array<int, 11> counts{};
-        NetherLegacyFeatureSchedule(
-            1, cx, cz, [&](F kind, int x, int y, int z, int size, perlin::server::bedrock::MersenneTwister& r) {
+        ScatterSchedule(
+            1, cx, cz,
+            [&](F kind, int x, int y, int z, int size, perlin::server::bedrock::MersenneTwister& r) {
                 actual.push_back({kind, x, y, z, size});
                 ++counts[static_cast<size_t>(kind)];
                 // The trace observes one successful glowstone start in the first
@@ -212,11 +213,11 @@ int main() {
     }
     int debrisChecked = 0;
     for (const auto& obs : debrisObservations) {
-        std::vector<NetherDebrisCluster> firstPass, secondPass;
-        NetherDebrisSchedule(1, obs.cx, obs.cz, obs.draws, [&](const auto& c) {
+        std::vector<DebrisCluster> firstPass, secondPass;
+        DebrisSchedule(1, obs.cx, obs.cz, obs.draws, [&](const auto& c) {
             firstPass.push_back(c);
         });
-        NetherDebrisSchedule(1, obs.cx, obs.cz, obs.draws, [&](const auto& c) {
+        DebrisSchedule(1, obs.cx, obs.cz, obs.draws, [&](const auto& c) {
             secondPass.push_back(c);
         });
         CHECK(firstPass.size() == 5);

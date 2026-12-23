@@ -1,10 +1,9 @@
 #include "world/level/levelgen/bedrock/Biomes.hpp"
 
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
+#include "world/level/levelgen/bedrock/ClimatePoints.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -28,52 +27,15 @@ namespace perlin::server::bedrock {
     }
 
     std::vector<BiomeTree::Entry> OverworldClimateEntries() {
-        // The overworld parameter points are the same boxes as the shared table in vanilla/BiomeData.cpp. Bedrock
-        // holds its bounds in single precision and truncates when it quantises them, which moves ten of the
-        // boundaries down by one unit; and its dripstone and sulfur caves stop at humidity 0.7, where lush caves
-        // begin, instead of overlapping them.
-        auto adjust = [](int v) -> int64_t {
-            switch (v) {
-            case -10500:
-                return -10499;
-            case -4500:
-                return -4499;
-            case -3500:
-                return -3499;
-            case -2225:
-                return -2224;
-            case -1900:
-                return -1899;
-            case -1100:
-                return -1099;
-            case 300:
-                return 299;
-            case 4500:
-                return 4499;
-            case 7000:
-                return 6999;
-            case 9000:
-                return 8999;
-            default:
-                return v;
-            }
-        };
         std::vector<BiomeTree::Entry> out;
-        out.reserve(static_cast<size_t>(vanilla::kBiomePointCount));
-        for (int i = 0; i < vanilla::kBiomePointCount; i++) {
-            const int16_t* p = vanilla::kBiomePointData + static_cast<size_t>(i) * vanilla::kBiomePointStride;
-            const char* pack = vanilla::kBiomes[vanilla::kBiomePointBiome[i]].bedrock;
-            const int biome = BiomeByName(pack);
-            if (biome < 0)
-                continue;
-            BiomeTree::Entry e{biome, kBiomeTable[biome].id, {}, {}};
-            for (int d = 0; d < 6; d++) {
-                e.low[static_cast<size_t>(d)] = adjust(p[2 * d]);
-                e.high[static_cast<size_t>(d)] = adjust(p[2 * d + 1]);
+        out.reserve(static_cast<size_t>(kClimateBoxCount));
+        for (int i = 0; i < kClimateBoxCount; i++) {
+            const ClimateBox& box = kClimateBoxes[i];
+            BiomeTree::Entry e{box.biome, kBiomeTable[box.biome].id, {}, {}};
+            for (size_t d = 0; d < 6; d++) {
+                e.low[d] = box.bounds[2 * d];
+                e.high[d] = box.bounds[2 * d + 1];
             }
-            const std::string_view name = kBiomeTable[biome].pack;
-            if ((name == "dripstone_caves" || name == "sulfur_caves") && e.high[1] == 10000)
-                e.high[1] = 6999;
             out.push_back(e);
         }
         return out;

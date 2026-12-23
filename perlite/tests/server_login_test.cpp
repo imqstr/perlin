@@ -4,6 +4,7 @@
 #include "network/bedrock/BatchCodec.hpp"
 #include "network/bedrock/PacketCipher.hpp"
 #include "server/Server.hpp"
+#include "util/Json.hpp"
 
 #include "protocol/Packets.hpp"
 

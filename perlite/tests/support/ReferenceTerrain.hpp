@@ -1,6 +1,6 @@
 #pragma once
 #include "world/level/levelgen/bedrock/Overworld.hpp"
-#include "world/level/levelgen/vanilla/VanillaDimension.hpp"
+#include "world/level/levelgen/Generator.hpp"
 
 namespace perlin::server::test {
     inline std::unique_ptr<TerrainBackend> ReferenceBackend(const std::string& data, const std::string& pack,
@@ -14,7 +14,7 @@ namespace perlin::server::test {
         config.generateStructures = structures;
         if (dimension == kOverworld)
             return bedrock::OverworldBackend::Create(config, error);
-        return vanilla::VanillaDimensionBackend::Create(config, dimension, error);
+        return CreateTerrainBackend(config, dimension);
     }
 
     inline ChunkColumn ReferenceColumn(TerrainBackend& backend, ChunkPos pos, bool decorate) {

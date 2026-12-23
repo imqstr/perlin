@@ -1,6 +1,5 @@
 #pragma once
 #include "server/Config.hpp"
-#include "util/Json.hpp"
 #include "world/level/chunk/Chunk.hpp"
 
 #include <atomic>
@@ -81,10 +80,6 @@ namespace perlin::server {
         virtual bool Decorates() const {
             return false;
         }
-        virtual json::View Spawns(int tableIndex) const {
-            (void)tableIndex;
-            return {};
-        }
         // region: the undecorated chunks kDecorationSide x kDecorationSide around pos, row by row
         // (z, then x), pos in the middle; null where a chunk is missing.
         virtual void Decorate(ChunkPos pos, const ChunkColumn* const region[], ChunkColumn& out) const {
@@ -116,12 +111,8 @@ namespace perlin::server {
         std::vector<uint16_t> profile;
     };
 
-    struct BackendChoice {
-        std::unique_ptr<TerrainBackend> backend;
-        std::string note;
-    };
-
-    BackendChoice CreateTerrainBackend(const ServerConfig& config);
+    // Null when the Overworld generator the settings name is unknown.
+    std::unique_ptr<TerrainBackend> CreateTerrainBackend(const ServerConfig& config, int dimension);
 
     int FlatSurfaceY(const ServerConfig& config);
 }

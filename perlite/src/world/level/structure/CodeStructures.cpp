@@ -7,7 +7,7 @@
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/block/Waterlog.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 #include "world/level/levelgen/bedrock/Random.hpp"
 
 #include <algorithm>
@@ -155,20 +155,20 @@ namespace perlin::server::structure {
         bool BiomeIn(const WorldProbe& probe, int x, int y, int z,
                      std::initializer_list<std::string_view> names) {
             const int b = probe.biome(x, y, z);
-            if (b < 0 || b >= vanilla::kBiomeCount)
+            if (b < 0 || b >= static_cast<int>(kGeneratorBiomes.size()))
                 return false;
             for (std::string_view n : names)
-                if (n == vanilla::kBiomes[b].java)
+                if (n == kGeneratorBiomes[b].name)
                     return true;
             return false;
         }
 
-        const char* Pick(WorldRandom& r, std::initializer_list<const char*> options) {
+        const char* Pick(LegacyRandom& r, std::initializer_list<const char*> options) {
             const int n = static_cast<int>(options.size());
             return options.begin()[r.NextInt(n)];
         }
 
-        std::string StoneBrick(WorldRandom& r) {
+        std::string StoneBrick(LegacyRandom& r) {
             const float f = r.NextFloat();
             return f < 0.2f   ? "minecraft:cracked_stone_bricks"
                    : f < 0.5f ? "minecraft:mossy_stone_bricks"
@@ -178,7 +178,7 @@ namespace perlin::server::structure {
 
     // --- Desert pyramid -------------------------------------------------------------------------
     // Original procedural structures. Deliberately not copies of Mojang's templates.
-    bool BuildNativeStructure(std::string_view name, WorldRandom& r, const WorldProbe& p, int cx, int cz,
+    bool BuildNativeStructure(std::string_view name, LegacyRandom& r, const WorldProbe& p, int cx, int cz,
                               Start& out) {
         const int x = cx * 16 + 8, z = cz * 16 + 8;
         const auto ground = [&](int a, int b) {
@@ -319,7 +319,7 @@ namespace perlin::server::structure {
         return !out.pieces.empty();
     }
 
-    bool BuildDesertPyramid(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
+    bool BuildDesertPyramid(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
         const int x = chunkX * 16, z = chunkZ * 16;
         const int ground = probe.surface(x + 10, z + 10);
         if (!BiomeIn(probe, x + 10, ground, z + 10, {"desert"}))
@@ -385,7 +385,7 @@ namespace perlin::server::structure {
     }
 
     // --- Jungle pyramid -------------------------------------------------------------------------
-    bool BuildJunglePyramid(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
+    bool BuildJunglePyramid(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
         const int x = chunkX * 16, z = chunkZ * 16;
         const int ground = probe.surface(x + 6, z + 7);
         if (!BiomeIn(probe, x + 6, ground, z + 7, {"jungle", "bamboo_jungle"}))
@@ -429,7 +429,7 @@ namespace perlin::server::structure {
     }
 
     // --- Swamp hut ------------------------------------------------------------------------------
-    bool BuildSwampHut(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
+    bool BuildSwampHut(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
         const int x = chunkX * 16, z = chunkZ * 16;
         const int ground = probe.surface(x + 3, z + 4);
         if (!BiomeIn(probe, x + 3, ground, z + 4, {"swamp"}))
@@ -460,7 +460,7 @@ namespace perlin::server::structure {
     }
 
     // --- Buried treasure ------------------------------------------------------------------------
-    bool BuildBuriedTreasure(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
+    bool BuildBuriedTreasure(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
         const int x = chunkX * 16 + 9, z = chunkZ * 16 + 9;
         const int ground = probe.ground ? probe.ground(x, z) : probe.surface(x, z);
         if (!BiomeIn(probe, x, ground, z, {"beach", "snowy_beach"}))
@@ -474,7 +474,7 @@ namespace perlin::server::structure {
     }
 
     // --- Mineshaft ------------------------------------------------------------------------------
-    bool BuildMineshaft(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
+    bool BuildMineshaft(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
         const int x0 = chunkX * 16 + 2, z0 = chunkZ * 16 + 2;
         const int y0 = 10 + r.NextInt(30);
         const bool mesa = BiomeIn(probe, x0, y0 + 40, z0, {"badlands", "eroded_badlands", "wooded_badlands"});
@@ -574,7 +574,7 @@ namespace perlin::server::structure {
         if (!out.empty())
             return out;
         // The game's concentric rings: distance 32, spread 3, count 128.
-        WorldRandom random = WorldRandom::Legacy(seed);
+        LegacyRandom random = LegacyRandom(seed);
         int distance = 32, spread = 3;
         const int count = 128;
         double angle = random.NextDouble() * kPi * 2.0;
@@ -598,7 +598,7 @@ namespace perlin::server::structure {
 
     namespace {
         // A stronghold room of stone bricks with a doorway on each side it connects to.
-        std::shared_ptr<const Template> StrongholdBox(WorldRandom& r, const char* name, int sx, int sy,
+        std::shared_ptr<const Template> StrongholdBox(LegacyRandom& r, const char* name, int sx, int sy,
                                                       int sz, const std::function<void(Builder&)>& inside) {
             Builder b(name, sx, sy, sz);
             for (int x = 0; x < sx; x++)
@@ -613,7 +613,7 @@ namespace perlin::server::structure {
         }
     }
 
-    bool BuildStronghold(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
+    bool BuildStronghold(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
         const int cx = chunkX * 16 + 8, cz = chunkZ * 16 + 8;
         const int y = 10 + r.NextInt(25);
         // Pieces along corridors from a central crossing; one branch ends in the portal room.
@@ -1240,7 +1240,7 @@ namespace perlin::server::structure {
         }
     }
 
-    bool BuildFortress(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
+    bool BuildFortress(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
         (void)r;
         const auto nodes = FortressLayout(probe.seed, chunkX, chunkZ);
         std::map<std::pair<int, int>, std::shared_ptr<const Template>> templates;
@@ -1263,7 +1263,7 @@ namespace perlin::server::structure {
     }
 
     // --- Ocean monument -------------------------------------------------------------------------
-    bool BuildMonument(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
+    bool BuildMonument(LegacyRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start) {
         const int x = chunkX * 16 - 29 + 8, z = chunkZ * 16 - 29 + 8;
         if (!BiomeIn(probe, x + 29, 50, z + 29,
                      {"deep_ocean", "deep_cold_ocean", "deep_lukewarm_ocean", "deep_frozen_ocean"}))
@@ -1315,7 +1315,7 @@ namespace perlin::server::structure {
     }
 
     // --- End city -------------------------------------------------------------------------------
-    bool BuildEndCity(WorldRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
+    bool BuildEndCity(LegacyRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
                       int chunkZ, Start& start) {
         if (!store)
             return false;
@@ -1357,7 +1357,7 @@ namespace perlin::server::structure {
     }
 
     // --- Woodland mansion ---------------------------------------------------------------------
-    bool BuildMansion(WorldRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
+    bool BuildMansion(LegacyRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
                       int chunkZ, Start& start) {
         (void)store;
         const int x = chunkX * 16 + 7, z = chunkZ * 16 + 7;
@@ -1445,7 +1445,7 @@ namespace perlin::server::structure {
                             int chunkZ, ChunkColumn& out) {
         if (probe.dimension != kOverworld)
             return;
-        WorldRandom r = WorldRandom::Legacy(
+        LegacyRandom r = LegacyRandom(
             seed ^
             (static_cast<int64_t>(chunkX) * 341873128712ll + static_cast<int64_t>(chunkZ) * 132897987541ll) ^
             0x5DEECE66Dll);

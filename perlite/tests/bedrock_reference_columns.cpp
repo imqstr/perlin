@@ -1,5 +1,5 @@
 #include "support/ReferenceTerrain.hpp"
-#include "world/level/levelgen/vanilla/BiomeData.hpp"
+#include "world/level/levelgen/GeneratorBiomes.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "util/Log.hpp"
 #include <iostream>
@@ -88,19 +88,12 @@ int main(int argc, char** argv) {
     if (mode == "biomes") {
         if (dim != kNether)
             return 1;
-        auto* nether = static_cast<vanilla::VanillaDimensionBackend*>(backend.get());
+        const auto column = test::ReferenceColumn(*backend, centre, false);
         for (int x = 0; x < 16; x += step)
             for (int z = 0; z < 16; z += step)
-                for (int y = 0; y < 128; y += step) {
-                    std::string name =
-                        vanilla::kBiomes[nether->BiomeAt(centre.x * 16 + x, y, centre.z * 16 + z)].java;
-                    if (name == "nether_wastes")
-                        name = "hell";
-                    if (name == "soul_sand_valley")
-                        name = "soulsand_valley";
-                    std::cout << centre.x * 16 + x << ' ' << y << ' ' << centre.z * 16 + z
-                              << " minecraft:" << name << '\n';
-                }
+                for (int y = 0; y < 128; y += step)
+                    std::cout << centre.x * 16 + x << ' ' << y << ' ' << centre.z * 16 + z << " minecraft:"
+                              << kGeneratorBiomes[column.GenBiome(x, z)].bedrockName << '\n';
         return 0;
     }
     auto out = test::ReferenceColumn(*backend, centre, mode != "raw");

@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         const int cx = static_cast<int>(observation["chunk"][size_t{0}].int64()),
                   cz = static_cast<int>(observation["chunk"][size_t{1}].int64());
         Start start;
-        auto random = WorldRandom::Legacy(probe.seed);
+        LegacyRandom random(probe.seed);
         if (!BuildFortress(random, probe, cx, cz, start))
             return 2;
         const auto pieces = observation["pieces"];
