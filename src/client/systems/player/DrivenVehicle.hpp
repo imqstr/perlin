@@ -1,7 +1,9 @@
 #pragma once
 #include "client/systems/multiplayer/session/VehicleCorrection.hpp"
 #include "client/systems/player/component/bedrock/RiderInput.hpp"
+#include "client/systems/player/component/bedrock/ClimbAbility.hpp"
 #include "client/systems/player/component/bedrock/Simulated.hpp"
+#include "client/systems/player/component/bedrock/TravelIntent.hpp"
 #include "client/systems/player/component/bedrock/VehicleHistory.hpp"
 #include "client/systems/player/component/bedrock/Boat.hpp"
 #include "client/systems/player/component/bedrock/BoatGrip.hpp"
@@ -23,8 +25,9 @@ namespace perlin::movement::vehicle {
                                        AngularVelocity, BoatSize, BoatGrip, BoatPaddles, Submersion,
                                        WaveClock, physics::bds::RecoveryState, TickHistory<BoatTick>>;
     using DrivenHorse =
-        entt::type_list<Horse, VehicleId, Simulated, RiderInput, HorseTraits, physics::State, physics::Input,
-                        physics::Attributes, Rotation, JumpCharge, WaveClock, TickHistory<HorseTick>>;
+        entt::type_list<Horse, VehicleId, Simulated, RiderInput, HorseTraits, physics::State,
+                        physics::bds::RecoveryState, physics::Attributes, ClimbAbility, TravelIntent,
+                        Rotation, JumpCharge, WaveClock, TickHistory<HorseTick>>;
 
     void drive(entt::registry& vehicles, const physics::World& world);
     // Gives the last tick the number it was sent with.

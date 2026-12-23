@@ -1,5 +1,6 @@
 #include "client/systems/player/system/bedrock/HorseJumpActionSystem.hpp"
 
+#include "world/movement/Jump.hpp"
 #include "world/movement/SineTable.hpp"
 
 namespace perlin::movement::vehicle {
@@ -20,16 +21,16 @@ namespace perlin::movement::vehicle {
     }
 
     void jumpHorses(
-        Query<ReadWrite<physics::State>, Read<physics::Input>, Read<PendingJump>, Read<HorseTraits>> horses,
+        Query<ReadWrite<physics::State>, Read<TravelIntent>, Read<PendingJump>, Read<HorseTraits>> horses,
         Shared<Terrain> terrain, Change<PendingJump> jumps) {
-        for (const auto [horse, state, input, pending, traits] : horses.each()) {
+        for (const auto [horse, state, intent, pending, traits] : horses.each()) {
             if (!traits.jumpStrength || !state.onGround) {
                 continue;
             }
             const float scale = pending.scale;
             state.vy = (*traits.jumpStrength * scale) *
                        (jumpsFromReducingBlock(state, *terrain->blocks) ? 0.6f : 1.0f);
-            if (input.mobIntent->z > 0.0f) {
+            if (intent.forward > 0.0f) {
                 const float angle = (state.yaw * 0.017453292f) * 10430.378f;
                 state.vx = static_cast<float>(state.vx) -
                            (bds::CurrentSineEntry(bds::SineIndex(angle)) * 0.4f) * scale;

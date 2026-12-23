@@ -4,6 +4,7 @@
 #include "client/systems/player/component/shared/FlightRequest.hpp"
 #include "client/systems/player/component/shared/FlightTap.hpp"
 #include "client/systems/player/component/shared/Spectator.hpp"
+#include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "client/systems/player/system/java/MovementTick.hpp"
 
 #include "client/systems/blocks/BlockCollision.hpp"
@@ -89,7 +90,7 @@ namespace perlin {
         correctionOffset = {};
         fov.Reset();
         actors.remove<movement::JumpGait>(self);
-        state = {};
+        movement::resetBody(actors, self);
         state.x = pose.x;
         state.y = pose.y;
         state.z = pose.z;
@@ -268,6 +269,6 @@ namespace perlin {
         return session.Rules().eyeHeight(state, {.sneaking = Sneaking(),
                                                  .sleeping = session.Player().Sleeping(),
                                                  .gliding = Gliding(),
-                                                 .horizontal = Swimming() || Crawling() || state.spinAttack});
+                                                 .horizontal = Swimming() || Crawling() || SpinAttack()});
     }
 }

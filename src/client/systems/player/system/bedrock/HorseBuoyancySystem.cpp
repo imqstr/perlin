@@ -6,7 +6,7 @@
 
 namespace perlin::movement::vehicle {
     void floatHorses(Query<ReadWrite<physics::State>, ReadWrite<WaveClock>, Has<Horse>> horses,
-                     Shared<Terrain> terrain) {
+                     Shared<Terrain> terrain, Change<StepsUpOnce> once) {
         for (const auto [horse, state, waves] : horses.each()) {
             waves.time += 1.0;
             const Position position{static_cast<float>(state.x), static_cast<float>(state.y),
@@ -16,7 +16,7 @@ namespace perlin::movement::vehicle {
 
             const Immersion immersion = immersionAt(*terrain->blocks, position, Liquids::WaterAndLava);
             if (immersion == Immersion::Surface) {
-                state.canAlwaysAutoStep = true;
+                once.put(horse);
             }
             const float lift = liftAt(immersion, position.y);
             if (lift == 0.0f) {

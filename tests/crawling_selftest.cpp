@@ -4,8 +4,9 @@
 #include "client/systems/player/component/bedrock/ForcedSneak.hpp"
 #include "client/systems/player/component/shared/Gliding.hpp"
 #include "client/systems/player/component/bedrock/Headroom.hpp"
-#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
+#include "client/systems/player/component/bedrock/SpinAttack.hpp"
 #include "client/systems/player/component/bedrock/SwimBlocked.hpp"
 #include "client/systems/player/component/shared/Swimming.hpp"
 #include "client/systems/player/system/bedrock/MovementTick.hpp"
@@ -101,7 +102,7 @@ int main() {
     }
     {
         Tunnel tunnel;
-        tunnel.state.spinAttack = true;
+        tunnel.actors.emplace<SpinAttack>(tunnel.player);
         tunnel.tick(Headroom::Crawling);
         check(!tunnel.crawling(), "a spin attack does not crawl");
     }

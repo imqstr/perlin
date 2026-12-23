@@ -1,4 +1,5 @@
 #pragma once
+#include "Walker.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/Scaffolding.hpp"
 #include "world/movement/PowderSnow.hpp"
@@ -11,6 +12,10 @@
 #include <functional>
 
 using namespace perlin::physics;
+using walk::Controls;
+using walk::Step;
+using walk::Traits;
+using walk::Walker;
 
 extern int failures;
 #define CHECK(c)                                                                                             \

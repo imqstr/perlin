@@ -1,3 +1,4 @@
+#include "../../physics/Walker.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <array>
@@ -9,6 +10,10 @@
 #include <string>
 
 using namespace perlin::physics;
+using walk::Controls;
+using walk::Step;
+using walk::Traits;
+using walk::Walker;
 
 struct EmptyWorld : World {
     BlockShape Query(int, int, int) const override {
@@ -23,7 +28,7 @@ int main(int argc, char** argv) {
     if (!input)
         return 1;
     EmptyWorld world;
-    State state;
+    Walker state;
     float referenceGlideFall = 0, expectedIntegratedFall = 0;
     int scenarios = 0, ticks = 0, failures = 0;
     std::string line;
@@ -70,14 +75,14 @@ int main(int argc, char** argv) {
                 ++failures;
             }
         };
-        Input controls;
+        Controls controls;
         controls.gliding = true;
         controls.pitch = f(1);
         state.yaw = f(2);
         if (words[3])
             controls.movementEffects.push_back(
                 {uint64_t(words[5]) | (uint64_t(words[6]) << 32), std::bit_cast<int32_t>(words[4]), 0});
-        Attributes attributes;
+        Traits attributes;
         attributes.slowFalling = words[0] != 0;
         if (static_cast<float>(state.vy) > -0.5f)
             referenceGlideFall = expectedIntegratedFall = 1.0f;

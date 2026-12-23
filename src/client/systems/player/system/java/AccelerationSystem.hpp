@@ -21,15 +21,15 @@
 
 namespace perlin::movement {
     // The vertical keys of a flight count before the small speeds are dropped.
-    void climbInJava189Flight(
-        JavaWalkers<ReadWrite<physics::State>, Read<FlySpeed>, Read<JumpInput>, Read<SneakInput>, Has<Flying>>
-            flyers);
-    void
-    accelerateJava189Flight(JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>,
-                                        Read<FlySpeed>, Read<java::MovementAttribute>, ReadWrite<TravelDrag>,
-                                        ReadWrite<FlightClimb>, Has<Flying>, Maybe<Sprinting>>
-                                flyers,
-                            Shared<JavaTerrain> terrain);
+    void climbInJava189Flight(JavaWalkers<ReadWrite<physics::State>, Read<JavaFlySpeed>, Read<JumpInput>,
+                                          Read<SneakInput>, Has<Flying>>
+                                  flyers);
+    void accelerateJava189Flight(
+        JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>, Read<JavaFlySpeed>,
+                    Read<java::MovementAttribute>, ReadWrite<TravelDrag>, ReadWrite<FlightClimb>, Has<Flying>,
+                    Maybe<Sprinting>>
+            flyers,
+        Shared<JavaTerrain> terrain);
     void accelerateJava189Swim(
         JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>, Read<ArmorPerks>,
                     Read<java::MovementAttribute>, ReadWrite<TravelDrag>, Has<TravelsInWater>>
@@ -43,7 +43,7 @@ namespace perlin::movement {
     void updateJava189AirSpeed(JavaWalkers<ReadWrite<AirSpeed>, Maybe<Sprinting>> walkers);
 
     void accelerateJava1201Flight(
-        JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>, Read<FlySpeed>,
+        JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>, Read<JavaFlySpeed>,
                     Read<JumpInput>, Read<SneakInput>, ReadWrite<TravelDrag>, ReadWrite<FlightClimb>,
                     Has<Flying>, Maybe<Sprinting>>
             flyers);

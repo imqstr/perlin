@@ -55,9 +55,9 @@ namespace perlin::movement {
         }
     }
 
-    void climbInJava189Flight(
-        JavaWalkers<ReadWrite<physics::State>, Read<FlySpeed>, Read<JumpInput>, Read<SneakInput>, Has<Flying>>
-            flyers) {
+    void climbInJava189Flight(JavaWalkers<ReadWrite<physics::State>, Read<JavaFlySpeed>, Read<JumpInput>,
+                                          Read<SneakInput>, Has<Flying>>
+                                  flyers) {
         for (const auto [actor, state, speed, jump, sneak] : flyers.each()) {
             if (sneak.held) {
                 state.vy -= 3.0f * speed.value;
@@ -68,12 +68,12 @@ namespace perlin::movement {
         }
     }
 
-    void
-    accelerateJava189Flight(JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>,
-                                        Read<FlySpeed>, Read<java::MovementAttribute>, ReadWrite<TravelDrag>,
-                                        ReadWrite<FlightClimb>, Has<Flying>, Maybe<Sprinting>>
-                                flyers,
-                            Shared<JavaTerrain> terrain) {
+    void accelerateJava189Flight(
+        JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>, Read<JavaFlySpeed>,
+                    Read<java::MovementAttribute>, ReadWrite<TravelDrag>, ReadWrite<FlightClimb>, Has<Flying>,
+                    Maybe<Sprinting>>
+            flyers,
+        Shared<JavaTerrain> terrain) {
         for (const auto [actor, state, move, heading, flySpeed, speed, drag, climb] : flyers.each()) {
             climb.speed = state.vy;
             drag.horizontal = floorDrag189(state, *terrain);
@@ -127,7 +127,7 @@ namespace perlin::movement {
     }
 
     void accelerateJava1201Flight(
-        JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>, Read<FlySpeed>,
+        JavaWalkers<ReadWrite<physics::State>, Read<physics::MoveVector>, Read<Heading>, Read<JavaFlySpeed>,
                     Read<JumpInput>, Read<SneakInput>, ReadWrite<TravelDrag>, ReadWrite<FlightClimb>,
                     Has<Flying>, Maybe<Sprinting>>
             flyers) {

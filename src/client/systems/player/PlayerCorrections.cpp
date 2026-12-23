@@ -31,26 +31,30 @@ namespace perlin {
 
         void LogMismatch(const Level& level, const movement::PredictedTick& r,
                          const session::ServerMotion& server) {
-            const int x = static_cast<int>(std::floor(r.before.x)),
-                      z = static_cast<int>(std::floor(r.before.z));
-            const int y = static_cast<int>(std::floor(r.before.y - 0.001));
+            const auto& before = r.before.get<physics::State>();
+            const auto& after = r.after.get<physics::State>();
+            const auto& move = r.orders.get<physics::MoveVector>();
+            const int x = static_cast<int>(std::floor(before.x)), z = static_cast<int>(std::floor(before.z));
+            const int y = static_cast<int>(std::floor(before.y - 0.001));
             const auto name = [&](int dx, int dy, int dz) {
                 return BlockPalette::Instance().Name(level.GetBlock(x + dx, y + dy, z + dz));
             };
             std::ostringstream line;
             line << std::setprecision(std::numeric_limits<double>::max_digits10);
-            line << "[move] mismatch tick=" << server.tick << " ours=(" << r.after.x << "," << r.after.y
-                 << "," << r.after.z << ") server=(" << server.pos[0] << "," << server.pos[1] << ","
-                 << server.pos[2] << ") vel ours=(" << r.after.vx << "," << r.after.vy << "," << r.after.vz
-                 << ") server=(" << server.velocity[0] << "," << server.velocity[1] << ","
-                 << server.velocity[2] << ") ground ours=" << r.after.onGround
-                 << " server=" << server.onGround << " fwd=" << r.input.forward
-                 << " strafe=" << r.input.strafe << " jump=" << r.input.jump << " sprint=" << r.input.sprint
-                 << " sneak=" << r.input.sneak << " feet=" << name(0, 1, 0) << " under=" << name(0, 0, 0)
-                 << " east=" << name(1, 1, 0) << " west=" << name(-1, 1, 0) << " north=" << name(0, 1, -1)
-                 << " south=" << name(0, 1, 1) << " before=(" << r.before.x << "," << r.before.y << ","
-                 << r.before.z << ") beforeVel=(" << r.before.vx << "," << r.before.vy << "," << r.before.vz
-                 << ") yaw=" << r.yaw << " speed=" << r.attributes.speed;
+            line << "[move] mismatch tick=" << server.tick << " ours=(" << after.x << "," << after.y << ","
+                 << after.z << ") server=(" << server.pos[0] << "," << server.pos[1] << "," << server.pos[2]
+                 << ") vel ours=(" << after.vx << "," << after.vy << "," << after.vz << ") server=("
+                 << server.velocity[0] << "," << server.velocity[1] << "," << server.velocity[2]
+                 << ") ground ours=" << after.onGround << " server=" << server.onGround
+                 << " fwd=" << move.forward << " strafe=" << move.strafe
+                 << " jump=" << r.orders.get<movement::JumpInput>().held
+                 << " sprint=" << r.orders.has<movement::Sprinting>()
+                 << " sneak=" << r.orders.get<movement::SneakInput>().held << " feet=" << name(0, 1, 0)
+                 << " under=" << name(0, 0, 0) << " east=" << name(1, 1, 0) << " west=" << name(-1, 1, 0)
+                 << " north=" << name(0, 1, -1) << " south=" << name(0, 1, 1) << " before=(" << before.x
+                 << "," << before.y << "," << before.z << ") beforeVel=(" << before.vx << "," << before.vy
+                 << "," << before.vz << ") yaw=" << r.yaw
+                 << " speed=" << r.orders.get<physics::Attributes>().speed;
             std::cout << line.str() << std::endl;
         }
     }
@@ -104,8 +108,8 @@ namespace perlin {
         if (first >= history.ticks.size())
             return;
         const LevelCollision world(session.NetLevel(), blocksPtr);
-        state = movement::replay(history, first, history.ticks[first].before, world);
-        previous = history.ticks.back().before;
+        movement::replay(history, first, history.ticks[first].before, world).restore(actors, self);
+        previous = history.ticks.back().before.get<physics::State>();
         ReportPose(session);
     }
 
@@ -194,19 +198,19 @@ namespace perlin {
 
     bool LocalPlayer::CorrectPosition(GameSession& session, const session::ServerMotion& motion) {
         if (upcoming.lastTeleport && motion.tick > *upcoming.lastTeleport)
-            state.hasTeleported = false;
+            actors.remove<movement::HeldByTeleport>(self);
         auto* predicted = history.rewind(motion.tick);
         if (!predicted)
             return false;
-        if (!movement::agrees(predicted->after, motion)) {
+        if (!movement::agrees(predicted->after.get<physics::State>(), motion)) {
             ++correctionReplays;
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG") || correctionReplays <= 40 || correctionReplays % 100 == 0)
                 LogMismatch(session.NetLevel(), *predicted, motion);
             const physics::State shown = state, shownPrevious = previous;
-            movement::place(predicted->after, motion);
+            movement::place(predicted->after.edit<physics::State>(), motion);
             const LevelCollision world(session.NetLevel(), blocksPtr);
-            state = movement::replay(history, 1, predicted->after, world);
-            previous = history.ticks.size() > 1 ? history.ticks.back().before : state;
+            movement::replay(history, 1, predicted->after, world).restore(actors, self);
+            previous = history.ticks.size() > 1 ? history.ticks.back().before.get<physics::State>() : state;
             correctionOffset.Correct(
                 {shown.x - state.x, shown.y - state.y, shown.z - state.z},
                 {shownPrevious.x - previous.x, shownPrevious.y - previous.y, shownPrevious.z - previous.z},
@@ -239,7 +243,7 @@ namespace perlin {
             upcoming.lastTeleport = motion.tick ? motion.tick : session.Movement().LastAuthTick();
             upcoming.motion.clear();
             upcoming.teleports.clear();
-            state.hasTeleported = motion.filterTravel;
+            movement::setFlag<movement::HeldByTeleport>(actors, self, motion.filterTravel);
             state.vx = state.vy = state.vz = 0;
         }
     }

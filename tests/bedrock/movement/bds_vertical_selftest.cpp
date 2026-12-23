@@ -10,6 +10,13 @@
 
 using namespace perlin::physics::bds;
 
+// Levitation replaces gravity.
+static float Rise(float velocity, float& fallDistance, int levitation, std::optional<Gravity> gravity) {
+    if (levitation > 0)
+        return LevitateVelocity(velocity, levitation);
+    return gravity ? ApplyGravity(velocity, fallDistance, *gravity) : velocity;
+}
+
 int main(int argc, char** argv) {
     if (argc != 2)
         return 1;
@@ -60,11 +67,14 @@ int main(int argc, char** argv) {
             float velocity;
             switch (words[0]) {
             case 0:
-                velocity = PostGroundVertical(f(6), fallDistance, flags, words[3], words[4] != 0,
-                                              (words[2] & 2) != 0, (words[2] & 4) != 0);
+                velocity =
+                    Rise(f(6), fallDistance, words[3],
+                         (words[2] & 2) != 0 ? std::nullopt : GroundGravity(f(6), flags, words[4] != 0));
+                if ((words[2] & 6) == 0)
+                    velocity = GroundVerticalDrag(velocity, flags.hasGravity);
                 break;
             case 1:
-                velocity = PostWaterVertical(f(6), fallDistance, words[3], words[5] != 0);
+                velocity = Rise(f(6), fallDistance, words[3], PlayerWaterGravity(words[5] != 0));
                 break;
             case 2:
                 velocity = FlyingVerticalDrag(f(6), fallDistance);

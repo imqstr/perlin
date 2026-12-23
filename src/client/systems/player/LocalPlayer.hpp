@@ -11,8 +11,11 @@
 #include "client/systems/player/component/bedrock/GlideBoostRequest.hpp"
 #include "client/systems/player/component/shared/Gliding.hpp"
 #include "client/systems/player/component/bedrock/JumpGait.hpp"
-#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/bedrock/RiptideRequest.hpp"
+#include "client/systems/player/component/bedrock/ScaffoldingContact.hpp"
+#include "client/systems/player/component/bedrock/SpinAttack.hpp"
+#include "client/systems/player/component/bedrock/SwimAmount.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
 #include "client/systems/player/component/bedrock/PredictedTick.hpp"
 #include "client/systems/player/component/bedrock/RiderInput.hpp"
@@ -99,7 +102,15 @@ namespace perlin {
         size_t PredictionHistorySize() const {
             return history.ticks.size();
         }
-        using TickObserver = std::function<void(uint64_t, const physics::State&, const physics::Input&)>;
+        struct TickTrace {
+            uint64_t tick;
+            const physics::State& state;
+            float forward = 0, strafe = 0;
+            bool jump = false, sneak = false, sprint = false, swimming = false, headInWater = false;
+            float swimAmount = 0;
+            movement::ScaffoldingContact scaffolding;
+        };
+        using TickObserver = std::function<void(const TickTrace&)>;
         void ObserveTicks(TickObserver observer) {
             tickObserver = std::move(observer);
         }
@@ -125,6 +136,9 @@ namespace perlin {
         }
         bool Swimming() const {
             return actors.all_of<movement::Swimming>(self);
+        }
+        float SwimAmount() const {
+            return actors.get<movement::SwimAmount>(self).value;
         }
         bool Riding() const {
             return actors.all_of<movement::Passenger>(self);
@@ -195,10 +209,10 @@ namespace perlin {
             return walked ? walked->lastTick() : 0.0f;
         }
         bool SpinAttack() const {
-            return state.spinAttack;
+            return actors.all_of<movement::SpinAttack>(self);
         }
         bool NeedsMobBoxes() const {
-            return actors.all_of<movement::RiptideRequest>(self) || state.spinAttack;
+            return actors.any_of<movement::RiptideRequest, movement::SpinAttack>(self);
         }
         void SwapMobBoxes(std::vector<physics::Box>& boxes) {
             actors.get<movement::NearbyMobs>(self).boxes.swap(boxes);
@@ -296,6 +310,8 @@ namespace perlin {
                          const physics::World& world);
         void ReadInput(const GameSession& session, const InputManager& input, const Camera& camera);
         void ReadSession(GameSession& session, const std::vector<GameSession::EffectState>& effects);
+        void ApplyMods(physics::Attributes& attributes);
+        TickTrace Trace(uint64_t tick) const;
         void ShowVehicle(GameSession& session);
         void Tick(GameSession& session, const InputManager& input, const Camera& camera,
                   const physics::World& world, const BeforeTick& beforeTick = {}) {

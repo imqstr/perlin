@@ -18,7 +18,22 @@
 #include "client/systems/player/component/bedrock/SneakRequest.hpp"
 #include "client/systems/player/component/bedrock/SprintRequest.hpp"
 #include "client/systems/player/component/bedrock/SwimRequest.hpp"
+#include "client/systems/player/component/bedrock/ClimbAbility.hpp"
+#include "client/systems/player/component/bedrock/Creative.hpp"
+#include "client/systems/player/component/bedrock/FlySpeed.hpp"
+#include "client/systems/player/component/bedrock/HeadInWater.hpp"
+#include "client/systems/player/component/bedrock/MovementScale.hpp"
+#include "client/systems/player/component/bedrock/NoClip.hpp"
+#include "client/systems/player/component/bedrock/SeeksSpace.hpp"
+#include "client/systems/player/component/bedrock/SpinAttack.hpp"
+#include "client/systems/player/component/bedrock/StartingEffects.hpp"
+#include "client/systems/player/component/bedrock/Tempted.hpp"
+#include "client/systems/player/component/bedrock/WasFlying.hpp"
+#include "client/systems/player/component/bedrock/Weightless.hpp"
 #include "client/systems/player/component/bedrock/Teleported.hpp"
+#include "client/systems/player/component/shared/Immobile.hpp"
+#include "client/systems/player/component/shared/Spectator.hpp"
+#include "client/systems/player/component/shared/StatusEffects.hpp"
 #include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/component/bedrock/TouchInput.hpp"
 #include "client/systems/player/correction/EffectCorrection.hpp"
@@ -71,44 +86,29 @@ namespace perlin {
             return false;
         }
 
-        // What the server decides about the next step. The systems add what the player does.
-        physics::Input ServerInput(GameSession& session, bool flying) {
-            const auto flags = session.Player().ActorFlags();
-            physics::Input in;
-            in.immobile = session.Player().IsImmobile();
-            in.flying = flying;
-            in.creativeFlight = PlaysAs(session, 1);
-            in.canClimb = (flags[0] & proto::FlagsMetadataFlags1::CanClimb) != 0;
-            in.wallClimbing = (flags[0] & proto::FlagsMetadataFlags1::Wallclimbing) != 0;
-            in.actorMovementFlags = static_cast<uint8_t>(flags[0]);
-            in.pushTowardsClosestSpace =
-                (flags[1] & proto::FlagsMetadataFlags2::PushTowardsClosestSpace) != 0;
-            in.gravity.hasGravity = (flags[0] & proto::FlagsMetadataFlags1::AffectedByGravity) != 0;
-            in.canStandOnPowderSnow = ItemName(session.GetArmorItem(3)) == "leather_boots";
-            return in;
-        }
-
-        physics::Attributes ServerAttributes(GameSession& session,
-                                             const std::vector<GameSession::EffectState>& effects) {
+        physics::Attributes ServerAttributes(GameSession& session) {
             physics::Attributes attributes;
-            attributes.flySpeed = session.Player().FlySpeed();
-            attributes.verticalFlySpeed = session.Player().VFlySpeed();
             attributes.airDrag = session.Player().AirDragAttribute();
             attributes.waterWalkSpeedEnchant = session.WaterWalkSpeedEnchant();
             attributes.soulSpeed = session.SoulSpeedEnchant() > 0;
             attributes.underwaterSpeed = session.Player().UnderwaterMovementSpeedAttribute();
             attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
+            return attributes;
+        }
+
+        movement::StatusEffects MovementStatus(const std::vector<GameSession::EffectState>& effects) {
+            movement::StatusEffects status;
             for (const auto& effect : effects) {
                 if (effect.id == 8)
-                    attributes.jumpBoost = effect.amplifier + 1;
+                    status.jumpBoost = effect.amplifier + 1;
                 else if (effect.id == 24)
-                    attributes.levitation = effect.amplifier + 1;
+                    status.levitation = effect.amplifier + 1;
                 else if (effect.id == 27)
-                    attributes.slowFalling = true;
+                    status.slowFalling = true;
                 else if (effect.id == 33)
-                    attributes.weaving = true;
+                    status.weaving = true;
             }
-            return attributes;
+            return status;
         }
 
         // What the player did this tick, in the order the server has always received it.
@@ -149,10 +149,8 @@ namespace perlin {
                 AddRequest<movement::GlideRequest>(Flag::StartGliding, Flag::StopGliding);
 
                 const auto& state = actors.get<physics::State>(self);
-                const bool startsSpin = actors.get<physics::Input>(self).riptideLevel > 0;
-                const bool spun = startsSpin || actors.get<movement::PreviousState>(self).state.spinAttack;
-                Add(startsSpin, {Flag::StartSpinAttack});
-                Add(spun && !state.spinAttack, {Flag::StopSpinAttack});
+                Add(Is<movement::SpinStarted>(), {Flag::StartSpinAttack});
+                Add(Is<movement::SpinEnded>(), {Flag::StopSpinAttack});
 
                 Add(Is<movement::Flying>() && jump.held, {Flag::Ascend});
                 Add(Is<movement::Flying>() && sneak.held, {Flag::Descend});
@@ -202,8 +200,10 @@ namespace perlin {
     // What the server says about the player becomes components.
     void LocalPlayer::ReadSession(GameSession& session,
                                   const std::vector<GameSession::EffectState>& effects) {
+        namespace Actor = proto::FlagsMetadataFlags1;
         const auto& abilities = session.Player();
         const auto vitals = session.GetVitals();
+        const auto actorFlags = abilities.ActorFlags();
         movement::setFlag<movement::Hungry>(actors, self,
                                             vitals.known && vitals.hunger <= 6.0f && !abilities.MayFly());
         movement::setFlag<movement::Blind>(actors, self,
@@ -214,8 +214,53 @@ namespace perlin {
         movement::setFlag<movement::Instabuild>(actors, self, abilities.Instabuild());
         movement::setFlag<movement::FreezeImmune>(actors, self, WearsLeather(session) || PlaysAs(session, 6));
         actors.get<movement::SneakSpeed>(self).swiftSneak = session.SwiftSneakEnchant();
-        actors.emplace_or_replace<physics::Input>(self, ServerInput(session, Flying()));
-        actors.emplace_or_replace<physics::Attributes>(self, ServerAttributes(session, effects));
+        movement::setFlag<movement::Immobile>(actors, self, abilities.IsImmobile());
+        movement::setFlag<movement::WasFlying>(actors, self, Flying());
+        movement::setFlag<movement::Creative>(actors, self, PlaysAs(session, 1));
+        movement::setFlag<movement::Weightless>(actors, self,
+                                                (actorFlags[0] & Actor::AffectedByGravity) == 0);
+        movement::setFlag<movement::Tempted>(actors, self, (actorFlags[0] & Actor::Tempted) != 0);
+        movement::setFlag<movement::SeeksSpace>(
+            actors, self, (actorFlags[1] & proto::FlagsMetadataFlags2::PushTowardsClosestSpace) != 0);
+        actors.emplace_or_replace<movement::ClimbAbility>(
+            self, movement::ClimbAbility{
+                      .ladders = (actorFlags[0] & Actor::CanClimb) != 0,
+                      .walls = (actorFlags[0] & Actor::Wallclimbing) != 0,
+                      .powderSnow = ItemName(session.GetArmorItem(3)) == "leather_boots",
+                  });
+        actors.emplace_or_replace<movement::FlySpeed>(
+            self, movement::FlySpeed{abilities.FlySpeed(), abilities.VFlySpeed()});
+        actors.emplace_or_replace<movement::StatusEffects>(self, MovementStatus(effects));
+        actors.emplace_or_replace<physics::Attributes>(self, ServerAttributes(session));
+    }
+
+    void LocalPlayer::ApplyMods(physics::Attributes& attributes) {
+        struct {
+            bool flying, noClip;
+            float gravityScale = 1, jumpScale = 1;
+        } tuned{Flying(), Flying() && actors.all_of<movement::Spectator>(self)};
+        mods::PresentationOverrides::Get().ApplyMovement(tuned, attributes);
+        movement::setFlag<movement::NoClip>(actors, self, tuned.noClip);
+        if (tuned.gravityScale != 1 || tuned.jumpScale != 1)
+            actors.emplace_or_replace<movement::MovementScale>(self, tuned.gravityScale, tuned.jumpScale);
+        else
+            actors.remove<movement::MovementScale>(self);
+    }
+
+    LocalPlayer::TickTrace LocalPlayer::Trace(uint64_t tick) const {
+        const auto& move = actors.get<physics::MoveVector>(self);
+        const auto* scaffolding = actors.try_get<movement::ScaffoldingContact>(self);
+        return {.tick = tick,
+                .state = state,
+                .forward = move.forward,
+                .strafe = move.strafe,
+                .jump = actors.get<movement::JumpInput>(self).held,
+                .sneak = actors.get<movement::SneakInput>(self).held,
+                .sprint = Sprinting(),
+                .swimming = Swimming() && !Gliding(),
+                .headInWater = actors.all_of<movement::HeadInWater>(self),
+                .swimAmount = SwimAmount(),
+                .scaffolding = scaffolding ? *scaffolding : movement::ScaffoldingContact{}};
     }
 
     void LocalPlayer::TickBedrock(GameSession& session, const InputManager& input, const Camera& cameraIn,
@@ -239,7 +284,7 @@ namespace perlin {
         }
         const uint64_t nextTick = session.Movement().LastAuthTick() + 1;
         const auto tickTeleport = upcoming.takeTeleport(nextTick);
-        movement::applyTeleport(state, tickTeleport);
+        movement::applyTeleport(actors, self, tickTeleport);
         if (tickTeleport) {
             ++teleportSerial;
             tickTravelDistance = 0.0;
@@ -272,27 +317,24 @@ namespace perlin {
             forcedPitch = look.pitch;
         state.yaw = BedrockYaw(look.yaw);
 
-        auto& in = actors.get<physics::Input>(self);
         auto& attributes = actors.get<physics::Attributes>(self);
         movement::PredictedTick rec;
         attributes.speed =
             session.PredictedMovementSpeed(Sprinting(), freezeStrength, rec.movementAttribute, effects);
+        ApplyMods(attributes);
         if (simulate) {
-            in.movementEffects.insert(in.movementEffects.end(), upcoming.movementEffects.begin(),
-                                      upcoming.movementEffects.end());
+            auto& starting = actors.get_or_emplace<movement::StartingEffects>(self).effects;
+            starting.insert(starting.end(), upcoming.movementEffects.begin(), upcoming.movementEffects.end());
             upcoming.movementEffects.clear();
         }
-        mods::PresentationOverrides::Get().ApplyMovement(in, attributes);
-        rec.input = in;
-        rec.attributes = attributes;
+        rec.orders = movement::Orders(actors, self);
         rec.attributePresence = session.Player().MovementAttributePresence();
         rec.attributeUpdates = upcoming.attributes;
         rec.effects = effects;
         for (const auto& update : upcoming.effects)
             rec.effectUpdates.push_back(movement::aged(update, nextTick - 1));
         rec.yaw = state.yaw;
-        rec.before = state;
-        rec.simulated = simulate;
+        rec.before = movement::Body(actors, self);
         rec.freeze = freezeStrength;
         rec.teleport = tickTeleport;
 
@@ -302,7 +344,7 @@ namespace perlin {
         const auto& stick = actors.get<movement::StickInput>(self);
         TickVehicle(
             session,
-            {stick.forward, stick.strafe, actors.get<movement::JumpInput>(self).held, state.yaw, in.pitch},
+            {stick.forward, stick.strafe, actors.get<movement::JumpInput>(self).held, state.yaw, -look.pitch},
             world);
         ecs::run(version.systems->travel, actors);
 
@@ -368,9 +410,9 @@ namespace perlin {
             upcoming.forget(rec);
             movement::vehicle::stamp(vehicles, session.Movement().LastAuthTick());
             rec.tick = session.Movement().LastAuthTick();
-            rec.after = state;
+            rec.after = movement::Body(actors, self);
             if (tickObserver)
-                tickObserver(rec.tick, state, rec.input);
+                tickObserver(Trace(rec.tick));
             if (savePrediction)
                 history.record(std::move(rec));
         }

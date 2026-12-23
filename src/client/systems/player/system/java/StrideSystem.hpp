@@ -16,9 +16,9 @@ namespace perlin::movement {
 
     void beginJavaStride(JavaWalkers<Read<physics::State>, ReadWrite<Stride>> walkers);
     void pullOutOfJavaBlock(
-        JavaWalkers<ReadWrite<physics::State>, ReadWrite<Stride>, Read<StuckInBlock>, Without<Spectator>>
+        JavaWalkers<ReadWrite<physics::State>, ReadWrite<Stride>, Read<JavaStuckInBlock>, Without<Spectator>>
             walkers,
-        Change<StuckInBlock> stuck);
+        Change<JavaStuckInBlock> stuck);
 
     // Shortens the stride of a player who sneaks at an edge. The versions look down differently far.
     using JavaEdgeWalkers = JavaWalkers<Read<physics::State>, Read<SneakInput>, ReadWrite<Stride>,

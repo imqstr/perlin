@@ -37,7 +37,7 @@ namespace perlin::movement::vehicle {
                 predicted->after = {vehicles, vehicle};
                 for (Tick& later : history.ticks | std::views::drop(1)) {
                     later.given.restore(vehicles, vehicle);
-                    ecs::run(vehicleTick, vehicles);
+                    tickVehicles(vehicles);
                     later.after = {vehicles, vehicle};
                 }
                 moved = true;
@@ -48,7 +48,7 @@ namespace perlin::movement::vehicle {
 
     void drive(entt::registry& vehicles, const physics::World& world) {
         vehicles.ctx().insert_or_assign(Terrain{&world});
-        ecs::run(vehicleTick, vehicles);
+        tickVehicles(vehicles);
         record<BoatTick>(vehicles);
         record<HorseTick>(vehicles);
     }

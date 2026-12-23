@@ -1,6 +1,6 @@
 #include "TestWorld.hpp"
 void CheckWorldMovement() {
-    Attributes attr;
+    Traits attr;
     TestWorld flat;
     flat.fn = [](int, int y, int) {
         return y < 0 ? Full() : BlockShape{};
@@ -13,9 +13,9 @@ void CheckWorldMovement() {
             block.surface = y < 0 ? 1 : 0;
             return block;
         };
-        State state;
+        Walker state;
         state.vy = -0.5f;
-        Input input;
+        Controls input;
         input.gravity.hasGravity = false;
         Step(state, input, attr, slime);
         CHECK(state.vy == static_cast<double>(0.5f));
@@ -78,14 +78,14 @@ void CheckWorldMovement() {
                         return Full();
                     return (x >= wx && y < 4) || (z >= wz && y < 4) ? Full() : BlockShape{};
                 };
-                State s;
+                Walker s;
                 s.x = ox;
                 s.z = ox;
                 s.yaw = yaw;
-                Input in;
+                Controls in;
                 in.forward = 1;
                 in.sprint = true;
-                Attributes sprintAttributes = attr;
+                Traits sprintAttributes = attr;
                 sprintAttributes.speed *= 1.3f;
                 bool inside = false;
                 for (int i = 0; i < 160; i++) {
@@ -108,9 +108,9 @@ void CheckWorldMovement() {
     }
 
     {
-        State s;
+        Walker s;
         s.y = 10;
-        Input in;
+        Controls in;
         for (int i = 0; i < 80; i++)
             Step(s, in, attr, flat);
         CHECK(s.onGround);
@@ -118,9 +118,9 @@ void CheckWorldMovement() {
     }
 
     {
-        State s;
+        Walker s;
         s.y = 200;
-        Input in;
+        Controls in;
         for (int i = 0; i < 20; i++)
             Step(s, in, attr, flat);
         double vy = 0, y = 200;
@@ -132,8 +132,8 @@ void CheckWorldMovement() {
     }
 
     {
-        State s;
-        Input in;
+        Walker s;
+        Controls in;
         in.forward = 1;
         for (int i = 0; i < 60; i++)
             Step(s, in, attr, flat);
@@ -141,9 +141,9 @@ void CheckWorldMovement() {
         for (int i = 0; i < 20; i++)
             Step(s, in, attr, flat);
         CHECK(Near(s.z - z0, 4.317, 0.02));
-        State t;
+        Walker t;
         in.sprint = true;
-        Attributes sprintAttributes = attr;
+        Traits sprintAttributes = attr;
         sprintAttributes.speed *= 1.3f;
         for (int i = 0; i < 60; i++)
             Step(t, in, sprintAttributes, flat);
@@ -154,8 +154,8 @@ void CheckWorldMovement() {
     }
 
     {
-        State s;
-        Input in;
+        Walker s;
+        Controls in;
         in.sneak = true;
         in.forward = ProcessMoveInput(1, 0, in.sneak, false).forward;
         for (int i = 0; i < 60; i++)
@@ -167,16 +167,16 @@ void CheckWorldMovement() {
     }
 
     {
-        State s;
+        Walker s;
         s.yaw = 90;
-        Input in;
+        Controls in;
         in.forward = 1;
         for (int i = 0; i < 10; i++)
             Step(s, in, attr, flat);
         CHECK(s.x < -0.5);
         CHECK(Near(s.z, 0.0, 1e-6));
-        State r;
-        Input rin;
+        Walker r;
+        Controls rin;
         rin.strafe = 1;
         for (int i = 0; i < 10; i++)
             Step(r, rin, attr, flat);
@@ -184,9 +184,9 @@ void CheckWorldMovement() {
     }
 
     {
-        State s;
+        Walker s;
         s.onGround = true;
-        Input in;
+        Controls in;
         in.jump = true;
         double top = 0;
         Step(s, in, attr, flat);
@@ -207,13 +207,13 @@ void CheckWorldMovement() {
                 return Full();
             return BlockShape{};
         };
-        State s;
+        Walker s;
         s.x = 0.5;
         s.z = 0.5;
-        Input in;
+        Controls in;
         in.forward = 1;
         in.sprint = true;
-        Attributes sprintAttributes = attr;
+        Traits sprintAttributes = attr;
         sprintAttributes.speed *= 1.3f;
         for (int i = 0; i < 60; i++)
             Step(s, in, sprintAttributes, wall);
@@ -233,10 +233,10 @@ void CheckWorldMovement() {
                 return Full();
             return BlockShape{};
         };
-        State s;
+        Walker s;
         s.x = 0.5;
         s.z = 0.5;
-        Input in;
+        Controls in;
         in.forward = 1;
         for (int i = 0; i < 70; i++)
             Step(s, in, attr, steps);
@@ -249,11 +249,11 @@ void CheckWorldMovement() {
         edge.fn = [](int, int y, int z) {
             return (y < 0 && z < 1) ? Full() : BlockShape{};
         };
-        State s;
+        Walker s;
         s.x = 0.5;
         s.z = 0.5;
         s.onGround = true;
-        Input in;
+        Controls in;
         in.forward = 1;
         in.sneak = true;
         for (int i = 0; i < 60; i++)
@@ -263,7 +263,7 @@ void CheckWorldMovement() {
         s = {};
         s.x = s.z = 0.5;
         s.onGround = true;
-        in.actorMovementFlags = 0x40;
+        in.tempted = true;
         for (int i = 0; i < 60; ++i)
             Step(s, in, attr, edge);
         CHECK(s.z > 1.31 && s.y < 0);
@@ -279,9 +279,9 @@ void CheckWorldMovement() {
             s.fluidLevel = 0.89f;
             return s;
         };
-        State s;
+        Walker s;
         s.y = 0;
-        Input in;
+        Controls in;
         for (int i = 0; i < 40; i++)
             Step(s, in, attr, water);
         CHECK(s.inWater);
@@ -297,27 +297,27 @@ void CheckWorldMovement() {
             shape.fluidDepth = 0;
             return shape;
         };
-        State state;
+        Walker state;
         state.vx = 0.42f;
         state.vy = -0.08f;
         state.vz = 10;
-        Attributes enchanted;
+        Traits enchanted;
         enchanted.waterWalkSpeedEnchant = 3;
-        Step(state, Input{}, enchanted, water);
+        Step(state, Controls{}, enchanted, water);
         CHECK(state.inWater);
         CHECK(std::bit_cast<uint32_t>(static_cast<float>(state.vx)) == 0x3e90b8d0);
         state = {};
-        Input swimming;
+        Controls swimming;
         swimming.swimming = true;
         Step(state, swimming, attr, water);
         CHECK(state.vy == 0);
 
-        State surfaceControl;
+        Walker surfaceControl;
         surfaceControl.swimming = true;
         surfaceControl.collisionHeight = static_cast<float>(kCrawlHeight);
         surfaceControl.swimAmount = 1;
         surfaceControl.vy = 0.13f;
-        Input positiveLook = swimming;
+        Controls positiveLook = swimming;
         positiveLook.lookY = 0.5f;
         Step(surfaceControl, positiveLook, attr, water);
         CHECK(surfaceControl.vy == 0 && surfaceControl.y == 0);
@@ -325,8 +325,8 @@ void CheckWorldMovement() {
         Step(surfaceControl, positiveLook, attr, water);
         CHECK(surfaceControl.vy > 0 && surfaceControl.y > 0);
 
-        State lookingUp, lookingDown;
-        Input jumpUp = swimming, jumpDown = swimming;
+        Walker lookingUp, lookingDown;
+        Controls jumpUp = swimming, jumpDown = swimming;
         jumpUp.jump = jumpDown.jump = true;
         jumpUp.headInWater = jumpDown.headInWater = true;
         jumpUp.lookY = 0.8f;
@@ -337,10 +337,10 @@ void CheckWorldMovement() {
             CHECK(lookingUp.y == lookingDown.y && lookingUp.vy == lookingDown.vy);
         }
 
-        State enteringSwim;
+        Walker enteringSwim;
         enteringSwim.y = 193;
         enteringSwim.vy = -0.005f;
-        Input entry = jumpUp;
+        Controls entry = jumpUp;
         entry.lookY = 0;
         for (int tick = 1; tick <= 14; ++tick) {
             Step(enteringSwim, entry, attr, water);
@@ -370,13 +370,13 @@ void CheckWorldMovement() {
             }
             return shape;
         };
-        State headAboveWater;
+        Walker headAboveWater;
         headAboveWater.y = 0.65;
         headAboveWater.vy = 0.13f;
         headAboveWater.swimAmount = 1;
         headAboveWater.swimming = true;
         headAboveWater.collisionHeight = static_cast<float>(kCrawlHeight);
-        Input surfaceJump = entry;
+        Controls surfaceJump = entry;
         surfaceJump.headInWater = false;
         Step(headAboveWater, surfaceJump, attr, surface);
 
@@ -392,9 +392,9 @@ void CheckWorldMovement() {
             shape.fluidLevel = 1;
             return shape;
         };
-        State lowPose, standing;
+        Walker lowPose, standing;
         lowPose.z = standing.z = 0.5;
-        Input lowInput, standInput;
+        Controls lowInput, standInput;
         lowInput.forward = standInput.forward = 1;
         lowInput.swimming = true;
         for (int tick = 0; tick < 40; ++tick) {
@@ -407,16 +407,16 @@ void CheckWorldMovement() {
         state = {};
         swimming.forward = 1;
         swimming.movementEffects.push_back({42, 1, 1});
-        const State beforeBoost = state;
+        const Walker beforeBoost = state;
         Step(state, swimming, attr, water);
         CHECK(state.movementEffects[1].type == -1);
         CHECK(state.z > 0.027 && state.z < 0.028);
-        State replay = beforeBoost;
+        Walker replay = beforeBoost;
         Step(replay, swimming, attr, water);
         CHECK(replay.z == state.z && replay.vz == state.vz);
         CHECK(replay.movementEffects[1].type == state.movementEffects[1].type);
 
-        Attributes stopped;
+        Traits stopped;
         stopped.underwaterSpeed = 0;
         state = {};
         swimming.movementEffects.clear();
@@ -429,9 +429,9 @@ void CheckWorldMovement() {
     }
 
     {
-        State s;
+        Walker s;
         s.y = 20;
-        Input in;
+        Controls in;
         in.flying = true;
         for (int i = 0; i < 20; i++)
             Step(s, in, attr, flat);
@@ -476,17 +476,16 @@ void CheckWorldMovement() {
         CHECK(bds::FlyingVerticalDrag(1, fall, 10) == 0);
         CHECK(bds::FlyingVerticalDrag(1, fall, -1) == 1);
 
-        Input flight;
+        Controls flight;
         flight.flying = flight.noClip = flight.creativeFlight = true;
         flight.forward = 1;
-        Attributes flightAttr;
+        Traits flightAttr;
         flightAttr.airDrag = 0;
-        State original;
+        Walker original;
         original.y = 20;
-        State replay = original;
+        Walker replay = original;
         for (int tick = 0; tick < 80; ++tick) {
             flight.flyUp = tick < 20;
-            flight.flyDownSlow = tick >= 40 && tick < 60;
             Step(original, flight, flightAttr, flat);
             Step(replay, flight, flightAttr, flat);
             CHECK(original.y == replay.y && original.vy == replay.vy);

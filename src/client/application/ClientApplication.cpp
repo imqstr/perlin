@@ -170,8 +170,8 @@ namespace perlin {
             inputManager.SetControlActions({}, std::numeric_limits<uint64_t>::max());
             input.SetCaptured(true);
         }
-        player.ObserveTicks([this](auto tick, const auto& state, const auto& movement) {
-            controlBridge.Trace(tick, state, movement);
+        player.ObserveTicks([this](const LocalPlayer::TickTrace& tick) {
+            controlBridge.Trace(tick);
         });
         Log("control", "http://127.0.0.1:{}/?token={} (send X-Perlin-Token: {} with API requests)",
             args.controlPort, controlBridge.Token(), controlBridge.Token());

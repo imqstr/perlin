@@ -4,7 +4,9 @@ namespace perlin::movement {
     void senseWater(Query<Read<physics::State>> actors, Shared<Terrain> terrain,
                     Change<TouchesWater> touches) {
         for (const auto [actor, state] : actors.each()) {
-            touches.set(actor, physics::TouchingWater(state, *terrain->blocks));
+            const bool low = state.collisionHeight == static_cast<float>(physics::kSneakHeight);
+            const auto body = physics::BoundingBox(state, low);
+            touches.set(actor, physics::FluidAround(*terrain->blocks, body) == physics::kWaterMaterial);
         }
     }
 }

@@ -1,9 +1,10 @@
+#include "client/systems/player/component/bedrock/MoveAttempt.hpp"
 #include "client/systems/player/component/shared/Blind.hpp"
 #include "client/systems/player/component/shared/Crawling.hpp"
 #include "client/systems/player/component/bedrock/Headroom.hpp"
 #include "client/systems/player/component/shared/Hungry.hpp"
 #include "client/systems/player/component/bedrock/ItemUseSlowdown.hpp"
-#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/bedrock/SprintRequest.hpp"
 #include "client/systems/player/component/shared/Sprinting.hpp"
 #include "client/systems/player/component/bedrock/TouchInput.hpp"
@@ -124,8 +125,8 @@ int main() {
     {
         Runner runner;
         runner.sprint();
-        runner.state.requestX = 0.2f;
-        runner.state.requestFromX = static_cast<float>(runner.state.x);
+        runner.actors.emplace<MoveAttempt>(
+            runner.player, MoveAttempt{.x = 0.2f, .fromX = static_cast<float>(runner.state.x)});
         runner.tick();
         check(!runner.sprinting(), "running into a wall ends the sprint");
     }

@@ -162,8 +162,9 @@ namespace perlin::selftest {
             bool snapshot = player.PredictionHistorySize() == modifiers.size();
             if (snapshot)
                 for (size_t i = 0; i < modifiers.size(); ++i)
-                    snapshot &= MovementProtocolTestAccess::FrameInput(player, i).forward ==
-                                modifiers[i] * modifiers[i];
+                    snapshot &= MovementProtocolTestAccess::FrameOrders(player, i)
+                                    .get<physics::MoveVector>()
+                                    .forward == modifiers[i] * modifiers[i];
             t.Check(snapshot, "prediction records retain each tick's already attenuated movement input");
             const auto predicted = player.State();
             player.SetItemSlow(true, 0, false, 0.8f);

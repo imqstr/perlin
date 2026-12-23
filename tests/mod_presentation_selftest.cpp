@@ -53,9 +53,12 @@ int main() {
     overrides.ApplyMovement(input, attributes);
     CHECK(input.noClip && input.jumpScale == 2 && attributes.speed == 0.15f);
     float fall = 0;
-    const auto normal = physics::bds::PostGroundVertical(0, fall, {}, 0, false, false);
-    const auto tuned =
-        physics::bds::PostGroundVertical(0, fall, {}, 0, false, false, false, {}, {}, input.gravityScale);
+    const auto drop = [&](float scale) {
+        auto gravity = *physics::bds::GroundGravity(0, {}, false);
+        gravity.acceleration *= scale;
+        return physics::bds::GroundVerticalDrag(physics::bds::ApplyGravity(0, fall, gravity), true);
+    };
+    const auto normal = drop(1), tuned = drop(input.gravityScale);
     CHECK(tuned == normal * 0.5f);
     overrides.SetMovement("test", {}, false);
     input = {};

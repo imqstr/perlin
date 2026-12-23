@@ -2,7 +2,7 @@
 #include "client/systems/player/component/shared/Crawling.hpp"
 #include "client/systems/player/component/shared/Flying.hpp"
 #include "client/systems/player/component/shared/SneakInput.hpp"
-#include "client/systems/player/component/bedrock/StickInput.hpp"
+#include "client/systems/player/component/shared/StickInput.hpp"
 #include "client/systems/player/component/shared/Swimming.hpp"
 #include "client/systems/player/component/java/ArmorPerks.hpp"
 #include "client/systems/player/component/java/Heading.hpp"

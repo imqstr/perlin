@@ -72,6 +72,7 @@ namespace perlin {
             return session.loadProgress.spawnAt;
         }
         static void Place(LocalPlayer& player, const physics::State& state) {
+            movement::resetBody(player.actors, player.self);
             player.state = state;
             player.previous = state;
             player.history.ticks.clear();
@@ -87,20 +88,21 @@ namespace perlin {
         static void Attributes(LocalPlayer& player, GameSession& session) {
             player.ApplyAttributeUpdates(session);
         }
-        static void AttributeFrame(LocalPlayer& player, GameSession& session, uint64_t tick,
-                                   const physics::Input& input, float freeze) {
+        static void AttributeFrame(LocalPlayer& player, GameSession& session, uint64_t tick, bool sprinting,
+                                   float freeze) {
             movement::PredictedTick record;
             record.tick = tick;
-            record.input = input;
+            record.orders.edit<physics::MoveVector>().forward = 1;
+            record.orders.set<movement::Sprinting>(sprinting);
             record.freeze = freeze;
-            record.attributes.speed =
-                session.PredictedMovementSpeed(input.sprint, freeze, record.movementAttribute);
-            record.attributes.underwaterSpeed = session.Player().UnderwaterMovementSpeedAttribute();
-            record.attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
-            record.attributes.airDrag = session.Player().AirDragAttribute();
+            auto& attributes = record.orders.edit<physics::Attributes>();
+            attributes.speed = session.PredictedMovementSpeed(sprinting, freeze, record.movementAttribute);
+            attributes.underwaterSpeed = session.Player().UnderwaterMovementSpeedAttribute();
+            attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
+            attributes.airDrag = session.Player().AirDragAttribute();
             record.attributePresence = session.Player().MovementAttributePresence();
             record.attributeUpdates.swap(player.upcoming.attributes);
-            record.before = record.after = player.state;
+            record.before = record.after = movement::Body(player.actors, player.self);
             player.history.ticks.push_back(std::move(record));
         }
         static size_t AttributeEvents(const LocalPlayer& player, size_t index) {
@@ -110,7 +112,7 @@ namespace perlin {
                                                                                  size_t index) {
             return player.history.ticks.at(index).movementAttribute;
         }
-        static const physics::State& FrameBefore(const LocalPlayer& player, size_t index) {
+        static const movement::Body& FrameBefore(const LocalPlayer& player, size_t index) {
             return player.history.ticks.at(index).before;
         }
         static size_t PendingAttributes(const LocalPlayer& player) {
@@ -127,19 +129,19 @@ namespace perlin {
         }
         static void EffectFrame(LocalPlayer& player, uint64_t tick,
                                 const std::vector<GameSession::EffectState>& effects,
-                                const physics::Attributes& attributes) {
+                                const movement::StatusEffects& status) {
             movement::PredictedTick record;
             record.tick = tick;
             record.effects = effects;
-            record.attributes = attributes;
-            record.before = record.after = player.state;
+            record.orders.edit<movement::StatusEffects>() = status;
+            record.before = record.after = movement::Body(player.actors, player.self);
             player.history.ticks.push_back(std::move(record));
         }
         static const physics::Attributes& FrameAttributes(const LocalPlayer& player, size_t index) {
-            return player.history.ticks.at(index).attributes;
+            return player.history.ticks.at(index).orders.get<physics::Attributes>();
         }
-        static const physics::Input& FrameInput(const LocalPlayer& player, size_t index) {
-            return player.history.ticks.at(index).input;
+        static const movement::Orders& FrameOrders(const LocalPlayer& player, size_t index) {
+            return player.history.ticks.at(index).orders;
         }
         static void Replay(LocalPlayer& player, GameSession& session, size_t first) {
             player.ReplayFrom(session, first);

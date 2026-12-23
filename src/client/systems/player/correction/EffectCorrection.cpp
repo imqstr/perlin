@@ -52,17 +52,17 @@ namespace perlin::movement {
                                         value.particles};
         }
 
-        bool changeAttribute(physics::Attributes& attributes, int id, const Effect& effect) {
+        bool changeStatus(StatusEffects& status, int id, const Effect& effect) {
             const int level = effect ? effect->amplifier + 1 : 0;
             switch (id) {
             case 8:
-                return std::exchange(attributes.jumpBoost, level) != level;
+                return std::exchange(status.jumpBoost, level) != level;
             case 24:
-                return std::exchange(attributes.levitation, level) != level;
+                return std::exchange(status.levitation, level) != level;
             case 27:
-                return std::exchange(attributes.slowFalling, effect.has_value()) != effect.has_value();
+                return std::exchange(status.slowFalling, effect.has_value()) != effect.has_value();
             case 33:
-                return std::exchange(attributes.weaving, effect.has_value()) != effect.has_value();
+                return std::exchange(status.weaving, effect.has_value()) != effect.has_value();
             default:
                 return false;
             }
@@ -94,7 +94,7 @@ namespace perlin::movement {
                     }
                 }
                 store(tick.effects, update.id, effect);
-                if (changeAttribute(tick.attributes, update.id, effect)) {
+                if (changeStatus(tick.orders.edit<StatusEffects>(), update.id, effect)) {
                     changed = std::min(changed, i);
                 }
             }
@@ -148,7 +148,7 @@ namespace perlin::movement {
                 upcoming.movementEffects.push_back(entry);
                 continue;
             }
-            next->input.movementEffects.push_back(entry);
+            next->orders.edit<StartingEffects>().effects.push_back(entry);
             first = std::min(first, static_cast<size_t>(next - ticks.begin()));
         }
         return first;

@@ -1,25 +1,10 @@
 #include "world/movement/PlayerCollision.hpp"
-#include <array>
-#include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/PhysicsNumerics.hpp"
-#include "world/movement/SineTable.hpp"
-#include "world/movement/WaterDrag.hpp"
-#include "world/movement/Gliding.hpp"
-#include "world/movement/RelativeMovement.hpp"
-#include "world/movement/MoveFinalization.hpp"
-#include "world/movement/Support.hpp"
-#include "world/movement/Scaffolding.hpp"
-#include "world/movement/PowderSnow.hpp"
-#include "world/movement/FallDistance.hpp"
-#include "world/movement/WorldCollision.hpp"
 #include "world/movement/BlockGeometry.hpp"
-#include "world/movement/CollisionCache.hpp"
-#include "world/movement/BlockSlowdown.hpp"
-#include "world/movement/Sneak.hpp"
 #include "world/movement/InsideQuery.hpp"
-#include "world/movement/JumpRequests.hpp"
-#include "world/movement/Honey.hpp"
-#include "world/movement/FluidState.hpp"
+#include "world/movement/MoveFinalization.hpp"
+#include "world/movement/PowderSnow.hpp"
+#include "world/movement/Scaffolding.hpp"
+#include "world/movement/WorldCollision.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -40,12 +25,9 @@ namespace perlin::physics {
     }
     namespace collision {
         namespace {
-            constexpr float kFloatEps = 1.1920929e-7f;
             struct ShapeMetadata {
                 uint8_t surface;
                 bool preserveHorizontalMotion;
-                bool hasBlock;
-                bds::BlockPosition position;
             };
 
             void Gather(const World& world, const Box& region, std::vector<Box>& out,
@@ -63,7 +45,7 @@ namespace perlin::physics {
                     [&](const bds::CollisionBox& box) {
                         out.push_back({box[0], box[1], box[2], box[3], box[4], box[5]});
                         if (metadata)
-                            metadata->push_back({0, true, false, {}});
+                            metadata->push_back({0, true});
                     });
                 bds::CollectTerrainCells(
                     nativeRegion, world.CollisionHeightLimits(),
@@ -94,14 +76,14 @@ namespace perlin::physics {
                             if (bds::AcceptBlockCollisionShape(box, &nativeRegion)) {
                                 out.push_back({box[0], box[1], box[2], box[3], box[4], box[5]});
                                 if (metadata)
-                                    metadata->push_back({shape.surface, false, true, {x, y, z}});
+                                    metadata->push_back({shape.surface, false});
                             }
                         }
                     },
                     [&](const bds::CollisionBox& box) {
                         out.push_back({box[0], box[1], box[2], box[3], box[4], box[5]});
                         if (metadata)
-                            metadata->push_back({0, false, false, {}});
+                            metadata->push_back({0, false});
                     });
             }
 
@@ -146,126 +128,37 @@ namespace perlin::physics {
             return {box[0], box[1], box[2], box[3], box[4], box[5]};
         }
 
-        Motion ResolveMotion(const World& world, const Box& start, const Vec3& velocity, Vec3 storedVelocity,
-                             bool wasOnGround, std::vector<Box>& scratch, bds::CollisionVector recoveryLimits,
-                             float stepHeight, bool flyingAbility, bool& oneShotStep, bool sneakEdge,
-                             bool fallThrough, float fallDistance, bool canStandOnSnow) {
-            Motion result;
+        Obstacles FindObstacles(const World& world, const Box& start, bds::Float3 movement, float stepHeight,
+                                Stance stance) {
             const auto search =
-                bds::SearchMovement(CollisionBox(start),
-                                    {static_cast<float>(velocity.x), static_cast<float>(velocity.y),
-                                     static_cast<float>(velocity.z)},
-                                    stepHeight);
+                bds::SearchMovement(CollisionBox(start), {movement.x, movement.y, movement.z}, stepHeight);
+            std::vector<Box> found;
             std::vector<ShapeMetadata> metadata;
-            bds::CollisionCache cache;
-            bds::RefreshCollisionCache(cache, search.region, [&](const bds::CollisionBox& region) {
-                std::vector<ShapeMetadata> incoming;
-                Gather(world, PhysicsBox(region), scratch, &incoming, &start, fallThrough, fallDistance,
-                       canStandOnSnow);
-                const size_t base = metadata.size();
-                metadata.insert(metadata.end(), incoming.begin(), incoming.end());
-                std::vector<bds::CollisionRecord> records;
-                records.reserve(scratch.size());
-                for (size_t i = 0; i < scratch.size(); ++i) {
-                    const auto& entry = incoming[i];
-                    records.push_back(
-                        {CollisionBox(scratch[i]),
-                         {entry.hasBlock ? static_cast<uint64_t>(base + i + 1) : 0, entry.position},
-                         entry.preserveHorizontalMotion});
-                }
-                return records;
-            });
-
+            Gather(world, PhysicsBox(search.region), found, &metadata, &start, stance.fallThrough,
+                   stance.fallDistance, stance.canStandOnSnow);
+            Obstacles out;
+            out.movement = search.movement;
+            out.boxes.reserve(found.size());
+            out.surfaces.reserve(found.size());
+            for (size_t i = 0; i < found.size(); ++i) {
+                out.boxes.push_back(CollisionBox(found[i]));
+                out.surfaces.push_back(metadata[i].surface);
+                out.preserveHorizontalMotion |= metadata[i].preserveHorizontalMotion;
+            }
             CollectEntityBoxes(world, search.region, [&](const bds::CollisionBox& box) {
-                cache.shapes.push_back(box);
-                cache.blocks.push_back({});
+                out.boxes.push_back(box);
+                out.surfaces.push_back(0);
             });
-            const auto& shapes = cache.shapes;
-            auto requested = search.movement;
-            if (sneakEdge) {
-                const auto clipped = bds::ClipSneakMovement(CollisionBox(start), stepHeight, requested,
-                                                            {static_cast<float>(storedVelocity.x),
-                                                             static_cast<float>(storedVelocity.y),
-                                                             static_cast<float>(storedVelocity.z)},
-                                                            shapes);
-                requested = clipped.movement;
-                storedVelocity = {clipped.velocity[0], clipped.velocity[1], clipped.velocity[2]};
-            }
-            result.velocity = storedVelocity;
-            result.requested = {requested[0], requested[1], requested[2]};
+            return out;
+        }
+
+        bds::CollisionMove Sweep(const bds::CollisionBox& start, const bds::CollisionVector& movement,
+                                 const std::vector<bds::CollisionBox>& boxes,
+                                 bds::CollisionVector recoveryLimits) {
             const std::array<bds::CollisionVector, 3> moves{
-                {{0, requested[1], 0}, {requested[0], 0, 0}, {0, 0, requested[2]}}};
-            auto resolved = bds::ResolveMoves(CollisionBox(start), moves, shapes, recoveryLimits);
-            result.penetration = resolved.penetration;
-            if (bds::ShouldAutoStep(stepHeight, requested, resolved.displacement, wasOnGround, flyingAbility,
-                                    oneShotStep))
-                result.stepped = bds::TryAutoStep(CollisionBox(start), requested, stepHeight, shapes,
-                                                  recoveryLimits, resolved);
-            result.box = PhysicsBox(resolved.box);
-            const auto support = bds::SelectSupportingShape(resolved.box, shapes);
-            if (support.index && cache.blocks[*support.index].block)
-                result.supportingSurface = metadata[cache.blocks[*support.index].block - 1].surface;
-            result.preserveHorizontalMotion = cache.preserveHorizontalMotion;
-            result.resolved = {resolved.displacement[0], resolved.displacement[1], resolved.displacement[2]};
-            result.cx = std::fabs(requested[0] - resolved.displacement[0]) > kFloatEps;
-            result.cy = std::fabs(requested[1] - resolved.displacement[1]) > kFloatEps;
-            result.cz = std::fabs(requested[2] - resolved.displacement[2]) > kFloatEps;
-            return result;
+                {{0, movement[1], 0}, {movement[0], 0, 0}, {0, 0, movement[2]}}};
+            return bds::ResolveMoves(start, moves, boxes, recoveryLimits);
         }
-
-        Vec3 FinalizeMotion(State& state, const Motion& motion, const Vec3& velocity) {
-            const auto result = bds::FinalizeMove(
-                CollisionBox(motion.box), 0.0f, motion.requested,
-                {static_cast<float>(motion.resolved.x), static_cast<float>(motion.resolved.y),
-                 static_cast<float>(motion.resolved.z)},
-                {static_cast<float>(velocity.x), static_cast<float>(velocity.y),
-                 static_cast<float>(velocity.z)},
-                {state.horizontalCollision, state.verticalCollision, state.onGround, state.collision,
-                 state.collidableMobNear, state.horizontalCollisionX, state.horizontalCollisionZ},
-                false, motion.preserveHorizontalMotion);
-            state.x = result.position.x;
-            state.y = result.position.y;
-            state.z = result.position.z;
-            state.box = motion.box;
-            state.hasBox = true;
-            state.horizontalCollision = result.flags.horizontalCollision;
-            state.horizontalCollisionX = result.flags.horizontalCollisionX;
-            state.horizontalCollisionZ = result.flags.horizontalCollisionZ;
-            state.verticalCollision = result.flags.verticalCollision;
-            state.onGround = result.flags.onGround;
-            state.fallDistance = bds::FallDistanceAfterMove(
-                state.fallDistance, static_cast<float>(motion.resolved.y), state.onGround, state.inWater);
-            state.collision = result.flags.collision;
-            state.collidableMobNear = result.flags.collidableMobNear;
-            return {result.velocity.x, result.velocity.y, result.velocity.z};
-        }
-
-        Vec3 LandingResponse(State& state, Vec3 velocity, uint8_t supportingSurface, bool collided,
-                             bool sneaking, std::optional<float>* appliedRestitutionY) {
-            bds::Float3 motion{static_cast<float>(velocity.x), static_cast<float>(velocity.y),
-                               static_cast<float>(velocity.z)};
-            if (collided) {
-                const auto surface = supportingSurface == 1   ? bds::LandingSurface::Slime
-                                     : supportingSurface == 2 ? bds::LandingSurface::Bed
-                                                              : bds::LandingSurface::Ordinary;
-
-                const bds::Float3 pos{static_cast<float>(state.x), static_cast<float>(state.y),
-                                      static_cast<float>(state.z)};
-                motion = bds::VerticalCollision(motion, pos, surface, sneaking, false, false, true,
-                                                state.restitution)
-                             .velocity;
-
-                motion.y = 0.0f;
-            }
-            if (state.restitution) {
-                if (appliedRestitutionY)
-                    *appliedRestitutionY = state.restitution->y;
-                motion = bds::ApplyRestitution(motion, *state.restitution);
-                state.restitution.reset();
-            }
-            return {motion.x, motion.y, motion.z};
-        }
-
     }
     using namespace collision;
     Box Box::Expand(double dx, double dy, double dz) const {
@@ -307,19 +200,17 @@ namespace perlin::physics {
 
     BoxMove MoveBox(const World& world, const Box& start, float dx, float dy, float dz, bool wasOnGround,
                     bds::RecoveryState& recovery) {
-        std::vector<Box> scratch;
-        bool oneShotStep = false;
-        const Vec3 request{dx, dy, dz};
-        const Motion m = ResolveMotion(world, start, request, request, wasOnGround, scratch,
-                                       bds::RecoveryLimits(recovery), 0.0f, false, oneShotStep);
-        bds::UpdateRecovery(recovery, m.penetration >= 1.0e-6f, false);
+        const auto obstacles = FindObstacles(world, start, {dx, dy, dz}, 0.0f);
+        const auto& requested = obstacles.movement;
+        const auto moved =
+            Sweep(CollisionBox(start), requested, obstacles.boxes, bds::RecoveryLimits(recovery));
+        bds::UpdateRecovery(recovery, moved.penetration >= 1.0e-6f, false);
         bds::MovementFlags flags;
         flags.onGround = wasOnGround;
         const auto result =
-            bds::FinalizeMove(CollisionBox(m.box), 0.0f, m.requested,
-                              {static_cast<float>(m.resolved.x), static_cast<float>(m.resolved.y),
-                               static_cast<float>(m.resolved.z)},
-                              {dx, dy, dz}, flags, false, m.preserveHorizontalMotion);
+            bds::FinalizeMove(moved.box, 0.0f, {requested[0], requested[1], requested[2]},
+                              {moved.displacement[0], moved.displacement[1], moved.displacement[2]},
+                              {dx, dy, dz}, flags, false, obstacles.preserveHorizontalMotion);
         BoxMove out;
         out.x = result.position.x;
         out.y = result.position.y;

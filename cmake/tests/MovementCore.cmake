@@ -1,8 +1,3 @@
-perlin_selftest(physics_selftest
-    tests/physics_selftest.cpp
-    tests/physics/TestWorld.cpp tests/physics/FluidAndFlight.cpp tests/physics/WorldMovement.cpp
-    ${PERLIN_PHYSICS_SOURCES})
-
 perlin_selftest(motion_replay_selftest tests/bedrock/movement/motion_replay_selftest.cpp)
 
 perlin_selftest(version_rules_selftest
@@ -27,6 +22,13 @@ foreach(name IN ITEMS
     target_include_directories(${name}_selftest PRIVATE "${glm_SOURCE_DIR}")
     target_link_libraries(${name}_selftest PRIVATE EnTT::EnTT)
 endforeach()
+
+perlin_selftest(physics_selftest
+    tests/physics_selftest.cpp
+    tests/physics/TestWorld.cpp tests/physics/FluidAndFlight.cpp tests/physics/WorldMovement.cpp
+    $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
+target_include_directories(physics_selftest PRIVATE "${glm_SOURCE_DIR}")
+target_link_libraries(physics_selftest PRIVATE EnTT::EnTT)
 
 add_executable(player_correction_offset_selftest tests/player_correction_offset_selftest.cpp)
 target_include_directories(player_correction_offset_selftest PRIVATE src "${glm_SOURCE_DIR}")
@@ -75,8 +77,9 @@ add_test(NAME bds_gliding_selftest COMMAND bds_gliding_selftest
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/bds_gliding.txt")
 
 add_executable(bds_gliding_trace_selftest tests/bedrock/movement/bds_gliding_trace_selftest.cpp
-    ${PERLIN_PHYSICS_SOURCES})
-target_include_directories(bds_gliding_trace_selftest PRIVATE src)
+    $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
+target_include_directories(bds_gliding_trace_selftest PRIVATE src "${glm_SOURCE_DIR}")
+target_link_libraries(bds_gliding_trace_selftest PRIVATE EnTT::EnTT)
 target_compile_features(bds_gliding_trace_selftest PRIVATE cxx_std_23)
 add_test(NAME bds_gliding_trace_selftest COMMAND bds_gliding_trace_selftest
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/bds_gliding_sequence.txt")
@@ -219,8 +222,9 @@ add_test(NAME bds_liquid_cells_selftest COMMAND bds_liquid_cells_selftest
 
 add_executable(bedsim_trace_selftest
     tests/bedsim_trace_selftest.cpp
-    ${PERLIN_PHYSICS_SOURCES})
-target_include_directories(bedsim_trace_selftest PRIVATE src)
+    $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
+target_include_directories(bedsim_trace_selftest PRIVATE src "${glm_SOURCE_DIR}")
+target_link_libraries(bedsim_trace_selftest PRIVATE EnTT::EnTT)
 target_compile_features(bedsim_trace_selftest PRIVATE cxx_std_23)
 add_test(NAME bedsim_trace_selftest COMMAND bedsim_trace_selftest "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/bedsim_traces.txt")
 

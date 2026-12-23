@@ -15,9 +15,9 @@
 #include "client/systems/player/component/shared/Sneaking.hpp"
 #include "client/systems/player/component/shared/Spectator.hpp"
 #include "client/systems/player/component/shared/SprintInput.hpp"
-#include "client/systems/player/component/bedrock/SprintTap.hpp"
+#include "client/systems/player/component/shared/SprintTap.hpp"
 #include "client/systems/player/component/shared/Sprinting.hpp"
-#include "client/systems/player/component/bedrock/StickInput.hpp"
+#include "client/systems/player/component/shared/StickInput.hpp"
 #include "client/systems/player/component/java/ArmorPerks.hpp"
 #include "client/systems/player/component/java/Asleep.hpp"
 #include "client/systems/player/component/java/AttachedRockets.hpp"
@@ -130,7 +130,7 @@ namespace perlin {
 
     void LocalPlayer::ResetJavaMovement() {
         actors.remove<movement::BoatPassenger, movement::JumpCooldown, movement::RowedBoat,
-                      movement::SprintTap, movement::SprintTimer, movement::StuckInBlock>(self);
+                      movement::SprintTap, movement::SprintTimer, movement::JavaStuckInBlock>(self);
         movement::resetComponents(actors, self, movement::JavaPlayer{});
     }
 
@@ -155,7 +155,7 @@ namespace perlin {
             actors, self,
             itemSlow && (input.IsDown(Action::Use) || session.Rules().settlesUseInTick) &&
                 (!itemSlowUntil || tickCounter < itemSlowUntil) && !riding);
-        actors.emplace_or_replace<movement::FlySpeed>(self, session.Player().FlySpeed());
+        actors.emplace_or_replace<movement::JavaFlySpeed>(self, session.Player().FlySpeed());
 
         int jumpBoost = 0, levitation = 0;
         bool blind = false, slowFalling = false, dolphinsGrace = false;
@@ -371,14 +371,13 @@ namespace perlin {
 
         if (tickObserver) {
             const auto& stick = actors.get<movement::StickInput>(self);
-            physics::Input in;
-            in.forward = stick.forward;
-            in.strafe = stick.strafe;
-            in.jump = actors.get<movement::JumpInput>(self).held;
-            in.sprint = Sprinting();
-            in.sneak = Sneaking();
-            in.flying = Flying();
-            tickObserver(session.Movement().LastAuthTick(), state, in);
+            tickObserver({.tick = session.Movement().LastAuthTick(),
+                          .state = state,
+                          .forward = stick.forward,
+                          .strafe = stick.strafe,
+                          .jump = actors.get<movement::JumpInput>(self).held,
+                          .sneak = Sneaking(),
+                          .sprint = Sprinting()});
         }
     }
 

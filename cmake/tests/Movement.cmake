@@ -5,7 +5,7 @@ perlin_selftest(prediction_correction_selftest tests/prediction_correction_selft
     src/client/systems/player/correction/PositionCorrection.cpp
     src/client/systems/player/correction/Replay.cpp
     src/client/systems/player/correction/UpcomingUpdates.cpp
-    ${PERLIN_PHYSICS_SOURCES})
+    $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
 target_include_directories(prediction_correction_selftest PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/generated" "${glm_SOURCE_DIR}")
 target_link_libraries(prediction_correction_selftest PRIVATE perlin_protocol EnTT::EnTT)
@@ -27,7 +27,8 @@ perlin_selftest(panorama_selftest tests/panorama_selftest.cpp src/client/ui/Titl
 
 add_executable(trace_diff
     tests/trace_diff.cpp
-    ${PERLIN_PHYSICS_SOURCES})
-target_include_directories(trace_diff PRIVATE src)
+    $<TARGET_OBJECTS:perlin_movement_systems> ${PERLIN_PHYSICS_SOURCES})
+target_include_directories(trace_diff PRIVATE src "${glm_SOURCE_DIR}")
+target_link_libraries(trace_diff PRIVATE EnTT::EnTT)
 target_compile_features(trace_diff PRIVATE cxx_std_23)
 

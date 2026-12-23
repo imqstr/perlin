@@ -1,25 +1,58 @@
 #include "client/systems/player/system/bedrock/ScaffoldingSystem.hpp"
+
+#include "client/systems/player/system/bedrock/Posture.hpp"
+#include "world/movement/PlayerCollision.hpp"
 #include "world/movement/Scaffolding.hpp"
 
 namespace perlin::movement {
-    void senseScaffolding(
-        Query<Read<physics::State>, Read<SneakInput>, ReadWrite<physics::Input>, Maybe<Sneaking>> actors,
-        Shared<Terrain> terrain) {
-        for (const auto [actor, state, sneak, input] : actors.each()) {
-            const auto box = physics::BoundingBox(state, actors.has<Sneaking>(actor));
-            const auto contacts = physics::bds::SenseScaffolding(
-                physics::bds::CollisionBox{static_cast<float>(box.x0), static_cast<float>(box.y0),
-                                           static_cast<float>(box.z0), static_cast<float>(box.x1),
-                                           static_cast<float>(box.y1), static_cast<float>(box.z1)},
+    namespace {
+        auto touch(const physics::World& blocks, const physics::State& state, bool sneaking,
+                   const ClimbAbility& ability) {
+            return physics::bds::SenseScaffolding(
+                physics::collision::CollisionBox(physics::BoundingBox(state, sneaking)),
                 [&](int32_t x, int32_t y, int32_t z) {
-                    return terrain->blocks->ClimberCell(x, y, z);
+                    return blocks.ClimberCell(x, y, z);
                 },
-                input.canStandOnPowderSnow);
-            input.gravity.inScaffolding = contacts.inside;
-            input.gravity.overScaffolding = contacts.over;
-            input.gravity.descendThroughBlock = sneak.held && contacts.descendable;
-            input.inAscendableBlock = contacts.ascendable;
-            input.overDescendableBlock = contacts.descendable;
+                ability.powderSnow);
+        }
+    }
+
+    void senseScaffolding(
+        Query<Read<physics::State>, Read<SneakInput>, Read<ClimbAbility>, Maybe<Sneaking>> actors,
+        Shared<Terrain> terrain, Change<ScaffoldingContact> contacts) {
+        contacts.clear();
+        for (const auto [actor, state, sneak, ability] : actors.each()) {
+            const auto found = touch(*terrain->blocks, state, actors.has<Sneaking>(actor), ability);
+            if (found.inside || found.over || found.ascendable || found.descendable) {
+                contacts.put(actor, {.inside = found.inside,
+                                     .over = found.over,
+                                     .ascendable = found.ascendable,
+                                     .descendable = found.descendable,
+                                     .descending = sneak.held && found.descendable});
+            }
+        }
+    }
+
+    void descendScaffolding(
+        Query<ReadWrite<physics::State>, Read<ScaffoldingContact>, Has<Travelling>, Without<WasFlying>>
+            actors) {
+        for (const auto [actor, state, contact] : actors.each()) {
+            if (contact.descending && contact.descendable) {
+                state.vy = -0.15f;
+                state.fallDistance = 0;
+            }
+        }
+    }
+
+    void breakFallOnScaffolding(
+        Query<ReadWrite<physics::State>, Read<ClimbAbility>, Has<Travelling>, Maybe<SneakInput>> actors,
+        Shared<Terrain> terrain) {
+        for (const auto [actor, state, ability] : actors.each()) {
+            const auto found = touch(*terrain->blocks, state, holdsSneak(actors, actor), ability);
+            if (!found.overPowderSnow &&
+                (found.inside || found.over || found.ascendable || found.descendable)) {
+                state.fallDistance = 0;
+            }
         }
     }
 }

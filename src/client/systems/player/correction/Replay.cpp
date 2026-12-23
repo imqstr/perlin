@@ -1,5 +1,11 @@
 #include "client/systems/player/correction/Replay.hpp"
 
+#include "client/systems/player/component/shared/SetFlag.hpp"
+#include "client/systems/player/component/shared/Terrain.hpp"
+#include "client/systems/player/system/bedrock/MovementTick.hpp"
+
+#include <utility>
+
 namespace perlin::movement {
     void applyMotion(physics::State& state, const std::optional<std::array<double, 3>>& motion) {
         if (!motion) {
@@ -10,34 +16,40 @@ namespace perlin::movement {
         state.vz = (*motion)[2];
     }
 
-    void applyTeleport(physics::State& state, const std::optional<session::ServerMotion>& teleport) {
+    void applyTeleport(entt::registry& actors, entt::entity actor,
+                       const std::optional<session::ServerMotion>& teleport) {
         if (!teleport) {
             return;
         }
+        auto& state = actors.get<physics::State>(actor);
         state.x = teleport->pos[0];
         state.y = teleport->pos[1];
         state.z = teleport->pos[2];
         state.vx = state.vy = state.vz = 0;
         state.onGround = teleport->onGround;
-        state.hasTeleported = teleport->filterTravel;
         state.hasBox = false;
+        setFlag<HeldByTeleport>(actors, actor, teleport->filterTravel);
     }
 
-    physics::State replay(PredictedTicks& history, size_t first, physics::State state,
-                          const physics::World& world) {
+    Body replay(PredictedTicks& history, size_t first, Body start, const physics::World& world) {
+        // A copy of the player travels, so what the real one does now stays untouched.
+        entt::registry actors;
+        const entt::entity actor = actors.create();
+        actors.ctx().insert_or_assign(Terrain{&world});
+        start.restore(actors, actor);
+        auto& state = actors.get<physics::State>(actor);
+        Body body = std::move(start);
         for (size_t i = first; i < history.ticks.size(); ++i) {
             PredictedTick& tick = history.ticks[i];
-            tick.before = state;
+            tick.before = body;
             state.yaw = tick.yaw;
-            applyTeleport(state, tick.teleport);
+            applyTeleport(actors, actor, tick.teleport);
             applyMotion(state, tick.motion);
-            if (tick.simulated) {
-                physics::Step(state, tick.input, tick.attributes, world);
-            } else {
-                state.vx = state.vy = state.vz = 0;
-            }
-            tick.after = state;
+            tick.orders.restore(actors, actor);
+            ecs::run(bedrockMovement.travel, actors);
+            body = Body(actors, actor);
+            tick.after = body;
         }
-        return state;
+        return body;
     }
 }

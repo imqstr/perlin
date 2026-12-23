@@ -7,7 +7,7 @@
 #include "client/systems/player/component/shared/Hungry.hpp"
 #include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/component/shared/Spectator.hpp"
-#include "client/systems/player/component/bedrock/SprintTap.hpp"
+#include "client/systems/player/component/shared/SprintTap.hpp"
 #include "client/systems/player/component/shared/Sprinting.hpp"
 #include "client/systems/player/component/shared/Swimming.hpp"
 #include "client/systems/player/component/java/DolphinsGrace.hpp"
@@ -71,7 +71,7 @@ namespace rig {
         BorderSide side;
         WalkDistance walked;
         std::optional<JumpCooldown> cooldown;
-        std::optional<StuckInBlock> stuck;
+        std::optional<JavaStuckInBlock> stuck;
     };
 
     class Player {
@@ -117,7 +117,7 @@ namespace rig {
             put(JumpInput{.held = keys.jump});
             put(SneakInput{.held = keys.sneak});
             put(java::MovementAttribute{.withoutSprint = keys.speed});
-            put(FlySpeed{keys.flySpeed});
+            put(JavaFlySpeed{keys.flySpeed});
             actors.get<ArmorPerks>(self).depthStrider = keys.depthStrider;
             if (keys.jumpBoost) {
                 put(JumpBoost{keys.jumpBoost});
@@ -153,7 +153,7 @@ namespace rig {
             body.side = actors.get<BorderSide>(self);
             body.walked = actors.get<WalkDistance>(self);
             body.cooldown = find<JumpCooldown>();
-            body.stuck = find<StuckInBlock>();
+            body.stuck = find<JavaStuckInBlock>();
             body.glides = has<Gliding>();
             body.swims = has<Swimming>();
             body.crawls = has<Crawling>();

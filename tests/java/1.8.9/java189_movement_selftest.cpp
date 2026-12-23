@@ -18,7 +18,7 @@ using namespace perlin::java;
 using perlin::movement::JavaVehicle;
 using perlin::movement::JumpCooldown;
 using perlin::movement::RowedBoat;
-using perlin::movement::StuckInBlock;
+using perlin::movement::JavaStuckInBlock;
 using perlin::physics::java1122::BoatMedium;
 using rig::Controls;
 using rig::escape189;
@@ -1182,7 +1182,7 @@ int main() {
     s.vz = -.431125;
     s.horizontalCollision = true;
     s.verticalCollision = true;
-    s.stuck = StuckInBlock{0.25f, 0.05f};
+    s.stuck = JavaStuckInBlock{0.25f, 0.05f};
     s.fallDistance = 7;
     s.cooldown = JumpCooldown{8};
     s.hasBox = true;

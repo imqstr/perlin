@@ -12,20 +12,18 @@ namespace perlin::movement {
         }
 
         // The last move did not get anywhere along its main axis.
-        bool isStuck(const physics::State& state) {
-            const float x = std::fabs(state.requestX), z = std::fabs(state.requestZ);
-            const bool stuckX =
-                x > z && std::fabs(static_cast<float>(state.x) - state.requestFromX) < 0.00005f;
-            const bool stuckZ =
-                z > x && std::fabs(static_cast<float>(state.z) - state.requestFromZ) < 0.00005f;
+        bool isStuck(const physics::State& state, const MoveAttempt& attempt) {
+            const float x = std::fabs(attempt.x), z = std::fabs(attempt.z);
+            const bool stuckX = x > z && std::fabs(static_cast<float>(state.x) - attempt.fromX) < 0.00005f;
+            const bool stuckZ = z > x && std::fabs(static_cast<float>(state.z) - attempt.fromZ) < 0.00005f;
             return stuckX || stuckZ;
         }
     }
 
     void requestSprinting(Query<Read<physics::State>, Read<physics::MoveVector>, Read<ForwardPush>,
                                 Read<JumpInput>, Read<SneakInput>, Read<SprintInput>,
-                                Maybe<Blind, Flying, Hungry, ItemUseSlowdown, SprintTap, Sprinting,
-                                      SprintsByKey, Swimming, TouchInput, TouchesWater>>
+                                Maybe<Blind, Flying, Hungry, ItemUseSlowdown, MoveAttempt, SprintTap,
+                                      Sprinting, SprintsByKey, Swimming, TouchInput, TouchesWater>>
                               actors,
                           Change<SprintTap> taps, Change<SprintsByKey> byKey, Change<SprintWish> wishes,
                           Change<SprintRequest> requests) {
@@ -57,7 +55,8 @@ namespace perlin::movement {
             }
             // On touch, releasing the sprint button ends the sprint it started.
             const bool released = !key.held && actors.has<SprintsByKey, TouchInput>(actor);
-            const bool blocked = released || !runsForward(move) || isStuck(state);
+            const auto* attempt = actors.find<MoveAttempt>(actor);
+            const bool blocked = released || !runsForward(move) || (attempt && isStuck(state, *attempt));
             if (!blocked) {
                 wishes.put(actor);
             }

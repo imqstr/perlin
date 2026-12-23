@@ -1,3 +1,4 @@
+#include "physics/Walker.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <cmath>
@@ -8,6 +9,10 @@
 #include <vector>
 
 using namespace perlin::physics;
+using walk::Controls;
+using walk::Step;
+using walk::Traits;
+using walk::Walker;
 
 namespace {
     struct Facts {
@@ -64,13 +69,13 @@ int main(int argc, char** argv) {
     const bool verbose = argc > 2;
     std::string line;
     int checked = 0, failed = 0, scenariosFailed = 0;
-    State state;
+    Walker state;
     std::string scenario;
     int steps = 0;
     TraceWorld world;
-    Input input;
+    Controls input;
     bool scenarioBad = false;
-    Attributes attr;
+    Traits attr;
     attr.currentMovementMath = false;
     int stepIndex = 0;
     bool reported = false;
@@ -86,7 +91,7 @@ int main(int argc, char** argv) {
             stepIndex = 0;
             reported = false;
             int onGround;
-            state = State{};
+            state = Walker{};
             int cx0 = 0, cy0 = 0, cz0 = 0;
             in >> scenario >> state.x >> state.y >> state.z >> state.vx >> state.vy >> state.vz >> onGround >>
                 state.jumpDelay >> steps >> cx0 >> cy0 >> cz0;
@@ -118,7 +123,7 @@ int main(int argc, char** argv) {
             int jump, jumpPressed, sprint, sneak;
             in >> fwd >> strafe >> yaw >> jump >> jumpPressed >> sprint >> sneak;
             lastInput = line;
-            input = Input{};
+            input = Controls{};
             input.jump = jump != 0;
             input.sprint = sprint != 0;
             attr.speed = 0.1f * (input.sprint ? 1.3f : 1.0f);

@@ -1,35 +1,34 @@
 #pragma once
 #include "world/movement/PlayerPhysics.hpp"
-#include "world/movement/MoveFinalization.hpp"
-#include "world/movement/WorldCollision.hpp"
+#include "world/movement/Collision.hpp"
+#include "world/movement/PhysicsNumerics.hpp"
+#include <cstdint>
 #include <vector>
 
 namespace perlin::physics::collision {
-    struct Vec3 {
-        double x = 0, y = 0, z = 0;
+    // The boxes that a move may touch.
+    struct Obstacles {
+        std::vector<bds::CollisionBox> boxes;
+        std::vector<uint8_t> surfaces;
+        bool preserveHorizontalMotion = false;
+        // The move, cut to the longest that is allowed in one tick.
+        bds::CollisionVector movement{};
     };
 
-    struct Motion {
-        Box box;
-        Vec3 resolved;
-        bds::Float3 requested;
-        Vec3 velocity;
-        bool cx = false, cy = false, cz = false;
-        bool stepped = false;
-        uint8_t supportingSurface = 0;
-        bool preserveHorizontalMotion = false;
-        float penetration = 0;
+    // How the body stands on scaffolding and powder snow.
+    struct Stance {
+        bool fallThrough = false;
+        float fallDistance = 0;
+        bool canStandOnSnow = false;
     };
 
     bds::CollisionBox CollisionBox(const Box& box);
     Box PhysicsBox(const bds::CollisionBox& box);
     bool NoCollision(const World& world, const Box& box, std::vector<Box>& scratch);
-    Motion ResolveMotion(const World& world, const Box& start, const Vec3& velocity, Vec3 storedVelocity,
-                         bool wasOnGround, std::vector<Box>& scratch, bds::CollisionVector recoveryLimits,
-                         float stepHeight, bool flyingAbility, bool& oneShotStep, bool sneakEdge = false,
-                         bool fallThrough = false, float fallDistance = 0, bool canStandOnSnow = false);
-    Vec3 FinalizeMotion(State& state, const Motion& motion, const Vec3& velocity);
-    Vec3 LandingResponse(State& state, Vec3 velocity, uint8_t supportingSurface, bool collided, bool sneaking,
-                         std::optional<float>* appliedRestitutionY = nullptr);
-
+    Obstacles FindObstacles(const World& world, const Box& start, bds::Float3 movement, float stepHeight,
+                            Stance stance = {});
+    // Moves up or down first, then along x and z.
+    bds::CollisionMove Sweep(const bds::CollisionBox& start, const bds::CollisionVector& movement,
+                             const std::vector<bds::CollisionBox>& boxes,
+                             bds::CollisionVector recoveryLimits);
 }

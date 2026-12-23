@@ -7,8 +7,9 @@
 #include "client/systems/player/component/shared/JumpInput.hpp"
 #include "client/systems/player/component/shared/SneakInput.hpp"
 #include "client/systems/player/component/shared/SprintInput.hpp"
+#include "client/systems/player/component/bedrock/MoveAttempt.hpp"
 #include "client/systems/player/component/bedrock/SprintRequest.hpp"
-#include "client/systems/player/component/bedrock/SprintTap.hpp"
+#include "client/systems/player/component/shared/SprintTap.hpp"
 #include "client/systems/player/component/bedrock/SprintWish.hpp"
 #include "client/systems/player/component/shared/Sprinting.hpp"
 #include "client/systems/player/component/bedrock/SprintsByKey.hpp"
@@ -23,8 +24,8 @@ namespace perlin::movement {
 
     void requestSprinting(Query<Read<physics::State>, Read<physics::MoveVector>, Read<ForwardPush>,
                                 Read<JumpInput>, Read<SneakInput>, Read<SprintInput>,
-                                Maybe<Blind, Flying, Hungry, ItemUseSlowdown, SprintTap, Sprinting,
-                                      SprintsByKey, Swimming, TouchInput, TouchesWater>>
+                                Maybe<Blind, Flying, Hungry, ItemUseSlowdown, MoveAttempt, SprintTap,
+                                      Sprinting, SprintsByKey, Swimming, TouchInput, TouchesWater>>
                               actors,
                           Change<SprintTap> taps, Change<SprintsByKey> byKey, Change<SprintWish> wishes,
                           Change<SprintRequest> requests);

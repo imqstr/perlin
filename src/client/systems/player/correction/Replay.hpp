@@ -2,12 +2,13 @@
 #include "client/systems/player/component/bedrock/PredictedTick.hpp"
 
 #include <cstddef>
+#include <entt/entity/registry.hpp>
 
 namespace perlin::movement {
-    void applyTeleport(physics::State& state, const std::optional<session::ServerMotion>& teleport);
+    void applyTeleport(entt::registry& actors, entt::entity actor,
+                       const std::optional<session::ServerMotion>& teleport);
     void applyMotion(physics::State& state, const std::optional<std::array<double, 3>>& motion);
 
     // Simulates the ticks from the first one on again and returns where the player ends up.
-    physics::State replay(PredictedTicks& history, size_t first, physics::State state,
-                          const physics::World& world);
+    Body replay(PredictedTicks& history, size_t first, Body start, const physics::World& world);
 }

@@ -3,7 +3,7 @@
 #include "client/systems/player/component/shared/JumpInput.hpp"
 #include "client/systems/player/component/shared/SneakInput.hpp"
 #include "client/systems/player/component/shared/SprintInput.hpp"
-#include "client/systems/player/component/bedrock/StickInput.hpp"
+#include "client/systems/player/component/shared/StickInput.hpp"
 #include "client/systems/player/component/java/AirSpeed.hpp"
 #include "client/systems/player/component/java/ArmorPerks.hpp"
 #include "client/systems/player/component/java/AttachedRockets.hpp"
@@ -25,10 +25,11 @@
 
 namespace perlin::movement {
     // What a player of a Java session always has, next to the physics state.
-    using JavaPlayer = entt::type_list<StickInput, JumpInput, SneakInput, SprintInput, ForwardPush,
-                                       physics::MoveVector, LookPitch, Heading, java::MovementAttribute,
-                                       FlySpeed, AirSpeed, ArmorPerks, AttachedRockets, HorseJump, FluidDepth,
-                                       Weight, Stride, TravelDrag, FlightClimb, BorderSide, WalkDistance>;
+    using JavaPlayer =
+        entt::type_list<StickInput, JumpInput, SneakInput, SprintInput, ForwardPush, physics::MoveVector,
+                        LookPitch, Heading, java::MovementAttribute, JavaFlySpeed, AirSpeed, ArmorPerks,
+                        AttachedRockets, HorseJump, FluidDepth, Weight, Stride, TravelDrag, FlightClimb,
+                        BorderSide, WalkDistance>;
 
     template <class... Component>
     void resetComponents(entt::registry& actors, entt::entity actor, entt::type_list<Component...>) {

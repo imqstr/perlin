@@ -27,19 +27,19 @@ namespace {
             for (int frame = 0; frame < 8; ++frame) {
                 const int remaining = duration == -1 ? -1 : std::max(0, duration - frame);
                 std::vector<GameSession::EffectState> effects;
-                physics::Attributes attributes;
+                movement::StatusEffects status;
                 if (remaining) {
                     effects.push_back({id, amplifier, remaining, false, true});
                     if (id == 24)
-                        attributes.levitation = amplifier + 1;
+                        status.levitation = amplifier + 1;
                     else if (id == 8)
-                        attributes.jumpBoost = amplifier + 1;
+                        status.jumpBoost = amplifier + 1;
                     else if (id == 27)
-                        attributes.slowFalling = true;
+                        status.slowFalling = true;
                 }
                 // These frames isolate effect-history propagation from collision-world replay.
                 // Live physics and outgoing packets are exercised by MovementEffectsSelfTest.
-                MovementProtocolTestAccess::EffectFrame(player, 101 + frame, effects, attributes);
+                MovementProtocolTestAccess::EffectFrame(player, 101 + frame, effects, status);
             }
         }
 
@@ -82,7 +82,9 @@ namespace perlin::selftest {
                                             effect->ticks == 3 - static_cast<int>(frame)
                                       : !effect,
                             "an ignored weaker effect stays absent after the stronger effect expires");
-                    t.Equal(MovementProtocolTestAccess::FrameAttributes(rig.player, frame).levitation,
+                    t.Equal(MovementProtocolTestAccess::FrameOrders(rig.player, frame)
+                                .get<movement::StatusEffects>()
+                                .levitation,
                             frame < 3 ? 4 : 0, "replay physics uses the effective merged levitation level");
                 }
             }
@@ -94,7 +96,9 @@ namespace perlin::selftest {
                         "same-amplifier shortening cannot truncate a historical effect");
                 rig.Update(8, 4, 2, 100);
                 for (size_t frame = 0; frame < 8; ++frame) {
-                    t.Equal(MovementProtocolTestAccess::FrameAttributes(rig.player, frame).jumpBoost,
+                    t.Equal(MovementProtocolTestAccess::FrameOrders(rig.player, frame)
+                                .get<movement::StatusEffects>()
+                                .jumpBoost,
                             frame < 2 ? 5 : 0,
                             "a stronger short effect replaces the old effect without restoring it later");
                 }
@@ -106,8 +110,12 @@ namespace perlin::selftest {
                 t.Check(rig.Effect(7, 27) && rig.Effect(7, 27)->ticks == -1,
                         "finite same-amplifier updates preserve historical infinite duration");
                 rig.Update(27, 0, 0, 104, proto::MobEffectPacketEventId::Remove);
-                t.Check(MovementProtocolTestAccess::FrameAttributes(rig.player, 3).slowFalling &&
-                            !MovementProtocolTestAccess::FrameAttributes(rig.player, 4).slowFalling,
+                t.Check(MovementProtocolTestAccess::FrameOrders(rig.player, 3)
+                                .get<movement::StatusEffects>()
+                                .slowFalling &&
+                            !MovementProtocolTestAccess::FrameOrders(rig.player, 4)
+                                 .get<movement::StatusEffects>()
+                                 .slowFalling,
                         "a stamped removal first affects the frame after its stamp");
                 rig.Update(27, 1, 20, 100);
                 t.Check(rig.Effect(3, 27) && rig.Effect(3, 27)->amplifier == 1 && !rig.Effect(4, 27) &&
@@ -120,7 +128,9 @@ namespace perlin::selftest {
                 rig.Update(24, 2, 2, 106, proto::MobEffectPacketEventId::Add);
                 rig.Update(24, 1, 20, 100);
                 for (size_t frame = 0; frame < 8; ++frame) {
-                    t.Equal(MovementProtocolTestAccess::FrameAttributes(rig.player, frame).levitation,
+                    t.Equal(MovementProtocolTestAccess::FrameOrders(rig.player, frame)
+                                .get<movement::StatusEffects>()
+                                .levitation,
                             frame < 6 ? 2 : 3,
                             "an earlier stamped correction reapplies later recorded stronger updates");
                 }

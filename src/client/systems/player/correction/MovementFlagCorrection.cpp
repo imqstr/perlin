@@ -31,21 +31,20 @@ namespace perlin::movement {
         const size_t stamped = stampedTick(history, rewindWindow, update.tick);
         const bool known = stamped < ticks.size();
         // The speed boost stays as it is: only our own start or stop changes it.
-        if (update.sprinting != (known ? ticks[stamped].input.sprint : now.sprinting)) {
+        if (update.sprinting != (known ? ticks[stamped].orders.has<Sprinting>() : now.sprinting)) {
             result.sprinting = update.sprinting;
         }
-        const bool predicted = known ? ticks[stamped].input.gliding : now.gliding;
+        const bool predicted = known ? ticks[stamped].orders.has<Gliding>() : now.gliding;
         if (predicted == update.gliding) {
             return result;
         }
         size_t i = known ? stamped + 1 : ticks.size();
-        for (; i < ticks.size() && ticks[i].input.gliding == predicted; ++i) {
-            if (update.gliding && endsGlide(ticks[i].before)) {
+        for (; i < ticks.size() && ticks[i].orders.has<Gliding>() == predicted; ++i) {
+            if (update.gliding && endsGlide(ticks[i].before.get<physics::State>())) {
                 break;
             }
-            ticks[i].input.gliding = update.gliding;
-            ticks[i].input.glideLift = false;
-            ticks[i].input.swimming &= !update.gliding;
+            ticks[i].orders.set<Gliding>(update.gliding);
+            ticks[i].orders.set<Swimming>(false);
             result.firstReplayed = std::min(result.firstReplayed, i);
         }
         if (i == ticks.size() && now.gliding == predicted && !(update.gliding && endsGlide(state))) {

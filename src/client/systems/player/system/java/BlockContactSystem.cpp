@@ -52,22 +52,22 @@ namespace perlin::movement {
             state.fallDistance = 0;
         }
 
-        std::optional<StuckInBlock> stuckIn(const physics::BlockShape& block, bool holdsFeet) {
+        std::optional<JavaStuckInBlock> stuckIn(const physics::BlockShape& block, bool holdsFeet) {
             if (block.web) {
-                return StuckInBlock{0.25f, 0.05f};
+                return JavaStuckInBlock{0.25f, 0.05f};
             }
             if (block.berryBush) {
-                return StuckInBlock{0.8f, 0.75f};
+                return JavaStuckInBlock{0.8f, 0.75f};
             }
             if (block.powderSnow && holdsFeet) {
-                return StuckInBlock{0.9f, 1.5f};
+                return JavaStuckInBlock{0.9f, 1.5f};
             }
             return std::nullopt;
         }
     }
 
     void touchJava189Blocks(JavaWalkers<ReadWrite<physics::State>, Without<Spectator>, Maybe<Flying>> walkers,
-                            Shared<JavaTerrain> terrain, Change<StuckInBlock> stuck) {
+                            Shared<JavaTerrain> terrain, Change<JavaStuckInBlock> stuck) {
         for (const auto [actor, state] : walkers.each()) {
             const bool flies = walkers.has<Flying>(actor);
             forTouchedCells(state, *terrain, [&](const glm::ivec3&, const physics::BlockShape& block) {
@@ -84,7 +84,7 @@ namespace perlin::movement {
     }
 
     void touchJava1201Blocks(JavaWalkers<ReadWrite<physics::State>, Without<Spectator>> walkers,
-                             Shared<JavaTerrain> terrain, Change<StuckInBlock> stuck) {
+                             Shared<JavaTerrain> terrain, Change<JavaStuckInBlock> stuck) {
         for (const auto [actor, state] : walkers.each()) {
             const glm::ivec3 feet{Floor(state.x), Floor(state.y), Floor(state.z)};
             forTouchedCells(state, *terrain, [&](const glm::ivec3& cell, const physics::BlockShape& block) {

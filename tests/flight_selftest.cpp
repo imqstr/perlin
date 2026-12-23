@@ -5,6 +5,7 @@
 #include "client/systems/player/component/shared/JumpInput.hpp"
 #include "client/systems/player/component/shared/Spectator.hpp"
 #include "client/systems/player/component/java/Terrain.hpp"
+#include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "client/systems/player/system/java/MovementTick.hpp"
 
 #include <cstdio>

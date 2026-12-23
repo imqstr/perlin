@@ -138,7 +138,7 @@ namespace perlin {
         out.inWater = s.inWater;
         out.inLava = s.inLava;
         out.onClimbable = s.onClimbable;
-        out.swimAmount = s.swimAmount;
+        out.swimAmount = player.SwimAmount();
         out.fallDistance = s.fallDistance;
         out.position = {s.x, s.y, s.z};
         out.velocity = {s.vx, s.vy, s.vz};
@@ -224,29 +224,31 @@ namespace perlin {
         }
     }
 
-    void ControlBridge::Trace(uint64_t tick, const physics::State& s, const physics::Input& in) {
+    void ControlBridge::Trace(const LocalPlayer::TickTrace& tick) {
         if (!control)
             return;
-        control->Trace(json::Write(ControlTickRecord{tick,
+        const auto& s = tick.state;
+        const auto& scaffolding = tick.scaffolding;
+        control->Trace(json::Write(ControlTickRecord{tick.tick,
                                                      {s.x, s.y, s.z},
                                                      {s.vx, s.vy, s.vz},
-                                                     in.forward,
-                                                     in.strafe,
-                                                     in.jump,
-                                                     in.sneak,
-                                                     in.sprint,
+                                                     tick.forward,
+                                                     tick.strafe,
+                                                     tick.jump,
+                                                     tick.sneak,
+                                                     tick.sprint,
                                                      s.onGround,
                                                      s.inWater,
                                                      s.horizontalCollision,
                                                      s.verticalCollision,
-                                                     in.swimming,
-                                                     in.headInWater,
-                                                     s.swimAmount,
-                                                     in.gravity.inScaffolding,
-                                                     in.gravity.overScaffolding,
-                                                     in.gravity.descendThroughBlock,
-                                                     in.inAscendableBlock,
-                                                     in.overDescendableBlock,
+                                                     tick.swimming,
+                                                     tick.headInWater,
+                                                     tick.swimAmount,
+                                                     scaffolding.inside,
+                                                     scaffolding.over,
+                                                     scaffolding.descending,
+                                                     scaffolding.ascendable,
+                                                     scaffolding.descendable,
                                                      s.fallDistance}));
     }
 }

@@ -3,7 +3,7 @@
 #include "client/systems/player/component/shared/SneakInput.hpp"
 #include "client/systems/player/component/bedrock/SneakSpeed.hpp"
 #include "client/systems/player/component/shared/Sneaking.hpp"
-#include "client/systems/player/component/bedrock/StickInput.hpp"
+#include "client/systems/player/component/shared/StickInput.hpp"
 #include "client/systems/player/component/shared/Swimming.hpp"
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"
 #include "util/Ecs.hpp"

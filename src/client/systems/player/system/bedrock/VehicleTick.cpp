@@ -1,6 +1,6 @@
 #include "client/systems/player/system/bedrock/VehicleTick.hpp"
 
-#include "client/systems/player/system/bedrock/TravelSystem.hpp"
+#include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "client/systems/player/system/bedrock/BoatBuoyancySystem.hpp"
 #include "client/systems/player/system/bedrock/BoatControlSystem.hpp"
 #include "client/systems/player/system/bedrock/BoatFrictionSystem.hpp"
@@ -15,12 +15,21 @@
 
 namespace perlin::movement::vehicle {
     namespace {
-        constexpr System systems[]{
-            system<chargeHorseJumps>, system<rowBoats>,      system<turnHorses>, system<prepareHorseTravel>,
-            system<slowBoats>,        system<steerBoats>,    system<moveBoats>,  system<jumpHorses>,
-            system<travel>,           system<pullBoatsDown>, system<floatBoats>, system<floatHorses>,
+        constexpr System steer[]{
+            system<chargeHorseJumps>, system<rowBoats>,   system<turnHorses>, system<prepareHorseTravel>,
+            system<slowBoats>,        system<steerBoats>, system<moveBoats>,  system<jumpHorses>,
+        };
+        constexpr System settle[]{
+            system<pullBoatsDown>,
+            system<floatBoats>,
+            system<floatHorses>,
         };
     }
 
-    const std::span<const System> vehicleTick = systems;
+    void tickVehicles(entt::registry& vehicles) {
+        ecs::run(steer, vehicles);
+        // A horse moves like a player.
+        ecs::run(bedrockMovement.travel, vehicles);
+        ecs::run(settle, vehicles);
+    }
 }

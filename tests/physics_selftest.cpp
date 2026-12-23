@@ -6,7 +6,7 @@ int main() {
         cage.fn = [](int, int, int) {
             return BlockShape{};
         };
-        State state;
+        Walker state;
         state.x = 0.5;
         state.y = 70;
         state.z = 0.5;
@@ -16,23 +16,23 @@ int main() {
         state.onGround = true;
         state.verticalCollision = true;
 
-        Input controls;
+        Controls controls;
         controls.forward = 1;
         controls.jump = true;
         controls.immobile = true;
-        CHECK(!Step(state, controls, Attributes{}, cage));
+        CHECK(!Step(state, controls, Traits{}, cage));
         CHECK(state.x == 0.5 && state.y == 70 && state.z == 0.5);
         CHECK(state.vx == 0 && state.vy == 0 && state.vz == 0);
         CHECK(state.onGround && state.verticalCollision);
 
         state.onGround = false;
-        CHECK(!Step(state, controls, Attributes{}, cage));
+        CHECK(!Step(state, controls, Traits{}, cage));
         CHECK(state.y == 70 && state.vy == 0 && !state.onGround);
 
         controls = {};
-        Step(state, controls, Attributes{}, cage);
+        Step(state, controls, Traits{}, cage);
         CHECK(state.vy < 0);
-        Step(state, controls, Attributes{}, cage);
+        Step(state, controls, Traits{}, cage);
         CHECK(state.y < 70);
     }
     CHECK(!bds::ReplaysStatusEffectAt(0, 119));
@@ -44,14 +44,14 @@ int main() {
         empty.fn = [](int, int, int) {
             return BlockShape{};
         };
-        State state;
+        Walker state;
         state.x = state.z = 0.5;
         state.y = 120.92160034179688;
         state.vy = -0.155232f;
         for (uint64_t tick = 119; tick <= 131; ++tick) {
-            Attributes attributes;
+            Traits attributes;
             attributes.slowFalling = bds::ReplaysStatusEffectAt(118, tick);
-            Step(state, Input{}, attributes, empty);
+            Step(state, Controls{}, attributes, empty);
         }
         CHECK(Near(state.y, 118.41779327392578, 0.00002));
         CHECK(Near(state.vy, -0.23255602, 0.000001));
@@ -63,7 +63,7 @@ int main() {
     CHECK(bds::StatusEffectTicksAt(32767 * 20, 100, 100 + 32767 * 20) == 0);
     CHECK(bds::StatusEffectTicksAt(INT32_MAX, 0, UINT64_MAX) == 0);
     CHECK(bds::StatusEffectTicksAt(-1, 100, UINT64_MAX) == -1);
-    Attributes attr;
+    Traits attr;
 
     {
         TestWorld air;
@@ -80,7 +80,7 @@ int main() {
                                                              {0, edge, 0},
                                                              {0, -edge, 0}}};
         for (const auto& position : positions) {
-            State state;
+            Walker state;
             state.x = position[0];
             state.y = position[1];
             state.z = position[2];
@@ -88,7 +88,7 @@ int main() {
             state.vz = -0.25;
             queries = 0;
             for (int tick = 0; tick < 4; ++tick)
-                Step(state, Input{}, attr, air);
+                Step(state, Controls{}, attr, air);
             CHECK(std::isfinite(state.x) && std::isfinite(state.y) && std::isfinite(state.z));
             CHECK(std::isfinite(state.vx) && std::isfinite(state.vy) && std::isfinite(state.vz));
             CHECK(queries < 20000);
@@ -100,7 +100,7 @@ int main() {
         world.fn = [](int x, int y, int z) {
             return x == 1 && y == 1 && z == 0 ? Full() : BlockShape{};
         };
-        State state;
+        Walker state;
         state.x = .705;
         state.y = 1;
         state.z = .5;
@@ -126,10 +126,10 @@ int main() {
         air.fn = [](int, int, int) {
             return BlockShape{};
         };
-        State s;
+        Walker s;
         s.y = 20;
         s.hasTeleported = true;
-        Input in;
+        Controls in;
         in.forward = 1;
         in.movementEffects.push_back({100, 2, 1});
         Step(s, in, attr, air);
@@ -147,10 +147,10 @@ int main() {
         ground.fn = [](int, int y, int) {
             return y < 0 ? Full() : BlockShape{};
         };
-        State s;
+        Walker s;
         s.onGround = true;
         s.hasTeleported = true;
-        Input in;
+        Controls in;
         in.jump = true;
         CHECK(Step(s, in, attr, ground));
         CHECK(s.y == 0);
@@ -166,21 +166,21 @@ int main() {
         air.fn = [](int, int, int) {
             return BlockShape{};
         };
-        State s;
+        Walker s;
         s.x = s.z = 0.5;
         s.y = -58.83389663696289f;
         s.vy = 0.0830778256058693f;
-        Input start;
+        Controls start;
         start.flying = start.flyToggled = start.creativeFlight = true;
         start.jump = start.flyUp = true;
         Step(s, start, attr, air);
         CHECK(s.y == -0x1.d4ce7ap+5f && s.vy == 0x1.333bbcp-3f);
-        Input hover;
+        Controls hover;
         hover.flying = hover.creativeFlight = true;
         Step(s, hover, attr, air);
         CHECK(s.y == -0x1.d45b44p+5f && s.vy == 0x1.14829p-5f);
 
-        Input stop;
+        Controls stop;
         stop.flyToggled = stop.creativeFlight = true;
         Step(s, stop, attr, air);
         CHECK(s.y == -0x1.d41624p+5f && s.vy == 0x1.4bcfep-6f);
@@ -194,9 +194,9 @@ int main() {
             shape.fluidLevel = 1;
             return shape;
         };
-        State s;
+        Walker s;
         s.hasTeleported = true;
-        Input in;
+        Controls in;
         in.swimming = true;
         in.headInWater = true;
         in.lookY = -1;
@@ -219,13 +219,13 @@ int main() {
                 shape.scaffoldingStability = 0;
             return shape;
         };
-        State s;
+        Walker s;
         s.x = s.z = 0.5;
         s.y = 4;
         s.vy = -0.1;
-        Step(s, Input{}, attr, scaffold);
+        Step(s, Controls{}, attr, scaffold);
         CHECK(s.y == 4 && s.onGround);
-        Input down;
+        Controls down;
         down.sneak = true;
         down.overDescendableBlock = true;
         down.gravity.overScaffolding = true;
@@ -233,17 +233,17 @@ int main() {
         Step(s, down, attr, scaffold);
         CHECK(Near(s.y, 3.85, 1e-6));
         CHECK(Near(s.vy, -0.147, 1e-7) && s.fallDistance == 0);
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.onGround = true;
-        Input up;
+        Controls up;
         up.jump = true;
         up.gravity.inScaffolding = true;
         for (int i = 0; i < 10; ++i)
             Step(s, up, attr, scaffold);
         CHECK(Near(s.y, 1.5, 1e-6));
         CHECK(Near(s.vy, 0.0686, 1e-7) && s.jumpDelay == 9);
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.onGround = true;
         up.gravity.inScaffolding = false;
@@ -251,7 +251,7 @@ int main() {
         Step(s, up, attr, scaffold);
         CHECK(Near(s.y, 0.15, 1e-7));
         CHECK(Near(s.vy, 0.0686, 1e-7));
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.y = 2;
         up.gravity.descendThroughBlock = true;
@@ -290,11 +290,11 @@ int main() {
             shape.berryBush = y == 0;
             return shape;
         };
-        State s;
+        Walker s;
         s.onGround = true;
-        Step(s, Input{}, attr, berries);
+        Step(s, Controls{}, attr, berries);
         CHECK(s.stuckX == 0.8f && s.stuckY == 0.75f && s.stuckZ == 0.8f);
-        Input jump;
+        Controls jump;
         jump.jump = true;
         Step(s, jump, attr, berries);
         CHECK(std::bit_cast<uint32_t>(static_cast<float>(s.y)) == 0x3ea147ae);
@@ -306,15 +306,15 @@ int main() {
             shape.berryBush = y == 0 && x >= 0;
             return shape;
         };
-        s = State{};
+        s = Walker{};
         s.onGround = true;
-        Step(s, Input{}, attr, berries);
+        Step(s, Controls{}, attr, berries);
         CHECK(s.stuckX == 0.25f && s.stuckY == 0.05f && s.stuckZ == 0.25f);
-        Attributes woven = attr;
+        Traits woven = attr;
         woven.weaving = true;
-        s = State{};
+        s = Walker{};
         s.onGround = true;
-        Step(s, Input{}, woven, berries);
+        Step(s, Controls{}, woven, berries);
         CHECK(s.stuckX == 0.25f && s.stuckY == 0.05f && s.stuckZ == 0.25f);
         berries.fn = [](int, int y, int) {
             if (y < 0)
@@ -323,19 +323,19 @@ int main() {
             shape.web = y == 0;
             return shape;
         };
-        s = State{};
+        s = Walker{};
         s.onGround = true;
-        Step(s, Input{}, woven, berries);
+        Step(s, Controls{}, woven, berries);
         CHECK(s.stuckX == 0.5f && s.stuckY == 0.25f && s.stuckZ == 0.5f);
         woven.weaving = false;
         s.vz = 1;
-        Step(s, Input{}, woven, berries);
+        Step(s, Controls{}, woven, berries);
         CHECK(s.z == 0.5 && s.stuckX == 0.25f && s.stuckY == 0.05f);
         s.vz = 1;
-        Step(s, Input{}, woven, berries);
+        Step(s, Controls{}, woven, berries);
         CHECK(s.z == 0.75);
         woven.weaving = true;
-        Input flight;
+        Controls flight;
         flight.flying = flight.creativeFlight = true;
         Step(s, flight, woven, berries);
         CHECK(s.stuckX == 0 && s.stuckY == 0 && s.stuckZ == 0);
@@ -350,36 +350,36 @@ int main() {
             shape.powderSnow = y < 4;
             return shape;
         };
-        State s;
+        Walker s;
         s.x = s.z = 0.5;
         s.onGround = true;
-        Input jump;
+        Controls jump;
         Step(s, jump, attr, powder);
         CHECK(s.stuckX == 0.9f && s.stuckY == 1.5f && s.stuckZ == 0.9f);
         jump.jump = true;
         Step(s, jump, attr, powder);
         CHECK(Near(s.y, 0.63, 1e-7));
         CHECK(Near(s.vy, -0.0784, 1e-7));
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         jump.flying = true;
         jump.creativeFlight = true;
         Step(s, jump, attr, powder);
         CHECK(s.stuckX == 0 && s.stuckY == 0 && s.stuckZ == 0);
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.y = 4;
         s.vy = -0.1;
-        Input boots;
+        Controls boots;
         boots.canStandOnPowderSnow = true;
         Step(s, boots, attr, powder);
         CHECK(s.y == 4 && s.onGround);
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.y = 4;
         s.vy = -0.3;
         s.fallDistance = 3;
-        Step(s, Input{}, attr, powder);
+        Step(s, Controls{}, attr, powder);
         CHECK(Near(s.y, 3.9, 1e-6) && s.onGround);
         CHECK(bds::PowderSnowSupportHeight(4, 4, true, 3, true) == 0);
         CHECK(bds::PowderSnowSupportHeight(3.9f, 4, false, 3, true) == 0);
@@ -458,13 +458,13 @@ int main() {
             shape.climbable = true;
             return shape;
         };
-        State falling;
+        Walker falling;
         falling.y = 30;
         falling.vy = -0.2;
         falling.fallDistance = 7;
-        Step(falling, Input{}, attr, ladder);
+        Step(falling, Controls{}, attr, ladder);
         CHECK(falling.fallDistance == 0.2f);
-        Step(falling, Input{}, attr, ladder);
+        Step(falling, Controls{}, attr, ladder);
         CHECK(falling.fallDistance == 0.2f);
     }
 
@@ -477,16 +477,16 @@ int main() {
             shape.fluidLevel = 1;
             return shape;
         };
-        State s;
+        Walker s;
         s.fallDistance = 12;
         s.y = 10;
         s.vy = -0.2;
-        Step(s, Input{}, attr, lava);
+        Step(s, Controls{}, attr, lava);
         CHECK(s.inLava && !s.inWater && std::bit_cast<uint32_t>(s.fallDistance) == 0x40c66666);
-        Step(s, Input{}, attr, lava);
+        Step(s, Controls{}, attr, lava);
         CHECK(std::bit_cast<uint32_t>(s.fallDistance) == 0x404e147a);
         fluid = 0;
-        Step(s, Input{}, attr, lava);
+        Step(s, Controls{}, attr, lava);
         CHECK(!s.inLava && std::bit_cast<uint32_t>(s.fallDistance) == 0x40533332);
     }
 
@@ -502,20 +502,20 @@ int main() {
             }
             return shape;
         };
-        State s;
+        Walker s;
         s.x = 0.5;
         s.z = 0.69;
         s.y = 0.1;
         s.vz = 0.1;
-        Step(s, Input{}, attr, ledge);
+        Step(s, Controls{}, attr, ledge);
         CHECK(s.inWater && s.horizontalCollision);
         CHECK(Near(s.vy, -0.005, 1e-7));
-        s = State{};
+        s = Walker{};
         s.x = 0.5;
         s.z = 0.69;
         s.y = 0.5;
         s.vz = 0.1;
-        Step(s, Input{}, attr, ledge);
+        Step(s, Controls{}, attr, ledge);
         CHECK(s.inWater && s.horizontalCollision);
         CHECK(s.vy == static_cast<double>(0.3f));
     }
@@ -530,27 +530,27 @@ int main() {
             shape.bubbleColumn = direction;
             return shape;
         };
-        State s;
+        Walker s;
         s.x = s.z = 0.5;
         s.y = 10;
         s.fallDistance = 12;
-        Step(s, Input{}, attr, column);
+        Step(s, Controls{}, attr, column);
         CHECK(Near(s.vy, 0.115, 1e-7));
         CHECK(s.fallDistance == 0);
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.y = 10.5;
-        Step(s, Input{}, attr, column);
+        Step(s, Controls{}, attr, column);
         CHECK(Near(s.vy, 0.175, 1e-7));
         for (int i = 0; i < 80; ++i)
-            Step(s, Input{}, attr, column);
+            Step(s, Controls{}, attr, column);
         CHECK(s.vy == static_cast<double>(0.7f));
         direction = -1;
         for (int i = 0; i < 80; ++i)
-            Step(s, Input{}, attr, column);
+            Step(s, Controls{}, attr, column);
         CHECK(s.vy == static_cast<double>(-0.3f));
         direction = 0;
-        Step(s, Input{}, attr, column);
+        Step(s, Controls{}, attr, column);
         CHECK(Near(s.vy, -0.245, 1e-7));
 
         column.fn = [](int, int y, int) {
@@ -562,10 +562,10 @@ int main() {
             shape.bubbleColumn = 1;
             return shape;
         };
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.y = 10;
-        Input crouch;
+        Controls crouch;
         crouch.sneak = true;
         for (int i = 0; i < 20; ++i)
             Step(s, crouch, attr, column);
@@ -583,18 +583,18 @@ int main() {
             }
             return shape;
         };
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.y = 10;
-        Step(s, Input{}, attr, column);
+        Step(s, Controls{}, attr, column);
         CHECK(Near(s.vy, 0.095, 1e-7));
         float fall = 10;
         CHECK(bds::BubbleColumnVelocity(1.79f, false, fall, true) == 1.8f && fall == 0);
         CHECK(bds::BubbleColumnVelocity(-0.89f, true, fall, true) == -0.9f);
-        s = State{};
+        s = Walker{};
         s.x = s.z = 0.5;
         s.y = 10;
-        Input flying;
+        Controls flying;
         flying.flying = true;
         Step(s, flying, attr, column);
         CHECK(s.vy == 0);
@@ -610,14 +610,14 @@ int main() {
             }
             return b;
         };
-        State s;
+        Walker s;
         s.y = 0.64;
         s.swimming = true;
         s.collisionHeight = static_cast<float>(kCrawlHeight);
-        Step(s, Input{}, attr, surface);
+        Step(s, Controls{}, attr, surface);
         CHECK(s.inWater && !s.swimming);
-        CHECK(!TouchingWater(s, surface));
-        Step(s, Input{}, attr, surface);
+        CHECK(FluidAround(surface, BoundingBox(s, false)) != kWaterMaterial);
+        Step(s, Controls{}, attr, surface);
         CHECK(!s.inWater);
     }
 
@@ -632,8 +632,8 @@ int main() {
         ground.fn = [](int, int y, int) {
             return y < 0 ? Full() : BlockShape{};
         };
-        State s;
-        Input in;
+        Walker s;
+        Controls in;
         in.forward = axial.forward;
         for (int i = 0; i < 60; ++i)
             Step(s, in, attr, ground);

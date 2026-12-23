@@ -1,6 +1,7 @@
 #include "client/systems/resources/BlockBoxDefinition.hpp"
 #include "client/systems/blocks/BlockPassability.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
+#include "world/movement/Jump.hpp"
 #include "world/movement/VoxelShapes.hpp"
 #include "world/movement/java/1.8.9/Collision.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"

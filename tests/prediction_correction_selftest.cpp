@@ -2,6 +2,8 @@
 #include "client/systems/player/correction/MovementFlagCorrection.hpp"
 #include "client/systems/player/correction/PositionCorrection.hpp"
 #include "client/systems/player/correction/Replay.hpp"
+#include "client/systems/player/component/bedrock/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/Simulated.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -33,20 +35,24 @@ namespace {
         physics::State state;
 
         Fall() {
-            state.y = 100;
+            entt::registry actors;
+            const entt::entity player = spawn(actors, MovingPlayer{});
+            actors.emplace<Simulated>(player);
+            actors.get<physics::State>(player).y = 100;
+            const Body start(actors, player);
             for (uint64_t tick = 1; tick <= 10; ++tick) {
-                PredictedTick next{.tick = tick, .simulated = true};
-                next.before = state;
-                physics::Step(state, next.input, next.attributes, air);
-                next.after = state;
+                PredictedTick next{.tick = tick, .orders = Orders(actors, player)};
+                next.before = tick == 1 ? start : history.ticks.back().after;
                 history.record(std::move(next));
+                replay(history, tick - 1, history.ticks.back().before, air);
             }
+            state = history.ticks.back().after.get<physics::State>();
         }
         size_t end() const {
             return history.ticks.size();
         }
         physics::State replayFrom(size_t first) {
-            return replay(history, first, history.ticks[first].before, air);
+            return replay(history, first, history.ticks[first].before, air).get<physics::State>();
         }
     };
 
@@ -96,13 +102,15 @@ namespace {
         session::ServerMotion server{.correction = true, .tick = 4};
         auto* predicted = fall.history.rewind(4);
         check(predicted && fall.end() == 7, "a correction forgets the ticks before it");
-        place(predicted->after, server);
-        check(agrees(predicted->after, server), "a corrected tick agrees with the server");
+        place(predicted->after.edit<physics::State>(), server);
+        check(agrees(predicted->after.get<physics::State>(), server),
+              "a corrected tick agrees with the server");
         server.pos[2] += 0.01;
-        check(!agrees(predicted->after, server), "a centimetre is a disagreement");
+        check(!agrees(predicted->after.get<physics::State>(), server), "a centimetre is a disagreement");
         server.pos[2] -= 0.01;
         server.onGround = true;
-        check(!agrees(predicted->after, server), "standing on the ground must agree as well");
+        check(!agrees(predicted->after.get<physics::State>(), server),
+              "standing on the ground must agree as well");
         check(!fall.history.rewind(2), "a correction for a forgotten tick finds nothing");
     }
 
@@ -112,7 +120,7 @@ namespace {
             fall.history, 40, {.tick = 6, .gliding = true, .sprinting = false}, {}, fall.state);
         check(start.gliding == true && !start.sprinting && start.firstReplayed == 6,
               "a glide that the server started covers the ticks since");
-        check(!fall.history.ticks[5].input.gliding && fall.history.ticks[6].input.gliding,
+        check(!fall.history.ticks[5].orders.has<Gliding>() && fall.history.ticks[6].orders.has<Gliding>(),
               "the stamped tick stays as it was");
 
         const auto stop = correctMovementFlags(fall.history, 40, {.tick = 6}, {.gliding = true}, fall.state);
@@ -127,15 +135,15 @@ namespace {
 
     void testGlideOverSwim() {
         Fall fall;
-        fall.history.ticks[6].input.swimming = true;
+        fall.history.ticks[6].orders.set<Swimming>(true);
         correctMovementFlags(fall.history, 40, {.tick = 6, .gliding = true, .sprinting = false}, {},
                              fall.state);
-        check(fall.history.ticks[6].input.gliding && !fall.history.ticks[6].input.swimming,
+        check(fall.history.ticks[6].orders.has<Gliding>() && !fall.history.ticks[6].orders.has<Swimming>(),
               "a tick that the server turns into a glide does not swim");
-        fall.history.ticks[7].input.glideLift = true;
+        fall.history.ticks[7].orders.set<Swimming>(true);
         correctMovementFlags(fall.history, 40, {.tick = 7}, {.gliding = true}, fall.state);
-        const auto& stopped = fall.history.ticks[7].input;
-        check(!stopped.gliding && !stopped.glideLift, "a tick without a glide is not lifted by it");
+        const auto& stopped = fall.history.ticks[7].orders;
+        check(!stopped.has<Gliding>() && !stopped.has<Swimming>(), "a tick that stops gliding falls");
     }
 
     void testFreeze() {

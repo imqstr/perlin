@@ -2,6 +2,8 @@
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
+#include "client/systems/player/component/shared/Terrain.hpp"
+#include "client/systems/player/system/bedrock/MovementTick.hpp"
 #include "network/Stream.hpp"
 
 #include <algorithm>
@@ -110,10 +112,7 @@ namespace {
 
         void Frames(const std::array<bool, 8>& sprint = {}, const std::array<float, 8>& freeze = {}) {
             for (size_t i = 0; i < 8; ++i) {
-                physics::Input in;
-                in.forward = 1;
-                in.sprint = sprint[i];
-                MovementProtocolTestAccess::AttributeFrame(player, session, 101 + i, in, freeze[i]);
+                MovementProtocolTestAccess::AttributeFrame(player, session, 101 + i, sprint[i], freeze[i]);
             }
             MovementProtocolTestAccess::SetAuthTick(session, 108);
         }
@@ -432,14 +431,18 @@ namespace perlin::selftest {
                     "attribute integration starts from four fully decoded, actually simulated input ticks");
                 if (rig.player.PredictionHistorySize() != 4)
                     continue;
-                physics::State expected = MovementProtocolTestAccess::FrameBefore(rig.player, 1);
+                entt::registry actors;
+                const entt::entity actor = actors.create();
+                actors.ctx().insert_or_assign(movement::Terrain{&rig.world});
+                MovementProtocolTestAccess::FrameBefore(rig.player, 1).restore(actors, actor);
                 for (size_t i = 1; i < 4; ++i) {
-                    auto attributes = rig.Frame(i);
+                    MovementProtocolTestAccess::FrameOrders(rig.player, i).restore(actors, actor);
+                    auto& attributes = actors.get<physics::Attributes>(actor);
                     attributes.speed = .2f;
                     attributes.airDrag = .5f;
-                    physics::Step(expected, MovementProtocolTestAccess::FrameInput(rig.player, i), attributes,
-                                  rig.world);
+                    ecs::run(movement::bedrockMovement.travel, actors);
                 }
+                const auto& expected = actors.get<physics::State>(actor);
                 const auto old = rig.player.State();
                 rig.Update(
                     {Attribute("minecraft:movement", .2f), Attribute("minecraft:air_drag_modifier", .5f)}, 1);

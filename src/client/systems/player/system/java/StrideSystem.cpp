@@ -64,9 +64,9 @@ namespace perlin::movement {
     }
 
     void pullOutOfJavaBlock(
-        JavaWalkers<ReadWrite<physics::State>, ReadWrite<Stride>, Read<StuckInBlock>, Without<Spectator>>
+        JavaWalkers<ReadWrite<physics::State>, ReadWrite<Stride>, Read<JavaStuckInBlock>, Without<Spectator>>
             walkers,
-        Change<StuckInBlock> stuck) {
+        Change<JavaStuckInBlock> stuck) {
         for (const auto [actor, state, stride, block] : walkers.each()) {
             stride.wanted.x *= block.horizontal;
             stride.wanted.y *= block.vertical;

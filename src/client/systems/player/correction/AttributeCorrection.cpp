@@ -36,12 +36,13 @@ namespace perlin::movement {
                     continue;
                 }
                 tick.attributePresence[attribute] = true;
+                auto& attributes = tick.orders.edit<physics::Attributes>();
                 if (attribute == Underwater) {
-                    tick.attributes.underwaterSpeed = entry.current;
+                    attributes.underwaterSpeed = entry.current;
                 } else if (attribute == Lava) {
-                    tick.attributes.lavaSpeed = entry.current;
+                    attributes.lavaSpeed = entry.current;
                 } else if (attribute == AirDrag) {
-                    tick.attributes.airDrag = entry.current;
+                    attributes.airDrag = entry.current;
                 }
             }
         }
@@ -59,15 +60,16 @@ namespace perlin::movement {
             auto& ticks = history.ticks;
             auto movement = ticks[from].movementAttribute;
             // The snapshot comes before the sprint of its frame starts or stops.
-            movement.sprinting = ticks[from - 1].input.sprint;
+            movement.sprinting = ticks[from - 1].orders.has<Sprinting>();
             setWalkingSpeed(movement, update, ticks[from]);
             setSwimmingSpeeds(ticks[from], update);
             for (size_t i = from + 1; i < ticks.size(); ++i) {
-                const PredictedTick& earlier = ticks[i - 1];
-                ticks[i].attributes.underwaterSpeed = earlier.attributes.underwaterSpeed;
-                ticks[i].attributes.lavaSpeed = earlier.attributes.lavaSpeed;
-                ticks[i].attributes.airDrag = earlier.attributes.airDrag;
-                ticks[i].attributePresence = earlier.attributePresence;
+                const auto& earlier = ticks[i - 1].orders.get<physics::Attributes>();
+                auto& attributes = ticks[i].orders.edit<physics::Attributes>();
+                attributes.underwaterSpeed = earlier.underwaterSpeed;
+                attributes.lavaSpeed = earlier.lavaSpeed;
+                attributes.airDrag = earlier.airDrag;
+                ticks[i].attributePresence = ticks[i - 1].attributePresence;
                 for (const auto& later : ticks[i].attributeUpdates) {
                     setSwimmingSpeeds(ticks[i], later);
                 }
@@ -86,12 +88,13 @@ namespace perlin::movement {
                     setWalkingSpeed(movement, later, tick);
                 }
             }
-            const float speed =
-                GameSession::PredictedMovementSpeed(movement, tick.input.sprint, tick.freeze, tick.effects);
-            if (speed != tick.attributes.speed) {
+            auto& attributes = tick.orders.edit<physics::Attributes>();
+            const float speed = GameSession::PredictedMovementSpeed(movement, tick.orders.has<Sprinting>(),
+                                                                    tick.freeze, tick.effects);
+            if (speed != attributes.speed) {
                 changed = std::min(changed, i);
             }
-            tick.attributes.speed = speed;
+            attributes.speed = speed;
             tick.movementAttribute = movement;
         }
         return changed;
@@ -129,7 +132,7 @@ namespace perlin::movement {
             for (const auto& entry : update.attributes) {
                 const Attribute attribute = attributeNamed(entry.name);
                 if (corrected || !compared.attributePresence[attribute] ||
-                    entry.current != valueOf(compared.attributes, attribute)) {
+                    entry.current != valueOf(compared.orders.get<physics::Attributes>(), attribute)) {
                     live.attributes.push_back(entry);
                 }
             }

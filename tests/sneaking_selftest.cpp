@@ -1,7 +1,7 @@
 #include "client/systems/player/component/shared/Crawling.hpp"
 #include "client/systems/player/component/shared/Flying.hpp"
 #include "client/systems/player/component/bedrock/Headroom.hpp"
-#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/bedrock/SneakRequest.hpp"
 #include "client/systems/player/component/shared/Sneaking.hpp"
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"

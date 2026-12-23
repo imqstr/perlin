@@ -1,3 +1,4 @@
+#include "physics/Walker.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <algorithm>
@@ -12,6 +13,10 @@
 #include <vector>
 
 using namespace perlin::physics;
+using walk::Controls;
+using walk::Step;
+using walk::Traits;
+using walk::Walker;
 
 namespace {
 
@@ -172,11 +177,11 @@ int main(int argc, char** argv) {
     std::vector<ScenarioReport> reports;
     ScenarioReport* rep = nullptr;
     bool skipping = false;
-    State state;
+    Walker state;
     TraceWorld world;
-    Attributes attr;
+    Traits attr;
     attr.currentMovementMath = false;
-    Input input;
+    Controls input;
     Expect prev{};
     bool havePrev = false;
     std::string lastInput, line;
@@ -192,7 +197,7 @@ int main(int argc, char** argv) {
         if (tag == "S") {
             std::string name;
             int og = 0, steps = 0, cx = 0, cy = 0, cz = 0;
-            state = State{};
+            state = Walker{};
             in >> name >> state.x >> state.y >> state.z >> state.vx >> state.vy >> state.vz >> og >>
                 state.jumpDelay >> steps >> cx >> cy >> cz;
             float yaw = 0, pitch = 0;
@@ -256,7 +261,7 @@ int main(int argc, char** argv) {
                 if (in >> forced)
                     in >> flying >> gliding >> swimming >> headInWater >> creative;
             lastInput = line;
-            input = Input{};
+            input = Controls{};
             input.jump = jump != 0;
             input.sprint = (opt.sprintFromActor && actorSprint >= 0) ? actorSprint != 0 : sprint != 0;
             input.sneak = (opt.sneakFromActor && actorSneak >= 0) ? actorSneak != 0 : sneak != 0;
@@ -295,7 +300,7 @@ int main(int argc, char** argv) {
                 if (prev.hasBox)
                     state.box = prev.box;
             }
-            Attributes resolvedAttributes = attr;
+            Traits resolvedAttributes = attr;
             if (!opt.useSpeed)
                 resolvedAttributes.speed *= input.sprint ? 1.3f : 1.0f;
             Step(state, input, resolvedAttributes, world);

@@ -3,7 +3,7 @@
 #include "client/systems/player/component/bedrock/HeadInWater.hpp"
 #include "client/systems/player/component/bedrock/Headroom.hpp"
 #include "client/systems/player/component/shared/Hungry.hpp"
-#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/bedrock/OpenAbove.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
 #include "client/systems/player/component/bedrock/SwimBlocked.hpp"

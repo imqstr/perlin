@@ -1,11 +1,17 @@
 #include "client/systems/player/component/bedrock/FreezeImmune.hpp"
+#include "client/systems/player/component/bedrock/ForcedSneak.hpp"
 #include "client/systems/player/component/bedrock/GlideBoostRequest.hpp"
+#include "client/systems/player/component/bedrock/HeadInWater.hpp"
 #include "client/systems/player/component/bedrock/JumpGait.hpp"
 #include "client/systems/player/component/bedrock/JumpStarted.hpp"
-#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
 #include "client/systems/player/component/bedrock/RiptideRequest.hpp"
 #include "client/systems/player/component/bedrock/Simulated.hpp"
+#include "client/systems/player/component/bedrock/SpinAttack.hpp"
+#include "client/systems/player/component/bedrock/StartingEffects.hpp"
+#include "client/systems/player/component/shared/Immobile.hpp"
+#include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/component/shared/Sneaking.hpp"
 #include "client/systems/player/component/shared/Terrain.hpp"
 #include "client/systems/player/component/bedrock/TouchesWater.hpp"
@@ -67,7 +73,7 @@ namespace {
         void tick() {
             actors.get<PreviousState>(player).state = state;
             actors.get<JumpInput>(player).update(jump);
-            actors.emplace_or_replace<physics::Input>(player).immobile = immobile;
+            setFlag<Immobile>(actors, player, immobile);
             actors.ctx().insert_or_assign(Terrain{&plain});
             for (const auto systems : {bedrockMovement.sense, bedrockMovement.tick, bedrockMovement.prepare,
                                        bedrockMovement.travel}) {
@@ -76,9 +82,6 @@ namespace {
         }
         template <class T> bool is() const {
             return actors.all_of<T>(player);
-        }
-        const physics::Input& input() const {
-            return actors.get<physics::Input>(player);
         }
     };
 }
@@ -118,13 +121,13 @@ int main() {
         Player player;
         player.plain.ceiling = 0.7;
         player.tick();
-        check(player.is<Sneaking>() && player.input().forceCrouch, "a low ceiling makes the player sneak");
+        check(player.is<Sneaking>() && player.is<ForcedSneak>(), "a low ceiling makes the player sneak");
     }
     {
         Player player;
         player.plain.above = Plain::Above::Water;
         player.tick();
-        check(player.is<TouchesWater>() && player.input().headInWater, "deep water covers the head");
+        check(player.is<TouchesWater>() && player.is<HeadInWater>(), "deep water covers the head");
     }
     {
         Player player;
@@ -141,16 +144,16 @@ int main() {
         player.actors.get<NearbyMobs>(player.player).boxes.resize(2);
         player.actors.emplace<RiptideRequest>(player.player, 3);
         player.tick();
-        check(player.input().riptideLevel == 3 && player.input().mobBoxes.size() == 2,
+        check(player.is<SpinStarted>() && player.actors.get<SpinTargets>(player.player).boxes.size() == 2,
               "a riptide trident launches the player");
-        check(player.state.spinAttack && !player.is<RiptideRequest>(), "the launch happens once");
+        check(player.is<SpinAttack>() && !player.is<RiptideRequest>(), "the launch happens once");
     }
     {
         Player player;
         player.immobile = true;
         player.actors.emplace<RiptideRequest>(player.player, 3);
         player.tick();
-        check(player.input().riptideLevel == 0 && !player.state.spinAttack,
+        check(!player.is<SpinStarted>() && !player.is<SpinAttack>(),
               "an immobile player is not launched and does not report it");
     }
     {
@@ -158,9 +161,10 @@ int main() {
         player.actors.emplace<GlideBoostRequest>(player.player);
         player.actors.get<InputTick>(player.player).value = 7;
         player.tick();
-        check(player.input().movementEffects.size() == 1, "a rocket boosts the glide");
+        check(player.actors.get<StartingEffects>(player.player).effects.size() == 1,
+              "a rocket boosts the glide");
         player.tick();
-        check(player.input().movementEffects.empty(), "the boost is predicted once");
+        check(!player.is<StartingEffects>(), "the boost is predicted once");
     }
 
     std::puts(failures ? "player tick selftest FAILED" : "player tick selftest ok");

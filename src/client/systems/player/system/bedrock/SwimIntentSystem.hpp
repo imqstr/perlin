@@ -7,7 +7,7 @@
 #include "client/systems/player/component/bedrock/OpenAbove.hpp"
 #include "client/systems/player/component/shared/Passenger.hpp"
 #include "client/systems/player/component/bedrock/SprintWish.hpp"
-#include "client/systems/player/component/bedrock/StickInput.hpp"
+#include "client/systems/player/component/shared/StickInput.hpp"
 #include "client/systems/player/component/bedrock/SwimBlocked.hpp"
 #include "client/systems/player/component/bedrock/SwimRequest.hpp"
 #include "client/systems/player/component/shared/Swimming.hpp"

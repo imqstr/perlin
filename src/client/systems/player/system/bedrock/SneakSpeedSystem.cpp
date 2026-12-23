@@ -1,10 +1,13 @@
 #include "client/systems/player/system/bedrock/SneakSpeedSystem.hpp"
-#include "world/movement/PlayerPhysics.hpp"
+
+#include <algorithm>
+#include <cmath>
 
 namespace perlin::movement {
     void updateSneakSpeed(Query<ReadWrite<SneakSpeed>, Maybe<Sneaking>> actors) {
         for (const auto [actor, speed] : actors.each()) {
-            speed.scale = physics::SneakSpeed(speed.swiftSneak, actors.has<Sneaking>(actor));
+            const int level = actors.has<Sneaking>(actor) ? std::max(speed.swiftSneak, 0) : 0;
+            speed.scale = std::fmin(static_cast<float>(level) * 0.15f + 0.3f, 1.0f);
         }
     }
 }

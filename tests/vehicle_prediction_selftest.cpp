@@ -1,4 +1,4 @@
-#include "client/systems/player/component/shared/MovingPlayer.hpp"
+#include "client/systems/player/component/bedrock/MovingPlayer.hpp"
 #include "client/systems/player/component/shared/SetFlag.hpp"
 #include "client/systems/player/DrivenVehicle.hpp"
 #include "client/systems/player/VehiclePose.hpp"

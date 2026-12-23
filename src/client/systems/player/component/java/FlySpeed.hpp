@@ -1,7 +1,7 @@
 #pragma once
 
 namespace perlin::movement {
-    struct FlySpeed {
+    struct JavaFlySpeed {
         float value = 0.05f;
     };
 }
