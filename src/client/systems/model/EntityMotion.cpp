@@ -102,8 +102,8 @@ namespace perlin::entity {
         Actor& e = world.get<Actor>(actor);
         const glm::dvec3 next = e.isPlayer ? glm::dvec3(pos.x, pos.y - kPlayerEye, pos.z) : pos;
         const glm::dvec3 jump = next - world.get<Transform>(actor).pos;
-        if (e.dying && e.isPlayer && glm::dot(jump, jump) > 2.25)
-            e.dying = false;
+        if (e.isPlayer && glm::dot(jump, jump) > 2.25 && !world.all_of<Corpse>(actor))
+            world.remove<Death>(actor);
         motion::receive(world, actor, {next, motion::SignedPitch(pitch), yaw, headYaw}, kind, ticks,
                         forceCompletion, onGround);
         actors->set<OnGround>(actor, onGround);

@@ -73,12 +73,10 @@ namespace perlin::entity {
     bool EntityTracker::StartRemoteEmote(uint64_t rid, emotes::Id id) {
         const auto actor = actors->find(rid);
         if (!rid || rid == selfRuntime || actor == entt::null ||
-            actors->world.any_of<JavaMotion, Self, LocalOnly>(actor))
+            actors->world.any_of<JavaMotion, Self, LocalOnly, Death>(actor))
             return false;
         auto& e = actors->world.get<Actor>(actor);
-        if (!e.isPlayer || e.dying)
-            return false;
-        return e.emote.Start(id, SimClock::Now());
+        return e.isPlayer && e.emote.Start(id, SimClock::Now());
     }
 
     void EntityTracker::ClearServerAnimations() {
@@ -112,8 +110,8 @@ namespace perlin::entity {
         }
         if (const auto actor = find(rid); actor != entt::null) {
             const auto& e = world.get<Actor>(actor);
-            if (e.uniqueId == uid && e.type == type && e.uuid == uuid && !e.dying &&
-                !world.all_of<LocalOnly>(actor))
+            if (e.uniqueId == uid && e.type == type && e.uuid == uuid &&
+                !world.any_of<Death, LocalOnly>(actor))
                 return actor;
             destroy(actor);
         }
@@ -280,7 +278,7 @@ namespace perlin::entity {
             return;
 
         const auto* death = actors->world.try_get<Death>(actor);
-        if (death && actors->world.get<Actor>(actor).dying && NowMs() < death->startMs + kDeathMs) {
+        if (death && NowMs() < death->startMs + kDeathMs) {
             actors->byUnique.erase(uid);
             actors->world.emplace_or_replace<Corpse>(actor);
             return;
@@ -290,8 +288,7 @@ namespace perlin::entity {
 
     void EntityTracker::ActorRegistry::stepCorpses() {
         for (const auto corpse : world.view<Corpse>()) {
-            const auto* death = world.try_get<Death>(corpse);
-            if (!death || NowMs() >= death->startMs + kDeathMs) {
+            if (NowMs() >= world.get<Death>(corpse).startMs + kDeathMs) {
                 destroy(corpse);
             }
         }
@@ -711,6 +708,7 @@ namespace perlin::entity {
         const auto core = actors->world.view<const Actor, const Transform>();
         const auto& boxes = actors->world.storage<CollisionBox>();
         const auto& java = actors->world.storage<JavaMotion>();
+        const auto& deaths = actors->world.storage<Death>();
         size_t i = 0;
         for (const auto actor : candidates) {
             if (i == out.size())
@@ -719,7 +717,7 @@ namespace perlin::entity {
             const bool living = includeMobs && (e.isPlayer || e.attributes.contains("minecraft:health"));
             if (CopyCollisionActor({e.runtimeId, e.uniqueId, e.type, core.get<const Transform>(actor).pos,
                                     boxes.contains(actor) ? boxes.get(actor) : noBox, java.contains(actor),
-                                    living, e.Has(flag::Stackable), e.dying},
+                                    living, e.Has(flag::Stackable), deaths.contains(actor)},
                                    out[i]))
                 ++i;
         }
@@ -732,8 +730,8 @@ namespace perlin::entity {
         out.clear();
         for (const auto actor : actors->ordered()) {
             const auto& e = actors->world.get<Actor>(actor);
-            if (!actors->world.all_of<JavaMotion>(actor) || e.dying || e.runtimeId == selfRuntime ||
-                (ridingUid != 0 && e.uniqueId == ridingUid))
+            if (!actors->world.all_of<JavaMotion>(actor) || actors->world.all_of<Death>(actor) ||
+                e.runtimeId == selfRuntime || (ridingUid != 0 && e.uniqueId == ridingUid))
                 continue;
             const bool solid = e.type == "minecraft:boat" || e.type == "minecraft:chest_boat" ||
                                e.type == "minecraft:shulker";

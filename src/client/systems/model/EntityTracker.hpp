@@ -190,7 +190,6 @@ namespace perlin::entity {
         float health = -1.0f;
         uint32_t hurtSerial = 0;
         uint32_t jumpSerial = 0;
-        bool dying = false;
         uint32_t swingSerial = 0;
         std::optional<bool> swingOffhand;
         SwingEffect swingHaste, swingConduit, swingFatigue;
@@ -253,6 +252,7 @@ namespace perlin::entity {
         bool ticked = false;
         bool isSelf = false;
         bool localOnly = false;
+        bool dying = false;
         bool boxSent = false;
         bool javaEdition = false;
 

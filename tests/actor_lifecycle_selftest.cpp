@@ -42,6 +42,19 @@ int main() {
     SimClock::Advance(2);
     assert(actors.Snapshot().empty());
 
+    // A player that moves away has respawned, unless the server already removed it.
+    spawn(1, 42);
+    actors.SetHealth(1, 0);
+    assert(actors.Snapshot().front().dying);
+    actors.Move(1, {9, 3, 3}, 0, 0, 0, true);
+    assert(!actors.Snapshot().front().dying);
+    actors.SetHealth(1, 0);
+    actors.Remove(42);
+    actors.Move(1, {1, 3, 3}, 0, 0, 0, true);
+    assert(actors.Snapshot().size() == 1 && actors.Snapshot().front().dying);
+    SimClock::Advance(1101);
+    assert(actors.Snapshot().empty());
+
     actors.SetViewer(999, {4, 0, 0});
     for (int id = 1; id <= 128; ++id) {
         actors.AddItem(id, id, {0, 0, 0}, "stone", 1, 0, 0, false);

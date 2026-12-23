@@ -182,20 +182,18 @@ namespace perlin::entity {
         }
 
         void markDying(entt::entity actor, double now) {
-            auto& e = world.get<Actor>(actor);
             // Bedrock cushions break in place even when the server sends a mob death event.
-            if (e.dying || (e.type == "minecraft:cushion" && !world.all_of<JavaMotion>(actor))) {
-                return;
+            const bool cushion =
+                world.get<Actor>(actor).type == "minecraft:cushion" && !world.all_of<JavaMotion>(actor);
+            if (!cushion && !world.all_of<Death>(actor)) {
+                world.emplace<Death>(actor, now);
             }
-            world.emplace_or_replace<Death>(actor, now);
-            e.dying = true;
         }
 
         void stepCorpses();
         void stepPickups();
 
         void revive(entt::entity actor) {
-            world.get<Actor>(actor).dying = false;
             world.remove<Death, Corpse>(actor);
         }
 

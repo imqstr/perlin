@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/model/EntityTracker.hpp"
+#include "client/systems/model/component/Death.hpp"
 #include "client/systems/model/component/OnGround.hpp"
 #include "client/systems/model/component/Self.hpp"
 #include "client/systems/model/component/Ticked.hpp"
@@ -15,7 +16,7 @@ namespace perlin::entity {
     public:
         explicit ActorReader(entt::registry& world)
             : columns(world.storage<Core>()..., world.storage<Extra>()..., world.storage<OnGround>(),
-                      world.storage<Ticked>(), world.storage<Self>()) {
+                      world.storage<Ticked>(), world.storage<Self>(), world.storage<Death>()) {
             static_cast<void>(world.group<Core...>());
         }
 
@@ -26,6 +27,7 @@ namespace perlin::entity {
             out.onGround = column<OnGround>().contains(actor);
             out.ticked = column<Ticked>().contains(actor);
             out.isSelf = column<Self>().contains(actor);
+            out.dying = column<Death>().contains(actor);
             out.boxSent = column<CollisionBox>().contains(actor);
             out.javaEdition = column<JavaMotion>().contains(actor);
             out.localOnly = column<LocalOnly>().contains(actor);
@@ -49,6 +51,8 @@ namespace perlin::entity {
         }
 
         static inline const ActorView<Extra...> absent{};
-        std::tuple<Column<Core>..., Column<Extra>..., Column<OnGround>, Column<Ticked>, Column<Self>> columns;
+        std::tuple<Column<Core>..., Column<Extra>..., Column<OnGround>, Column<Ticked>, Column<Self>,
+                   Column<Death>>
+            columns;
     };
 }
