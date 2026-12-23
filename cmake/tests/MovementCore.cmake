@@ -9,9 +9,10 @@ perlin_selftest(version_rules_selftest
     tests/version_rules_selftest.cpp src/client/systems/multiplayer/session/VersionRules.cpp)
 
 file(GLOB PERLIN_MOVEMENT_SYSTEM_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/*.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/system/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/vehicle/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/vehicle/system/*.cpp")
 add_library(perlin_movement_systems OBJECT ${PERLIN_MOVEMENT_SYSTEM_SOURCES}
-    src/client/systems/player/VehiclePose.cpp src/world/movement/VehiclePhysics.cpp
     src/world/movement/java/1.20.1/Physics.cpp
     src/world/movement/java/1.20.1/Pistons.cpp
     src/util/java/1.20.1/Java1201Traits.cpp)

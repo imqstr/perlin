@@ -24,6 +24,7 @@
 #include "client/systems/player/correction/EffectCorrection.hpp"
 #include "client/systems/player/correction/Replay.hpp"
 #include "client/systems/player/system/MovementStateTick.hpp"
+#include "client/systems/player/vehicle/DrivenVehicle.hpp"
 #include "world/item/Items.hpp"
 
 #include "protocol/Packets.hpp"
@@ -365,7 +366,7 @@ namespace perlin {
         }
         if (session.Actions().SendMove(packet)) {
             upcoming.forget(rec);
-            StampVehicleTick(session.Movement().LastAuthTick());
+            movement::vehicle::stamp(vehicles, session.Movement().LastAuthTick());
             rec.tick = session.Movement().LastAuthTick();
             rec.after = state;
             if (tickObserver)

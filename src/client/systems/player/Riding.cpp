@@ -2,11 +2,7 @@
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/model/EntityMotion.hpp"
-#include "client/systems/player/component/RidingBoat.hpp"
-#include "client/systems/player/component/RidingHorse.hpp"
-#include "client/systems/player/component/Terrain.hpp"
-#include "client/systems/player/component/VehicleMoved.hpp"
-#include "client/systems/player/system/VehicleTick.hpp"
+#include "client/systems/player/vehicle/DrivenVehicle.hpp"
 #include "protocol/Packets.hpp"
 
 namespace perlin {
@@ -31,67 +27,45 @@ namespace perlin {
             return found == vehicle.attributes.end() ? std::nullopt : std::optional(found->second.value);
         }
 
-        physics::vehicle::Boat boatFrom(const entity::Entity& vehicle) {
-            physics::vehicle::Boat boat;
-            boat.x = static_cast<float>(vehicle.pos.x);
-            boat.y = static_cast<float>(vehicle.pos.y);
-            boat.z = static_cast<float>(vehicle.pos.z);
-            boat.pitch = vehicle.pitch;
-            boat.yaw = vehicle.yaw;
-            if (vehicle.boxWidth > 0.0f && vehicle.boxHeight > 0.0f) {
-                boat.width = vehicle.boxWidth;
-                boat.height = vehicle.boxHeight;
+        entt::entity mountBoat(entt::registry& vehicles, const entity::Entity& from) {
+            const auto boat = spawn(vehicles, vehicle::DrivenBoat{});
+            vehicles.get<vehicle::Position>(boat) = {static_cast<float>(from.pos.x),
+                                                     static_cast<float>(from.pos.y),
+                                                     static_cast<float>(from.pos.z)};
+            if (from.boxWidth > 0.0f && from.boxHeight > 0.0f) {
+                vehicles.get<vehicle::BoatSize>(boat) = {from.boxWidth, from.boxHeight};
             }
-            boat.onGround = vehicle.onGround;
+            setFlag<vehicle::OnGround>(vehicles, boat, from.onGround);
             return boat;
         }
 
-        physics::vehicle::Horse horseFrom(const entity::Entity& vehicle) {
-            physics::vehicle::Horse horse;
-            const bool sized = vehicle.boxWidth > 0.0f && vehicle.boxHeight > 0.0f;
-            const float width = sized ? vehicle.boxWidth : 1.4f;
-            const float height = sized ? vehicle.boxHeight : 1.6f;
-            horse.state.mobSize = std::array<float, 2>{width, height};
-            horse.state.collisionHeight = height;
-            horse.state.x = static_cast<float>(vehicle.pos.x);
-            horse.state.y = static_cast<float>(vehicle.pos.y);
-            horse.state.z = static_cast<float>(vehicle.pos.z);
-            horse.state.onGround = vehicle.onGround;
-            horse.state.yaw = vehicle.yaw;
-            horse.pitch = horse.previousPitch = vehicle.pitch;
-            horse.yaw = horse.previousYaw = vehicle.yaw;
+        entt::entity mountHorse(entt::registry& vehicles, const entity::Entity& from) {
+            const auto horse = spawn(vehicles, vehicle::DrivenHorse{});
+            const bool sized = from.boxWidth > 0.0f && from.boxHeight > 0.0f;
+            const float width = sized ? from.boxWidth : 1.4f;
+            const float height = sized ? from.boxHeight : 1.6f;
+            auto& body = vehicles.get<physics::State>(horse);
+            body.mobSize = std::array<float, 2>{width, height};
+            body.collisionHeight = height;
+            body.x = static_cast<float>(from.pos.x);
+            body.y = static_cast<float>(from.pos.y);
+            body.z = static_cast<float>(from.pos.z);
+            body.onGround = from.onGround;
             return horse;
         }
 
-        physics::vehicle::HorseInput horseSteering(const entity::Entity& vehicle,
-                                                   const physics::MoveVector& move, const RiderInput& rider) {
-            physics::vehicle::HorseInput in;
-            in.forward = move.forward;
-            in.strafe = move.strafe;
-            in.riderYaw = rider.yaw;
-            in.riderPitch = rider.pitch;
-            in.jumpHeld = rider.jump;
-            in.movement = attribute(vehicle, "minecraft:movement").value_or(0.1f);
-            in.jumpStrength = attribute(vehicle, "minecraft:horse.jump_strength");
-            in.underwaterMovement = attribute(vehicle, "minecraft:underwater_movement").value_or(0.02f);
-            in.lavaMovement = attribute(vehicle, "minecraft:lava_movement").value_or(0.02f);
-            in.canPowerJump = (vehicle.flags & Flags::CanPowerJump) != 0;
-            in.hasGravity = (vehicle.flags & Flags::AffectedByGravity) != 0;
-            in.canClimb = (vehicle.flags & Flags::CanClimb) != 0;
-            in.wallClimbing = (vehicle.flags & Flags::Wallclimbing) != 0;
-            return in;
-        }
-
-        // The component of the vehicle being driven. Another vehicle starts a new one.
-        template <class Riding, class Mount>
-        Riding& mounted(entt::registry& actors, entt::entity self, const entity::Entity& vehicle,
-                        Mount mount) {
-            if (auto* riding = actors.try_get<Riding>(self); riding && riding->uniqueId == vehicle.uniqueId) {
-                return *riding;
+        vehicle::HorseTraits traitsOf(const entity::Entity& horse) {
+            vehicle::HorseTraits traits;
+            traits.speed = attribute(horse, "minecraft:movement").value_or(0.1f);
+            traits.underwaterSpeed = attribute(horse, "minecraft:underwater_movement").value_or(0.02f);
+            traits.lavaSpeed = attribute(horse, "minecraft:lava_movement").value_or(0.02f);
+            if ((horse.flags & Flags::CanPowerJump) != 0) {
+                traits.jumpStrength = attribute(horse, "minecraft:horse.jump_strength");
             }
-            return actors.emplace_or_replace<Riding>(self, Riding{.uniqueId = vehicle.uniqueId,
-                                                                  .runtimeId = vehicle.runtimeId,
-                                                                  .vehicle = mount(vehicle)});
+            traits.hasGravity = (horse.flags & Flags::AffectedByGravity) != 0;
+            traits.canClimb = (horse.flags & Flags::CanClimb) != 0;
+            traits.climbsWalls = (horse.flags & Flags::Wallclimbing) != 0;
+            return traits;
         }
     }
 
@@ -103,64 +77,65 @@ namespace perlin {
         actors.remove<Passenger>(self);
     }
 
-    void LocalPlayer::SteerVehicle(const entity::Entity* vehicle, const RiderInput& rider) {
-        const auto move = physics::ProcessMoveInput(rider.forward, rider.strafe, false, false);
-        if (vehicle && isBoat(*vehicle)) {
-            mounted<RidingBoat>(actors, self, *vehicle, boatFrom).steering = {
-                .moveX = -move.strafe,
-                .moveZ = move.forward,
-                .controlled = true,
-                .leashed = (vehicle->flags & Flags::Leashed) != 0,
-            };
-        } else {
-            actors.remove<RidingBoat>(self);
+    void LocalPlayer::SteerVehicle(const entity::Entity* ridden, RiderInput rider) {
+        const bool boat = ridden && isBoat(*ridden);
+        const bool horse = ridden && isRideableHorse(*ridden);
+        entt::entity driven = vehicles.view<vehicle::VehicleId>().front();
+        if (driven != entt::null &&
+            (!(boat || horse) || vehicles.get<vehicle::VehicleId>(driven).uniqueId != ridden->uniqueId)) {
+            vehicles.clear();
+            driven = entt::null;
         }
-        if (vehicle && isRideableHorse(*vehicle)) {
-            mounted<RidingHorse>(actors, self, *vehicle, horseFrom).steering =
-                horseSteering(*vehicle, move, rider);
+        if (!boat && !horse) {
+            return;
+        }
+        if (driven == entt::null) {
+            driven = boat ? mountBoat(vehicles, *ridden) : mountHorse(vehicles, *ridden);
+            vehicles.get<vehicle::VehicleId>(driven) = {ridden->uniqueId, ridden->runtimeId};
+            vehicles.get<vehicle::Rotation>(driven) = {ridden->pitch, ridden->yaw};
+        }
+        const auto move = physics::ProcessMoveInput(rider.forward, rider.strafe, false, false);
+        rider.forward = move.forward;
+        rider.strafe = move.strafe;
+        vehicles.get<RiderInput>(driven) = rider;
+        if (boat) {
+            setFlag<vehicle::Leashed>(vehicles, driven, (ridden->flags & Flags::Leashed) != 0);
         } else {
-            actors.remove<RidingHorse>(self);
+            vehicles.get<vehicle::HorseTraits>(driven) = traitsOf(*ridden);
         }
     }
 
     std::optional<LocalPlayer::Driven> LocalPlayer::Vehicle() const {
-        const auto describe = [](const auto& driven) {
-            return Driven{driven.uniqueId, driven.runtimeId, poseOf(driven.vehicle)};
-        };
-        if (const auto* boat = actors.try_get<RidingBoat>(self)) {
-            return describe(*boat);
-        }
-        if (const auto* horse = actors.try_get<RidingHorse>(self)) {
-            return describe(*horse);
+        for (const auto [driven, id] : vehicles.view<const vehicle::VehicleId>().each()) {
+            return Driven{id.uniqueId, id.runtimeId, vehicle::poseOf(vehicles, driven)};
         }
         return std::nullopt;
     }
 
     void LocalPlayer::ShowVehicle(GameSession& session) {
-        if (actors.remove<VehicleMoved>(self) == 0) {
-            return;
+        if (const auto driven = Vehicle()) {
+            const auto& pose = driven->pose;
+            session.Entities().Move(driven->runtimeId, pose.position, pose.pitch, pose.yaw, pose.yaw,
+                                    pose.onGround);
         }
-        const auto [uniqueId, runtimeId, pose] = *Vehicle();
-        session.Entities().Move(runtimeId, pose.position, pose.pitch, pose.yaw, pose.yaw, pose.onGround);
     }
 
     void LocalPlayer::TickVehicle(GameSession& session, const RiderInput& rider,
                                   const physics::World& world) {
         auto* passenger = actors.try_get<Passenger>(self);
         const int64_t uniqueId = session.Movement().RidingUid();
-        entity::Entity vehicle;
-        const bool riding = passenger && uniqueId != 0 && session.Entities().FindUnique(uniqueId, vehicle);
-        SteerVehicle(riding && session.Movement().RidingAsDriver() ? &vehicle : nullptr, rider);
+        entity::Entity ridden;
+        const bool riding = passenger && uniqueId != 0 && session.Entities().FindUnique(uniqueId, ridden);
+        SteerVehicle(riding && session.Movement().RidingAsDriver() ? &ridden : nullptr, rider);
 
-        actors.ctx().insert_or_assign(Terrain{&world});
-        ecs::run(vehicleTick, actors);
+        vehicle::drive(vehicles, world);
         ShowVehicle(session);
 
         const auto driven = Vehicle();
         session.SetPredictedVehicle(driven ? driven->runtimeId : 0);
         if (driven) {
-            vehicle.pos = driven->pose.position;
-            vehicle.yaw = driven->pose.yaw;
+            ridden.pos = driven->pose.position;
+            ridden.yaw = driven->pose.yaw;
         }
         if (!passenger) {
             return;
@@ -168,30 +143,20 @@ namespace perlin {
         const auto seat = riding ? session.OwnSeatOffset() : std::nullopt;
         passenger->seatKnown = seat.has_value();
         if (seat) {
-            passenger->seat = entity::motion::BedrockPlayerSeat(vehicle.pos, vehicle.yaw, *seat);
-        }
-    }
-
-    void LocalPlayer::StampVehicleTick(uint64_t tick) {
-        if (auto* boat = actors.try_get<RidingBoat>(self)) {
-            boat->history.ticks.back().tick = tick;
-        }
-        if (auto* horse = actors.try_get<RidingHorse>(self)) {
-            horse->history.ticks.back().tick = tick;
+            passenger->seat = entity::motion::BedrockPlayerSeat(ridden.pos, ridden.yaw, *seat);
         }
     }
 
     void LocalPlayer::ApplyVehicleCorrections(GameSession& session) {
         session::VehicleCorrection correction;
         while (session.TakeVehicleCorrection(correction)) {
-            if (!actors.any_of<RidingBoat, RidingHorse>(self)) {
+            if (vehicles.view<vehicle::VehicleId>().empty()) {
                 continue;
             }
             const LevelCollision world(session.NetLevel(), blocksPtr);
-            actors.ctx().insert_or_assign(Terrain{&world});
-            actors.ctx().insert_or_assign(correction);
-            ecs::run(vehicleCorrection, actors);
-            ShowVehicle(session);
+            if (vehicle::correct(vehicles, correction, world)) {
+                ShowVehicle(session);
+            }
         }
     }
 }

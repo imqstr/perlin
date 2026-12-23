@@ -24,7 +24,7 @@
 #include "client/systems/player/component/UpcomingUpdates.hpp"
 #include "client/systems/player/EyeLevel.hpp"
 #include "client/systems/player/PlayerFov.hpp"
-#include "client/systems/player/VehiclePose.hpp"
+#include "client/systems/player/vehicle/VehiclePose.hpp"
 #include "client/systems/player/PlayerCorrectionOffset.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 
@@ -282,16 +282,15 @@ namespace perlin {
         struct Driven {
             int64_t uniqueId;
             uint64_t runtimeId;
-            movement::VehiclePose pose;
+            movement::vehicle::VehiclePose pose;
         };
         std::optional<Driven> Vehicle() const;
-        void SteerVehicle(const entity::Entity* vehicle, const movement::RiderInput& rider);
+        void SteerVehicle(const entity::Entity* ridden, movement::RiderInput rider);
         void TickVehicle(GameSession& session, const movement::RiderInput& rider,
                          const physics::World& world);
         void ReadInput(const GameSession& session, const InputManager& input, const Camera& camera);
         void ReadSession(GameSession& session, const std::vector<GameSession::EffectState>& effects);
         void ShowVehicle(GameSession& session);
-        void StampVehicleTick(uint64_t tick);
         void Tick(GameSession& session, const InputManager& input, const Camera& camera,
                   const physics::World& world, const BeforeTick& beforeTick = {}) {
             (this->*version.tick)(session, input, camera, world, beforeTick);
@@ -317,6 +316,7 @@ namespace perlin {
         const BlockLibrary* blocksPtr = nullptr;
         int correctionReplays = 0;
         entt::registry actors;
+        entt::registry vehicles;
         const entt::entity self = movement::spawn(actors, movement::MovingPlayer{});
         physics::State& state = actors.get<physics::State>(self);
         physics::State& previous = actors.get<movement::PreviousState>(self).state;
