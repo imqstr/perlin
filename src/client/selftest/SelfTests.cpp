@@ -20,6 +20,8 @@ namespace perlin::selftest {
             return MovementEffects();
         if (name == "attribute_replay")
             return AttributeReplay();
+        if (name == "java_trace")
+            return JavaTrace();
         if (name == "status_effect_replay")
             return StatusEffectReplay();
         if (name == "ranged_item")

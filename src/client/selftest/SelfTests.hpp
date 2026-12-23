@@ -10,6 +10,7 @@ namespace perlin::selftest {
     int MovementProtocol();
     int MovementEffects();
     int AttributeReplay();
+    int JavaTrace();
     int StatusEffectReplay();
     int RangedItem();
     int ItemUsePackets();
