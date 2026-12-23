@@ -12,6 +12,9 @@
 #include <string>
 
 using namespace perlin::server;
+using perlin::kMinY;
+using perlin::kSections;
+using perlin::kCells;
 using namespace perlin::server::bedrock;
 
 namespace {

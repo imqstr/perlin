@@ -322,24 +322,8 @@ namespace perlin::server {
         const DimensionRange range = RangeOf(dimension);
         const ChunkColumn& col = entry->column;
         for (int sec = range.FirstSection() + range.SectionCount() - 1; sec >= range.FirstSection(); sec--) {
-            const ChunkColumn::Section& s = col.SectionAt(sec);
-            if (!s.cells) {
-                if (!Connectable(s.uniform))
-                    continue;
-            } else {
-                bool any = false;
-                uint16_t last = 0xFFFF;
-                for (const uint16_t b : *s.cells)
-                    if (b != last) {
-                        last = b;
-                        if (Connectable(b)) {
-                            any = true;
-                            break;
-                        }
-                    }
-                if (!any)
-                    continue;
-            }
+            if (!col.SectionAt(sec).MayContain(Connectable))
+                continue;
             for (int ly = 15; ly >= 0; ly--)
                 for (int lx = 0; lx < 16; lx++)
                     for (int lz = 0; lz < 16; lz++) {

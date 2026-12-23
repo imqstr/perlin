@@ -31,6 +31,12 @@
 
 using namespace perlin::server;
 namespace proto = perlin::proto;
+using perlin::ChunkPos;
+using perlin::kMinY;
+using perlin::kSections;
+using perlin::kCells;
+using perlin::CellIndex;
+using perlin::SectionBlocks;
 
 static bool Near(float a, float b) {
     return std::fabs(a - b) < 1e-4f;
@@ -193,19 +199,19 @@ static void TestChunkEncoding() {
                 col.Set(x, kMinY + sec * 16 + y, z, b);
             }
         }
-        if (variant % 2 == 0) {
+        for (int sec = 0; sec < kSections; sec++) {
+            std::array<uint8_t, kCells> biomes;
             for (int x = 0; x < 16; x++)
                 for (int z = 0; z < 16; z++)
-                    col.SetBiome(x, z, static_cast<uint8_t>((x + z) % 4), static_cast<uint8_t>((x * z) % 7));
-        } else {
-            std::vector<uint8_t> table(static_cast<size_t>(16 * ChunkColumn::kQuartLayers)),
-                network(table.size());
-            for (size_t i = 0; i < table.size(); i++) {
-                table[i] = static_cast<uint8_t>(i % 5);
-                network[i] = static_cast<uint8_t>((i / 7) % 9);
-            }
-            col.SetQuartBiomes(table.data(), network.data());
+                    for (int y = 0; y < 16; y++) {
+                        const int quart = (((sec * 16 + y) / 4) * 4 + z / 4) * 4 + x / 4;
+                        biomes[static_cast<size_t>(CellIndex(x, y, z))] =
+                            static_cast<uint8_t>(variant % 2 == 0 ? (x * z) % 7 : (quart / 7) % 9);
+                    }
+            col.SetBlockBiomes(sec, biomes.data());
         }
+        if (variant >= 2)
+            col.Pack();
         for (int dim : {kOverworld, kNether, kEnd}) {
             std::vector<uint8_t> out;
             col.EncodeNetwork(out, dim);
@@ -330,11 +336,9 @@ static void TestWaterlogging() {
     const int section = (1 - kMinY) >> 4;
     std::string disk;
     WorldStorage::EncodeSubChunk(c, section, section + (kMinY >> 4), disk);
-    std::vector<uint16_t> cells(kCells), liquid(kCells);
-    uint16_t uniform = 0;
-    bool isUniform = false, hasLiquid = false;
-    CHECK(WorldStorage::DecodeSubChunk(disk, cells.data(), uniform, isUniform, liquid.data(), &hasLiquid));
-    CHECK(hasLiquid && liquid[static_cast<size_t>(CellIndex(3, 1 & 15, 3))] == water);
+    SectionBlocks blocks;
+    CHECK(WorldStorage::DecodeSubChunk(disk, blocks));
+    CHECK(blocks.Liquid(CellIndex(3, 1, 3)) == water);
     CHECK(disk.size() > 3 && disk[1] == 2);
 }
 

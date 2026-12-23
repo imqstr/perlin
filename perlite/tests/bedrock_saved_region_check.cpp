@@ -12,6 +12,10 @@
 #include <iostream>
 #include <iterator>
 using namespace perlin::server;
+using perlin::ChunkPos;
+using perlin::DimensionRange;
+using perlin::RangeOf;
+using perlin::SectionBlocks;
 using perlin::BlockRegistry;
 namespace fs = std::filesystem;
 
@@ -122,7 +126,6 @@ int main(int argc, char** argv) {
     const auto range = RangeOf(dim);
     size_t checked = 0, failed = 0;
     size_t different = 0;
-    std::array<uint16_t, kCells> cells{}, liquid{};
     for (int z = z0; z <= z1; ++z)
         for (int x = x0; x <= x1; ++x) {
             ChunkPos pos{x, z};
@@ -142,19 +145,10 @@ int main(int argc, char** argv) {
                     ok = missing;
                     continue;
                 } // absent air section is valid
-                uint16_t uniform = 0;
-                bool single = false, hasLiquid = false;
-                ok = WorldStorage::DecodeSubChunk(value, cells.data(), uniform, single, liquid.data(),
-                                                  &hasLiquid);
-                if (ok && compare) {
-                    const int section = range.FirstSection() + s;
-                    if (single)
-                        column.FillSection(section, uniform);
-                    else
-                        column.SetSection(section, cells.data());
-                    if (hasLiquid)
-                        column.SetLiquidSection(section, liquid.data());
-                }
+                SectionBlocks blocks;
+                ok = WorldStorage::DecodeSubChunk(value, blocks);
+                if (ok && compare)
+                    column.SetSection(range.FirstSection() + s, std::move(blocks));
             }
             if (!ok) {
                 if (failed < 32)

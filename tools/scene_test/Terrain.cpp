@@ -16,6 +16,10 @@ int main() {
     using namespace perlin;
     using namespace perlin::server;
     using perlin::BlockRegistry;
+    using perlin::ChunkPos;
+    using perlin::kMinY;
+    using perlin::kSections;
+    using perlin::kCells;
     const int r = Setting("PERLIN_SCENE_TEST_DISTANCE", 64, 2, 96);
     const int workers =
         Setting("PERLIN_SCENE_TEST_WORKERS",
@@ -39,7 +43,7 @@ int main() {
         std::fprintf(stderr, "Terrain generator error: %s\n", error.c_str());
         return 1;
     }
-    std::vector<perlin::server::ChunkPos> positions;
+    std::vector<ChunkPos> positions;
     for (int z = -r; z <= r; ++z)
         for (int x = -r; x <= r; ++x)
             if (InJavaViewDistance(0, 0, x, z, r))
@@ -104,7 +108,7 @@ int main() {
     std::vector<gpu::CaveColumn> masks(w * w);
     std::vector<double> ingest, gather, walks;
     std::vector<perlin::Chunk> client(positions.size());
-    std::array<uint16_t, kCells> flat{}, decoded{};
+    std::array<uint16_t, kCells> decoded{};
     uint64_t hash = 0;
     size_t sections = 0;
     for (size_t i = 0; i < positions.size(); ++i) {
@@ -113,11 +117,9 @@ int main() {
         start = Clock::now();
         for (int sy = 0; sy < kSections; ++sy) {
             const auto& sec = src.SectionAt(sy);
-            if (!sec.cells && sec.uniform == 0)
+            if (sec.Uniform() && sec.uniform == 0)
                 continue;
-            if (!sec.cells)
-                flat.fill(sec.uniform);
-            client[i].SetSection(sy, sec.cells ? sec.cells->data() : flat.data());
+            client[i].SetSection(sy, sec.Clone());
             ++sections;
         }
         ingest.push_back(Ms(start));

@@ -5,6 +5,7 @@
 #include "util/LevelDat.hpp"
 #include "util/Log.hpp"
 #include "world/level/block/Blocks.hpp"
+#include "world/level/chunk/ChunkCodec.hpp"
 #include "world/level/levelgen/GeneratorBiomes.hpp"
 
 #include <algorithm>
@@ -77,59 +78,31 @@ namespace perlin::server {
             return v;
         }
 
-        int BitsFor(size_t paletteSize) {
-            if (paletteSize <= 1)
-                return 0;
-            for (int bits : {1, 2, 3, 4, 5, 6, 8, 16})
-                if ((size_t{1} << bits) >= paletteSize)
-                    return bits;
-            return 16;
+        void Append(std::string& out, const std::vector<uint8_t>& bytes) {
+            out.append(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         }
 
-        void WriteIndices(std::string& out, const std::array<uint16_t, kCells>& indices, int bits) {
-            out.push_back(static_cast<char>(bits << 1));
-            if (bits == 0)
-                return;
-            const int perWord = 32 / bits;
-            const int words = (kCells + perWord - 1) / perWord;
-            for (int w = 0; w < words; w++) {
-                uint32_t word = 0;
-                for (int i = 0; i < perWord; i++) {
-                    const int cell = w * perWord + i;
-                    if (cell >= kCells)
-                        break;
-                    word |= static_cast<uint32_t>(indices[static_cast<size_t>(cell)]) << (i * bits);
-                }
-                PutLe32(out, word);
-            }
+        void WriteIndices(std::string& out, const ChunkCodec::WireCells& cells) {
+            const unsigned bits = ChunkCodec::BitsFor(cells.palette.size());
+            std::vector<uint8_t> packed{static_cast<uint8_t>(bits << 1)};
+            ChunkCodec::PackIndices(packed, cells.indices, bits);
+            Append(out, packed);
         }
 
-        bool ReadIndices(std::string_view d, size_t& at, std::array<uint16_t, kCells>& indices, int& bits) {
+        // The header and the packed indices of a storage; its palette follows.
+        bool ReadIndices(std::string_view d, size_t& at, PaletteStorage& storage) {
             if (at >= d.size())
                 return false;
-            bits = static_cast<uint8_t>(d[at++]) >> 1;
-            if (bits == 0) {
-                indices.fill(0);
+            storage.bitsPerBlock = static_cast<uint8_t>(d[at++]) >> 1;
+            storage.words.clear();
+            if (storage.bitsPerBlock == 0)
                 return true;
-            }
-            if (bits != 1 && bits != 2 && bits != 3 && bits != 4 && bits != 5 && bits != 6 && bits != 8 &&
-                bits != 16)
+            const int perWord = 32 / std::min(storage.bitsPerBlock, 32);
+            const size_t words = static_cast<size_t>((kCells + perWord - 1) / perWord);
+            if (at + words * 4 > d.size())
                 return false;
-            const int perWord = 32 / bits;
-            const int words = (kCells + perWord - 1) / perWord;
-            if (at + static_cast<size_t>(words) * 4 > d.size())
-                return false;
-            const uint32_t mask = (1u << bits) - 1;
-            for (int w = 0; w < words; w++) {
-                const uint32_t word = GetLe32(d, at + static_cast<size_t>(w) * 4);
-                for (int i = 0; i < perWord; i++) {
-                    const int cell = w * perWord + i;
-                    if (cell >= kCells)
-                        break;
-                    indices[static_cast<size_t>(cell)] = static_cast<uint16_t>((word >> (i * bits)) & mask);
-                }
-            }
-            at += static_cast<size_t>(words) * 4;
+            for (size_t w = 0; w < words; w++, at += 4)
+                storage.words.push_back(GetLe32(d, at));
             return true;
         }
 
@@ -284,44 +257,27 @@ namespace perlin::server {
 
     void WorldStorage::EncodeSubChunk(const ChunkColumn& column, int section, int yIndex, std::string& out) {
         out.clear();
-        const auto* liquid = column.LiquidSection(section);
+        const ChunkSection& s = column.SectionAt(section);
         out.push_back(static_cast<char>(kSubChunkFormat));
-        out.push_back(liquid ? 2 : 1);
+        out.push_back(s.liquid.Empty() ? 1 : 2);
         out.push_back(static_cast<char>(static_cast<int8_t>(yIndex)));
-        const auto storage = [&](const uint16_t* cells, uint16_t uniform) {
-            std::vector<uint16_t> palette;
-            std::unordered_map<uint16_t, uint16_t> index;
-            std::array<uint16_t, kCells> indices{};
-            if (!cells) {
-                palette.push_back(uniform);
-            } else {
-                for (int i = 0; i < kCells; i++) {
-                    const uint16_t id = cells[i];
-                    auto [it, inserted] = index.emplace(id, static_cast<uint16_t>(palette.size()));
-                    if (inserted)
-                        palette.push_back(id);
-                    indices[static_cast<size_t>(i)] = it->second;
-                }
-            }
-            WriteIndices(out, indices, BitsFor(palette.size()));
-            PutLe32(out, static_cast<uint32_t>(palette.size()));
+        const auto layer = [&](const Cells16& cells, uint16_t uniform) {
+            const ChunkCodec::WireCells wire =
+                cells.Empty() ? ChunkCodec::WireCells{{uniform}, {}} : ChunkCodec::ToWire(cells);
+            WriteIndices(out, wire);
+            PutLe32(out, static_cast<uint32_t>(wire.palette.size()));
             std::vector<uint8_t> nbtBytes;
-            for (uint16_t id : palette) {
-                nbtBytes.clear();
+            for (const uint16_t id : wire.palette)
                 nbt::Write(PaletteEntry(id), nbt::Encoding::LittleEndian, nbtBytes);
-                out.append(reinterpret_cast<const char*>(nbtBytes.data()), nbtBytes.size());
-            }
+            Append(out, nbtBytes);
         };
-        const ChunkColumn::Section& s = column.SectionAt(section);
-        storage(s.cells ? s.cells->data() : nullptr, s.uniform);
-        if (liquid)
-            storage(liquid->data(), BlockRegistry::kAir);
+        layer(s.blocks, s.uniform);
+        if (!s.liquid.Empty())
+            layer(s.liquid, BlockRegistry::kAir);
     }
 
-    bool WorldStorage::DecodeSubChunk(std::string_view d, uint16_t* cells, uint16_t& uniform, bool& isUniform,
-                                      uint16_t* liquid, bool* hasLiquid) {
-        if (hasLiquid)
-            *hasLiquid = false;
+    bool WorldStorage::DecodeSubChunk(std::string_view d, SectionBlocks& out) {
+        out = {};
         if (d.empty())
             return false;
         size_t at = 0;
@@ -339,32 +295,25 @@ namespace perlin::server {
         } else if (format != 1) {
             return false;
         }
-        if (layers == 0) {
-            uniform = BlockRegistry::kAir;
-            isUniform = true;
+        if (layers == 0)
             return at == d.size();
-        }
         if (layers > 2)
             return false;
-        // One paletted storage; a single-entry palette leaves the cells untouched.
-        const auto storage = [&](uint16_t* out, uint16_t& single, bool& isSingle) {
-            std::array<uint16_t, kCells> indices{};
-            int bits = 0;
-            if (!ReadIndices(d, at, indices, bits))
+        const auto layer = [&](std::array<uint16_t, kCells>& cells) {
+            PaletteStorage storage;
+            if (!ReadIndices(d, at, storage))
                 return false;
             // Persistent singleton palettes can omit the length, as BDS does;
             // older Perlite saves wrote a LE32 length of one even at zero bits.
             uint32_t count = 1;
-            if (bits != 0 || (at + 4 <= d.size() && GetLe32(d, at) == 1)) {
+            if (storage.bitsPerBlock != 0 || (at + 4 <= d.size() && GetLe32(d, at) == 1)) {
                 if (at + 4 > d.size())
                     return false;
                 count = GetLe32(d, at);
                 at += 4;
             }
-            if (count == 0 || count > kCells || (bits == 0 && count != 1))
+            if (count == 0 || count > kCells || (storage.bitsPerBlock == 0 && count != 1))
                 return false;
-            std::vector<uint16_t> palette;
-            palette.reserve(count);
             for (uint32_t i = 0; i < count; i++) {
                 nbt::Value entry;
                 size_t used = 0;
@@ -375,38 +324,20 @@ namespace perlin::server {
                 if (used == 0 || entry.type != nbt::Compound || entry.String("name").empty())
                     return false;
                 at += used;
-                palette.push_back(BlockFromPalette(entry));
+                storage.palette.push_back(BlockFromPalette(entry));
             }
-            if (std::any_of(indices.begin(), indices.end(), [&](uint16_t idx) {
-                    return idx >= palette.size();
-                }))
+            ChunkCodec::CellIndices indices;
+            if (!ChunkCodec::ExpandIndices(storage, indices))
                 return false;
-            if (palette.size() == 1) {
-                isSingle = true;
-                single = palette[0];
-                return true;
-            }
-            isSingle = false;
-            for (int i = 0; i < kCells; i++) {
-                const uint16_t idx = indices[static_cast<size_t>(i)];
-                if (out)
-                    out[i] = palette[idx];
-            }
+            for (size_t i = 0; i < cells.size(); i++)
+                cells[i] = static_cast<uint16_t>(storage.palette[indices[i]]);
             return true;
         };
-        if (!storage(cells, uniform, isUniform))
+        std::array<uint16_t, kCells> blocks, liquid;
+        if (!layer(blocks) || (layers == 2 && !layer(liquid)) || at != d.size())
             return false;
-        if (layers == 2) {
-            uint16_t single = 0;
-            bool isSingle = false;
-            if (!storage(liquid, single, isSingle))
-                return false;
-            if (isSingle && liquid)
-                std::fill(liquid, liquid + kCells, single);
-            if (hasLiquid)
-                *hasLiquid = !isSingle || single != BlockRegistry::kAir;
-        }
-        return at == d.size();
+        out = SectionBlocks::FromWire(blocks.data(), layers == 2 ? liquid.data() : nullptr);
+        return true;
     }
 
     bool WorldStorage::LoadChunk(int dimension, ChunkPos pos, ChunkColumn& out) {
@@ -427,34 +358,20 @@ namespace perlin::server {
         if (!hasVersion)
             return false;
         const DimensionRange range = RangeOf(dimension);
-        std::vector<uint16_t> cells(kCells);
-        std::vector<uint16_t> liquidCells(kCells);
         for (int s = 0; s < range.SectionCount(); s++) {
             const int section = range.FirstSection() + s;
             const int yIndex = (range.minY >> 4) + s;
             std::string key = ChunkKey(dimension, pos, kTagSubChunk);
             key.push_back(static_cast<char>(static_cast<int8_t>(yIndex)));
-            if (!db.Get(key, value)) {
-                out.FillSection(section, BlockRegistry::kAir);
-                out.SetLiquidSection(section, nullptr);
-                continue;
-            }
-            uint16_t uniform = 0;
-            bool isUniform = false;
-            bool hasLiquid = false;
-            if (!DecodeSubChunk(value, cells.data(), uniform, isUniform, liquidCells.data(), &hasLiquid)) {
+            SectionBlocks blocks;
+            if (db.Get(key, value) && !DecodeSubChunk(value, blocks)) {
                 LogWarn("perlite", "Invalid subchunk storage in chunk {},{} section {}", pos.x, pos.z,
                         yIndex);
-                out.FillSection(section, BlockRegistry::kAir);
-                out.SetLiquidSection(section, nullptr);
-                continue;
+                blocks = {};
             }
-            out.SetLiquidSection(section, hasLiquid ? liquidCells.data() : nullptr);
-            if (isUniform)
-                out.FillSection(section, uniform);
-            else
-                out.SetSection(section, cells.data());
+            out.SetSection(section, std::move(blocks));
         }
+        out.Pack();
         if (db.Get(ChunkKey(dimension, pos, kTagData3D), value) && !DecodeBiomeData(value, dimension, out))
             LogWarn("perlite", "Invalid Data3D biome storage in chunk {},{}", pos.x, pos.z);
         return true;
@@ -468,7 +385,8 @@ namespace perlin::server {
             return false;
         const DimensionRange range = RangeOf(dimension);
         size_t at = 512;
-        std::array<uint16_t, kCells> indices{};
+        PaletteStorage storage;
+        ChunkCodec::CellIndices indices;
         std::array<uint8_t, kCells> decoded{};
         std::vector<std::array<uint8_t, kCells>> sections;
         sections.reserve(range.SectionCount());
@@ -482,28 +400,25 @@ namespace perlin::server {
                 sections.push_back(sections.back());
                 continue;
             }
-            int bits = 0;
-            if (!ReadIndices(value, at, indices, bits))
+            if (!ReadIndices(value, at, storage) || at + 4 > value.size())
                 return false;
-            if (at + 4 > value.size())
-                return false;
-            const uint32_t n = bits == 0 ? 1 : GetLe32(value, at);
-            if (bits != 0)
+            const uint32_t n = storage.bitsPerBlock == 0 ? 1 : GetLe32(value, at);
+            if (storage.bitsPerBlock != 0)
                 at += 4;
             if (n == 0 || n > 256 || n > (value.size() - at) / 4)
                 return false;
-            std::array<uint8_t, 256> ids{};
+            storage.palette.clear();
             for (uint32_t i = 0; i < n; ++i, at += 4) {
                 const auto id = GetLe32(value, at);
                 if (id > 255)
                     return false;
-                ids[i] = static_cast<uint8_t>(id);
+                storage.palette.push_back(static_cast<int32_t>(id));
             }
-            for (int i = 0; i < kCells; ++i) {
-                if (indices[i] >= n)
-                    return false;
-                decoded[i] = ids[indices[i]];
-            }
+            if (!ChunkCodec::ExpandIndices(storage, indices))
+                return false;
+            for (int i = 0; i < kCells; ++i)
+                decoded[static_cast<size_t>(SwapOrder(i))] =
+                    static_cast<uint8_t>(storage.palette[indices[static_cast<size_t>(i)]]);
             sections.push_back(decoded);
         }
         // Apply only after validating the complete range, so truncated/corrupt records
@@ -538,27 +453,13 @@ namespace perlin::server {
         // 0xFF repeats the section below.
         std::string previous;
         for (int s = 0; s < range.SectionCount(); s++) {
-            const int section = range.FirstSection() + s;
-            std::vector<uint32_t> biomePalette;
-            std::array<uint16_t, kCells> indices{};
-            for (int x = 0; x < 16; x++)
-                for (int z = 0; z < 16; z++)
-                    for (int y = 0; y < 16; y++) {
-                        const uint32_t id = column.BlockNetBiome(x, kMinY + section * 16 + y, z);
-                        auto it = std::find(biomePalette.begin(), biomePalette.end(), id);
-                        if (it == biomePalette.end()) {
-                            biomePalette.push_back(id);
-                            it = biomePalette.end() - 1;
-                        }
-                        indices[static_cast<size_t>(CellIndex(x, y, z))] =
-                            static_cast<uint16_t>(it - biomePalette.begin());
-                    }
+            const ChunkCodec::WireCells wire =
+                ChunkCodec::BiomesToWire(column.SectionAt(range.FirstSection() + s));
             std::string storage;
-            const int bits = BitsFor(biomePalette.size());
-            WriteIndices(storage, indices, bits);
-            if (bits != 0)
-                PutLe32(storage, static_cast<uint32_t>(biomePalette.size()));
-            for (uint32_t id : biomePalette)
+            WriteIndices(storage, wire);
+            if (wire.palette.size() > 1)
+                PutLe32(storage, static_cast<uint32_t>(wire.palette.size()));
+            for (const uint16_t id : wire.palette)
                 PutLe32(storage, id);
             if (s > 0 && storage == previous) {
                 data3d += static_cast<char>(0xFF);
@@ -581,8 +482,8 @@ namespace perlin::server {
             const int yIndex = (range.minY >> 4) + s;
             std::string key = ChunkKey(dimension, pos, kTagSubChunk);
             key.push_back(static_cast<char>(static_cast<int8_t>(yIndex)));
-            if (column.IsUniform(section) && column.SectionAt(section).uniform == BlockRegistry::kAir &&
-                !column.HasLiquid(section)) {
+            if (const ChunkSection& blocks = column.SectionAt(section);
+                blocks.Uniform() && blocks.uniform == BlockRegistry::kAir && blocks.liquid.Empty()) {
                 db.Delete(key);
                 continue;
             }

@@ -12,6 +12,8 @@
 #include <vector>
 
 using namespace perlin::server;
+using perlin::kMinY;
+using perlin::kHeight;
 using perlin::BlockRegistry;
 using namespace perlin::server::testclient;
 

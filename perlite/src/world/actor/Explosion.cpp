@@ -140,10 +140,7 @@ namespace perlin::server {
                 outside = true;
                 return 0;
             }
-            const ChunkColumn::Section& sec = column->SectionAt((by - kMinY) >> 4);
-            return sec.cells
-                       ? (*sec.cells)[static_cast<size_t>(CellIndex(bx & 15, (by - kMinY) & 15, bz & 15))]
-                       : sec.uniform;
+            return column->SectionAt((by - kMinY) >> 4).Block(CellIndex(bx & 15, by, bz & 15));
         };
         // 4x4x4 bricks (in world coordinates) that hold nothing but air: a ray crosses such a brick
         // in one go instead of step by step (late in a chain reaction most of what the rays cross is

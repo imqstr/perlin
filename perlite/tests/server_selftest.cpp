@@ -16,7 +16,7 @@
 #include "world/level/levelgen/Generator.hpp"
 #include "world/loot/Loot.hpp"
 
-#include "support/ChunkCodec.hpp"
+#include "world/level/chunk/ChunkCodec.hpp"
 #include "protocol/Packets.hpp"
 #include "util/Base64.hpp"
 #include "util/JsonText.hpp"
@@ -28,6 +28,9 @@
 #include <set>
 
 using namespace perlin::server;
+using perlin::ChunkPos;
+using perlin::kMinY;
+using perlin::kSections;
 using perlin::BlockRegistry;
 using perlin::StateValue;
 using perlin::StateList;
@@ -83,8 +86,8 @@ static void TestFlatGeneration() {
         CHECK(col.Get(7, -61, 7) == r.Find("minecraft:grass_block"));
         CHECK(col.Get(7, -60, 7) == 0);
         CHECK(col.Get(7, 319, 7) == 0);
-        CHECK(col.IsUniform(5) && col.IsUniform(23));
-        CHECK(!col.IsUniform(0));
+        CHECK(col.SectionAt(5).Uniform() && col.SectionAt(23).Uniform());
+        CHECK(!col.SectionAt(0).Uniform());
     }
     CHECK(FlatSurfaceY(c) == -60);
 }
@@ -99,11 +102,11 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     std::vector<uint8_t> payload;
     cols[0].EncodeNetwork(payload);
 
-    std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
+    std::vector<std::pair<int, perlin::SubChunkData>> subs;
     size_t used = 0;
     const char* why = nullptr;
-    const bool ok = perlin::server::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections,
-                                                            kMinY >> 4, kSections, subs, used, &why);
+    const bool ok = perlin::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections, kMinY >> 4,
+                                                    kSections, subs, used, &why);
     CHECK(ok);
     if (!ok) {
         std::fprintf(stderr, "ParseColumn: %s\n", why ? why : "?");
@@ -113,13 +116,13 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     BlockRegistry& r = BlockRegistry::Instance();
     for (const auto& [y, sc] : subs) {
         CHECK(sc.storages.size() == 1);
-        perlin::server::ChunkCodec::CellIds cells;
-        CHECK(perlin::server::ChunkCodec::Expand(sc.storages[0], cells));
+        perlin::ChunkCodec::CellIds cells;
+        CHECK(perlin::ChunkCodec::Expand(sc.storages[0], cells));
         if (y == kMinY >> 4) {
-            CHECK(cells[perlin::server::CellIndex(2, 3, 3)] == r.Hash(r.Find("minecraft:stone")));
-            CHECK(cells[perlin::server::CellIndex(0, 0, 0)] ==
+            CHECK(cells[perlin::WireIndex(2, 3, 3)] == r.Hash(r.Find("minecraft:stone")));
+            CHECK(cells[perlin::WireIndex(0, 0, 0)] ==
                   r.Hash(BlockCatalog::Instance().DefaultBlock("minecraft:bedrock")));
-            CHECK(cells[perlin::server::CellIndex(8, 15, 8)] == r.Hash(0));
+            CHECK(cells[perlin::WireIndex(8, 15, 8)] == r.Hash(0));
         }
     }
     CHECK(used <= payload.size());

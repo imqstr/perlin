@@ -633,8 +633,8 @@ namespace perlin::server {
                 if (!c)
                     return true;
                 for (int s = 0; s < kSections; s++) {
-                    const ChunkColumn::Section& sec = c->SectionAt(s);
-                    if (sec.cells || sec.uniform != BlockRegistry::kAir)
+                    const ChunkSection& sec = c->SectionAt(s);
+                    if (!sec.Uniform() || sec.uniform != BlockRegistry::kAir)
                         return false;
                 }
                 return true;

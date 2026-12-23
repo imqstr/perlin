@@ -39,6 +39,9 @@ namespace {
 // script compares this output with actual BDS Script API observations.
 int main(int argc, char** argv) {
     using namespace perlin::server;
+    using perlin::ChunkPos;
+    using perlin::kMinY;
+    using perlin::kHeight;
     std::ios::sync_with_stdio(false);
     const bool includeStates = argc > 1 && std::string_view(argv[argc - 1]) == "--block-states";
     if (includeStates)

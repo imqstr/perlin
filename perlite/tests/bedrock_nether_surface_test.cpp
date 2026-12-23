@@ -13,6 +13,7 @@
 int main(int argc, char** argv) {
     using namespace perlin::server;
     using perlin::BlockRegistry;
+    using perlin::ChunkPos;
     namespace fs = std::filesystem;
     if (argc != 2)
         return 1;

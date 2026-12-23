@@ -1596,16 +1596,16 @@ namespace perlin::server {
         if (!entry)
             return;
         const auto range = RangeOf(dimension);
-        // Check uniform sections once, and memoize the classification of mixed-section block ids.
         for (int s = range.FirstSection(); s < range.FirstSection() + range.SectionCount(); ++s) {
-            const auto& section = entry->column.SectionAt(s);
-            if (!section.cells && !redstone.Relevant(section.uniform))
+            const ChunkSection& section = entry->column.SectionAt(s);
+            if (!section.MayContain([&](uint16_t id) {
+                    return redstone.Relevant(id);
+                }))
                 continue;
             for (int x = 0; x < 16; ++x)
                 for (int z = 0; z < 16; ++z)
                     for (int y = 0; y < 16; ++y) {
-                        const uint16_t id =
-                            section.cells ? (*section.cells)[CellIndex(x, y, z)] : section.uniform;
+                        const uint16_t id = section.Block(CellIndex(x, y, z));
                         if (redstone.Relevant(id)) {
                             const int wx = pos.x * 16 + x, wy = kMinY + s * 16 + y, wz = pos.z * 16 + z;
                             redstone.Notify({dimension, wx, wy, wz});

@@ -14,13 +14,16 @@
 #include <unordered_set>
 #include <vector>
 
+namespace perlin {
+    struct ChunkPos;
+}
+
 namespace perlin::server {
 
     class Server;
     class ChunkManager;
     class Session;
     struct ItemStack;
-    struct ChunkPos;
 
     bool BlockSolid(uint16_t id);
     bool BlockLiquid(uint16_t id);

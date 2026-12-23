@@ -387,16 +387,14 @@ namespace perlin::server {
                 const ChunkColumn& column = entry->column;
                 for (int s = 0; s < range.SectionCount(); s++) {
                     const int section = range.FirstSection() + s;
-                    const ChunkColumn::Section& sec = column.SectionAt(section);
-                    if (!sec.cells && !portalId(sec.uniform))
+                    const ChunkSection& sec = column.SectionAt(section);
+                    if (!sec.MayContain(portalId))
                         continue;
                     for (int lx = 0; lx < 16; lx++)
                         for (int lz = 0; lz < 16; lz++)
                             for (int ly = 0; ly < 16; ly++) {
                                 const int by = kMinY + section * 16 + ly;
-                                const uint16_t id =
-                                    sec.cells ? (*sec.cells)[static_cast<size_t>(CellIndex(lx, ly, lz))]
-                                              : sec.uniform;
+                                const uint16_t id = sec.Block(CellIndex(lx, ly, lz));
                                 if (id == BlockRegistry::kAir || !portalId(id))
                                     continue;
                                 const int bx = (cx << 4) + lx, bz = (cz << 4) + lz;

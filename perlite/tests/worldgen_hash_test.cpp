@@ -19,6 +19,9 @@
 #include <vector>
 
 using namespace perlin::server;
+using perlin::ChunkPos;
+using perlin::kMinY;
+using perlin::kHeight;
 using perlin::BlockRegistry;
 
 namespace {

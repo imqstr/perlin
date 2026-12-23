@@ -14,7 +14,7 @@
 #include "protocol/Packets.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
-#include "support/ChunkCodec.hpp"
+#include "world/level/chunk/ChunkCodec.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -110,10 +110,10 @@ int main(int argc, char** argv) {
     const auto chunks = alice.Take<proto::LevelChunkPacket>();
     CHECK(chunks.size() == 49);
     for (const auto& c : chunks) {
-        std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
+        std::vector<std::pair<int, perlin::SubChunkData>> subs;
         size_t used = 0;
-        CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, -4,
-                                                      24, subs, used));
+        CHECK(perlin::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, -4, 24,
+                                              subs, used));
         CHECK(subs.size() == 24);
     }
     const auto spawn = alice.Take<proto::PlayStatusPacket>();
@@ -1019,10 +1019,10 @@ int main(int argc, char** argv) {
         CHECK(!netherChunks.empty());
         for (const auto& c : netherChunks) {
             CHECK(c.dimension == 1 && c.subChunkCount == 8);
-            std::vector<std::pair<int, perlin::server::SubChunkData>> subs;
+            std::vector<std::pair<int, perlin::SubChunkData>> subs;
             size_t used = 0;
-            CHECK(perlin::server::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount,
-                                                          0, 8, subs, used));
+            CHECK(perlin::ChunkCodec::ParseColumn(c.payload.data(), c.payload.size(), c.subChunkCount, 0, 8,
+                                                  subs, used));
             CHECK(subs.size() == 8);
         }
         proto::PlayerActionPacket ack;

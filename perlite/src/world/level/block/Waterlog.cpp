@@ -4,10 +4,12 @@
 #include "world/level/block/Blocks.hpp"
 #include "world/level/chunk/Chunk.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace perlin::server::waterlog {
     namespace {
@@ -82,40 +84,27 @@ namespace perlin::server::waterlog {
         const uint16_t water = Water();
         if (water == BlockRegistry::kAir)
             return;
+        std::vector<int> flooded;
         for (int section = 0; section < kSections; section++) {
-            const ChunkColumn::Section& s = column.SectionAt(section);
-            if (!s.cells)
+            const ChunkSection& s = column.SectionAt(section);
+            if (s.Uniform() || !s.MayContain(Holds))
                 continue;
-            const auto& cells = *s.cells;
             const int baseY = kMinY + section * 16;
-            for (int x = 0; x < 16; x++)
-                for (int z = 0; z < 16; z++)
-                    for (int y = 0; y < 16; y++) {
-                        const uint16_t id = cells[static_cast<size_t>(CellIndex(x, y, z))];
-                        if (id == BlockRegistry::kAir)
-                            continue;
-                        const int8_t k = KindOf(id);
-                        if (k != kHolds && k != kNeeds)
-                            continue;
-                        const int wy = baseY + y;
-                        bool wet = k == kNeeds;
-                        if (!wet) {
-                            // Water beside or above: inside the column only, as the generator saw it.
-                            static constexpr int kNear[5][3] = {
-                                {0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
-                            for (const auto& d : kNear) {
-                                const int nx = x + d[0], nz = z + d[2];
-                                if (nx < 0 || nx > 15 || nz < 0 || nz > 15)
-                                    continue;
-                                if (IsWater(column.Get(nx, wy + d[1], nz))) {
-                                    wet = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (wet)
-                            column.SetLiquid(x, wy, z, water);
-                    }
+            flooded.clear();
+            for (int cell = 0; cell < kCells; cell++) {
+                const uint16_t id = s.Block(cell);
+                if (!Holds(id))
+                    continue;
+                const int x = cell & 15, z = (cell >> 4) & 15, y = baseY + (cell >> 8);
+                // Water beside or above: inside the column only, as the generator saw it.
+                static constexpr int kNear[5][3] = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+                if (NeedsWater(id) || std::ranges::any_of(kNear, [&](const auto& d) {
+                        return IsWater(column.Get(x + d[0], y + d[1], z + d[2]));
+                    }))
+                    flooded.push_back(cell);
+            }
+            for (const int cell : flooded)
+                column.SetLiquid(cell & 15, baseY + (cell >> 8), (cell >> 4) & 15, water);
         }
     }
 }
