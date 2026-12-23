@@ -484,7 +484,7 @@ namespace perlin::server {
     bool BlockCatalog::Load(const std::string& blockStatesPath, const std::string& itemNamesPath,
                             std::string& error, const std::string& extraItemsPath) {
         std::string statesText;
-        if (!::file::Read(blockStatesPath, statesText)) {
+        if (!file::Read(blockStatesPath, statesText)) {
             error = "cannot read " + blockStatesPath;
             return false;
         }
