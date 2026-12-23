@@ -124,7 +124,8 @@ int main() {
         VariableTable base{{"attack_time", Value::Num(7)}, {"particle_age", Value::Num(2)}};
         Scope particle;
         particle.parent = &base;
-        Check(expression->Number(particle) == 9, "particle scopes read emitter variables through the parent table");
+        Check(expression->Number(particle) == 9,
+              "particle scopes read emitter variables through the parent table");
     }
     renderPlayer.offHand = "minecraft:photo_item";
     renderPlayer.armor[0] = "minecraft:iron_helmet";
@@ -238,7 +239,8 @@ int main() {
         const auto landing = gait.Sample(1);
         walker.onGround = false;
         gait.Tick(walker, 0.3f, 0, false);
-        Check(Close(gait.Sample(0).speed, landing.speed) && Close(gait.Sample(0).distance, landing.distance) &&
+        Check(Close(gait.Sample(0).speed, landing.speed) &&
+                  Close(gait.Sample(0).distance, landing.distance) &&
                   Close(gait.Sample(1).speed, landing.speed * 0.6f + 0.14f),
               "chained sprint jumps interpolate from landing without restarting the stride");
     }
@@ -541,12 +543,30 @@ int main() {
             Check(bedrock::CrossbowFrame(crossbow, static_cast<float>(firstTick[frame]) - 0.1f) == frame - 1,
                   "Bedrock crossbow frame selection samples whole ticks");
     }
+    Check(bedrock::JavaCrossbowItem(crossbow, -1) == "minecraft:crossbow" &&
+              bedrock::JavaCrossbowItem(crossbow, 0) == "minecraft:crossbow_pulling_0" &&
+              bedrock::JavaCrossbowItem(crossbow, 14) == "minecraft:crossbow_pulling_0" &&
+              bedrock::JavaCrossbowItem(crossbow, 15) == "minecraft:crossbow_pulling_1" &&
+              bedrock::JavaCrossbowItem(crossbow, 25) == "minecraft:crossbow_pulling_2",
+          "the Java style draws the crossbow in three stages");
     crossbow.quickCharge = 3;
     Check(bedrock::CrossbowFrame(crossbow, 9.0f) == 4, "Quick Charge speeds up the draw frames");
+    Check(bedrock::JavaCrossbowItem(crossbow, 6) == "minecraft:crossbow_pulling_1" &&
+              bedrock::JavaCrossbowItem(crossbow, 10) == "minecraft:crossbow_pulling_2",
+          "Quick Charge reaches every stage of the Java style too");
+    Check(!bedrock::CrossbowAwaitsLoad(crossbow, 8) && bedrock::CrossbowAwaitsLoad(crossbow, 10) &&
+              bedrock::CrossbowAwaitsLoad(crossbow, 19) && !bedrock::CrossbowAwaitsLoad(crossbow, 20),
+          "only a finished draw waits for the server, for half a second at most");
     crossbow.projectile = perlin::CrossbowState::Projectile::Arrow;
     Check(bedrock::CrossbowFrame(crossbow, -1) == 4, "loaded arrow selects frame four");
+    Check(bedrock::JavaCrossbowItem(crossbow, -1) == "minecraft:crossbow_arrow" &&
+              bedrock::JavaCrossbowItem(crossbow, 3) == "minecraft:crossbow_arrow",
+          "the Java style shows the loaded arrow, even with the button held");
+    Check(!bedrock::CrossbowAwaitsLoad(crossbow, 10), "a loaded crossbow has nothing left to wait for");
     crossbow.projectile = perlin::CrossbowState::Projectile::Rocket;
     Check(bedrock::CrossbowFrame(crossbow, -1) == 5, "loaded rocket selects frame five");
+    Check(bedrock::JavaCrossbowItem(crossbow, -1) == "minecraft:crossbow_firework",
+          "the Java style shows the loaded rocket");
     const auto crossbowPose = [](const perlin::CrossbowState& state, float useTicks, bool left = false) {
         return bedrock::FirstPersonCrossbowPose(state, useTicks, 0, 0, left, false, 0, 0);
     };

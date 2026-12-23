@@ -228,6 +228,41 @@ namespace perlin::selftest {
 
         {
             Rig r;
+            auto& crossbow = r.hudState.hotbar[0];
+            crossbow.name = "minecraft:crossbow";
+            crossbow.count = 1;
+            crossbow.crossbow.quickCharge = 3;
+            r.hudState.mode = ui::GameMode::Creative;
+            r.input.SetCaptured(true);
+            r.input.OnMouseDown(Mouse::Right);
+            r.inputManager.Poll();
+            FrameContext f = r.Frame(0.05f, true);
+            const auto draw = [&](int ticks) {
+                for (r.heldItemTicks = 0; r.heldItemTicks < ticks; ++r.heldItemTicks)
+                    r.tick.TickGame(f);
+                r.heldItemTicks = -1;
+                r.tick.TickGame(f);
+            };
+            draw(5);
+            c.Check(r.handRenderer.RangedUseTicks(0.0f) < 0,
+                    "an interrupted draw lowers the crossbow at once");
+            draw(10);
+            c.Check(r.handRenderer.RangedUseTicks(0.0f) == 10.0f,
+                    "a finished draw stays drawn while the server loads the arrow");
+            crossbow.crossbow.projectile = CrossbowState::Projectile::Arrow;
+            r.tick.TickGame(f);
+            c.Check(r.handRenderer.RangedUseTicks(0.0f) < 0,
+                    "the loaded crossbow replaces the finished draw");
+            crossbow.crossbow.projectile = CrossbowState::Projectile::None;
+            draw(10);
+            for (int i = 0; i < 10; ++i)
+                r.tick.TickGame(f);
+            c.Check(r.handRenderer.RangedUseTicks(0.0f) < 0,
+                    "a crossbow the server never loads is lowered after half a second");
+        }
+
+        {
+            Rig r;
             r.loop->waterVisionTime = 5;
             FrameContext f = r.Frame(0.05f, false);
             f.underwater = false;

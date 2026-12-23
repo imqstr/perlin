@@ -48,6 +48,11 @@ namespace perlin::entity::bedrock {
     glm::mat4 BowAttachmentTransform(bool left);
     int CrossbowChargeTicks(int quickCharge);
     int CrossbowFrame(const CrossbowState& state, float usedTicks);
+    // The item whose sprite the Java style shows. `usedTicks` is negative while the crossbow is not drawn.
+    std::string_view JavaCrossbowItem(const CrossbowState& state, float usedTicks);
+    // The server loads a drawn crossbow one round trip after the draw ends. Holding the finished draw until
+    // then avoids a flash of the empty crossbow; without an answer it ends after half a second.
+    bool CrossbowAwaitsLoad(const CrossbowState& state, int drawnTicks);
     struct CrossbowHandPose {
         glm::mat4 item{1.0f};
         std::optional<glm::mat4> supportArm;

@@ -404,6 +404,29 @@ namespace perlin::entity::bedrock {
         return static_cast<int>(eased * 0.99f * 5.0f);
     }
 
+    std::string_view JavaCrossbowItem(const CrossbowState& state, float usedTicks) {
+        switch (state.projectile) {
+        case CrossbowState::Projectile::Arrow:
+            return "minecraft:crossbow_arrow";
+        case CrossbowState::Projectile::Rocket:
+            return "minecraft:crossbow_firework";
+        case CrossbowState::Projectile::None:
+            break;
+        }
+        if (!(usedTicks >= 0.0f))
+            return "minecraft:crossbow";
+        const float pull = usedTicks / static_cast<float>(CrossbowChargeTicks(state.quickCharge));
+        return pull >= 1.0f    ? "minecraft:crossbow_pulling_2"
+               : pull >= 0.58f ? "minecraft:crossbow_pulling_1"
+                               : "minecraft:crossbow_pulling_0";
+    }
+
+    bool CrossbowAwaitsLoad(const CrossbowState& state, int drawnTicks) {
+        const int charge = CrossbowChargeTicks(state.quickCharge);
+        return state.projectile == CrossbowState::Projectile::None && drawnTicks >= charge - 1 &&
+               drawnTicks < charge + 10;
+    }
+
     CrossbowHandPose FirstPersonCrossbowPose(const CrossbowState& state, float usedTicks, float attack,
                                              float equip, bool left, bool slim, float bob, double life) {
         const float side = left ? -1.0f : 1.0f;

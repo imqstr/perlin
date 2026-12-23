@@ -834,7 +834,7 @@ namespace perlin {
             in.bedrockAnimations && !in.javaEdition && !anim::ClassicFirstPerson(in.bedrockAnimations);
         const auto* spear = nativePose ? bedrock::FindSpear(item.name) : nullptr;
         const bool bedrockCrossbow = isCrossbow && nativePose;
-        const bool loaded = bedrockCrossbow && item.crossbow.projectile != CrossbowState::Projectile::None;
+        const bool loaded = isCrossbow && item.crossbow.projectile != CrossbowState::Projectile::None;
         const bool displayedUseItem =
             !bedrockCrossbow || (usedItemName == item.name && (useOffhandAnim || mainSlot == usedItemSlot));
         const bool useAnim = activeHand && useHeld && !blocking && !loaded && displayedUseItem &&
@@ -849,7 +849,7 @@ namespace perlin {
             if (DrawBedrockRanged(item, m * grip * S(s.scale), in.light, bowTicks, false))
                 return;
         }
-        const float crossbowUseTicks = bedrockCrossbow && useAnim ? RangedUseTicks(in.partial) : -1.0f;
+        const float crossbowUseTicks = isCrossbow && useAnim ? RangedUseTicks(in.partial) : -1.0f;
         if (bedrockCrossbow) {
             const auto pose = entity::bedrock::FirstPersonCrossbowPose(item.crossbow, crossbowUseTicks, swing,
                                                                        equip, !rightArm, in.slimArm,
@@ -928,7 +928,7 @@ namespace perlin {
             m = m * entity::bedrock::SpearItemTransform(motion, equip, !rightArm, recoil);
         } else if (useAnim) {
             m = applyArm(m);
-            const float t = bedrockCrossbow ? crossbowUseTicks : static_cast<float>(usedTicks) + in.partial;
+            const float t = isCrossbow ? crossbowUseTicks : static_cast<float>(usedTicks) + in.partial;
             float f9;
             if (isBow) {
                 m = m * T(side * -0.2785682f, 0.18344387f, 0.15731531f) * Rx(-13.935f) * Ry(side * 35.3f) *
@@ -944,9 +944,7 @@ namespace perlin {
             } else {
                 m = m * T(side * -0.4785682f, -0.094387f, 0.05731531f) * Rx(-11.935f) * Ry(side * 65.3f) *
                     Rz(side * -9.785f);
-                const int duration =
-                    bedrockCrossbow ? entity::bedrock::CrossbowChargeTicks(item.crossbow.quickCharge) : 25;
-                f9 = t / static_cast<float>(duration);
+                f9 = t / static_cast<float>(entity::bedrock::CrossbowChargeTicks(item.crossbow.quickCharge));
             }
             f9 = std::min(f9, 1.0f);
             if (!isSpear) {
@@ -996,6 +994,8 @@ namespace perlin {
                 m = m * Rz(side * f1 * -20.0f);
                 m = m * Rx(f1 * -80.0f);
                 m = m * Ry(side * -45.0f);
+                if (loaded && mainHand && swing < 0.001f)
+                    m = m * T(side * -0.641864f, 0.0f, 0.0f) * Ry(side * 10.0f);
             }
         }
         if (spearJab)
@@ -1008,19 +1008,16 @@ namespace perlin {
             DrawGeometryItem(item, m, !rightArm, true, nativePose, in.light))
             return;
         ui::HudItem pulled;
-        if (useAnim && (isBow || (isCrossbow && !bedrockCrossbow))) {
-            const float pull = (static_cast<float>(usedTicks) + in.partial) / (isBow ? 20.0f : 25.0f);
-            const int frame = isBow ? (pull >= 0.9f    ? 2
-                                       : pull >= 0.65f ? 1
-                                                       : 0)
-                                    : (pull >= 1.0f    ? 2
-                                       : pull >= 0.58f ? 1
-                                                       : 0);
+        if (useAnim && isBow) {
+            const float pull = (static_cast<float>(usedTicks) + in.partial) / 20.0f;
             pulled = item;
-            pulled.name = std::string(isBow ? "minecraft:bow_pulling_" : "minecraft:crossbow_pulling_") +
-                          std::to_string(frame);
+            pulled.name = "minecraft:bow_pulling_" + std::to_string(pull >= 0.9f ? 2 : pull >= 0.65f ? 1 : 0);
+        } else if (isCrossbow && !bedrockCrossbow) {
+            pulled = item;
+            pulled.name = entity::bedrock::JavaCrossbowItem(item.crossbow, crossbowUseTicks);
         }
-        const int frame = bedrockCrossbow ? entity::bedrock::CrossbowFrame(item.crossbow, crossbowUseTicks) : -1;
+        const int frame =
+            bedrockCrossbow ? entity::bedrock::CrossbowFrame(item.crossbow, crossbowUseTicks) : -1;
         const Model& model = ItemModel(pulled.name.empty() ? item : pulled, context, frame);
         if (!model.valid)
             return;
