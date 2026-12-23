@@ -13,6 +13,10 @@ namespace perlin {
         static void SetPing(GameSession& session, float ms) {
             session.networkStats.transportPingMs = ms;
         }
+        // Block packets are applied by the chunk worker.
+        static void FinishBlockUpdates(GameSession& session) {
+            session.chunkPipeline.WaitUntilIdle();
+        }
         static void ResetPlayerState(GameSession& session) {
             session.ResetPlayerState();
         }

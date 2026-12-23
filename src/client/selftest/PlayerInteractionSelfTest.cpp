@@ -944,6 +944,7 @@ namespace perlin::selftest {
                 update.position = {x, 64, 2};
                 update.blockRuntimeId = static_cast<uint32_t>(block);
                 session.InjectIncoming(update.kId, net::Encode(update));
+                MovementProtocolTestAccess::FinishBlockUpdates(session);
             };
             r.input.SetCaptured(true);
 
