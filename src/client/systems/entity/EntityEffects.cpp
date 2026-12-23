@@ -514,6 +514,8 @@ namespace perlin::entity {
         if (tagLayouts.empty())
             tagLayouts.resize(slots);
         NametagLayout overflow;
+        const bool java = bool(in.javaNameTag);
+        const float kScale = java ? 0.026666667f : 0.025f;
         UiDraw styles[2][2];
         StyleFromMaterial(styles[0][0], "name_tag_depth_tested");
         StyleFromMaterial(styles[0][1], "name_tag");
@@ -521,7 +523,6 @@ namespace perlin::entity {
         StyleFromMaterial(styles[1][1], "name_tag_text");
         for (const auto& item : order) {
             const Tag& tag = tags[item.index];
-            const float kScale = tag.javaEdition ? 0.026666667f : 0.025f;
             // Keep short labels in billboard space. Slot collisions only cause
             // a rebuild. Long server-provided strings use frame-local storage.
             auto& layout = tag.text.size() <= 256 && tag.badgeName.size() <= 128
@@ -687,8 +688,7 @@ namespace perlin::entity {
                 draw.depthWrite = false;
                 draw.emissive = 2;
                 if (texture)
-                    draw.nametagOpacity =
-                        NametagLayout::TextOpacity(tag.sneaking, tag.javaEdition, seeThrough);
+                    draw.nametagOpacity = NametagLayout::TextOpacity(tag.sneaking, java, seeThrough);
                 renderer->UiSubmit(UiLayer::WorldLate, draw);
             };
             // Both visibility passes use the same mesh. Only instance data changes.

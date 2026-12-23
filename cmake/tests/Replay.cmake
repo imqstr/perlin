@@ -93,6 +93,10 @@ perlin_selftest(projectile_motion_selftest tests/projectile_motion_selftest.cpp
     ${PERLIN_PROJECTILE_MOTION_SOURCES})
 target_include_directories(projectile_motion_selftest PRIVATE "${glm_SOURCE_DIR}")
 
+perlin_selftest(actor_look_selftest tests/actor_look_selftest.cpp src/client/systems/entity/ActorLook.cpp
+    ${PERLIN_PROJECTILE_MOTION_SOURCES})
+target_include_directories(actor_look_selftest PRIVATE "${glm_SOURCE_DIR}")
+
 perlin_selftest(custom_item_visual_selftest tests/custom_item_visual_selftest.cpp src/util/JsonValue.cpp)
 
 perlin_selftest(level_undo_selftest

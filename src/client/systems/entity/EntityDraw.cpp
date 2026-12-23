@@ -75,24 +75,17 @@ namespace perlin::entity {
             }
         }
 
-        bool FacesCamera(const std::string& type) {
-            return type == "minecraft:snowball" || type == "minecraft:egg" ||
-                   type == "minecraft:ender_pearl" || type == "minecraft:splash_potion" ||
-                   type == "minecraft:lingering_potion" || type == "minecraft:xp_bottle" ||
-                   type == "minecraft:fireball" || type == "minecraft:small_fireball" ||
-                   type == "minecraft:dragon_fireball" || type == "minecraft:eye_of_ender_signal" ||
-                   type == "minecraft:fishing_hook";
-        }
-
     }
-    void EntityRenderer::Draw(const Entity& e, const View& v, std::span<const Layer> layers, float scale,
-                              const FrameIn& in, const FrameIn::ModStyle* style) {
+    void EntityRenderer::Draw(const Entity& e, const ActorLook& look, const View& v,
+                              std::span<const Layer> layers, float scale, const FrameIn& in,
+                              const FrameIn::ModStyle* style) {
         static const glm::vec3 l0 = glm::normalize(glm::vec3(0.2f, 1.0f, -0.7f));
         static const glm::vec3 l1 = glm::normalize(glm::vec3(-0.2f, 1.0f, 0.7f));
         const bool builtinPlayer = e.isPlayer && bedrock::UsePlayerPose(false, v.fp, in.bedrockAnimations);
+        const bool nativeActions = builtinPlayer && look.nativeActions;
         const ClientEntityDef* bd = builtinPlayer ? nullptr : assets.Entity(e.type);
         const bool billboard = bd && bd->billboard;
-        const bool faceCamera = !fpModel && (billboard || FacesCamera(e.type));
+        const bool faceCamera = !fpModel && (billboard || look.facesCamera);
 
         float toCameraYaw = 0.0f, toCameraPitch = 0.0f;
         if (faceCamera) {
@@ -118,12 +111,10 @@ namespace perlin::entity {
             model = glm::translate(model, glm::vec3(0, 0.0f, 0));
             model = glm::rotate(model, f * 90.0f * kDeg, glm::vec3(0, 0, 1));
         }
-        const bool bedrockSleep =
-            builtinPlayer && !v.fp && !e.javaEdition && e.sleeping && e.bedDirection >= 0;
-        const bool riptide = builtinPlayer && !v.fp && !e.javaEdition && e.Has(flag::SpinAttack);
-        const bool bedrockFlight = e.isPlayer && !e.javaEdition && e.Has(flag::Gliding) &&
-                                   !e.Has(flag::SpinAttack) && !e.sleeping &&
-                                   bedrock::UsePlayerPose(false, v.fp, in.bedrockAnimations);
+        const bool bedrockSleep = nativeActions && !v.fp && e.sleeping && e.bedDirection >= 0;
+        const bool riptide = nativeActions && !v.fp && e.Has(flag::SpinAttack);
+        const bool bedrockFlight =
+            nativeActions && e.Has(flag::Gliding) && !e.Has(flag::SpinAttack) && !e.sleeping;
         const auto flight = bedrockFlight ? bedrock::GlidingRotation(v.glideTime, v.pitch, v.headYaw,
                                                                      {v.glideVelocity.x, v.glideVelocity.z})
                                           : bedrock::FlightRotation{};
@@ -151,7 +142,7 @@ namespace perlin::entity {
             model = glm::rotate(model, in.ownPose.z * kDeg, glm::vec3(0, 0, 1));
             model = glm::translate(model, glm::vec3(0.0f, -0.9f, 0.0f));
         }
-        if (e.type == "minecraft:arrow" || e.type == "minecraft:thrown_trident") {
+        if (look.lodges) {
             model = motion::OrientModel(model, e.type, v.pitch, scale, e.javaEdition);
             if (anim::ClassicThirdPerson(in.bedrockAnimations) && e.arrowShakeTicks > 0)
                 model = glm::rotate(model, classic::ArrowShake(e.arrowShakeTicks - in.partialTick) * kDeg,
@@ -743,7 +734,7 @@ namespace perlin::entity {
                         mhi.x, mhi.y, mhi.z);
                 }
             fpModel = &m;
-            Draw(e, v, layers, scale, in);
+            Draw(e, LookOf(e), v, layers, scale, in);
             fpModel = nullptr;
         }
         layers.clear();
@@ -779,7 +770,7 @@ namespace perlin::entity {
             dollClip = clip;
             dollFacing = facing;
             dollLayer = hudLayer ? UiLayer::HudDoll : UiLayer::Doll;
-            Draw(e, v, layers, scale, in);
+            Draw(e, LookOf(e), v, layers, scale, in);
             dollModel = nullptr;
             dollClip = nullptr;
             dollFacing.reset();

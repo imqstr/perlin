@@ -128,10 +128,9 @@ namespace perlin::entity {
 
     // Lightning has no model: it is a jagged bolt from the sky to the strike point, a bright core with a
     // wider glow, re-shaped a few times a second while the entity lives (about a second).
-    void EntityRenderer::QueueLightning(const std::vector<Entity>& entities, const FrameIn& in) {
-        for (const Entity& bolt : entities) {
-            if (bolt.type != "minecraft:lightning_bolt")
-                continue;
+    void EntityRenderer::QueueLightning(std::span<const Entity* const> bolts, const FrameIn& in) {
+        for (const Entity* entity : bolts) {
+            const Entity& bolt = *entity;
             const auto bv = views.find(bolt.runtimeId);
             const glm::dvec3 ground = bv != views.end() ? bv->second->pos : bolt.pos;
             const uint64_t flicker = static_cast<uint64_t>(in.time * 12.0);
@@ -166,10 +165,10 @@ namespace perlin::entity {
         }
     }
 
-    void EntityRenderer::QueueFishingLines(const std::vector<Entity>& entities, const FrameIn& in) {
-        for (const Entity& hook : entities) {
-            if (hook.type != "minecraft:fishing_hook" || hook.ownerUid == 0)
-                continue;
+    void EntityRenderer::QueueFishingLines(std::span<const Entity* const> hooks,
+                                           const std::vector<Entity>& entities, const FrameIn& in) {
+        for (const Entity* entity : hooks) {
+            const Entity& hook = *entity;
             const Entity* owner = nullptr;
             for (const Entity& o : entities)
                 if (o.uniqueId == hook.ownerUid && !o.isItem) {

@@ -11,6 +11,7 @@
 #include "client/systems/particle/DataParticles.hpp"
 #include "client/systems/config/Options.hpp"
 #include "client/systems/particle/ParticleSystem.hpp"
+#include "client/systems/entity/ActorLook.hpp"
 #include "client/systems/entity/EntityAssets.hpp"
 #include "client/systems/model/EntityTracker.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
@@ -50,18 +51,16 @@ namespace perlin::entity {
         std::vector<ParticleRequest> TakeParticleRequests() {
             return std::exchange(particleRequests, {});
         }
-        glm::dvec3 SeatPosition(const Entity& vehicle, bool playerRider = true) const;
+        glm::dvec3 SeatPosition(const Entity& vehicle, bool playerRider = true);
 
-        glm::dvec3 SeatPosition(const Entity& vehicle, bool playerRider, glm::dvec3 pos, float yaw) const;
+        glm::dvec3 SeatPosition(const Entity& vehicle, bool playerRider, glm::dvec3 pos, float yaw);
         bool CollisionBoxOf(const std::string& type, float& width, float& height) const {
             return assets.CollisionBox(type, width, height);
         }
         void SetItemRenderer(HandRenderer* items) {
             itemRenderer = items;
         }
-        void ResolveSeats(std::vector<Entity>& entities, bool bedrockAnimations) const;
-        mutable std::unordered_map<int64_t, size_t>
-            ridden; // vehicle UID to frame index, or entities.size() if absent
+        void ResolveSeats(std::vector<Entity>& entities, bool bedrockAnimations);
         void Shutdown();
         void ClearCaches();
         void ResetReplayViews();
@@ -242,6 +241,10 @@ namespace perlin::entity {
     private:
         std::vector<ParticleRequest> particleRequests;
         HandRenderer* itemRenderer = nullptr;
+        std::unordered_map<int64_t, size_t>
+            ridden; // vehicle UID to frame index, or entities.size() if absent
+        std::array<std::unordered_map<std::string, ActorLook>, 2> looks;
+        const ActorLook& LookOf(const Entity& e);
         struct View;
         struct SkinCache {
             std::vector<SkinVertex> vertices;
@@ -292,8 +295,8 @@ namespace perlin::entity {
                    bool paperDoll = false);
         bool RunAnimations(const Entity& e, View& v, const ClientEntityDef& def, attachable::Pose& pose,
                            const attachable::Geometry* bindGeometry, bool nativePlayer);
-        void Draw(const Entity& e, const View& v, std::span<const Layer> layers, float scale,
-                  const FrameIn& in, const FrameIn::ModStyle* style = nullptr);
+        void Draw(const Entity& e, const ActorLook& look, const View& v, std::span<const Layer> layers,
+                  float scale, const FrameIn& in, const FrameIn::ModStyle* style = nullptr);
         const FpState* fp = nullptr;
         bool shadowOnlyPass = false;
         void DrawModMeshes(const FrameIn& in);
@@ -308,32 +311,36 @@ namespace perlin::entity {
         bool BeginFrame();
         struct PreparedActor {
             View* view = nullptr;
-            bool hidden = false, equipment = false, special = false;
+            const ActorLook* look = nullptr;
+            bool hidden = false, equipment = false;
         };
-        PreparedActor PrepareActor(const Entity& e, const FrameIn& in);
         AnimationSet animations;
         void ChooseAnimations(const FrameIn& in) {
             animations =
                 entity::ChooseAnimations(in.playerModel, in.bedrockAnimations, in.bedrockOffhandParity);
         }
+        PreparedActor PrepareActor(const Entity& e, const ActorLook& look, const FrameIn& in);
         bool AdvanceView(const Entity& e, View& v, const FrameIn& in) const;
         void RenderEntity(const Entity& e, const FrameIn& in, PreparedActor actor, bool advanced);
         std::vector<PreparedActor> preparedActors;
         uint64_t trackingBatch = 0;
-        bool OutsideFrustum(const Entity& e, const View& v, const FrameIn& in);
-        void QueueBlobShadow(const Entity& e, const View& v, bool modelHidden, const FrameIn& in);
-        void QueueNameTag(const Entity& e, const View& v, const FrameIn::ModStyle* style,
-                          const glm::dvec3& delta, const FrameIn& in);
+        bool OutsideFrustum(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
+        void QueueBlobShadow(const Entity& e, const ActorLook& look, const View& v, bool modelHidden,
+                             const FrameIn& in);
+        void QueueNameTag(const Entity& e, const ActorLook& look, const View& v,
+                          const FrameIn::ModStyle* style, const glm::dvec3& delta, const FrameIn& in);
         void SetPackLightAt(const glm::dvec3& at, const FrameIn& in);
-        void DrawBlockEntity(const Entity& e, const View& v, const FrameIn& in);
+        void DrawBlockEntity(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
         void DrawDroppedItem(const Entity& e, const View& v, const FrameIn& in);
-        void DrawExperienceOrb(const Entity& e, const View& v, const FrameIn& in);
-        void DrawStyledLayers(const Entity& e, const View& v, const std::vector<Layer>& layers, float scale,
-                              const FrameIn::ModStyle* style, const FrameIn& in);
+        void DrawExperienceOrb(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
+        void DrawStyledLayers(const Entity& e, const ActorLook& look, const View& v,
+                              const std::vector<Layer>& layers, float scale, const FrameIn::ModStyle* style,
+                              const FrameIn& in);
         static double LayerReuseSeconds(const Entity& e, double dist2);
         // Whether the layers cached in v can be drawn again this frame instead of
         // evaluating the pose. Pure apart from reading v, safe on frame workers.
-        bool PoseReusable(const Entity& e, const View& v, const FrameIn& in, double dist2) const;
+        bool PoseReusable(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in,
+                          double dist2) const;
         // Pose evaluation for one actor on a frame worker, ahead of the draw pass.
         void PrebuildActor(const Entity& e, const PreparedActor& actor, const FrameIn& in);
         // Guards the caches Build shares between actors (skins, geometry libraries,
@@ -344,13 +351,14 @@ namespace perlin::entity {
         bool WarnOnce(const std::string& key);
         std::vector<uint32_t> retiredSkins;
         uint64_t frameSerial = 0;
-        void DrawModelEntity(const Entity& e, View& v, const FrameIn::ModStyle* style,
+        void DrawModelEntity(const Entity& e, const ActorLook& look, View& v, const FrameIn::ModStyle* style,
                              const glm::dvec3& delta, const FrameIn& in);
         static void ReportProfile();
         void QueueHitboxes(const std::vector<Entity>& entities, const FrameIn& in);
         void QueueChunkBorders(const FrameIn& in);
-        void QueueFishingLines(const std::vector<Entity>& entities, const FrameIn& in);
-        void QueueLightning(const std::vector<Entity>& entities, const FrameIn& in);
+        void QueueFishingLines(std::span<const Entity* const> hooks, const std::vector<Entity>& entities,
+                               const FrameIn& in);
+        void QueueLightning(std::span<const Entity* const> bolts, const FrameIn& in);
         static void TickPlayerBody(const Entity& e, View& v, float dt, float prevYaw, PlayerLook look);
         void DrawShadow(const glm::dvec3& pos, float radius, float strength, const FrameIn& in);
         uint32_t shadowTexture = 0;
@@ -360,7 +368,6 @@ namespace perlin::entity {
             glm::dvec3 at;
             bool sneaking = false;
             std::string badgeName;
-            bool javaEdition = false;
         };
         std::vector<Tag> tags;
         std::vector<NametagLayout> tagLayouts;

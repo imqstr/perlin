@@ -67,27 +67,32 @@ namespace perlin::entity {
         decoding.Start();
     }
 
-    glm::dvec3 EntityRenderer::SeatPosition(const Entity& v, bool playerRider) const {
+    const ActorLook& EntityRenderer::LookOf(const Entity& e) {
+        auto& known = looks[e.javaEdition];
+        const auto it = known.find(e.type);
+        return it != known.end()
+                   ? it->second
+                   : known.emplace(e.type, ResolveActorLook(e.type, e.javaEdition)).first->second;
+    }
+
+    glm::dvec3 EntityRenderer::SeatPosition(const Entity& v, bool playerRider) {
         return SeatPosition(v, playerRider, v.pos, v.yaw);
     }
 
-    glm::dvec3 EntityRenderer::SeatPosition(const Entity& v, bool playerRider, glm::dvec3 pos,
-                                            float yaw) const {
+    glm::dvec3 EntityRenderer::SeatPosition(const Entity& v, bool playerRider, glm::dvec3 pos, float yaw) {
         float sx = 0, sy = 0, sz = 0;
         if (!assets.Seat(v.type, sx, sy, sz))
             sy = -0.2f;
         const double yawRad = glm::radians(static_cast<double>(yaw));
         const glm::dvec3 forward(-std::sin(yawRad), 0.0, std::cos(yawRad)),
             side(std::cos(yawRad), 0.0, std::sin(yawRad));
-        const bool rails = v.type.contains("boat") || v.type.contains("minecart");
-        double lift = rails ? 0.1 : 0.0;
-        if (playerRider && !rails)
-            lift -= v.type == "minecraft:cushion" ? 0.35 : 0.6;
+        const ActorLook& look = LookOf(v);
+        const double lift = look.Vehicle() ? 0.1 : playerRider ? -look.playerSeatDrop : 0.0;
         return pos + side * static_cast<double>(sx) + forward * static_cast<double>(sz) +
                glm::dvec3(0.0, sy + lift, 0.0);
     }
 
-    void EntityRenderer::ResolveSeats(std::vector<Entity>& entities, bool bedrockAnimations) const {
+    void EntityRenderer::ResolveSeats(std::vector<Entity>& entities, bool bedrockAnimations) {
         ridden.clear();
         for (const Entity& e : entities)
             if (e.vehicleUid != 0)
@@ -107,13 +112,14 @@ namespace perlin::entity {
             if (it == ridden.end() || it->second == entities.size())
                 continue;
             const Entity& v = entities[it->second];
-            const bool rails = v.type.contains("boat") || v.type.contains("minecart");
-            const bool nativeRider = nativePlayers && e.isPlayer && !e.javaEdition;
+            const ActorLook& look = LookOf(e);
+            const ActorLook& vehicle = LookOf(v);
+            const bool nativeRider = nativePlayers && e.isPlayer && look.nativeActions;
 
             float turn = 0;
-            if (e.javaSeat && (v.type == "minecraft:boat" || v.type == "minecraft:chest_boat")) {
+            if (e.javaSeat && (vehicle.mount == Mount::Boat || vehicle.mount == Mount::ChestBoat)) {
                 const auto rider = physics::java1201::PassengerFor(e.type, e.Has(flag::Baby), e.NoBox());
-                const bool chest = v.type == "minecraft:chest_boat";
+                const bool chest = vehicle.mount == Mount::ChestBoat;
                 const bool bamboo = v.variant == 8;
                 const auto seat = *e.javaSeat;
                 const auto now =
@@ -127,12 +133,14 @@ namespace perlin::entity {
                 e.prevPos = v.prevPos + glm::dvec3(before[0], before[1], before[2]);
                 e.headYaw = physics::java1201::BoatRiderYaw(e.headYaw, v.yaw) + turn;
                 e.prevHeadYaw = physics::java1201::BoatRiderYaw(e.prevHeadYaw, v.prevYaw) + turn;
-            } else if (e.javaSeat && v.type.ends_with("minecart")) {
+            } else if (e.javaSeat &&
+                       (vehicle.mount == Mount::Minecart || vehicle.mount == Mount::CargoMinecart)) {
                 const auto rider = physics::java1201::PassengerFor(e.type, e.Has(flag::Baby), e.NoBox());
-                const double height = rider.shulker && v.type == "minecraft:minecart" ? 0.1875 : rider.offset;
+                const double height =
+                    rider.shulker && vehicle.mount == Mount::Minecart ? 0.1875 : rider.offset;
                 e.pos = v.pos + glm::dvec3(0, height, 0);
                 e.prevPos = v.prevPos + glm::dvec3(0, height, 0);
-            } else if (!e.javaEdition && v.isPlayer && e.type == "minecraft:tnt" && !e.riderSeatOffset) {
+            } else if (look.centredOnCarrier && v.isPlayer && !e.riderSeatOffset) {
                 // A player acting as a projectile carrier tracks the centre of
                 // primed TNT at eye level. DrawWorldBlock expects its feet.
                 constexpr double halfHeight = 0.98 / 2.0;
@@ -154,7 +162,7 @@ namespace perlin::entity {
 
             e.flags |= flag::Riding;
             e.onGround = true;
-            if (rails && !nativeRider) {
+            if (vehicle.Vehicle() && !nativeRider) {
                 e.yaw = v.yaw + turn;
                 e.prevYaw = v.prevYaw + turn;
             }
@@ -283,6 +291,7 @@ namespace perlin::entity {
         capeModelTextures.clear();
         pendingMeshes.clear();
         views.clear();
+        looks = {};
         lastViewFrame = nextViewExpiry = 0;
         skinGeometry.clear();
         for (auto& cache : voxelGeometry)
@@ -448,7 +457,8 @@ namespace perlin::entity {
         return true;
     }
 
-    bool EntityRenderer::OutsideFrustum(const Entity& e, const View& v, const FrameIn& in) {
+    bool EntityRenderer::OutsideFrustum(const Entity& e, const ActorLook& look, const View& v,
+                                        const FrameIn& in) {
         float w = 0.5f, h = 0.5f;
         if (!e.isItem) {
             const auto hb = HitBox(e);
@@ -460,16 +470,15 @@ namespace perlin::entity {
                     z = static_cast<float>(v.pos.z);
         if (!in.frustum->Visible(x - r, y - 0.5f, z - r, x + r, y + std::max(h, 0.5f) + r, z + r))
             return true;
-        return in.sectionReached && !e.isSelf && !e.isPlayer && e.nameTag.empty() &&
-               !motion::Profile(e.type, e.javaEdition) &&
+        return in.sectionReached && !e.isSelf && !e.isPlayer && e.nameTag.empty() && !look.predictedFlight &&
                !in.sectionReached(static_cast<int>(std::floor(x)) >> 4, static_cast<int>(std::floor(y)) >> 4,
                                   static_cast<int>(std::floor(z)) >> 4);
     }
 
-    void EntityRenderer::QueueBlobShadow(const Entity& e, const View& v, bool modelHidden,
-                                         const FrameIn& in) {
-        if (!in.blobShadows || modelHidden || e.spectator || e.Has(flag::Invisible) ||
-            e.type == "minecraft:cushion" || e.NoBox() || (e.isSelf && in.firstPerson))
+    void EntityRenderer::QueueBlobShadow(const Entity& e, const ActorLook& look, const View& v,
+                                         bool modelHidden, const FrameIn& in) {
+        if (!in.blobShadows || modelHidden || e.spectator || e.Has(flag::Invisible) || !look.blobShadow ||
+            e.NoBox() || (e.isSelf && in.firstPerson))
             return;
         if (e.isItem) {
             DrawShadow(v.pos, 0.15f, 0.75f, in);
@@ -480,8 +489,9 @@ namespace perlin::entity {
         }
     }
 
-    void EntityRenderer::QueueNameTag(const Entity& e, const View& v, const FrameIn::ModStyle* style,
-                                      const glm::dvec3& delta, const FrameIn& in) {
+    void EntityRenderer::QueueNameTag(const Entity& e, const ActorLook& look, const View& v,
+                                      const FrameIn::ModStyle* style, const glm::dvec3& delta,
+                                      const FrameIn& in) {
         const bool java = bool(in.javaNameTag);
         if (!in.nametags || e.isItem || e.dying || e.spectator || (!java && !e.NameAllowedByMetadata()) ||
             (e.isSelf && (in.firstPerson || !in.ownNametag)))
@@ -523,11 +533,9 @@ namespace perlin::entity {
         if (!java && !e.scoreTag.empty() && (!style || style->nameTag == 0) && t.text != e.scoreTag &&
             !t.text.ends_with("\n" + e.scoreTag) && !t.text.ends_with("\n§r" + e.scoreTag))
             t.text += "\n§r" + e.scoreTag;
-        const double labelHeight =
-            java && e.type == "minecraft:armor_stand" && e.boxSent ? e.boxHeight : hb.second;
+        const double labelHeight = java && look.labelAtSentHeight && e.boxSent ? e.boxHeight : hb.second;
         t.at = v.pos + glm::dvec3(0.0, labelHeight + 0.5, 0.0);
         t.sneaking = e.Has(flag::Sneaking);
-        t.javaEdition = java;
         if (java && t.sneaking)
             t.at.y -= 0.25;
         if (in.perlinBadges && e.isPlayer && (e.isSelf || (e.skin && brand::IsPerlinSkinId(e.skin->skinId))))
@@ -542,9 +550,11 @@ namespace perlin::entity {
         }
     }
 
-    void EntityRenderer::DrawBlockEntity(const Entity& e, const View& v, const FrameIn& in) {
+    void EntityRenderer::DrawBlockEntity(const Entity& e, const ActorLook& look, const View& v,
+                                         const FrameIn& in) {
         ui::HudItem item;
-        if (e.type == "minecraft:tnt") {
+        const bool tnt = look.model == ActorModel::PrimedTnt;
+        if (tnt) {
             item.name = "minecraft:tnt";
         } else {
             BlockPalette& palette = BlockPalette::Instance();
@@ -560,7 +570,7 @@ namespace perlin::entity {
         if (in.light)
             light = in.light(centre);
         float scale = 1.0f, whiteFlash = 0.0f;
-        if (e.type == "minecraft:tnt") {
+        if (tnt) {
             const float left =
                 std::max(0.0f, e.fuseTicks >= 0 ? static_cast<float>(e.fuseTicks) - in.partialTick
                                                 : 80.0f - static_cast<float>((in.time - v.born) * 20.0));
@@ -600,7 +610,8 @@ namespace perlin::entity {
         drawn++;
     }
 
-    void EntityRenderer::DrawExperienceOrb(const Entity& e, const View& v, const FrameIn& in) {
+    void EntityRenderer::DrawExperienceOrb(const Entity& e, const ActorLook& look, const View& v,
+                                           const FrameIn& in) {
         const double age = (in.time - v.born) * 20.0;
         View facing = v;
         facing.yaw = 180.0f;
@@ -626,14 +637,15 @@ namespace perlin::entity {
         layer.material.blend = MaterialInfo::Blend::Alpha;
         layer.material.emissive = 2;
         layer.material.hurtTint = false;
-        Draw(e, facing, std::span<const Layer>(&layer, 1), 1.0f, in);
+        Draw(e, look, facing, std::span<const Layer>(&layer, 1), 1.0f, in);
         drawn++;
     }
 
-    void EntityRenderer::DrawStyledLayers(const Entity& e, const View& v, const std::vector<Layer>& layers,
-                                          float scale, const FrameIn::ModStyle* style, const FrameIn& in) {
+    void EntityRenderer::DrawStyledLayers(const Entity& e, const ActorLook& look, const View& v,
+                                          const std::vector<Layer>& layers, float scale,
+                                          const FrameIn::ModStyle* style, const FrameIn& in) {
         EntityProfileScope profile(1);
-        Draw(e, v, layers, scale, in, style);
+        Draw(e, look, v, layers, scale, in, style);
     }
 
     double EntityRenderer::LayerReuseSeconds(const Entity& e, double dist2) {
@@ -652,9 +664,9 @@ namespace perlin::entity {
         return !std::exchange(seen, true);
     }
 
-    static bool CrowdEligible(const Entity& e, const EntityRenderer::FrameIn& in) {
-        if (e.isSelf || e.javaEdition || e.type != "minecraft:player" || in.replay || e.dying || e.sleeping ||
-            e.crawling || e.spectator || e.vehicleUid || e.emote.id != emotes::Id::None ||
+    static bool CrowdEligible(const Entity& e, const ActorLook& look, const EntityRenderer::FrameIn& in) {
+        if (e.isSelf || !look.crowdPose || in.replay || e.dying || e.sleeping || e.crawling || e.spectator ||
+            e.vehicleUid || e.emote.id != emotes::Id::None ||
             e.Has(flag::Riding | flag::Gliding | flag::Swimming | flag::SpinAttack | flag::UsingItem) ||
             !e.serverAnimations.empty() || !e.molangVariables.empty() || !e.mainHandHeadTexture.empty() ||
             !e.offHandHeadTexture.empty() || (in.modBones && in.modBones->contains(e.runtimeId)))
@@ -664,7 +676,8 @@ namespace perlin::entity {
         });
     }
 
-    bool EntityRenderer::PoseReusable(const Entity& e, const View& v, const FrameIn& in, double dist2) const {
+    bool EntityRenderer::PoseReusable(const Entity& e, const ActorLook& look, const View& v,
+                                      const FrameIn& in, double dist2) const {
         const uint64_t skinSerial = e.skin ? e.skin->serial : 0;
         const bool classic = anim::ClassicThirdPerson(in.bedrockAnimations);
         const bool builtinPlayer = e.isPlayer && in.bedrockAnimations && !classic;
@@ -675,8 +688,8 @@ namespace perlin::entity {
         if (in.paused)
             return true;
         const double age = in.time - v.cacheTime;
-        if (e.isPlayer && !e.javaEdition && !in.replay && !e.isSelf) {
-            const bool eligible = v.attackTime == 0 && !v.usingSince && CrowdEligible(e, in);
+        if (e.isPlayer && look.nativeActions && !in.replay && !e.isSelf) {
+            const bool eligible = v.attackTime == 0 && !v.usingSince && CrowdEligible(e, look, in);
             if (eligible != v.crowdPose.valid)
                 return false;
             if (eligible) {
@@ -699,11 +712,10 @@ namespace perlin::entity {
     void EntityRenderer::PrebuildActor(const Entity& e, const PreparedActor& actor, const FrameIn& in) {
         // Mirrors the early exits of RenderEntity and DrawModelEntity. Anything
         // not built here is built (or skipped) by the draw pass as before.
-        if (!actor.view || actor.special || (actor.hidden && !actor.equipment) || in.modStyle)
+        if (!actor.view || (actor.hidden && !actor.equipment) || in.modStyle)
             return;
         View& v = *actor.view;
-        if (e.isItem || (e.dying && v.deathTime >= 1.0f) || e.type == "minecraft:xp_orb" ||
-            e.type == "minecraft:falling_block" || e.type == "minecraft:tnt")
+        if (e.isItem || (e.dying && v.deathTime >= 1.0f) || actor.look->model != ActorModel::Rig)
             return;
         const glm::dvec3 delta = v.pos - in.camera;
         const double dist2 = glm::dot(delta, delta);
@@ -717,7 +729,7 @@ namespace perlin::entity {
             if (!in.frustum->Visible(x - r, y - 0.5f, z - r, x + r, y + std::max(hb.second, 0.5f) + r, z + r))
                 return;
         }
-        if (PoseReusable(e, v, in, dist2))
+        if (PoseReusable(e, *actor.look, v, in, dist2))
             return;
         v.cachedLayers.clear();
         float scale = 1.0f;
@@ -735,8 +747,9 @@ namespace perlin::entity {
         v.prebuiltFrame = frameSerial;
     }
 
-    void EntityRenderer::DrawModelEntity(const Entity& e, View& v, const FrameIn::ModStyle* style,
-                                         const glm::dvec3& delta, const FrameIn& in) {
+    void EntityRenderer::DrawModelEntity(const Entity& e, const ActorLook& look, View& v,
+                                         const FrameIn::ModStyle* style, const glm::dvec3& delta,
+                                         const FrameIn& in) {
         const uint64_t skinSerial = e.skin ? e.skin->serial : 0;
         const bool classic = anim::ClassicThirdPerson(in.bedrockAnimations);
         const bool builtinPlayer = e.isPlayer && in.bedrockAnimations && !classic;
@@ -748,8 +761,8 @@ namespace perlin::entity {
             built = v.prebuiltOk;
             scale = v.prebuiltScale;
         } else {
-            if (PoseReusable(e, v, in, glm::dot(delta, delta))) {
-                DrawStyledLayers(e, v, v.cachedLayers, v.cachedScale, style, in);
+            if (PoseReusable(e, look, v, in, glm::dot(delta, delta))) {
+                DrawStyledLayers(e, look, v, v.cachedLayers, v.cachedScale, style, in);
                 drawn++;
                 return;
             }
@@ -768,9 +781,9 @@ namespace perlin::entity {
             }
             return;
         }
-        DrawStyledLayers(e, v, layers, scale, style, in);
+        DrawStyledLayers(e, look, v, layers, scale, style, in);
         v.crowdPose.valid = false;
-        if (e.isPlayer && v.attackTime == 0 && !v.usingSince && CrowdEligible(e, in))
+        if (e.isPlayer && v.attackTime == 0 && !v.usingSince && CrowdEligible(e, look, in))
             v.crowdPose.Capture(e, in.capePhysics);
         v.cachedScale = scale;
         v.cachedSkinSerial = skinSerial;
@@ -782,7 +795,8 @@ namespace perlin::entity {
         drawn++;
     }
 
-    EntityRenderer::PreparedActor EntityRenderer::PrepareActor(const Entity& e, const FrameIn& in) {
+    EntityRenderer::PreparedActor EntityRenderer::PrepareActor(const Entity& e, const ActorLook& look,
+                                                               const FrameIn& in) {
         const bool shadowOnlySelf = e.isSelf && in.firstPerson;
         const bool modelHidden = e.HiddenByMetadata();
         const auto equipped = [](const auto& item) {
@@ -796,19 +810,19 @@ namespace perlin::entity {
                                       RenderHiddenEquipment(e.flags, e.scale, hasEquipment, e.spectator);
         if (modelHidden && !equipmentVisible) {
             const bool namePossible =
-                in.nametags && (in.javaNameTag ? (e.isPlayer || (e.type == "minecraft:armor_stand" &&
-                                                                 e.alwaysShowNameTag.value_or(false)))
-                                               : (e.NameAllowedByMetadata() && !e.NameTagText().empty()));
+                in.nametags &&
+                (in.javaNameTag
+                     ? (e.isPlayer || (look.labelWhileHidden && e.alwaysShowNameTag.value_or(false)))
+                     : (e.NameAllowedByMetadata() && !e.NameTagText().empty()));
             if (!namePossible)
                 return {};
         }
-        if (e.type == "minecraft:painting" || e.type == "minecraft:item_frame" ||
-            e.type == "minecraft:glow_item_frame")
-            return {nullptr, modelHidden, equipmentVisible, true};
+        if (look.WallHung())
+            return {nullptr, &look, modelHidden, equipmentVisible};
         auto& slot = views[e.runtimeId];
         if (!slot)
             slot = std::make_unique<View>();
-        return {slot.get(), modelHidden, equipmentVisible, false};
+        return {slot.get(), &look, modelHidden, equipmentVisible};
     }
 
     void EntityRenderer::RenderEntity(const Entity& e, const FrameIn& in, PreparedActor actor,
@@ -821,14 +835,13 @@ namespace perlin::entity {
         }
         const bool modelHidden = actor.hidden, equipmentVisible = actor.equipment;
         if (!actor.view) {
-            if (actor.special) {
-                if (e.type != "minecraft:painting")
-                    DrawItemFrame(e, in);
-                else if (!modelHidden)
-                    DrawPainting(e, in);
-            }
+            if (actor.look && actor.look->model == ActorModel::ItemFrame)
+                DrawItemFrame(e, in);
+            else if (actor.look && !modelHidden)
+                DrawPainting(e, in);
             return;
         }
+        const ActorLook& look = *actor.look;
         View& v = *actor.view;
         v.lastSeen = in.time;
         if (shadowOnlySelf)
@@ -849,23 +862,23 @@ namespace perlin::entity {
             return;
         if (e.dying && v.deathTime >= 1.0f)
             return;
-        if (in.frustum && !shadowOnlySelf && OutsideFrustum(e, v, in)) {
+        if (in.frustum && !shadowOnlySelf && OutsideFrustum(e, look, v, in)) {
             culled++;
             return;
         }
-        QueueBlobShadow(e, v, modelHidden, in);
-        QueueNameTag(e, v, style, delta, in);
+        QueueBlobShadow(e, look, v, modelHidden, in);
+        QueueNameTag(e, look, v, style, delta, in);
         if (modelHidden && !equipmentVisible)
             return;
-        if ((e.type == "minecraft:falling_block" || e.type == "minecraft:tnt") && itemRenderer)
-            DrawBlockEntity(e, v, in);
+        if (look.Block() && itemRenderer)
+            DrawBlockEntity(e, look, v, in);
         else if (e.isItem) {
             if (itemRenderer)
                 DrawDroppedItem(e, v, in);
-        } else if (e.type == "minecraft:xp_orb")
-            DrawExperienceOrb(e, v, in);
+        } else if (look.model == ActorModel::ExperienceOrb)
+            DrawExperienceOrb(e, look, v, in);
         else
-            DrawModelEntity(e, v, style, delta, in);
+            DrawModelEntity(e, look, v, style, delta, in);
     }
 
     void EntityRenderer::ReportProfile() {
@@ -902,18 +915,21 @@ namespace perlin::entity {
             return {};
         ++frameSerial;
         ChooseAnimations(in);
-        bool hasHooks = false, hasBolts = false;
+        std::vector<const Entity*> hooks, bolts;
         const auto draw = [&](std::span<const Entity> actors, bool world) {
             if (actors.empty())
                 return;
             frame::ProfileScope actorsScope(frame::Profiler::EntityActors);
             EntityProfileScope profile(2);
             const auto prepare = [&](const Entity& e) {
+                const ActorLook& look = LookOf(e);
                 if (world) {
-                    hasHooks = hasHooks || (e.ownerUid != 0 && e.type == "minecraft:fishing_hook");
-                    hasBolts = hasBolts || e.type == "minecraft:lightning_bolt";
+                    if (look.fishingLine && e.ownerUid != 0)
+                        hooks.push_back(&e);
+                    if (look.lightning)
+                        bolts.push_back(&e);
                 }
-                return PrepareActor(e, in);
+                return PrepareActor(e, look, in);
             };
             // Diagnostics: PERLIN_SERIAL_ENTITIES compares against the single-threaded pass.
             static const bool serialOnly = PERLIN_ENV("PERLIN_SERIAL_ENTITIES") != nullptr;
@@ -1012,10 +1028,8 @@ namespace perlin::entity {
                 DrawAttachedMeshes(entities, in);
             if (in.chunkBorders)
                 QueueChunkBorders(in);
-            if (hasHooks)
-                QueueFishingLines(entities, in);
-            if (hasBolts)
-                QueueLightning(entities, in);
+            QueueFishingLines(hooks, entities, in);
+            QueueLightning(bolts, in);
             if (in.javaBorder) {
                 const auto b = *in.javaBorder;
                 const double radius = std::clamp<double>(in.maxDistance, 16, 128);
