@@ -76,7 +76,6 @@ namespace perlin::selftest {
                                         weather,
                                         rain,
                                         previousRain,
-                                        previewSlot,
                                         [this] {
                                             return replaying;
                                         },
@@ -133,7 +132,7 @@ namespace perlin::selftest {
             r.interactionPlayer.aimHit.kind = AimHit::Kind::Block;
             r.Update(nullptr, true);
             t.Check(r.interactionPlayer.aimHit.kind == AimHit::Kind::None, "uncaptured input clears the aim");
-            t.Equal(r.hudState.selectedSlot, 0, "uncaptured input ignores hotbar keys");
+            t.Equal(r.player.Equipped().selected, 0, "uncaptured input ignores hotbar keys");
             t.Check(!r.interactionPlayer.localCrack.active, "uncaptured input stops local cracking");
         }
         {
@@ -150,7 +149,7 @@ namespace perlin::selftest {
             InteractionRig r;
             r.input.SetCaptured(true);
             r.Update(nullptr, false);
-            t.Equal(r.hudState.selectedSlot, 0, "no session and no preview leaves the slot alone");
+            t.Equal(r.player.Equipped().selected, 0, "no session and no preview leaves the slot alone");
         }
         {
             InteractionRig r;
@@ -158,28 +157,28 @@ namespace perlin::selftest {
             r.Press(Action::Hotbar1);
             r.Press(static_cast<Action>(static_cast<int>(Action::Hotbar1) + 4));
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 4, "pressing hotbar 5 selects slot 4");
-            t.Equal(r.previewSlot, 4, "preview mode records the selected slot");
+            t.Equal(r.player.Equipped().selected, 4, "pressing hotbar 5 selects slot 4");
             r.Idle();
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 4, "selection persists without input");
+            t.Equal(r.player.Equipped().selected, 4, "selection persists without input");
         }
         {
             InteractionRig r;
             r.input.SetCaptured(true);
-            r.hudState.selectedSlot = 0;
+            r.player.Equipped().selected = 0;
             r.input.OnMouseWheel(1.0f);
             r.Idle();
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 8, "scrolling up from the first slot wraps to the last");
+            t.Equal(r.player.Equipped().selected, 8, "scrolling up from the first slot wraps to the last");
             r.input.OnMouseWheel(-1.0f);
             r.Idle();
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 0, "scrolling down moves to the next slot and wraps");
+            t.Equal(r.player.Equipped().selected, 0, "scrolling down moves to the next slot and wraps");
             r.input.OnMouseWheel(-3.0f);
             r.Idle();
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 3, "several wheel notches in one frame advance several slots");
+            t.Equal(r.player.Equipped().selected, 3,
+                    "several wheel notches in one frame advance several slots");
         }
         {
             InteractionRig r;
@@ -191,24 +190,24 @@ namespace perlin::selftest {
             r.input.OnMouseWheel(-3.0f);
             r.Idle();
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 0, "disabled physical wheel does not select hotbar");
+            t.Equal(r.player.Equipped().selected, 0, "disabled physical wheel does not select hotbar");
             t.Check(r.inputManager.Scroll() == -3.0f, "menu scroll remains available");
             r.input.OnMouseWheel(-1.0f, false);
             r.Idle();
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 1, "controller and touch wheel still select hotbar");
+            t.Equal(r.player.Equipped().selected, 1, "controller and touch wheel still select hotbar");
             r.Press(static_cast<Action>(static_cast<int>(Action::Hotbar1) + 3));
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 3, "number key works with mouse wheel disabled");
+            t.Equal(r.player.Equipped().selected, 3, "number key works with mouse wheel disabled");
             r.options.mouseWheelHotbar = true;
             r.input.OnMouseWheel(-0.5f);
             r.Idle();
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 3, "reenabling does not replay old fractional wheel");
+            t.Equal(r.player.Equipped().selected, 3, "reenabling does not replay old fractional wheel");
             r.input.OnMouseWheel(-0.5f);
             r.Idle();
             r.Update(nullptr, true);
-            t.Equal(r.hudState.selectedSlot, 4, "reenabled wheel accumulates new fractional notches");
+            t.Equal(r.player.Equipped().selected, 4, "reenabled wheel accumulates new fractional notches");
         }
         {
             InteractionRig r;
@@ -583,8 +582,8 @@ namespace perlin::selftest {
             GameSession session;
             r.input.SetCaptured(true);
             r.hudState.mode = ui::GameMode::Creative;
-            r.hudState.hotbar[0].name = "minecraft:apple";
-            r.hudState.hotbar[0].count = 3;
+            r.player.Equipped().hotbar[0].name = "minecraft:apple";
+            r.player.Equipped().hotbar[0].count = 3;
             FrameContext f;
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
@@ -606,7 +605,7 @@ namespace perlin::selftest {
                     "nothing is used while the use key is up");
             t.Check(r.modInteractions.empty(), "mods are not asked about an idle use key");
 
-            r.hudState.hotbar[0].name = "minecraft:stone";
+            r.player.Equipped().hotbar[0].name = "minecraft:stone";
             f = FrameContext{};
             f.live = &session;
             r.interactionPlayer.UpdateEatingAndDrinking(f, session);
@@ -638,8 +637,8 @@ namespace perlin::selftest {
             r.input.SetCaptured(true);
             r.hudState.mode = ui::GameMode::Survival;
             r.hudState.food = 12;
-            r.hudState.hotbar[0].name = "minecraft:apple";
-            r.hudState.hotbar[0].count = 3;
+            r.player.Equipped().hotbar[0].name = "minecraft:apple";
+            r.player.Equipped().hotbar[0].count = 3;
 
             r.Press(Action::Use);
             FrameContext f;
@@ -670,8 +669,8 @@ namespace perlin::selftest {
             sent.clear();
             r.hudState.mode = ui::GameMode::Creative;
             r.hudState.food = 20;
-            r.hudState.hotbar[0].name = "minecraft:potion";
-            r.hudState.hotbar[0].count = 1;
+            r.player.Equipped().hotbar[0].name = "minecraft:potion";
+            r.player.Equipped().hotbar[0].count = 1;
             r.Press(Action::Use);
             f = FrameContext{};
             f.frameStart += std::chrono::milliseconds(250);
@@ -723,8 +722,8 @@ namespace perlin::selftest {
             r.input.SetCaptured(true);
             r.hudState.mode = ui::GameMode::Survival;
             r.hudState.food = 12;
-            r.hudState.hotbar[0].name = "minecraft:apple";
-            r.hudState.hotbar[0].count = 3;
+            r.player.Equipped().hotbar[0].name = "minecraft:apple";
+            r.player.Equipped().hotbar[0].count = 3;
             r.Press(Action::Use);
             FrameContext f;
             f.live = &session;
@@ -770,8 +769,8 @@ namespace perlin::selftest {
             slot.item.networkId = 45;
             slot.item.count = 3;
             session.InjectIncoming(slot.kId, net::Encode(slot));
-            r.hudState.hotbar[0].name = "minecraft:golden_apple";
-            r.hudState.hotbar[0].count = 3;
+            r.player.Equipped().hotbar[0].name = "minecraft:golden_apple";
+            r.player.Equipped().hotbar[0].count = 3;
             r.hudState.mode = ui::GameMode::Survival;
             r.hudState.food = 20;
             r.input.SetCaptured(true);
@@ -811,7 +810,7 @@ namespace perlin::selftest {
                 r.interactionPlayer.UpdateEatingAndDrinking(context, session);
                 MovementProtocolTestAccess::Tick(r.player, session, r.inputManager, r.camera, air);
                 interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
-                                                             r.hudState.hotbar[0]);
+                                                             r.player.Equipped().hotbar[0]);
             };
             for (int tick = 0; tick < 32; ++tick)
                 frame();
@@ -866,9 +865,9 @@ namespace perlin::selftest {
             slot.item.count = 64;
             slot.item.blockRuntimeId = static_cast<uint32_t>(stoneHash);
             session.InjectIncoming(slot.kId, net::Encode(slot));
-            r.hudState.hotbar[0].name = "minecraft:stone";
-            r.hudState.hotbar[0].count = 64;
-            r.hudState.hotbar[0].blockRuntimeId = static_cast<uint32_t>(stoneHash);
+            r.player.Equipped().hotbar[0].name = "minecraft:stone";
+            r.player.Equipped().hotbar[0].count = 64;
+            r.player.Equipped().hotbar[0].blockRuntimeId = static_cast<uint32_t>(stoneHash);
             std::vector<proto::TransactionUseItem> placements;
             session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::InventoryTransactionPacket::kId)
@@ -891,7 +890,7 @@ namespace perlin::selftest {
                 FrameContext context;
                 context.live = &session;
                 interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
-                                                             r.hudState.hotbar[0]);
+                                                             r.player.Equipped().hotbar[0]);
             };
             r.input.SetCaptured(true);
             r.input.OnMouseDown(Mouse::Right);
@@ -924,11 +923,11 @@ namespace perlin::selftest {
             slot.item.count = 1;
             slot.item.blockRuntimeId = 0;
             session.InjectIncoming(slot.kId, net::Encode(slot));
-            r.hudState.hotbar[0].name = "minecraft:bow";
-            r.hudState.hotbar[0].count = 1;
-            r.hudState.hotbar[0].blockRuntimeId = 0;
+            r.player.ReadEquipment(session);
+            t.Check(r.player.Equipped().held().name == "minecraft:bow",
+                    "the player holds the item of the last inventory packet");
             r.hudState.mode = ui::GameMode::Survival;
-            t.Check(!detail::HasAmmo(r.hudState, &session, "minecraft:bow"),
+            t.Check(!detail::HasAmmo(r.player.Equipped(), true, &session, "minecraft:bow"),
                     "the interaction fixture holds a bow with no ammunition");
             r.input.OnMouseDown(Mouse::Right);
             frame(8);
@@ -983,9 +982,9 @@ namespace perlin::selftest {
                 slot.item.count = 64;
                 slot.item.blockRuntimeId = static_cast<uint32_t>(block);
                 session.InjectIncoming(slot.kId, net::Encode(slot));
-                r.hudState.hotbar[0].name = name;
-                r.hudState.hotbar[0].count = 64;
-                r.hudState.hotbar[0].blockRuntimeId = static_cast<uint32_t>(block);
+                r.player.Equipped().hotbar[0].name = name;
+                r.player.Equipped().hotbar[0].count = 64;
+                r.player.Equipped().hotbar[0].blockRuntimeId = static_cast<uint32_t>(block);
             };
             const auto click = [&](int x) {
                 r.input.OnMouseDown(Mouse::Right);
@@ -999,11 +998,11 @@ namespace perlin::selftest {
                 FrameContext context;
                 context.live = &session;
                 interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
-                                                             r.hudState.hotbar[0]);
+                                                             r.player.Equipped().hotbar[0]);
                 r.input.OnMouseUp(Mouse::Right);
                 r.inputManager.Poll();
                 interaction::InteractionTestAccess::BlockUse(r.interactionPlayer, context, r.View(false),
-                                                             r.hudState.hotbar[0]);
+                                                             r.player.Equipped().hotbar[0]);
             };
             const auto charge = [&](int x) {
                 return palette.StateInt(level.GetBlock(x, 64, 2), "respawn_anchor_charge", -1);

@@ -150,7 +150,7 @@ namespace perlin::worldview {
             handFrame.bedrockAnimations = options.bedrockAnimations;
             handFrame.armHurtColor = entity::ArmHurtColor(options.bedrockAnimations, options.entityDamageTint,
                                                           loop->damage.Active());
-            handFrame.equippedOffhand = hudState.offhand.name;
+            handFrame.equippedOffhand = player.Equipped().offhand.name;
             if (live && !handFrame.javaEdition && handFrame.bedrockAnimations) {
                 handFrame.map = [this, live](int64_t id) -> HandRenderer::FrameIn::MapPaper {
                     auto map = live->Map(id);

@@ -14,6 +14,7 @@
 #include "util/Paths.hpp"
 #include "client/systems/sprites/ClientBadge.hpp"
 #include "client/systems/resources/Brand.hpp"
+#include "client/systems/player/LocalPlayer.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
 
@@ -21,60 +22,6 @@ namespace perlin::screen {
     using detail::Clock;
 
     namespace {
-        void PreviewHotbar(ui::HudState& s, int slot) {
-            static const struct {
-                const char* name;
-                int count;
-                int maxDamage;
-                int aux;
-            } kItems[9] = {{"minecraft:diamond_sword", 1, 1561, 120},
-                           {"minecraft:grass_block", 64, 0, 0},
-                           {"minecraft:oak_planks", 12, 0, 0},
-                           {"minecraft:torch", 33, 0, 0},
-                           {"minecraft:apple", 5, 0, 0},
-                           {"minecraft:cooked_beef", 2, 0, 0},
-                           {"minecraft:iron_pickaxe", 1, 250, 40},
-                           {"minecraft:oak_log", 20, 0, 0},
-                           {"minecraft:bucket", 1, 0, 0}};
-            const bool enchanted = PERLIN_ENV("PERLIN_PREVIEW_ENCHANT") != nullptr;
-            for (int i = 0; i < 9; i++) {
-                ui::HudItem& item = s.hotbar[i];
-                item = {};
-                item.name = kItems[i].name;
-                item.count = kItems[i].count;
-                item.maxDamage = kItems[i].maxDamage;
-                item.aux = kItems[i].aux;
-                item.enchanted = enchanted;
-                if (enchanted)
-                    item.enchants = {{9, 3}, {12, 2}, {17, 3}, {26, 1}};
-                item.nbtTags = 2;
-            }
-            if (const char* name = PERLIN_ENV("PERLIN_PREVIEW_ITEM")) {
-                ui::HudItem& item = s.hotbar[std::clamp(slot, 0, 8)];
-                item.name = name;
-                item.count = 1;
-                item.maxDamage = item.aux = 0;
-            }
-            if (const char* list = PERLIN_ENV("PERLIN_PREVIEW_ITEMS")) {
-                const std::string all = list;
-                size_t at = 0;
-                for (int i = 0; i < 9 && at <= all.size(); i++) {
-                    const size_t comma = std::min(all.find(',', at), all.size());
-                    ui::HudItem& item = s.hotbar[i];
-                    item = {};
-                    item.name = all.substr(at, comma - at);
-                    item.count = 1;
-                    if (const char* dye = PERLIN_ENV("PERLIN_PREVIEW_DYE")) {
-                        item.hasColor = true;
-                        item.color = static_cast<int32_t>(std::strtoul(dye, nullptr, 16));
-                    }
-                    at = comma + 1;
-                }
-            }
-            if (PERLIN_ENV("PERLIN_PREVIEW_EMPTYHAND"))
-                s.hotbar[slot] = {};
-        }
-
         void PreviewScreenAnimation(ui::HudState& s) {
             const char* anim = PERLIN_ENV("PERLIN_PREVIEW_SCREENANIM");
             if (!anim)
@@ -150,12 +97,11 @@ namespace perlin::screen {
     HudScreen::HudScreen(Deps d)
         : uiAssets(d.uiAssets), headUnderwater(d.headUnderwater), hudAnim(d.hudAnim), options(d.options),
           inputManager(d.inputManager), hud(d.hud), hudState(d.hudState), camera(d.camera), loop(d.loop),
-          hudPartial(d.hudPartial), previewSlot(d.previewSlot), chat(d.chat), form(d.form),
-          inventory(d.inventory), pause(d.pause), session(d.session),
-          applyModSlotOverlays(std::move(d.applyModSlotOverlays)), applyModHud(std::move(d.applyModHud)),
-          worldCovered(std::move(d.worldCovered)), replayHidesHud(std::move(d.replayHidesHud)),
-          renderer(d.renderer), levelRenderer(d.levelRenderer), entityRenderer(d.entityRenderer),
-          dollSelf(d.dollSelf), screens(d.screens), replayCtl(d.replayCtl),
+          hudPartial(d.hudPartial), player(d.player), chat(d.chat), form(d.form), inventory(d.inventory),
+          pause(d.pause), session(d.session), applyModSlotOverlays(std::move(d.applyModSlotOverlays)),
+          applyModHud(std::move(d.applyModHud)), worldCovered(std::move(d.worldCovered)),
+          replayHidesHud(std::move(d.replayHidesHud)), renderer(d.renderer), levelRenderer(d.levelRenderer),
+          entityRenderer(d.entityRenderer), dollSelf(d.dollSelf), screens(d.screens), replayCtl(d.replayCtl),
           drawModTint(std::move(d.drawModTint)), drawModGfx(std::move(d.drawModGfx)), aimHit(d.aimHit) {}
 
     void HudScreen::FillHudChat(ui::HudState& s) {
@@ -209,9 +155,7 @@ namespace perlin::screen {
         s.food = 20;
         s.xpProgress = 0.55f;
         s.xpLevel = 7;
-        s.armor = 0;
-        s.selectedSlot = previewSlot;
-        PreviewHotbar(s, previewSlot);
+        FillHudInventory(s, nullptr);
         s.burning = PERLIN_ENV("PERLIN_PREVIEW_FIRE") != nullptr;
         s.fireFrame = static_cast<int>(s.tick % 32);
         PreviewScreenAnimation(s);
@@ -267,23 +211,21 @@ namespace perlin::screen {
         s.screenAnimationT = t;
     }
 
-    void HudScreen::FillHudInventory(ui::HudState& s, GameSession& live) {
-        live.ReadEquipment(equipment);
-        const auto& inv = equipment;
-        s.selectedSlot = std::clamp(inv.selected, 0, 8);
-        for (int i = 0; i < 9; i++) {
-            UpdateHudItem(s.hotbar[i], inv.hotbar[i]);
-            s.hotbarCooldown[i] = s.hotbar[i].Empty() ? 0.0f : live.ItemCooldownProgress(inv.hotbar[i].name);
+    void HudScreen::FillHudInventory(ui::HudState& s, GameSession* live) {
+        const Equipment& equipment = player.Equipped();
+        s.selectedSlot = equipment.selected;
+        for (size_t i = 0; i < equipment.hotbar.size(); ++i) {
+            const ui::HudItem& item = equipment.hotbar[i];
+            s.hotbar[i] = item;
+            s.hotbarCooldown[i] = live && !item.Empty() ? live->ItemCooldownProgress(item.name) : 0.0f;
         }
-        if (options.hand.showOffhand || live.BedrockOffhandParity() || live.Rules().offhand)
-            UpdateHudItem(s.offhand, inv.offhand);
-        else
-            s.offhand = {};
+        const bool showsOffhand = options.hand.showOffhand || (live && live->CanUseOffhand());
+        s.offhand = showsOffhand ? equipment.offhand : ui::HudItem{};
         s.offhandRight = options.hand.leftHanded;
         int armor = 0;
-        for (int i = 0; i < 4; i++) {
-            UpdateHudItem(s.armorItems[i], inv.armor[i]);
-            armor += ui::ArmorPoints(inv.armor[i].name);
+        for (size_t i = 0; i < equipment.armor.size(); ++i) {
+            s.armorItems[i] = equipment.armor[i];
+            armor += ui::ArmorPoints(equipment.armor[i].name);
         }
         s.armor = std::min(20, armor);
     }
@@ -520,7 +462,7 @@ namespace perlin::screen {
         FillHudScreenAnimation(s, *live);
         if (worldCovered())
             s.screenAnimation = -1;
-        FillHudInventory(s, *live);
+        FillHudInventory(s, live);
         FillHudLocator(s, *live);
         FillHudTabList(s, *live);
         FillHudHeldName(s, live->gameEdition() == SessionEdition::Java);
@@ -657,10 +599,11 @@ namespace perlin::screen {
         }
         const entity::Entity& self = *dollSelf;
         uint64_t armor = 1469598103934665603ull;
-        for (const auto& piece : equipment.armor) {
+        for (const auto& piece : player.Equipped().armor) {
             for (const char c : piece.name)
                 armor = (armor ^ static_cast<uint8_t>(c)) * 1099511628211ull;
-            armor = (armor ^ static_cast<uint64_t>(piece.aux + 1)) * 1099511628211ull;
+            armor =
+                (armor ^ static_cast<uint64_t>(piece.maxDamage > 0 ? 1 : piece.aux + 1)) * 1099511628211ull;
         }
         const auto now = std::chrono::steady_clock::now();
         const double elapsed =

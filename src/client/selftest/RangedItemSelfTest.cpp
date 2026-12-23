@@ -73,14 +73,13 @@ namespace {
 
     struct Rig {
         GameSession session;
-        ui::HudState hud;
+        Equipment equipped;
         std::vector<proto::TransactionUseItem> sentUses;
         std::vector<proto::TransactionTransactionDataCase2> sentReleases;
         bool decoded = true;
 
         explicit Rig(int protocol) {
             session.BeginReplayMode("ranged-items", 7, protocol);
-            hud.mode = ui::GameMode::Survival;
             session.SetSentTap([this](uint32_t id, const std::vector<uint8_t>& body) {
                 if (id != proto::InventoryTransactionPacket::kId)
                     return;
@@ -128,7 +127,7 @@ namespace {
         }
 
         bool Ammo(std::string weapon = "minecraft:crossbow") {
-            return detail::HasAmmo(hud, &session, weapon);
+            return detail::HasAmmo(equipped, true, &session, weapon);
         }
     };
 }
@@ -157,10 +156,10 @@ namespace perlin::selftest {
                            "bow release follows the profile's held-item descriptor policy");
             }
             rig.Slot(0, {}, true);
-            rig.hud.offhand.name = "minecraft:arrow";
-            rig.hud.offhand.count = 1;
-            test.Check(!rig.Ammo("minecraft:bow"), "stale HUD offhand arrows cannot authorize a bow draw");
-            rig.hud.offhand = {};
+            rig.equipped.offhand.name = "minecraft:arrow";
+            rig.equipped.offhand.count = 1;
+            test.Check(!rig.Ammo("minecraft:bow"), "stale offhand arrows cannot authorize a bow draw");
+            rig.equipped.offhand = {};
             rig.Slot(0, Item(10, 101));
             test.Check(!rig.Ammo() && !rig.session.HeldItemIsChargedCrossbow(),
                        "an unloaded survival crossbow without inventory ammo cannot start charging");

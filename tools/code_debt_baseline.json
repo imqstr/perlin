@@ -1,6 +1,6 @@
 {
   "edition_checks": 512,
-  "hud_reads_in_gameplay": 125,
+  "hud_reads_in_gameplay": 39,
   "item_name_checks": 809,
   "environment_reads": 437,
   "locks_and_atomics": 571,

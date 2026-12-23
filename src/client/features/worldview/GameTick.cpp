@@ -28,9 +28,9 @@ namespace perlin::worldview {
         HandRenderer::TickIn handIn;
         handIn.yaw = camera.yaw - 90.0f;
         handIn.pitch = -camera.pitch;
-        handIn.main = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-        handIn.off = hudState.offhand;
-        handIn.slot = std::clamp(hudState.selectedSlot, 0, 8);
+        handIn.main = player.Equipped().held();
+        handIn.off = player.Equipped().offhand;
+        handIn.slot = player.Equipped().selected;
         handIn.javaEdition = live && live->gameEdition() == SessionEdition::Java;
         // The hand renderer's "java1122" path is the 1.9+ one: shields, no sword
         // blocking, cooldown and off hand. 1.20.1 must use it too.
@@ -62,9 +62,11 @@ namespace perlin::worldview {
         const bool rawUse = input.Captured() && inputManager.IsDown(Action::Use);
         const bool previewUse = PERLIN_ENV("PERLIN_PREVIEW_USE") != nullptr;
         const int acceptedUse = live && heldItemTicks ? heldItemTicks() : -1;
-        handIn.useHeld = live && !handIn.javaEdition && trackedUse && heldItemTicks && !previewUse
-                             ? rawUse && acceptedUse >= 0
-                             : (rawUse || previewUse) && detail::HasAmmo(hudState, live, userItem.name);
+        handIn.useHeld =
+            live && !handIn.javaEdition && trackedUse && heldItemTicks && !previewUse
+                ? rawUse && acceptedUse >= 0
+                : (rawUse || previewUse) &&
+                      detail::HasAmmo(player.Equipped(), hudState.Survival(), live, userItem.name);
         if ((handIn.java1122 || (handIn.offhandParity && userItem.name == "minecraft:shield")) && !previewUse)
             handIn.useHeld = acceptedUse >= 0;
         // The slowdown follows the accepted use too, so the hand and the sound cannot end before it.

@@ -107,8 +107,7 @@ namespace perlin::interaction {
         if (live.gameEdition() == SessionEdition::Java)
             return JavaRelativeHardness(live, x, y, z, live.NetLevel().GetJavaBlock(x, y, z).value_or(0));
         // A recording does not say what the player stood in. Most blocks are mined from dry ground.
-        return BreakStep(live, hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)],
-                         BlockNameAt(live, x, y, z), true, false);
+        return BreakStep(live, player.Equipped().held(), BlockNameAt(live, x, y, z), true, false);
     }
 
     void Player::TickRecordedMining(GameSession& live) {

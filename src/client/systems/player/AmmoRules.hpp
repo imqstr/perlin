@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/model/HudState.hpp"
+#include "client/systems/model/Equipment.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 
 #include <algorithm>
@@ -14,8 +14,9 @@ namespace perlin::detail {
         return weapon == "minecraft:crossbow" && item == "minecraft:firework_rocket";
     }
 
-    inline bool HasAmmo(const ui::HudState& st, GameSession* live, const std::string& weapon) {
-        if ((weapon != "minecraft:bow" && weapon != "minecraft:crossbow") || !st.Survival())
+    inline bool HasAmmo(const Equipment& equipment, bool survival, GameSession* live,
+                        const std::string& weapon) {
+        if ((weapon != "minecraft:bow" && weapon != "minecraft:crossbow") || !survival)
             return true;
         if (weapon == "minecraft:crossbow" && live && live->HeldItemIsChargedCrossbow())
             return true;
@@ -23,7 +24,7 @@ namespace perlin::detail {
             return !stack.Empty() && IsAmmoFor(weapon, stack.name);
         };
         if (!live)
-            return ammo(st.offhand) || std::ranges::any_of(st.hotbar, ammo);
+            return ammo(equipment.offhand) || std::ranges::any_of(equipment.hotbar, ammo);
         const auto inv = live->GetInventory();
         return ammo(inv.offhand) || std::ranges::any_of(inv.hotbar, ammo) ||
                std::ranges::any_of(inv.main, ammo);

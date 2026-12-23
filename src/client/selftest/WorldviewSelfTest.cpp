@@ -188,8 +188,8 @@ namespace perlin::selftest {
 
         {
             Rig r;
-            r.hudState.hotbar[0].name = "minecraft:cooked_beef";
-            r.hudState.hotbar[0].count = 1;
+            r.player.Equipped().hotbar[0].name = "minecraft:cooked_beef";
+            r.player.Equipped().hotbar[0].count = 1;
             r.hudState.food = 10;
             r.input.SetCaptured(true);
             r.input.OnMouseDown(Mouse::Right);
@@ -216,8 +216,8 @@ namespace perlin::selftest {
             if (edition == SessionEdition::Java)
                 r.session->SelectJavaVersion(java::Version::Release189);
             c.Check(r.session->gameEdition() == edition, "the session speaks the edition under test");
-            r.hudState.hotbar[0].name = "minecraft:cooked_beef";
-            r.hudState.hotbar[0].count = 64;
+            r.player.Equipped().hotbar[0].name = "minecraft:cooked_beef";
+            r.player.Equipped().hotbar[0].count = 64;
             r.hudState.food = 3;
             r.input.SetCaptured(true);
             r.input.OnMouseDown(Mouse::Right);
@@ -243,7 +243,7 @@ namespace perlin::selftest {
 
         {
             Rig r;
-            auto& crossbow = r.hudState.hotbar[0];
+            auto& crossbow = r.player.Equipped().hotbar[0];
             crossbow.name = "minecraft:crossbow";
             crossbow.count = 1;
             crossbow.crossbow.quickCharge = 3;

@@ -99,7 +99,7 @@ namespace perlin {
             p.swimming = deps.player.Swimming();
             p.gliding = deps.player.Gliding();
             p.eyeHeight = modLive ? deps.player.EyeHeight(*modLive) : 1.62f;
-            p.selectedSlot = deps.hudState.selectedSlot;
+            p.selectedSlot = deps.player.Equipped().selected;
             if (modLive) {
                 const GameSession::Vitals v = modLive->GetVitals();
                 p.runtimeId = modLive->Movement().RuntimeId();
@@ -189,9 +189,9 @@ namespace perlin {
             abi::Inventory inv;
             if (!modLive) {
                 for (int i = 0; i < 9; i++)
-                    inv.slots[static_cast<size_t>(i)] = mods::ToItem(deps.hudState.hotbar[i]);
-                inv.offhand = mods::ToItem(deps.hudState.offhand);
-                inv.selected = deps.hudState.selectedSlot;
+                    inv.slots[static_cast<size_t>(i)] = mods::ToItem(deps.player.Equipped().hotbar[i]);
+                inv.offhand = mods::ToItem(deps.player.Equipped().offhand);
+                inv.selected = deps.player.Equipped().selected;
                 w.write(inv);
                 return Status::Ok;
             }
@@ -216,7 +216,7 @@ namespace perlin {
                 return Status::BadArguments;
             if (!modLive)
                 return Status::Unavailable;
-            deps.hudState.selectedSlot = slot;
+            deps.player.Equipped().selected = slot;
             modLive->Inventory().SelectHotbarSlot(slot);
             return Status::Ok;
         });

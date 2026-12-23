@@ -84,7 +84,7 @@ namespace perlin::interaction {
                     aimAt(chosen->support, chosen->face, heldbuild::FaceCenter(*chosen));
             }
         }
-        const bool ammoBlocked = !detail::HasAmmo(hudState, live, held.name);
+        const bool ammoBlocked = !detail::HasAmmo(player.Equipped(), hudState.Survival(), live, held.name);
         // A block or entity handles interaction before the held item's use
         // method. Missing ammunition must not prevent opening a chest.
         const bool useHeld = inputManager.IsDown(Action::Use);
@@ -339,7 +339,7 @@ namespace perlin::interaction {
             UpdateHotbar(f);
         const bool spectator = hudState.mode == ui::GameMode::Spectator;
         const bool creative = (live ? SessionGameMode(*live) : hudState.mode) == ui::GameMode::Creative;
-        const ui::HudItem& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const ui::HudItem& held = player.Equipped().held();
         if (levelRenderer)
             UpdateTechnicalBlocks(held, creative, live);
         UpdateAim(f, spectator, creative);
@@ -372,11 +372,11 @@ namespace perlin::interaction {
                 targetName = blockPalette.Name(id);
         }
         offhandUse = usingItem ? useItemOffhand
-                               : offhand::UseOffhand(held, hudState.offhand,
+                               : offhand::UseOffhand(held, player.Equipped().offhand,
                                                      live && live->BedrockOffhandParity(), targetName);
         if (live)
             live->SetUseOffhand(offhandUse);
-        UpdateBlockUse(f, offhandUse ? hudState.offhand : held, creative);
+        UpdateBlockUse(f, offhandUse ? player.Equipped().offhand : held, creative);
     }
 
     void Player::UpdateEatingAndDrinking(FrameContext& f, GameSession& live) {
@@ -393,7 +393,7 @@ namespace perlin::interaction {
         }
         auto& earlyItemUse = f.earlyItemUse;
         auto& blockedFoodUse = f.blockedFoodUse;
-        const auto& mainHeld = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& mainHeld = player.Equipped().held();
         std::string targetName;
         if (live.BedrockOffhandParity() && !usingItem && aimHit.kind == AimHit::Kind::Block) {
             bool loaded = false;
@@ -402,10 +402,10 @@ namespace perlin::interaction {
                 targetName = blockPalette.Name(id);
         }
         offhandUse = usingItem ? useItemOffhand
-                               : offhand::UseOffhand(mainHeld, hudState.offhand, live.BedrockOffhandParity(),
-                                                     targetName);
+                               : offhand::UseOffhand(mainHeld, player.Equipped().offhand,
+                                                     live.BedrockOffhandParity(), targetName);
         live.SetUseOffhand(offhandUse);
-        const auto& held = offhandUse ? hudState.offhand : mainHeld;
+        const auto& held = offhandUse ? player.Equipped().offhand : mainHeld;
         ReconcileHeldItemUse(held, &live);
         const bool serverStopped = live.TakeServerStoppedUsingItem();
         const auto& name = held.name;
@@ -443,8 +443,8 @@ namespace perlin::interaction {
         // Start before movement so the first input reports both use and slowdown.
         const bool bowDraw = use && !usingItem && inputManager.Pressed(Action::Use) &&
                              name == "minecraft:bow" && bowCanDrawHere && !useRestartBlocked &&
-                             detail::HasAmmo(hudState, &live, name) && live.CanStartUsingHeldItem(false) &&
-                             !live.HeldItemUseOnCooldown();
+                             detail::HasAmmo(player.Equipped(), hudState.Survival(), &live, name) &&
+                             live.CanStartUsingHeldItem(false) && !live.HeldItemUseOnCooldown();
         const bool shieldUse = live.BedrockOffhandParity() && name == "minecraft:shield" &&
                                live.CanStartUsingHeldItem(false) && !live.HeldItemUseOnCooldown();
         const bool spearUse = bedrock::FindSpear(name) && !useRestartBlocked &&
@@ -576,7 +576,7 @@ namespace perlin::interaction {
         repeatAirUse = false;
         useDuration = HeldUseDuration(held, live);
         useItemName = held.name;
-        useItemSlot = hudState.selectedSlot;
+        useItemSlot = player.Equipped().selected;
         useItemOffhand = offhandUse;
         if (live.gameEdition() == SessionEdition::Java) {
             javaCtl.itemInUse = live.javaInventory.HeldStack().object;
@@ -611,9 +611,9 @@ namespace perlin::interaction {
         // stack; only an empty stack cancels it.
         if (held.Empty())
             repeatAirUse = false;
-        if ((usingItem || useConsumed) &&
-            (held.Empty() || held.name != useItemName ||
-             (!useItemOffhand && hudState.selectedSlot != useItemSlot) || offhandUse != useItemOffhand)) {
+        if ((usingItem || useConsumed) && (held.Empty() || held.name != useItemName ||
+                                           (!useItemOffhand && player.Equipped().selected != useItemSlot) ||
+                                           offhandUse != useItemOffhand)) {
             if (live && brushingBlock)
                 live->bedrockPlayer.EndItemUseOn();
             StopHeldItemUse();

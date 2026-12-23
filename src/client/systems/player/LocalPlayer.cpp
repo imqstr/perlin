@@ -2,6 +2,7 @@
 
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/model/EntityMotion.hpp"
+#include "client/systems/multiplayer/HudItemConvert.hpp"
 #include "world/movement/PowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "network/java/JavaMovement.hpp"
@@ -479,6 +480,18 @@ namespace perlin {
         camera.x = static_cast<float>(x + offset.x);
         camera.y = static_cast<float>(y + offset.y) + eyeOffset;
         camera.z = static_cast<float>(z + offset.z);
+    }
+
+    void LocalPlayer::ReadEquipment(const GameSession& session) {
+        session.ReadEquipment(received);
+        for (size_t i = 0; i < equipment.hotbar.size(); ++i) {
+            UpdateHudItem(equipment.hotbar[i], received.hotbar[i]);
+        }
+        for (size_t i = 0; i < equipment.armor.size(); ++i) {
+            UpdateHudItem(equipment.armor[i], received.armor[i]);
+        }
+        UpdateHudItem(equipment.offhand, received.offhand);
+        equipment.selected = std::clamp(received.selected, 0, 8);
     }
 
     float LocalPlayer::EyeHeight(const GameSession& session) const {

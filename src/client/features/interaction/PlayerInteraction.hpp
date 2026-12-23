@@ -106,7 +106,6 @@ namespace perlin::interaction {
             WeatherRenderer& weather;
             const float& rainLevel;
             const float& previousRainLevel;
-            int& previewSlot;
             std::function<bool()> replayPlaying;
             std::function<bool(abi::InteractKind, int, int, int, int, uint64_t)> dispatchModInteract;
             std::function<void()> vibrateBlockBroken;
@@ -155,7 +154,6 @@ namespace perlin::interaction {
         void UpdateJavaInput(GameSession& live);
         void QueueJavaPresses(GameSession& live);
         void RunJavaInput(GameSession& live);
-        void RefreshJavaHands(GameSession& live);
         void AimJavaTick(GameSession& live);
         void SettleJavaItemUse(GameSession& live);
         void UpdateJavaItemUse(GameSession& live);
@@ -191,7 +189,6 @@ namespace perlin::interaction {
         };
         std::optional<JavaTickAim> javaTickAim;
         std::vector<entity::Entity> javaTickEntities;
-        EquipmentSnapshot<GameSession::ItemStackInfo> javaEquipment;
         JavaController javaCtl;
         bool TrackCreativeHold(GameSession& live, const ui::HudItem& held);
         bool BreakCreativeTarget(GameSession& live, helddestroy::Target target);
@@ -223,7 +220,6 @@ namespace perlin::interaction {
         WeatherRenderer& weather;
         const float& rainLevel;
         const float& previousRainLevel;
-        int& previewSlot;
         std::function<bool()> replayPlaying;
         std::function<bool(abi::InteractKind, int, int, int, int, uint64_t)> dispatchModInteract;
         std::function<void()> vibrateBlockBroken;

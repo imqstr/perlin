@@ -225,7 +225,7 @@ namespace perlin {
                 const uint16_t id = modLive->NetLevel().GetBlock(bx, by, bz, loaded);
                 return loaded ? palette.Name(id) : std::string();
             };
-            const ui::HudItem& held = deps.hudState.hotbar[std::clamp(deps.hudState.selectedSlot, 0, 8)];
+            const ui::HudItem& held = deps.player.Equipped().held();
             int clicked[3] = {x, y, z};
             bool clickedLoaded = false;
             const uint16_t clickedId = modLive->NetLevel().GetBlock(x, y, z, clickedLoaded);

@@ -261,8 +261,7 @@ namespace perlin::interaction {
                 live.javaInventory.AdjustHeldCount(-1, offhand);
         };
         const auto heldName = [&] {
-            return offhand ? hudState.offhand.name
-                           : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)].name;
+            return offhand ? player.Equipped().offhand.name : player.Equipped().held().name;
         };
         if (live.ServerProtocol() == 763) {
             const auto slab = SlabItemName(held);
@@ -612,8 +611,7 @@ namespace perlin::interaction {
     void Player::BeginJavaUse1201(GameSession& live, bool offhand) {
         offhandUse = offhand;
         live.SetUseOffhand(offhand);
-        const auto& hud =
-            offhand ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& hud = player.Equipped().inHand(offhand);
         BeginHeldItemUse(hud, live);
     }
 
@@ -708,8 +706,7 @@ namespace perlin::interaction {
             return JavaUseHeld1201(live, held, offhand);
 
         const bool modern = live.IsJava1122();
-        const auto& hud =
-            offhand ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& hud = player.Equipped().inHand(offhand);
 
         if (!live.javaPlayer.SendUseItem(offhand))
             return false;
@@ -773,8 +770,7 @@ namespace perlin::interaction {
                             target.variant == 6)
                             live.javaScreens.OpenCommandMinecart(
                                 aimHit.entity); // EntityMinecartCommandBlock.interactFirst
-                        const auto& hud = offhand ? hudState.offhand
-                                                  : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+                        const auto& hud = player.Equipped().inHand(offhand);
                         if (mode != ui::GameMode::Spectator &&
                             InteractSucceeds(target.type, target.isPlayer,
                                              (target.flags & entity::flag::Baby) != 0, player.Sneaking(),

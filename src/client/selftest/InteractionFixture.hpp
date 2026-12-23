@@ -27,7 +27,6 @@ namespace perlin::selftest {
         WeatherRenderer weather;
         std::unique_ptr<LevelRenderer> levelRenderer;
         float rain = 0.0f, previousRain = 0.0f;
-        int previewSlot = 0;
         bool replaying = false;
         std::vector<abi::InteractKind> modInteractions;
         bool modConsumes = false;

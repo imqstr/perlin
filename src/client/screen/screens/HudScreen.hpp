@@ -18,6 +18,7 @@
 
 namespace perlin {
     struct AimHit;
+    class LocalPlayer;
 }
 
 namespace perlin::screen {
@@ -34,7 +35,7 @@ namespace perlin::screen {
             Camera& camera;
             std::unique_ptr<FrameLoop>& loop;
             float& hudPartial;
-            int& previewSlot;
+            const LocalPlayer& player;
             ui::ChatLog& chat;
             screen::FormScreen& form;
             screen::InventoryScreen& inventory;
@@ -71,8 +72,7 @@ namespace perlin::screen {
         void FillHudVitals(ui::HudState& s, GameSession& live);
         void FillHudScreenAnimation(ui::HudState& s, GameSession& live);
         // Refill in place so item names, enchants and lore retain their storage between frames.
-        EquipmentSnapshot<GameSession::ItemStackInfo> equipment;
-        void FillHudInventory(ui::HudState& s, GameSession& live);
+        void FillHudInventory(ui::HudState& s, GameSession* live);
         void FillHudLocator(ui::HudState& s, GameSession& live);
         void FillHudTabList(ui::HudState& s, GameSession& live);
         void FillHudHeldName(ui::HudState& s, bool javaEdition);
@@ -90,7 +90,7 @@ namespace perlin::screen {
         Camera& camera;
         std::unique_ptr<FrameLoop>& loop;
         float& hudPartial;
-        int& previewSlot;
+        const LocalPlayer& player;
         ui::ChatLog& chat;
         screen::FormScreen& form;
         screen::InventoryScreen& inventory;

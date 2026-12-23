@@ -24,8 +24,7 @@ namespace perlin::interaction {
           entityRenderer(d.entityRenderer), handRenderer(d.handRenderer), sounds(d.sounds),
           audioDirector(d.audioDirector), particles(d.particles), levelRenderer(d.levelRenderer),
           weather(d.weather), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel),
-          previewSlot(d.previewSlot), replayPlaying(std::move(d.replayPlaying)),
-          dispatchModInteract(std::move(d.dispatchModInteract)),
+          replayPlaying(std::move(d.replayPlaying)), dispatchModInteract(std::move(d.dispatchModInteract)),
           vibrateBlockBroken(std::move(d.vibrateBlockBroken)) {}
 
     void Player::UpdateHotbar(FrameContext& f) {
@@ -77,7 +76,7 @@ namespace perlin::interaction {
                 }
                 const int from = newSlot >= 0             ? newSlot
                                  : javaCtl.hotbarKey >= 0 ? javaCtl.hotbarKey
-                                                          : hudState.selectedSlot;
+                                                          : player.Equipped().selected;
                 newSlot = ((from - step) % 9 + 9) % 9;
             }
         }
@@ -87,16 +86,14 @@ namespace perlin::interaction {
                 javaCtl.hotbarKey = newSlot;
             return;
         }
-        if (newSlot >= 0 && newSlot != hudState.selectedSlot) {
+        if (newSlot >= 0 && newSlot != player.Equipped().selected) {
             // A selection change cancels ItemInUse; it is not a manual release
             // of a charged weapon and must not trigger a Riptide launch.
             const bool retainUse = repeatAirUse && inputManager.IsDown(Action::Use);
             StopHeldItemUse();
-            hudState.selectedSlot = newSlot;
-            if (!live) {
-                previewSlot = newSlot;
+            player.Equipped().selected = newSlot;
+            if (!live)
                 return;
-            }
             // The jab belongs to the previous slot. Server attack cooldowns remain in the inventory.
             if (live->gameEdition() == SessionEdition::Bedrock)
                 handRenderer.CancelSpearJab();
@@ -219,7 +216,7 @@ namespace perlin::interaction {
                         unridden.push_back(e);
             const std::vector<entity::Entity>& aimEntities = anyRider ? unridden : frameEntities;
             const bool java = live && live->gameEdition() == SessionEdition::Java;
-            const auto& aimedItem = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+            const auto& aimedItem = player.Equipped().held();
             const bool bedrockSpear = !java && aimedItem.name.ends_with("_spear");
             double entityReach = EntityPickRange(creative);
             if (java)
@@ -379,7 +376,7 @@ namespace perlin::interaction {
             TickJavaInput(live);
             return;
         }
-        const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& held = player.Equipped().held();
         if (SessionGameMode(live) != ui::GameMode::Creative || !input.Captured() || input.TextMode() ||
             replayPlaying() || !inputManager.IsDown(Action::Attack) || inputManager.Pressed(Action::Attack) ||
             !TrackCreativeHold(live, held)) {
@@ -476,9 +473,9 @@ namespace perlin::interaction {
         const bool attackHeld = inputManager.IsDown(Action::Attack) && !spear;
         const bool attackPressed = inputManager.Pressed(Action::Attack);
         if (attackPressed && (!spear || !usingItem)) {
-            const bool offAttack =
-                offhand::AttackOffhand(held, hudState.offhand, live && live->BedrockOffhandParity()) &&
-                aimHit.kind != AimHit::Kind::Block;
+            const bool offAttack = offhand::AttackOffhand(held, player.Equipped().offhand,
+                                                          live && live->BedrockOffhandParity()) &&
+                                   aimHit.kind != AimHit::Kind::Block;
             const auto swing = [&] {
                 if (offAttack)
                     handRenderer.SwingOffhand();

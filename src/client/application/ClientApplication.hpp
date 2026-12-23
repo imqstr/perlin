@@ -318,7 +318,6 @@ namespace perlin {
 
         ui::HudAnimation hudAnim;
         float hudPartial = 0.0f;
-        int previewSlot = 0;
         bool uiClickWasDown = false;
         TexturePack& texturePack = TexturePack::Instance();
         ui::UiAssets& uiAssets = ui::UiAssets::Instance();

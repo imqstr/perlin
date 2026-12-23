@@ -308,9 +308,8 @@ namespace perlin::worldview {
                 if (!le.isSelf || replayCtl.Playing())
                     dynlight::Collect(le, dyn);
             if (!replayCtl.Playing() && hudState.mode != ui::GameMode::Spectator) {
-                const int own = std::max(
-                    dynlight::ItemLevel(hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)].name),
-                    dynlight::ItemLevel(hudState.offhand.name));
+                const int own = std::max(dynlight::ItemLevel(player.Equipped().held().name),
+                                         dynlight::ItemLevel(player.Equipped().offhand.name));
                 if (own > 0) {
                     const auto& p = player.State();
                     const glm::dvec3 origin = live ? glm::dvec3(p.x, p.y + 1.25, p.z)

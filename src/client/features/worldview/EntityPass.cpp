@@ -236,26 +236,26 @@ namespace perlin::worldview {
         self.hurtSerial = live ? live->Player().HurtCount() : 0;
         self.jumpSerial = player.JumpSerial();
         self.jumpGait = player.JumpGait() && !replayCtl.Playing();
-        const int heldSlot = std::clamp(hudState.selectedSlot, 0, 8);
-        const auto& held = hudState.hotbar[heldSlot];
+        const Equipment& equipment = player.Equipped();
+        const auto& held = equipment.held();
         self.mainHand = held.name;
         self.mainHandAux = held.aux;
         self.mainHandHeadTexture = held.headTexture;
         self.mainHandCrossbow = held.crossbow;
         if (live && options.bedrockAnimations && bedrock::FindSpear(held.name))
-            self.spearRecoil = live->Entities().LocalSpearRecoil(held.name, heldSlot);
-        for (int i = 0; i < 4; i++) {
-            self.armor[i] = hudState.armorItems[i].name;
-            self.armorEnchanted[i] = hudState.armorItems[i].enchanted;
-            self.armorColor[i] =
-                hudState.armorItems[i].hasColor
-                    ? static_cast<int64_t>(static_cast<uint32_t>(hudState.armorItems[i].color) & 0xFFFFFFu)
-                    : -1;
+            self.spearRecoil = live->Entities().LocalSpearRecoil(held.name, equipment.selected);
+        for (size_t i = 0; i < equipment.armor.size(); ++i) {
+            const auto& piece = equipment.armor[i];
+            self.armor[i] = piece.name;
+            self.armorEnchanted[i] = piece.enchanted;
+            self.armorColor[i] = piece.hasColor ? static_cast<uint32_t>(piece.color) & 0xFFFFFFu : -1ll;
         }
-        self.offHand = hudState.offhand.name;
-        self.offHandAux = hudState.offhand.aux;
-        self.offHandHeadTexture = hudState.offhand.headTexture;
-        self.offHandCrossbow = hudState.offhand.crossbow;
+        const bool showsOffhand = options.hand.showOffhand || (live && live->CanUseOffhand());
+        const ui::HudItem offhand = showsOffhand ? equipment.offhand : ui::HudItem{};
+        self.offHand = offhand.name;
+        self.offHandAux = offhand.aux;
+        self.offHandHeadTexture = offhand.headTexture;
+        self.offHandCrossbow = offhand.crossbow;
         if (live && options.bedrockAnimations && bedrock::FindSpear(self.offHand))
             self.offhandSpearRecoil = live->Entities().LocalSpearRecoil(self.offHand, inventory::kOffhand);
         {
@@ -480,7 +480,7 @@ namespace perlin::worldview {
                         ui::GameModeFromProtocol(f.live->GameType()) == ui::GameMode::Adventure) {
                         const auto& hit = interaction.aimHit;
                         const auto id = f.live->NetLevel().GetBlock(hit.bx, hit.by, hit.bz);
-                        const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+                        const auto& held = player.Equipped().held();
                         if (!AdventureOutline(blockPalette.Name(id), held, f.live->Player().MayMine()))
                             return ein;
                     }

@@ -126,7 +126,7 @@ namespace perlin::interaction {
 
     // Block.getPlayerRelativeBlockHardness.
     float Player::JavaRelativeHardness(GameSession& live, int x, int y, int z, uint16_t raw) const {
-        const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& held = player.Equipped().held();
         const std::string name = BlockNameAt(live, x, y, z);
         MiningConditions c;
         c.item = held.Empty() ? std::string_view{} : std::string_view{held.name};
@@ -135,7 +135,7 @@ namespace perlin::interaction {
         for (const auto& [id, level] : held.enchants)
             if (id == 32)
                 c.efficiency = std::max(c.efficiency, level);
-        for (const auto& [id, level] : hudState.armorItems[0].enchants)
+        for (const auto& [id, level] : player.Equipped().armor[0].enchants)
             if (id == 6 && level > 0)
                 c.aquaAffinity = true;
         for (const auto& fx : live.GetEffects()) {
@@ -215,7 +215,7 @@ namespace perlin::interaction {
             return false;
         if (mode != ui::GameMode::Adventure)
             return true;
-        const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& held = player.Equipped().held();
         if (held.Empty())
             return false;
         return ListsDestroyableBlock(held.canDestroy, BlockNameAt(live, x, y, z));
@@ -403,7 +403,7 @@ namespace perlin::interaction {
 
     void Player::JavaAttackLegacy(GameSession& live, const entity::Entity& target, bool charged) {
         const bool r1122 = live.IsJava1122();
-        const ui::HudItem& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const ui::HudItem& held = player.Equipped().held();
         int knockbackLevel = 0, sharpness = 0;
         for (const auto& [id, level] : held.enchants) {
             if (id == 19)
@@ -472,7 +472,7 @@ namespace perlin::interaction {
     void Player::JavaClickMouse(GameSession& live) {
         if (javaCtl.leftClickCounter > 0)
             return;
-        const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& held = player.Equipped().held();
         const bool spear = !held.Empty() && held.name.ends_with("_spear");
         if (spear && (usingItem || handRenderer.SpearJabActive() ||
                       (live.Rules().attackCooldown && live.javaPlayer.AttackStrength(1.0f) < 1.0f)))
@@ -561,16 +561,6 @@ namespace perlin::interaction {
             javaCtl.dropAll = inputManager.PressedWithControl(Action::Drop);
     }
 
-    // The held and worn items as of the packets already applied; the HUD refreshes only per frame.
-    void Player::RefreshJavaHands(GameSession& live) {
-        live.ReadEquipment(javaEquipment);
-        hudState.selectedSlot = std::clamp(javaEquipment.selected, 0, 8);
-        for (size_t i = 0; i < std::size(hudState.hotbar) && i < std::size(javaEquipment.hotbar); ++i)
-            UpdateHudItem(hudState.hotbar[i], javaEquipment.hotbar[i]);
-        for (size_t i = 0; i < std::size(hudState.armorItems) && i < std::size(javaEquipment.armor); ++i)
-            UpdateHudItem(hudState.armorItems[i], javaEquipment.armor[i]);
-    }
-
     // Item use state outside the click handlers: EntityPlayer clears the use when the held
     // stack changes, and entity status 9 from the server finishes it without a release.
     void Player::UpdateJavaItemUse(GameSession& live) {
@@ -584,10 +574,9 @@ namespace perlin::interaction {
         }
         offhandUse = live.Rules().offhand && usingItem && useItemOffhand;
         live.SetUseOffhand(offhandUse);
-        const auto& held =
-            offhandUse ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const auto& held = player.Equipped().inHand(offhandUse);
         if (offhandUse)
-            useItemSlot = hudState.selectedSlot; // Hotbar selection does not replace the active offhand.
+            useItemSlot = player.Equipped().selected; // Hotbar selection does not replace the active offhand.
         ReconcileHeldItemUse(held);
         offhandUse = false;
         if (live.TakeServerStoppedUsingItem() && usingItem)
@@ -660,7 +649,7 @@ namespace perlin::interaction {
     void Player::TickJavaInput(GameSession& live) {
         const bool legacy = live.ServerProtocol() == 47;
         if (legacy) {
-            RefreshJavaHands(live);
+            player.ReadEquipment(live);
             AimJavaTick(live);
         }
         const auto* rendered = view.entities;
@@ -691,7 +680,7 @@ namespace perlin::interaction {
                 // item in use is released and the block being mined is aborted.
                 if (usingItem) {
                     const float eye[3] = {};
-                    ReleaseHeldItem(&live, hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)], eye);
+                    ReleaseHeldItem(&live, player.Equipped().held(), eye);
                     live.javaInventory.SetItemInUse(0);
                 }
                 JavaSendClickBlockToController(live, false);
@@ -701,9 +690,9 @@ namespace perlin::interaction {
         if (javaCtl.leftClickCounter > 0)
             --javaCtl.leftClickCounter;
         if (const int slot = std::exchange(javaCtl.hotbarKey, -1); slot >= 0) {
-            if (slot != hudState.selectedSlot && live.ServerProtocol() != 47)
+            if (slot != player.Equipped().selected && live.ServerProtocol() != 47)
                 StopHeldItemUse();
-            hudState.selectedSlot = slot;
+            player.Equipped().selected = slot;
             live.Inventory().SelectHotbarSlot(slot);
         }
         for (; javaCtl.swapPresses > 0; --javaCtl.swapPresses)
@@ -719,11 +708,7 @@ namespace perlin::interaction {
                 const int drawn = live.ServerProtocol() == 47 && live.javaInventory.HeldStack().id == 261
                                       ? HeldItemUseTicks()
                                       : -1;
-                ReleaseHeldItem(&live,
-                                live.Rules().offhand && useItemOffhand
-                                    ? hudState.offhand
-                                    : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)],
-                                eye);
+                ReleaseHeldItem(&live, player.Equipped().inHand(live.Rules().offhand && useItemOffhand), eye);
                 live.javaInventory.SetItemInUse(0);
                 if (drawn >= 0)
                     live.javaInventory.ReleaseBow(drawn);

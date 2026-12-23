@@ -314,6 +314,9 @@ namespace perlin {
         bool BedrockOffhandParity() const {
             return gameEdition() == SessionEdition::Bedrock && previewOffhand.load();
         }
+        bool CanUseOffhand() const {
+            return Rules().offhand || BedrockOffhandParity();
+        }
         void SetUseOffhand(bool v);
         bool UsingOffhand() const;
         void SetAttackOffhand(bool v);

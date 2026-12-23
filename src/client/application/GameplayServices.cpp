@@ -56,7 +56,6 @@ namespace perlin {
             weather,
             rainLevel,
             previousRainLevel,
-            previewSlot,
             [this] {
                 return replayCtl.Playing();
             },

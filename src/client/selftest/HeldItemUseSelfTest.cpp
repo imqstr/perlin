@@ -209,10 +209,10 @@ namespace {
         void Held(const proto::ItemV4& item, const std::string& name) {
             proto::InventorySlotPacket slot;
             slot.windowId = proto::WindowIDVarint::Inventory;
-            slot.slot = static_cast<uint32_t>(hudState.selectedSlot);
+            slot.slot = static_cast<uint32_t>(player.Equipped().selected);
             slot.item = item;
             session.InjectIncoming(slot.kId, net::Encode(slot));
-            auto& held = hudState.hotbar[hudState.selectedSlot];
+            auto& held = player.Equipped().hotbar[player.Equipped().selected];
             held.name = name;
             held.count = item.count;
         }
@@ -243,8 +243,9 @@ namespace {
             MovementProtocolTestAccess::Tick(player, session, inputManager, camera, air);
             if (blockUse) {
                 interaction::InteractionTestAccess::Hotbar(interactionPlayer, frame);
-                interaction::InteractionTestAccess::BlockUse(interactionPlayer, frame, View(false),
-                                                             hudState.hotbar[hudState.selectedSlot]);
+                interaction::InteractionTestAccess::BlockUse(
+                    interactionPlayer, frame, View(false),
+                    player.Equipped().hotbar[player.Equipped().selected]);
             }
         }
     };
@@ -255,14 +256,14 @@ namespace perlin::selftest {
         {
             UseRig r;
             r.Held(EnchantedUseItem(20, 0, 0), "minecraft:netherite_spear");
-            r.hudState.hotbar[1].name = "minecraft:mace";
-            r.hudState.hotbar[1].count = 1;
+            r.player.Equipped().hotbar[1].name = "minecraft:mace";
+            r.player.Equipped().hotbar[1].count = 1;
             FrameContext frame;
             frame.live = &r.session;
             const auto jab = [&] {
                 r.Press(Action::Attack);
                 interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame,
-                                                              r.hudState.hotbar[0]);
+                                                              r.player.Equipped().hotbar[0]);
                 r.Idle();
             };
             const auto select = [&](Action action) {
@@ -292,7 +293,8 @@ namespace perlin::selftest {
             FrameContext frame;
             frame.live = &r.session;
             r.Press(Action::Attack);
-            interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame, r.hudState.hotbar[0]);
+            interaction::InteractionTestAccess::BreakTick(r.interactionPlayer, frame,
+                                                          r.player.Equipped().hotbar[0]);
             t.Check(r.decoded && r.spearAttacks == 1 && r.attackOnCooldown,
                     "an attack on cooldown reaches the server with its cooldown state");
             t.Check(r.swings == 0 && !r.handRenderer.SpearJabActive() && r.interactionPlayer.selfSwing == 0,
@@ -616,25 +618,25 @@ namespace perlin::selftest {
         }
         {
             UseRig r;
-            r.hudState.selectedSlot = 1;
+            r.player.Equipped().selected = 1;
             r.Held(EnchantedUseItem(19, 0, 0), "minecraft:diamond_pickaxe");
-            r.hudState.selectedSlot = 0;
+            r.player.Equipped().selected = 0;
             r.Held(EnchantedUseItem(18, 0, 0), "minecraft:snowball");
             r.input.OnMouseDown(Mouse::Right);
             r.Frame();
             r.input.OnMouseWheel(-1);
             for (int i = 0; i < 10; ++i)
                 r.Frame();
-            t.Check(r.hudState.selectedSlot == 1 && r.attempts == 2,
+            t.Check(r.player.Equipped().selected == 1 && r.attempts == 2,
                     "the retained snowball input uses the newly selected item once, then stops");
         }
         for (bool wheel : {true, false}) {
             UseRig r;
             auto charges = EnchantedUseItem(16, 0, 0);
             charges.count = 3;
-            r.hudState.selectedSlot = 1;
+            r.player.Equipped().selected = 1;
             r.Held(charges, "minecraft:wind_charge");
-            r.hudState.selectedSlot = 0;
+            r.player.Equipped().selected = 0;
             auto pearls = EnchantedUseItem(15, 0, 0);
             pearls.count = 3;
             r.Held(pearls, "minecraft:ender_pearl");
@@ -650,7 +652,7 @@ namespace perlin::selftest {
                 r.input.OnKeyUp(secondSlot);
             r.Frame();
             r.Frame();
-            t.Check(r.hudState.selectedSlot == 1 && r.attempts == 1 &&
+            t.Check(r.player.Equipped().selected == 1 && r.attempts == 1 &&
                         r.session.GetInventory().hotbar[0].count == 2,
                     "switching from a pearl to a wind charge respects the air-use delay");
             interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
@@ -664,7 +666,7 @@ namespace perlin::selftest {
             r.input.OnMouseUp(Mouse::Right);
             interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
             r.Frame();
-            t.Check(r.hudState.selectedSlot == 0 && r.attempts == 2 && r.releases == 0 && r.starts == 0,
+            t.Check(r.player.Equipped().selected == 0 && r.attempts == 2 && r.releases == 0 && r.starts == 0,
                     "release cancels a pending hotbar throw without sending an item release");
         }
         {
@@ -770,20 +772,20 @@ namespace perlin::selftest {
             apple.count = 2;
             apple.metadata = 7;
             r.Held(apple, "minecraft:apple");
-            r.hudState.hotbar[0].aux = 7;
+            r.player.Equipped().hotbar[0].aux = 7;
             r.hudState.food = 20;
             r.Frame(false);
             t.Check(
                 r.interactionPlayer.usingItem && r.attempts == 1 && r.releases == 0 &&
                     MovementProtocolTestAccess::ItemSlow(r.player),
                 "nonempty count, aux and hunger changes preserve active food use and its movement slowdown");
-            r.hudState.hotbar[1] = r.hudState.hotbar[0];
+            r.player.Equipped().hotbar[1] = r.player.Equipped().hotbar[0];
             r.Press(static_cast<Action>(static_cast<int>(Action::Hotbar1) + 1));
             FrameContext hotbarFrame;
             hotbarFrame.live = &r.session;
             interaction::InteractionTestAccess::Hotbar(r.interactionPlayer, hotbarFrame);
             t.Check(
-                !r.interactionPlayer.usingItem && r.releases == 0 && r.hudState.selectedSlot == 1 &&
+                !r.interactionPlayer.usingItem && r.releases == 0 && r.player.Equipped().selected == 1 &&
                     !MovementProtocolTestAccess::ItemSlow(r.player),
                 "changing slots cancels the old use locally without releasing a weapon or sending a consume");
             r.Frame(false);

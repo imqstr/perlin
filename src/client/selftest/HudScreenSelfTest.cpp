@@ -3,6 +3,7 @@
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
+#include "client/systems/player/LocalPlayer.hpp"
 #include "client/ui/ChatLog.hpp"
 
 #include <cstdlib>
@@ -87,7 +88,7 @@ namespace {
         Camera camera;
         std::unique_ptr<FrameLoop> loop = std::make_unique<FrameLoop>(options);
         float hudPartial = 0.0f;
-        int previewSlot = 3;
+        LocalPlayer player;
         std::unique_ptr<GameSession> session = std::make_unique<GameSession>();
         int modSlotCalls = 0, modHudCalls = 0;
         bool covered = false, replayHides = false;
@@ -104,7 +105,7 @@ namespace {
                                                             camera,
                                                             loop,
                                                             hudPartial,
-                                                            previewSlot,
+                                                            player,
                                                             chat,
                                                             form,
                                                             inventory,
@@ -144,7 +145,7 @@ namespace {
         using namespace perlin;
         {
             Rig r;
-            r.previewSlot = 5;
+            r.player.Equipped().selected = 5;
             r.options.showHud = true;
             r.Fill(false);
             t.Check(r.hudState.visible, "preview mode shows the hud without a session");

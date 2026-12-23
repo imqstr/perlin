@@ -3,6 +3,7 @@
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/input/InputManager.hpp"
+#include "client/systems/model/Equipment.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/PlayerPhysics.hpp"
@@ -83,6 +84,13 @@ namespace perlin {
         void ObserveTicks(TickObserver observer) {
             tickObserver = std::move(observer);
         }
+        const Equipment& Equipped() const {
+            return equipment;
+        }
+        Equipment& Equipped() {
+            return equipment;
+        }
+        void ReadEquipment(const GameSession& session);
         float EyeHeight(const GameSession& session) const;
         bool Sneaking() const {
             return sneaking;
@@ -284,6 +292,8 @@ namespace perlin {
         entt::registry actors;
         const entt::entity self = actors.create();
         physics::State& state = actors.emplace<physics::State>(self);
+        Equipment& equipment = actors.emplace<Equipment>(self);
+        EquipmentSnapshot<GameSession::ItemStackInfo> received;
         physics::State previous;
         bool initialised = false;
         uint64_t worldSeen = 0;

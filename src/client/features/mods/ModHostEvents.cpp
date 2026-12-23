@@ -658,16 +658,16 @@ namespace perlin {
             mm.Dispatch(abi::Event::ScreenChanged, w);
         }
 
-        if (deps.hudState.selectedSlot != modLastSlot) {
+        if (deps.player.Equipped().selected != modLastSlot) {
             if (modLastSlot >= 0 && mm.WantsEvent(abi::Event::SlotChanged)) {
                 abi::EventSlot e;
-                e.slot = deps.hudState.selectedSlot;
-                e.item = mods::ToItem(deps.hudState.hotbar[std::clamp(deps.hudState.selectedSlot, 0, 8)]);
+                e.slot = deps.player.Equipped().selected;
+                e.item = mods::ToItem(deps.player.Equipped().held());
                 abi::Writer w;
                 w.write(e);
                 mm.Dispatch(abi::Event::SlotChanged, w);
             }
-            modLastSlot = deps.hudState.selectedSlot;
+            modLastSlot = deps.player.Equipped().selected;
         }
 
         if (live && connected) {

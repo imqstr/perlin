@@ -1,5 +1,6 @@
 #include "client/ui/HoverItems.hpp"
 #include "client/application/ClientApplication.hpp"
+#include "client/application/PreviewItems.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/camera/CameraEffects.hpp"
@@ -88,12 +89,15 @@ namespace perlin {
             if (frameLocals.collisionActors.capacity() > 512)
                 std::vector<entity::CollisionActor>().swap(frameLocals.collisionActors);
             previewEntities.Snapshot(frameEntities, workers.get());
+            if (loop->preview)
+                fillPreviewItems(player.Equipped());
         }
         modHost.PumpMods(live, live ? &live->NetLevel() : previewLevel.get(), hud.get(), dt);
         if (!live)
             return;
         live->Update();
         live->chunkPipeline.PumpRequests(256);
+        player.ReadEquipment(*live);
         const auto snapshotEntities = [&] {
             live->Entities().Snapshot(frameEntities, workers.get());
             // Bedrock shows a spectator to other spectators only. Nobody else can see or aim at them.

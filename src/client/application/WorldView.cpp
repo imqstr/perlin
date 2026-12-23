@@ -33,7 +33,7 @@ namespace perlin {
                                                          camera,
                                                          loop,
                                                          hudPartial,
-                                                         previewSlot,
+                                                         player,
                                                          chat,
                                                          form,
                                                          inventory,

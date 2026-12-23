@@ -229,7 +229,7 @@ namespace perlin {
             if (const char* t = PERLIN_ENV("PERLIN_PREVIEW_SWING"))
                 handRenderer.ForceSwingProgress(static_cast<float>(std::atof(t)));
             if (const char* t = PERLIN_ENV("PERLIN_PREVIEW_SLOT"))
-                previewSlot = std::clamp(std::atoi(t), 0, 8);
+                player.Equipped().selected = std::clamp(std::atoi(t), 0, 8);
             if (PERLIN_ENV("PERLIN_PREVIEW_DEBUG"))
                 debugOverlay.state.on = true;
             if (const char* t = PERLIN_ENV("PERLIN_PREVIEW_CHAT")) {
