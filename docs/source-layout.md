@@ -41,7 +41,7 @@ To trace a change, start with the operation or state that the caller uses. Paths
 
 Wire codecs live under `src/network/bedrock` and `src/network/java`. Use the version directories under `src/network/java`, `src/world/movement/java` and `tests/java` for rules and fixtures specific to 1.8.9, 1.12.2 or 1.20.1. See [Java 1.20.1 coverage](java1201.md) for registry generation and differential tests. Bedrock movement regressions live under `tests/bedrock/movement`. Shared simulation is in `src/world/movement`. The local player selects `JavaMovement.cpp` or `BedrockMovement.cpp` under `src/client/systems/player`.
 
-The Bedrock generator reads `tools/protogen/specs`, resolves declarations in `schema.py`, translates legacy fields in `bridge.py` and emits C++ from `protogen.py`. Generated includes keep their `protocol/` prefix. Leave bundled certificate bytes in `src/network/CaBundle.cpp` and the generated Java creative catalog in `src/network/java/1.8.9/JavaCreative189.hpp` intact.
+The Bedrock generator reads `tools/protogen/specs`, whose `versions.json` lists the supported versions, resolves declarations in `schema.py`, translates legacy fields in `bridge.py` and emits C++ from `protogen.py`. Generated includes keep their `protocol/` prefix. Leave bundled certificate bytes in `src/network/CaBundle.cpp` and the generated Java creative catalog in `src/network/java/1.8.9/JavaCreative189.hpp` intact.
 
 ## Thread ownership and scheduling
 

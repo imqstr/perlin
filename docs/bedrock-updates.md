@@ -25,7 +25,7 @@ python3 -B tools/bedrock_update.py --release "$bedrock_release_tag" \
   --spec /tmp/bedrock-reviewed.json --write --report /tmp/bedrock-update.md
 ```
 
-`--write` applies validated changes to the worktree. `--codec-output DIR` keeps the generated C++ for inspection. When the protocol number changes, the previous spec becomes a legacy spec and gets its own generated codec and bridge. The single NetherNet retry after an empty discovery response uses that previous version. Releases with identical upstream wire schemas can reuse the previous spec. Session code with a version-specific handshake or fallback still needs a review when the protocol changes.
+`--write` applies validated changes to the worktree. `tools/protogen/specs/versions.json` names the current version and every older one that Perlin still speaks; CMake, the client and the Perlite server read it. `--codec-output DIR` keeps the generated C++ for inspection. When the protocol number changes, the previous spec becomes a legacy spec and gets its own generated codec and bridge. The single NetherNet retry after an empty discovery response uses that previous version. Releases with identical upstream wire schemas can reuse the previous spec. Session code with a version-specific handshake or fallback still needs a review when the protocol changes.
 
 The scheduled workflow also catches wire-only releases with identical block files. Each run publishes the comparison as an artifact. Its draft branch contains the report when a port is needed and the prepared source changes when generation succeeds. Existing branches stay available for the maintainer's edits. A draft created by the workflow token may need a maintainer push to start the normal PR workflows.
 
