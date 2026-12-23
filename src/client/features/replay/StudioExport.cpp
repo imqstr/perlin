@@ -578,9 +578,13 @@ namespace perlin::replay {
         }
     }
 
+    bool Studio::ShadersCompiling() const {
+        return renderer->PipelinesPending() || renderer->JavaShaderPackLoad().active;
+    }
+
     bool Studio::ExportSceneReady() const {
         if (!levelRenderer || !session || levelRenderer->PendingMeshes() || levelRenderer->MeshesInFlight() ||
-            levelRenderer->PendingUploads() || !session->ChunkWorkIdle())
+            levelRenderer->PendingUploads() || !session->ChunkWorkIdle() || ShadersCompiling())
             return false;
         using Terrain = LevelRenderer::NearbyTerrain;
         const Terrain terrain = levelRenderer->TerrainNear(session->NetLevel(), camera.x, camera.z);
@@ -599,7 +603,8 @@ namespace perlin::replay {
         if (session)
             seen.received = session->Loading().ChunksReceived();
         seen.timeMs = replayCtl.TimeMs();
-        if (seen != j.progress) {
+        // A shader pack can take minutes to compile the first time.
+        if (seen != j.progress || ShadersCompiling()) {
             j.progress = seen;
             j.phaseStart = now;
         }

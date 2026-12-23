@@ -557,8 +557,10 @@ namespace perlin::worldview {
         auto& dyn = f.dyn;
         auto& params = f.params;
         // The chunk mesher relights changed chunks on its workers; entity light may lag it by a moment
-        // rather than relighting those chunks on the render thread.
-        lightCache.SetDeferRelight(levelRenderer != nullptr);
+        // rather than relighting those chunks on the render thread. A video frame cannot.
+        const bool exporting = replayStudio.Exporting();
+        lightCache.SetDeferRelight(levelRenderer != nullptr && !exporting);
+        lightCache.SetUnlimited(exporting);
         ein.groundY = [&](double x, double y, double z) -> double {
             // Repeated blob shadows in an unchanged level need no world lock.
             const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)),
@@ -602,7 +604,7 @@ namespace perlin::worldview {
                     slot = &candidate;
             }
             auto& entry = *slot;
-            if (!hit || frameStart - entry.at > std::chrono::milliseconds(300)) {
+            if (!hit || exporting || frameStart - entry.at > std::chrono::milliseconds(300)) {
                 entry.x = bx;
                 entry.y = by;
                 entry.z = bz;

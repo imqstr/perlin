@@ -8,6 +8,7 @@
 #include <chrono>
 #include <deque>
 #include <cstdint>
+#include <limits>
 #include <unordered_map>
 
 namespace perlin {
@@ -26,8 +27,16 @@ namespace perlin {
         void SetDeferRelight(bool defer) {
             deferRelight = defer;
         }
+        // An exported video frame has no deadline: light every band it shows from the current world
+        // instead of spreading the work over frames.
+        void SetUnlimited(bool on) {
+            unlimited = on;
+        }
 
     private:
+        int FrameBudget() const {
+            return unlimited ? std::numeric_limits<int>::max() : 2;
+        }
         // A worker owns only a detached neighborhood and this result. It
         // cannot access a destroyed renderer or an unloaded world.
         struct Refresh {
@@ -60,5 +69,6 @@ namespace perlin {
         uint64_t lightGeneration = 0;
         uint64_t levelGeneration = 0;
         bool deferRelight = false;
+        bool unlimited = false;
     };
 }

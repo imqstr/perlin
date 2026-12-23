@@ -9,7 +9,7 @@ namespace perlin {
         const uint64_t epoch = level.clearCounter.load(std::memory_order_relaxed);
         if (owner != &level || levelGeneration != epoch || lightGeneration != currentGeneration) {
             levelGeneration = epoch;
-            budget = 2;
+            budget = FrameBudget();
             lightGeneration = currentGeneration;
             pending.reset();
             bands.clear();
@@ -39,7 +39,7 @@ namespace perlin {
             if (pending && pending->finished.load() && !pending->ready.load(std::memory_order_acquire))
                 pending.reset();
             budgetFrame = now;
-            budget = 2;
+            budget = FrameBudget();
         }
         const int cx = bx >> 4, cz = bz >> 4, band = by >> 4;
         const uint64_t key = (static_cast<uint64_t>(cx & 0xFFFFF) << 28) |
@@ -75,7 +75,7 @@ namespace perlin {
         if (fresh && budget <= 0)
             return 0xF0;
         if (budget > 0 && (fresh || b.staleSince != TimePoint{} ||
-                           (counter != b.counter && age > std::chrono::milliseconds(400)) ||
+                           (counter != b.counter && (unlimited || age > std::chrono::milliseconds(400))) ||
                            age > std::chrono::seconds(20))) {
             std::shared_lock lock(level.mutex, std::try_to_lock);
             if (!lock.owns_lock()) {

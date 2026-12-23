@@ -239,6 +239,10 @@ namespace perlin {
             return true;
         }
         virtual void EndShaderSwitch() {}
+        // Whether some draws are skipped because their pipelines are still compiling.
+        virtual bool PipelinesPending() const {
+            return false;
+        }
         virtual bool JavaShaderPackActive() const {
             return false;
         }

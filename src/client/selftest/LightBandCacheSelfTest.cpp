@@ -172,6 +172,19 @@ namespace perlin::selftest {
             t.Equal(ChunkLighting::Result::Sky(again), 15, "the deferred band is computed on the next frame");
         }
         {
+            auto level = OpenLevel(3);
+            perlin::LightBandCache cache(selftest::G().lightRegistry);
+            cache.SetUnlimited(true);
+            for (int cx = 0; cx < 3; cx++)
+                level->SetBlock(cx * 16 + 8, 64, 8, blocks.lamp);
+            for (int cx = 0; cx < 3; cx++)
+                t.Check(ChunkLighting::Result::Block(cache.At(*level, cx * 16 + 9, 64, 8, start)) >= 12,
+                        "an export lights every band in the frame that shows it");
+            level->SetBlock(8, 64, 8, 0);
+            t.Equal(ChunkLighting::Result::Block(cache.At(*level, 9, 64, 8, start + 1ms)), 0,
+                    "an export shows a light change in the next frame");
+        }
+        {
             auto first = OpenLevel(1);
             auto second = OpenLevel(1);
             second->SetBlock(8, 64, 8, blocks.lamp);

@@ -256,7 +256,8 @@ namespace perlin::worldview {
             const uint8_t biomeId = eyeLevel->GetBiomeWithWeather(bx, by, bz, serverClimate);
             eyeBiome = levelRenderer->Tints().NameForId(biomeId);
             const bool java = live && live->IsJava();
-            f.eyeClimate = ResolveWeatherClimateByName(serverClimate, &levelRenderer->Tints(), eyeBiome, java);
+            f.eyeClimate =
+                ResolveWeatherClimateByName(serverClimate, &levelRenderer->Tints(), eyeBiome, java);
             f.eyePrecipitation = BiomeWeatherKind(*f.eyeClimate, by, java);
             {
                 const int fy = static_cast<int>(std::floor(camera.y - 1.62f));
@@ -290,13 +291,16 @@ namespace perlin::worldview {
         }
         if (!underwater)
             waterSurfaceAbove = 0.0f;
-        if ((live || previewLevel) && frameStart - handLightAt > std::chrono::milliseconds(200)) {
+        const bool exporting = replayStudio.Exporting();
+        if ((live || previewLevel) &&
+            (exporting || frameStart - handLightAt > std::chrono::milliseconds(200))) {
             handLightAt = frameStart;
             const glm::vec3 e = camera.EyePosition();
             const int bx = static_cast<int>(std::floor(e.x)), by = static_cast<int>(std::floor(e.y)),
                       bz = static_cast<int>(std::floor(e.z));
             Level& lightLevel = live ? live->NetLevel() : *previewLevel;
-            lightCache.SetDeferRelight(levelRenderer != nullptr);
+            lightCache.SetDeferRelight(levelRenderer != nullptr && !exporting);
+            lightCache.SetUnlimited(exporting);
             const uint8_t packed = lightCache.At(lightLevel, bx, by, bz, frameStart,
                                                  levelRenderer ? levelRenderer->LightingWorkers() : nullptr);
             handSky = ChunkLighting::Result::Sky(packed);

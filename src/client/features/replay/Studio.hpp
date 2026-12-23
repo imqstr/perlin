@@ -181,6 +181,8 @@ namespace perlin::replay {
         void ReleaseCameraInput();
         uint8_t EditorTracks() const;
         void SetStatus(const std::string& text);
+        // Until its shaders are ready, a draw is skipped and a shader pack leaves the built-in look.
+        bool ShadersCompiling() const;
         bool UpdateEditor(ui::Hud& hud, int fbW, int fbH);
         void ExportCloseMenu(ui::Hud& hud, TimePoint now);
         void ExportPollDownload();

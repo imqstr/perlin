@@ -530,7 +530,10 @@ namespace perlin {
         const int camChunkX = static_cast<int>(std::floor(camX / 16.0f)),
                   camChunkZ = static_cast<int>(std::floor(camZ / 16.0f));
         const bool moved = camChunkX != queueCamX || camChunkZ != queueCamZ;
-        const uint64_t nowMs = Level::NowMs();
+        // Meshes wait a moment for neighbours that may still arrive. An export holds the replay at one
+        // instant, so once a pass brings no chunk change there is nothing left to wait for.
+        const bool settled = pace == BuildPace::Export && !dirtyDeferred && this->drained.empty();
+        const uint64_t nowMs = settled ? std::numeric_limits<uint64_t>::max() : Level::NowMs();
         if (drained && !queueForce && !moved && nowMs < queueWakeMs)
             return;
         const bool waking = drained && queueWakeMs && nowMs >= queueWakeMs;

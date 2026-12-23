@@ -99,6 +99,9 @@ namespace perlin {
         }
         bool ShaderSwitchRendererReady() const override;
         void EndShaderSwitch() override;
+        bool PipelinesPending() const override {
+            return gpu.PipelinesPending();
+        }
         bool JavaShaderPackActive() const override {
             return javaActive || jpack != nullptr;
         }
