@@ -1,7 +1,7 @@
 #include "server/packs/ResourcePackManager.hpp"
 
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 
 #include <miniz.h>
 #include <openssl/evp.h>
@@ -181,7 +181,7 @@ namespace perlin::server {
                 ResourcePack pack;
                 std::string error;
                 if (!ReadPack(e.string(), pack, error)) {
-                    LogWarn("Pack " + e.filename().string() + " skipped: " + error);
+                    LogWarn("perlite", "Pack {} skipped: {}", e.filename().string(), error);
                     continue;
                 }
                 if (const fs::path key = fs::path(e.string() + ".key"); fs::is_regular_file(key, ec)) {
@@ -189,13 +189,12 @@ namespace perlin::server {
                     std::getline(in, pack.contentKey);
                 }
                 if (Find(pack.uuid)) {
-                    LogWarn("Pack " + e.filename().string() + " skipped: uuid " + pack.uuid +
-                            " is already loaded");
+                    LogWarn("perlite", "Pack {} skipped: uuid {} is already loaded", e.filename().string(),
+                            pack.uuid);
                     continue;
                 }
-                LogInfo("Resource pack " + pack.name + " " + pack.version + " (" +
-                        std::to_string(pack.archive.size() / 1024) + " KiB)" +
-                        (pack.behavior ? " [behavior]" : ""));
+                Log("perlite", "Resource pack {} {} ({} KiB){}", pack.name, pack.version,
+                    pack.archive.size() / 1024, (pack.behavior ? " [behavior]" : ""));
                 packs.push_back(std::move(pack));
             }
         }

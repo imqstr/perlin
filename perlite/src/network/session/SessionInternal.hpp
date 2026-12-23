@@ -5,7 +5,7 @@
 #include "server/commands/Commands.hpp"
 #include "util/Base64.hpp"
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "server/Server.hpp"
 #include "server/Version.hpp"
 #include "world/crafting/Recipes.hpp"
@@ -397,7 +397,7 @@ namespace perlin::server {
     template <class P> void Session::Send(const P& packet) {
         std::vector<uint8_t> body;
         if (!net::EncodeChecked(packet, body)) {
-            LogWarn(std::string("refusing to send malformed ") + P::kName);
+            LogWarn("perlite", "refusing to send malformed {}", P::kName);
             MalformedSends()++;
             return;
         }

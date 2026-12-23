@@ -1,5 +1,6 @@
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
+#include "util/ThreadName.hpp"
 #include "server/Server.hpp"
 #include "network/Connection.hpp"
 
@@ -80,7 +81,7 @@ namespace perlin::server {
                         dc->send(std::move(msg));
                     }
                 } catch (const std::exception& e) {
-                    LogWarn("NetherNet " + remote + ": send failed: " + e.what());
+                    LogWarn("perlite", "NetherNet {}: send failed: {}", remote, e.what());
                     return false;
                 }
                 return true;
@@ -95,7 +96,7 @@ namespace perlin::server {
                     if (pc)
                         pc->close();
                 } catch (const std::exception& e) {
-                    LogWarn(std::string("nethernet: close failed: ") + e.what());
+                    LogWarn("perlite", "nethernet: close failed: {}", e.what());
                 }
             }
 
@@ -180,7 +181,7 @@ namespace perlin::server {
                     return;
                 }
                 if (!closed.exchange(true)) {
-                    LogInfo(Describe() + ": connection lost (" + why + ")");
+                    Log("perlite", "{}: connection lost ({})", Describe(), why);
                     NetEvent e;
                     e.type = NetEvent::Type::Close;
                     e.connection = shared_from_this();
@@ -228,7 +229,7 @@ namespace perlin::server {
                     error = "nethernet: " + identityNote;
                     return false;
                 }
-                LogInfo("NetherNet identity: " + identityNote + " (sha-256 " + identity.Fingerprint() + ")");
+                Log("perlite", "NetherNet identity: {} (sha-256 {})", identityNote, identity.Fingerprint());
                 if (!signaling.Start(
                         config.bindAddress, config.port,
                         [this](const nethernet::HttpRequest& r) {
@@ -238,7 +239,7 @@ namespace perlin::server {
                     return false;
                 running = true;
                 janitor = std::thread([this] {
-                    SetLogThreadName("NetherNet");
+                    NameThisThread("NetherNet");
                     while (running) {
                         std::this_thread::sleep_for(std::chrono::milliseconds(500));
                         Sweep();
@@ -344,7 +345,7 @@ namespace perlin::server {
                     if (const auto desc = peer->pc->localDescription())
                         return std::string(*desc);
                 } catch (const std::exception& e) {
-                    LogWarn(std::string("nethernet: no local description: ") + e.what());
+                    LogWarn("perlite", "nethernet: no local description: {}", e.what());
                 }
                 return {};
             }
@@ -374,7 +375,7 @@ namespace perlin::server {
                     peer->pc->setRemoteDescription(
                         rtc::Description(StripIdentityLines(req.body), rtc::Description::Type::Offer));
                 } catch (const std::exception& e) {
-                    LogWarn("NetherNet: bad offer from " + remote + ": " + e.what());
+                    LogWarn("perlite", "NetherNet: bad offer from {}: {}", remote, e.what());
                     res.status = 400;
                     res.contentType = "text/plain";
                     res.body = "Negotiation failed";
@@ -382,7 +383,8 @@ namespace perlin::server {
                 }
                 std::string answer = WaitForAnswer(peer);
                 if (answer.empty()) {
-                    LogWarn("NetherNet " + remote + ": no answer could be made (ice gathering failed)");
+                    LogWarn("perlite", "NetherNet {}: no answer could be made (ice gathering failed)",
+                            remote);
                     peer->Close();
                     res.status = 503;
                     res.contentType = "text/plain";
@@ -458,10 +460,10 @@ namespace perlin::server {
                 };
                 std::string error;
                 if (lanDiscovery.Start(nethernet::lan::kPort, networkId, std::move(cb), error))
-                    LogInfo("LAN discovery on UDP port " + std::to_string(nethernet::lan::kPort) +
-                            " (shows under Friends > LAN Games)");
+                    Log("perlite", "LAN discovery on UDP port {} (shows under Friends > LAN Games)",
+                        nethernet::lan::kPort);
                 else
-                    LogWarn(error + "; the server will not show up under LAN Games");
+                    LogWarn("perlite", "{}; the server will not show up under LAN Games", error);
             }
 
             std::string LanServerData() {
@@ -520,13 +522,11 @@ namespace perlin::server {
                     try {
                         existing->pc->addRemoteCandidate(rtc::Candidate(data, "0"));
                     } catch (const std::exception& e) {
-                        LogWarn("LAN " + address + ": bad candidate: " + e.what());
+                        LogWarn("perlite", "LAN {}: bad candidate: {}", address, e.what());
                     }
                 } else if (type == "CONNECTERROR") {
-                    if (existing) {
-                        LogDebug("LAN join from " + address + ": client gave up (error " + data + ")");
+                    if (existing)
                         existing->Close();
-                    }
                 }
             }
 
@@ -544,7 +544,7 @@ namespace perlin::server {
                     peer->pc->setRemoteDescription(
                         rtc::Description(StripIdentityLines(offer), rtc::Description::Type::Offer));
                 } catch (const std::exception& e) {
-                    LogWarn("LAN: bad offer from " + address + ": " + e.what());
+                    LogWarn("perlite", "LAN: bad offer from {}: {}", address, e.what());
                     SignalLan(sender, "CONNECTERROR", connection, "13");
                     return;
                 }
@@ -552,14 +552,13 @@ namespace perlin::server {
                     std::lock_guard lock(mutex);
                     peers[key] = peer;
                 }
-                LogDebug("LAN join request from " + address);
                 // Gathering takes a moment; keep the discovery socket free for the candidates.
                 {
                     std::lock_guard lock(workersMutex);
                     lanBusy++;
                 }
                 std::thread([this, peer, sender, connection] {
-                    SetLogThreadName("LAN");
+                    NameThisThread("LAN");
                     AnswerLan(peer, sender, connection);
                     std::lock_guard lock(workersMutex);
                     lanBusy--;

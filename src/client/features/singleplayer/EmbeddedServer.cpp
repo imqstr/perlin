@@ -3,10 +3,8 @@
 #include "perlite/perlite.h"
 #include "util/Log.hpp"
 
-#include <algorithm>
 #include <atomic>
 #include <condition_variable>
-#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -23,7 +21,6 @@ namespace perlin {
             Handle& operator=(const Handle&) = delete;
         };
 
-        // What the server is doing while it sets up, fed by Perlite's log lines.
         struct Setup {
             std::mutex mutex;
             std::condition_variable changed;
@@ -32,51 +29,7 @@ namespace perlin {
             bool cancelled = false;
             bool paused = false;
             std::string error;
-            std::string text;
-            float progress = -1.0f;
         };
-
-        std::string Plain(const char* text) {
-            std::string out;
-            for (const char* c = text; *c; c++) {
-                if (static_cast<unsigned char>(c[0]) == 0xC2 && static_cast<unsigned char>(c[1]) == 0xA7) {
-                    c += c[2] ? 2 : 1;
-                    continue;
-                }
-                out += *c;
-            }
-            return out;
-        }
-
-        float PercentIn(const std::string& line) {
-            const size_t at = line.find('%');
-            if (at == std::string::npos || at == 0)
-                return -1.0f;
-            size_t begin = at;
-            while (begin > 0 && line[begin - 1] >= '0' && line[begin - 1] <= '9')
-                begin--;
-            if (begin == at)
-                return -1.0f;
-            return std::clamp(std::atoi(line.c_str() + begin) / 100.0f, 0.0f, 1.0f);
-        }
-
-        void OnPerliteLog(int level, const char* text, void* user) {
-            const std::string line = Plain(text ? text : "");
-            if (level >= 3)
-                Log("perlite", "error: {}", line);
-            else if (level == 2)
-                Log("perlite", "warning: {}", line);
-            else
-                Log("perlite", "{}", line);
-            if (level != 1 || line.empty())
-                return;
-            auto* setup = static_cast<Setup*>(user);
-            std::lock_guard lock(setup->mutex);
-            if (setup->phase != Setup::Phase::Starting)
-                return;
-            setup->text = line;
-            setup->progress = PercentIn(line);
-        }
 
         class LoopbackTransport final : public Transport {
         public:
@@ -206,7 +159,6 @@ namespace perlin {
     EmbeddedServer::~EmbeddedServer() {
         Stop();
         impl->Wait();
-        perlite_set_log(nullptr, nullptr);
     }
 
     bool EmbeddedServer::Start(const std::string& dataDir, const std::string& configJson,
@@ -224,8 +176,6 @@ namespace perlin {
         Stop();
         auto setup = std::make_shared<Setup>();
         setup->phase = Setup::Phase::Starting;
-        setup->text = "Starting the server";
-        perlite_set_log(&OnPerliteLog, setup.get());
         impl->setup = setup;
         impl->running = true;
         impl->Then([setup, dataDir, configJson] {
@@ -278,10 +228,8 @@ namespace perlin {
         std::lock_guard lock(impl->setup->mutex);
         SetupStatus s;
         s.starting = impl->setup->phase == Setup::Phase::Starting;
-        if (s.starting) {
-            s.text = impl->setup->text;
-            s.progress = impl->setup->progress;
-        }
+        if (s.starting)
+            s.text = "Starting the server";
         return s;
     }
 

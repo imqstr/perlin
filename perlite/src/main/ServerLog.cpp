@@ -1,9 +1,10 @@
-#include "common/Log.hpp"
+#include "main/ServerLog.hpp"
+#include "util/Log.hpp"
 #include "util/Strings.hpp"
+#include "util/ThreadName.hpp"
 
 #include <miniz.h>
 
-#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -14,12 +15,8 @@
 
 namespace perlin::server {
     namespace {
-        std::mutex g_mutex;
-        LogSink g_sink;
-        std::FILE* g_file = nullptr;
-        std::atomic<bool> g_debug{false};
-        thread_local std::string* g_capture = nullptr;
-        thread_local std::string g_threadName;
+        std::mutex mutex;
+        std::FILE* file = nullptr;
 
         std::tm LocalTime(std::time_t t) {
             std::tm out{};
@@ -57,29 +54,28 @@ namespace perlin::server {
                     out.put(static_cast<char>(v >> (8 * i)));
             return out.good();
         }
+
+        void WriteServerLine(LogLevel level, std::string_view, std::string_view text) {
+            constexpr const char* kNames[] = {"INFO", "WARN", "ERROR"};
+            const std::tm now =
+                LocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
+            char stamp[16];
+            std::strftime(stamp, sizeof stamp, "%H:%M:%S", &now);
+            const std::string line = "[" + std::string(stamp) + "] [" +
+                                     (ThreadName().empty() ? std::string("Worker") : ThreadName()) + "/" +
+                                     kNames[static_cast<int>(level)] + "]: " + str::StripFormatting(text) +
+                                     "\n";
+            std::lock_guard lock(mutex);
+            for (std::FILE* out : {level == LogLevel::Info ? stdout : stderr, file}) {
+                if (out) {
+                    std::fwrite(line.data(), 1, line.size(), out);
+                    std::fflush(out);
+                }
+            }
+        }
     }
 
-    LogCapture::LogCapture() : previous(g_capture) {
-        g_capture = &text;
-    }
-    LogCapture::~LogCapture() {
-        g_capture = previous;
-    }
-
-    void SetLogSink(LogSink sink) {
-        std::lock_guard lock(g_mutex);
-        g_sink = std::move(sink);
-    }
-
-    void SetLogThreadName(const std::string& name) {
-        g_threadName = name;
-    }
-
-    void SetDebugLogging(bool on) {
-        g_debug = on;
-    }
-
-    bool OpenLogFile(const std::string& dir) {
+    void StartServerLog(const std::string& dir) {
         namespace fs = std::filesystem;
         std::error_code ec;
         fs::create_directories(dir, ec);
@@ -101,47 +97,7 @@ namespace perlin::server {
                 break;
             }
         }
-        std::lock_guard lock(g_mutex);
-        if (g_file)
-            std::fclose(g_file);
-        g_file = std::fopen(latest.string().c_str(), "ab");
-        return g_file != nullptr;
-    }
-
-    void CloseLogFile() {
-        std::lock_guard lock(g_mutex);
-        if (g_file)
-            std::fclose(g_file);
-        g_file = nullptr;
-    }
-
-    void Log(LogLevel level, const std::string& text) {
-        if (level == LogLevel::Debug && !g_debug)
-            return;
-        if (g_capture && level == LogLevel::Info) {
-            *g_capture += str::StripFormatting(text);
-            *g_capture += '\n';
-            return;
-        }
-        std::lock_guard lock(g_mutex);
-        if (g_sink) {
-            g_sink(level, text);
-            return;
-        }
-        static const char* names[] = {"DEBUG", "INFO", "WARN", "ERROR"};
-        const std::tm now = LocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
-        char stamp[16];
-        std::strftime(stamp, sizeof stamp, "%H:%M:%S", &now);
-        const std::string& thread = g_threadName.empty() ? std::string("Worker") : g_threadName;
-        const std::string plain = str::StripFormatting(text);
-        std::FILE* console = level >= LogLevel::Warn ? stderr : stdout;
-        std::fprintf(console, "[%s] [%s/%s]: %s\n", stamp, thread.c_str(), names[static_cast<int>(level)],
-                     plain.c_str());
-        std::fflush(console);
-        if (g_file) {
-            std::fprintf(g_file, "[%s] [%s/%s]: %s\n", stamp, thread.c_str(), names[static_cast<int>(level)],
-                         plain.c_str());
-            std::fflush(g_file);
-        }
+        file = std::fopen(latest.string().c_str(), "ab");
+        logSink = WriteServerLine;
     }
 }

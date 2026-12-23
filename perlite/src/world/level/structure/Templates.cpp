@@ -1,7 +1,7 @@
 #include "world/level/structure/Templates.hpp"
 
 #include "util/FileIo.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "world/level/structure/JavaNbt.hpp"
 
 #include <algorithm>
@@ -45,7 +45,7 @@ namespace perlin::server::structure {
                 fs::is_directory(p / "igloo", ec))
                 return std::make_shared<TemplateStore>(p.string());
         if (!configured.empty())
-            LogWarn("perlite-structure-pack: no structure templates in " + configured);
+            LogWarn("perlite", "perlite-structure-pack: no structure templates in {}", configured);
         return nullptr;
     }
 

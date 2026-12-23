@@ -2,7 +2,7 @@
 #include "server/ViewDistance.hpp"
 
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "util/Strings.hpp"
 #include "util/JsonText.hpp"
 #include "util/FileIo.hpp"
@@ -625,13 +625,13 @@ namespace perlin::server {
                 continue;
             const size_t eq = line.find('=');
             if (eq == std::string::npos) {
-                LogWarn(path + ": ignored line without '=': " + line);
+                LogWarn("perlite", "{}: ignored line without '=': {}", path, line);
                 continue;
             }
             std::string warning;
             c.SetProperty(str::Trim(line.substr(0, eq)), line.substr(eq + 1), &warning);
             if (!warning.empty())
-                LogWarn(path + ": " + warning);
+                LogWarn("perlite", "{}: {}", path, warning);
         }
         return c;
     }

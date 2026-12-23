@@ -1,4 +1,4 @@
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "server/Server.hpp"
 #include "world/level/end/DragonFight.hpp"
 #include "world/level/block/BlockCatalog.hpp"
@@ -274,7 +274,7 @@ namespace perlin::server {
         SendWorldState(who);
         HookDimensionChange(who, from, dimension);
         static const char* kNames[] = {"overworld", "the_nether", "the_end", "custom dimension"};
-        LogInfo(who.Name() + " went to the " + kNames[dimension]);
+        Log("perlite", "{} went to the {}", who.Name(), kNames[dimension]);
     }
 
     void Server::BuildEndPlatform() {

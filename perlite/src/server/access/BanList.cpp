@@ -1,7 +1,7 @@
 #include "server/access/BanList.hpp"
 
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -51,7 +51,7 @@ namespace perlin::server {
         const auto document = json::Document::Parse(text.str());
         const json::View root = json::Root(document);
         if (!document || !root.isArray()) {
-            LogWarn(path + " is not a json array; ignoring it");
+            LogWarn("perlite", "{} is not a json array; ignoring it", path);
             return;
         }
         for (json::View e : root.items()) {

@@ -14,6 +14,7 @@
 #include <queue>
 #include "util/RenderWorkerBudget.hpp"
 #include "util/Platform.hpp"
+#include "util/ThreadName.hpp"
 #include <thread>
 #include <span>
 #include <vector>
@@ -92,19 +93,6 @@ namespace perlin {
         }();
         if (choice.count >= 2)
             sched_setaffinity(0, sizeof(choice.set), &choice.set);
-#endif
-    }
-
-    inline void NameThisThread(const char* name) {
-#if defined(__linux__) || defined(__ANDROID__)
-        char shortName[16] = {};
-        for (int i = 0; i < 15 && name[i]; i++)
-            shortName[i] = name[i];
-        pthread_setname_np(pthread_self(), shortName);
-#elif defined(__APPLE__)
-        pthread_setname_np(name);
-#else
-        (void)name;
 #endif
     }
 

@@ -1,5 +1,7 @@
 #include "server/Config.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
+#include "util/ThreadName.hpp"
+#include "main/ServerLog.hpp"
 #include "server/Server.hpp"
 #include "server/Version.hpp"
 #include "util/TaskGroup.hpp"
@@ -27,6 +29,10 @@
 #include <thread>
 
 using namespace perlin::server;
+using perlin::Log;
+using perlin::LogError;
+using perlin::LogWarn;
+using perlin::NameThisThread;
 
 namespace {
     std::atomic<Server*> g_server{nullptr};
@@ -42,7 +48,7 @@ namespace {
     void OnCrash(int sig) {
         std::signal(sig, SIG_DFL);
         if (Server* s = g_server.load()) {
-            LogError(std::string("Crashed (signal ") + std::to_string(sig) + ")");
+            LogError("perlite", "Crashed (signal {})", sig);
             s->EmergencySave();
         }
         std::raise(sig);
@@ -50,7 +56,7 @@ namespace {
 
     [[noreturn]] void OnTerminate() {
         if (Server* s = g_server.load()) {
-            LogError("Crashed (uncaught exception)");
+            LogError("perlite", "Crashed (uncaught exception)");
             s->EmergencySave();
         }
         std::abort();
@@ -73,7 +79,7 @@ namespace {
 
     LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS*) {
         if (Server* s = g_server.load()) {
-            LogError("Crashed (unhandled exception)");
+            LogError("perlite", "Crashed (unhandled exception)");
             s->EmergencySave();
         }
         return EXCEPTION_CONTINUE_SEARCH;
@@ -108,11 +114,11 @@ int main(int argc, char** argv) {
         }
     }
     std::filesystem::create_directories(dir);
-    SetLogThreadName("Server thread");
-    OpenLogFile(dir + "/logs");
-    LogInfo(std::string("Starting Minecraft: Bedrock Edition server version ") + detail::kGameVersion +
-            " (protocol " + std::to_string(detail::kProtocol) + ")");
-    LogInfo("Loading properties");
+    NameThisThread("Server thread");
+    StartServerLog(dir + "/logs");
+    Log("perlite", "Starting Minecraft: Bedrock Edition server version {} (protocol {})",
+        detail::kGameVersion, detail::kProtocol);
+    Log("perlite", "Loading properties");
 
     const std::string propsPath = dir + "/server.properties";
     const bool hadProps = std::filesystem::exists(propsPath);
@@ -120,15 +126,15 @@ int main(int argc, char** argv) {
     std::string error;
     ServerConfig config = ServerConfig::LoadDirectory(dir, &error);
     if (!error.empty()) {
-        LogError(error);
+        LogError("perlite", "{}", error);
         return 2;
     }
     if (!hadProps && !hadLegacy) {
         config = ServerConfig::FirstRun();
         if (config.SaveProperties(propsPath))
-            LogInfo("No server.properties found, wrote the default one to " + propsPath);
+            Log("perlite", "No server.properties found, wrote the default one to {}", propsPath);
         else
-            LogWarn("Could not write " + propsPath + "; starting with the default settings");
+            LogWarn("perlite", "Could not write {}; starting with the default settings", propsPath);
     }
     config.dataDir = dir;
     config.nethernet = true;
@@ -147,7 +153,7 @@ int main(int argc, char** argv) {
 
     Server server(config);
     if (!server.Start(error)) {
-        LogError("Cannot start: " + error);
+        LogError("perlite", "Cannot start: {}", error);
         return 1;
     }
     g_server = &server;
@@ -173,7 +179,7 @@ int main(int argc, char** argv) {
     };
     const auto input = std::make_shared<ConsoleInput>();
     std::thread([input] {
-        SetLogThreadName("Console");
+        NameThisThread("Console");
         std::string line;
         while (std::getline(std::cin, line)) {
             std::lock_guard lock(input->mutex);

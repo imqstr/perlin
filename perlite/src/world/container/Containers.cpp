@@ -3,7 +3,7 @@
 #include "world/actor/mob/MobRegistry.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "server/Server.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "util/Json.hpp"
 #include "world/inventory/ItemNbt.hpp"
 #include "world/loot/BedrockLoot.hpp"
@@ -1798,7 +1798,7 @@ namespace perlin::server {
                     continue;
                 }
                 if (!EnsureLootTable(config, e.text)) {
-                    LogWarn("No supported loot table for generated container: " + e.text);
+                    LogWarn("perlite", "No supported loot table for generated container: {}", e.text);
                     blockEntityChunks.insert({dimension, pos.x, pos.z});
                     continue;
                 }
@@ -1872,8 +1872,7 @@ namespace perlin::server {
                     SetBlockIn(kOverworld, tx, y, tz, torch);
             }
             extras.push_back({GeneratedExtra::Loot, x, y, z, "chests/spawn_bonus_chest"});
-            LogInfo("Bonus chest at " + std::to_string(x) + ", " + std::to_string(y) + ", " +
-                    std::to_string(z));
+            Log("perlite", "Bonus chest at {}, {}, {}", x, y, z);
             return;
         }
     }

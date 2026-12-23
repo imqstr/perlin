@@ -1,6 +1,6 @@
 #include "world/level/levelgen/Generator.hpp"
 
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 

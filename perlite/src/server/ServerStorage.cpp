@@ -5,7 +5,7 @@
 #include <atomic>
 #include <fstream>
 
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "world/level/storage/WorldStorage.hpp"
 
 #include <chrono>
@@ -18,7 +18,8 @@ namespace perlin::server {
         if (config.worldStorage != "leveldb" || config.dataDir.empty())
             return true;
         if (!LevelDb::Available()) {
-            LogWarn("This build cannot save worlds (no LevelDB); the world is kept in memory only");
+            LogWarn("perlite",
+                    "This build cannot save worlds (no LevelDB); the world is kept in memory only");
             return true;
         }
         std::string name = !config.worldFolder.empty() ? config.worldFolder
@@ -48,6 +49,7 @@ namespace perlin::server {
             else {
                 if (info.perliteGenerator == "vanilla")
                     LogWarn(
+                        "perlite",
                         "World contains legacy Java-derived chunks; new chunks use Bedrock terrain. Back up the world before exploring new areas.");
                 config.generator = "bedrock";
             }
@@ -83,11 +85,11 @@ namespace perlin::server {
                 if (auto it = gameRules.find(rule); it != gameRules.end() && !it->second.boolean)
                     it->second.value = value;
             levelLoaded = true;
-            LogInfo("Loaded world '" + info.name + "' from " + dir.string() + " (seed " +
-                    std::to_string(static_cast<int64_t>(config.seed)) + ")");
+            Log("perlite", "Loaded world '{}' from {} (seed {})", info.name, dir.string(),
+                static_cast<int64_t>(config.seed));
         } else {
-            LogInfo("Creating a new world in " + dir.string() + " (seed " +
-                    std::to_string(static_cast<int64_t>(config.seed)) + ")");
+            Log("perlite", "Creating a new world in {} (seed {})", dir.string(),
+                static_cast<int64_t>(config.seed));
         }
         storage = std::move(world);
         LoadPortals();
@@ -158,8 +160,8 @@ namespace perlin::server {
             return;
         const auto began = std::chrono::steady_clock::now();
         if (announce) {
-            LogInfo("Saving players");
-            LogInfo("Saving chunks for level '" + config.levelName + "'/minecraft:overworld");
+            Log("perlite", "Saving players");
+            Log("perlite", "Saving chunks for level '{}'/minecraft:overworld", config.levelName);
         }
         for (Session* s : InGamePlayers())
             SavePlayer(*s);
@@ -178,15 +180,13 @@ namespace perlin::server {
         storage->SaveLevel(CurrentLevelInfo());
         std::string error;
         if (!storage->Flush(&error) && !error.empty())
-            LogError("Saving the world failed: " + error);
+            LogError("perlite", "Saving the world failed: {}", error);
         lastSave = std::chrono::steady_clock::now();
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(lastSave - began).count();
         const std::string summary = "All chunks are saved (" + std::to_string(chunksSaved) + " chunks, " +
                                     std::to_string(ms) + " ms)";
         if (announce)
-            LogInfo(summary);
-        else if (chunksSaved > 0)
-            LogDebug("Autosave: " + summary);
+            Log("perlite", "{}", summary);
     }
 
     // Last-chance save when the process is about to die (a crash, or the console window closing):
@@ -196,9 +196,9 @@ namespace perlin::server {
         if (!storage || once.exchange(true))
             return;
         try {
-            LogWarn("Saving the world before exiting");
+            LogWarn("perlite", "Saving the world before exiting");
             SaveWorld(true);
-            LogInfo("World saved");
+            Log("perlite", "World saved");
         } catch (...) {}
     }
 
@@ -226,7 +226,7 @@ namespace perlin::server {
     void Server::CloseWorld() {
         if (!storage)
             return;
-        LogInfo("Saving worlds");
+        Log("perlite", "Saving worlds");
         SaveWorld(true);
         if (chunks)
             chunks->SetStore(nullptr);

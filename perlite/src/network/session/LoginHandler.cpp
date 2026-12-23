@@ -18,8 +18,8 @@ namespace perlin::server {
             std::vector<uint8_t> out;
             net::EncodeChecked(p, out);
             SendImmediate(proto::PlayStatusPacket::kId, out);
-            LogInfo(connection->Describe() + ": protocol " + std::to_string(req.clientProtocol) +
-                    " rejected (server speaks " + std::to_string(kProtocol) + ")");
+            Log("perlite", "{}: protocol {} rejected (server speaks {})", connection->Describe(),
+                req.clientProtocol, kProtocol);
             Close();
             return;
         }
@@ -44,7 +44,7 @@ namespace perlin::server {
             login.tokens.identity, login.tokens.client,
             server.Config().authRootKeys.empty() ? auth::DefaultRootKeys() : server.Config().authRootKeys);
         if (!login2.chainValid) {
-            LogWarn(connection->Describe() + ": login rejected: " + login2.error);
+            LogWarn("perlite", "{}: login rejected: {}", connection->Describe(), login2.error);
             Kick("Invalid login");
             return;
         }
@@ -58,7 +58,7 @@ namespace perlin::server {
                 why.clear();
             }
             if (!why.empty()) {
-                LogInfo(connection->Describe() + ": refused: " + why);
+                Log("perlite", "{}: refused: {}", connection->Describe(), why);
                 proto::DisconnectPacket d;
                 d.reason = proto::DisconnectFailReason::NotAuthenticated;
                 d.message = "This server requires you to be signed in to Xbox Live";
@@ -104,22 +104,22 @@ namespace perlin::server {
         creative = gameMode == 1;
 
         if (server.Config().whitelist && !server.Config().loopbackOnly && !server.IsWhitelisted(name, xuid)) {
-            LogInfo(name + " refused: not on the allowlist");
+            Log("perlite", "{} refused: not on the allowlist", name);
             Kick("disconnectionScreen.notAllowed");
             return;
         }
         if (!server.Config().loopbackOnly && server.IpBans().Contains(connection->RemoteIp())) {
-            LogInfo(name + " refused: address " + connection->RemoteIp() + " is banned");
+            Log("perlite", "{} refused: address {} is banned", name, connection->RemoteIp());
             Kick("You are banned from this server.");
             return;
         }
         if (server.IsBanned(name, xuid) && !server.Config().loopbackOnly) {
-            LogInfo(name + " refused: banned");
+            Log("perlite", "{} refused: banned", name);
             Kick("You are banned from this server.");
             return;
         }
         if (std::string reason; server.HookPreLogin(*this, reason)) {
-            LogInfo(name + " refused by a plugin");
+            Log("perlite", "{} refused by a plugin", name);
             Kick(reason.empty() ? "disconnectionScreen.noReason" : reason);
             return;
         }
@@ -137,12 +137,12 @@ namespace perlin::server {
         }
 
         clientKey = login2.clientKey;
-        LogInfo("UUID of player " + name + " is " + uuidText);
+        Log("perlite", "UUID of player {} is {}", name, uuidText);
         if (server.Config().networkEncryption && (!connection->Local() || server.Config().encryptLocal) &&
             !clientKey.empty()) {
             std::string token, why;
             if (!cipher.PrepareServerHandshake(clientKey, token, why)) {
-                LogWarn(name + ": encryption handshake failed: " + why);
+                LogWarn("perlite", "{}: encryption handshake failed: {}", name, why);
                 Kick("disconnectionScreen.notAuthenticated");
                 return;
             }

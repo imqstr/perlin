@@ -1,6 +1,7 @@
 #include "network/nethernet/LanDiscovery.hpp"
 
-#include "common/Log.hpp"
+#include "util/Log.hpp"
+#include "util/ThreadName.hpp"
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -346,7 +347,7 @@ namespace perlin::server::nethernet {
         }
         running = true;
         thread = std::thread([this] {
-            SetLogThreadName("LAN");
+            NameThisThread("LAN");
             Loop();
         });
         return true;
@@ -401,7 +402,7 @@ namespace perlin::server::nethernet {
                     Handle(buf.substr(0, static_cast<size_t>(n)),
                            std::string(reinterpret_cast<const char*>(&from), sizeof(from)));
                 } catch (const std::exception& e) {
-                    LogWarn(std::string("lan discovery: ") + e.what());
+                    LogWarn("perlite", "lan discovery: {}", e.what());
                 }
             }
         }

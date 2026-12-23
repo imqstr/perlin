@@ -12,11 +12,10 @@ namespace perlin::server {
         const int oldRadius = radius;
         radius = GrantViewDistance(req.chunkRadius, server.Config().viewDistance);
         if (radius != oldRadius)
-            LogInfo("Chunk radius requested " + std::to_string(req.chunkRadius) + ", granted " +
-                    std::to_string(radius) + " (server maximum " +
-                    (server.Config().viewDistance == 0 ? std::string("auto")
-                                                       : std::to_string(server.Config().viewDistance)) +
-                    ")");
+            Log("perlite", "Chunk radius requested {}, granted {} (server maximum {})", req.chunkRadius,
+                radius,
+                (server.Config().viewDistance == 0 ? std::string("auto")
+                                                   : std::to_string(server.Config().viewDistance)));
         proto::ChunkRadiusUpdatePacket reply;
         reply.chunkRadius = radius;
         Send(reply);
@@ -151,7 +150,7 @@ namespace perlin::server {
         if (entry.sealedVersion != entry.payloadVersion || entry.sealedSettings != settings) {
             std::vector<uint8_t> body;
             if (!net::EncodeChecked(build(), body)) {
-                LogWarn("refusing to send malformed level_chunk");
+                LogWarn("perlite", "refusing to send malformed level_chunk");
                 return;
             }
             std::vector<uint8_t> content;

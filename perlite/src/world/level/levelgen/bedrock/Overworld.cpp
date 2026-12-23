@@ -1,6 +1,6 @@
 #include "world/level/levelgen/bedrock/Overworld.hpp"
 
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "world/level/levelgen/bedrock/Spawn.hpp"
 #include "world/level/levelgen/vanilla/BiomeData.hpp"
 
@@ -53,8 +53,8 @@ namespace perlin::server::bedrock {
         b->caches = std::make_unique<Caches>();
         (void)BiomeTree::Overworld();
         b->features = std::make_unique<FeatureDecorator>(b->seed, *pack);
-        LogInfo("Bedrock feature rules: " + std::to_string(b->FeatureRuleCount()) + " supported, " +
-                std::to_string(b->UnsupportedFeatureRuleCount()) + " unsupported");
+        Log("perlite", "Bedrock feature rules: {} supported, {} unsupported", b->FeatureRuleCount(),
+            b->UnsupportedFeatureRuleCount());
         if (config.generateStructures) {
             auto store = structure::TemplateStore::Find(config.referencePack, config.dataDir);
             structure::WorldProbe probe;

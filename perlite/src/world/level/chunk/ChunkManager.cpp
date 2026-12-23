@@ -1,4 +1,5 @@
-#include "common/Log.hpp"
+#include "util/Log.hpp"
+#include "util/ThreadName.hpp"
 #include "server/ViewDistance.hpp"
 #include <cstdlib>
 #include "world/level/chunk/ChunkManager.hpp"
@@ -50,7 +51,7 @@ namespace perlin::server {
         }
         for (size_t i = 0; i < threads; i++)
             workers.emplace_back([this, n = workers.size() + 1] {
-                SetLogThreadName("Worker-Main-" + std::to_string(n));
+                NameThisThread("Worker-Main-" + std::to_string(n));
                 Worker();
             });
     }

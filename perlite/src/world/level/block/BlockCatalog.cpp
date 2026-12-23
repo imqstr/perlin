@@ -2,7 +2,7 @@
 
 #include "protocol/NbtWriter.hpp"
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "util/FileIo.hpp"
 
 #include <algorithm>

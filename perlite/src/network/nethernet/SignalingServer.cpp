@@ -1,6 +1,7 @@
 #include "network/nethernet/SignalingServer.hpp"
 
-#include "common/Log.hpp"
+#include "util/Log.hpp"
+#include "util/ThreadName.hpp"
 #include "util/Strings.hpp"
 
 #include <algorithm>
@@ -260,7 +261,7 @@ namespace perlin::server::nethernet {
         }
         running = true;
         acceptThread = std::thread([this] {
-            SetLogThreadName("Signalling");
+            NameThisThread("Signalling");
             AcceptLoop();
         });
         return true;
@@ -309,7 +310,7 @@ namespace perlin::server::nethernet {
                 clients++;
             }
             std::thread([this, c] {
-                SetLogThreadName("Signalling");
+                NameThisThread("Signalling");
                 Serve(static_cast<intptr_t>(c));
                 std::lock_guard lock(clientsMutex);
                 clients--;
@@ -436,7 +437,7 @@ namespace perlin::server::nethernet {
                 try {
                     response = handler(request);
                 } catch (const std::exception& e) {
-                    LogWarn(std::string("nethernet signalling: ") + e.what());
+                    LogWarn("perlite", "nethernet signalling: {}", e.what());
                     response.status = 500;
                     response.contentType = "text/plain";
                     response.body = "Internal error";

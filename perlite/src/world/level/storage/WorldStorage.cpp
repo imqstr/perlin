@@ -1,7 +1,7 @@
 #include "world/level/storage/WorldStorage.hpp"
 
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/level/levelgen/vanilla/VanillaSurface.hpp"
 
@@ -450,8 +450,8 @@ namespace perlin::server {
             bool isUniform = false;
             bool hasLiquid = false;
             if (!DecodeSubChunk(value, cells.data(), uniform, isUniform, liquidCells.data(), &hasLiquid)) {
-                LogWarn("Invalid subchunk storage in chunk " + std::to_string(pos.x) + "," +
-                        std::to_string(pos.z) + " section " + std::to_string(yIndex));
+                LogWarn("perlite", "Invalid subchunk storage in chunk {},{} section {}", pos.x, pos.z,
+                        yIndex);
                 out.FillSection(section, BlockRegistry::kAir);
                 out.SetLiquidSection(section, nullptr);
                 continue;
@@ -463,8 +463,7 @@ namespace perlin::server {
                 out.SetSection(section, cells.data());
         }
         if (db.Get(ChunkKey(dimension, pos, kTagData3D), value) && !DecodeBiomeData(value, dimension, out))
-            LogWarn("Invalid Data3D biome storage in chunk " + std::to_string(pos.x) + "," +
-                    std::to_string(pos.z));
+            LogWarn("perlite", "Invalid Data3D biome storage in chunk {},{}", pos.x, pos.z);
         return true;
     }
 
@@ -787,7 +786,7 @@ namespace perlin::server {
         std::vector<uint8_t> bytes;
         nbt::Write(data, nbt::Encoding::LittleEndian, bytes);
         if (bytes.size() > 64 * 1024 * 1024) {
-            LogError("Actor snapshot exceeds 64 MiB; preserving the previous saved snapshot");
+            LogError("perlite", "Actor snapshot exceeds 64 MiB; preserving the previous saved snapshot");
             return;
         }
         db.Put("perlite:actors:v1:" + std::to_string(dimension), Bytes(bytes));

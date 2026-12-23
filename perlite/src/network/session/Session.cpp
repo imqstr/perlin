@@ -24,8 +24,7 @@ namespace perlin::server {
             return;
         const ServerConfig& cfg = server.Config();
         if (cfg.debugLogPackets && state != State::InGame)
-            LogInfo(name + " <- packet " + std::to_string(id) + " (" + std::to_string(body.size()) +
-                    " bytes)");
+            Log("perlite", "{} <- packet {} ({} bytes)", name, id, body.size());
         BatchCodec::AppendPacket(outgoing, id, body);
     }
 
@@ -82,14 +81,14 @@ namespace perlin::server {
         std::vector<uint8_t> plain;
         if (cipher.Active()) {
             if (!cipher.Decrypt(wire, plain)) {
-                LogWarn(connection->Describe() + ": batch failed its checksum, closing");
+                LogWarn("perlite", "{}: batch failed its checksum, closing", connection->Describe());
                 Close();
                 return;
             }
             wire = plain;
         }
         if (!codec.Open(wire, content)) {
-            LogWarn(connection->Describe() + ": corrupt batch, closing");
+            LogWarn("perlite", "{}: corrupt batch, closing", connection->Describe());
             Close();
             return;
         }
@@ -101,8 +100,8 @@ namespace perlin::server {
                 rateCount = 0;
             }
             if (rateStrikes >= 3) {
-                LogWarn((name.empty() ? connection->Describe() : name) +
-                        " sent too many packets, disconnecting");
+                LogWarn("perlite", "{} sent too many packets, disconnecting",
+                        (name.empty() ? connection->Describe() : name));
                 Kick("disconnectionScreen.badPacket");
                 return;
             }
@@ -113,7 +112,7 @@ namespace perlin::server {
                 Dispatch(id, body);
         });
         if (!ok) {
-            LogWarn(connection->Describe() + ": truncated batch, closing");
+            LogWarn("perlite", "{}: truncated batch, closing", connection->Describe());
             Close();
         }
     }
@@ -121,8 +120,7 @@ namespace perlin::server {
     void Session::Dispatch(uint32_t id, std::span<const uint8_t> body) {
         const std::string who = name.empty() ? connection->Describe() : name;
         if (server.Config().debugLogPackets && state != State::InGame)
-            LogInfo(who + " -> packet " + std::to_string(id) + " (" + std::to_string(body.size()) +
-                    " bytes)");
+            Log("perlite", "{} -> packet {} ({} bytes)", who, id, body.size());
         // A private host pause freezes gameplay, not the transport. Process
         // chunk-radius changes and keepalives even with the menu open. Input
         // queued before the pause event was already processed in order.
@@ -147,18 +145,18 @@ namespace perlin::server {
             // The client could not read a packet we sent; it names the packet and the reason.
             proto::PacketViolationWarningPacket w;
             if (Decode(body, w))
-                LogWarn(who + ": client rejected packet " + std::to_string(w.packetId) + " (type " +
-                        std::to_string(static_cast<int>(w.violationType)) + ", severity " +
-                        std::to_string(static_cast<int>(w.severity)) + "): " + w.reason);
+                LogWarn("perlite", "{}: client rejected packet {} (type {}, severity {}): {}", who,
+                        w.packetId, static_cast<int>(w.violationType), static_cast<int>(w.severity),
+                        w.reason);
             else
-                LogWarn(who + ": client sent a packet violation warning");
+                LogWarn("perlite", "{}: client sent a packet violation warning", who);
             break;
         }
         case proto::DisconnectPacket::kId: {
             proto::DisconnectPacket d;
             if (Decode(body, d))
-                LogInfo(who + " disconnected: reason " + std::to_string(static_cast<int>(d.reason)) +
-                        (d.message.empty() ? std::string() : " \"" + d.message + "\""));
+                Log("perlite", "{} disconnected: reason {}{}", who, static_cast<int>(d.reason),
+                    (d.message.empty() ? std::string() : " \"" + d.message + "\""));
             break;
         }
         case proto::RequestNetworkSettingsPacket::kId:
@@ -292,14 +290,15 @@ namespace perlin::server {
             (state != State::InGame && now - stateSince > kLoginTimeout)) {
             leaveReason = "Timed out";
             if (state != State::InGame)
-                LogInfo((name.empty() ? connection->Describe() : name) + " lost connection: Timed out");
+                Log("perlite", "{} lost connection: Timed out",
+                    (name.empty() ? connection->Describe() : name));
             Close();
             return;
         }
         const uint32_t idleMinutes = server.Config().idleTimeoutMinutes;
         if (idleMinutes > 0 && state == State::InGame && !server.Config().loopbackOnly &&
             now - lastActive > std::chrono::minutes(idleMinutes)) {
-            LogInfo(name + " kicked: idle for " + std::to_string(idleMinutes) + " minutes");
+            Log("perlite", "{} kicked: idle for {} minutes", name, idleMinutes);
             leaveReason = "Kicked for being idle";
             Kick("disconnectionScreen.idleTimeout");
             return;

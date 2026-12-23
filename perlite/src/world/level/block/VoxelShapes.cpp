@@ -4,7 +4,7 @@
 
 #include "util/FileIo.hpp"
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -169,7 +169,7 @@ namespace perlin::server {
             byName[identifier] = std::move(boxes);
         }
         if (failed)
-            LogWarn("Vanilla behavior pack: " + std::to_string(failed) + " shape file(s) could not be read");
+            LogWarn("perlite", "Vanilla behavior pack: {} shape file(s) could not be read", failed);
         for (const auto& [name, boxes] : byName) {
             packet.nameMap.push_back({name, static_cast<uint16_t>(packet.shapes.size())});
             packet.shapes.push_back(ToCells(boxes));

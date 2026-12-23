@@ -54,7 +54,6 @@ include(PerliteProtocol)
 include(PerliteBedrockData)
 
 set(PERLITE_SOURCES
-    src/common/Log.cpp
     src/embed/CApi.cpp
     src/network/Batch.cpp
     src/network/Connection.cpp
@@ -268,7 +267,7 @@ if(PERLITE_BUILD_SHARED)
 endif()
 
 if(PERLITE_BUILD_EXE)
-    add_executable(perlite src/main/Main.cpp)
+    add_executable(perlite src/main/Main.cpp src/main/ServerLog.cpp)
     target_include_directories(perlite PRIVATE src include ${PERLIN_API_INCLUDE_DIRS})
     target_link_libraries(perlite PRIVATE perlite_core perlin_common perlite_protocol miniz)
     if(UNIX AND NOT APPLE)

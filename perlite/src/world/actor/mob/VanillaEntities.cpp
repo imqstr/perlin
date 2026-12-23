@@ -3,7 +3,7 @@
 
 #include "util/FileIo.hpp"
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "util/Strings.hpp"
 
 #include <algorithm>
@@ -463,7 +463,7 @@ namespace perlin::server {
             entities[entity.identifier] = std::move(entity);
         }
         if (failed)
-            LogWarn("Vanilla behavior pack: " + std::to_string(failed) + " entity file(s) could not be read");
+            LogWarn("perlite", "Vanilla behavior pack: {} entity file(s) could not be read", failed);
         return entities.size();
     }
 

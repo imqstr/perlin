@@ -2,7 +2,7 @@
 
 #include "server/commands/Commands.hpp"
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "server/Server.hpp"
 #include "world/actor/mob/MobDef.hpp"
 #include "world/level/block/BlockCatalog.hpp"

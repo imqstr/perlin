@@ -1,5 +1,5 @@
 #include "server/commands/Commands.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "server/Server.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -127,17 +127,11 @@ namespace perlin::server {
     }
 
     int Server::RunExecute(Session* from, const std::string& args) {
-        const auto fail = [from](const std::string& m) {
-            if (from)
-                from->SendRaw("§c" + m);
-            else
-                LogInfo(m);
+        const auto fail = [this, from](const std::string& m) {
+            Reply(from, "§c" + m);
         };
-        const auto say = [from](const std::string& m) {
-            if (from)
-                from->SendRaw(m);
-            else
-                LogInfo(m);
+        const auto say = [this, from](const std::string& m) {
+            Reply(from, m);
         };
         std::vector<size_t> starts;
         const std::vector<std::string> t = Tokenize(args, starts);

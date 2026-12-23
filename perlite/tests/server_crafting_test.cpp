@@ -1,5 +1,5 @@
 #include "test_util.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "server/Server.hpp"
 #include "world/crafting/Recipes.hpp"
 #include "world/inventory/ItemNbt.hpp"
@@ -203,8 +203,6 @@ static void OrdinaryCrafting(bool pack) {
 int main(int argc, char** argv) {
     namespace fs = std::filesystem;
     const bool pack = argc > 1 && std::string(argv[1]) == "--pack";
-    if (pack)
-        SetDebugLogging(true);
     ServerConfig cfg;
     cfg.generator = "flat";
     cfg.loopbackOnly = true;

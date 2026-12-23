@@ -20,7 +20,7 @@
 
 #include "network/auth/LoginVerifier.hpp"
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "world/actor/ActorManager.hpp"
@@ -82,27 +82,27 @@ namespace perlin::server {
         const auto startClock = std::chrono::steady_clock::now();
         {
             static const char* modes[] = {"SURVIVAL", "CREATIVE", "ADVENTURE", "SPECTATOR"};
-            LogInfo(std::string("Default game type: ") + modes[std::clamp(config.gameMode, 0, 3)]);
+            Log("perlite", "Default game type: {}", modes[std::clamp(config.gameMode, 0, 3)]);
         }
         if (config.randomSeed) {
             std::random_device device;
             config.seed = (static_cast<uint64_t>(device()) << 32) ^ device();
             config.randomSeed = false;
-            LogInfo("No level-seed set, using random seed " +
-                    std::to_string(static_cast<int64_t>(config.seed)));
+            Log("perlite", "No level-seed set, using random seed {}", static_cast<int64_t>(config.seed));
         }
-        LogInfo("Preparing level \"" + config.levelName + "\"");
+        Log("perlite", "Preparing level \"{}\"", config.levelName);
         if (!OpenWorld(error))
             return false;
         if (config.compressionAlgorithm == "snappy") {
-            LogWarn("compression-algorithm=snappy is not built; using zlib");
+            LogWarn("perlite", "compression-algorithm=snappy is not built; using zlib");
             config.compressionAlgorithm = "zlib";
         }
         if (config.udpPublicBegin != 0 || !config.udpPublicAddress.empty())
-            LogWarn("server-udp-ports: the public side of the mapping is not announced to clients (webrtc "
-                    "picks the candidate address); forward the same port numbers");
+            LogWarn(
+                "perlite",
+                "server-udp-ports: the public side of the mapping is not announced to clients (webrtc picks the candidate address); forward the same port numbers");
         if (!config.blockNetworkIdsAreHashes) {
-            LogWarn("block-network-ids-are-hashes=false is not supported; block ids stay hashes");
+            LogWarn("perlite", "block-network-ids-are-hashes=false is not supported; block ids stay hashes");
             config.blockNetworkIdsAreHashes = true;
         }
         {
@@ -119,13 +119,13 @@ namespace perlin::server {
             if (states.empty() || !catalog.Load(states, names, catalogError, extra)) {
                 catalog.LoadBuiltin();
                 LogWarn(
-                    "block data not found" +
-                    (catalogError.empty() ? std::string() : " (" + catalogError + ")") +
-                    ": using the built-in list of " + std::to_string(catalog.Items().size()) +
-                    " blocks; set block_data_dir to a folder with block_states.json and block_destroy.tsv");
+                    "perlite",
+                    "block data not found{}: using the built-in list of {} blocks; set block_data_dir to a folder with block_states.json and block_destroy.tsv",
+                    (catalogError.empty() ? std::string() : " (" + catalogError + ")"),
+                    catalog.Items().size());
             } else {
-                LogInfo("Block data: " + std::to_string(catalog.StateCount()) + " states, " +
-                        std::to_string(catalog.Items().size()) + " items");
+                Log("perlite", "Block data: {} states, {} items", catalog.StateCount(),
+                    catalog.Items().size());
             }
             {
                 BedrockData& vanilla = BedrockData::Instance();
@@ -134,8 +134,9 @@ namespace perlin::server {
                 bool vanillaLoaded = !dir.empty() && vanilla.Load(dir, vanillaError);
                 if (!vanillaLoaded) {
                     if (!dir.empty())
-                        LogWarn("Vanilla item data in " + dir.string() + " is unusable (" + vanillaError +
-                                "): using the built-in copy");
+                        LogWarn("perlite",
+                                "Vanilla item data in {} is unusable ({}): using the built-in copy",
+                                dir.string(), vanillaError);
                     vanillaError.clear();
                     vanillaLoaded = vanilla.LoadBuiltin(vanillaError);
                 }
@@ -153,13 +154,13 @@ namespace perlin::server {
                         items.push_back(std::move(item));
                     }
                     catalog.UseVanillaItems(items);
-                    LogInfo("Vanilla data: " + std::to_string(catalog.Items().size()) + " items, " +
-                            std::to_string(vanilla.BlockProperties().size()) + " data-driven blocks");
+                    Log("perlite", "Vanilla data: {} items, {} data-driven blocks", catalog.Items().size(),
+                        vanilla.BlockProperties().size());
                 } else {
-                    LogWarn("Vanilla item data not found" +
-                            (vanillaError.empty() ? std::string() : " (" + vanillaError + ")") +
-                            ": Bedrock clients will not be able to join; set PERLITE_BEDROCK_DATA to the "
-                            "data/bedrock folder");
+                    LogWarn(
+                        "perlite",
+                        "Vanilla item data not found{}: Bedrock clients will not be able to join; set PERLITE_BEDROCK_DATA to the data/bedrock folder",
+                        (vanillaError.empty() ? std::string() : " (" + vanillaError + ")"));
                 }
             }
             // Shields carry an extra field in every item stack, so the id must be known before any item
@@ -173,7 +174,7 @@ namespace perlin::server {
             VanillaEntities::Instance().LoadBuiltin();
             MobRegistry::Instance().ApplyVanilla(VanillaEntities::Instance());
             VoxelShapes::Instance().LoadBuiltin();
-            LogInfo("Using built-in gameplay, spawning, terrain and crafting rules (no BDS assets)");
+            Log("perlite", "Using built-in gameplay, spawning, terrain and crafting rules (no BDS assets)");
             Recipes::Instance().Load();
         }
         BackendChoice choice = CreateTerrainBackend(config);
@@ -181,8 +182,8 @@ namespace perlin::server {
             error = "no terrain backend: " + choice.note;
             return false;
         }
-        LogInfo("Terrain generator: " + std::string(choice.backend->Name()) +
-                (choice.note.empty() ? "" : " (" + choice.note + ")"));
+        Log("perlite", "Terrain generator: {}{}", choice.backend->Name(),
+            (choice.note.empty() ? "" : " (" + choice.note + ")"));
         {
             int x = 0, y = FlatSurfaceY(config), z = 0;
             const auto spawnStart = std::chrono::steady_clock::now();
@@ -191,12 +192,10 @@ namespace perlin::server {
                 y = spawnY;
                 z = spawnZ;
             } else if (config.generator != "flat" && choice.backend->FindSpawn(x, y, z))
-                LogInfo("World spawn at " + std::to_string(x) + ", " + std::to_string(y) + ", " +
-                        std::to_string(z) + " (" +
-                        std::to_string(static_cast<int>(std::chrono::duration<double, std::milli>(
-                                                            std::chrono::steady_clock::now() - spawnStart)
-                                                            .count())) +
-                        " ms)");
+                Log("perlite", "World spawn at {}, {}, {} ({} ms)", x, y, z,
+                    static_cast<int>(std::chrono::duration<double, std::milli>(
+                                         std::chrono::steady_clock::now() - spawnStart)
+                                         .count()));
             spawnX = x;
             spawnY = y;
             spawnZ = z;
@@ -235,10 +234,10 @@ namespace perlin::server {
             }
             if (!nethernet->Start(events, error))
                 return false;
-            LogInfo("Starting Minecraft server on " +
-                    (config.bindAddress == "0.0.0.0" || config.bindAddress.empty() ? std::string("*")
-                                                                                   : config.bindAddress) +
-                    ":" + std::to_string(config.port) + " (TCP join requests, UDP gameplay)");
+            Log("perlite", "Starting Minecraft server on {}:{} (TCP join requests, UDP gameplay)",
+                (config.bindAddress == "0.0.0.0" || config.bindAddress.empty() ? std::string("*")
+                                                                               : config.bindAddress),
+                config.port);
         }
         {
             const bool persist = !config.loopbackOnly;
@@ -254,8 +253,8 @@ namespace perlin::server {
                 for (const AccessEntry& e : legacyOps.Entries())
                     permissionList.SetPermission(e.name, e.xuid, "operator");
                 if (!legacyOps.Entries().empty())
-                    LogInfo("Imported " + std::to_string(legacyOps.Entries().size()) +
-                            " operators from ops.json into permissions.json");
+                    Log("perlite", "Imported {} operators from ops.json into permissions.json",
+                        legacyOps.Entries().size());
             }
             for (const std::string& o : config.operators)
                 permissionList.SetPermission(o, std::string(), "operator");
@@ -264,8 +263,8 @@ namespace perlin::server {
                 allowList.Save();
             }
             if (config.whitelist && !config.loopbackOnly)
-                LogInfo("Allow-list is on: " + std::to_string(allowList.Entries().size()) + " entries in " +
-                        allowList.Path());
+                Log("perlite", "Allow-list is on: {} entries in {}", allowList.Entries().size(),
+                    allowList.Path());
         }
         packs.Load(config.loopbackOnly ? std::string() : config.dataDir, config.texturepackRequired);
         if (config.loopbackOnly && config.hostPluginsProvided) {
@@ -305,13 +304,13 @@ namespace perlin::server {
 
         started = true;
         PrepareSpawnArea();
-        LogInfo("Done (" + [&] {
+        Log("perlite", "Done ({}s)! For help, type \"help\"", [&] {
             char buf[32];
             std::snprintf(
                 buf, sizeof buf, "%.3f",
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - startClock).count());
             return std::string(buf);
-        }() + "s)! For help, type \"help\"");
+        }());
 
         return true;
     }
@@ -323,8 +322,8 @@ namespace perlin::server {
             return;
         lastWarned = now;
         const auto tickMs = std::chrono::duration_cast<std::chrono::milliseconds>(TickDelay()).count();
-        LogWarn("Can't keep up! Is the server overloaded? Running " + std::to_string(behind.count()) +
-                "ms or " + std::to_string(behind.count() / std::max<int64_t>(1, tickMs)) + " ticks behind");
+        LogWarn("perlite", "Can't keep up! Is the server overloaded? Running {}ms or {} ticks behind",
+                behind.count(), behind.count() / std::max<int64_t>(1, tickMs));
     }
 
     void Server::PrepareSpawnArea() {
@@ -335,7 +334,7 @@ namespace perlin::server {
                 PreloadJoinTerrain(World(kOverworld), spawnX, spawnZ);
             return;
         }
-        LogInfo("Preparing start region for dimension minecraft:overworld");
+        Log("perlite", "Preparing start region for dimension minecraft:overworld");
         ChunkManager& world = World(kOverworld);
         const ChunkPos centre{spawnX >> 4, spawnZ >> 4};
         std::vector<ChunkPos> area;
@@ -353,32 +352,30 @@ namespace perlin::server {
             const auto now = std::chrono::steady_clock::now();
             if (percent != lastPercent &&
                 (now - lastReport >= std::chrono::seconds(1) || ready == area.size())) {
-                LogInfo("Preparing spawn area: " + std::to_string(percent) + "%");
+                Log("perlite", "Preparing spawn area: {}%", percent);
                 lastReport = now;
                 lastPercent = percent;
             }
             if (ready == area.size())
                 break;
             if (now - begin > kLimit) {
-                LogWarn("Spawn area is still generating after " + std::to_string(kLimit.count()) +
-                        "s; finishing it in the background");
+                LogWarn("perlite", "Spawn area is still generating after {}s; finishing it in the background",
+                        kLimit.count());
                 break;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             world.Pump();
         }
-        LogInfo("Time elapsed: " +
-                std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::steady_clock::now() - begin)
-                                   .count()) +
-                " ms");
+        Log("perlite", "Time elapsed: {} ms",
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin)
+                .count());
     }
 
     void Server::Stop() {
         if (!started)
             return;
         started = false;
-        LogInfo("Stopping server");
+        Log("perlite", "Stopping server");
         locateCancel = true;
         for (std::thread& t : locateThreads)
             if (t.joinable())
@@ -474,7 +471,7 @@ namespace perlin::server {
                 for (const auto& [name, ms] : parts)
                     if (ms >= 1.0)
                         line += std::string(" ") + name + " " + std::to_string(static_cast<int>(ms)) + " ms";
-                LogWarn(line);
+                LogWarn("perlite", "{}", line);
             }
 
         private:
@@ -684,10 +681,7 @@ namespace perlin::server {
 
     void Server::RunTickCommand(Session* from, const std::string& args) {
         const auto reply = [&](const std::string& text) {
-            if (from)
-                from->SendRaw(text);
-            else
-                LogInfo(text);
+            Reply(from, text);
         };
         std::istringstream in(args);
         std::string sub, arg;
@@ -1017,10 +1011,10 @@ namespace perlin::server {
             std::unique_ptr<TerrainBackend> backend =
                 vanilla::VanillaDimensionBackend::Create(config, dimension, error);
             if (!backend) {
-                LogError("Could not start the " + label + ": " + error);
+                LogError("perlite", "Could not start the {}: {}", label, error);
                 return *chunks;
             }
-            LogInfo("Generating the " + label + " with " + backend->Name());
+            Log("perlite", "Generating the {} with {}", label, backend->Name());
             slot = std::make_unique<ChunkManager>(std::move(backend), config.maxThreads, dimension);
             slot->SetStore(storage.get());
         }
@@ -1164,9 +1158,9 @@ namespace perlin::server {
             std::string address = joined.Conn().Describe();
             if (const size_t sp = address.find(' '); sp != std::string::npos)
                 address.erase(0, sp + 1);
-            LogInfo(joined.Name() + "[/" + address + "] logged in with entity id " +
-                    std::to_string(joined.Id()) + " at " + at);
-            LogInfo(joined.Name() + " joined the game");
+            Log("perlite", "{}[/{}] logged in with entity id {} at {}", joined.Name(), address, joined.Id(),
+                at);
+            Log("perlite", "{} joined the game", joined.Name());
         }
         for (Session* other : PlayersIn(joined.DimensionId())) {
             if (other == &joined)
@@ -1189,8 +1183,8 @@ namespace perlin::server {
     }
 
     void Server::OnPlayerLeft(Session& left) {
-        LogInfo(left.Name() + " lost connection: " + left.LeaveReason());
-        LogInfo(left.Name() + " left the game");
+        Log("perlite", "{} lost connection: {}", left.Name(), left.LeaveReason());
+        Log("perlite", "{} left the game", left.Name());
         CloseContainer(left);
         SavePlayer(left);
         for (Session* other : PlayersIn(left.DimensionId()))
@@ -1210,7 +1204,7 @@ namespace perlin::server {
         if (plugins->Dispatch<abi::Event::PlayerChat>({from.Id(), from.Name(), message}))
             return;
         const std::string text = plugins->AmendedText("message").value_or(message);
-        LogInfo("<" + from.Name() + "> " + text);
+        Log("perlite", "<{}> {}", from.Name(), text);
         for (Session* s : InGamePlayers())
             s->SendText(1, from.Name(), text);
     }
@@ -1224,7 +1218,8 @@ namespace perlin::server {
 
     void Server::RunPlayerCommand(Session& from, const std::string& line) {
         const std::string trimmed = str::Trim(line);
-        LogInfo(from.Name() + " issued server command: " + (trimmed.starts_with("/") ? "" : "/") + trimmed);
+        Log("perlite", "{} issued server command: {}{}", from.Name(), (trimmed.starts_with("/") ? "" : "/"),
+            trimmed);
         RunCommand(&from, line);
     }
 
@@ -1241,15 +1236,11 @@ namespace perlin::server {
             text.erase(0, 1);
         if (text.empty())
             return;
-        const auto say = [from](const std::string& m) {
-            if (from) {
-                from->SendRaw(m);
-                // The console sees what a player's command did, as "[name: result]".
-                if (!m.empty())
-                    LogInfo("[" + from->Name() + ": " + m + "]");
-            } else {
-                LogInfo(m);
-            }
+        const auto say = [this, from](const std::string& m) {
+            Reply(from, m);
+            // The console sees what a player's command did, as "[name: result]".
+            if (from && !m.empty())
+                Reply(nullptr, "[" + from->Name() + ": " + m + "]");
         };
         const size_t space = text.find(' ');
         const std::string name = str::Lower(text.substr(0, space));
@@ -1275,15 +1266,25 @@ namespace perlin::server {
         CommandCtx ctx{*this, from, args, m.overload, std::move(m.values)};
         def.handler(ctx);
     }
+    void Server::Reply(Session* to, const std::string& text) {
+        if (to) {
+            to->SendRaw(text);
+        } else if (consoleReplies) {
+            *consoleReplies += str::StripFormatting(text) + '\n';
+        } else {
+            Log("perlite", "{}", str::StripFormatting(text));
+        }
+    }
+
     void Server::Broadcast(const std::string& text) {
-        LogInfo(text);
+        Reply(nullptr, text);
         for (Session* s : InGamePlayers())
             s->SendRaw(text);
     }
 
     bool Server::Message(uint64_t player, const std::string& text) {
         if (player == 0) {
-            LogInfo(text);
+            Reply(nullptr, text);
             return true;
         }
         Session* s = FindSession(player);
@@ -1346,8 +1347,7 @@ namespace perlin::server {
         }
         const int oldY = spawnY;
         spawnY = top + 1;
-        LogInfo("World spawn settled at " + std::to_string(spawnX) + ", " + std::to_string(spawnY) + ", " +
-                std::to_string(spawnZ));
+        Log("perlite", "World spawn settled at {}, {}, {}", spawnX, spawnY, spawnZ);
         if (storage)
             storage->SaveLevel(CurrentLevelInfo());
         // Players already placed at the old spawn move onto the ground.
@@ -1925,9 +1925,8 @@ namespace perlin::server {
             registry.itemstates.push_back(std::move(entry));
         }
         auto creative = BuildCreativeContent(catalog);
-        LogInfo("Creative catalog (BDS " + std::string(creative_data::kBdsVersion) +
-                "): " + std::to_string(creative.packet.items.size()) + " items, " +
-                std::to_string(creative.packet.groups.size()) + " groups");
+        Log("perlite", "Creative catalog (BDS {}): {} items, {} groups", creative_data::kBdsVersion,
+            creative.packet.items.size(), creative.packet.groups.size());
         if (!creative.missing.empty()) {
             std::string missing;
             for (const auto& name : creative.missing) {
@@ -1935,8 +1934,8 @@ namespace perlin::server {
                     missing += ", ";
                 missing += name;
             }
-            LogWarn("Creative catalog entries missing from the active item registry (" +
-                    std::to_string(creative.missing.size()) + "): " + missing);
+            LogWarn("perlite", "Creative catalog entries missing from the active item registry ({}): {}",
+                    creative.missing.size(), missing);
         }
         if (!net::EncodeChecked(registry, itemRegistryBody) ||
             !net::EncodeChecked(creative.packet, creativeBody))
@@ -2058,7 +2057,7 @@ namespace perlin::server {
         for (auto& [id, text] : done) {
             locating.erase(id);
             if (id == 0) {
-                LogInfo(text);
+                Reply(nullptr, text);
             } else if (Session* s = FindSession(id); s && s->InGame()) {
                 s->SendRaw(text);
             }

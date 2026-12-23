@@ -1,6 +1,6 @@
 #include "world/crafting/Recipes.hpp"
 #include "world/inventory/Inventory.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "util/Json.hpp"
 #include <fstream>
 #include <filesystem>
@@ -803,7 +803,6 @@ namespace perlin::server {
                                o.metadata > 65535;
                     })) {
                     ++rejected;
-                    LogDebug("Unsupported recipe: " + r.identifier);
                     continue;
                 }
                 if (!identifiers.insert(r.identifier).second)
@@ -833,11 +832,9 @@ namespace perlin::server {
                             std::make_move_iterator(packSmelt.end()));
         const auto brewCount = brews.size();
         SetPackBrews(std::move(brews));
-        LogInfo("Vanilla behavior pack: " + std::to_string(normal) + " crafting, " + std::to_string(station) +
-                " station, " + std::to_string(smelting.size()) + " cooking recipes; " +
-                std::to_string(rejected) + " rejected, " + std::to_string(brewCount) + " brewing mixes, " +
-                std::to_string(brewContainers) + " brewing container recipes, " +
-                std::to_string(unsupported) + " unsupported/deprecated definitions");
+        Log("perlite",
+            "Vanilla behavior pack: {} crafting, {} station, {} cooking recipes; {} rejected, {} brewing mixes, {} brewing container recipes, {} unsupported/deprecated definitions",
+            normal, station, smelting.size(), rejected, brewCount, brewContainers, unsupported);
     }
 
     uint32_t Recipes::RegisterPluginRecipe(const void* owner, CraftRecipe recipe) {

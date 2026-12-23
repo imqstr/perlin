@@ -424,7 +424,7 @@ namespace perlin::server {
         if (server.RuleValue("showdeathmessages"))
             server.Broadcast(message);
         else
-            LogInfo(message); // the console always sees deaths, as on Java servers
+            Log("perlite", "{}", message); // the console always sees deaths, as on Java servers
     }
 
     void Session::Heal(float amount) {

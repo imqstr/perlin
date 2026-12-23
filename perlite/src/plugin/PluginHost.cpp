@@ -3,7 +3,7 @@
 #include "host/PluginCore.hpp"
 #include "host/PluginDependencies.hpp"
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "util/FileIo.hpp"
 #include "util/ModSocket.hpp"
 #include "util/JsonText.hpp"
@@ -90,8 +90,12 @@ namespace perlin::server {
         api.Bind(ops);
 
         ops.Handle<Op::Log>([](Ctx& c, const abi::LogRequest& r) {
-            Log(static_cast<LogLevel>(std::clamp(static_cast<int>(r.level), 0, 3)),
-                "[" + c.plugin + "] " + r.text);
+            if (r.level == abi::LogLevel::Debug)
+                return;
+            LogAt(r.level == abi::LogLevel::Error  ? LogLevel::Error
+                  : r.level == abi::LogLevel::Warn ? LogLevel::Warn
+                                                   : LogLevel::Info,
+                  "perlite", "[{}] {}", c.plugin, r.text);
         });
         ops.Handle<Op::Clock>([](Ctx&) {
             return static_cast<int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -337,7 +341,7 @@ namespace perlin::server {
     static void ReportDependencies(const std::vector<mods::PluginDescriptor>& descriptors) {
         for (const auto& mod : descriptors)
             if (!mod.error.empty())
-                LogWarn("Plugin " + mod.id + " not loaded: " + mod.error);
+                LogWarn("perlite", "Plugin {} not loaded: {}", mod.id, mod.error);
     }
 
     void PluginHost::LoadDirectory(const std::string& dir) {
@@ -448,7 +452,7 @@ namespace perlin::server {
             return mods::Reply(status, reply, out, cap);
         };
         const auto log = [pluginName](const std::string& text) {
-            LogInfo("[" + pluginName + "] " + text);
+            Log("perlite", "[{}] {}", pluginName, text);
         };
         if (!raw->instance->Load(raw->wasm.data(), raw->wasm.size(), mods::StandardImports(call, log), error))
             return false;
@@ -463,13 +467,14 @@ namespace perlin::server {
         raw->info.enabled = true;
         raw->info.arch = raw->instance->Is64() ? "wasm64" : "wasm32";
         raw->apiRevision = mods::ReadApiRevision(*raw->instance);
-        LogInfo("Loading plugin " + raw->info.name +
-                (raw->info.version.empty() ? "" : " " + raw->info.version) + " loaded (" + raw->info.arch +
-                " on " + raw->info.engine + ", api revision " + std::to_string(raw->apiRevision) + ")");
+        Log("perlite", "Loading plugin {}{} loaded ({} on {}, api revision {})", raw->info.name,
+            (raw->info.version.empty() ? "" : " " + raw->info.version), raw->info.arch, raw->info.engine,
+            raw->apiRevision);
         if (raw->apiRevision > abi::kApiRevision)
             LogWarn(
-                "Plugin " + raw->info.name +
-                " is built for a newer api revision than this server provides: newer operations answer UnknownOp");
+                "perlite",
+                "Plugin {} is built for a newer api revision than this server provides: newer operations answer UnknownOp",
+                raw->info.name);
         plugins.push_back(std::move(plugin));
         uint32_t result = 0;
         CallPlugin(*raw, abi::Event::Load, {}, result);
@@ -535,7 +540,7 @@ namespace perlin::server {
         }
         p.info.enabled = false;
         p.info.error = error;
-        LogError("Plugin " + p.info.name + " disabled after an error: " + error);
+        LogError("perlite", "Plugin {} disabled after an error: {}", p.info.name, error);
         return false;
     }
 

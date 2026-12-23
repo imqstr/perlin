@@ -32,11 +32,13 @@ typedef struct perlite_options {
     int loopback_only;
 } perlite_options;
 
+/* level: 1 info, 2 warning, 3 error. Called on the server's threads. */
 typedef void (*perlite_log_fn)(int level, const char* text, void* user);
 
 PERLITE_API uint32_t perlite_abi_version(void);
 PERLITE_API int32_t perlite_bedrock_protocol(void);
 PERLITE_API const char* perlite_bedrock_version(void);
+/* Set it before perlite_create, and change it only while no server exists. Without it, lines go to stdout. */
 PERLITE_API void perlite_set_log(perlite_log_fn fn, void* user);
 
 PERLITE_API perlite_server* perlite_create(const perlite_options* options);

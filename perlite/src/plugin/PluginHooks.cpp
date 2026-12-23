@@ -5,7 +5,7 @@
 #include "world/actor/mob/MobRegistry.hpp"
 
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include "world/inventory/Inventory.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -17,6 +17,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace perlin::server {
     namespace {
@@ -527,7 +528,7 @@ namespace perlin::server {
     }
     Result<void> Server::OpPlayerSetOperator(PluginCall&, const abi::PlayerSetOperatorRequest& r) {
         PERLIN_PLAYER(r.player)
-        LogInfo(SetOperator(s->Name(), r.isOperator));
+        Log("perlite", "{}", SetOperator(s->Name(), r.isOperator));
         return {};
     }
     Result<uint32_t> Server::OpPlayerForm(PluginCall&, const abi::PlayerFormRequest& r) {
@@ -1426,13 +1427,11 @@ namespace perlin::server {
     }
 
     Result<abi::RestText> Server::OpRunCommand(PluginCall& c, const abi::RunCommandRequest& r) {
-        LogInfo("[" + c.plugin + "] ran /" + r.line);
+        Log("perlite", "[{}] ran /{}", c.plugin, r.line);
         abi::RestText out;
-        {
-            LogCapture capture;
-            RunConsoleCommand(r.line);
-            out.value = capture.Text();
-        }
+        std::string* const outer = std::exchange(consoleReplies, &out.value);
+        RunConsoleCommand(r.line);
+        consoleReplies = outer;
         return out;
     }
     Result<void> Server::OpMotdSet(PluginCall&, const abi::MotdSetRequest& r) {
@@ -1445,7 +1444,7 @@ namespace perlin::server {
     Result<void> Server::OpLootTableOverride(PluginCall& c, const abi::LootTableOverrideRequest& r) {
         std::string error;
         if (!LootTables::Instance().Override(r.key, r.json, error)) {
-            LogWarn("[" + c.plugin + "] loot table " + r.key + ": " + error);
+            LogWarn("perlite", "[{}] loot table {}: {}", c.plugin, r.key, error);
             return Fail(Status::BadArguments);
         }
         return {};

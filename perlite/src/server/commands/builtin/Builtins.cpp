@@ -3,11 +3,8 @@
 namespace perlin::server {
     void Server::RegisterBuiltins() {
         CommandRegistrar r;
-        r.say = [](Session* to, const std::string& text) {
-            if (to)
-                to->SendRaw(text);
-            else
-                LogInfo(text);
+        r.say = [this](Session* to, const std::string& text) {
+            Reply(to, text);
         };
         r.fail = [say = r.say](Session* to, const std::string& text) {
             say(to, "§c" + text);
@@ -19,8 +16,7 @@ namespace perlin::server {
                 OverloadSpec spec;
                 std::string error;
                 if (!ParseOverload(n, spec, &error)) {
-                    LogError(std::string("command ") + names.front() + ": bad overload \"" + n +
-                             "\": " + error);
+                    LogError("perlite", "command {}: bad overload \"{}\": {}", names.front(), n, error);
                     continue;
                 }
                 specs.push_back(std::move(spec));

@@ -1,7 +1,7 @@
 #include "support/ReferenceTerrain.hpp"
 #include "world/level/levelgen/vanilla/BiomeData.hpp"
 #include "world/level/block/BlockCatalog.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
 #include <iostream>
 #include <filesystem>
 #include <array>
@@ -43,9 +43,9 @@ int main(int argc, char** argv) {
     const bool includeStates = argc > 1 && std::string_view(argv[argc - 1]) == "--block-states";
     if (includeStates)
         --argc;
-    SetLogSink([](LogLevel, const std::string& msg) {
-        std::cerr << msg << '\n';
-    });
+    perlin::logSink = [](perlin::LogLevel, std::string_view, std::string_view text) {
+        std::cerr << text << '\n';
+    };
     if (argc != 3 && argc != 6 && argc != 7 && argc != 8 && argc != 9) {
         std::cerr
             << "usage: bedrock_reference_columns DATA PACK [SEED CHUNK_X CHUNK_Z [raw|decorated|structured|biomes [COLUMN_STEP [overworld|nether|the_end]]]] [--block-states]\n";

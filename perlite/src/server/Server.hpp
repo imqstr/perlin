@@ -86,6 +86,8 @@ namespace perlin::server {
         }
 
         void RunConsoleCommand(const std::string& line);
+        // To a player, or to the console when `to` is null.
+        void Reply(Session* to, const std::string& text);
 
         LoopbackListener& Loopback() {
             return *loopback;
@@ -551,6 +553,7 @@ namespace perlin::server {
         std::vector<std::pair<uint64_t, std::string>> locateDone;
         std::vector<std::thread> locateThreads;
         std::set<uint64_t> locating;
+        std::string* consoleReplies = nullptr; // what a command answers a plugin that runs it
         std::atomic<bool> locateCancel{false};
         // Read by the signalling and LAN discovery threads, written once per tick.
         std::atomic<int> onlineCount{0};

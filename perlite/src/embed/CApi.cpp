@@ -2,7 +2,8 @@
 #include "perlite/perlite.h"
 
 #include "util/Json.hpp"
-#include "common/Log.hpp"
+#include "util/Log.hpp"
+#include "util/ThreadName.hpp"
 #include "network/session/SessionInternal.hpp"
 #include "server/Server.hpp"
 #include "server/ViewDistance.hpp"
@@ -14,6 +15,9 @@
 #include <thread>
 
 using namespace perlin::server;
+using perlin::LogError;
+using perlin::LogWarn;
+using perlin::NameThisThread;
 
 struct perlite_server {
     std::unique_ptr<Server> server;
@@ -33,6 +37,12 @@ struct perlite_conn {
 
 namespace {
     thread_local std::string g_error;
+    perlite_log_fn g_log = nullptr;
+    void* g_logUser = nullptr;
+
+    void HostLine(perlin::LogLevel level, std::string_view, std::string_view text) {
+        g_log(static_cast<int>(level) + 1, std::string(text).c_str(), g_logUser);
+    }
 }
 
 extern "C" {
@@ -50,13 +60,9 @@ PERLITE_API const char* perlite_bedrock_version(void) {
 }
 
 PERLITE_API void perlite_set_log(perlite_log_fn fn, void* user) {
-    if (!fn) {
-        SetLogSink(nullptr);
-        return;
-    }
-    SetLogSink([fn, user](LogLevel level, const std::string& text) {
-        fn(static_cast<int>(level), text.c_str(), user);
-    });
+    g_log = fn;
+    g_logUser = user;
+    perlin::logSink = fn ? HostLine : perlin::WriteLogLine;
 }
 
 PERLITE_API const char* perlite_last_error(void) {
@@ -70,7 +76,7 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
         std::string error;
         config = ServerConfig::LoadDirectory(dir, &error);
         if (!error.empty())
-            LogWarn(error);
+            LogWarn("perlite", "{}", error);
         config.dataDir = dir;
         if (config.pluginDir.empty())
             config.pluginDir = dir + "/plugins";
@@ -191,15 +197,15 @@ PERLITE_API int perlite_run_async(perlite_server* s) {
     if (!s || s->asyncRunning.exchange(true))
         return -1;
     s->thread = std::thread([s] {
-        SetLogThreadName("Server thread");
+        NameThisThread("Server thread");
         try {
             s->server->Run();
         } catch (const std::exception& e) {
 
-            LogError(std::string("server crashed: ") + e.what());
+            LogError("perlite", "server crashed: {}", e.what());
             s->crashed = true;
         } catch (...) {
-            LogError("Server crashed");
+            LogError("perlite", "Server crashed");
             s->crashed = true;
         }
         s->finished = true;
