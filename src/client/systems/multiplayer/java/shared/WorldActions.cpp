@@ -271,7 +271,7 @@ namespace perlin {
                 if (java::ContextualBlock(raw))
                     coords.push_back({x * 16 + (i & 15), y * 16 + (i >> 8), z * 16 + ((i >> 4) & 15)});
             }
-            entry.blocks = Chunk::PrepareJavaSection(mapped.data());
+            entry.blocks = SectionBlocks::FromCells(mapped.data());
         });
         for (auto& coords : contextualBySection)
             contextual.insert(contextual.end(), coords.begin(), coords.end());

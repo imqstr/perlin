@@ -10,9 +10,9 @@
   "perlite/src": {
     "edition_checks": 0,
     "hud_reads_in_gameplay": 0,
-    "item_name_checks": 449,
+    "item_name_checks": 445,
     "environment_reads": 3,
     "locks_and_atomics": 66,
-    "singleton_calls": 459
+    "singleton_calls": 457
   }
 }

@@ -433,7 +433,7 @@ namespace perlin::mesh_detail {
         liquid.assign(n, 0);
         anyLiquid = false;
         solid.assign(n, 0);
-        biome.assign(static_cast<size_t>(yRows) * kBiomeWidth * kBiomeWidth, Chunk::DEFAULT_BIOME);
+        biome.assign(static_cast<size_t>(yRows) * kBiomeWidth * kBiomeWidth, kDefaultBiome);
         aoCell.assign(n, 0xFF);
         const Chunk* around[3][3];
         for (int dz = 0; dz < 3; dz++)

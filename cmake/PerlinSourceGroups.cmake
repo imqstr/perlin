@@ -43,7 +43,8 @@ set(PERLIN_CHUNK_MESHER_SOURCES
 
 set(PERLIN_LEVEL_SOURCES
     src/world/level/Level.cpp
-    src/world/level/Chunk.cpp)
+    src/world/level/Chunk.cpp
+    src/world/level/chunk/ChunkSection.cpp)
 
 set(PERLIN_BLOCK_COLLISION_SOURCES
     src/client/systems/blocks/BlockCollision.cpp

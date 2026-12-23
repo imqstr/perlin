@@ -15,12 +15,12 @@ using namespace perlin::rayvolume;
     } while (false)
 int main(int argc, char**) {
     // Every world-space cell must map to exactly one RGBA8 pixel.
-    std::vector<bool> used(kCells, false);
+    std::vector<bool> used(kVolumeCells, false);
     for (int y = 0; y < kSide; ++y)
         for (int z = 0; z < kSide; ++z)
             for (int x = 0; x < kSide; ++x) {
                 const auto index = Index(x, y, z);
-                CHECK(index < kCells && !used[index]);
+                CHECK(index < kVolumeCells && !used[index]);
                 CHECK((index / kTextureSize) * kTextureSize + index % kTextureSize == index);
                 used[index] = true;
             }
@@ -34,7 +34,7 @@ int main(int argc, char**) {
     CHECK(perlin::IsBundledName("Vibrant Visuals") && perlin::IsPathTracingName("Path-Tracing (RTX)"));
     CHECK(!perlin::IsPathTracingName("RTXPathTracing_2"));
     CHECK(std::strstr(perlin::BundledPathTracingMeta(), "\"softwareRayTracing\": true"));
-    std::vector<Cell> grid(kCells, Encode(CellKind::Empty));
+    std::vector<Cell> grid(kVolumeCells, Encode(CellKind::Empty));
     grid[Index(2, 2, 2)] = Encode(CellKind::Unknown);
     grid[Index(6, 2, 2)] = Encode(CellKind::LowerSlab);
     CHECK(MarkEmptyBricks(grid.data(), 0, 0) == 254);

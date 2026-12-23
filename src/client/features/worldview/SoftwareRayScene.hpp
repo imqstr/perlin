@@ -62,7 +62,7 @@ namespace perlin::worldview {
             const bool shifted = next != origin;
             if (replace || shifted ||
                 (change != lastChange && now - lastRefresh >= std::chrono::milliseconds(125))) {
-                raw.resize(kCells);
+                raw.resize(kVolumeCells);
                 pixels.resize(kPixels);
                 const int dx = next[0] - origin[0], dy = next[1] - origin[1], dz = next[2] - origin[2];
                 struct Section {
@@ -115,11 +115,11 @@ namespace perlin::worldview {
                 }
                 Changes pending;
                 if (replace || shifted)
-                    pending.geometry.Include(0, kCells);
+                    pending.geometry.Include(0, kVolumeCells);
                 if (replace) {
                     sources = {};
                     materials.assign(kMaterials, Cell{0, 0, 0, 1});
-                    pending.materials.Include(kCells, kLightStart - kCells);
+                    pending.materials.Include(kVolumeCells, kLightStart - kVolumeCells);
                 } else if (shifted)
                     MoveOverlap(pixels.data(), sources, dx, dy, dz);
                 origin = next;

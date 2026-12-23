@@ -115,8 +115,8 @@ namespace {
     std::vector<uint8_t> Subchunk(int y, int32_t block) {
         ChunkCodec::CellIds cells;
         cells.fill(block);
-        std::vector<uint8_t> bytes;
-        ChunkCodec::WriteSubChunk(bytes, y, cells);
+        std::vector<uint8_t> bytes{9, 1, static_cast<uint8_t>(y)};
+        ChunkCodec::WriteStorage(bytes, cells);
         return bytes;
     }
 

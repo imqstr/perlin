@@ -147,15 +147,15 @@ namespace perlin {
             HandleCachedColumn(pkt, context);
             return;
         }
-        const DimensionInfo dim = ChunkCodec::Dimension(pkt.dimension);
+        const DimensionRange dim = ChunkCodec::Dimension(pkt.dimension);
         if (!requestMode) {
             const uint8_t* p = pkt.payload.data();
             size_t left = pkt.payload.size();
             std::vector<std::pair<int, SubChunkData>> parsed;
             size_t used = 0;
             const char* why = nullptr;
-            if (!ChunkCodec::ParseColumn(p, left, pkt.subChunkCount, dim.MinSubChunk(), dim.slots, parsed,
-                                         used, &why)) {
+            if (!ChunkCodec::ParseColumn(p, left, pkt.subChunkCount, dim.MinSubChunk(), dim.SectionCount(),
+                                         parsed, used, &why)) {
                 LogHex("inline column", why ? why : "?", pkt.payload);
                 std::lock_guard commitLock(commitMutex);
                 if (!ChunkContextCurrent(context, false))
@@ -165,9 +165,9 @@ namespace perlin {
                     ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
                     c.dim = pkt.dimension;
                     c.firstSubY = dim.MinSubChunk();
-                    c.slots = dim.slots;
+                    c.slots = dim.SectionCount();
                 }
-                QueueSubChunkRequests(pkt.dimension, pkt.x, pkt.z, dim.MinSubChunk(), dim.slots);
+                QueueSubChunkRequests(pkt.dimension, pkt.x, pkt.z, dim.MinSubChunk(), dim.SectionCount());
                 return;
             }
             p += used;
@@ -235,7 +235,7 @@ namespace perlin {
             if (!ChunkContextCurrent(context, false))
                 return;
             ApplyBiomeColumn(pkt.x, pkt.z, pkt.payload.data(), pkt.payload.size(), dim);
-            const int slots = RequestSlots(pkt, dim.slots);
+            const int slots = RequestSlots(pkt, dim.SectionCount());
             {
                 std::lock_guard lock(requestMutex);
                 ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
@@ -287,11 +287,11 @@ namespace perlin {
     }
 
     size_t bedrock::ChunkPipeline::ApplyBiomeColumn(int cx, int cz, const uint8_t* data, size_t size,
-                                                    const DimensionInfo& dim) {
+                                                    const DimensionRange& dim) {
         size_t off = 0;
         int parsed = 0;
         ChunkCodec::BiomeCells cells{};
-        for (int i = 0; i < dim.slots && off < size; ++i) {
+        for (int i = 0; i < dim.SectionCount() && off < size; ++i) {
             size_t consumed = 0;
             if (!ChunkCodec::ParseBiomeStorage(data + off, size - off, consumed, cells, parsed != 0))
                 break;
@@ -676,7 +676,7 @@ namespace perlin {
                                                  PreparedSubChunk& prepared) {
         prepared.absY = absSubY;
         if (sc.storages.empty()) {
-            prepared.storage = Chunk::PreparedSection{};
+            prepared.storage = SectionBlocks{};
             return true;
         }
         if (sc.hasYIndex && sc.yIndex != absSubY) {
@@ -718,7 +718,7 @@ namespace perlin {
             }
         }
         if (uniform) {
-            prepared.storage = Chunk::PreparedSection{};
+            prepared.storage = SectionBlocks{};
             prepared.storage.uniform = local[0];
         } else {
             // Palette indices and local IDs are both 16-bit. Translate in place to
@@ -739,7 +739,7 @@ namespace perlin {
                     liquidPtr = liquid.data();
                 }
             }
-            prepared.storage = Chunk::PrepareSection(cells.data(), liquidPtr);
+            prepared.storage = SectionBlocks::FromWire(cells.data(), liquidPtr);
         }
         {
             static std::atomic<int> shown{0};

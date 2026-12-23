@@ -17,15 +17,15 @@ namespace perlin {
             if (bpb == 0)
                 return 0;
             unsigned perWord = 32 / bpb;
-            return (4096 + perWord - 1) / perWord;
+            return (kCells + perWord - 1) / perWord;
         }
 
         // Block-storage words are padded independently; indices never straddle words.
         template <unsigned Bits, bool CheckIndices>
         bool ExpandPackedIndices(const PaletteStorage& storage, ChunkCodec::CellIndices& out) {
             constexpr unsigned perWord = 32 / Bits;
-            constexpr unsigned fullWords = ChunkCodec::kCells / perWord;
-            constexpr unsigned remainder = ChunkCodec::kCells % perWord;
+            constexpr unsigned fullWords = kCells / perWord;
+            constexpr unsigned remainder = kCells % perWord;
             constexpr uint32_t mask = (1u << Bits) - 1u;
             constexpr unsigned requiredWords = fullWords + (remainder != 0);
             if (storage.words.size() < requiredWords)
@@ -295,8 +295,8 @@ namespace perlin {
     }
 
     namespace {
-        constexpr std::array<DimensionInfo, 4> kDefaultDimensions{
-            {{0, -64, 24}, {1, 0, 8}, {2, 0, 16}, {3, -64, 24}}};
+        constexpr std::array<DimensionRange, 4> kDefaultDimensions{RangeOf(0), RangeOf(1), RangeOf(2),
+                                                                   RangeOf(3)};
         auto gDimensions = kDefaultDimensions;
     }
 
@@ -307,12 +307,11 @@ namespace perlin {
     void ChunkCodec::SetDimension(int id, int minY, int heightRange) {
         if (id < 0 || static_cast<size_t>(id) >= gDimensions.size() || heightRange <= 0)
             return;
-        gDimensions[id].minY = minY;
-        gDimensions[id].slots = (heightRange + 15) / 16;
+        gDimensions[static_cast<size_t>(id)] = {minY, heightRange};
     }
 
-    const DimensionInfo& ChunkCodec::Dimension(int id) {
-        return gDimensions[static_cast<size_t>(id) < gDimensions.size() ? id : 0];
+    const DimensionRange& ChunkCodec::Dimension(int id) {
+        return gDimensions[static_cast<size_t>(id) < gDimensions.size() ? static_cast<size_t>(id) : 0];
     }
 
     bool ChunkCodec::ParseSubChunk(const uint8_t* data, size_t size, SubChunkData& out, size_t& consumed,
@@ -435,52 +434,117 @@ namespace perlin {
         return true;
     }
 
-    void ChunkCodec::WriteStorage(std::vector<uint8_t>& out, const CellIds& cells) {
-        std::vector<int32_t> palette;
-        std::map<int32_t, uint32_t> lookup;
-        std::vector<uint32_t> idx(kCells);
-        for (int i = 0; i < kCells; i++) {
-            auto it = lookup.find(cells[static_cast<size_t>(i)]);
-            if (it == lookup.end()) {
-                it = lookup.emplace(cells[static_cast<size_t>(i)], static_cast<uint32_t>(palette.size()))
-                         .first;
-                palette.push_back(cells[static_cast<size_t>(i)]);
-            }
-            idx[static_cast<size_t>(i)] = it->second;
-        }
-        unsigned need = 0;
-        while ((1u << need) < palette.size())
-            need++;
-        unsigned bpb = need == 0 ? 0
-                                 : (need <= 1   ? 1
-                                    : need <= 2 ? 2
-                                    : need <= 3 ? 3
-                                    : need <= 4 ? 4
-                                    : need <= 5 ? 5
-                                    : need <= 6 ? 6
-                                    : need <= 8 ? 8
-                                                : 16);
-        out.push_back(static_cast<uint8_t>((bpb << 1) | 1));
-        if (bpb == 0) {
-            wire::WriteZigzag32(out, palette[0]);
-            return;
-        }
-        unsigned perWord = 32 / bpb;
-        std::vector<uint32_t> words(WordCount(bpb), 0);
-        for (unsigned pos = 0; pos < static_cast<unsigned>(kCells); pos++)
-            words[pos / perWord] |= idx[pos] << ((pos % perWord) * bpb);
-        for (uint32_t w : words)
-            wire::WriteLE32(out, w);
-        wire::WriteZigzag32(out, static_cast<int32_t>(palette.size()));
-        for (int32_t v : palette)
-            wire::WriteZigzag32(out, v);
+    unsigned ChunkCodec::BitsFor(size_t paletteSize) {
+        for (const unsigned bits : {0u, 1u, 2u, 3u, 4u, 5u, 6u, 8u})
+            if ((size_t{1} << bits) >= paletteSize)
+                return bits;
+        return 16;
     }
 
-    void ChunkCodec::WriteSubChunk(std::vector<uint8_t>& out, int yIndex, const CellIds& cells) {
+    void ChunkCodec::PackIndices(std::vector<uint8_t>& out, const CellIndices& indices, unsigned bits) {
+        if (bits == 0)
+            return;
+        const unsigned perWord = 32 / bits;
+        const size_t words = WordCount(bits);
+        const size_t at = out.size();
+        out.resize(at + words * 4);
+        uint8_t* dst = out.data() + at;
+        size_t cell = 0;
+        for (size_t w = 0; w < words; w++) {
+            uint32_t word = 0;
+            for (unsigned k = 0; k < perWord && cell < indices.size(); k++, cell++)
+                word |= static_cast<uint32_t>(indices[cell]) << (k * bits);
+            for (int b = 0; b < 4; b++)
+                *dst++ = static_cast<uint8_t>(word >> (8 * b));
+        }
+    }
+
+    namespace {
+        template <class Get> ChunkCodec::WireCells IndexCells(Get&& valueAt) {
+            static thread_local std::vector<int32_t> slotOf(0x10000, -1);
+            ChunkCodec::WireCells wire;
+            for (int i = 0; i < kCells; i++) {
+                const uint16_t value = valueAt(SwapOrder(i));
+                int32_t& slot = slotOf[value];
+                if (slot < 0) {
+                    slot = static_cast<int32_t>(wire.palette.size());
+                    wire.palette.push_back(value);
+                }
+                wire.indices[static_cast<size_t>(i)] = static_cast<uint16_t>(slot);
+            }
+            for (const uint16_t value : wire.palette)
+                slotOf[value] = -1;
+            return wire;
+        }
+
+        template <class Entry>
+        void WritePalette(std::vector<uint8_t>& out, const ChunkCodec::CellIndices& indices, size_t size,
+                          Entry&& entry) {
+            const unsigned bits = ChunkCodec::BitsFor(size);
+            out.push_back(static_cast<uint8_t>((bits << 1) | 1));
+            ChunkCodec::PackIndices(out, indices, bits);
+            if (bits != 0)
+                wire::WriteZigzag32(out, static_cast<int32_t>(size));
+            for (size_t i = 0; i < size; i++)
+                wire::WriteZigzag32(out, entry(i));
+        }
+
+    }
+
+    ChunkCodec::WireCells ChunkCodec::ToWire(const Cells16& cells) {
+        if (const uint16_t* plain = cells.Plain())
+            return IndexCells([plain](int cell) {
+                return plain[cell];
+            });
+        return IndexCells([indices = cells.Indices(), palette = cells.Palette().data()](int cell) {
+            return palette[indices[cell]];
+        });
+    }
+
+    ChunkCodec::WireCells ChunkCodec::BiomesToWire(const ChunkSection& section) {
+        if (!section.biomes)
+            return {{section.uniformBiome}, {}};
+        return IndexCells([&biomes = *section.biomes](int cell) -> uint16_t {
+            return biomes[static_cast<size_t>(cell)];
+        });
+    }
+
+    void ChunkCodec::WriteSubChunk(std::vector<uint8_t>& out, int yIndex, const SectionBlocks& section,
+                                   NetworkId networkId) {
         out.push_back(9);
-        out.push_back(1);
+        out.push_back(section.liquid.Empty() ? 1 : 2);
         out.push_back(static_cast<uint8_t>(static_cast<int8_t>(yIndex)));
-        WriteStorage(out, cells);
+        const auto layer = [&](const Cells16& cells, uint16_t uniform) {
+            const WireCells wire = cells.Empty() ? WireCells{{uniform}, {}} : ToWire(cells);
+            WritePalette(out, wire.indices, wire.palette.size(), [&](size_t i) {
+                return networkId(wire.palette[i]);
+            });
+        };
+        layer(section.blocks, section.uniform);
+        if (!section.liquid.Empty())
+            layer(section.liquid, 0);
+    }
+
+    void ChunkCodec::WriteBiomes(std::vector<uint8_t>& out, const ChunkSection& section) {
+        const WireCells wire = BiomesToWire(section);
+        WritePalette(out, wire.indices, wire.palette.size(), [&](size_t i) {
+            return static_cast<int32_t>(wire.palette[i]);
+        });
+    }
+
+    void ChunkCodec::WriteStorage(std::vector<uint8_t>& out, const CellIds& cells) {
+        std::vector<int32_t> palette;
+        std::map<int32_t, uint16_t> lookup;
+        CellIndices indices;
+        for (size_t i = 0; i < cells.size(); i++) {
+            const auto [it, added] = lookup.try_emplace(cells[i], static_cast<uint16_t>(palette.size()));
+            if (added)
+                palette.push_back(cells[i]);
+            indices[i] = it->second;
+        }
+        WritePalette(out, indices, palette.size(), [&](size_t i) {
+            return palette[i];
+        });
     }
 
     bool ChunkCodec::ParseColumn(const uint8_t* data, size_t size, uint32_t count, int firstSubY, int slots,

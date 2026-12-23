@@ -477,7 +477,7 @@ namespace perlin {
             game.javaPlay.biomeIds.clear();
             for (const auto& [id, name] : biomes) {
                 if (game.javaPlay.biomeIds.size() <= id)
-                    game.javaPlay.biomeIds.resize(size_t(id) + 1, Chunk::DEFAULT_BIOME);
+                    game.javaPlay.biomeIds.resize(size_t(id) + 1, kDefaultBiome);
 
                 auto local = game.javaPlay.localBiomes.find(name);
                 if (local != game.javaPlay.localBiomes.end())
@@ -554,8 +554,7 @@ namespace perlin {
             const auto bz = ((j >> 4) & 15) / 4;
             const auto by = (j & 15) / 4;
             const auto id = samples[by * 16 + bz * 4 + bx];
-            biomes[j] =
-                id < game.javaPlay.biomeIds.size() ? game.javaPlay.biomeIds[id] : Chunk::DEFAULT_BIOME;
+            biomes[j] = id < game.javaPlay.biomeIds.size() ? game.javaPlay.biomeIds[id] : kDefaultBiome;
         }
 
         return biomes;
@@ -851,7 +850,7 @@ namespace perlin {
                 states.wireSections[y - states.bottom] = std::make_shared<JavaChunkStates::Section>(cells);
                 auto biomes =
                     std::make_shared<const std::array<uint8_t, 4096>>(ExpandBiomes1201(sections[i].biomes));
-                prepared.push_back({y, Chunk::PrepareJavaSection(mapped.data()), std::move(biomes)});
+                prepared.push_back({y, SectionBlocks::FromCells(mapped.data()), std::move(biomes)});
             }
         }
         auto light = full ? JavaChunkLight{} : game.netLevel.JavaLightSnapshot(x, z);

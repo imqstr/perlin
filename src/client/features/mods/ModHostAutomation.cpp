@@ -590,7 +590,7 @@ namespace perlin {
                     liquids[i] = ids[q.liquids[i]];
             }
             auto prepared =
-                Chunk::PrepareSection(blocks.data(), q.liquids.empty() ? nullptr : liquids.data());
+                SectionBlocks::FromWire(blocks.data(), q.liquids.empty() ? nullptr : liquids.data());
             if (!modLevel->SetPreparedSubChunk(q.chunkX, q.chunkZ, q.sectionY, std::move(prepared), target))
                 return Status::Unavailable;
             if (!q.biomes.empty())

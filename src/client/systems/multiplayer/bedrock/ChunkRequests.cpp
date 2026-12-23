@@ -120,7 +120,7 @@ namespace perlin {
             radius = std::min(radius, granted);
         if (loading.viewRadiusChunks > 0)
             radius = std::min(radius, loading.viewRadiusChunks);
-        const DimensionInfo& dim = ChunkCodec::Dimension(world.dimensionId);
+        const DimensionRange& dim = ChunkCodec::Dimension(world.dimensionId);
         constexpr size_t kPerScan = 48;
         std::vector<ChunkPos> missing;
         missing.reserve(kPerScan);
@@ -143,12 +143,13 @@ namespace perlin {
                 ColumnInfo& c = columns[p];
                 c.dim = world.dimensionId;
                 c.firstSubY = dim.MinSubChunk();
-                c.slots = dim.slots;
+                c.slots = dim.SectionCount();
             }
             if (distant) {
                 QueueSubChunkRequests(world.dimensionId, p.x, p.z, dim.MinSubChunk() + 6, 8, true);
             } else {
-                QueueSubChunkRequests(world.dimensionId, p.x, p.z, dim.MinSubChunk(), dim.slots, false);
+                QueueSubChunkRequests(world.dimensionId, p.x, p.z, dim.MinSubChunk(), dim.SectionCount(),
+                                      false);
             }
         }
         filledColumns += missing.size();

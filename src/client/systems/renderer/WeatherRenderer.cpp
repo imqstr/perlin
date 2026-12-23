@@ -128,7 +128,7 @@ namespace perlin {
 
     void WeatherRenderer::RefreshColumn(const In& in, int x, int z, int cameraY, bool java, Column& column) {
         Level& level = *in.level;
-        uint8_t biome = Chunk::DEFAULT_BIOME;
+        uint8_t biome = kDefaultBiome;
         int top = Chunk::MIN_Y;
         std::optional<BiomeWeather> serverClimate;
         {
