@@ -17,10 +17,9 @@ newer Java version or Bedrock). No server checks are disabled or bypassed.
   floor probe offset, respect fence/wall/gate floor support, apply landing and
   block callbacks in the right order (including slime, soul sand, webs), and
   skip callbacks over unloaded regions.
-- `bew.t_` / `adm.a` / `pr.g`: gate the local update on actual Java chunk data,
-  not mesh/streaming settlement; skip unavailable collision columns and apply
-  vanilla unloaded-destination vertical motion. Do not wipe velocity or emit a
-  movement tick when the local player update would be skipped.
+- `bew.t_` / `adm.a` / `pr.g`: skip unavailable collision columns and apply vanilla
+  unloaded-destination vertical motion. (An earlier version also stopped the local update in
+  missing chunks; see "Recorded sessions" below.)
 - `bcy` S08/S12/S27: preserve state across relative position corrections except
   for the position, rotation and specified absolute velocity components. Keep
   signed S12 fixed-point velocity in double precision and add explosion velocity
@@ -109,3 +108,30 @@ These fixtures exercise physics and movement serialization with scripted
 inputs. They exclude input sampling, sprint activation decisions, packet
 arrival timing, transport framing, multiplayer server logic and other packet
 families. The Java classes are only needed to regenerate reference results.
+
+## Recorded sessions from the running client
+
+`tools/java189_reference` runs the original client's own `Minecraft.runTick` without a window and
+records randomized sessions: the server packets, the key presses and mouse counts, every packet the
+client sent and the raw bits of its position and motion. `Perlin --selftest java_trace` replays them
+through `GameSession`, `LocalPlayer` and the interaction code. Unlike the traces above this covers
+input sampling, sprint activation, packet order and the packets around respawns and teleports.
+
+Differences found this way or by reading the reference, and corrected:
+
+- `ChunkProviderClient.chunkExists` is always true, so the client keeps ticking and reporting its
+  position in missing chunks. Perlin stopped there. Only the tick in which the player is spawned into a
+  missing chunk, or in which its own chunk is unloaded, is skipped (`JavaEntityPresence.hpp`).
+- Between S07 and the next S08 the new player ticks at (8.5, 65, 8.5).
+- `EntityRenderer.getMouseOver(1)` picks the target at the start of the tick with `rotationYawHead`,
+  the yaw of the previous tick. Perlin used the target of the previous rendered frame.
+- Hotbar keys are read after `syncCurrentPlayItem`, in the same tick as clicks.
+- An item stays in use while the held stack is the same `ItemStack` object. A resent slot ends the use.
+- `PotionEffect.combine` keeps the stronger effect, and effects last until S1E removes them (also 1.12.2).
+- Webs and slime do not affect a flying player (also 1.12.2).
+- Relative S08 rotations add to the current rotation, including mouse movement since the last tick.
+- The player's own inventory screen still releases the item in use and aborts digging.
+- Tool wear, arrows and eaten food are predicted until the server's slot update.
+
+The replay test does not load the block registry, so its sessions with block clicks cannot pass yet.
+Packet timing, transport framing and vehicles are not covered.

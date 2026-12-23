@@ -66,6 +66,7 @@ namespace perlin::java {
         w.U16(static_cast<uint16_t>(damage));
         w.U8(0);
         s.encoded = std::move(w.bytes);
+        s.object = NextSlotObject();
         return s;
     }
     // ItemArmor.armorType: 0 helmet, 1 chestplate, 2 leggings, 3 boots.

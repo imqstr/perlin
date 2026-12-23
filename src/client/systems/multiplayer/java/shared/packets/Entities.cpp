@@ -331,8 +331,11 @@ namespace perlin {
                         entities.Hurt(eid);
                 } else
                     entities.Die(eid);
-            } else if (action == 9 && eid == motion.runtimeId)
+            } else if (action == 9 && eid == motion.runtimeId) {
+                if (!game.IsJava1122() && !play.modern)
+                    game.javaInventory.FinishItemUse();
                 game.playerState.serverStoppedUsingItem = true;
+            }
             return true;
         }
         case 0x1b: {
@@ -405,11 +408,27 @@ namespace perlin {
                 return false;
             if (eid == motion.runtimeId) {
                 std::lock_guard lock(game.statusMutex);
-                std::erase_if(game.playerState.activeEffects, [&](const auto& e) {
+                const auto now = static_cast<uint64_t>(motion.authTick);
+                auto& active = game.playerState.activeEffects;
+                const auto current = std::ranges::find_if(active, [&](const auto& e) {
                     return e.id == effect;
                 });
-                game.playerState.activeEffects.push_back(
-                    {effect, amp, duration, static_cast<uint64_t>(motion.authTick), false, particles});
+                // PotionEffect.combine: an effect the player already has only changes to a
+                // stronger one, or to a longer one of the same strength.
+                if (!play.modern && current != active.end()) {
+                    const int left =
+                        physics::bds::StatusEffectTicksAt(current->duration, current->appliedTick, now);
+                    if (amp > current->amplifier || (amp == current->amplifier && left < duration)) {
+                        current->amplifier = amp;
+                        current->duration = duration;
+                        current->appliedTick = now;
+                    }
+                    current->particles = particles;
+                    return true;
+                }
+                if (current != active.end())
+                    active.erase(current);
+                active.push_back({effect, amp, duration, now, false, particles});
             }
             return true;
         }

@@ -201,10 +201,19 @@ namespace perlin {
         float JavaPitch() const {
             return javaPitch;
         }
+        // EntityLivingBase.rotationYawHead: the yaw of the last completed tick. 1.8.9 picks the
+        // block or entity under the crosshair with it at the start of a tick.
+        float JavaHeadYaw() const {
+            return javaHeadYaw;
+        }
+        // Entity.getPositionEyes(1): the simulated position, not the rendered one.
+        glm::dvec3 JavaTickEye(double height) const {
+            return {state.x, state.y + height, state.z};
+        }
 
     private:
         void SyncJavaRotation(const Camera& camera);
-        float javaYaw = 0.0f, javaPitch = 0.0f;
+        float javaYaw = 0.0f, javaPitch = 0.0f, javaHeadYaw = 0.0f;
         float javaCameraYaw = std::numeric_limits<float>::quiet_NaN(),
               javaCameraPitch = std::numeric_limits<float>::quiet_NaN();
         double javaLookX = 0.0, javaLookY = 0.0;

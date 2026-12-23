@@ -7,6 +7,7 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
 #include "client/systems/player/InteractionRules.hpp"
+#include "client/systems/multiplayer/HudItemConvert.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.8.9/Interaction.hpp"
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace perlin::interaction {
     using namespace targeting;
@@ -100,6 +102,11 @@ namespace perlin::interaction {
 
         bool Sword(int id) {
             return id == 267 || id == 268 || id == 272 || id == 276 || id == 283;
+        }
+        // ItemTool: shovels, pickaxes and axes.
+        bool DiggingTool(int id) {
+            return (id >= 256 && id <= 258) || (id >= 269 && id <= 271) || (id >= 273 && id <= 275) ||
+                   (id >= 277 && id <= 279) || (id >= 284 && id <= 286);
         }
     }
     void Player::JavaSwing(GameSession& live, bool offhand) {
@@ -228,8 +235,18 @@ namespace perlin::interaction {
         const uint16_t raw = RawAt(live, x, y, z);
         if (!JavaMayEdit(live, x, y, z) || raw == 0)
             return false;
-        FinishBlockBreak(live, x, y, z, BlockNameAt(live, x, y, z));
+        const std::string name = BlockNameAt(live, x, y, z);
+        FinishBlockBreak(live, x, y, z, name);
         javaCtl.y = -1;
+        if (live.ServerProtocol() == 47 && mode != ui::GameMode::Creative &&
+            destroy::Lookup(name).hardness != 0) {
+            // ItemStack.onBlockDestroyed.
+            const int id = live.javaInventory.HeldStack().id;
+            if (Sword(id))
+                live.javaInventory.DamageHeld(2);
+            else if (DiggingTool(id))
+                live.javaInventory.DamageHeld(1);
+        }
         return true;
     }
 
@@ -447,6 +464,14 @@ namespace perlin::interaction {
             particles.AddJavaCrit(target.runtimeId, target.pos, target.boxWidth, target.boxHeight, false);
         if (sharpness > 0)
             particles.AddJavaCrit(target.runtimeId, target.pos, target.boxWidth, target.boxHeight, true);
+        // ItemStack.hitEntity: ItemSword wears by one, ItemTool by two.
+        if (target.isPlayer) {
+            const int id = live.javaInventory.HeldStack().id;
+            if (Sword(id))
+                live.javaInventory.DamageHeld(1);
+            else if (DiggingTool(id))
+                live.javaInventory.DamageHeld(2);
+        }
     }
 
     // Minecraft.clickMouse.
@@ -518,29 +543,51 @@ namespace perlin::interaction {
             live.javaPlayer.SetLookBlock(std::array<int, 3>{aimHit.bx, aimHit.by, aimHit.bz});
         else
             live.javaPlayer.SetLookBlock(std::nullopt);
-        const auto queue = [](int& n) {
-            n = std::min(n + 1, 8);
-        };
-        if (inputManager.Pressed(Action::Attack))
-            queue(javaCtl.attackPresses);
-        if (inputManager.Pressed(Action::Use))
-            queue(javaCtl.usePresses);
-        if (inputManager.Pressed(Action::PickBlock))
-            queue(javaCtl.pickPresses);
+        // Touch input injects presses after the ticks of its frame; count those now.
+        QueueJavaPresses(live);
         const bool hasOffhand = live.IsJava1122() || live.ServerProtocol() == 763;
-        if (hasOffhand && inputManager.Pressed(Action::SwapOffhand))
-            queue(javaCtl.swapPresses);
-
-        if (inputManager.Pressed(Action::Drop)) {
-            queue(javaCtl.dropPresses);
-            javaCtl.dropAll = inputManager.PressedWithControl(Action::Drop);
-        }
         live.SetUseOffhand(hasOffhand && usingItem && useItemOffhand);
+    }
+
+    void Player::QueueJavaPresses(GameSession& live) {
+        const auto queue = [this](Action action, int& n) {
+            const auto bit = static_cast<size_t>(action);
+            if (!inputManager.Pressed(action) || javaCtl.queued.test(bit))
+                return false;
+            javaCtl.queued.set(bit);
+            n = std::min(n + 1, 8);
+            return true;
+        };
+        queue(Action::Attack, javaCtl.attackPresses);
+        queue(Action::Use, javaCtl.usePresses);
+        queue(Action::PickBlock, javaCtl.pickPresses);
+        if (live.IsJava1122() || live.ServerProtocol() == 763)
+            queue(Action::SwapOffhand, javaCtl.swapPresses);
+        if (queue(Action::Drop, javaCtl.dropPresses))
+            javaCtl.dropAll = inputManager.PressedWithControl(Action::Drop);
+    }
+
+    // The held and worn items as of the packets already applied; the HUD refreshes only per frame.
+    void Player::RefreshJavaHands(GameSession& live) {
+        live.ReadEquipment(javaEquipment);
+        hudState.selectedSlot = std::clamp(javaEquipment.selected, 0, 8);
+        for (size_t i = 0; i < std::size(hudState.hotbar) && i < std::size(javaEquipment.hotbar); ++i)
+            UpdateHudItem(hudState.hotbar[i], javaEquipment.hotbar[i]);
+        for (size_t i = 0; i < std::size(hudState.armorItems) && i < std::size(javaEquipment.armor); ++i)
+            UpdateHudItem(hudState.armorItems[i], javaEquipment.armor[i]);
     }
 
     // Item use state outside the click handlers: EntityPlayer clears the use when the held
     // stack changes, and entity status 9 from the server finishes it without a release.
     void Player::UpdateJavaItemUse(GameSession& live) {
+        if (live.ServerProtocol() == 47) {
+            // Slot changes are compared inside the tick (SettleJavaItemUse). Status 9 has already
+            // consumed the item when it was received.
+            if (live.TakeServerStoppedUsingItem() && usingItem)
+                StopHeldItemUse();
+            UpdateHeldItemMovement(usingItem, useItemName, live);
+            return;
+        }
         offhandUse = (live.IsJava1122() || live.ServerProtocol() == 763) && usingItem && useItemOffhand;
         live.SetUseOffhand(offhandUse);
         const auto& held =
@@ -580,20 +627,91 @@ namespace perlin::interaction {
             particles.Crack(x, y, z, aimHit.face, id);
     }
 
+    // EntityRenderer.getMouseOver(1) at the start of a 1.8.9 tick. EntityLivingBase.getLook(1)
+    // uses rotationYawHead, so the yaw is the one last reported to the server, while the pitch is
+    // already the current one. Entities are where the previous tick left them.
+    void Player::AimJavaTick(GameSession& live) {
+        if (input.TouchInteract() || !view.previewLevel)
+            return; // Touch aim belongs to the frame that received the touch.
+        live.Entities().Snapshot(javaTickEntities);
+        const float yaw = -player.JavaHeadYaw() * 0.017453292f - 3.1415927f;
+        const float pitch = -player.JavaPitch() * 0.017453292f;
+        const float level = -JavaCos(pitch);
+        const double height = player.Sneaking() ? kSneakEyeHeight : kEyeHeight;
+        javaTickAim = {player.JavaTickEye(height),
+                       glm::dvec3(JavaSin(yaw) * level, JavaSin(pitch), JavaCos(yaw) * level)};
+        const auto* rendered = std::exchange(view.entities, &javaTickEntities);
+        const auto mode = SessionGameMode(live);
+        FrameContext frame;
+        frame.live = &live;
+        UpdateAim(frame, mode == ui::GameMode::Spectator, mode == ui::GameMode::Creative);
+        view.entities = rendered;
+        javaTickAim.reset();
+    }
+
+    // EntityPlayer.onUpdate: the use ends when the held stack is no longer the same object, which
+    // includes a server update that resends an identical stack.
+    void Player::SettleJavaItemUse(GameSession& live) {
+        if (!usingItem)
+            return;
+        const java::Slot held = live.javaInventory.HeldStack();
+        if (java::Empty(held) || held.object != javaCtl.itemInUse) {
+            StopHeldItemUse();
+            live.javaInventory.SetItemInUse(0);
+        }
+        UpdateHeldItemMovement(usingItem, useItemName, live);
+    }
+
     // The input part of Minecraft.runTick for a Java session; runs before the player's tick.
     void Player::TickJavaInput(GameSession& live) {
+        const bool legacy = live.ServerProtocol() == 47;
+        if (legacy) {
+            RefreshJavaHands(live);
+            AimJavaTick(live);
+        }
+        const auto* rendered = view.entities;
+        if (legacy)
+            view.entities = &javaTickEntities;
+        RunJavaInput(live);
+        view.entities = rendered;
+        if (legacy)
+            SettleJavaItemUse(live);
+    }
+
+    void Player::RunJavaInput(GameSession& live) {
         if (javaCtl.rightClickDelay > 0)
             --javaCtl.rightClickDelay;
-        const bool focused = input.Captured() && !input.TextMode() && !replayPlaying();
+        // Closing GuiDownloadTerrain calls setIngameFocus: a held button does not click.
+        if (live.javaPlayer.TakeTerrainClosed())
+            javaCtl.leftClickCounter = 10000;
+        const bool focused = input.Captured() && !input.TextMode() && !replayPlaying() &&
+                             !live.javaPlayer.BehindTerrainScreen();
         if (!focused) {
             // A screen without user input skips the whole block, mining state included.
             javaCtl.leftClickCounter = 10000;
             javaCtl.attackPresses = javaCtl.usePresses = javaCtl.pickPresses = javaCtl.dropPresses =
                 javaCtl.swapPresses = 0;
+            javaCtl.hotbarKey = -1;
+            if (live.ServerProtocol() == 47 && !replayPlaying() && live.javaInventory.OwnInventoryOpen()) {
+                // The player's own inventory sets allowUserInput: with every key released, the
+                // item in use is released and the block being mined is aborted.
+                if (usingItem) {
+                    const float eye[3] = {};
+                    ReleaseHeldItem(&live, hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)], eye);
+                    live.javaInventory.SetItemInUse(0);
+                }
+                JavaSendClickBlockToController(live, false);
+            }
             return;
         }
         if (javaCtl.leftClickCounter > 0)
             --javaCtl.leftClickCounter;
+        if (const int slot = std::exchange(javaCtl.hotbarKey, -1); slot >= 0) {
+            if (slot != hudState.selectedSlot && live.ServerProtocol() != 47)
+                StopHeldItemUse();
+            hudState.selectedSlot = slot;
+            live.Inventory().SelectHotbarSlot(slot);
+        }
         for (; javaCtl.swapPresses > 0; --javaCtl.swapPresses)
             if ((live.IsJava1122() || live.ServerProtocol() == 763) &&
                 SessionGameMode(live) != ui::GameMode::Spectator)
@@ -605,11 +723,17 @@ namespace perlin::interaction {
         if (usingItem) {
             if (!useDown) {
                 const float eye[3] = {camera.x, camera.y, camera.z};
+                const int drawn = live.ServerProtocol() == 47 && live.javaInventory.HeldStack().id == 261
+                                      ? HeldItemUseTicks()
+                                      : -1;
                 ReleaseHeldItem(&live,
                                 (live.IsJava1122() || live.ServerProtocol() == 763) && useItemOffhand
                                     ? hudState.offhand
                                     : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)],
                                 eye);
+                live.javaInventory.SetItemInUse(0);
+                if (drawn >= 0)
+                    live.javaInventory.ReleaseBow(drawn);
             }
             javaCtl.attackPresses = javaCtl.usePresses = javaCtl.pickPresses = 0;
         } else {

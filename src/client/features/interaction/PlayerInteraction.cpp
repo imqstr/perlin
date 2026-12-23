@@ -75,9 +75,17 @@ namespace perlin::interaction {
                     }
                     continue;
                 }
-                const int from = newSlot >= 0 ? newSlot : hudState.selectedSlot;
+                const int from = newSlot >= 0             ? newSlot
+                                 : javaCtl.hotbarKey >= 0 ? javaCtl.hotbarKey
+                                                          : hudState.selectedSlot;
                 newSlot = ((from - step) % 9 + 9) % 9;
             }
+        }
+        if (live && live->gameEdition() == SessionEdition::Java) {
+            // Minecraft.runTick reads the hotbar keys after the controller reported the held slot.
+            if (newSlot >= 0)
+                javaCtl.hotbarKey = newSlot;
+            return;
         }
         if (newSlot >= 0 && newSlot != hudState.selectedSlot) {
             // A selection change cancels ItemInUse; it is not a manual release
@@ -121,6 +129,8 @@ namespace perlin::interaction {
     }
 
     glm::dvec3 Player::AimDirection(const FrameContext& f) const {
+        if (javaTickAim)
+            return javaTickAim->direction;
         glm::dvec3 forward(targeting::ViewVector(camera.yaw, camera.pitch));
         if (f.live && f.live->gameEdition() == SessionEdition::Java) {
             using namespace physics::java189;
@@ -185,7 +195,7 @@ namespace perlin::interaction {
         if (input.TouchInteract() && !touchAim)
             return;
         if ((live || previewLevel) && (!spectator || (live && live->gameEdition() == SessionEdition::Java)) &&
-            levelRenderer) {
+            (levelRenderer || javaTickAim)) {
             const int64_t selfUid = live ? live->Movement().SelfUid() : 0;
             const auto ridesSelf = [&](const entity::Entity& e) {
                 int64_t vehicle = e.vehicleUid;
@@ -216,13 +226,16 @@ namespace perlin::interaction {
                 entityReach = physics::java189::EntityReach(creative);
             else if (bedrockSpear && !creative)
                 entityReach = 4.5;
-            const glm::dvec3 eye = live ? player.AimEye() : glm::dvec3(camera.x, camera.y, camera.z);
+            const BlockLibrary* blocks = levelRenderer ? &levelRenderer->Blocks() : nullptr;
+            const glm::dvec3 eye = javaTickAim ? javaTickAim->eye
+                                   : live      ? player.AimEye()
+                                               : glm::dvec3(camera.x, camera.y, camera.z);
             const auto pickRules = !java                        ? PickRules::Bedrock
                                    : live->IsJavaModernCombat() ? PickRules::JavaModern
                                                                 : PickRules::Java189;
             const glm::dvec3 look = AimDirection(f);
             aimHit = Raycast(
-                live ? live->NetLevel() : *previewLevel, &levelRenderer->Blocks(), aimEntities,
+                live ? live->NetLevel() : *previewLevel, blocks, aimEntities,
                 [&](const entity::Entity& e) {
                     const auto hb = entityRenderer.HitBox(e);
                     return glm::vec2(hb.first, hb.second);
@@ -238,7 +251,7 @@ namespace perlin::interaction {
                 aimedItem.blockRuntimeId != 0) {
                 const std::vector<entity::Entity> noEntities;
                 AimHit below = Raycast(
-                    live ? live->NetLevel() : *previewLevel, &levelRenderer->Blocks(), noEntities,
+                    live ? live->NetLevel() : *previewLevel, blocks, noEntities,
                     [](const entity::Entity&) {
                         return glm::vec2(0.0f);
                     },

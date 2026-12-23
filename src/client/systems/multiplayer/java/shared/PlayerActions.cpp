@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <mutex>
+#include <utility>
 
 namespace perlin {
     java::PlayerActions::PlayerActions(GameSession& owner) : game(owner) {}
@@ -40,7 +41,7 @@ namespace perlin {
         auto& packets = game.javaPackets;
         auto& play = game.javaPlay;
 
-        if (!game.loadProgress.Initialized())
+        if (!game.loadProgress.Initialized() && !play.awaitingSpawn)
             return false;
         java::PositionLook next;
         next.position = input.javaPosition.value_or(
@@ -497,6 +498,33 @@ namespace perlin {
     void java::PlayerActions::SetLookBlock(std::optional<std::array<int, 3>> block) {
         std::lock_guard lock(game.worldExtraMutex);
         game.javaPlay.lookBlock = block;
+    }
+
+    void java::PlayerActions::SetRotation(float yaw, float pitch) {
+        game.motionState.pose.yaw = yaw;
+        game.motionState.pose.pitch = pitch;
+    }
+
+    bool java::PlayerActions::AwaitingSpawn() const {
+        return game.javaPlay.awaitingSpawn;
+    }
+
+    bool java::PlayerActions::BehindTerrainScreen() const {
+        return game.javaPlay.awaitingSpawn && game.javaPlay.terrainScreen;
+    }
+
+    bool java::PlayerActions::TakeTerrainClosed() {
+        return std::exchange(game.javaPlay.terrainClosed, false);
+    }
+
+    bool java::PlayerActions::BeginEntityTick() const {
+        return game.javaPlay.presence.BeginTick();
+    }
+
+    void java::PlayerActions::EndEntityTick(double x, double y, double z) {
+        game.javaPlay.presence.EndTick(x, y, z, [this](int cx, int cz) {
+            return game.netLevel.JavaStatesSnapshot(cx, cz) != nullptr;
+        });
     }
 
     float java::PlayerActions::ReportedYaw() const {

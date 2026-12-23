@@ -335,7 +335,8 @@ namespace perlin::interaction {
                 PlayRecordedActions(*live);
             return;
         }
-        UpdateHotbar(f);
+        if (!live || live->gameEdition() != SessionEdition::Java)
+            UpdateHotbar(f);
         const bool spectator = hudState.mode == ui::GameMode::Spectator;
         const bool creative = (live ? SessionGameMode(*live) : hudState.mode) == ui::GameMode::Creative;
         const ui::HudItem& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
@@ -380,6 +381,13 @@ namespace perlin::interaction {
 
     void Player::UpdateEatingAndDrinking(FrameContext& f, GameSession& live) {
         if (live.gameEdition() == SessionEdition::Java) {
+            // Minecraft.runTick handles clicks and slot keys in the same tick as movement keys, so
+            // this frame's presses are queued before its ticks run.
+            javaCtl.queued.reset();
+            if (input.Captured() && !input.TextMode() && !replayPlaying()) {
+                UpdateHotbar(f);
+                QueueJavaPresses(live);
+            }
             UpdateJavaItemUse(live);
             return;
         }
@@ -509,7 +517,8 @@ namespace perlin::interaction {
     }
 
     void Player::UpdateHeldItemMovement(bool active, const std::string& name, GameSession& live) {
-        if (live.gameEdition() == SessionEdition::Java && live.ServerProtocol() == 763) {
+        if (live.gameEdition() == SessionEdition::Java &&
+            (live.ServerProtocol() == 763 || live.ServerProtocol() == 47)) {
             player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
             player.SetItemSlow(active);
             return;
@@ -569,6 +578,10 @@ namespace perlin::interaction {
         useItemName = held.name;
         useItemSlot = hudState.selectedSlot;
         useItemOffhand = offhandUse;
+        if (live.gameEdition() == SessionEdition::Java) {
+            javaCtl.itemInUse = live.javaInventory.HeldStack().object;
+            live.javaInventory.SetItemInUse(javaCtl.itemInUse);
+        }
         player.BeginItemUse();
         if (held.name.ends_with("_spear")) {
             const auto& state = player.State();

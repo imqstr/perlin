@@ -286,7 +286,8 @@ namespace perlin {
             s.ambient = e.ambient;
             s.particles = e.particles;
             s.ticks = physics::bds::StatusEffectTicksAt(e.duration, e.appliedTick, now);
-            if (s.ticks == 0)
+            // A Java client keeps a finished effect until the server removes it.
+            if (s.ticks == 0 && !javaSession)
                 continue;
             out.push_back(s);
         }

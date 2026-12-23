@@ -47,7 +47,12 @@ namespace perlin {
         const double step = static_cast<double>(f1) * 0.15;
         javaLookX += static_cast<double>(yawDegrees) / step;
         javaLookY += static_cast<double>(pitchDegrees) / step;
-        const double countX = std::trunc(javaLookX), countY = std::trunc(javaLookY);
+        // The degrees come from whole mouse counts in float; do not lose a count to rounding.
+        const auto whole = [](double counts) {
+            const double nearest = std::round(counts);
+            return std::abs(counts - nearest) < 1e-3 ? nearest : std::trunc(counts);
+        };
+        const double countX = whole(javaLookX), countY = whole(javaLookY);
         javaLookX -= countX;
         javaLookY -= countY;
         if (countX == 0.0 && countY == 0.0)
@@ -126,25 +131,38 @@ namespace perlin {
         forcedYaw.reset();
         forcedPitch.reset();
         SyncJavaRotation(camera);
-        // EntityPlayerSP.onUpdate is gated by World.isBlockLoaded at the current position.
-        // A pending mesh rebuild is not an unloaded chunk; preserve motion and packet cadence.
-        if (!world.CollisionColumnPresent(static_cast<int>(std::floor(state.x)),
-                                          static_cast<int>(std::floor(state.z))))
+        const bool java1201 = session.ServerProtocol() == 763;
+        const bool legacy = session.ServerProtocol() == 47;
+        const auto endEntityTick = [&] {
+            if (legacy)
+                session.javaPlayer.EndEntityTick(state.x, state.y, state.z);
+        };
+        if (legacy && !session.javaPlayer.BeginEntityTick()) {
+            endEntityTick();
+            return;
+        }
+        // EntityPlayerSP.onUpdate checks World.isBlockLoaded, but ChunkProviderClient.chunkExists
+        // is always true: the player keeps ticking and reporting its position in missing chunks.
+        // 1.20.1 does stop there (LocalPlayer.tick, hasChunkAt).
+        if (java1201 && !world.CollisionColumnPresent(static_cast<int>(std::floor(state.x)),
+                                                      static_cast<int>(std::floor(state.z))))
             return;
         session.javaPlayer.TickAttackCooldown();
         const bool oldSprint = sprinting, oldSneak = sneaking;
-        const bool jump = input.IsDown(Action::Jump);
-        const bool sneak = sneakToggle ? sneakLatch : input.IsDown(Action::Sneak);
-        const bool sprint =
-            sprintToggle ? (sprintLatch || input.InjectedDown(Action::Sprint)) : input.IsDown(Action::Sprint);
+        // GuiDownloadTerrain releases every key.
+        const bool keys = !session.javaPlayer.BehindTerrainScreen();
+        const bool jump = keys && input.IsDown(Action::Jump);
+        const bool sneak = keys && (sneakToggle ? sneakLatch : input.IsDown(Action::Sneak));
+        const bool sprint = keys && (sprintToggle ? (sprintLatch || input.InjectedDown(Action::Sprint))
+                                                  : input.IsDown(Action::Sprint));
         const bool riding = session.Movement().RidingUid() != 0;
-        const bool usingItem = itemSlow && input.IsDown(Action::Use) &&
+        // 1.8.9 keeps using the item until runTick releases it, even behind a screen.
+        const bool usingItem = itemSlow && (input.IsDown(Action::Use) || legacy) &&
                                (!itemSlowUntil || tickCounter < itemSlowUntil) && !riding;
-        const float forward = input.Axis(Action::Forward, Action::Back),
-                    strafe = input.Axis(Action::Right, Action::Left);
+        const float forward = keys ? input.Axis(Action::Forward, Action::Back) : 0.0f,
+                    strafe = keys ? input.Axis(Action::Right, Action::Left) : 0.0f;
         const auto vitals = session.GetVitals();
         tooHungryToSprint = vitals.known && vitals.hunger <= 6 && !session.Player().MayFly();
-        const bool java1201 = session.ServerProtocol() == 763;
         physics::java1201::TravelInput travel;
         travel.pitch = javaPitch;
         if (java1201) {
@@ -198,6 +216,7 @@ namespace perlin {
 
         if (sprintChanged)
             session.javaPlayer.SetSprintingAttribute(sprinting);
+        const bool flyingAtTickStart = flying;
         bool flyChanged = sendStartFlying || sendStopFlying;
         if (session.Player().MayFly() && !session.Spectator() && jump && !jumpHeld) {
             if (flyTapTicks > 0) {
@@ -257,12 +276,15 @@ namespace perlin {
                 travel.glide = session.javaPlayer.SendStartElytra();
         }
 
+        if (!asleep)
+            javaHeadYaw = javaYaw;
         controls.forward = forward;
         controls.strafe = strafe;
         controls.jump = jump;
         controls.sneak = sneak;
         controls.sprint = sprinting;
         controls.flying = flying;
+        controls.flyingAtTickStart = flyingAtTickStart;
         controls.noClip = session.Spectator();
         controls.usingItem = usingItem;
         // IAttributeInstance: the sprint modifier (0.30000001192092896, operation 2) is applied in
@@ -493,6 +515,8 @@ namespace perlin {
             if (!controls.noClip && !riding && !moving.empty())
                 physics::java1201::PushPlayer(state, world, moving);
         }
+
+        endEntityTick();
 
         if (tickObserver) {
             physics::Input in;

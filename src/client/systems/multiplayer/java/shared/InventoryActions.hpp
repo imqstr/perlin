@@ -18,6 +18,16 @@ namespace perlin::java {
         void AdjustHeldCount(int delta, bool offhand = false);
         bool SendCreativeSlot(int slot, const java::Slot& item);
         java::Slot HeldStack() const;
+        // EntityPlayer.setItemInUse and clearItemInUse; zero means no item.
+        void SetItemInUse(uint64_t object);
+        // EntityPlayer.onItemUseFinish on the client, run by entity status 9 (1.8.9).
+        void FinishItemUse();
+        // ItemStack.damageItem for the held tool, predicted until the server's slot update.
+        void DamageHeld(int amount);
+        // ItemBow.onPlayerStoppedUsing after the given number of ticks.
+        void ReleaseBow(int ticks);
+        // GuiInventory and GuiContainerCreative keep processing input (allowUserInput).
+        bool OwnInventoryOpen() const;
         bool PickBlock(int x, int y, int z);
         bool PickEntity(uint64_t target);
         bool PickItem(int item, int damage);

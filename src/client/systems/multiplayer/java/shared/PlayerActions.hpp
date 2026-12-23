@@ -67,6 +67,14 @@ namespace perlin::java {
         void SetSprintingAttribute(bool sprint);
         bool RidingHorse() const;
         void SetLookBlock(std::optional<std::array<int, 3>> block);
+        // Mouse look turns the player between ticks. Relative S08 rotations add to this value.
+        void SetRotation(float yaw, float pitch);
+        bool AwaitingSpawn() const;
+        bool BehindTerrainScreen() const;
+        bool TakeTerrainClosed();
+        // World.updateEntities around EntityPlayerSP.onUpdate (1.8.9).
+        bool BeginEntityTick() const;
+        void EndEntityTick(double x, double y, double z);
         // Last C03 rotation sent, unwrapped as EntityPlayerSP.rotationYaw.
         float ReportedYaw() const;
         int PassengerIndex() const;
