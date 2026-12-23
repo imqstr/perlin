@@ -28,8 +28,8 @@ namespace {
 
         void tick(JumpInput jump = {}) {
             actors.emplace_or_replace<JumpInput>(player, jump);
-            startGliding(actors);
-            stopGliding(actors);
+            requestGliding(actors);
+            applyGlideRequests(actors);
             steerGliding(actors);
         }
         void press() {
@@ -42,6 +42,10 @@ namespace {
         }
         bool gliding() const {
             return actors.all_of<Gliding>(player);
+        }
+        bool requested(GlideRequest wanted) const {
+            const auto* request = actors.try_get<GlideRequest>(player);
+            return request && *request == wanted;
         }
         bool lifting() const {
             const auto* glide = actors.try_get<Gliding>(player);
@@ -69,6 +73,16 @@ int main() {
         check(!flight.gliding(), "falling alone does not start a glide");
         flight.press();
         check(flight.gliding(), "jumping in the air starts a glide");
+        check(flight.requested(GlideRequest::Start), "the start is reported to the server");
+        flight.hold(1);
+        check(!flight.requested(GlideRequest::Start), "the start is reported once");
+    }
+    {
+        Flight flight;
+        flight.press();
+        flight.actors.remove<Gliding>(flight.player);
+        flight.tick();
+        check(!flight.requested(GlideRequest::Stop), "a stop from the server is not reported back");
     }
     {
         Flight flight;
@@ -85,6 +99,7 @@ int main() {
         flight.state.onGround = true;
         flight.tick();
         check(!flight.gliding(), "landing ends the glide");
+        check(flight.requested(GlideRequest::Stop), "landing is reported to the server");
         flight.state.onGround = false;
         flight.press();
         flight.state.inWater = true;

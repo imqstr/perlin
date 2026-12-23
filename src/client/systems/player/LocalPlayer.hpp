@@ -321,7 +321,6 @@ namespace perlin {
         bool sprintToggle = false, sneakToggle = false, sprintLatch = false, sneakLatch = false;
         bool crawling = false;
         bool sentCrawling = false;
-        bool sentGliding = false;
         bool sneaking = false;
         float sneakSpeed = 0.3f;
         bool jumpHeld = false;

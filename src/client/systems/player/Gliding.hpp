@@ -12,6 +12,8 @@ namespace perlin::movement {
         }
     };
 
+    enum class GlideRequest { Start, Stop };
+
     struct JumpInput {
         bool held = false, pressed = false;
     };
@@ -33,7 +35,7 @@ namespace perlin::movement {
         }
     }
 
-    void startGliding(entt::registry& actors);
-    void stopGliding(entt::registry& actors);
+    void requestGliding(entt::registry& actors);
+    void applyGlideRequests(entt::registry& actors);
     void steerGliding(entt::registry& actors);
 }

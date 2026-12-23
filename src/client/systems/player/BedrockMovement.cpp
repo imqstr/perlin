@@ -342,8 +342,8 @@ namespace perlin {
         movement::setFlag<movement::Flying>(actors, self, flying);
         movement::setFlag<movement::Instabuild>(actors, self, session.Player().Instabuild());
         movement::setFlag<movement::Passenger>(actors, self, rideLock);
-        movement::startGliding(actors);
-        movement::stopGliding(actors);
+        movement::requestGliding(actors);
+        movement::applyGlideRequests(actors);
         movement::steerGliding(actors);
         const auto* glide = actors.try_get<movement::Gliding>(self);
 
@@ -598,15 +598,12 @@ namespace perlin {
         if (!crawling && sentCrawling)
             f.push_back(Flag::StopCrawling);
         sentCrawling = crawling;
-        if (glide && !sentGliding)
-            f.push_back(Flag::StartGliding);
-        if (!glide && sentGliding)
-            f.push_back(Flag::StopGliding);
+        if (const auto* request = actors.try_get<movement::GlideRequest>(self))
+            f.push_back(*request == movement::GlideRequest::Start ? Flag::StartGliding : Flag::StopGliding);
         if (in.riptideLevel > 0)
             f.push_back(Flag::StartSpinAttack);
         if ((before.spinAttack || in.riptideLevel > 0) && !state.spinAttack)
             f.push_back(Flag::StopSpinAttack);
-        sentGliding = glide != nullptr;
 
         if (flying && jump)
             f.push_back(Flag::Ascend);

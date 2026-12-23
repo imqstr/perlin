@@ -237,8 +237,10 @@ namespace perlin::selftest {
                 rig.ServerGlide(start, false);
                 t.Check(!rig.player.Gliding() && rig.player.State().y != gliding.y,
                         "a refused glide ends at once and the ticks since are simulated without it");
-                const auto falling = rig.Step(t).tick;
-                rig.ServerGlide(falling, true);
+                const auto& refused = rig.Step(t);
+                t.Check(!Has(refused, proto::InputData::StopGliding),
+                        "a glide that the server ended is not reported as the player's own stop");
+                rig.ServerGlide(refused.tick, true);
                 t.Check(rig.player.Gliding(), "the server can resume the glide");
                 MovementProtocolTestAccess::SetRewindWindow(rig.session, 0);
                 rig.ServerGlide(0, false);
