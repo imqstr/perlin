@@ -39,7 +39,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
-#include <unordered_set>
+#include <unordered_map>
 #include <deque>
 #include <cmath>
 #include <ranges>
@@ -75,6 +75,52 @@ namespace perlin::entity {
             }
         }
 
+        enum class HeldKind : uint8_t {
+            Other,
+            Bow,
+            Crossbow,
+            Spear,
+            Shield,
+            Trident,
+            Spyglass,
+            GoatHorn,
+            Brush,
+            HeavyCore
+        };
+
+        HeldKind HeldKindOf(std::string_view item) {
+            static const std::unordered_map<std::string_view, HeldKind> kinds{
+                {"minecraft:bow", HeldKind::Bow},           {"minecraft:crossbow", HeldKind::Crossbow},
+                {"minecraft:shield", HeldKind::Shield},     {"minecraft:trident", HeldKind::Trident},
+                {"minecraft:spyglass", HeldKind::Spyglass}, {"minecraft:goat_horn", HeldKind::GoatHorn},
+                {"minecraft:brush", HeldKind::Brush},       {"minecraft:heavy_core", HeldKind::HeavyCore},
+            };
+            if (const auto known = kinds.find(item); known != kinds.end())
+                return known->second;
+            return item.ends_with("_spear") ? HeldKind::Spear : HeldKind::Other;
+        }
+
+        std::optional<glm::mat4> NativeAttachment(HeldKind kind, bool main, bool left, bool inUse,
+                                                  bool scoped) {
+            switch (kind) {
+            case HeldKind::Bow:
+                return bedrock::BowAttachmentTransform(left);
+            case HeldKind::Crossbow:
+                return bedrock::CrossbowAttachmentTransform(left);
+            case HeldKind::Shield:
+                return bedrock::ShieldAttachmentTransform(main, left);
+            case HeldKind::Trident:
+                return bedrock::TridentAttachmentTransform(inUse, left);
+            case HeldKind::Spyglass:
+                return bedrock::SpyglassAttachmentTransform(scoped, left);
+            case HeldKind::GoatHorn:
+                return bedrock::GoatHornAttachmentTransform(left);
+            case HeldKind::Brush:
+                return bedrock::BrushSpriteTransform(left);
+            default:
+                return std::nullopt;
+            }
+        }
     }
     void EntityRenderer::Draw(const Entity& e, const ActorLook& look, const View& v,
                               std::span<const Layer> layers, float scale, const FrameIn& in,
@@ -546,7 +592,6 @@ namespace perlin::entity {
         if (itemRenderer && !e.spectator && !fpModel && (!dollModel || dollClip)) {
             const bool leftMain = e.isSelf && in.ownLeftHanded;
             const HeldItemView items{e, leftMain};
-            const bool nativeHeldPose = builtinPlayer && !e.javaEdition;
             const auto held = [&](const std::string& name, int aux, const std::string& headTexture,
                                   const glm::mat4& arm, bool left) {
                 if (name.empty())
@@ -562,106 +607,65 @@ namespace perlin::entity {
                 const float useTicks = v.nativeItemUse.TicksFor(main);
                 float bowTicks = useTicks;
                 const bool classic = anim::ClassicThirdPerson(in.bedrockAnimations);
-                const bool spear = name.ends_with("_spear");
-                if (!nativeHeldPose) {
-                    const bool drawing =
-                        e.AimingBow() ||
-                        (!classic && v.usingSince &&
-                         (name == "minecraft:bow" || name == "minecraft:crossbow" || spear)) ||
-                        (spear && e.Has(flag::UsingItem));
+                const HeldKind kind = HeldKindOf(name);
+                if (!nativeActions) {
+                    const bool aims =
+                        kind == HeldKind::Bow || kind == HeldKind::Crossbow || kind == HeldKind::Spear;
+                    const bool drawing = e.AimingBow() || (!classic && v.usingSince && aims) ||
+                                         (kind == HeldKind::Spear && e.Has(flag::UsingItem));
                     const bool active = main != (!classic && e.isSelf && in.ownUseOffhand);
                     bowTicks = active && drawing ? static_cast<float>((v.now - *v.usingSince) * 20.0) : -1.0f;
-                    if (active && e.isSelf && name == "minecraft:crossbow" && in.bedrockAnimations &&
-                        !classic)
+                    if (active && e.isSelf && kind == HeldKind::Crossbow && in.bedrockAnimations && !classic)
                         bowTicks = in.ownRangedUseTicks;
-                }
-                if (nativeHeldPose && name == "minecraft:bow" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockRanged(
-                            item, model * itemBone * bedrock::BowAttachmentTransform(left), light, useTicks,
-                            true))
-                        return;
                 }
                 // Only the hand that holds the raised shield uses shield_blocking; with a shield in
                 // both hands the main hand is the one in use.
-                const bool raised = v.blockingShield && name == "minecraft:shield" &&
-                                    (main || e.mainHand != "minecraft:shield");
+                const bool raised = v.blockingShield && kind == HeldKind::Shield &&
+                                    (main || HeldKindOf(e.mainHand) != HeldKind::Shield);
                 glm::mat4 grip = model * arm;
-                if (builtinPlayer && !e.javaEdition && main && name == "minecraft:heavy_core" &&
-                    (left ? v.hasItemL : v.hasItemR)) {
-                    // The generic block pose starts at the shoulder. Apply the heavy core's
-                    // held-item animation around the wrist before drawing that same pose.
-                    const glm::mat4& wrist = left ? v.itemL : v.itemR;
-                    grip = model * wrist * bedrock::HeavyCoreAttachmentTransform(left) * glm::inverse(wrist) *
-                           arm;
-                }
-                if (e.isPlayer && !e.javaEdition && in.bedrockAnimations && !classic &&
-                    name == "minecraft:goat_horn" && (left ? v.hasItemL : v.hasItemR)) {
+                if (nativeActions) {
+                    const bool inUse = useTicks >= 0.0f;
+                    const bool scoped = kind == HeldKind::Spyglass && v.hasHeadItem && inUse;
+                    const bool hasBone = left ? v.hasItemL : v.hasItemR;
                     const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockHeld(
-                            item, model * itemBone * bedrock::GoatHornAttachmentTransform(left), light, true))
-                        return;
-                }
-                if (e.isPlayer && !e.javaEdition && in.bedrockAnimations && !classic &&
-                    name == "minecraft:brush" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockHeld(
-                            item, model * itemBone * bedrock::BrushSpriteTransform(left), light, true))
-                        return;
-                }
-                if (nativeHeldPose && name == "minecraft:spyglass") {
-                    const bool scoped = v.hasHeadItem && useTicks >= 0.0f;
-                    const glm::mat4& bone = scoped ? v.headItem : left ? v.itemL : v.itemR;
-                    if ((scoped || (left ? v.hasItemL : v.hasItemR)) &&
-                        itemRenderer->DrawBedrockHeld(
-                            item, model * bone * bedrock::SpyglassAttachmentTransform(scoped, left), light,
-                            true))
-                        return;
-                }
-                if (e.isPlayer && !e.javaEdition && in.bedrockAnimations && !classic &&
-                    name == "minecraft:shield" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockHeld(
-                            item, model * itemBone * bedrock::ShieldAttachmentTransform(main, left), light,
-                            true))
-                        return;
-                }
-                if (nativeHeldPose && name == "minecraft:trident" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    const bool charging = useTicks >= 0.0f;
-                    if (itemRenderer->DrawBedrockHeld(
-                            item, model * itemBone * bedrock::TridentAttachmentTransform(charging, left),
-                            light, true))
-                        return;
-                }
-                if (nativeHeldPose && name == "minecraft:crossbow" && (left ? v.hasItemL : v.hasItemR)) {
-                    const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                    if (itemRenderer->DrawBedrockRanged(
-                            item, model * itemBone * bedrock::CrossbowAttachmentTransform(left), light,
-                            bowTicks, true))
-                        return;
-                }
-                if (e.isPlayer && !e.javaEdition && in.bedrockAnimations && !classic &&
-                    perlin::bedrock::FindSpear(name)) {
-                    const auto& attachment = v.spearAttachment[left];
-                    const auto& hit = main ? e.spearRecoil : e.offhandSpearRecoil;
-                    const float recoil = bedrock::SpearRecoilOffset(hit.Age(SimClock::Now()));
-                    if (left ? v.hasItemL : v.hasItemR) {
-                        const glm::mat4& itemBone = left ? v.itemL : v.itemR;
-                        const glm::mat4 placement = bedrock::SpearAttachmentTransform(
-                            attachment.roll, attachment.reach + 16 * recoil, left);
-                        if (itemRenderer->DrawBedrockHeld(item, model * itemBone * placement, light, true))
-                            return;
+                    if (scoped || hasBone) {
+                        if (const auto attachment = NativeAttachment(kind, main, left, inUse, scoped)) {
+                            const glm::mat4 placement =
+                                model * (scoped ? v.headItem : itemBone) * *attachment;
+                            const bool ranged = kind == HeldKind::Bow || kind == HeldKind::Crossbow;
+                            if (ranged
+                                    ? itemRenderer->DrawBedrockRanged(item, placement, light, useTicks, true)
+                                    : itemRenderer->DrawBedrockHeld(item, placement, light, true))
+                                return;
+                        }
                     }
-                    const auto& spear = attachment.grip;
-                    const glm::vec3 handAxes(1, -1, 1);
-                    const glm::mat4 toHand = glm::scale(glm::mat4(1), handAxes);
-                    const glm::vec3 offset =
-                        (spear.position + glm::vec3(0, 0, attachment.reach)) * handAxes / 16.0f;
-                    const glm::vec3 rotation = spear.rotation + glm::vec3(0, 0, attachment.roll);
-                    grip = glm::translate(grip, offset + glm::vec3(0, 0.4375f, 0)) * toHand *
-                           attachable::EulerZYX(rotation) * toHand *
-                           glm::translate(glm::mat4(1), glm::vec3(0, -0.4375f, recoil));
+                    if (main && hasBone && kind == HeldKind::HeavyCore) {
+                        // The generic block pose starts at the shoulder. Apply the heavy core's
+                        // held-item animation around the wrist before drawing that same pose.
+                        grip = model * itemBone * bedrock::HeavyCoreAttachmentTransform(left) *
+                               glm::inverse(itemBone) * arm;
+                    }
+                    if (kind == HeldKind::Spear && perlin::bedrock::FindSpear(name)) {
+                        const auto& attachment = v.spearAttachment[left];
+                        const auto& hit = main ? e.spearRecoil : e.offhandSpearRecoil;
+                        const float recoil = bedrock::SpearRecoilOffset(hit.Age(SimClock::Now()));
+                        if (hasBone) {
+                            const glm::mat4 placement = bedrock::SpearAttachmentTransform(
+                                attachment.roll, attachment.reach + 16 * recoil, left);
+                            if (itemRenderer->DrawBedrockHeld(item, model * itemBone * placement, light,
+                                                              true))
+                                return;
+                        }
+                        const auto& spear = attachment.grip;
+                        const glm::vec3 handAxes(1, -1, 1);
+                        const glm::mat4 toHand = glm::scale(glm::mat4(1), handAxes);
+                        const glm::vec3 offset =
+                            (spear.position + glm::vec3(0, 0, attachment.reach)) * handAxes / 16.0f;
+                        const glm::vec3 rotation = spear.rotation + glm::vec3(0, 0, attachment.roll);
+                        grip = glm::translate(grip, offset + glm::vec3(0, 0.4375f, 0)) * toHand *
+                               attachable::EulerZYX(rotation) * toHand *
+                               glm::translate(glm::mat4(1), glm::vec3(0, -0.4375f, recoil));
+                    }
                 }
                 itemRenderer->DrawHeldItem(item, grip, left, light, bowTicks, raised, e.javaEdition,
                                            in.bedrockAnimations, v.attackTime);
