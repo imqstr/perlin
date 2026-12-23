@@ -260,7 +260,16 @@ int main() {
             "namespace":"test",
             "screen":{"type":"panel","size":[60,20],"collection_name":"container_items","controls":[
                 {"with_tip@test.slot":{"collection_index":0,"$hover_content":"test.tip"}},
-                {"without_tip@test.slot":{"collection_index":1,"offset":[30,0],"$hover_content":"test.border"}}
+                {"without_tip@test.slot":{"collection_index":1,"offset":[30,0],"$hover_content":"test.border"}},
+                {"plain_tip@test.plain_slot":{"collection_index":2,"$hover_content":"test.tip"}},
+                {"plain@test.plain_slot":{"collection_index":3,"$hover_content":"test.border"}}
+            ]},
+            "plain_slot":{"type":"panel","size":[20,20],"controls":[
+                {"button":{"type":"button","size":[20,20],"hover_control":"hover","button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.container_take_all_place_all","mapping_type":"pressed"}
+                ],"controls":[
+                    {"hover@$hover_content":{}}
+                ]}}
             ]},
             "slot":{"type":"input_panel","size":[20,20],"anchor_from":"top_left","anchor_to":"top_left","controls":[
                 {"button":{"type":"button","size":[20,20],"hover_control":"hover","controls":[
@@ -294,6 +303,8 @@ int main() {
         const SceneDoc doc = emitter.Emit(*layout, 60, 20, EmitLayout::Chest);
         CHECK(emitter.SlotShowsHoverText("k0"));
         CHECK(!emitter.SlotShowsHoverText("k1"));
+        CHECK(emitter.SlotShowsHoverText("k2"));
+        CHECK(!emitter.SlotShowsHoverText("k3"));
         CHECK(emitter.SlotShowsHoverText("close"));
         CHECK(HasClassAnywhere(doc.scene.nodes, "hv"));
         CHECK(!HasClassAnywhere(doc.scene.nodes, "hl"));

@@ -555,6 +555,16 @@ namespace perlin::ui {
                    mode->StringOrEmpty() == "global";
         }
 
+        bool HasHoverText(const LNode& n) {
+            if (!n.visible)
+                return false;
+            if (n.type == "custom" && n.Str("renderer") == "hover_text_renderer")
+                return true;
+            return std::ranges::any_of(n.kids, [](const auto& kid) {
+                return HasHoverText(*kid);
+            });
+        }
+
         const LNode* FindKid(const LNode& n, const std::string& name) {
             if (name.empty())
                 return nullptr;
@@ -726,6 +736,9 @@ namespace perlin::ui {
     void SceneEmitter::VisitButton(const LNode& n, SceneWriter& out) {
         const bool enabled = n.enabled;
         const std::string command = enabled ? ButtonCommand(n, currentSlot) : std::string();
+        // A pack can build a slot from a plain panel, which leaves its button to stand for the slot.
+        if (slotNamer && currentSlot.empty() && !command.empty())
+            slotHoverText[command] = HasHoverText(n);
         if (const auto* mappings = n.Get("button_mappings");
             emitLayout == EmitLayout::Chest && !command.empty() && mappings) {
             auto& actions = pointerActions[command];
@@ -1239,16 +1252,6 @@ namespace perlin::ui {
             return std::ranges::any_of(n.kids, [](const auto& kid) {
                 return (kid->type == "input_panel" && kid->index >= 0 && !kid->collection.empty()) ||
                        ContainsSlotPanel(*kid);
-            });
-        }
-
-        bool HasHoverText(const LNode& n) {
-            if (!n.visible)
-                return false;
-            if (n.type == "custom" && n.Str("renderer") == "hover_text_renderer")
-                return true;
-            return std::ranges::any_of(n.kids, [](const auto& kid) {
-                return HasHoverText(*kid);
             });
         }
     }
