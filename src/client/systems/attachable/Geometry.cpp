@@ -1,5 +1,4 @@
 #include <algorithm>
-#include "util/Env.hpp"
 #include <cstdlib>
 #include "client/systems/attachable/Geometry.hpp"
 #include <cstring>
@@ -206,20 +205,8 @@ namespace perlin::attachable {
 
     glm::mat4 EulerZYX(const glm::vec3& d) {
         glm::mat4 m(1.0f);
-        static const float zs =
-            PERLIN_ENV("PERLIN_ZSIGN") ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_ZSIGN"))) : -1.0f;
-        static const bool alt = PERLIN_ENV("PERLIN_EULER_ORDER") != nullptr;
-        if (alt) {
-            if (d.x != 0.0f)
-                m = glm::rotate(m, glm::radians(-d.x), glm::vec3(1, 0, 0));
-            if (d.y != 0.0f)
-                m = glm::rotate(m, glm::radians(d.y), glm::vec3(0, 1, 0));
-            if (d.z != 0.0f)
-                m = glm::rotate(m, glm::radians(d.z * zs), glm::vec3(0, 0, 1));
-            return m;
-        }
         if (d.z != 0.0f)
-            m = glm::rotate(m, glm::radians(d.z * zs), glm::vec3(0, 0, 1));
+            m = glm::rotate(m, glm::radians(-d.z), glm::vec3(0, 0, 1));
         if (d.y != 0.0f)
             m = glm::rotate(m, glm::radians(d.y), glm::vec3(0, 1, 0));
         if (d.x != 0.0f)
