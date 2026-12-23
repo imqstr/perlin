@@ -195,7 +195,11 @@ namespace perlin {
         void UploadAtlasPrefix(const uint8_t* rgba, int tilePx, int count, int total) override;
         bool AppendAtlasTiles(const uint8_t* rgba, int tilePx, int first, int tiles) override;
         void UploadTileFlags(const std::vector<uint8_t>& flags) override;
-        int MaxAtlasLayers(int tilePx) const override;
+        int MaxAtlasTiles(int tilePx) const override;
+        // Zero follows the device. Tests lower it to get the layout of a phone with few layers.
+        void LimitAtlasLayers(int layers) {
+            atlasLayerLimit = layers;
+        }
         void UpdateAtlasRegion(int tile, const uint8_t* rgba) override;
 
         uint32_t UiCreateTextureMipped(int width, int height,
@@ -843,7 +847,12 @@ namespace perlin {
         TexRec& AtlasPage(int page) {
             return page == 0 ? atlas : atlasMore[static_cast<size_t>(page - 1)];
         }
-        int AtlasLayersFor(int tiles, int tilePx) const;
+        int AtlasReserveFor(int tiles, int tilePx) const;
+        bool AllocateAtlasPage(TexRec& rec, int page, int tiles, int tilePx);
+        int AtlasPageRoom(const TexRec& page) const {
+            return static_cast<int>(page.layers) * atlasGrid * atlasGrid;
+        }
+        void WriteAtlasTile(const TexRec& page, int index, const gpu::TileMips& mips);
         bool MakeAtlasPage(int page, int tiles, int tilePx);
         bool GrowAtlasPage(int page, int tiles);
         void FreeAtlas();
@@ -975,7 +984,7 @@ namespace perlin {
         TexRec atlas, lightmap, sunTex, moonTex, endSkyTex, cloudMapTex, tileFlagsTex, crosshair,
             rayVolumeTex;
         std::array<TexRec, kAtlasMaxPages - 1> atlasMore;
-        int atlasPageCap = kAtlasPageLayers;
+        int atlasGrid = 1, atlasLayerLimit = 0;
         int tileSize = 16;
         gpu::AnimatedMipCache animatedTiles;
         std::unordered_map<int, uint64_t> uploadedAnimationKeys;

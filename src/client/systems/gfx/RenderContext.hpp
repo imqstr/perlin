@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include "render/UiPrimitives.hpp"
+#include "client/systems/gfx/AtlasGrid.hpp"
 #include "client/systems/gfx/QuadIndices.hpp"
 #include "client/systems/gfx/RenderStates.hpp"
 #include "client/systems/gfx/RenderSurface.hpp"
@@ -202,9 +203,6 @@ namespace perlin {
         std::vector<std::string> values;
     };
 
-    constexpr int kAtlasPageLayers = 2048;
-    constexpr int kAtlasMaxPages = 4;
-
     class RenderContext {
     public:
         virtual ~RenderContext() = default;
@@ -373,8 +371,8 @@ namespace perlin {
             return false;
         }
         virtual void UploadTileFlags(const std::vector<uint8_t>&) {}
-        virtual int MaxAtlasLayers(int) const {
-            return kAtlasPageLayers;
+        virtual int MaxAtlasTiles(int) const {
+            return kAtlasPageTiles;
         }
         virtual void UpdateAtlasRegion(int tile, const uint8_t* rgba) = 0;
 

@@ -111,6 +111,10 @@ add_executable(atlas_dirty_rect_selftest tests/atlas_dirty_rect_selftest.cpp)
 target_include_directories(atlas_dirty_rect_selftest PRIVATE src)
 add_test(NAME atlas_dirty_rect_selftest COMMAND atlas_dirty_rect_selftest)
 
+add_executable(atlas_grid_selftest tests/atlas_grid_selftest.cpp)
+target_include_directories(atlas_grid_selftest PRIVATE src)
+add_test(NAME atlas_grid_selftest COMMAND atlas_grid_selftest)
+
 add_executable(menu_blur_selftest tests/menu_blur_selftest.cpp)
 target_include_directories(menu_blur_selftest PRIVATE src)
 add_test(NAME menu_blur_selftest COMMAND menu_blur_selftest)

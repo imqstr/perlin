@@ -246,6 +246,59 @@ namespace {
     }
 }
 
+namespace {
+    // The packed layout must sample the same texels as one tile per layer: across tile edges,
+    // for repeated coordinates, in every mip and after an animated tile is replaced.
+    void PackedAtlasRegression(RenderContext_rhi& ctx) {
+        constexpr int tilePx = 16, tileCount = 1400;
+        constexpr float grid = static_cast<float>(BlockLibrary::kAtlasTiles);
+        BlockLibrary::SetLiveTilePx(tilePx);
+        std::vector<uint8_t> pixels(static_cast<size_t>(tileCount) * tilePx * tilePx * 4, 255);
+        for (size_t i = 0; i < pixels.size(); i += 4) {
+            const size_t tile = i / 4 / (tilePx * tilePx), pixel = i / 4 % (tilePx * tilePx);
+            pixels[i] = static_cast<uint8_t>(tile * 37 + pixel % tilePx * 11);
+            pixels[i + 1] = static_cast<uint8_t>(tile * 91 + pixel / tilePx * 13);
+            pixels[i + 2] = static_cast<uint8_t>(tile * 5 + pixel * 3);
+        }
+        const std::vector<uint8_t> replacement(static_cast<size_t>(tilePx) * tilePx * 4, 200);
+        const float colors[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
+        Tessellator tess;
+        tess.Begin();
+        tess.EnterSection(0);
+        const int shown[4] = {0, 250, 487, 1399};
+        for (int i = 0; i < 4; ++i) {
+            const float x = (i & 1) ? 0.0f : -2.0f, z = (i & 2) ? 0.0f : -2.0f;
+            const float quad[4][3] = {{x, 0, z}, {x + 2, 0, z}, {x + 2, 0, z + 2}, {x, 0, z + 2}};
+            const float u = static_cast<float>(shown[i] % BlockLibrary::kAtlasTiles) / grid;
+            const float v = static_cast<float>(shown[i] / BlockLibrary::kAtlasTiles) / grid;
+            constexpr float span = 1.0f / grid;
+            const float uv[4][2] = {{u, v}, {u + span, v}, {u + span, v + span}, {u, v + span}};
+            tess.AddQuad(quad, colors, uv, false, 15.0f, 15.0f);
+        }
+        tess.End();
+        ctx.UpdateChunkMesh(0, 0, tess, 1);
+        for (const float height : {3.0f, 24.0f, 90.0f})
+            for (const bool rgss : {false, true}) {
+                std::array<std::vector<uint8_t>, 2> image;
+                for (const int packed : {0, 1}) {
+                    ctx.LimitAtlasLayers(packed ? 256 : 0);
+                    // Upload in two steps, as a phone does, and then animate one of the visible tiles.
+                    ctx.UploadAtlasPrefix(pixels.data(), tilePx, 700, tileCount);
+                    Check(ctx.AppendAtlasTiles(pixels.data(), tilePx, 700, tileCount),
+                          "the second atlas batch is appended");
+                    ctx.UpdateAtlasRegion(shown[1], replacement.data());
+                    auto frame = MakeFrame({0, height, 0}, {0, 0, 0}, {0, 0, -1}, 128, 96);
+                    frame.rgss = rgss;
+                    uint32_t w = 0, h = 0;
+                    Check(Frame(ctx, frame, image[packed], w, h), "atlas layout framebuffer readback");
+                }
+                Check(!image[0].empty() && image[0] == image[1],
+                      "a device with 256 texture layers draws the same blocks");
+            }
+        ctx.LimitAtlasLayers(0);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "usage: gpu_context_test <pack> [api]\n");
@@ -769,6 +822,9 @@ int main(int argc, char** argv) {
             ctx.ClearJavaShaderPack();
         }
     }
+
+    if (ctx.Gpu().Caps().limits.max_texture_layers >= kAtlasPageTiles)
+        PackedAtlasRegression(ctx);
 
     ctx.Shutdown();
     std::printf("%d failure(s)\n", failures);

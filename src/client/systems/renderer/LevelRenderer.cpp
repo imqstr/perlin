@@ -378,7 +378,7 @@ namespace perlin {
                         Log("textures", "{} (using default textures)", error);
                 }
                 texturePackOpened = false;
-                BlockLibrary::SetMaxTiles(context.MaxAtlasLayers(BlockLibrary::TilePx()));
+                BlockLibrary::SetMaxTiles(context.MaxAtlasTiles(BlockLibrary::TilePx()));
                 stagedBlocks.reset();
             }
             LoadSkyTextures();
