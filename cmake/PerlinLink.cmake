@@ -13,7 +13,7 @@ target_include_directories(Perlin PRIVATE
     "${glm_SOURCE_DIR}"
 )
 if(NOT EMSCRIPTEN)
-    target_include_directories(Perlin PRIVATE "${httplib_SOURCE_DIR}" "${libdatachannel_SOURCE_DIR}/include")
+    target_include_directories(Perlin PRIVATE "${libdatachannel_SOURCE_DIR}/include")
 endif()
 
 # Keep version bumps out of the compiler command for unrelated objects.
@@ -23,13 +23,6 @@ target_compile_definitions(Perlin PRIVATE PERLIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}
     GLM_FORCE_DEPTH_ZERO_TO_ONE
     OPENSSL_SUPPRESS_DEPRECATED
 )
-if(NOT EMSCRIPTEN)
-    target_compile_definitions(Perlin PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
-endif()
-# Bedrock's HTTP stack never sends "Expect: 100-continue". Some signaling
-# servers answer such a request early and close it, which cpp-httplib then
-# reports as a read failure instead of the server's response.
-target_compile_definitions(Perlin PRIVATE CPPHTTPLIB_EXPECT_100_THRESHOLD=0)
 
 if(WIN32)
     target_compile_definitions(Perlin PRIVATE _WIN32_WINNT=0x0A00)
@@ -43,7 +36,6 @@ target_link_libraries(Perlin PRIVATE
     ${PERLIN_WASM_ENGINE}
     perlin_common
     perlin_protocol
-    glaze::glaze
     jsonui::jsonui
     molang::molang
     miniz
@@ -129,12 +121,9 @@ elseif(PERLIN_IOS)
     set(PERLIN_IOS_OBJC "${CMAKE_CURRENT_SOURCE_DIR}/src/client/platform/ios/DocumentPicker.mm")
     target_sources(Perlin PRIVATE "${PERLIN_IOS_OBJC}")
     set_source_files_properties("${PERLIN_IOS_OBJC}" PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-x;objective-c++;-fobjc-arc")
-    target_link_libraries(Perlin PRIVATE "-framework Security" "-framework CoreFoundation" "-framework Foundation"
+    target_link_libraries(Perlin PRIVATE "-framework Foundation"
         "-framework UIKit" "-framework QuartzCore" "-framework Metal" "-framework GameController" "-framework AVFoundation"
         "-framework UniformTypeIdentifiers")
-elseif(APPLE)
-    target_link_libraries(Perlin PRIVATE "-framework Security" "-framework CoreFoundation")
-    target_compile_definitions(Perlin PRIVATE CPPHTTPLIB_USE_CERTS_FROM_MACOSX_KEYCHAIN)
 elseif(ANDROID)
     target_link_libraries(Perlin PRIVATE log android)
     if(PERLIN_ANDROID_ARM32)
