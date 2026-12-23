@@ -20,6 +20,12 @@ namespace perlin::mods {
     using Clock = std::chrono::steady_clock;
 
     namespace {
+        // The longest an event may hold the game. A worker that waits for a busy processor finishes
+        // well before that, a callback that never returns does not.
+        constexpr std::chrono::milliseconds kStalledEvent{2000};
+        // Windows counts thread time in steps of about 16 ms, too coarse to judge smaller budgets.
+        constexpr double kMinComputeMs = 50.0;
+
         // Raises a profiling peak. The counters publish no other data, so relaxed ordering is
         // enough; the exchange loop keeps a concurrent update or reset from being overwritten by a
         // stale maximum. A failed exchange reloads current and retries only while value is larger.
@@ -79,7 +85,7 @@ namespace perlin::mods {
         return ::perlin::mods::CallEvent(*mod.instance, mod.exports, id, payload, flags, error);
     }
 
-    void ModManager::Revoke(Plugin& mod, const char* why) {
+    void ModManager::Revoke(Plugin& mod, const std::string& why) {
         {
             std::lock_guard gateLock(mod.gate);
             mod.revoked = true;
@@ -122,10 +128,10 @@ namespace perlin::mods {
                 const auto started = Clock::now();
                 const double cpuStart = performance::CurrentThreadCpuMilliseconds();
                 self->WorkerEvent(*mod);
-                const double cpuMs = performance::CurrentThreadCpuMilliseconds() - cpuStart;
                 auto& job = mod->job;
+                job.cpuMs = performance::CurrentThreadCpuMilliseconds() - cpuStart;
                 job.elapsedMs = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
-                job.cpuNs = static_cast<uint64_t>((cpuMs > 0 ? cpuMs : job.elapsedMs) * 1e6);
+                job.cpuNs = static_cast<uint64_t>((job.cpuMs > 0 ? job.cpuMs : job.elapsedMs) * 1e6);
                 self->workerCpuNs.fetch_add(job.cpuNs, std::memory_order_relaxed);
             }
             lock.lock();
@@ -212,25 +218,31 @@ namespace perlin::mods {
             std::lock_guard lock(mod.job.mutex);
             mod.job.event = event;
             mod.job.payload = payload.data;
+            mod.job.budgetMs = budgetMs;
             mod.job.done = false;
             mod.job.flags = 0;
             mod.job.kind = Plugin::Job::Kind::Event;
         }
         mod.job.wake.notify_all();
         std::unique_lock lock(mod.job.mutex);
-        const bool finished =
-            mod.job.finished.wait_for(lock, std::chrono::duration<double, std::milli>(budgetMs), [&] {
-                return mod.job.done;
-            });
+        const bool finished = mod.job.finished.wait_for(lock, kStalledEvent, [&] {
+            return mod.job.done;
+        });
         if (!finished) {
             lock.unlock();
-            Revoke(mod, "unresponsive: an event ran too long, the plugin was stopped");
+            RevokeStalled(mod);
             return false;
         }
         if (!FinishEvent(mod, lock))
             return false;
         cancelled = (mod.job.flags & abi::kEventCancel) != 0;
         return true;
+    }
+
+    void ModManager::RevokeStalled(Plugin& mod) {
+        Revoke(mod, "unresponsive: " + std::string(abi::SnakeName(mod.job.event)) +
+                        " did not finish within " + std::to_string(kStalledEvent.count()) +
+                        " ms, the plugin was stopped");
     }
 
     bool ModManager::FinishEvent(Plugin& mod, std::unique_lock<std::mutex>& lock) {
@@ -245,6 +257,23 @@ namespace perlin::mods {
             mod.events.fetch_add(1, std::memory_order_relaxed);
             mod.eventNanos.fetch_add(ns, std::memory_order_relaxed);
             StoreMax(mod.maxEventNanos, ns);
+        }
+        // Only the time spent computing counts against the plugin. The rest is spent waiting, mostly
+        // for a processor that other programs keep busy.
+        const double limit = std::max(mod.job.budgetMs, kMinComputeMs);
+        if (mod.job.error.empty() && elapsed > limit) {
+            const std::string what = std::string(abi::SnakeName(mod.job.event)) + " took " +
+                                     std::to_string(std::lround(elapsed)) + " ms, " +
+                                     std::to_string(std::lround(mod.job.cpuMs)) + " ms of it computing";
+            if (mod.job.cpuMs > limit) {
+                lock.unlock();
+                Revoke(mod, "unresponsive: " + what + ", the plugin was stopped");
+                return false;
+            }
+            if (const auto now = Clock::now(); now >= mod.nextSlowLog) {
+                mod.nextSlowLog = now + std::chrono::seconds(5);
+                Log("mods", "{}: {}", mod.name, what);
+            }
         }
         if (!mod.job.error.empty()) {
             const std::string message = mod.job.error;
@@ -276,7 +305,7 @@ namespace perlin::mods {
                     return job.done;
                 })) {
                 lock.unlock();
-                Revoke(mod, "unresponsive: background callback timed out");
+                RevokeStalled(mod);
                 return false;
             }
         }
@@ -376,8 +405,8 @@ namespace perlin::mods {
                 job.snapshot = snapshot;
                 job.event = task ? abi::Event::AsyncTask : abi::Event::Frame;
                 job.payload = std::move(data.data);
-                job.deadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(
-                                                  std::chrono::duration<double, std::milli>(budgetMs));
+                job.budgetMs = budgetMs;
+                job.deadline = Clock::now() + kStalledEvent;
                 job.done = false;
                 job.flags = 0;
                 job.kind = Plugin::Job::Kind::Event;

@@ -95,7 +95,7 @@ namespace perlin::mods {
             requestBytes = 0;
             responseBytes = 0;
         }
-        Clock::time_point lastFrameAt{};
+        Clock::time_point lastFrameAt{}, nextSlowLog{};
         float frameDtAccum = 0;
         std::atomic<bool> asyncFrames{false};
         bool lastWasTask = false;
@@ -115,7 +115,7 @@ namespace perlin::mods {
             std::shared_ptr<const FrameSnapshot> snapshot;
             Clock::time_point deadline{};
             uint64_t cpuNs = 0;
-            double elapsedMs = 0;
+            double budgetMs = 0, elapsedMs = 0, cpuMs = 0;
             uint32_t flags = 0;
             std::string error;
         } job;

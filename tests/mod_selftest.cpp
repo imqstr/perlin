@@ -1,7 +1,9 @@
 #include "client/systems/mods/ModManager.hpp"
+#include "util/GamePerformance.hpp"
 
 #include <miniz.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -220,6 +222,24 @@ int main(int argc, char** argv) {
         independent.SetDisabled({});
         independent.Update();
         CHECK(info("a_consumer").state == "running" && info("a_consumer").loads == 2);
+
+        // Waiting does not count against the budget of an event, computing does.
+        std::atomic<bool> compute{false};
+        independent.Register(abi::Op::LocalMessage, [&](CallContext&, abi::Reader&, abi::Writer&) {
+            if (!compute) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                return abi::Status::Ok;
+            }
+            const double start = perlin::performance::CurrentThreadCpuMilliseconds();
+            while (perlin::performance::CurrentThreadCpuMilliseconds() - start < 200.0) {}
+            return abi::Status::Ok;
+        });
+        independent.Dispatch(abi::Event::Connected, 100.0);
+        CHECK(info("second").state == "running");
+        compute = true;
+        independent.Dispatch(abi::Event::Connected, 100.0);
+        CHECK(info("second").state == "unresponsive");
+        std::printf("  second: %s\n", info("second").error.c_str());
         independent.Stop();
         fs::remove_all(other);
     }

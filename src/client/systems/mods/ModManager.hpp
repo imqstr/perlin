@@ -227,7 +227,8 @@ namespace perlin::mods {
         int32_t HostCall(Plugin& mod, uint32_t op, const uint8_t* in, uint32_t inLen, uint8_t* out,
                          uint32_t outCap);
         void ClearRegistrations(Plugin& mod);
-        void Revoke(Plugin& mod, const char* why);
+        void Revoke(Plugin& mod, const std::string& why);
+        void RevokeStalled(Plugin& mod);
         void Retire(Plugin& mod);
         std::string KeysFile(const Plugin& mod) const;
         void RegisterCore();
