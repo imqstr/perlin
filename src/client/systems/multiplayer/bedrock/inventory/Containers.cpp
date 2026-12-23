@@ -21,8 +21,8 @@ namespace perlin {
         kind = game.inventory.furnaceKind;
         if (kind < 0 || window < 0)
             return out;
-        const auto it = game.serverUi.windowData.find(window);
-        if (it == game.serverUi.windowData.end())
+        const auto it = game.ServerUi().windowData.find(window);
+        if (it == game.ServerUi().windowData.end())
             return out;
         enum FurnaceProperty : int { CookTicks = 0, RemainingFuelTicks = 1, TotalFuelTicks = 2 };
         const auto readProperty = [&](FurnaceProperty property) {

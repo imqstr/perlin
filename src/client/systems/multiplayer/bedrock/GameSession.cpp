@@ -114,10 +114,10 @@ namespace perlin {
     void bedrock::GameSession::ResetPlayerState() {
         ResetLocalPlayer();
         connectionState.SetShieldItem(-1);
-        ResetServerGui();
+        ServerUi().Reset();
         cameraEffects.Reset();
-        serverUi.locatorWaypoints.clear();
-        serverUi.trackedPlayerLocations.clear();
+        ServerUi().locatorWaypoints.clear();
+        ServerUi().trackedPlayerLocations.clear();
         worldState.screenAnimation = {};
         inventoryState.ResetRevisions();
         playerState.vitals = Vitals{};
@@ -136,7 +136,7 @@ namespace perlin {
         inventoryState.recipes.clear();
         ResetCreativeCatalog();
         inventoryState.craftedRecipe = -1;
-        serverUi.titleText = TitleText{};
+        ServerUi().titleText = TitleTextState{};
     }
 
     void bedrock::GameSession::AdoptWorld(perlin::GameSession& other) {
@@ -183,7 +183,7 @@ namespace perlin {
         ClearLocalActors();
         loadProgress.viewRadiusChunks = 0;
         std::lock_guard commitLock(chunkPipeline.commitMutex);
-        DropFormsForWorldChange();
+        ServerUi().DropForms();
         chunkPipeline.CancelQueuedWork();
         if (!observers.worldRetained) {
             netLevel.Clear();

@@ -514,7 +514,7 @@ namespace perlin {
                     items.chestRaw[c] = ItemV4{};
                 }
                 items.ApplyPendingWindow();
-                game.serverUi.windowData.erase(items.chestWindow);
+                game.ServerUi().windowData.erase(items.chestWindow);
             }
 
             const auto wt = p.windowType;

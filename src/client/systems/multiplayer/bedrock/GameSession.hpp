@@ -120,7 +120,7 @@ namespace perlin::bedrock {
         bool SendBook(const OpenBookState& book, const book::Document& document,
                       std::vector<book::Page> pages, bool sign) override;
         bool AnswerForm(uint32_t id, const std::string* data, bool busy) override;
-        ScoreboardView ReadScoreboard() const override;
+        perlin::session::ScoreboardView ReadScoreboard() const override;
 
         void ResetWorldForDimension();
         void ResetPlayerState();

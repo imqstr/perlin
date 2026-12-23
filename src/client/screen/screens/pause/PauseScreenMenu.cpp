@@ -454,13 +454,12 @@ namespace perlin::screen {
             t.roleMember = i18n::TrOr("permissions.level.member", "Member");
             t.roleVisitor = i18n::TrOr("permissions.level.visitor", "Visitor");
             auto list = live->ServerUi().PlayerList();
-            std::ranges::stable_sort(list,
-                                     [](const GameSession::TabPlayer& a, const GameSession::TabPlayer& b) {
-                                         if (a.perm != b.perm)
-                                             return a.perm > b.perm;
-                                         return a.name < b.name;
-                                     });
-            for (const GameSession::TabPlayer& p : list)
+            std::ranges::stable_sort(list, [](const session::TabPlayer& a, const session::TabPlayer& b) {
+                if (a.perm != b.perm)
+                    return a.perm > b.perm;
+                return a.name < b.name;
+            });
+            for (const session::TabPlayer& p : list)
                 t.panel.push_back({p.name, p.perm});
         }
         std::string panelSig;

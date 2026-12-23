@@ -37,7 +37,7 @@ namespace perlin {
         auto& world = game.javaWorld;
         auto& play = game.javaPlay;
         auto& entities = game.entities;
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
         const auto& rules = game.javaSession->Rules();
 
         switch (id) {

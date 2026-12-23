@@ -92,7 +92,7 @@ namespace perlin {
             bool expandable = false;
             if (count == 9 && java::v763::SlotName(grid[4]) == "minecraft:filled_map") {
                 const auto id = java::v763::DescribeItem(grid[4]).map;
-                if (const auto map = game.serverUi.maps.find(id); map != game.serverUi.maps.end()) {
+                if (const auto map = game.ServerUi().maps.find(id); map != game.ServerUi().maps.end()) {
                     expandable = map->second.javaScale < 4;
                     for (const auto& icon : map->second.javaIcons) {
                         if (icon.type == 8 || icon.type == 9)
@@ -197,12 +197,12 @@ namespace perlin {
                 return false;
 
             if (mode == 2) {
-                game.serverUi.chatCompletions = std::move(names);
+                game.ServerUi().chatCompletions = std::move(names);
             } else if (mode == 0) {
-                game.serverUi.chatCompletions.insert(names.begin(), names.end());
+                game.ServerUi().chatCompletions.insert(names.begin(), names.end());
             } else {
                 for (const auto& name : names)
-                    game.serverUi.chatCompletions.erase(name);
+                    game.ServerUi().chatCompletions.erase(name);
             }
 
             return true;
@@ -254,10 +254,10 @@ namespace perlin {
             open = game.javaPlay.state1201.book.settings[0] != 0;
             filtering = game.javaPlay.state1201.book.settings[1] != 0;
 
-            game.serverUi.inventoryUiOptions.layout = open ? 2 : 1;
-            game.serverUi.inventoryUiOptions.craftingLayout = game.serverUi.inventoryUiOptions.layout;
-            game.serverUi.inventoryUiOptions.filtering = filtering;
-            ++game.serverUi.inventoryUiOptions.serial;
+            game.ServerUi().inventoryUiOptions.layout = open ? 2 : 1;
+            game.ServerUi().inventoryUiOptions.craftingLayout = game.ServerUi().inventoryUiOptions.layout;
+            game.ServerUi().inventoryUiOptions.filtering = filtering;
+            ++game.ServerUi().inventoryUiOptions.serial;
             return true;
         }
 
@@ -286,9 +286,9 @@ namespace perlin {
                 else if (notice.frame == AdvancementFrame::Goal)
                     title = "Goal Reached!";
 
-                game.serverUi.toasts.push_back({std::move(title), std::move(notice.title)});
-                if (game.serverUi.toasts.size() > 8)
-                    game.serverUi.toasts.pop_front();
+                game.ServerUi().toasts.push_back({std::move(title), std::move(notice.title)});
+                if (game.ServerUi().toasts.size() > 8)
+                    game.ServerUi().toasts.pop_front();
             }
 
             return true;

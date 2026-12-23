@@ -96,22 +96,22 @@ namespace perlin {
             p.value.data = value.StringOrEmpty();
         } else
             return false;
-        if (!serverUi.openDdui.contains(screen.formId))
+        if (!ServerUi().openDdui.contains(screen.formId))
             return false;
-        const auto next = serverUi.dduiState.NextVariable(store, path, value);
+        const auto next = ServerUi().dduiState.NextVariable(store, path, value);
         if (!next)
             return false;
         p.updateCount = *next;
         if (!Send(p))
             return false;
-        serverUi.dduiState.SetVariable(p.variableName, p.updateCount, value);
+        ServerUi().dduiState.SetVariable(p.variableName, p.updateCount, value);
         return true;
     }
 
     bool bedrock::GameSession::CloseDduiScreen(uint32_t id, const std::string& reason) {
-        if (!serverUi.openDdui.erase(id))
+        if (!ServerUi().openDdui.erase(id))
             return false;
-        std::erase_if(serverUi.pendingDdui, [&](const auto& s) {
+        std::erase_if(ServerUi().pendingDdui, [&](const auto& s) {
             return s.formId == id;
         });
         ServerboundDataDrivenScreenClosedPacket p;
@@ -136,8 +136,8 @@ namespace perlin {
         return Send(p);
     }
 
-    GameSession::ScoreboardView bedrock::GameSession::ReadScoreboard() const {
-        return RankScores(serverUi.sidebarObjective, session::ScoreTieBreak::EntryId);
+    session::ScoreboardView bedrock::GameSession::ReadScoreboard() const {
+        return ServerUi().RankScores(ServerUi().sidebarObjective, session::ScoreTieBreak::EntryId);
     }
 
     bool bedrock::GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
@@ -153,11 +153,11 @@ namespace perlin {
     }
 
     void bedrock::GameSession::RequestMapIfMissing(int64_t id) {
-        const auto map = serverUi.maps.find(id);
-        if (map != serverUi.maps.end() && !map->second.pixels.empty())
+        const auto map = ServerUi().maps.find(id);
+        if (map != ServerUi().maps.end() && !map->second.pixels.empty())
             return;
         const auto now = std::chrono::steady_clock::now();
-        auto& nextRequest = serverUi.mapRequests[id];
+        auto& nextRequest = ServerUi().mapRequests[id];
         if (now < nextRequest)
             return;
         nextRequest = now + std::chrono::seconds(1);

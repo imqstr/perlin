@@ -24,7 +24,7 @@ namespace perlin {
 
     void bedrock::Handlers::BindServerUi(GameSession& game) {
         game.On<ClientboundDataStorePacket>([&game](const ClientboundDataStorePacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             for (const auto& e : p.updates) {
                 switch (e.changeType) {
@@ -42,7 +42,7 @@ namespace perlin {
         });
         game.On<ClientboundDataDrivenUiShowScreenPacket>(
             [&game](const ClientboundDataDrivenUiShowScreenPacket& p) {
-                auto& uiState = game.serverUi;
+                auto& uiState = game.ServerUi();
 
                 bool busy = false;
                 if (uiState.openDdui.contains(p.formId))
@@ -61,7 +61,7 @@ namespace perlin {
             });
         game.On<ClientboundDataDrivenUiCloseScreenPacket>(
             [&game](const ClientboundDataDrivenUiCloseScreenPacket& p) {
-                auto& uiState = game.serverUi;
+                auto& uiState = game.ServerUi();
 
                 if (p.formId) {
                     game.CloseDduiScreen(*p.formId, "ProgrammaticClose");
@@ -74,7 +74,7 @@ namespace perlin {
                 game.Send(reply);
             });
         game.On<ClientboundDataDrivenUiReloadPacket>([&game](const ClientboundDataDrivenUiReloadPacket&) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             // Invalidate visible snapshots. Ore UI resource reloading requires its own renderer.
             uiState.pendingDdui.clear();
@@ -97,16 +97,16 @@ namespace perlin {
             } else if (p.type != PlayerLocationPacketType::TypeHide) {
                 return;
             }
-            game.serverUi.trackedPlayerLocations[p.entityUniqueId] = position;
+            game.ServerUi().trackedPlayerLocations[p.entityUniqueId] = position;
         });
 
         game.On<GuiDataPickItemPacket>([&game](const GuiDataPickItemPacket& p) {
             const std::string name = i18n::Tr(p.itemName);
-            game.serverUi.guiData.Pick(name, p.itemEffects, p.hotbarSlot);
+            game.ServerUi().guiData.Pick(name, p.itemEffects, p.hotbarSlot);
         });
 
         game.On<SetPlayerInventoryOptionsPacket>([&game](const SetPlayerInventoryOptionsPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             if (game.motionState.RuntimeId() == 0)
                 return;
@@ -124,13 +124,13 @@ namespace perlin {
             const int type = static_cast<int>(p.furnaceType);
             if (type < 1 || type > 3)
                 return;
-            auto& options = game.serverUi.furnaceUiOptions[static_cast<size_t>(type - 1)];
+            auto& options = game.ServerUi().furnaceUiOptions[static_cast<size_t>(type - 1)];
             options = {p.furnaceOptions.leftFurnaceTab, p.furnaceOptions.filtering, p.furnaceOptions.layout,
                        options.serial + 1};
         });
 
         game.On<ModalFormRequestPacket>([&game](const ModalFormRequestPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             uiState.pendingForms.push_back({p.formId, p.data});
             if (uiState.pendingForms.size() > 16)
@@ -138,15 +138,15 @@ namespace perlin {
         });
 
         game.On<ClientboundCloseFormPacket>([&game](const ClientboundCloseFormPacket&) {
-            game.serverUi.CloseForms();
+            game.ServerUi().CloseForms();
         });
 
         game.On<ServerSettingsResponsePacket>([&game](const ServerSettingsResponsePacket& p) {
-            game.serverUi.pendingForms.push_back({p.formId, p.data});
+            game.ServerUi().pendingForms.push_back({p.formId, p.data});
         });
 
         game.On<BossEventPacket>([&game](const BossEventPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             auto it = std::ranges::find_if(uiState.bossBars, [&](const session::BossBar& b) {
                 return b.id == p.targetEntityId;
@@ -196,7 +196,7 @@ namespace perlin {
         });
 
         game.On<SetDisplayObjectivePacket>([&game](const SetDisplayObjectivePacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             uiState.scoreboardCache.Invalidate();
             session::ServerUiState::Objective& o = uiState.objectives[p.objectiveName];
@@ -208,7 +208,7 @@ namespace perlin {
         });
 
         game.On<RemoveObjectivePacket>([&game](const RemoveObjectivePacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             uiState.scoreboardCache.Invalidate();
             uiState.objectives.erase(p.objectiveName);
@@ -219,7 +219,7 @@ namespace perlin {
         });
 
         game.On<SetScoreboardIdentityPacket>([&game](const SetScoreboardIdentityPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             for (const auto& e : p.entries) {
                 if (p.action == SetScoreboardIdentityPacketAction::RegisterIdentity && e.entityUniqueId)
@@ -230,7 +230,7 @@ namespace perlin {
         });
 
         game.On<SetScorePacket>([&game](const SetScorePacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             using Type = SetScorePacketEntriesEntryEntryType;
             uiState.scoreboardCache.Invalidate();
@@ -269,7 +269,7 @@ namespace perlin {
         });
 
         game.On<ToastRequestPacket>([&game](const ToastRequestPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             uiState.toasts.push_back({p.title, p.message});
             if (uiState.toasts.size() > 8)
@@ -289,7 +289,7 @@ namespace perlin {
             if (p.visibility == SetHudPacketVisibility::Hide)
                 for (const auto& e : p.elements)
                     mask |= 1u << (static_cast<uint32_t>(e) & 31);
-            game.serverUi.hiddenHud = mask;
+            game.ServerUi().hiddenHud = mask;
         });
     }
 }

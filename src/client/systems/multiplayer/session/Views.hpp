@@ -394,18 +394,4 @@ namespace perlin::session {
         uint8_t javaScale = 0;
         std::vector<MapMarker> markers;
     };
-
-    struct NpcDialogueView {
-        uint64_t entityId = 0;
-        std::string dialogue, screenName, npcName, actionJson;
-        bool open = true;
-    };
-
-    struct TradeView {
-        int windowId = 0;
-        std::string title;
-        std::vector<uint8_t> offers;
-        int64_t villagerUid = 0;
-        bool newUi = false;
-    };
 }

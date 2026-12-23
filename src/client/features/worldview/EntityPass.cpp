@@ -574,7 +574,7 @@ namespace perlin::worldview {
         ein.worldMap = [live](int64_t id) -> std::optional<entity::EntityRenderer::FrameIn::MapView> {
             if (!live || id < std::numeric_limits<int32_t>::min() || id > std::numeric_limits<int32_t>::max())
                 return std::nullopt;
-            if (auto map = live->Map(static_cast<int32_t>(id))) {
+            if (auto map = live->ServerUi().Map(static_cast<int32_t>(id))) {
                 entity::EntityRenderer::FrameIn::MapView out;
                 out.width = map->width;
                 out.height = map->height;

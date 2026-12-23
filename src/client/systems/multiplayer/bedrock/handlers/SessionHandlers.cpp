@@ -348,7 +348,7 @@ namespace perlin {
             auto& motion = game.motionState;
             auto& loading = game.loadProgress;
 
-            game.DropFormsForWorldChange();
+            game.ServerUi().DropForms();
             palette.UseProtocol(game.connectionState.Protocol());
             world.name = p.worldName;
             ParsePropertySchema(p.propertyData.bytes);

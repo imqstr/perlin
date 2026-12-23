@@ -35,7 +35,7 @@ namespace perlin {
 
     bool java::PlayPackets::DecodeInterface(uint32_t id, java::Reader& in) {
         auto& motion = game.motionState;
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
         auto& entities = game.entities;
         auto& play = game.javaPlay;
         const auto& rules = game.javaSession->Rules();
@@ -141,7 +141,7 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
             if (y >= 0 && y < 256)
-                game.QueueSignEditor(x, y, z, true);
+                game.ServerUi().OpenSignForm(game.blockEntities, {x, y, z, true});
             return true;
         }
         case 0x37: {

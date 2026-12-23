@@ -258,17 +258,17 @@ namespace perlin {
 
                 update.id = ++game.javaPlay.bossSerial;
                 game.javaPlay.bossIds.emplace(key, update.id);
-                game.serverUi.bossBars.push_back(std::move(update));
+                game.ServerUi().bossBars.push_back(std::move(update));
                 return true;
             }
 
             const auto bar =
-                std::ranges::find(game.serverUi.bossBars, found->second, &perlin::session::BossBar::id);
-            if (bar == game.serverUi.bossBars.end())
+                std::ranges::find(game.ServerUi().bossBars, found->second, &perlin::session::BossBar::id);
+            if (bar == game.ServerUi().bossBars.end())
                 return true;
 
             if (action == 1) {
-                game.serverUi.bossBars.erase(bar);
+                game.ServerUi().bossBars.erase(bar);
                 game.javaPlay.bossIds.erase(found);
                 return true;
             }
@@ -569,7 +569,7 @@ namespace perlin {
                 return false;
 
             game.javaPlay.teams.Apply(team);
-            game.serverUi.scoreboardCache.Invalidate();
+            game.ServerUi().scoreboardCache.Invalidate();
             return true;
         }
 
@@ -737,7 +737,7 @@ namespace perlin {
                 return false;
 
             if (overlay) {
-                game.serverUi.titleText.SetAction(line.text, TitleTextState::Clock::now());
+                game.ServerUi().titleText.SetAction(line.text, TitleTextState::Clock::now());
             } else {
                 game.PushRichChat(std::move(line));
             }
@@ -791,8 +791,9 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            game.QueueSignEditor(modern::Signed(position >> 38, 26), modern::Signed(position, 12),
-                                 modern::Signed(position >> 12, 26), front);
+            game.ServerUi().OpenSignForm(game.blockEntities,
+                                         {modern::Signed(position >> 38, 26), modern::Signed(position, 12),
+                                          modern::Signed(position >> 12, 26), front});
             return true;
         }
 

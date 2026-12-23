@@ -16,10 +16,6 @@ namespace perlin {
         return worldState;
     }
 
-    const session::ServerUiState& GameSession::ServerUi() const {
-        return serverUi;
-    }
-
     const session::MovementState& GameSession::Movement() const {
         return motionState;
     }

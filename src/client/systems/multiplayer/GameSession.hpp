@@ -87,9 +87,15 @@ namespace perlin {
 
         const session::LocalPlayerState& Player() const;
         const session::WorldState& World() const;
-        const session::ServerUiState& ServerUi() const;
         const session::MovementState& Movement() const;
         const session::LoadingProgress& Loading() const;
+
+        const session::ServerUiState& ServerUi() const {
+            return serverUi;
+        }
+        session::ServerUiState& ServerUi() {
+            return serverUi;
+        }
 
         virtual session::PlayerActions& Actions() = 0;
         virtual void PlayEmote(emotes::Id) {}
@@ -349,57 +355,27 @@ namespace perlin {
         std::vector<ParticleEvent> TakeParticles();
 
         // Server interface
-        using ServerForm = session::ServerForm;
-        using BossBar = session::BossBar;
-        using ScoreRow = session::ScoreRow;
-        using ScoreboardView = session::ScoreboardView;
-        using ServerToast = session::ServerToast;
         using ScreenAnimation = session::ScreenAnimation;
-        using TitleText = TitleTextState;
-        using TabPlayer = session::TabPlayer;
-        using LocatorWaypoint = session::LocatorWaypoint;
-        using SignEditRequest = session::SignEditRequest;
-        using MapView = session::MapView;
-        using NpcDialogueView = session::NpcDialogueView;
-        using TradeView = session::TradeView;
         static constexpr int kTotemScreenAnimation = 1000;
 
-        bool TakeServerForm(ServerForm& out);
-        bool TakeFormClosed();
         bool SendFormResponse(uint32_t id, const std::string* data, bool busy);
-        bool TakeDduiScreen(ui::DduiScreen& out);
         virtual bool SendDduiUpdate(const ui::DduiScreen&, const std::string&, const json::Value&) {
             return false;
         }
         virtual bool CloseDduiScreen(uint32_t, const std::string&) {
             return false;
         }
-        bool TakeSignRequest(SignEditRequest& out);
         virtual bool SendSignText(int x, int y, int z, bool front, const std::string& text) = 0;
-        bool TakeNpcDialogue(NpcDialogueView& out);
-        bool TakeTrade(TradeView& out);
-        int WindowProperty(int window, int property, int fallback) const;
 
         bool OpenHeldBook();
-        bool TakeBook(book::Document& out);
-        bool BookOpen(uint64_t token) const;
-        void CancelBook(uint64_t token);
         bool FinishBook(const book::Document& document, bool sign);
         bool RunBookCommand(uint64_t token, size_t page, size_t action);
 
-        void TickServerGui();
-        void ResetServerGui();
-        virtual std::vector<BossBar> BossBars() const;
-        std::shared_ptr<const ScoreboardView> ScoreboardSnapshot() const;
-        ScoreboardView Scoreboard() const;
-        TitleText GetTitleText() const;
+        virtual std::vector<session::BossBar> BossBars() const;
+        std::shared_ptr<const session::ScoreboardView> ScoreboardSnapshot() const;
         ScreenAnimation TakeScreenAnimation();
         bool TakeCreditsRequest();
-        bool TakeToast(ServerToast& out);
-        bool TakePickItemNotice(GuiDataState::Notice& out);
-        std::optional<MapView> Map(int64_t id) const;
         virtual void RequestMapIfMissing(int64_t) {}
-        int OwnPermission() const;
 
         // Local actors
         uint64_t SpawnLocalActor(const std::string& owner, const entity::LocalActor& actor);
@@ -453,10 +429,8 @@ namespace perlin {
         virtual bool SendBook(const OpenBookState& book, const book::Document& document,
                               std::vector<book::Page> pages, bool sign) = 0;
         virtual bool AnswerForm(uint32_t id, const std::string* data, bool busy) = 0;
-        virtual ScoreboardView ReadScoreboard() const = 0;
-        ScoreboardView RankScores(const std::string& objective, session::ScoreTieBreak order) const;
+        virtual session::ScoreboardView ReadScoreboard() const = 0;
         virtual void HandleInjected(uint32_t id, const std::vector<uint8_t>& body) = 0;
-        virtual void DropFormsForWorldChange();
 
         void SetDisconnectInfo(int reason, const std::string& message, bool lost);
         void LoseConnection(std::string error);
@@ -474,7 +448,6 @@ namespace perlin {
 
         using CrackState = session::BlockChanges::CrackState;
 
-        void QueueSignEditor(int x, int y, int z, bool front);
         void PushChat(const std::string& line);
         void PushRichChat(java::RichChat line);
         void PushSound(SoundRequest request);
@@ -486,7 +459,6 @@ namespace perlin {
         BlockEntityStore blockEntities;
         CameraEffects cameraEffects;
 
-        session::ServerUiState serverUi;
         session::EventInbox inbox;
         ModChannelQueue scriptMessages;
         session::LocalPlayerState playerState;
@@ -519,6 +491,9 @@ namespace perlin {
         bool attackOffhand = false;
         InventoryView inventory;
         CreativeCatalog creative;
+
+    private:
+        session::ServerUiState serverUi;
     };
 
 }

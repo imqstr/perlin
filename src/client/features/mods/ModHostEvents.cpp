@@ -691,7 +691,7 @@ namespace perlin {
                     mm.Dispatch(abi::Event::Respawned, w);
                 }
             }
-            const auto title = live->GetTitleText();
+            const auto title = live->ServerUi().CurrentTitle();
             if (title.serial != modTitleSerial) {
                 modTitleSerial = title.serial;
                 if (mm.WantsEvent(abi::Event::Title)) {

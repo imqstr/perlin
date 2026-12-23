@@ -63,7 +63,7 @@ namespace perlin {
             uint8_t where = in.U8();
             if (in.ok) {
                 if (where == 2) {
-                    game.serverUi.titleText.SetAction(text.text, TitleTextState::Clock::now());
+                    game.ServerUi().titleText.SetAction(text.text, TitleTextState::Clock::now());
                 } else
                     game.PushRichChat(std::move(text));
             }
@@ -247,7 +247,7 @@ namespace perlin {
         game.loadProgress.gotSpawn = false;
         game.loadProgress.haveStartPos = false;
         game.blockChanges.crackStates.clear();
-        game.DropFormsForWorldChange();
+        game.javaScreens.DropForms();
         play.ResetPlayExtras(false);
         // Compare the wire IDs, not the three render dimensions: proxy IDs can map to the same render dimension.
         // A normal same-dimension death keeps the existing WorldClient, just as vanilla does.

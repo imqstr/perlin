@@ -17,7 +17,7 @@ namespace perlin {
             [this] {
                 hudScreen.TickHud();
                 if (GameSession* live = OwnedSession())
-                    live->TickServerGui();
+                    live->ServerUi().guiData.Tick();
             },
             [this] {
                 return interaction.HeldItemUseTicks();

@@ -370,7 +370,7 @@ namespace perlin::screen {
                                 clickReady] = f;
         m.title = i18n::TrOr("perlin.worldOptions", "World Options");
         const GameSession::WorldSettings ws = live ? live->World().Settings() : GameSession::WorldSettings{};
-        const int perm = live ? live->OwnPermission() : 2;
+        const int perm = live ? live->ServerUi().Permission(live->Movement().SelfUid()) : 2;
         const bool isOp = perm >= 2;
         const bool cheats = isOp && (!live || ws.commandsEnabled);
         const double nowSec = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();

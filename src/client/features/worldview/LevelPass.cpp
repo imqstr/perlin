@@ -94,7 +94,7 @@ namespace perlin::worldview {
                                                           stage.loop.damage.Active());
             if (live) {
                 handFrame.map = [this, live](int64_t id) -> HandRenderer::FrameIn::MapPaper {
-                    auto map = live->Map(id);
+                    auto map = live->ServerUi().Map(id);
                     if ((!map || map->pixels.empty()) && !live->IsReplay())
                         live->RequestMapIfMissing(id);
                     if (!map)

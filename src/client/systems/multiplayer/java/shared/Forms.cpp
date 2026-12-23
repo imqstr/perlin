@@ -93,7 +93,7 @@ namespace perlin {
     }
 
     uint32_t java::Screens::PushForm(LocalForm form, const std::string& json) {
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
 
         const uint32_t id = kJavaFormBase + (formSerial++ & 0x0FFFFFFFu);
         forms[id] = std::move(form);
@@ -182,7 +182,7 @@ namespace perlin {
     }
 
     void java::Screens::SpectatorPlayers(const std::vector<std::string>& names) {
-        auto players = game.serverUi.PlayerList();
+        auto players = game.ServerUi().PlayerList();
         std::erase_if(players, [&](const perlin::session::TabPlayer& p) {
             return p.javaGameMode == 3 || (!names.empty() && std::ranges::find(names, p.name) == names.end());
         });
@@ -207,7 +207,7 @@ namespace perlin {
             members[team].push_back(name);
         for (const auto& [id, team] : game.javaPlay.teams.teams)
             ids.push_back(id);
-        const auto online = game.serverUi.PlayerList();
+        const auto online = game.ServerUi().PlayerList();
         LocalForm f;
         f.kind = LocalForm::Kind::SpectatorTeams;
         std::vector<std::string> buttons;
@@ -433,6 +433,11 @@ namespace perlin {
         using java::v763::PackStatus;
         SendPackStatus(hash, loaded || !game.javaSession->Rules().answersEveryPack ? PackStatus::Loaded
                                                                                    : PackStatus::Failed);
+    }
+
+    void java::Screens::DropForms() {
+        forms.clear();
+        game.ServerUi().DropForms();
     }
 
     bool java::Screens::HandleLocalForm(uint32_t id, const std::string* data) {

@@ -55,10 +55,10 @@ namespace perlin {
         ResetPlayExtras(true);
         ClearSkinRequests();
         game.blockChanges.crackStates.clear();
-        game.serverUi.tabPlayers.clear();
-        game.serverUi.chatCompletions.clear();
-        game.serverUi.javaTabHeader.clear();
-        game.serverUi.javaTabFooter.clear();
+        game.ServerUi().tabPlayers.clear();
+        game.ServerUi().chatCompletions.clear();
+        game.ServerUi().javaTabHeader.clear();
+        game.ServerUi().javaTabFooter.clear();
         game.javaPlayer.ResetAttributes();
         sprintState.reset();
         blocksKnown.fill(false);
@@ -72,14 +72,14 @@ namespace perlin {
         scoreIds.clear();
         teamWarningAt = {};
         teams.Clear();
-        game.serverUi.bossBars.clear();
+        game.ServerUi().bossBars.clear();
         bossIds.clear();
         bossSerial = 0;
         displayObjectives = {};
-        game.serverUi.objectives.clear();
-        game.serverUi.scoreValues.clear();
-        game.serverUi.sidebarObjective.clear();
-        game.serverUi.scoreboardCache.Invalidate();
+        game.ServerUi().objectives.clear();
+        game.ServerUi().scoreValues.clear();
+        game.ServerUi().sidebarObjective.clear();
+        game.ServerUi().scoreboardCache.Invalidate();
         inventory = {};
         game.javaSession->Rules().prepareInventory(inventory);
         creativeTabs = {};
@@ -107,7 +107,7 @@ namespace perlin {
         if (newConnection) {
             plugins = {};
             statistics.clear();
-            game.serverUi.maps.clear();
+            game.ServerUi().maps.clear();
         }
     }
 

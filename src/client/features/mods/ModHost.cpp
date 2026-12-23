@@ -111,7 +111,8 @@ namespace perlin {
                 p.connected = modLive->GetState() == GameSession::State::InGame;
                 p.gameMode = static_cast<abi::GameMode>(modLive->GameType());
                 p.dimension = static_cast<abi::Dimension>(modLive->World().DimensionId());
-                p.permission = static_cast<abi::PermissionLevel>(modLive->OwnPermission());
+                p.permission = static_cast<abi::PermissionLevel>(
+                    modLive->ServerUi().Permission(modLive->Movement().SelfUid()));
                 p.walkSpeed = modLive->Player().WalkSpeed();
                 p.health = v.health;
                 p.maxHealth = v.maxHealth;

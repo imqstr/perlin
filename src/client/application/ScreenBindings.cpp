@@ -87,13 +87,14 @@ namespace perlin {
             toast.text.clear();
         ui::ServerLayerData data;
         if (ui::UiExperiments()) {
-            GameSession::ServerToast t;
-            if (!notifications.Full() && live->TakeToast(t) && !modHost.DispatchModToast(t.title, t.message))
+            session::ServerToast t;
+            if (!notifications.Full() && live->ServerUi().TakeToast(t) &&
+                !modHost.DispatchModToast(t.title, t.message))
                 notifications.Push(std::move(t.title), std::move(t.message),
                                    t.warning ? ui::NoticeKind::Warning : ui::NoticeKind::Info);
         } else if (toast.text.empty()) {
-            GameSession::ServerToast t;
-            if (live->TakeToast(t) && !modHost.DispatchModToast(t.title, t.message)) {
+            session::ServerToast t;
+            if (live->ServerUi().TakeToast(t) && !modHost.DispatchModToast(t.title, t.message)) {
                 toast.text = t.title + "\n" + t.message;
                 toast.at = now;
                 toast.title = t.title;

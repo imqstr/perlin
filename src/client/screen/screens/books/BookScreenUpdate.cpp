@@ -15,14 +15,15 @@ namespace perlin::screen {
     bool FormScreen::UpdateBook(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
         const auto close = [&] {
             if (book && live)
-                live->CancelBook(book->document.token);
+                live->ServerUi().CancelBook(book->document.token);
             book.reset();
             if (IsOpen())
                 CloseOverlay(host, hud, *this);
         };
         if (!host.bookAssets || !host.bookFont || !host.bookPack || !host.bookServerPacks)
             return false;
-        if (book && (!IsOpen() || !live || !live->BookOpen(book->document.token))) {
+        if (book && (!IsOpen() || !live ||
+                     !live->ServerUi().BookOpen(book->document.token, live->World().Serial()))) {
             close();
             return false;
         }
@@ -31,7 +32,7 @@ namespace perlin::screen {
                 host.screens.IsOpen(Id::Pause) || host.chat.IsOpen())
                 return false;
             perlin::book::Document incoming;
-            if (!live->TakeBook(incoming))
+            if (!live->ServerUi().TakeBook(incoming, live->World().Serial()))
                 return false;
             book.emplace();
             book->document = std::move(incoming);
@@ -64,7 +65,7 @@ namespace perlin::screen {
             if (sign && !perlin::book::ValidTitle(book->document.title, book->document.edition))
                 return;
             if (!live->FinishBook(book->document, sign)) {
-                if (live->BookOpen(book->document.token)) {
+                if (live->ServerUi().BookOpen(book->document.token, live->World().Serial())) {
                     book->error = "Book changed or could not be saved";
                     signature.clear();
                     return;

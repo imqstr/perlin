@@ -133,7 +133,8 @@ namespace perlin {
         });
 
         game.On<OpenSignPacket>([&game](const OpenSignPacket& p) {
-            game.QueueSignEditor(p.position.x, p.position.y, p.position.z, p.isFront);
+            game.ServerUi().OpenSignForm(game.blockEntities,
+                                         {p.position.x, p.position.y, p.position.z, p.isFront});
         });
 
         game.On<TickSyncPacket>([&game](const TickSyncPacket& p) {
@@ -144,11 +145,11 @@ namespace perlin {
         });
 
         game.On<ContainerSetDataPacket>([&game](const ContainerSetDataPacket& p) {
-            game.serverUi.windowData[static_cast<int>(p.windowId)][p.property] = p.value;
+            game.ServerUi().windowData[static_cast<int>(p.windowId)][p.property] = p.value;
         });
 
         game.On<ClientboundMapItemDataPacket>([&game](const ClientboundMapItemDataPacket& p) {
-            session::MapView& m = game.serverUi.maps[p.mapId];
+            session::MapView& m = game.ServerUi().maps[p.mapId];
             m.locked = p.locked;
             if (p.decorations) {
                 m.markers.clear();
@@ -176,30 +177,9 @@ namespace perlin {
                         }
                     }
                     m.revision++;
-                    game.serverUi.mapRequests.erase(p.mapId);
+                    game.ServerUi().mapRequests.erase(p.mapId);
                 }
             }
-        });
-
-        game.On<NpcDialoguePacket>([&game](const NpcDialoguePacket& p) {
-            session::NpcDialogueView v;
-            v.entityId = p.entityId;
-            v.dialogue = p.dialogue;
-            v.screenName = p.screenName;
-            v.npcName = p.npcName;
-            v.actionJson = p.actionJson;
-            v.open = static_cast<int>(p.actionType) == 0;
-            game.serverUi.npcDialogues.push_back(std::move(v));
-        });
-
-        game.On<UpdateTradePacket>([&game](const UpdateTradePacket& p) {
-            session::TradeView t;
-            t.windowId = static_cast<int>(p.windowId);
-            t.title = p.displayName;
-            t.offers = p.offers.bytes;
-            t.villagerUid = static_cast<int64_t>(p.villagerUniqueId);
-            t.newUi = p.newTradingUi;
-            game.serverUi.pendingTrade = std::move(t);
         });
 
         game.On<CameraShakePacket>([&game](const CameraShakePacket& p) {

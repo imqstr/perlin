@@ -223,7 +223,7 @@ namespace perlin {
 
     void bedrock::Handlers::BindHud(GameSession& game) {
         game.On<LocatorBarPacket>([&game](const LocatorBarPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             for (const LocatorBarWaypoint& entry : p.waypoints) {
                 const auto it =
@@ -265,7 +265,7 @@ namespace perlin {
         });
 
         game.On<SetTitlePacket>([&game](const SetTitlePacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             const auto now = std::chrono::steady_clock::now();
             switch (p.type) {
@@ -303,9 +303,9 @@ namespace perlin {
 
         game.OnPartial<TextPacket>([&game](const TextPacket& t) {
             if (t.type == TextPacketType::Tip) {
-                game.serverUi.titleText.SetTip(t.message, TitleTextState::Clock::now());
+                game.ServerUi().titleText.SetTip(t.message, TitleTextState::Clock::now());
             } else if (t.type == TextPacketType::Popup || t.type == TextPacketType::JukeboxPopup) {
-                game.serverUi.titleText.SetAction(t.message, TitleTextState::Clock::now());
+                game.ServerUi().titleText.SetAction(t.message, TitleTextState::Clock::now());
             }
         });
     }

@@ -210,7 +210,7 @@ namespace perlin {
         });
 
         game.On<AvailableCommandsPacket>([&game](const AvailableCommandsPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             using VT = AvailableCommandsPacketCommandDataEntryOverloadsEntryParametersEntryValueType;
             std::vector<ui::CommandInfo> list;

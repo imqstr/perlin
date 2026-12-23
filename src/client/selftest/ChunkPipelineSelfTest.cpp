@@ -320,8 +320,8 @@ namespace {
             "neither the in-progress old decode nor the next old local-batch packet repopulates the reset world");
         check.Check(rig.session.BlockEntities().Size() == 0,
                     "discarded old chunk work publishes no block entities after reset");
-        GameSession::ServerForm stale;
-        check.Check(!rig.session.TakeServerForm(stale),
+        session::ServerForm stale;
+        check.Check(!rig.session.ServerUi().TakeServerForm(stale),
                     "a cancelled old sign reader does not recreate a reset form");
     }
 
@@ -405,14 +405,15 @@ namespace {
             }
             InstallPersistentChunkResolver();
             decodeGate = nullptr;
-            GameSession::ServerForm form;
+            session::ServerForm form;
             if (stop) {
-                check.Check(!rig.session.TakeServerForm(form) && handledThread == std::thread::id{},
+                check.Check(!rig.session.ServerUi().TakeServerForm(form) &&
+                                handledThread == std::thread::id{},
                             "stop cancellation cannot dispatch a stale reader after wakeup");
             } else {
                 check.Check(
-                    rig.session.TakeServerForm(form) && form.json.find("prefix-text") != std::string::npos &&
-                        handledThread == receiverThread,
+                    rig.session.ServerUi().TakeServerForm(form) &&
+                        form.json.find("prefix-text") != std::string::npos && handledThread == receiverThread,
                     "the dependent handler uses completed prefix state on its original receiver thread");
             }
         }
@@ -705,8 +706,8 @@ namespace perlin::selftest {
                 rig.At(7, 0, 0) == local(131) && rig.session.NetLevel().GetLiquid(112, 0, 0) == local(132) &&
                     rig.Text(112, 0, 0, "queued-current"),
                 "the actual receive queue preserves direct section, block, liquid and BE packet order");
-            GameSession::ServerForm form;
-            check.Check(rig.session.TakeServerForm(form) &&
+            session::ServerForm form;
+            check.Check(rig.session.ServerUi().TakeServerForm(form) &&
                             form.json.find("queued-current") != std::string::npos,
                         "OpenSign observes earlier queued block-entity data");
             const auto cracks = rig.session.Cracks();

@@ -9,7 +9,7 @@ namespace perlin {
 
     void bedrock::Handlers::BindPlayerRule(GameSession& game) {
         game.On<UpdateAbilitiesPacket>([&game](const UpdateAbilitiesPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
             auto& player = game.playerState;
 
             uiState.permByUid[p.entityUniqueId] = static_cast<int>(p.permissionLevel);
@@ -113,7 +113,7 @@ namespace perlin {
         });
 
         game.On<CommandOutputPacket>([&game](const CommandOutputPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             ++uiState.commandResult.received;
             uiState.commandResult.success = p.successCount;

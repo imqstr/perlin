@@ -81,9 +81,9 @@ namespace perlin {
         return javaScreens.HandleLocalForm(id, data);
     }
 
-    std::vector<GameSession::BossBar> java::GameSession::BossBars() const {
+    std::vector<session::BossBar> java::GameSession::BossBars() const {
         if (javaSession->Protocol() == java::Version::Release1122)
-            return serverUi.bossBars;
+            return ServerUi().bossBars;
         // Java 1.8.9 derives the HUD from nearby actors instead of a boss bar packet.
         constexpr double legacyBossRadius = 256.0;
         const auto me = motionState.Pose();
@@ -91,25 +91,25 @@ namespace perlin {
         if (!boss) {
             return {};
         }
-        BossBar bar;
+        perlin::session::BossBar bar;
         bar.id = static_cast<int64_t>(boss->runtimeId);
         const auto fallback = boss->kind == entity::BossKind::Wither ? "Wither" : "Ender Dragon";
         bar.title = boss->nameTag.empty() ? std::string(fallback) : java::LegacyDisplayText(boss->nameTag);
         bar.progress = boss->progress;
-        std::vector<BossBar> bars;
+        std::vector<perlin::session::BossBar> bars;
         bars.push_back(std::move(bar));
         return bars;
     }
 
-    GameSession::ScoreboardView java::GameSession::ReadScoreboard() const {
-        std::string objective = serverUi.sidebarObjective;
+    session::ScoreboardView java::GameSession::ReadScoreboard() const {
+        std::string objective = ServerUi().sidebarObjective;
         if (const auto* team = javaPlay.teams.Find(playerName);
             team && team->color >= 0 && team->color <= 15) {
             const auto& colored = javaPlay.displayObjectives[3 + team->color];
             if (!colored.empty())
                 objective = colored;
         }
-        auto view = RankScores(objective, perlin::session::ScoreTieBreak::PlayerName);
+        auto view = ServerUi().RankScores(objective, perlin::session::ScoreTieBreak::PlayerName);
         view.title = java::LegacyDisplayText(view.title);
         for (auto& row : view.rows)
             row.name = java::LegacyDisplayText(javaPlay.teams.FormatSidebar(row.name));
@@ -195,11 +195,6 @@ namespace perlin {
     void java::GameSession::RequestChunkRadiusNow() {
         // The Java tick sends C15 when the clamped view distance changes.
         loadProgress.grantedRadius = loadProgress.chunkRadius;
-    }
-
-    void java::GameSession::DropFormsForWorldChange() {
-        perlin::GameSession::DropFormsForWorldChange();
-        javaScreens.forms.clear();
     }
 
     void java::GameSession::InjectClientPacket(uint32_t id, const std::vector<uint8_t>& body) {

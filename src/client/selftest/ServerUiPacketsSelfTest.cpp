@@ -33,18 +33,18 @@ namespace perlin::selftest {
         row.scoreboardId = 2;
         row.customName = "81ms";
         inject(scores);
-        t.Check(session.Scoreboard().rows.size() == 2, "distinct HUD rows can share a score");
+        t.Check(session.ScoreboardSnapshot()->rows.size() == 2, "distinct HUD rows can share a score");
         row.entryType = Type::Remove;
         row.objectiveName = "other";
         inject(scores);
-        t.Check(session.Scoreboard().rows.size() == 2, "scoped removal preserves other objectives");
+        t.Check(session.ScoreboardSnapshot()->rows.size() == 2, "scoped removal preserves other objectives");
         row.objectiveName.reset();
         inject(scores);
         row.entryType = Type::FakePlayer;
         row.scoreboardId = 3;
         row.customName = "83ms";
         inject(scores);
-        const auto hud = session.Scoreboard();
+        const auto hud = *session.ScoreboardSnapshot();
         t.Check(hud.rows.size() == 2 && std::ranges::none_of(hud.rows,
                                                              [](const auto& r) {
                                                                  return r.name == "81ms";
@@ -61,16 +61,17 @@ namespace perlin::selftest {
         pick.hotbarSlot = 1;
         inject(pick);
         GuiDataState::Notice notice;
-        t.Check(session.TakePickItemNotice(notice) && notice.name == pick.itemName &&
+        t.Check(session.ServerUi().guiData.TakeNotice(notice) && notice.name == pick.itemName &&
                     notice.effects == pick.itemEffects,
                 "pick-item updates the latest localized popup and its effect text");
-        t.Check(!session.TakePickItemNotice(notice), "pick-item popup is not queued or replayed");
+        t.Check(!session.ServerUi().guiData.TakeNotice(notice), "pick-item popup is not queued or replayed");
         t.Equal(session.ServerUi().PickItemFlash().slot, 1, "pick-item records the requested flash slot");
         t.Equal(session.GetInventory().selected, 3, "pick-item leaves hotbar selection alone");
         auto bytes = net::Encode(pick);
         bytes.pop_back();
         session.InjectIncoming(pick.kId, bytes);
-        t.Check(!session.TakePickItemNotice(notice), "truncated pick-item cannot partially update the UI");
+        t.Check(!session.ServerUi().guiData.TakeNotice(notice),
+                "truncated pick-item cannot partially update the UI");
 
         proto::SetPlayerInventoryOptionsPacket options;
         options.leftTab = static_cast<decltype(options.leftTab)>(5);
@@ -140,8 +141,9 @@ namespace perlin::selftest {
         t.Check(!session.Entities().FindUnique(99, actor), "locations do not spawn or transform an actor");
         t.Equal(replies, size_t{0}, "these clientbound UI packets generate no protocol reply");
         session.SetSentTap({});
-        session.ResetServerGui();
-        t.Check(!session.TakePickItemNotice(notice) && session.ServerUi().PickItemFlash().slot == -1 &&
+        session.ServerUi().Reset();
+        t.Check(!session.ServerUi().guiData.TakeNotice(notice) &&
+                    session.ServerUi().PickItemFlash().slot == -1 &&
                     session.ServerUi().InventoryOptions().serial == 0 &&
                     session.ServerUi().FurnaceOptions(2).serial == 0,
                 "reconnection reset removes previous server UI state");

@@ -354,14 +354,14 @@ namespace perlin {
         game.connectionState.report.Clear();
         if (!transfer)
             game.Disconnect();
-        game.serverUi.tabPlayers.clear();
-        game.serverUi.ownSkin.reset();
-        game.serverUi.permByUid.clear();
+        game.ServerUi().tabPlayers.clear();
+        game.ServerUi().ownSkin.reset();
+        game.ServerUi().permByUid.clear();
         lastSentSkinName.clear();
         game.connectionState.SetShieldItem(-1);
         // Item registries merge within a connection; start each one empty.
         ServerBlocks::Instance().ClearItems();
-        game.ResetServerGui();
+        game.ServerUi().Reset();
         game.cameraEffects.Reset();
         game.ResetLocalPlayer();
         ChunkCodec::ResetDimensions();
@@ -576,7 +576,7 @@ namespace perlin {
                 return false;
             }
             if (!transfer || previousProtocol != game.connectionState.Protocol()) {
-                game.serverUi.toasts.push_back(
+                game.ServerUi().toasts.push_back(
                     {"Older server",
                      "This server runs Minecraft " + game.connectionState.gameVersion +
                          ", older than Perlin's " + kBedrockVersion + ". Some things may not work.",

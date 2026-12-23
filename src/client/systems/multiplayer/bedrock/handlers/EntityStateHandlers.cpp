@@ -34,7 +34,7 @@ namespace perlin {
 
     void bedrock::Handlers::BindEntityState(GameSession& game) {
         game.On<PlayerListPacket>([&game](const PlayerListPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             for (const PlayerRecord& r : p.records) {
                 const std::string key = UuidKey(r.uuid);
@@ -77,11 +77,11 @@ namespace perlin {
             const std::string key = UuidKey(p.uuid);
             auto skin = ConvertSkin(p.skin);
             game.entities.SetSkin(key, skin, false);
-            for (session::TabPlayer& t : game.serverUi.tabPlayers)
+            for (session::TabPlayer& t : game.ServerUi().tabPlayers)
                 if (t.uuid == key) {
                     t.skin = skin;
                     if (t.uid != 0 && t.uid == game.motionState.SelfUid())
-                        WearServerSkin(game.serverUi, p.skin.overridingPlayerAppearance, skin);
+                        WearServerSkin(game.ServerUi(), p.skin.overridingPlayerAppearance, skin);
                 }
         });
 

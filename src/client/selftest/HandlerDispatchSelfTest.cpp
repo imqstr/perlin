@@ -210,7 +210,7 @@ namespace {
         data.decorations = std::vector<proto::MapDecoration>{
             {proto::MapDecorationType::MarkerWhite, 12, 0xF0, 0x40, "", -1}};
         Inject(session, data);
-        const auto received = session.Map(mapId);
+        const auto received = session.ServerUi().Map(mapId);
         Check(received && received->pixels.size() == 128 * 128 && received->pixels[383] == 0xFF223344u &&
                   received->pixels[384] == 0,
               "a partial Bedrock map packet updates the right texel and preserves its RGB channels");

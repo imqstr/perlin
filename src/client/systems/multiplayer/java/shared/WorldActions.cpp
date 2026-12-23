@@ -333,13 +333,13 @@ namespace perlin {
     }
 
     std::pair<std::string, std::string> java::WorldActions::TabDecoration() const {
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
 
         return {uiState.javaTabHeader, uiState.javaTabFooter};
     }
 
     std::vector<perlin::session::TabPlayer> java::WorldActions::TabPlayers() const {
-        auto players = game.serverUi.PlayerList();
+        auto players = game.ServerUi().PlayerList();
         auto key = [&](const perlin::session::TabPlayer& p) {
             auto* team = game.javaPlay.teams.Find(p.name);
             return std::tuple(p.javaGameMode == 3, team ? team->id : std::string{}, p.name);
@@ -386,7 +386,7 @@ namespace perlin {
 
     std::optional<std::string> java::WorldActions::NameTag(const entity::Entity& e, bool pointed,
                                                            bool withinScoreRange, bool ridden) const {
-        auto& uiState = game.serverUi;
+        auto& uiState = game.ServerUi();
         auto& play = game.javaPlay;
 
         if (e.spectator || e.isItem || e.dying || e.scale <= 0)
@@ -603,7 +603,7 @@ namespace perlin {
                                          const std::shared_ptr<const entity::SkinData>& data) {
         if (!data)
             return;
-        for (auto& p : game.serverUi.tabPlayers)
+        for (auto& p : game.ServerUi().tabPlayers)
             if (p.uuid == uuid)
                 p.skin = data;
         game.entities.SetSkin(uuid, data);

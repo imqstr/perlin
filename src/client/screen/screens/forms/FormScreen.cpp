@@ -147,7 +147,7 @@ namespace perlin::screen {
             lastWarm = now;
             ui.Warm(host.serverPackDirectories(), hud.OverlayScale());
         }
-        if (live && live->TakeFormClosed() && IsOpen() && !ddui)
+        if (live && live->ServerUi().TakeFormClosed() && IsOpen() && !ddui)
             beginClose();
         if (closing) {
             // No modal registration, hit tests, or input handling for an outgoing form.
@@ -178,7 +178,7 @@ namespace perlin::screen {
         }
         if (live && IsOpen()) {
             ui::DduiScreen extra;
-            while (live->TakeDduiScreen(extra))
+            while (live->ServerUi().TakeDduiScreen(extra))
                 live->CloseDduiScreen(extra.formId, "UserBusy");
         }
         if (uiRevision != ui.Revision()) {
@@ -203,15 +203,15 @@ namespace perlin::screen {
                 host.screens.IsOpen(Id::Pause) || host.chat.IsOpen()) {
                 if (live) {
                     ui::DduiScreen extra;
-                    while (live->TakeDduiScreen(extra))
+                    while (live->ServerUi().TakeDduiScreen(extra))
                         live->CloseDduiScreen(extra.formId, "UserBusy");
                 }
                 return;
             }
-            GameSession::ServerForm sf;
+            session::ServerForm sf;
             ddui.reset();
             ui::DduiScreen incoming;
-            if (live && live->TakeDduiScreen(incoming)) {
+            if (live && live->ServerUi().TakeDduiScreen(incoming)) {
                 json::Value root;
                 dduiRevision = UINT64_MAX;
                 model = {};
@@ -222,7 +222,7 @@ namespace perlin::screen {
                 }
                 ddui = incoming;
                 sf.id = incoming.formId;
-            } else if (live && !live->TakeServerForm(sf))
+            } else if (live && !live->ServerUi().TakeServerForm(sf))
                 return;
             if (!live) {
                 if (previewOpened)

@@ -22,15 +22,6 @@ namespace perlin {
         return netLevel.RewindTo(epoch);
     }
 
-    void GameSession::DropFormsForWorldChange() {
-        serverUi.CloseForms();
-        serverUi.openBook.reset();
-        serverUi.signForms.clear();
-        serverUi.pendingDdui.clear();
-        serverUi.openDdui.clear();
-        serverUi.dduiState.Clear();
-    }
-
     bool GameSession::ReplayCanRewind(int64_t epoch) const {
         return netLevel.CanRewindTo(epoch);
     }

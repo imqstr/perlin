@@ -706,7 +706,7 @@ namespace perlin {
         });
 
         game.On<UpdateSoftEnumPacket>([&game](const UpdateSoftEnumPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             for (ui::CommandInfo& command : uiState.commands)
                 for (auto& overload : command.overloads)

@@ -36,7 +36,7 @@ namespace perlin {
                  return collision.QueryTerrain(x, y, z);
              }});
         game.On<AddPlayerPacket>([&game](const AddPlayerPacket& p) {
-            auto& uiState = game.serverUi;
+            auto& uiState = game.ServerUi();
 
             if (game.motionState.runtimeId != 0 && p.runtimeId == game.motionState.runtimeId)
                 return;
