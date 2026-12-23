@@ -106,10 +106,6 @@ namespace perlin::server {
         Log("perlite", "Preparing level \"{}\"", config.levelName);
         if (!OpenWorld(error))
             return false;
-        if (config.compressionAlgorithm == "snappy") {
-            LogWarn("perlite", "compression-algorithm=snappy is not built; using zlib");
-            config.compressionAlgorithm = "zlib";
-        }
         if (config.udpPublicBegin != 0 || !config.udpPublicAddress.empty())
             LogWarn(
                 "perlite",

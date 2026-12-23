@@ -26,11 +26,14 @@ namespace perlin::server {
         }
         proto::NetworkSettingsPacket settings;
         settings.compressionThreshold = server.Config().compressionThreshold;
-        settings.compressionAlgorithm = proto::NetworkSettingsPacketCompressionAlgorithm::Deflate;
+        settings.compressionAlgorithm = server.Config().compressionAlgorithm == "snappy"
+                                            ? proto::NetworkSettingsPacketCompressionAlgorithm::Snappy
+                                            : proto::NetworkSettingsPacketCompressionAlgorithm::Deflate;
         std::vector<uint8_t> out;
         net::EncodeChecked(settings, out);
         SendImmediate(proto::NetworkSettingsPacket::kId, out);
-        codec.EnableCompression(server.Config().compressionThreshold);
+        codec.EnableCompression(settings.compressionThreshold,
+                                static_cast<uint16_t>(settings.compressionAlgorithm));
         state = State::AwaitLogin;
         stateSince = std::chrono::steady_clock::now();
     }
