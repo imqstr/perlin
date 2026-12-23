@@ -1,6 +1,9 @@
 #pragma once
-#include <entt/entity/fwd.hpp>
+#include "client/systems/player/component/FlightTap.hpp"
+#include "util/Ecs.hpp"
 
 namespace perlin::movement {
-    void ageFlightTaps(entt::registry& actors);
+    using namespace ecs;
+
+    void ageFlightTaps(Query<ReadWrite<FlightTap>> tapping, Change<FlightTap> taps);
 }

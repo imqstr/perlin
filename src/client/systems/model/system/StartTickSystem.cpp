@@ -1,10 +1,8 @@
 #include "client/systems/model/system/StartTickSystem.hpp"
 
-#include "client/systems/model/component/Actor.hpp"
-
 namespace perlin::entity {
-    void startTick(entt::registry& world) {
-        for (const auto [handle, e] : world.view<Actor>().each()) {
+    void startTick(Query<ReadWrite<Actor>> actors) {
+        for (const auto [handle, e] : actors.each()) {
             e.prevPos = e.pos;
             e.prevPitch = e.pitch;
             e.prevYaw = e.yaw;

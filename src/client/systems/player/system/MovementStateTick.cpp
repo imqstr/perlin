@@ -18,23 +18,22 @@
 
 namespace perlin::movement {
     namespace {
-        using System = void (*)(entt::registry&);
-
         constexpr System systems[]{
-            ageFlightTaps,      requestFlight,   applyFlightRequests, markUpright,
-            requestSwimming,    requestCrawling, forceSneaking,       applySwimRequests,
-            applyCrawlRequests, requestGliding,  applyGlideRequests,  steerGliding,
+            system<ageFlightTaps>,  system<requestFlight>,      system<applyFlightRequests>,
+            system<markUpright>,    system<requestSwimming>,    system<requestCrawling>,
+            system<forceSneaking>,  system<applySwimRequests>,  system<applyCrawlRequests>,
+            system<requestGliding>, system<applyGlideRequests>, system<steerGliding>,
         };
 
         constexpr System javaSystems[]{
-            ageFlightTaps,
-            requestFlight,
-            applyFlightRequests,
+            system<ageFlightTaps>,
+            system<requestFlight>,
+            system<applyFlightRequests>,
         };
 
         constexpr System permissionSystems[]{
-            enforceFlightPermission,
-            applyFlightRequests,
+            system<enforceFlightPermission>,
+            system<applyFlightRequests>,
         };
 
         void run(std::span<const System> list, entt::registry& actors) {

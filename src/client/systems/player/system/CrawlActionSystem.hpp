@@ -1,6 +1,10 @@
 #pragma once
-#include <entt/entity/fwd.hpp>
+#include "client/systems/player/component/CrawlRequest.hpp"
+#include "client/systems/player/component/Crawling.hpp"
+#include "util/Ecs.hpp"
 
 namespace perlin::movement {
-    void applyCrawlRequests(entt::registry& actors);
+    using namespace ecs;
+
+    void applyCrawlRequests(Query<Read<CrawlRequest>> requests, Change<Crawling> crawling);
 }

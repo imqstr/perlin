@@ -1,6 +1,9 @@
 #pragma once
-#include <entt/entity/registry.hpp>
+#include "client/systems/model/component/Actor.hpp"
+#include "util/Ecs.hpp"
 
 namespace perlin::entity {
-    void startTick(entt::registry& world);
+    using namespace ecs;
+
+    void startTick(Query<ReadWrite<Actor>> actors);
 }

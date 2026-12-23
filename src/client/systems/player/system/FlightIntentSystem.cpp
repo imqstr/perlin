@@ -1,26 +1,18 @@
 #include "client/systems/player/system/FlightIntentSystem.hpp"
 
-#include "client/systems/player/component/FlightRequest.hpp"
-#include "client/systems/player/component/FlightTap.hpp"
-#include "client/systems/player/component/FlightToggleEnabled.hpp"
-#include "client/systems/player/component/Flying.hpp"
-#include "client/systems/player/component/JumpInput.hpp"
-
-#include <entt/entity/registry.hpp>
-
 namespace perlin::movement {
-    void requestFlight(entt::registry& actors) {
-        for (const auto [actor, jump] : actors.view<const JumpInput, const FlightToggleEnabled>().each()) {
+    void requestFlight(Query<Read<JumpInput>, Has<FlightToggleEnabled>, Maybe<FlightTap, Flying>> jumpers,
+                       Change<FlightTap> taps, Change<FlightRequest> requests) {
+        for (const auto [actor, jump] : jumpers.each()) {
             if (!jump.pressed) {
                 continue;
             }
-            if (!actors.all_of<FlightTap>(actor)) {
-                actors.emplace<FlightTap>(actor);
+            if (!jumpers.has<FlightTap>(actor)) {
+                taps.put(actor);
                 continue;
             }
-            actors.erase<FlightTap>(actor);
-            actors.emplace_or_replace<FlightRequest>(
-                actor, actors.all_of<Flying>(actor) ? FlightRequest::Stop : FlightRequest::Start);
+            taps.remove(actor);
+            requests.put(actor, jumpers.has<Flying>(actor) ? FlightRequest::Stop : FlightRequest::Start);
         }
     }
 }

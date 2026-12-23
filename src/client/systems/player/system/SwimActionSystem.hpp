@@ -1,6 +1,10 @@
 #pragma once
-#include <entt/entity/fwd.hpp>
+#include "client/systems/player/component/SwimRequest.hpp"
+#include "client/systems/player/component/Swimming.hpp"
+#include "util/Ecs.hpp"
 
 namespace perlin::movement {
-    void applySwimRequests(entt::registry& actors);
+    using namespace ecs;
+
+    void applySwimRequests(Query<Read<SwimRequest>> requests, Change<Swimming> swimming);
 }

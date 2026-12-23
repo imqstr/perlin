@@ -1,10 +1,8 @@
 #include "client/systems/model/system/BoatRowingSystem.hpp"
 
-#include "client/systems/model/component/Actor.hpp"
-
 namespace perlin::entity {
-    void rowBoats(entt::registry& world) {
-        for (const auto [handle, e] : world.view<Actor>().each()) {
+    void rowBoats(Query<ReadWrite<Actor>> actors) {
+        for (const auto [handle, e] : actors.each()) {
             if (!e.javaEdition || (e.type != "minecraft:boat" && e.type != "minecraft:chest_boat")) {
                 continue;
             }

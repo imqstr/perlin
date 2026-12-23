@@ -1,9 +1,18 @@
 #pragma once
+#include "client/systems/model/component/Actor.hpp"
+#include "client/systems/model/component/Collected.hpp"
+#include "client/systems/model/component/DroppedItem.hpp"
+#include "client/systems/model/component/Falling.hpp"
 #include "client/systems/model/component/Interpolation.hpp"
-
-#include <entt/entity/registry.hpp>
+#include "client/systems/model/component/Projectile.hpp"
+#include "util/Ecs.hpp"
 
 namespace perlin::entity {
-    void interpolate(entt::registry& world);
+    using namespace ecs;
+
+    void interpolate(Query<ReadWrite<Actor>, ReadWrite<Interpolation>,
+                           Without<Collected, DroppedItem, Falling>, Maybe<Projectile>>
+                         moving,
+                     Change<Interpolation> interpolations);
     void interpolateTo(entt::registry& world, entt::entity actor, const Interpolation::Target& target);
 }

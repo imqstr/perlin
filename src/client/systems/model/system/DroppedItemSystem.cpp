@@ -1,9 +1,5 @@
 #include "client/systems/model/system/DroppedItemSystem.hpp"
 
-#include "client/systems/model/component/Actor.hpp"
-#include "client/systems/model/component/BlockCollision.hpp"
-#include "client/systems/model/component/Collected.hpp"
-#include "client/systems/model/component/DroppedItem.hpp"
 #include "util/SimClock.hpp"
 
 #include <algorithm>
@@ -64,9 +60,8 @@ namespace perlin::entity {
         }
     }
 
-    void moveDroppedItems(entt::registry& world) {
-        const auto& blocks = world.ctx().get<BlockCollision>();
-        const auto items = world.view<Actor, DroppedItem>(entt::exclude<Collected>);
+    void moveDroppedItems(Query<ReadWrite<Actor>, ReadWrite<DroppedItem>, Without<Collected>> items,
+                          Shared<BlockCollision> blocks) {
         for (const auto [handle, e, item] : items.each()) {
             if (item.moved) {
                 item.moved = false;
@@ -76,8 +71,8 @@ namespace perlin::entity {
             }
             const bool fresh =
                 item.server && SimClock::Now() - item.server->at < std::chrono::milliseconds(70);
-            if (blocks.hits && !fresh) {
-                step(e, blocks);
+            if (blocks->hits && !fresh) {
+                step(e, *blocks);
             }
         }
     }

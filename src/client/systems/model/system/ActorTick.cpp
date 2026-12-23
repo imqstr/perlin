@@ -10,10 +10,9 @@
 
 namespace perlin::entity {
     namespace {
-        using System = void (*)(entt::registry&);
-
         constexpr System systems[]{
-            startTick, rowBoats, squish, interpolate, moveDroppedItems, flyProjectiles, fall,
+            system<startTick>,        system<rowBoats>,       system<squish>, system<interpolate>,
+            system<moveDroppedItems>, system<flyProjectiles>, system<fall>,
         };
     }
 

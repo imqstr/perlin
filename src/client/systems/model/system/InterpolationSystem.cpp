@@ -1,10 +1,5 @@
 #include "client/systems/model/system/InterpolationSystem.hpp"
 
-#include "client/systems/model/component/Actor.hpp"
-#include "client/systems/model/component/Collected.hpp"
-#include "client/systems/model/component/DroppedItem.hpp"
-#include "client/systems/model/component/Falling.hpp"
-#include "client/systems/model/component/Projectile.hpp"
 #include "client/systems/model/system/ProjectileSystem.hpp"
 #include "util/Angles.hpp"
 
@@ -39,10 +34,12 @@ namespace perlin::entity {
         }
     }
 
-    void interpolate(entt::registry& world) {
-        const auto actors = world.view<Actor, Interpolation>(entt::exclude<Collected, DroppedItem, Falling>);
-        for (const auto [handle, e, motion] : actors.each()) {
-            const auto* projectile = world.try_get<Projectile>(handle);
+    void interpolate(Query<ReadWrite<Actor>, ReadWrite<Interpolation>,
+                           Without<Collected, DroppedItem, Falling>, Maybe<Projectile>>
+                         moving,
+                     Change<Interpolation> interpolations) {
+        for (const auto [handle, e, motion] : moving.each()) {
+            const auto* projectile = moving.find<Projectile>(handle);
             if (e.isSelf || e.localOnly || (projectile && predicted(e, *projectile))) {
                 continue;
             }
@@ -53,7 +50,7 @@ namespace perlin::entity {
                 step(e, motion.target);
             }
             if (motion.target.steps == 0 && !motion.queued) {
-                world.remove<Interpolation>(handle);
+                interpolations.remove(handle);
             }
         }
     }

@@ -1,6 +1,10 @@
 #pragma once
-#include <entt/entity/fwd.hpp>
+#include "client/systems/player/component/FlightRequest.hpp"
+#include "client/systems/player/component/Flying.hpp"
+#include "util/Ecs.hpp"
 
 namespace perlin::movement {
-    void applyFlightRequests(entt::registry& actors);
+    using namespace ecs;
+
+    void applyFlightRequests(Query<Read<FlightRequest>> requests, Change<Flying> flying);
 }

@@ -1,9 +1,5 @@
 #include "client/systems/model/system/ProjectileSystem.hpp"
 
-#include "client/systems/model/component/Actor.hpp"
-#include "client/systems/model/component/BlockCollision.hpp"
-#include "client/systems/model/component/Collected.hpp"
-#include "client/systems/model/component/Projectile.hpp"
 #include "util/Angles.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
@@ -125,12 +121,11 @@ namespace perlin::entity {
         return projectile.heardFromServer || glm::dot(e.vel, e.vel) > 1e-8;
     }
 
-    void flyProjectiles(entt::registry& world) {
-        const auto& blocks = world.ctx().get<BlockCollision>();
-        const auto projectiles = world.view<Actor, Projectile>(entt::exclude<Collected>);
+    void flyProjectiles(Query<ReadWrite<Actor>, ReadWrite<Projectile>, Without<Collected>> projectiles,
+                        Shared<BlockCollision> blocks) {
         for (const auto [handle, e, projectile] : projectiles.each()) {
             if (predicted(e, projectile)) {
-                step(e, projectile, blocks);
+                step(e, projectile, *blocks);
             }
         }
     }

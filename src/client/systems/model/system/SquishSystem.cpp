@@ -1,11 +1,8 @@
 #include "client/systems/model/system/SquishSystem.hpp"
 
-#include "client/systems/model/component/Actor.hpp"
-#include "client/systems/model/component/Squish.hpp"
-
 namespace perlin::entity {
-    void squish(entt::registry& world) {
-        for (const auto [handle, e, squish] : world.view<Actor, Squish>().each()) {
+    void squish(Query<ReadWrite<Actor>, ReadWrite<Squish>> slimes) {
+        for (const auto [handle, e, squish] : slimes.each()) {
             e.prevSquish = e.squish;
             e.squish += (squish.target - e.squish) * 0.5f;
             if (e.onGround && !squish.wasOnGround) {

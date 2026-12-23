@@ -1,10 +1,5 @@
 #include "client/systems/model/system/FallingSystem.hpp"
 
-#include "client/systems/model/component/Actor.hpp"
-#include "client/systems/model/component/BlockCollision.hpp"
-#include "client/systems/model/component/Collected.hpp"
-#include "client/systems/model/component/Falling.hpp"
-
 #include <algorithm>
 #include <cmath>
 
@@ -128,10 +123,10 @@ namespace perlin::entity {
         }
     }
 
-    void fall(entt::registry& world) {
-        const auto& blocks = world.ctx().get<BlockCollision>();
-        for (const auto [handle, e, falling] : world.view<Actor, Falling>(entt::exclude<Collected>).each()) {
-            step(e, falling, blocks);
+    void fall(Query<ReadWrite<Actor>, ReadWrite<Falling>, Without<Collected>> actors,
+              Shared<BlockCollision> blocks) {
+        for (const auto [handle, e, falling] : actors.each()) {
+            step(e, falling, *blocks);
         }
     }
 

@@ -1,14 +1,10 @@
 #include "client/systems/player/system/FlightTapSystem.hpp"
 
-#include "client/systems/player/component/FlightTap.hpp"
-
-#include <entt/entity/registry.hpp>
-
 namespace perlin::movement {
-    void ageFlightTaps(entt::registry& actors) {
-        for (const auto [actor, tap] : actors.view<FlightTap>().each()) {
+    void ageFlightTaps(Query<ReadWrite<FlightTap>> tapping, Change<FlightTap> taps) {
+        for (const auto [actor, tap] : tapping.each()) {
             if (--tap.ticks == 0) {
-                actors.erase<FlightTap>(actor);
+                taps.remove(actor);
             }
         }
     }

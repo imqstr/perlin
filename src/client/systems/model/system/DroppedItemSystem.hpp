@@ -1,11 +1,14 @@
 #pragma once
-#include <entt/entity/registry.hpp>
-#include <glm/glm.hpp>
+#include "client/systems/model/component/Actor.hpp"
+#include "client/systems/model/component/BlockCollision.hpp"
+#include "client/systems/model/component/Collected.hpp"
+#include "client/systems/model/component/DroppedItem.hpp"
+#include "util/Ecs.hpp"
 
 namespace perlin::entity {
-    struct Actor;
-    struct DroppedItem;
+    using namespace ecs;
 
-    void moveDroppedItems(entt::registry& world);
+    void moveDroppedItems(Query<ReadWrite<Actor>, ReadWrite<DroppedItem>, Without<Collected>> items,
+                          Shared<BlockCollision> blocks);
     void receiveDroppedItem(Actor& e, DroppedItem& item, const glm::dvec3& pos, bool onGround);
 }

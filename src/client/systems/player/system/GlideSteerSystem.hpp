@@ -1,6 +1,11 @@
 #pragma once
-#include <entt/entity/fwd.hpp>
+#include "client/systems/player/component/Gliding.hpp"
+#include "client/systems/player/component/Instabuild.hpp"
+#include "client/systems/player/component/JumpInput.hpp"
+#include "util/Ecs.hpp"
 
 namespace perlin::movement {
-    void steerGliding(entt::registry& actors);
+    using namespace ecs;
+
+    void steerGliding(Query<ReadWrite<Gliding>, Read<JumpInput>, Maybe<Instabuild>> gliders);
 }
