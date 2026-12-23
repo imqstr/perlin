@@ -11,7 +11,8 @@ namespace perlite::mobs {
         def.damage = 5.0f;
         def.flags = mobflag::Hostile | mobflag::Aquatic;
         def.tempt = "";
-        def.drops = "prismarine_shard:0:2:1;fish:1:1:1;wet_sponge:1:1:1;tide_armor_trim_smithing_template:1:1:1";
+        def.drops =
+            "prismarine_shard:0:2:1;fish:1:1:1;wet_sponge:1:1:1;tide_armor_trim_smithing_template:1:1:1";
         def.families = "aquatic,guardian_elder,monster,mob";
         registry.Add(def, MobCategory::Hostile);
     }

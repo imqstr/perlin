@@ -18,6 +18,7 @@ namespace perlite {
         // the other blocks that hold water when water touches them.
         void FillGenerated(ChunkColumn& column);
         // Replace both layers when writing structure pieces.
-        void SetGenerated(ChunkColumn& column,int x,int y,int z,uint16_t block,std::optional<bool> wet = std::nullopt);
+        void SetGenerated(ChunkColumn& column, int x, int y, int z, uint16_t block,
+                          std::optional<bool> wet = std::nullopt);
     }
 }

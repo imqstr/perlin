@@ -18,7 +18,8 @@ namespace perlite::vanilla {
     namespace {
         uint32_t AxisDistance(int32_t t, int32_t lo, int32_t hi) {
             const int32_t over = t - hi, under = lo - t;
-            uint32_t dist = over > 0 ? static_cast<uint32_t>(over) : (under > 0 ? static_cast<uint32_t>(under) : 0u);
+            uint32_t dist =
+                over > 0 ? static_cast<uint32_t>(over) : (under > 0 ? static_cast<uint32_t>(under) : 0u);
             dist = std::min(dist, kMaxClimateDistance);
             return dist * dist;
         }
@@ -42,10 +43,13 @@ namespace perlite::vanilla {
                 n.hi.fill(INT32_MIN);
                 n.minOffset = UINT64_MAX;
                 for (int k = first; k < first + count; k++) {
-                    const int16_t* p = kBiomePointData + static_cast<size_t>(order[static_cast<size_t>(k)]) * kBiomePointStride;
+                    const int16_t* p = kBiomePointData +
+                                       static_cast<size_t>(order[static_cast<size_t>(k)]) * kBiomePointStride;
                     for (int d = 0; d < 6; d++) {
-                        n.lo[static_cast<size_t>(d)] = std::min<int32_t>(n.lo[static_cast<size_t>(d)], p[d * 2]);
-                        n.hi[static_cast<size_t>(d)] = std::max<int32_t>(n.hi[static_cast<size_t>(d)], p[d * 2 + 1]);
+                        n.lo[static_cast<size_t>(d)] =
+                            std::min<int32_t>(n.lo[static_cast<size_t>(d)], p[d * 2]);
+                        n.hi[static_cast<size_t>(d)] =
+                            std::max<int32_t>(n.hi[static_cast<size_t>(d)], p[d * 2 + 1]);
                     }
                     const uint64_t off = static_cast<uint64_t>(std::abs(static_cast<int32_t>(p[12])));
                     n.minOffset = std::min(n.minOffset, off * off);
@@ -59,7 +63,9 @@ namespace perlite::vanilla {
                 for (int d = 0; d < 6; d++) {
                     int64_t cmin = INT64_MAX, cmax = INT64_MIN;
                     for (int k = first; k < first + count; k++) {
-                        const int16_t* p = kBiomePointData + static_cast<size_t>(order[static_cast<size_t>(k)]) * kBiomePointStride;
+                        const int16_t* p =
+                            kBiomePointData +
+                            static_cast<size_t>(order[static_cast<size_t>(k)]) * kBiomePointStride;
                         const int64_t c = static_cast<int64_t>(p[d * 2]) + p[d * 2 + 1];
                         cmin = std::min(cmin, c);
                         cmax = std::max(cmax, c);
@@ -170,7 +176,8 @@ namespace perlite::vanilla {
                 uint32_t fit = 0;
                 for (int d = 0; d < 6; d++)
                     fit += AxisDistance(target[d], p[d * 2], p[d * 2 + 1]);
-                fit += static_cast<uint32_t>(std::abs(static_cast<int32_t>(p[12]))) * static_cast<uint32_t>(std::abs(static_cast<int32_t>(p[12])));
+                fit += static_cast<uint32_t>(std::abs(static_cast<int32_t>(p[12]))) *
+                       static_cast<uint32_t>(std::abs(static_cast<int32_t>(p[12])));
                 if (fit < lbest) {
                     lbest = fit;
                     foundIndex = i;
@@ -180,7 +187,9 @@ namespace perlite::vanilla {
         return foundIndex;
     }
 
-    int FindBiome(const int32_t target[6]) { return kBiomePointBiome[FindBiomePoint(target, -1)]; }
+    int FindBiome(const int32_t target[6]) {
+        return kBiomePointBiome[FindBiomePoint(target, -1)];
+    }
 
     int FindBiomeLinear(const int32_t target[6]) {
         uint32_t best = 0xFFFFFFFFu;
@@ -233,7 +242,8 @@ namespace perlite::vanilla {
                 }
                 const float v = roots[i]->Eval(x, ys[n], z);
                 const float scaled = v * 10000.0f;
-                const int32_t q = scaled != scaled ? 0 : static_cast<int32_t>(std::clamp(scaled, -2.0e9f, 2.0e9f));
+                const int32_t q =
+                    scaled != scaled ? 0 : static_cast<int32_t>(std::clamp(scaled, -2.0e9f, 2.0e9f));
                 out[n * 6 + static_cast<int>(i)] = q;
                 first = q;
             }
@@ -247,11 +257,17 @@ namespace perlite::vanilla {
     }
 
     namespace {
-        constexpr uint8_t kNetworkBiome[] = {14, 47, 46, 45, 44, 24, 0, 43, 42, 40, 25, 6, 191, 184, 12, 26, 131, 185, 3, 30, 34, 5, 1, 186, 16, 4, 160, 132, 27, 29, 193, 36, 35, 21, 37, 2, 38, 182, 189, 11, 7, 140, 195, 32, 129, 155, 23, 48, 165, 163, 192, 183, 188, 187, 194, 190, 8, 178, 179, 180, 181, 9, 9, 9, 9, 9};
+        constexpr uint8_t kNetworkBiome[] = {
+            14,  47,  46,  45,  44,  24, 0,   43,  42,  40,  25,  6,   191, 184, 12,  26,  131,
+            185, 3,   30,  34,  5,   1,  186, 16,  4,   160, 132, 27,  29,  193, 36,  35,  21,
+            37,  2,   38,  182, 189, 11, 7,   140, 195, 32,  129, 155, 23,  48,  165, 163, 192,
+            183, 188, 187, 194, 190, 8,  178, 179, 180, 181, 9,   9,   9,   9,   9};
     }
 
     uint8_t NetworkBiome(int tableIndex) {
-        return tableIndex >= 0 && tableIndex < static_cast<int>(sizeof(kNetworkBiome)) ? kNetworkBiome[tableIndex] : 1;
+        return tableIndex >= 0 && tableIndex < static_cast<int>(sizeof(kNetworkBiome))
+                   ? kNetworkBiome[tableIndex]
+                   : 1;
     }
 
     uint8_t TableBiome(uint8_t networkId) {
@@ -354,7 +370,8 @@ namespace perlite::vanilla {
                 const int wx = chunkX * 16 + x, wz = chunkZ * 16 + z;
                 int top = -1;
                 for (int y = kHeight - 1; y >= 0; y--) {
-                    kinds[static_cast<size_t>(y)] = aquifer->Compute(wx, kMinY + y, wz, static_cast<double>(d[y]));
+                    kinds[static_cast<size_t>(y)] =
+                        aquifer->Compute(wx, kMinY + y, wz, static_cast<double>(d[y]));
                     if (top < 0 && kinds[static_cast<size_t>(y)] == VanillaAquifer::Substance::Solid)
                         top = y;
                 }
@@ -380,8 +397,8 @@ namespace perlite::vanilla {
         if (rules && aquifer) {
             rules->Apply(chunkX, chunkZ, biomes, blocks.data(), stages->temperature, stages->biome);
             if (stages->carvers)
-                stages->carvers->Carve(chunkX, chunkZ, blocks.data(), *aquifer, rules, biomes, stages->temperature,
-                                       stages->biome);
+                stages->carvers->Carve(chunkX, chunkZ, blocks.data(), *aquifer, rules, biomes,
+                                       stages->temperature, stages->biome);
         }
         if (features)
             features->Apply(chunkX, chunkZ, biomes, blocks.data());

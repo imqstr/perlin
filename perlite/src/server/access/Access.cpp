@@ -48,8 +48,8 @@ namespace perlite {
             const AccessEntry& e = entries[i];
             out << (i ? "," : "") << "\n  {";
             if (kind == Kind::Permissions)
-                out << "\"permission\": \"" << ::perlite::json::Escape(e.permission.empty() ? "member" : e.permission)
-                    << "\"";
+                out << "\"permission\": \""
+                    << ::perlite::json::Escape(e.permission.empty() ? "member" : e.permission) << "\"";
             else
                 out << "\"ignoresPlayerLimit\": " << (e.ignoresPlayerLimit ? "true" : "false");
             if (!e.name.empty())

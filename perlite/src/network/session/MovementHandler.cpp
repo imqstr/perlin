@@ -48,7 +48,8 @@ namespace perlite {
     }
 
     void Session::SetPosition(double x, double y, double z, float p, float yawValue) {
-        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(p) || !std::isfinite(yawValue))
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(p) ||
+            !std::isfinite(yawValue))
             return;
         if (std::abs(x) > 3.0e7 || std::abs(z) > 3.0e7 || std::abs(y) > 1.0e5)
             return;
@@ -77,10 +78,12 @@ namespace perlite {
         if (!Decode(body, in) || (state != State::InGame && state != State::Loading))
             return;
         if (!std::isfinite(in.position.x) || !std::isfinite(in.position.y) || !std::isfinite(in.position.z) ||
-            !std::isfinite(in.pitch) || !std::isfinite(in.yaw) ||
-            std::abs(in.position.x) > 3.0e7 || std::abs(in.position.z) > 3.0e7 || std::abs(in.position.y) > 1.0e5) return;
+            !std::isfinite(in.pitch) || !std::isfinite(in.yaw) || std::abs(in.position.x) > 3.0e7 ||
+            std::abs(in.position.z) > 3.0e7 || std::abs(in.position.y) > 1.0e5)
+            return;
         if (in.tick != 0) {
-            if (in.tick <= lastAuthInputTick) return;
+            if (in.tick <= lastAuthInputTick)
+                return;
             lastAuthInputTick = in.tick;
         }
         inputTick = in.tick;
@@ -167,9 +170,11 @@ namespace perlite {
         // The stop edge takes precedence over the level flag on the transition frame.
         // Camera-relative/gamepad inputs need not have positive moveVector.z.
         const bool moving = std::abs(in.moveVector.x) > 0.001f || std::abs(in.moveVector.z) > 0.001f ||
-                            std::abs(in.analogueMoveVector.x) > 0.001f || std::abs(in.analogueMoveVector.z) > 0.001f;
+                            std::abs(in.analogueMoveVector.x) > 0.001f ||
+                            std::abs(in.analogueMoveVector.z) > 0.001f;
         const bool wantsSprint = gameplay::SprintIntent(sprinting, has(proto::InputData::StartSprinting),
-            has(proto::InputData::StopSprinting), has(proto::InputData::Sprinting), moving);
+                                                        has(proto::InputData::StopSprinting),
+                                                        has(proto::InputData::Sprinting), moving);
         if (has(proto::InputData::StartSwimming))
             swimming = true;
         if (has(proto::InputData::StopSwimming))
@@ -198,8 +203,9 @@ namespace perlite {
         const std::string feet = BlockNameAt(posX, posY - 1.62 + 0.1, posZ);
         const std::string under = BlockNameAt(posX, posY - 1.62 - 0.2, posZ);
         const bool inWater = feet.contains("water") || feet.contains("bubble_column");
-        const bool climbing = feet.contains("ladder") || feet.contains("vine") || feet.contains("scaffolding") ||
-                              feet.contains("web") || feet.contains("powder_snow") || feet.contains("sweet_berry");
+        const bool climbing = feet.contains("ladder") || feet.contains("vine") ||
+                              feet.contains("scaffolding") || feet.contains("web") ||
+                              feet.contains("powder_snow") || feet.contains("sweet_berry");
         const bool grounded = collided && dy <= 0.0001;
         if (has(proto::InputData::StartJumping)) {
             Exhaust(sprinting ? 0.2f : 0.05f);
@@ -215,7 +221,8 @@ namespace perlite {
             else if (sprinting && onGround)
                 Exhaust(static_cast<float>(0.1 * horizontal));
         }
-        if (inWater || climbing || flying || EffectLevel(27) > 0 || EffectLevel(24) > 0 || feet.contains("lava")) {
+        if (inWater || climbing || flying || EffectLevel(27) > 0 || EffectLevel(24) > 0 ||
+            feet.contains("lava")) {
             fallDistance = 0;
             windFallProtected = false;
         } else if (gliding) {
@@ -226,7 +233,8 @@ namespace perlite {
         } else if (dy < 0 && (!grounded || !onGround)) {
             // The last descending segment ends on the collision frame and is
             // still part of the fall. Do not accumulate ordinary walking down steps.
-            fallDistance += static_cast<float>(windFallProtected ? projectile_rules::ProtectedDescent(previousY,posY,windLaunchY) : -dy);
+            fallDistance += static_cast<float>(
+                windFallProtected ? projectile_rules::ProtectedDescent(previousY, posY, windLaunchY) : -dy);
         }
         if (grounded && !onGround) {
             float damage = std::ceil(fallDistance - 3.0f - static_cast<float>(EffectLevel(8)) - 0.001f);
@@ -235,7 +243,8 @@ namespace perlite {
                 damage = std::ceil(damage * 0.2f);
             if (land.contains("slime") || land.contains("_bed") || land == "minecraft:bed")
                 damage = land.contains("slime") && !sneaking ? 0.0f : std::ceil(damage * 0.5f);
-            if (land.contains("powder_snow") || land.contains("water") || land.contains("cobweb") || land.contains(":web"))
+            if (land.contains("powder_snow") || land.contains("water") || land.contains("cobweb") ||
+                land.contains(":web"))
                 damage = 0;
             if (land.contains("pointed_dripstone") && fallDistance > 2.0f)
                 damage = std::ceil((fallDistance - 2.0f) * 2.0f);
@@ -246,17 +255,19 @@ namespace perlite {
         } else if (grounded) {
             fallDistance = 0;
         }
-        if (grounded) windFallProtected = false;
+        if (grounded)
+            windFallProtected = false;
         onGround = grounded;
     }
 
-    void Session::LaunchFromWind(double x,double y,double z) {
-        if (dead || gameMode==6) return;
-        windFallProtected=true;
-        windLaunchY=posY;
-        fallDistance=0;
-        onGround=false;
-        SetVelocity(x,y,z);
+    void Session::LaunchFromWind(double x, double y, double z) {
+        if (dead || gameMode == 6)
+            return;
+        windFallProtected = true;
+        windLaunchY = posY;
+        fallDistance = 0;
+        onGround = false;
+        SetVelocity(x, y, z);
     }
 
     void Session::SetVelocity(double x, double y, double z) {

@@ -12,7 +12,8 @@ namespace perlite::vanilla {
 
     inline int64_t LcgNext(int64_t rval, int64_t c) {
         const uint64_t r = static_cast<uint64_t>(rval);
-        return static_cast<int64_t>(r * (r * 6364136223846793005ull + 1442695040888963407ull) + static_cast<uint64_t>(c));
+        return static_cast<int64_t>(r * (r * 6364136223846793005ull + 1442695040888963407ull) +
+                                    static_cast<uint64_t>(c));
     }
 
     inline double Fiddle(int64_t rval) {

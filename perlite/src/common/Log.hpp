@@ -26,7 +26,9 @@ namespace perlite {
         ~LogCapture();
         LogCapture(const LogCapture&) = delete;
         LogCapture& operator=(const LogCapture&) = delete;
-        const std::string& Text() const { return text; }
+        const std::string& Text() const {
+            return text;
+        }
 
     private:
         std::string text;

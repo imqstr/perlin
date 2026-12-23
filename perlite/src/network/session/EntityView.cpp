@@ -38,12 +38,13 @@ namespace perlite {
     }
 
     namespace {
-        void HookTarget(std::vector<proto::MetadataDictionaryEntry>& meta,const Mob& mob) {
-            if(!fishing::IsHook(mob))return;
+        void HookTarget(std::vector<proto::MetadataDictionaryEntry>& meta, const Mob& mob) {
+            if (!fishing::IsHook(mob))
+                return;
             proto::MetadataDictionaryEntry target;
-            target.key=proto::MetadataDictionaryEntryKey::TargetEid;
-            target.type=proto::MetadataDictionaryEntryType::Long;
-            target.legacyType=static_cast<uint8_t>(target.type);
+            target.key = proto::MetadataDictionaryEntryKey::TargetEid;
+            target.type = proto::MetadataDictionaryEntryType::Long;
+            target.legacyType = static_cast<uint8_t>(target.type);
             target.value.template emplace<4>().template emplace<8>(static_cast<int64_t>(mob.target));
             meta.push_back(std::move(target));
         }
@@ -74,9 +75,10 @@ namespace perlite {
         move.max = 3.4028235e38f;
         p.attributes.push_back(move);
         p.metadata = MobMetadata(mob);
-        HookTarget(p.metadata,mob);
+        HookTarget(p.metadata, mob);
         Send(p);
-        if(mob.held) MobHeldItem(mob);
+        if (mob.held)
+            MobHeldItem(mob);
     }
 
     Session::Encoded Session::EncodeMoveMob(const Mob& mob) {
@@ -118,29 +120,41 @@ namespace perlite {
     }
 
     void Session::MobHeldItem(const Mob& mob) {
-        proto::MobEquipmentPacket hand;hand.runtimeEntityId=mob.id;
-        ItemStack stack;stack.networkId=mob.held;stack.count=mob.held?1:0;
-        hand.item=ToWire(stack);hand.item.hasStackId=false;hand.item.stackId.reset();
-        hand.slot=0;hand.selectedSlot=0;hand.windowId=proto::WindowID::Inventory;Send(hand);
+        proto::MobEquipmentPacket hand;
+        hand.runtimeEntityId = mob.id;
+        ItemStack stack;
+        stack.networkId = mob.held;
+        stack.count = mob.held ? 1 : 0;
+        hand.item = ToWire(stack);
+        hand.item.hasStackId = false;
+        hand.item.stackId.reset();
+        hand.slot = 0;
+        hand.selectedSlot = 0;
+        hand.windowId = proto::WindowID::Inventory;
+        Send(hand);
     }
 
     void Session::MobData(const Mob& mob) {
         proto::SetEntityDataPacket p;
         p.runtimeEntityId = mob.id;
         p.metadata = MobMetadata(mob);
-        HookTarget(p.metadata,mob);
+        HookTarget(p.metadata, mob);
         p.tick = server.TickCount();
         Send(p);
-        if(mob.kind==actorkind::Mob&&!mob.projectile&&!mob.tameOwner.empty()) MobHealth(mob);
+        if (mob.kind == actorkind::Mob && !mob.projectile && !mob.tameOwner.empty())
+            MobHealth(mob);
     }
 
     void Session::MobHealth(const Mob& mob) {
         proto::UpdateAttributesPacket health;
-        health.runtimeEntityId=mob.id;health.tick=server.TickCount();
+        health.runtimeEntityId = mob.id;
+        health.tick = server.TickCount();
         proto::PlayerAttributesEntry hp;
-        hp.name="minecraft:health";hp.max=hp.defaultMax=hp.default_=mob.maxHealth>0?mob.maxHealth:mob.def->health;
-        hp.current=std::clamp(mob.health,0.0f,hp.max);
-        health.attributes.push_back(hp);Send(health);
+        hp.name = "minecraft:health";
+        hp.max = hp.defaultMax = hp.default_ = mob.maxHealth > 0 ? mob.maxHealth : mob.def->health;
+        hp.current = std::clamp(mob.health, 0.0f, hp.max);
+        health.attributes.push_back(hp);
+        Send(health);
     }
 
     void Session::MobMotion(const Mob& mob) {

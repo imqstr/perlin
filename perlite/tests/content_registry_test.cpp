@@ -106,7 +106,9 @@ int main(int argc, char** argv) {
     CHECK(catalog.Resolve(catalog.StateText(block)) == block);
     CHECK(catalog.PlacementBlockForItem(*catalog.ItemByName(machine.id), 0) == block);
     auto creative = BuildCreativeContent(catalog);
-    CHECK(std::ranges::any_of(creative.entries, [id](auto entry) { return entry.networkId == id; }));
+    CHECK(std::ranges::any_of(creative.entries, [id](auto entry) {
+        return entry.networkId == id;
+    }));
     CHECK(server.World(0).Load({0, 0}));
     CHECK(server.SetBlock(1, 60, 1, machine.id) == abi::Status::Ok);
     abi::MachinePosition pos{abi::Dimension::Overworld, 1, 60, 1};

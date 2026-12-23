@@ -17,8 +17,23 @@
 namespace perlite {
     namespace {
         enum class Kind : uint8_t {
-            Unknown, None, Crop, Stem, Farmland, Sapling, Grass, Mycelium, Reeds, Cactus, Leaves, Berry,
-            Wart, Cocoa, Copper, Budding, Kelp
+            Unknown,
+            None,
+            Crop,
+            Stem,
+            Farmland,
+            Sapling,
+            Grass,
+            Mycelium,
+            Reeds,
+            Cactus,
+            Leaves,
+            Berry,
+            Wart,
+            Cocoa,
+            Copper,
+            Budding,
+            Kelp
         };
 
         std::string Bare(const std::string& name) {
@@ -28,7 +43,8 @@ namespace perlite {
 
         Kind Classify(const std::string& full) {
             const std::string n = Bare(full);
-            if (n == "wheat" || n == "carrots" || n == "potatoes" || n == "beetroot" || n == "torchflower_crop")
+            if (n == "wheat" || n == "carrots" || n == "potatoes" || n == "beetroot" ||
+                n == "torchflower_crop")
                 return Kind::Crop;
             if (n == "pumpkin_stem" || n == "melon_stem")
                 return Kind::Stem;
@@ -121,11 +137,13 @@ namespace perlite {
         bool LetsLightThrough(const std::string& n) {
             if (IsAir(n))
                 return true;
-            static const char* parts[] = {"glass", "leaves", "flower", "sapling", "torch", "short_grass", "tall_grass",
-                                          "fern", "_slab", "_stairs", "fence", "_wall", "sign", "button", "rail",
-                                          "carpet", "snow_layer", "pressure_plate", "lantern", "vine", "mushroom",
-                                          "rose", "tulip", "dandelion", "poppy", "orchid", "allium", "bluet",
-                                          "daisy", "lily", "bush", "reeds", "ladder", "door", "chain", "bars"};
+            static const char* parts[] = {
+                "glass",      "leaves", "flower",   "sapling", "torch",      "short_grass",
+                "tall_grass", "fern",   "_slab",    "_stairs", "fence",      "_wall",
+                "sign",       "button", "rail",     "carpet",  "snow_layer", "pressure_plate",
+                "lantern",    "vine",   "mushroom", "rose",    "tulip",      "dandelion",
+                "poppy",      "orchid", "allium",   "bluet",   "daisy",      "lily",
+                "bush",       "reeds",  "ladder",   "door",    "chain",      "bars"};
             for (const char* p : parts)
                 if (n.contains(p))
                     return true;
@@ -195,7 +213,9 @@ namespace perlite {
                 return std::string("minecraft:bedrock");
             return BlockRegistry::Instance().Name(world.GetBlock(bx, by, bz));
         };
-        const auto chance = [&](int oneIn) { return oneIn <= 1 || rng() % static_cast<uint32_t>(oneIn) == 0; };
+        const auto chance = [&](int oneIn) {
+            return oneIn <= 1 || rng() % static_cast<uint32_t>(oneIn) == 0;
+        };
         const DimensionRange range = RangeOf(dimension);
 
         switch (KindOf(id)) {
@@ -229,8 +249,9 @@ namespace perlite {
             const int fx = x + side[0], fz = z + side[2];
             const std::string ground = name(fx, y - 1, fz);
             if (!IsAir(name(fx, y, fz)) ||
-                !(ground == "minecraft:dirt" || ground == "minecraft:grass_block" || ground == "minecraft:farmland" ||
-                  ground == "minecraft:podzol" || ground == "minecraft:coarse_dirt" || ground == "minecraft:moss_block"))
+                !(ground == "minecraft:dirt" || ground == "minecraft:grass_block" ||
+                  ground == "minecraft:farmland" || ground == "minecraft:podzol" ||
+                  ground == "minecraft:coarse_dirt" || ground == "minecraft:moss_block"))
                 return;
             ApplyBlock(dimension, fx, y, fz, Block(fruit));
             // facing_direction: 2 north (z-), 3 south (z+), 4 west (x-), 5 east (x+)
@@ -250,7 +271,8 @@ namespace perlite {
                 if (moisture < 7)
                     ApplyBlock(dimension, x, y, z, With(id, "moisturized_amount", static_cast<int32_t>(7)));
             } else if (moisture > 0) {
-                ApplyBlock(dimension, x, y, z, With(id, "moisturized_amount", static_cast<int32_t>(moisture - 1)));
+                ApplyBlock(dimension, x, y, z,
+                           With(id, "moisturized_amount", static_cast<int32_t>(moisture - 1)));
             } else {
                 const uint16_t above = world.GetBlock(x, y + 1, z);
                 if (KindOf(above) != Kind::Crop && KindOf(above) != Kind::Stem)
@@ -285,7 +307,8 @@ namespace perlite {
                 if (name(tx, ty, tz) != "minecraft:dirt" || !LetsLightThrough(name(tx, ty + 1, tz)) ||
                     IsWater(name(tx, ty + 1, tz)))
                     continue;
-                ApplyBlock(dimension, tx, ty, tz, Block(grass ? "minecraft:grass_block" : "minecraft:mycelium"));
+                ApplyBlock(dimension, tx, ty, tz,
+                           Block(grass ? "minecraft:grass_block" : "minecraft:mycelium"));
             }
             return;
         }
@@ -323,7 +346,8 @@ namespace perlite {
                        static_cast<int64_t>(c & 0xFFFFF);
             };
             seen.insert(key(x, y, z));
-            static constexpr int kDirs[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+            static constexpr int kDirs[6][3] = {{1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
+                                                {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
             while (!open.empty() && seen.size() < 1024) {
                 const auto [cx, cy, cz, d] = open.front();
                 open.pop_front();
@@ -333,7 +357,7 @@ namespace perlite {
                         continue;
                     const std::string n = name(nx, ny, nz);
                     if (n == "minecraft:bedrock" && !world.Peek({nx >> 4, nz >> 4}))
-                        return;  // next to an unloaded chunk: decide later
+                        return; // next to an unloaded chunk: decide later
                     if (IsLog(n))
                         return;
                     if (d + 1 < 6 && n.ends_with("leaves"))
@@ -377,15 +401,18 @@ namespace perlite {
             if (next.empty())
                 return;
             // Keep the block's other states (stairs facing, door halves and so on).
-            ApplyBlock(dimension, x, y, z, BlockRegistry::Instance().Intern(next, BlockRegistry::Instance().States(id)));
+            ApplyBlock(dimension, x, y, z,
+                       BlockRegistry::Instance().Intern(next, BlockRegistry::Instance().States(id)));
             return;
         }
         case Kind::Budding: {
             if (!chance(5))
                 return;
-            static constexpr struct { int dx, dy, dz; const char* face; } kFaces[6] = {
-                {0, 1, 0, "up"}, {0, -1, 0, "down"}, {0, 0, -1, "north"},
-                {0, 0, 1, "south"}, {-1, 0, 0, "west"}, {1, 0, 0, "east"}};
+            static constexpr struct {
+                int dx, dy, dz;
+                const char* face;
+            } kFaces[6] = {{0, 1, 0, "up"},    {0, -1, 0, "down"}, {0, 0, -1, "north"},
+                           {0, 0, 1, "south"}, {-1, 0, 0, "west"}, {1, 0, 0, "east"}};
             const auto& f = kFaces[rng() % 6];
             const int bx = x + f.dx, by = y + f.dy, bz = z + f.dz;
             if (by < range.minY || by > range.MaxY())
@@ -403,7 +430,8 @@ namespace perlite {
                 if (next.empty())
                     return;
             }
-            const uint16_t bud = BlockRegistry::Instance().Intern(next, {{"minecraft:block_face", std::string(f.face)}});
+            const uint16_t bud =
+                BlockRegistry::Instance().Intern(next, {{"minecraft:block_face", std::string(f.face)}});
             ApplyBlock(dimension, bx, by, bz, bud);
             return;
         }
@@ -426,16 +454,17 @@ namespace perlite {
             return false;
         const auto clear = [&](int bx, int by, int bz) {
             const std::string n = BlockRegistry::Instance().Name(world.GetBlock(bx, by, bz));
-            return n == "minecraft:air" || n.ends_with("leaves") || n.ends_with("_sapling") || n.contains("short_grass") ||
-                   n.contains("fern");
+            return n == "minecraft:air" || n.ends_with("leaves") || n.ends_with("_sapling") ||
+                   n.contains("short_grass") || n.contains("fern");
         };
         for (int dy = 1; dy <= height; dy++)
             if (!clear(x, y + dy, z))
                 return false;
         const std::string ground = BlockRegistry::Instance().Name(world.GetBlock(x, y - 1, z));
         if (!(ground.contains("dirt") || ground == "minecraft:grass_block" || ground == "minecraft:podzol" ||
-              ground == "minecraft:moss_block" || ground == "minecraft:mud" || ground == "minecraft:farmland" ||
-              ground == "minecraft:mycelium" || ground == "minecraft:rooted_dirt"))
+              ground == "minecraft:moss_block" || ground == "minecraft:mud" ||
+              ground == "minecraft:farmland" || ground == "minecraft:mycelium" ||
+              ground == "minecraft:rooted_dirt"))
             return false;
 
         const uint16_t log = BlockRegistry::Instance().Intern("minecraft:" + wood + "_log",
@@ -454,7 +483,8 @@ namespace perlite {
             for (int ly = top + 1; ly >= y + 2; ly--) {
                 for (int dx = -r; dx <= r; dx++)
                     for (int dz = -r; dz <= r; dz++)
-                        if (std::abs(dx) + std::abs(dz) <= r + 1 && !(std::abs(dx) == r && std::abs(dz) == r && r > 0))
+                        if (std::abs(dx) + std::abs(dz) <= r + 1 &&
+                            !(std::abs(dx) == r && std::abs(dz) == r && r > 0))
                             leaf(x + dx, ly, z + dz);
                 r = r >= 2 ? 1 : r + 1;
             }
@@ -472,7 +502,8 @@ namespace perlite {
         }
         for (int dy = 0; dy < height; dy++)
             ApplyBlock(dimension, x, y + dy, z, log);
-        if (ground == "minecraft:grass_block" || ground == "minecraft:farmland" || ground == "minecraft:mycelium")
+        if (ground == "minecraft:grass_block" || ground == "minecraft:farmland" ||
+            ground == "minecraft:mycelium")
             ApplyBlock(dimension, x, y - 1, z, BlockCatalog::Instance().DefaultBlock("minecraft:dirt"));
         return true;
     }

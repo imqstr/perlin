@@ -14,7 +14,8 @@ namespace perlite {
             const std::string& name = BlockRegistry::Instance().Name(id);
             v = name == "minecraft:sand" || name == "minecraft:red_sand" || name == "minecraft:gravel" ||
                         name == "minecraft:suspicious_sand" || name == "minecraft:suspicious_gravel" ||
-                        name.ends_with("concrete_powder") || name.ends_with("anvil") || name == "minecraft:dragon_egg"
+                        name.ends_with("concrete_powder") || name.ends_with("anvil") ||
+                        name == "minecraft:dragon_egg"
                     ? 1
                     : 0;
         }
@@ -33,10 +34,12 @@ namespace perlite {
         if (v < 0) {
             const std::string& name = BlockRegistry::Instance().Name(id);
             v = name == "minecraft:air" || name == "minecraft:fire" || name == "minecraft:soul_fire" ||
-                        name == "minecraft:short_grass" || name == "minecraft:tall_grass" || name == "minecraft:fern" ||
-                        name == "minecraft:large_fern" || name == "minecraft:dead_bush" || name == "minecraft:seagrass" ||
-                        name == "minecraft:tall_seagrass" || name == "minecraft:vine" || name == "minecraft:structure_void" ||
-                        name == "minecraft:light_block" || name.ends_with("_air") || name == "minecraft:bush" ||
+                        name == "minecraft:short_grass" || name == "minecraft:tall_grass" ||
+                        name == "minecraft:fern" || name == "minecraft:large_fern" ||
+                        name == "minecraft:dead_bush" || name == "minecraft:seagrass" ||
+                        name == "minecraft:tall_seagrass" || name == "minecraft:vine" ||
+                        name == "minecraft:structure_void" || name == "minecraft:light_block" ||
+                        name.ends_with("_air") || name == "minecraft:bush" ||
                         name == "minecraft:short_dry_grass" || name == "minecraft:tall_dry_grass"
                     ? 1
                     : 0;
@@ -77,7 +80,8 @@ namespace perlite {
             return true;
         m.vy = (m.vy - 0.04) * 0.98;
         const double ny = m.y + m.vy;
-        for (int c = static_cast<int>(std::floor(m.y)) - (m.y == std::floor(m.y) ? 1 : 0); c >= static_cast<int>(std::floor(ny)); c--) {
+        for (int c = static_cast<int>(std::floor(m.y)) - (m.y == std::floor(m.y) ? 1 : 0);
+             c >= static_cast<int>(std::floor(ny)); c--) {
             if (c < kMinY)
                 return true;
             if (!FallingFree(blockAt(bx, c, bz))) {

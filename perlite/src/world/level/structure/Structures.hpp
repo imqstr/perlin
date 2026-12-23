@@ -11,7 +11,10 @@
 
 namespace perlite::structure {
     // Candidate start and type before biome eligibility and piece generation.
-    struct NetherComplexCandidate { int chunkX, chunkZ; bool fortress; };
+    struct NetherComplexCandidate {
+        int chunkX, chunkZ;
+        bool fortress;
+    };
     NetherComplexCandidate NetherComplexInRegion(int64_t seed, int regionX, int regionZ);
 
     struct Box {
@@ -22,14 +25,16 @@ namespace perlite::structure {
         bool Contains(const Box& o) const {
             return o.x0 >= x0 && o.x1 <= x1 && o.y0 >= y0 && o.y1 <= y1 && o.z0 >= z0 && o.z1 <= z1;
         }
-        bool Inside(int x, int y, int z) const { return x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1; }
+        bool Inside(int x, int y, int z) const {
+            return x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1;
+        }
         void Encapsulate(const Box& o);
     };
 
     // One placed template of a structure.
     struct Piece {
         std::shared_ptr<const Template> tmpl;
-        int turns = 0;          // clockwise quarter turns about the template's origin
+        int turns = 0;           // clockwise quarter turns about the template's origin
         int x = 0, y = 0, z = 0; // where the template's origin goes
         Box box;
         bool terrainMatching = false; // follows the ground (village streets) instead of keeping its shape
@@ -37,8 +42,8 @@ namespace perlite::structure {
         int ground = 1;               // the game's ground level delta
         std::string fillDown;         // a block the piece's footprint is propped up on, down to the ground
         int fillTop = 0;              // the height that propping starts from (going down)
-        int shipwreckPalette = -1; // BDS wood pair, when this is a shipwreck
-        bool mirrorZ = false;       // Reflect template Z before its quarter turn
+        int shipwreckPalette = -1;    // BDS wood pair, when this is a shipwreck
+        bool mirrorZ = false;         // Reflect template Z before its quarter turn
     };
 
     struct FoundationBlock {
@@ -85,7 +90,9 @@ namespace perlite::structure {
         bool Locate(const std::string& type, int x, int z, int radius, int& outX, int& outZ);
         // The starts whose pieces reach into a chunk (for tests and /locate).
         std::vector<std::shared_ptr<const Start>> StartsNear(int chunkX, int chunkZ);
-        const TemplateStore& Store() const { return *store; }
+        const TemplateStore& Store() const {
+            return *store;
+        }
 
         struct Def;
         struct Set;

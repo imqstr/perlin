@@ -22,5 +22,6 @@ namespace perlite::vanillapack {
 
     // The entries of a .brarchive (the game's packed folder): calls `each` with every file's name
     // and contents. False when the bytes are not an archive.
-    bool ReadArchive(const std::string& bytes, const std::function<void(const std::string& name, std::string_view data)>& each);
+    bool ReadArchive(const std::string& bytes,
+                     const std::function<void(const std::string& name, std::string_view data)>& each);
 }

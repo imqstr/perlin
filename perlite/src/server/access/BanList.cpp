@@ -25,10 +25,11 @@ namespace perlite {
     bool IpBanList::LooksLikeIp(const std::string& text) {
         if (text.empty() || text.size() > 45)
             return false;
-        const bool v4 =
-            std::all_of(text.begin(), text.end(),
-                        [](char c) { return std::isdigit(static_cast<unsigned char>(c)) || c == '.'; }) &&
-            std::count(text.begin(), text.end(), '.') == 3;
+        const bool v4 = std::all_of(text.begin(), text.end(),
+                                    [](char c) {
+                                        return std::isdigit(static_cast<unsigned char>(c)) || c == '.';
+                                    }) &&
+                        std::count(text.begin(), text.end(), '.') == 3;
         const bool v6 =
             text.find(':') != std::string::npos && std::all_of(text.begin(), text.end(), [](char c) {
                 return std::isxdigit(static_cast<unsigned char>(c)) || c == ':' || c == '.';
@@ -112,8 +113,9 @@ namespace perlite {
     bool IpBanList::Remove(const std::string& ip) {
         {
             std::lock_guard lock(mutex);
-            const auto it =
-                std::find_if(bans.begin(), bans.end(), [&](const IpBan& b) { return b.ip == ip; });
+            const auto it = std::find_if(bans.begin(), bans.end(), [&](const IpBan& b) {
+                return b.ip == ip;
+            });
             if (it == bans.end())
                 return false;
             bans.erase(it);

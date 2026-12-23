@@ -76,10 +76,18 @@ namespace {
 
     struct Backend final : TerrainBackend {
         std::atomic<int> generated{0};
-        const char* Name() const override { return "fixture"; }
-        bool ThreadSafe() const override { return true; }
-        bool Decorates() const override { return true; }
-        size_t PreferredBatch() const override { return 4; }
+        const char* Name() const override {
+            return "fixture";
+        }
+        bool ThreadSafe() const override {
+            return true;
+        }
+        bool Decorates() const override {
+            return true;
+        }
+        size_t PreferredBatch() const override {
+            return 4;
+        }
         void Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) override {
             for (size_t i = 0; i < positions.size(); ++i) {
                 ++generated;

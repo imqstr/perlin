@@ -78,7 +78,8 @@ namespace perlite {
             // Goes off with the rest of this tick's TNT (see RunBlasts).
             float power = 4.0f;
             if (!server.HookExplosion(m.x, m.y + 0.0625, m.z, power, m.id) && power > 0)
-                pendingBlasts.push_back(MakeBlast(m.x, m.y + 0.0625, m.z, power, m.id, server.RuleValue("tntexplodes") != 0));
+                pendingBlasts.push_back(
+                    MakeBlast(m.x, m.y + 0.0625, m.z, power, m.id, server.RuleValue("tntexplodes") != 0));
             return true;
         }
         return false;

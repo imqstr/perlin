@@ -61,10 +61,11 @@ namespace perlite::nethernet {
                 out.assign(in.size() + 32, '\0');
                 int n1 = 0, n2 = 0;
                 const bool ok =
-                    EVP_CipherInit_ex(ctx, EVP_aes_256_ecb(), nullptr, Key().data(), nullptr, encrypt ? 1 : 0) == 1 &&
+                    EVP_CipherInit_ex(ctx, EVP_aes_256_ecb(), nullptr, Key().data(), nullptr,
+                                      encrypt ? 1 : 0) == 1 &&
                     EVP_CipherUpdate(ctx, reinterpret_cast<unsigned char*>(out.data()), &n1,
-                                     reinterpret_cast<const unsigned char*>(in.data()), static_cast<int>(in.size())) ==
-                        1 &&
+                                     reinterpret_cast<const unsigned char*>(in.data()),
+                                     static_cast<int>(in.size())) == 1 &&
                     EVP_CipherFinal_ex(ctx, reinterpret_cast<unsigned char*>(out.data()) + n1, &n2) == 1;
                 EVP_CIPHER_CTX_free(ctx);
                 if (!ok)
@@ -391,8 +392,9 @@ namespace perlite::nethernet {
                     continue;
                 sockaddr_in from{};
                 socklen_t len = sizeof(from);
-                const int n = static_cast<int>(::recvfrom(Sock(socks[i]), buf.data(), static_cast<int>(buf.size()), 0,
-                                                          reinterpret_cast<sockaddr*>(&from), &len));
+                const int n =
+                    static_cast<int>(::recvfrom(Sock(socks[i]), buf.data(), static_cast<int>(buf.size()), 0,
+                                                reinterpret_cast<sockaddr*>(&from), &len));
                 if (n <= 0)
                     continue;
                 try {
@@ -432,7 +434,9 @@ namespace perlite::nethernet {
         if (id != lan::kRequest && sender != 0) {
             std::lock_guard lock(mutex);
             const auto now = std::chrono::steady_clock::now();
-            std::erase_if(addresses, [&](const auto& e) { return now - e.second.seen > std::chrono::minutes(1); });
+            std::erase_if(addresses, [&](const auto& e) {
+                return now - e.second.seen > std::chrono::minutes(1);
+            });
             addresses[sender] = {fromRaw, now};
         }
         if (id == lan::kRequest) {

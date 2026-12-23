@@ -225,7 +225,8 @@ namespace perlite {
                 const auto* item = BlockCatalog::Instance().ItemByName(fullName);
                 if (item && item->custom) {
                     const auto& props = *item->custom;
-                    if (props.nutrition == 0) return FoodOf(props.base);
+                    if (props.nutrition == 0)
+                        return FoodOf(props.base);
                     thread_local FoodInfo custom;
                     custom = {props.nutrition, props.saturation, false, 32, nullptr};
                     return &custom;
@@ -276,8 +277,9 @@ namespace perlite {
 
         inline bool BypassesArmor(Session::DamageCause c) {
             using C = Session::DamageCause;
-            return c == C::Fall || c == C::Void || c == C::Drowning || c == C::Starving || c == C::Suffocation ||
-                   c == C::Poison || c == C::Wither || c == C::Magic || c == C::Kill || c == C::Burning;
+            return c == C::Fall || c == C::Void || c == C::Drowning || c == C::Starving ||
+                   c == C::Suffocation || c == C::Poison || c == C::Wither || c == C::Magic || c == C::Kill ||
+                   c == C::Burning;
         }
 
         inline bool FireCause(Session::DamageCause c) {
@@ -312,7 +314,8 @@ namespace perlite {
         inline std::vector<proto::MetadataDictionaryEntry> MobMetadata(const Mob& mob) {
             std::vector<proto::MetadataDictionaryEntry> out;
             if (mob.kind == actorkind::FallingBlock)
-                out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::Variant, BlockRegistry::Instance().Hash(mob.block)));
+                out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::Variant,
+                                       BlockRegistry::Instance().Hash(mob.block)));
             if (mob.kind == actorkind::PrimedTnt)
                 out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::FuseLength, std::max(0, mob.fuse)));
             if (mob.kind == actorkind::ExperienceOrb)
@@ -327,23 +330,25 @@ namespace perlite {
             out.push_back(FloatEntry(proto::MetadataDictionaryEntryKey::Scale, body.scale));
             out.push_back(FloatEntry(proto::MetadataDictionaryEntryKey::BoundingboxWidth, body.width));
             out.push_back(FloatEntry(proto::MetadataDictionaryEntryKey::BoundingboxHeight, body.height));
-            if (mob.kind == actorkind::Projectile && (mob.shot == projectile::Arrow || mob.shot == projectile::SplashPotion || mob.shot == projectile::LingeringPotion))
+            if (mob.kind == actorkind::Projectile &&
+                (mob.shot == projectile::Arrow || mob.shot == projectile::SplashPotion ||
+                 mob.shot == projectile::LingeringPotion))
                 out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::PotionAuxValue, mob.pickupMeta));
             if (mob.variant >= 0)
                 out.push_back(IntEntry(proto::MetadataDictionaryEntryKey::Variant, mob.variant));
             if (mob.color >= 0) {
                 proto::MetadataDictionaryEntry color;
-                color.key=proto::MetadataDictionaryEntryKey::Color;
-                color.type=proto::MetadataDictionaryEntryType::Byte;
-                color.legacyType=static_cast<uint8_t>(color.type);
+                color.key = proto::MetadataDictionaryEntryKey::Color;
+                color.type = proto::MetadataDictionaryEntryType::Byte;
+                color.legacyType = static_cast<uint8_t>(color.type);
                 color.value.template emplace<4>().template emplace<1>(static_cast<int8_t>(mob.color));
                 out.push_back(color);
             }
             if (mob.kind == actorkind::Mob || !mob.customName.empty()) {
                 proto::MetadataDictionaryEntry name;
-                name.key=proto::MetadataDictionaryEntryKey::Nametag;
-                name.type=proto::MetadataDictionaryEntryType::String;
-                name.legacyType=static_cast<uint8_t>(name.type);
+                name.key = proto::MetadataDictionaryEntryKey::Nametag;
+                name.type = proto::MetadataDictionaryEntryType::String;
+                name.legacyType = static_cast<uint8_t>(name.type);
                 name.value.template emplace<4>().template emplace<5>(mob.customName);
                 out.push_back(name);
             }
@@ -357,7 +362,8 @@ namespace perlite {
                 if (mob.beam)
                     inner.template emplace<7>(proto::Vec3I{mob.beamX, mob.beamY, mob.beamZ});
                 else
-                    inner.template emplace<7>(proto::Vec3I{static_cast<int32_t>(std::floor(mob.x)), static_cast<int32_t>(std::floor(mob.y)),
+                    inner.template emplace<7>(proto::Vec3I{static_cast<int32_t>(std::floor(mob.x)),
+                                                           static_cast<int32_t>(std::floor(mob.y)),
                                                            static_cast<int32_t>(std::floor(mob.z))});
                 out.push_back(target);
             }

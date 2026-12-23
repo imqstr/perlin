@@ -10,7 +10,9 @@ namespace perlite {
     public:
         class Endpoint;
 
-        const char* Name() const override { return "loopback"; }
+        const char* Name() const override {
+            return "loopback";
+        }
         bool Start(EventQueue& queue, std::string& error) override;
         void Stop() override;
 
@@ -24,13 +26,17 @@ namespace perlite {
 
         class Endpoint {
         public:
-            ~Endpoint() { Close(); }
+            ~Endpoint() {
+                Close();
+            }
 
             bool Send(const uint8_t* data, size_t size);
 
             bool Receive(std::vector<uint8_t>& out);
             void Close();
-            bool Alive() const { return shared->alive.load(); }
+            bool Alive() const {
+                return shared->alive.load();
+            }
 
         private:
             friend class LoopbackListener;

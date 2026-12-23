@@ -33,14 +33,20 @@ namespace perlite {
 
     class ChunkManager {
     public:
-
-        explicit ChunkManager(std::unique_ptr<TerrainBackend> backend, size_t maxThreads = 0, int dimension = kOverworld);
-        int DimensionId() const { return dimension; }
+        explicit ChunkManager(std::unique_ptr<TerrainBackend> backend, size_t maxThreads = 0,
+                              int dimension = kOverworld);
+        int DimensionId() const {
+            return dimension;
+        }
         ~ChunkManager();
 
-        const char* BackendName() const { return backend->Name(); }
+        const char* BackendName() const {
+            return backend->Name();
+        }
 
-        TerrainBackend& Backend() { return *backend; }
+        TerrainBackend& Backend() {
+            return *backend;
+        }
 
         std::shared_ptr<ChunkEntry> Get(ChunkPos pos);
         // Like Get, but the request is kept even when no player is near the chunk (portal trips).
@@ -49,20 +55,26 @@ namespace perlite {
         std::shared_ptr<ChunkEntry> Load(ChunkPos pos);
 
         void Pump();
-        std::vector<ChunkPos> TakeReady() { return std::exchange(ready, {}); }
+        std::vector<ChunkPos> TakeReady() {
+            return std::exchange(ready, {});
+        }
 
         const std::vector<uint8_t>& Payload(ChunkEntry& entry, ChunkPos pos) const;
 
         uint16_t GetBlock(int x, int y, int z) const;
         // The loaded column of a chunk, or null.
-        const ChunkColumn* Column(int chunkX, int chunkZ) const { return FindColumn(chunkX, chunkZ); }
+        const ChunkColumn* Column(int chunkX, int chunkZ) const {
+            return FindColumn(chunkX, chunkZ);
+        }
 
         bool SetBlock(int x, int y, int z, uint16_t block);
         // The second (liquid) layer: the water around a waterlogged block.
         uint16_t GetLiquid(int x, int y, int z) const;
         bool SetLiquid(int x, int y, int z, uint16_t block);
 
-        size_t Loaded() const { return chunks.size(); }
+        size_t Loaded() const {
+            return chunks.size();
+        }
 
         struct Viewer {
             ChunkPos center;
@@ -75,10 +87,16 @@ namespace perlite {
         // requested again if a player comes back). Without viewers the queue is first in, first out.
         void SetViewers(std::vector<Viewer> viewers);
 
-        void SetStore(ChunkStore* s) { store = s; }
-        ChunkStore* Store() const { return store; }
+        void SetStore(ChunkStore* s) {
+            store = s;
+        }
+        ChunkStore* Store() const {
+            return store;
+        }
         size_t SaveDirty();
-        size_t DirtyCount() const { return dirty.size(); }
+        size_t DirtyCount() const {
+            return dirty.size();
+        }
         size_t Pending() const;
 
     private:
@@ -111,7 +129,7 @@ namespace perlite {
         std::deque<ChunkPos> queue;
         std::vector<Viewer> viewers;
         std::vector<ChunkPos> dropped;
-        std::unordered_set<ChunkPos, ChunkPosHash> pinned;  // asked for by Load: never dropped
+        std::unordered_set<ChunkPos, ChunkPosHash> pinned; // asked for by Load: never dropped
         std::unordered_set<ChunkPos, ChunkPosHash> urgent; // destination chunks for portal trips
         bool TakeNearest(std::vector<ChunkPos>& batch, size_t take);
         std::vector<std::pair<ChunkPos, std::shared_ptr<ChunkEntry>>> done;

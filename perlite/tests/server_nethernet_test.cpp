@@ -80,8 +80,9 @@ namespace {
         while (in.size() % 4)
             in += '=';
         std::string out(in.size() / 4 * 3 + 3, '\0');
-        const int n = EVP_DecodeBlock(reinterpret_cast<unsigned char*>(out.data()),
-                                      reinterpret_cast<const unsigned char*>(in.data()), static_cast<int>(in.size()));
+        const int n =
+            EVP_DecodeBlock(reinterpret_cast<unsigned char*>(out.data()),
+                            reinterpret_cast<const unsigned char*>(in.data()), static_cast<int>(in.size()));
         if (n < 0)
             return {};
         size_t len = static_cast<size_t>(n);
@@ -91,7 +92,8 @@ namespace {
         return out;
     }
 
-    bool VerifyEs384(const std::string& x, const std::string& y, const std::string& input, const std::string& raw) {
+    bool VerifyEs384(const std::string& x, const std::string& y, const std::string& input,
+                     const std::string& raw) {
         if (x.size() != 48 || y.size() != 48 || raw.size() != 96)
             return false;
         std::string point = "\x04" + x + y;
@@ -109,9 +111,10 @@ namespace {
         unsigned char* der = nullptr;
         const int derLen = i2d_ECDSA_SIG(sig, &der);
         EVP_MD_CTX* md = EVP_MD_CTX_new();
-        const bool ok = key && EVP_DigestVerifyInit(md, nullptr, EVP_sha384(), nullptr, key) == 1 &&
-                        EVP_DigestVerify(md, der, static_cast<size_t>(derLen),
-                                         reinterpret_cast<const unsigned char*>(input.data()), input.size()) == 1;
+        const bool ok =
+            key && EVP_DigestVerifyInit(md, nullptr, EVP_sha384(), nullptr, key) == 1 &&
+            EVP_DigestVerify(md, der, static_cast<size_t>(derLen),
+                             reinterpret_cast<const unsigned char*>(input.data()), input.size()) == 1;
         EVP_MD_CTX_free(md);
         OPENSSL_free(der);
         ECDSA_SIG_free(sig);
@@ -144,9 +147,11 @@ namespace {
             return false;
         const std::string token = assertion["token"].String();
         const size_t d1 = token.find('.'), d2 = token.rfind('.');
-        if (d1 == std::string::npos || d1 == d2 || !json::Parse(B64Decode(token.substr(d1 + 1, d2 - d1 - 1)), claims))
+        if (d1 == std::string::npos || d1 == d2 ||
+            !json::Parse(B64Decode(token.substr(d1 + 1, d2 - d1 - 1)), claims))
             return false;
-        const std::string x = B64Decode(claims["cpk"]["x"].String()), y = B64Decode(claims["cpk"]["y"].String());
+        const std::string x = B64Decode(claims["cpk"]["x"].String()),
+                          y = B64Decode(claims["cpk"]["y"].String());
         if (!VerifyEs384(x, y, token.substr(0, d2), B64Decode(token.substr(d2 + 1))))
             return false;
         const std::string detached = assertion["fingerprints"].String();
@@ -187,14 +192,18 @@ namespace {
             p.events = POLLRDNORM;
             return WSAPoll(&p, 1, ms);
         }
-        static void CloseSocket(Socket s) { closesocket(s); }
+        static void CloseSocket(Socket s) {
+            closesocket(s);
+        }
 #else
         using Socket = int;
         static int Poll(Socket s, int ms) {
             pollfd p{s, POLLIN, 0};
             return ::poll(&p, 1, ms);
         }
-        static void CloseSocket(Socket s) { ::close(s); }
+        static void CloseSocket(Socket s) {
+            ::close(s);
+        }
 #endif
         Socket sock{};
         std::set<std::string> seen;
@@ -216,16 +225,21 @@ namespace {
             a.sin_addr.s_addr = htonl(sharePort ? INADDR_ANY : INADDR_LOOPBACK);
             if (sharePort) {
                 int yes = 1;
-                ::setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&yes), sizeof(yes));
+                ::setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&yes),
+                             sizeof(yes));
 #ifdef SO_REUSEPORT
-                ::setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, reinterpret_cast<const char*>(&yes), sizeof(yes));
+                ::setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, reinterpret_cast<const char*>(&yes),
+                             sizeof(yes));
 #endif
-                ::setsockopt(sock, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&yes), sizeof(yes));
+                ::setsockopt(sock, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&yes),
+                             sizeof(yes));
                 a.sin_port = htons(lan::kPort);
             }
             ::bind(sock, reinterpret_cast<sockaddr*>(&a), sizeof(a));
         }
-        ~LanClient() { CloseSocket(sock); }
+        ~LanClient() {
+            CloseSocket(sock);
+        }
         void Send(uint16_t type, const std::string& body) {
             const std::string d = lan::Encode(type, id, body);
             sockaddr_in to{};
@@ -234,9 +248,12 @@ namespace {
             to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
             if (type == lan::kMessage && haveReplyTo)
                 to = replyTo; // signals go back to where the server's response came from
-            ::sendto(sock, d.data(), static_cast<int>(d.size()), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
+            ::sendto(sock, d.data(), static_cast<int>(d.size()), 0, reinterpret_cast<sockaddr*>(&to),
+                     sizeof(to));
         }
-        void Signal(const std::string& text) { Send(lan::kMessage, lan::MessageBody(server, text)); }
+        void Signal(const std::string& text) {
+            Send(lan::kMessage, lan::MessageBody(server, text));
+        }
         // Next packet from the server, or false after timeoutMs.
         bool Receive(uint16_t& type, std::string& body, int timeoutMs) {
             std::string buf(65536, '\0');
@@ -249,7 +266,8 @@ namespace {
                 const int n = static_cast<int>(::recvfrom(sock, buf.data(), static_cast<int>(buf.size()), 0,
                                                           reinterpret_cast<sockaddr*>(&from), &fromLen));
                 uint64_t sender = 0;
-                if (n > 0 && lan::Decode(buf.substr(0, static_cast<size_t>(n)), type, sender, body) && sender != id) {
+                if (n > 0 && lan::Decode(buf.substr(0, static_cast<size_t>(n)), type, sender, body) &&
+                    sender != id) {
                     if (type == lan::kMessage) {
                         uint64_t recipient = 0;
                         std::string text;
@@ -279,7 +297,8 @@ namespace {
                 to.sin_family = AF_INET;
                 to.sin_port = htons(lan::kPort);
                 to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-                ::sendto(sock, d.data(), static_cast<int>(d.size()), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
+                ::sendto(sock, d.data(), static_cast<int>(d.size()), 0, reinterpret_cast<sockaddr*>(&to),
+                         sizeof(to));
             }
             uint16_t type = 0;
             std::string body;
@@ -294,10 +313,14 @@ namespace {
     bool BroadcastLoopsBack() {
 #ifdef _WIN32
         using Sock = SOCKET;
-        const auto closeSock = [](Sock s) { closesocket(s); };
+        const auto closeSock = [](Sock s) {
+            closesocket(s);
+        };
 #else
         using Sock = int;
-        const auto closeSock = [](Sock s) { ::close(s); };
+        const auto closeSock = [](Sock s) {
+            ::close(s);
+        };
 #endif
         Sock rx = ::socket(AF_INET, SOCK_DGRAM, 0), tx = ::socket(AF_INET, SOCK_DGRAM, 0);
         int yes = 1;
@@ -365,7 +388,9 @@ namespace {
         unrel.reliability.unordered = true;
         unrel.reliability.maxRetransmits = 0u;
         auto unreliable = pc->createDataChannel("UnreliableDataChannel", unrel);
-        reliable->onOpen([&] { open = true; });
+        reliable->onOpen([&] {
+            open = true;
+        });
         reliable->onMessage([&](rtc::message_variant m) {
             if (auto* b = std::get_if<rtc::binary>(&m); b && b->size() > 1) {
                 std::lock_guard lock(mutex);
@@ -392,7 +417,8 @@ namespace {
                     if (!line.empty() && line.back() == '\r')
                         line.pop_back();
                     if (line.starts_with("a=candidate:"))
-                        lines.push_back(line.substr(2) + " generation 0 ufrag x network-id 1 network-cost 10");
+                        lines.push_back(line.substr(2) +
+                                        " generation 0 ufrag x network-id 1 network-cost 10");
                     else if (line != "a=end-of-candidates")
                         bare += line + "\r\n";
                 }
@@ -431,30 +457,30 @@ namespace {
             if (!open)
                 return out;
         } else {
-        if (assertWith) {
-            offer = testauth::AssertOffer(offer, *assertWith);
-        } else {
+            if (assertWith) {
+                offer = testauth::AssertOffer(offer, *assertWith);
+            } else {
 
-            const size_t m = offer.find("m=");
-            offer.insert(offer.rfind('\n', m) + 1, "a=identity:e30=\r\n");
-        }
+                const size_t m = offer.find("m=");
+                offer.insert(offer.rfind('\n', m) + 1, "a=identity:e30=\r\n");
+            }
 
-        auto answer = minihttp::Request(port, "POST", "/v1/join/12345", offer, "application/sdp");
-        CHECK(answer && answer->status == 200 && answer->body.starts_with("v="));
-        CHECK(answer && answer->contentType == "application/sdp");
-        CHECK(answer && AnswerIdentityValid(answer->body));
-        if (!answer || answer->status != 200) {
-            if (answer)
-                std::fprintf(stderr, "answer status %d: %s\n", answer->status, answer->body.c_str());
-            return out;
-        }
-        pc->setRemoteDescription(rtc::Description(answer->body, rtc::Description::Type::Answer));
-        for (int i = 0; i < 200 && !open; i++)
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        CHECK(open);
-        out.connected = open;
-        if (!open)
-            return out;
+            auto answer = minihttp::Request(port, "POST", "/v1/join/12345", offer, "application/sdp");
+            CHECK(answer && answer->status == 200 && answer->body.starts_with("v="));
+            CHECK(answer && answer->contentType == "application/sdp");
+            CHECK(answer && AnswerIdentityValid(answer->body));
+            if (!answer || answer->status != 200) {
+                if (answer)
+                    std::fprintf(stderr, "answer status %d: %s\n", answer->status, answer->body.c_str());
+                return out;
+            }
+            pc->setRemoteDescription(rtc::Description(answer->body, rtc::Description::Type::Answer));
+            for (int i = 0; i < 200 && !open; i++)
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            CHECK(open);
+            out.connected = open;
+            if (!open)
+                return out;
         }
 
         const auto send = [&](const std::vector<uint8_t>& wire) {
@@ -578,7 +604,8 @@ int main() {
         d.acceptsSelfSignedAuth = true;
         d.nonce = "nonce";
         d.connectionType = 4;
-        static const char kWant[] = "\x07\x06server\x8a\x22\x07" "1.26.50\x05world\x02\x10\x04\x00\x01\x01\x01\x05nonce\x08";
+        static const char kWant[] = "\x07\x06server\x8a\x22\x07"
+                                    "1.26.50\x05world\x02\x10\x04\x00\x01\x01\x01\x05nonce\x08";
         const std::string want(kWant, sizeof(kWant) - 1);
         CHECK(want.size() == 38);
         CHECK(lan::EncodeServerData(d) == want);
@@ -614,10 +641,13 @@ int main() {
         std::fprintf(stderr, "start: %s\n", error.c_str());
         return 1;
     }
-    std::thread ticker([&] { open.Run(); });
+    std::thread ticker([&] {
+        open.Run();
+    });
 
     {
-        const auto alert = minihttp::Exchange(kPort, std::string("\x16\x03\x01\x00\x05\x01\x00\x00\x01\x00", 10), 5);
+        const auto alert =
+            minihttp::Exchange(kPort, std::string("\x16\x03\x01\x00\x05\x01\x00\x00\x01\x00", 10), 5);
         CHECK(alert && *alert == std::string("\x15\x03\x03\x00\x02\x02\x28", 7));
         const auto missing = minihttp::Request(kPort, "GET", "/nope");
         CHECK(missing && missing->status == 404);
@@ -647,11 +677,12 @@ int main() {
         // system may hand a unicast datagram to either socket, and only broadcasts reach both, so
         // this needs broadcasts to come back to this host (some CI containers drop them).
         if (BroadcastLoopsBack()) {
-            const Outcome sameMachine =
-                JoinOver(kPort, guest.Identity(guest.Chain(false), 2), guest.ClientToken(), nullptr, true, true, true);
+            const Outcome sameMachine = JoinOver(kPort, guest.Identity(guest.Chain(false), 2),
+                                                 guest.ClientToken(), nullptr, true, true, true);
             CHECK(sameMachine.connected && sameMachine.loginSuccess && sameMachine.spawned);
         } else {
-            std::puts("server_nethernet_test: broadcasts do not reach this host, skipping the same-machine LAN join");
+            std::puts(
+                "server_nethernet_test: broadcasts do not reach this host, skipping the same-machine LAN join");
         }
     }
     open.RequestStop();
@@ -665,7 +696,9 @@ int main() {
     strict.authRootKeys = {xbox.root.spki};
     Server locked(strict);
     CHECK(locked.Start(error));
-    std::thread ticker2([&] { locked.Run(); });
+    std::thread ticker2([&] {
+        locked.Run();
+    });
     {
         const Outcome good =
             JoinOver(strict.port, xbox.Identity(xbox.Chain()), xbox.ClientToken(), &xbox.player, true);

@@ -30,8 +30,12 @@ namespace perlite {
         bool SetPermission(const std::string& name, const std::string& xuid, const std::string& permission);
 
         bool Remove(const std::string& nameOrXuid);
-        const std::vector<AccessEntry>& Entries() const { return entries; }
-        const std::string& Path() const { return path; }
+        const std::vector<AccessEntry>& Entries() const {
+            return entries;
+        }
+        const std::string& Path() const {
+            return path;
+        }
 
     private:
         AccessEntry* FindMutable(const std::string& name, const std::string& xuid);

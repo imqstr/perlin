@@ -119,7 +119,6 @@ static void TestLayers() {
     CHECK(VanillaSurface::TopOf(std::vector<float>(kHeight, -1.0f).data()) == -1);
 }
 
-
 int main(int argc, char** argv) {
     BlockCatalog::Instance().LoadBuiltin();
     TestTable();

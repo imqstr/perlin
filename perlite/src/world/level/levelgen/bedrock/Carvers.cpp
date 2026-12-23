@@ -15,23 +15,43 @@ namespace perlite::bedrock {
     namespace {
         constexpr float kPi = 3.14159274101257324f;
         constexpr float kHalfPi = 1.57079637050628662f;
-        float Sin(float a) { return static_cast<float>(std::sin(static_cast<double>(a))); }
-        float Cos(float a) { return static_cast<float>(std::cos(static_cast<double>(a))); }
-        bool NotLess(float a, float b) { return !(a < b); }
-        bool NotGreater(float a, float b) { return !(a > b); }
+        float Sin(float a) {
+            return static_cast<float>(std::sin(static_cast<double>(a)));
+        }
+        float Cos(float a) {
+            return static_cast<float>(std::cos(static_cast<double>(a)));
+        }
+        bool NotLess(float a, float b) {
+            return !(a < b);
+        }
+        bool NotGreater(float a, float b) {
+            return !(a > b);
+        }
 
-        enum : uint8_t { kCave = 1, kCanyon = 2, kSand = 4, kDirt = 8, kGrassOrMycelium = 16, kGrass = 32, kKnown = 128 };
+        enum : uint8_t {
+            kCave = 1,
+            kCanyon = 2,
+            kSand = 4,
+            kDirt = 8,
+            kGrassOrMycelium = 16,
+            kGrass = 32,
+            kKnown = 128
+        };
 
         struct CaveSettings {
             int skipCarveChance, heightLimit;
             float yScaleMin, yScaleMax, hMin, hMax, vMin, vMax, floorMin, floorMax, widthModifier;
             int caveBound, roomChance, extraTunnels, skipSegmentChance, steepChance;
         };
-        constexpr CaveSettings kUnderground{33, 236, 0.1f, 0.9f, 0.7f, 1.4f, 0.8f, 1.3f, -1.0f, -0.4f, 0.0f, 40, 4, 4, 4, 6};
-        constexpr CaveSettings kExtra{66, 103, 0.1f, 0.9f, 0.7f, 1.4f, 0.8f, 1.3f, -1.0f, -0.4f, 0.0f, 40, 4, 4, 4, 6};
+        constexpr CaveSettings kUnderground{33,    236,   0.1f, 0.9f, 0.7f, 1.4f, 0.8f, 1.3f,
+                                            -1.0f, -0.4f, 0.0f, 40,   4,    4,    4,    6};
+        constexpr CaveSettings kExtra{66,    103,   0.1f, 0.9f, 0.7f, 1.4f, 0.8f, 1.3f,
+                                      -1.0f, -0.4f, 0.0f, 40,   4,    4,    4,    6};
         const CaveSettings* const kCarvers[2] = {&kUnderground, &kExtra};
 
-        float Draw(float lo, float hi, MersenneTwister& r) { return lo == hi ? lo : lo + (hi - lo) * r.NextFloat(); }
+        float Draw(float lo, float hi, MersenneTwister& r) {
+            return lo == hi ? lo : lo + (hi - lo) * r.NextFloat();
+        }
 
         bool Starts(const CaveSettings& s, const std::array<uint32_t, 4>& w) {
             const int bound = static_cast<int>(w[0] % static_cast<uint32_t>(s.caveBound));
@@ -40,7 +60,9 @@ namespace perlite::bedrock {
             return count != 0 && w[3] % static_cast<uint32_t>(s.skipCarveChance) == 0;
         }
 
-        int TunnelLength(MersenneTwister& r) { return 112 - r.NextInt(28); }
+        int TunnelLength(MersenneTwister& r) {
+            return 112 - r.NextInt(28);
+        }
         float TunnelThickness(MersenneTwister& r) {
             const float first = r.NextFloat();
             const float doubled = first + first;
@@ -61,8 +83,8 @@ namespace perlite::bedrock {
             int step, length;
         };
 
-        void TunnelSegments(const CaveSettings& s, MersenneTwister& parent, std::array<float, 3> at, Tunnel t, Cave cave,
-                            std::vector<Carvers::Segment>& out) {
+        void TunnelSegments(const CaveSettings& s, MersenneTwister& parent, std::array<float, 3> at, Tunnel t,
+                            Cave cave, std::vector<Carvers::Segment>& out) {
             MersenneTwister r(parent.NextU32() >> 1);
             int branchStep = 0;
             if (t.length != 1)
@@ -82,7 +104,8 @@ namespace perlite::bedrock {
                 const float decayedPitch = t.pitch * pitchDecay;
                 const float decayedPitchChange = 0.9f * pitchChange;
                 const float decayedYawChange = 0.75f * yawChange;
-                const float pa = r.NextFloat(), pb = r.NextFloat(), ps = r.NextFloat(), ya = r.NextFloat(), yb = r.NextFloat(), ys = r.NextFloat();
+                const float pa = r.NextFloat(), pb = r.NextFloat(), ps = r.NextFloat(), ya = r.NextFloat(),
+                            yb = r.NextFloat(), ys = r.NextFloat();
                 const float radius = sine * width + 1.5f;
                 t.pitch = pitchChange * 0.1f + decayedPitch;
                 t.yaw += yawChange * 0.1f;
@@ -90,12 +113,15 @@ namespace perlite::bedrock {
                 if (t.thickness > 1.0f && branchStep == t.step) {
                     for (const float side : {-kHalfPi, kHalfPi}) {
                         const float thickness = r.NextFloat() * 0.5f + 0.5f;
-                        TunnelSegments(s, r, at, Tunnel{thickness, t.yaw + side, t.pitch / 3.0f, branchStep, t.length}, cave, out);
+                        TunnelSegments(s, r, at,
+                                       Tunnel{thickness, t.yaw + side, t.pitch / 3.0f, branchStep, t.length},
+                                       cave, out);
                     }
                     return;
                 }
                 if (r.NextInt(s.skipSegmentChance) != 0)
-                    out.push_back(Carvers::Segment{{at[0], at[1], at[2]}, radius, radius, cave.floor, t.step, t.length, t.thickness});
+                    out.push_back(Carvers::Segment{
+                        {at[0], at[1], at[2]}, radius, radius, cave.floor, t.step, t.length, t.thickness});
                 if (t.step + 1 >= t.length)
                     return;
                 const float pd = ps * (pa - pb);
@@ -105,7 +131,8 @@ namespace perlite::bedrock {
             }
         }
 
-        void CaveSegments(const CaveSettings& s, MersenneTwister& r, int chunkX, int chunkZ, std::vector<Carvers::Segment>& out) {
+        void CaveSegments(const CaveSettings& s, MersenneTwister& r, int chunkX, int chunkZ,
+                          std::vector<Carvers::Segment>& out) {
             out.clear();
             const int bound = r.NextInt(s.caveBound);
             const int bound2 = r.NextInt(bound + 1);
@@ -116,7 +143,8 @@ namespace perlite::bedrock {
                 const int z = r.NextInt(16) + chunkZ * 16;
                 const int y = r.NextInt(s.heightLimit) + 8;
                 const int x = r.NextInt(16) + chunkX * 16;
-                const std::array<float, 3> origin{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
+                const std::array<float, 3> origin{static_cast<float>(x), static_cast<float>(y),
+                                                  static_cast<float>(z)};
                 Cave cave;
                 cave.h = Draw(s.hMin, s.hMax, r);
                 cave.v = Draw(s.vMin, s.vMax, r);
@@ -128,8 +156,16 @@ namespace perlite::bedrock {
                     const float yScale = Draw(s.yScaleMin, s.yScaleMax, room);
                     const int length = TunnelLength(room);
                     const int step = length >> 1;
-                    const float radius = Sin(static_cast<float>(step) * kPi / static_cast<float>(length)) * (s.widthModifier + thickness) + 1.5f;
-                    out.push_back(Carvers::Segment{{origin[0], origin[1], origin[2]}, radius * cave.h, yScale * radius * cave.v, cave.floor, step, length, thickness});
+                    const float radius = Sin(static_cast<float>(step) * kPi / static_cast<float>(length)) *
+                                             (s.widthModifier + thickness) +
+                                         1.5f;
+                    out.push_back(Carvers::Segment{{origin[0], origin[1], origin[2]},
+                                                   radius * cave.h,
+                                                   yScale * radius * cave.v,
+                                                   cave.floor,
+                                                   step,
+                                                   length,
+                                                   thickness});
                     tunnels += r.NextInt(s.extraTunnels);
                 }
                 for (int t = 0; t < tunnels; t++) {
@@ -255,7 +291,8 @@ namespace perlite::bedrock {
                     return;
                 const uint16_t block = y >= s.level ? air : s.lava ? lava : water;
                 if (block != air && s.scheduleTick)
-                    chunk.fluidTicks.push_back(FluidTick{static_cast<uint8_t>(lx), static_cast<uint8_t>(lz), static_cast<int16_t>(y), s.lava});
+                    chunk.fluidTicks.push_back(FluidTick{static_cast<uint8_t>(lx), static_cast<uint8_t>(lz),
+                                                         static_cast<int16_t>(y), s.lava});
                 chunk.Set(lx, y, lz, block);
             }
         };
@@ -266,7 +303,7 @@ namespace perlite::bedrock {
         struct Shard {
             std::mutex mutex;
             std::unordered_map<uint64_t, std::shared_ptr<const Plan>> plans;
-            std::vector<uint64_t> order;  // FIFO eviction
+            std::vector<uint64_t> order; // FIFO eviction
             size_t next = 0;
         };
         std::array<Shard, kShards> shards;
@@ -287,7 +324,8 @@ namespace perlite::bedrock {
             if (planCache->minY != minY)
                 return std::make_shared<const Plan>(PlanAt(x, z, minY));
         }
-        const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(z);
+        const uint64_t key =
+            (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(z);
         auto& shard = planCache->shards[(key * 0x9E3779B97F4A7C15ull) >> 59];
         {
             std::lock_guard lock(shard.mutex);
@@ -308,7 +346,8 @@ namespace perlite::bedrock {
         return plan;
     }
 
-    Carvers::Carvers(uint32_t levelSeed) : levelSeed(levelSeed), multipliers(LargeFeatureMultipliers(levelSeed)) {
+    Carvers::Carvers(uint32_t levelSeed)
+        : levelSeed(levelSeed), multipliers(LargeFeatureMultipliers(levelSeed)) {
         flags = std::make_unique<std::atomic<uint8_t>[]>(65536);
         for (size_t i = 0; i < 65536; i++)
             flags[i].store(0, std::memory_order_relaxed);
@@ -324,13 +363,38 @@ namespace perlite::bedrock {
             return known;
         static std::mutex mutex;
         std::lock_guard lock(mutex);
-        static const std::set<std::string> shared = {"stone", "dirt", "coarse_dirt", "podzol", "grass_block", "mycelium", "snow_layer",
-                                                     "packed_ice", "deepslate", "calcite", "sand", "red_sand", "gravel", "tuff",
-                                                     "dirt_with_roots", "suspicious_sand", "sandstone", "chiseled_sandstone", "cut_sandstone",
-                                                     "smooth_sandstone", "red_sandstone", "chiseled_red_sandstone", "cut_red_sandstone",
-                                                     "smooth_red_sandstone", "iron_ore", "deepslate_iron_ore", "raw_iron_block", "copper_ore",
-                                                     "deepslate_copper_ore", "raw_copper_block"};
-        static const std::set<std::string> canyonOnly = {"granite", "diorite", "andesite", "mud", "snow", "sulfur", "cinnabar", "hardened_clay"};
+        static const std::set<std::string> shared = {"stone",
+                                                     "dirt",
+                                                     "coarse_dirt",
+                                                     "podzol",
+                                                     "grass_block",
+                                                     "mycelium",
+                                                     "snow_layer",
+                                                     "packed_ice",
+                                                     "deepslate",
+                                                     "calcite",
+                                                     "sand",
+                                                     "red_sand",
+                                                     "gravel",
+                                                     "tuff",
+                                                     "dirt_with_roots",
+                                                     "suspicious_sand",
+                                                     "sandstone",
+                                                     "chiseled_sandstone",
+                                                     "cut_sandstone",
+                                                     "smooth_sandstone",
+                                                     "red_sandstone",
+                                                     "chiseled_red_sandstone",
+                                                     "cut_red_sandstone",
+                                                     "smooth_red_sandstone",
+                                                     "iron_ore",
+                                                     "deepslate_iron_ore",
+                                                     "raw_iron_block",
+                                                     "copper_ore",
+                                                     "deepslate_copper_ore",
+                                                     "raw_copper_block"};
+        static const std::set<std::string> canyonOnly = {"granite", "diorite", "andesite", "mud",
+                                                         "snow",    "sulfur",  "cinnabar", "hardened_clay"};
         std::string name = BlockRegistry::Instance().Name(block);
         if (name.starts_with("minecraft:"))
             name = name.substr(10);
@@ -369,7 +433,8 @@ namespace perlite::bedrock {
         return plan;
     }
 
-    void Carvers::Carve(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface, ProtoChunk& chunk) const {
+    void Carvers::Carve(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface,
+                        ProtoChunk& chunk) const {
         const GenBlocks& gb = GenBlocks::Get();
         FluidCells fluids{noises, terrain, surface, chunk, nullptr, air, gb.water, gb.lava};
         const int cx = chunk.x, cz = chunk.z, minY = chunk.minY;
@@ -380,7 +445,9 @@ namespace perlite::bedrock {
         for (int x = cx - 8; x <= cx + 8; x++)
             for (int z = cz - 8; z <= cz + 8; z++)
                 planRefs.push_back(CachedPlan(x, z, minY));
-        const auto plans = planRefs | std::views::transform([](const auto& p) -> const Plan& { return *p; });
+        const auto plans = planRefs | std::views::transform([](const auto& p) -> const Plan& {
+                               return *p;
+                           });
         for (int index = 0; index < 2; index++) {
             const int heightCap = kCarvers[index]->heightLimit;
             for (const Plan& plan : plans)
@@ -398,7 +465,8 @@ namespace perlite::bedrock {
                         const float dx = ((static_cast<float>(cx * 16 + lx) + 0.5f) - x) / s.horizontalRadius;
                         const float dx2 = dx * dx;
                         for (int lz = bz.first; lz < bz.second; lz++) {
-                            const float dz = ((static_cast<float>(cz * 16 + lz) + 0.5f) - z) / s.horizontalRadius;
+                            const float dz =
+                                ((static_cast<float>(cz * 16 + lz) + 0.5f) - z) / s.horizontalRadius;
                             const float dz2 = dz * dz;
                             if (NotGreater(1.0f, dx2 + dz2))
                                 continue;
@@ -410,11 +478,13 @@ namespace perlite::bedrock {
                                 const uint16_t original = chunk.Get(lx, wy, lz);
                                 if (!(Flags(original) & kCave))
                                     continue;
-                                if (wy + 3 <= maxY - 64 && (Flags(chunk.Get(lx, wy + 1, lz)) & kSand) && (Flags(chunk.Get(lx, wy + 2, lz)) & kSand) &&
+                                if (wy + 3 <= maxY - 64 && (Flags(chunk.Get(lx, wy + 1, lz)) & kSand) &&
+                                    (Flags(chunk.Get(lx, wy + 2, lz)) & kSand) &&
                                     (Flags(chunk.Get(lx, wy + 3, lz)) & kSand))
                                     chunk.Set(lx, wy + 1, lz, sandstone);
                                 fluids.Empty(lx, wy, lz);
-                                if ((Flags(original) & kGrassOrMycelium) && (Flags(chunk.Get(lx, wy - 1, lz)) & kDirt))
+                                if ((Flags(original) & kGrassOrMycelium) &&
+                                    (Flags(chunk.Get(lx, wy - 1, lz)) & kDirt))
                                     chunk.Set(lx, wy - 1, lz, original);
                             }
                         }
@@ -434,7 +504,8 @@ namespace perlite::bedrock {
                     break;
                 const float margin = st.horizontalRadius + st.horizontalRadius;
                 const float x = st.center[0], z = st.center[2], y = st.center[1];
-                if ((mx - 16.0f) - margin > x || (mz - 16.0f) - margin > z || x > (mx + 16.0f) + margin || z > margin + (16.0f + mz))
+                if ((mx - 16.0f) - margin > x || (mz - 16.0f) - margin > z || x > (mx + 16.0f) + margin ||
+                    z > margin + (16.0f + mz))
                     continue;
                 const auto bx = CanyonHorizontalBounds(x, st.horizontalRadius, cx * 16);
                 const auto bz = CanyonHorizontalBounds(z, st.horizontalRadius, cz * 16);
@@ -446,7 +517,8 @@ namespace perlite::bedrock {
                 for (int lx = bx.first; lx < bx.second; lx++) {
                     const float ddx = ((static_cast<float>(cx * 16 + lx) + 0.5f) - x) / st.horizontalRadius;
                     for (int lz = bz.first; lz < bz.second; lz++) {
-                        const float ddz = ((static_cast<float>(cz * 16 + lz) + 0.5f) - z) / st.horizontalRadius;
+                        const float ddz =
+                            ((static_cast<float>(cz * 16 + lz) + 0.5f) - z) / st.horizontalRadius;
                         const float horizontal = ddz * ddz + ddx * ddx;
                         if (NotLess(horizontal, 1.0f))
                             continue;
@@ -456,7 +528,9 @@ namespace perlite::bedrock {
                             const int wi = ly - 2;
                             if (wi < 0 || wi >= 320)
                                 continue;
-                            if (NotLess((dy * dy) / 6.0f + canyon.widths[static_cast<size_t>(wi)] * horizontal, 1.0f))
+                            if (NotLess((dy * dy) / 6.0f +
+                                            canyon.widths[static_cast<size_t>(wi)] * horizontal,
+                                        1.0f))
                                 continue;
                             const int wy = ly + minY;
                             const uint16_t block = chunk.Get(lx, wy, lz);

@@ -16,7 +16,8 @@ namespace perlite::bedrock {
     public:
         explicit Carvers(uint32_t levelSeed);
         ~Carvers();
-        void Carve(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface, ProtoChunk& chunk) const;
+        void Carve(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface,
+                   ProtoChunk& chunk) const;
 
         struct Segment {
             float center[3];

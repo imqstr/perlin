@@ -47,10 +47,14 @@ namespace perlite {
     }
 
     void Session::SelectHotbar(int slot) {
-        if (slot < 0 || slot >= PlayerInventory::kHotbar || slot == inventory.selected) return;
+        if (slot < 0 || slot >= PlayerInventory::kHotbar || slot == inventory.selected)
+            return;
         StopUsing();
         crossbowAwaitRelease = false;
-        if (shieldUp) { shieldUp = false; dataDirty = true; }
+        if (shieldUp) {
+            shieldUp = false;
+            dataDirty = true;
+        }
         StopBreaking();
         inventory.selected = slot;
     }
@@ -70,7 +74,8 @@ namespace perlite {
         using C = proto::ContainerSlotType;
         const auto ui = [&](C type, int slot) {
             const ItemStack* stack = inventory.Resolve(type, slot);
-            if (!stack) return;
+            if (!stack)
+                return;
             proto::InventorySlotPacket p;
             p.windowId = proto::WindowIDVarint::Ui;
             p.slot = static_cast<uint32_t>(slot);
@@ -80,32 +85,73 @@ namespace perlite {
         };
         ui(C::Cursor, 0);
         switch (inventory.containerKind) {
-        case -1: case 5: {
+        case -1:
+        case 5: {
             const int first = inventory.containerKind == 5 ? 32 : 28;
             const int count = inventory.containerKind == 5 ? 9 : 4;
-            for (int i = 0; i < count; ++i) ui(C::CraftingInput, first + i);
+            for (int i = 0; i < count; ++i)
+                ui(C::CraftingInput, first + i);
             break;
         }
-        case 6: ui(C::StonecutterInput, 3); break;
-        case 7: ui(C::SmithingTableInput, 51); ui(C::SmithingTableMaterial, 52); ui(C::SmithingTableTemplate, 53); break;
-        case 8: ui(C::GrindstoneInput, 16); ui(C::GrindstoneAdditional, 17); break;
-        case 9: ui(C::LoomInput, 9); ui(C::LoomDye, 10); ui(C::LoomMaterial, 11); break;
-        case 10: ui(C::CartographyInput, 12); ui(C::CartographyAdditional, 13); break;
-        case 11: ui(C::AnvilInput, 1); ui(C::AnvilMaterial, 2); break;
-        case 12: ui(C::EnchantingInput, 14); ui(C::EnchantingLapis, 15); SendEnchantOffers(); break;
-        default: break;
+        case 6:
+            ui(C::StonecutterInput, 3);
+            break;
+        case 7:
+            ui(C::SmithingTableInput, 51);
+            ui(C::SmithingTableMaterial, 52);
+            ui(C::SmithingTableTemplate, 53);
+            break;
+        case 8:
+            ui(C::GrindstoneInput, 16);
+            ui(C::GrindstoneAdditional, 17);
+            break;
+        case 9:
+            ui(C::LoomInput, 9);
+            ui(C::LoomDye, 10);
+            ui(C::LoomMaterial, 11);
+            break;
+        case 10:
+            ui(C::CartographyInput, 12);
+            ui(C::CartographyAdditional, 13);
+            break;
+        case 11:
+            ui(C::AnvilInput, 1);
+            ui(C::AnvilMaterial, 2);
+            break;
+        case 12:
+            ui(C::EnchantingInput, 14);
+            ui(C::EnchantingLapis, 15);
+            SendEnchantOffers();
+            break;
+        default:
+            break;
         }
         if (!inventory.container.empty() && openWindow >= 0) {
             C type = C::Container;
             switch (inventory.containerKind) {
-            case 1: type = C::Barrel; break;
-            case 2: type = C::FurnaceIngredient; break;
-            case 3: type = C::BlastFurnaceIngredient; break;
-            case 4: type = C::SmokerIngredient; break;
-            case 13: type = C::BrewingInput; break;
-            case 18: type = C::Shulker; break;
-            case 20: type = C::Crafter; break;
-            default: break;
+            case 1:
+                type = C::Barrel;
+                break;
+            case 2:
+                type = C::FurnaceIngredient;
+                break;
+            case 3:
+                type = C::BlastFurnaceIngredient;
+                break;
+            case 4:
+                type = C::SmokerIngredient;
+                break;
+            case 13:
+                type = C::BrewingInput;
+                break;
+            case 18:
+                type = C::Shulker;
+                break;
+            case 20:
+                type = C::Crafter;
+                break;
+            default:
+                break;
             }
             SendWindowContents(type, inventory.container);
         }
@@ -150,19 +196,24 @@ namespace perlite {
                         break;
                     }
                 }
-                if (result.ok) inventory = std::move(staged);
+                if (result.ok)
+                    inventory = std::move(staged);
             }
-            if (!result.ok || result.inventoryRefresh) inventoryRefresh = true;
+            if (!result.ok || result.inventoryRefresh)
+                inventoryRefresh = true;
             if (result.ok && result.levelsSpent > 0)
                 AddLevels(-result.levelsSpent);
             if (result.ok && result.enchanted)
                 inventory.enchantSeed = static_cast<uint32_t>(std::random_device{}());
-            if (result.ok && inventory.containerKind == 12 && (result.enchanted || !inventory.craft[14].Same(enchantBefore) ||
-                                                                inventory.craft[14].count != enchantBefore.count))
+            if (result.ok && inventory.containerKind == 12 &&
+                (result.enchanted || !inventory.craft[14].Same(enchantBefore) ||
+                 inventory.craft[14].count != enchantBefore.count))
                 SendEnchantOffers();
             if (result.ok && furnace && !smelted.Empty() && inventory.container.size() == 3) {
                 const ItemStack& now = inventory.container[2];
-                const int taken = now.Empty() || now.networkId != smelted.networkId ? smelted.count : smelted.count - now.count;
+                const int taken = now.Empty() || now.networkId != smelted.networkId
+                                      ? smelted.count
+                                      : smelted.count - now.count;
                 if (taken > 0) {
                     const std::string out = ItemNameOf(smelted.networkId);
                     float each = 0.1f;
@@ -170,7 +221,8 @@ namespace perlite {
                         each = out.contains("gold") ? 1.0f : out.contains("netherite") ? 2.0f : 0.7f;
                     else if (out == "minecraft:diamond" || out == "minecraft:emerald")
                         each = 1.0f;
-                    else if (out == "minecraft:redstone" || out == "minecraft:lapis_lazuli" || out == "minecraft:quartz")
+                    else if (out == "minecraft:redstone" || out == "minecraft:lapis_lazuli" ||
+                             out == "minecraft:quartz")
                         each = out == "minecraft:redstone" ? 0.3f : 0.2f;
                     else if (out.starts_with("minecraft:cooked_") || out == "minecraft:baked_potato" ||
                              out == "minecraft:dried_kelp" || out.ends_with("terracotta"))
@@ -182,21 +234,26 @@ namespace perlite {
                     static std::mt19937 rng{std::random_device{}()};
                     const float total = each * static_cast<float>(taken);
                     int whole = static_cast<int>(std::floor(total));
-                    if (std::uniform_real_distribution<float>(0.0f, 1.0f)(rng) < total - static_cast<float>(whole))
+                    if (std::uniform_real_distribution<float>(0.0f, 1.0f)(rng) <
+                        total - static_cast<float>(whole))
                         whole++;
                     AddExperience(whole);
                 }
             }
             if (result.ok)
                 for (const auto& [container, slot] : result.touched)
-                    if (container != proto::ContainerSlotType::HotbarAndInventory && container != proto::ContainerSlotType::Hotbar &&
-                        container != proto::ContainerSlotType::Inventory && container != proto::ContainerSlotType::Armor &&
-                        container != proto::ContainerSlotType::Offhand && container != proto::ContainerSlotType::Cursor &&
+                    if (container != proto::ContainerSlotType::HotbarAndInventory &&
+                        container != proto::ContainerSlotType::Hotbar &&
+                        container != proto::ContainerSlotType::Inventory &&
+                        container != proto::ContainerSlotType::Armor &&
+                        container != proto::ContainerSlotType::Offhand &&
+                        container != proto::ContainerSlotType::Cursor &&
                         container != proto::ContainerSlotType::CraftingInput)
                         containerChanged = true;
             reply.responses.push_back(MakeResponse(inventory, r.requestId, result));
             if (r.requestId < 0) {
-                if (recentStackResponses.size() >= 64) recentStackResponses.erase(recentStackResponses.begin());
+                if (recentStackResponses.size() >= 64)
+                    recentStackResponses.erase(recentStackResponses.begin());
                 recentStackResponses.push_back(reply.responses.back());
             }
             if (result.ok)
@@ -215,7 +272,8 @@ namespace perlite {
             server.SyncContainer(*this);
         if (!reply.responses.empty())
             Send(reply);
-        if (inventoryRefresh) ResyncStackWindows();
+        if (inventoryRefresh)
+            ResyncStackWindows();
     }
 
     void Session::OnMobEquipment(std::span<const uint8_t> body) {
@@ -234,7 +292,8 @@ namespace perlite {
             ResyncStackWindows();
             return;
         }
-        if (openWindow < 0 && c.windowId != proto::WindowID::Inventory) return;
+        if (openWindow < 0 && c.windowId != proto::WindowID::Inventory)
+            return;
         server.CloseContainer(*this);
         proto::ContainerClosePacket ack;
         ack.windowId = c.windowId;
@@ -249,7 +308,8 @@ namespace perlite {
         if (!Decode(body, p) || state != State::InGame || !InReach(p.x, p.y, p.z))
             return;
         std::string blockName;
-        if (!server.World(dimension).Peek({p.x >> 4, p.z >> 4})) return;
+        if (!server.World(dimension).Peek({p.x >> 4, p.z >> 4}))
+            return;
         blockName = BlockRegistry::Instance().Name(server.BlockAt(dimension, p.x, p.y, p.z));
         const CatalogItem* item = BlockCatalog::Instance().ItemByName(blockName);
         if (!item)
@@ -275,8 +335,7 @@ namespace perlite {
         SendHeldSelection();
     }
 
-    Session::HandScope::HandScope(Session& s, bool off)
-        : self(s), was(s.inventory.offActive), on(off) {
+    Session::HandScope::HandScope(Session& s, bool off) : self(s), was(s.inventory.offActive), on(off) {
         self.inventory.offActive = on;
     }
 
@@ -291,7 +350,10 @@ namespace perlite {
             return;
         StopUsing();
         crossbowAwaitRelease = false;
-        if (shieldUp) { shieldUp = false; dataDirty = true; }
+        if (shieldUp) {
+            shieldUp = false;
+            dataDirty = true;
+        }
         StopBreaking();
         std::swap(inventory.main[static_cast<size_t>(inventory.selected)], inventory.offhand);
         SendInventory();
@@ -305,7 +367,7 @@ namespace perlite {
         const int slot = ArmorSlotFor(held.networkId);
         if (slot < 0)
             return false;
-        if (!creative && inventory.armor[static_cast<size_t>(slot)].Enchant(27)>0) {
+        if (!creative && inventory.armor[static_cast<size_t>(slot)].Enchant(27) > 0) {
             SendInventory();
             return true;
         }
@@ -380,8 +442,9 @@ namespace perlite {
         if (max <= 0)
             return;
         static thread_local std::mt19937 wearRng{std::random_device{}()};
-        const int loss=durability::Loss(held,std::clamp(amount,0,max+1),false,wearRng);
-        if(!loss)return;
+        const int loss = durability::Loss(held, std::clamp(amount, 0, max + 1), false, wearRng);
+        if (!loss)
+            return;
         held.damage = static_cast<uint16_t>(std::min(max, static_cast<int>(held.damage) + loss));
         if (held.damage >= max) {
             held = ItemStack{};
@@ -390,8 +453,12 @@ namespace perlite {
         } else {
             held.stackId = inventory.NewStackId();
         }
-        if(inventory.offActive)SendInventory();
-        else {SendSlot(inventory.selected);SendHeldSelection();}
+        if (inventory.offActive)
+            SendInventory();
+        else {
+            SendSlot(inventory.selected);
+            SendHeldSelection();
+        }
     }
 
     void Session::SendArmorSlot(int slot) {
@@ -409,10 +476,12 @@ namespace perlite {
     void Session::SendEnchantOffers() {
         if (inventory.enchantSeed == 0)
             inventory.enchantSeed = static_cast<uint32_t>(std::random_device{}()) | 1u;
-        inventory.enchantOffers = EnchantOffers(inventory.craft[14], inventory.bookshelves, inventory.enchantSeed);
+        inventory.enchantOffers =
+            EnchantOffers(inventory.craft[14], inventory.bookshelves, inventory.enchantSeed);
         proto::PlayerEnchantOptionsPacket p;
-        static const char* const kWords[] = {"the", "elder", "scrolls", "klaatu", "berata", "niktu", "xyzzy", "bless", "curse", "light",
-                                             "darkness", "fire", "air", "earth", "water", "hot", "dry", "cold", "wet", "ignite"};
+        static const char* const kWords[] = {
+            "the",      "elder", "scrolls", "klaatu", "berata", "niktu", "xyzzy", "bless", "curse", "light",
+            "darkness", "fire",  "air",     "earth",  "water",  "hot",   "dry",   "cold",  "wet",   "ignite"};
         for (size_t i = 0; i < inventory.enchantOffers.size(); i++) {
             const PlayerInventory::EnchantOffer& o = inventory.enchantOffers[i];
             proto::EnchantOption e;
@@ -420,7 +489,8 @@ namespace perlite {
             e.slotFlags = 0;
             for (const auto& [id, level] : o.enchants)
                 e.selfEnchants.push_back({static_cast<uint8_t>(id), static_cast<uint8_t>(level)});
-            e.name = std::string(kWords[(inventory.enchantSeed + i) % 20]) + " " + kWords[(inventory.enchantSeed / 7 + i * 3) % 20];
+            e.name = std::string(kWords[(inventory.enchantSeed + i) % 20]) + " " +
+                     kWords[(inventory.enchantSeed / 7 + i * 3) % 20];
             e.optionId = o.optionId;
             p.options.push_back(std::move(e));
         }

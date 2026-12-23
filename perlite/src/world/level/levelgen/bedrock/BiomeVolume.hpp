@@ -11,13 +11,18 @@ namespace perlite::bedrock {
 
     inline constexpr int kSampleColumns = 4;
     inline constexpr int kSampleSpacing = 8;
-    inline int SampleLevels(int height) { return height / kSampleSpacing + 2; }
-    inline int SampleIndex(int xi, int zi, int yi, int levels) { return (xi * kSampleColumns + zi) * levels + yi; }
+    inline int SampleLevels(int height) {
+        return height / kSampleSpacing + 2;
+    }
+    inline int SampleIndex(int xi, int zi, int yi, int levels) {
+        return (xi * kSampleColumns + zi) * levels + yi;
+    }
 
     class BiomeVolume {
     public:
         // samples: 4x4 columns starting 8 blocks west and north of the chunk and 8 below minY, every 8 blocks.
-        static BiomeVolume Resolve(const std::vector<int>& samples, int32_t levelSeed, int chunkX, int chunkZ, int minY, int height);
+        static BiomeVolume Resolve(const std::vector<int>& samples, int32_t levelSeed, int chunkX, int chunkZ,
+                                   int minY, int height);
         int IdAt(int x, int y, int z) const;
         // Point queries use the very same jittered corners as Resolve, including
         // at negative coordinates and chunk boundaries.
@@ -31,7 +36,7 @@ namespace perlite::bedrock {
         struct Section {
             bool uniform = true;
             int id = 0;
-            std::vector<int> cells;  // 4096 when mixed: (y << 8) | (z << 4) | x
+            std::vector<int> cells; // 4096 when mixed: (y << 8) | (z << 4) | x
         };
         std::vector<Section> sections;
     };

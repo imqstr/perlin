@@ -82,50 +82,112 @@ namespace perlite::structure {
                 return "down";
             return "up";
         }
-        std::string Bit(bool b) { return b ? "1" : "0"; }
-        bool True(const JavaState& s, std::string_view key) { return s.Get(key) == "true"; }
+        std::string Bit(bool b) {
+            return b ? "1" : "0";
+        }
+        bool True(const JavaState& s, std::string_view key) {
+            return s.Get(key) == "true";
+        }
 
         const char* ColorName(std::string_view legacy) {
             if (legacy == "silver")
                 return "light_gray";
-            static const char* const kColors[] = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
-                                                  "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"};
+            static const char* const kColors[] = {
+                "white",      "orange", "magenta", "light_blue", "yellow", "lime",  "pink", "gray",
+                "light_gray", "cyan",   "purple",  "blue",       "brown",  "green", "red",  "black"};
             for (const char* c : kColors)
                 if (legacy == c)
                     return c;
             return "white";
         }
 
-        bool EndsWith(const std::string& s, std::string_view t) { return s.size() >= t.size() && s.ends_with(t); }
+        bool EndsWith(const std::string& s, std::string_view t) {
+            return s.size() >= t.size() && s.ends_with(t);
+        }
 
         // Java name to Bedrock name, for the names that differ (after the legacy variants are folded in).
         std::string RenameBlock(const std::string& n) {
             static const std::unordered_map<std::string, std::string> kRename = {
-                {"grass", "short_grass"}, {"dirt_path", "grass_path"}, {"tripwire", "trip_wire"},
-                {"waxed_copper_block", "waxed_copper"}, {"cave_air", "air"}, {"void_air", "air"},
-                {"spawner", "mob_spawner"}, {"cobweb", "web"}, {"lily_pad", "waterlily"}, {"terracotta", "hardened_clay"},
-                {"bricks", "brick_block"}, {"melon", "melon_block"}, {"magma_block", "magma"}, {"snow_block", "snow"},
-                {"note_block", "noteblock"}, {"oak_door", "wooden_door"}, {"oak_fence_gate", "fence_gate"},
-                {"oak_trapdoor", "trapdoor"}, {"oak_pressure_plate", "wooden_pressure_plate"}, {"oak_button", "wooden_button"},
-                {"oak_sign", "standing_sign"}, {"oak_wall_sign", "wall_sign"}, {"dark_oak_sign", "darkoak_standing_sign"},
-                {"dark_oak_wall_sign", "darkoak_wall_sign"}, {"chain", "iron_chain"}, {"nether_bricks", "nether_brick"},
-                {"red_nether_bricks", "red_nether_brick"}, {"end_stone_bricks", "end_bricks"},
-                {"end_stone_brick_stairs", "end_brick_stairs"}, {"cobblestone_stairs", "stone_stairs"},
-                {"stone_stairs", "normal_stone_stairs"}, {"prismarine_brick_stairs", "prismarine_bricks_stairs"},
-                {"light_gray_glazed_terracotta", "silver_glazed_terracotta"}, {"jack_o_lantern", "lit_pumpkin"},
-                {"slime_block", "slime"}, {"sugar_cane", "reeds"}, {"powered_rail", "golden_rail"}, {"piston_head", "piston_arm_collision"},
-                {"moving_piston", "moving_block"}, {"rose_bush", "rose_bush"}, {"dead_bush", "deadbush"}, {"tall_seagrass", "seagrass"},
-                {"skeleton_wall_skull", "skeleton_skull"}, {"wither_skeleton_wall_skull", "wither_skeleton_skull"}, {"skull", "skeleton_skull"},
-                {"zombie_head", "zombie_head"}, {"stone_slab", "normal_stone_slab"}, {"quartz_pillar", "quartz_pillar"},
-                {"smooth_stone", "smooth_stone"}, {"mob_spawner", "mob_spawner"}, {"water_cauldron", "cauldron"},
-                {"lava_cauldron", "cauldron"}, {"structure_void", "structure_void"}, {"wall_torch", "torch"}, {"wall_sign", "wall_sign"},
-                {"soul_wall_torch", "soul_torch"}, {"redstone_wall_torch", "redstone_torch"}, {"wooden_door", "wooden_door"},
-                {"fence", "oak_fence"}, {"leaves2", "dark_oak_leaves"}, {"log2", "dark_oak_log"}, {"web", "web"},
-                {"waterlily", "waterlily"}, {"grass_path", "grass_path"}, {"melon_block", "melon_block"}, {"snow", "snow_layer"},
-                {"attached_melon_stem", "melon_stem"}, {"attached_pumpkin_stem", "pumpkin_stem"}, {"smooth_quartz", "smooth_quartz"},
-                {"iron_bars", "iron_bars"}, {"stonebrick", "stone_bricks"}, {"monster_egg", "infested_stone"}, {"planks", "oak_planks"},
-                {"carrots", "carrots"}, {"potatoes", "potatoes"}, {"beetroots", "beetroot"}, {"wheat", "wheat"},
-                {"rail", "rail"}, {"comparator", "unpowered_comparator"}, {"repeater", "unpowered_repeater"}};
+                {"grass", "short_grass"},
+                {"dirt_path", "grass_path"},
+                {"tripwire", "trip_wire"},
+                {"waxed_copper_block", "waxed_copper"},
+                {"cave_air", "air"},
+                {"void_air", "air"},
+                {"spawner", "mob_spawner"},
+                {"cobweb", "web"},
+                {"lily_pad", "waterlily"},
+                {"terracotta", "hardened_clay"},
+                {"bricks", "brick_block"},
+                {"melon", "melon_block"},
+                {"magma_block", "magma"},
+                {"snow_block", "snow"},
+                {"note_block", "noteblock"},
+                {"oak_door", "wooden_door"},
+                {"oak_fence_gate", "fence_gate"},
+                {"oak_trapdoor", "trapdoor"},
+                {"oak_pressure_plate", "wooden_pressure_plate"},
+                {"oak_button", "wooden_button"},
+                {"oak_sign", "standing_sign"},
+                {"oak_wall_sign", "wall_sign"},
+                {"dark_oak_sign", "darkoak_standing_sign"},
+                {"dark_oak_wall_sign", "darkoak_wall_sign"},
+                {"chain", "iron_chain"},
+                {"nether_bricks", "nether_brick"},
+                {"red_nether_bricks", "red_nether_brick"},
+                {"end_stone_bricks", "end_bricks"},
+                {"end_stone_brick_stairs", "end_brick_stairs"},
+                {"cobblestone_stairs", "stone_stairs"},
+                {"stone_stairs", "normal_stone_stairs"},
+                {"prismarine_brick_stairs", "prismarine_bricks_stairs"},
+                {"light_gray_glazed_terracotta", "silver_glazed_terracotta"},
+                {"jack_o_lantern", "lit_pumpkin"},
+                {"slime_block", "slime"},
+                {"sugar_cane", "reeds"},
+                {"powered_rail", "golden_rail"},
+                {"piston_head", "piston_arm_collision"},
+                {"moving_piston", "moving_block"},
+                {"rose_bush", "rose_bush"},
+                {"dead_bush", "deadbush"},
+                {"tall_seagrass", "seagrass"},
+                {"skeleton_wall_skull", "skeleton_skull"},
+                {"wither_skeleton_wall_skull", "wither_skeleton_skull"},
+                {"skull", "skeleton_skull"},
+                {"zombie_head", "zombie_head"},
+                {"stone_slab", "normal_stone_slab"},
+                {"quartz_pillar", "quartz_pillar"},
+                {"smooth_stone", "smooth_stone"},
+                {"mob_spawner", "mob_spawner"},
+                {"water_cauldron", "cauldron"},
+                {"lava_cauldron", "cauldron"},
+                {"structure_void", "structure_void"},
+                {"wall_torch", "torch"},
+                {"wall_sign", "wall_sign"},
+                {"soul_wall_torch", "soul_torch"},
+                {"redstone_wall_torch", "redstone_torch"},
+                {"wooden_door", "wooden_door"},
+                {"fence", "oak_fence"},
+                {"leaves2", "dark_oak_leaves"},
+                {"log2", "dark_oak_log"},
+                {"web", "web"},
+                {"waterlily", "waterlily"},
+                {"grass_path", "grass_path"},
+                {"melon_block", "melon_block"},
+                {"snow", "snow_layer"},
+                {"attached_melon_stem", "melon_stem"},
+                {"attached_pumpkin_stem", "pumpkin_stem"},
+                {"smooth_quartz", "smooth_quartz"},
+                {"iron_bars", "iron_bars"},
+                {"stonebrick", "stone_bricks"},
+                {"monster_egg", "infested_stone"},
+                {"planks", "oak_planks"},
+                {"carrots", "carrots"},
+                {"potatoes", "potatoes"},
+                {"beetroots", "beetroot"},
+                {"wheat", "wheat"},
+                {"rail", "rail"},
+                {"comparator", "unpowered_comparator"},
+                {"repeater", "unpowered_repeater"}};
             if (const auto it = kRename.find(n); it != kRename.end())
                 return it->second;
             // Banners and signs of every colour and wood go to the common blocks.
@@ -135,7 +197,8 @@ namespace perlite::structure {
                 return "standing_banner";
             if (EndsWith(n, "_wall_sign") && !n.contains("hanging"))
                 return n;
-            if (EndsWith(n, "_sign") && !n.contains("hanging") && !n.contains("standing") && !n.contains("wall"))
+            if (EndsWith(n, "_sign") && !n.contains("hanging") && !n.contains("standing") &&
+                !n.contains("wall"))
                 return n.substr(0, n.size() - 5) + "_standing_sign";
             if (EndsWith(n, "_bed"))
                 return "bed";
@@ -143,8 +206,10 @@ namespace perlite::structure {
                 return "flower_pot";
             if (EndsWith(n, "_slab")) {
                 static const std::unordered_map<std::string, std::string> kSlabs = {
-                    {"stone_brick_slab", "stone_brick_slab"}, {"end_stone_brick_slab", "end_stone_brick_slab"},
-                    {"prismarine_brick_slab", "prismarine_brick_slab"}, {"nether_brick_slab", "nether_brick_slab"}};
+                    {"stone_brick_slab", "stone_brick_slab"},
+                    {"end_stone_brick_slab", "end_stone_brick_slab"},
+                    {"prismarine_brick_slab", "prismarine_brick_slab"},
+                    {"nether_brick_slab", "nether_brick_slab"}};
                 if (const auto it = kSlabs.find(n); it != kSlabs.end())
                     return it->second;
             }
@@ -156,7 +221,9 @@ namespace perlite::structure {
             const std::string variant = s.Get("variant"), color = s.Get("color"), type = s.Get("type");
             if (n == "planks" || n == "double_wooden_slab" || n == "wooden_slab") {
                 const std::string wood = variant.empty() ? "oak" : variant;
-                n = n == "planks" ? wood + "_planks" : n == "wooden_slab" ? wood + "_slab" : wood + "_double_slab";
+                n = n == "planks"        ? wood + "_planks"
+                    : n == "wooden_slab" ? wood + "_slab"
+                                         : wood + "_double_slab";
                 if (n.starts_with("wooden_slab") || s.Get("half") == "top")
                     s.Set("type", "top");
             } else if (n == "log2" || n == "log") {
@@ -167,24 +234,24 @@ namespace perlite::structure {
                     s.Set("persistent", "true");
             } else if (n == "sapling") {
                 n = (type.empty() ? std::string("oak") : type) + "_sapling";
-            } else if (n == "wool" || n == "carpet" || n == "stained_glass" || n == "stained_glass_pane" || n == "concrete" ||
-                       n == "stained_hardened_clay") {
+            } else if (n == "wool" || n == "carpet" || n == "stained_glass" || n == "stained_glass_pane" ||
+                       n == "concrete" || n == "stained_hardened_clay") {
                 const std::string c = ColorName(color);
                 n = n == "stained_hardened_clay" ? c + "_terracotta" : c + "_" + n;
             } else if (n == "stonebrick") {
-                n = variant == "mossy_stonebrick" ? "mossy_stone_bricks"
-                    : variant == "cracked_stonebrick" ? "cracked_stone_bricks"
+                n = variant == "mossy_stonebrick"      ? "mossy_stone_bricks"
+                    : variant == "cracked_stonebrick"  ? "cracked_stone_bricks"
                     : variant == "chiseled_stonebrick" ? "chiseled_stone_bricks"
                                                        : "stone_bricks";
             } else if (n == "monster_egg") {
-                n = variant == "cobblestone" ? "infested_cobblestone"
-                    : variant == "stone_brick" ? "infested_stone_bricks"
-                    : variant == "mossy_brick" ? "infested_mossy_stone_bricks"
-                    : variant == "cracked_brick" ? "infested_cracked_stone_bricks"
+                n = variant == "cobblestone"      ? "infested_cobblestone"
+                    : variant == "stone_brick"    ? "infested_stone_bricks"
+                    : variant == "mossy_brick"    ? "infested_mossy_stone_bricks"
+                    : variant == "cracked_brick"  ? "infested_cracked_stone_bricks"
                     : variant == "chiseled_brick" ? "infested_chiseled_stone_bricks"
                                                   : "infested_stone";
             } else if (n == "stone" && !variant.empty()) {
-                n = variant == "smooth_andesite" ? "polished_andesite"
+                n = variant == "smooth_andesite"  ? "polished_andesite"
                     : variant == "smooth_diorite" ? "polished_diorite"
                     : variant == "smooth_granite" ? "polished_granite"
                                                   : variant;
@@ -195,15 +262,15 @@ namespace perlite::structure {
             } else if (n == "coral_block") {
                 n = variant.starts_with("dead") ? "dead_tube_coral_block" : "tube_coral_block";
             } else if (n == "double_stone_slab") {
-                n = variant == "cobblestone" ? "cobblestone_double_slab"
-                    : variant == "sandstone" ? "sandstone_double_slab"
-                    : variant == "brick" ? "brick_double_slab"
+                n = variant == "cobblestone"   ? "cobblestone_double_slab"
+                    : variant == "sandstone"   ? "sandstone_double_slab"
+                    : variant == "brick"       ? "brick_double_slab"
                     : variant == "stone_brick" ? "stone_brick_double_slab"
                                                : "smooth_stone_double_slab";
             } else if (n == "stone_slab" && !variant.empty()) {
-                n = variant == "cobblestone" ? "cobblestone_slab"
-                    : variant == "sandstone" ? "sandstone_slab"
-                    : variant == "brick" ? "brick_slab"
+                n = variant == "cobblestone"   ? "cobblestone_slab"
+                    : variant == "sandstone"   ? "sandstone_slab"
+                    : variant == "brick"       ? "brick_slab"
                     : variant == "stone_brick" ? "stone_brick_slab"
                                                : "smooth_stone_slab";
                 if (s.Get("half") == "top")
@@ -285,10 +352,12 @@ namespace perlite::structure {
                 p["torch_facing_direction"] = facing.empty() || facing == "up" ? "top" : Opposite(facing);
                 return p;
             }
-            if (n == "ladder" || n == "wall_sign" || EndsWith(n, "_wall_sign") || n == "wall_banner" || EndsWith(n, "glazed_terracotta") ||
-                n == "barrel" || n == "end_rod" || n == "chiseled_bookshelf" || n == "observer" || n == "dispenser" ||
-                n == "dropper" || n == "hopper" || n == "lightning_rod" || n == "amethyst_cluster" || n == "piston" ||
-                n == "sticky_piston" || n == "piston_arm_collision" || n == "sticky_piston_arm_collision" || n == "jigsaw") {
+            if (n == "ladder" || n == "wall_sign" || EndsWith(n, "_wall_sign") || n == "wall_banner" ||
+                EndsWith(n, "glazed_terracotta") || n == "barrel" || n == "end_rod" ||
+                n == "chiseled_bookshelf" || n == "observer" || n == "dispenser" || n == "dropper" ||
+                n == "hopper" || n == "lightning_rod" || n == "amethyst_cluster" || n == "piston" ||
+                n == "sticky_piston" || n == "piston_arm_collision" || n == "sticky_piston_arm_collision" ||
+                n == "jigsaw") {
                 if (n == "piston_arm_collision" && s.Get("type") == "sticky")
                     n = "sticky_piston_arm_collision";
                 p["facing_direction"] = std::to_string(FacingDirection(facing.empty() ? "north" : facing));
@@ -302,7 +371,9 @@ namespace perlite::structure {
             }
             if (EndsWith(n, "_button")) {
                 const std::string face = s.Get("face");
-                p["facing_direction"] = face == "floor" ? "1" : face == "ceiling" ? "0" : std::to_string(FacingDirection(facing));
+                p["facing_direction"] = face == "floor"     ? "1"
+                                        : face == "ceiling" ? "0"
+                                                            : std::to_string(FacingDirection(facing));
                 p["button_pressed_bit"] = Bit(True(s, "powered"));
                 return p;
             }
@@ -317,7 +388,10 @@ namespace perlite::structure {
             }
             if (n == "bell" || n == "grindstone") {
                 const std::string a = n == "bell" ? s.Get("attachment") : s.Get("face");
-                p["attachment"] = a == "floor" ? "standing" : a == "ceiling" ? "hanging" : a == "double_wall" ? "multiple" : "side";
+                p["attachment"] = a == "floor"         ? "standing"
+                                  : a == "ceiling"     ? "hanging"
+                                  : a == "double_wall" ? "multiple"
+                                                       : "side";
                 p["direction"] = std::to_string(LegacyDirection(facing));
                 return p;
             }
@@ -350,14 +424,16 @@ namespace perlite::structure {
                     n = n == "unpowered_repeater" ? "powered_repeater" : "powered_comparator";
                 p["minecraft:cardinal_direction"] = facing.empty() ? "north" : facing;
                 if (n.contains("repeater"))
-                    p["repeater_delay"] = std::to_string(std::max(0, std::atoi(s.Get("delay", "1").c_str()) - 1));
+                    p["repeater_delay"] =
+                        std::to_string(std::max(0, std::atoi(s.Get("delay", "1").c_str()) - 1));
                 else
                     p["output_subtract_bit"] = Bit(s.Get("mode") == "subtract");
                 return p;
             }
-            if (n == "chest" || n == "trapped_chest" || n == "ender_chest" || n == "lectern" || n == "anvil" || n == "chipped_anvil" ||
-                n == "damaged_anvil" || n == "carved_pumpkin" || n == "lit_pumpkin" || n == "pumpkin" || n == "end_portal_frame" ||
-                n == "stonecutter_block" || n == "beehive" || n == "bee_nest" || n == "crafter" || n == "vault" || n == "trial_spawner") {
+            if (n == "chest" || n == "trapped_chest" || n == "ender_chest" || n == "lectern" ||
+                n == "anvil" || n == "chipped_anvil" || n == "damaged_anvil" || n == "carved_pumpkin" ||
+                n == "lit_pumpkin" || n == "pumpkin" || n == "end_portal_frame" || n == "stonecutter_block" ||
+                n == "beehive" || n == "bee_nest" || n == "crafter" || n == "vault" || n == "trial_spawner") {
                 p["minecraft:cardinal_direction"] = facing.empty() ? "north" : facing;
                 return p;
             }
@@ -391,7 +467,8 @@ namespace perlite::structure {
                 p["facing_direction"] = attached ? std::to_string(FacingDirection(facing)) : "1";
                 return p;
             }
-            if (n == "cactus" || n == "nether_wart" || n == "fire" || n == "reeds" || n == "sweet_berry_bush") {
+            if (n == "cactus" || n == "nether_wart" || n == "fire" || n == "reeds" ||
+                n == "sweet_berry_bush") {
                 p["age"] = s.Get("age", "0");
                 return p;
             }
@@ -413,7 +490,8 @@ namespace perlite::structure {
                 return p;
             }
             if (n == "sea_pickle") {
-                p["cluster_count"] = std::to_string(std::max(0, std::atoi(s.Get("pickles", "1").c_str()) - 1));
+                p["cluster_count"] =
+                    std::to_string(std::max(0, std::atoi(s.Get("pickles", "1").c_str()) - 1));
                 p["dead_bit"] = Bit(s.Get("waterlogged") == "false");
                 return p;
             }
@@ -443,8 +521,10 @@ namespace perlite::structure {
             }
             if (n == "rail" || n == "golden_rail" || n == "detector_rail" || n == "activator_rail") {
                 static const std::unordered_map<std::string, int> kRails = {
-                    {"north_south", 0}, {"east_west", 1}, {"ascending_east", 2}, {"ascending_west", 3}, {"ascending_north", 4},
-                    {"ascending_south", 5}, {"south_east", 6}, {"south_west", 7}, {"north_west", 8}, {"north_east", 9}};
+                    {"north_south", 0},    {"east_west", 1},       {"ascending_east", 2},
+                    {"ascending_west", 3}, {"ascending_north", 4}, {"ascending_south", 5},
+                    {"south_east", 6},     {"south_west", 7},      {"north_west", 8},
+                    {"north_east", 9}};
                 const auto it = kRails.find(s.Get("shape", "north_south"));
                 p["rail_direction"] = std::to_string(it == kRails.end() ? 0 : it->second);
                 if (n != "rail")
@@ -452,12 +532,13 @@ namespace perlite::structure {
                 return p;
             }
             if (n == "vine") {
-                const int bits = (True(s, "south") ? 1 : 0) | (True(s, "west") ? 2 : 0) | (True(s, "north") ? 4 : 0) | (True(s, "east") ? 8 : 0);
+                const int bits = (True(s, "south") ? 1 : 0) | (True(s, "west") ? 2 : 0) |
+                                 (True(s, "north") ? 4 : 0) | (True(s, "east") ? 8 : 0);
                 p["vine_direction_bits"] = std::to_string(bits);
                 return p;
             }
-            if (n == "tall_grass" || n == "large_fern" || n == "sunflower" || n == "lilac" || n == "rose_bush" || n == "peony" ||
-                n == "pitcher_plant") {
+            if (n == "tall_grass" || n == "large_fern" || n == "sunflower" || n == "lilac" ||
+                n == "rose_bush" || n == "peony" || n == "pitcher_plant") {
                 p["upper_block_bit"] = Bit(half == "upper");
                 return p;
             }
@@ -579,27 +660,39 @@ namespace perlite::structure {
     JavaState MirroredZ(const JavaState& in) {
         JavaState s = in;
         const auto reflect = [](std::string v) {
-            if (v == "north") return std::string("south");
-            if (v == "south") return std::string("north");
+            if (v == "north")
+                return std::string("south");
+            if (v == "south")
+                return std::string("north");
             return v;
         };
         for (auto& [key, value] : s.props) {
-            if (key == "facing" || key == "horizontal_facing") value = reflect(value);
-            else if (key == "rotation") value = std::to_string((8 - std::atoi(value.c_str())) & 15);
+            if (key == "facing" || key == "horizontal_facing")
+                value = reflect(value);
+            else if (key == "rotation")
+                value = std::to_string((8 - std::atoi(value.c_str())) & 15);
             else if (key == "orientation") {
                 const size_t u = value.find('_');
-                if (u != std::string::npos) value = reflect(value.substr(0,u)) + "_" + reflect(value.substr(u+1));
+                if (u != std::string::npos)
+                    value = reflect(value.substr(0, u)) + "_" + reflect(value.substr(u + 1));
             } else if (key == "shape" && s.name.contains("rail")) {
-                if (value.starts_with("ascending_")) value = "ascending_" + reflect(value.substr(10));
-                else if (value.starts_with("north_") && value != "north_south") value = "south_" + value.substr(6);
-                else if (value.starts_with("south_")) value = "north_" + value.substr(6);
-            } else if (key == "hinge" || (key == "type" && s.name.contains("chest")) || (key == "shape" && s.name.contains("stairs"))) {
-                if (value.ends_with("left")) value.replace(value.size()-4,4,"right");
-                else if (value.ends_with("right")) value.replace(value.size()-5,5,"left");
+                if (value.starts_with("ascending_"))
+                    value = "ascending_" + reflect(value.substr(10));
+                else if (value.starts_with("north_") && value != "north_south")
+                    value = "south_" + value.substr(6);
+                else if (value.starts_with("south_"))
+                    value = "north_" + value.substr(6);
+            } else if (key == "hinge" || (key == "type" && s.name.contains("chest")) ||
+                       (key == "shape" && s.name.contains("stairs"))) {
+                if (value.ends_with("left"))
+                    value.replace(value.size() - 4, 4, "right");
+                else if (value.ends_with("right"))
+                    value.replace(value.size() - 5, 5, "left");
             }
         }
         if (!in.Get("north").empty() && !in.Get("south").empty()) {
-            s.Set("north",in.Get("south")); s.Set("south",in.Get("north"));
+            s.Set("north", in.Get("south"));
+            s.Set("south", in.Get("north"));
         }
         return s;
     }
@@ -648,7 +741,9 @@ namespace perlite::structure {
         return s;
     }
 
-    std::string BedrockText(const JavaState& state) { return Translate(state); }
+    std::string BedrockText(const JavaState& state) {
+        return Translate(state);
+    }
 
     uint16_t ToBedrock(const JavaState& state) {
         static std::mutex mutex;

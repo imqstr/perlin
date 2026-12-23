@@ -30,7 +30,8 @@ namespace perlite::vanilla {
             return SinTable()[static_cast<size_t>(static_cast<int64_t>(v * 10430.378350470453) & 0xFFFF)];
         }
         float MthCos(double v) {
-            return SinTable()[static_cast<size_t>(static_cast<int64_t>(v * 10430.378350470453 + 16384.0) & 0xFFFF)];
+            return SinTable()[static_cast<size_t>(static_cast<int64_t>(v * 10430.378350470453 + 16384.0) &
+                                                  0xFFFF)];
         }
         int FloorD(double v) {
             const int i = static_cast<int>(v);
@@ -39,8 +40,12 @@ namespace perlite::vanilla {
 
         class Lcg {
         public:
-            explicit Lcg(int64_t seed) { SetSeed(seed); }
-            void SetSeed(int64_t seed) { s = (static_cast<uint64_t>(seed) ^ 0x5DEECE66Dull) & kMask; }
+            explicit Lcg(int64_t seed) {
+                SetSeed(seed);
+            }
+            void SetSeed(int64_t seed) {
+                s = (static_cast<uint64_t>(seed) ^ 0x5DEECE66Dull) & kMask;
+            }
             int Next(int bits) {
                 s = (s * 0x5DEECE66Dull + 0xBull) & kMask;
                 return static_cast<int>(static_cast<int32_t>(static_cast<uint32_t>(s >> (48 - bits))));
@@ -60,13 +65,16 @@ namespace perlite::vanilla {
                 const int64_t lo = static_cast<int64_t>(Next(32));
                 return static_cast<int64_t>(static_cast<uint64_t>(hi) << 32) + lo;
             }
-            float NextFloat() { return static_cast<float>(Next(24)) * 5.9604645E-8f; }
+            float NextFloat() {
+                return static_cast<float>(Next(24)) * 5.9604645E-8f;
+            }
             void SetLargeFeatureSeed(int64_t seed, int x, int z) {
                 SetSeed(seed);
                 const int64_t a = NextLong(), b = NextLong();
-                SetSeed(static_cast<int64_t>((static_cast<uint64_t>(static_cast<int64_t>(x)) * static_cast<uint64_t>(a)) ^
-                                             (static_cast<uint64_t>(static_cast<int64_t>(z)) * static_cast<uint64_t>(b)) ^
-                                             static_cast<uint64_t>(seed)));
+                SetSeed(static_cast<int64_t>(
+                    (static_cast<uint64_t>(static_cast<int64_t>(x)) * static_cast<uint64_t>(a)) ^
+                    (static_cast<uint64_t>(static_cast<int64_t>(z)) * static_cast<uint64_t>(b)) ^
+                    static_cast<uint64_t>(seed)));
             }
 
         private:
@@ -137,14 +145,16 @@ namespace perlite::vanilla {
         };
 
         template <class Skip>
-        void Ellipsoid(int chunkX, int chunkZ, double x, double y, double z, double hr, double vr, Mask& out, const Skip& skip) {
+        void Ellipsoid(int chunkX, int chunkZ, double x, double y, double z, double hr, double vr, Mask& out,
+                       const Skip& skip) {
             const double centerX = chunkX * 16 + 8, centerZ = chunkZ * 16 + 8;
             const double maxDelta = 16.0 + hr * 2.0;
             if (std::abs(x - centerX) > maxDelta || std::abs(z - centerZ) > maxDelta)
                 return;
             const int minX = chunkX * 16, minZ = chunkZ * 16;
             const int x0 = std::max(FloorD(x - hr) - minX - 1, 0), x1 = std::min(FloorD(x + hr) - minX, 15);
-            const int y0 = std::max(FloorD(y - vr) - 1, t_maskMinY), y1 = std::min(FloorD(y + vr) + 1, t_maskMaxY);
+            const int y0 = std::max(FloorD(y - vr) - 1, t_maskMinY),
+                      y1 = std::min(FloorD(y + vr) + 1, t_maskMaxY);
             const int z0 = std::max(FloorD(z - hr) - minZ - 1, 0), z1 = std::min(FloorD(z + hr) - minZ, 15);
             for (int xi = x0; xi <= x1; xi++) {
                 const double xd = (static_cast<double>(minX + xi) + 0.5 - x) / hr;
@@ -174,8 +184,8 @@ namespace perlite::vanilla {
             int chunkX, chunkZ;
             Mask& mask;
 
-            void Tunnel(int64_t seed, double x, double y, double z, double hMul, double vMul, float thickness, float hRot,
-                        float vRot, int step, int dist, double yScale, double floor) {
+            void Tunnel(int64_t seed, double x, double y, double z, double hMul, double vMul, float thickness,
+                        float hRot, float vRot, int step, int dist, double yScale, double floor) {
                 Lcg random(seed);
                 const int split = random.NextInt(dist / 2) + dist / 4;
                 const bool steep = random.NextInt(6) == 0;
@@ -184,8 +194,11 @@ namespace perlite::vanilla {
                     return yd <= floor || xd * xd + yd * yd + zd * zd >= 1.0;
                 };
                 for (int current = step; current < dist; current++) {
-                    const double hr = 1.5 + static_cast<double>(
-                                                MthSin(static_cast<double>(kPiF * static_cast<float>(current) / static_cast<float>(dist))) * thickness);
+                    const double hr =
+                        1.5 +
+                        static_cast<double>(MthSin(static_cast<double>(kPiF * static_cast<float>(current) /
+                                                                       static_cast<float>(dist))) *
+                                            thickness);
                     const double vr = hr * yScale;
                     const float cosX = MthCos(static_cast<double>(vRot));
                     x += static_cast<double>(MthCos(static_cast<double>(hRot)) * cosX);
@@ -201,10 +214,12 @@ namespace perlite::vanilla {
                     if (current == split && thickness > 1.0f) {
                         const int64_t s1 = random.NextLong();
                         const float t1 = random.NextFloat() * 0.5f + 0.5f;
-                        Tunnel(s1, x, y, z, hMul, vMul, t1, hRot - 1.5707964f, vRot / 3.0f, current, dist, 1.0, floor);
+                        Tunnel(s1, x, y, z, hMul, vMul, t1, hRot - 1.5707964f, vRot / 3.0f, current, dist,
+                               1.0, floor);
                         const int64_t s2 = random.NextLong();
                         const float t2 = random.NextFloat() * 0.5f + 0.5f;
-                        Tunnel(s2, x, y, z, hMul, vMul, t2, hRot + 1.5707964f, vRot / 3.0f, current, dist, 1.0, floor);
+                        Tunnel(s2, x, y, z, hMul, vMul, t2, hRot + 1.5707964f, vRot / 3.0f, current, dist,
+                               1.0, floor);
                         return;
                     }
                     if (random.NextInt(4) == 0)
@@ -266,13 +281,14 @@ namespace perlite::vanilla {
                 const float vRot = Sample(c.verticalRotation, random);
                 const double yScale = static_cast<double>(Sample(c.yScale, random));
                 const float thickness = Sample(c.thickness, random);
-                const int distance = static_cast<int>(static_cast<float>(maxDistance) * Sample(c.distanceFactor, random));
+                const int distance =
+                    static_cast<int>(static_cast<float>(maxDistance) * Sample(c.distanceFactor, random));
                 const int64_t seed = random.NextLong();
                 Carve(seed, x, static_cast<double>(y), z, thickness, hRot, vRot, 0, distance, yScale);
             }
 
-            void Carve(int64_t seed, double x, double y, double z, float thickness, float hRot, float vRot, int step,
-                       int distance, double yScale) {
+            void Carve(int64_t seed, double x, double y, double z, float thickness, float hRot, float vRot,
+                       int step, int distance, double yScale) {
                 Lcg random(seed);
                 std::vector<float> widths(static_cast<size_t>(kHeight));
                 float factor = 1.0f;
@@ -284,18 +300,25 @@ namespace perlite::vanilla {
                 float yRota = 0.0f, xRota = 0.0f;
                 const auto skip = [&widths](double xd, double yd, double zd, int wy) {
                     const int index = wy - kMinY;
-                    return (xd * xd + zd * zd) * static_cast<double>(widths[static_cast<size_t>(index - 1)]) + yd * yd / 6.0 >= 1.0;
+                    return (xd * xd + zd * zd) * static_cast<double>(widths[static_cast<size_t>(index - 1)]) +
+                               yd * yd / 6.0 >=
+                           1.0;
                 };
                 for (int current = step; current < distance; current++) {
                     double hr = 1.5 + static_cast<double>(
-                                          MthSin(static_cast<double>(static_cast<float>(current) * kPiF / static_cast<float>(distance))) * thickness);
+                                          MthSin(static_cast<double>(static_cast<float>(current) * kPiF /
+                                                                     static_cast<float>(distance))) *
+                                          thickness);
                     double vr = hr * yScale;
                     hr *= static_cast<double>(Sample(c.horizontalFactor, random));
                     const float multiplier =
-                        1.0f - std::abs(0.5f - static_cast<float>(current) / static_cast<float>(distance)) * 2.0f;
+                        1.0f -
+                        std::abs(0.5f - static_cast<float>(current) / static_cast<float>(distance)) * 2.0f;
                     const float f = c.verticalDefault + c.verticalCenter * multiplier;
-                    vr = static_cast<double>(f) * vr * static_cast<double>(random.NextFloat() * (1.0f - 0.75f) + 0.75f);
-                    const float xc = MthCos(static_cast<double>(vRot)), xs = MthSin(static_cast<double>(vRot));
+                    vr = static_cast<double>(f) * vr *
+                         static_cast<double>(random.NextFloat() * (1.0f - 0.75f) + 0.75f);
+                    const float xc = MthCos(static_cast<double>(vRot)),
+                                xs = MthSin(static_cast<double>(vRot));
                     x += static_cast<double>(MthCos(static_cast<double>(hRot)) * xc);
                     y += static_cast<double>(xs);
                     z += static_cast<double>(MthSin(static_cast<double>(hRot)) * xc);
@@ -320,8 +343,9 @@ namespace perlite::vanilla {
         return Load(pack, seed, {"cave", "cave_extra_underground", "canyon"}, kMinY, kHeight);
     }
 
-    std::unique_ptr<VanillaCarvers> VanillaCarvers::Load(const DataPack& pack, int64_t seed, const std::vector<std::string>& names,
-                                                         int minY, int height) {
+    std::unique_ptr<VanillaCarvers> VanillaCarvers::Load(const DataPack& pack, int64_t seed,
+                                                         const std::vector<std::string>& names, int minY,
+                                                         int height) {
         std::unique_ptr<VanillaCarvers> out(new VanillaCarvers());
         out->seed = seed;
         out->genMinY = minY;
@@ -424,9 +448,8 @@ namespace perlite::vanilla {
                         if (!hasGrass || wy - 1 < kMinY || col[wy - 1 - kMinY] != dirt || !materials)
                             continue;
                         uint16_t top_material;
-                        if (materials->TopMaterial(chunkX, chunkZ, x, z, wy - 1, biomes, blocks, s != Sub::Air,
-                                                   temperature, biomeAt,
-                                                   top_material))
+                        if (materials->TopMaterial(chunkX, chunkZ, x, z, wy - 1, biomes, blocks,
+                                                   s != Sub::Air, temperature, biomeAt, top_material))
                             col[wy - 1 - kMinY] = top_material;
                     }
                     y = top + 1;

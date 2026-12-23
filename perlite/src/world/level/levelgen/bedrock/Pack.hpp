@@ -18,14 +18,22 @@ namespace perlite::bedrock {
 
         // The "components" object of a biome document by its pack name, or null.
         const json::Value* BiomeComponents(const std::string& pack) const;
-        const std::string& Folder() const { return folder; }
-        const std::map<std::string, json::Value>& Features() const { return features; }
-        const std::map<std::string, json::Value>& FeatureRules() const { return featureRules; }
-        const std::map<std::string, json::Value>& SpawnRuleDocuments() const { return spawnRules; }
+        const std::string& Folder() const {
+            return folder;
+        }
+        const std::map<std::string, json::Value>& Features() const {
+            return features;
+        }
+        const std::map<std::string, json::Value>& FeatureRules() const {
+            return featureRules;
+        }
+        const std::map<std::string, json::Value>& SpawnRuleDocuments() const {
+            return spawnRules;
+        }
 
     private:
         std::string folder;
-        std::map<std::string, json::Value> biomes;  // pack name -> whole document
+        std::map<std::string, json::Value> biomes; // pack name -> whole document
         std::map<std::string, json::Value> features;
         std::map<std::string, json::Value> featureRules;
         std::map<std::string, json::Value> spawnRules;

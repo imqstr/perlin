@@ -49,7 +49,9 @@ int main() {
     std::vector<uint8_t> out;
     CHECK(plain.Open(std::span<const uint8_t>(buf.data(), size), out));
     uint32_t seen = 0;
-    BatchCodec::Split(out, [&](uint32_t id, std::span<const uint8_t>) { seen = id; });
+    BatchCodec::Split(out, [&](uint32_t id, std::span<const uint8_t>) {
+        seen = id;
+    });
     CHECK(seen == proto::NetworkSettingsPacket::kId);
 
     perlite_conn* second = perlite_connect_loopback(server);

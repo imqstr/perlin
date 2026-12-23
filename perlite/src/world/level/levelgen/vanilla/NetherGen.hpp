@@ -8,7 +8,9 @@
 #include <vector>
 #include "world/level/levelgen/bedrock/Random.hpp"
 
-namespace perlite::bedrock { class SurfaceSimplex; }
+namespace perlite::bedrock {
+    class SurfaceSimplex;
+}
 
 namespace perlite::vanilla {
     // Shared legacy Perlin octave used by the dimension density grids.
@@ -17,8 +19,8 @@ namespace perlite::vanilla {
         std::array<int, 512> perm{};
         explicit LegacyDimensionOctave(bedrock::MersenneTwister& random, bool reverseOrigin = false);
         float Sample(float x, float y, float z) const;
-        void Add(std::span<float> out, int width, int height, int cx, int cz,
-                 float horizontal, float vertical, float frequency) const;
+        void Add(std::span<float> out, int width, int height, int cx, int cz, float horizontal,
+                 float vertical, float frequency) const;
     };
     // Bedrock's legacy Nether density grid. One MT stream initializes both 16-octave
     // limit stacks and the 8-octave blend stack. Coordinates are sampled on 4x8x4 cells.
@@ -47,6 +49,7 @@ namespace perlite::vanilla {
         float At(int x, int y, int z) const;
         // Raw island field at 8-block terrain cell coordinates, [-100, 80].
         float IslandHeight(int cellX, int cellZ) const;
+
     private:
         static constexpr int kGridWidth = 3, kGridHeight = 33;
         using Grid = std::array<float, kGridWidth * kGridWidth * kGridHeight>;
@@ -62,6 +65,7 @@ namespace perlite::vanilla {
     public:
         explicit LegacyNetherClimate(int64_t seed);
         std::array<float, 2> At(int x, int z) const;
+
     private:
         std::array<std::vector<LegacyDimensionOctave>, 2> fields;
     };
@@ -74,75 +78,88 @@ namespace perlite::vanilla {
 
     // Forest material pass runs against the unmodified density column. Bedrock
     // is stamped separately; roofThickness identifies the first cell below it.
-    void ApplyNetherForestSurface(std::span<const uint16_t, 128> substrate,
-                                  std::span<uint16_t, 128> out, uint16_t foundation,
-                                  uint16_t lava, uint16_t top, uint8_t roofThickness);
+    void ApplyNetherForestSurface(std::span<const uint16_t, 128> substrate, std::span<uint16_t, 128> out,
+                                  uint16_t foundation, uint16_t lava, uint16_t top, uint8_t roofThickness);
     // Capped biomes select floor and ceiling materials independently and
     // apply variable-depth caps against the unmodified density column.
-    void ApplyNetherCappedSurface(std::span<const uint16_t, 128> substrate,
-                                  std::span<uint16_t, 128> out, uint16_t foundation,
-                                  uint16_t floor, uint16_t ceiling, int floorDepth,
+    void ApplyNetherCappedSurface(std::span<const uint16_t, 128> substrate, std::span<uint16_t, 128> out,
+                                  uint16_t foundation, uint16_t floor, uint16_t ceiling, int floorDepth,
                                   int ceilingDepth, bool beach, uint16_t gravel, int seaLevel);
 
     // Built-in legacy features share a chunk-seeded MT stream. The visitor
     // must consume shape draws even when its output lies outside the target.
-    enum class NetherLegacyFeature { OpenSpring, Fire, Glowstone, BrownMushroom, RedMushroom,
-                                     Gold, Quartz, ClosedSpring, Magma, Gravel, Blackstone };
-    template<class Visitor>
-    void NetherLegacyFeatureSchedule(int64_t seed, int cx, int cz, Visitor&& visit) {
+    enum class NetherLegacyFeature {
+        OpenSpring,
+        Fire,
+        Glowstone,
+        BrownMushroom,
+        RedMushroom,
+        Gold,
+        Quartz,
+        ClosedSpring,
+        Magma,
+        Gravel,
+        Blackstone
+    };
+    template <class Visitor> void NetherLegacyFeatureSchedule(int64_t seed, int cx, int cz, Visitor&& visit) {
         const auto level = static_cast<uint32_t>(bedrock::LevelSeed32(seed));
-        bedrock::MersenneTwister r(bedrock::DecorationSeed(level,bedrock::LargeFeatureMultipliers(level),cx,cz));
+        bedrock::MersenneTwister r(
+            bedrock::DecorationSeed(level, bedrock::LargeFeatureMultipliers(level), cx, cz));
         using F = NetherLegacyFeature;
-        auto scatter = [&](F kind,int count,int offset,int bottom,int range,int size=0) {
-            for(int i=0;i<count;++i) {
-                const int x=cx*16+offset+r.NextInt(16);
-                const int y=bottom+r.NextInt(range);
-                const int z=cz*16+offset+r.NextInt(16);
-                visit(kind,x,y,z,size,r);
+        auto scatter = [&](F kind, int count, int offset, int bottom, int range, int size = 0) {
+            for (int i = 0; i < count; ++i) {
+                const int x = cx * 16 + offset + r.NextInt(16);
+                const int y = bottom + r.NextInt(range);
+                const int z = cz * 16 + offset + r.NextInt(16);
+                visit(kind, x, y, z, size, r);
             }
         };
-        scatter(F::OpenSpring,8,8,4,120);
-        const int fire=r.NextInt(r.NextInt(10)+1)+1;
-        scatter(F::Fire,fire,8,4,120);
-        const int glow=r.NextInt(r.NextInt(10)+1);
-        scatter(F::Glowstone,glow,8,4,120);
-        scatter(F::Glowstone,10,8,0,128);
-        if(r.NextInt(1)==0) scatter(F::BrownMushroom,1,8,0,128);
-        if(r.NextInt(1)==0) scatter(F::RedMushroom,1,8,0,128);
-        scatter(F::Gold,10,0,10,108,10);
-        scatter(F::Quartz,16,0,10,108,14);
-        scatter(F::ClosedSpring,16,0,10,108);
-        scatter(F::Magma,9,0,23,14,28);
-        scatter(F::Gravel,2,0,5,32,33);
-        scatter(F::Blackstone,2,0,5,32,33);
+        scatter(F::OpenSpring, 8, 8, 4, 120);
+        const int fire = r.NextInt(r.NextInt(10) + 1) + 1;
+        scatter(F::Fire, fire, 8, 4, 120);
+        const int glow = r.NextInt(r.NextInt(10) + 1);
+        scatter(F::Glowstone, glow, 8, 4, 120);
+        scatter(F::Glowstone, 10, 8, 0, 128);
+        if (r.NextInt(1) == 0)
+            scatter(F::BrownMushroom, 1, 8, 0, 128);
+        if (r.NextInt(1) == 0)
+            scatter(F::RedMushroom, 1, 8, 0, 128);
+        scatter(F::Gold, 10, 0, 10, 108, 10);
+        scatter(F::Quartz, 16, 0, 10, 108, 14);
+        scatter(F::ClosedSpring, 16, 0, 10, 108);
+        scatter(F::Magma, 9, 0, 23, 14, 28);
+        scatter(F::Gravel, 2, 0, 5, 32, 33);
+        scatter(F::Blackstone, 2, 0, 5, 32, 33);
     }
 
     // Ancient debris is scattered after a fresh decoration seed and the
     // biome's legacy decoration calls. The sparse-ore feature attempts up to
     // three candidates via independent, increasingly long cardinal walks.
     struct NetherDebrisCluster {
-        std::array<int,3> origin{};
-        std::array<std::array<int,3>,3> candidates{};
+        std::array<int, 3> origin{};
+        std::array<std::array<int, 3>, 3> candidates{};
         int count = 0;
     };
-    template<class Visitor>
+    template <class Visitor>
     void NetherDebrisSchedule(int64_t seed, int cx, int cz, int biomeDraws, Visitor&& visit) {
         const auto level = static_cast<uint32_t>(bedrock::LevelSeed32(seed));
-        bedrock::MersenneTwister r(bedrock::DecorationSeed(level,bedrock::LargeFeatureMultipliers(level),cx,cz));
+        bedrock::MersenneTwister r(
+            bedrock::DecorationSeed(level, bedrock::LargeFeatureMultipliers(level), cx, cz));
         r.Skip(biomeDraws);
-        constexpr std::array<std::array<int,3>,6> directions{{
-            {0,-1,0},{0,1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}}};
-        for (int i=0; i<5; ++i) {
+        constexpr std::array<std::array<int, 3>, 6> directions{
+            {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}};
+        for (int i = 0; i < 5; ++i) {
             NetherDebrisCluster c;
-            c.origin = {cx*16+r.NextInt(16),8+r.NextInt(i<2?16:112),cz*16+r.NextInt(16)};
-            c.count = r.NextInt(i<2?4:3);
-            for (int j=0; j<c.count; ++j) {
+            c.origin = {cx * 16 + r.NextInt(16), 8 + r.NextInt(i < 2 ? 16 : 112), cz * 16 + r.NextInt(16)};
+            c.count = r.NextInt(i < 2 ? 4 : 3);
+            for (int j = 0; j < c.count; ++j) {
                 auto pos = c.origin;
-                for (int step=0; step<2*j; ++step) {
-                    const auto& d=directions[r.NextInt(6)];
-                    for (int axis=0; axis<3; ++axis) pos[axis]+=d[axis];
+                for (int step = 0; step < 2 * j; ++step) {
+                    const auto& d = directions[r.NextInt(6)];
+                    for (int axis = 0; axis < 3; ++axis)
+                        pos[axis] += d[axis];
                 }
-                c.candidates[j]=pos;
+                c.candidates[j] = pos;
             }
             visit(c);
         }
@@ -151,5 +168,6 @@ namespace perlite::vanilla {
     // The nether's features in one chunk: fire, glowstone, the ores (quartz, gold, magma, ancient
     // debris, gravel, blackstone, soul sand), lava springs, mushrooms, the fungus forests with their
     // roots and vines, and basalt. `region` holds the undecorated chunks around (see Generator.hpp).
-    void DecorateNether(int64_t seed, int chunkX, int chunkZ, const ChunkColumn* const region[], ChunkColumn& out);
+    void DecorateNether(int64_t seed, int chunkX, int chunkZ, const ChunkColumn* const region[],
+                        ChunkColumn& out);
 }

@@ -28,7 +28,8 @@ namespace perlite::structure {
     // BDS 1.26.66.1: the two offsets and type share the same region RNG.
     // Confirmed by 32 distinct /locate observations across seeds 1 and 42.
     NetherComplexCandidate NetherComplexInRegion(int64_t seed, int regionX, int regionZ) {
-        bedrock::MersenneTwister random(bedrock::RegionSeed(static_cast<uint32_t>(seed), regionX, regionZ, 30084232));
+        bedrock::MersenneTwister random(
+            bedrock::RegionSeed(static_cast<uint32_t>(seed), regionX, regionZ, 30084232));
         const int x = random.NextInt(26), z = random.NextInt(26);
         return {regionX * 30 + x, regionZ * 30 + z, random.NextInt(6) < 2};
     }
@@ -51,14 +52,15 @@ namespace perlite::structure {
         const char* startJigsaw = nullptr;
         int depth = 0;
         int startY = 0;
-        bool project = false;       // start height is measured from the surface
+        bool project = false; // start height is measured from the surface
         int maxDistance = 80;
         bool expansion = false;
         std::vector<std::string_view> biomes;
         int adaptation = 0;
         int weight = 1;
         // Kind::Code: builds the pieces (CodeStructures.hpp).
-        std::function<bool(vanilla::WorldRandom&, const WorldProbe&, const TemplateStore*, int, int, Start&)> build;
+        std::function<bool(vanilla::WorldRandom&, const WorldProbe&, const TemplateStore*, int, int, Start&)>
+            build;
     };
 
     struct StructureGenerator::Set {
@@ -67,7 +69,8 @@ namespace perlite::structure {
         int spacing, separation, salt;
         bool triangular = false;
         float frequency = 1.0f;
-        int frequencyMethod = 0; // 0 default, 1 outposts, 2 buried treasure, 3 mineshafts (the game's legacy rules)
+        int frequencyMethod =
+            0; // 0 default, 1 outposts, 2 buried treasure, 3 mineshafts (the game's legacy rules)
         const Set* exclusion = nullptr;
         int exclusionChunks = 0;
         std::vector<Def> structures;
@@ -83,10 +86,11 @@ namespace perlite::structure {
         const std::vector<Set>& Sets() {
             static const std::vector<Set> sets = [] {
                 std::vector<Set> s;
-                const std::vector<std::string_view> outpostBiomes = {"desert", "plains", "savanna", "snowy_plains", "taiga", "meadow",
-                                                                     "frozen_peaks", "jagged_peaks", "stony_peaks", "snowy_slopes",
-                                                                     "grove", "cherry_grove"};
-                const auto village = [](const char* name, const char* type, std::vector<std::string_view> biomes) {
+                const std::vector<std::string_view> outpostBiomes = {
+                    "desert",       "plains",       "savanna",     "snowy_plains", "taiga", "meadow",
+                    "frozen_peaks", "jagged_peaks", "stony_peaks", "snowy_slopes", "grove", "cherry_grove"};
+                const auto village = [](const char* name, const char* type,
+                                        std::vector<std::string_view> biomes) {
                     Def d{name, Kind::Jigsaw, {std::string("village/") + type + "/town_centers"}};
                     d.depth = 6;
                     d.project = true;
@@ -95,33 +99,62 @@ namespace perlite::structure {
                     d.adaptation = 1;
                     return d;
                 };
-                s.push_back({"villages", kOverworld, 34, 8, 10387312, false, 1.0f, 0, nullptr, 0,
-                             {village("village_plains", "plains", {"plains", "meadow"}), village("village_desert", "desert", {"desert"}),
+                s.push_back({"villages",
+                             kOverworld,
+                             34,
+                             8,
+                             10387312,
+                             false,
+                             1.0f,
+                             0,
+                             nullptr,
+                             0,
+                             {village("village_plains", "plains", {"plains", "meadow"}),
+                              village("village_desert", "desert", {"desert"}),
                               village("village_savanna", "savanna", {"savanna"}),
-                              village("village_snowy", "snowy", {"snowy_plains"}), village("village_taiga", "taiga", {"taiga"})}});
+                              village("village_snowy", "snowy", {"snowy_plains"}),
+                              village("village_taiga", "taiga", {"taiga"})}});
                 {
                     Def d{"pillager_outpost", Kind::Outpost, {"pillageroutpost/watchtower"}};
                     d.biomes = outpostBiomes;
                     d.adaptation = 1;
-                    s.push_back({"pillager_outposts", kOverworld, 32, 8, 165745296, false, 0.2f, 1, nullptr, 10, {d}});
+                    s.push_back({"pillager_outposts",
+                                 kOverworld,
+                                 32,
+                                 8,
+                                 165745296,
+                                 false,
+                                 0.2f,
+                                 1,
+                                 nullptr,
+                                 10,
+                                 {d}});
                 }
                 {
-                    Def d{"ancient_city", Kind::Jigsaw, {"ancient_city/city_center"}, "minecraft:city_anchor"};
+                    Def d{
+                        "ancient_city", Kind::Jigsaw, {"ancient_city/city_center"}, "minecraft:city_anchor"};
                     d.depth = 7;
                     d.startY = -27;
                     d.maxDistance = 116;
                     d.biomes = {"deep_dark"};
                     d.adaptation = 1;
-                    s.push_back({"ancient_cities", kOverworld, 24, 8, 20083232, false, 1.0f, 0, nullptr, 0, {d}});
+                    s.push_back(
+                        {"ancient_cities", kOverworld, 24, 8, 20083232, false, 1.0f, 0, nullptr, 0, {d}});
                 }
                 {
                     Def d{"trail_ruins", Kind::Jigsaw, {"trail_ruins/tower"}};
                     d.depth = 7;
                     d.startY = -15;
                     d.project = true;
-                    d.biomes = {"taiga", "snowy_taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga", "old_growth_birch_forest", "jungle"};
+                    d.biomes = {"taiga",
+                                "snowy_taiga",
+                                "old_growth_pine_taiga",
+                                "old_growth_spruce_taiga",
+                                "old_growth_birch_forest",
+                                "jungle"};
                     d.adaptation = 2;
-                    s.push_back({"trail_ruins", kOverworld, 34, 8, 83469867, false, 1.0f, 0, nullptr, 0, {d}});
+                    s.push_back(
+                        {"trail_ruins", kOverworld, 34, 8, 83469867, false, 1.0f, 0, nullptr, 0, {d}});
                 }
                 {
                     Def d{"igloo", Kind::Single, {"igloo/igloo_top_trapdoor", "igloo/igloo_top_no_trapdoor"}};
@@ -130,26 +163,44 @@ namespace perlite::structure {
                 }
                 {
                     Def d{"shipwreck", Kind::Single, {"shipwreck"}};
-                    d.biomes = {"ocean", "deep_ocean", "cold_ocean", "deep_cold_ocean", "lukewarm_ocean", "deep_lukewarm_ocean",
-                                "warm_ocean", "frozen_ocean", "deep_frozen_ocean", "beach", "snowy_beach"};
-                    s.push_back({"shipwrecks", kOverworld, 24, 4, 165745295, false, 1.0f, 0, nullptr, 0, {d}});
+                    d.biomes = {"ocean",           "deep_ocean",     "cold_ocean",
+                                "deep_cold_ocean", "lukewarm_ocean", "deep_lukewarm_ocean",
+                                "warm_ocean",      "frozen_ocean",   "deep_frozen_ocean",
+                                "beach",           "snowy_beach"};
+                    s.push_back(
+                        {"shipwrecks", kOverworld, 24, 4, 165745295, false, 1.0f, 0, nullptr, 0, {d}});
                 }
                 {
                     Def d{"ocean_ruin", Kind::Single, {"ruin"}};
-                    d.biomes = {"ocean", "deep_ocean", "cold_ocean", "deep_cold_ocean", "lukewarm_ocean", "deep_lukewarm_ocean",
-                                "warm_ocean", "frozen_ocean", "deep_frozen_ocean"};
-                    s.push_back({"ocean_ruins", kOverworld, 20, 8, 14357621, false, 1.0f, 0, nullptr, 0, {d}});
+                    d.biomes = {"ocean",           "deep_ocean",     "cold_ocean",
+                                "deep_cold_ocean", "lukewarm_ocean", "deep_lukewarm_ocean",
+                                "warm_ocean",      "frozen_ocean",   "deep_frozen_ocean"};
+                    s.push_back(
+                        {"ocean_ruins", kOverworld, 20, 8, 14357621, false, 1.0f, 0, nullptr, 0, {d}});
                 }
                 {
                     Def d{"ruined_portal", Kind::Single, {"ruined_portal"}};
-                    s.push_back({"ruined_portals", kOverworld, 40, 15, 34222645, false, 1.0f, 0, nullptr, 0, {d}});
+                    s.push_back(
+                        {"ruined_portals", kOverworld, 40, 15, 34222645, false, 1.0f, 0, nullptr, 0, {d}});
                     Def n = d;
                     n.name = "ruined_portal_nether";
-                    s.push_back({"ruined_portals_nether", kNether, 40, 15, 34222645, false, 1.0f, 0, nullptr, 0, {n}});
+                    s.push_back({"ruined_portals_nether",
+                                 kNether,
+                                 40,
+                                 15,
+                                 34222645,
+                                 false,
+                                 1.0f,
+                                 0,
+                                 nullptr,
+                                 0,
+                                 {n}});
                 }
                 {
-                    Def d{"bastion_remnant", Kind::Jigsaw,
-                          {"bastion/bridge/starting_pieces/entrance_base", "bastion/treasure/big_air_full", "bastion/hoglin_stable/air_base", "bastion/units/air_base"}};
+                    Def d{"bastion_remnant",
+                          Kind::Jigsaw,
+                          {"bastion/bridge/starting_pieces/entrance_base", "bastion/treasure/big_air_full",
+                           "bastion/hoglin_stable/air_base", "bastion/units/air_base"}};
                     d.depth = 15;
                     d.startY = 33;
                     d.biomes = {"nether_wastes", "soul_sand_valley", "warped_forest", "crimson_forest"};
@@ -157,38 +208,150 @@ namespace perlite::structure {
                     // Both types share the native regional placement and type draw.
                     Def fortress{"fortress", Kind::Code, {}};
                     fortress.weight = 2;
-                    fortress.biomes = {"nether_wastes", "soul_sand_valley", "warped_forest", "crimson_forest", "basalt_deltas"};
-                    fortress.build = [](vanilla::WorldRandom& r, const WorldProbe& p, const TemplateStore*, int x, int z, Start& st) {
+                    fortress.biomes = {"nether_wastes", "soul_sand_valley", "warped_forest", "crimson_forest",
+                                       "basalt_deltas"};
+                    fortress.build = [](vanilla::WorldRandom& r, const WorldProbe& p, const TemplateStore*,
+                                        int x, int z, Start& st) {
                         return BuildFortress(r, p, x, z, st);
                     };
-                    s.push_back({"nether_complexes", kNether, 30, 4, 30084232, false, 1.0f, 0, nullptr, 0, {d, fortress}});
+                    s.push_back({"nether_complexes",
+                                 kNether,
+                                 30,
+                                 4,
+                                 30084232,
+                                 false,
+                                 1.0f,
+                                 0,
+                                 nullptr,
+                                 0,
+                                 {d, fortress}});
                 }
                 const auto code = [](const char* name, auto fn) {
                     Def d{name, Kind::Code, {}};
-                    d.build = [fn](vanilla::WorldRandom& r, const WorldProbe& p, const TemplateStore* st, int x, int z, Start& out) {
+                    d.build = [fn](vanilla::WorldRandom& r, const WorldProbe& p, const TemplateStore* st,
+                                   int x, int z, Start& out) {
                         return fn(r, p, st, x, z, out);
                     };
                     return d;
                 };
-                s.push_back({"desert_pyramids", kOverworld, 32, 8, 14357617, false, 1.0f, 0, nullptr, 0,
-                             {code("desert_pyramid", [](auto& r, auto& p, auto, int x, int z, Start& o) { return BuildDesertPyramid(r, p, x, z, o); })}});
-                s.push_back({"jungle_temples", kOverworld, 32, 8, 14357619, false, 1.0f, 0, nullptr, 0,
-                             {code("jungle_pyramid", [](auto& r, auto& p, auto, int x, int z, Start& o) { return BuildJunglePyramid(r, p, x, z, o); })}});
-                s.push_back({"swamp_huts", kOverworld, 32, 8, 14357620, false, 1.0f, 0, nullptr, 0,
-                             {code("swamp_hut", [](auto& r, auto& p, auto, int x, int z, Start& o) { return BuildSwampHut(r, p, x, z, o); })}});
-                s.push_back({"buried_treasures", kOverworld, 1, 0, 0, false, 0.01f, 2, nullptr, 0,
-                             {code("buried_treasure", [](auto& r, auto& p, auto, int x, int z, Start& o) { return BuildBuriedTreasure(r, p, x, z, o); })}});
-                s.push_back({"mineshafts", kOverworld, 1, 0, 0, false, 0.004f, 3, nullptr, 0,
-                             {code("mineshaft", [](auto& r, auto& p, auto, int x, int z, Start& o) { return BuildMineshaft(r, p, x, z, o); })}});
-                s.push_back({"ocean_monuments", kOverworld, 32, 5, 10387313, true, 1.0f, 0, nullptr, 0,
-                             {code("monument", [](auto& r, auto& p, auto, int x, int z, Start& o) { return BuildMonument(r, p, x, z, o); })}});
-                s.push_back({"woodland_mansions", kOverworld, 80, 20, 10387319, true, 1.0f, 0, nullptr, 0,
-                             {code("mansion", [](auto& r, auto& p, auto st, int x, int z, Start& o) { return BuildMansion(r, p, st, x, z, o); })}});
+                s.push_back({"desert_pyramids",
+                             kOverworld,
+                             32,
+                             8,
+                             14357617,
+                             false,
+                             1.0f,
+                             0,
+                             nullptr,
+                             0,
+                             {code("desert_pyramid", [](auto& r, auto& p, auto, int x, int z, Start& o) {
+                                 return BuildDesertPyramid(r, p, x, z, o);
+                             })}});
+                s.push_back({"jungle_temples",
+                             kOverworld,
+                             32,
+                             8,
+                             14357619,
+                             false,
+                             1.0f,
+                             0,
+                             nullptr,
+                             0,
+                             {code("jungle_pyramid", [](auto& r, auto& p, auto, int x, int z, Start& o) {
+                                 return BuildJunglePyramid(r, p, x, z, o);
+                             })}});
+                s.push_back({"swamp_huts",
+                             kOverworld,
+                             32,
+                             8,
+                             14357620,
+                             false,
+                             1.0f,
+                             0,
+                             nullptr,
+                             0,
+                             {code("swamp_hut", [](auto& r, auto& p, auto, int x, int z, Start& o) {
+                                 return BuildSwampHut(r, p, x, z, o);
+                             })}});
+                s.push_back({"buried_treasures",
+                             kOverworld,
+                             1,
+                             0,
+                             0,
+                             false,
+                             0.01f,
+                             2,
+                             nullptr,
+                             0,
+                             {code("buried_treasure", [](auto& r, auto& p, auto, int x, int z, Start& o) {
+                                 return BuildBuriedTreasure(r, p, x, z, o);
+                             })}});
+                s.push_back({"mineshafts",
+                             kOverworld,
+                             1,
+                             0,
+                             0,
+                             false,
+                             0.004f,
+                             3,
+                             nullptr,
+                             0,
+                             {code("mineshaft", [](auto& r, auto& p, auto, int x, int z, Start& o) {
+                                 return BuildMineshaft(r, p, x, z, o);
+                             })}});
+                s.push_back({"ocean_monuments",
+                             kOverworld,
+                             32,
+                             5,
+                             10387313,
+                             true,
+                             1.0f,
+                             0,
+                             nullptr,
+                             0,
+                             {code("monument", [](auto& r, auto& p, auto, int x, int z, Start& o) {
+                                 return BuildMonument(r, p, x, z, o);
+                             })}});
+                s.push_back({"woodland_mansions",
+                             kOverworld,
+                             80,
+                             20,
+                             10387319,
+                             true,
+                             1.0f,
+                             0,
+                             nullptr,
+                             0,
+                             {code("mansion", [](auto& r, auto& p, auto st, int x, int z, Start& o) {
+                                 return BuildMansion(r, p, st, x, z, o);
+                             })}});
                 // Strongholds: on the game's rings (spacing 0 marks them).
-                s.push_back({"strongholds", kOverworld, 0, 0, 0, false, 1.0f, 0, nullptr, 0,
-                             {code("stronghold", [](auto& r, auto& p, auto, int x, int z, Start& o) { return BuildStronghold(r, p, x, z, o); })}});
-                s.push_back({"end_cities", kEnd, 20, 11, 10387313, true, 1.0f, 0, nullptr, 0,
-                             {code("end_city", [](auto& r, auto& p, auto st, int x, int z, Start& o) { return BuildEndCity(r, p, st, x, z, o); })}});
+                s.push_back({"strongholds",
+                             kOverworld,
+                             0,
+                             0,
+                             0,
+                             false,
+                             1.0f,
+                             0,
+                             nullptr,
+                             0,
+                             {code("stronghold", [](auto& r, auto& p, auto, int x, int z, Start& o) {
+                                 return BuildStronghold(r, p, x, z, o);
+                             })}});
+                s.push_back({"end_cities",
+                             kEnd,
+                             20,
+                             11,
+                             10387313,
+                             true,
+                             1.0f,
+                             0,
+                             nullptr,
+                             0,
+                             {code("end_city", [](auto& r, auto& p, auto st, int x, int z, Start& o) {
+                                 return BuildEndCity(r, p, st, x, z, o);
+                             })}});
                 {
                     Def d{"nether_fossil", Kind::Single, {"nether_fossils"}};
                     d.biomes = {"soul_sand_valley"};
@@ -197,7 +360,8 @@ namespace perlite::structure {
                 // Where Bedrock places a set differently from the Java game, its own spread. These
                 // were measured against the Bedrock Dedicated Server's /locate (seed 12345, twenty
                 // places a type): every located start falls on the start these give.
-                const auto bedrock = [&](const char* name, int spacing, int separation, int salt, bool triangular) {
+                const auto bedrock = [&](const char* name, int spacing, int separation, int salt,
+                                         bool triangular) {
                     for (Set& set : s)
                         if (std::string_view(set.name) == name) {
                             set.spacing = spacing;
@@ -249,17 +413,20 @@ namespace perlite::structure {
         WorldRandom LargeFeature(int64_t seed, int chunkX, int chunkZ) {
             WorldRandom r = WorldRandom::Legacy(seed);
             const int64_t a = static_cast<int64_t>(r.NextLong()), b = static_cast<int64_t>(r.NextLong());
-            return WorldRandom::Legacy(static_cast<int64_t>((static_cast<uint64_t>(chunkX) * static_cast<uint64_t>(a)) ^
-                                                            (static_cast<uint64_t>(chunkZ) * static_cast<uint64_t>(b)) ^
-                                                            static_cast<uint64_t>(seed)));
+            return WorldRandom::Legacy(static_cast<int64_t>(
+                (static_cast<uint64_t>(chunkX) * static_cast<uint64_t>(a)) ^
+                (static_cast<uint64_t>(chunkZ) * static_cast<uint64_t>(b)) ^ static_cast<uint64_t>(seed)));
         }
         WorldRandom WithSalt(int64_t seed, int regionX, int regionZ, int salt) {
-            return WorldRandom::Legacy(static_cast<int64_t>(static_cast<uint64_t>(static_cast<int64_t>(regionX)) * 341873128712ull +
-                                                            static_cast<uint64_t>(static_cast<int64_t>(regionZ)) * 132897987541ull +
-                                                            static_cast<uint64_t>(seed) + static_cast<uint64_t>(static_cast<int64_t>(salt))));
+            return WorldRandom::Legacy(static_cast<int64_t>(
+                static_cast<uint64_t>(static_cast<int64_t>(regionX)) * 341873128712ull +
+                static_cast<uint64_t>(static_cast<int64_t>(regionZ)) * 132897987541ull +
+                static_cast<uint64_t>(seed) + static_cast<uint64_t>(static_cast<int64_t>(salt))));
         }
 
-        int FloorDiv(int a, int b) { return static_cast<int>(std::floor(static_cast<double>(a) / b)); }
+        int FloorDiv(int a, int b) {
+            return static_cast<int>(std::floor(static_cast<double>(a) / b));
+        }
 
         // The start chunk of the region a chunk is in (the game's random spread placement).
         std::pair<int, int> PotentialStart(const Set& set, int64_t seed, int chunkX, int chunkZ) {
@@ -270,7 +437,8 @@ namespace perlite::structure {
             }
             if (set.bedrock) {
                 const uint64_t s = static_cast<uint64_t>(static_cast<int64_t>(rx)) * 341873128712ull +
-                                   static_cast<uint64_t>(static_cast<int64_t>(rz)) * 132897987541ull + static_cast<uint64_t>(seed) +
+                                   static_cast<uint64_t>(static_cast<int64_t>(rz)) * 132897987541ull +
+                                   static_cast<uint64_t>(seed) +
                                    static_cast<uint64_t>(static_cast<int64_t>(set.salt));
                 std::mt19937 mt(static_cast<uint32_t>(s));
                 const uint32_t k = static_cast<uint32_t>(set.spacing - set.separation);
@@ -287,7 +455,9 @@ namespace perlite::structure {
             }
             WorldRandom r = WithSalt(seed, rx, rz, set.salt);
             const int k = set.spacing - set.separation;
-            const auto spread = [&] { return set.triangular ? (r.NextInt(k) + r.NextInt(k)) / 2 : r.NextInt(k); };
+            const auto spread = [&] {
+                return set.triangular ? (r.NextInt(k) + r.NextInt(k)) / 2 : r.NextInt(k);
+            };
             const int ox = spread(), oz = spread();
             return {rx * set.spacing + ox, rz * set.spacing + oz};
         }
@@ -349,7 +519,8 @@ namespace perlite::structure {
             int ax, az, bx, bz;
             Turn(turns, 0, 0, ax, az);
             Turn(turns, t.sx - 1, mirrorZ ? 1 - t.sz : t.sz - 1, bx, bz);
-            return {std::min(ax, bx) + px, py, std::min(az, bz) + pz, std::max(ax, bx) + px, py + t.sy - 1, std::max(az, bz) + pz};
+            return {std::min(ax, bx) + px, py, std::min(az, bz) + pz, std::max(ax, bx) + px, py + t.sy - 1,
+                    std::max(az, bz) + pz};
         }
 
         void TurnPiece(const Piece& p, int x, int z, int& ox, int& oz) {
@@ -358,9 +529,9 @@ namespace perlite::structure {
 
         // BDS shipwreck templates encode two wood roles (oak and dark oak), not the final species.
         constexpr const char* kShipwreckWood[][2] = {
-            {"oak", "spruce"}, {"jungle", "spruce"}, {"dark_oak", "jungle"},
-            {"dark_oak", "spruce"}, {"spruce", "oak"}, {"spruce", "jungle"},
-            {"spruce", "dark_oak"}, {"oak", "birch"}, {"spruce", "acacia"}};
+            {"oak", "spruce"},      {"jungle", "spruce"}, {"dark_oak", "jungle"},
+            {"dark_oak", "spruce"}, {"spruce", "oak"},    {"spruce", "jungle"},
+            {"spruce", "dark_oak"}, {"oak", "birch"},     {"spruce", "acacia"}};
         JavaState ShipwreckWood(JavaState state, int palette) {
             const auto& wood = kShipwreckWood[palette];
             auto name = StripNamespace(state.name);
@@ -428,12 +599,14 @@ namespace perlite::structure {
             std::string front, top;
         };
 
-        template <class R> std::vector<PlacedJigsaw> JigsawsOf(const Template& t, int turns, int px, int py, int pz, R& random) {
+        template <class R>
+        std::vector<PlacedJigsaw> JigsawsOf(const Template& t, int turns, int px, int py, int pz, R& random) {
             std::vector<PlacedJigsaw> list;
             for (const Jigsaw& j : t.jigsaws) {
                 int rx, rz;
                 Turn(turns, j.x, j.z, rx, rz);
-                list.push_back({&j, rx + px, j.y + py, rz + pz, TurnDir(j.front, turns), TurnDir(j.top, turns)});
+                list.push_back(
+                    {&j, rx + px, j.y + py, rz + pz, TurnDir(j.front, turns), TurnDir(j.top, turns)});
             }
             // Util.shuffle, then the stable sort by selection priority (highest first).
             for (size_t i = list.size(); i > 1; i--)
@@ -445,7 +618,8 @@ namespace perlite::structure {
         }
 
         bool CanAttach(const PlacedJigsaw& from, const PlacedJigsaw& to) {
-            return to.front == OppositeDir(from.front) && (from.j->rollable || from.top == to.top) && from.j->target == to.j->name;
+            return to.front == OppositeDir(from.front) && (from.j->rollable || from.top == to.top) &&
+                   from.j->target == to.j->name;
         }
 
         // The free space a piece may grow into: a box with the boxes already used cut out.
@@ -468,7 +642,8 @@ namespace perlite::structure {
         }
     }
 
-    StructureGenerator::StructureGenerator(std::shared_ptr<TemplateStore> s, WorldProbe p) : store(std::move(s)), probe(std::move(p)) {
+    StructureGenerator::StructureGenerator(std::shared_ptr<TemplateStore> s, WorldProbe p)
+        : store(std::move(s)), probe(std::move(p)) {
         for (const Set& set : Sets())
             if (set.dimension == probe.dimension)
                 sets.push_back(&set);
@@ -482,24 +657,31 @@ namespace perlite::structure {
             WorldRandom legacy;
             bedrock::MersenneTwister native;
             bool useNative;
-            int NextInt(int n) { return useNative ? native.NextInt(n) : legacy.NextInt(n); }
-            float NextFloat() { return useNative ? native.NextFloat() : legacy.NextFloat(); }
+            int NextInt(int n) {
+                return useNative ? native.NextInt(n) : legacy.NextInt(n);
+            }
+            float NextFloat() {
+                return useNative ? native.NextFloat() : legacy.NextFloat();
+            }
         } random{LargeFeature(probe.seed, chunkX, chunkZ),
                  [&] {
                      // Keep the village assembly stream tied to its placement region.
                      // This candidate improves the BDS village fixtures; the exact
                      // native assembly seed and skip count are still unverified.
                      if (village) {
-                         bedrock::MersenneTwister r(bedrock::RegionSeed(seed, FloorDiv(chunkX, 34), FloorDiv(chunkZ, 34), 10387312));
+                         bedrock::MersenneTwister r(
+                             bedrock::RegionSeed(seed, FloorDiv(chunkX, 34), FloorDiv(chunkZ, 34), 10387312));
                          r.Skip(4);
                          return r;
                      }
                      if (bastion) {
-                         bedrock::MersenneTwister r(bedrock::RegionSeed(seed, FloorDiv(chunkX,30),FloorDiv(chunkZ,30),30084232));
+                         bedrock::MersenneTwister r(
+                             bedrock::RegionSeed(seed, FloorDiv(chunkX, 30), FloorDiv(chunkZ, 30), 30084232));
                          r.Skip(3);
                          return r;
                      }
-                     return bedrock::MersenneTwister(bedrock::DecorationSeed(seed, bedrock::LargeFeatureMultipliers(seed), chunkX, chunkZ));
+                     return bedrock::MersenneTwister(bedrock::DecorationSeed(
+                         seed, bedrock::LargeFeatureMultipliers(seed), chunkX, chunkZ));
                  }(),
                  village || bastion};
         const auto terrainHeight = [&](int x, int z) {
@@ -516,11 +698,13 @@ namespace perlite::structure {
         }
         const int turns = random.NextInt(4); // Rotation.getRandom
         const int bastionChoice = bastion ? random.NextInt(4) : -1;
-        if (bastion) (void)random.NextInt(1);
+        if (bastion)
+            (void)random.NextInt(1);
         // BDS 1.26.66.1 draws the abandoned-village flag (2%) even for normal
         // villages. The abandoned processors are not yet implemented; preserve
         // the draw order before normal start-template selection.
-        if (village) (void)random.NextFloat();
+        if (village)
+            (void)random.NextFloat();
         // The start piece: a random template of the start pool.
         std::vector<std::string> startNames;
         for (const std::string& p : def.startPool) {
@@ -532,7 +716,9 @@ namespace perlite::structure {
         }
         if (startNames.empty())
             return false;
-        const auto tmpl = store->Get(startNames[static_cast<size_t>(bastion ? bastionChoice % static_cast<int>(startNames.size()) : random.NextInt(static_cast<int>(startNames.size())))]);
+        const auto tmpl = store->Get(
+            startNames[static_cast<size_t>(bastion ? bastionChoice % static_cast<int>(startNames.size())
+                                                   : random.NextInt(static_cast<int>(startNames.size())))]);
         if (!tmpl)
             return false;
         int px = chunkX * 16, py = def.startY, pz = chunkZ * 16;
@@ -544,7 +730,8 @@ namespace perlite::structure {
                     named.push_back(j);
             if (named.empty())
                 return false;
-            const PlacedJigsaw& a = named[static_cast<size_t>(random.NextInt(static_cast<int>(named.size())))];
+            const PlacedJigsaw& a =
+                named[static_cast<size_t>(random.NextInt(static_cast<int>(named.size())))];
             px -= a.x - px;
             py -= a.y - py;
             pz -= a.z - pz;
@@ -554,7 +741,11 @@ namespace perlite::structure {
             px -= rotated.x0;
             pz -= rotated.z0;
         }
-        Piece first{tmpl, turns, px, py, pz, BoxOf(*tmpl, turns, px, py, pz), false, std::string_view(def.name).starts_with("village"), 1};
+        Piece first{tmpl,  turns,
+                    px,    py,
+                    pz,    BoxOf(*tmpl, turns, px, py, pz),
+                    false, std::string_view(def.name).starts_with("village"),
+                    1};
         const int centerX = (first.box.x0 + first.box.x1) / 2, centerZ = (first.box.z0 + first.box.z1) / 2;
         const int y = def.project ? py + terrainHeight(centerX, centerZ) : py;
         const int shift = y - (first.box.y0 + first.ground);
@@ -579,8 +770,9 @@ namespace perlite::structure {
         };
         const int maxY = probe.maxY, minY = probe.minY;
         auto outerSpace = std::make_shared<Space>();
-        outerSpace->outer = {centerX - def.maxDistance, std::max(y - def.maxDistance, minY + 1), centerZ - def.maxDistance,
-                             centerX + def.maxDistance, std::min(y + def.maxDistance, maxY), centerZ + def.maxDistance};
+        outerSpace->outer = {centerX - def.maxDistance,           std::max(y - def.maxDistance, minY + 1),
+                             centerZ - def.maxDistance,           centerX + def.maxDistance,
+                             std::min(y + def.maxDistance, maxY), centerZ + def.maxDistance};
         outerSpace->used.push_back(first.box);
         std::deque<Pending> queue{{0, outerSpace, 0}};
         std::map<std::pair<int, int>, int> surfaceCache;
@@ -597,7 +789,8 @@ namespace perlite::structure {
             const bool rigid = !piece.terrainMatching;
             const int pieceMinY = piece.box.y0;
             std::shared_ptr<Space> inside;
-            for (const PlacedJigsaw& jig : JigsawsOf(*piece.tmpl, piece.turns, piece.x, piece.y, piece.z, random)) {
+            for (const PlacedJigsaw& jig :
+                 JigsawsOf(*piece.tmpl, piece.turns, piece.x, piece.y, piece.z, random)) {
                 int tx = jig.x, ty = jig.y, tz = jig.z;
                 Step(jig.front, tx, ty, tz);
                 const int jy = jig.y - pieceMinY;
@@ -649,7 +842,9 @@ namespace perlite::structure {
                             const int ox = tx - cj.x, oz = tz - cj.z;
                             Box box = BoxOf(*child, r, ox, ty - cj.y, oz);
                             // Village streets and their dead ends follow the ground; everything else keeps its shape.
-                            const bool childRigid = !(name.starts_with("village/") && (name.contains("/streets/") || name.contains("/terminators/")));
+                            const bool childRigid =
+                                !(name.starts_with("village/") &&
+                                  (name.contains("/streets/") || name.contains("/terminators/")));
                             const int cjy = cj.y;
                             const int dy = jy - cjy + (jig.front == "up" ? 1 : jig.front == "down" ? -1 : 0);
                             int newY;
@@ -663,14 +858,22 @@ namespace perlite::structure {
                             const int childY = ty - cj.y + yShift;
                             Box check = box;
                             if (expansion > 0)
-                                check.y1 = std::max(check.y1, check.y0 + std::max(expansion + 1, check.y1 - check.y0));
+                                check.y1 = std::max(check.y1,
+                                                    check.y0 + std::max(expansion + 1, check.y1 - check.y0));
                             if (!space->Fits(check))
                                 continue;
                             // The game keeps the raised box as the piece's own, so the houses a
                             // street holds fit inside it.
                             box = check;
                             space->used.push_back(check);
-                            Piece next{child, r, ox, childY, oz, box, !childRigid, std::string_view(def.name).starts_with("village"),
+                            Piece next{child,
+                                       r,
+                                       ox,
+                                       childY,
+                                       oz,
+                                       box,
+                                       !childRigid,
+                                       std::string_view(def.name).starts_with("village"),
                                        childRigid ? piece.ground - dy : 1};
                             start.pieces.push_back(next);
                             if (state.depth + 1 <= def.depth)
@@ -697,7 +900,8 @@ namespace perlite::structure {
         start->adaptation = def.adaptation;
         if (def.kind == Kind::Code) {
             WorldRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
-            if (!def.build || !def.build(random, probe, store.get(), chunkX, chunkZ, *start) || start->pieces.empty())
+            if (!def.build || !def.build(random, probe, store.get(), chunkX, chunkZ, *start) ||
+                start->pieces.empty())
                 return nullptr;
         } else if (!store) {
             // Independently authored native layouts; no external template assets.
@@ -708,24 +912,39 @@ namespace perlite::structure {
             if (!def.biomes.empty()) {
                 const int b = probe.biome(x, sampleY, z);
                 if (b < 0 || b >= vanilla::kBiomeCount ||
-                    std::ranges::find(def.biomes, std::string_view(vanilla::kBiomes[b].java)) == def.biomes.end()) return nullptr;
+                    std::ranges::find(def.biomes, std::string_view(vanilla::kBiomes[b].java)) ==
+                        def.biomes.end())
+                    return nullptr;
             }
             WorldRandom random = LargeFeature(probe.seed, chunkX, chunkZ);
-            if (!BuildNativeStructure(name, random, probe, chunkX, chunkZ, *start) || start->pieces.empty()) return nullptr;
+            if (!BuildNativeStructure(name, random, probe, chunkX, chunkZ, *start) || start->pieces.empty())
+                return nullptr;
         } else if (def.kind == Kind::Jigsaw) {
             if (!Assemble(def, *start, chunkX, chunkZ))
                 return nullptr;
         } else if (std::string_view(def.name) == "shipwreck") {
             // The start-grid random and the piece random are independent. The latter uses the
             // Bedrock chunk seed and the template table's numeric order, not directory order.
-            static constexpr const char* names[] = {
-                "swwithmast", "swwithmastdegraded", "swsidewaysfull", "swsidewaysfronthalf",
-                "swsidewaysbackhalf", "swsidewaysfulldegraded", "swsidewaysfronthalfdegraded",
-                "swsidewaysbackhalfdegraded", "swrightsideupfull", "swrightsideupfronthalf",
-                "swrightsideupbackhalf", "swrightsideupfulldegraded", "swrightsideupfronthalfdegraded",
-                "swrightsideupbackhalfdegraded", "swupsidedownfull", "swupsidedownfronthalf",
-                "swupsidedownbackhalf", "swupsidedownfulldegraded", "swupsidedownfronthalfdegraded",
-                "swupsidedownbackhalfdegraded"};
+            static constexpr const char* names[] = {"swwithmast",
+                                                    "swwithmastdegraded",
+                                                    "swsidewaysfull",
+                                                    "swsidewaysfronthalf",
+                                                    "swsidewaysbackhalf",
+                                                    "swsidewaysfulldegraded",
+                                                    "swsidewaysfronthalfdegraded",
+                                                    "swsidewaysbackhalfdegraded",
+                                                    "swrightsideupfull",
+                                                    "swrightsideupfronthalf",
+                                                    "swrightsideupbackhalf",
+                                                    "swrightsideupfulldegraded",
+                                                    "swrightsideupfronthalfdegraded",
+                                                    "swrightsideupbackhalfdegraded",
+                                                    "swupsidedownfull",
+                                                    "swupsidedownfronthalf",
+                                                    "swupsidedownbackhalf",
+                                                    "swupsidedownfulldegraded",
+                                                    "swupsidedownfronthalfdegraded",
+                                                    "swupsidedownbackhalfdegraded"};
             const int bx = chunkX * 16, bz = chunkZ * 16;
             const int b = probe.biome(bx + 8, probe.surface(bx + 8, bz + 8) - 1, bz + 8);
             if (b < 0 || b >= vanilla::kBiomeCount || !probe.ground)
@@ -735,13 +954,16 @@ namespace perlite::structure {
                 return nullptr;
             const bool beach = biome == "beach" || biome == "snowy_beach";
             const uint32_t seed = static_cast<uint32_t>(probe.seed);
-            bedrock::MersenneTwister random(bedrock::DecorationSeed(seed, bedrock::LargeFeatureMultipliers(seed), chunkX, chunkZ));
+            bedrock::MersenneTwister random(
+                bedrock::DecorationSeed(seed, bedrock::LargeFeatureMultipliers(seed), chunkX, chunkZ));
             const int turns = random.NextInt(4);
             int choice = random.NextInt(20);
-            if (beach) choice = random.NextInt(14);
+            if (beach)
+                choice = random.NextInt(14);
             const int wood = random.NextInt(9);
             const auto tmpl = store->Get(std::string("shipwreck/") + names[choice]);
-            if (!tmpl) return nullptr;
+            if (!tmpl)
+                return nullptr;
             const int x = bx + ((turns == 1 || turns == 2) ? 15 : 0);
             const int z = bz + ((turns == 2 || turns == 3) ? 15 : 0);
             int sum = 0, count = 0, low = probe.maxY;
@@ -749,8 +971,11 @@ namespace perlite::structure {
                 for (int j = tmpl->sz / 4; j <= tmpl->sz * 3 / 4; ++j) {
                     int rx, rz;
                     Turn(turns, i, j, rx, rz);
-                    const int h = probe.generatedGround ? probe.generatedGround(x + rx, z + rz) : probe.ground(x + rx, z + rz);
-                    sum += h; ++count; low = std::min(low, h);
+                    const int h = probe.generatedGround ? probe.generatedGround(x + rx, z + rz)
+                                                        : probe.ground(x + rx, z + rz);
+                    sum += h;
+                    ++count;
+                    low = std::min(low, h);
                 }
             const int y = (beach ? low : sum / count) - (choice >= 14 ? 4 : 2);
             Piece p{tmpl, turns, x, y, z, BoxOf(*tmpl, turns, x, y, z), false, true, 1};
@@ -760,60 +985,71 @@ namespace perlite::structure {
             // Bedrock selects the portal in the piece-placement stream, independently
             // of its region spread. Its mirror reflects Z before the quarter turn.
             const uint32_t seed = static_cast<uint32_t>(probe.seed);
-            bedrock::MersenneTwister random(bedrock::DecorationSeed(seed, bedrock::LargeFeatureMultipliers(seed), chunkX, chunkZ));
+            bedrock::MersenneTwister random(
+                bedrock::DecorationSeed(seed, bedrock::LargeFeatureMultipliers(seed), chunkX, chunkZ));
             const bool buried = random.NextFloat() < 0.5f;
             const int turns = random.NextInt(4);
             const bool mirror = random.NextFloat() >= 0.5f;
             const bool giant = random.NextFloat() < 0.05f;
             const int index = 1 + random.NextInt(giant ? 3 : 10);
-            const auto tmpl = store->Get(std::string("ruined_portal/") + (giant ? "giant_portal_" : "portal_") + std::to_string(index));
-            if (!tmpl) return nullptr;
+            const auto tmpl = store->Get(std::string("ruined_portal/") +
+                                         (giant ? "giant_portal_" : "portal_") + std::to_string(index));
+            if (!tmpl)
+                return nullptr;
             const int x = chunkX * 16, z = chunkZ * 16;
             const auto ground = [&](int wx, int wz) {
-                return probe.generatedGround ? probe.generatedGround(wx,wz) : probe.ground ? probe.ground(wx,wz) : probe.surface(wx,wz);
+                return probe.generatedGround ? probe.generatedGround(wx, wz)
+                       : probe.ground        ? probe.ground(wx, wz)
+                                             : probe.surface(wx, wz);
             };
             int dx, dz;
-            Turn(turns,tmpl->sx,mirror ? -tmpl->sz : tmpl->sz,dx,dz);
-            const int centerX = x + std::min(0,dx) + (std::abs(dx)+1)/2;
-            const int centerZ = z + std::min(0,dz) + (std::abs(dz)+1)/2;
-            const int surfaceY = ground(centerX,centerZ);
+            Turn(turns, tmpl->sx, mirror ? -tmpl->sz : tmpl->sz, dx, dz);
+            const int centerX = x + std::min(0, dx) + (std::abs(dx) + 1) / 2;
+            const int centerZ = z + std::min(0, dz) + (std::abs(dz) + 1) / 2;
+            const int surfaceY = ground(centerX, centerZ);
             int y = surfaceY - 1;
             if (probe.dimension == kNether) {
                 y = probe.minY + 15 + random.NextInt(85);
             } else if (buried) {
                 const int low = probe.minY + 15;
                 const int high = surfaceY - tmpl->sy - 2;
-                if (high > low) y = low + random.NextInt(high-low+1);
+                if (high > low)
+                    y = low + random.NextInt(high - low + 1);
             } else {
                 // Downward search for a foundation is still approximate; don't float
                 // the template above the supporting terrain at three of its corners.
-                std::array<int,4> corners{ground(x,z),ground(x+dx,z),ground(x,z+dz),ground(x+dx,z+dz)};
+                std::array<int, 4> corners{ground(x, z), ground(x + dx, z), ground(x, z + dz),
+                                           ground(x + dx, z + dz)};
                 std::ranges::sort(corners);
-                y = std::min(y,corners[1]);
+                y = std::min(y, corners[1]);
             }
-            y = std::clamp(y,probe.minY+1,probe.maxY-tmpl->sy+1);
-            Piece p{tmpl,turns,x,y,z,BoxOf(*tmpl,turns,x,y,z,mirror),false,!buried,1};
+            y = std::clamp(y, probe.minY + 1, probe.maxY - tmpl->sy + 1);
+            Piece p{tmpl, turns, x, y, z, BoxOf(*tmpl, turns, x, y, z, mirror), false, !buried, 1};
             p.mirrorZ = mirror;
             start->pieces.push_back(std::move(p));
             // Generate the spread from the same stream once per start, not once per
             // destination chunk. The height and distance filters precede the material
             // draws, so rejected columns cannot shift the stream for later columns.
-            static constexpr std::array<float,14> chance{1,1,1,1,1,1,1,.9f,.9f,.8f,.7f,.6f,.4f,.2f};
-            const int offset = random.NextInt(std::max(1,8-(tmpl->sx+tmpl->sz+2)/4));
+            static constexpr std::array<float, 14> chance{1,   1,   1,   1,   1,   1,   1,
+                                                          .9f, .9f, .8f, .7f, .6f, .4f, .2f};
+            const int offset = random.NextInt(std::max(1, 8 - (tmpl->sx + tmpl->sz + 2) / 4));
             const auto netherrack = BlockCatalog::Instance().DefaultBlock("minecraft:netherrack");
             const auto magma = BlockCatalog::Instance().DefaultBlock("minecraft:magma");
-            for (int wx = centerX-14; wx <= centerX+14; ++wx)
-                for (int wz = centerZ-14; wz <= centerZ+14; ++wz) {
-                    const int distance = std::abs(wx-centerX)+std::abs(wz-centerZ)+offset;
-                    if (distance > 13 || random.NextDouble() >= chance[distance]) continue;
-                    const int top = ground(wx,wz)-1;
-                    const int fy = buried || probe.dimension == kNether ? std::min(y,top) : top;
-                    if (std::abs(fy-y) > 3) continue;
+            for (int wx = centerX - 14; wx <= centerX + 14; ++wx)
+                for (int wz = centerZ - 14; wz <= centerZ + 14; ++wz) {
+                    const int distance = std::abs(wx - centerX) + std::abs(wz - centerZ) + offset;
+                    if (distance > 13 || random.NextDouble() >= chance[distance])
+                        continue;
+                    const int top = ground(wx, wz) - 1;
+                    const int fy = buried || probe.dimension == kNether ? std::min(y, top) : top;
+                    if (std::abs(fy - y) > 3)
+                        continue;
                     for (int depth = 0; depth <= 9; ++depth) {
                         const auto block = random.NextFloat() < .05f ? magma : netherrack;
-                        if (fy-depth >= probe.minY && fy-depth <= probe.maxY)
-                            start->foundation.push_back({wx,fy-depth,wz,block});
-                        if (depth > 0 && depth < 9 && random.NextFloat() >= .5f) break;
+                        if (fy - depth >= probe.minY && fy - depth <= probe.maxY)
+                            start->foundation.push_back({wx, fy - depth, wz, block});
+                        if (depth > 0 && depth < 9 && random.NextFloat() >= .5f)
+                            break;
                     }
                 }
         } else if (!def.startPool.empty()) {
@@ -829,7 +1065,8 @@ namespace perlite::structure {
             }
             if (names.empty())
                 return nullptr;
-            const auto tmpl = store->Get(names[static_cast<size_t>(random.NextInt(static_cast<int>(names.size())))]);
+            const auto tmpl =
+                store->Get(names[static_cast<size_t>(random.NextInt(static_cast<int>(names.size())))]);
             if (!tmpl)
                 return nullptr;
             const int x = chunkX * 16 + random.NextInt(8), z = chunkZ * 16 + random.NextInt(8);
@@ -844,24 +1081,28 @@ namespace perlite::structure {
             if (!def.biomes.empty()) {
                 const int b = probe.biome(x, y, z);
                 if (b < 0 || b >= vanilla::kBiomeCount ||
-                    std::ranges::find(def.biomes, std::string_view(vanilla::kBiomes[b].java)) == def.biomes.end())
+                    std::ranges::find(def.biomes, std::string_view(vanilla::kBiomes[b].java)) ==
+                        def.biomes.end())
                     return nullptr;
             }
             Piece p{tmpl, turns, x, y, z, BoxOf(*tmpl, turns, x, y, z), false, false, 1};
             start->pieces.push_back(p);
             if (def.kind == Kind::Outpost) {
                 // The watchtower with a few camp features around it (tents, cages, logs, targets).
-                static const char* const kFeatures[] = {"pillageroutpost/feature_cage1", "pillageroutpost/feature_cage2",
-                                                        "pillageroutpost/feature_logs", "pillageroutpost/feature_targets",
-                                                        "pillageroutpost/feature_tent1", "pillageroutpost/feature_tent2"};
+                static const char* const kFeatures[] = {
+                    "pillageroutpost/feature_cage1", "pillageroutpost/feature_cage2",
+                    "pillageroutpost/feature_logs",  "pillageroutpost/feature_targets",
+                    "pillageroutpost/feature_tent1", "pillageroutpost/feature_tent2"};
                 const int count = 2 + random.NextInt(3);
                 for (int i = 0; i < count; i++) {
                     const auto f = store->Get(kFeatures[random.NextInt(6)]);
                     if (!f)
                         continue;
                     const double a = random.NextDouble() * 2 * 3.141592653589793;
-                    const int fx = x + tmpl->sx / 2 + static_cast<int>(std::cos(a) * (12 + random.NextInt(8)));
-                    const int fz = z + tmpl->sz / 2 + static_cast<int>(std::sin(a) * (12 + random.NextInt(8)));
+                    const int fx =
+                        x + tmpl->sx / 2 + static_cast<int>(std::cos(a) * (12 + random.NextInt(8)));
+                    const int fz =
+                        z + tmpl->sz / 2 + static_cast<int>(std::sin(a) * (12 + random.NextInt(8)));
                     const int ft = random.NextInt(4);
                     const int fy = probe.surface(fx, fz) - 1;
                     Piece q{f, ft, fx, fy, fz, BoxOf(*f, ft, fx, fy, fz), false, false, 1};
@@ -879,7 +1120,7 @@ namespace perlite::structure {
         for (const Piece& p : start->pieces)
             start->box.Encapsulate(p.box);
         for (const auto& b : start->foundation)
-            start->box.Encapsulate({b.x,b.y,b.z,b.x,b.y,b.z});
+            start->box.Encapsulate({b.x, b.y, b.z, b.x, b.y, b.z});
         return start;
     }
 
@@ -903,7 +1144,7 @@ namespace perlite::structure {
                     made = Generate(set.structures[0], chunkX, chunkZ);
                 } else if (std::string_view(set.name) == "nether_complexes") {
                     const auto candidate = NetherComplexInRegion(probe.seed, FloorDiv(chunkX, set.spacing),
-                                                               FloorDiv(chunkZ, set.spacing));
+                                                                 FloorDiv(chunkZ, set.spacing));
                     // Do not reroll the opposite structure using Java randomization.
                     // Biome rejection of native bastion candidates needs further verification.
                     for (const Def& def : set.structures)
@@ -945,7 +1186,8 @@ namespace perlite::structure {
     std::vector<std::shared_ptr<const Start>> StructureGenerator::StartsNear(int chunkX, int chunkZ) {
         std::vector<std::shared_ptr<const Start>> out;
         constexpr int kReach = 8;
-        const Box chunkBox{chunkX * 16, probe.minY, chunkZ * 16, chunkX * 16 + 15, probe.maxY, chunkZ * 16 + 15};
+        const Box chunkBox{chunkX * 16,      probe.minY, chunkZ * 16,
+                           chunkX * 16 + 15, probe.maxY, chunkZ * 16 + 15};
         for (const Set* set : sets) {
             std::set<std::pair<int, int>> seen;
             if (set->spacing == 0) {
@@ -955,12 +1197,16 @@ namespace perlite::structure {
                             out.push_back(start);
                 continue;
             }
-            const int r0x = FloorDiv(chunkX - kReach, set->spacing), r1x = FloorDiv(chunkX + kReach, set->spacing);
-            const int r0z = FloorDiv(chunkZ - kReach, set->spacing), r1z = FloorDiv(chunkZ + kReach, set->spacing);
+            const int r0x = FloorDiv(chunkX - kReach, set->spacing),
+                      r1x = FloorDiv(chunkX + kReach, set->spacing);
+            const int r0z = FloorDiv(chunkZ - kReach, set->spacing),
+                      r1z = FloorDiv(chunkZ + kReach, set->spacing);
             for (int rx = r0x; rx <= r1x; rx++)
                 for (int rz = r0z; rz <= r1z; rz++) {
-                    const auto [sx, sz] = PotentialStart(*set, probe.seed, rx * set->spacing, rz * set->spacing);
-                    if (std::abs(sx - chunkX) > kReach || std::abs(sz - chunkZ) > kReach || !seen.insert({sx, sz}).second)
+                    const auto [sx, sz] =
+                        PotentialStart(*set, probe.seed, rx * set->spacing, rz * set->spacing);
+                    if (std::abs(sx - chunkX) > kReach || std::abs(sz - chunkZ) > kReach ||
+                        !seen.insert({sx, sz}).second)
                         continue;
                     if (auto start = StartAt(*set, sx, sz); start && start->box.Intersects(chunkBox))
                         out.push_back(start);
@@ -978,7 +1224,8 @@ namespace perlite::structure {
             if (type == "village")
                 return name.starts_with("village");
             if (type == "temple")
-                return name == "desert_pyramid" || name == "jungle_pyramid" || name == "swamp_hut" || name == "igloo";
+                return name == "desert_pyramid" || name == "jungle_pyramid" || name == "swamp_hut" ||
+                       name == "igloo";
             if (type == "ruins" || type == "ocean_ruins")
                 return name == "ocean_ruin";
             if (type == "fortress")
@@ -1019,7 +1266,8 @@ namespace perlite::structure {
             const int r0z = FloorDiv(cz - radius, set->spacing), r1z = FloorDiv(cz + radius, set->spacing);
             for (int rx = r0x; rx <= r1x; rx++)
                 for (int rz = r0z; rz <= r1z; rz++) {
-                    const auto [sx, sz] = PotentialStart(*set, probe.seed, rx * set->spacing, rz * set->spacing);
+                    const auto [sx, sz] =
+                        PotentialStart(*set, probe.seed, rx * set->spacing, rz * set->spacing);
                     const double d = std::hypot(sx - cx, sz - cz);
                     if (d >= best)
                         continue;
@@ -1060,8 +1308,8 @@ namespace perlite::structure {
         const Box chunkBox{baseX, probe.minY, baseZ, baseX + 15, probe.maxY, baseZ + 15};
         for (const auto& start : list) {
             for (const auto& b : start->foundation)
-                if (chunkBox.Inside(b.x,b.y,b.z))
-                    waterlog::SetGenerated(out,b.x-baseX,b.y,b.z-baseZ,b.block);
+                if (chunkBox.Inside(b.x, b.y, b.z))
+                    waterlog::SetGenerated(out, b.x - baseX, b.y, b.z - baseZ, b.block);
             for (const Piece& p : start->pieces) {
                 if (!p.box.Intersects(chunkBox))
                     continue;
@@ -1070,9 +1318,10 @@ namespace perlite::structure {
                 if (p.shipwreckPalette >= 0 || p.mirrorZ) {
                     shipPalette.reserve(t.palette.size());
                     for (const auto& state : t.palette) {
-                        auto s = p.shipwreckPalette >= 0 ? ShipwreckWood(state,p.shipwreckPalette) : state;
-                        if (p.mirrorZ) s = MirroredZ(s);
-                        shipPalette.push_back(ToBedrock(Rotated(s,p.turns)));
+                        auto s = p.shipwreckPalette >= 0 ? ShipwreckWood(state, p.shipwreckPalette) : state;
+                        if (p.mirrorZ)
+                            s = MirroredZ(s);
+                        shipPalette.push_back(ToBedrock(Rotated(s, p.turns)));
                     }
                 }
                 const auto& palette = p.shipwreckPalette >= 0 || p.mirrorZ ? shipPalette : t.Bedrock(p.turns);
@@ -1083,17 +1332,23 @@ namespace perlite::structure {
                         for (int wz = std::max(p.box.z0, baseZ); wz <= std::min(p.box.z1, baseZ + 15); wz++) {
                             const int lx = wx - baseX, lz = wz - baseZ;
                             const int floorY = p.box.y0 + p.ground - 1;
-                            const uint16_t top = surface[static_cast<size_t>(lx * 16 + lz)] - 1 >= probe.minY
-                                                     ? out.Get(lx, surface[static_cast<size_t>(lx * 16 + lz)] - 1, lz)
-                                                     : dirt;
+                            const uint16_t top =
+                                surface[static_cast<size_t>(lx * 16 + lz)] - 1 >= probe.minY
+                                    ? out.Get(lx, surface[static_cast<size_t>(lx * 16 + lz)] - 1, lz)
+                                    : dirt;
                             for (int y = floorY + 1; y <= p.box.y1 && y <= probe.maxY; y++)
-                                if (out.Get(lx, y, lz) != BlockRegistry::kAir && !BlockRegistry::Instance().Name(out.Get(lx, y, lz)).contains("water"))
+                                if (out.Get(lx, y, lz) != BlockRegistry::kAir &&
+                                    !BlockRegistry::Instance().Name(out.Get(lx, y, lz)).contains("water"))
                                     waterlog::SetGenerated(out, lx, y, lz, BlockRegistry::kAir);
                             for (int y = floorY, depth = 0; y > probe.minY && depth < 12; y--, depth++) {
                                 const uint16_t here = out.Get(lx, y, lz);
-                                if (here != BlockRegistry::kAir && !BlockRegistry::Instance().Name(here).contains("water"))
+                                if (here != BlockRegistry::kAir &&
+                                    !BlockRegistry::Instance().Name(here).contains("water"))
                                     break;
-                                waterlog::SetGenerated(out, lx, y, lz, depth == 0 ? (top == grass || top == dirt ? grass : top) : (top == grass ? dirt : top));
+                                waterlog::SetGenerated(out, lx, y, lz,
+                                                       depth == 0
+                                                           ? (top == grass || top == dirt ? grass : top)
+                                                           : (top == grass ? dirt : top));
                             }
                         }
                 }
@@ -1107,9 +1362,11 @@ namespace perlite::structure {
                                 const uint16_t here = out.Get(wx - baseX, y, wz - baseZ);
                                 if (here != BlockRegistry::kAir) {
                                     const std::string n = BlockRegistry::Instance().Name(here);
-                                    if (!n.contains("water") && !n.contains("lava") && !n.contains("short_grass") &&
-                                        !n.contains("tall_grass") && !n.contains("deadbush") && !n.contains("cactus") &&
-                                        !n.contains("snow_layer") && !n.contains("fern") && !n.contains("bush"))
+                                    if (!n.contains("water") && !n.contains("lava") &&
+                                        !n.contains("short_grass") && !n.contains("tall_grass") &&
+                                        !n.contains("deadbush") && !n.contains("cactus") &&
+                                        !n.contains("snow_layer") && !n.contains("fern") &&
+                                        !n.contains("bush"))
                                         break;
                                 }
                                 waterlog::SetGenerated(out, wx - baseX, y, wz - baseZ, fill);
@@ -1118,15 +1375,19 @@ namespace perlite::structure {
                 // Native fortress supports descend from selected local columns, not
                 // from the entire piece bounding box. Clip to this destination chunk.
                 if (!t.supportColumns.empty()) {
-                    const auto fill=BlockCatalog::Instance().DefaultBlock("minecraft:nether_brick");
-                    for (const auto& [x,z]:t.supportColumns) {
-                        int rx,rz;TurnPiece(p,x,z,rx,rz);
-                        const int lx=p.x+rx-baseX,lz=p.z+rz-baseZ;
-                        if(lx<0||lx>15||lz<0||lz>15)continue;
-                        for(int y=p.y-1;y>probe.minY;--y) {
-                            const auto here=out.Get(lx,y,lz);
-                            if(here!=BlockRegistry::kAir&&!BlockRegistry::Instance().Name(here).contains("lava"))break;
-                            waterlog::SetGenerated(out,lx,y,lz,fill);
+                    const auto fill = BlockCatalog::Instance().DefaultBlock("minecraft:nether_brick");
+                    for (const auto& [x, z] : t.supportColumns) {
+                        int rx, rz;
+                        TurnPiece(p, x, z, rx, rz);
+                        const int lx = p.x + rx - baseX, lz = p.z + rz - baseZ;
+                        if (lx < 0 || lx > 15 || lz < 0 || lz > 15)
+                            continue;
+                        for (int y = p.y - 1; y > probe.minY; --y) {
+                            const auto here = out.Get(lx, y, lz);
+                            if (here != BlockRegistry::kAir &&
+                                !BlockRegistry::Instance().Name(here).contains("lava"))
+                                break;
+                            waterlog::SetGenerated(out, lx, y, lz, fill);
                         }
                     }
                 }
@@ -1145,28 +1406,33 @@ namespace perlite::structure {
                     if (p.terrainMatching) {
                         // Legacy village roads project onto terrain, not tree canopies
                         // or plants placed during the decoration pass.
-                        const int groundHeight = p.legacy && probe.generatedGround ? probe.generatedGround(wx,wz) : surface[static_cast<size_t>(lx * 16 + lz)];
+                        const int groundHeight = p.legacy && probe.generatedGround
+                                                     ? probe.generatedGround(wx, wz)
+                                                     : surface[static_cast<size_t>(lx * 16 + lz)];
                         wy = groundHeight - 1 + b.y;
                     }
                     if (wy < probe.minY || wy > probe.maxY)
                         continue;
                     uint16_t block = palette[b.state];
-                    auto waterlogged=t.palette[b.state].Get("waterlogged");
+                    auto waterlogged = t.palette[b.state].Get("waterlogged");
                     if (t.isJigsaw[b.state]) {
                         std::string final = "minecraft:air";
                         if (b.nbt >= 0)
                             final = t.nbts[static_cast<size_t>(b.nbt)].String("final_state", "minecraft:air");
                         if (final.contains("structure_void"))
                             continue;
-                        auto state=ParseState(final);
-                        if (p.mirrorZ) state=MirroredZ(state);
-                        state=Rotated(state,p.turns);
-                        waterlogged=state.Get("waterlogged");
+                        auto state = ParseState(final);
+                        if (p.mirrorZ)
+                            state = MirroredZ(state);
+                        state = Rotated(state, p.turns);
+                        waterlogged = state.Get("waterlogged");
                         block = ToBedrock(state);
                     } else if (block == BlockRegistry::kAir && !t.isAir[b.state]) {
                         continue; // structure void and states with no Bedrock block
                     }
-                    waterlog::SetGenerated(out, lx, wy, lz, block,waterlogged.empty()?std::nullopt:std::optional<bool>(waterlogged=="true"));
+                    waterlog::SetGenerated(out, lx, wy, lz, block,
+                                           waterlogged.empty() ? std::nullopt
+                                                               : std::optional<bool>(waterlogged == "true"));
                     if (b.nbt >= 0) {
                         const nbt::Value& tag = t.nbts[static_cast<size_t>(b.nbt)];
                         const std::string loot = tag.String("LootTable");
@@ -1184,9 +1450,12 @@ namespace perlite::structure {
                         int rx0, rz0;
                         Turn(p.turns, m.x, m.z, rx0, rz0);
                         const int wx0 = p.x + rx0, wz0 = p.z + rz0, wy0 = p.y + m.y - 1;
-                        if (wx0 >= baseX && wx0 <= baseX + 15 && wz0 >= baseZ && wz0 <= baseZ + 15 && wy0 >= probe.minY) {
-                            waterlog::SetGenerated(out, wx0 - baseX, wy0, wz0 - baseZ, BlockCatalog::Instance().DefaultBlock("minecraft:chest"));
-                            out.generated.push_back({GeneratedExtra::Loot, wx0, wy0, wz0, "chests/end_city_treasure"});
+                        if (wx0 >= baseX && wx0 <= baseX + 15 && wz0 >= baseZ && wz0 <= baseZ + 15 &&
+                            wy0 >= probe.minY) {
+                            waterlog::SetGenerated(out, wx0 - baseX, wy0, wz0 - baseZ,
+                                                   BlockCatalog::Instance().DefaultBlock("minecraft:chest"));
+                            out.generated.push_back(
+                                {GeneratedExtra::Loot, wx0, wy0, wz0, "chests/end_city_treasure"});
                         }
                         continue;
                     }
@@ -1207,13 +1476,15 @@ namespace perlite::structure {
                 }
                 for (const TemplateEntity& e : t.entities) {
                     int rx, rz;
-                    TurnPiece(p, static_cast<int>(std::floor(e.x)), static_cast<int>(std::floor(e.z)), rx, rz);
+                    TurnPiece(p, static_cast<int>(std::floor(e.x)), static_cast<int>(std::floor(e.z)), rx,
+                              rz);
                     const int wx = p.x + rx, wz = p.z + rz;
                     if (wx < baseX || wx > baseX + 15 || wz < baseZ || wz > baseZ + 15 || e.id.empty())
                         continue;
                     int wy = p.y + static_cast<int>(std::floor(e.y));
                     if (p.terrainMatching)
-                        wy = surface[static_cast<size_t>((wx - baseX) * 16 + (wz - baseZ))] - 1 + static_cast<int>(std::floor(e.y));
+                        wy = surface[static_cast<size_t>((wx - baseX) * 16 + (wz - baseZ))] - 1 +
+                             static_cast<int>(std::floor(e.y));
                     out.generated.push_back({GeneratedExtra::Entity, wx, wy, wz, e.id});
                 }
             }

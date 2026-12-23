@@ -12,12 +12,14 @@ namespace perlite {
     inline constexpr int kMaxViewDistance = 128;
 
     constexpr uint32_t NormalizeViewDistanceLimit(int64_t value) {
-        return value == 0 ? 0u : static_cast<uint32_t>(std::clamp<int64_t>(value, kMinViewDistance, kMaxViewDistance));
+        return value == 0
+                   ? 0u
+                   : static_cast<uint32_t>(std::clamp<int64_t>(value, kMinViewDistance, kMaxViewDistance));
     }
 
     constexpr uint32_t EmbeddedViewDistanceLimit(uint32_t configured, bool loopbackOnly,
-                                                  std::optional<int64_t> legacyViewDistance,
-                                                  std::optional<int64_t> explicitMaximum) {
+                                                 std::optional<int64_t> legacyViewDistance,
+                                                 std::optional<int64_t> explicitMaximum) {
         if (explicitMaximum)
             return NormalizeViewDistanceLimit(*explicitMaximum);
         if (loopbackOnly)
@@ -28,8 +30,9 @@ namespace perlite {
     }
 
     constexpr int GrantViewDistance(int32_t requested, uint32_t configuredMaximum) {
-        const int maximum = configuredMaximum == 0 ? kMaxViewDistance
-            : static_cast<int>(NormalizeViewDistanceLimit(configuredMaximum));
+        const int maximum = configuredMaximum == 0
+                                ? kMaxViewDistance
+                                : static_cast<int>(NormalizeViewDistanceLimit(configuredMaximum));
         return std::clamp(requested, kMinViewDistance, maximum);
     }
 
@@ -48,8 +51,7 @@ namespace perlite {
         return ChunkDistanceSquared(dx, dz) <= static_cast<int64_t>(radius) * radius;
     }
 
-    template<class Pos>
-    std::vector<Pos> BuildChunkStreamOffsets(int radius, bool rounded) {
+    template <class Pos> std::vector<Pos> BuildChunkStreamOffsets(int radius, bool rounded) {
         std::vector<Pos> order;
         if (radius <= 0)
             return order;
@@ -59,11 +61,13 @@ namespace perlite {
             for (int dz = -radius; dz <= radius; ++dz)
                 if (InStreamingViewDistance(dx, dz, radius, rounded))
                     order.push_back({dx, dz});
-        std::ranges::sort(order, {}, [](const Pos& p) { return ChunkDistanceSquared(p.x, p.z); });
+        std::ranges::sort(order, {}, [](const Pos& p) {
+            return ChunkDistanceSquared(p.x, p.z);
+        });
         return order;
     }
 
-    template<class Pos>
+    template <class Pos>
     std::optional<Pos> FlightStreamLead(Pos center, int radius, double motionX, double motionZ) {
         const double speed = std::hypot(motionX, motionZ);
         if (!std::isfinite(speed) || speed < 1.0 || radius < 3)
@@ -76,7 +80,7 @@ namespace perlite {
                    center.z + static_cast<int>(std::lround(lead * motionZ / speed))};
     }
 
-    template<class Pos>
+    template <class Pos>
     constexpr int64_t ChunkGenerationPriority(Pos pos, Pos center, std::optional<Pos> flightLead) {
         const auto distance = [pos](Pos point) {
             return ChunkDistanceSquared(static_cast<int64_t>(pos.x) - point.x,

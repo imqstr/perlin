@@ -437,7 +437,9 @@ namespace perlite {
 
             if (y > std::numeric_limits<int>::max() || y < loY || y >= static_cast<int64_t>(hiY))
                 continue;
-            if (std::ranges::any_of(parsed, [y](const auto& entry) { return entry.first == y; }))
+            if (std::ranges::any_of(parsed, [y](const auto& entry) {
+                    return entry.first == y;
+                }))
                 continue;
             parsed.emplace_back(static_cast<int>(y), std::move(sc));
         }

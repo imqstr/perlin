@@ -99,9 +99,10 @@ int main(int argc, char** argv) {
             std::cout << ServerConfig::FirstRun().PropertiesText();
             return 0;
         } else if (a == "--help" || a == "-h") {
-            std::cout << "perlite [--data <dir>] [--port <n>]\n"
-                         "  reads <dir>/server.properties (a commented default is written if it is missing),\n"
-                         "  allowlist.json, permissions.json and plugins from <dir>/plugins\n";
+            std::cout
+                << "perlite [--data <dir>] [--port <n>]\n"
+                   "  reads <dir>/server.properties (a commented default is written if it is missing),\n"
+                   "  allowlist.json, permissions.json and plugins from <dir>/plugins\n";
             return 0;
         }
     }

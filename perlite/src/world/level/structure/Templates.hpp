@@ -49,7 +49,7 @@ namespace perlite::structure {
         std::vector<DataMarker> markers;
         std::vector<TemplateEntity> entities;
         // Procedural pieces can specify the columns propped down into terrain.
-        std::vector<std::pair<int16_t,int16_t>> supportColumns;
+        std::vector<std::pair<int16_t, int16_t>> supportColumns;
         std::vector<bool> isAir, isJigsaw, isStructureBlock; // per palette entry
 
         // The palette as Bedrock blocks, for each quarter turn.
@@ -70,7 +70,9 @@ namespace perlite::structure {
         static std::shared_ptr<TemplateStore> Find(const std::string& configured, const std::string& dataDir);
         explicit TemplateStore(std::string structuresDir) : dir(std::move(structuresDir)) {}
 
-        const std::string& Directory() const { return dir; }
+        const std::string& Directory() const {
+            return dir;
+        }
         std::shared_ptr<const Template> Get(std::string_view name) const;
         const std::vector<std::string>& Pool(std::string_view pool) const;
         std::string Fallback(std::string_view pool) const;

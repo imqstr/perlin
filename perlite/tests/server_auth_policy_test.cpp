@@ -34,14 +34,16 @@ int main() {
 
     testauth::Account player("Solo", "2535400000000001");
     const auto& roots = auth::DefaultRootKeys();
-    const auto offline = auth::VerifyLogin(player.Identity(player.Chain(false), 2), player.ClientToken(), roots);
+    const auto offline =
+        auth::VerifyLogin(player.Identity(player.Chain(false), 2), player.ClientToken(), roots);
     CHECK(offline.chainValid && offline.clientDataValid && !offline.xboxVerified);
 
     testauth::Key service;
     const auto now = testauth::Now();
     const std::string header = testauth::B64Url(R"({"alg":"ES384","kid":"unavailable-service-key"})");
     const std::string payload = testauth::B64Url(
-        "{\"cpk\":\"" + player.player.spki + "\",\"xid\":\"" + player.xuid + "\",\"xname\":\"Solo\","
+        "{\"cpk\":\"" + player.player.spki + "\",\"xid\":\"" + player.xuid +
+        "\",\"xname\":\"Solo\","
         "\"aud\":\"api://auth-minecraft-services/multiplayer\",\"iss\":\"https://issuer.example\",\"nbf\":" +
         std::to_string(now - 60) + ",\"exp\":" + std::to_string(now + 3600) + "}");
     const std::string input = header + "." + payload;
@@ -54,7 +56,8 @@ int main() {
     testauth::Account wrongKey("Wrong", "");
     const auto invalid = auth::VerifyLogin(identity, wrongKey.ClientToken(), roots);
     CHECK(!invalid.chainValid && !invalid.xboxVerified);
-    CHECK(!auth::VerifyLogin(player.Identity(player.Chain(false), 2), wrongKey.ClientToken(), roots).chainValid);
+    CHECK(!auth::VerifyLogin(player.Identity(player.Chain(false), 2), wrongKey.ClientToken(), roots)
+               .chainValid);
 
     listener.Stop();
     if (g_failed)

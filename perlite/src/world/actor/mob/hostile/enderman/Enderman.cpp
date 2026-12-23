@@ -4,7 +4,9 @@ namespace perlite::mobs {
     namespace {
         class EndermanBehavior : public MobBehavior {
         public:
-            bool AutoTargets(const Mob&) const override { return false; }
+            bool AutoTargets(const Mob&) const override {
+                return false;
+            }
         };
     }
 

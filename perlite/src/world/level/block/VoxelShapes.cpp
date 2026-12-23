@@ -68,7 +68,8 @@ namespace perlite {
         }
     }
 
-    bool VoxelShapes::ParseShape(const std::string& text, std::string& identifier, std::vector<VoxelBox>& boxes) {
+    bool VoxelShapes::ParseShape(const std::string& text, std::string& identifier,
+                                 std::vector<VoxelBox>& boxes) {
         if (text.size() >= 12 && text.compare(0, 4, "\x7fMCB") == 0)
             return ParseCompiledShape(text, identifier, boxes);
         json::Value root;
@@ -182,15 +183,17 @@ namespace perlite {
             packet.shapes.push_back(ToCells(boxes));
         };
         add("minecraft:empty", {});
-        add("minecraft:full_block", {{{0,0,0},{1,1,1}}});
-        add("minecraft:fence", {{{.375f,0,.375f},{.625f,1,.625f}}});
-        add("minecraft:anvil", {{{.125f,0,0},{.875f,.25f,1}}, {{.25f,.25f,.125f},{.75f,.75f,.875f}}, {{0,.75f,0},{1,1,1}}});
-        add("minecraft:farmland", {{{0,0,0},{1,.9375f,1}}});
-        add("minecraft:grass_path", {{{0,0,0},{1,.9375f,1}}});
-        add("minecraft:soul_sand", {{{0,0,0},{1,.875f,1}}});
-        add("minecraft:lily_pad", {{{.0625f,0,.0625f},{.9375f,.09375f,.9375f}}});
-        add("minecraft:cactus", {{{.0625f,0,.0625f},{.9375f,.9375f,.9375f}}});
-        add("minecraft:bed", {{{0,0,0},{1,.5625f,1}}});
+        add("minecraft:full_block", {{{0, 0, 0}, {1, 1, 1}}});
+        add("minecraft:fence", {{{.375f, 0, .375f}, {.625f, 1, .625f}}});
+        add("minecraft:anvil", {{{.125f, 0, 0}, {.875f, .25f, 1}},
+                                {{.25f, .25f, .125f}, {.75f, .75f, .875f}},
+                                {{0, .75f, 0}, {1, 1, 1}}});
+        add("minecraft:farmland", {{{0, 0, 0}, {1, .9375f, 1}}});
+        add("minecraft:grass_path", {{{0, 0, 0}, {1, .9375f, 1}}});
+        add("minecraft:soul_sand", {{{0, 0, 0}, {1, .875f, 1}}});
+        add("minecraft:lily_pad", {{{.0625f, 0, .0625f}, {.9375f, .09375f, .9375f}}});
+        add("minecraft:cactus", {{{.0625f, 0, .0625f}, {.9375f, .9375f, .9375f}}});
+        add("minecraft:bed", {{{0, 0, 0}, {1, .5625f, 1}}});
         return packet.nameMap.size();
     }
 }

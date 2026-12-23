@@ -30,7 +30,9 @@ namespace perlite::vanilla {
         struct Fluid {
             int level = 0;
             Substance type = Substance::Air;
-            Substance At(int y) const { return y < level ? type : Substance::Air; }
+            Substance At(int y) const {
+                return y < level ? type : Substance::Air;
+            }
             bool operator==(const Fluid&) const = default;
         };
 

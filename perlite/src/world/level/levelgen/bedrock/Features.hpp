@@ -9,7 +9,7 @@ namespace perlite::bedrock {
     // Only fractional discard chances consume a random word.
     bool OreRequiresExposureCheck(MersenneTwister& random, double discardChance);
     // World-independent simplex field used by the vanilla query.noise feature expressions.
-    float FeatureMolangNoise(float x,float z);
+    float FeatureMolangNoise(float x, float z);
     // An immutable, data-driven subset of BDS's feature and rule language. Unknown
     // expressions and feature types are not interpreted as successful placements.
     // Decoration replays adjacent origin chunks and clips writes to the destination.
@@ -23,6 +23,7 @@ namespace perlite::bedrock {
         size_t UnsupportedRuleCount() const;
         size_t NativeTemplateCount() const;
         void Decorate(ChunkPos pos, const ChunkColumn* const region[], ChunkColumn& out) const;
+
     private:
         struct Impl;
         std::unique_ptr<Impl> impl;

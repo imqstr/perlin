@@ -99,7 +99,7 @@ static void TestChunkEncodingDecodesWithClientCodec() {
     size_t used = 0;
     const char* why = nullptr;
     const bool ok = perlite::ChunkCodec::ParseColumn(payload.data(), payload.size(), kSections, kMinY >> 4,
-                                                    kSections, subs, used, &why);
+                                                     kSections, subs, used, &why);
     CHECK(ok);
     if (!ok) {
         std::fprintf(stderr, "ParseColumn: %s\n", why ? why : "?");
@@ -136,8 +136,9 @@ static void TestBatchCodec() {
         CHECK(codec->Open(wire, back));
         CHECK(back == content);
         std::vector<std::pair<uint32_t, size_t>> seen;
-        CHECK(BatchCodec::Split(
-            back, [&](uint32_t id, std::span<const uint8_t> body) { seen.emplace_back(id, body.size()); }));
+        CHECK(BatchCodec::Split(back, [&](uint32_t id, std::span<const uint8_t> body) {
+            seen.emplace_back(id, body.size());
+        }));
         const std::pair<uint32_t, size_t> first{9, 3}, second{58, 5000};
         CHECK(seen.size() == 2 && seen[0] == first && seen[1] == second);
     }
@@ -233,7 +234,8 @@ static void TestProperties() {
              {"server-name=", "allow-list=", "server-udp-ports=21200-21300:19400-19500",
               "enable-lan-visibility=true", "compression-threshold=1", "block-network-ids-are-hashes=true"})
             CHECK(text.contains(key));
-        for (const char* key : {"transport=", "server-build-radius-ratio=", "persistent-ticking-area-max-count="})
+        for (const char* key :
+             {"transport=", "server-build-radius-ratio=", "persistent-ticking-area-max-count="})
             CHECK(!text.contains(key));
         CHECK(!text.contains("\n\n"));
     }
@@ -363,7 +365,8 @@ static void TestPluginHost(const char* wasm) {
     host.LoadDirectory(dir.string());
     const auto list = host.List();
     CHECK(list.size() == 1 && list[0].name == "hello_server" && list[0].enabled);
-    CHECK(api.commands.size() == 2 && api.commands[0] == "hello_server/hello" && api.commands[1] == "hello_server/menu");
+    CHECK(api.commands.size() == 2 && api.commands[0] == "hello_server/hello" &&
+          api.commands[1] == "hello_server/menu");
 
     host.Dispatch<abi::Event::PlayerJoin>({7, "Alice"});
     CHECK(api.messages.size() == 1 && api.messages[0] == "7:Welcome, Alice!");
@@ -388,7 +391,8 @@ static void TestPluginHost(const char* wasm) {
     MockApi api2;
     PluginHost host2(api2);
     std::string error;
-    CHECK(!host2.LoadFile((dir / "client_only.wasm").string(), error) && error.contains("does not target the server"));
+    CHECK(!host2.LoadFile((dir / "client_only.wasm").string(), error) &&
+          error.contains("does not target the server"));
     CHECK(host2.LoadFile((dir / "both.wasm").string(), error));
     host2.UnloadAll();
     // The embedded host uses the supplied manifest rather than a neighbouring JSON file.
@@ -398,7 +402,8 @@ static void TestPluginHost(const char* wasm) {
     const std::vector<EmbeddedPlugin> mods = {
         {"rejected_client", (dir / "both.wasm").string(), R"({"name":"client","target":"client"})", ~0u},
         {"invalid_id/escape", (dir / "both.wasm").string(), R"({"name":"escape","target":"server"})", ~0u},
-        {"approved_server", (dir / "both.wasm").string(), R"({"name":"approved_server","target":["client","server"]})", ~0u},
+        {"approved_server", (dir / "both.wasm").string(),
+         R"({"name":"approved_server","target":["client","server"]})", ~0u},
     };
     host3.LoadEmbedded(mods, local);
     const auto embedded = host3.List();
@@ -446,11 +451,11 @@ static void TestBlockCatalog() {
     CHECK(c.RegistryId(12345) == 0);
     // Content mods' names stand for their base block or item.
     c.Alias("mymod:jade_block", "minecraft:emerald_block");
-    CHECK(c.Knows("mymod:jade_block") && c.DefaultBlock("mymod:jade_block") == c.DefaultBlock("minecraft:emerald_block"));
+    CHECK(c.Knows("mymod:jade_block") &&
+          c.DefaultBlock("mymod:jade_block") == c.DefaultBlock("minecraft:emerald_block"));
     CHECK(c.ItemByName("mymod:jade_block") == c.ItemByName("minecraft:emerald_block"));
     c.Unalias("mymod:jade_block");
     CHECK(!c.Knows("mymod:jade_block"));
-
 }
 
 static perlite::proto2259::ItemStackRequestActionsEntry
@@ -603,7 +608,8 @@ static void TestAuth() {
         testauth::Key authority;
         unsigned char point[97];
         size_t pointLen = 0;
-        EVP_PKEY_get_octet_string_param(authority.pkey, OSSL_PKEY_PARAM_PUB_KEY, point, sizeof point, &pointLen);
+        EVP_PKEY_get_octet_string_param(authority.pkey, OSSL_PKEY_PARAM_PUB_KEY, point, sizeof point,
+                                        &pointLen);
         const std::string x = testauth::B64Url(std::string(reinterpret_cast<char*>(point) + 1, 48));
         const std::string y = testauth::B64Url(std::string(reinterpret_cast<char*>(point) + 49, 48));
         json::Value jwks;
@@ -616,24 +622,28 @@ static void TestAuth() {
         const auto token = [&](const std::string& kid, const testauth::Key& signer) {
             const std::string h = testauth::B64Url("{\"alg\":\"ES384\",\"kid\":\"" + kid + "\"}");
             const std::string p = testauth::B64Url(
-                "{\"cpk\":\"" + alice.player.spki + "\",\"xid\":\"2535400000000001\",\"xname\":\"Alice\","
+                "{\"cpk\":\"" + alice.player.spki +
+                "\",\"xid\":\"2535400000000001\",\"xname\":\"Alice\","
                 "\"aud\":\"api://auth-minecraft-services/multiplayer\",\"iss\":\"https://issuer.example\",\"nbf\":" +
                 std::to_string(now - 60) + ",\"exp\":" + std::to_string(now + 3600) + "}");
             return h + "." + p + "." + testauth::B64Url(signer.Sign(h + "." + p));
         };
         const auto identity = [](const std::string& t) {
-            return "{\"Certificate\":\"{\\\"chain\\\":[\\\"\\\"]}\",\"AuthenticationType\":2,\"Token\":\"" + t + "\"}";
+            return "{\"Certificate\":\"{\\\"chain\\\":[\\\"\\\"]}\",\"AuthenticationType\":2,\"Token\":\"" +
+                   t + "\"}";
         };
         auto login = auth::VerifyLogin(identity(token("k1", authority)), alice.ClientToken(), roots);
-        CHECK(login.chainValid && login.xboxVerified && login.name == "Alice" && login.xuid == "2535400000000001" &&
-              login.clientKey == alice.player.spki && login.clientDataValid && login.uuid.size() == 36);
+        CHECK(login.chainValid && login.xboxVerified && login.name == "Alice" &&
+              login.xuid == "2535400000000001" && login.clientKey == alice.player.spki &&
+              login.clientDataValid && login.uuid.size() == 36);
         testauth::Key forger;
         login = auth::VerifyLogin(identity(token("k1", forger)), alice.ClientToken(), roots);
         CHECK(login.chainValid && !login.xboxVerified && login.xuid.empty() && login.name == "Alice");
         login = auth::VerifyLogin(identity(token("unknown", authority)), alice.ClientToken(), roots);
         CHECK(login.chainValid && !login.xboxVerified);
         testauth::Key thief;
-        login = auth::VerifyLogin(identity(token("k1", authority)), testauth::Jwt(thief, "{\"ThirdPartyName\":\"Alice\"}"), roots);
+        login = auth::VerifyLogin(identity(token("k1", authority)),
+                                  testauth::Jwt(thief, "{\"ThirdPartyName\":\"Alice\"}"), roots);
         CHECK(!login.chainValid);
     }
 
@@ -661,7 +671,8 @@ static int LootCount(const std::vector<LootDrop>& drops, const std::string& item
 static void TestLoot() {
     BlockCatalog& c = BlockCatalog::Instance();
     std::string error;
-    CHECK(c.Load(BlockCatalog::FindFile("", "block_states.json"), BlockCatalog::FindFile("", "block_destroy.tsv"), error,
+    CHECK(c.Load(BlockCatalog::FindFile("", "block_states.json"),
+                 BlockCatalog::FindFile("", "block_destroy.tsv"), error,
                  BlockCatalog::FindFile("", "extra_items.txt")));
     const LootTables& loot = LootTables::Instance();
     std::mt19937 rng(7);
@@ -679,17 +690,20 @@ static void TestLoot() {
     CHECK(LootTables::CanHarvest("minecraft:diamond_ore", "minecraft:iron_pickaxe"));
     CHECK(!LootTables::CanHarvest("minecraft:stone", ""));
     CHECK(LootTables::CanHarvest("minecraft:dirt", ""));
-    const int lapis = LootCount(roll("minecraft:lapis_ore", {}, "minecraft:stone_pickaxe"), "minecraft:lapis_lazuli");
+    const int lapis =
+        LootCount(roll("minecraft:lapis_ore", {}, "minecraft:stone_pickaxe"), "minecraft:lapis_lazuli");
     CHECK(lapis >= 4 && lapis <= 9);
     StateList ripe = {{"growth", StateValue(int32_t{7})}};
     StateList young = {{"growth", StateValue(int32_t{2})}};
     CHECK(LootCount(roll("minecraft:wheat", ripe, ""), "minecraft:wheat") == 1);
     CHECK(LootCount(roll("minecraft:wheat", young, ""), "minecraft:wheat") == 0);
     CHECK(LootCount(roll("minecraft:wheat", young, ""), "minecraft:wheat_seeds") == 1);
-    CHECK(LootCount(roll("minecraft:snow_layer", {{"height", StateValue(int32_t{3})}, {"covered_bit", StateValue(false)}},
+    CHECK(LootCount(roll("minecraft:snow_layer",
+                         {{"height", StateValue(int32_t{3})}, {"covered_bit", StateValue(false)}},
                          "minecraft:wooden_shovel"),
                     "minecraft:snowball") == 4);
-    CHECK(LootCount(roll("minecraft:oak_double_slab", {{"minecraft:vertical_half", StateValue(std::string("bottom"))}}, ""),
+    CHECK(LootCount(roll("minecraft:oak_double_slab",
+                         {{"minecraft:vertical_half", StateValue(std::string("bottom"))}}, ""),
                     "minecraft:oak_slab") == 2);
     CHECK(LootCount(roll("minecraft:grass_block", {}, ""), "minecraft:dirt") == 1);
     CHECK(LootCount(roll("minecraft:glass", {}, ""), "minecraft:glass") == 0);
@@ -722,7 +736,8 @@ static void TestLoot() {
         if (!item.block)
             continue;
         const LootBlock view = LootTables::ViewOf(item.name, {});
-        if (view.java.starts_with("element_") || view.java.starts_with("hard_") || view.java.starts_with("light_block"))
+        if (view.java.starts_with("element_") || view.java.starts_with("hard_") ||
+            view.java.starts_with("light_block"))
             continue;
         if (!loot.Has("blocks/" + view.java)) {
             missing++;
@@ -746,8 +761,9 @@ static void TestLoot() {
         }
     }
     std::printf("loot: %zu java item names have no item in this block catalog\n", unresolved.size());
-    for (const char* name : {"minecraft:diamond", "minecraft:string", "minecraft:rotten_flesh", "minecraft:cobweb",
-                             "minecraft:bricks", "minecraft:terracotta", "minecraft:snow_block", "minecraft:melon"})
+    for (const char* name :
+         {"minecraft:diamond", "minecraft:string", "minecraft:rotten_flesh", "minecraft:cobweb",
+          "minecraft:bricks", "minecraft:terracotta", "minecraft:snow_block", "minecraft:melon"})
         CHECK(!LootTables::BedrockItemName(name).empty());
     ItemStack worn;
     worn.networkId = c.ItemByName("minecraft:diamond_sword")->networkId;

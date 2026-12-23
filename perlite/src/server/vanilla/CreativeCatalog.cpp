@@ -65,7 +65,8 @@ namespace perlite {
         }
         const auto groupIndex = static_cast<uint32_t>(out.packet.groups.size());
         for (const auto& item : catalog.Items()) {
-            if (!item.custom) continue;
+            if (!item.custom)
+                continue;
             if (groupIndex == out.packet.groups.size()) {
                 CreativeContentPacketGroupsEntry group;
                 group.category = static_cast<CreativeContentPacketGroupsEntryCategory>(4);

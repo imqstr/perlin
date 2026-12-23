@@ -31,11 +31,19 @@ namespace perlite::bedrock {
     }
 
     namespace {
-        float ClampUnit(float v) { return v < -1.0f ? -1.0f : std::fmin(1.0f, v); }
+        float ClampUnit(float v) {
+            return v < -1.0f ? -1.0f : std::fmin(1.0f, v);
+        }
         // partial_cmp based tests: a NaN operand passes each.
-        bool NotLess(float a, float b) { return !(a < b); }
-        bool NotGreater(float a, float b) { return !(a > b); }
-        bool NotLessOrEqual(float a, float b) { return !(a <= b); }
+        bool NotLess(float a, float b) {
+            return !(a < b);
+        }
+        bool NotGreater(float a, float b) {
+            return !(a > b);
+        }
+        bool NotLessOrEqual(float a, float b) {
+            return !(a <= b);
+        }
 
         NormalNoise Make(const PositionalFactory& f, const char* name, int firstOctave) {
             Xoroshiro r = f.HashOf(std::string("minecraft:") + name);
@@ -44,14 +52,14 @@ namespace perlite::bedrock {
         }
     }
 
-    NoiseChunk NoiseChunk::Assemble(const CornerColumns& own, const CornerColumns& east, const CornerColumns& south,
-                                    const CornerColumns& southEast) {
+    NoiseChunk NoiseChunk::Assemble(const CornerColumns& own, const CornerColumns& east,
+                                    const CornerColumns& south, const CornerColumns& southEast) {
         NoiseChunk n;
         n.sizeY = own.levels;
         n.corners.reserve(static_cast<size_t>(25 * own.levels));
         for (int cz = 0; cz < 5; cz++)
             for (int cx = 0; cx < 5; cx++) {
-                const Corner* col = cx < 4 && cz < 4 ? own.Column(cx, cz)
+                const Corner* col = cx < 4 && cz < 4    ? own.Column(cx, cz)
                                     : cx == 4 && cz < 4 ? east.Column(0, cz)
                                     : cx < 4            ? south.Column(cx, 0)
                                                         : southEast.Column(0, 0);
@@ -63,7 +71,8 @@ namespace perlite::bedrock {
     BufferNoises::BufferNoises(const PositionalFactory& f)
         : noodle(Make(f, "noodle", -8)), noodleThickness(Make(f, "noodle_thickness", -8)),
           noodleRidgeA(Make(f, "noodle_ridge_a", -7)), noodleRidgeB(Make(f, "noodle_ridge_b", -7)),
-          veininess(Make(f, "ore_veininess", -8)), veinA(Make(f, "ore_vein_a", -7)), veinB(Make(f, "ore_vein_b", -7)) {}
+          veininess(Make(f, "ore_veininess", -8)), veinA(Make(f, "ore_vein_a", -7)),
+          veinB(Make(f, "ore_vein_b", -7)) {}
 
     Corner BufferNoises::At(float density, float x, float y, float z) const {
         Corner c;
@@ -81,7 +90,8 @@ namespace perlite::bedrock {
         return c;
     }
 
-    CornerColumns MakeCornerColumns(const BedrockTerrain& terrain, const BufferNoises& noises, int chunkX, int chunkZ) {
+    CornerColumns MakeCornerColumns(const BedrockTerrain& terrain, const BufferNoises& noises, int chunkX,
+                                    int chunkZ) {
         thread_local TerrainBuffers buffers;
         thread_local std::vector<float> densities;
         const int levels = terrain.CornerLevels();
@@ -108,7 +118,8 @@ namespace perlite::bedrock {
     }
 
     AquiferNoises::AquiferNoises(const PositionalFactory& root)
-        : barrier(Make(root, "aquifer_barrier", -3)), floodedness(Make(root, "aquifer_fluid_level_floodedness", -7)),
+        : barrier(Make(root, "aquifer_barrier", -3)),
+          floodedness(Make(root, "aquifer_fluid_level_floodedness", -7)),
           spread(Make(root, "aquifer_fluid_level_spread", -5)), lava(Make(root, "aquifer_lava", -1)),
           factory(root.HashOf("minecraft:aquifer").ForkPositional()) {}
 
@@ -126,8 +137,8 @@ namespace perlite::bedrock {
         }
     }
 
-    AquiferSampler::AquiferSampler(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface,
-                                   int chunkX, int chunkZ)
+    AquiferSampler::AquiferSampler(const AquiferNoises& noises, const BedrockTerrain& terrain,
+                                   const SurfaceAt& surface, int chunkX, int chunkZ)
         : noises(noises), terrain(terrain), surface(surface), chunkX(chunkX), chunkZ(chunkZ) {
         const DimensionDefinition def = terrain.Definition();
         gridMinLevel = FloorDiv(def.minY + 1, kCellY) - 1;
@@ -173,8 +184,9 @@ namespace perlite::bedrock {
     }
 
     AquiferSampler::Status AquiferSampler::Compute(GridPoint p) {
-        static constexpr int offsets[13][2] = {{-2, -1}, {-1, -1}, {0, -1}, {1, -1}, {-3, 0}, {-2, 0}, {-1, 0},
-                                               {0, 0},   {1, 0},   {-2, 1}, {-1, 1}, {0, 1},  {1, 1}};
+        static constexpr int offsets[13][2] = {{-2, -1}, {-1, -1}, {0, -1}, {1, -1}, {-3, 0},
+                                               {-2, 0},  {-1, 0},  {0, 0},  {1, 0},  {-2, 1},
+                                               {-1, 1},  {0, 1},   {1, 1}};
         const Status flooded{terrain.SeaLevel(), false};
         int minSurface = 32767;
         bool flagged = false;
@@ -191,29 +203,34 @@ namespace perlite::bedrock {
             minSurface = std::min(minSurface, s);
         }
         const auto [erosion, offset] = terrain.ErosionAndOffset(p.x >> 2, p.z >> 2);
-        if (erosion < -0.225f && static_cast<float>(p.y) * -0.0078125f + 1.0f + offset + terrain.GlobalOffset() > 0.9f)
+        if (erosion < -0.225f &&
+            static_cast<float>(p.y) * -0.0078125f + 1.0f + offset + terrain.GlobalOffset() > 0.9f)
             return Status{kNoFluid, false};
         float dryness = 1.0f;
         if (flagged) {
             const float span = static_cast<float>(minSurface + 8 - p.y) * 0.015625f;
             dryness = span < 0.0f ? -0.0f : span <= 1.0f ? -((1.0f - span) + -1.0f) : 1.0f;
         }
-        const float floodedness =
-            ClampUnit(noises.floodedness.Value(static_cast<float>(p.x), static_cast<float>(p.y) * 0.67f, static_cast<float>(p.z)));
+        const float floodedness = ClampUnit(noises.floodedness.Value(
+            static_cast<float>(p.x), static_cast<float>(p.y) * 0.67f, static_cast<float>(p.z)));
         if (floodedness > dryness * 1.1f + -0.3f)
             return flooded;
         if (floodedness < dryness * 1.2f + -0.8f)
             return Status{kNoFluid, false};
         const int sx = FloorDiv(p.x, 16), sy = FloorDiv(p.y, 40), sz = FloorDiv(p.z, 16);
-        const float spread = noises.spread.Value(static_cast<float>(sx), static_cast<float>(sy) / 1.4f, static_cast<float>(sz));
+        const float spread = noises.spread.Value(static_cast<float>(sx), static_cast<float>(sy) / 1.4f,
+                                                 static_cast<float>(sz));
         const float scaled = (spread * 10.0f) / 3.0f;
         const int level = SatCast(std::floor(scaled)) * 3 + sy * 40 + 20;
-        const bool lava = level < -9 && std::fabs(noises.lava.Value(static_cast<float>(FloorDiv(p.x, 64)), static_cast<float>(FloorDiv(p.y, 40)),
-                                                                     static_cast<float>(FloorDiv(p.z, 64)))) > 0.3f;
+        const bool lava =
+            level < -9 && std::fabs(noises.lava.Value(static_cast<float>(FloorDiv(p.x, 64)),
+                                                      static_cast<float>(FloorDiv(p.y, 40)),
+                                                      static_cast<float>(FloorDiv(p.z, 64)))) > 0.3f;
         return Status{std::min(level, minSurface), lava};
     }
 
-    float AquiferSampler::Pressure(int x, int y, int z, Status a, Status b, std::optional<float>& noise) const {
+    float AquiferSampler::Pressure(int x, int y, int z, Status a, Status b,
+                                   std::optional<float>& noise) const {
         if (a.level > y && b.level > y && a.lava != b.lava)
             return 1.0f;
         if (a.level == b.level)
@@ -231,11 +248,14 @@ namespace perlite::bedrock {
         if (std::fabs(scaled) > 2.0f)
             return scaled;
         if (!noise)
-            noise = noises.barrier.Value(static_cast<float>(x), static_cast<float>(y) * 0.5f, static_cast<float>(z));
+            noise = noises.barrier.Value(static_cast<float>(x), static_cast<float>(y) * 0.5f,
+                                         static_cast<float>(z));
         return scaled + *noise;
     }
 
-    int AquiferSampler::DryAbove() { return std::max(terrain.SeaLevel() + kDryAboveLevel, Ceiling() + kDryAboveLevel); }
+    int AquiferSampler::DryAbove() {
+        return std::max(terrain.SeaLevel() + kDryAboveLevel, Ceiling() + kDryAboveLevel);
+    }
 
     AquiferSampler::Substance AquiferSampler::At(int x, int y, int z) {
         if (y <= -55)
@@ -244,7 +264,8 @@ namespace perlite::bedrock {
             return Substance{terrain.SeaLevel(), false, 0.0f, false};
         if (y >= terrain.SeaLevel() + kDryAboveLevel && y >= Ceiling() + kDryAboveLevel)
             return Substance{kNoFluid, false, 0.0f, false};
-        const int gridX = FloorDiv(x - 5, kCellXZ), gridY = FloorDiv(y + 1, kCellY), gridZ = FloorDiv(z - 5, kCellXZ);
+        const int gridX = FloorDiv(x - 5, kCellXZ), gridY = FloorDiv(y + 1, kCellY),
+                  gridZ = FloorDiv(z - 5, kCellXZ);
         const std::array<int, 3> key{gridX, gridY, gridZ};
         if (near.key != key) {
             size_t index = 0;
@@ -309,8 +330,9 @@ namespace perlite::bedrock {
     TerrainFill::TerrainFill(const PositionalFactory& root, const GenBlocks& blocks)
         : blocks(blocks), copper{0, 50, blocks.copperOre, blocks.rawCopper, blocks.granite},
           iron{-60, -8, blocks.deepslateIronOre, blocks.rawIron, blocks.tuff},
-          depth(root.HashOf("minecraft:depth_based_layer").ForkPositional()), ore(root.HashOf("minecraft:ore").ForkPositional()),
-          oreGap(Make(root, "ore_gap", -5)), aquifer(root) {}
+          depth(root.HashOf("minecraft:depth_based_layer").ForkPositional()),
+          ore(root.HashOf("minecraft:ore").ForkPositional()), oreGap(Make(root, "ore_gap", -5)),
+          aquifer(root) {}
 
     uint16_t TerrainFill::DefaultBlock(int x, int y, int z) const {
         if (y < 0)
@@ -323,8 +345,8 @@ namespace perlite::bedrock {
         return chance > r.NextFloat() ? blocks.deepslate : blocks.stone;
     }
 
-    uint16_t TerrainFill::VeinBlock(float veininess, const std::function<std::pair<float, float>()>& ridges, int x, int y,
-                                    int z, uint16_t fallback) const {
+    uint16_t TerrainFill::VeinBlock(float veininess, const std::function<std::pair<float, float>()>& ridges,
+                                    int x, int y, int z, uint16_t fallback) const {
         const Vein& vein = veininess > 0.0f ? copper : iron;
         const float above = static_cast<float>(y) - static_cast<float>(vein.minY);
         if (NotLessOrEqual(0.0f, above))
@@ -333,7 +355,8 @@ namespace perlite::bedrock {
         if (NotLessOrEqual(0.0f, below))
             return fallback;
         const float edgeDistance = std::fmin(above, below) / 20.0f;
-        const float edge = 0.0f <= edgeDistance ? (edgeDistance <= 1.0f ? edgeDistance * 0.2f + -0.2f : 0.0f) : -0.2f;
+        const float edge =
+            0.0f <= edgeDistance ? (edgeDistance <= 1.0f ? edgeDistance * 0.2f + -0.2f : 0.0f) : -0.2f;
         const float strength = std::fabs(veininess);
         if (NotLessOrEqual(0.4f, edge + strength))
             return fallback;
@@ -345,7 +368,8 @@ namespace perlite::bedrock {
         if (NotLess(ridge, 0.0f))
             return fallback;
         const float progress = (strength - 0.4f) / 0.20000002f;
-        const float richness = 0.0f <= progress ? (progress <= 1.0f ? progress * 0.20000002f + 0.1f : 0.3f) : 0.1f;
+        const float richness =
+            0.0f <= progress ? (progress <= 1.0f ? progress * 0.20000002f + 0.1f : 0.3f) : 0.1f;
         const float gap = oreGap.Value(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z));
         if (r.NextFloat() < richness && -1.0f <= gap && std::fmin(gap, 1.0f) > -0.3f)
             return r.NextFloat() < 0.02f ? vein.raw : vein.ore;
@@ -356,12 +380,15 @@ namespace perlite::bedrock {
         enum class CellKind { Air, Solid, Mixed };
 
         struct Range {
-            float low = std::numeric_limits<float>::infinity(), high = -std::numeric_limits<float>::infinity();
+            float low = std::numeric_limits<float>::infinity(),
+                  high = -std::numeric_limits<float>::infinity();
             void Add(float v) {
                 low = std::fmin(low, v);
                 high = std::fmax(high, v);
             }
-            bool ClearOfZero(float d) const { return low > d || high < -d; }
+            bool ClearOfZero(float d) const {
+                return low > d || high < -d;
+            }
         };
 
         CellKind Classify(const NoiseChunk& noise, int cx, int cy, int cz, int yLow, bool veins) {
@@ -400,11 +427,14 @@ namespace perlite::bedrock {
 
         struct Lane {
             float low, high;
-            float At(float fy) const { return low + fy * (high - low); }
+            float At(float fy) const {
+                return low + fy * (high - low);
+            }
         };
     }
 
-    void TerrainFill::Run(const BedrockTerrain& terrain, const NoiseChunk& noise, ProtoChunk& chunk, const SurfaceAt& surface) const {
+    void TerrainFill::Run(const BedrockTerrain& terrain, const NoiseChunk& noise, ProtoChunk& chunk,
+                          const SurfaceAt& surface) const {
         const bool veins = terrain.OreVeinsEnabled();
         const int minY = terrain.MinY();
         const int noiseCells = terrain.NoiseLevels() - 1;
@@ -442,17 +472,18 @@ namespace perlite::bedrock {
                         for (int b = 0; b < 2; b++)
                             for (int d = 0; d < 2; d++)
                                 c[a][b][d] = &noise.At(cx + a, cy + b, cz + d);
-                    auto lane = [&](float Corner::*field) {
+                    auto lane = [&](float Corner::* field) {
                         auto alongZ = [&](int a, int b) {
                             const float nearV = c[a][b][0]->*field, farV = c[a][b][1]->*field;
                             return nearV + fz * (farV - nearV);
                         };
-                        const float v00 = alongZ(0, 0), v01 = alongZ(0, 1), v10 = alongZ(1, 0), v11 = alongZ(1, 1);
+                        const float v00 = alongZ(0, 0), v01 = alongZ(0, 1), v10 = alongZ(1, 0),
+                                    v11 = alongZ(1, 1);
                         return Lane{v00 + fx * (v10 - v00), v01 + fx * (v11 - v01)};
                     };
                     const Lane mainLane = lane(&Corner::main);
                     std::optional<Lane> toggleL, thicknessL, ridgeAL, ridgeBL, veinToggleL, veinAL, veinBL;
-                    auto lazy = [&](std::optional<Lane>& slot, float Corner::*field) -> Lane {
+                    auto lazy = [&](std::optional<Lane>& slot, float Corner::* field) -> Lane {
                         if (!slot)
                             slot = lane(field);
                         return *slot;
@@ -464,10 +495,15 @@ namespace perlite::bedrock {
                         if (y >= minY + 4 && value > 0.0f) {
                             const float toggle = lazy(toggleL, &Corner::noodle).At(fy);
                             if (NotGreater(0.0f, toggle)) {
-                                const float thickness = (lazy(thicknessL, &Corner::noodleThickness).At(fy) + 1.0f) * 0.5f;
-                                const float width = thickness < 0.0f ? 0.05f : thickness > 1.0f ? 0.1f : thickness * 0.05f + 0.05f;
-                                const float ra = std::fabs(lazy(ridgeAL, &Corner::noodleRidgeA).At(fy) * 1.5f) - width;
-                                const float rb = std::fabs(lazy(ridgeBL, &Corner::noodleRidgeB).At(fy) * 1.5f) - width;
+                                const float thickness =
+                                    (lazy(thicknessL, &Corner::noodleThickness).At(fy) + 1.0f) * 0.5f;
+                                const float width = thickness < 0.0f   ? 0.05f
+                                                    : thickness > 1.0f ? 0.1f
+                                                                       : thickness * 0.05f + 0.05f;
+                                const float ra =
+                                    std::fabs(lazy(ridgeAL, &Corner::noodleRidgeA).At(fy) * 1.5f) - width;
+                                const float rb =
+                                    std::fabs(lazy(ridgeBL, &Corner::noodleRidgeB).At(fy) * 1.5f) - width;
                                 value = std::fmin(value, rb > ra ? rb : ra);
                             }
                         }
@@ -485,15 +521,19 @@ namespace perlite::bedrock {
                                 const float veininess = lazy(veinToggleL, &Corner::veinToggle).At(fy);
                                 block = VeinBlock(
                                     veininess,
-                                    [&] { return std::pair<float, float>{lazy(veinAL, &Corner::veinA).At(fy), lazy(veinBL, &Corner::veinB).At(fy)}; },
+                                    [&] {
+                                        return std::pair<float, float>{lazy(veinAL, &Corner::veinA).At(fy),
+                                                                       lazy(veinBL, &Corner::veinB).At(fy)};
+                                    },
                                     x, y, z, fallback);
                             }
                             put(lx, y, lz, block);
                         } else if (substance && y < substance->level) {
                             put(lx, y, lz, substance->lava ? blocks.lava : blocks.water);
                             if (substance->scheduleTick)
-                                chunk.fluidTicks.push_back(FluidTick{static_cast<uint8_t>(lx), static_cast<uint8_t>(lz),
-                                                                     static_cast<int16_t>(y), substance->lava});
+                                chunk.fluidTicks.push_back(
+                                    FluidTick{static_cast<uint8_t>(lx), static_cast<uint8_t>(lz),
+                                              static_cast<int16_t>(y), substance->lava});
                         }
                     }
                 }

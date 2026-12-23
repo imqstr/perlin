@@ -56,7 +56,7 @@ namespace perlite::https {
     struct Client::Impl {
         SSL_CTX* ctx = nullptr;
         BIO* bio = nullptr;
-        std::string buffer;  // bytes read past the end of the last response
+        std::string buffer; // bytes read past the end of the last response
 
         ~Impl() {
             Close();
@@ -178,15 +178,16 @@ namespace perlite::https {
             const bool reused = impl->bio != nullptr;
             if (!impl->bio && !impl->Connect(host, error))
                 return false;
-            const std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + host +
-                                        "\r\nUser-Agent: Perlite\r\nAccept: */*\r\nConnection: keep-alive\r\n\r\n";
+            const std::string request =
+                "GET " + path + " HTTP/1.1\r\nHost: " + host +
+                "\r\nUser-Agent: Perlite\r\nAccept: */*\r\nConnection: keep-alive\r\n\r\n";
             std::string status;
             if (BIO_write(impl->bio, request.data(), static_cast<int>(request.size())) !=
                     static_cast<int>(request.size()) ||
                 !impl->ReadLine(status)) {
                 impl->Close();
                 if (reused)
-                    continue;  // the server closed the idle connection; try once on a new one
+                    continue; // the server closed the idle connection; try once on a new one
                 if (error)
                     *error = "no answer from " + host;
                 return false;
@@ -237,18 +238,19 @@ namespace perlite::https {
                     }
                     const size_t n = std::strtoul(size.c_str(), nullptr, 16);
                     if (n == 0) {
-                        while (impl->ReadLine(line) && !line.empty()) {
-                        }
+                        while (impl->ReadLine(line) && !line.empty()) {}
                         break;
                     }
                     if (to ? !impl->Stream(n, *to) || !impl->ReadLine(line)
-                           : out.body.size() + n > kMaxBody || !impl->Take(n, out.body) || !impl->ReadLine(line)) {
+                           : out.body.size() + n > kMaxBody || !impl->Take(n, out.body) ||
+                                 !impl->ReadLine(line)) {
                         ok = false;
                         break;
                     }
                 }
             } else if (length >= 0) {
-                ok = to ? impl->Stream(static_cast<size_t>(length), *to) : impl->Take(static_cast<size_t>(length), out.body);
+                ok = to ? impl->Stream(static_cast<size_t>(length), *to)
+                        : impl->Take(static_cast<size_t>(length), out.body);
             } else {
                 char chunk[16384];
                 std::string first = std::move(impl->buffer);

@@ -22,13 +22,14 @@ namespace perlite {
             return true;
         }
         std::string name = !config.worldFolder.empty() ? config.worldFolder
-                           : config.levelName.empty() ? std::string("Bedrock level")
-                                                      : config.levelName;
+                           : config.levelName.empty()  ? std::string("Bedrock level")
+                                                       : config.levelName;
         for (char& c : name)
             if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' ||
                 c == '>' || c == '|')
                 c = '_';
-        if (name == "." || name == "..") name = "world";
+        if (name == "." || name == "..")
+            name = "world";
         const fs::path dir = fs::path(config.dataDir) / "worlds" / name;
         auto world = std::make_unique<WorldStorage>();
         std::string why;
@@ -46,7 +47,8 @@ namespace perlite {
                 config.generator = "flat";
             else {
                 if (info.perliteGenerator == "vanilla")
-                    LogWarn("World contains legacy Java-derived chunks; new chunks use Bedrock terrain. Back up the world before exploring new areas.");
+                    LogWarn(
+                        "World contains legacy Java-derived chunks; new chunks use Bedrock terrain. Back up the world before exploring new areas.");
                 config.generator = "bedrock";
             }
             config.generateStructures = info.generateStructures;
@@ -112,8 +114,8 @@ namespace perlite {
         const fs::path path = fs::path(storage->Directory()) / "portals.txt";
         std::ofstream out(path.string() + ".tmp", std::ios::trunc);
         for (const PortalFrame& f : portals)
-            out << f.dimension << ' ' << f.x << ' ' << f.y << ' ' << f.z << ' ' << f.axis << ' ' << f.width << ' '
-                << f.height << '\n';
+            out << f.dimension << ' ' << f.x << ' ' << f.y << ' ' << f.z << ' ' << f.axis << ' ' << f.width
+                << ' ' << f.height << '\n';
         out.close();
         std::error_code ec;
         fs::rename(path.string() + ".tmp", path, ec);
@@ -136,7 +138,8 @@ namespace perlite {
         info.hardcore = config.hardcore;
         if (config.generator == "flat") {
             for (const FlatLayer& l : config.flatLayers)
-                info.flatLayers += (info.flatLayers.empty() ? "" : ",") + l.block + "*" + std::to_string(l.count);
+                info.flatLayers +=
+                    (info.flatLayers.empty() ? "" : ",") + l.block + "*" + std::to_string(l.count);
         }
         info.generateStructures = config.generateStructures;
         info.raining = raining;
@@ -166,7 +169,8 @@ namespace perlite {
                 chunksSaved += w->SaveDirty();
         SaveContainers();
         for (int d = 0; d < kDimensionCount; ++d)
-            if (d != kCustom || LoadedWorld(d)) storage->SaveActors(d, MobsIn(d).SavePersistent());
+            if (d != kCustom || LoadedWorld(d))
+                storage->SaveActors(d, MobsIn(d).SavePersistent());
         SavePortals();
         fight->Save();
         if (announce)
@@ -177,8 +181,8 @@ namespace perlite {
             LogError("Saving the world failed: " + error);
         lastSave = std::chrono::steady_clock::now();
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(lastSave - began).count();
-        const std::string summary =
-            "All chunks are saved (" + std::to_string(chunksSaved) + " chunks, " + std::to_string(ms) + " ms)";
+        const std::string summary = "All chunks are saved (" + std::to_string(chunksSaved) + " chunks, " +
+                                    std::to_string(ms) + " ms)";
         if (announce)
             LogInfo(summary);
         else if (chunksSaved > 0)
@@ -195,8 +199,7 @@ namespace perlite {
             LogWarn("Saving the world before exiting");
             SaveWorld(true);
             LogInfo("World saved");
-        } catch (...) {
-        }
+        } catch (...) {}
     }
 
     void Server::AutosaveTick() {

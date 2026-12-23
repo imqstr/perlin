@@ -11,7 +11,9 @@ namespace perlite {
         struct Handle {
             perlite_server* server;
             explicit Handle(perlite_server* s) : server(s) {}
-            ~Handle() { perlite_destroy(server); }
+            ~Handle() {
+                perlite_destroy(server);
+            }
             Handle(const Handle&) = delete;
             Handle& operator=(const Handle&) = delete;
         };
@@ -24,7 +26,9 @@ namespace perlite {
                 info.protocol = kBedrockProtocol;
                 info.version = kBedrockVersion;
             }
-            ~LoopbackTransport() override { Disconnect(); }
+            ~LoopbackTransport() override {
+                Disconnect();
+            }
 
             void Disconnect() override {
                 if (conn) {
@@ -35,7 +39,9 @@ namespace perlite {
             bool SendReliable(const std::vector<uint8_t>& data) override {
                 return conn && perlite_conn_send(conn, data.data(), data.size()) == 1;
             }
-            bool SendUnreliable(const std::vector<uint8_t>& data) override { return SendReliable(data); }
+            bool SendUnreliable(const std::vector<uint8_t>& data) override {
+                return SendReliable(data);
+            }
             bool TryReceive(std::vector<uint8_t>& out) override {
                 if (!conn)
                     return false;
@@ -47,11 +53,19 @@ namespace perlite {
                 out.resize(size);
                 return r == 1;
             }
-            bool IsConnected() const override { return conn && perlite_conn_alive(conn); }
+            bool IsConnected() const override {
+                return conn && perlite_conn_alive(conn);
+            }
 
-            bool HasLivenessTimeout() const override { return true; }
-            std::string LastError() const override { return {}; }
-            const NetherNetServerInfo& Info() const override { return info; }
+            bool HasLivenessTimeout() const override {
+                return true;
+            }
+            std::string LastError() const override {
+                return {};
+            }
+            const NetherNetServerInfo& Info() const override {
+                return info;
+            }
 
         private:
             std::shared_ptr<Handle> owner;

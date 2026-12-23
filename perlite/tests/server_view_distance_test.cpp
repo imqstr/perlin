@@ -25,7 +25,8 @@ int main() {
         const auto localLimit = EmbeddedViewDistanceLimit(cap, true, 8, std::nullopt);
         CHECK(localLimit == 0);
         CHECK(EmbeddedViewDistanceLimit(cap, true, 8, cap) == static_cast<uint32_t>(cap));
-        CHECK(EmbeddedViewDistanceLimit(cap, false, std::nullopt, std::nullopt) == static_cast<uint32_t>(cap));
+        CHECK(EmbeddedViewDistanceLimit(cap, false, std::nullopt, std::nullopt) ==
+              static_cast<uint32_t>(cap));
         for (int requested = 2; requested <= kMaxViewDistance; ++requested) {
             CHECK(GrantViewDistance(requested, localLimit) == requested);
             CHECK(GrantViewDistance(requested, cap) == std::min(requested, cap));
@@ -92,8 +93,9 @@ int main() {
     CHECK(ChunkGenerationPriority(ahead, center, std::optional<Pos>{}) == 25);
 
     namespace fs = std::filesystem;
-    const auto dir = fs::temp_directory_path() / ("perlite_view_distance_" +
-        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto dir = fs::temp_directory_path() /
+                     ("perlite_view_distance_" +
+                      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(dir);
     std::string error;
     CHECK(ServerConfig::LoadDirectory(dir.string(), &error).viewDistance == 0);

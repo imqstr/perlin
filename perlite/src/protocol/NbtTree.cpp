@@ -164,7 +164,9 @@ namespace perlite::nbt {
         public:
             Out(std::vector<uint8_t>& o, Encoding e) : out(o), encoding(e) {}
 
-            void U8(uint8_t v) { out.push_back(v); }
+            void U8(uint8_t v) {
+                out.push_back(v);
+            }
             void Le(uint64_t v, int n) {
                 for (int i = 0; i < n; i++)
                     out.push_back(static_cast<uint8_t>(v >> (8 * i)));

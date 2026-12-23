@@ -40,10 +40,18 @@ namespace perlite {
         // Chunks the fight keeps loaded while players are in the End: the main island (as the
         // game's dragon ticket does), and where gateway trips are going. {chunk x, chunk z, radius}.
         std::vector<std::array<int, 3>> Anchors() const;
-        uint64_t Dragon() const { return dragon; }
-        bool Killed() const { return killed; }
-        bool PreviouslyKilled() const { return previouslyKilled; }
-        int PortalY() const { return portalY; }
+        uint64_t Dragon() const {
+            return dragon;
+        }
+        bool Killed() const {
+            return killed;
+        }
+        bool PreviouslyKilled() const {
+            return previouslyKilled;
+        }
+        int PortalY() const {
+            return portalY;
+        }
         // The dragon's flight path: 24 nodes on three rings around the island (12 outer, 8 middle,
         // 4 inner), each above the ground below it.
         std::array<double, 3> Node(int index);
@@ -71,8 +79,8 @@ namespace perlite {
         bool podiumActive = false;
         uint64_t dragon = 0;
         int gatewaysOpened = 0;
-        std::vector<bool> crystalGone;          // per pillar: its crystal was destroyed
-        std::map<int, uint64_t> pillarCrystal;  // pillar -> crystal entity
+        std::vector<bool> crystalGone;         // per pillar: its crystal was destroyed
+        std::map<int, uint64_t> pillarCrystal; // pillar -> crystal entity
         std::map<std::array<int, 3>, std::array<int, 3>> gatewayExits; // gateway -> where it sends players
         std::set<std::string> creditsSeen;
         std::set<uint64_t> barShown;
@@ -91,7 +99,7 @@ namespace perlite {
             std::array<int, 3> gateway{};
             int stage = 0;
             std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-            double ex = 0, ez = 0;      // the chosen exit column
+            double ex = 0, ez = 0;       // the chosen exit column
             std::array<int, 3> island{}; // where the player lands
         };
         std::vector<Trip> trips;

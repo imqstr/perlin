@@ -6,11 +6,14 @@
 namespace perlite::bedrock {
 
     namespace {
-        float Lerpf(float t, float a, float b) { return a + t * (b - a); }
+        float Lerpf(float t, float a, float b) {
+            return a + t * (b - a);
+        }
 
         class Builder {
         public:
-            Builder(SplineCoordinate coordinate, LeafTransform leaves) : coordinate(coordinate), leaves(leaves) {}
+            Builder(SplineCoordinate coordinate, LeafTransform leaves)
+                : coordinate(coordinate), leaves(leaves) {}
             Builder& Point(float location, Spline value, float derivative = 0.0f) {
                 if (value.IsConstant())
                     value = Spline(leaves.Apply(value.Constant()));
@@ -19,7 +22,9 @@ namespace perlite::bedrock {
                 derivatives.push_back(derivative);
                 return *this;
             }
-            Spline Build() { return Spline(coordinate, locations, values, derivatives); }
+            Spline Build() {
+                return Spline(coordinate, locations, values, derivatives);
+            }
 
         private:
             SplineCoordinate coordinate;
@@ -29,11 +34,16 @@ namespace perlite::bedrock {
             std::vector<float> derivatives;
         };
 
-        Builder Make(SplineCoordinate c, LeafTransform leaves) { return Builder(c, leaves); }
+        Builder Make(SplineCoordinate c, LeafTransform leaves) {
+            return Builder(c, leaves);
+        }
         using C = SplineCoordinate;
 
         Spline WeirdnessJaggedness(float factor, LeafTransform leaves) {
-            return Make(C::Weirdness, leaves).Point(-0.01f, 0.63f * factor).Point(0.01f, 0.3f * factor).Build();
+            return Make(C::Weirdness, leaves)
+                .Point(-0.01f, 0.63f * factor)
+                .Point(0.01f, 0.3f * factor)
+                .Build();
         }
 
         Spline RidgeJaggedness(float atPeakRidge, float atHighRidge, LeafTransform leaves) {
@@ -56,7 +66,12 @@ namespace perlite::bedrock {
         Spline ErosionJaggedness(float peak0, float peak1, float high0, float high1, LeafTransform leaves) {
             const Spline at0 = RidgeJaggedness(peak0, high0, leaves);
             const Spline at1 = RidgeJaggedness(peak1, high1, leaves);
-            return Make(C::Erosion, leaves).Point(-1.0f, at0).Point(-0.78f, at1).Point(-0.5775f, at1).Point(-0.375f, 0.0f).Build();
+            return Make(C::Erosion, leaves)
+                .Point(-1.0f, at0)
+                .Point(-0.78f, at1)
+                .Point(-0.5775f, at1)
+                .Point(-0.375f, 0.0f)
+                .Build();
         }
 
         Spline ErosionFactor(float baseValue, bool shattered, LeafTransform leaves) {
@@ -69,17 +84,30 @@ namespace perlite::bedrock {
                 .Point(-0.1f, Make(C::Weirdness, leaves).Point(-0.05f, 2.67f).Point(0.05f, 6.3f).Build())
                 .Point(0.03f, base);
             if (shattered) {
-                const Spline weirdnessShattered = Make(C::Weirdness, leaves).Point(0.0f, baseValue).Point(0.1f, 0.625f).Build();
+                const Spline weirdnessShattered =
+                    Make(C::Weirdness, leaves).Point(0.0f, baseValue).Point(0.1f, 0.625f).Build();
                 const Spline ridgesShattered =
                     Make(C::Ridges, leaves).Point(-0.9f, baseValue).Point(-0.69f, weirdnessShattered).Build();
-                return erosion.Point(0.35f, baseValue).Point(0.45f, ridgesShattered).Point(0.55f, ridgesShattered).Point(0.62f, baseValue).Build();
+                return erosion.Point(0.35f, baseValue)
+                    .Point(0.45f, ridgesShattered)
+                    .Point(0.55f, ridgesShattered)
+                    .Point(0.62f, baseValue)
+                    .Build();
             }
-            const Spline extremeHills = Make(C::Ridges, leaves).Point(-0.7f, base).Point(-0.15f, 1.37f).Build();
+            const Spline extremeHills =
+                Make(C::Ridges, leaves).Point(-0.7f, base).Point(-0.15f, 1.37f).Build();
             const Spline peaksOnly = Make(C::Ridges, leaves).Point(0.45f, base).Point(0.7f, 1.56f).Build();
-            return erosion.Point(0.05f, peaksOnly).Point(0.4f, peaksOnly).Point(0.45f, extremeHills).Point(0.55f, extremeHills).Point(0.58f, baseValue).Build();
+            return erosion.Point(0.05f, peaksOnly)
+                .Point(0.4f, peaksOnly)
+                .Point(0.45f, extremeHills)
+                .Point(0.55f, extremeHills)
+                .Point(0.58f, baseValue)
+                .Build();
         }
 
-        float Slope(float y1, float y2, float x1, float x2) { return (y2 - y1) / (x2 - x1); }
+        float Slope(float y1, float y2, float x1, float x2) {
+            return (y2 - y1) / (x2 - x1);
+        }
 
         float MountainContinentalness(float ridge, float modulation, float allowRiversBelow) {
             const float ridgeSlope = 1.0f - (1.0f - modulation) * 0.5f;
@@ -122,8 +150,8 @@ namespace perlite::bedrock {
             return spline.Point(1.0f, maxC, simple).Build();
         }
 
-        Spline RidgeSpline(float valley, float low, float mid, float high, float peaks, float minValleySteepness,
-                           LeafTransform leaves) {
+        Spline RidgeSpline(float valley, float low, float mid, float high, float peaks,
+                           float minValleySteepness, LeafTransform leaves) {
             const float d1 = std::max(0.5f * (low - valley), minValleySteepness);
             const float d2 = 5.0f * (mid - low);
             return Make(C::Ridges, leaves)
@@ -135,24 +163,37 @@ namespace perlite::bedrock {
                 .Build();
         }
 
-        Spline ErosionOffset(float lowValley, float hill, float tallHill, float mountainFactor, float plain, float swamp,
-                             bool extremeHills, bool saddle, LeafTransform leaves) {
+        Spline ErosionOffset(float lowValley, float hill, float tallHill, float mountainFactor, float plain,
+                             float swamp, bool extremeHills, bool saddle, LeafTransform leaves) {
             const Spline veryLow = MountainRidge(Lerpf(mountainFactor, 0.6f, 1.5f), saddle, leaves);
             const Spline low = MountainRidge(Lerpf(mountainFactor, 0.6f, 1.0f), saddle, leaves);
             const Spline mountains = MountainRidge(mountainFactor, saddle, leaves);
-            const Spline widePlateau = RidgeSpline(lowValley - 0.15f, 0.5f * mountainFactor, Lerpf(0.5f, 0.5f, 0.5f) * mountainFactor,
-                                                   0.5f * mountainFactor, 0.6f * mountainFactor, 0.5f, leaves);
-            const Spline narrowPlateau = RidgeSpline(lowValley, plain * mountainFactor, hill * mountainFactor,
-                                                     0.5f * mountainFactor, 0.6f * mountainFactor, 0.5f, leaves);
+            const Spline widePlateau = RidgeSpline(
+                lowValley - 0.15f, 0.5f * mountainFactor, Lerpf(0.5f, 0.5f, 0.5f) * mountainFactor,
+                0.5f * mountainFactor, 0.6f * mountainFactor, 0.5f, leaves);
+            const Spline narrowPlateau =
+                RidgeSpline(lowValley, plain * mountainFactor, hill * mountainFactor, 0.5f * mountainFactor,
+                            0.6f * mountainFactor, 0.5f, leaves);
             const Spline plains = RidgeSpline(lowValley, plain, plain, hill, tallHill, 0.5f, leaves);
             const Spline plainsFarInland = RidgeSpline(lowValley, plain, plain, hill, tallHill, 0.5f, leaves);
-            const Spline hills = Make(C::Ridges, leaves).Point(-1.0f, lowValley).Point(-0.4f, plains).Point(0.0f, tallHill + 0.07f).Build();
+            const Spline hills = Make(C::Ridges, leaves)
+                                     .Point(-1.0f, lowValley)
+                                     .Point(-0.4f, plains)
+                                     .Point(0.0f, tallHill + 0.07f)
+                                     .Build();
             const Spline swamps = RidgeSpline(-0.02f, swamp, swamp, hill, tallHill, 0.0f, leaves);
             Builder erosion = Make(C::Erosion, leaves);
-            erosion.Point(-0.85f, veryLow).Point(-0.7f, low).Point(-0.4f, mountains).Point(-0.35f, widePlateau)
-                .Point(-0.1f, narrowPlateau).Point(0.2f, plains);
+            erosion.Point(-0.85f, veryLow)
+                .Point(-0.7f, low)
+                .Point(-0.4f, mountains)
+                .Point(-0.35f, widePlateau)
+                .Point(-0.1f, narrowPlateau)
+                .Point(0.2f, plains);
             if (extremeHills)
-                erosion.Point(0.4f, plainsFarInland).Point(0.45f, hills).Point(0.55f, hills).Point(0.58f, plainsFarInland);
+                erosion.Point(0.4f, plainsFarInland)
+                    .Point(0.45f, hills)
+                    .Point(0.55f, hills)
+                    .Point(0.58f, plainsFarInland);
             return erosion.Point(0.7f, swamps).Build();
         }
     }
@@ -162,7 +203,9 @@ namespace perlite::bedrock {
             return constant;
         const float x = input.Get(coordinate);
         const int start = static_cast<int>(std::partition_point(locations.begin(), locations.end(),
-                                                                [&](float l) { return l <= x; }) -
+                                                                [&](float l) {
+                                                                    return l <= x;
+                                                                }) -
                                            locations.begin()) -
                           1;
         const size_t last = locations.size() - 1;

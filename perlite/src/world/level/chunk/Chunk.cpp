@@ -41,7 +41,8 @@ namespace perlite {
         }
 
         // One paletted storage: header, the packed indices (little-endian words), then the palette.
-        void WritePalette(std::vector<uint8_t>& out, const int32_t* palette, size_t paletteSize, const uint16_t* idx) {
+        void WritePalette(std::vector<uint8_t>& out, const int32_t* palette, size_t paletteSize,
+                          const uint16_t* idx) {
             const unsigned bits = BitsFor(paletteSize);
             out.push_back(static_cast<uint8_t>((bits << 1) | 1));
             if (bits == 0) {
@@ -190,15 +191,18 @@ namespace perlite {
             layer->fill(BlockRegistry::kAir);
         }
         (*layer)[static_cast<size_t>(CellIndex(x, y - kMinY, z))] = block;
-        if (block == BlockRegistry::kAir &&
-            std::all_of(layer->begin(), layer->end(), [](uint16_t v) { return v == BlockRegistry::kAir; }))
+        if (block == BlockRegistry::kAir && std::all_of(layer->begin(), layer->end(), [](uint16_t v) {
+                return v == BlockRegistry::kAir;
+            }))
             layer.reset();
         version++;
     }
 
     void ChunkColumn::SetLiquidSection(int section, const uint16_t* cells) {
         auto& layer = liquids[static_cast<size_t>(section)];
-        if (!cells || std::all_of(cells, cells + kCells, [](uint16_t v) { return v == BlockRegistry::kAir; })) {
+        if (!cells || std::all_of(cells, cells + kCells, [](uint16_t v) {
+                return v == BlockRegistry::kAir;
+            })) {
             layer.reset();
             return;
         }
@@ -215,7 +219,8 @@ namespace perlite {
     }
 
     uint8_t ChunkColumn::BlockNetBiome(int x, int y, int z) const {
-        x = std::clamp(x, 0, 15); z = std::clamp(z, 0, 15);
+        x = std::clamp(x, 0, 15);
+        z = std::clamp(z, 0, 15);
         const int ry = std::clamp(y - kMinY, 0, kHeight - 1);
         const auto& b = blockBiomes[static_cast<size_t>(ry >> 4)];
         if (b.present)
@@ -262,13 +267,18 @@ namespace perlite {
 
     void ChunkColumn::FillBlockBiomes(int section, uint8_t networkId) {
         auto& b = blockBiomes[static_cast<size_t>(section)];
-        b.present = true; b.uniform = networkId; b.cells.reset();
+        b.present = true;
+        b.uniform = networkId;
+        b.cells.reset();
         hasBlockBiomes = true;
     }
 
     void ChunkColumn::SetBlockBiomes(int section, const uint8_t* ids) {
         FillBlockBiomes(section, ids[0]);
-        if (std::all_of(ids, ids + kCells, [&](uint8_t id) { return id == ids[0]; })) return;
+        if (std::all_of(ids, ids + kCells, [&](uint8_t id) {
+                return id == ids[0];
+            }))
+            return;
         auto& b = blockBiomes[static_cast<size_t>(section)];
         b.cells = std::make_unique<std::array<uint8_t, kCells>>();
         std::copy_n(ids, kCells, b.cells->begin());
@@ -309,7 +319,9 @@ namespace perlite {
 
     void ChunkColumn::SetSection(int section, const uint16_t* cells) {
         Section& s = sections[static_cast<size_t>(section)];
-        if (std::all_of(cells, cells + kCells, [&](uint16_t v) { return v == cells[0]; })) {
+        if (std::all_of(cells, cells + kCells, [&](uint16_t v) {
+                return v == cells[0];
+            })) {
             FillSection(section, cells[0]);
             return;
         }
@@ -333,7 +345,7 @@ namespace perlite {
             if (s.cells) {
                 WriteBlocks(out, *s.cells, blocks);
             } else {
-                out.push_back(1);  // no bits per cell: the one palette entry follows
+                out.push_back(1); // no bits per cell: the one palette entry follows
                 PutZigzag(out, blocks.Hash(s.uniform));
             }
             if (liquid)
@@ -375,7 +387,9 @@ namespace perlite {
 
 namespace perlite {
     namespace {
-        bool EndsWith(std::string_view s, std::string_view t) { return s.size() >= t.size() && s.substr(s.size() - t.size()) == t; }
+        bool EndsWith(std::string_view s, std::string_view t) {
+            return s.size() >= t.size() && s.substr(s.size() - t.size()) == t;
+        }
 
         // The block actor (the client's block entity) a block carries, as the game names it; empty
         // for blocks that have none. The client draws chests, beds, signs, banners, skulls and the
@@ -399,7 +413,8 @@ namespace perlite {
                 return "Bed";
             if (EndsWith(n, "_hanging_sign"))
                 return "HangingSign";
-            if (n == "standing_sign" || n == "wall_sign" || EndsWith(n, "_standing_sign") || EndsWith(n, "_wall_sign"))
+            if (n == "standing_sign" || n == "wall_sign" || EndsWith(n, "_standing_sign") ||
+                EndsWith(n, "_wall_sign"))
                 return "Sign";
             if (n == "standing_banner" || n == "wall_banner")
                 return "Banner";
@@ -499,13 +514,15 @@ namespace perlite {
     }
 
     // The chunk's block actors, as the payload's tail carries them: one network NBT compound each.
-    void ChunkColumn::AppendBlockActors(std::vector<uint8_t>& out, int chunkX, int chunkZ, int dimension) const {
-        AppendBlockActorsWithLookup(*this,out,chunkX,chunkZ,dimension,[&](int x,int y,int z) {
-            return (x>>4)==chunkX&&(z>>4)==chunkZ?Get(x&15,y,z&15):uint16_t(0);
+    void ChunkColumn::AppendBlockActors(std::vector<uint8_t>& out, int chunkX, int chunkZ,
+                                        int dimension) const {
+        AppendBlockActorsWithLookup(*this, out, chunkX, chunkZ, dimension, [&](int x, int y, int z) {
+            return (x >> 4) == chunkX && (z >> 4) == chunkZ ? Get(x & 15, y, z & 15) : uint16_t(0);
         });
     }
-    void AppendBlockActorsWithLookup(const ChunkColumn& column,std::vector<uint8_t>& out,int chunkX,int chunkZ,int dimension,
-            const std::function<uint16_t(int,int,int)>& lookup) {
+    void AppendBlockActorsWithLookup(const ChunkColumn& column, std::vector<uint8_t>& out, int chunkX,
+                                     int chunkZ, int dimension,
+                                     const std::function<uint16_t(int, int, int)>& lookup) {
         const BlockRegistry& blocks = BlockRegistry::Instance();
         const DimensionRange range = RangeOf(dimension);
         for (int sec = range.FirstSection(); sec < range.FirstSection() + range.SectionCount(); sec++) {
@@ -523,11 +540,15 @@ namespace perlite {
                     continue;
                 const int lx = i >> 8, lz = (i >> 4) & 15, ly = i & 15;
                 nbt::Writer w(nbt::Encoding::Network);
-                if(std::string_view(id)=="PistonArm") {
-                    const auto p=DecodePiston(b);if(!p)continue;
-                    const int x=chunkX*16+lx,y=kMinY+sec*16+ly,z=chunkZ*16+lz;
-                    WritePistonArm(w,x,y,z,p->sticky,MatchingPistonHead(*p,lookup(x+p->x,y+p->y,z+p->z)));
-                    out.insert(out.end(),w.Bytes().begin(),w.Bytes().end());continue;
+                if (std::string_view(id) == "PistonArm") {
+                    const auto p = DecodePiston(b);
+                    if (!p)
+                        continue;
+                    const int x = chunkX * 16 + lx, y = kMinY + sec * 16 + ly, z = chunkZ * 16 + lz;
+                    WritePistonArm(w, x, y, z, p->sticky,
+                                   MatchingPistonHead(*p, lookup(x + p->x, y + p->y, z + p->z)));
+                    out.insert(out.end(), w.Bytes().begin(), w.Bytes().end());
+                    continue;
                 }
                 w.BeginRoot();
                 w.PutString("id", id);

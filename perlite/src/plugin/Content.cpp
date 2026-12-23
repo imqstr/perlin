@@ -24,8 +24,12 @@ namespace perlite {
     namespace {
         using abi::Status;
         template <class T> using Result = abi::host::Result<T>;
-        std::unexpected<Status> Fail(Status s) { return std::unexpected(s); }
-        std::string FullName(const std::string& n) { return !n.contains(':') ? "minecraft:" + n : n; }
+        std::unexpected<Status> Fail(Status s) {
+            return std::unexpected(s);
+        }
+        std::string FullName(const std::string& n) {
+            return !n.contains(':') ? "minecraft:" + n : n;
+        }
         constexpr int kTopY = kMinY + kHeight - 1;
     }
 
@@ -57,7 +61,9 @@ namespace perlite {
                 s.remove_prefix(10);
             return std::string(s);
         }
-        bool ContentId(const std::string& id) { return worldapi::ContentId(id); }
+        bool ContentId(const std::string& id) {
+            return worldapi::ContentId(id);
+        }
         std::string Quote(const std::string& s) {
             std::string out = "\"";
             for (const char c : s) {
@@ -70,9 +76,10 @@ namespace perlite {
         }
         bool ValidDrops(const std::vector<abi::ContentDrop>& drops) {
             return drops.size() <= 128 && std::ranges::all_of(drops, [](const auto& drop) {
-                return !drop.item.empty() && drop.item.size() <= 128 && drop.min <= drop.max &&
-                    drop.max <= 256 && std::isfinite(drop.chance) && drop.chance >= 0 && drop.chance <= 1;
-            });
+                       return !drop.item.empty() && drop.item.size() <= 128 && drop.min <= drop.max &&
+                              drop.max <= 256 && std::isfinite(drop.chance) && drop.chance >= 0 &&
+                              drop.chance <= 1;
+                   });
         }
         std::string DropsJson(const std::vector<abi::ContentDrop>& drops) {
             std::string pools = "{\"pools\":[";
@@ -80,10 +87,12 @@ namespace perlite {
                 const abi::ContentDrop& d = drops[i];
                 if (i)
                     pools += ',';
-                pools += "{\"rolls\":1,\"conditions\":[{\"condition\":\"random_chance\",\"chance\":" + std::to_string(d.chance) +
+                pools += "{\"rolls\":1,\"conditions\":[{\"condition\":\"random_chance\",\"chance\":" +
+                         std::to_string(d.chance) +
                          "}],\"entries\":[{\"type\":\"item\",\"name\":" + Quote(d.item) +
-                         ",\"functions\":[{\"function\":\"set_count\",\"count\":{\"min\":" + std::to_string(d.min) +
-                         ",\"max\":" + std::to_string(std::max(d.min, d.max)) + "}}]}]}";
+                         ",\"functions\":[{\"function\":\"set_count\",\"count\":{\"min\":" +
+                         std::to_string(d.min) + ",\"max\":" + std::to_string(std::max(d.min, d.max)) +
+                         "}}]}]}";
             }
             return pools + "]}";
         }
@@ -103,24 +112,39 @@ namespace perlite {
 
     Result<void> Server::OpContentEntityRegister(PluginCall& c, const abi::ContentEntity& r) {
         EnsureContent();
-        if (!ContentId(r.id)) return Fail(Status::BadArguments);
-        if(content->entries.size()>=4096 || std::ranges::any_of(content->entries,[&](const auto& e){return e.id==r.id&&(e.owner!=c.plugin||e.kind!="entity");}))return Fail(Status::Denied);
-        if(!std::isfinite(r.health)||!std::isfinite(r.width)||!std::isfinite(r.height)||!std::isfinite(r.speed)||!std::isfinite(r.attack)||
-           r.health<0||r.health>2048||r.width<0||r.width>16||r.height<0||r.height>16||r.speed<0||r.speed>4||r.attack<0||r.attack>2048||!ValidDrops(r.drops)||r.spawns.size()>64)return Fail(Status::BadArguments);
-        const MobType* t = MobRegistry::Instance().AddContent(r.id, FullName(r.base), r.clientBase.empty() ? "" : FullName(r.clientBase),
-                                                               r.health, r.width, r.height, r.speed, r.attack);
+        if (!ContentId(r.id))
+            return Fail(Status::BadArguments);
+        if (content->entries.size() >= 4096 || std::ranges::any_of(content->entries, [&](const auto& e) {
+                return e.id == r.id && (e.owner != c.plugin || e.kind != "entity");
+            }))
+            return Fail(Status::Denied);
+        if (!std::isfinite(r.health) || !std::isfinite(r.width) || !std::isfinite(r.height) ||
+            !std::isfinite(r.speed) || !std::isfinite(r.attack) || r.health < 0 || r.health > 2048 ||
+            r.width < 0 || r.width > 16 || r.height < 0 || r.height > 16 || r.speed < 0 || r.speed > 4 ||
+            r.attack < 0 || r.attack > 2048 || !ValidDrops(r.drops) || r.spawns.size() > 64)
+            return Fail(Status::BadArguments);
+        const MobType* t = MobRegistry::Instance().AddContent(
+            r.id, FullName(r.base), r.clientBase.empty() ? "" : FullName(r.clientBase), r.health, r.width,
+            r.height, r.speed, r.attack);
         if (!t)
             return Fail(Status::NotFound);
         {
             std::string error;
-            LootTables::Instance().Override("entities/" + r.id, r.drops.empty() ? "" : DropsJson(r.drops), error);
+            LootTables::Instance().Override("entities/" + r.id, r.drops.empty() ? "" : DropsJson(r.drops),
+                                            error);
         }
-        std::erase_if(content->entities, [&](const abi::ContentEntity& e) { return e.id == r.id; });
+        std::erase_if(content->entities, [&](const abi::ContentEntity& e) {
+            return e.id == r.id;
+        });
         content->entities.push_back(r);
-        std::erase_if(content->entries, [&](const abi::ContentEntry& e) { return e.kind == "entity" && e.id == r.id; });
+        std::erase_if(content->entries, [&](const abi::ContentEntry& e) {
+            return e.kind == "entity" && e.id == r.id;
+        });
         content->entries.push_back({"entity", r.id, c.plugin,
-                                    "{\"id\":" + Quote(r.id) + ",\"base\":" + Quote(FullName(r.base)) + ",\"health\":" + std::to_string(t->def.health) +
-                                        ",\"width\":" + std::to_string(t->def.width) + ",\"height\":" + std::to_string(t->def.height) + "}"});
+                                    "{\"id\":" + Quote(r.id) + ",\"base\":" + Quote(FullName(r.base)) +
+                                        ",\"health\":" + std::to_string(t->def.health) +
+                                        ",\"width\":" + std::to_string(t->def.width) +
+                                        ",\"height\":" + std::to_string(t->def.height) + "}"});
         AnnounceContent();
         return {};
     }
@@ -128,14 +152,18 @@ namespace perlite {
     Result<void> Server::OpContentItemRegister(PluginCall& c, const abi::ContentItem& r) {
         EnsureContent();
         auto& catalog = BlockCatalog::Instance();
-        if (catalog.ContentLocked()) return Fail(Status::Denied);
+        if (catalog.ContentLocked())
+            return Fail(Status::Denied);
         const auto* base = catalog.ItemByName(FullName(r.base));
         if (!ContentId(r.id) || !base || base->custom || r.maxStack > 255 || r.durability > 32767 ||
             r.displayName.size() > 512 || r.icon.size() > 256 || !std::isfinite(r.attack) || r.attack < 0 ||
             r.attack > 100000 || r.food < 0 || r.food > 20 || !std::isfinite(r.saturation) ||
             r.saturation < 0 || r.saturation > 20)
             return Fail(Status::BadArguments);
-        if(content->entries.size()>=4096 || std::ranges::any_of(content->entries,[&](const auto& e){return e.id==r.id&&(e.owner!=c.plugin||e.kind!="item");}))return Fail(Status::Denied);
+        if (content->entries.size() >= 4096 || std::ranges::any_of(content->entries, [&](const auto& e) {
+                return e.id == r.id && (e.owner != c.plugin || e.kind != "item");
+            }))
+            return Fail(Status::Denied);
         auto properties = std::make_shared<ModItemProperties>();
         properties->base = base->name;
         properties->displayName = r.displayName;
@@ -149,11 +177,15 @@ namespace perlite {
         item.maxStack = r.maxStack ? static_cast<int>(r.maxStack) : MaxStack(base->networkId);
         item.maxDurability = r.durability ? static_cast<int>(r.durability) : MaxDurability(base->networkId);
         item.custom = properties;
-        if (!catalog.RegisterContent(std::move(item))) return Fail(Status::BadArguments);
-        std::erase_if(content->entries, [&](const abi::ContentEntry& e) { return e.kind == "item" && e.id == r.id; });
+        if (!catalog.RegisterContent(std::move(item)))
+            return Fail(Status::BadArguments);
+        std::erase_if(content->entries, [&](const abi::ContentEntry& e) {
+            return e.kind == "item" && e.id == r.id;
+        });
         content->entries.push_back({"item", r.id, c.plugin,
-                                    "{\"id\":" + Quote(r.id) + ",\"base\":" + Quote(FullName(r.base)) + ",\"name\":" + Quote(r.displayName) +
-                                        ",\"icon\":" + Quote(r.icon) + "}"});
+                                    "{\"id\":" + Quote(r.id) + ",\"base\":" + Quote(FullName(r.base)) +
+                                        ",\"name\":" + Quote(r.displayName) + ",\"icon\":" + Quote(r.icon) +
+                                        "}"});
         AnnounceContent();
         return {};
     }
@@ -161,12 +193,17 @@ namespace perlite {
     Result<void> Server::OpContentBlockRegister(PluginCall& c, const abi::ContentBlock& r) {
         EnsureContent();
         auto& catalog = BlockCatalog::Instance();
-        if (catalog.ContentLocked()) return Fail(Status::Denied);
-        if (!ContentId(r.id) || !catalog.Knows(FullName(r.base)) || !FullName(r.base).starts_with("minecraft:") ||
-            !std::isfinite(r.hardness) || !std::isfinite(r.blastResistance) ||
-            !ValidDrops(r.drops) || r.hardness < -1 || r.blastResistance < -1 || r.light < -1 || r.light > 15)
+        if (catalog.ContentLocked())
+            return Fail(Status::Denied);
+        if (!ContentId(r.id) || !catalog.Knows(FullName(r.base)) ||
+            !FullName(r.base).starts_with("minecraft:") || !std::isfinite(r.hardness) ||
+            !std::isfinite(r.blastResistance) || !ValidDrops(r.drops) || r.hardness < -1 ||
+            r.blastResistance < -1 || r.light < -1 || r.light > 15)
             return Fail(Status::BadArguments);
-        if(content->entries.size()>=4096 || std::ranges::any_of(content->entries,[&](const auto& e){return e.id==r.id&&(e.owner!=c.plugin||e.kind!="block");}))return Fail(Status::Denied);
+        if (content->entries.size() >= 4096 || std::ranges::any_of(content->entries, [&](const auto& e) {
+                return e.id == r.id && (e.owner != c.plugin || e.kind != "block");
+            }))
+            return Fail(Status::Denied);
         auto properties = std::make_shared<ModItemProperties>();
         properties->base = FullName(r.base);
         properties->hardness = r.hardness;
@@ -176,13 +213,18 @@ namespace perlite {
         item.name = r.id;
         item.maxStack = 64;
         item.custom = properties;
-        if (!catalog.RegisterContent(std::move(item))) return Fail(Status::BadArguments);
+        if (!catalog.RegisterContent(std::move(item)))
+            return Fail(Status::BadArguments);
         {
             std::string error;
-            LootTables::Instance().Override("blocks/" + r.id, r.drops.empty() ? "" : DropsJson(r.drops), error);
+            LootTables::Instance().Override("blocks/" + r.id, r.drops.empty() ? "" : DropsJson(r.drops),
+                                            error);
         }
-        std::erase_if(content->entries, [&](const abi::ContentEntry& e) { return e.kind == "block" && e.id == r.id; });
-        content->entries.push_back({"block", r.id, c.plugin, "{\"id\":" + Quote(r.id) + ",\"base\":" + Quote(FullName(r.base)) + "}"});
+        std::erase_if(content->entries, [&](const abi::ContentEntry& e) {
+            return e.kind == "block" && e.id == r.id;
+        });
+        content->entries.push_back({"block", r.id, c.plugin,
+                                    "{\"id\":" + Quote(r.id) + ",\"base\":" + Quote(FullName(r.base)) + "}"});
         AnnounceContent();
         return {};
     }
@@ -195,31 +237,47 @@ namespace perlite {
         for (const std::string& n : r.replaces)
             if (const int i = BiomeIndex(n); i >= 0)
                 b.replaces.push_back(i);
-        if (!ContentId(r.id) || b.base < 0 || b.replaces.empty() || !std::isfinite(r.share) || r.share < 0 || r.share > 1)
+        if (!ContentId(r.id) || b.base < 0 || b.replaces.empty() || !std::isfinite(r.share) || r.share < 0 ||
+            r.share > 1)
             return Fail(Status::BadArguments);
         if (!r.surface.empty())
             b.surface = BlockCatalog::Instance().DefaultBlock(FullName(r.surface));
         if (!r.filler.empty())
             b.filler = BlockCatalog::Instance().DefaultBlock(FullName(r.filler));
-        if(content->entries.size()>=4096 || std::ranges::any_of(content->entries,[&](const auto& e){return e.id==r.id&&(e.owner!=c.plugin||e.kind!="biome");}))return Fail(Status::Denied);
-        std::erase_if(content->biomes, [&](const ContentState::Biome& e) { return e.def.id == r.id; });
+        if (content->entries.size() >= 4096 || std::ranges::any_of(content->entries, [&](const auto& e) {
+                return e.id == r.id && (e.owner != c.plugin || e.kind != "biome");
+            }))
+            return Fail(Status::Denied);
+        std::erase_if(content->biomes, [&](const ContentState::Biome& e) {
+            return e.def.id == r.id;
+        });
         content->biomes.push_back(b);
-        std::erase_if(content->entries, [&](const abi::ContentEntry& e) { return e.kind == "biome" && e.id == r.id; });
-        content->entries.push_back({"biome", r.id, c.plugin,
-                                    "{\"id\":" + Quote(r.id) + ",\"base\":" + Quote(FullName(r.base)) + ",\"grass\":" + std::to_string(r.grassColor) +
-                                        ",\"foliage\":" + std::to_string(r.foliageColor) + ",\"water\":" + std::to_string(r.waterColor) +
-                                        ",\"fog\":" + std::to_string(r.fogColor) + ",\"sky\":" + std::to_string(r.skyColor) + "}"});
+        std::erase_if(content->entries, [&](const abi::ContentEntry& e) {
+            return e.kind == "biome" && e.id == r.id;
+        });
+        content->entries.push_back(
+            {"biome", r.id, c.plugin,
+             "{\"id\":" + Quote(r.id) + ",\"base\":" + Quote(FullName(r.base)) + ",\"grass\":" +
+                 std::to_string(r.grassColor) + ",\"foliage\":" + std::to_string(r.foliageColor) +
+                 ",\"water\":" + std::to_string(r.waterColor) + ",\"fog\":" + std::to_string(r.fogColor) +
+                 ",\"sky\":" + std::to_string(r.skyColor) + "}"});
         AnnounceContent();
         return {};
     }
 
     Result<void> Server::OpContentUnregister(PluginCall& c, const abi::ContentUnregisterRequest& r) {
         EnsureContent();
-        if(std::ranges::any_of(content->entries,[&](const auto& e){return e.kind==r.kind&&e.id==r.id&&e.owner!=c.plugin;}))return Fail(Status::Denied);
-        if (r.kind == "dimension" || ((r.kind == "item" || r.kind == "block") && BlockCatalog::Instance().ContentLocked()))
+        if (std::ranges::any_of(content->entries, [&](const auto& e) {
+                return e.kind == r.kind && e.id == r.id && e.owner != c.plugin;
+            }))
+            return Fail(Status::Denied);
+        if (r.kind == "dimension" ||
+            ((r.kind == "item" || r.kind == "block") && BlockCatalog::Instance().ContentLocked()))
             return Fail(Status::Denied);
         const size_t before = content->entries.size();
-        std::erase_if(content->entries, [&](const abi::ContentEntry& e) { return e.kind == r.kind && e.id == r.id; });
+        std::erase_if(content->entries, [&](const abi::ContentEntry& e) {
+            return e.kind == r.kind && e.id == r.id;
+        });
         if (content->entries.size() == before)
             return Fail(Status::NotFound);
         if (r.kind == "block" || r.kind == "entity") {
@@ -229,9 +287,13 @@ namespace perlite {
         if (r.kind == "item" || r.kind == "block")
             BlockCatalog::Instance().RemoveContent(r.id);
         if (r.kind == "biome")
-            std::erase_if(content->biomes, [&](const ContentState::Biome& e) { return e.def.id == r.id; });
+            std::erase_if(content->biomes, [&](const ContentState::Biome& e) {
+                return e.def.id == r.id;
+            });
         if (r.kind == "entity")
-            std::erase_if(content->entities, [&](const abi::ContentEntity& e) { return e.id == r.id; });
+            std::erase_if(content->entities, [&](const abi::ContentEntity& e) {
+                return e.id == r.id;
+            });
         AnnounceContent();
         return {};
     }
@@ -245,22 +307,34 @@ namespace perlite {
 
 #if PERLIN_API_REVISION >= 8
     Result<abi::ServerContentOwnedResponse> Server::OpServerContentOwned(PluginCall& c) {
-        EnsureContent();abi::ServerContentOwnedResponse out;
-        for(const auto& e:content->entries)if(e.owner==c.plugin)out.entries.push_back(e);return out;
+        EnsureContent();
+        abi::ServerContentOwnedResponse out;
+        for (const auto& e : content->entries)
+            if (e.owner == c.plugin)
+                out.entries.push_back(e);
+        return out;
     }
-    Result<abi::RemoteApiInfo> Server::OpServerClientApiGet(PluginCall&,const abi::ServerClientApiGetRequest& r) {
-        auto* player=FindSession(r.player);if(!player||!player->InGame())return Fail(Status::NotFound);
-        abi::RemoteApiInfo out;out.revision=player->contentClientRevision;out.negotiated=out.revision>=8;
-        out.features=::perlin::peer_api::Features(out.revision);return out;
+    Result<abi::RemoteApiInfo> Server::OpServerClientApiGet(PluginCall&,
+                                                            const abi::ServerClientApiGetRequest& r) {
+        auto* player = FindSession(r.player);
+        if (!player || !player->InGame())
+            return Fail(Status::NotFound);
+        abi::RemoteApiInfo out;
+        out.revision = player->contentClientRevision;
+        out.negotiated = out.revision >= 8;
+        out.features = ::perlin::peer_api::Features(out.revision);
+        return out;
     }
 #endif
     Result<void> Server::OpModChannelSend(PluginCall&, const abi::ModChannelMessage& m) {
-        if (m.channel.empty() || m.channel.size() > 64 || m.body.size() > 65536 || m.channel.starts_with("perlin:"))
+        if (m.channel.empty() || m.channel.size() > 64 || m.body.size() > 65536 ||
+            m.channel.starts_with("perlin:"))
             return Fail(Status::BadArguments);
         const std::string body(m.body.begin(), m.body.end());
         if (m.player == 0) {
             for (int d = 0; d < kDimensionCount; ++d)
-                for (Session* s : PlayersIn(d)) s->SendModChannel(m.channel, body);
+                for (Session* s : PlayersIn(d))
+                    s->SendModChannel(m.channel, body);
             return {};
         }
         Session* s = FindSession(m.player);
@@ -275,8 +349,8 @@ namespace perlite {
         std::string list = "[";
         for (size_t i = 0; i < content->entries.size(); i++) {
             const abi::ContentEntry& e = content->entries[i];
-            list += (i ? "," : "") + std::string("{\"kind\":") + Quote(e.kind) + ",\"id\":" + Quote(e.id) + ",\"owner\":" + Quote(e.owner) +
-                    ",\"def\":" + e.json + "}";
+            list += (i ? "," : "") + std::string("{\"kind\":") + Quote(e.kind) + ",\"id\":" + Quote(e.id) +
+                    ",\"owner\":" + Quote(e.owner) + ",\"def\":" + e.json + "}";
         }
         list += "]";
         for (int d = 0; d < kDimensionCount; d++)
@@ -291,8 +365,9 @@ namespace perlite {
             // entity it is shown from now on.
             from.contentClient = true;
 #if PERLIN_API_REVISION >= 8
-            from.contentClientRevision=::perlin::peer_api::ParseRevision(body);
-            if(from.contentClientRevision>=8)from.SendModChannel("perlin:api",std::to_string(abi::kApiRevision));
+            from.contentClientRevision = ::perlin::peer_api::ParseRevision(body);
+            if (from.contentClientRevision >= 8)
+                from.SendModChannel("perlin:api", std::to_string(abi::kApiRevision));
 #endif
             AnnounceContent();
             return;
@@ -300,14 +375,17 @@ namespace perlite {
         if (channel.starts_with("perlin:"))
             return;
         if (plugins->AnyoneListens(abi::Event::ModChannel))
-            plugins->Dispatch<abi::Event::ModChannel>({from.Id(), channel, std::vector<uint8_t>(body.begin(), body.end())});
+            plugins->Dispatch<abi::Event::ModChannel>(
+                {from.Id(), channel, std::vector<uint8_t>(body.begin(), body.end())});
     }
 
 #if PERLIN_API_REVISION >= 10
     Result<abi::Dimension> Server::OpContentDimensionRegister(PluginCall& c, const abi::ContentDimension& r) {
         auto& catalog = BlockCatalog::Instance();
-        if (catalog.ContentLocked() || LoadedWorld(kCustom)) return Fail(Status::Denied);
-        if (!ContentId(r.id) || r.layers.size() > kHeight) return Fail(Status::BadArguments);
+        if (catalog.ContentLocked() || LoadedWorld(kCustom))
+            return Fail(Status::Denied);
+        if (!ContentId(r.id) || r.layers.size() > kHeight)
+            return Fail(Status::BadArguments);
         ServerConfig terrain;
         terrain.flatLayers.clear();
         uint32_t total = 0;
@@ -318,10 +396,14 @@ namespace perlite {
             total += layer.height;
         }
         EnsureContent();
-        if (std::ranges::any_of(content->entries, [&](const auto& e) { return e.id == r.id; }))
+        if (std::ranges::any_of(content->entries, [&](const auto& e) {
+                return e.id == r.id;
+            }))
             return Fail(Status::Denied);
-        if (storage && !storage->BindCustomDimension(c.plugin + ":" + r.id)) return Fail(Status::Denied);
-        auto slot = std::make_unique<ChunkManager>(std::make_unique<FlatCpuBackend>(terrain), config.maxThreads, kCustom);
+        if (storage && !storage->BindCustomDimension(c.plugin + ":" + r.id))
+            return Fail(Status::Denied);
+        auto slot = std::make_unique<ChunkManager>(std::make_unique<FlatCpuBackend>(terrain),
+                                                   config.maxThreads, kCustom);
         slot->SetStore(storage.get());
         otherWorlds[kCustom] = std::move(slot);
         content->entries.push_back({"dimension", r.id, c.plugin, R"({"dimension":3})"});
@@ -331,9 +413,11 @@ namespace perlite {
     Server::BlockContainer* Server::OwnedMachine(PluginCall& c, const abi::MachinePosition& p) {
         const int dim = static_cast<int>(p.dimension);
         if (!content || dim < 0 || dim >= kDimensionCount || p.x < -30000000 || p.x > 30000000 ||
-            p.z < -30000000 || p.z > 30000000 || p.y < RangeOf(dim).minY || p.y > RangeOf(dim).MaxY()) return nullptr;
+            p.z < -30000000 || p.z > 30000000 || p.y < RangeOf(dim).minY || p.y > RangeOf(dim).MaxY())
+            return nullptr;
         auto* world = LoadedWorld(dim);
-        if (!world || !world->Column(p.x >> 4, p.z >> 4)) return nullptr;
+        if (!world || !world->Column(p.x >> 4, p.z >> 4))
+            return nullptr;
         const auto name = BlockRegistry::Instance().Name(world->GetBlock(p.x, p.y, p.z));
         for (const auto& entry : content->entries)
             if (entry.owner == c.plugin && entry.kind == "block" && entry.id == name)
@@ -346,27 +430,35 @@ namespace perlite {
         auto& catalog = BlockCatalog::Instance();
         if (!ContentId(r.id) || !ValidDimension(r.dimension) || r.minY < RangeOf(dim).minY ||
             r.maxY > RangeOf(dim).MaxY() || r.minY > r.maxY || r.attempts == 0 || r.attempts > 64 ||
-            !std::isfinite(r.chance) || r.chance < 0 || r.chance > 1 || r.blocks.empty() || r.blocks.size() > 256 ||
-            (!r.replace.empty() && !catalog.Knows(FullName(r.replace)))) return Fail(Status::BadArguments);
+            !std::isfinite(r.chance) || r.chance < 0 || r.chance > 1 || r.blocks.empty() ||
+            r.blocks.size() > 256 || (!r.replace.empty() && !catalog.Knows(FullName(r.replace))))
+            return Fail(Status::BadArguments);
         EnsureContent();
         size_t work = r.attempts * r.blocks.size();
         for (const auto& existing : content->features) {
             if (existing.definition.id == r.id) {
-                if (existing.owner != c.plugin) return Fail(Status::Denied);
-            } else work += existing.definition.attempts * existing.blocks.size();
+                if (existing.owner != c.plugin)
+                    return Fail(Status::Denied);
+            } else
+                work += existing.definition.attempts * existing.blocks.size();
         }
-        if (work > 32768 || content->features.size() >= 256) return Fail(Status::Denied);
+        if (work > 32768 || content->features.size() >= 256)
+            return Fail(Status::Denied);
         ContentState::Feature feature{c.plugin, r, {}};
-        if (!r.replace.empty()) feature.definition.replace = FullName(r.replace);
+        if (!r.replace.empty())
+            feature.definition.replace = FullName(r.replace);
         for (const auto& b : r.blocks) {
             const auto& d = b.offset;
             if (d.x < 0 || d.x > 15 || d.z < 0 || d.z > 15 || d.y < RangeOf(dim).minY - r.minY ||
-                d.y > RangeOf(dim).MaxY() - r.maxY || !catalog.Knows(FullName(b.block))) return Fail(Status::BadArguments);
+                d.y > RangeOf(dim).MaxY() - r.maxY || !catalog.Knows(FullName(b.block)))
+                return Fail(Status::BadArguments);
             feature.width = std::max(feature.width, d.x + 1);
             feature.depth = std::max(feature.depth, d.z + 1);
             feature.blocks.push_back(catalog.DefaultBlock(FullName(b.block)));
         }
-        std::erase_if(content->features, [&](const auto& f) { return f.definition.id == r.id; });
+        std::erase_if(content->features, [&](const auto& f) {
+            return f.definition.id == r.id;
+        });
         content->features.push_back(std::move(feature));
         return {};
     }
@@ -382,8 +474,11 @@ namespace perlite {
                     for (const ContentState::Biome& b : content->biomes) {
                         if (std::ranges::find(b.replaces, here) == b.replaces.end())
                             continue;
-                        uint64_t h = static_cast<uint64_t>(config.seed) ^ (static_cast<uint64_t>(static_cast<int64_t>(wx >> 6)) * 0x9E3779B97F4A7C15ull) ^
-                                     (static_cast<uint64_t>(static_cast<int64_t>(wz >> 6)) * 0xC2B2AE3D27D4EB4Full) ^ std::hash<std::string>{}(b.def.id);
+                        uint64_t h =
+                            static_cast<uint64_t>(config.seed) ^
+                            (static_cast<uint64_t>(static_cast<int64_t>(wx >> 6)) * 0x9E3779B97F4A7C15ull) ^
+                            (static_cast<uint64_t>(static_cast<int64_t>(wz >> 6)) * 0xC2B2AE3D27D4EB4Full) ^
+                            std::hash<std::string>{}(b.def.id);
                         h ^= h >> 29;
                         h *= 0xBF58476D1CE4E5B9ull;
                         h ^= h >> 32;
@@ -402,27 +497,34 @@ namespace perlite {
                 }
         }
 #if PERLIN_API_REVISION >= 10
-        if (content) for (const auto& f : content->features) {
-            const auto& r = f.definition;
-            if (static_cast<int>(r.dimension) != dimension) continue;
-            uint64_t seed = config.seed ^ (uint64_t(uint32_t(pos.x)) << 32) ^ uint32_t(pos.z);
-            for (unsigned char ch : r.id) seed = (seed ^ ch) * 1099511628211ULL;
-            std::mt19937_64 random(seed);
-            for (uint32_t i = 0; i < r.attempts; ++i) {
-                if (static_cast<double>(random() >> 11) * 0x1p-53 >= r.chance) continue;
-                const int x = random() % (17 - f.width);
-                const int z = random() % (17 - f.depth);
-                const int y = r.minY + static_cast<int>(random() % (r.maxY - r.minY + 1));
-                for (size_t j = 0; j < r.blocks.size(); ++j) {
-                    const auto& d = r.blocks[j].offset;
-                    if (!r.replace.empty() && BlockRegistry::Instance().Name(column.Get(x+d.x,y+d.y,z+d.z)) != r.replace) continue;
-                    column.Set(x+d.x,y+d.y,z+d.z,f.blocks[j]);
+        if (content)
+            for (const auto& f : content->features) {
+                const auto& r = f.definition;
+                if (static_cast<int>(r.dimension) != dimension)
+                    continue;
+                uint64_t seed = config.seed ^ (uint64_t(uint32_t(pos.x)) << 32) ^ uint32_t(pos.z);
+                for (unsigned char ch : r.id)
+                    seed = (seed ^ ch) * 1099511628211ULL;
+                std::mt19937_64 random(seed);
+                for (uint32_t i = 0; i < r.attempts; ++i) {
+                    if (static_cast<double>(random() >> 11) * 0x1p-53 >= r.chance)
+                        continue;
+                    const int x = random() % (17 - f.width);
+                    const int z = random() % (17 - f.depth);
+                    const int y = r.minY + static_cast<int>(random() % (r.maxY - r.minY + 1));
+                    for (size_t j = 0; j < r.blocks.size(); ++j) {
+                        const auto& d = r.blocks[j].offset;
+                        if (!r.replace.empty() && BlockRegistry::Instance().Name(
+                                                      column.Get(x + d.x, y + d.y, z + d.z)) != r.replace)
+                            continue;
+                        column.Set(x + d.x, y + d.y, z + d.z, f.blocks[j]);
+                    }
                 }
             }
-        }
 #endif
         if (plugins->AnyoneListens(abi::Event::ChunkGenerated))
-            plugins->Dispatch<abi::Event::ChunkGenerated>({static_cast<abi::Dimension>(dimension), pos.x, pos.z});
+            plugins->Dispatch<abi::Event::ChunkGenerated>(
+                {static_cast<abi::Dimension>(dimension), pos.x, pos.z});
     }
 
     void Server::TickContentSpawns() {
@@ -440,8 +542,10 @@ namespace perlite {
                             near += m.def && e.id == m.def->id && std::hypot(m.x - p->X(), m.z - p->Z()) < 64;
                         if (near >= 8)
                             continue;
-                        const double a = static_cast<double>(worldRng() % 6283) / 1000.0, r = 24 + worldRng() % 24;
-                        const int x = static_cast<int>(p->X() + std::cos(a) * r), z = static_cast<int>(p->Z() + std::sin(a) * r);
+                        const double a = static_cast<double>(worldRng() % 6283) / 1000.0,
+                                     r = 24 + worldRng() % 24;
+                        const int x = static_cast<int>(p->X() + std::cos(a) * r),
+                                  z = static_cast<int>(p->Z() + std::sin(a) * r);
                         ChunkManager* world = LoadedWorld(d);
                         const auto entry = world ? world->Peek({x >> 4, z >> 4}) : nullptr;
                         if (!entry)
@@ -457,7 +561,9 @@ namespace perlite {
                         int y = d == kNether ? 120 : kTopY;
                         while (y > kMinY && !BlockSolid(world->GetBlock(x, y, z)))
                             y--;
-                        const int count = static_cast<int>(rule.minGroup + worldRng() % (std::max(rule.maxGroup, rule.minGroup) - rule.minGroup + 1));
+                        const int count = static_cast<int>(
+                            rule.minGroup +
+                            worldRng() % (std::max(rule.maxGroup, rule.minGroup) - rule.minGroup + 1));
                         for (int i = 0; i < count; i++)
                             MobsIn(d).Spawn(e.id, x + 0.5 + i % 2, y + 1, z + 0.5 + i / 2, false);
                     }

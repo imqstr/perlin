@@ -58,7 +58,8 @@ namespace perlite {
             return end && *end == '\0' && std::isfinite(out);
         }
 
-        bool Coordinates(const std::string* t, const CommandOrigin& o, bool center, double out[3], std::string& error) {
+        bool Coordinates(const std::string* t, const CommandOrigin& o, bool center, double out[3],
+                         std::string& error) {
             const bool local = !t[0].empty() && t[0][0] == '^';
             double v[3] = {0, 0, 0};
             bool relative[3] = {false, false, false};
@@ -89,7 +90,8 @@ namespace perlite {
             const double baseY = o.y + (o.eyes ? kEye : 0.0);
             if (local) {
                 const double yaw = o.yaw * kPi / 180.0, pitch = o.pitch * kPi / 180.0;
-                const double fx = -std::sin(yaw) * std::cos(pitch), fy = -std::sin(pitch), fz = std::cos(yaw) * std::cos(pitch);
+                const double fx = -std::sin(yaw) * std::cos(pitch), fy = -std::sin(pitch),
+                             fz = std::cos(yaw) * std::cos(pitch);
                 const double lx = std::cos(yaw), lz = std::sin(yaw);
                 const double ux = fy * lz, uy = fz * lx - fx * lz, uz = -fy * lx;
                 out[0] = o.x + v[0] * lx + v[1] * ux + v[2] * fx;
@@ -144,13 +146,14 @@ namespace perlite {
         if (const CommandOrigin* active = ActiveOrigin()) {
             initial.origin = *active;
         } else if (from) {
-            initial.origin = {from->X(), from->Y() - kEye, from->Z(), from->Yaw(), from->Pitch(), from->DimensionId(), false};
+            initial.origin = {from->X(),     from->Y() - kEye,    from->Z(), from->Yaw(),
+                              from->Pitch(), from->DimensionId(), false};
         } else {
             initial.origin = {SpawnX() + 0.5, SpawnY(), SpawnZ() + 0.5, 0.0f, 0.0f, kOverworld, false};
         }
         std::vector<ExecContext> contexts{initial};
-        const auto select = [this](const ExecContext& c, const std::string& selector, std::vector<Session*>& out,
-                                   std::string& error) {
+        const auto select = [this](const ExecContext& c, const std::string& selector,
+                                   std::vector<Session*>& out, std::string& error) {
             OriginScope scope(c.origin);
             if (!selector.empty() && selector[0] == '@')
                 return ResolveSelector(*this, c.executor, selector, out, error);
@@ -164,7 +167,8 @@ namespace perlite {
         const auto need = [&](size_t i, size_t count, const char* what) {
             if (i + count <= t.size())
                 return true;
-            fail(std::string("Expected ") + what + " after '" + (i > 0 ? t[i - 1] : std::string("execute")) + "'");
+            fail(std::string("Expected ") + what + " after '" + (i > 0 ? t[i - 1] : std::string("execute")) +
+                 "'");
             return false;
         };
         size_t i = 0;
@@ -298,7 +302,8 @@ namespace perlite {
                     if (!need(i + 1, 1, "a target"))
                         return 0;
                     const bool eyes = i + 2 < t.size() && str::Lower(t[i + 2]) == "eyes";
-                    const bool anchor = i + 2 < t.size() && (str::Lower(t[i + 2]) == "eyes" || str::Lower(t[i + 2]) == "feet");
+                    const bool anchor = i + 2 < t.size() &&
+                                        (str::Lower(t[i + 2]) == "eyes" || str::Lower(t[i + 2]) == "feet");
                     for (const ExecContext& c : contexts) {
                         std::vector<Session*> found;
                         if (!select(c, t[i + 1], found, error))
@@ -376,9 +381,11 @@ namespace perlite {
                             fail(error);
                             return 0;
                         }
-                        const int bx = static_cast<int>(std::floor(p[0])), by = static_cast<int>(std::floor(p[1])),
+                        const int bx = static_cast<int>(std::floor(p[0])),
+                                  by = static_cast<int>(std::floor(p[1])),
                                   bz = static_cast<int>(std::floor(p[2]));
-                        const std::string here = BlockRegistry::Instance().Name(BlockAt(c.origin.dimension, bx, by, bz));
+                        const std::string here =
+                            BlockRegistry::Instance().Name(BlockAt(c.origin.dimension, bx, by, bz));
                         const bool match = BareBlock(here.empty() ? "air" : here) == block;
                         if (match == want)
                             next.push_back(c);
@@ -423,7 +430,8 @@ namespace perlite {
             if (contexts.empty())
                 fail("Test failed");
             else
-                say(contexts.size() == 1 ? "Test passed" : "Test passed, count: " + std::to_string(contexts.size()));
+                say(contexts.size() == 1 ? "Test passed"
+                                         : "Test passed, count: " + std::to_string(contexts.size()));
             return static_cast<int>(contexts.size());
         }
         fail("Expected 'run' at the end of /execute");

@@ -94,10 +94,12 @@ namespace perlite {
         Send(u);
     }
 
-    void Session::PlaySoundTo(const std::string& sound, double x, double y, double z, float volume, float pitchValue) {
+    void Session::PlaySoundTo(const std::string& sound, double x, double y, double z, float volume,
+                              float pitchValue) {
         proto::PlaySoundPacket p;
         p.name = sound;
-        p.coordinates = {static_cast<int32_t>(x * 8), static_cast<int32_t>(y * 8), static_cast<int32_t>(z * 8)};
+        p.coordinates = {static_cast<int32_t>(x * 8), static_cast<int32_t>(y * 8),
+                         static_cast<int32_t>(z * 8)};
         p.volume = volume;
         p.pitch = pitchValue;
         Send(p);

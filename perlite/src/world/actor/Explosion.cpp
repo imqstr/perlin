@@ -15,7 +15,8 @@ namespace perlite {
                     for (int k = 0; k < grid; k++) {
                         if (i != 0 && i != grid - 1 && j != 0 && j != grid - 1 && k != 0 && k != grid - 1)
                             continue;
-                        double dx = i / last * 2.0 - 1.0, dy = j / last * 2.0 - 1.0, dz = k / last * 2.0 - 1.0;
+                        double dx = i / last * 2.0 - 1.0, dy = j / last * 2.0 - 1.0,
+                               dz = k / last * 2.0 - 1.0;
                         const double len = std::sqrt(dx * dx + dy * dy + dz * dz);
                         out.push_back({static_cast<float>(dx / len * 0.3), static_cast<float>(dy / len * 0.3),
                                        static_cast<float>(dz / len * 0.3)});
@@ -56,7 +57,8 @@ namespace perlite {
             if (!b.breakBlocks)
                 continue;
             const int r = static_cast<int>(std::ceil(b.power * 1.3f / 0.225f * 0.3f)) + 1;
-            const int bx = static_cast<int>(std::floor(b.x)), by = static_cast<int>(std::floor(b.y)), bz = static_cast<int>(std::floor(b.z));
+            const int bx = static_cast<int>(std::floor(b.x)), by = static_cast<int>(std::floor(b.y)),
+                      bz = static_cast<int>(std::floor(b.z));
             if (!any) {
                 x0 = bx - r, x1 = bx + r, y0 = by - r, y1 = by + r, z0 = bz - r, z1 = bz + r;
                 any = true;
@@ -94,7 +96,8 @@ namespace perlite {
         const ChunkManager& world = World();
         const double x = blast.x, y = blast.y, z = blast.z;
         const float power = blast.power;
-        const int cx = static_cast<int>(std::floor(x)), cy = static_cast<int>(std::floor(y)), cz = static_cast<int>(std::floor(z));
+        const int cx = static_cast<int>(std::floor(x)), cy = static_cast<int>(std::floor(y)),
+                  cz = static_cast<int>(std::floor(z));
         const int reachBlocks = static_cast<int>(std::ceil(power * 1.3f / 0.225f * 0.3f)) + 1;
         const int chunkSpan = ((reachBlocks + 15) >> 4) * 2 + 1;
         const int baseCx = (cx >> 4) - chunkSpan / 2, baseCz = (cz >> 4) - chunkSpan / 2;
@@ -120,7 +123,8 @@ namespace perlite {
         std::vector<uint8_t> seen(static_cast<size_t>(side * side * side), 0);
         // Positions are kept relative to the blast's block (small floats floor fast), and a ray
         // remembers the block of its last step: it takes about three 0.3-block steps per block.
-        const float ox = static_cast<float>(x - cx), oy = static_cast<float>(y - cy), oz = static_cast<float>(z - cz);
+        const float ox = static_cast<float>(x - cx), oy = static_cast<float>(y - cy),
+                    oz = static_cast<float>(z - cz);
         const auto fastFloor = [](float v) {
             const int i = static_cast<int>(v);
             return v < static_cast<float>(i) ? i - 1 : i;
@@ -137,7 +141,9 @@ namespace perlite {
                 return 0;
             }
             const ChunkColumn::Section& sec = column->SectionAt((by - kMinY) >> 4);
-            return sec.cells ? (*sec.cells)[static_cast<size_t>(CellIndex(bx & 15, (by - kMinY) & 15, bz & 15))] : sec.uniform;
+            return sec.cells
+                       ? (*sec.cells)[static_cast<size_t>(CellIndex(bx & 15, (by - kMinY) & 15, bz & 15))]
+                       : sec.uniform;
         };
         // 4x4x4 bricks (in world coordinates) that hold nothing but air: a ray crosses such a brick
         // in one go instead of step by step (late in a chain reaction most of what the rays cross is
@@ -177,8 +183,9 @@ namespace perlite {
                     lastZ = rz;
                     if (emptyBrick(cx + rx, cy + ry, cz + rz)) {
                         // Steps that stay inside this brick: all air, only the distance costs.
-                        const int ix = ((cx + rx) & ~(kBrick - 1)) - cx, iy = ((cy + ry) & ~(kBrick - 1)) - cy,
-                                      iz = ((cz + rz) & ~(kBrick - 1)) - cz;
+                        const int ix = ((cx + rx) & ~(kBrick - 1)) - cx,
+                                  iy = ((cy + ry) & ~(kBrick - 1)) - cy,
+                                  iz = ((cz + rz) & ~(kBrick - 1)) - cz;
                         int steps = 1 << 20;
                         const auto inside = [&](float p, float d, int lo) {
                             if (d > 0.0f)
@@ -187,7 +194,8 @@ namespace perlite {
                                 return static_cast<int>((static_cast<float>(lo) - p) / d);
                             return 1 << 20;
                         };
-                        steps = std::min({steps, inside(px, ray[0], ix), inside(py, ray[1], iy), inside(pz, ray[2], iz)});
+                        steps = std::min(
+                            {steps, inside(px, ray[0], ix), inside(py, ray[1], iy), inside(pz, ray[2], iz)});
                         if (steps > 0) {
                             const int afford = static_cast<int>(intensity / 0.22500001f);
                             if (afford < steps)
@@ -250,7 +258,8 @@ namespace perlite {
                     continue;
                 }
                 if (drops)
-                    server.DropBlockLoot(dimension, b[0], b[1], b[2], id, std::string(), decay ? power : 1.0f, nullptr);
+                    server.DropBlockLoot(dimension, b[0], b[1], b[2], id, std::string(), decay ? power : 1.0f,
+                                         nullptr);
                 server.SetBlockIn(dimension, b[0], b[1], b[2], BlockRegistry::kAir);
             }
         }
@@ -268,7 +277,8 @@ namespace perlite {
             if (d < reach && s->GameMode() != 1 && !s->Spectator()) {
                 const double impact = 1.0 - d / reach;
                 s->Damage(static_cast<float>((impact * impact + impact) / 2.0 * 7.0 * reach + 1.0),
-                          Session::DamageCause::Explosion, x, z, blast.originType, nullptr, static_cast<float>(impact));
+                          Session::DamageCause::Explosion, x, z, blast.originType, nullptr,
+                          static_cast<float>(impact));
             }
         }
         ForNear(x, z, reach, [&](Mob& o) {
@@ -295,7 +305,8 @@ namespace perlite {
         });
     }
 
-    ActorManager::Blast ActorManager::MakeBlast(double x, double y, double z, float power, uint64_t source, bool breakBlocks) {
+    ActorManager::Blast ActorManager::MakeBlast(double x, double y, double z, float power, uint64_t source,
+                                                bool breakBlocks) {
         Blast blast;
         blast.x = x;
         blast.y = y;
@@ -311,7 +322,8 @@ namespace perlite {
         return blast;
     }
 
-    void ActorManager::Explosion(double x, double y, double z, float power, uint64_t source, bool breakBlocks) {
+    void ActorManager::Explosion(double x, double y, double z, float power, uint64_t source,
+                                 bool breakBlocks) {
         if (server.HookExplosion(x, y, z, power, source) || power <= 0)
             return;
         const Blast blast = MakeBlast(x, y, z, power, source, breakBlocks);
@@ -334,7 +346,9 @@ namespace perlite {
         if (blasts.size() > kCoarseBlasts)
             for (Blast& b : blasts)
                 b.coarse = true;
-        ParallelPool::Instance().For(blasts.size(), [&](size_t i) { TraceBlast(blasts[i], broken[i]); });
+        ParallelPool::Instance().For(blasts.size(), [&](size_t i) {
+            TraceBlast(blasts[i], broken[i]);
+        });
         bricks.Clear();
         for (size_t i = 0; i < blasts.size(); i++)
             ApplyBlast(blasts[i], broken[i]);

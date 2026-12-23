@@ -14,8 +14,9 @@ namespace perlite {
         if (radius != oldRadius)
             LogInfo("Chunk radius requested " + std::to_string(req.chunkRadius) + ", granted " +
                     std::to_string(radius) + " (server maximum " +
-                    (server.Config().viewDistance == 0 ? std::string("auto") :
-                     std::to_string(server.Config().viewDistance)) + ")");
+                    (server.Config().viewDistance == 0 ? std::string("auto")
+                                                       : std::to_string(server.Config().viewDistance)) +
+                    ")");
         proto::ChunkRadiusUpdatePacket reply;
         reply.chunkRadius = radius;
         Send(reply);
@@ -48,7 +49,8 @@ namespace perlite {
         posZ = z;
         moved = true;
         // A destination's immediate chunk must outrank background render-distance requests.
-        server.World(dimension).Request({static_cast<int>(std::floor(x)) >> 4, static_cast<int>(std::floor(z)) >> 4}, true);
+        server.World(dimension).Request(
+            {static_cast<int>(std::floor(x)) >> 4, static_cast<int>(std::floor(z)) >> 4}, true);
         PublishCenter(true);
     }
 
@@ -91,8 +93,10 @@ namespace perlite {
     }
 
     bool Session::WantsChunk(ChunkPos pos) const {
-        return !sent.contains(pos) && InStreamingViewDistance(static_cast<int64_t>(pos.x) - center.x,
-            static_cast<int64_t>(pos.z) - center.z, radius, server.Config().loopbackOnly && connection->Local());
+        return !sent.contains(pos) &&
+               InStreamingViewDistance(static_cast<int64_t>(pos.x) - center.x,
+                                       static_cast<int64_t>(pos.z) - center.z, radius,
+                                       server.Config().loopbackOnly && connection->Local());
     }
 
     // A chunk is the same packet for every player, so it is encoded and compressed once per change
@@ -140,7 +144,7 @@ namespace perlite {
         const ServerConfig& cfg = server.Config();
         if (cfg.debugLogPackets || !cfg.debugSkipPackets.empty()) {
             Send(build());
-            server.SendContainerActors(*this,pos);
+            server.SendContainerActors(*this, pos);
             return;
         }
         const uint32_t settings = codec.SettingsKey();
@@ -168,13 +172,14 @@ namespace perlite {
         }
         if (!ok)
             Close();
-        else server.SendContainerActors(*this,pos);
+        else
+            server.SendContainerActors(*this, pos);
     }
 
     void Session::StreamChunks() {
         if (radius == 0 || !centerSent)
             return;
-        int budget = connection->Local() ? kChunksPerTick * 8
+        int budget = connection->Local()       ? kChunksPerTick * 8
                      : state == State::Loading ? kChunksPerTick * 3
                                                : kChunksPerTick * 2;
         int asked = 0, sentNow = 0, examined = 0;
@@ -183,7 +188,8 @@ namespace perlite {
             return ChunkPos{center.x + offset.x, center.z + offset.z};
         };
         const auto outOfBudget = [&] {
-            return budget <= 0 || (sentNow > 0 && std::chrono::steady_clock::now() > server.ChunkSendDeadline());
+            return budget <= 0 ||
+                   (sentNow > 0 && std::chrono::steady_clock::now() > server.ChunkSendDeadline());
         };
         const auto send = [&](ChunkPos pos, ChunkEntry& entry) {
             SendChunk(entry, pos);

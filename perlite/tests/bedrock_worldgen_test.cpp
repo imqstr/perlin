@@ -11,14 +11,14 @@
 using namespace perlite::bedrock;
 
 static int failures = 0;
-#define CHECK(cond, ...)                                                                                              \
-    do {                                                                                                               \
-        if (!(cond)) {                                                                                                 \
-            std::printf("FAIL %s:%d: ", __FILE__, __LINE__);                                                           \
-            std::printf(__VA_ARGS__);                                                                                  \
-            std::printf("\n");                                                                                         \
-            failures++;                                                                                                \
-        }                                                                                                              \
+#define CHECK(cond, ...)                                                                                     \
+    do {                                                                                                     \
+        if (!(cond)) {                                                                                       \
+            std::printf("FAIL %s:%d: ", __FILE__, __LINE__);                                                 \
+            std::printf(__VA_ARGS__);                                                                        \
+            std::printf("\n");                                                                               \
+            failures++;                                                                                      \
+        }                                                                                                    \
     } while (0)
 
 static void Mersenne() {
@@ -35,13 +35,17 @@ static void Mersenne() {
         std::array<uint32_t, 624> state{};
         state[0] = seed;
         for (int i = 1; i < 624; i++)
-            state[static_cast<size_t>(i)] = 1812433253u * (state[static_cast<size_t>(i - 1)] ^ (state[static_cast<size_t>(i - 1)] >> 30)) + static_cast<uint32_t>(i);
+            state[static_cast<size_t>(i)] = 1812433253u * (state[static_cast<size_t>(i - 1)] ^
+                                                           (state[static_cast<size_t>(i - 1)] >> 30)) +
+                                            static_cast<uint32_t>(i);
         MersenneTwister lazy(seed);
         bool same = true;
         for (int round = 0; round < 3 && same; round++) {
             for (int k = 0; k < 624; k++) {
-                const uint32_t y = (state[static_cast<size_t>(k)] & 0x80000000u) | (state[static_cast<size_t>((k + 1) % 624)] & 0x7FFFFFFFu);
-                state[static_cast<size_t>(k)] = state[static_cast<size_t>((k + 397) % 624)] ^ (y >> 1) ^ ((y & 1u) ? 0x9908B0DFu : 0u);
+                const uint32_t y = (state[static_cast<size_t>(k)] & 0x80000000u) |
+                                   (state[static_cast<size_t>((k + 1) % 624)] & 0x7FFFFFFFu);
+                state[static_cast<size_t>(k)] =
+                    state[static_cast<size_t>((k + 397) % 624)] ^ (y >> 1) ^ ((y & 1u) ? 0x9908B0DFu : 0u);
             }
             for (int k = 0; k < 624; k++)
                 if (lazy.NextU32() != MersenneTwister::Temper(state[static_cast<size_t>(k)]))
@@ -52,24 +56,29 @@ static void Mersenne() {
     CHECK(ChunkSeed(1, 1) == 341872712u + 132899541u, "chunk seed");
     CHECK(RegionSeed(3, 0, 0, 2) == 5u, "region seed");
     // Rule and scatter observations from BDS 1.26.66.1 (seed 42).
-    auto multipliers=LargeFeatureMultipliers(42);
-    CHECK(DecorationSeed(42,multipliers,1,0)==0x2ff0ee19u, "positive X decoration seed");
-    CHECK(DecorationSeed(42,multipliers,-1,0)==0xd00f11e7u, "negative X decoration seed");
-    CHECK(DecorationSeed(42,multipliers,0,1)==0x65f51ef3u, "positive Z decoration seed");
-    CHECK(DecorationSeed(42,multipliers,0,-1)==0x9a0ae10du, "negative Z decoration seed");
-    const auto hash=FeatureRuleHash("minecraft:overworld_underground_tuff_feature");
-    CHECK(hash==0xf210afa9u, "FNV-1 rule hash");
-    const auto seed=FeatureRuleSeed(42,hash);
-    CHECK(seed==0x904833c6u, "tuff rule seed");
-    MersenneTwister scatter(seed),shape(seed);
-    int z=scatter.NextInt(16),y=-64+scatter.NextInt(64),x=scatter.NextInt(16);
-    CHECK(x==5&&y==-59&&z==8,"first tuff origin %d %d %d",x,y,z);
-    z=scatter.NextInt(16);y=-64+scatter.NextInt(64);x=scatter.NextInt(16);
-    CHECK(x==2&&y==-40&&z==3,"second tuff origin %d %d %d",x,y,z);
-    CHECK(shape.NextU32()==3180424152u,"independent shape stream");
-    MersenneTwister redstone(FeatureRuleSeed(42,FeatureRuleHash("minecraft:overworld_underground_redstone_ore_lower_feature")));
-    z=redstone.NextInt(16);y=-96+redstone.NextInt(33)+redstone.NextInt(33);x=redstone.NextInt(16);
-    CHECK(x==9&&y==-55&&z==15,"triangular scatter %d %d %d",x,y,z);
+    auto multipliers = LargeFeatureMultipliers(42);
+    CHECK(DecorationSeed(42, multipliers, 1, 0) == 0x2ff0ee19u, "positive X decoration seed");
+    CHECK(DecorationSeed(42, multipliers, -1, 0) == 0xd00f11e7u, "negative X decoration seed");
+    CHECK(DecorationSeed(42, multipliers, 0, 1) == 0x65f51ef3u, "positive Z decoration seed");
+    CHECK(DecorationSeed(42, multipliers, 0, -1) == 0x9a0ae10du, "negative Z decoration seed");
+    const auto hash = FeatureRuleHash("minecraft:overworld_underground_tuff_feature");
+    CHECK(hash == 0xf210afa9u, "FNV-1 rule hash");
+    const auto seed = FeatureRuleSeed(42, hash);
+    CHECK(seed == 0x904833c6u, "tuff rule seed");
+    MersenneTwister scatter(seed), shape(seed);
+    int z = scatter.NextInt(16), y = -64 + scatter.NextInt(64), x = scatter.NextInt(16);
+    CHECK(x == 5 && y == -59 && z == 8, "first tuff origin %d %d %d", x, y, z);
+    z = scatter.NextInt(16);
+    y = -64 + scatter.NextInt(64);
+    x = scatter.NextInt(16);
+    CHECK(x == 2 && y == -40 && z == 3, "second tuff origin %d %d %d", x, y, z);
+    CHECK(shape.NextU32() == 3180424152u, "independent shape stream");
+    MersenneTwister redstone(
+        FeatureRuleSeed(42, FeatureRuleHash("minecraft:overworld_underground_redstone_ore_lower_feature")));
+    z = redstone.NextInt(16);
+    y = -96 + redstone.NextInt(33) + redstone.NextInt(33);
+    x = redstone.NextInt(16);
+    CHECK(x == 9 && y == -55 && z == 15, "triangular scatter %d %d %d", x, y, z);
 }
 
 static void Tree() {
@@ -92,8 +101,9 @@ static void Tree() {
             int64_t sum = 0;
             for (int d = 0; d < 6; d++) {
                 const int64_t v = t[static_cast<size_t>(d)];
-                const int64_t gap = v >= e.high[static_cast<size_t>(d)] ? v - e.high[static_cast<size_t>(d)]
-                                    : v <= e.low[static_cast<size_t>(d)] ? e.low[static_cast<size_t>(d)] - v : 0;
+                const int64_t gap = v >= e.high[static_cast<size_t>(d)]  ? v - e.high[static_cast<size_t>(d)]
+                                    : v <= e.low[static_cast<size_t>(d)] ? e.low[static_cast<size_t>(d)] - v
+                                                                         : 0;
                 sum += gap * gap;
             }
             brute = std::min(brute, sum);
@@ -113,16 +123,26 @@ static void Spawns() {
         int64_t seed;
         int x, z;
     } spawns[] = {
-        {-123456789012LL, 48, 113}, {-1, 498, 387},      {0, -31, 6},     {1, 163, 170},
-        {2, -31, 6},                {3, 0, 0},           {42, -31, 6},    {100, 0, 0},
-        {777, 0, 0},                {1234567, 25, -31},  {9876543210LL, 0, 0}, {4802433367836389877LL, -75, 127},
+        {-123456789012LL, 48, 113},
+        {-1, 498, 387},
+        {0, -31, 6},
+        {1, 163, 170},
+        {2, -31, 6},
+        {3, 0, 0},
+        {42, -31, 6},
+        {100, 0, 0},
+        {777, 0, 0},
+        {1234567, 25, -31},
+        {9876543210LL, 0, 0},
+        {4802433367836389877LL, -75, 127},
     };
     for (const auto& s : spawns) {
         Xoroshiro random(s.seed);
         const PositionalFactory factory = random.ForkPositional();
         const BedrockTerrain terrain(factory, OverworldSettings::For(Preset::Default), DimensionDefinition{});
         const auto [x, z] = SpawnColumn(terrain);
-        CHECK(x == s.x && z == s.z, "seed %lld spawn %d,%d expected %d,%d", static_cast<long long>(s.seed), x, z, s.x, s.z);
+        CHECK(x == s.x && z == s.z, "seed %lld spawn %d,%d expected %d,%d", static_cast<long long>(s.seed), x,
+              z, s.x, s.z);
     }
 }
 

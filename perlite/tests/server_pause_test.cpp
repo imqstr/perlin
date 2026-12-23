@@ -7,8 +7,9 @@ using namespace perlite::testclient;
 
 int main() {
     namespace fs = std::filesystem;
-    const auto dir = fs::temp_directory_path() / ("perlite_pause_test_" +
-        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto dir =
+        fs::temp_directory_path() /
+        ("perlite_pause_test_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(dir);
     ServerConfig config;
     config.dataDir = dir.string();

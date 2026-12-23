@@ -98,7 +98,9 @@ namespace perlite::nethernet {
         const char* alphabet = url ? url64 : std64;
         std::string out;
         size_t i = 0;
-        const auto byte = [&](size_t k) { return static_cast<unsigned char>(data[k]); };
+        const auto byte = [&](size_t k) {
+            return static_cast<unsigned char>(data[k]);
+        };
         for (; i + 2 < data.size(); i += 3) {
             const unsigned v = (byte(i) << 16) | (byte(i + 1) << 8) | byte(i + 2);
             out += alphabet[(v >> 18) & 63];
@@ -139,7 +141,8 @@ namespace perlite::nethernet {
                 (!ec || ec == std::errc::no_such_file_or_directory))
                 return ReadResult::Missing;
             if (ec || !fs::is_regular_file(status)) {
-                note = "cannot read identity " + path.string() + (ec ? ": " + ec.message() : ": not a regular file");
+                note = "cannot read identity " + path.string() +
+                       (ec ? ": " + ec.message() : ": not a regular file");
                 return ReadResult::Error;
             }
             // BIO avoids passing a FILE* across the OpenSSL/Windows CRT boundary.
@@ -149,20 +152,26 @@ namespace perlite::nethernet {
                 return ReadResult::Error;
             }
             // A key encrypted with a passphrase is not supported; never prompt a daemon on stdin.
-            key = PEM_read_bio_PrivateKey(in, nullptr, [](char*, int, int, void*) { return 0; }, nullptr);
+            key = PEM_read_bio_PrivateKey(
+                in, nullptr,
+                [](char*, int, int, void*) {
+                    return 0;
+                },
+                nullptr);
             BIO_free(in);
             char group[80]{};
             size_t length = 0;
             EVP_PKEY_CTX* ctx = key ? EVP_PKEY_CTX_new(key, nullptr) : nullptr;
             const bool valid = key && EVP_PKEY_is_a(key, "EC") &&
-                EVP_PKEY_get_group_name(key, group, sizeof(group), &length) == 1 &&
-                (std::strcmp(group, "secp384r1") == 0 || std::strcmp(group, "P-384") == 0) &&
-                ctx && EVP_PKEY_check(ctx) == 1;
+                               EVP_PKEY_get_group_name(key, group, sizeof(group), &length) == 1 &&
+                               (std::strcmp(group, "secp384r1") == 0 || std::strcmp(group, "P-384") == 0) &&
+                               ctx && EVP_PKEY_check(ctx) == 1;
             EVP_PKEY_CTX_free(ctx);
             if (!valid) {
                 EVP_PKEY_free(key);
                 key = nullptr;
-                note = "existing identity " + path.string() + " is not a valid unencrypted P-384 private key; restore it from backup";
+                note = "existing identity " + path.string() +
+                       " is not a valid unencrypted P-384 private key; restore it from backup";
                 return ReadResult::Error;
             }
             return ReadResult::Loaded;
@@ -211,15 +220,16 @@ namespace perlite::nethernet {
             temp += suffix;
             PublishResult result = PublishResult::Error;
 #ifdef _WIN32
-            HANDLE f = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
-                                   FILE_ATTRIBUTE_NORMAL, nullptr);
+            HANDLE f = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL,
+                                   nullptr);
             if (f == INVALID_HANDLE_VALUE) {
-                note = "could not create temporary identity (Windows error " + std::to_string(GetLastError()) + ")";
+                note = "could not create temporary identity (Windows error " +
+                       std::to_string(GetLastError()) + ")";
                 return finish(result);
             }
             DWORD written = 0;
             const bool ok = WriteFile(f, bytes, static_cast<DWORD>(length), &written, nullptr) &&
-                written == static_cast<DWORD>(length) && FlushFileBuffers(f);
+                            written == static_cast<DWORD>(length) && FlushFileBuffers(f);
             const bool closed = CloseHandle(f) != 0;
             if (ok && closed) {
                 // No MOVEFILE_REPLACE_EXISTING: an existing key is never overwritten.
@@ -280,7 +290,9 @@ namespace perlite::nethernet {
             return false;
         }
         EVP_PKEY* loaded = nullptr;
-        const auto read = [&] { return ReadKey(std::filesystem::path(path), loaded, note); };
+        const auto read = [&] {
+            return ReadKey(std::filesystem::path(path), loaded, note);
+        };
         auto status = read();
         if (status == ReadResult::Error)
             return false;
@@ -322,7 +334,9 @@ namespace perlite::nethernet {
             return 0;
         unsigned char digest[32]{};
         unsigned int length = 0;
-        if (EVP_Digest(impl->publicDer.data(), impl->publicDer.size(), digest, &length, EVP_sha256(), nullptr) != 1 || length < 8)
+        if (EVP_Digest(impl->publicDer.data(), impl->publicDer.size(), digest, &length, EVP_sha256(),
+                       nullptr) != 1 ||
+            length < 8)
             return 0;
         uint64_t id = 0;
         for (int i = 0; i < 8; ++i)
@@ -372,7 +386,8 @@ namespace perlite::nethernet {
     }
 
     bool ServerIdentity::Valid() const {
-        return impl->key && !impl->publicDer.empty() && impl->x.size() == kCoordinateBytes && impl->y.size() == kCoordinateBytes;
+        return impl->key && !impl->publicDer.empty() && impl->x.size() == kCoordinateBytes &&
+               impl->y.size() == kCoordinateBytes;
     }
 
     std::string ServerIdentity::SignDetached(const std::string& payload) const {

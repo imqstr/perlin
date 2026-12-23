@@ -47,9 +47,15 @@ int main() {
 
     const Blocks& blocks = Blocks::Get();
     const uint16_t stone = blocks.Id("minecraft:stone");
-    const auto get = [&](IVec3 pos) { return server.BlockAt(0, pos.x, pos.y, pos.z); };
-    const auto set = [&](IVec3 pos, uint16_t block) { server.SetBlockIn(0, pos.x, pos.y, pos.z, block); };
-    const auto shape = [&](IVec3 pos) { return blocks.Int(get(pos), "rail_direction"); };
+    const auto get = [&](IVec3 pos) {
+        return server.BlockAt(0, pos.x, pos.y, pos.z);
+    };
+    const auto set = [&](IVec3 pos, uint16_t block) {
+        server.SetBlockIn(0, pos.x, pos.y, pos.z, block);
+    };
+    const auto shape = [&](IVec3 pos) {
+        return blocks.Int(get(pos), "rail_direction");
+    };
     const auto place = [&](IVec3 pos, const char* name = "minecraft:rail", float yaw = 0.0f) {
         const CatalogItem* item = BlockCatalog::Instance().ItemByName(name);
         CHECK(item != nullptr);

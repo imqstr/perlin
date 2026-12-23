@@ -19,16 +19,28 @@ namespace perlite::vanilla {
                 q--;
             return q;
         }
-        int GridX(int v) { return v >> 4; }
-        int GridY(int v) { return FloorDiv(v, 12); }
-        int FromGridX(int g, int o) { return (g << 4) + o; }
-        int FromGridY(int g, int o) { return g * 12 + o; }
+        int GridX(int v) {
+            return v >> 4;
+        }
+        int GridY(int v) {
+            return FloorDiv(v, 12);
+        }
+        int FromGridX(int g, int o) {
+            return (g << 4) + o;
+        }
+        int FromGridY(int g, int o) {
+            return g * 12 + o;
+        }
         int Floor(double v) {
             const int i = static_cast<int>(v);
             return v < static_cast<double>(i) ? i - 1 : i;
         }
-        int Adjust(int level) { return level + 8; }
-        double Similarity(int a, int b) { return 1.0 - static_cast<double>(b - a) / 25.0; }
+        int Adjust(int level) {
+            return level + 8;
+        }
+        double Similarity(int a, int b) {
+            return 1.0 - static_cast<double>(b - a) / 25.0;
+        }
         double ClampedLerp(double t, double a, double b) {
             if (t < 0.0)
                 return a;
@@ -36,8 +48,12 @@ namespace perlite::vanilla {
                 return b;
             return a + t * (b - a);
         }
-        double InverseLerp(double v, double a, double b) { return (v - a) / (b - a); }
-        double Map(double v, double a, double b, double c, double d) { return c + InverseLerp(v, a, b) * (d - c); }
+        double InverseLerp(double v, double a, double b) {
+            return (v - a) / (b - a);
+        }
+        double Map(double v, double a, double b, double c, double d) {
+            return c + InverseLerp(v, a, b) * (d - c);
+        }
         double ClampedMap(double v, double a, double b, double c, double d) {
             return ClampedLerp(InverseLerp(v, a, b), c, d);
         }
@@ -63,7 +79,8 @@ namespace perlite::vanilla {
         return a;
     }
 
-    VanillaAquifer::VanillaAquifer(const AquiferFunctions& functions, int chunkX, int chunkZ, int minY, int height)
+    VanillaAquifer::VanillaAquifer(const AquiferFunctions& functions, int chunkX, int chunkZ, int minY,
+                                   int height)
         : f(functions) {
         if (f.disabled)
             return;
@@ -78,7 +95,8 @@ namespace perlite::vanilla {
         minGridZ = GridX(minZ - 5);
         const int maxGridZ = GridX(maxZ - 5) + 1;
         sizeZ = maxGridZ - minGridZ + 1;
-        const size_t total = static_cast<size_t>(sizeX) * static_cast<size_t>(sizeY) * static_cast<size_t>(sizeZ);
+        const size_t total =
+            static_cast<size_t>(sizeX) * static_cast<size_t>(sizeY) * static_cast<size_t>(sizeZ);
         locations.assign(total * 3, 0);
         located.assign(total, 0);
         statuses.assign(total, {});
@@ -117,8 +135,9 @@ namespace perlite::vanilla {
     VanillaAquifer::Fluid VanillaAquifer::Status(int index) {
         const size_t i = static_cast<size_t>(index);
         if (!known[i]) {
-            statuses[i] = ComputeFluid(static_cast<int>(locations[i * 3]), static_cast<int>(locations[i * 3 + 1]),
-                                       static_cast<int>(locations[i * 3 + 2]));
+            statuses[i] =
+                ComputeFluid(static_cast<int>(locations[i * 3]), static_cast<int>(locations[i * 3 + 1]),
+                             static_cast<int>(locations[i * 3 + 2]));
             known[i] = 1;
         }
         return statuses[i];
@@ -152,14 +171,16 @@ namespace perlite::vanilla {
         return {surface, ComputeFluidType(x, y, z, global, surface)};
     }
 
-    int VanillaAquifer::ComputeSurfaceLevel(int x, int y, int z, const Fluid& global, int lowest, bool centerUnder) {
+    int VanillaAquifer::ComputeSurfaceLevel(int x, int y, int z, const Fluid& global, int lowest,
+                                            bool centerUnder) {
         double partially, fully;
         if (static_cast<double>(f.exclusion->Eval(x, y, z)) > 0.0) {
             partially = -1.0;
             fully = -1.0;
         } else {
             const int below = Adjust(lowest) - y;
-            const double factor = centerUnder ? ClampedMap(static_cast<double>(below), 0.0, 64.0, 1.0, 0.0) : 0.0;
+            const double factor =
+                centerUnder ? ClampedMap(static_cast<double>(below), 0.0, 64.0, 1.0, 0.0) : 0.0;
             const double noise = std::clamp(static_cast<double>(f.floodedness->Eval(x, y, z)), -1.0, 1.0);
             const double fullThreshold = Map(factor, 1.0, 0.0, -0.3, 0.8);
             const double partialThreshold = Map(factor, 1.0, 0.0, -0.8, 0.4);
@@ -178,7 +199,8 @@ namespace perlite::vanilla {
         return kWayBelowMinY;
     }
 
-    VanillaAquifer::Substance VanillaAquifer::ComputeFluidType(int x, int y, int z, const Fluid& global, int surface) {
+    VanillaAquifer::Substance VanillaAquifer::ComputeFluidType(int x, int y, int z, const Fluid& global,
+                                                               int surface) {
         if (surface <= -10 && surface != kWayBelowMinY && global.type != Substance::Lava) {
             const double v =
                 static_cast<double>(f.lava->Eval(FloorDiv(x, 64), FloorDiv(y, 40), FloorDiv(z, 64)));
@@ -188,9 +210,11 @@ namespace perlite::vanilla {
         return global.type;
     }
 
-    double VanillaAquifer::Pressure(int x, int y, int z, double& barrierValue, const Fluid& a, const Fluid& b) {
+    double VanillaAquifer::Pressure(int x, int y, int z, double& barrierValue, const Fluid& a,
+                                    const Fluid& b) {
         const Substance ta = a.At(y), tb = b.At(y);
-        if ((ta == Substance::Lava && tb == Substance::Water) || (ta == Substance::Water && tb == Substance::Lava))
+        if ((ta == Substance::Lava && tb == Substance::Water) ||
+            (ta == Substance::Water && tb == Substance::Lava))
             return 2.0;
         const int diff = std::abs(a.level - b.level);
         if (diff == 0)

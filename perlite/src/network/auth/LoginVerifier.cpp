@@ -30,7 +30,9 @@
 namespace perlite::auth {
     namespace {
         struct PkeyFree {
-            void operator()(EVP_PKEY* k) const { EVP_PKEY_free(k); }
+            void operator()(EVP_PKEY* k) const {
+                EVP_PKEY_free(k);
+            }
         };
         using Pkey = std::unique_ptr<EVP_PKEY, PkeyFree>;
 
@@ -118,8 +120,10 @@ namespace perlite::auth {
             const std::string n = json::Base64UrlDecode(nB64), e = json::Base64UrlDecode(eB64);
             if (n.empty() || e.empty())
                 return nullptr;
-            BIGNUM* bn = BN_bin2bn(reinterpret_cast<const unsigned char*>(n.data()), static_cast<int>(n.size()), nullptr);
-            BIGNUM* be = BN_bin2bn(reinterpret_cast<const unsigned char*>(e.data()), static_cast<int>(e.size()), nullptr);
+            BIGNUM* bn = BN_bin2bn(reinterpret_cast<const unsigned char*>(n.data()),
+                                   static_cast<int>(n.size()), nullptr);
+            BIGNUM* be = BN_bin2bn(reinterpret_cast<const unsigned char*>(e.data()),
+                                   static_cast<int>(e.size()), nullptr);
             OSSL_PARAM_BLD* bld = OSSL_PARAM_BLD_new();
             EVP_PKEY* out = nullptr;
             if (bn && be && bld && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, bn) == 1 &&
@@ -147,8 +151,10 @@ namespace perlite::auth {
             point += y;
             OSSL_PARAM_BLD* bld = OSSL_PARAM_BLD_new();
             EVP_PKEY* out = nullptr;
-            if (bld && OSSL_PARAM_BLD_push_utf8_string(bld, OSSL_PKEY_PARAM_GROUP_NAME, "secp384r1", 0) == 1 &&
-                OSSL_PARAM_BLD_push_octet_string(bld, OSSL_PKEY_PARAM_PUB_KEY, point.data(), point.size()) == 1) {
+            if (bld &&
+                OSSL_PARAM_BLD_push_utf8_string(bld, OSSL_PKEY_PARAM_GROUP_NAME, "secp384r1", 0) == 1 &&
+                OSSL_PARAM_BLD_push_octet_string(bld, OSSL_PKEY_PARAM_PUB_KEY, point.data(), point.size()) ==
+                    1) {
                 OSSL_PARAM* params = OSSL_PARAM_BLD_to_param(bld);
                 EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_from_name(nullptr, "EC", nullptr);
                 if (params && ctx && EVP_PKEY_fromdata_init(ctx) == 1)
@@ -160,7 +166,8 @@ namespace perlite::auth {
             return Pkey(out);
         }
 
-        bool VerifyWith(EVP_PKEY* key, const std::string& alg, const std::string& input, const std::string& raw) {
+        bool VerifyWith(EVP_PKEY* key, const std::string& alg, const std::string& input,
+                        const std::string& raw) {
             if (!key)
                 return false;
             std::string der;
@@ -192,7 +199,8 @@ namespace perlite::auth {
             const EVP_MD* md = alg == "ES384" ? EVP_sha384() : EVP_sha256();
             const bool ok = ctx && EVP_DigestVerifyInit(ctx, nullptr, md, nullptr, key) == 1 &&
                             EVP_DigestVerifyUpdate(ctx, input.data(), input.size()) == 1 &&
-                            EVP_DigestVerifyFinal(ctx, reinterpret_cast<const unsigned char*>(der.data()), der.size()) == 1;
+                            EVP_DigestVerifyFinal(ctx, reinterpret_cast<const unsigned char*>(der.data()),
+                                                  der.size()) == 1;
             EVP_MD_CTX_free(ctx);
             return ok;
         }
@@ -205,8 +213,10 @@ namespace perlite::auth {
             h[6] = static_cast<unsigned char>((h[6] & 0x0f) | 0x30);
             h[8] = static_cast<unsigned char>((h[8] & 0x3f) | 0x80);
             char out[37];
-            std::snprintf(out, sizeof out, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", h[0], h[1],
-                          h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15]);
+            std::snprintf(out, sizeof out,
+                          "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", h[0], h[1],
+                          h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14],
+                          h[15]);
             return out;
         }
 
@@ -241,7 +251,8 @@ namespace perlite::auth {
             if (out.uuid.empty() && !out.xuid.empty())
                 out.uuid = UuidFromXuid(out.xuid);
             const std::string alg = header["alg"].String(), kid = header["kid"].String();
-            const std::string input = token.substr(0, b), signature = json::Base64UrlDecode(token.substr(b + 1));
+            const std::string input = token.substr(0, b),
+                              signature = json::Base64UrlDecode(token.substr(b + 1));
             std::shared_ptr<TokenKey> key;
             std::string issuer;
             {
@@ -265,10 +276,11 @@ namespace perlite::auth {
             std::string want = issuer;
             while (!want.empty() && want.back() == '/')
                 want.pop_back();
-            out.verified = key && VerifyWith(key->key.get(), alg, input, signature) && InTime(payload) && audience &&
-                           !want.empty() && iss == want && !out.xuid.empty();
+            out.verified = key && VerifyWith(key->key.get(), alg, input, signature) && InTime(payload) &&
+                           audience && !want.empty() && iss == want && !out.xuid.empty();
             if (!out.verified)
-                out.error = key ? "the multiplayer token is not signed by the authorization service" : "the authorization service's keys are not loaded";
+                out.error = key ? "the multiplayer token is not signed by the authorization service"
+                                : "the authorization service's keys are not loaded";
             return out;
         }
     }
@@ -533,13 +545,15 @@ namespace perlite::auth {
 
         bool RefreshTokenKeys() {
             std::string body;
-            if (!HttpsGet("https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.26.70",
-                          body))
+            if (!HttpsGet(
+                    "https://client.discovery.minecraft-services.net/api/v1.0/discovery/MinecraftPE/builds/1.26.70",
+                    body))
                 return false;
             json::Value discovery;
             if (!json::Parse(body, discovery))
                 return false;
-            std::string issuer = discovery["result"]["serviceEnvironments"]["auth"]["prod"]["issuer"].String();
+            std::string issuer =
+                discovery["result"]["serviceEnvironments"]["auth"]["prod"]["issuer"].String();
             if (issuer.empty())
                 return false;
             while (!issuer.empty() && issuer.back() == '/')

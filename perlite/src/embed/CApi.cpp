@@ -75,8 +75,8 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
         if (config.pluginDir.empty())
             config.pluginDir = dir + "/plugins";
         config.loopbackOnly = options && options->loopback_only;
-        config.viewDistance = EmbeddedViewDistanceLimit(config.viewDistance, config.loopbackOnly,
-                                                        std::nullopt, std::nullopt);
+        config.viewDistance =
+            EmbeddedViewDistanceLimit(config.viewDistance, config.loopbackOnly, std::nullopt, std::nullopt);
         if (options && options->config_json) {
 
             json::Value over;
@@ -87,11 +87,12 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
                     config.port = static_cast<uint16_t>(over["port"].Int());
                 const auto distance = [&](const char* key) -> std::optional<int64_t> {
                     const auto& value = over[key];
-                    return value.kind == json::Value::Kind::Number
-                        ? std::optional<int64_t>(value.Int()) : std::nullopt;
+                    return value.kind == json::Value::Kind::Number ? std::optional<int64_t>(value.Int())
+                                                                   : std::nullopt;
                 };
-                config.viewDistance = EmbeddedViewDistanceLimit(config.viewDistance, config.loopbackOnly,
-                                                                distance("view_distance"), distance("max_view_distance"));
+                config.viewDistance =
+                    EmbeddedViewDistanceLimit(config.viewDistance, config.loopbackOnly,
+                                              distance("view_distance"), distance("max_view_distance"));
                 if (over["max_players"].Int(0) > 0)
                     config.maxPlayers = static_cast<uint32_t>(over["max_players"].Int());
                 if (over["terrain_backend"].IsString())
@@ -102,10 +103,14 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
                 if (config.loopbackOnly && over["host_plugins"].IsArray()) {
                     config.hostPluginsProvided = true;
                     for (const auto& item : over["host_plugins"].items) {
-                        if (!item["id"].IsString() || !item["path"].IsString() || !item["manifest"].IsString()) continue;
+                        if (!item["id"].IsString() || !item["path"].IsString() ||
+                            !item["manifest"].IsString())
+                            continue;
                         const auto permissions = item["permissions"].Int(-1);
-                        if (permissions < 0 || permissions > 0xffffffffLL) continue;
-                        config.hostPlugins.push_back({item["id"].text, item["path"].text, item["manifest"].text,
+                        if (permissions < 0 || permissions > 0xffffffffLL)
+                            continue;
+                        config.hostPlugins.push_back({item["id"].text, item["path"].text,
+                                                      item["manifest"].text,
                                                       static_cast<uint32_t>(permissions)});
                     }
                 }
@@ -116,8 +121,8 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
                 if (over["block_data_dir"].IsString())
                     config.blockDataDir = over["block_data_dir"].text;
                 if (over["max_threads"].Int(0) > 0)
-                    config.maxThreads =
-                        static_cast<decltype(config.maxThreads)>(std::clamp<int64_t>(over["max_threads"].Int(), 1, 256));
+                    config.maxThreads = static_cast<decltype(config.maxThreads)>(
+                        std::clamp<int64_t>(over["max_threads"].Int(), 1, 256));
                 if (over["world_storage"].IsString())
                     config.worldStorage = over["world_storage"].text;
                 if (over["level_name"].IsString())
@@ -145,7 +150,8 @@ PERLITE_API perlite_server* perlite_create(const perlite_options* options) {
                     config.randomSeed = false;
                 }
                 if (over["autosave_seconds"].kind == json::Value::Kind::Number)
-                    config.autosaveSeconds = static_cast<uint32_t>(std::clamp<int64_t>(over["autosave_seconds"].Int(), 0, 86400));
+                    config.autosaveSeconds =
+                        static_cast<uint32_t>(std::clamp<int64_t>(over["autosave_seconds"].Int(), 0, 86400));
                 if (over["seed"].kind == json::Value::Kind::Number) {
                     config.seed = static_cast<uint64_t>(over["seed"].Int());
                     config.randomSeed = false;

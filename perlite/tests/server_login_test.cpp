@@ -57,7 +57,9 @@ namespace {
             endpoint->Send(wire.data(), wire.size());
         }
 
-        void SendRaw(const std::vector<uint8_t>& wire) { endpoint->Send(wire.data(), wire.size()); }
+        void SendRaw(const std::vector<uint8_t>& wire) {
+            endpoint->Send(wire.data(), wire.size());
+        }
 
         void Settle(int ticks = 4) {
             for (int i = 0; i < ticks; i++) {

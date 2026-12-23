@@ -23,8 +23,12 @@
 namespace perlite {
     namespace fs = std::filesystem;
     namespace {
-        uint16_t B(const char* name) { return BlockCatalog::Instance().DefaultBlock(name); }
-        std::string NameOf(uint16_t id) { return BlockRegistry::Instance().Name(id); }
+        uint16_t B(const char* name) {
+            return BlockCatalog::Instance().DefaultBlock(name);
+        }
+        std::string NameOf(uint16_t id) {
+            return BlockRegistry::Instance().Name(id);
+        }
         constexpr double kEye = 1.62;
     }
 
@@ -85,8 +89,8 @@ namespace perlite {
                 out << ' ' << i;
         out << '\n';
         for (const auto& [from, to] : gatewayExits)
-            out << "gateway " << from[0] << ' ' << from[1] << ' ' << from[2] << ' ' << to[0] << ' ' << to[1] << ' ' << to[2]
-                << '\n';
+            out << "gateway " << from[0] << ' ' << from[1] << ' ' << from[2] << ' ' << to[0] << ' ' << to[1]
+                << ' ' << to[2] << '\n';
         for (const std::string& name : creditsSeen)
             out << "credits " << name << '\n';
         out.close();
@@ -167,7 +171,8 @@ namespace perlite {
                     out.push_back({static_cast<int>(std::floor(dx * (1024.0 + 16.0 * k))) >> 4,
                                    static_cast<int>(std::floor(dz * (1024.0 + 16.0 * k))) >> 4, 1});
             } else {
-                out.push_back({static_cast<int>(std::floor(t.ex)) >> 4, static_cast<int>(std::floor(t.ez)) >> 4, 2});
+                out.push_back(
+                    {static_cast<int>(std::floor(t.ex)) >> 4, static_cast<int>(std::floor(t.ez)) >> 4, 2});
             }
         }
         return out;
@@ -199,7 +204,8 @@ namespace perlite {
             const theend::Spike& s = spikes[i];
             if ((s.x >> 4) != chunkX || (s.z >> 4) != chunkZ || crystalGone[i])
                 continue;
-            if (const auto it = pillarCrystal.find(static_cast<int>(i)); it != pillarCrystal.end() && mobs.Find(it->second))
+            if (const auto it = pillarCrystal.find(static_cast<int>(i));
+                it != pillarCrystal.end() && mobs.Find(it->second))
                 continue;
             // Only on a pillar that still has its bedrock top (a crystal placed on a broken pillar
             // would float).
@@ -221,7 +227,8 @@ namespace perlite {
                 Save();
                 break;
             }
-        if (respawnStage >= 0 && std::ranges::find(respawnCrystals, id) != respawnCrystals.end() && respawnStage < 3) {
+        if (respawnStage >= 0 && std::ranges::find(respawnCrystals, id) != respawnCrystals.end() &&
+            respawnStage < 3) {
             // Breaking one of the four stops the respawn; the portal comes back.
             respawnStage = -1;
             respawnCrystals.clear();
@@ -232,7 +239,8 @@ namespace perlite {
     void DragonFight::PlacePodium(bool active) {
         if (portalY < 0)
             return;
-        const uint16_t bedrock = B("minecraft:bedrock"), endStone = B("minecraft:end_stone"), portal = B("minecraft:end_portal");
+        const uint16_t bedrock = B("minecraft:bedrock"), endStone = B("minecraft:end_stone"),
+                       portal = B("minecraft:end_portal");
         const int oy = portalY;
         for (int dx = -4; dx <= 4; dx++)
             for (int dz = -4; dz <= 4; dz++)
@@ -256,11 +264,12 @@ namespace perlite {
         for (int i = 0; i < 4; i++)
             server.SetBlockIn(kEnd, 0, oy + i, 0, bedrock);
         // Wall torches on the four sides of the pillar, as a torch placed against each side.
-        static const std::array<std::pair<std::array<int, 2>, const char*>, 4> kTorches = {{
-            {{0, -1}, "south"}, {{0, 1}, "north"}, {{-1, 0}, "east"}, {{1, 0}, "west"}}};
+        static const std::array<std::pair<std::array<int, 2>, const char*>, 4> kTorches = {
+            {{{0, -1}, "south"}, {{0, 1}, "north"}, {{-1, 0}, "east"}, {{1, 0}, "west"}}};
         for (const auto& [at, facing] : kTorches)
             server.SetBlockIn(kEnd, at[0], oy + 2, at[1],
-                              BlockCatalog::Instance().Resolve(std::string("minecraft:torch[torch_facing_direction=") + facing + "]"));
+                              BlockCatalog::Instance().Resolve(
+                                  std::string("minecraft:torch[torch_facing_direction=") + facing + "]"));
         podiumActive = active;
     }
 
@@ -334,7 +343,8 @@ namespace perlite {
                 HideBossBar(*s);
             return;
         }
-        const float health = std::max(0.0f, d->health) / std::max(1.0f, d->maxHealth > 0 ? d->maxHealth : d->def->health);
+        const float health =
+            std::max(0.0f, d->health) / std::max(1.0f, d->maxHealth > 0 ? d->maxHealth : d->def->health);
         for (Session* s : players) {
             // Players within 192 blocks of the island's centre see the bar.
             const bool near = std::hypot(s->X(), s->Z()) < 192.0;
@@ -401,7 +411,8 @@ namespace perlite {
             return false;
         ActorManager& mobs = server.MobsIn(by.DimensionId());
         for (const Mob& m : mobs.All())
-            if (m.deathTime == 0 && (m.kind == actorkind::Mob || m.kind == actorkind::Crystal) && std::abs(m.x - (x + 0.5)) < 1.0 && std::abs(m.z - (z + 0.5)) < 1.0 && m.y >= y + 1 - 1.0 &&
+            if (m.deathTime == 0 && (m.kind == actorkind::Mob || m.kind == actorkind::Crystal) &&
+                std::abs(m.x - (x + 0.5)) < 1.0 && std::abs(m.z - (z + 0.5)) < 1.0 && m.y >= y + 1 - 1.0 &&
                 m.y < y + 3)
                 return false;
         if (!mobs.SpawnCrystal(x + 0.5, y + 1, z + 0.5, false))
@@ -418,8 +429,9 @@ namespace perlite {
         for (const auto& r : kRim) {
             uint64_t at = 0;
             for (const Mob& m : mobs.All())
-                if (m.kind == actorkind::Crystal && m.deathTime == 0 && static_cast<int>(std::floor(m.x)) == r[0] &&
-                    static_cast<int>(std::floor(m.z)) == r[1] && static_cast<int>(std::floor(m.y)) == portalY + 1)
+                if (m.kind == actorkind::Crystal && m.deathTime == 0 &&
+                    static_cast<int>(std::floor(m.x)) == r[0] && static_cast<int>(std::floor(m.z)) == r[1] &&
+                    static_cast<int>(std::floor(m.y)) == portalY + 1)
                     at = m.id;
             if (!at)
                 return true;
@@ -575,7 +587,8 @@ namespace perlite {
         trips.push_back(trip);
     }
 
-    void DragonFight::SendThrough(Session& who, const std::array<int, 3>& gate, const std::array<int, 3>& to) {
+    void DragonFight::SendThrough(Session& who, const std::array<int, 3>& gate,
+                                  const std::array<int, 3>& to) {
         // Onto the tallest block near the exit (not bedrock), or on top of the exit's frame.
         int bx = to[0], by = to[1] + 2, bz = to[2], best = -1;
         for (int dx = -5; dx <= 5; dx++)
@@ -598,7 +611,6 @@ namespace perlite {
             s->PlaySoundTo("mob.endermen.portal", gate[0] + 0.5, gate[1] + 0.5, gate[2] + 0.5, 1.0f, 1.0f);
     }
 
-
     void DragonFight::TickGatewayTrips() {
         for (auto it = trips.begin(); it != trips.end();) {
             Trip& t = *it;
@@ -607,7 +619,8 @@ namespace perlite {
                 std::hypot(who->X() - (t.gateway[0] + .5), who->Z() - (t.gateway[2] + .5)) > 2.0 ||
                 std::abs(who->Y() - 1.62 - t.gateway[1]) > 3.0 ||
                 std::chrono::steady_clock::now() - t.started > std::chrono::seconds(60)) {
-                if (who && who->DimensionId() == kEnd) who->portalCooldown = 0;
+                if (who && who->DimensionId() == kEnd)
+                    who->portalCooldown = 0;
                 it = trips.erase(it);
                 continue;
             }
@@ -615,7 +628,8 @@ namespace perlite {
             const double dx = t.gateway[0] / len, dz = t.gateway[2] / len;
             ChunkManager& end = server.World(kEnd);
             const auto empty = [&](double px, double pz) {
-                const ChunkColumn* c = end.Column(static_cast<int>(std::floor(px)) >> 4, static_cast<int>(std::floor(pz)) >> 4);
+                const ChunkColumn* c =
+                    end.Column(static_cast<int>(std::floor(px)) >> 4, static_cast<int>(std::floor(pz)) >> 4);
                 if (!c)
                     return true;
                 for (int s = 0; s < kSections; s++) {
@@ -646,7 +660,8 @@ namespace perlite {
                 bool ready = true;
                 for (int k = -16; k <= 16; k++) {
                     const double px = dx * (1024.0 + 16.0 * k), pz = dz * (1024.0 + 16.0 * k);
-                    const ChunkPos p{static_cast<int>(std::floor(px)) >> 4, static_cast<int>(std::floor(pz)) >> 4};
+                    const ChunkPos p{static_cast<int>(std::floor(px)) >> 4,
+                                     static_cast<int>(std::floor(pz)) >> 4};
                     if (!end.Peek(p)) {
                         end.Request(p, true);
                         ready = false;
@@ -665,7 +680,8 @@ namespace perlite {
                 t.ez = pz;
                 t.stage = 1;
             }
-            const int cx = static_cast<int>(std::floor(t.ex)) >> 4, cz = static_cast<int>(std::floor(t.ez)) >> 4;
+            const int cx = static_cast<int>(std::floor(t.ex)) >> 4,
+                      cz = static_cast<int>(std::floor(t.ez)) >> 4;
             if (!ChunksReady(cx * 16 - 16, cz * 16 - 16, cx * 16 + 31, cz * 16 + 31, true)) {
                 ++it;
                 continue;
@@ -679,10 +695,12 @@ namespace perlite {
                 for (int lz = 0; lz < 16; lz++)
                     for (int y = 254; y >= 1; y--) {
                         const int wx = cx * 16 + lx, wz = cz * 16 + lz;
-                        if (end.GetBlock(wx, y, wz) != endStone || end.GetBlock(wx, y + 1, wz) != BlockRegistry::kAir ||
+                        if (end.GetBlock(wx, y, wz) != endStone ||
+                            end.GetBlock(wx, y + 1, wz) != BlockRegistry::kAir ||
                             end.GetBlock(wx, y + 2, wz) != BlockRegistry::kAir)
                             continue;
-                        const double d = (lx - 8.0) * (lx - 8.0) + (lz - 8.0) * (lz - 8.0) + (y - 8.0) * (y - 8.0) * 0.0;
+                        const double d =
+                            (lx - 8.0) * (lx - 8.0) + (lz - 8.0) * (lz - 8.0) + (y - 8.0) * (y - 8.0) * 0.0;
                         if (d < bestD) {
                             bestD = d;
                             ix = wx;
@@ -698,11 +716,14 @@ namespace perlite {
                 ix = static_cast<int>(std::floor(t.ex + 0.5));
                 iy = 75;
                 iz = static_cast<int>(std::floor(t.ez + 0.5));
-                vanilla::WorldRandom r = vanilla::WorldRandom::Legacy(server.Config().seed ^ (static_cast<int64_t>(ix) * 31 + iz));
+                vanilla::WorldRandom r =
+                    vanilla::WorldRandom::Legacy(server.Config().seed ^ (static_cast<int64_t>(ix) * 31 + iz));
                 float size = static_cast<float>(r.NextInt(3)) + 4.0f;
                 for (int i = 0; size > 0.5f; i--) {
-                    for (int j = static_cast<int>(std::floor(-size)); j <= static_cast<int>(std::ceil(size)); j++)
-                        for (int k = static_cast<int>(std::floor(-size)); k <= static_cast<int>(std::ceil(size)); k++)
+                    for (int j = static_cast<int>(std::floor(-size)); j <= static_cast<int>(std::ceil(size));
+                         j++)
+                        for (int k = static_cast<int>(std::floor(-size));
+                             k <= static_cast<int>(std::ceil(size)); k++)
                             if (static_cast<float>(j * j + k * k) <= (size + 1.0f) * (size + 1.0f))
                                 server.SetBlockIn(kEnd, ix + j, iy + i, iz + k, endStone);
                     size -= static_cast<float>(r.NextInt(2)) + 0.5f;

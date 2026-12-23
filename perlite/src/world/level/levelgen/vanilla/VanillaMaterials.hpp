@@ -18,22 +18,27 @@ namespace perlite::vanilla {
         struct Options {
             std::string rules = "overworld";
             int seaLevel = 63;
-        int genMinY = -64, genMaxY = 319;
+            int genMinY = -64, genMaxY = 319;
             int minY = -64, height = 384;
             std::string defaultBlock;
             DfPtr preliminary;
             bool externalBedrockLayers = false;
         };
-        static std::unique_ptr<VanillaMaterials> Load(const DataPack& pack, DensityGraph& graph, int seaLevel);
-        static std::unique_ptr<VanillaMaterials> Load(const DataPack& pack, DensityGraph& graph, const Options& options);
+        static std::unique_ptr<VanillaMaterials> Load(const DataPack& pack, DensityGraph& graph,
+                                                      int seaLevel);
+        static std::unique_ptr<VanillaMaterials> Load(const DataPack& pack, DensityGraph& graph,
+                                                      const Options& options);
         ~VanillaMaterials();
 
-        void Apply(int chunkX, int chunkZ, const uint8_t* biomes, uint16_t* blocks, const Temperature& temperature,
-                   const BiomeAt& biomeAt) const;
-        bool TopMaterial(int chunkX, int chunkZ, int x, int z, int y, const uint8_t* biomes, const uint16_t* blocks,
-                         bool underFluid, const Temperature& temperature, const BiomeAt& biomeAt, uint16_t& out) const;
+        void Apply(int chunkX, int chunkZ, const uint8_t* biomes, uint16_t* blocks,
+                   const Temperature& temperature, const BiomeAt& biomeAt) const;
+        bool TopMaterial(int chunkX, int chunkZ, int x, int z, int y, const uint8_t* biomes,
+                         const uint16_t* blocks, bool underFluid, const Temperature& temperature,
+                         const BiomeAt& biomeAt, uint16_t& out) const;
 
-        uint16_t Stone() const { return stone; }
+        uint16_t Stone() const {
+            return stone;
+        }
 
         struct Cond;
         struct Rule;

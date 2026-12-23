@@ -72,17 +72,17 @@ namespace perlite {
     }
 
     bool LevelDb::Get(std::string_view key, std::string& value) const {
-        bool missing=false;
-        return Get(key,value,missing);
+        bool missing = false;
+        return Get(key, value, missing);
     }
 
     bool LevelDb::Get(std::string_view key, std::string& value, bool& missing) const {
-        missing=false;
+        missing = false;
         if (!IsOpen())
             return false;
         const leveldb::Status s =
             impl->db->Get(leveldb::ReadOptions(), leveldb::Slice(key.data(), key.size()), &value);
-        missing=s.IsNotFound();
+        missing = s.IsNotFound();
         return s.ok();
     }
 
@@ -149,7 +149,10 @@ namespace perlite {
     bool LevelDb::Get(std::string_view, std::string&) const {
         return false;
     }
-    bool LevelDb::Get(std::string_view, std::string&, bool& missing) const { missing=false;return false; }
+    bool LevelDb::Get(std::string_view, std::string&, bool& missing) const {
+        missing = false;
+        return false;
+    }
     void LevelDb::Put(std::string_view, std::string_view) {}
     void LevelDb::Delete(std::string_view) {}
     bool LevelDb::Commit(std::string*) {

@@ -9,7 +9,9 @@ namespace perlite {
             else
                 LogInfo(text);
         };
-        r.fail = [say = r.say](Session* to, const std::string& text) { say(to, "§c" + text); };
+        r.fail = [say = r.say](Session* to, const std::string& text) {
+            say(to, "§c" + text);
+        };
         r.add = [this](std::vector<const char*> names, const char* description, bool op,
                        std::vector<std::string> notations, std::function<void(CommandCtx&)> fn) {
             std::vector<OverloadSpec> specs;

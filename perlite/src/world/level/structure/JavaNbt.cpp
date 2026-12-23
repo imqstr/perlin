@@ -139,7 +139,8 @@ namespace perlite::structure {
         const size_t isize = in[in.size() - 4] | (in[in.size() - 3] << 8) | (in[in.size() - 2] << 16) |
                              (static_cast<size_t>(in[in.size() - 1]) << 24);
         out.resize(isize);
-        const size_t got = tinfl_decompress_mem_to_mem(out.data(), out.size(), in.data() + at, in.size() - at - 8, 0);
+        const size_t got =
+            tinfl_decompress_mem_to_mem(out.data(), out.size(), in.data() + at, in.size() - at - 8, 0);
         if (got == TINFL_DECOMPRESS_MEM_TO_MEM_FAILED || got != isize)
             return false;
         return true;

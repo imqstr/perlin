@@ -14,7 +14,9 @@ namespace perlite::vanilla {
 
         void Apply(int chunkX, int chunkZ, const uint8_t* biomes, uint16_t* blocks) const;
 
-        size_t RuleCount() const { return rules.size(); }
+        size_t RuleCount() const {
+            return rules.size();
+        }
 
     private:
         struct Replace {

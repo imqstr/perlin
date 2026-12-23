@@ -20,17 +20,21 @@ namespace perlite::waterlog {
                 return kWater;
             if (n == "kelp" || n == "seagrass")
                 return kNeeds;
-            const auto has = [&](std::string_view part) { return n.find(part) != std::string_view::npos; };
-            const auto ends = [&](std::string_view tail) { return n.ends_with(tail); };
+            const auto has = [&](std::string_view part) {
+                return n.find(part) != std::string_view::npos;
+            };
+            const auto ends = [&](std::string_view tail) {
+                return n.ends_with(tail);
+            };
             if (has("double_slab") || has("coral_block"))
                 return kNone;
-            if (ends("_slab") || ends("_stairs") || ends("_fence") ||
-                ends("_fence_gate") || ends("_wall") || ends("_pane") || n == "iron_bars" || ends("chain") ||
-                ends("lantern") || n == "ladder" || ends("_sign") || ends("_hanging_sign") || ends("_trapdoor") ||
-                n == "scaffolding" || n == "pointed_dripstone" || ends("amethyst_bud") || n == "amethyst_cluster" ||
-                n == "glow_lichen" || n == "sculk_vein" || ends("lightning_rod") || ends("candle") || n == "conduit" ||
-                n == "chest" || n == "trapped_chest" || n == "ender_chest" || ends("campfire") ||
-                ends("copper_grate") || n == "hanging_roots" || n == "mangrove_roots" ||
+            if (ends("_slab") || ends("_stairs") || ends("_fence") || ends("_fence_gate") || ends("_wall") ||
+                ends("_pane") || n == "iron_bars" || ends("chain") || ends("lantern") || n == "ladder" ||
+                ends("_sign") || ends("_hanging_sign") || ends("_trapdoor") || n == "scaffolding" ||
+                n == "pointed_dripstone" || ends("amethyst_bud") || n == "amethyst_cluster" ||
+                n == "glow_lichen" || n == "sculk_vein" || ends("lightning_rod") || ends("candle") ||
+                n == "conduit" || n == "chest" || n == "trapped_chest" || n == "ender_chest" ||
+                ends("campfire") || ends("copper_grate") || n == "hanging_roots" || n == "mangrove_roots" ||
                 n == "mangrove_propagule" || n == "big_dripleaf" || n == "small_dripleaf_block" ||
                 n == "heavy_core" || n == "decorated_pot" || n == "sea_pickle" || n == "mangrove_leaves" ||
                 (has("coral") && !has("block")) || n == "barrier" || n == "light_block" || ends("_shelf") ||
@@ -50,22 +54,28 @@ namespace perlite::waterlog {
         }
     }
 
-    bool IsWater(uint16_t id) { return id != BlockRegistry::kAir && KindOf(id) == kWater; }
+    bool IsWater(uint16_t id) {
+        return id != BlockRegistry::kAir && KindOf(id) == kWater;
+    }
     bool Holds(uint16_t id) {
         const int8_t k = KindOf(id);
         return k == kHolds || k == kNeeds;
     }
-    bool NeedsWater(uint16_t id) { return KindOf(id) == kNeeds; }
+    bool NeedsWater(uint16_t id) {
+        return KindOf(id) == kNeeds;
+    }
 
     uint16_t Water() {
         static const uint16_t water = BlockCatalog::Instance().DefaultBlock("minecraft:water");
         return water;
     }
 
-    void SetGenerated(ChunkColumn& column,int x,int y,int z,uint16_t block,std::optional<bool> wet) {
-        const bool oldWet=IsWater(column.Get(x,y,z))||IsWater(column.GetLiquid(x,y,z));
-        column.Set(x,y,z,block);
-        column.SetLiquid(x,y,z,(NeedsWater(block)||(Holds(block)&&wet.value_or(oldWet)))?Water():BlockRegistry::kAir);
+    void SetGenerated(ChunkColumn& column, int x, int y, int z, uint16_t block, std::optional<bool> wet) {
+        const bool oldWet = IsWater(column.Get(x, y, z)) || IsWater(column.GetLiquid(x, y, z));
+        column.Set(x, y, z, block);
+        column.SetLiquid(x, y, z,
+                         (NeedsWater(block) || (Holds(block) && wet.value_or(oldWet))) ? Water()
+                                                                                       : BlockRegistry::kAir);
     }
 
     void FillGenerated(ChunkColumn& column) {
@@ -91,7 +101,8 @@ namespace perlite::waterlog {
                         bool wet = k == kNeeds;
                         if (!wet) {
                             // Water beside or above: inside the column only, as the generator saw it.
-                            static constexpr int kNear[5][3] = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+                            static constexpr int kNear[5][3] = {
+                                {0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
                             for (const auto& d : kNear) {
                                 const int nx = x + d[0], nz = z + d[2];
                                 if (nx < 0 || nx > 15 || nz < 0 || nz > 15)

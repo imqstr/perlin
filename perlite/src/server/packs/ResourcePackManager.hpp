@@ -23,8 +23,12 @@ namespace perlite {
         static constexpr uint32_t kChunkSize = 256 * 1024;
 
         void Load(const std::string& dataDir, bool required);
-        const std::vector<ResourcePack>& Packs() const { return packs; }
-        bool Required() const { return required; }
+        const std::vector<ResourcePack>& Packs() const {
+            return packs;
+        }
+        bool Required() const {
+            return required;
+        }
 
         const ResourcePack* Find(const std::string& packId) const;
         void FillInfo(proto2259::ResourcePacksInfoPacket& info) const;

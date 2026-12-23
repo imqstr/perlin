@@ -109,7 +109,7 @@ namespace perlite {
     void Session::DamageArmor(float amount) {
         if (gameMode == 1 || gameMode == 6)
             return;
-        const int nominal = std::max(1, static_cast<int>(std::min(amount/4.0f,65535.0f)));
+        const int nominal = std::max(1, static_cast<int>(std::min(amount / 4.0f, 65535.0f)));
         static thread_local std::mt19937 wearRng{std::random_device{}()};
         bool changed = false;
         for (int slot = 0; slot < 4; slot++) {
@@ -119,8 +119,9 @@ namespace perlite {
             const int max = MaxDurability(a.networkId);
             if (max <= 0)
                 continue;
-            const int loss=durability::Loss(a,std::min(nominal,max+1),true,wearRng);
-            if(!loss)continue;
+            const int loss = durability::Loss(a, std::min(nominal, max + 1), true, wearRng);
+            if (!loss)
+                continue;
             a.damage = static_cast<uint16_t>(std::min(max, static_cast<int>(a.damage) + loss));
             if (a.damage >= max) {
                 a = ItemStack{};
@@ -160,8 +161,8 @@ namespace perlite {
         Damage(std::numeric_limits<float>::max() / 4.0f, DamageCause::Kill, posX, posZ);
     }
 
-    bool Session::Damage(float amount, DamageCause cause, double fromX, double fromZ, const std::string& source,
-                         Session* attacker, float knockback, bool piercesShield) {
+    bool Session::Damage(float amount, DamageCause cause, double fromX, double fromZ,
+                         const std::string& source, Session* attacker, float knockback, bool piercesShield) {
         if (dead || !std::isfinite(amount) || amount <= 0 || state != State::InGame)
             return false;
         const bool bypassInvulnerable = cause == DamageCause::Void || cause == DamageCause::Kill;
@@ -175,24 +176,40 @@ namespace perlite {
             return false;
         if (cause == DamageCause::Starving && server.Config().difficulty == 0)
             return false;
-        if (server.HookPlayerDamage(*this, amount, cause, attacker, source) || !std::isfinite(amount) || amount <= 0)
+        if (server.HookPlayerDamage(*this, amount, cause, attacker, source) || !std::isfinite(amount) ||
+            amount <= 0)
             return false;
         const bool blockable = cause == DamageCause::Mob || cause == DamageCause::Player ||
                                cause == DamageCause::Projectile || cause == DamageCause::Explosion;
         if (blockable && !piercesShield && Shielding(fromX, fromZ)) {
             for (Session* s : server.PlayersIn(dimension))
                 s->PlaySound("ShieldBlock", posX, posY, posZ);
-            ItemStack& shield = (shieldUp && ItemNameOf((shieldOff ? inventory.offhand : inventory.MainHeld()).networkId) == "minecraft:shield")
-                ? (shieldOff ? inventory.offhand : inventory.main[static_cast<size_t>(inventory.selected)])
-                : (ItemNameOf(inventory.offhand.networkId) == "minecraft:shield" ? inventory.offhand : inventory.main[static_cast<size_t>(inventory.selected)]);
+            ItemStack& shield =
+                (shieldUp && ItemNameOf((shieldOff ? inventory.offhand : inventory.MainHeld()).networkId) ==
+                                 "minecraft:shield")
+                    ? (shieldOff ? inventory.offhand
+                                 : inventory.main[static_cast<size_t>(inventory.selected)])
+                    : (ItemNameOf(inventory.offhand.networkId) == "minecraft:shield"
+                           ? inventory.offhand
+                           : inventory.main[static_cast<size_t>(inventory.selected)]);
             if (amount >= 3.0f && gameMode != 1) {
                 const int max = MaxDurability(shield.networkId);
                 static thread_local std::mt19937 shieldWearRng{std::random_device{}()};
-                const int loss=max>0?durability::Loss(shield,1+static_cast<int>(std::min(amount,static_cast<float>(max))),false,shieldWearRng):0;
-                if(loss>0){
-                    shield.damage=static_cast<uint16_t>(std::min(max,static_cast<int>(shield.damage)+loss));
-                    if(shield.damage>=max){shield={};for(auto* viewer:server.PlayersIn(dimension))viewer->PlaySound("Break",posX,posY,posZ);}
-                    else shield.stackId=inventory.NewStackId();
+                const int loss =
+                    max > 0
+                        ? durability::Loss(shield,
+                                           1 + static_cast<int>(std::min(amount, static_cast<float>(max))),
+                                           false, shieldWearRng)
+                        : 0;
+                if (loss > 0) {
+                    shield.damage =
+                        static_cast<uint16_t>(std::min(max, static_cast<int>(shield.damage) + loss));
+                    if (shield.damage >= max) {
+                        shield = {};
+                        for (auto* viewer : server.PlayersIn(dimension))
+                            viewer->PlaySound("Break", posX, posY, posZ);
+                    } else
+                        shield.stackId = inventory.NewStackId();
                     SendInventory();
                 }
             }
@@ -213,23 +230,32 @@ namespace perlite {
         int epf = 0;
         if (cause != DamageCause::Void && cause != DamageCause::Kill && cause != DamageCause::Starving) {
             for (const auto& piece : inventory.armor) {
-                if (piece.Empty()) continue;
+                if (piece.Empty())
+                    continue;
                 epf += std::clamp(piece.Enchant(0), 0, 20);
-                if (FireCause(cause)) epf += 2 * std::clamp(piece.Enchant(1), 0, 20);
-                if (cause == DamageCause::Fall) epf += 3 * std::clamp(piece.Enchant(2), 0, 20);
-                if (cause == DamageCause::Explosion) epf += 2 * std::clamp(piece.Enchant(3), 0, 20);
-                if (cause == DamageCause::Projectile) epf += 2 * std::clamp(piece.Enchant(4), 0, 20);
+                if (FireCause(cause))
+                    epf += 2 * std::clamp(piece.Enchant(1), 0, 20);
+                if (cause == DamageCause::Fall)
+                    epf += 3 * std::clamp(piece.Enchant(2), 0, 20);
+                if (cause == DamageCause::Explosion)
+                    epf += 2 * std::clamp(piece.Enchant(3), 0, 20);
+                if (cause == DamageCause::Projectile)
+                    epf += 2 * std::clamp(piece.Enchant(4), 0, 20);
             }
         }
         if (!BypassesArmor(cause)) {
             const int armor = ArmorValue();
             const int breach = cause == DamageCause::Player && attacker &&
-                ItemNameOf(attacker->lastAttackItem.networkId) == "minecraft:mace" ? attacker->lastAttackItem.Enchant(40) : 0;
-            if (armor > 0) DamageArmor(dealt);
+                                       ItemNameOf(attacker->lastAttackItem.networkId) == "minecraft:mace"
+                                   ? attacker->lastAttackItem.Enchant(40)
+                                   : 0;
+            if (armor > 0)
+                DamageArmor(dealt);
             dealt *= gameplay::ArmorDamageMultiplier(armor, breach);
         }
         dealt *= gameplay::ProtectionDamageMultiplier(epf);
-        if (const int resistance = EffectLevel(11); resistance > 0 && cause != DamageCause::Void && cause != DamageCause::Kill)
+        if (const int resistance = EffectLevel(11);
+            resistance > 0 && cause != DamageCause::Void && cause != DamageCause::Kill)
             dealt *= std::max(0.0f, 1.0f - 0.2f * static_cast<float>(resistance));
         if (dealt <= 0)
             return false;
@@ -299,7 +325,10 @@ namespace perlite {
             const auto drop = [&](ItemStack& slot) {
                 if (slot.Empty())
                     return;
-                if (slot.Enchant(28)>0) { slot={};return; }
+                if (slot.Enchant(28) > 0) {
+                    slot = {};
+                    return;
+                }
                 std::uniform_real_distribution<double> unit(-0.2, 0.2);
                 static std::mt19937 rng{std::random_device{}()};
                 server.SpawnItem(slot, posX, posY - 1.0, posZ, unit(rng), 0.2, unit(rng), 40, dimension);
@@ -437,8 +466,8 @@ namespace perlite {
             const auto* item = BlockCatalog::Instance().ItemById(held.networkId);
             const auto* custom = item ? item->custom.get() : nullptr;
             const std::string n = custom ? custom->base : ItemNameOf(held.networkId);
-            const auto tier = [&](float wood, float stone, float iron, float gold, float diamond, float netherite,
-                                  float copper) {
+            const auto tier = [&](float wood, float stone, float iron, float gold, float diamond,
+                                  float netherite, float copper) {
                 if (n.contains("wooden_"))
                     return wood;
                 if (n.contains("stone_"))
@@ -488,17 +517,24 @@ namespace perlite {
     }
 
     void Session::CompleteMaceSmash(const ItemStack& held) {
-        if (ItemNameOf(held.networkId)!="minecraft:mace" || !gameplay::MaceSmash(fallDistance,onGround,EffectLevel(27)>0)) return;
-        fallDistance=0;
-        const int burst=std::clamp(held.Enchant(38),0,3);
-        if (burst<=0) return;
-        double resistance=0;
-        for (const auto& a:inventory.armor) resistance+=KnockbackResistance(a.networkId);
-        const double speed=projectile_rules::WindBurstVelocity(burst)*(1-std::clamp(resistance,0.0,1.0));
-        windFallProtected=false; onGround=false;
-        SetVelocity(0,speed,0);
-        server.WindActivate(dimension,posX,posY-1.62,posZ);
-        for (auto* viewer:server.PlayersIn(dimension)) viewer->SpawnParticle("minecraft:wind_explosion_emitter",posX,posY-1.62,posZ);
+        if (ItemNameOf(held.networkId) != "minecraft:mace" ||
+            !gameplay::MaceSmash(fallDistance, onGround, EffectLevel(27) > 0))
+            return;
+        fallDistance = 0;
+        const int burst = std::clamp(held.Enchant(38), 0, 3);
+        if (burst <= 0)
+            return;
+        double resistance = 0;
+        for (const auto& a : inventory.armor)
+            resistance += KnockbackResistance(a.networkId);
+        const double speed =
+            projectile_rules::WindBurstVelocity(burst) * (1 - std::clamp(resistance, 0.0, 1.0));
+        windFallProtected = false;
+        onGround = false;
+        SetVelocity(0, speed, 0);
+        server.WindActivate(dimension, posX, posY - 1.62, posZ);
+        for (auto* viewer : server.PlayersIn(dimension))
+            viewer->SpawnParticle("minecraft:wind_explosion_emitter", posX, posY - 1.62, posZ);
     }
 
     void Session::AttackPlayer(Session& victim, const ItemStack& held, float damage) {
@@ -511,7 +547,8 @@ namespace perlite {
         if (dx * dx + dy * dy + dz * dz > 7.0 * 7.0)
             return;
         const bool crit = !onGround && fallDistance > 0.0f && !swimming && !gliding && !flying;
-        if (!std::isfinite(damage) || damage <= 0) return;
+        if (!std::isfinite(damage) || damage <= 0)
+            return;
         const float knock = (sprinting ? 0.9f : 0.4f) + 0.5f * std::max(0, held.Enchant(12));
         if (victim.Damage(damage, DamageCause::Player, posX, posZ, name, this, knock)) {
             if (crit)
@@ -520,10 +557,12 @@ namespace perlite {
             const std::string n = held.Empty() ? std::string() : ItemNameOf(held.networkId);
             if (n.ends_with("_sword") || n == "minecraft:trident" || n == "minecraft:mace")
                 DamageHeld(1);
-            else if (n.ends_with("_axe") || n.ends_with("_pickaxe") || n.ends_with("_shovel") || n.ends_with("_hoe"))
+            else if (n.ends_with("_axe") || n.ends_with("_pickaxe") || n.ends_with("_shovel") ||
+                     n.ends_with("_hoe"))
                 DamageHeld(2);
             CompleteMaceSmash(held);
-            if (const int fire = held.Enchant(13); fire > 0 && !victim.Dead()) victim.SetOnFire(4 * fire);
+            if (const int fire = held.Enchant(13); fire > 0 && !victim.Dead())
+                victim.SetOnFire(4 * fire);
             SetSprinting(false);
         }
         Exhaust(0.1f);
@@ -645,7 +684,7 @@ namespace perlite {
         } else if (any("soul_campfire")) {
             Damage(2.0f, DamageCause::Fire, posX, posZ);
         }
-        if (inWater || (fireTicks > 0 && envTicks % 20 == 0 && server.RainAt(dimension,posX,posY,posZ))) {
+        if (inWater || (fireTicks > 0 && envTicks % 20 == 0 && server.RainAt(dimension, posX, posY, posZ))) {
             if (fireTicks > 0)
                 dataDirty = true;
             fireTicks = 0;
@@ -663,15 +702,17 @@ namespace perlite {
         }
         if (any("cactus"))
             Damage(1.0f, DamageCause::Cactus, posX, posZ);
-        if (any("sweet_berry_bush") && (std::abs(posX - lastMoveX) > 0.003 || std::abs(posZ - lastMoveZ) > 0.003))
+        if (any("sweet_berry_bush") &&
+            (std::abs(posX - lastMoveX) > 0.003 || std::abs(posZ - lastMoveZ) > 0.003))
             Damage(1.0f, DamageCause::BerryBush, posX, posZ);
         if (below.contains("magma") && !sneaking && EffectLevel(12) == 0 && onGround)
             Damage(1.0f, DamageCause::Magma, posX, posZ);
         if (!eye.empty() && envTicks % 10 == 0) {
             const uint16_t id = BlockRegistry::Instance().Find(eye);
-            if (id != 0 && BlockSolid(id) && !BlockLiquid(id) && !eye.contains("glass") && !eye.contains("leaves") &&
-                !eye.contains("slab") && !eye.contains("stairs") && !eye.contains("fence") && !eye.contains("door") &&
-                !eye.contains("wall") && !eye.contains("pane") && !eye.contains("chest") && !eye.contains("trapdoor"))
+            if (id != 0 && BlockSolid(id) && !BlockLiquid(id) && !eye.contains("glass") &&
+                !eye.contains("leaves") && !eye.contains("slab") && !eye.contains("stairs") &&
+                !eye.contains("fence") && !eye.contains("door") && !eye.contains("wall") &&
+                !eye.contains("pane") && !eye.contains("chest") && !eye.contains("trapdoor"))
                 Damage(1.0f, DamageCause::Suffocation, posX, posZ);
         }
         if ((fireTicks > 0) != lastFireSent)
@@ -696,7 +737,8 @@ namespace perlite {
                     useTicks++;
                     const std::string n = ItemNameOf(useItem);
                     if (n == "minecraft:crossbow") {
-                        if (useTicks >= ranged::ChargeTicks(usedNow)) FinishCrossbowLoad(true);
+                        if (useTicks >= ranged::ChargeTicks(usedNow))
+                            FinishCrossbowLoad(true);
                     } else if (n != "minecraft:bow" && n != "minecraft:trident") {
                         const FoodInfo* f = FoodOf(n);
                         if (useTicks % 4 == 0 && f && f->nutrition > 0 && useTicks < f->ticks)

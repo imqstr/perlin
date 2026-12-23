@@ -42,7 +42,9 @@ namespace perlite::nethernet {
 
         bool Start(const std::string& bindAddress, uint16_t port, Handler handler, std::string& error);
         void Stop();
-        uint16_t Port() const { return boundPort; }
+        uint16_t Port() const {
+            return boundPort;
+        }
 
         static constexpr size_t kMaxHeaderBytes = 16 * 1024;
         static constexpr size_t kMaxBodyBytes = 64 * 1024;

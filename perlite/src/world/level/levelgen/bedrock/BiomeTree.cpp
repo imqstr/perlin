@@ -34,17 +34,28 @@ namespace perlite::bedrock {
         // begin, instead of overlapping them.
         auto adjust = [](int v) -> int64_t {
             switch (v) {
-                case -10500: return -10499;
-                case -4500: return -4499;
-                case -3500: return -3499;
-                case -2225: return -2224;
-                case -1900: return -1899;
-                case -1100: return -1099;
-                case 300: return 299;
-                case 4500: return 4499;
-                case 7000: return 6999;
-                case 9000: return 8999;
-                default: return v;
+            case -10500:
+                return -10499;
+            case -4500:
+                return -4499;
+            case -3500:
+                return -3499;
+            case -2225:
+                return -2224;
+            case -1900:
+                return -1899;
+            case -1100:
+                return -1099;
+            case 300:
+                return 299;
+            case 4500:
+                return 4499;
+            case 7000:
+                return 6999;
+            case 9000:
+                return 8999;
+            default:
+                return v;
             }
         };
         std::vector<BiomeTree::Entry> out;
@@ -94,8 +105,10 @@ namespace perlite::bedrock {
             s.high.fill(std::numeric_limits<int64_t>::min());
             for (const Space* sp : spaces)
                 for (int d = 0; d < kDims; d++) {
-                    s.low[static_cast<size_t>(d)] = std::min(s.low[static_cast<size_t>(d)], sp->low[static_cast<size_t>(d)]);
-                    s.high[static_cast<size_t>(d)] = std::max(s.high[static_cast<size_t>(d)], sp->high[static_cast<size_t>(d)]);
+                    s.low[static_cast<size_t>(d)] =
+                        std::min(s.low[static_cast<size_t>(d)], sp->low[static_cast<size_t>(d)]);
+                    s.high[static_cast<size_t>(d)] =
+                        std::max(s.high[static_cast<size_t>(d)], sp->high[static_cast<size_t>(d)]);
                 }
             return s;
         }
@@ -143,7 +156,8 @@ namespace perlite::bedrock {
             std::vector<std::vector<size_t>> Buckets(const std::vector<size_t>& ids) const {
                 const double n = static_cast<double>(ids.size());
                 const size_t perBucket = static_cast<size_t>(
-                    std::pow(static_cast<double>(kBranching), std::floor(std::log(n - 0.01) / std::log(static_cast<double>(kBranching)))));
+                    std::pow(static_cast<double>(kBranching),
+                             std::floor(std::log(n - 0.01) / std::log(static_cast<double>(kBranching)))));
                 std::vector<std::vector<size_t>> buckets;
                 std::vector<size_t> current;
                 for (size_t id : ids) {
@@ -173,8 +187,9 @@ namespace perlite::bedrock {
                 std::vector<std::vector<size_t>> bestBuckets;
                 int bestDim = 0;
                 for (int d = 0; d < kDims; d++) {
-                    std::stable_sort(ids.begin(), ids.end(),
-                                     [&](size_t a, size_t b) { return Order(spaces[a], spaces[b], d, false) < 0; });
+                    std::stable_sort(ids.begin(), ids.end(), [&](size_t a, size_t b) {
+                        return Order(spaces[a], spaces[b], d, false) < 0;
+                    });
                     auto buckets = Buckets(ids);
                     int64_t cost = 0;
                     for (const auto& b : buckets)
@@ -192,8 +207,9 @@ namespace perlite::bedrock {
                 std::vector<size_t> ranked(bestBuckets.size());
                 for (size_t i = 0; i < ranked.size(); i++)
                     ranked[i] = i;
-                std::stable_sort(ranked.begin(), ranked.end(),
-                                 [&](size_t a, size_t b) { return Order(bs[a], bs[b], bestDim, true) < 0; });
+                std::stable_sort(ranked.begin(), ranked.end(), [&](size_t a, size_t b) {
+                    return Order(bs[a], bs[b], bestDim, true) < 0;
+                });
                 std::vector<size_t> kids;
                 for (size_t index : ranked)
                     kids.push_back(Build(std::move(bestBuckets[index])));
@@ -246,8 +262,10 @@ namespace perlite::bedrock {
         for (size_t index = nodes.size(); index-- > 0;)
             for (uint32_t c : members[index])
                 for (int d = 0; d < kDims; d++) {
-                    nodes[index].low[static_cast<size_t>(d)] = std::min(nodes[index].low[static_cast<size_t>(d)], nodes[c].low[static_cast<size_t>(d)]);
-                    nodes[index].high[static_cast<size_t>(d)] = std::max(nodes[index].high[static_cast<size_t>(d)], nodes[c].high[static_cast<size_t>(d)]);
+                    nodes[index].low[static_cast<size_t>(d)] = std::min(
+                        nodes[index].low[static_cast<size_t>(d)], nodes[c].low[static_cast<size_t>(d)]);
+                    nodes[index].high[static_cast<size_t>(d)] = std::max(
+                        nodes[index].high[static_cast<size_t>(d)], nodes[c].high[static_cast<size_t>(d)]);
                 }
         for (size_t i = 0; i < nodes.size(); i++) {
             nodes[i].childrenStart = static_cast<uint32_t>(children.size());

@@ -4,7 +4,8 @@
 
 namespace perlite::test {
     inline std::unique_ptr<TerrainBackend> ReferenceBackend(const std::string& data, const std::string& pack,
-            uint64_t seed, int dimension, bool structures, std::string& error) {
+                                                            uint64_t seed, int dimension, bool structures,
+                                                            std::string& error) {
         ServerConfig config;
         config.seed = seed;
         config.generator = "bedrock";

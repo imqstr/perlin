@@ -87,7 +87,8 @@ namespace perlite {
             std::random_device device;
             config.seed = (static_cast<uint64_t>(device()) << 32) ^ device();
             config.randomSeed = false;
-            LogInfo("No level-seed set, using random seed " + std::to_string(static_cast<int64_t>(config.seed)));
+            LogInfo("No level-seed set, using random seed " +
+                    std::to_string(static_cast<int64_t>(config.seed)));
         }
         LogInfo("Preparing level \"" + config.levelName + "\"");
         if (!OpenWorld(error))
@@ -238,7 +239,7 @@ namespace perlite {
                 return false;
             LogInfo("Starting Minecraft server on " +
                     (config.bindAddress == "0.0.0.0" || config.bindAddress.empty() ? std::string("*")
-                                                                                    : config.bindAddress) +
+                                                                                   : config.bindAddress) +
                     ":" + std::to_string(config.port) + " (TCP join requests, UDP gameplay)");
         }
         {
@@ -272,39 +273,49 @@ namespace perlite {
         if (config.loopbackOnly && config.hostPluginsProvided) {
             // A separate server instance and data directory for each local save.
             std::string folder = !config.worldFolder.empty() ? config.worldFolder : config.levelName;
-            for (char& c : folder) if (std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos) c = '_';
-            if (folder.empty() || folder == "." || folder == "..") folder = "world";
-            const std::string worldDirectory = storage ? storage->Directory() :
-                (std::filesystem::path(config.dataDir) / "worlds" / folder).string();
+            for (char& c : folder)
+                if (std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos)
+                    c = '_';
+            if (folder.empty() || folder == "." || folder == "..")
+                folder = "world";
+            const std::string worldDirectory =
+                storage ? storage->Directory()
+                        : (std::filesystem::path(config.dataDir) / "worlds" / folder).string();
             plugins->LoadEmbedded(config.hostPlugins, worldDirectory);
-        } else plugins->LoadDirectory(config.pluginDir);
+        } else
+            plugins->LoadDirectory(config.pluginDir);
         BlockCatalog::Instance().LockContent();
         BuildItemPackets();
-        if(storage)for(int d=0;d<kDimensionCount;++d) {
-            nbt::Value data;
-            if (d == kCustom && !LoadedWorld(d)) continue;
-            if(!storage->LoadActors(d,data)||!MobsIn(d).LoadPersistent(data)) {
-                error="invalid or unsupported saved Perlite actors in dimension "+std::to_string(d)+"; restore a backup or enable its required mods";
-                plugins->UnloadAll();
+        if (storage)
+            for (int d = 0; d < kDimensionCount; ++d) {
+                nbt::Value data;
+                if (d == kCustom && !LoadedWorld(d))
+                    continue;
+                if (!storage->LoadActors(d, data) || !MobsIn(d).LoadPersistent(data)) {
+                    error = "invalid or unsupported saved Perlite actors in dimension " + std::to_string(d) +
+                            "; restore a backup or enable its required mods";
+                    plugins->UnloadAll();
 #if PERLIN_API_REVISION >= 9
-        pluginAsync.Clear();
+                    pluginAsync.Clear();
 #endif
-                Recipes::Instance().ClearPluginRecipes(this);
+                    Recipes::Instance().ClearPluginRecipes(this);
 #if PERLIN_API_REVISION >= 8
-                pluginRecipes.clear();
+                    pluginRecipes.clear();
 #endif
-                if (nethernet) nethernet->Stop();
-                loopback->Stop();
-                return false;
+                    if (nethernet)
+                        nethernet->Stop();
+                    loopback->Stop();
+                    return false;
+                }
             }
-        }
 
         started = true;
         PrepareSpawnArea();
         LogInfo("Done (" + [&] {
             char buf[32];
-            std::snprintf(buf, sizeof buf, "%.3f",
-                          std::chrono::duration<double>(std::chrono::steady_clock::now() - startClock).count());
+            std::snprintf(
+                buf, sizeof buf, "%.3f",
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - startClock).count());
             return std::string(buf);
         }() + "s)! For help, type \"help\"");
 
@@ -318,8 +329,8 @@ namespace perlite {
             return;
         lastWarned = now;
         const auto tickMs = std::chrono::duration_cast<std::chrono::milliseconds>(TickDelay()).count();
-        LogWarn("Can't keep up! Is the server overloaded? Running " + std::to_string(behind.count()) + "ms or " +
-                std::to_string(behind.count() / std::max<int64_t>(1, tickMs)) + " ticks behind");
+        LogWarn("Can't keep up! Is the server overloaded? Running " + std::to_string(behind.count()) +
+                "ms or " + std::to_string(behind.count() / std::max<int64_t>(1, tickMs)) + " ticks behind");
     }
 
     void Server::PrepareSpawnArea() {
@@ -346,7 +357,8 @@ namespace perlite {
                 ready += world.Get(pos) ? 1 : 0;
             const int percent = static_cast<int>(ready * 100 / area.size());
             const auto now = std::chrono::steady_clock::now();
-            if (percent != lastPercent && (now - lastReport >= std::chrono::seconds(1) || ready == area.size())) {
+            if (percent != lastPercent &&
+                (now - lastReport >= std::chrono::seconds(1) || ready == area.size())) {
                 LogInfo("Preparing spawn area: " + std::to_string(percent) + "%");
                 lastReport = now;
                 lastPercent = percent;
@@ -447,7 +459,9 @@ namespace perlite {
         // with PERLITE_TICK_PROFILE set.
         class TickSections {
         public:
-            TickSections() : last(std::chrono::steady_clock::now()), first(last) { parts.reserve(16); }
+            TickSections() : last(std::chrono::steady_clock::now()), first(last) {
+                parts.reserve(16);
+            }
             void Mark(const char* name) {
                 const auto now = std::chrono::steady_clock::now();
                 parts.emplace_back(name, std::chrono::duration<double, std::milli>(now - last).count());
@@ -455,7 +469,8 @@ namespace perlite {
             }
             void Report(uint64_t tick) const {
                 const double total =
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - first).count();
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - first)
+                        .count();
                 static const bool profiling = std::getenv("PERLITE_TICK_PROFILE") != nullptr;
                 if (total < (profiling ? 50.0 : 250.0))
                     return;
@@ -464,8 +479,8 @@ namespace perlite {
                 if (!profiling && now - lastReport < std::chrono::seconds(10))
                     return;
                 lastReport = now;
-                std::string line = "Slow tick " + std::to_string(tick) + " (" + std::to_string(static_cast<int>(total)) +
-                                   " ms):";
+                std::string line = "Slow tick " + std::to_string(tick) + " (" +
+                                   std::to_string(static_cast<int>(total)) + " ms):";
                 for (const auto& [name, ms] : parts)
                     if (ms >= 1.0)
                         line += std::string(" ") + name + " " + std::to_string(static_cast<int>(ms)) + " ms";
@@ -551,27 +566,35 @@ namespace perlite {
             TickGravity();
             TickSupport();
             {
-                const auto access=RedstoneWorld();
+                const auto access = RedstoneWorld();
                 // Pressure plates query the simulation's feet/ground-contact boxes.
-                const auto touch=[&](int dim,double x,double y,double z,double width,bool living) {
-                    const int by=static_cast<int>(std::floor(y+0.02));
-                    if(y-by>0.30) return;
-                    const double r=std::clamp(width*0.5,0.0,2.0);
-                    for(int bx=static_cast<int>(std::floor(x-r));bx<=static_cast<int>(std::floor(x+r));++bx)
-                        for(int bz=static_cast<int>(std::floor(z-r));bz<=static_cast<int>(std::floor(z+r));++bz)
-                            if(x+r>bx+0.0625 && x-r<bx+0.9375 && z+r>bz+0.0625 && z-r<bz+0.9375)
-                                redstone.PlateContact({dim,bx,by,bz},living,access);
+                const auto touch = [&](int dim, double x, double y, double z, double width, bool living) {
+                    const int by = static_cast<int>(std::floor(y + 0.02));
+                    if (y - by > 0.30)
+                        return;
+                    const double r = std::clamp(width * 0.5, 0.0, 2.0);
+                    for (int bx = static_cast<int>(std::floor(x - r));
+                         bx <= static_cast<int>(std::floor(x + r)); ++bx)
+                        for (int bz = static_cast<int>(std::floor(z - r));
+                             bz <= static_cast<int>(std::floor(z + r)); ++bz)
+                            if (x + r > bx + 0.0625 && x - r < bx + 0.9375 && z + r > bz + 0.0625 &&
+                                z - r < bz + 0.9375)
+                                redstone.PlateContact({dim, bx, by, bz}, living, access);
                 };
-                if(redstone.HasPlates()) {
-                for(Session* p:InGamePlayers()) if(!p->Dead()&&!p->Spectator())
-                    touch(p->DimensionId(),p->X(),p->Y()-1.62,p->Z(),0.6,true);
-                for(int dim=0;dim<kDimensionCount;++dim) if(LoadedWorld(dim))
-                    for(const auto& m:MobsIn(dim).All()) if(!m.deathTime&&m.health>0&&!m.projectile&&m.def)
-                        touch(dim,m.x,m.y,m.z,MobRegistry::Instance().BodyOf(m).width,true);
-                for(const auto& item:itemEntities) if(!item.stack.Empty())
-                    touch(item.dimension,item.x,item.y,item.z,0.25,false);
+                if (redstone.HasPlates()) {
+                    for (Session* p : InGamePlayers())
+                        if (!p->Dead() && !p->Spectator())
+                            touch(p->DimensionId(), p->X(), p->Y() - 1.62, p->Z(), 0.6, true);
+                    for (int dim = 0; dim < kDimensionCount; ++dim)
+                        if (LoadedWorld(dim))
+                            for (const auto& m : MobsIn(dim).All())
+                                if (!m.deathTime && m.health > 0 && !m.projectile && m.def)
+                                    touch(dim, m.x, m.y, m.z, MobRegistry::Instance().BodyOf(m).width, true);
+                    for (const auto& item : itemEntities)
+                        if (!item.stack.Empty())
+                            touch(item.dimension, item.x, item.y, item.z, 0.25, false);
                 }
-                redstone.Tick(TickCount(),access);
+                redstone.Tick(TickCount(), access);
             }
             TickFire();
             sections.Mark("blocks");
@@ -783,11 +806,13 @@ namespace perlite {
 
     void Server::DropFromPlayer(Session& by, const ItemStack& original, bool checkHook) {
         ItemStack stack = original;
-        if (stack.Empty()) return;
+        if (stack.Empty())
+            return;
         if (checkHook && HookItemDrop(by, stack)) {
             const int remaining = by.Inventory().Give(stack);
             by.SendInventory();
-            if (remaining == 0) return;
+            if (remaining == 0)
+                return;
             // Forced overflow cannot be put back in a full inventory. Keep the
             // remainder as a world item rather than destroying it.
             stack.count = static_cast<uint16_t>(remaining);
@@ -832,7 +857,8 @@ namespace perlite {
                 ++i;
                 continue;
             }
-            const std::vector<Session*>& players = byDimension[static_cast<size_t>(std::clamp(it.dimension, 0, kDimensionCount - 1))];
+            const std::vector<Session*>& players =
+                byDimension[static_cast<size_t>(std::clamp(it.dimension, 0, kDimensionCount - 1))];
             it.age++;
             const double ox = it.x, oy = it.y, oz = it.z;
             it.vy -= 0.04;
@@ -995,11 +1021,13 @@ namespace perlite {
         if (dimension <= kOverworld || dimension >= kDimensionCount)
             return *chunks;
         auto& slot = otherWorlds[static_cast<size_t>(dimension)];
-        if (!slot && dimension == kCustom) return *chunks;
+        if (!slot && dimension == kCustom)
+            return *chunks;
         if (!slot) {
             std::string error;
             const std::string label = dimension == kNether ? "nether" : "end";
-            std::unique_ptr<TerrainBackend> backend = vanilla::VanillaDimensionBackend::Create(config, dimension, error);
+            std::unique_ptr<TerrainBackend> backend =
+                vanilla::VanillaDimensionBackend::Create(config, dimension, error);
             if (!backend) {
                 LogError("Could not start the " + label + ": " + error);
                 return *chunks;
@@ -1020,7 +1048,8 @@ namespace perlite {
 
     void Server::UpdateChunkViewers() {
         for (int dim = kOverworld; dim < kDimensionCount; dim++) {
-            ChunkManager* world = dim == kOverworld ? chunks.get() : otherWorlds[static_cast<size_t>(dim)].get();
+            ChunkManager* world =
+                dim == kOverworld ? chunks.get() : otherWorlds[static_cast<size_t>(dim)].get();
             if (!world)
                 continue;
             std::vector<ChunkManager::Viewer> viewers;
@@ -1028,7 +1057,8 @@ namespace perlite {
                 if (s->DimensionId() == dim && s->ChunkRadius() > 0)
                     viewers.push_back({{static_cast<int>(std::floor(s->X())) >> 4,
                                         static_cast<int>(std::floor(s->Z())) >> 4},
-                                       s->ChunkRadius(), s->ChunkFlightLead()});
+                                       s->ChunkRadius(),
+                                       s->ChunkFlightLead()});
             world->SetViewers(std::move(viewers));
         }
     }
@@ -1036,13 +1066,15 @@ namespace perlite {
     void Server::UnloadFarChunks() {
         constexpr int kMargin = 4;
         for (int dim = kOverworld; dim < kDimensionCount; dim++) {
-            ChunkManager* world = dim == kOverworld ? chunks.get() : otherWorlds[static_cast<size_t>(dim)].get();
+            ChunkManager* world =
+                dim == kOverworld ? chunks.get() : otherWorlds[static_cast<size_t>(dim)].get();
             if (!world || world->Loaded() == 0)
                 continue;
             std::vector<ChunkManager::Viewer> viewers;
             for (auto& [id, s] : sessions)
                 if (s->DimensionId() == dim)
-                    viewers.push_back({{static_cast<int>(std::floor(s->X())) >> 4, static_cast<int>(std::floor(s->Z())) >> 4},
+                    viewers.push_back({{static_cast<int>(std::floor(s->X())) >> 4,
+                                        static_cast<int>(std::floor(s->Z())) >> 4},
                                        std::max(s->ChunkRadius(), 8)});
                 else if (s->portalTicks > 0 && (dim == kNether || s->DimensionId() == kNether)) {
                     // Keep what a player standing in a nether portal is about to travel to.
@@ -1235,7 +1267,8 @@ namespace perlite {
         const std::string name = str::Lower(text.substr(0, space));
         const std::string args = space == std::string::npos ? "" : str::Trim(text.substr(space + 1));
         const auto it = commands.find(name);
-        if (it == commands.end() || (it->second.operatorOnly && from && !from->Operator() && !executeElevated)) {
+        if (it == commands.end() ||
+            (it->second.operatorOnly && from && !from->Operator() && !executeElevated)) {
             UnknownCommand(name, say);
             return;
         }
@@ -1281,7 +1314,8 @@ namespace perlite {
     }
 
     void Server::SettleSpawn(int dimension, ChunkPos pos) {
-        if (!spawnSettlePending || dimension != kOverworld || pos.x != (spawnX >> 4) || pos.z != (spawnZ >> 4))
+        if (!spawnSettlePending || dimension != kOverworld || pos.x != (spawnX >> 4) ||
+            pos.z != (spawnZ >> 4))
             return;
         spawnSettlePending = false;
         // The top block of a column, or kMinY - 1 for an empty (or not loaded) one.
@@ -1294,7 +1328,8 @@ namespace perlite {
         // Players start on the ground, not on a tree or in water: the nearest such column of the chunk.
         const auto ground = [&](int x, int z, int y) {
             const std::string& name = BlockRegistry::Instance().Name(BlockAt(dimension, x, y, z));
-            for (const char* bad : {"leaves", "_log", "_wood", "water", "lava", "vine", "bamboo", "cactus", "mushroom_block"})
+            for (const char* bad :
+                 {"leaves", "_log", "_wood", "water", "lava", "vine", "bamboo", "cactus", "mushroom_block"})
                 if (name.find(bad) != std::string::npos)
                     return false;
             return true;
@@ -1349,18 +1384,22 @@ namespace perlite {
         ChunkManager& world = World(dimension);
         const uint16_t old = world.GetBlock(x, y, z);
         const std::string before = listens ? BlockRegistry::Instance().Name(old) : std::string();
-        if (!world.SetBlock(x, y, z, block)) return;
+        if (!world.SetBlock(x, y, z, block))
+            return;
         // A replaced block actor must not keep its old inventory, including on
         // explosion, fill and plugin writes (not just player mining).
         if (old != block) {
             const int oldKind = ContainerKindOf(BlockRegistry::Instance().Name(old));
             const int newKind = ContainerKindOf(BlockRegistry::Instance().Name(block));
-            const bool replaced = oldKind != newKind || ((oldKind == container::Shulker || oldKind == 0) && BlockRegistry::Instance().Name(old) != BlockRegistry::Instance().Name(block));
+            const bool replaced = oldKind != newKind || ((oldKind == container::Shulker || oldKind == 0) &&
+                                                         BlockRegistry::Instance().Name(old) !=
+                                                             BlockRegistry::Instance().Name(block));
             if ((container::Persistent(oldKind) || oldKind == container::EnderChest) && replaced)
                 DropContainer(dimension, x, y, z);
             if ((container::Automation(newKind) || newKind == container::Shulker) && replaced)
                 ContainerAt(dimension, x, y, z);
-            if (newKind == 0 && replaced) PairChestAt(dimension,x,y,z);
+            if (newKind == 0 && replaced)
+                PairChestAt(dimension, x, y, z);
         }
         // The liquid layer follows the block: water stays where a waterlogged block is removed, and
         // goes where a block that cannot hold water takes its place.
@@ -1385,14 +1424,16 @@ namespace perlite {
         QueueBlockUpdate(dimension, x, y, z, block, 0);
         // A piston arm changes the base's block actor, even if the base's
         // runtime block ID is unchanged and the arm lies across a chunk border.
-        for(auto changed:{old,block})if(auto h=DecodePiston(changed);h&&h->head) {
-            const int bx=x-h->x,by=y-h->y,bz=z-h->z;
-            const auto base=world.GetBlock(bx,by,bz);
-            if(auto p=DecodePiston(base);p&&!p->head) {
-                QueueBlockUpdate(dimension,bx,by,bz,base,0);
-                if(auto entry=world.Peek({bx>>4,bz>>4}))++entry->column.version;
+        for (auto changed : {old, block})
+            if (auto h = DecodePiston(changed); h && h->head) {
+                const int bx = x - h->x, by = y - h->y, bz = z - h->z;
+                const auto base = world.GetBlock(bx, by, bz);
+                if (auto p = DecodePiston(base); p && !p->head) {
+                    QueueBlockUpdate(dimension, bx, by, bz, base, 0);
+                    if (auto entry = world.Peek({bx >> 4, bz >> 4}))
+                        ++entry->column.version;
+                }
             }
-        }
         if (liquidChange >= 0)
             QueueBlockUpdate(dimension, x, y, z, static_cast<uint16_t>(liquidChange), 1);
         FluidNeighbourChanged(dimension, x, y, z);
@@ -1406,138 +1447,189 @@ namespace perlite {
     }
 
     Redstone::Access Server::RedstoneWorld() {
-        return {
-            [this](Redstone::Pos p) -> std::optional<uint16_t> {
-                const auto range = RangeOf(p.dimension);
-                const ChunkManager* world = LoadedWorld(p.dimension);
-                if (!world || p.y < range.minY || p.y > range.MaxY() || !world->Column(p.x >> 4, p.z >> 4))
-                    return std::nullopt;
-                return world->GetBlock(p.x, p.y, p.z);
-            },
-            [](uint16_t id) { return id < bedrock::kFloodedBit && bedrock::Blocks::Get().Entry(id).full; },
-            [this](Redstone::Pos p, uint16_t id) { ApplyBlock(p.dimension, p.x, p.y, p.z, id); },
-            [this](Redstone::Pos p) { return RedstoneAnalog(p); },
-            [this](Redstone::Pos p,uint16_t id) {
-                const auto* world=LoadedWorld(p.dimension);
-                return world && world->GetLiquid(p.x,p.y,p.z)==BlockRegistry::kAir &&
-                    ContainerKindOf(BlockRegistry::Instance().Name(id))<0;
-            },
-            [this](Redstone::Pos p) {
-                return RuleValue("tntexplodes")!=0 && MobsIn(p.dimension).SpawnPrimedTnt(p.x+0.5,p.y,p.z+0.5,80)!=nullptr;
-            },
-            [this](Redstone::Pos p,bool open) {
-                const auto block=World(p.dimension).GetBlock(p.x,p.y,p.z);
-                const auto name=BlockRegistry::Instance().Name(block);
-                const char* sound=name.ends_with("trapdoor")?(open?"TrapdoorOpen":"TrapdoorClose"):
-                    name.ends_with("fence_gate")?(open?"FenceGateOpen":"FenceGateClose"):(open?"DoorOpen":"DoorClose");
-                for (auto* player:PlayersIn(p.dimension)) player->PlaySound(sound,p.x+0.5,p.y+0.5,p.z+0.5,BlockRegistry::Instance().Hash(block));
-            },
-            [this](Redstone::Pos p) {
-                const auto it=containers.find(container::BlockKey(p.x,p.y,p.z,p.dimension));
-                if(it==containers.end())return 0;
-                const auto key=ContainerViewKey(it->second);
-                int count=0;
-                for(auto* viewer:PlayersIn(p.dimension))if(viewer->openContainer==key)++count;
-                return std::min(count,15);
-            }
-        };
+        return {[this](Redstone::Pos p) -> std::optional<uint16_t> {
+                    const auto range = RangeOf(p.dimension);
+                    const ChunkManager* world = LoadedWorld(p.dimension);
+                    if (!world || p.y < range.minY || p.y > range.MaxY() ||
+                        !world->Column(p.x >> 4, p.z >> 4))
+                        return std::nullopt;
+                    return world->GetBlock(p.x, p.y, p.z);
+                },
+                [](uint16_t id) {
+                    return id < bedrock::kFloodedBit && bedrock::Blocks::Get().Entry(id).full;
+                },
+                [this](Redstone::Pos p, uint16_t id) {
+                    ApplyBlock(p.dimension, p.x, p.y, p.z, id);
+                },
+                [this](Redstone::Pos p) {
+                    return RedstoneAnalog(p);
+                },
+                [this](Redstone::Pos p, uint16_t id) {
+                    const auto* world = LoadedWorld(p.dimension);
+                    return world && world->GetLiquid(p.x, p.y, p.z) == BlockRegistry::kAir &&
+                           ContainerKindOf(BlockRegistry::Instance().Name(id)) < 0;
+                },
+                [this](Redstone::Pos p) {
+                    return RuleValue("tntexplodes") != 0 &&
+                           MobsIn(p.dimension).SpawnPrimedTnt(p.x + 0.5, p.y, p.z + 0.5, 80) != nullptr;
+                },
+                [this](Redstone::Pos p, bool open) {
+                    const auto block = World(p.dimension).GetBlock(p.x, p.y, p.z);
+                    const auto name = BlockRegistry::Instance().Name(block);
+                    const char* sound = name.ends_with("trapdoor") ? (open ? "TrapdoorOpen" : "TrapdoorClose")
+                                        : name.ends_with("fence_gate")
+                                            ? (open ? "FenceGateOpen" : "FenceGateClose")
+                                            : (open ? "DoorOpen" : "DoorClose");
+                    for (auto* player : PlayersIn(p.dimension))
+                        player->PlaySound(sound, p.x + 0.5, p.y + 0.5, p.z + 0.5,
+                                          BlockRegistry::Instance().Hash(block));
+                },
+                [this](Redstone::Pos p) {
+                    const auto it = containers.find(container::BlockKey(p.x, p.y, p.z, p.dimension));
+                    if (it == containers.end())
+                        return 0;
+                    const auto key = ContainerViewKey(it->second);
+                    int count = 0;
+                    for (auto* viewer : PlayersIn(p.dimension))
+                        if (viewer->openContainer == key)
+                            ++count;
+                    return std::min(count, 15);
+                }};
     }
 
     bool Server::RainAt(int dim, double x, double y, double z) const {
-        if (dim != kOverworld || !Raining()) return false;
+        if (dim != kOverworld || !Raining())
+            return false;
         const auto* world = LoadedWorld(dim);
-        if (!world) return false;
-        const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)), bz = static_cast<int>(std::floor(z));
+        if (!world)
+            return false;
+        const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)),
+                  bz = static_cast<int>(std::floor(z));
         const auto range = RangeOf(dim);
         const auto* column = world->Column(bx >> 4, bz >> 4);
-        if (!column || by < range.minY || !weather::RainBiome(column->BlockNetBiome(bx & 15, std::min(by, range.MaxY()), bz & 15), by)) return false;
+        if (!column || by < range.minY ||
+            !weather::RainBiome(column->BlockNetBiome(bx & 15, std::min(by, range.MaxY()), bz & 15), by))
+            return false;
         return weather::OpenSky(by, range.MaxY(), [&](int at) {
-            return BlockSolid(column->Get(bx & 15, at, bz & 15)) || BlockLiquid(column->Get(bx & 15, at, bz & 15));
+            return BlockSolid(column->Get(bx & 15, at, bz & 15)) ||
+                   BlockLiquid(column->Get(bx & 15, at, bz & 15));
         });
     }
 
     bool Server::WetAt(int dim, double x, double feet, double head, double z) const {
         const auto* world = LoadedWorld(dim);
-        if (!world) return false;
+        if (!world)
+            return false;
         const int bx = static_cast<int>(std::floor(x)), bz = static_cast<int>(std::floor(z));
         const auto* column = world->Column(bx >> 4, bz >> 4);
-        if (!column) return false;
+        if (!column)
+            return false;
         const auto range = RangeOf(dim);
         const auto water = [](uint16_t id) {
             const auto name = BlockRegistry::Instance().Name(id);
             return name == "minecraft:water" || name == "minecraft:flowing_water";
         };
-        for (int y = std::max(range.minY, static_cast<int>(std::floor(feet))); y <= std::min(range.MaxY(), static_cast<int>(std::floor(head))); ++y)
-            if (water(column->Get(bx & 15, y, bz & 15)) || water(column->GetLiquid(bx & 15, y, bz & 15))) return true;
+        for (int y = std::max(range.minY, static_cast<int>(std::floor(feet)));
+             y <= std::min(range.MaxY(), static_cast<int>(std::floor(head))); ++y)
+            if (water(column->Get(bx & 15, y, bz & 15)) || water(column->GetLiquid(bx & 15, y, bz & 15)))
+                return true;
         return RainAt(dim, x, head, z);
     }
 
     void Server::WindActivate(int dim, double x, double y, double z) {
         const auto* world = LoadedWorld(dim);
-        if (!world) return;
+        if (!world)
+            return;
         const auto range = RangeOf(dim);
         // Collect first, so toggling a two-block door cannot affect discovery of its other half.
         std::set<Redstone::Pos> targets;
         constexpr double radius = 2.4;
-        for (int bx = static_cast<int>(std::floor(x-radius)); bx <= static_cast<int>(std::floor(x+radius)); ++bx)
-            for (int bz = static_cast<int>(std::floor(z-radius)); bz <= static_cast<int>(std::floor(z+radius)); ++bz) {
+        for (int bx = static_cast<int>(std::floor(x - radius));
+             bx <= static_cast<int>(std::floor(x + radius)); ++bx)
+            for (int bz = static_cast<int>(std::floor(z - radius));
+                 bz <= static_cast<int>(std::floor(z + radius)); ++bz) {
                 const auto* column = world->Column(bx >> 4, bz >> 4);
-                if (!column) continue;
-                for (int by = std::max(range.minY,static_cast<int>(std::floor(y-radius))); by <= std::min(range.MaxY(),static_cast<int>(std::floor(y+radius))); ++by) {
-                    const double dx=bx+0.5-x, dy=by+0.5-y, dz=bz+0.5-z;
-                    if (dx*dx+dy*dy+dz*dz > radius*radius) continue;
-                    const auto id = column->Get(bx&15,by,bz&15);
-                    if (!id) continue;
+                if (!column)
+                    continue;
+                for (int by = std::max(range.minY, static_cast<int>(std::floor(y - radius)));
+                     by <= std::min(range.MaxY(), static_cast<int>(std::floor(y + radius))); ++by) {
+                    const double dx = bx + 0.5 - x, dy = by + 0.5 - y, dz = bz + 0.5 - z;
+                    if (dx * dx + dy * dy + dz * dz > radius * radius)
+                        continue;
+                    const auto id = column->Get(bx & 15, by, bz & 15);
+                    if (!id)
+                        continue;
                     const auto name = BlockRegistry::Instance().Name(id);
-                    if (name == "minecraft:lever" || name.ends_with("_button") || name.ends_with("_door") || name.ends_with("trapdoor") || name.ends_with("fence_gate") || name == "minecraft:bell" || name.ends_with("candle") || name.ends_with("candle_cake")) {
+                    if (name == "minecraft:lever" || name.ends_with("_button") || name.ends_with("_door") ||
+                        name.ends_with("trapdoor") || name.ends_with("fence_gate") ||
+                        name == "minecraft:bell" || name.ends_with("candle") ||
+                        name.ends_with("candle_cake")) {
                         // Sample the segment without considering the destination block itself.
-                        bool blocked=false;
-                        const int steps=std::max(1,static_cast<int>(std::ceil(std::sqrt(dx*dx+dy*dy+dz*dz)*8)));
-                        for (int step=1;step<steps;++step) {
-                            const double t=static_cast<double>(step)/steps;
-                            const int sx=static_cast<int>(std::floor(x+dx*t)),sy=static_cast<int>(std::floor(y+dy*t)),sz=static_cast<int>(std::floor(z+dz*t));
-                            if (sx==bx && sy==by && sz==bz) break;
-                            if (!world->Column(sx>>4,sz>>4) || BlockSolid(world->GetBlock(sx,sy,sz))) { blocked=true;break; }
+                        bool blocked = false;
+                        const int steps = std::max(
+                            1, static_cast<int>(std::ceil(std::sqrt(dx * dx + dy * dy + dz * dz) * 8)));
+                        for (int step = 1; step < steps; ++step) {
+                            const double t = static_cast<double>(step) / steps;
+                            const int sx = static_cast<int>(std::floor(x + dx * t)),
+                                      sy = static_cast<int>(std::floor(y + dy * t)),
+                                      sz = static_cast<int>(std::floor(z + dz * t));
+                            if (sx == bx && sy == by && sz == bz)
+                                break;
+                            if (!world->Column(sx >> 4, sz >> 4) || BlockSolid(world->GetBlock(sx, sy, sz))) {
+                                blocked = true;
+                                break;
+                            }
                         }
-                        if (blocked) continue;
-                        int lower=by;
-                        if (name.ends_with("_door")) for (const auto& [key,value]:BlockRegistry::Instance().States(id))
-                            if (key=="upper_block_bit" && std::get_if<bool>(&value) && std::get<bool>(value)) --lower;
-                        targets.insert({dim,bx,lower,bz});
+                        if (blocked)
+                            continue;
+                        int lower = by;
+                        if (name.ends_with("_door"))
+                            for (const auto& [key, value] : BlockRegistry::Instance().States(id))
+                                if (key == "upper_block_bit" && std::get_if<bool>(&value) &&
+                                    std::get<bool>(value))
+                                    --lower;
+                        targets.insert({dim, bx, lower, bz});
                     }
                 }
             }
-        auto access=RedstoneWorld();
-        for (const auto& p:targets) {
-            const auto id=access.read(p);
-            if (!id) continue;
-            const auto name=BlockRegistry::Instance().Name(*id);
+        auto access = RedstoneWorld();
+        for (const auto& p : targets) {
+            const auto id = access.read(p);
+            if (!id)
+                continue;
+            const auto name = BlockRegistry::Instance().Name(*id);
             if (name == "minecraft:bell") {
-                for (auto* viewer:PlayersIn(dim)) viewer->PlaySound("Bell",p.x+0.5,p.y+0.5,p.z+0.5);
-            } else redstone.WindUse(p,TickCount(),access);
+                for (auto* viewer : PlayersIn(dim))
+                    viewer->PlaySound("Bell", p.x + 0.5, p.y + 0.5, p.z + 0.5);
+            } else
+                redstone.WindUse(p, TickCount(), access);
         }
     }
 
     bool Server::UseRedstone(int dimension, int x, int y, int z) {
-        return redstone.Use({dimension,x,y,z}, TickCount(), RedstoneWorld());
+        return redstone.Use({dimension, x, y, z}, TickCount(), RedstoneWorld());
     }
 
     void Server::QueueChunkRedstone(int dimension, ChunkPos pos) {
         const auto entry = World(dimension).Peek(pos);
-        if (!entry) return;
+        if (!entry)
+            return;
         const auto range = RangeOf(dimension);
         // Check uniform sections once, and memoize the classification of mixed-section block ids.
         for (int s = range.FirstSection(); s < range.FirstSection() + range.SectionCount(); ++s) {
             const auto& section = entry->column.SectionAt(s);
-            if (!section.cells && !redstone.Relevant(section.uniform)) continue;
-            for (int x=0; x<16; ++x)
-                for (int z=0; z<16; ++z)
-                    for (int y=0; y<16; ++y) {
-                        const uint16_t id = section.cells ? (*section.cells)[CellIndex(x,y,z)] : section.uniform;
+            if (!section.cells && !redstone.Relevant(section.uniform))
+                continue;
+            for (int x = 0; x < 16; ++x)
+                for (int z = 0; z < 16; ++z)
+                    for (int y = 0; y < 16; ++y) {
+                        const uint16_t id =
+                            section.cells ? (*section.cells)[CellIndex(x, y, z)] : section.uniform;
                         if (redstone.Relevant(id)) {
-                            const int wx=pos.x*16+x, wy=kMinY+s*16+y, wz=pos.z*16+z;
-                            redstone.Notify({dimension,wx,wy,wz});
-                            if (redstone.Automation(id)) ContainerAt(dimension,wx,wy,wz);
+                            const int wx = pos.x * 16 + x, wy = kMinY + s * 16 + y, wz = pos.z * 16 + z;
+                            redstone.Notify({dimension, wx, wy, wz});
+                            if (redstone.Automation(id))
+                                ContainerAt(dimension, wx, wy, wz);
                         }
                     }
         }
@@ -1564,8 +1656,10 @@ namespace perlite {
         // Sending a chunk again costs about as much as 1500 single block updates (it is compressed
         // once and shared); single updates cost per player. Whichever is cheaper is used.
         const auto resendWorth = [&](const PendingChunkBlocks& pending) {
-            const size_t viewers = players[static_cast<size_t>(std::clamp(pending.dimension, 0, kDimensionCount - 1))].size();
-            return pending.changes.size() >= 64 && pending.changes.size() * std::max<size_t>(1, viewers) >= 1500;
+            const size_t viewers =
+                players[static_cast<size_t>(std::clamp(pending.dimension, 0, kDimensionCount - 1))].size();
+            return pending.changes.size() >= 64 &&
+                   pending.changes.size() * std::max<size_t>(1, viewers) >= 1500;
         };
         // Chunks to send again are encoded and compressed in parallel first.
         {
@@ -1577,7 +1671,8 @@ namespace perlite {
                 auto entry = world ? world->Peek(pending.chunk) : nullptr;
                 if (!entry)
                     continue;
-                for (Session* s : players[static_cast<size_t>(std::clamp(pending.dimension, 0, kDimensionCount - 1))])
+                for (Session* s :
+                     players[static_cast<size_t>(std::clamp(pending.dimension, 0, kDimensionCount - 1))])
                     if (s->HasSent(pending.chunk)) {
                         prepare.push_back({s, {entry, pending.chunk}});
                         break;
@@ -1588,7 +1683,8 @@ namespace perlite {
             });
         }
         for (auto& [key, pending] : pendingBlocks) {
-            const auto& viewers = players[static_cast<size_t>(std::clamp(pending.dimension, 0, kDimensionCount - 1))];
+            const auto& viewers =
+                players[static_cast<size_t>(std::clamp(pending.dimension, 0, kDimensionCount - 1))];
             if (viewers.empty())
                 continue;
             ChunkManager* world = LoadedWorld(pending.dimension);
@@ -1604,15 +1700,24 @@ namespace perlite {
                 for (const auto& [at, block] : pending.changes)
                     s->SendBlockUpdate(at[0], at[1], at[2], BlockRegistry::Instance().Hash(block),
                                        static_cast<uint32_t>(at[3]));
-                if(world)for(const auto& [at,block]:pending.changes)if(at[3]==0) {
-                    const int kind=ContainerKindOf(BlockRegistry::Instance().Name(block));
-                    if (kind==container::Shulker || kind==container::Crafter || kind==0) SendContainerActor(*s, at[0],at[1],at[2]);
-                    if(auto p=DecodePiston(block);p&&!p->head) {
-                        nbt::Writer w(nbt::Encoding::Network);
-                        WritePistonArm(w,at[0],at[1],at[2],p->sticky,MatchingPistonHead(*p,world->GetBlock(at[0]+p->x,at[1]+p->y,at[2]+p->z)));
-                        proto::BlockEntityDataPacket pkt;pkt.position={at[0],at[1],at[2]};pkt.nbt.bytes=std::move(w.Bytes());s->Send(pkt);
-                    }
-                }
+                if (world)
+                    for (const auto& [at, block] : pending.changes)
+                        if (at[3] == 0) {
+                            const int kind = ContainerKindOf(BlockRegistry::Instance().Name(block));
+                            if (kind == container::Shulker || kind == container::Crafter || kind == 0)
+                                SendContainerActor(*s, at[0], at[1], at[2]);
+                            if (auto p = DecodePiston(block); p && !p->head) {
+                                nbt::Writer w(nbt::Encoding::Network);
+                                WritePistonArm(
+                                    w, at[0], at[1], at[2], p->sticky,
+                                    MatchingPistonHead(
+                                        *p, world->GetBlock(at[0] + p->x, at[1] + p->y, at[2] + p->z)));
+                                proto::BlockEntityDataPacket pkt;
+                                pkt.position = {at[0], at[1], at[2]};
+                                pkt.nbt.bytes = std::move(w.Bytes());
+                                s->Send(pkt);
+                            }
+                        }
             }
         }
         pendingBlocks.clear();
@@ -1686,7 +1791,8 @@ namespace perlite {
         }
         const std::string name = BlockRegistry::Instance().Name(current);
         if (name == "minecraft:water" || name == "minecraft:flowing_water" || name == "minecraft:lava" ||
-            name == "minecraft:flowing_lava" || (!by.Creative() && (name == "minecraft:bedrock" || LootTables::Hardness(name) < 0))) {
+            name == "minecraft:flowing_lava" ||
+            (!by.Creative() && (name == "minecraft:bedrock" || LootTables::Hardness(name) < 0))) {
             by.CorrectBlock(x, y, z);
             return false;
         }
@@ -1697,13 +1803,16 @@ namespace perlite {
             }
         }
         const bool shulker = ContainerKindOf(name) == container::Shulker;
-        if (!shulker) DropContainer(dim, x, y, z);
-        if (shulker && by.Creative() && RuleValue("dotiledrops")) DropShulker(dim,x,y,z,current,true);
+        if (!shulker)
+            DropContainer(dim, x, y, z);
+        if (shulker && by.Creative() && RuleValue("dotiledrops"))
+            DropShulker(dim, x, y, z, current, true);
         if (!by.Creative() && RuleValue("dotiledrops")) {
             const ItemStack& held = by.Inventory().Held();
-            const CatalogItem* tool = held.Empty() ? nullptr : BlockCatalog::Instance().ItemById(held.networkId);
-            DropBlockLoot(dim, x, y, z, current, tool ? tool->name : std::string(), 0.0f, &by, held.Enchant(18),
-                          held.Enchant(16));
+            const CatalogItem* tool =
+                held.Empty() ? nullptr : BlockCatalog::Instance().ItemById(held.networkId);
+            DropBlockLoot(dim, x, y, z, current, tool ? tool->name : std::string(), 0.0f, &by,
+                          held.Enchant(18), held.Enchant(16));
         }
         ApplyBlock(dim, x, y, z, BlockRegistry::kAir);
         // Everyone sees the block crumble and hears it, the breaker too (in creative the client
@@ -1727,20 +1836,29 @@ namespace perlite {
                                float explosionRadius, Session* by, int fortune, int silkTouch) {
         static std::mt19937 rng{std::random_device{}()};
         const std::string name = BlockRegistry::Instance().Name(block);
-        if (ContainerKindOf(name) == container::Shulker) { DropShulker(dim,x,y,z,block,false); return; }
+        if (ContainerKindOf(name) == container::Shulker) {
+            DropShulker(dim, x, y, z, block, false);
+            return;
+        }
         const LootBlock view = LootTables::ViewOf(name, BlockRegistry::Instance().States(block));
         const std::string key = "blocks/" + view.java;
         std::vector<LootDrop> drops;
         const LootTables& loot = LootTables::Instance();
         if (!LootTables::CanHarvest(name, tool) && explosionRadius <= 0)
             return;
-        bedrockloot::Context nativeContext; nativeContext.explosionRadius=explosionRadius;
-        nativeContext.difficulty=config.difficulty; nativeContext.killedByPlayer=by!=nullptr;
-        if(!bedrockloot::LegacyOverride(key)) {
-            if(auto native=bedrockloot::Roll("blocks/"+view.bedrock,nativeContext,rng)) {
-                std::uniform_real_distribution<double> jitter(-0.25,0.25);
-                for(const auto& stack:*native)SpawnItem(stack,x+.5+jitter(rng),y+.25,z+.5+jitter(rng),jitter(rng)*.4,.2,jitter(rng)*.4,10,dim);
-                if(explosionRadius<=0)if(const int xp=LootTables::BlockXp(view.java,silkTouch,rng);xp>0)SpawnXp(dim,x+.5,y+.5,z+.5,xp);
+        bedrockloot::Context nativeContext;
+        nativeContext.explosionRadius = explosionRadius;
+        nativeContext.difficulty = config.difficulty;
+        nativeContext.killedByPlayer = by != nullptr;
+        if (!bedrockloot::LegacyOverride(key)) {
+            if (auto native = bedrockloot::Roll("blocks/" + view.bedrock, nativeContext, rng)) {
+                std::uniform_real_distribution<double> jitter(-0.25, 0.25);
+                for (const auto& stack : *native)
+                    SpawnItem(stack, x + .5 + jitter(rng), y + .25, z + .5 + jitter(rng), jitter(rng) * .4,
+                              .2, jitter(rng) * .4, 10, dim);
+                if (explosionRadius <= 0)
+                    if (const int xp = LootTables::BlockXp(view.java, silkTouch, rng); xp > 0)
+                        SpawnXp(dim, x + .5, y + .5, z + .5, xp);
                 return;
             }
         }
@@ -1756,8 +1874,10 @@ namespace perlite {
             ChunkManager& world = World(dim);
             ctx.neighbor = [&](int dx, int dy, int dz) {
                 const int nx = x + dx, ny = y + dy, nz = z + dz;
-                const uint16_t id = world.Peek({nx >> 4, nz >> 4}) ? world.GetBlock(nx, ny, nz) : BlockRegistry::kAir;
-                return LootTables::ViewOf(BlockRegistry::Instance().Name(id), BlockRegistry::Instance().States(id));
+                const uint16_t id =
+                    world.Peek({nx >> 4, nz >> 4}) ? world.GetBlock(nx, ny, nz) : BlockRegistry::kAir;
+                return LootTables::ViewOf(BlockRegistry::Instance().Name(id),
+                                          BlockRegistry::Instance().States(id));
             };
             drops = loot.Roll(key, ctx);
         } else if (const CatalogItem* item = BlockCatalog::Instance().ItemByName(name)) {
@@ -1775,8 +1895,8 @@ namespace perlite {
                 drop.count = static_cast<uint16_t>(std::min(left, limit));
                 left -= drop.count;
                 std::uniform_real_distribution<double> jitter(-0.25, 0.25);
-                SpawnItem(drop, x + 0.5 + jitter(rng), y + 0.25, z + 0.5 + jitter(rng), jitter(rng) * 0.4, 0.2,
-                          jitter(rng) * 0.4, 10, dim);
+                SpawnItem(drop, x + 0.5 + jitter(rng), y + 0.25, z + 0.5 + jitter(rng), jitter(rng) * 0.4,
+                          0.2, jitter(rng) * 0.4, 10, dim);
             }
         }
         if (explosionRadius <= 0)
@@ -1822,8 +1942,8 @@ namespace perlite {
             registry.itemstates.push_back(std::move(entry));
         }
         auto creative = BuildCreativeContent(catalog);
-        LogInfo("Creative catalog (BDS " + std::string(creative_data::kBdsVersion) + "): " +
-                std::to_string(creative.packet.items.size()) + " items, " +
+        LogInfo("Creative catalog (BDS " + std::string(creative_data::kBdsVersion) +
+                "): " + std::to_string(creative.packet.items.size()) + " items, " +
                 std::to_string(creative.packet.groups.size()) + " groups");
         if (!creative.missing.empty()) {
             std::string missing;
@@ -1835,7 +1955,8 @@ namespace perlite {
             LogWarn("Creative catalog entries missing from the active item registry (" +
                     std::to_string(creative.missing.size()) + "): " + missing);
         }
-        if (!net::EncodeChecked(registry, itemRegistryBody) || !net::EncodeChecked(creative.packet, creativeBody))
+        if (!net::EncodeChecked(registry, itemRegistryBody) ||
+            !net::EncodeChecked(creative.packet, creativeBody))
             throw std::runtime_error("Could not encode Bedrock item registry or creative catalog");
         catalog.SetCreativeEntries(std::move(creative.entries));
     }

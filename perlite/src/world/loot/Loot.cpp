@@ -208,10 +208,10 @@ namespace perlite {
 
         const std::unordered_map<std::string, std::string>& Smelted() {
             static const std::unordered_map<std::string, std::string> m = {
-                {"beef", "cooked_beef"},       {"porkchop", "cooked_porkchop"}, {"chicken", "cooked_chicken"},
-                {"mutton", "cooked_mutton"},   {"rabbit", "cooked_rabbit"},     {"cod", "cooked_cod"},
-                {"salmon", "cooked_salmon"},   {"potato", "baked_potato"},      {"kelp", "dried_kelp"},
-                {"raw_iron", "iron_ingot"},    {"raw_gold", "gold_ingot"},      {"raw_copper", "copper_ingot"}};
+                {"beef", "cooked_beef"},     {"porkchop", "cooked_porkchop"}, {"chicken", "cooked_chicken"},
+                {"mutton", "cooked_mutton"}, {"rabbit", "cooked_rabbit"},     {"cod", "cooked_cod"},
+                {"salmon", "cooked_salmon"}, {"potato", "baked_potato"},      {"kelp", "dried_kelp"},
+                {"raw_iron", "iron_ingot"},  {"raw_gold", "gold_ingot"},      {"raw_copper", "copper_ingot"}};
             return m;
         }
 
@@ -259,7 +259,7 @@ namespace perlite {
             return false;
         }
         if (text.empty()) {
-            bedrockloot::OverrideLegacy(key,false);
+            bedrockloot::OverrideLegacy(key, false);
             impl->overrides.erase(key);
             impl->tables.erase(key);
             for (int i = 0; i < kLootSourceCount; i++)
@@ -275,7 +275,7 @@ namespace perlite {
             return false;
         impl->tables[key] = std::move(v);
         impl->overrides[key] = text;
-        bedrockloot::OverrideLegacy(key,true);
+        bedrockloot::OverrideLegacy(key, true);
         return true;
     }
 
@@ -318,7 +318,8 @@ namespace perlite {
             return b;
         }
         if (n.ends_with("_standing_sign") || n.ends_with("_wall_sign")) {
-            b.java = n.substr(0, n.rfind(n.ends_with("_standing_sign") ? "_standing_sign" : "_wall_sign")) + "_sign";
+            b.java = n.substr(0, n.rfind(n.ends_with("_standing_sign") ? "_standing_sign" : "_wall_sign")) +
+                     "_sign";
             return b;
         }
         if (n.ends_with("_wall_hanging_sign")) {
@@ -338,10 +339,10 @@ namespace perlite {
     std::string LootTables::JavaEntityName(const std::string& bedrockId) {
         std::string n = Bare(bedrockId);
         static const std::unordered_map<std::string, std::string> m = {
-            {"evocation_illager", "evoker"},     {"zombie_pigman", "zombified_piglin"},
-            {"villager_v2", "villager"},         {"zombie_villager_v2", "zombie_villager"},
-            {"tropicalfish", "tropical_fish"},   {"snow_golem", "snow_golem"},
-            {"mooshroom", "mooshroom"},          {"elder_guardian", "elder_guardian"}};
+            {"evocation_illager", "evoker"},   {"zombie_pigman", "zombified_piglin"},
+            {"villager_v2", "villager"},       {"zombie_villager_v2", "zombie_villager"},
+            {"tropicalfish", "tropical_fish"}, {"snow_golem", "snow_golem"},
+            {"mooshroom", "mooshroom"},        {"elder_guardian", "elder_guardian"}};
         if (const auto it = m.find(n); it != m.end())
             return it->second;
         return n;
@@ -350,7 +351,8 @@ namespace perlite {
     std::string LootTables::BedrockItemName(const std::string& javaName) {
         const std::string n = Bare(javaName);
         const auto& catalog = BlockCatalog::Instance();
-        if (n.contains(':')) return catalog.ItemByName(n) ? n : std::string();
+        if (n.contains(':'))
+            return catalog.ItemByName(n) ? n : std::string();
         const auto& m = JavaToBedrockItem();
         if (const auto it = m.find(n); it != m.end())
             if (catalog.ItemByName("minecraft:" + it->second))
@@ -418,7 +420,8 @@ namespace perlite {
         };
         if (n == "coal_ore" || n == "deepslate_coal_ore")
             return range(0, 2);
-        if (n == "diamond_ore" || n == "deepslate_diamond_ore" || n == "emerald_ore" || n == "deepslate_emerald_ore")
+        if (n == "diamond_ore" || n == "deepslate_diamond_ore" || n == "emerald_ore" ||
+            n == "deepslate_emerald_ore")
             return range(3, 7);
         if (n == "lapis_ore" || n == "deepslate_lapis_ore" || n == "nether_quartz_ore")
             return range(2, 5);
@@ -428,7 +431,8 @@ namespace perlite {
             return range(0, 1);
         if (n == "sculk")
             return 1;
-        if (n == "sculk_catalyst" || n == "sculk_sensor" || n == "calibrated_sculk_sensor" || n == "sculk_shrieker")
+        if (n == "sculk_catalyst" || n == "sculk_sensor" || n == "calibrated_sculk_sensor" ||
+            n == "sculk_shrieker")
             return 5;
         if (n == "spawner")
             return range(15, 43);
@@ -437,13 +441,28 @@ namespace perlite {
 
     int LootTables::MobXp(const std::string& bedrockId, bool baby, bool hostile, std::mt19937& rng) {
         const std::string n = JavaEntityName(bedrockId);
-        static const std::unordered_map<std::string, int> fixed = {
-            {"blaze", 10},         {"guardian", 10},     {"elder_guardian", 10},  {"evoker", 10},
-            {"breeze", 10},        {"piglin_brute", 20}, {"ravager", 20},         {"wither", 50},
-            {"ender_dragon", 500}, {"slime", 1},         {"magma_cube", 2},       {"villager", 0},
-            {"wandering_trader", 0}, {"iron_golem", 0},  {"snow_golem", 0},       {"armor_stand", 0},
-            {"allay", 0},          {"bat", 0},           {"npc", 0},              {"copper_golem", 0},
-            {"mannequin", 0},      {"creaking", 0}};
+        static const std::unordered_map<std::string, int> fixed = {{"blaze", 10},
+                                                                   {"guardian", 10},
+                                                                   {"elder_guardian", 10},
+                                                                   {"evoker", 10},
+                                                                   {"breeze", 10},
+                                                                   {"piglin_brute", 20},
+                                                                   {"ravager", 20},
+                                                                   {"wither", 50},
+                                                                   {"ender_dragon", 500},
+                                                                   {"slime", 1},
+                                                                   {"magma_cube", 2},
+                                                                   {"villager", 0},
+                                                                   {"wandering_trader", 0},
+                                                                   {"iron_golem", 0},
+                                                                   {"snow_golem", 0},
+                                                                   {"armor_stand", 0},
+                                                                   {"allay", 0},
+                                                                   {"bat", 0},
+                                                                   {"npc", 0},
+                                                                   {"copper_golem", 0},
+                                                                   {"mannequin", 0},
+                                                                   {"creaking", 0}};
         if (n == "zombie" || n == "husk" || n == "drowned" || n == "zombie_villager")
             return baby ? 12 : 5;
         if (const auto it = fixed.find(n); it != fixed.end())
@@ -461,8 +480,12 @@ namespace perlite {
             LootContext& ctx;
             int depth = 0;
 
-            std::mt19937& Rng() { return *ctx.rng; }
-            float Unit() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(Rng()); }
+            std::mt19937& Rng() {
+                return *ctx.rng;
+            }
+            float Unit() {
+                return std::uniform_real_distribution<float>(0.0f, 1.0f)(Rng());
+            }
             int IntIn(int lo, int hi) {
                 if (hi < lo)
                     return lo;
@@ -588,8 +611,8 @@ namespace perlite {
                     return "false";
                 if (key == "bottom")
                     return StateInt(s, "upper_block_bit", 0) ? "false" : "true";
-                static const std::pair<const char*, int> kFaces[] = {{"down", 1}, {"up", 2},    {"south", 4},
-                                                                     {"west", 8}, {"north", 16}, {"east", 32}};
+                static const std::pair<const char*, int> kFaces[] = {
+                    {"down", 1}, {"up", 2}, {"south", 4}, {"west", 8}, {"north", 16}, {"east", 32}};
                 for (const auto& [face, bit] : kFaces)
                     if (key == face) {
                         const int bits = StateInt(s, "multi_face_direction_bits", 0);
@@ -645,12 +668,15 @@ namespace perlite {
                                 return false;
                         } else if (key == "minecraft:type_specific/cube_mob") {
                             const json::Value& size = value["size"];
-                            if (size.kind == json::Value::Kind::Number && ctx.cubeSize != static_cast<int>(size.number))
+                            if (size.kind == json::Value::Kind::Number &&
+                                ctx.cubeSize != static_cast<int>(size.number))
                                 return false;
                             if (size.IsObject()) {
-                                if (!size["min"].IsNull() && ctx.cubeSize < static_cast<int>(size["min"].Number()))
+                                if (!size["min"].IsNull() &&
+                                    ctx.cubeSize < static_cast<int>(size["min"].Number()))
                                     return false;
-                                if (!size["max"].IsNull() && ctx.cubeSize > static_cast<int>(size["max"].Number()))
+                                if (!size["max"].IsNull() &&
+                                    ctx.cubeSize > static_cast<int>(size["max"].Number()))
                                     return false;
                             }
                         } else if (key == "minecraft:entity_type") {
@@ -729,7 +755,8 @@ namespace perlite {
                     const json::Value& e = c["enchanted_chance"];
                     float chance = 0;
                     if (e.IsObject() && Bare(e["type"].String()) == "linear")
-                        chance = static_cast<float>(e["base"].Number() + e["per_level_above_first"].Number() * (level - 1));
+                        chance = static_cast<float>(e["base"].Number() +
+                                                    e["per_level_above_first"].Number() * (level - 1));
                     else
                         chance = Float(e);
                     return Unit() < chance;
@@ -776,7 +803,8 @@ namespace perlite {
                     } else if (type == "enchanted_count_increase") {
                         const int level = Enchant(m["enchantment"].String());
                         if (level > 0) {
-                            d.count += static_cast<int>(std::lround(Float(m["count"]) * static_cast<float>(level)));
+                            d.count +=
+                                static_cast<int>(std::lround(Float(m["count"]) * static_cast<float>(level)));
                             if (!m["limit"].IsNull() && m["limit"].Int() > 0)
                                 d.count = std::min(d.count, static_cast<int>(m["limit"].Int()));
                         }
@@ -787,7 +815,8 @@ namespace perlite {
                             if (level > 0)
                                 d.count *= std::max(0, IntIn(0, level + 1) - 1) + 1;
                         } else if (formula == "uniform_bonus_count") {
-                            d.count += IntIn(0, static_cast<int>(m["parameters"]["bonusMultiplier"].Number(1)) * level);
+                            d.count += IntIn(
+                                0, static_cast<int>(m["parameters"]["bonusMultiplier"].Number(1)) * level);
                         } else if (formula == "binomial_with_bonus_count") {
                             const int trials = static_cast<int>(m["parameters"]["extra"].Int()) + level;
                             const float p = static_cast<float>(m["parameters"]["probability"].Number());

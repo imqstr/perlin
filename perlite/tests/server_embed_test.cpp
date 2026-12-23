@@ -61,8 +61,10 @@ int main() {
     EmbeddedServer embedded;
     CHECK(!embedded.Running());
     std::string error;
-    CHECK(embedded.Start(dir.string(),
-                         "{\"terrain_backend\":\"cpu\",\"generator\":\"flat\",\"view_distance\":8,\"world_storage\":\"none\"}", error));
+    CHECK(embedded.Start(
+        dir.string(),
+        "{\"terrain_backend\":\"cpu\",\"generator\":\"flat\",\"view_distance\":8,\"world_storage\":\"none\"}",
+        error));
     if (!embedded.Running()) {
         std::fprintf(stderr, "start: %s\n", error.c_str());
         return 1;
@@ -92,7 +94,8 @@ int main() {
     CHECK(WaitFor(*transport, codec, proto::PlayStatusPacket::kId, seen, &loginStatus));
     proto::PlayStatusPacket status;
     net::ReadStream statusStream(loginStatus.data(), loginStatus.size());
-    CHECK(Read(statusStream, status) && statusStream.ok && status.status == proto::PlayStatusPacketStatus::LoginSuccess);
+    CHECK(Read(statusStream, status) && statusStream.ok &&
+          status.status == proto::PlayStatusPacketStatus::LoginSuccess);
     CHECK(WaitFor(*transport, codec, proto::ResourcePacksInfoPacket::kId, seen));
 
     proto::ResourcePackClientResponsePacket have;

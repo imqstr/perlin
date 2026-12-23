@@ -9,10 +9,10 @@
 namespace perlite::bedrock {
 
     struct BiomeInfo {
-        const char* name;  // modern identifier without the namespace
-        const char* pack;  // behavior-pack identifier (the name the climate table and documents use)
-        int id;            // numeric biome id
-        bool generated;    // placed by the overworld climate table
+        const char* name; // modern identifier without the namespace
+        const char* pack; // behavior-pack identifier (the name the climate table and documents use)
+        int id;           // numeric biome id
+        bool generated;   // placed by the overworld climate table
     };
     extern const BiomeInfo kBiomeTable[];
     extern const int kBiomeTableSize;
@@ -28,7 +28,7 @@ namespace perlite::bedrock {
     class BiomeTree {
     public:
         struct Entry {
-            int biome;  // index into kBiomeTable
+            int biome; // index into kBiomeTable
             int id;
             Point low, high;
         };
@@ -42,14 +42,20 @@ namespace perlite::bedrock {
         explicit BiomeTree(std::vector<Entry> entries);
 
         Nearest Find(const Point& target, const Nearest* previous) const;
-        const Entry& EntryOf(Nearest n) const { return entries[nodes[n.node].entry]; }
-        int BiomeId(Nearest n) const { return EntryOf(n).id; }
-        const std::vector<Entry>& Entries() const { return entries; }
+        const Entry& EntryOf(Nearest n) const {
+            return entries[nodes[n.node].entry];
+        }
+        int BiomeId(Nearest n) const {
+            return EntryOf(n).id;
+        }
+        const std::vector<Entry>& Entries() const {
+            return entries;
+        }
 
     private:
         struct Node {
             Point low, high;
-            uint32_t entry;  // ~0u for inner nodes
+            uint32_t entry; // ~0u for inner nodes
             uint32_t childrenStart = 0, childrenLen = 0;
         };
         void Descend(uint32_t parent, const Point& target, Nearest& best, bool& have) const;

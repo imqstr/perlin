@@ -76,7 +76,9 @@ namespace perlite {
             std::vector<ChunkPos> batch;
             {
                 std::unique_lock lock(mutex);
-                wake.wait(lock, [&] { return stopping || !queue.empty(); });
+                wake.wait(lock, [&] {
+                    return stopping || !queue.empty();
+                });
                 if (stopping)
                     return;
                 const size_t take = std::min(queue.size(), std::max<size_t>(1, backend->PreferredBatch()));
@@ -183,7 +185,9 @@ namespace perlite {
         if (!waiting.empty()) {
             std::unique_lock lock(mutex);
             for (const auto& [index, pending] : waiting) {
-                rawReady.wait(lock, [&] { return stopping || pending->result; });
+                rawReady.wait(lock, [&] {
+                    return stopping || pending->result;
+                });
                 out[index] = pending->result;
             }
         }
@@ -262,7 +266,8 @@ namespace perlite {
                 const int reach = v.radius + kMargin;
                 const int64_t d2 = ChunkDistanceSquared(dx, dz);
                 if (d2 <= reach * reach) {
-                    const auto priority = v.flightLead ? ChunkGenerationPriority(p, v.center, v.flightLead) : d2;
+                    const auto priority =
+                        v.flightLead ? ChunkGenerationPriority(p, v.center, v.flightLead) : d2;
                     best = std::min(best, static_cast<int>(priority));
                 }
             }
@@ -271,7 +276,10 @@ namespace perlite {
         std::vector<std::pair<int, ChunkPos>> keep;
         keep.reserve(queue.size());
         for (const ChunkPos& p : queue) {
-            const int d = urgent.contains(p) ? -2 : pinned.contains(p) ? -1 : viewers.empty() ? 0 : distance(p);
+            const int d = urgent.contains(p)   ? -2
+                          : pinned.contains(p) ? -1
+                          : viewers.empty()    ? 0
+                                               : distance(p);
             if (d == INT_MAX)
                 dropped.push_back(p);
             else
@@ -279,7 +287,9 @@ namespace perlite {
         }
         const size_t n = std::min(take, keep.size());
         std::partial_sort(keep.begin(), keep.begin() + static_cast<std::ptrdiff_t>(n), keep.end(),
-                          [](const auto& a, const auto& b) { return a.first < b.first; });
+                          [](const auto& a, const auto& b) {
+                              return a.first < b.first;
+                          });
         batch.clear();
         for (size_t i = 0; i < n; i++)
             batch.push_back(keep[i].second);
@@ -308,7 +318,8 @@ namespace perlite {
         {
             std::lock_guard lock(mutex);
             pinned.insert(pos);
-            if (priority) urgent.insert(pos);
+            if (priority)
+                urgent.insert(pos);
         }
         return Get(pos);
     }
@@ -393,8 +404,10 @@ namespace perlite {
         if (entry.payloadVersion != entry.column.version) {
             entry.payload.clear();
             entry.column.EncodeNetwork(entry.payload, dimension);
-            AppendBlockActorsWithLookup(entry.column,entry.payload,pos.x,pos.z,dimension,
-                [this](int x,int y,int z){return GetBlock(x,y,z);});
+            AppendBlockActorsWithLookup(entry.column, entry.payload, pos.x, pos.z, dimension,
+                                        [this](int x, int y, int z) {
+                                            return GetBlock(x, y, z);
+                                        });
             entry.payloadVersion = entry.column.version;
         }
         return entry.payload;
@@ -427,7 +440,8 @@ namespace perlite {
 
     bool ChunkManager::SetBlock(int x, int y, int z, uint16_t block) {
         const auto range = RangeOf(dimension);
-        if (y < range.minY || y > range.MaxY()) return false;
+        if (y < range.minY || y > range.MaxY())
+            return false;
         const auto it = chunks.find({x >> 4, z >> 4});
         if (it == chunks.end())
             return false;
@@ -445,7 +459,8 @@ namespace perlite {
 
     bool ChunkManager::SetLiquid(int x, int y, int z, uint16_t block) {
         const auto range = RangeOf(dimension);
-        if (y < range.minY || y > range.MaxY()) return false;
+        if (y < range.minY || y > range.MaxY())
+            return false;
         const auto it = chunks.find({x >> 4, z >> 4});
         if (it == chunks.end())
             return false;
@@ -461,7 +476,8 @@ namespace perlite {
     size_t ChunkManager::UnloadFar(const std::vector<Viewer>& viewers, int margin) {
         const auto far = [&](ChunkPos p) {
             for (const Viewer& v : viewers)
-                if (std::abs(p.x - v.center.x) <= v.radius + margin && std::abs(p.z - v.center.z) <= v.radius + margin)
+                if (std::abs(p.x - v.center.x) <= v.radius + margin &&
+                    std::abs(p.z - v.center.z) <= v.radius + margin)
                     return false;
             return true;
         };
@@ -474,7 +490,8 @@ namespace perlite {
             if (store) {
                 if (dirty.erase(it->first)) {
                     std::shared_ptr<ChunkEntry> entry = it->second;
-                    store->QueueChunk(dimension, it->first, std::shared_ptr<const ChunkColumn>(entry, &entry->column));
+                    store->QueueChunk(dimension, it->first,
+                                      std::shared_ptr<const ChunkColumn>(entry, &entry->column));
                 }
                 edited.erase(it->first);
                 eraseEpoch.fetch_add(1, std::memory_order_relaxed);
@@ -489,7 +506,7 @@ namespace perlite {
                 continue;
             }
             eraseEpoch.fetch_add(1, std::memory_order_relaxed);
-                it = chunks.erase(it);
+            it = chunks.erase(it);
             dropped++;
         }
         return dropped;
@@ -505,7 +522,8 @@ namespace perlite {
         size_t saved = 0;
         for (const ChunkPos& p : dirty)
             if (const auto it = chunks.find(p); it != chunks.end()) {
-                store->QueueChunk(dimension, p, std::make_shared<const ChunkColumn>(it->second->column.Clone()));
+                store->QueueChunk(dimension, p,
+                                  std::make_shared<const ChunkColumn>(it->second->column.Clone()));
                 saved++;
             }
         dirty.clear();

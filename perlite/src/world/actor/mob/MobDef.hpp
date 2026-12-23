@@ -4,8 +4,8 @@
 namespace perlite {
 
     namespace mobflag {
-        constexpr uint32_t Hostile = 1, Panic = 2, Fly = 4, Aquatic = 8, Burns = 16, Explodes = 32, Ranged = 64,
-                           Neutral = 128, BabyOk = 256, Spider = 512;
+        constexpr uint32_t Hostile = 1, Panic = 2, Fly = 4, Aquatic = 8, Burns = 16, Explodes = 32,
+                           Ranged = 64, Neutral = 128, BabyOk = 256, Spider = 512;
     }
 
     struct MobDef {

@@ -5,7 +5,9 @@
 #include <functional>
 #include <vector>
 
-namespace perlite::vanilla { class LegacyEndDensity; }
+namespace perlite::vanilla {
+    class LegacyEndDensity;
+}
 
 namespace perlite::theend {
     // One of the ten obsidian pillars around the main island, as the game lays them out from the

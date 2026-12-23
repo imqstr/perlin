@@ -134,7 +134,9 @@ namespace perlite {
             !ReadBlobs(dir / "item_components.bin", itemComponents, error) ||
             !ReadBlobs(dir / "block_properties.bin", blockProperties, error))
             return false;
-        if (std::ranges::any_of(items, [](const VanillaItem& item) { return item.maxStack == 0; })) {
+        if (std::ranges::any_of(items, [](const VanillaItem& item) {
+                return item.maxStack == 0;
+            })) {
             using namespace bedrock_embedded;
             const std::string builtinText(reinterpret_cast<const char*>(items_json), items_json_size);
             BedrockData builtin;
@@ -163,8 +165,8 @@ namespace perlite {
         if (!ParseItems(text, "the built-in items.json", error) ||
             !ParseBlobs({item_components_bin, item_components_bin_size}, "the built-in item_components.bin",
                         itemComponents, error) ||
-            !ParseBlobs({block_properties_bin, block_properties_bin_size}, "the built-in block_properties.bin",
-                        blockProperties, error))
+            !ParseBlobs({block_properties_bin, block_properties_bin_size},
+                        "the built-in block_properties.bin", blockProperties, error))
             return false;
         loaded = true;
         return true;

@@ -25,17 +25,21 @@ namespace perlite {
 
         Flammability Classify(const std::string& full) {
             const std::string_view n = std::string_view(full).substr(full.find(':') + 1);
-            const auto has = [&](std::string_view p) { return n.find(p) != std::string_view::npos; };
+            const auto has = [&](std::string_view p) {
+                return n.find(p) != std::string_view::npos;
+            };
             if (has("crimson") || has("warped"))
                 return {};
             if (n == "tnt")
                 return {15, 100};
-            const bool wood = has("oak") || has("spruce") || has("birch") || has("jungle") || has("acacia") || has("mangrove") ||
-                              has("cherry") || has("bamboo");
-            if (n.ends_with("_planks") || (n.ends_with("_slab") && wood) || (n.ends_with("_stairs") && wood) ||
+            const bool wood = has("oak") || has("spruce") || has("birch") || has("jungle") || has("acacia") ||
+                              has("mangrove") || has("cherry") || has("bamboo");
+            if (n.ends_with("_planks") || (n.ends_with("_slab") && wood) ||
+                (n.ends_with("_stairs") && wood) ||
                 ((n.ends_with("_fence") || n.ends_with("_fence_gate")) && !has("nether")))
                 return {5, 20};
-            if (n.ends_with("_log") || n.ends_with("_wood") || n == "bamboo_block" || n.starts_with("stripped_"))
+            if (n.ends_with("_log") || n.ends_with("_wood") || n == "bamboo_block" ||
+                n.starts_with("stripped_"))
                 return {5, 5};
             if (n.ends_with("_leaves") || n.ends_with("_wool") || n == "dried_kelp_block" || n == "azalea" ||
                 n == "flowering_azalea")
@@ -44,12 +48,13 @@ namespace perlite {
                 return {30, 20};
             if (n.ends_with("_carpet") || n == "hay_block" || n == "target")
                 return {60, 20};
-            if (n == "short_grass" || n == "tall_grass" || n == "fern" || n == "large_fern" || n == "deadbush" ||
-                n == "vine" || n == "glow_lichen" || has("tulip") || n == "poppy" || n == "dandelion" ||
-                n == "sweet_berry_bush" || n == "leaf_litter" || n == "pink_petals" || n == "wildflowers" ||
-                n == "bush" || n == "firefly_bush")
+            if (n == "short_grass" || n == "tall_grass" || n == "fern" || n == "large_fern" ||
+                n == "deadbush" || n == "vine" || n == "glow_lichen" || has("tulip") || n == "poppy" ||
+                n == "dandelion" || n == "sweet_berry_bush" || n == "leaf_litter" || n == "pink_petals" ||
+                n == "wildflowers" || n == "bush" || n == "firefly_bush")
                 return {60, 100};
-            if (n == "coal_block" || n == "scaffolding" || n == "beehive" || n == "bee_nest" || n == "composter")
+            if (n == "coal_block" || n == "scaffolding" || n == "beehive" || n == "bee_nest" ||
+                n == "composter")
                 return {5, 5};
             return {};
         }
@@ -65,7 +70,9 @@ namespace perlite {
             return {static_cast<int8_t>((v >> 7) & 0x7F), static_cast<int8_t>(v & 0x7F)};
         }
 
-        bool IsFire(const std::string& name) { return name == "minecraft:fire" || name == "minecraft:soul_fire"; }
+        bool IsFire(const std::string& name) {
+            return name == "minecraft:fire" || name == "minecraft:soul_fire";
+        }
 
         constexpr int kSides[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
     }
@@ -74,7 +81,8 @@ namespace perlite {
         static std::mt19937 rng{std::random_device{}()};
         if (fireQueue.size() >= 1 << 16)
             return;
-        fireQueue.push_back({dimension, x, y, z, static_cast<int>(TickCount()) + 30 + static_cast<int>(rng() % 10)});
+        fireQueue.push_back(
+            {dimension, x, y, z, static_cast<int>(TickCount()) + 30 + static_cast<int>(rng() % 10)});
     }
 
     bool Server::LightFire(int dimension, int x, int y, int z) {
@@ -93,7 +101,8 @@ namespace perlite {
             return false;
         const std::string belowName = BlockRegistry::Instance().Name(below);
         const bool soul = belowName == "minecraft:soul_sand" || belowName == "minecraft:soul_soil";
-        const uint16_t fire = BlockCatalog::Instance().DefaultBlock(soul ? "minecraft:soul_fire" : "minecraft:fire");
+        const uint16_t fire =
+            BlockCatalog::Instance().DefaultBlock(soul ? "minecraft:soul_fire" : "minecraft:fire");
         if (fire == BlockRegistry::kAir)
             return false;
         ApplyBlock(dimension, x, y, z, fire);
@@ -114,7 +123,9 @@ namespace perlite {
             return true;
         });
         const bool spreads = RuleValue("dofiretick") != 0;
-        const auto chance = [&](int oneIn) { return oneIn <= 1 || rng() % static_cast<uint32_t>(oneIn) == 0; };
+        const auto chance = [&](int oneIn) {
+            return oneIn <= 1 || rng() % static_cast<uint32_t>(oneIn) == 0;
+        };
         for (const FireTick& f : due) {
             ChunkManager& world = World(f.dimension);
             if (!world.Peek({f.x >> 4, f.z >> 4}))
@@ -197,7 +208,8 @@ namespace perlite {
                     continue;
                 int encourage = 0;
                 for (const auto& s : kSides)
-                    encourage = std::max<int>(encourage, FlammabilityOf(world.GetBlock(bx + s[0], by + s[1], bz + s[2])).encourage);
+                    encourage = std::max<int>(
+                        encourage, FlammabilityOf(world.GetBlock(bx + s[0], by + s[1], bz + s[2])).encourage);
                 if (encourage > 0 && static_cast<int>(rng() % 100) < encourage / (by > f.y + 1 ? 2 : 1))
                     LightFire(f.dimension, bx, by, bz);
             }

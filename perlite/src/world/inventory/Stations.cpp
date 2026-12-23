@@ -23,11 +23,26 @@ namespace perlite {
             const CatalogItem* item = BlockCatalog::Instance().ItemByName(std::string("minecraft:") + name);
             return item ? item->networkId : 0;
         }
-        bool Ends(const std::string& s, const char* t) { return s.ends_with(t); }
+        bool Ends(const std::string& s, const char* t) {
+            return s.ends_with(t);
+        }
 
         // What an enchantment goes on.
-        enum Slot { Armor = 1, Helmet = 2, Chest = 4, Legs = 8, Boots = 16, Sword = 32, Tool = 64, Bow = 128, Rod = 256, Trident = 512,
-                    Crossbow = 1024, Mace = 2048, Durable = 4096 };
+        enum Slot {
+            Armor = 1,
+            Helmet = 2,
+            Chest = 4,
+            Legs = 8,
+            Boots = 16,
+            Sword = 32,
+            Tool = 64,
+            Bow = 128,
+            Rod = 256,
+            Trident = 512,
+            Crossbow = 1024,
+            Mace = 2048,
+            Durable = 4096
+        };
 
         struct EnchantInfo {
             int id, maxLevel, weight;
@@ -38,26 +53,26 @@ namespace perlite {
         };
         // The game's enchantment table (ids as Bedrock numbers them).
         const EnchantInfo kEnchants[] = {
-            {0, 4, 10, 1, 11, 11, Armor, false, 1},        {1, 4, 5, 10, 8, 8, Armor, false, 1},
-            {2, 4, 5, 5, 6, 6, Boots, false, 0},           {3, 4, 2, 5, 8, 8, Armor, false, 1},
-            {4, 4, 5, 3, 6, 6, Armor, false, 1},           {5, 3, 1, 10, 20, 50, Chest, false, 0},
-            {6, 3, 2, 10, 10, 30, Helmet, false, 0},       {7, 3, 2, 10, 10, 15, Boots, false, 2},
-            {8, 1, 2, 1, 0, 40, Helmet, false, 0},         {9, 5, 10, 1, 11, 20, Sword, false, 3},
-            {10, 5, 5, 5, 8, 20, Sword, false, 3},         {11, 5, 5, 5, 8, 20, Sword, false, 3},
-            {12, 2, 5, 5, 20, 50, Sword, false, 0},        {13, 2, 2, 10, 20, 50, Sword, false, 0},
-            {14, 3, 2, 15, 9, 50, Sword, false, 0},        {15, 5, 10, 1, 10, 50, Tool, false, 0},
-            {16, 1, 1, 15, 0, 50, Tool, false, 4},         {17, 3, 5, 5, 8, 50, Durable, false, 0},
-            {18, 3, 2, 15, 9, 50, Tool, false, 4},         {19, 5, 10, 1, 10, 15, Bow, false, 0},
-            {20, 2, 2, 12, 20, 25, Bow, false, 0},         {21, 1, 2, 20, 0, 30, Bow, false, 0},
-            {22, 1, 1, 20, 0, 30, Bow, false, 5},          {23, 3, 2, 15, 9, 50, Rod, false, 0},
-            {24, 3, 2, 15, 9, 50, Rod, false, 0},          {25, 2, 2, 10, 10, 15, Boots, true, 2},
-            {26, 1, 2, 25, 0, 50, Durable, true, 5},       {27, 1, 1, 25, 0, 25, Armor, true, 0},
-            {28, 1, 1, 25, 0, 25, Durable, true, 0},       {29, 5, 2, 1, 8, 20, Trident, false, 0},
-            {30, 3, 2, 17, 7, 50, Trident, false, 6},      {31, 3, 5, 12, 7, 50, Trident, false, 7},
-            {32, 1, 1, 25, 0, 25, Trident, false, 7},      {33, 1, 2, 20, 0, 30, Crossbow, false, 8},
-            {34, 4, 10, 1, 10, 50, Crossbow, false, 8},    {35, 3, 5, 12, 20, 50, Crossbow, false, 0},
-            {36, 3, 1, 10, 10, 15, Boots, true, 0},        {37, 3, 1, 25, 25, 50, Legs, true, 0},
-            {38, 3, 2, 15, 10, 50, Mace, true, 0},         {39, 5, 5, 5, 8, 20, Mace, false, 9},
+            {0, 4, 10, 1, 11, 11, Armor, false, 1},     {1, 4, 5, 10, 8, 8, Armor, false, 1},
+            {2, 4, 5, 5, 6, 6, Boots, false, 0},        {3, 4, 2, 5, 8, 8, Armor, false, 1},
+            {4, 4, 5, 3, 6, 6, Armor, false, 1},        {5, 3, 1, 10, 20, 50, Chest, false, 0},
+            {6, 3, 2, 10, 10, 30, Helmet, false, 0},    {7, 3, 2, 10, 10, 15, Boots, false, 2},
+            {8, 1, 2, 1, 0, 40, Helmet, false, 0},      {9, 5, 10, 1, 11, 20, Sword, false, 3},
+            {10, 5, 5, 5, 8, 20, Sword, false, 3},      {11, 5, 5, 5, 8, 20, Sword, false, 3},
+            {12, 2, 5, 5, 20, 50, Sword, false, 0},     {13, 2, 2, 10, 20, 50, Sword, false, 0},
+            {14, 3, 2, 15, 9, 50, Sword, false, 0},     {15, 5, 10, 1, 10, 50, Tool, false, 0},
+            {16, 1, 1, 15, 0, 50, Tool, false, 4},      {17, 3, 5, 5, 8, 50, Durable, false, 0},
+            {18, 3, 2, 15, 9, 50, Tool, false, 4},      {19, 5, 10, 1, 10, 15, Bow, false, 0},
+            {20, 2, 2, 12, 20, 25, Bow, false, 0},      {21, 1, 2, 20, 0, 30, Bow, false, 0},
+            {22, 1, 1, 20, 0, 30, Bow, false, 5},       {23, 3, 2, 15, 9, 50, Rod, false, 0},
+            {24, 3, 2, 15, 9, 50, Rod, false, 0},       {25, 2, 2, 10, 10, 15, Boots, true, 2},
+            {26, 1, 2, 25, 0, 50, Durable, true, 5},    {27, 1, 1, 25, 0, 25, Armor, true, 0},
+            {28, 1, 1, 25, 0, 25, Durable, true, 0},    {29, 5, 2, 1, 8, 20, Trident, false, 0},
+            {30, 3, 2, 17, 7, 50, Trident, false, 6},   {31, 3, 5, 12, 7, 50, Trident, false, 7},
+            {32, 1, 1, 25, 0, 25, Trident, false, 7},   {33, 1, 2, 20, 0, 30, Crossbow, false, 8},
+            {34, 4, 10, 1, 10, 50, Crossbow, false, 8}, {35, 3, 5, 12, 20, 50, Crossbow, false, 0},
+            {36, 3, 1, 10, 10, 15, Boots, true, 0},     {37, 3, 1, 25, 25, 50, Legs, true, 0},
+            {38, 3, 2, 15, 10, 50, Mace, true, 0},      {39, 5, 5, 5, 8, 20, Mace, false, 9},
             {40, 4, 2, 15, 9, 50, Mace, false, 9},
         };
 
@@ -94,7 +109,8 @@ namespace perlite {
                 s |= Trident | Durable;
             if (n == "mace")
                 s |= Mace | Durable;
-            if (n == "shears" || n == "flint_and_steel" || n == "shield" || n == "elytra" || n == "carrot_on_a_stick" || n == "brush")
+            if (n == "shears" || n == "flint_and_steel" || n == "shield" || n == "elytra" ||
+                n == "carrot_on_a_stick" || n == "brush")
                 s |= Durable;
             return s;
         }
@@ -137,7 +153,8 @@ namespace perlite {
         return Enchantability(n) > 0 && (n == "book" || (SlotsOf(n) & ~Durable) != 0);
     }
 
-    std::vector<PlayerInventory::EnchantOffer> EnchantOffers(const ItemStack& item, int bookshelves, uint32_t seed) {
+    std::vector<PlayerInventory::EnchantOffer> EnchantOffers(const ItemStack& item, int bookshelves,
+                                                             uint32_t seed) {
         std::vector<PlayerInventory::EnchantOffer> out;
         if (item.Empty() || !item.enchants.empty() || !Enchantable(item.networkId))
             return out;
@@ -215,51 +232,92 @@ namespace perlite {
                 level /= 2;
             }
             if (book && offer.enchants.size() > 1)
-                offer.enchants.erase(offer.enchants.begin() + r.NextInt(static_cast<int>(offer.enchants.size())));
+                offer.enchants.erase(offer.enchants.begin() +
+                                     r.NextInt(static_cast<int>(offer.enchants.size())));
             out.push_back(std::move(offer));
         }
         return out;
     }
 
-    std::vector<std::pair<int16_t,int16_t>> RandomLootEnchants(int16_t item,int levels,bool treasure,bool single,std::mt19937& rng) {
-        std::vector<std::pair<int16_t,int16_t>> chosen;
-        const auto n=NameOf(item);const bool book=n=="book"||n=="enchanted_book";
-        const int slots=book?~0:SlotsOf(n);
-        if(!slots)return chosen;
-        const auto draw=[&](int a,int b){return std::uniform_int_distribution<int>(a,b)(rng);};
-        const int ench=std::max(1,Enchantability(n));
-        int power=std::clamp(levels,0,100)+1+draw(0,ench/4)+draw(0,ench/4);
-        const double spread=(std::generate_canonical<double,53>(rng)+std::generate_canonical<double,53>(rng)-1)*0.15;
-        power=std::max(1,static_cast<int>(std::lround(power*(1+spread))));
-        const auto available=[&]{
-            std::vector<std::pair<const EnchantInfo*,int>> out;
-            for(const auto& e:kEnchants){
-                // Structure-specific enchantments are not generic treasure enchants.
-                if((e.treasure&&!treasure)||e.id==36||e.id==37||e.id==38||!(e.slots&slots))continue;
-                bool conflict=false;
-                for(const auto& [id,l]:chosen){
-                    const auto* other=Info(id);
-                    if(id==e.id||(other&&other->group&&other->group==e.group&&!((id==31&&e.id==32)||(id==32&&e.id==31))))conflict=true;
-                    if((e.id==30&&(id==31||id==32))||(id==30&&(e.id==31||e.id==32)))conflict=true;
-                }
-                if(conflict)continue;
-                if(single){out.emplace_back(&e,e.maxLevel);continue;}
-                for(int l=e.maxLevel;l>0;--l){const int lo=e.minBase+(l-1)*e.minPer;if(power>=lo&&power<=lo+e.span){out.emplace_back(&e,l);break;}}
-            }return out;
+    std::vector<std::pair<int16_t, int16_t>> RandomLootEnchants(int16_t item, int levels, bool treasure,
+                                                                bool single, std::mt19937& rng) {
+        std::vector<std::pair<int16_t, int16_t>> chosen;
+        const auto n = NameOf(item);
+        const bool book = n == "book" || n == "enchanted_book";
+        const int slots = book ? ~0 : SlotsOf(n);
+        if (!slots)
+            return chosen;
+        const auto draw = [&](int a, int b) {
+            return std::uniform_int_distribution<int>(a, b)(rng);
         };
-        const auto pick=[&](const auto& list){
-            if(list.empty())return false;
-            if(single){const auto& [e,l]=list[static_cast<size_t>(draw(0,static_cast<int>(list.size())-1))];chosen.emplace_back(e->id,draw(1,l));return true;}
-            int total=0;for(const auto& [e,l]:list)total+=e->weight;
-            int roll=draw(1,total);for(const auto& [e,l]:list)if((roll-=e->weight)<=0){chosen.emplace_back(e->id,l);return true;}
+        const int ench = std::max(1, Enchantability(n));
+        int power = std::clamp(levels, 0, 100) + 1 + draw(0, ench / 4) + draw(0, ench / 4);
+        const double spread =
+            (std::generate_canonical<double, 53>(rng) + std::generate_canonical<double, 53>(rng) - 1) * 0.15;
+        power = std::max(1, static_cast<int>(std::lround(power * (1 + spread))));
+        const auto available = [&] {
+            std::vector<std::pair<const EnchantInfo*, int>> out;
+            for (const auto& e : kEnchants) {
+                // Structure-specific enchantments are not generic treasure enchants.
+                if ((e.treasure && !treasure) || e.id == 36 || e.id == 37 || e.id == 38 || !(e.slots & slots))
+                    continue;
+                bool conflict = false;
+                for (const auto& [id, l] : chosen) {
+                    const auto* other = Info(id);
+                    if (id == e.id || (other && other->group && other->group == e.group &&
+                                       !((id == 31 && e.id == 32) || (id == 32 && e.id == 31))))
+                        conflict = true;
+                    if ((e.id == 30 && (id == 31 || id == 32)) || (id == 30 && (e.id == 31 || e.id == 32)))
+                        conflict = true;
+                }
+                if (conflict)
+                    continue;
+                if (single) {
+                    out.emplace_back(&e, e.maxLevel);
+                    continue;
+                }
+                for (int l = e.maxLevel; l > 0; --l) {
+                    const int lo = e.minBase + (l - 1) * e.minPer;
+                    if (power >= lo && power <= lo + e.span) {
+                        out.emplace_back(&e, l);
+                        break;
+                    }
+                }
+            }
+            return out;
+        };
+        const auto pick = [&](const auto& list) {
+            if (list.empty())
+                return false;
+            if (single) {
+                const auto& [e, l] = list[static_cast<size_t>(draw(0, static_cast<int>(list.size()) - 1))];
+                chosen.emplace_back(e->id, draw(1, l));
+                return true;
+            }
+            int total = 0;
+            for (const auto& [e, l] : list)
+                total += e->weight;
+            int roll = draw(1, total);
+            for (const auto& [e, l] : list)
+                if ((roll -= e->weight) <= 0) {
+                    chosen.emplace_back(e->id, l);
+                    return true;
+                }
             return false;
         };
-        if(!pick(available()))return chosen;
-        if(!single)while(draw(0,49)<=power){if(!pick(available()))break;power/=2;}
+        if (!pick(available()))
+            return chosen;
+        if (!single)
+            while (draw(0, 49) <= power) {
+                if (!pick(available()))
+                    break;
+                power /= 2;
+            }
         return chosen;
     }
 
-    ItemStack AnvilResult(const ItemStack& left, const ItemStack& right, const std::string& rename, int& cost, int& materialUsed) {
+    ItemStack AnvilResult(const ItemStack& left, const ItemStack& right, const std::string& rename, int& cost,
+                          int& materialUsed) {
         cost = 0;
         materialUsed = 0;
         if (left.Empty())
@@ -295,7 +353,8 @@ namespace perlite {
                     return "breeze_rod";
                 return "";
             }();
-            if (!material.empty() && (rn == material || (material == "oak_planks" && Ends(rn, "_planks"))) && maxDamage > 0 && left.damage > 0) {
+            if (!material.empty() && (rn == material || (material == "oak_planks" && Ends(rn, "_planks"))) &&
+                maxDamage > 0 && left.damage > 0) {
                 int damage = left.damage;
                 while (damage > 0 && materialUsed < right.count) {
                     damage = std::max(0, damage - maxDamage / 4);
@@ -332,7 +391,8 @@ namespace perlite {
                     bool found = false;
                     for (auto& [oid, ol] : out.enchants)
                         if (oid == id) {
-                            newLevel = ol == level ? std::min<int>(level + 1, e->maxLevel) : std::max<int>(ol, level);
+                            newLevel = ol == level ? std::min<int>(level + 1, e->maxLevel)
+                                                   : std::max<int>(ol, level);
                             ol = static_cast<int16_t>(newLevel);
                             found = true;
                         }
@@ -368,29 +428,73 @@ namespace perlite {
             int to;
         };
         const Brew kBrews[] = {
-            {0, "nether_wart", 4}, {0, "redstone", 1}, {0, "glowstone_dust", 3}, {0, "fermented_spider_eye", 34},
-            {4, "golden_carrot", 5}, {5, "redstone", 6}, {5, "fermented_spider_eye", 7}, {6, "fermented_spider_eye", 8},
-            {7, "redstone", 8}, {4, "rabbit_foot", 9}, {9, "redstone", 10}, {9, "glowstone_dust", 11},
-            {4, "magma_cream", 12}, {12, "redstone", 13}, {4, "sugar", 14}, {14, "redstone", 15}, {14, "glowstone_dust", 16},
-            {14, "fermented_spider_eye", 17}, {15, "fermented_spider_eye", 18}, {9, "fermented_spider_eye", 17},
-            {10, "fermented_spider_eye", 18}, {17, "redstone", 18}, {17, "glowstone_dust", 42}, {4, "pufferfish", 19},
-            {19, "redstone", 20}, {4, "glistering_melon_slice", 21}, {21, "glowstone_dust", 22}, {21, "fermented_spider_eye", 23},
-            {22, "fermented_spider_eye", 24}, {25, "fermented_spider_eye", 23}, {26, "fermented_spider_eye", 23},
-            {27, "fermented_spider_eye", 24}, {23, "glowstone_dust", 24}, {4, "spider_eye", 25}, {25, "redstone", 26},
-            {25, "glowstone_dust", 27}, {4, "ghast_tear", 28}, {28, "redstone", 29}, {28, "glowstone_dust", 30},
-            {4, "blaze_powder", 31}, {31, "redstone", 32}, {31, "glowstone_dust", 33}, {31, "fermented_spider_eye", 34},
-            {32, "fermented_spider_eye", 35}, {34, "redstone", 35}, {4, "turtle_helmet", 37}, {37, "redstone", 38},
-            {37, "glowstone_dust", 39}, {4, "phantom_membrane", 40}, {40, "redstone", 41}, {4, "breeze_rod", 43},
-            {4, "web", 44}, {4, "slime", 45}, {4, "stone", 46},
+            {0, "nether_wart", 4},
+            {0, "redstone", 1},
+            {0, "glowstone_dust", 3},
+            {0, "fermented_spider_eye", 34},
+            {4, "golden_carrot", 5},
+            {5, "redstone", 6},
+            {5, "fermented_spider_eye", 7},
+            {6, "fermented_spider_eye", 8},
+            {7, "redstone", 8},
+            {4, "rabbit_foot", 9},
+            {9, "redstone", 10},
+            {9, "glowstone_dust", 11},
+            {4, "magma_cream", 12},
+            {12, "redstone", 13},
+            {4, "sugar", 14},
+            {14, "redstone", 15},
+            {14, "glowstone_dust", 16},
+            {14, "fermented_spider_eye", 17},
+            {15, "fermented_spider_eye", 18},
+            {9, "fermented_spider_eye", 17},
+            {10, "fermented_spider_eye", 18},
+            {17, "redstone", 18},
+            {17, "glowstone_dust", 42},
+            {4, "pufferfish", 19},
+            {19, "redstone", 20},
+            {4, "glistering_melon_slice", 21},
+            {21, "glowstone_dust", 22},
+            {21, "fermented_spider_eye", 23},
+            {22, "fermented_spider_eye", 24},
+            {25, "fermented_spider_eye", 23},
+            {26, "fermented_spider_eye", 23},
+            {27, "fermented_spider_eye", 24},
+            {23, "glowstone_dust", 24},
+            {4, "spider_eye", 25},
+            {25, "redstone", 26},
+            {25, "glowstone_dust", 27},
+            {4, "ghast_tear", 28},
+            {28, "redstone", 29},
+            {28, "glowstone_dust", 30},
+            {4, "blaze_powder", 31},
+            {31, "redstone", 32},
+            {31, "glowstone_dust", 33},
+            {31, "fermented_spider_eye", 34},
+            {32, "fermented_spider_eye", 35},
+            {34, "redstone", 35},
+            {4, "turtle_helmet", 37},
+            {37, "redstone", 38},
+            {37, "glowstone_dust", 39},
+            {4, "phantom_membrane", 40},
+            {40, "redstone", 41},
+            {4, "breeze_rod", 43},
+            {4, "web", 44},
+            {4, "slime", 45},
+            {4, "stone", 46},
         };
         std::vector<Brew> activeBrews(std::begin(kBrews), std::end(kBrews));
     }
 
     void SetPackBrews(std::vector<std::tuple<int, std::string, int>> brews) {
-        if (brews.empty()) return;
-        if (brews.size() >= 50) activeBrews.clear();
+        if (brews.empty())
+            return;
+        if (brews.size() >= 50)
+            activeBrews.clear();
         for (auto& [from, ingredient, to] : brews) {
-            std::erase_if(activeBrews, [&](const Brew& b){return b.from == from && b.ingredient == ingredient;});
+            std::erase_if(activeBrews, [&](const Brew& b) {
+                return b.from == from && b.ingredient == ingredient;
+            });
             activeBrews.push_back({from, std::move(ingredient), to});
         }
     }
@@ -410,7 +514,8 @@ namespace perlite {
         return false;
     }
 
-    bool BrewResult(int16_t potionItem, uint16_t potionMeta, int16_t ingredient, int16_t& outItem, uint16_t& outMeta) {
+    bool BrewResult(int16_t potionItem, uint16_t potionMeta, int16_t ingredient, int16_t& outItem,
+                    uint16_t& outMeta) {
         const std::string p = NameOf(potionItem), n = NameOf(ingredient);
         if (p != "potion" && p != "splash_potion" && p != "lingering_potion")
             return false;
@@ -434,15 +539,19 @@ namespace perlite {
         return false;
     }
 
-    bool TrimOf(const std::string& templateItem, const std::string& material, std::string& pattern, std::string& materialId) {
+    bool TrimOf(const std::string& templateItem, const std::string& material, std::string& pattern,
+                std::string& materialId) {
         std::string t = templateItem.starts_with("minecraft:") ? templateItem.substr(10) : templateItem;
         if (!t.ends_with("_armor_trim_smithing_template"))
             return false;
         pattern = t.substr(0, t.size() - std::string_view("_armor_trim_smithing_template").size());
         static const std::map<std::string, std::string> kMaterials = {
-            {"iron_ingot", "iron"},       {"copper_ingot", "copper"},   {"gold_ingot", "gold"},     {"lapis_lazuli", "lapis"},
-            {"emerald", "emerald"},       {"diamond", "diamond"},       {"netherite_ingot", "netherite"},
-            {"redstone", "redstone"},     {"amethyst_shard", "amethyst"}, {"quartz", "quartz"},     {"resin_brick", "resin"}};
+            {"iron_ingot", "iron"},           {"copper_ingot", "copper"},
+            {"gold_ingot", "gold"},           {"lapis_lazuli", "lapis"},
+            {"emerald", "emerald"},           {"diamond", "diamond"},
+            {"netherite_ingot", "netherite"}, {"redstone", "redstone"},
+            {"amethyst_shard", "amethyst"},   {"quartz", "quartz"},
+            {"resin_brick", "resin"}};
         const std::string m = material.starts_with("minecraft:") ? material.substr(10) : material;
         const auto it = kMaterials.find(m);
         if (it == kMaterials.end())

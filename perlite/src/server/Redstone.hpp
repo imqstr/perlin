@@ -25,26 +25,51 @@ namespace perlite {
             // Nullopt means no analog override; zero is a valid empty-container reading.
             std::function<std::optional<int>(Pos)> analog;
             // Reject positions carrying liquid, block entities or other unsupported state.
-            std::function<bool(Pos,uint16_t)> pistonMovable;
+            std::function<bool(Pos, uint16_t)> pistonMovable;
             std::function<bool(Pos)> primeTnt;
-            std::function<void(Pos,bool)> openSound;
+            std::function<void(Pos, bool)> openSound;
             // Trapped-chest signal is the number of current viewers, not fullness.
             std::function<int(Pos)> trappedViewers;
         };
         bool Relevant(uint16_t id);
         bool Automation(uint16_t id);
-        int Power(Pos p, const Access& a) { return Input(p, a, false); }
+        int Power(Pos p, const Access& a) {
+            return Input(p, a, false);
+        }
         void Notify(Pos p);
         void NotifyChanged(Pos p, uint16_t old, uint16_t next, const Access& a);
         bool Use(Pos p, uint64_t tick, const Access& a);
         bool WindUse(Pos p, uint64_t tick, const Access& a);
         // Called once per overlapping entity per tick by the simulation.
         void PlateContact(Pos p, bool living, const Access& a);
-        bool HasPlates() const { return havePlate; }
+        bool HasPlates() const {
+            return havePlate;
+        }
         void Tick(uint64_t tick, const Access& a);
         void Clear();
+
     private:
-        enum class Kind : uint8_t { Other, Wire, Block, Lever, Button, Lamp, Torch, Repeater, Plate, OtherSource, Comparator, Observer, Bulb, Piston, PistonHead, Automation, Openable, Tnt, TrappedChest };
+        enum class Kind : uint8_t {
+            Other,
+            Wire,
+            Block,
+            Lever,
+            Button,
+            Lamp,
+            Torch,
+            Repeater,
+            Plate,
+            OtherSource,
+            Comparator,
+            Observer,
+            Bulb,
+            Piston,
+            PistonHead,
+            Automation,
+            Openable,
+            Tnt,
+            TrappedChest
+        };
         struct Info {
             Kind kind = Kind::Other;
             int power = 0;
@@ -57,8 +82,21 @@ namespace perlite {
             bool door = false, upper = false;
             std::array<int, 3> support{};
         };
-        enum class TimerKind { ReleaseButton, LampOff, RepeaterSwitch, TorchSwitch, ComparatorSwitch, ObserverOn, ObserverOff, PistonSwitch };
-        struct Timer { uint64_t due; TimerKind kind; uint16_t expected; };
+        enum class TimerKind {
+            ReleaseButton,
+            LampOff,
+            RepeaterSwitch,
+            TorchSwitch,
+            ComparatorSwitch,
+            ObserverOn,
+            ObserverOff,
+            PistonSwitch
+        };
+        struct Timer {
+            uint64_t due;
+            TimerKind kind;
+            uint16_t expected;
+        };
         std::unordered_map<uint16_t, Info> info;
         bool haveCircuit = false, havePlate = false, haveObserver = false;
         std::deque<Pos> queue;

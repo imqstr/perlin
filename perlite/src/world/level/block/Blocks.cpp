@@ -74,8 +74,9 @@ namespace perlite {
     }
 
     uint16_t BlockRegistry::Intern(const std::string& name, StateList states) {
-        std::ranges::sort(states,
-                  [](const auto& a, const auto& b) { return a.first < b.first; });
+        std::ranges::sort(states, [](const auto& a, const auto& b) {
+            return a.first < b.first;
+        });
         const std::string key = Key(name, states);
         std::lock_guard lock(mutex);
         if (const auto it = byKey.find(key); it != byKey.end())

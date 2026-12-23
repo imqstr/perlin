@@ -28,11 +28,19 @@ namespace perlite {
         bool Load(const std::filesystem::path& dir, std::string& error);
         // The copy compiled into Perlite at build time, for when no data/bedrock folder is found.
         bool LoadBuiltin(std::string& error);
-        bool Loaded() const { return loaded; }
+        bool Loaded() const {
+            return loaded;
+        }
 
-        const std::vector<VanillaItem>& Items() const { return items; }
-        const std::vector<NamedNbt>& ItemComponents() const { return itemComponents; }
-        const std::vector<NamedNbt>& BlockProperties() const { return blockProperties; }
+        const std::vector<VanillaItem>& Items() const {
+            return items;
+        }
+        const std::vector<NamedNbt>& ItemComponents() const {
+            return itemComponents;
+        }
+        const std::vector<NamedNbt>& BlockProperties() const {
+            return blockProperties;
+        }
 
         static std::filesystem::path Find(const std::string& hint);
 

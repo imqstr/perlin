@@ -11,17 +11,21 @@ namespace perlite {
         nbt::Value tag = nbt::Value::Make(nbt::Compound);
         if (!stack.extraNbt.empty()) {
             nbt::Value original;
-            if (nbt::Read(stack.extraNbt, nbt::Encoding::LittleEndian, original) && original.type == nbt::Compound)
+            if (nbt::Read(stack.extraNbt, nbt::Encoding::LittleEndian, original) &&
+                original.type == nbt::Compound)
                 tag = std::move(original);
         }
-        if (stack.damage > 0) tag.SetInt("Damage", stack.damage);
+        if (stack.damage > 0)
+            tag.SetInt("Damage", stack.damage);
         if (!stack.name.empty()) {
             nbt::Value display = nbt::Value::Make(nbt::Compound);
-            if (auto* old = tag.Find("display"); old && old->type == nbt::Compound) display = *old;
+            if (auto* old = tag.Find("display"); old && old->type == nbt::Compound)
+                display = *old;
             display.SetString("Name", stack.name);
             tag.Set("display", std::move(display));
         }
-        if (stack.repairCost > 0) tag.SetInt("RepairCost", stack.repairCost);
+        if (stack.repairCost > 0)
+            tag.SetInt("RepairCost", stack.repairCost);
         if (!stack.patterns.empty()) {
             nbt::Value list = nbt::Value::Make(nbt::List);
             list.listType = nbt::Compound;
@@ -44,7 +48,8 @@ namespace perlite {
             ench.listType = nbt::Compound;
             for (const auto& [id, level] : stack.enchants) {
                 nbt::Value e = nbt::Value::Make(nbt::Compound);
-                e.SetShort("id", id); e.SetShort("lvl", level);
+                e.SetShort("id", id);
+                e.SetShort("lvl", level);
                 ench.list.push_back(std::move(e));
             }
             tag.Set("ench", std::move(ench));
@@ -57,9 +62,11 @@ namespace perlite {
         const CatalogItem* catalog = BlockCatalog::Instance().ItemById(stack.networkId);
         item.SetString("Name", catalog ? catalog->name : std::string());
         if (catalog && container::ShulkerName(catalog->name) && catalog->block) {
-            auto block=nbt::Value::Make(nbt::Compound);
-            block.SetString("name",catalog->name);block.Set("states",nbt::Value::Make(nbt::Compound));
-            block.SetInt("version",WorldStorage::kBlockStateVersion);item.Set("Block",std::move(block));
+            auto block = nbt::Value::Make(nbt::Compound);
+            block.SetString("name", catalog->name);
+            block.Set("states", nbt::Value::Make(nbt::Compound));
+            block.SetInt("version", WorldStorage::kBlockStateVersion);
+            item.Set("Block", std::move(block));
         }
         item.SetByte("Count", static_cast<int8_t>(std::min<int>(stack.count, 127)));
         // Bedrock saves auxiliary data in the root's Damage and durability in tag.Damage.
@@ -67,7 +74,8 @@ namespace perlite {
         item.SetByte("Slot", static_cast<int8_t>(slot));
         item.SetByte("WasPickedUp", 0);
         auto tag = ItemTag(stack);
-        if (!tag.compound.empty()) item.Set("tag", std::move(tag));
+        if (!tag.compound.empty())
+            item.Set("tag", std::move(tag));
         return item;
     }
 
@@ -92,7 +100,8 @@ namespace perlite {
         if (const nbt::Value* extra = tag.Find("tag"); extra && extra->type == nbt::Compound) {
             if (durable && extra->Find("Damage")) {
                 out.damage = static_cast<uint16_t>(std::clamp<int64_t>(extra->Int("Damage"), 0, 65535));
-                if (!oldMeta) out.meta = rootDamage;
+                if (!oldMeta)
+                    out.meta = rootDamage;
             }
             if (const nbt::Value* ench = extra->Find("ench"))
                 for (const nbt::Value& e : ench->list)
@@ -110,13 +119,20 @@ namespace perlite {
             }
             nbt::Value residual = *extra;
             std::erase_if(residual.compound, [](const nbt::Value::Entry& e) {
-                return e.first == "Damage" || e.first == "ench" || e.first == "RepairCost" || e.first == "Patterns" || e.first == "Trim";
+                return e.first == "Damage" || e.first == "ench" || e.first == "RepairCost" ||
+                       e.first == "Patterns" || e.first == "Trim";
             });
             if (auto* display = residual.Find("display"); display && display->type == nbt::Compound) {
-                std::erase_if(display->compound, [](const nbt::Value::Entry& e){return e.first == "Name";});
-                if (display->compound.empty()) std::erase_if(residual.compound, [](const nbt::Value::Entry& e){return e.first == "display";});
+                std::erase_if(display->compound, [](const nbt::Value::Entry& e) {
+                    return e.first == "Name";
+                });
+                if (display->compound.empty())
+                    std::erase_if(residual.compound, [](const nbt::Value::Entry& e) {
+                        return e.first == "display";
+                    });
             }
-            if (!residual.compound.empty()) nbt::Write(residual, nbt::Encoding::LittleEndian, out.extraNbt);
+            if (!residual.compound.empty())
+                nbt::Write(residual, nbt::Encoding::LittleEndian, out.extraNbt);
         }
         return true;
     }

@@ -76,21 +76,37 @@ namespace perlite {
         // Host requests are ordered with loopback packets. Only the server
         // thread reads or changes the applied pause state.
         bool SetEmbeddedPaused(bool paused);
-        bool EmbeddedPaused() const { return embeddedPaused; }
+        bool EmbeddedPaused() const {
+            return embeddedPaused;
+        }
         void Stop();
-        void RequestStop() { stopRequested = true; }
-        bool StopRequested() const { return stopRequested; }
+        void RequestStop() {
+            stopRequested = true;
+        }
+        bool StopRequested() const {
+            return stopRequested;
+        }
 
         void RunConsoleCommand(const std::string& line);
 
-        LoopbackListener& Loopback() { return *loopback; }
+        LoopbackListener& Loopback() {
+            return *loopback;
+        }
         // Sessions stop sending chunks for the tick once this passes (each still sends at least one),
         // so a burst of ready chunks is spread over ticks instead of stalling one.
-        std::chrono::steady_clock::time_point ChunkSendDeadline() const { return chunkSendDeadline; }
+        std::chrono::steady_clock::time_point ChunkSendDeadline() const {
+            return chunkSendDeadline;
+        }
 
-        const ServerConfig& Config() const { return config; }
-        const ResourcePackManager& Packs() const { return packs; }
-        ChunkManager& Chunks() { return *chunks; }
+        const ServerConfig& Config() const {
+            return config;
+        }
+        const ResourcePackManager& Packs() const {
+            return packs;
+        }
+        ChunkManager& Chunks() {
+            return *chunks;
+        }
         ChunkManager& World(int dimension);
         bool ValidDimension(abi::Dimension dimension) const {
             const int d = static_cast<int>(dimension);
@@ -100,11 +116,19 @@ namespace perlite {
         std::vector<Session*> PlayersIn(int dimension);
         void ChangeDimension(Session& who, int dimension, double x, double y, double z);
         uint16_t BlockAt(int dimension, int x, int y, int z);
-        void SetBlockIn(int dimension, int x, int y, int z, uint16_t block) { ApplyBlock(dimension, x, y, z, block); }
-        PluginHost& Plugins() { return *plugins; }
-        uint64_t TickCount() const { return tick; }
+        void SetBlockIn(int dimension, int x, int y, int z, uint16_t block) {
+            ApplyBlock(dimension, x, y, z, block);
+        }
+        PluginHost& Plugins() {
+            return *plugins;
+        }
+        uint64_t TickCount() const {
+            return tick;
+        }
         std::chrono::nanoseconds TickDelay() const;
-        const std::map<std::string, CommandDef>& Commands() const { return commands; }
+        const std::map<std::string, CommandDef>& Commands() const {
+            return commands;
+        }
 
         void OnPlayerJoined(Session& session);
         void OnPlayerLeft(Session& session);
@@ -124,17 +148,29 @@ namespace perlite {
             return allowList.Contains(name, xuid);
         }
         std::string PermissionOf(const std::string& name, const std::string& xuid) const;
-        AccessList& Permissions() { return permissionList; }
-        AccessList& Whitelist() { return allowList; }
+        AccessList& Permissions() {
+            return permissionList;
+        }
+        AccessList& Whitelist() {
+            return allowList;
+        }
         std::string AllowlistPath() const;
         std::string PermissionsPath() const;
         bool IgnoresPlayerLimit(const std::string& name, const std::string& xuid) const;
-        AccessList& Ops() { return permissionList; }
+        AccessList& Ops() {
+            return permissionList;
+        }
         std::string SetOperator(const std::string& name, bool op);
         bool Full() const;
-        double SpawnX() const { return static_cast<double>(spawnX); }
-        double SpawnY() const { return static_cast<double>(spawnY); }
-        double SpawnZ() const { return static_cast<double>(spawnZ); }
+        double SpawnX() const {
+            return static_cast<double>(spawnX);
+        }
+        double SpawnY() const {
+            return static_cast<double>(spawnY);
+        }
+        double SpawnZ() const {
+            return static_cast<double>(spawnZ);
+        }
         void SetWorldSpawn(int x, int y, int z);
 
         // announce: log Java's "Saving chunks for level ..." lines (stop and save commands).
@@ -145,13 +181,21 @@ namespace perlite {
         void NoteLag(std::chrono::milliseconds behind);
         void LoadPlayer(Session& session);
         void SavePlayer(Session& session);
-        bool HasStorage() const { return storage != nullptr; }
+        bool HasStorage() const {
+            return storage != nullptr;
+        }
 
-        int64_t DayTime() const { return dayTime; }
+        int64_t DayTime() const {
+            return dayTime;
+        }
         void SetDayTime(int64_t ticks);
         void SetWeather(const std::string& kind, int durationTicks);
-        bool Raining() const { return raining; }
-        bool Thundering() const { return thundering; }
+        bool Raining() const {
+            return raining;
+        }
+        bool Thundering() const {
+            return thundering;
+        }
         bool RainAt(int dimension, double x, double y, double z) const;
         bool WetAt(int dimension, double x, double feet, double head, double z) const;
         void WindActivate(int dimension, double x, double y, double z);
@@ -164,15 +208,21 @@ namespace perlite {
             bool boolean = true;
             int value = 0;
         };
-        const std::map<std::string, GameRule>& GameRules() const { return gameRules; }
+        const std::map<std::string, GameRule>& GameRules() const {
+            return gameRules;
+        }
         int RuleValue(const std::string& lowerName) const;
         bool SetRule(const std::string& lowerName, int value);
 
         bool IsBanned(const std::string& name, const std::string& xuid) const {
             return banList.Contains(name, xuid);
         }
-        AccessList& Bans() { return banList; }
-        IpBanList& IpBans() { return ipBans; }
+        AccessList& Bans() {
+            return banList;
+        }
+        IpBanList& IpBans() {
+            return ipBans;
+        }
 
         bool PlayerBreak(Session& by, int x, int y, int z);
         void DropBlockLoot(int dimension, int x, int y, int z, uint16_t block, const std::string& tool,
@@ -192,10 +242,16 @@ namespace perlite {
         void DropFromPlayer(Session& by, const ItemStack& stack, bool checkHook = true);
         void SpawnItem(const ItemStack& stack, double x, double y, double z, double vx, double vy, double vz,
                        int pickupDelay, int dimension = kOverworld, bool fromFishing = false);
-        const std::vector<ItemEntity>& Items() const { return itemEntities; }
-        ActorManager& Mobs() { return *mobWorld; }
+        const std::vector<ItemEntity>& Items() const {
+            return itemEntities;
+        }
+        ActorManager& Mobs() {
+            return *mobWorld;
+        }
         // The entities of a dimension.
-        DragonFight& Fight() { return *fight; }
+        DragonFight& Fight() {
+            return *fight;
+        }
         ActorManager& MobsIn(int dimension) {
             return *mobWorlds[static_cast<size_t>(std::clamp(dimension, 0, kDimensionCount - 1))];
         }
@@ -213,7 +269,7 @@ namespace perlite {
             uint16_t crafterDisabled = 0;
             int crafterAnimation = 0;
             ItemStack boxItem; // portable block metadata, without its Items list
-            int facing = 1; // shulker lid attachment face, saved in the block actor
+            int facing = 1;    // shulker lid attachment face, saved in the block actor
             bool paired = false, pairLead = false;
             int pairX = 0, pairZ = 0;
             int dimension = 0;
@@ -232,8 +288,12 @@ namespace perlite {
         static int ContainerKindOf(const std::string& blockName);
         void SendContainerActors(Session& by, ChunkPos pos);
         void SendContainerActor(Session& by, int x, int y, int z);
-        const std::vector<uint8_t>& ItemRegistryBody() const { return itemRegistryBody; }
-        const std::vector<uint8_t>& CreativeContentBody() const { return creativeBody; }
+        const std::vector<uint8_t>& ItemRegistryBody() const {
+            return itemRegistryBody;
+        }
+        const std::vector<uint8_t>& CreativeContentBody() const {
+            return creativeBody;
+        }
 
         void Broadcast(const std::string& text);
         bool Message(uint64_t player, const std::string& text);
@@ -258,25 +318,34 @@ namespace perlite {
         abi::host::Result<abi::ServerTickMetrics> OpServerTickMetricsGet(PluginCall&) override;
 #endif
         abi::host::Result<abi::GiveItemResult> OpGiveItem(PluginCall&, const abi::GiveItemRequest&) override;
-        abi::host::Result<abi::PlayerDetails> OpPlayerInfo(PluginCall&, const abi::PlayerInfoRequest&) override;
-        abi::host::Result<void> OpPlayerSetGameMode(PluginCall&, const abi::PlayerSetGameModeRequest&) override;
+        abi::host::Result<abi::PlayerDetails> OpPlayerInfo(PluginCall&,
+                                                           const abi::PlayerInfoRequest&) override;
+        abi::host::Result<void> OpPlayerSetGameMode(PluginCall&,
+                                                    const abi::PlayerSetGameModeRequest&) override;
         abi::host::Result<void> OpPlayerSetHealth(PluginCall&, const abi::PlayerSetHealthRequest&) override;
         abi::host::Result<bool> OpPlayerDamage(PluginCall&, const abi::PlayerDamageRequest&) override;
         abi::host::Result<void> OpPlayerKill(PluginCall&, const abi::PlayerKillRequest&) override;
         abi::host::Result<void> OpPlayerSetFood(PluginCall&, const abi::PlayerSetFoodRequest&) override;
-        abi::host::Result<void> OpPlayerAddExperience(PluginCall&, const abi::PlayerAddExperienceRequest&) override;
+        abi::host::Result<void> OpPlayerAddExperience(PluginCall&,
+                                                      const abi::PlayerAddExperienceRequest&) override;
         abi::host::Result<void> OpPlayerEffectAdd(PluginCall&, const abi::PlayerEffectAddRequest&) override;
-        abi::host::Result<void> OpPlayerEffectRemove(PluginCall&, const abi::PlayerEffectRemoveRequest&) override;
-        abi::host::Result<abi::ServerInventory> OpPlayerInventory(PluginCall&, const abi::PlayerInventoryRequest&) override;
+        abi::host::Result<void> OpPlayerEffectRemove(PluginCall&,
+                                                     const abi::PlayerEffectRemoveRequest&) override;
+        abi::host::Result<abi::ServerInventory>
+        OpPlayerInventory(PluginCall&, const abi::PlayerInventoryRequest&) override;
         abi::host::Result<void> OpPlayerSetSlot(PluginCall&, const abi::PlayerSetSlotRequest&) override;
-        abi::host::Result<void> OpPlayerClearInventory(PluginCall&, const abi::PlayerClearInventoryRequest&) override;
-        abi::host::Result<void> OpPlayerSetVelocity(PluginCall&, const abi::PlayerSetVelocityRequest&) override;
-        abi::host::Result<void> OpPlayerTransferDimension(PluginCall&, const abi::PlayerTransferDimensionRequest&) override;
+        abi::host::Result<void> OpPlayerClearInventory(PluginCall&,
+                                                       const abi::PlayerClearInventoryRequest&) override;
+        abi::host::Result<void> OpPlayerSetVelocity(PluginCall&,
+                                                    const abi::PlayerSetVelocityRequest&) override;
+        abi::host::Result<void>
+        OpPlayerTransferDimension(PluginCall&, const abi::PlayerTransferDimensionRequest&) override;
         abi::host::Result<void> OpPlayerTitle(PluginCall&, const abi::PlayerTitleRequest&) override;
         abi::host::Result<void> OpPlayerActionBar(PluginCall&, const abi::PlayerActionBarRequest&) override;
         abi::host::Result<void> OpPlayerSound(PluginCall&, const abi::PlayerSoundRequest&) override;
         abi::host::Result<void> OpPlayerTransfer(PluginCall&, const abi::PlayerTransferRequest&) override;
-        abi::host::Result<void> OpPlayerSetOperator(PluginCall&, const abi::PlayerSetOperatorRequest&) override;
+        abi::host::Result<void> OpPlayerSetOperator(PluginCall&,
+                                                    const abi::PlayerSetOperatorRequest&) override;
         abi::host::Result<uint32_t> OpPlayerForm(PluginCall&, const abi::PlayerFormRequest&) override;
         abi::host::Result<void> OpPlayerRunCommand(PluginCall&, const abi::PlayerRunCommandRequest&) override;
         abi::host::Result<void> OpPlayerSetSpawn(PluginCall&, const abi::PlayerSetSpawnRequest&) override;
@@ -297,65 +366,93 @@ namespace perlite {
         abi::host::Result<abi::BlockCoord> OpWorldSpawnGet(PluginCall&) override;
         abi::host::Result<void> OpWorldSpawnSet(PluginCall&, const abi::BlockCoord&) override;
         abi::host::Result<uint64_t> OpEntitySpawn(PluginCall&, const abi::EntitySpawnRequest&) override;
-        abi::host::Result<abi::EntityListResponse> OpEntityList(PluginCall&, const abi::EntityListRequest&) override;
+        abi::host::Result<abi::EntityListResponse> OpEntityList(PluginCall&,
+                                                                const abi::EntityListRequest&) override;
         abi::host::Result<void> OpEntityRemove(PluginCall&, const abi::EntityRemoveRequest&) override;
         abi::host::Result<bool> OpEntityDamage(PluginCall&, const abi::EntityDamageRequest&) override;
         abi::host::Result<void> OpEntityTeleport(PluginCall&, const abi::EntityTeleportRequest&) override;
-        abi::host::Result<void> OpEntitySetVelocity(PluginCall&, const abi::EntitySetVelocityRequest&) override;
-        abi::host::Result<abi::ServerEntity> OpEntityInfo(PluginCall&, const abi::EntityInfoRequest&) override;
+        abi::host::Result<void> OpEntitySetVelocity(PluginCall&,
+                                                    const abi::EntitySetVelocityRequest&) override;
+        abi::host::Result<abi::ServerEntity> OpEntityInfo(PluginCall&,
+                                                          const abi::EntityInfoRequest&) override;
         abi::host::Result<void> OpEntitySetHealth(PluginCall&, const abi::EntitySetHealthRequest&) override;
 #if PERLIN_API_REVISION >= 7
         abi::host::Result<uint64_t> OpServerActorSpawn(PluginCall&, const abi::ServerSpawnSpec&) override;
-        abi::host::Result<abi::ServerActorQueryResponse> OpServerActorQuery(PluginCall&, const abi::ServerActorQueryRequest&) override;
-        abi::host::Result<abi::ServerActorState> OpServerActorGet(PluginCall&, const abi::ServerActorGetRequest&) override;
+        abi::host::Result<abi::ServerActorQueryResponse>
+        OpServerActorQuery(PluginCall&, const abi::ServerActorQueryRequest&) override;
+        abi::host::Result<abi::ServerActorState> OpServerActorGet(PluginCall&,
+                                                                  const abi::ServerActorGetRequest&) override;
         abi::host::Result<void> OpServerActorPoseSet(PluginCall&, const abi::ServerActorPose&) override;
-        abi::host::Result<void> OpServerActorAppearanceSet(PluginCall&, const abi::ServerActorAppearance&) override;
-        abi::host::Result<void> OpServerActorVitalsSet(PluginCall&, const abi::ServerActorVitalsSetRequest&) override;
-        abi::host::Result<uint64_t> OpServerProjectileSpawn(PluginCall&, const abi::ServerProjectileSpec&) override;
-        abi::host::Result<uint64_t> OpServerFallingBlockSpawn(PluginCall&, const abi::ServerFallingBlockSpawnRequest&) override;
-        abi::host::Result<uint64_t> OpServerCrystalSpawn(PluginCall&, const abi::ServerCrystalSpawnRequest&) override;
+        abi::host::Result<void> OpServerActorAppearanceSet(PluginCall&,
+                                                           const abi::ServerActorAppearance&) override;
+        abi::host::Result<void> OpServerActorVitalsSet(PluginCall&,
+                                                       const abi::ServerActorVitalsSetRequest&) override;
+        abi::host::Result<uint64_t> OpServerProjectileSpawn(PluginCall&,
+                                                            const abi::ServerProjectileSpec&) override;
+        abi::host::Result<uint64_t>
+        OpServerFallingBlockSpawn(PluginCall&, const abi::ServerFallingBlockSpawnRequest&) override;
+        abi::host::Result<uint64_t> OpServerCrystalSpawn(PluginCall&,
+                                                         const abi::ServerCrystalSpawnRequest&) override;
         abi::host::Result<abi::ServerActorTypesResponse> OpServerActorTypes(PluginCall&) override;
 #endif
 #if PERLIN_API_REVISION >= 8
-        abi::host::Result<abi::ServerRegionSnapshot> OpServerRegionRead(PluginCall&,const abi::ServerRegionSpec&) override;
-        abi::host::Result<uint32_t> OpServerBlocksApply(PluginCall&,const abi::ServerBlocksApplyRequest&) override;
-        abi::host::Result<abi::ServerActorTraits> OpServerActorTraitsGet(PluginCall&,const abi::ServerActorTraitsGetRequest&) override;
-        abi::host::Result<void> OpServerActorTraitsSet(PluginCall&,const abi::ServerActorTraits&) override;
-        abi::host::Result<uint32_t> OpServerRecipeRegister(PluginCall&,const abi::ServerRecipeSpec&) override;
+        abi::host::Result<abi::ServerRegionSnapshot>
+        OpServerRegionRead(PluginCall&, const abi::ServerRegionSpec&) override;
+        abi::host::Result<uint32_t> OpServerBlocksApply(PluginCall&,
+                                                        const abi::ServerBlocksApplyRequest&) override;
+        abi::host::Result<abi::ServerActorTraits>
+        OpServerActorTraitsGet(PluginCall&, const abi::ServerActorTraitsGetRequest&) override;
+        abi::host::Result<void> OpServerActorTraitsSet(PluginCall&, const abi::ServerActorTraits&) override;
+        abi::host::Result<uint32_t> OpServerRecipeRegister(PluginCall&,
+                                                           const abi::ServerRecipeSpec&) override;
         abi::host::Result<abi::ServerRecipeListResponse> OpServerRecipeList(PluginCall&) override;
-        abi::host::Result<void> OpServerRecipeRemove(PluginCall&,const abi::ServerRecipeRemoveRequest&) override;
+        abi::host::Result<void> OpServerRecipeRemove(PluginCall&,
+                                                     const abi::ServerRecipeRemoveRequest&) override;
         abi::host::Result<abi::ServerContentOwnedResponse> OpServerContentOwned(PluginCall&) override;
-        abi::host::Result<abi::RemoteApiInfo> OpServerClientApiGet(PluginCall&,const abi::ServerClientApiGetRequest&) override;
+        abi::host::Result<abi::RemoteApiInfo>
+        OpServerClientApiGet(PluginCall&, const abi::ServerClientApiGetRequest&) override;
 #endif
 
 #if PERLIN_API_REVISION >= 9
-        abi::host::Result<void> OpServerActorNavigate(PluginCall&,const abi::ServerNavigationGoal&) override;
-        abi::host::Result<abi::ServerNavigationGoal> OpServerActorNavigationGet(PluginCall&,const abi::ServerActorNavigationGetRequest&) override;
-        abi::host::Result<void> OpServerActorHeldItemSet(PluginCall&,const abi::ServerActorHeldItemSetRequest&) override;
-        abi::host::Result<abi::ServerActorHeldItemGetResponse> OpServerActorHeldItemGet(PluginCall&,const abi::ServerActorHeldItemGetRequest&) override;
-        abi::host::Result<abi::ServerActorEffectsGetResponse> OpServerActorEffectsGet(PluginCall&,const abi::ServerActorEffectsGetRequest&) override;
-        abi::host::Result<void> OpServerActorEffectSet(PluginCall&,const abi::ServerActorEffectSetRequest&) override;
-        abi::host::Result<void> OpServerActorEffectsClear(PluginCall&,const abi::ServerActorEffectsClearRequest&) override;
-        abi::host::Result<abi::WorldVolumeSnapshot> OpServerRegionSnapshotFull(PluginCall&,const abi::ServerRegionSpec&) override;
+        abi::host::Result<void> OpServerActorNavigate(PluginCall&, const abi::ServerNavigationGoal&) override;
+        abi::host::Result<abi::ServerNavigationGoal>
+        OpServerActorNavigationGet(PluginCall&, const abi::ServerActorNavigationGetRequest&) override;
+        abi::host::Result<void> OpServerActorHeldItemSet(PluginCall&,
+                                                         const abi::ServerActorHeldItemSetRequest&) override;
+        abi::host::Result<abi::ServerActorHeldItemGetResponse>
+        OpServerActorHeldItemGet(PluginCall&, const abi::ServerActorHeldItemGetRequest&) override;
+        abi::host::Result<abi::ServerActorEffectsGetResponse>
+        OpServerActorEffectsGet(PluginCall&, const abi::ServerActorEffectsGetRequest&) override;
+        abi::host::Result<void> OpServerActorEffectSet(PluginCall&,
+                                                       const abi::ServerActorEffectSetRequest&) override;
+        abi::host::Result<void>
+        OpServerActorEffectsClear(PluginCall&, const abi::ServerActorEffectsClearRequest&) override;
+        abi::host::Result<abi::WorldVolumeSnapshot>
+        OpServerRegionSnapshotFull(PluginCall&, const abi::ServerRegionSpec&) override;
         abi::host::Result<void> OpTimerSet(PluginCall&, const abi::TimerSpec& r) override;
         abi::host::Result<abi::TimerListResponse> OpTimerList(PluginCall&) override;
-        abi::host::Result<void> OpTimerAcknowledge(PluginCall&, const abi::TimerAcknowledgeRequest& r) override;
+        abi::host::Result<void> OpTimerAcknowledge(PluginCall&,
+                                                   const abi::TimerAcknowledgeRequest& r) override;
         abi::host::Result<void> OpTimerCancel(PluginCall&, const abi::TimerCancelRequest& r) override;
         abi::host::Result<void> OpDataJobSubmit(PluginCall&, const abi::DataJobSpec& r) override;
         abi::host::Result<abi::DataJobListResponse> OpDataJobList(PluginCall&) override;
-        abi::host::Result<abi::DataJobResult> OpDataJobGet(PluginCall&, const abi::DataJobGetRequest& r) override;
+        abi::host::Result<abi::DataJobResult> OpDataJobGet(PluginCall&,
+                                                           const abi::DataJobGetRequest& r) override;
         abi::host::Result<void> OpDataJobCancel(PluginCall&, const abi::DataJobCancelRequest& r) override;
         abi::host::Result<void> OpDataJobRelease(PluginCall&, const abi::DataJobReleaseRequest& r) override;
 #endif
         abi::host::Result<abi::RestText> OpRunCommand(PluginCall&, const abi::RunCommandRequest&) override;
         abi::host::Result<void> OpMotdSet(PluginCall&, const abi::MotdSetRequest&) override;
-        abi::host::Result<void> OpLootTableOverride(PluginCall&, const abi::LootTableOverrideRequest&) override;
-        abi::host::Result<abi::RestText> OpLootTableGet(PluginCall&, const abi::LootTableGetRequest&) override;
+        abi::host::Result<void> OpLootTableOverride(PluginCall&,
+                                                    const abi::LootTableOverrideRequest&) override;
+        abi::host::Result<abi::RestText> OpLootTableGet(PluginCall&,
+                                                        const abi::LootTableGetRequest&) override;
         abi::host::Result<void> OpContentEntityRegister(PluginCall&, const abi::ContentEntity&) override;
         abi::host::Result<void> OpContentItemRegister(PluginCall&, const abi::ContentItem&) override;
         abi::host::Result<void> OpContentBlockRegister(PluginCall&, const abi::ContentBlock&) override;
         abi::host::Result<void> OpContentBiomeRegister(PluginCall&, const abi::ContentBiome&) override;
-        abi::host::Result<void> OpContentUnregister(PluginCall&, const abi::ContentUnregisterRequest&) override;
+        abi::host::Result<void> OpContentUnregister(PluginCall&,
+                                                    const abi::ContentUnregisterRequest&) override;
         abi::host::Result<abi::ContentListResponse> OpContentList(PluginCall&) override;
         abi::host::Result<void> OpModChannelSend(PluginCall&, const abi::ModChannelMessage&) override;
         // A client mod's message on a mod channel; the content list goes to a client mod saying hello.
@@ -372,9 +469,11 @@ namespace perlite {
         void HookPlayerDeath(Session& who, Session::DamageCause cause, const std::string& source);
         void HookPlayerRespawn(Session& who);
 #if PERLIN_API_REVISION >= 10
-        abi::host::Result<abi::Dimension> OpContentDimensionRegister(PluginCall&, const abi::ContentDimension&) override;
+        abi::host::Result<abi::Dimension> OpContentDimensionRegister(PluginCall&,
+                                                                     const abi::ContentDimension&) override;
         void DispatchContentActors(uint64_t currentTick);
-        bool HookItemUse(Session& who, const ItemStack& item, bool offhand, bool onBlock, int x, int y, int z, int face);
+        bool HookItemUse(Session& who, const ItemStack& item, bool offhand, bool onBlock, int x, int y, int z,
+                         int face);
         abi::host::Result<abi::MachineState> OpMachineRead(PluginCall&, const abi::MachinePosition&) override;
         abi::host::Result<void> OpMachineWrite(PluginCall&, const abi::MachineWriteRequest&) override;
         abi::host::Result<void> OpChunkFeatureRegister(PluginCall&, const abi::ChunkFeature&) override;
@@ -384,7 +483,8 @@ namespace perlite {
         bool HookPlayerAttack(Session& who, uint64_t target, float& damage);
         bool HookEntityDamage(Mob& mob, float& amount, Session* attacker);
         void HookEntityDeath(Mob& mob, Session* killer);
-        bool HookEntitySpawn(const std::string& type, uint64_t id, double x, double y, double z, bool natural);
+        bool HookEntitySpawn(const std::string& type, uint64_t id, double x, double y, double z,
+                             bool natural);
         bool HookItemConsume(Session& who, const std::string& item);
         void HookGameModeChange(Session& who, int from, int to);
         void HookFormResponse(Session& who, uint32_t form, const std::string& data);
@@ -409,7 +509,9 @@ namespace perlite {
         void RegisterExtraCommands(const CommandRegistrar& r);
         double TicksPerSecond() const;
         void BuildItemPackets();
-        void ApplyBlock(int x, int y, int z, uint16_t block) { ApplyBlock(kOverworld, x, y, z, block); }
+        void ApplyBlock(int x, int y, int z, uint16_t block) {
+            ApplyBlock(kOverworld, x, y, z, block);
+        }
         void ApplyBlock(int dimension, int x, int y, int z, uint16_t block, bool placed = false);
         uint16_t RailPlacementState(int dimension, int x, int y, int z, uint16_t block);
         void RefreshRails(int dimension, int x, int y, int z, uint16_t old, uint16_t block, bool placed);
@@ -477,13 +579,15 @@ namespace perlite {
         std::unique_ptr<DragonFight> fight;
         struct ContentState;
         std::shared_ptr<ContentState> content; // shared: destroyed where the type is known
-        ActorManager* mobWorld = nullptr; // the overworld's
+        ActorManager* mobWorld = nullptr;      // the overworld's
         std::unordered_map<int64_t, BlockContainer> containers;
         void TickContainers();
         void TickAutomation();
         BlockContainer* ContainerAt(int dimension, int x, int y, int z);
         const BlockContainer* ChestPartner(const BlockContainer& c) const;
-        BlockContainer* ChestPartner(BlockContainer& c) { return const_cast<BlockContainer*>(std::as_const(*this).ChestPartner(c)); }
+        BlockContainer* ChestPartner(BlockContainer& c) {
+            return const_cast<BlockContainer*>(std::as_const(*this).ChestPartner(c));
+        }
         void PairChestAt(int dimension, int x, int y, int z);
         std::vector<ItemStack> ContainerView(const BlockContainer& c) const;
         int64_t ContainerViewKey(const BlockContainer& c) const;
@@ -577,7 +681,7 @@ namespace perlite {
         bool executeElevated = false;
         std::atomic<bool> stopRequested{false};
 #if PERLIN_API_REVISION >= 8
-        std::map<std::string,std::pair<std::string,abi::ServerRecipeSpec>> pluginRecipes;
+        std::map<std::string, std::pair<std::string, abi::ServerRecipeSpec>> pluginRecipes;
 #endif
         std::map<std::pair<uint64_t, uint32_t>, abi::FormKind> formKinds;
         bool started = false;

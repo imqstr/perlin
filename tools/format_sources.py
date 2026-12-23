@@ -17,6 +17,13 @@ EXCLUDED = {
     ROOT / "src/client/systems/text/JavaFont189.hpp",
     ROOT / "src/network/java/1.12.2/Java1122Sounds.hpp",
     ROOT / "src/network/java/1.8.9/JavaCreative189.hpp",
+    ROOT / "perlite/src/server/vanilla/CreativeCatalogData.hpp",
+    ROOT / "perlite/src/world/crafting/RecipeData.cpp",
+    ROOT / "perlite/src/world/level/levelgen/bedrock/BlockTraitsData.cpp",
+    ROOT / "perlite/src/world/level/levelgen/vanilla/BiomeData.cpp",
+    ROOT / "perlite/src/world/level/levelgen/vanilla/FeatureData.cpp",
+    ROOT / "perlite/src/world/level/levelgen/vanilla/OverworldShapeData.cpp",
+    ROOT / "perlite/src/world/loot/LootData.cpp",
 }
 EXCLUDED_DIRS = {".git", "build", "generated", "third_party", "thirdparty", "vendor", "fixtures"}
 

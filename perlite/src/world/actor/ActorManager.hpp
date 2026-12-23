@@ -28,11 +28,13 @@ namespace perlite {
     bool FallingFree(uint16_t id);
 
     namespace actorkind {
-        constexpr int Mob = 0, FallingBlock = 1, PrimedTnt = 2, ExperienceOrb = 3, Projectile = 4, Crystal = 5;
+        constexpr int Mob = 0, FallingBlock = 1, PrimedTnt = 2, ExperienceOrb = 3, Projectile = 4,
+                      Crystal = 5;
     }
 
     namespace projectile {
-        constexpr int Arrow = 0, Snowball = 1, Egg = 2, EnderPearl = 3, XpBottle = 4, DragonFireball = 5, Trident = 7, WindCharge = 8, SplashPotion = 9, LingeringPotion = 10, Firework = 11;
+        constexpr int Arrow = 0, Snowball = 1, Egg = 2, EnderPearl = 3, XpBottle = 4, DragonFireball = 5,
+                      Trident = 7, WindCharge = 8, SplashPotion = 9, LingeringPotion = 10, Firework = 11;
     }
 
     struct Mob {
@@ -49,14 +51,14 @@ namespace perlite {
         int goalTicks = 0;
         double goalX = 0, goalY = 0, goalZ = 0;
         bool hasGoal = false;
-        int apiNavigationTicks=0;
-        double apiGoalX=0, apiGoalY=0, apiGoalZ=0;
-        float apiNavigationSpeed=1;
+        int apiNavigationTicks = 0;
+        double apiGoalX = 0, apiGoalY = 0, apiGoalZ = 0;
+        float apiNavigationSpeed = 1;
         bool apiAiEnabled = true; // live plugin override, not persisted
         std::vector<navigation::Node> groundPath;
-        size_t pathIndex=0;
+        size_t pathIndex = 0;
         navigation::Node pathTarget{};
-        int pathRetryAge=0;
+        int pathRetryAge = 0;
         uint64_t target = 0;
         int unseenTicks = 0; // how long the target has been out of sight
         bool sees = false;   // the last sight check on the target
@@ -88,31 +90,34 @@ namespace perlite {
         float lastX = 0, lastY = 0, lastZ = 0, lastYaw = 0, lastHead = 0;
         uint64_t lastFlags = 0;
         uint64_t lastTarget = 0;
-        int size = -1;    // index into the type's size classes (slime, magma cube); -1 when it has none
-        int variant = -1; // the "variant" sent to clients (slime size, rabbit coat); -1 sends none
-        float maxHealth = 0;  // 0: the type's health
-        float damage = -1;    // attack damage for this mob's size; -1: the type's damage
+        int size = -1;          // index into the type's size classes (slime, magma cube); -1 when it has none
+        int variant = -1;       // the "variant" sent to clients (slime size, rabbit coat); -1 sends none
+        float maxHealth = 0;    // 0: the type's health
+        float damage = -1;      // attack damage for this mob's size; -1: the type's damage
         uint8_t shot = 0;       // projectile:: type, for projectiles
         bool stuck = false;     // an arrow in a block
         bool canPickup = false; // an arrow a survival player can take back
         int16_t pickupItem = 0; // actual ammunition item, defaulting to a plain arrow
         uint16_t pickupMeta = 0;
         std::shared_ptr<ItemStack> carriedItem; // thrown trident, retaining all item NBT
-        std::string projectileOwner; // persistent account identity for reconnects
+        std::string projectileOwner;            // persistent account identity for reconnects
         float fixedDamage = 0.0f;
         int loyalty = 0, impaling = 0, pierceRemaining = 0;
         bool returning = false, spent = false;
         std::vector<uint64_t> pierced;
         int rocketLifetime = 0, rocketStars = 0;
-        bool crit = false;      // a fully drawn arrow
-        int16_t held = 0;       // item network id in the main hand (skeleton's bow), 0 for none
+        bool crit = false;        // a fully drawn arrow
+        int16_t held = 0;         // item network id in the main hand (skeleton's bow), 0 for none
         float arrowDamage = 2.0f; // an arrow's damage per block/tick of speed (Power raises it)
         int punch = 0;            // Punch level: extra knockback
         bool flame = false;       // sets what it hits on fire
-        struct Status { int amplifier = 0, remaining = 0; uint64_t owner = 0; };
-        std::unordered_map<int,Status> status;
-        bool inGrid = false;      // listed in the entity grid, under gridCell
-        bool kicked = false;      // pushed by an explosion this tick: the client gets the new motion
+        struct Status {
+            int amplifier = 0, remaining = 0;
+            uint64_t owner = 0;
+        };
+        std::unordered_map<int, Status> status;
+        bool inGrid = false; // listed in the entity grid, under gridCell
+        bool kicked = false; // pushed by an explosion this tick: the client gets the new motion
         int64_t gridCell = 0;
         // The ender dragon: its phase (dragonphase::), ticks in it, the node it flies to, how many
         // times it breathed on the podium, the damage taken while sitting and the crystal healing it.
@@ -127,46 +132,58 @@ namespace perlite {
     };
 
     namespace dragonphase {
-        constexpr int Holding = 0, Strafe = 1, LandingApproach = 2, Landing = 3, Scanning = 4, Roaring = 5, Flaming = 6,
-                      Takeoff = 7, Charging = 8, Dying = 9, Hover = 10;
+        constexpr int Holding = 0, Strafe = 1, LandingApproach = 2, Landing = 3, Scanning = 4, Roaring = 5,
+                      Flaming = 6, Takeoff = 7, Charging = 8, Dying = 9, Hover = 10;
     }
 
     class ActorManager {
     public:
         // The entities of one dimension.
         ActorManager(Server& server, int dimension);
-        int Dimension() const { return dimension; }
+        int Dimension() const {
+            return dimension;
+        }
 
         void Tick();
-        struct SpawnAppearance { float yaw=0, pitch=0; bool baby=false; std::string name; };
+        struct SpawnAppearance {
+            float yaw = 0, pitch = 0;
+            bool baby = false;
+            std::string name;
+        };
         Mob* Spawn(const std::string& identifier, double x, double y, double z, bool persistent = true,
                    const SpawnAppearance* appearance = nullptr);
         Mob* SpawnFallingBlock(double x, double y, double z, uint16_t block);
         Mob* SpawnPrimedTnt(double x, double y, double z, int fuse);
         // A projectile flying from (x, y, z) at the given velocity (blocks per tick). The owner is the
         // runtime id of the player or mob that shot or threw it.
-        Mob* SpawnProjectile(int type, double x, double y, double z, double vx, double vy, double vz, uint64_t owner,
-                             bool pickup = true, const ItemStack* ammunition = nullptr);
+        Mob* SpawnProjectile(int type, double x, double y, double z, double vx, double vy, double vz,
+                             uint64_t owner, bool pickup = true, const ItemStack* ammunition = nullptr);
         static const MobDef* ProjectileDef(int type);
         void Explosion(double x, double y, double z, float power, uint64_t source, bool breakBlocks = true);
         // An explosion that goes off with the rest of this tick's (crystals set each other off).
-        void QueueExplosion(double x, double y, double z, float power, uint64_t source, bool breakBlocks = true);
+        void QueueExplosion(double x, double y, double z, float power, uint64_t source,
+                            bool breakBlocks = true);
         Mob* SpawnCrystal(double x, double y, double z, bool showBase);
         Mob* SpawnDragon(double x, double y, double z);
         // Points a crystal's beam at a block, or turns it off.
         void SetBeam(Mob& crystal, bool on, int x = 0, int y = 0, int z = 0);
         // Blows a crystal up (hit by anything, or by an explosion).
         void DestroyCrystal(Mob& crystal, Session* by);
-        static bool IsDragon(const Mob& m) { return m.dragon; }
+        static bool IsDragon(const Mob& m) {
+            return m.dragon;
+        }
         // A lingering cloud of dragon's breath: harms the players in it.
-        void BreathCloud(double x, double y, double z, float radius, int duration, float growth, uint64_t owner);
+        void BreathCloud(double x, double y, double z, float radius, int duration, float growth,
+                         uint64_t owner);
         bool Kill(uint64_t id);
         // Puts a slime or magma cube in a size class (index into its type's sizes) and redraws it.
         void SetSize(Mob& m, int size);
         bool Remove(uint64_t id);
         bool Damage(uint64_t id, float amount);
         void Moved(Mob& m);
-        void RefreshMetadata(Mob& m) { NotifyAnimal(m); }
+        void RefreshMetadata(Mob& m) {
+            NotifyAnimal(m);
+        }
         int KillAll(const std::string& identifier);
         void Show(Session& to) const;
         void Hide(Session& to) const;
@@ -176,8 +193,12 @@ namespace perlite {
         nbt::Value SavePersistent() const;
         bool LoadPersistent(const nbt::Value& root);
         Mob* Find(uint64_t id);
-        const std::list<Mob>& All() const { return mobs; }
-        size_t Count() const { return mobs.size(); }
+        const std::list<Mob>& All() const {
+            return mobs;
+        }
+        size_t Count() const {
+            return mobs.size();
+        }
         void OnChunkReady(int chunkX, int chunkZ);
         static uint64_t Flags(const Mob& m);
 
@@ -187,9 +208,9 @@ namespace perlite {
         void TickAnimal(Mob& m);
         bool AnimalGoal(Mob& m);
         void InitAnimal(Mob& m);
-        void DropAnimalItem(Mob& m,const std::string& item,int count);
+        void DropAnimalItem(Mob& m, const std::string& item, int count);
         void NotifyAnimal(Mob& m);
-        void Navigate(Mob& m,double& x,double& y,double& z);
+        void Navigate(Mob& m, double& x, double& y, double& z);
         void Broadcast(Mob& m, bool force);
         void Die(Mob& m, Session* killer);
         void NaturalSpawns();
@@ -220,8 +241,10 @@ namespace perlite {
         void DragonHurt(Mob& m, float damage, double fromX, double fromZ, Session* by);
         void DragonHoldingTarget(Mob& m);
         void TickClouds();
-        bool ApplyPotion(Session& player, int meta, double durationScale, double instantScale, uint64_t owner, double x, double z);
-        bool ApplyMobPotion(Mob& target, int meta, double durationScale, double instantScale, Session* shooter, double x, double z);
+        bool ApplyPotion(Session& player, int meta, double durationScale, double instantScale, uint64_t owner,
+                         double x, double z);
+        bool ApplyMobPotion(Mob& target, int meta, double durationScale, double instantScale,
+                            Session* shooter, double x, double z);
         void TickMobEffects(Mob& target);
         struct Cloud {
             double x = 0, y = 0, z = 0;
@@ -229,7 +252,7 @@ namespace perlite {
             int ticks = 0, duration = 600;
             uint64_t owner = 0;
             int potion = -1; // -1 is the pre-existing dragon breath cloud.
-            std::unordered_map<uint64_t,int> nextEffect;
+            std::unordered_map<uint64_t, int> nextEffect;
         };
         std::vector<Cloud> clouds;
         const MobDef* dragonDef = nullptr;
@@ -262,12 +285,15 @@ namespace perlite {
             std::unique_ptr<std::atomic<int8_t>[]> states;
             size_t capacity = 0;
             void Reset(const std::vector<Blast>& blasts);
-            void Clear() { sx = sy = sz = 0; }
+            void Clear() {
+                sx = sy = sz = 0;
+            }
             std::atomic<int8_t>* At(int bx, int by, int bz) const {
                 const int ix = bx - ox, iy = by - oy, iz = bz - oz;
                 if (ix < 0 || iy < 0 || iz < 0 || ix >= sx || iy >= sy || iz >= sz)
                     return nullptr;
-                return &states[(static_cast<size_t>(iy) * static_cast<size_t>(sz) + static_cast<size_t>(iz)) * static_cast<size_t>(sx) +
+                return &states[(static_cast<size_t>(iy) * static_cast<size_t>(sz) + static_cast<size_t>(iz)) *
+                                   static_cast<size_t>(sx) +
                                static_cast<size_t>(ix)];
             }
         };
@@ -282,7 +308,7 @@ namespace perlite {
         std::unordered_map<int64_t, std::vector<Mob*>> grid;
         int effectsThisTick = 0;
         int fuseSoundsThisTick = 0;
-        int navigationBudget=0;
+        int navigationBudget = 0;
         std::vector<Session*> tickPlayers; // the overworld's players, taken at the start of a tick
         bool ticking = false;
         std::unordered_set<uint64_t> spawnedChunks;

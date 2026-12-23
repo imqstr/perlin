@@ -16,7 +16,8 @@ namespace perlite::bedrock {
 
     // Block ids the generator uses, resolved once from the block catalog.
     struct GenBlocks {
-        uint16_t air = 0, stone, deepslate, water, lava, bedrock, copperOre, rawCopper, granite, deepslateIronOre, rawIron, tuff;
+        uint16_t air = 0, stone, deepslate, water, lava, bedrock, copperOre, rawCopper, granite,
+                 deepslateIronOre, rawIron, tuff;
         static const GenBlocks& Get();
     };
 
@@ -30,33 +31,43 @@ namespace perlite::bedrock {
     struct ProtoChunk {
         int x = 0, z = 0;
         int minY = -64, height = 384;
-        std::vector<uint16_t> blocks;  // (y - minY) * 256 + (lz << 4 | lx)
+        std::vector<uint16_t> blocks; // (y - minY) * 256 + (lz << 4 | lx)
         std::array<int16_t, 256> tops{};
         std::vector<FluidTick> fluidTicks;
-        ProtoChunk(int x, int z, int minY, int height) : x(x), z(z), minY(minY), height(height), blocks(static_cast<size_t>(height) * 256, 0) {
+        ProtoChunk(int x, int z, int minY, int height)
+            : x(x), z(z), minY(minY), height(height), blocks(static_cast<size_t>(height) * 256, 0) {
             tops.fill(static_cast<int16_t>(minY));
         }
         uint16_t Get(int lx, int y, int lz) const {
-            return y < minY || y >= minY + height ? 0 : blocks[static_cast<size_t>(y - minY) * 256 + static_cast<size_t>((lz << 4) | lx)];
+            return y < minY || y >= minY + height
+                       ? 0
+                       : blocks[static_cast<size_t>(y - minY) * 256 + static_cast<size_t>((lz << 4) | lx)];
         }
         void Set(int lx, int y, int lz, uint16_t b) {
             if (y < minY || y >= minY + height)
                 return;
             blocks[static_cast<size_t>(y - minY) * 256 + static_cast<size_t>((lz << 4) | lx)] = b;
         }
-        int MinX() const { return x * 16; }
-        int MinZ() const { return z * 16; }
+        int MinX() const {
+            return x * 16;
+        }
+        int MinZ() const {
+            return z * 16;
+        }
     };
 
     struct Corner {
-        float main = 0, noodle = 1, noodleThickness = 1, noodleRidgeA = 1, noodleRidgeB = 1, veinToggle = 1, veinA = 1, veinB = 1;
+        float main = 0, noodle = 1, noodleThickness = 1, noodleRidgeA = 1, noodleRidgeB = 1, veinToggle = 1,
+              veinA = 1, veinB = 1;
     };
 
     // Corners of one chunk's 4x4 cell columns (the west and north faces of its cells).
     struct CornerColumns {
-        std::vector<Corner> corners;  // ((cz * 4 + cx) * levels + cy)
+        std::vector<Corner> corners; // ((cz * 4 + cx) * levels + cy)
         int levels = 0;
-        const Corner* Column(int cx, int cz) const { return corners.data() + static_cast<size_t>((cz * 4 + cx) * levels); }
+        const Corner* Column(int cx, int cz) const {
+            return corners.data() + static_cast<size_t>((cz * 4 + cx) * levels);
+        }
     };
 
     // The 5x5 corner columns a chunk interpolates between: its own and the first column of its east, south and
@@ -64,9 +75,11 @@ namespace perlite::bedrock {
     struct NoiseChunk {
         std::vector<Corner> corners;
         int sizeY = 0;
-        static NoiseChunk Assemble(const CornerColumns& own, const CornerColumns& east, const CornerColumns& south,
-                                   const CornerColumns& southEast);
-        const Corner& At(int cx, int cy, int cz) const { return corners[static_cast<size_t>((cz * 5 + cx) * sizeY + cy)]; }
+        static NoiseChunk Assemble(const CornerColumns& own, const CornerColumns& east,
+                                   const CornerColumns& south, const CornerColumns& southEast);
+        const Corner& At(int cx, int cy, int cz) const {
+            return corners[static_cast<size_t>((cz * 5 + cx) * sizeY + cy)];
+        }
     };
 
     class BufferNoises {
@@ -78,7 +91,8 @@ namespace perlite::bedrock {
         NormalNoise noodle, noodleThickness, noodleRidgeA, noodleRidgeB, veininess, veinA, veinB;
     };
 
-    CornerColumns MakeCornerColumns(const BedrockTerrain& terrain, const BufferNoises& noises, int chunkX, int chunkZ);
+    CornerColumns MakeCornerColumns(const BedrockTerrain& terrain, const BufferNoises& noises, int chunkX,
+                                    int chunkZ);
 
     // Preliminary surface heights by quart, as the aquifer reads them around a chunk.
     using SurfaceAt = std::function<int(int quartX, int quartZ)>;
@@ -93,13 +107,16 @@ namespace perlite::bedrock {
     public:
         TerrainFill(const PositionalFactory& root, const GenBlocks& blocks);
         // Fills chunk (all air) from the noise; returns the fluid ticks the aquifer asks for.
-        void Run(const BedrockTerrain& terrain, const NoiseChunk& noise, ProtoChunk& chunk, const SurfaceAt& surface) const;
-        const AquiferNoises& Aquifer() const { return aquifer; }
+        void Run(const BedrockTerrain& terrain, const NoiseChunk& noise, ProtoChunk& chunk,
+                 const SurfaceAt& surface) const;
+        const AquiferNoises& Aquifer() const {
+            return aquifer;
+        }
 
     private:
         uint16_t DefaultBlock(int x, int y, int z) const;
-        uint16_t VeinBlock(float veininess, const std::function<std::pair<float, float>()>& ridges, int x, int y, int z,
-                           uint16_t fallback) const;
+        uint16_t VeinBlock(float veininess, const std::function<std::pair<float, float>()>& ridges, int x,
+                           int y, int z, uint16_t fallback) const;
         struct Vein {
             int minY, maxY;
             uint16_t ore, raw, filler;
@@ -121,7 +138,8 @@ namespace perlite::bedrock {
             float barrier;
             bool scheduleTick;
         };
-        AquiferSampler(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface, int chunkX, int chunkZ);
+        AquiferSampler(const AquiferNoises& noises, const BedrockTerrain& terrain, const SurfaceAt& surface,
+                       int chunkX, int chunkZ);
         int DryAbove();
         Substance At(int x, int y, int z);
 

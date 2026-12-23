@@ -19,7 +19,8 @@ namespace perlite {
             v = 0;
             for (int shift = 0; shift < 35 && at < in.size(); shift += 7) {
                 const uint8_t b = in[at++];
-                if (shift == 28 && (b & 0xF0)) return false;
+                if (shift == 28 && (b & 0xF0))
+                    return false;
                 v |= static_cast<uint32_t>(b & 0x7F) << shift;
                 if (!(b & 0x80))
                     return true;
@@ -65,14 +66,16 @@ namespace perlite {
     bool BatchCodec::Open(std::span<const uint8_t> wire, std::vector<uint8_t>& content) const {
         content.clear();
         if (!compression) {
-            if(wire.size()>kMaxInflated)return false;
+            if (wire.size() > kMaxInflated)
+                return false;
             content.assign(wire.begin(), wire.end());
             return true;
         }
         if (wire.empty())
             return false;
         if (wire[0] == 0xFF) {
-            if(wire.size()-1>kMaxInflated)return false;
+            if (wire.size() - 1 > kMaxInflated)
+                return false;
             content.assign(wire.begin() + 1, wire.end());
             return true;
         }
@@ -80,32 +83,44 @@ namespace perlite {
             return false;
         // Bound output while inflating, rather than allocating an arbitrarily large
         // heap buffer first. The callback returns zero as soon as the cap is exceeded.
-        size_t consumed=wire.size()-1;
-        auto append=[](const void* bytes,int len,void* user)->int {
-            auto& buffer=*static_cast<std::vector<uint8_t>*>(user);
-            if(len<0||static_cast<size_t>(len)>kMaxInflated-buffer.size())return 0;
-            const auto* data=static_cast<const uint8_t*>(bytes);
-            buffer.insert(buffer.end(),data,data+len);return 1;
+        size_t consumed = wire.size() - 1;
+        auto append = [](const void* bytes, int len, void* user) -> int {
+            auto& buffer = *static_cast<std::vector<uint8_t>*>(user);
+            if (len < 0 || static_cast<size_t>(len) > kMaxInflated - buffer.size())
+                return 0;
+            const auto* data = static_cast<const uint8_t*>(bytes);
+            buffer.insert(buffer.end(), data, data + len);
+            return 1;
         };
-        const bool ok=tinfl_decompress_mem_to_callback(wire.data()+1,&consumed,append,&content,0)!=0;
-        if(!ok||consumed!=wire.size()-1){content.clear();return false;}
+        const bool ok =
+            tinfl_decompress_mem_to_callback(wire.data() + 1, &consumed, append, &content, 0) != 0;
+        if (!ok || consumed != wire.size() - 1) {
+            content.clear();
+            return false;
+        }
         return true;
     }
 
     bool BatchCodec::Split(std::span<const uint8_t> content, const PacketFn& fn) {
         // Validate the entire frame before dispatching anything. A malformed final
         // packet must not partially apply movement or inventory actions in that frame.
-        auto parse=[&](bool dispatch){
-            size_t at=0;
-            while(at<content.size()){
-                uint32_t len=0;if(!GetVar(content,at,len)||len==0||len>content.size()-at)return false;
-                const auto packet=content.subspan(at,len);size_t h=0;uint32_t header=0;
-                if(!GetVar(packet,h,header))return false;
-                if(dispatch)fn(header&0x3FF,packet.subspan(h));
-                at+=len;
+        auto parse = [&](bool dispatch) {
+            size_t at = 0;
+            while (at < content.size()) {
+                uint32_t len = 0;
+                if (!GetVar(content, at, len) || len == 0 || len > content.size() - at)
+                    return false;
+                const auto packet = content.subspan(at, len);
+                size_t h = 0;
+                uint32_t header = 0;
+                if (!GetVar(packet, h, header))
+                    return false;
+                if (dispatch)
+                    fn(header & 0x3FF, packet.subspan(h));
+                at += len;
             }
             return true;
         };
-        return parse(false)&&parse(true);
+        return parse(false) && parse(true);
     }
 }

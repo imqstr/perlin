@@ -173,10 +173,10 @@ namespace perlite::vanilla {
 
     struct DfChunkGrid::Layer {
         const DfNode* node = nullptr;
-        int nx = 0, ny = 0;  // corners along x/z and y
+        int nx = 0, ny = 0; // corners along x/z and y
         int cellXz = 4, cellY = 8;
         bool usable = false;
-        std::vector<float> corners;  // [x][z][y]
+        std::vector<float> corners; // [x][z][y]
 
         float At(int ix, int iy, int iz) const {
             return corners[static_cast<size_t>((ix * nx + iz) * ny + iy)];
@@ -190,8 +190,8 @@ namespace perlite::vanilla {
             const float tx = static_cast<float>(fx) / static_cast<float>(cellXz),
                         ty = static_cast<float>(fy) / static_cast<float>(cellY),
                         tz = static_cast<float>(fz) / static_cast<float>(cellXz);
-            const float c[8] = {At(ix, iy, iz),         At(ix + 1, iy, iz),         At(ix, iy + 1, iz),
-                                At(ix + 1, iy + 1, iz), At(ix, iy, iz + 1),         At(ix + 1, iy, iz + 1),
+            const float c[8] = {At(ix, iy, iz),         At(ix + 1, iy, iz),        At(ix, iy + 1, iz),
+                                At(ix + 1, iy + 1, iz), At(ix, iy, iz + 1),        At(ix + 1, iy, iz + 1),
                                 At(ix, iy + 1, iz + 1), At(ix + 1, iy + 1, iz + 1)};
             return Trilinear(c, tx, ty, tz);
         }
@@ -213,7 +213,9 @@ namespace perlite::vanilla {
         layer->node = node;
         layer->cellXz = node->cellXz;
         layer->cellY = node->cellY;
-        const auto aligned = [](int v, int step) { return step > 0 && v % step == 0; };
+        const auto aligned = [](int v, int step) {
+            return step > 0 && v % step == 0;
+        };
         layer->usable = aligned(16, node->cellXz) && aligned(bx, node->cellXz) && aligned(bz, node->cellXz) &&
                         aligned(height, node->cellY) && aligned(minY, node->cellY);
         if (layer->usable) {
@@ -447,11 +449,12 @@ namespace perlite::vanilla {
         case O::NetherDensity:
             return netherDensity->At(x, y, z);
         case O::EndDensity:
-            return endDensity->At(x,y,z);
+            return endDensity->At(x, y, z);
         case O::LegacyEndIslands:
-            return (endDensity->IslandHeight(x/8,z/8)-8.0f)/128.0f;
+            return (endDensity->IslandHeight(x / 8, z / 8) - 8.0f) / 128.0f;
         case O::Slice:
-            return in[0]->Eval(axis == 0 ? fromCoordinate : x, axis == 1 ? fromCoordinate : y, axis == 2 ? fromCoordinate : z);
+            return in[0]->Eval(axis == 0 ? fromCoordinate : x, axis == 1 ? fromCoordinate : y,
+                               axis == 2 ? fromCoordinate : z);
         case O::DistanceToPoint: {
             const float dx = static_cast<float>(point[0] - x), dy = static_cast<float>(point[1] - y),
                         dz = static_cast<float>(point[2] - z);
@@ -473,13 +476,17 @@ namespace perlite::vanilla {
             float offs = -100.0f;
             for (int xo = -12; xo <= 12; xo++)
                 for (int zo = -12; zo <= 12; zo++) {
-                    const int64_t tx = static_cast<int64_t>(chunkX + xo), tz = static_cast<int64_t>(chunkZ + zo);
+                    const int64_t tx = static_cast<int64_t>(chunkX + xo),
+                                  tz = static_cast<int64_t>(chunkZ + zo);
                     if (tx * tx + tz * tz <= 4096 ||
                         !(simplex->Get(static_cast<double>(tx), static_cast<double>(tz)) < -0.9f))
                         continue;
-                    const float size =
-                        std::fmod(std::abs(static_cast<float>(tx)) * 3439.0f + std::abs(static_cast<float>(tz)) * 147.0f, 13.0f) + 9.0f;
-                    const float xd = static_cast<float>(subX - xo * 2), zd = static_cast<float>(subZ - zo * 2);
+                    const float size = std::fmod(std::abs(static_cast<float>(tx)) * 3439.0f +
+                                                     std::abs(static_cast<float>(tz)) * 147.0f,
+                                                 13.0f) +
+                                       9.0f;
+                    const float xd = static_cast<float>(subX - xo * 2),
+                                zd = static_cast<float>(subZ - zo * 2);
                     float v = 100.0f - std::sqrt(xd * xd + zd * zd) * size;
                     v = std::clamp(v, -100.0f, 80.0f);
                     offs = std::max(offs, v);
@@ -511,7 +518,9 @@ namespace perlite::vanilla {
         return next.fetch_add(1);
     }
 
-    DensityGraph::~DensityGraph() { g_graphEpoch.fetch_add(1, std::memory_order_acq_rel); }
+    DensityGraph::~DensityGraph() {
+        g_graphEpoch.fetch_add(1, std::memory_order_acq_rel);
+    }
 
     DensityGraph::DensityGraph(const DataPack& p, int64_t worldSeed, bool legacyRandom)
         : pack(p), seed(worldSeed), legacy(legacyRandom) {
@@ -633,7 +642,9 @@ namespace perlite::vanilla {
         if (v.IsString())
             return Load(v.text);
         const std::string type = Strip(v["type"].String());
-        const auto child = [&](const char* key) { return Build(v[key]); };
+        const auto child = [&](const char* key) {
+            return Build(v[key]);
+        };
         const auto f = [&](const char* key, double fallback = 0.0) {
             return static_cast<float>(v[key].Number(fallback));
         };
@@ -745,7 +756,10 @@ namespace perlite::vanilla {
             for (size_t i = 0; i < 3 && i < v["point"].items.size(); i++)
                 node->point[i] = static_cast<int>(v["point"].items[i].Int());
             const std::string metric = v["metric"].String();
-            node->metric = metric == "euclidean_squared" ? 1 : metric == "manhattan" ? 2 : metric == "chebyshev" ? 3 : 0;
+            node->metric = metric == "euclidean_squared" ? 1
+                           : metric == "manhattan"       ? 2
+                           : metric == "chebyshev"       ? 3
+                                                         : 0;
         } else if (type == "end_outer_islands") {
             node->op = O::EndIslands;
             WorldRandom r = WorldRandom::Legacy(seed);

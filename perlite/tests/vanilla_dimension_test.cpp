@@ -15,7 +15,13 @@
 
 using namespace perlite;
 
-#define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); return 1; } } while (0)
+#define CHECK(c)                                                                                             \
+    do {                                                                                                     \
+        if (!(c)) {                                                                                          \
+            std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c);                                          \
+            return 1;                                                                                        \
+        }                                                                                                    \
+    } while (0)
 
 namespace {
     void Load(ChunkManager& chunks, int x0, int z0, int x1, int z1) {
@@ -35,7 +41,8 @@ namespace {
 int main(int argc, char** argv) {
     const std::string dir = argc > 1 ? argv[1] : "resources";
     std::string error;
-    if (!BlockCatalog::Instance().Load(BlockCatalog::FindFile(dir, "block_states.json"), BlockCatalog::FindFile(dir, "block_destroy.tsv"), error)) {
+    if (!BlockCatalog::Instance().Load(BlockCatalog::FindFile(dir, "block_states.json"),
+                                       BlockCatalog::FindFile(dir, "block_destroy.tsv"), error)) {
         std::printf("block data: %s\n", error.c_str());
         return 1;
     }
@@ -73,7 +80,8 @@ int main(int argc, char** argv) {
             for (int z = -32; z < 32; z++)
                 for (int y = 1; y < 127; y++)
                     count[reg.Name(chunks.GetBlock(x, y, z))]++;
-        for (const char* name : {"minecraft:quartz_ore", "minecraft:nether_gold_ore", "minecraft:glowstone", "minecraft:magma"}) {
+        for (const char* name : {"minecraft:quartz_ore", "minecraft:nether_gold_ore", "minecraft:glowstone",
+                                 "minecraft:magma"}) {
             std::printf("nether: %s %d\n", name, count[name]);
             CHECK(count[name] > 0);
         }

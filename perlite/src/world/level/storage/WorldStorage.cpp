@@ -21,7 +21,8 @@ namespace perlite {
             size_t start = 0;
             while (start <= text.size()) {
                 const size_t comma = text.find(',', start);
-                std::string item = text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+                std::string item =
+                    text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
                 if (!item.empty())
                     out.push_back(std::move(item));
                 if (comma == std::string::npos)
@@ -41,7 +42,8 @@ namespace perlite {
                 const std::string block = l["block_name"].String();
                 if (block.empty())
                     continue;
-                out += (out.empty() ? "" : ",") + block + "*" + std::to_string(std::max<int64_t>(1, l["count"].Int(1)));
+                out += (out.empty() ? "" : ",") + block + "*" +
+                       std::to_string(std::max<int64_t>(1, l["count"].Int(1)));
             }
             return out;
         }
@@ -104,7 +106,8 @@ namespace perlite {
                 indices.fill(0);
                 return true;
             }
-            if (bits != 1 && bits != 2 && bits != 3 && bits != 4 && bits != 5 && bits != 6 && bits != 8 && bits != 16)
+            if (bits != 1 && bits != 2 && bits != 3 && bits != 4 && bits != 5 && bits != 6 && bits != 8 &&
+                bits != 16)
                 return false;
             const int perWord = 32 / bits;
             const int words = (kCells + perWord - 1) / perWord;
@@ -158,8 +161,9 @@ namespace perlite {
                     else if (v.type == nbt::String)
                         states.emplace_back(key, v.text);
                 }
-            std::sort(states.begin(), states.end(),
-                      [](const auto& a, const auto& b) { return a.first < b.first; });
+            std::sort(states.begin(), states.end(), [](const auto& a, const auto& b) {
+                return a.first < b.first;
+            });
             return BlockRegistry::Instance().Intern(name, std::move(states));
         }
 
@@ -217,7 +221,9 @@ namespace perlite {
                 saveQueue.push_back(key);
             if (!saver.joinable()) {
                 saverStopping = false;
-                saver = std::thread([this] { SaverLoop(); });
+                saver = std::thread([this] {
+                    SaverLoop();
+                });
             }
         }
         saveWake.notify_one();
@@ -243,7 +249,9 @@ namespace perlite {
                     saveIdle.notify_all();
                     continue;
                 }
-                saveWake.wait(lock, [&] { return saverStopping || !saveQueue.empty(); });
+                saveWake.wait(lock, [&] {
+                    return saverStopping || !saveQueue.empty();
+                });
                 if (saveQueue.empty())
                     return;
                 key = saveQueue.front();
@@ -273,7 +281,9 @@ namespace perlite {
         std::unique_lock lock(saveMutex);
         if (!saver.joinable())
             return;
-        saveIdle.wait(lock, [&] { return saveQueue.empty() && savesInFlight == 0; });
+        saveIdle.wait(lock, [&] {
+            return saveQueue.empty() && savesInFlight == 0;
+        });
     }
 
     bool WorldStorage::Flush(std::string* error) {
@@ -316,8 +326,8 @@ namespace perlite {
             storage(liquid->data(), BlockRegistry::kAir);
     }
 
-    bool WorldStorage::DecodeSubChunk(std::string_view d, uint16_t* cells, uint16_t& uniform,
-                                      bool& isUniform, uint16_t* liquid, bool* hasLiquid) {
+    bool WorldStorage::DecodeSubChunk(std::string_view d, uint16_t* cells, uint16_t& uniform, bool& isUniform,
+                                      uint16_t* liquid, bool* hasLiquid) {
         if (hasLiquid)
             *hasLiquid = false;
         if (d.empty())
@@ -330,7 +340,8 @@ namespace perlite {
                 return false;
             layers = static_cast<uint8_t>(d[at++]);
             if (format == 9) {
-                if (at >= d.size()) return false;
+                if (at >= d.size())
+                    return false;
                 ++at;
             }
         } else if (format != 1) {
@@ -341,7 +352,8 @@ namespace perlite {
             isUniform = true;
             return at == d.size();
         }
-        if (layers > 2) return false;
+        if (layers > 2)
+            return false;
         // One paletted storage; a single-entry palette leaves the cells untouched.
         const auto storage = [&](uint16_t* out, uint16_t& single, bool& isSingle) {
             std::array<uint16_t, kCells> indices{};
@@ -352,7 +364,8 @@ namespace perlite {
             // older Perlite saves wrote a LE32 length of one even at zero bits.
             uint32_t count = 1;
             if (bits != 0 || (at + 4 <= d.size() && GetLe32(d, at) == 1)) {
-                if (at + 4 > d.size()) return false;
+                if (at + 4 > d.size())
+                    return false;
                 count = GetLe32(d, at);
                 at += 4;
             }
@@ -363,14 +376,19 @@ namespace perlite {
             for (uint32_t i = 0; i < count; i++) {
                 nbt::Value entry;
                 size_t used = 0;
-                const std::span<const uint8_t> rest(reinterpret_cast<const uint8_t*>(d.data()) + at, d.size() - at);
+                const std::span<const uint8_t> rest(reinterpret_cast<const uint8_t*>(d.data()) + at,
+                                                    d.size() - at);
                 if (!nbt::Read(rest, nbt::Encoding::LittleEndian, entry, nullptr, &used))
                     return false;
-                if (used == 0 || entry.type != nbt::Compound || entry.String("name").empty()) return false;
+                if (used == 0 || entry.type != nbt::Compound || entry.String("name").empty())
+                    return false;
                 at += used;
                 palette.push_back(BlockFromPalette(entry));
             }
-            if (std::any_of(indices.begin(), indices.end(), [&](uint16_t idx) { return idx >= palette.size(); })) return false;
+            if (std::any_of(indices.begin(), indices.end(), [&](uint16_t idx) {
+                    return idx >= palette.size();
+                }))
+                return false;
             if (palette.size() == 1) {
                 isSingle = true;
                 single = palette[0];
@@ -379,7 +397,8 @@ namespace perlite {
             isSingle = false;
             for (int i = 0; i < kCells; i++) {
                 const uint16_t idx = indices[static_cast<size_t>(i)];
-                if (out) out[i] = palette[idx];
+                if (out)
+                    out[i] = palette[idx];
             }
             return true;
         };
@@ -388,9 +407,12 @@ namespace perlite {
         if (layers == 2) {
             uint16_t single = 0;
             bool isSingle = false;
-            if (!storage(liquid, single, isSingle)) return false;
-            if (isSingle && liquid) std::fill(liquid, liquid + kCells, single);
-            if (hasLiquid) *hasLiquid = !isSingle || single != BlockRegistry::kAir;
+            if (!storage(liquid, single, isSingle))
+                return false;
+            if (isSingle && liquid)
+                std::fill(liquid, liquid + kCells, single);
+            if (hasLiquid)
+                *hasLiquid = !isSingle || single != BlockRegistry::kAir;
         }
         return at == d.size();
     }
@@ -427,7 +449,8 @@ namespace perlite {
             bool isUniform = false;
             bool hasLiquid = false;
             if (!DecodeSubChunk(value, cells.data(), uniform, isUniform, liquidCells.data(), &hasLiquid)) {
-                LogWarn("Invalid subchunk storage in chunk " + std::to_string(pos.x) + "," + std::to_string(pos.z) + " section " + std::to_string(yIndex));
+                LogWarn("Invalid subchunk storage in chunk " + std::to_string(pos.x) + "," +
+                        std::to_string(pos.z) + " section " + std::to_string(yIndex));
                 out.FillSection(section, BlockRegistry::kAir);
                 out.SetLiquidSection(section, nullptr);
                 continue;
@@ -438,9 +461,9 @@ namespace perlite {
             else
                 out.SetSection(section, cells.data());
         }
-        if (db.Get(ChunkKey(dimension, pos, kTagData3D), value) &&
-            !DecodeBiomeData(value, dimension, out))
-            LogWarn("Invalid Data3D biome storage in chunk " + std::to_string(pos.x) + "," + std::to_string(pos.z));
+        if (db.Get(ChunkKey(dimension, pos, kTagData3D), value) && !DecodeBiomeData(value, dimension, out))
+            LogWarn("Invalid Data3D biome storage in chunk " + std::to_string(pos.x) + "," +
+                    std::to_string(pos.z));
         return true;
     }
 
@@ -448,7 +471,8 @@ namespace perlite {
         // The 512-byte heightmap is followed by one paletted biome storage per subchunk.
         // BDS uses 0xFF to repeat the previous section and can mark storage headers as
         // runtime palettes (low bit 1). Preserve every cell; do not coarsen to quarts.
-        if (value.size() <= 512) return false;
+        if (value.size() <= 512)
+            return false;
         const DimensionRange range = RangeOf(dimension);
         size_t at = 512;
         std::array<uint16_t, kCells> indices{};
@@ -456,27 +480,35 @@ namespace perlite {
         std::vector<std::array<uint8_t, kCells>> sections;
         sections.reserve(range.SectionCount());
         for (int s = 0; s < range.SectionCount(); ++s) {
-            if (at >= value.size()) return false;
+            if (at >= value.size())
+                return false;
             if (static_cast<uint8_t>(value[at]) == 0xFF) {
-                if (sections.empty()) return false;
+                if (sections.empty())
+                    return false;
                 ++at;
                 sections.push_back(sections.back());
                 continue;
             }
             int bits = 0;
-            if (!ReadIndices(value, at, indices, bits)) return false;
-            if (at + 4 > value.size()) return false;
+            if (!ReadIndices(value, at, indices, bits))
+                return false;
+            if (at + 4 > value.size())
+                return false;
             const uint32_t n = bits == 0 ? 1 : GetLe32(value, at);
-            if (bits != 0) at += 4;
-            if (n == 0 || n > 256 || n > (value.size() - at) / 4) return false;
+            if (bits != 0)
+                at += 4;
+            if (n == 0 || n > 256 || n > (value.size() - at) / 4)
+                return false;
             std::array<uint8_t, 256> ids{};
             for (uint32_t i = 0; i < n; ++i, at += 4) {
                 const auto id = GetLe32(value, at);
-                if (id > 255) return false;
+                if (id > 255)
+                    return false;
                 ids[i] = static_cast<uint8_t>(id);
             }
             for (int i = 0; i < kCells; ++i) {
-                if (indices[i] >= n) return false;
+                if (indices[i] >= n)
+                    return false;
                 decoded[i] = ids[indices[i]];
             }
             sections.push_back(decoded);
@@ -605,10 +637,12 @@ namespace perlite {
                 const size_t star = item.find('*');
                 const std::string block = item.substr(0, star);
                 const std::string count = star == std::string::npos ? "1" : item.substr(star + 1);
-                text += std::string(first ? "" : ",") + "{\"block_name\":\"" + block + "\",\"count\":" + count + "}";
+                text += std::string(first ? "" : ",") + "{\"block_name\":\"" + block +
+                        "\",\"count\":" + count + "}";
                 first = false;
             }
-            text += "],\"encoding_version\":6,\"structure_options\":null,\"world_version\":\"version.post_1_18\"}\n";
+            text +=
+                "],\"encoding_version\":6,\"structure_options\":null,\"world_version\":\"version.post_1_18\"}\n";
             root.SetString("FlatWorldLayers", text);
         }
         root.SetByte("GenerateStructures", info.generateStructures ? 1 : 0);
@@ -666,9 +700,9 @@ namespace perlite {
         for (const auto& [key, v] : root.compound) {
             if (key.empty() || !std::islower(static_cast<unsigned char>(key[0])))
                 continue;
-            if (key == "currentTick" || key == "commandsEnabled" || key == "IsHardcore" || key == "lastOpenedWithVersion" ||
-                key == "rainLevel" || key == "rainTime" || key == "lightningLevel" ||
-                key == "lightningTime" || key == "hasBeenLoadedInCreative")
+            if (key == "currentTick" || key == "commandsEnabled" || key == "IsHardcore" ||
+                key == "lastOpenedWithVersion" || key == "rainLevel" || key == "rainTime" ||
+                key == "lightningLevel" || key == "lightningTime" || key == "hasBeenLoadedInCreative")
                 continue;
             if (v.type == nbt::Byte)
                 info.boolRules.emplace_back(key, v.integer != 0);
@@ -729,20 +763,33 @@ namespace perlite {
 
     bool WorldStorage::LoadActors(int dimension, nbt::Value& data) const {
         std::string value;
-        bool missing=false;
-        if(!db.Get("perlite:actors:v1:"+std::to_string(dimension),value,missing)) {
-            if(!missing)return false;
-            data=nbt::Value::Make(nbt::Compound);data.SetInt("Version",1);
-            auto list=nbt::Value::Make(nbt::List);list.listType=nbt::Compound;data.Set("Actors",std::move(list));return true;
+        bool missing = false;
+        if (!db.Get("perlite:actors:v1:" + std::to_string(dimension), value, missing)) {
+            if (!missing)
+                return false;
+            data = nbt::Value::Make(nbt::Compound);
+            data.SetInt("Version", 1);
+            auto list = nbt::Value::Make(nbt::List);
+            list.listType = nbt::Compound;
+            data.Set("Actors", std::move(list));
+            return true;
         }
-        if(value.size()>64*1024*1024)return false;
-        size_t used=0;
-        return nbt::Read(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(value.data()),value.size()),nbt::Encoding::LittleEndian,data,nullptr,&used)&&used==value.size();
+        if (value.size() > 64 * 1024 * 1024)
+            return false;
+        size_t used = 0;
+        return nbt::Read(
+                   std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(value.data()), value.size()),
+                   nbt::Encoding::LittleEndian, data, nullptr, &used) &&
+               used == value.size();
     }
-    void WorldStorage::SaveActors(int dimension,const nbt::Value& data) {
-        std::vector<uint8_t> bytes;nbt::Write(data,nbt::Encoding::LittleEndian,bytes);
-        if(bytes.size()>64*1024*1024) {LogError("Actor snapshot exceeds 64 MiB; preserving the previous saved snapshot");return;}
-        db.Put("perlite:actors:v1:"+std::to_string(dimension),Bytes(bytes));
+    void WorldStorage::SaveActors(int dimension, const nbt::Value& data) {
+        std::vector<uint8_t> bytes;
+        nbt::Write(data, nbt::Encoding::LittleEndian, bytes);
+        if (bytes.size() > 64 * 1024 * 1024) {
+            LogError("Actor snapshot exceeds 64 MiB; preserving the previous saved snapshot");
+            return;
+        }
+        db.Put("perlite:actors:v1:" + std::to_string(dimension), Bytes(bytes));
     }
 
     std::vector<nbt::Value> WorldStorage::LoadBlockEntities(int dimension, ChunkPos pos) const {

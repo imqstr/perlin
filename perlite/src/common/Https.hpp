@@ -34,7 +34,9 @@ namespace perlite::https {
         // The same, with a 2xx body handed to `sink` instead of kept (no size limit).
         bool Get(const std::string& path, Response& out, const Sink* sink, std::string* error);
 
-        const std::string& Host() const { return host; }
+        const std::string& Host() const {
+            return host;
+        }
 
     private:
         struct Impl;

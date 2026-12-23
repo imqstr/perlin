@@ -24,7 +24,9 @@ namespace perlite {
         constexpr int kDown = 0, kUp = 1, kNorth = 2, kSouth = 3, kWest = 4, kEast = 5;
         const char* const kFaceName[6] = {"down", "up", "north", "south", "west", "east"};
 
-        int Opposite(int face) { return face ^ 1; }
+        int Opposite(int face) {
+            return face ^ 1;
+        }
 
         // The horizontal way the player looks (yaw 0 looks south, 90 west).
         int Looking(float yaw) {
@@ -90,7 +92,9 @@ namespace perlite {
             }
         }
 
-        std::string Bare(const std::string& name) { return name.substr(name.find(':') + 1); }
+        std::string Bare(const std::string& name) {
+            return name.substr(name.find(':') + 1);
+        }
 
         bool Has(const StateList& states, const std::string& key) {
             for (const auto& [k, v] : states)
@@ -130,7 +134,9 @@ namespace perlite {
             return BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(id)) ? id : fallback;
         }
 
-        uint16_t Named(const std::string& name) { return BlockCatalog::Instance().DefaultBlock(name); }
+        uint16_t Named(const std::string& name) {
+            return BlockCatalog::Instance().DefaultBlock(name);
+        }
 
         // Blocks a placed block takes the place of.
         bool Replaceable(uint16_t id) {
@@ -144,12 +150,12 @@ namespace perlite {
                             return *h == 0;
                 return false;
             }
-            return n == "water" || n == "flowing_water" || n == "lava" || n == "flowing_lava" || n == "short_grass" ||
-                   n == "fern" || n == "deadbush" || n == "dead_bush" || n == "seagrass" || n == "fire" ||
-                   n == "soul_fire" || n == "vine" || n == "glow_lichen" || n == "structure_void" ||
-                   n == "crimson_roots" || n == "warped_roots" || n == "nether_sprouts" || n == "bubble_column" ||
-                   n == "tall_grass" || n == "large_fern" || n == "hanging_roots" || n == "leaf_litter" ||
-                   n.starts_with("light_block");
+            return n == "water" || n == "flowing_water" || n == "lava" || n == "flowing_lava" ||
+                   n == "short_grass" || n == "fern" || n == "deadbush" || n == "dead_bush" ||
+                   n == "seagrass" || n == "fire" || n == "soul_fire" || n == "vine" || n == "glow_lichen" ||
+                   n == "structure_void" || n == "crimson_roots" || n == "warped_roots" ||
+                   n == "nether_sprouts" || n == "bubble_column" || n == "tall_grass" || n == "large_fern" ||
+                   n == "hanging_roots" || n == "leaf_litter" || n.starts_with("light_block");
         }
 
         bool WaterSource(uint16_t id) {
@@ -172,8 +178,10 @@ namespace perlite {
         const int look3d = Looking3d(by.Yaw(), by.Pitch());
         const bool top = face == kDown || (face != kUp && clickY > 0.5);
 
-        if (Has(states, "upper_block_bit")) Put(states, "upper_block_bit", false);
-        if (Has(states, "head_piece_bit")) Put(states, "head_piece_bit", false);
+        if (Has(states, "upper_block_bit"))
+            Put(states, "upper_block_bit", false);
+        if (Has(states, "head_piece_bit"))
+            Put(states, "head_piece_bit", false);
         if (Has(states, "pillar_axis"))
             Put(states, "pillar_axis", std::string(face <= kUp ? "y" : face <= kSouth ? "z" : "x"));
         if (Has(states, "minecraft:cardinal_direction")) {
@@ -183,7 +191,8 @@ namespace perlite {
             if (bare.contains("anvil"))
                 facing = Clockwise(look);
             else if (bare.ends_with("door") && !bare.ends_with("trapdoor"))
-                facing = Clockwise(look); // a door's cardinal direction is a quarter turn clockwise of the way it faces
+                facing = Clockwise(
+                    look); // a door's cardinal direction is a quarter turn clockwise of the way it faces
             else if (bare.ends_with("fence_gate") || bare.ends_with("campfire"))
                 facing = look;
             Put(states, "minecraft:cardinal_direction", std::string(kFaceName[facing]));
@@ -211,9 +220,10 @@ namespace perlite {
                 return look3d;
             if (bare == "hopper")
                 return face <= kUp ? kDown : Opposite(face);
-            if (bare == "ladder" || bare.ends_with("frame") || bare.ends_with("lightning_rod") || bare == "end_rod" ||
-                bare.contains("amethyst") || bare.ends_with("wall_sign") || bare.ends_with("wall_banner") ||
-                bare.ends_with("button") || bare.ends_with("_head") || bare.ends_with("_skull"))
+            if (bare == "ladder" || bare.ends_with("frame") || bare.ends_with("lightning_rod") ||
+                bare == "end_rod" || bare.contains("amethyst") || bare.ends_with("wall_sign") ||
+                bare.ends_with("wall_banner") || bare.ends_with("button") || bare.ends_with("_head") ||
+                bare.ends_with("_skull"))
                 return face;
             if (bare.ends_with("glazed_terracotta") || bare.ends_with("hanging_sign"))
                 return Opposite(look);
@@ -242,8 +252,9 @@ namespace perlite {
             // Wall levers face away from their support; floor and ceiling levers follow the player's axis.
             const bool eastWest = look == kWest || look == kEast;
             if (face == kUp || face == kDown)
-                Put(states, "lever_direction", std::string(face == kUp ? (eastWest ? "up_east_west" : "up_north_south")
-                    : (eastWest ? "down_east_west" : "down_north_south")));
+                Put(states, "lever_direction",
+                    std::string(face == kUp ? (eastWest ? "up_east_west" : "up_north_south")
+                                            : (eastWest ? "down_east_west" : "down_north_south")));
             else
                 Put(states, "lever_direction", std::string(kFaceName[face]));
         }
@@ -254,17 +265,22 @@ namespace perlite {
         }
         if (Has(states, "ground_sign_direction"))
             Put(states, "ground_sign_direction",
-                static_cast<int32_t>(static_cast<int>(std::floor((by.Yaw() + 180.0f) * 16.0f / 360.0f + 0.5f)) & 15));
+                static_cast<int32_t>(
+                    static_cast<int>(std::floor((by.Yaw() + 180.0f) * 16.0f / 360.0f + 0.5f)) & 15));
         if (Has(states, "hanging"))
             Put(states, "hanging", face == kDown);
         if (Has(states, "attachment") && bare == "bell")
-            Put(states, "attachment", std::string(face == kUp ? "standing" : face == kDown ? "hanging" : "side"));
+            Put(states, "attachment",
+                std::string(face == kUp     ? "standing"
+                            : face == kDown ? "hanging"
+                                            : "side"));
         return Valid(name, std::move(states), base);
     }
 
-    bool Server::PlayerPlace(Session& by, int x, int y, int z, int face, double clickX, double clickY, double clickZ) {
-        if (face < 0 || face > 5 || !std::isfinite(clickX) || !std::isfinite(clickY) || !std::isfinite(clickZ) ||
-            !by.InReach(x, y, z)) {
+    bool Server::PlayerPlace(Session& by, int x, int y, int z, int face, double clickX, double clickY,
+                             double clickZ) {
+        if (face < 0 || face > 5 || !std::isfinite(clickX) || !std::isfinite(clickY) ||
+            !std::isfinite(clickZ) || !by.InReach(x, y, z)) {
             by.SendHeldSlot();
             return false;
         }
@@ -285,16 +301,20 @@ namespace perlite {
             !world.Peek({x >> 4, z >> 4}) || !item)
             return reject();
         // Adventure can interact with blocks but cannot place without CanPlaceOn support.
-        if (by.GameMode() == 2) return reject();
-        if (UseItemOn(by, dim, x, y, z, face, *item)) return true;
+        if (by.GameMode() == 2)
+            return reject();
+        if (UseItemOn(by, dim, x, y, z, face, *item))
+            return true;
         uint16_t block = BlockCatalog::Instance().PlacementBlockForItem(*item, held.meta);
-        if (block == BlockRegistry::kAir || !BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(block)))
+        if (block == BlockRegistry::kAir ||
+            !BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(block)))
             return reject();
         const std::string itemBlock = BlockRegistry::Instance().Name(block);
 
         // Clicking a block that is itself replaceable (grass, snow) places into it.
         const uint16_t clicked = world.GetBlock(x, y, z);
-        if (clicked == BlockRegistry::kAir) return reject();
+        if (clicked == BlockRegistry::kAir)
+            return reject();
         if (Replaceable(clicked) && !waterlog::IsWater(clicked)) {
             tx = x;
             ty = y;
@@ -303,12 +323,15 @@ namespace perlite {
 
         // Reject collisions with either half of the placed block.
         const auto intersectsPlayer = [&](uint16_t id, int bx, int by_, int bz) {
-            if (!BlockSolid(id)) return false;
+            if (!BlockSolid(id))
+                return false;
             for (Session* s : PlayersIn(dim)) {
-                if (s->Spectator() || s->Dead()) continue;
+                if (s->Spectator() || s->Dead())
+                    continue;
                 const double feet = s->Y() - 1.62;
-                if (s->X() + 0.3 > bx && s->X() - 0.3 < bx + 1 && s->Z() + 0.3 > bz && s->Z() - 0.3 < bz + 1 &&
-                    feet + 1.8 > by_ && feet < by_ + 1) return true;
+                if (s->X() + 0.3 > bx && s->X() - 0.3 < bx + 1 && s->Z() + 0.3 > bz &&
+                    s->Z() - 0.3 < bz + 1 && feet + 1.8 > by_ && feet < by_ + 1)
+                    return true;
             }
             return false;
         };
@@ -327,8 +350,11 @@ namespace perlite {
                 ty = y;
                 tz = z;
                 const uint16_t full = Named(doubleOf(itemBlock));
-                if (full != BlockRegistry::kAir && BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(full)) && by.InReach(tx, ty, tz)) {
-                    if (intersectsPlayer(full, tx, ty, tz)) return reject();
+                if (full != BlockRegistry::kAir &&
+                    BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(full)) &&
+                    by.InReach(tx, ty, tz)) {
+                    if (intersectsPlayer(full, tx, ty, tz))
+                        return reject();
                     if (plugins->AnyoneListens(abi::Event::BlockPlace) &&
                         plugins->Dispatch<abi::Event::BlockPlace>({by.Id(), tx, ty, tz, item->name}))
                         return reject();
@@ -342,7 +368,8 @@ namespace perlite {
             }
         }
 
-        if (ty < range.minY || ty > range.MaxY() || !by.InReach(tx, ty, tz) || !world.Peek({tx >> 4, tz >> 4}))
+        if (ty < range.minY || ty > range.MaxY() || !by.InReach(tx, ty, tz) ||
+            !world.Peek({tx >> 4, tz >> 4}))
             return reject();
         const uint16_t there = world.GetBlock(tx, ty, tz);
         if (!Replaceable(there)) {
@@ -352,11 +379,13 @@ namespace perlite {
             if (itemBlock.ends_with("_slab") && BlockRegistry::Instance().Name(there) == itemBlock &&
                 ((half == "bottom" && top) || (half == "top" && !top))) {
                 const uint16_t full = Named(doubleOf(itemBlock));
-                if (full == BlockRegistry::kAir || !BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(full)) ||
+                if (full == BlockRegistry::kAir ||
+                    !BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(full)) ||
                     intersectsPlayer(full, tx, ty, tz))
                     return reject();
                 if (plugins->AnyoneListens(abi::Event::BlockPlace) &&
-                    plugins->Dispatch<abi::Event::BlockPlace>({by.Id(), tx, ty, tz, item->name})) return reject();
+                    plugins->Dispatch<abi::Event::BlockPlace>({by.Id(), tx, ty, tz, item->name}))
+                    return reject();
                 ApplyBlock(dim, tx, ty, tz, full);
                 if (!by.Creative()) {
                     by.Inventory().TakeHeld(1);
@@ -379,7 +408,9 @@ namespace perlite {
                 wall = "minecraft:wall_banner";
             if (!wall.empty()) {
                 const uint16_t w = Named(wall);
-                if (w == BlockRegistry::kAir || !BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(w))) return reject();
+                if (w == BlockRegistry::kAir ||
+                    !BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(w)))
+                    return reject();
                 block = w;
             }
         } else if (face == kDown && (itemBlock.ends_with("_sign") || itemBlock.ends_with("banner") ||
@@ -390,17 +421,24 @@ namespace perlite {
             return reject();
 
         const std::string bareItem = Bare(itemBlock);
-        if (bareItem == "wheat" || bareItem == "carrots" || bareItem == "potatoes" || bareItem == "beetroot" ||
-            bareItem == "melon_stem" || bareItem == "pumpkin_stem" || bareItem == "torchflower_crop" || bareItem == "pitcher_crop") {
-            if (BlockRegistry::Instance().Name(world.GetBlock(tx, ty - 1, tz)) != "minecraft:farmland") return reject();
+        if (bareItem == "wheat" || bareItem == "carrots" || bareItem == "potatoes" ||
+            bareItem == "beetroot" || bareItem == "melon_stem" || bareItem == "pumpkin_stem" ||
+            bareItem == "torchflower_crop" || bareItem == "pitcher_crop") {
+            if (BlockRegistry::Instance().Name(world.GetBlock(tx, ty - 1, tz)) != "minecraft:farmland")
+                return reject();
         }
-        if (bareItem == "nether_wart" && BlockRegistry::Instance().Name(world.GetBlock(tx, ty - 1, tz)) != "minecraft:soul_sand") return reject();
+        if (bareItem == "nether_wart" &&
+            BlockRegistry::Instance().Name(world.GetBlock(tx, ty - 1, tz)) != "minecraft:soul_sand")
+            return reject();
         int extraFace = -1;
         block = PlacementState(by, block, face, clickY, extraFace);
         block = RailPlacementState(dim, tx, ty, tz, block);
-        if (block == BlockRegistry::kAir || !BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(block))) return reject();
+        if (block == BlockRegistry::kAir ||
+            !BlockCatalog::Instance().KnownHash(BlockRegistry::Instance().Hash(block)))
+            return reject();
 
-        if (intersectsPlayer(block, tx, ty, tz)) return reject();
+        if (intersectsPlayer(block, tx, ty, tz))
+            return reject();
 
         // The second block of doors, tall plants and beds.
         int px = tx, py = ty, pz = tz;
@@ -418,9 +456,11 @@ namespace perlite {
                 Put(states, "head_piece_bit", true);
                 partner = Valid(name, std::move(states), BlockRegistry::kAir);
             }
-            if (Has(BlockRegistry::Instance().States(block), "upper_block_bit") || Has(BlockRegistry::Instance().States(block), "head_piece_bit")) {
-                if (partner == BlockRegistry::kAir || py < range.minY || py > range.MaxY() || !world.Peek({px >> 4, pz >> 4}) ||
-                    !Replaceable(world.GetBlock(px, py, pz)) || intersectsPlayer(partner, px, py, pz)) {
+            if (Has(BlockRegistry::Instance().States(block), "upper_block_bit") ||
+                Has(BlockRegistry::Instance().States(block), "head_piece_bit")) {
+                if (partner == BlockRegistry::kAir || py < range.minY || py > range.MaxY() ||
+                    !world.Peek({px >> 4, pz >> 4}) || !Replaceable(world.GetBlock(px, py, pz)) ||
+                    intersectsPlayer(partner, px, py, pz)) {
                     by.CorrectBlock(px, py, pz);
                     return reject();
                 }
@@ -429,14 +469,19 @@ namespace perlite {
 
         // Validate the prospective world before consuming an item. The paired half is
         // visible to support rules even though neither half has been written yet.
-        const bool keepWater = waterlog::Holds(block) && (WaterSource(there) || waterlog::IsWater(world.GetLiquid(tx, ty, tz)));
-        const bool partnerWet = partner != BlockRegistry::kAir && waterlog::Holds(partner) &&
+        const bool keepWater =
+            waterlog::Holds(block) && (WaterSource(there) || waterlog::IsWater(world.GetLiquid(tx, ty, tz)));
+        const bool partnerWet =
+            partner != BlockRegistry::kAir && waterlog::Holds(partner) &&
             (WaterSource(world.GetBlock(px, py, pz)) || waterlog::IsWater(world.GetLiquid(px, py, pz)));
-        const std::array<BlockPlacementPreview, 2> planned{{{tx, ty, tz, block, keepWater}, {px, py, pz, partner, partnerWet}}};
-        const std::span<const BlockPlacementPreview> preview(planned.data(), partner == BlockRegistry::kAir ? 1 : 2);
+        const std::array<BlockPlacementPreview, 2> planned{
+            {{tx, ty, tz, block, keepWater}, {px, py, pz, partner, partnerWet}}};
+        const std::span<const BlockPlacementPreview> preview(planned.data(),
+                                                             partner == BlockRegistry::kAir ? 1 : 2);
         if (!StillSupported(dim, tx, ty, tz, block, preview) ||
             (partner != BlockRegistry::kAir && !StillSupported(dim, px, py, pz, partner, preview))) {
-            if (partner != BlockRegistry::kAir) by.CorrectBlock(px, py, pz);
+            if (partner != BlockRegistry::kAir)
+                by.CorrectBlock(px, py, pz);
             return reject();
         }
         if (plugins->AnyoneListens(abi::Event::BlockPlace) &&
@@ -445,7 +490,8 @@ namespace perlite {
 
         // Water stays around a block that can hold it; anything else replaces the water.
         ApplyBlock(dim, tx, ty, tz, block, true);
-        if (ContainerKindOf(BlockRegistry::Instance().Name(block)) == container::Shulker) PlaceShulker(dim,tx,ty,tz,held,face);
+        if (ContainerKindOf(BlockRegistry::Instance().Name(block)) == container::Shulker)
+            PlaceShulker(dim, tx, ty, tz, held, face);
         if (keepWater)
             SetLiquidAt(dim, tx, ty, tz, waterlog::Water());
         if (partner != BlockRegistry::kAir) {
@@ -490,7 +536,8 @@ namespace perlite {
             static constexpr int kDir[4][2] = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}}; // south, west, north, east
             const int sign = BoolState(broken, "head_piece_bit") ? -1 : 1;
             const int ox = x + sign * kDir[dir & 3][0], oz = z + sign * kDir[dir & 3][1];
-            if (world.Peek({ox >> 4, oz >> 4}) && BlockRegistry::Instance().Name(world.GetBlock(ox, y, oz)) == name)
+            if (world.Peek({ox >> 4, oz >> 4}) &&
+                BlockRegistry::Instance().Name(world.GetBlock(ox, y, oz)) == name)
                 ApplyBlock(dimension, ox, y, oz, BlockRegistry::kAir);
         }
     }

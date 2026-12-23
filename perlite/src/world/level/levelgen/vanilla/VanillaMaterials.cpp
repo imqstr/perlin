@@ -89,8 +89,8 @@ namespace perlite::vanilla {
     VanillaMaterials::~VanillaMaterials() = default;
 
     uint16_t VanillaMaterials::BlockOf(const std::string& javaName) {
-        static const std::unordered_map<std::string, std::string> kRename = {
-            {"terracotta", "hardened_clay"}, {"snow_block", "snow"}};
+        static const std::unordered_map<std::string, std::string> kRename = {{"terracotta", "hardened_clay"},
+                                                                             {"snow_block", "snow"}};
         std::string name = Strip(javaName);
         if (const auto it = kRename.find(name); it != kRename.end())
             name = it->second;
@@ -184,7 +184,8 @@ namespace perlite::vanilla {
         }
         if (v.IsString()) {
             json::Value file;
-            if (!(externalBedrockLayers && (Strip(v.text) == "bedrock_floor" || Strip(v.text) == "bedrock_roof")) &&
+            if (!(externalBedrockLayers &&
+                  (Strip(v.text) == "bedrock_floor" || Strip(v.text) == "bedrock_roof")) &&
                 json::Parse(pack->Read("worldgen/material_rule/" + Strip(v.text) + ".json"), file))
                 return RuleFrom(file, depth + 1);
             rules.push_back(r);
@@ -223,14 +224,16 @@ namespace perlite::vanilla {
         return static_cast<int>(rules.size()) - 1;
     }
 
-    std::unique_ptr<VanillaMaterials> VanillaMaterials::Load(const DataPack& pack, DensityGraph& graph, int seaLevel) {
+    std::unique_ptr<VanillaMaterials> VanillaMaterials::Load(const DataPack& pack, DensityGraph& graph,
+                                                             int seaLevel) {
         Options o;
         o.seaLevel = seaLevel;
         o.preliminary = graph.Load("minecraft:overworld/chunk_surface_level");
         return Load(pack, graph, o);
     }
 
-    std::unique_ptr<VanillaMaterials> VanillaMaterials::Load(const DataPack& pack, DensityGraph& graph, const Options& o) {
+    std::unique_ptr<VanillaMaterials> VanillaMaterials::Load(const DataPack& pack, DensityGraph& graph,
+                                                             const Options& o) {
         json::Value top;
         if (!json::Parse(pack.Read("worldgen/material_rule/" + o.rules + ".json"), top))
             return nullptr;
@@ -350,7 +353,8 @@ namespace perlite::vanilla {
             case K::Biome:
                 return std::ranges::find(c.biomes, static_cast<uint8_t>(Biome())) != c.biomes.end();
             case K::Noise: {
-                const double v = static_cast<double>(c.is3d ? c.noise->Get(x, y, z) : c.noise->Get(x, 0.0, z));
+                const double v =
+                    static_cast<double>(c.is3d ? c.noise->Get(x, y, z) : c.noise->Get(x, 0.0, z));
                 return v >= c.lo && v <= c.hi;
             }
             case K::BedrockFloor: {
@@ -362,14 +366,16 @@ namespace perlite::vanilla {
                     return true;
                 if (y >= c.b)
                     return false;
-                const double probability = 1.0 + (static_cast<double>(y) - c.a) / (static_cast<double>(c.b) - c.a) * (0.0 - 1.0);
+                const double probability =
+                    1.0 + (static_cast<double>(y) - c.a) / (static_cast<double>(c.b) - c.a) * (0.0 - 1.0);
                 WorldRandom r = c.random.At(x, y, z);
                 return static_cast<double>(r.NextFloat()) < probability;
             }
             case K::YAbove:
                 return y + (c.flag ? stoneAbove : 0) >= c.a + surfaceDepth * c.b;
             case K::Water:
-                return waterHeight == INT_MIN || y + (c.flag ? stoneAbove : 0) >= waterHeight + c.a + surfaceDepth * c.b;
+                return waterHeight == INT_MIN ||
+                       y + (c.flag ? stoneAbove : 0) >= waterHeight + c.a + surfaceDepth * c.b;
             case K::Temperature:
                 return temperature && temperature(Biome(), x, y, z) < 0.15f;
             case K::Steep:
@@ -384,7 +390,8 @@ namespace perlite::vanilla {
                 const int depth = c.ceiling ? stoneBelow : stoneAbove;
                 const int add = c.flag ? surfaceDepth : 0;
                 const int secondaryDepth =
-                    c.b == 0 ? 0 : static_cast<int>(0.0 + (Secondary() + 1.0) / 2.0 * static_cast<double>(c.b));
+                    c.b == 0 ? 0
+                             : static_cast<int>(0.0 + (Secondary() + 1.0) / 2.0 * static_cast<double>(c.b));
                 return depth <= 1 + c.a + add + secondaryDepth;
             }
             case K::False:
@@ -437,8 +444,9 @@ namespace perlite::vanilla {
     };
 
     bool VanillaMaterials::TopMaterial(int chunkX, int chunkZ, int x, int z, int y, const uint8_t* biomes,
-                                       const uint16_t* blocks, bool underFluid, const Temperature& temperature,
-                                       const BiomeAt& biomeAt, uint16_t& out) const {
+                                       const uint16_t* blocks, bool underFluid,
+                                       const Temperature& temperature, const BiomeAt& biomeAt,
+                                       uint16_t& out) const {
         const auto heightAt = [&](int hx, int hz) {
             const uint16_t* col = blocks + static_cast<size_t>((hx * 16 + hz) * kHeight);
             for (int i = kHeight - 1; i >= 0; i--)
@@ -453,8 +461,8 @@ namespace perlite::vanilla {
         ctx.gradientX = heightAt(std::min(x + 1, 15), z) - heightAt(std::max(x - 1, 0), z);
         ctx.gradientZ = heightAt(x, std::min(z + 1, 15)) - heightAt(x, std::max(z - 1, 0));
         WorldRandom depthRandom = noiseRandom.At(ctx.x, 0, ctx.z);
-        ctx.surfaceDepth = static_cast<int>(static_cast<double>(surfaceNoise->Get(ctx.x, 0.0, ctx.z)) * 2.75 + 3.0 +
-                                            depthRandom.NextDouble() * 0.25);
+        ctx.surfaceDepth = static_cast<int>(static_cast<double>(surfaceNoise->Get(ctx.x, 0.0, ctx.z)) * 2.75 +
+                                            3.0 + depthRandom.NextDouble() * 0.25);
         ctx.y = y;
         ctx.stoneAbove = 1;
         ctx.stoneBelow = 1;
@@ -464,8 +472,12 @@ namespace perlite::vanilla {
 
     void VanillaMaterials::Apply(int chunkX, int chunkZ, const uint8_t* biomes, uint16_t* blocks,
                                  const Temperature& temperature, const BiomeAt& biomeAt) const {
-        const auto at = [&](int x, int z) { return blocks + static_cast<size_t>((x * 16 + z) * kHeight); };
-        const auto isFluid = [&](uint16_t b) { return b == water || b == lava; };
+        const auto at = [&](int x, int z) {
+            return blocks + static_cast<size_t>((x * 16 + z) * kHeight);
+        };
+        const auto isFluid = [&](uint16_t b) {
+            return b == water || b == lava;
+        };
         std::array<int, 256> heights{};
         for (int x = 0; x < 16; x++)
             for (int z = 0; z < 16; z++) {
@@ -478,7 +490,9 @@ namespace perlite::vanilla {
                     }
                 heights[static_cast<size_t>(x * 16 + z)] = h;
             }
-        const auto height = [&](int x, int z) { return heights[static_cast<size_t>(x * 16 + z)]; };
+        const auto height = [&](int x, int z) {
+            return heights[static_cast<size_t>(x * 16 + z)];
+        };
         for (int x = 0; x < 16; x++)
             for (int z = 0; z < 16; z++) {
                 uint16_t* col = at(x, z);
@@ -493,12 +507,14 @@ namespace perlite::vanilla {
                 const int starting = height(x, z);
                 const int biome = biomeAt ? biomeAt(bx, starting, bz) : biomes[x * 16 + z];
                 if (biome == erodedBadlands && badlandsSurface && badlandsPillar && badlandsPillarRoof) {
-                    const double buffer = std::min(std::abs(static_cast<double>(badlandsSurface->Get(bx, 0.0, bz)) * 8.25),
-                                                   static_cast<double>(badlandsPillar->Get(bx * 0.2, 0.0, bz * 0.2) * 15.0f));
+                    const double buffer =
+                        std::min(std::abs(static_cast<double>(badlandsSurface->Get(bx, 0.0, bz)) * 8.25),
+                                 static_cast<double>(badlandsPillar->Get(bx * 0.2, 0.0, bz * 0.2) * 15.0f));
                     if (buffer > 0.0) {
-                        const double floorNoise =
-                            std::abs(static_cast<double>(badlandsPillarRoof->Get(bx * 0.75, 0.0, bz * 0.75)) * 1.5);
-                        const double top = 64.0 + std::min(buffer * buffer * 2.5, std::ceil(floorNoise * 50.0) + 24.0);
+                        const double floorNoise = std::abs(
+                            static_cast<double>(badlandsPillarRoof->Get(bx * 0.75, 0.0, bz * 0.75)) * 1.5);
+                        const double top =
+                            64.0 + std::min(buffer * buffer * 2.5, std::ceil(floorNoise * 50.0) + 24.0);
                         const int startY = FloorD(top);
                         if (starting <= startY) {
                             bool blocked = false;
@@ -527,8 +543,9 @@ namespace perlite::vanilla {
                 ctx.gradientX = height(std::min(x + 1, 15), z) - height(std::max(x - 1, 0), z);
                 ctx.gradientZ = height(x, std::min(z + 1, 15)) - height(x, std::max(z - 1, 0));
                 WorldRandom depthRandom = noiseRandom.At(bx, 0, bz);
-                ctx.surfaceDepth = static_cast<int>(static_cast<double>(surfaceNoise->Get(bx, 0.0, bz)) * 2.75 + 3.0 +
-                                                    depthRandom.NextDouble() * 0.25);
+                ctx.surfaceDepth =
+                    static_cast<int>(static_cast<double>(surfaceNoise->Get(bx, 0.0, bz)) * 2.75 + 3.0 +
+                                     depthRandom.NextDouble() * 0.25);
                 const int columnHeight = height(x, z);
                 int stoneAbove = 0, waterHeight = INT_MIN, nextCeiling = INT_MAX;
                 for (int wy = columnHeight; wy >= kMinY; wy--) {
@@ -563,11 +580,13 @@ namespace perlite::vanilla {
                 }
                 if ((biome == frozenOcean || biome == deepFrozenOcean) && icebergSurface && icebergPillar &&
                     icebergPillarRoof) {
-                    const double iceberg = std::min(std::abs(static_cast<double>(icebergSurface->Get(bx, 0.0, bz)) * 8.25),
-                                                    static_cast<double>(icebergPillar->Get(bx * 1.28, 0.0, bz * 1.28) * 15.0f));
+                    const double iceberg =
+                        std::min(std::abs(static_cast<double>(icebergSurface->Get(bx, 0.0, bz)) * 8.25),
+                                 static_cast<double>(icebergPillar->Get(bx * 1.28, 0.0, bz * 1.28) * 15.0f));
                     if (iceberg <= 1.8)
                         continue;
-                    const double roof = std::abs(static_cast<double>(icebergPillarRoof->Get(bx * 1.17, 0.0, bz * 1.17)) * 1.5);
+                    const double roof = std::abs(
+                        static_cast<double>(icebergPillarRoof->Get(bx * 1.17, 0.0, bz * 1.17)) * 1.5);
                     double top = std::min(iceberg * iceberg * 1.2, std::ceil(roof * 40.0) + 14.0);
                     if (temperature && temperature(biome, bx, seaLevel, bz) > 0.1f)
                         top -= 2.0;
@@ -582,9 +601,10 @@ namespace perlite::vanilla {
                     const int minSurface = ctx.MinSurface();
                     for (int wy = std::max(starting, static_cast<int>(top) + 1); wy >= minSurface; wy--) {
                         const uint16_t b = get(wy);
-                        const bool fillAir = b == 0 && wy < static_cast<int>(top) && random.NextDouble() > 0.01;
-                        const bool fillWater = !fillAir && b == water && wy > static_cast<int>(bottom) && wy < seaLevel &&
-                                               random.NextDouble() > 0.15;
+                        const bool fillAir =
+                            b == 0 && wy < static_cast<int>(top) && random.NextDouble() > 0.01;
+                        const bool fillWater = !fillAir && b == water && wy > static_cast<int>(bottom) &&
+                                               wy < seaLevel && random.NextDouble() > 0.15;
                         if (!fillAir && !fillWater)
                             continue;
                         if (snowDepth <= maxSnowDepth && wy > minSnowHeight) {

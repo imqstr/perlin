@@ -13,7 +13,9 @@ namespace perlite {
     public:
         StopToken() = default;
         explicit StopToken(std::shared_ptr<std::atomic<bool>> flag) : flag(std::move(flag)) {}
-        bool stop_requested() const noexcept { return flag && flag->load(std::memory_order_acquire); }
+        bool stop_requested() const noexcept {
+            return flag && flag->load(std::memory_order_acquire);
+        }
 
     private:
         std::shared_ptr<std::atomic<bool>> flag;
@@ -24,7 +26,9 @@ namespace perlite {
         TaskGroup() = default;
         TaskGroup(const TaskGroup&) = delete;
         TaskGroup& operator=(const TaskGroup&) = delete;
-        ~TaskGroup() { Shutdown(); }
+        ~TaskGroup() {
+            Shutdown();
+        }
 
         template <class Fn> bool Run(Fn&& task) {
             std::lock_guard lock(mutex);
@@ -34,13 +38,14 @@ namespace perlite {
             auto& entry = entries.emplace_back();
             entry.done = std::make_shared<std::atomic<bool>>(false);
             entry.stop = std::make_shared<std::atomic<bool>>(false);
-            entry.thread = std::thread([task = std::forward<Fn>(task), done = entry.done, token = StopToken(entry.stop)]() mutable {
-                if constexpr (std::is_invocable_v<Fn&, StopToken>)
-                    task(token);
-                else
-                    task();
-                done->store(true, std::memory_order_release);
-            });
+            entry.thread = std::thread(
+                [task = std::forward<Fn>(task), done = entry.done, token = StopToken(entry.stop)]() mutable {
+                    if constexpr (std::is_invocable_v<Fn&, StopToken>)
+                        task(token);
+                    else
+                        task();
+                    done->store(true, std::memory_order_release);
+                });
             return true;
         }
 

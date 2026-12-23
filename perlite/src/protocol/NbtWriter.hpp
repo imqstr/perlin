@@ -34,7 +34,9 @@ namespace perlite::nbt {
             out.push_back(Compound);
             Name(name);
         }
-        void EndCompound() { out.push_back(End); }
+        void EndCompound() {
+            out.push_back(End);
+        }
 
         void BeginCompound(std::string_view name) {
             out.push_back(Compound);
@@ -87,18 +89,26 @@ namespace perlite::nbt {
             Str(v);
         }
 
-        void ElementInt(int32_t v) { Int32(v); }
-        void ElementString(std::string_view v) { Str(v); }
+        void ElementInt(int32_t v) {
+            Int32(v);
+        }
+        void ElementString(std::string_view v) {
+            Str(v);
+        }
         void ElementFloat(float v) {
             uint32_t bits;
             std::memcpy(&bits, &v, 4);
             Raw32(bits);
         }
 
-        std::vector<uint8_t>& Bytes() { return out; }
+        std::vector<uint8_t>& Bytes() {
+            return out;
+        }
 
     private:
-        void Name(std::string_view name) { Str(name); }
+        void Name(std::string_view name) {
+            Str(name);
+        }
 
         void Str(std::string_view s) {
             if (encoding == Encoding::Network)

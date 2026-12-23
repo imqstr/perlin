@@ -181,8 +181,8 @@ namespace perlite::vanilla {
         return SampleAndLerp(ix, iy, iz, fx, static_cast<float>(fyd - fudge), fz, static_cast<float>(fyd));
     }
 
-    std::vector<BlendedNoise::Layer> BlendedNoise::Fbm(WorldRandom& random, int firstOctave, double smearScale,
-                                                       double amplitude) {
+    std::vector<BlendedNoise::Layer> BlendedNoise::Fbm(WorldRandom& random, int firstOctave,
+                                                       double smearScale, double amplitude) {
         const int count = -firstOctave + 1;
         double frequency = 1.0;
         amplitude = amplitude / (std::pow(2.0, static_cast<double>(count)) - 1.0);
@@ -245,8 +245,9 @@ namespace perlite::vanilla {
     float SimplexNoise::Get(double inX, double inY) const {
         static const double kF2 = 0.5 * (std::sqrt(3.0) - 1.0);
         static const double kG2 = (3.0 - std::sqrt(3.0)) / 6.0;
-        static const int kGrad[16][2] = {{1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {1, 0}, {-1, 0}, {1, 0}, {-1, 0},
-                                         {0, 1}, {0, -1}, {0, 1}, {0, -1}, {1, 1}, {0, -1}, {-1, 1}, {0, -1}};
+        static const int kGrad[16][2] = {{1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {1, 0}, {-1, 0},
+                                         {1, 0}, {-1, 0}, {0, 1},  {0, -1},  {0, 1}, {0, -1},
+                                         {1, 1}, {0, -1}, {-1, 1}, {0, -1}};
         const double xin = inX + offsetX, yin = inY + offsetY;
         const double s = (xin + yin) * kF2;
         const int i = JavaFloor(xin + s);
@@ -312,11 +313,13 @@ namespace perlite::vanilla {
                     random.Consume(262);
             }
             double factor = std::pow(2.0, static_cast<double>(-zero));
-            double vf = std::pow(2.0, static_cast<double>(octaves - 1)) / (std::pow(2.0, static_cast<double>(octaves)) - 1.0);
+            double vf = std::pow(2.0, static_cast<double>(octaves - 1)) /
+                        (std::pow(2.0, static_cast<double>(octaves)) - 1.0);
             for (int i = 0; i < octaves; i++) {
                 if (levels[static_cast<size_t>(i)])
-                    out.layers.push_back({*levels[static_cast<size_t>(i)], factor * frequencyScale,
-                                          static_cast<float>(vf * amplitudes[static_cast<size_t>(i)]) * valueFactor});
+                    out.layers.push_back(
+                        {*levels[static_cast<size_t>(i)], factor * frequencyScale,
+                         static_cast<float>(vf * amplitudes[static_cast<size_t>(i)]) * valueFactor});
                 factor *= 2.0;
                 vf /= 2.0;
             }

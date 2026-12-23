@@ -16,9 +16,15 @@ namespace perlite {
         virtual void Close() = 0;
         virtual bool Alive() const = 0;
         virtual std::string Describe() const = 0;
-        virtual bool Local() const { return false; }
-        virtual std::string RemoteIp() const { return {}; }
-        virtual bool SecureTransport() const { return false; }
+        virtual bool Local() const {
+            return false;
+        }
+        virtual std::string RemoteIp() const {
+            return {};
+        }
+        virtual bool SecureTransport() const {
+            return false;
+        }
         uint64_t id = 0;
         std::string offerSdp;
     };

@@ -11,8 +11,12 @@
 
 namespace perlite::bedrock {
 
-    inline float Lerp(float alpha, float p0, float p1) { return p0 + alpha * (p1 - p0); }
-    inline float Fade(float t) { return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f); }
+    inline float Lerp(float alpha, float p0, float p1) {
+        return p0 + alpha * (p1 - p0);
+    }
+    inline float Fade(float t) {
+        return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+    }
     float Gradient(int hash, float x, float y, float z);
     // Xoroshiro's top 53 bits as a double, at the overworld router's exact unit.
     inline double RouterDouble(Xoroshiro& random) {
@@ -26,7 +30,9 @@ namespace perlite::bedrock {
         std::array<float, 3> origin;
 
     private:
-        int P(int index) const { return perm[static_cast<size_t>(index & 255)]; }
+        int P(int index) const {
+            return perm[static_cast<size_t>(index & 255)];
+        }
         std::array<uint8_t, 256> perm;
     };
 
@@ -75,8 +81,8 @@ namespace perlite::bedrock {
             void ReadArea(float power, float* out, std::array<float, 3> position, std::array<float, 3> scale,
                           int gridLevels) const;
         };
-        static void Accumulate(const std::vector<Level>& levels, std::vector<float>& out, std::array<float, 3> position,
-                               std::array<float, 3> scale, int gridLevels);
+        static void Accumulate(const std::vector<Level>& levels, std::vector<float>& out,
+                               std::array<float, 3> position, std::array<float, 3> scale, int gridLevels);
         std::vector<Level> minLimit, maxLimit, main;
     };
 }

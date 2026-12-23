@@ -62,28 +62,60 @@ namespace perlite {
         void Teleport(double x, double y, double z, float yawDegrees, float pitchDegrees);
         void Close();
 
-        uint64_t Id() const { return runtimeId; }
-        const std::string& Name() const { return name; }
+        uint64_t Id() const {
+            return runtimeId;
+        }
+        const std::string& Name() const {
+            return name;
+        }
         // Why the player went: "Disconnected", "Timed out", or a kick message. Logged on leave.
-        const std::string& LeaveReason() const { return leaveReason; }
-        const std::string& Xuid() const { return xuid; }
-        State GetState() const { return state; }
-        bool InGame() const { return state == State::InGame; }
-        bool IsClosed() const { return state == State::Closed; }
-        bool Operator() const { return isOperator; }
-        bool Visitor() const { return isVisitor; }
-        int DimensionId() const { return dimension; }
+        const std::string& LeaveReason() const {
+            return leaveReason;
+        }
+        const std::string& Xuid() const {
+            return xuid;
+        }
+        State GetState() const {
+            return state;
+        }
+        bool InGame() const {
+            return state == State::InGame;
+        }
+        bool IsClosed() const {
+            return state == State::Closed;
+        }
+        bool Operator() const {
+            return isOperator;
+        }
+        bool Visitor() const {
+            return isVisitor;
+        }
+        int DimensionId() const {
+            return dimension;
+        }
         void SwitchDimension(int dimension, double x, double y, double z);
         int portalTicks = 0;
         int portalCooldown = 0;
-        double X() const { return posX; }
-        double Y() const { return posY; }
-        double Z() const { return posZ; }
-        int ChunkRadius() const { return radius; }
+        double X() const {
+            return posX;
+        }
+        double Y() const {
+            return posY;
+        }
+        double Z() const {
+            return posZ;
+        }
+        int ChunkRadius() const {
+            return radius;
+        }
         std::optional<ChunkPos> ChunkFlightLead() const;
-        const Connection& Conn() const { return *connection; }
+        const Connection& Conn() const {
+            return *connection;
+        }
         const proto2259::Skin& GetSkin() const;
-        const std::array<uint8_t, 16>& UuidBytes() const { return uuid; }
+        const std::array<uint8_t, 16>& UuidBytes() const {
+            return uuid;
+        }
 
         void ShowPlayer(const Session& other);
         void ShowArmor(const Session& wearer);
@@ -149,29 +181,48 @@ namespace perlite {
             Kill
         };
         void Hurt(float amount, double fromX, double fromZ);
-        bool Damage(float amount, DamageCause cause, double fromX, double fromZ, const std::string& source = {},
-                    Session* attacker = nullptr, float knockback = 0.4f, bool piercesShield = false);
+        bool Damage(float amount, DamageCause cause, double fromX, double fromZ,
+                    const std::string& source = {}, Session* attacker = nullptr, float knockback = 0.4f,
+                    bool piercesShield = false);
         void Kill();
-        bool Dead() const { return dead; }
-        float Health() const { return health; }
+        bool Dead() const {
+            return dead;
+        }
+        float Health() const {
+            return health;
+        }
         float MaxHealth() const;
         void Heal(float amount);
-        int Food() const { return food; }
-        float Saturation() const { return saturation; }
+        int Food() const {
+            return food;
+        }
+        float Saturation() const {
+            return saturation;
+        }
         void SetFood(int value, float sat);
         void Exhaust(float amount);
         void OnBlockMined(float hardness);
-        int XpLevel() const { return xpLevel; }
-        float XpProgress() const { return xpProgress; }
+        int XpLevel() const {
+            return xpLevel;
+        }
+        float XpProgress() const {
+            return xpProgress;
+        }
         void AddExperience(int points);
         void AddLevels(int levels);
         void AddEffect(int id, int amplifier, int ticks, bool particles = true, bool ambient = false);
         bool RemoveEffect(int id);
         void ClearEffects();
         int EffectLevel(int id) const;
-        bool OnGround() const { return onGround; }
-        bool Sprinting() const { return sprinting; }
-        float FallDistance() const { return fallDistance; }
+        bool OnGround() const {
+            return onGround;
+        }
+        bool Sprinting() const {
+            return sprinting;
+        }
+        float FallDistance() const {
+            return fallDistance;
+        }
         int ArmorValue() const;
         void DamageHeld(int amount);
         bool Shielding(double fromX, double fromZ) const;
@@ -179,20 +230,42 @@ namespace perlite {
         void SendWindowContents(proto2259::ContainerSlotType type, const std::vector<ItemStack>& slots);
         void SendWindowData(int property, int value);
         void CloseWindowFromServer();
-        int OpenWindowId() const { return openWindow; }
-        void ClearWindow() { openWindow = -1; }
+        int OpenWindowId() const {
+            return openWindow;
+        }
+        void ClearWindow() {
+            openWindow = -1;
+        }
         int64_t openContainer = INT64_MIN;
-        bool Sneaking() const { return sneaking; }
-        float Yaw() const { return yaw; }
-        float Pitch() const { return pitch; }
+        bool Sneaking() const {
+            return sneaking;
+        }
+        float Yaw() const {
+            return yaw;
+        }
+        float Pitch() const {
+            return pitch;
+        }
         void SendMove(const Session& other, uint8_t mode);
         bool WantsChunk(ChunkPos pos) const;
-        bool HasSent(ChunkPos pos) const { return sent.contains(pos); }
-        PlayerInventory& Inventory() { return inventory; }
-        bool Creative() const { return creative; }
-        int GameMode() const { return gameMode; }
-        bool Spectator() const { return gameMode == 6; }
-        int FlySpeedLevel() const { return flySpeedLevel; }
+        bool HasSent(ChunkPos pos) const {
+            return sent.contains(pos);
+        }
+        PlayerInventory& Inventory() {
+            return inventory;
+        }
+        bool Creative() const {
+            return creative;
+        }
+        int GameMode() const {
+            return gameMode;
+        }
+        bool Spectator() const {
+            return gameMode == 6;
+        }
+        int FlySpeedLevel() const {
+            return flySpeedLevel;
+        }
         bool SetFlySpeedLevel(int level);
         void SendActionBar(const std::string& text);
         void SendTime(int32_t ticks);
@@ -205,27 +278,35 @@ namespace perlite {
         void SetOperator(bool op);
         void SendInventory();
         void SwapOffhand();
-        const ItemStack& LastAttackItem() const { return lastAttackItem; }
+        const ItemStack& LastAttackItem() const {
+            return lastAttackItem;
+        }
         void SendSlot(int slot);
         void SendHeldSlot();
         void SendHeldSelection();
         void CorrectBlock(int x, int y, int z);
         bool InReach(int x, int y, int z) const;
-        bool TakeMoved() { return std::exchange(moved, false); }
+        bool TakeMoved() {
+            return std::exchange(moved, false);
+        }
 
         struct EffectState {
             int id = 0, amplifier = 0, ticks = 0;
             bool particles = true, ambient = false;
         };
         std::vector<EffectState> Effects() const;
-        float Absorption() const { return absorption; }
+        float Absorption() const {
+            return absorption;
+        }
         void SetHealth(float value);
         void SetVelocity(double x, double y, double z);
         void LaunchFromWind(double x, double y, double z);
         void CompleteMaceSmash(const ItemStack& held);
         bool ThrowHeld();
         // Sends a chunk the player already has again, after many of its blocks changed at once.
-        void ResendChunk(ChunkEntry& entry, ChunkPos pos) { SendChunk(entry, pos); }
+        void ResendChunk(ChunkEntry& entry, ChunkPos pos) {
+            SendChunk(entry, pos);
+        }
         void PrepareChunk(ChunkEntry& entry, ChunkPos pos);
         void SetOnFire(int seconds) {
             fireTicks = std::max(fireTicks, seconds * 20);
@@ -236,11 +317,19 @@ namespace perlite {
         uint32_t ShowForm(const std::string& json);
         void PlaySoundTo(const std::string& sound, double x, double y, double z, float volume, float pitch);
         void SpawnParticle(const std::string& particle, double x, double y, double z);
-        const std::string& Address() const { return address; }
-        std::string RemoteAddress() const { return connection->RemoteIp(); }
-        std::set<std::string>& Tags() { return tags; }
+        const std::string& Address() const {
+            return address;
+        }
+        std::string RemoteAddress() const {
+            return connection->RemoteIp();
+        }
+        std::set<std::string>& Tags() {
+            return tags;
+        }
         void StopSound(const std::string& sound);
-        bool Sleeping() const { return sleeping; }
+        bool Sleeping() const {
+            return sleeping;
+        }
         bool StartSleeping(int x, int y, int z);
         void WakeUp();
 

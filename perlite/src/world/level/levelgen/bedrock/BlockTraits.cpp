@@ -202,7 +202,14 @@ namespace perlite::bedrock {
             bool hasPlacement = false;
         };
 
-        enum LiquidKind : int8_t { kContainsWater, kContainsBrokenWater, kContainsBrokenWaterBrokenLava, kBrokenWater, kBrokenLava, kBrokenWaterLava };
+        enum LiquidKind : int8_t {
+            kContainsWater,
+            kContainsBrokenWater,
+            kContainsBrokenWaterBrokenLava,
+            kBrokenWater,
+            kBrokenLava,
+            kBrokenWaterLava
+        };
 
         struct Def {
             Traits base;
@@ -219,7 +226,8 @@ namespace perlite::bedrock {
             size_t start = 0;
             while (start <= s.size()) {
                 const size_t at = s.find(sep, start);
-                out.emplace_back(s.substr(start, at == std::string_view::npos ? std::string_view::npos : at - start));
+                out.emplace_back(
+                    s.substr(start, at == std::string_view::npos ? std::string_view::npos : at - start));
                 if (at == std::string_view::npos)
                     break;
                 start = at + 1;
@@ -244,41 +252,99 @@ namespace perlite::bedrock {
         const std::vector<const char*>& TagMembers(Tag tag) {
             static const std::array<std::vector<const char*>, static_cast<size_t>(Tag::Count)> members = {{
                 {"minecraft:air"},
-                {"minecraft:brain_coral", "minecraft:brain_coral_fan", "minecraft:bubble_coral", "minecraft:bubble_coral_fan",
-                 "minecraft:fire_coral", "minecraft:fire_coral_fan", "minecraft:horn_coral", "minecraft:horn_coral_fan",
-                 "minecraft:tube_coral", "minecraft:tube_coral_fan"},
+                {"minecraft:brain_coral", "minecraft:brain_coral_fan", "minecraft:bubble_coral",
+                 "minecraft:bubble_coral_fan", "minecraft:fire_coral", "minecraft:fire_coral_fan",
+                 "minecraft:horn_coral", "minecraft:horn_coral_fan", "minecraft:tube_coral",
+                 "minecraft:tube_coral_fan"},
                 {"minecraft:coarse_dirt", "minecraft:dirt", "minecraft:dirt_with_roots"},
-                {"minecraft:bedrock", "minecraft:chest", "minecraft:end_portal_frame", "minecraft:reinforced_deepslate",
-                 "minecraft:mob_spawner", "minecraft:trial_spawner", "minecraft:vault"},
-                {"minecraft:acacia_leaves", "minecraft:azalea_leaves", "minecraft:birch_leaves", "minecraft:cherry_leaves",
-                 "minecraft:dark_oak_leaves", "minecraft:azalea_leaves_flowered", "minecraft:jungle_leaves",
-                 "minecraft:mangrove_leaves", "minecraft:oak_leaves", "minecraft:orange_poplar_leaves", "minecraft:pale_oak_leaves",
-                 "minecraft:red_poplar_leaves", "minecraft:spruce_leaves", "minecraft:yellow_poplar_leaves"},
-                {"minecraft:acacia_log", "minecraft:acacia_wood", "minecraft:birch_log", "minecraft:birch_wood", "minecraft:cherry_log",
-                 "minecraft:cherry_wood", "minecraft:crimson_hyphae", "minecraft:crimson_stem", "minecraft:dark_oak_log",
-                 "minecraft:dark_oak_wood", "minecraft:jungle_log", "minecraft:jungle_wood", "minecraft:mangrove_log",
-                 "minecraft:mangrove_wood", "minecraft:oak_log", "minecraft:oak_wood", "minecraft:pale_oak_log",
-                 "minecraft:pale_oak_wood", "minecraft:poplar_log", "minecraft:poplar_wood", "minecraft:spruce_log",
-                 "minecraft:spruce_wood", "minecraft:stripped_acacia_log", "minecraft:stripped_acacia_wood",
-                 "minecraft:stripped_birch_log", "minecraft:stripped_birch_wood", "minecraft:stripped_cherry_log",
-                 "minecraft:stripped_cherry_wood", "minecraft:stripped_crimson_hyphae", "minecraft:stripped_crimson_stem",
-                 "minecraft:stripped_dark_oak_log", "minecraft:stripped_dark_oak_wood", "minecraft:stripped_jungle_log",
-                 "minecraft:stripped_jungle_wood", "minecraft:stripped_mangrove_log", "minecraft:stripped_mangrove_wood",
-                 "minecraft:stripped_oak_log", "minecraft:stripped_oak_wood", "minecraft:stripped_pale_oak_log",
-                 "minecraft:stripped_pale_oak_wood", "minecraft:stripped_poplar_log", "minecraft:stripped_poplar_wood",
-                 "minecraft:stripped_spruce_log", "minecraft:stripped_spruce_wood", "minecraft:stripped_warped_hyphae",
-                 "minecraft:stripped_warped_stem", "minecraft:warped_hyphae", "minecraft:warped_stem"},
+                {"minecraft:bedrock", "minecraft:chest", "minecraft:end_portal_frame",
+                 "minecraft:reinforced_deepslate", "minecraft:mob_spawner", "minecraft:trial_spawner",
+                 "minecraft:vault"},
+                {"minecraft:acacia_leaves", "minecraft:azalea_leaves", "minecraft:birch_leaves",
+                 "minecraft:cherry_leaves", "minecraft:dark_oak_leaves", "minecraft:azalea_leaves_flowered",
+                 "minecraft:jungle_leaves", "minecraft:mangrove_leaves", "minecraft:oak_leaves",
+                 "minecraft:orange_poplar_leaves", "minecraft:pale_oak_leaves", "minecraft:red_poplar_leaves",
+                 "minecraft:spruce_leaves", "minecraft:yellow_poplar_leaves"},
+                {"minecraft:acacia_log",
+                 "minecraft:acacia_wood",
+                 "minecraft:birch_log",
+                 "minecraft:birch_wood",
+                 "minecraft:cherry_log",
+                 "minecraft:cherry_wood",
+                 "minecraft:crimson_hyphae",
+                 "minecraft:crimson_stem",
+                 "minecraft:dark_oak_log",
+                 "minecraft:dark_oak_wood",
+                 "minecraft:jungle_log",
+                 "minecraft:jungle_wood",
+                 "minecraft:mangrove_log",
+                 "minecraft:mangrove_wood",
+                 "minecraft:oak_log",
+                 "minecraft:oak_wood",
+                 "minecraft:pale_oak_log",
+                 "minecraft:pale_oak_wood",
+                 "minecraft:poplar_log",
+                 "minecraft:poplar_wood",
+                 "minecraft:spruce_log",
+                 "minecraft:spruce_wood",
+                 "minecraft:stripped_acacia_log",
+                 "minecraft:stripped_acacia_wood",
+                 "minecraft:stripped_birch_log",
+                 "minecraft:stripped_birch_wood",
+                 "minecraft:stripped_cherry_log",
+                 "minecraft:stripped_cherry_wood",
+                 "minecraft:stripped_crimson_hyphae",
+                 "minecraft:stripped_crimson_stem",
+                 "minecraft:stripped_dark_oak_log",
+                 "minecraft:stripped_dark_oak_wood",
+                 "minecraft:stripped_jungle_log",
+                 "minecraft:stripped_jungle_wood",
+                 "minecraft:stripped_mangrove_log",
+                 "minecraft:stripped_mangrove_wood",
+                 "minecraft:stripped_oak_log",
+                 "minecraft:stripped_oak_wood",
+                 "minecraft:stripped_pale_oak_log",
+                 "minecraft:stripped_pale_oak_wood",
+                 "minecraft:stripped_poplar_log",
+                 "minecraft:stripped_poplar_wood",
+                 "minecraft:stripped_spruce_log",
+                 "minecraft:stripped_spruce_wood",
+                 "minecraft:stripped_warped_hyphae",
+                 "minecraft:stripped_warped_stem",
+                 "minecraft:warped_hyphae",
+                 "minecraft:warped_stem"},
                 {"minecraft:mud", "minecraft:muddy_mangrove_roots"},
-                {"minecraft:air", "minecraft:bubble_column", "minecraft:bush", "minecraft:crimson_roots", "minecraft:deadbush",
-                 "minecraft:fern", "minecraft:fire", "minecraft:glow_lichen", "minecraft:hanging_roots", "minecraft:large_fern",
-                 "minecraft:lava", "minecraft:leaf_litter", "minecraft:nether_sprouts", "minecraft:red_shrub", "minecraft:resin_clump",
-                 "minecraft:seagrass", "minecraft:short_dry_grass", "minecraft:short_grass", "minecraft:snow_layer",
-                 "minecraft:soul_fire", "minecraft:structure_void", "minecraft:tall_dry_grass", "minecraft:tall_grass",
-                 "minecraft:vine", "minecraft:warped_roots", "minecraft:water"},
+                {"minecraft:air",
+                 "minecraft:bubble_column",
+                 "minecraft:bush",
+                 "minecraft:crimson_roots",
+                 "minecraft:deadbush",
+                 "minecraft:fern",
+                 "minecraft:fire",
+                 "minecraft:glow_lichen",
+                 "minecraft:hanging_roots",
+                 "minecraft:large_fern",
+                 "minecraft:lava",
+                 "minecraft:leaf_litter",
+                 "minecraft:nether_sprouts",
+                 "minecraft:red_shrub",
+                 "minecraft:resin_clump",
+                 "minecraft:seagrass",
+                 "minecraft:short_dry_grass",
+                 "minecraft:short_grass",
+                 "minecraft:snow_layer",
+                 "minecraft:soul_fire",
+                 "minecraft:structure_void",
+                 "minecraft:tall_dry_grass",
+                 "minecraft:tall_grass",
+                 "minecraft:vine",
+                 "minecraft:warped_roots",
+                 "minecraft:water"},
                 {"minecraft:red_sand", "minecraft:sand", "minecraft:suspicious_sand"},
                 {"minecraft:cinnabar", "minecraft:sulfur"},
-                {"minecraft:brain_coral_wall_fan", "minecraft:bubble_coral_wall_fan", "minecraft:fire_coral_wall_fan",
-                 "minecraft:horn_coral_wall_fan", "minecraft:tube_coral_wall_fan"},
+                {"minecraft:brain_coral_wall_fan", "minecraft:bubble_coral_wall_fan",
+                 "minecraft:fire_coral_wall_fan", "minecraft:horn_coral_wall_fan",
+                 "minecraft:tube_coral_wall_fan"},
                 {"minecraft:frosted_ice"},
             }};
             return members[static_cast<size_t>(tag)];
@@ -311,7 +377,9 @@ namespace perlite::bedrock {
             };
             if (const auto it = byName.find(name); it != byName.end())
                 return it->second;
-            const auto has = [&](Tag t) { return (tags >> static_cast<int>(t)) & 1; };
+            const auto has = [&](Tag t) {
+                return (tags >> static_cast<int>(t)) & 1;
+            };
             if (has(Tag::Leaves))
                 return Support::Anywhere;
             if (has(Tag::WallCorals))
@@ -358,8 +426,12 @@ namespace perlite::bedrock {
                 break;
             }
             case 'L':
-                into.liquid = v == "cw" ? kContainsWater : v == "cbw" ? kContainsBrokenWater : v == "cbwbl" ? kContainsBrokenWaterBrokenLava
-                              : v == "bw" ? kBrokenWater : v == "bl" ? kBrokenLava : kBrokenWaterLava;
+                into.liquid = v == "cw"      ? kContainsWater
+                              : v == "cbw"   ? kContainsBrokenWater
+                              : v == "cbwbl" ? kContainsBrokenWaterBrokenLava
+                              : v == "bw"    ? kBrokenWater
+                              : v == "bl"    ? kBrokenLava
+                                             : kBrokenWaterLava;
                 break;
             case 'T':
                 into.transparent = v == "1";
@@ -422,7 +494,8 @@ namespace perlite::bedrock {
                                 std::vector<PlacementFace> faces;
                                 for (const std::string& f : Split(group.substr(0, colon), ','))
                                     faces.push_back(FaceOf(f));
-                                list.rules.emplace_back(std::move(faces), Split(group.substr(colon + 1), ','));
+                                list.rules.emplace_back(std::move(faces),
+                                                        Split(group.substr(colon + 1), ','));
                             }
                         }
                     }
@@ -437,7 +510,8 @@ namespace perlite::bedrock {
                     continue;
                 const size_t bar = l.find('|');
                 std::vector<std::string> parts{std::string(l.substr(0, bar))};
-                for (std::string& p : Split(bar == std::string_view::npos ? std::string_view() : l.substr(bar + 1), ';'))
+                for (std::string& p :
+                     Split(bar == std::string_view::npos ? std::string_view() : l.substr(bar + 1), ';'))
                     parts.push_back(std::move(p));
                 Def def;
                 if (parts.size() > 1)
@@ -484,7 +558,9 @@ namespace perlite::bedrock {
                     if (cond->Eval(e->states))
                         Overlay(traits, over);
             }
-            const SupportFaces faces = traits.support == 1 ? SupportFaces::Top : traits.support == 2 ? SupportFaces::All : SupportFaces::None;
+            const SupportFaces faces = traits.support == 1   ? SupportFaces::Top
+                                       : traits.support == 2 ? SupportFaces::All
+                                                             : SupportFaces::None;
             e->faceSupport = faces;
             e->bdsSolid = !known || traits.solid != 0;
             e->solid = e->bdsSolid;
@@ -492,10 +568,12 @@ namespace perlite::bedrock {
             e->full = faces == SupportFaces::All;
             e->cube = e->full;
             e->vineSupport = faces == SupportFaces::All && e->bdsSolid;
-            e->collisionCube = !known || (traits.solid != 0 && (traits.collision < 0 || traits.collision == 1 ||
-                                                                 (traits.collision == 2 && traits.box[0] == 0 && traits.box[1] == 0 &&
-                                                                  traits.box[2] == 0 && traits.box[3] == 1 && traits.box[4] == 1 &&
-                                                                  traits.box[5] == 1)));
+            e->collisionCube =
+                !known ||
+                (traits.solid != 0 &&
+                 (traits.collision < 0 || traits.collision == 1 ||
+                  (traits.collision == 2 && traits.box[0] == 0 && traits.box[1] == 0 && traits.box[2] == 0 &&
+                   traits.box[3] == 1 && traits.box[4] == 1 && traits.box[5] == 1)));
             e->topCentre = faces != SupportFaces::None;
             e->raisedTop = faces == SupportFaces::Top;
             e->liquid = e->name == "minecraft:water" || e->name == "minecraft:lava";
@@ -582,7 +660,8 @@ namespace perlite::bedrock {
         return catalog.KnownHash(BlockRegistry::Instance().Hash(id)) ? id : def;
     }
 
-    BlockId Blocks::IdWith(std::string_view name, std::initializer_list<std::pair<const char*, StateValue>> states) const {
+    BlockId Blocks::IdWith(std::string_view name,
+                           std::initializer_list<std::pair<const char*, StateValue>> states) const {
         StateList list;
         for (const auto& [k, v] : states)
             list.emplace_back(k, v);
@@ -647,7 +726,8 @@ namespace perlite::bedrock {
             return false;
         const std::string& name = NameOf(neighbour);
         for (const auto& [faces, blocks] : impl->placements[static_cast<size_t>(e.placement)].rules)
-            if (std::find(faces.begin(), faces.end(), face) != faces.end() && std::find(blocks.begin(), blocks.end(), name) != blocks.end())
+            if (std::find(faces.begin(), faces.end(), face) != faces.end() &&
+                std::find(blocks.begin(), blocks.end(), name) != blocks.end())
                 return true;
         return false;
     }
@@ -673,56 +753,101 @@ namespace perlite::bedrock {
 
     BlockId RotateBlock(BlockId id, int turns) {
         turns = ((turns % 4) + 4) % 4;
-        if (!turns) return id;
-        const auto& entry=Blocks::Get().Entry(id);
-        const auto& catalog=BlockCatalog::Instance();
-        constexpr std::array<std::string_view,4> names={"north","east","south","west"};
-        auto rotateName=[&](std::string_view value)->std::string {
-            for(int i=0;i<4;++i)if(value==names[i])return std::string(names[(i+turns)%4]);
+        if (!turns)
+            return id;
+        const auto& entry = Blocks::Get().Entry(id);
+        const auto& catalog = BlockCatalog::Instance();
+        constexpr std::array<std::string_view, 4> names = {"north", "east", "south", "west"};
+        auto rotateName = [&](std::string_view value) -> std::string {
+            for (int i = 0; i < 4; ++i)
+                if (value == names[i])
+                    return std::string(names[(i + turns) % 4]);
             return std::string(value);
         };
-        auto rotateDir=[&](Direction d){
-            for(int i=0;i<4;++i)if(DirectionName(d)==names[i]) {
-                for(auto target:kAllDirections)if(DirectionName(target)==names[(i+turns)%4])return target;
-            }return d;
+        auto rotateDir = [&](Direction d) {
+            for (int i = 0; i < 4; ++i)
+                if (DirectionName(d) == names[i]) {
+                    for (auto target : kAllDirections)
+                        if (DirectionName(target) == names[(i + turns) % 4])
+                            return target;
+                }
+            return d;
         };
-        auto states=entry.states;
-        for(auto& [key,value]:states) {
-            if(auto* text=std::get_if<std::string>(&value)) {
-                if(key=="minecraft:cardinal_direction"||key=="minecraft:facing_direction"||key=="torch_facing_direction")*text=rotateName(*text);
-                else if(key=="pillar_axis"||key=="portal_axis") {if(turns%2&&(*text=="x"||*text=="z"))*text=*text=="x"?"z":"x";}
-                else if(key=="lever_direction") {
-                    if(text->ends_with("_east_west")||text->ends_with("_north_south")) {
-                        if(turns%2)*text=text->substr(0,text->find('_'))+(text->ends_with("_east_west")?"_north_south":"_east_west");
-                    }else *text=rotateName(*text);
-                }else if(key=="orientation") {
-                    if(auto split=text->find('_');split!=std::string::npos)*text=rotateName(text->substr(0,split))+"_"+rotateName(text->substr(split+1));
+        auto states = entry.states;
+        for (auto& [key, value] : states) {
+            if (auto* text = std::get_if<std::string>(&value)) {
+                if (key == "minecraft:cardinal_direction" || key == "minecraft:facing_direction" ||
+                    key == "torch_facing_direction")
+                    *text = rotateName(*text);
+                else if (key == "pillar_axis" || key == "portal_axis") {
+                    if (turns % 2 && (*text == "x" || *text == "z"))
+                        *text = *text == "x" ? "z" : "x";
+                } else if (key == "lever_direction") {
+                    if (text->ends_with("_east_west") || text->ends_with("_north_south")) {
+                        if (turns % 2)
+                            *text = text->substr(0, text->find('_')) +
+                                    (text->ends_with("_east_west") ? "_north_south" : "_east_west");
+                    } else
+                        *text = rotateName(*text);
+                } else if (key == "orientation") {
+                    if (auto split = text->find('_'); split != std::string::npos)
+                        *text =
+                            rotateName(text->substr(0, split)) + "_" + rotateName(text->substr(split + 1));
                 }
             }
-            if(auto* n=std::get_if<int32_t>(&value)) {
-                if(key=="facing_direction"&&*n>=0&&*n<6)*n=static_cast<int32_t>(rotateDir(static_cast<Direction>(*n)));
-                else if(key=="ground_sign_direction"|| (key=="direction"&&entry.name=="minecraft:chalkboard"))*n=(*n+4*turns)&15;
-                else if(key=="direction"&&*n>=0&&*n<=3&&!entry.name.ends_with("trapdoor"))*n=(*n+turns)&3;
-                else if((key=="weirdo_direction"||(key=="direction"&&entry.name.ends_with("trapdoor")))&&*n>=0&&*n<4) {
-                    constexpr int map[4]={2,3,1,0};for(int i=0;i<turns;++i)*n=map[*n];
-                }else if(key=="rail_direction"&&*n>=0&&*n<10){
-                    constexpr int map[10]={1,0,5,4,2,3,7,8,9,6};for(int i=0;i<turns;++i)*n=map[*n];
-                }else if(key=="coral_direction"&&*n>=0&&*n<4){
-                    constexpr int map[4]={2,3,1,0};for(int i=0;i<turns;++i)*n=map[*n];
-                }else if(key=="coral_fan_direction"&&turns%2)*n^=1;
-                else if(key=="vine_direction_bits"||key=="multi_face_direction_bits") {
-                    const bool vine=key=="vine_direction_bits";int mask=0;
-                    for(auto d:kAllDirections){const auto bit=vine?VineBit(d):MultifaceBit(d);if(*n&bit)mask|=vine?VineBit(rotateDir(d)):MultifaceBit(rotateDir(d));}*n=mask;
+            if (auto* n = std::get_if<int32_t>(&value)) {
+                if (key == "facing_direction" && *n >= 0 && *n < 6)
+                    *n = static_cast<int32_t>(rotateDir(static_cast<Direction>(*n)));
+                else if (key == "ground_sign_direction" ||
+                         (key == "direction" && entry.name == "minecraft:chalkboard"))
+                    *n = (*n + 4 * turns) & 15;
+                else if (key == "direction" && *n >= 0 && *n <= 3 && !entry.name.ends_with("trapdoor"))
+                    *n = (*n + turns) & 3;
+                else if ((key == "weirdo_direction" ||
+                          (key == "direction" && entry.name.ends_with("trapdoor"))) &&
+                         *n >= 0 && *n < 4) {
+                    constexpr int map[4] = {2, 3, 1, 0};
+                    for (int i = 0; i < turns; ++i)
+                        *n = map[*n];
+                } else if (key == "rail_direction" && *n >= 0 && *n < 10) {
+                    constexpr int map[10] = {1, 0, 5, 4, 2, 3, 7, 8, 9, 6};
+                    for (int i = 0; i < turns; ++i)
+                        *n = map[*n];
+                } else if (key == "coral_direction" && *n >= 0 && *n < 4) {
+                    constexpr int map[4] = {2, 3, 1, 0};
+                    for (int i = 0; i < turns; ++i)
+                        *n = map[*n];
+                } else if (key == "coral_fan_direction" && turns % 2)
+                    *n ^= 1;
+                else if (key == "vine_direction_bits" || key == "multi_face_direction_bits") {
+                    const bool vine = key == "vine_direction_bits";
+                    int mask = 0;
+                    for (auto d : kAllDirections) {
+                        const auto bit = vine ? VineBit(d) : MultifaceBit(d);
+                        if (*n & bit)
+                            mask |= vine ? VineBit(rotateDir(d)) : MultifaceBit(rotateDir(d));
+                    }
+                    *n = mask;
                 }
             }
             // Connection states are keyed by direction rather than valued by it.
-            for(auto prefix:{std::string_view("minecraft:connection_"),std::string_view("wall_connection_type_"),std::string_view("redstone_"),std::string_view("pale_moss_carpet_side_")})
-                if(key.starts_with(prefix)) {auto side=std::string_view(key).substr(prefix.size());if(std::ranges::find(names,side)!=names.end())key=std::string(prefix)+rotateName(side);break;}
+            for (auto prefix :
+                 {std::string_view("minecraft:connection_"), std::string_view("wall_connection_type_"),
+                  std::string_view("redstone_"), std::string_view("pale_moss_carpet_side_")})
+                if (key.starts_with(prefix)) {
+                    auto side = std::string_view(key).substr(prefix.size());
+                    if (std::ranges::find(names, side) != names.end())
+                        key = std::string(prefix) + rotateName(side);
+                    break;
+                }
         }
-        std::ranges::sort(states,{},[](const auto& e){return e.first;});
-        const auto hash=BlockNetworkHash(entry.name,states);
-        if(!catalog.KnownHash(hash))return id; // Never invent a non-existent palette state.
-        return static_cast<BlockId>(catalog.RegistryId(hash)|(id&kFloodedBit));
+        std::ranges::sort(states, {}, [](const auto& e) {
+            return e.first;
+        });
+        const auto hash = BlockNetworkHash(entry.name, states);
+        if (!catalog.KnownHash(hash))
+            return id; // Never invent a non-existent palette state.
+        return static_cast<BlockId>(catalog.RegistryId(hash) | (id & kFloodedBit));
     }
 
     Direction CoralFanFacing(BlockId fan) {
@@ -739,7 +864,9 @@ namespace perlite::bedrock {
     }
 
     namespace {
-        bool Sturdy(const BlockView& view, const IVec3& pos) { return Blocks::Get().Entry(view.Get(pos)).full; }
+        bool Sturdy(const BlockView& view, const IVec3& pos) {
+            return Blocks::Get().Entry(view.Get(pos)).full;
+        }
     }
 
     bool CanSurvive(const BlockView& view, BlockId block, const IVec3& pos) {
@@ -776,8 +903,8 @@ namespace perlite::bedrock {
         }
         case Support::Mushroom: {
             const BlockEntry& b = blocks.Entry(below);
-            return blocks.Is(below, Tag::Mud) || b.name == "minecraft:mycelium" || b.name == "minecraft:podzol" ||
-                   (b.full && !blocks.Is(below, Tag::Leaves));
+            return blocks.Is(below, Tag::Mud) || b.name == "minecraft:mycelium" ||
+                   b.name == "minecraft:podzol" || (b.full && !blocks.Is(below, Tag::Leaves));
         }
         case Support::SturdyFloor:
             return Sturdy(view, pos.Down());
@@ -786,7 +913,8 @@ namespace perlite::bedrock {
         case Support::SolidFloor:
             return blocks.Entry(below).solid;
         case Support::Kelp:
-            return (Sturdy(view, pos.Down()) || blocks.NameOf(below) == "minecraft:kelp") && !blocks.DeniedOn(block, below);
+            return (Sturdy(view, pos.Down()) || blocks.NameOf(below) == "minecraft:kelp") &&
+                   !blocks.DeniedOn(block, below);
         case Support::Propagule:
             if (blocks.Flag(block, "hanging"))
                 return blocks.PlacedOn(block, view.Get(pos.Up()), PlacementFace::Down);
@@ -807,7 +935,8 @@ namespace perlite::bedrock {
         case Support::Waterlily:
             return blocks.PlacedOn(block, below, PlacementFace::Up) && FluidAt(view.Get(pos)) == Fluid::None;
         case Support::BigDripleaf:
-            return blocks.PlacedOn(block, below, PlacementFace::Up) || blocks.NameOf(below) == "minecraft:big_dripleaf";
+            return blocks.PlacedOn(block, below, PlacementFace::Up) ||
+                   blocks.NameOf(below) == "minecraft:big_dripleaf";
         case Support::WallCoral:
             return Sturdy(view, pos - Offset(CoralFanFacing(block)));
         case Support::Coral:
@@ -843,12 +972,14 @@ namespace perlite::bedrock {
                 return c;
             }
             bool HasFaces() const {
-                return base || std::any_of(sides.begin(), sides.end(), [](Side s) { return s != Side::None; });
+                return base || std::any_of(sides.begin(), sides.end(), [](Side s) {
+                           return s != Side::None;
+                       });
             }
         };
         const char* const kSideNames[3] = {"none", "short", "tall"};
-        const char* const kSideStates[4] = {"pale_moss_carpet_side_north", "pale_moss_carpet_side_east", "pale_moss_carpet_side_south",
-                                            "pale_moss_carpet_side_west"};
+        const char* const kSideStates[4] = {"pale_moss_carpet_side_north", "pale_moss_carpet_side_east",
+                                            "pale_moss_carpet_side_south", "pale_moss_carpet_side_west"};
     }
 
     MossCarpet::MossCarpet() {
@@ -857,7 +988,9 @@ namespace perlite::bedrock {
             const Carpet c = Carpet::FromIndex(index);
             StateList states{{"upper_block_bit", StateValue(!c.base)}};
             for (int i = 0; i < 4; i++)
-                states.emplace_back(kSideStates[i], StateValue(std::string(kSideNames[static_cast<int>(c.sides[static_cast<size_t>(i)])])));
+                states.emplace_back(
+                    kSideStates[i],
+                    StateValue(std::string(kSideNames[static_cast<int>(c.sides[static_cast<size_t>(i)])])));
             this->states.push_back(blocks.Id("minecraft:pale_moss_carpet", states));
         }
         kind = blocks.Kind("minecraft:pale_moss_carpet");
@@ -894,7 +1027,8 @@ namespace perlite::bedrock {
                         side = Side::Tall;
                 }
                 if (!carpet.base)
-                    if (const int below = Decode(view.Get(pos.Down())); below >= 0 && Carpet::FromIndex(below).sides[i] == Side::None)
+                    if (const int below = Decode(view.Get(pos.Down()));
+                        below >= 0 && Carpet::FromIndex(below).sides[i] == Side::None)
                         side = Side::None;
             }
             carpet.sides[i] = side;
@@ -905,7 +1039,9 @@ namespace perlite::bedrock {
     // --- shape updates ------------------------------------------------------------------------------
 
     namespace {
-        BlockId Broken(BlockId state, BlockId water) { return Blocks::Get().Entry(state).flooded ? water : kAirId; }
+        BlockId Broken(BlockId state, BlockId water) {
+            return Blocks::Get().Entry(state).flooded ? water : kAirId;
+        }
 
         bool VineHasFace(BlockId vine, Direction face) {
             const int bits = Blocks::Get().Int(vine, "vine_direction_bits").value_or(0);
@@ -915,7 +1051,8 @@ namespace perlite::bedrock {
         }
     }
 
-    BlockId Shapes::Update(const BlockView& view, const IVec3& pos, BlockId state, Direction direction) const {
+    BlockId Shapes::Update(const BlockView& view, const IVec3& pos, BlockId state,
+                           Direction direction) const {
         const Blocks& blocks = Blocks::Get();
         if (blocks.IsAir(state) || blocks.Entry(state).liquid)
             return state;
@@ -928,7 +1065,8 @@ namespace perlite::bedrock {
                 return state;
             const bool vertical = direction == Direction::Up || direction == Direction::Down;
             if (vertical && (upper == 1) != (direction == Direction::Up)) {
-                const bool matching = blocks.SameKind(neighbour, state) && blocks.Entry(neighbour).upper != upper;
+                const bool matching =
+                    blocks.SameKind(neighbour, state) && blocks.Entry(neighbour).upper != upper;
                 return matching ? state : Broken(state, water);
             }
             return CanSurvive(view, state, pos) ? state : Broken(state, water);
@@ -938,12 +1076,14 @@ namespace perlite::bedrock {
             if (direction == Direction::Down)
                 return state;
             const BlockId above = view.Get(pos.Up());
-            static constexpr Direction kCandidates[5] = {Direction::Up, Direction::North, Direction::East, Direction::South, Direction::West};
+            static constexpr Direction kCandidates[5] = {Direction::Up, Direction::North, Direction::East,
+                                                         Direction::South, Direction::West};
             for (Direction face : kCandidates) {
                 if (!VineHasFace(state, face))
                     continue;
                 const bool attached = blocks.Entry(view.Get(pos + Offset(face))).full;
-                if (!(attached || (face != Direction::Up && blocks.SameKind(above, state) && VineHasFace(above, face))))
+                if (!(attached ||
+                      (face != Direction::Up && blocks.SameKind(above, state) && VineHasFace(above, face))))
                     return kAirId;
             }
             return state;
@@ -954,21 +1094,23 @@ namespace perlite::bedrock {
             if ((bits & bit) == 0 || blocks.Entry(neighbour).full)
                 return state;
             const int remaining = bits & ~bit;
-            return remaining == 0 ? kAirId : blocks.With(state, "multi_face_direction_bits", StateValue(remaining));
+            return remaining == 0 ? kAirId
+                                  : blocks.With(state, "multi_face_direction_bits", StateValue(remaining));
         }
         if (name == "minecraft:cocoa") {
             const Direction facing = FromLegacyDirection(blocks.Int(state, "direction").value_or(0));
             return facing == direction && !blocks.Is(neighbour, Tag::Logs) ? kAirId : state;
         }
-        if (CanSurvive(view, state, pos) ||
-            (packedIceHoldsSnow && name == "minecraft:snow_layer" && blocks.NameOf(view.Get(pos.Down())) == "minecraft:packed_ice"))
+        if (CanSurvive(view, state, pos) || (packedIceHoldsSnow && name == "minecraft:snow_layer" &&
+                                             blocks.NameOf(view.Get(pos.Down())) == "minecraft:packed_ice"))
             return state;
         return Broken(state, water);
     }
 
     BlockId Shapes::UpdateFromNeighbours(const BlockView& view, const IVec3& pos) const {
         BlockId state = view.Get(pos);
-        for (Direction d : {Direction::West, Direction::East, Direction::North, Direction::South, Direction::Down, Direction::Up})
+        for (Direction d : {Direction::West, Direction::East, Direction::North, Direction::South,
+                            Direction::Down, Direction::Up})
             state = Update(view, pos, state, d);
         return state;
     }

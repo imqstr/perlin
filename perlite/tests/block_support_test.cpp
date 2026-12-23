@@ -20,19 +20,23 @@ namespace {
             const auto it = blocks.find({p.x, p.y, p.z});
             return it == blocks.end() ? kAirId : it->second;
         }
-        void Put(const IVec3& p, BlockId b) { blocks[{p.x, p.y, p.z}] = b; }
+        void Put(const IVec3& p, BlockId b) {
+            blocks[{p.x, p.y, p.z}] = b;
+        }
     };
 }
 
 int main(int argc, char** argv) {
     std::string error;
     const std::string dir = argc > 1 ? argv[1] : "data";
-    if (!BlockCatalog::Instance().Load(BlockCatalog::FindFile(dir, "block_states.json"), BlockCatalog::FindFile(dir, "block_destroy.tsv"), error)) {
+    if (!BlockCatalog::Instance().Load(BlockCatalog::FindFile(dir, "block_states.json"),
+                                       BlockCatalog::FindFile(dir, "block_destroy.tsv"), error)) {
         std::printf("block data: %s\n", error.c_str());
         return 1;
     }
     const Blocks& b = Blocks::Get();
-    const BlockId grass = b.Id("minecraft:short_grass"), dirt = b.Id("minecraft:dirt"), stone = b.Id("minecraft:stone");
+    const BlockId grass = b.Id("minecraft:short_grass"), dirt = b.Id("minecraft:dirt"),
+                  stone = b.Id("minecraft:stone");
     CHECK(grass != kAirId && dirt != kAirId);
     MapView view;
     const IVec3 at{0, 64, 0};

@@ -36,7 +36,8 @@ namespace perlite {
             std::ifstream in(from, std::ios::binary);
             if (!in)
                 return false;
-            const std::vector<char> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            const std::vector<char> data((std::istreambuf_iterator<char>(in)),
+                                         std::istreambuf_iterator<char>());
             size_t packedSize = 0;
             void* packed = tdefl_compress_mem_to_heap(data.data(), data.size(), &packedSize,
                                                       TDEFL_DEFAULT_MAX_PROBES | TDEFL_GREEDY_PARSING_FLAG);
@@ -91,7 +92,8 @@ namespace perlite {
             char date[16];
             std::strftime(date, sizeof date, "%Y-%m-%d", &day);
             for (int n = 1; n < 10000; n++) {
-                const fs::path archive = fs::path(dir) / (std::string(date) + "-" + std::to_string(n) + ".log.gz");
+                const fs::path archive =
+                    fs::path(dir) / (std::string(date) + "-" + std::to_string(n) + ".log.gz");
                 if (fs::exists(archive, ec))
                     continue;
                 if (GzipFile(latest, archive))

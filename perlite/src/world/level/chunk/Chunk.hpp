@@ -33,13 +33,21 @@ namespace perlite {
     struct DimensionRange {
         int minY;
         int height;
-        int MaxY() const { return minY + height - 1; }
-        int FirstSection() const { return (minY - kMinY) >> 4; }
-        int SectionCount() const { return height >> 4; }
+        int MaxY() const {
+            return minY + height - 1;
+        }
+        int FirstSection() const {
+            return (minY - kMinY) >> 4;
+        }
+        int SectionCount() const {
+            return height >> 4;
+        }
     };
 
     constexpr DimensionRange RangeOf(int dimension) {
-        return dimension == kNether ? DimensionRange{0, 128} : dimension == kEnd ? DimensionRange{0, 256} : DimensionRange{kMinY, kHeight};
+        return dimension == kNether ? DimensionRange{0, 128}
+               : dimension == kEnd  ? DimensionRange{0, 256}
+                                    : DimensionRange{kMinY, kHeight};
     }
 
     constexpr int CellIndex(int x, int y, int z) {
@@ -71,18 +79,30 @@ namespace perlite {
         void SetSection(int section, const uint16_t* cells);
         void FillSection(int section, uint16_t block);
 
-        const Section& SectionAt(int section) const { return sections[static_cast<size_t>(section)]; }
-        bool IsUniform(int section) const { return !sections[static_cast<size_t>(section)].cells; }
+        const Section& SectionAt(int section) const {
+            return sections[static_cast<size_t>(section)];
+        }
+        bool IsUniform(int section) const {
+            return !sections[static_cast<size_t>(section)].cells;
+        }
 
-        uint8_t GenBiome(int x, int z) const { return genBiomes[static_cast<size_t>(x * 16 + z)]; }
-        uint8_t NetBiome(int x, int z) const { return netBiomes[static_cast<size_t>(x * 16 + z)]; }
+        uint8_t GenBiome(int x, int z) const {
+            return genBiomes[static_cast<size_t>(x * 16 + z)];
+        }
+        uint8_t NetBiome(int x, int z) const {
+            return netBiomes[static_cast<size_t>(x * 16 + z)];
+        }
         void SetBiome(int x, int z, uint8_t tableIndex, uint8_t networkId) {
             genBiomes[static_cast<size_t>(x * 16 + z)] = tableIndex;
             netBiomes[static_cast<size_t>(x * 16 + z)] = networkId;
         }
         static constexpr int kQuartLayers = kHeight / 4;
-        static constexpr int QuartIndex(int qx, int qy, int qz) { return (qy * 4 + qz) * 4 + qx; }
-        bool HasQuartBiomes() const { return hasQuartBiomes || hasBlockBiomes; }
+        static constexpr int QuartIndex(int qx, int qy, int qz) {
+            return (qy * 4 + qz) * 4 + qx;
+        }
+        bool HasQuartBiomes() const {
+            return hasQuartBiomes || hasBlockBiomes;
+        }
         // Bedrock stores biomes per block. Preserve mixed 16^3 sections rather than
         // downsampling them to Java-style quart cells; uniform sections cost one byte.
         uint8_t BlockNetBiome(int x, int y, int z) const;
@@ -101,7 +121,8 @@ namespace perlite {
             std::copy_n(networkIds, quartNet.size(), quartNet.begin());
             hasQuartBiomes = true;
             hasBlockBiomes = false;
-            for (auto& section : blockBiomes) section = {};
+            for (auto& section : blockBiomes)
+                section = {};
         }
         ChunkColumn Clone() const;
 
@@ -109,7 +130,9 @@ namespace perlite {
         // (kelp, seagrass, a slab placed in water). Sections without any have no storage for it.
         uint16_t GetLiquid(int x, int y, int z) const;
         void SetLiquid(int x, int y, int z, uint16_t block);
-        bool HasLiquid(int section) const { return liquids[static_cast<size_t>(section)] != nullptr; }
+        bool HasLiquid(int section) const {
+            return liquids[static_cast<size_t>(section)] != nullptr;
+        }
         const std::array<uint16_t, kCells>* LiquidSection(int section) const {
             return liquids[static_cast<size_t>(section)].get();
         }
@@ -118,7 +141,8 @@ namespace perlite {
         uint64_t version = 0;
 
         void EncodeNetwork(std::vector<uint8_t>& out, int dimension = kOverworld) const;
-        void AppendBlockActors(std::vector<uint8_t>& out, int chunkX, int chunkZ, int dimension = kOverworld) const;
+        void AppendBlockActors(std::vector<uint8_t>& out, int chunkX, int chunkZ,
+                               int dimension = kOverworld) const;
 
     private:
         std::array<Section, kSections> sections;

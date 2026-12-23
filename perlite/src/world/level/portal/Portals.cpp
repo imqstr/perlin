@@ -12,7 +12,8 @@
 
 namespace perlite {
     namespace {
-        constexpr int kFaceOffset[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+        constexpr int kFaceOffset[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
+                                           {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
         constexpr double kEye = 1.62;
 
         std::string NameOf(uint16_t block) {
@@ -21,13 +22,16 @@ namespace perlite {
         }
 
         bool Hollow(const std::string& n) {
-            return n == "minecraft:air" || n == "minecraft:fire" || n == "minecraft:soul_fire" || n == "minecraft:portal";
+            return n == "minecraft:air" || n == "minecraft:fire" || n == "minecraft:soul_fire" ||
+                   n == "minecraft:portal";
         }
     }
 
     bool Server::FindPortalFrame(int dim, int x, int y, int z, int axis, PortalFrame& out) {
         const int dx = axis == 0 ? 1 : 0, dz = axis == 0 ? 0 : 1;
-        const auto at = [&](int bx, int by, int bz) { return NameOf(BlockAt(dim, bx, by, bz)); };
+        const auto at = [&](int bx, int by, int bz) {
+            return NameOf(BlockAt(dim, bx, by, bz));
+        };
         if (!Hollow(at(x, y, z)))
             return false;
         const DimensionRange range = RangeOf(dim);
@@ -68,7 +72,8 @@ namespace perlite {
                     top = false;
             if (top)
                 break;
-            if (at(sx - dx, ry, sz - dz) != "minecraft:obsidian" || at(sx + dx * width, ry, sz + dz * width) != "minecraft:obsidian")
+            if (at(sx - dx, ry, sz - dz) != "minecraft:obsidian" ||
+                at(sx + dx * width, ry, sz + dz * width) != "minecraft:obsidian")
                 return false;
             for (int w = 0; w < width; w++)
                 if (!Hollow(at(sx + dx * w, ry, sz + dz * w)))
@@ -94,39 +99,47 @@ namespace perlite {
     }
 
     void Server::FillPortal(const PortalFrame& f) {
-        const uint16_t portal = BlockCatalog::Instance().Resolve(std::string("minecraft:portal[portal_axis=") + (f.axis == 0 ? "x" : "z") + "]");
+        const uint16_t portal = BlockCatalog::Instance().Resolve(
+            std::string("minecraft:portal[portal_axis=") + (f.axis == 0 ? "x" : "z") + "]");
         const int dx = f.axis == 0 ? 1 : 0, dz = f.axis == 0 ? 0 : 1;
         for (int h = 0; h < f.height; h++)
             for (int w = 0; w < f.width; w++)
                 ApplyBlock(f.dimension, f.x + dx * w, f.y + h, f.z + dz * w, portal);
-        std::erase_if(portals, [&](const PortalFrame& p) { return p.dimension == f.dimension && p.x == f.x && p.y == f.y && p.z == f.z; });
+        std::erase_if(portals, [&](const PortalFrame& p) {
+            return p.dimension == f.dimension && p.x == f.x && p.y == f.y && p.z == f.z;
+        });
         portals.push_back(f);
     }
 
-    bool Server::UseItemOn(Session& by, int dimension, int x, int y, int z, int face, const CatalogItem& item) {
+    bool Server::UseItemOn(Session& by, int dimension, int x, int y, int z, int face,
+                           const CatalogItem& item) {
         if (face < 0 || face > 5)
             return false;
-        if (item.name == "minecraft:bucket" || (item.name.ends_with("_bucket") && item.name != "minecraft:milk_bucket" &&
-                                                 item.name != "minecraft:powder_snow_bucket"))
+        if (item.name == "minecraft:bucket" ||
+            (item.name.ends_with("_bucket") && item.name != "minecraft:milk_bucket" &&
+             item.name != "minecraft:powder_snow_bucket"))
             return UseBucket(by, item.name, true, x, y, z, face);
         if ((item.name == "minecraft:flint_and_steel" || item.name == "minecraft:fire_charge") &&
             NameOf(BlockAt(dimension, x, y, z)) == "minecraft:tnt") {
-            if (!MobsIn(dimension).SpawnPrimedTnt(x + 0.5, y, z + 0.5, 80)) return false;
+            if (!MobsIn(dimension).SpawnPrimedTnt(x + 0.5, y, z + 0.5, 80))
+                return false;
             ApplyBlock(dimension, x, y, z, BlockRegistry::kAir);
             if (!by.Creative()) {
-                if (item.name == "minecraft:fire_charge") by.Inventory().TakeHeld(1);
-                else by.DamageHeld(1);
+                if (item.name == "minecraft:fire_charge")
+                    by.Inventory().TakeHeld(1);
+                else
+                    by.DamageHeld(1);
                 by.SendHeldSlot();
             }
             return true;
         }
         if (item.name == "minecraft:flint_and_steel" || item.name == "minecraft:fire_charge") {
-            const int tx = x + kFaceOffset[face][0], ty = y + kFaceOffset[face][1], tz = z + kFaceOffset[face][2];
+            const int tx = x + kFaceOffset[face][0], ty = y + kFaceOffset[face][1],
+                      tz = z + kFaceOffset[face][2];
             if (!TryLightPortal(dimension, tx, ty, tz) && !LightFire(dimension, tx, ty, tz))
                 return false;
             for (Session* s : PlayersIn(dimension))
-                s->PlaySound("Ignite", tx + 0.5, ty + 0.5,
-                             tz + 0.5);
+                s->PlaySound("Ignite", tx + 0.5, ty + 0.5, tz + 0.5);
             if (!by.Creative()) {
                 if (item.name == "minecraft:fire_charge")
                     by.Inventory().TakeHeld(1);
@@ -137,13 +150,22 @@ namespace perlite {
             return true;
         }
         if (item.name.ends_with("_spawn_egg")) {
-            const std::string mob = item.name.substr(0,item.name.size()-10);
-            if (!MobRegistry::Instance().Find(mob)) return false;
-            const int tx=x+kFaceOffset[face][0],ty=y+kFaceOffset[face][1],tz=z+kFaceOffset[face][2];
-            auto* world=LoadedWorld(dimension);const auto range=RangeOf(dimension);
-            if(!world||ty<range.minY||ty>range.MaxY()||!world->Column(tx>>4,tz>>4)||!by.InReach(tx,ty,tz)||BlockSolid(world->GetBlock(tx,ty,tz)))return false;
-            if(!MobsIn(dimension).Spawn(mob,tx+0.5,ty,tz+0.5,true))return false;
-            if(!by.Creative()){by.Inventory().TakeHeld(1);by.SendHeldSlot();}
+            const std::string mob = item.name.substr(0, item.name.size() - 10);
+            if (!MobRegistry::Instance().Find(mob))
+                return false;
+            const int tx = x + kFaceOffset[face][0], ty = y + kFaceOffset[face][1],
+                      tz = z + kFaceOffset[face][2];
+            auto* world = LoadedWorld(dimension);
+            const auto range = RangeOf(dimension);
+            if (!world || ty < range.minY || ty > range.MaxY() || !world->Column(tx >> 4, tz >> 4) ||
+                !by.InReach(tx, ty, tz) || BlockSolid(world->GetBlock(tx, ty, tz)))
+                return false;
+            if (!MobsIn(dimension).Spawn(mob, tx + 0.5, ty, tz + 0.5, true))
+                return false;
+            if (!by.Creative()) {
+                by.Inventory().TakeHeld(1);
+                by.SendHeldSlot();
+            }
             return true;
         }
         if (item.name == "minecraft:end_crystal")
@@ -178,7 +200,8 @@ namespace perlite {
                 for (int cz = z - 2; cz <= z + 2; cz++) {
                     bool ring = true;
                     for (int k = -1; k <= 1 && ring; k++)
-                        ring = filled(cx + k, cz - 2) && filled(cx + k, cz + 2) && filled(cx - 2, cz + k) && filled(cx + 2, cz + k);
+                        ring = filled(cx + k, cz - 2) && filled(cx + k, cz + 2) && filled(cx - 2, cz + k) &&
+                               filled(cx + 2, cz + k);
                     if (!ring)
                         continue;
                     const uint16_t portal = BlockCatalog::Instance().DefaultBlock("end_portal");
@@ -276,10 +299,12 @@ namespace perlite {
         for (int cx = (x - 16) >> 4; cx <= (x + 16) >> 4; cx++)
             for (int cz = (z - 16) >> 4; cz <= (z + 16) >> 4; cz++)
                 world.Load({cx, cz});
-        const auto at = [&](int bx, int by, int bz) { return NameOf(BlockAt(dimension, bx, by, bz)); };
+        const auto at = [&](int bx, int by, int bz) {
+            return NameOf(BlockAt(dimension, bx, by, bz));
+        };
         const auto solid = [&](const std::string& n) {
-            return n != "minecraft:air" && n != "minecraft:lava" && n != "minecraft:water" && n != "minecraft:flowing_lava" &&
-                   n != "minecraft:flowing_water" && n != "minecraft:fire";
+            return n != "minecraft:air" && n != "minecraft:lava" && n != "minecraft:water" &&
+                   n != "minecraft:flowing_lava" && n != "minecraft:flowing_water" && n != "minecraft:fire";
         };
         double best = 1e300;
         int bx = 0, by = 0, bz = 0;
@@ -290,8 +315,8 @@ namespace perlite {
                     if (std::max(std::abs(px - x), std::abs(pz - z)) != r)
                         continue;
                     for (int py = top; py >= bottom; py--) {
-                        if (!(solid(at(px, py - 1, pz)) && solid(at(px + 1, py - 1, pz)) && solid(at(px + 2, py - 1, pz)) &&
-                              solid(at(px - 1, py - 1, pz))))
+                        if (!(solid(at(px, py - 1, pz)) && solid(at(px + 1, py - 1, pz)) &&
+                              solid(at(px + 2, py - 1, pz)) && solid(at(px - 1, py - 1, pz))))
                             continue;
                         bool clear = true;
                         for (int w = -1; w <= 2 && clear; w++)
@@ -369,8 +394,9 @@ namespace perlite {
                         for (int lz = 0; lz < 16; lz++)
                             for (int ly = 0; ly < 16; ly++) {
                                 const int by = kMinY + section * 16 + ly;
-                                const uint16_t id = sec.cells ? (*sec.cells)[static_cast<size_t>(CellIndex(lx, ly, lz))]
-                                                              : sec.uniform;
+                                const uint16_t id =
+                                    sec.cells ? (*sec.cells)[static_cast<size_t>(CellIndex(lx, ly, lz))]
+                                              : sec.uniform;
                                 if (id == BlockRegistry::kAir || !portalId(id))
                                     continue;
                                 const int bx = (cx << 4) + lx, bz = (cz << 4) + lz;
@@ -388,7 +414,9 @@ namespace perlite {
         if (!found)
             return false;
         // Walk to the bottom corner of that portal and measure it.
-        const auto lit = [&](int bx, int by, int bz) { return portalId(BlockAt(dimension, bx, by, bz)); };
+        const auto lit = [&](int bx, int by, int bz) {
+            return portalId(BlockAt(dimension, bx, by, bz));
+        };
         while (lit(fx, fy - 1, fz))
             fy--;
         const bool alongX = lit(fx - 1, fy, fz) || lit(fx + 1, fy, fz);
@@ -419,7 +447,8 @@ namespace perlite {
         } else {
             to = from == kNether ? kOverworld : kNether;
             const double scale = to == kNether ? 1.0 / 8.0 : 8.0;
-            const int tx = static_cast<int>(std::floor(who.X() * scale)), tz = static_cast<int>(std::floor(who.Z() * scale));
+            const int tx = static_cast<int>(std::floor(who.X() * scale)),
+                      tz = static_cast<int>(std::floor(who.Z() * scale));
             cx0 = (tx - 16) >> 4, cx1 = (tx + 16) >> 4, cz0 = (tz - 16) >> 4, cz1 = (tz + 16) >> 4;
         }
         ChunkManager& world = World(to);
@@ -449,7 +478,8 @@ namespace perlite {
         }
         const int to = from == kNether ? kOverworld : kNether;
         const double scale = to == kNether ? 1.0 / 8.0 : 8.0;
-        const int tx = static_cast<int>(std::floor(who.X() * scale)), tz = static_cast<int>(std::floor(who.Z() * scale));
+        const int tx = static_cast<int>(std::floor(who.X() * scale)),
+                  tz = static_cast<int>(std::floor(who.Z() * scale));
         const int ty = static_cast<int>(std::floor(who.Y() - kEye));
         const int reach = to == kNether ? 16 : 128;
         const PortalFrame* best = nullptr;
@@ -496,8 +526,9 @@ namespace perlite {
             const std::string upper = NameOf(world->GetBlock(bx, feet + 1, bz));
             const bool nether = lower == "minecraft:portal" || upper == "minecraft:portal";
             const bool end = lower == "minecraft:end_portal" || upper == "minecraft:end_portal";
-            const bool gateway = dim == kEnd && (lower == "minecraft:end_gateway" || upper == "minecraft:end_gateway" ||
-                                                 NameOf(world->GetBlock(bx, feet - 1, bz)) == "minecraft:end_gateway");
+            const bool gateway =
+                dim == kEnd && (lower == "minecraft:end_gateway" || upper == "minecraft:end_gateway" ||
+                                NameOf(world->GetBlock(bx, feet - 1, bz)) == "minecraft:end_gateway");
             if (gateway) {
                 if (s->portalCooldown == 0) {
                     s->portalCooldown = 1;
@@ -514,7 +545,10 @@ namespace perlite {
                 continue;
             if (end) {
                 // Do not move the player onto an ungenerated or only partially built platform.
-                if (!PortalTargetReady(*s, true)) { s->portalTicks = std::min(s->portalTicks + 1, 200); continue; }
+                if (!PortalTargetReady(*s, true)) {
+                    s->portalTicks = std::min(s->portalTicks + 1, 200);
+                    continue;
+                }
                 s->portalTicks = 0;
                 s->portalCooldown = 1;
                 TravelThroughPortal(*s, true);
@@ -522,9 +556,10 @@ namespace perlite {
             }
             if (dim == kEnd)
                 continue;
-            const int needed = s->Creative() ? 1 : RuleValue("playersnetherportaldefaultdelay") > 0
-                                                       ? RuleValue("playersnetherportaldefaultdelay")
-                                                       : 80;
+            const int needed = s->Creative() ? 1
+                               : RuleValue("playersnetherportaldefaultdelay") > 0
+                                   ? RuleValue("playersnetherportaldefaultdelay")
+                                   : 80;
             s->portalTicks = std::min(s->portalTicks + 1, needed + 200);
             const bool ready = PortalTargetReady(*s, false);
             if (s->portalTicks >= needed && ready) {

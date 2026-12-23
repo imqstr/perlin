@@ -12,10 +12,12 @@ namespace perlite::bedrock {
 
     namespace {
         constexpr float kGradients[16][3] = {
-            {1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0}, {1, 0, 1},  {-1, 0, 1}, {1, 0, -1}, {-1, 0, -1},
+            {1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0}, {1, 0, 1}, {-1, 0, 1}, {1, 0, -1}, {-1, 0, -1},
             {0, 1, 1}, {0, -1, 1}, {0, 1, -1}, {0, -1, -1}, {1, 1, 0}, {0, -1, 1}, {-1, 1, 0}, {0, -1, -1},
         };
-        int FastFloor(float v) { return SatCast(v) - (v <= 0.0f ? 1 : 0); }
+        int FastFloor(float v) {
+            return SatCast(v) - (v <= 0.0f ? 1 : 0);
+        }
         float Corner2(int g, float x, float y) {
             const float f = 0.5f - x * x - y * y;
             if (f < 0.0f)
@@ -28,13 +30,14 @@ namespace perlite::bedrock {
                 return 0.0f;
             return ((kGradients[g][2] * z + kGradients[g][0] * x) + kGradients[g][1] * y) * f * f * f * f;
         }
-        constexpr float kSkew2 = 0.36602542f, kUnskew2 = 0.21132487f, kSkew3 = 0.33333334f, kUnskew3 = 0.16666667f;
+        constexpr float kSkew2 = 0.36602542f, kUnskew2 = 0.21132487f, kSkew3 = 0.33333334f,
+                        kUnskew3 = 0.16666667f;
     }
 
-    template <class R>
-    SurfaceSimplex::SurfaceSimplex(R& random, bool newOrder) {
+    template <class R> SurfaceSimplex::SurfaceSimplex(R& random, bool newOrder) {
         const float a = random.NextFloat(), b = random.NextFloat(), c = random.NextFloat();
-        origin = newOrder ? std::array<float, 3>{a * 256.0f, b * 256.0f, c * 256.0f} : std::array<float, 3>{c * 256.0f, b * 256.0f, a * 256.0f};
+        origin = newOrder ? std::array<float, 3>{a * 256.0f, b * 256.0f, c * 256.0f}
+                          : std::array<float, 3>{c * 256.0f, b * 256.0f, a * 256.0f};
         perm.fill(0);
         for (int i = 0; i < 256; i++)
             perm[static_cast<size_t>(i)] = static_cast<uint8_t>(i);
@@ -64,20 +67,65 @@ namespace perlite::bedrock {
         const float skew = (x + y + z) * kSkew3;
         const int i = FastFloor(skew + x), j = FastFloor(y + skew), k = FastFloor(skew + z);
         const float unskew = static_cast<float>(i + j + k) * kUnskew3;
-        const float x0 = x - (static_cast<float>(i) - unskew), y0 = y - (static_cast<float>(j) - unskew), z0 = z - (static_cast<float>(k) - unskew);
+        const float x0 = x - (static_cast<float>(i) - unskew), y0 = y - (static_cast<float>(j) - unskew),
+                    z0 = z - (static_cast<float>(k) - unskew);
         int i1, j1, k1, i2, j2, k2;
         if (y0 <= x0) {
-            if (z0 <= y0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
-            else if (x0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 0; k2 = 1; }
-            else { i1 = 0; j1 = 0; k1 = 1; i2 = 1; j2 = 0; k2 = 1; }
-        } else if (y0 < z0) { i1 = 0; j1 = 0; k1 = 1; i2 = 0; j2 = 1; k2 = 1; }
-        else if (z0 <= x0) { i1 = 0; j1 = 1; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
-        else { i1 = 0; j1 = 1; k1 = 0; i2 = 0; j2 = 1; k2 = 1; }
-        const float x1 = (x0 - static_cast<float>(i1)) + kUnskew3, y1 = (y0 - static_cast<float>(j1)) + kUnskew3, z1 = (z0 - static_cast<float>(k1)) + kUnskew3;
-        const float x2 = (x0 - static_cast<float>(i2)) + 0.33333334f, y2 = (y0 - static_cast<float>(j2)) + 0.33333334f, z2 = (z0 - static_cast<float>(k2)) + 0.33333334f;
+            if (z0 <= y0) {
+                i1 = 1;
+                j1 = 0;
+                k1 = 0;
+                i2 = 1;
+                j2 = 1;
+                k2 = 0;
+            } else if (x0 >= z0) {
+                i1 = 1;
+                j1 = 0;
+                k1 = 0;
+                i2 = 1;
+                j2 = 0;
+                k2 = 1;
+            } else {
+                i1 = 0;
+                j1 = 0;
+                k1 = 1;
+                i2 = 1;
+                j2 = 0;
+                k2 = 1;
+            }
+        } else if (y0 < z0) {
+            i1 = 0;
+            j1 = 0;
+            k1 = 1;
+            i2 = 0;
+            j2 = 1;
+            k2 = 1;
+        } else if (z0 <= x0) {
+            i1 = 0;
+            j1 = 1;
+            k1 = 0;
+            i2 = 1;
+            j2 = 1;
+            k2 = 0;
+        } else {
+            i1 = 0;
+            j1 = 1;
+            k1 = 0;
+            i2 = 0;
+            j2 = 1;
+            k2 = 1;
+        }
+        const float x1 = (x0 - static_cast<float>(i1)) + kUnskew3,
+                    y1 = (y0 - static_cast<float>(j1)) + kUnskew3,
+                    z1 = (z0 - static_cast<float>(k1)) + kUnskew3;
+        const float x2 = (x0 - static_cast<float>(i2)) + 0.33333334f,
+                    y2 = (y0 - static_cast<float>(j2)) + 0.33333334f,
+                    z2 = (z0 - static_cast<float>(k2)) + 0.33333334f;
         const float x3 = x0 + -1.0f + 0.5f, y3 = y0 + -1.0f + 0.5f, z3 = z0 + -1.0f + 0.5f;
         const int ii = i & 255, jj = j & 255, kk = k & 255;
-        auto g = [&](int a, int b, int c) { return P(ii + a + P(jj + b + P(kk + c))) % 12; };
+        auto g = [&](int a, int b, int c) {
+            return P(ii + a + P(jj + b + P(kk + c))) % 12;
+        };
         const float n0 = Corner3(g(0, 0, 0), x0, y0, z0);
         const float n1 = Corner3(g(i1, j1, k1), x1, y1, z1);
         const float n2 = Corner3(g(i2, j2, k2), x2, y2, z2);
@@ -85,7 +133,8 @@ namespace perlite::bedrock {
         return (((n0 + n1) + n2) + n3) * 32.0f;
     }
 
-    void SurfaceSimplex::AddRegion(std::array<float, 256>& buffer, float originX, float originZ, float step, float amplitude) const {
+    void SurfaceSimplex::AddRegion(std::array<float, 256>& buffer, float originX, float originZ, float step,
+                                   float amplitude) const {
         for (int zi = 0; zi < 16; zi++) {
             const float y = (static_cast<float>(zi) + originZ) * step + origin[1];
             for (int xi = 0; xi < 16; xi++) {
@@ -113,13 +162,16 @@ namespace perlite::bedrock {
         return sum;
     }
 
-    std::array<float, 256> PerlinSimplex::Region(int chunkX, int chunkZ) const { return Region(chunkX,chunkZ,0.125f); }
+    std::array<float, 256> PerlinSimplex::Region(int chunkX, int chunkZ) const {
+        return Region(chunkX, chunkZ, 0.125f);
+    }
 
     std::array<float, 256> PerlinSimplex::Region(int chunkX, int chunkZ, float scale) const {
         std::array<float, 256> buffer{};
         float frequency = 1.0f;
         for (const auto& l : levels) {
-            l.AddRegion(buffer, static_cast<float>(chunkX * 16), static_cast<float>(chunkZ * 16), frequency * scale, 0.55f / frequency);
+            l.AddRegion(buffer, static_cast<float>(chunkX * 16), static_cast<float>(chunkZ * 16),
+                        frequency * scale, 0.55f / frequency);
             frequency *= 0.5f;
         }
         return buffer;
@@ -128,7 +180,9 @@ namespace perlite::bedrock {
     // ---------------------------------------------------------------- data
 
     namespace {
-        uint16_t Block(const std::string& name) { return BlockCatalog::Instance().DefaultBlock(name); }
+        uint16_t Block(const std::string& name) {
+            return BlockCatalog::Instance().DefaultBlock(name);
+        }
     }
 
     SurfacePalette::SurfacePalette() {
@@ -150,11 +204,14 @@ namespace perlite::bedrock {
         grassBlock = Block("grass_block");
         netherrack = Block("netherrack");
         hardenedClay = Block("hardened_clay");
-        static const char* colors[16] = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
-                                         "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"};
+        static const char* colors[16] = {"white", "orange", "magenta",    "light_blue", "yellow", "lime",
+                                         "pink",  "gray",   "light_gray", "cyan",       "purple", "blue",
+                                         "brown", "green",  "red",        "black"};
         for (int i = 0; i < 16; i++)
             terracotta[static_cast<size_t>(i)] = Block(std::string(colors[i]) + "_terracotta");
-        static const char* found[7] = {"stone", "granite", "polished_granite", "diorite", "polished_diorite", "andesite", "polished_andesite"};
+        static const char* found[7] = {
+            "stone",    "granite",          "polished_granite", "diorite", "polished_diorite",
+            "andesite", "polished_andesite"};
         for (int i = 0; i < 7; i++)
             foundation[static_cast<size_t>(i)] = Block(found[i]);
     }
@@ -221,7 +278,8 @@ namespace perlite::bedrock {
             return n ? std::optional<uint16_t>(Block(*n)) : std::nullopt;
         }
 
-        std::unique_ptr<BiomeSurface> ParseBiome(const json::Value& components, const PositionalFactory& factory, const SurfacePalette& p) {
+        std::unique_ptr<BiomeSurface> ParseBiome(const json::Value& components,
+                                                 const PositionalFactory& factory, const SurfacePalette& p) {
             const json::Value& builder = components["minecraft:surface_builder"]["builder"];
             if (!builder.IsObject())
                 return nullptr;
@@ -249,7 +307,8 @@ namespace perlite::bedrock {
                 s->gradientNoise.emplace(r, static_cast<int>(d["first_octave"].Int()), amplitudes);
                 for (const auto& spec : builder["noise_block_specifiers"].items)
                     s->specifiers.push_back(Specifier{static_cast<float>(spec["range"]["min"].Number()),
-                                                      static_cast<float>(spec["range"]["max"].Number()), BlockOr(spec["block"], 0)});
+                                                      static_cast<float>(spec["range"]["max"].Number()),
+                                                      BlockOr(spec["block"], 0)});
                 for (const auto& b : builder["non_replaceable_blocks"].items)
                     s->nonReplaceable.push_back(BlockOr(b, 0));
             } else {
@@ -258,22 +317,27 @@ namespace perlite::bedrock {
             s->temperature = static_cast<float>(components["minecraft:climate"]["temperature"].Number());
             s->partiallyFrozen = !components["minecraft:partially_frozen"].IsNull();
             s->materials = Materials{BlockOr(builder["top_material"], 0), BlockOr(builder["mid_material"], 0),
-                                     BlockOr(builder["sea_floor_material"], 0), BlockOr(builder["foundation_material"], p.stone),
+                                     BlockOr(builder["sea_floor_material"], 0),
+                                     BlockOr(builder["foundation_material"], p.stone),
                                      BlockOr(builder["sea_material"], p.water)};
             s->seaFloorDepth = static_cast<int>(builder["sea_floor_depth"].Int(0));
-            const json::Value& steep = components["minecraft:mountain_parameters"]["steep_material_adjustment"];
+            const json::Value& steep =
+                components["minecraft:mountain_parameters"]["steep_material_adjustment"];
             if (steep.IsObject())
-                s->steep = Steep{BlockOr(steep["material"], 0), steep["north_slopes"].Bool(false), steep["south_slopes"].Bool(false),
-                                 steep["east_slopes"].Bool(false), steep["west_slopes"].Bool(false)};
-            for (const auto& entry : components["minecraft:surface_material_adjustments"]["adjustments"].items) {
+                s->steep = Steep{BlockOr(steep["material"], 0), steep["north_slopes"].Bool(false),
+                                 steep["south_slopes"].Bool(false), steep["east_slopes"].Bool(false),
+                                 steep["west_slopes"].Bool(false)};
+            for (const auto& entry :
+                 components["minecraft:surface_material_adjustments"]["adjustments"].items) {
                 if (!entry["height_range"].IsNull())
                     continue;
                 const json::Value& m = entry["materials"];
-                s->adjustments.push_back(Adjustment{static_cast<float>(entry["noise_frequency_scale"].Number()),
-                                                    static_cast<float>(entry["noise_range"][0].Number()),
-                                                    static_cast<float>(entry["noise_range"][1].Number()), OptionalBlock(m["top_material"]),
-                                                    OptionalBlock(m["mid_material"]), OptionalBlock(m["sea_floor_material"]),
-                                                    OptionalBlock(m["foundation_material"]), OptionalBlock(m["sea_material"])});
+                s->adjustments.push_back(Adjustment{
+                    static_cast<float>(entry["noise_frequency_scale"].Number()),
+                    static_cast<float>(entry["noise_range"][0].Number()),
+                    static_cast<float>(entry["noise_range"][1].Number()), OptionalBlock(m["top_material"]),
+                    OptionalBlock(m["mid_material"]), OptionalBlock(m["sea_floor_material"]),
+                    OptionalBlock(m["foundation_material"]), OptionalBlock(m["sea_material"])});
             }
             return s;
         }
@@ -386,7 +450,8 @@ namespace perlite::bedrock {
           temperature(std::make_unique<Temperature>()),
           icebergSurface(MakeNoise(Level32Factory(seed), "minecraft:iceberg_surface", -6, 3)),
           icebergPillar(MakeNoise(Level32Factory(seed), "minecraft:iceberg_pillar", -6, 4)),
-          icebergRoof(MakeNoise(Level32Factory(seed), "minecraft:iceberg_pillar_roof", -3, 1)), icebergFactory(Level32Factory(seed)),
+          icebergRoof(MakeNoise(Level32Factory(seed), "minecraft:iceberg_pillar_roof", -3, 1)),
+          icebergFactory(Level32Factory(seed)),
           clayBandsOffset(MakeNoise(Level32Factory(seed), "minecraft:clay_bands_offset", -8, 1)),
           badlandsSurface(MakeNoise(Level32Factory(seed), "minecraft:badlands_surface", -6, 3)),
           badlandsPillar(MakeNoise(Level32Factory(seed), "minecraft:badlands_pillar", -2, 4)),
@@ -417,7 +482,8 @@ namespace perlite::bedrock {
         return c ? temperature->At(c->first, c->second, x, y, z, seaLevel) : 0.8f;
     }
 
-    bool SurfacePass::IsSteep(const ProtoChunk& chunk, const std::array<int, 256>& tops, int lx, int lz, const Steep& steep) const {
+    bool SurfacePass::IsSteep(const ProtoChunk& chunk, const std::array<int, 256>& tops, int lx, int lz,
+                              const Steep& steep) const {
         const int minY = chunk.minY;
         auto heightAt = [&](int x, int z) {
             int y = std::min(tops[static_cast<size_t>(z * 16 + x)] - minY, chunk.height - 1);
@@ -447,11 +513,21 @@ namespace perlite::bedrock {
         struct Column {
             ProtoChunk& chunk;
             int x, z;
-            uint16_t Get(int y) const { return chunk.Get(x, y, z); }
-            void Set(int y, uint16_t b) { chunk.Set(x, y, z, b); }
-            uint16_t GetLocal(int y) const { return Get(y + chunk.minY); }
-            void SetLocal(int y, uint16_t b) { Set(y + chunk.minY, b); }
-            int MaxY() const { return chunk.minY + chunk.height - 1; }
+            uint16_t Get(int y) const {
+                return chunk.Get(x, y, z);
+            }
+            void Set(int y, uint16_t b) {
+                chunk.Set(x, y, z, b);
+            }
+            uint16_t GetLocal(int y) const {
+                return Get(y + chunk.minY);
+            }
+            void SetLocal(int y, uint16_t b) {
+                Set(y + chunk.minY, b);
+            }
+            int MaxY() const {
+                return chunk.minY + chunk.height - 1;
+            }
         };
 
         struct DefaultColumn {
@@ -475,7 +551,8 @@ namespace perlite::bedrock {
                 c.Set(above, foundation);
         }
 
-        void BuildDefault(const SurfacePalette& p, Column& c, const DefaultColumn& spec, MersenneTwister& random) {
+        void BuildDefault(const SurfacePalette& p, Column& c, const DefaultColumn& spec,
+                          MersenneTwister& random) {
             const Materials& m = spec.materials;
             const uint16_t foundation = m.foundation;
             uint16_t topBase = m.top, midBase = m.mid, topVar = topBase, midVar = midBase;
@@ -523,7 +600,8 @@ namespace perlite::bedrock {
                         c.Set(y, topNext);
                         midVar = midNext;
                         topVar = topNext;
-                    } else if (y < waterLevel - (spec.seaFloorDepth + spec.runDepth) || y == spec.lowerBound + 1) {
+                    } else if (y < waterLevel - (spec.seaFloorDepth + spec.runDepth) ||
+                               y == spec.lowerBound + 1) {
                         c.Set(y, m.seaFloor);
                         midVar = foundation;
                         topVar = p.air;
@@ -545,10 +623,13 @@ namespace perlite::bedrock {
             }
         }
 
-        int RunDepth(MersenneTwister& random, float depth) { return SatCast(random.NextFloat() * 0.25f + (depth / 3.0f + 3.0f)); }
+        int RunDepth(MersenneTwister& random, float depth) {
+            return SatCast(random.NextFloat() * 0.25f + (depth / 3.0f + 3.0f));
+        }
     }
 
-    std::array<int, 256> SurfacePass::BuildColumns(const BedrockTerrain& terrain, ProtoChunk& chunk, const BiomeVolume& volume) const {
+    std::array<int, 256> SurfacePass::BuildColumns(const BedrockTerrain& terrain, ProtoChunk& chunk,
+                                                   const BiomeVolume& volume) const {
         const int minY = chunk.minY, maxY = chunk.minY + chunk.height - 1;
         const int seaLevel = terrain.SeaLevel();
         const std::array<float, 256> depthRegion = depth.Region(chunk.x, chunk.z);
@@ -558,7 +639,8 @@ namespace perlite::bedrock {
             tops[static_cast<size_t>(i)] = chunk.tops[static_cast<size_t>(((i / 16) << 4) | (i % 16))];
         std::array<int, 16> preliminary{};
         for (int i = 0; i < 16; i++)
-            preliminary[static_cast<size_t>(i)] = terrain.PreliminarySurface(chunk.x * 4 + i / 4, chunk.z * 4 + i % 4);
+            preliminary[static_cast<size_t>(i)] =
+                terrain.PreliminarySurface(chunk.x * 4 + i / 4, chunk.z * 4 + i % 4);
         std::array<int, 256> lowerBounds;
         lowerBounds.fill(minY);
         for (int lx = 0; lx < 16; lx++)
@@ -578,11 +660,13 @@ namespace perlite::bedrock {
                 const int x = chunk.MinX() + lx, z = chunk.MinZ() + lz;
                 const float fx = static_cast<float>(x), fz = static_cast<float>(z);
                 const int prelim = preliminary[static_cast<size_t>((lx >> 2) * 4 + (lz >> 2))];
-                const int lowerBound = prelim == kSurfaceNotFound ? minY : std::min(std::max(prelim - 8, minY), maxY);
+                const int lowerBound =
+                    prelim == kSurfaceNotFound ? minY : std::min(std::max(prelim - 8, minY), maxY);
                 lowerBounds[index] = lowerBound;
                 Materials materials = surface.materials;
                 for (const Adjustment& a : surface.adjustments) {
-                    const float noise = adjustment.Sum3d(fx * a.scale, 0.0f * a.scale, fz * a.scale) * (1.0f / 7.0f);
+                    const float noise =
+                        adjustment.Sum3d(fx * a.scale, 0.0f * a.scale, fz * a.scale) * (1.0f / 7.0f);
                     if (a.low <= noise && noise < a.high)
                         a.Apply(materials);
                 }
@@ -590,183 +674,197 @@ namespace perlite::bedrock {
                 if (surface.steep && IsSteep(chunk, tops, lx, lz, *surface.steep))
                     steep = surface.steep->block;
                 const int startY = std::min(minY + chunk.height - 1, top);
-                const float temp = temperature->At(surface.temperature, surface.partiallyFrozen, x, 0, z, seaLevel);
+                const float temp =
+                    temperature->At(surface.temperature, surface.partiallyFrozen, x, 0, z, seaLevel);
                 const float depthValue = depthRegion[static_cast<size_t>(lz * 16 + lx)];
                 Column column{chunk, lx, lz};
-                auto spec = [&](int runDepth) { return DefaultColumn{startY, lowerBound, runDepth, materials, steep, surface.seaFloorDepth, temp}; };
+                auto spec = [&](int runDepth) {
+                    return DefaultColumn{
+                        startY, lowerBound, runDepth, materials, steep, surface.seaFloorDepth, temp};
+                };
                 switch (surface.kind) {
-                    case BuilderKind::Overworld: {
-                        const DefaultColumn s = spec(RunDepth(random, depthValue));
-                        BuildDefault(palette, column, s, random);
-                        break;
-                    }
-                    case BuilderKind::Swamp: {
-                        if (!(swamp.Sum2d(fx * 0.25f, fz * 0.25f) <= 0.0f || seaLevel < top)) {
-                            for (int y = top - 1; y >= seaLevel - surface.puddleDepth; y--)
-                                if (column.Get(y) != palette.water) {
-                                    column.Set(y, palette.water);
-                                    break;
-                                }
-                        }
-                        const DefaultColumn s = spec(RunDepth(random, depthValue));
-                        BuildDefault(palette, column, s, random);
-                        break;
-                    }
-                    case BuilderKind::FrozenOcean: {
-                        // Iceberg column.
-                        const float sv = std::fabs(icebergSurface.Value(fx, 0.0f, fz) * 8.25f);
-                        const float pv = icebergPillar.Value(fx * 1.28f, 0.0f, fz * 1.28f) * 15.0f;
-                        const float d = sv < pv ? sv : pv;
-                        if (d > 1.8f) {
-                            const int sea = seaLevel - minY;
-                            const float roof = std::fabs(icebergRoof.Value(fx * 1.17f, 0.0f, fz * 1.17f) * 1.5f) * 40.0f;
-                            float height = d * d * 1.2f;
-                            const float ceiling = std::ceil(roof) + 14.0f;
-                            if (ceiling <= height)
-                                height = ceiling;
-                            if (temp > 0.1f)
-                                height += -2.0f;
-                            const bool solid = 2.0f < height;
-                            const float underwater = solid ? (static_cast<float>(sea) - height) - 7.0f : 0.0f;
-                            const float topF = solid ? static_cast<float>(sea) + height : 0.0f;
-                            Xoroshiro r = icebergFactory.AtWide(x, 0, z);
-                            const int maxSnow = r.NextInt(4) + 2;
-                            const int snowFloor = r.NextInt(10) + sea + 18;
-                            const float hmLocal = static_cast<float>(top - minY);
-                            const float start = topF + 1.0f;
-                            const int first = SatCast(hmLocal <= start ? start : hmLocal);
-                            const int lower = lowerBound - minY;
-                            const int topLimit = SatCast(topF), underwaterLimit = SatCast(underwater);
-                            int snowCount = 0;
-                            for (int y = first; y >= lower; y--) {
-                                if (y >= chunk.height)
-                                    continue;
-                                const uint16_t b = column.GetLocal(y);
-                                bool placed = false;
-                                if (b == palette.air && y < topLimit)
-                                    placed = r.NextFloat() > 0.01f;
-                                else if (underwater != 0.0f && b == palette.water && underwaterLimit < y && y < sea)
-                                    placed = r.NextFloat() > 0.15f;
-                                if (!placed)
-                                    continue;
-                                if (maxSnow < snowCount || y <= snowFloor) {
-                                    column.SetLocal(y, palette.packedIce);
-                                } else {
-                                    column.SetLocal(y, palette.snowBlock);
-                                    snowCount++;
-                                }
+                case BuilderKind::Overworld: {
+                    const DefaultColumn s = spec(RunDepth(random, depthValue));
+                    BuildDefault(palette, column, s, random);
+                    break;
+                }
+                case BuilderKind::Swamp: {
+                    if (!(swamp.Sum2d(fx * 0.25f, fz * 0.25f) <= 0.0f || seaLevel < top)) {
+                        for (int y = top - 1; y >= seaLevel - surface.puddleDepth; y--)
+                            if (column.Get(y) != palette.water) {
+                                column.Set(y, palette.water);
+                                break;
                             }
-                            const DefaultColumn s = spec(RunDepth(random, depthValue));
-                            BuildDefault(palette, column, s, random);
-                        }
-                        break;
                     }
-                    case BuilderKind::Mesa: {
-                        float pillarTop = 0.0f;
-                        if (surface.brycePillars) {
-                            const float sv = std::fabs(badlandsSurface.Value(fx, 0.0f, fz) * 8.25f);
-                            const float pv = badlandsPillar.Value(fx * 0.2f, 0.0f, fz * 0.2f) * 15.0f;
-                            const float d = pv <= sv ? pv : sv;
-                            if (0.0f < d) {
-                                const float roof = std::fabs(badlandsRoof.Value(fx * 0.75f, 0.0f, fz * 0.75f) * 1.5f) * 50.0f;
-                                float t = d * d * 2.5f;
-                                const float ceiling = std::ceil(roof) + 24.0f;
-                                if (ceiling <= t)
-                                    t = ceiling;
-                                pillarTop = t + 64.0f;
-                            }
-                        }
-                        const float depthThird = depthValue / 3.0f;
-                        const float randomValue = random.NextFloat();
-                        const float cosine = std::cos(3.14159274101257324f * depthThird);
-                        const int height = chunk.height;
-                        const int lower = lowerBound - minY;
+                    const DefaultColumn s = spec(RunDepth(random, depthValue));
+                    BuildDefault(palette, column, s, random);
+                    break;
+                }
+                case BuilderKind::FrozenOcean: {
+                    // Iceberg column.
+                    const float sv = std::fabs(icebergSurface.Value(fx, 0.0f, fz) * 8.25f);
+                    const float pv = icebergPillar.Value(fx * 1.28f, 0.0f, fz * 1.28f) * 15.0f;
+                    const float d = sv < pv ? sv : pv;
+                    if (d > 1.8f) {
                         const int sea = seaLevel - minY;
-                        bool liquidTop = false;
-                        for (int y = height; y >= lower + 1; y--) {
-                            const uint16_t b = column.GetLocal(y - 1);
-                            if (palette.IsLiquid(b)) {
-                                liquidTop = true;
-                                break;
-                            }
-                            if (b != palette.air)
-                                break;
-                        }
-                        if (liquidTop)
-                            break;
-                        const int runDepth = SatCast(randomValue * 0.25f + (depthThird + 3.0f));
-                        const int bandOffset = SatCast(std::round(clayBandsOffset.Value(fx, 0.0f, fz) * 4.0f));
-                        auto bandColor = [&](int y) -> uint8_t {
-                            int i = (y + 192 + bandOffset) % 192;
-                            if (i < 0)
-                                i += 192;
-                            return bands[static_cast<size_t>(i)];
-                        };
-                        auto colored = [&](uint8_t band) { return band < 16 ? palette.terracotta[band] : surface.hardClay; };
-                        const int pillarFloor = SatCast(pillarTop) - (pillarTop < static_cast<float>(SatCast(pillarTop)) ? 1 : 0) - minY;
-                        int run = -1, count = 0;
-                        uint16_t midVar = materials.mid;
-                        bool inSand = false, stop = false;
-                        for (int y = height - 1; y >= lower; y--) {
-                            uint16_t b = column.GetLocal(y);
-                            if (b == palette.bedrock)
-                                break;
-                            const bool wasAir = b == palette.air;
-                            const bool filled = y <= pillarFloor && !stop && wasAir;
-                            if (filled) {
-                                b = palette.stone;
-                                column.SetLocal(y, b);
-                                stop = false;
-                            } else {
-                                stop = stop || !wasAir;
-                            }
-                            if (count >= 15)
+                        const float roof =
+                            std::fabs(icebergRoof.Value(fx * 1.17f, 0.0f, fz * 1.17f) * 1.5f) * 40.0f;
+                        float height = d * d * 1.2f;
+                        const float ceiling = std::ceil(roof) + 14.0f;
+                        if (ceiling <= height)
+                            height = ceiling;
+                        if (temp > 0.1f)
+                            height += -2.0f;
+                        const bool solid = 2.0f < height;
+                        const float underwater = solid ? (static_cast<float>(sea) - height) - 7.0f : 0.0f;
+                        const float topF = solid ? static_cast<float>(sea) + height : 0.0f;
+                        Xoroshiro r = icebergFactory.AtWide(x, 0, z);
+                        const int maxSnow = r.NextInt(4) + 2;
+                        const int snowFloor = r.NextInt(10) + sea + 18;
+                        const float hmLocal = static_cast<float>(top - minY);
+                        const float start = topF + 1.0f;
+                        const int first = SatCast(hmLocal <= start ? start : hmLocal);
+                        const int lower = lowerBound - minY;
+                        const int topLimit = SatCast(topF), underwaterLimit = SatCast(underwater);
+                        int snowCount = 0;
+                        for (int y = first; y >= lower; y--) {
+                            if (y >= chunk.height)
                                 continue;
-                            if (b == palette.air) {
-                                run = -1;
-                            } else if (b == palette.stone) {
-                                if (run == -1) {
-                                    const uint16_t candidate = sea + 1 < y ? midVar : materials.mid;
-                                    if (sea - 4 <= y)
-                                        midVar = candidate;
-                                    if (runDepth < 1)
-                                        midVar = materials.foundation;
-                                    run = std::max(y - sea, 0) + runDepth;
-                                    inSand = false;
-                                    uint16_t placed;
-                                    if (y < sea - 1) {
-                                        placed = midVar == palette.terracotta[0] ? palette.terracotta[1] : midVar;
-                                    } else if (!surface.hasForest || y <= sea + 33 + runDepth * 2) {
-                                        if (y <= sea + 10 + runDepth) {
-                                            inSand = true;
-                                            placed = materials.top;
-                                        } else {
-                                            const bool inBands = y <= sea + 192 && sea < y;
-                                            const uint8_t band = inBands && cosine <= 0.0f ? bandColor(y) : inBands ? uint8_t(16) : uint8_t(1);
-                                            placed = colored(band);
-                                        }
-                                    } else {
-                                        placed = cosine <= 0.0f ? palette.grassBlock : palette.coarseDirt;
-                                    }
-                                    column.SetLocal(y, placed);
-                                } else if (run > 0) {
-                                    run--;
-                                    column.SetLocal(y, inSand ? palette.terracotta[1] : colored(bandColor(y)));
-                                }
-                                if (!filled)
-                                    count++;
+                            const uint16_t b = column.GetLocal(y);
+                            bool placed = false;
+                            if (b == palette.air && y < topLimit)
+                                placed = r.NextFloat() > 0.01f;
+                            else if (underwater != 0.0f && b == palette.water && underwaterLimit < y &&
+                                     y < sea)
+                                placed = r.NextFloat() > 0.15f;
+                            if (!placed)
+                                continue;
+                            if (maxSnow < snowCount || y <= snowFloor) {
+                                column.SetLocal(y, palette.packedIce);
+                            } else {
+                                column.SetLocal(y, palette.snowBlock);
+                                snowCount++;
                             }
                         }
-                        break;
+                        const DefaultColumn s = spec(RunDepth(random, depthValue));
+                        BuildDefault(palette, column, s, random);
                     }
-                    case BuilderKind::NoiseGradient:
+                    break;
+                }
+                case BuilderKind::Mesa: {
+                    float pillarTop = 0.0f;
+                    if (surface.brycePillars) {
+                        const float sv = std::fabs(badlandsSurface.Value(fx, 0.0f, fz) * 8.25f);
+                        const float pv = badlandsPillar.Value(fx * 0.2f, 0.0f, fz * 0.2f) * 15.0f;
+                        const float d = pv <= sv ? pv : sv;
+                        if (0.0f < d) {
+                            const float roof =
+                                std::fabs(badlandsRoof.Value(fx * 0.75f, 0.0f, fz * 0.75f) * 1.5f) * 50.0f;
+                            float t = d * d * 2.5f;
+                            const float ceiling = std::ceil(roof) + 24.0f;
+                            if (ceiling <= t)
+                                t = ceiling;
+                            pillarTop = t + 64.0f;
+                        }
+                    }
+                    const float depthThird = depthValue / 3.0f;
+                    const float randomValue = random.NextFloat();
+                    const float cosine = std::cos(3.14159274101257324f * depthThird);
+                    const int height = chunk.height;
+                    const int lower = lowerBound - minY;
+                    const int sea = seaLevel - minY;
+                    bool liquidTop = false;
+                    for (int y = height; y >= lower + 1; y--) {
+                        const uint16_t b = column.GetLocal(y - 1);
+                        if (palette.IsLiquid(b)) {
+                            liquidTop = true;
+                            break;
+                        }
+                        if (b != palette.air)
+                            break;
+                    }
+                    if (liquidTop)
                         break;
+                    const int runDepth = SatCast(randomValue * 0.25f + (depthThird + 3.0f));
+                    const int bandOffset = SatCast(std::round(clayBandsOffset.Value(fx, 0.0f, fz) * 4.0f));
+                    auto bandColor = [&](int y) -> uint8_t {
+                        int i = (y + 192 + bandOffset) % 192;
+                        if (i < 0)
+                            i += 192;
+                        return bands[static_cast<size_t>(i)];
+                    };
+                    auto colored = [&](uint8_t band) {
+                        return band < 16 ? palette.terracotta[band] : surface.hardClay;
+                    };
+                    const int pillarFloor = SatCast(pillarTop) -
+                                            (pillarTop < static_cast<float>(SatCast(pillarTop)) ? 1 : 0) -
+                                            minY;
+                    int run = -1, count = 0;
+                    uint16_t midVar = materials.mid;
+                    bool inSand = false, stop = false;
+                    for (int y = height - 1; y >= lower; y--) {
+                        uint16_t b = column.GetLocal(y);
+                        if (b == palette.bedrock)
+                            break;
+                        const bool wasAir = b == palette.air;
+                        const bool filled = y <= pillarFloor && !stop && wasAir;
+                        if (filled) {
+                            b = palette.stone;
+                            column.SetLocal(y, b);
+                            stop = false;
+                        } else {
+                            stop = stop || !wasAir;
+                        }
+                        if (count >= 15)
+                            continue;
+                        if (b == palette.air) {
+                            run = -1;
+                        } else if (b == palette.stone) {
+                            if (run == -1) {
+                                const uint16_t candidate = sea + 1 < y ? midVar : materials.mid;
+                                if (sea - 4 <= y)
+                                    midVar = candidate;
+                                if (runDepth < 1)
+                                    midVar = materials.foundation;
+                                run = std::max(y - sea, 0) + runDepth;
+                                inSand = false;
+                                uint16_t placed;
+                                if (y < sea - 1) {
+                                    placed = midVar == palette.terracotta[0] ? palette.terracotta[1] : midVar;
+                                } else if (!surface.hasForest || y <= sea + 33 + runDepth * 2) {
+                                    if (y <= sea + 10 + runDepth) {
+                                        inSand = true;
+                                        placed = materials.top;
+                                    } else {
+                                        const bool inBands = y <= sea + 192 && sea < y;
+                                        const uint8_t band = inBands && cosine <= 0.0f ? bandColor(y)
+                                                             : inBands                 ? uint8_t(16)
+                                                                                       : uint8_t(1);
+                                        placed = colored(band);
+                                    }
+                                } else {
+                                    placed = cosine <= 0.0f ? palette.grassBlock : palette.coarseDirt;
+                                }
+                                column.SetLocal(y, placed);
+                            } else if (run > 0) {
+                                run--;
+                                column.SetLocal(y, inSand ? palette.terracotta[1] : colored(bandColor(y)));
+                            }
+                            if (!filled)
+                                count++;
+                        }
+                    }
+                    break;
+                }
+                case BuilderKind::NoiseGradient:
+                    break;
                 }
             }
         return lowerBounds;
     }
 
-    void SurfacePass::BuildGradients(ProtoChunk& chunk, const BiomeVolume& volume, const std::array<int, 256>& lowerBounds) const {
+    void SurfacePass::BuildGradients(ProtoChunk& chunk, const BiomeVolume& volume,
+                                     const std::array<int, 256>& lowerBounds) const {
         const int minY = chunk.minY;
         for (int lx = 0; lx < 16; lx++)
             for (int lz = 0; lz < 16; lz++) {
@@ -785,9 +883,13 @@ namespace perlite::bedrock {
                         for (int y = last - 1; y >= first; y--) {
                             const uint16_t b = column.Get(y);
                             if (b == palette.air || palette.IsLiquid(b) ||
-                                std::find(s.nonReplaceable.begin(), s.nonReplaceable.end(), b) != s.nonReplaceable.end())
+                                std::find(s.nonReplaceable.begin(), s.nonReplaceable.end(), b) !=
+                                    s.nonReplaceable.end())
                                 continue;
-                            const float value = std::clamp(s.gradientNoise->Value(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)), -1.0f, 1.0f);
+                            const float value = std::clamp(s.gradientNoise->Value(static_cast<float>(x),
+                                                                                  static_cast<float>(y),
+                                                                                  static_cast<float>(z)),
+                                                           -1.0f, 1.0f);
                             for (const Specifier& sp : s.specifiers)
                                 if (sp.low < value && value <= sp.high && sp.block != palette.air) {
                                     column.Set(y, sp.block);
@@ -800,7 +902,8 @@ namespace perlite::bedrock {
             }
     }
 
-    void SurfacePass::Build(const BedrockTerrain& terrain, ProtoChunk& chunk, const BiomeVolume& volume) const {
+    void SurfacePass::Build(const BedrockTerrain& terrain, ProtoChunk& chunk,
+                            const BiomeVolume& volume) const {
         const auto lower = BuildColumns(terrain, chunk, volume);
         BuildGradients(chunk, volume, lower);
     }

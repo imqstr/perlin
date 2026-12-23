@@ -13,9 +13,12 @@ namespace perlite::bedrock {
         constexpr Range kInland{-1099, 10000};
         constexpr Range kTargets[2] = {{-10000, -1599}, {1599, 10000}};
 
-        int64_t Distance(int64_t v, Range r) { return v < r.low ? r.low - v : v > r.high ? v - r.high : 0; }
+        int64_t Distance(int64_t v, Range r) {
+            return v < r.low ? r.low - v : v > r.high ? v - r.high : 0;
+        }
         int64_t Requantised(int64_t v) {
-            return SatCast<int64_t>(static_cast<double>(static_cast<float>(static_cast<double>(v) / 10000.0)) * 10000.0);
+            return SatCast<int64_t>(
+                static_cast<double>(static_cast<float>(static_cast<double>(v) / 10000.0)) * 10000.0);
         }
 
         struct Search {
@@ -26,8 +29,9 @@ namespace perlite::bedrock {
                     v = Requantised(v);
                 int64_t best = std::numeric_limits<int64_t>::max();
                 for (const Range& target : kTargets) {
-                    const int64_t parts[5] = {Distance(p[0], kFull), Distance(p[1], kFull), Distance(p[2], kInland),
-                                              Distance(p[3], kFull), Distance(p[5], target)};
+                    const int64_t parts[5] = {Distance(p[0], kFull), Distance(p[1], kFull),
+                                              Distance(p[2], kInland), Distance(p[3], kFull),
+                                              Distance(p[5], target)};
                     int64_t sum = 0;
                     for (int64_t d : parts)
                         sum += d * d;
@@ -38,7 +42,8 @@ namespace perlite::bedrock {
             int64_t Score(int x, int z) const {
                 return (Fitness(x, z) << 22) + (static_cast<int64_t>(x) * x + static_cast<int64_t>(z) * z);
             }
-            void Ring(std::pair<int, int> centre, int step, int limit, std::pair<std::pair<int, int>, int64_t>& best) const {
+            void Ring(std::pair<int, int> centre, int step, int limit,
+                      std::pair<std::pair<int, int>, int64_t>& best) const {
                 int radius = step;
                 float angle = 0.0f;
                 while (radius <= limit) {

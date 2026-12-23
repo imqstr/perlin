@@ -3,9 +3,13 @@
 #include <cstdint>
 
 namespace perlite {
-    bool BlockSolid(uint16_t id) { return ShapeOf(id).solid; }
+    bool BlockSolid(uint16_t id) {
+        return ShapeOf(id).solid;
+    }
 
-    bool BlockLiquid(uint16_t id) { return ShapeOf(id).liquid; }
+    bool BlockLiquid(uint16_t id) {
+        return ShapeOf(id).liquid;
+    }
 
     // Entity ids of each dimension come from their own range (all above player ids).
     ActorManager::ActorManager(Server& s, int dim)
@@ -16,7 +20,8 @@ namespace perlite {
     }
 
     bool ActorManager::Solid(double x, double y, double z) const {
-        const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)), bz = static_cast<int>(std::floor(z));
+        const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)),
+                  bz = static_cast<int>(std::floor(z));
         if (by < kMinY)
             return true;
         if (!World().Peek({bx >> 4, bz >> 4}))
@@ -34,7 +39,8 @@ namespace perlite {
         int lx = INT32_MIN, ly = INT32_MIN, lz = INT32_MIN;
         for (int i = 1; i < steps; i++) {
             const double t = static_cast<double>(i) / steps;
-            const int bx = static_cast<int>(std::floor(m.x + dx * t)), by = static_cast<int>(std::floor(ey + dy * t)),
+            const int bx = static_cast<int>(std::floor(m.x + dx * t)),
+                      by = static_cast<int>(std::floor(ey + dy * t)),
                       bz = static_cast<int>(std::floor(m.z + dz * t));
             if (bx == lx && by == ly && bz == lz)
                 continue;
@@ -45,8 +51,8 @@ namespace perlite {
             if (BlockSolid(b)) {
                 // Glass, leaves and the like do not block sight in the game.
                 const std::string n = BlockRegistry::Instance().Name(b);
-                if (!n.contains("glass") && !n.contains("leaves") && !n.contains("fence") && !n.contains("bars") &&
-                    !n.contains("slab") && !n.contains("stairs"))
+                if (!n.contains("glass") && !n.contains("leaves") && !n.contains("fence") &&
+                    !n.contains("bars") && !n.contains("slab") && !n.contains("stairs"))
                     return false;
             }
         }
@@ -58,8 +64,10 @@ namespace perlite {
         const double hw = body.width * 0.5 - 0.001;
         const double h = body.height - 0.001;
         for (int bx = static_cast<int>(std::floor(x - hw)); bx <= static_cast<int>(std::floor(x + hw)); bx++)
-            for (int bz = static_cast<int>(std::floor(z - hw)); bz <= static_cast<int>(std::floor(z + hw)); bz++)
-                for (int by = static_cast<int>(std::floor(y)); by <= static_cast<int>(std::floor(y + h)); by++)
+            for (int bz = static_cast<int>(std::floor(z - hw)); bz <= static_cast<int>(std::floor(z + hw));
+                 bz++)
+                for (int by = static_cast<int>(std::floor(y)); by <= static_cast<int>(std::floor(y + h));
+                     by++)
                     if (Solid(bx + 0.5, by + 0.5, bz + 0.5))
                         return true;
         return false;
@@ -107,7 +115,8 @@ namespace perlite {
     uint64_t ActorManager::Flags(const Mob& m) {
         namespace F = proto::FlagsMetadataFlags1;
         uint64_t f = F::HasCollision | F::Breathing | F::CanClimb | F::Walker;
-        if (!(m.def->flags & mobflag::Fly) && !m.projectile && !m.floats && !((m.def->flags & mobflag::Aquatic) && m.inWater))
+        if (!(m.def->flags & mobflag::Fly) && !m.projectile && !m.floats &&
+            !((m.def->flags & mobflag::Aquatic) && m.inWater))
             f |= F::AffectedByGravity;
         if (m.burning)
             f |= F::Onfire;
@@ -121,11 +130,16 @@ namespace perlite {
             f |= F::Critical;
         if (m.kind == actorkind::Crystal && m.showBase)
             f |= F::Showbase;
-        if (m.sitting) f |= F::Sitting;
-        if (m.loveTicks > 0) f |= F::Inlove;
-        if (m.sheared) f |= F::Sheared;
-        if (!m.tameOwner.empty()) f |= F::Tamed;
-        if (!m.customName.empty()) f |= F::CanShowNametag;
+        if (m.sitting)
+            f |= F::Sitting;
+        if (m.loveTicks > 0)
+            f |= F::Inlove;
+        if (m.sheared)
+            f |= F::Sheared;
+        if (!m.tameOwner.empty())
+            f |= F::Tamed;
+        if (!m.customName.empty())
+            f |= F::CanShowNametag;
         return f;
     }
 
@@ -139,16 +153,22 @@ namespace perlite {
             return nullptr;
         // A spawn callback may alter existing actors but may not recursively invoke a mob spawn hook.
         static thread_local bool inSpawnHook = false;
-        if (inSpawnHook) return nullptr;
+        if (inSpawnHook)
+            return nullptr;
         m.id = nextId++;
         struct HookGuard {
             bool& flag;
-            explicit HookGuard(bool& f) : flag(f) { flag = true; }
-            ~HookGuard() { flag = false; }
+            explicit HookGuard(bool& f) : flag(f) {
+                flag = true;
+            }
+            ~HookGuard() {
+                flag = false;
+            }
         };
         {
             HookGuard guard(inSpawnHook);
-            if (!m.projectile && server.HookEntitySpawn(m.def->id, m.id, x, y, z, !appearance && !persistent)) return nullptr;
+            if (!m.projectile && server.HookEntitySpawn(m.def->id, m.id, x, y, z, !appearance && !persistent))
+                return nullptr;
         }
         m.x = x;
         m.y = y;
@@ -250,14 +270,17 @@ namespace perlite {
             m.inGrid = false;
             if (m.deathTime != 0)
                 continue;
-            const int64_t cell = static_cast<int64_t>((static_cast<uint64_t>(static_cast<uint32_t>(static_cast<int>(std::floor(m.x)) >> 3)) << 32) |
-                                 static_cast<uint32_t>(static_cast<int>(std::floor(m.z)) >> 3));
+            const int64_t cell = static_cast<int64_t>(
+                (static_cast<uint64_t>(static_cast<uint32_t>(static_cast<int>(std::floor(m.x)) >> 3)) << 32) |
+                static_cast<uint32_t>(static_cast<int>(std::floor(m.z)) >> 3));
             grid[cell].push_back(&m);
             m.inGrid = true;
             m.gridCell = cell;
         }
         if (grid.size() > 4 * mobs.size() + 1024)
-            std::erase_if(grid, [](const auto& e) { return e.second.empty(); });
+            std::erase_if(grid, [](const auto& e) {
+                return e.second.empty();
+            });
     }
 
     bool ActorManager::Kill(uint64_t id) {
@@ -270,7 +293,9 @@ namespace perlite {
     }
 
     bool ActorManager::Remove(uint64_t id) {
-        const auto it = std::ranges::find_if(mobs, [id](const Mob& m) { return m.id == id; });
+        const auto it = std::ranges::find_if(mobs, [id](const Mob& m) {
+            return m.id == id;
+        });
         if (it == mobs.end())
             return false;
         for (Session* s : server.PlayersIn(dimension))
@@ -293,8 +318,8 @@ namespace perlite {
     int ActorManager::KillAll(const std::string& identifier) {
         int n = 0;
         for (Mob& m : mobs)
-            if (m.deathTime == 0 && !m.projectile && m.kind == actorkind::Mob && (identifier.empty() || identifier == m.def->id ||
-                                                      "minecraft:" + identifier == m.def->id)) {
+            if (m.deathTime == 0 && !m.projectile && m.kind == actorkind::Mob &&
+                (identifier.empty() || identifier == m.def->id || "minecraft:" + identifier == m.def->id)) {
                 m.health = 0;
                 Die(m, nullptr);
                 n++;
@@ -321,7 +346,7 @@ namespace perlite {
                 continue;
             const double dx = s->X() - m.x, dy = (s->Y() - 1.62) - m.y, dz = s->Z() - m.z;
             const double d = dx * dx + dy * dy + dz * dz;
-            if (d < bestD && (!requireVisible || CanSee(m,s->X(),s->Y(),s->Z()))) {
+            if (d < bestD && (!requireVisible || CanSee(m, s->X(), s->Y(), s->Z()))) {
                 bestD = d;
                 best = s;
             }
@@ -330,9 +355,10 @@ namespace perlite {
     }
 
     void ActorManager::Broadcast(Mob& m, bool force) {
-        const bool moved = std::abs(static_cast<float>(m.x) - m.lastX) > 0.005f || std::abs(static_cast<float>(m.y) - m.lastY) > 0.005f ||
-                           std::abs(static_cast<float>(m.z) - m.lastZ) > 0.005f || Angle(m.yaw) != Angle(m.lastYaw) ||
-                           Angle(m.headYaw) != Angle(m.lastHead);
+        const bool moved = std::abs(static_cast<float>(m.x) - m.lastX) > 0.005f ||
+                           std::abs(static_cast<float>(m.y) - m.lastY) > 0.005f ||
+                           std::abs(static_cast<float>(m.z) - m.lastZ) > 0.005f ||
+                           Angle(m.yaw) != Angle(m.lastYaw) || Angle(m.headYaw) != Angle(m.lastHead);
         std::vector<Session*> fresh;
         if (!ticking)
             fresh = server.PlayersIn(dimension);
@@ -374,10 +400,12 @@ namespace perlite {
                 remove = ++m.deathTime > 20;
             } else if (fishing::IsHook(m)) {
                 remove = fishing::Tick(server, *this, m, rng);
-                if (!remove) Broadcast(m, false);
+                if (!remove)
+                    Broadcast(m, false);
             } else if (m.projectile && m.age > 1200 && m.kind == actorkind::Mob) {
                 remove = true;
-            } else if (World().Peek({static_cast<int>(std::floor(m.x)) >> 4, static_cast<int>(std::floor(m.z)) >> 4})) {
+            } else if (World().Peek({static_cast<int>(std::floor(m.x)) >> 4,
+                                     static_cast<int>(std::floor(m.z)) >> 4})) {
                 if (!m.persistent && !m.projectile) {
                     double nearest = 1e18;
                     for (Session* s : players) {
@@ -392,7 +420,8 @@ namespace perlite {
                         // Primed TNT and falling blocks fly on the client from their motion; their
                         // position is corrected every few ticks, and the motion sent when an
                         // explosion pushes them.
-                        const bool ballistic = m.kind == actorkind::PrimedTnt || m.kind == actorkind::FallingBlock;
+                        const bool ballistic =
+                            m.kind == actorkind::PrimedTnt || m.kind == actorkind::FallingBlock;
                         if (!ballistic || (m.age + static_cast<int>(m.id)) % 5 == 0)
                             Broadcast(m, false);
                         if (m.kicked) {
@@ -415,7 +444,10 @@ namespace perlite {
                             Broadcast(m, false);
                     } else {
                         TickMobEffects(m);
-                        if (!m.deathTime) { TickAnimal(m); Think(m); }
+                        if (!m.deathTime) {
+                            TickAnimal(m);
+                            Think(m);
+                        }
                     }
                     if (m.deathTime == 0 && !IsDragon(m)) {
                         if (m.health <= 0)
@@ -453,9 +485,11 @@ namespace perlite {
             return TickShot(m);
         case actorkind::Crystal:
             if (m.showBase && dimension == kEnd && m.age % 20 == 0) {
-                const int bx = static_cast<int>(std::floor(m.x)), by = static_cast<int>(std::floor(m.y)), bz = static_cast<int>(std::floor(m.z));
+                const int bx = static_cast<int>(std::floor(m.x)), by = static_cast<int>(std::floor(m.y)),
+                          bz = static_cast<int>(std::floor(m.z));
                 if (World().GetBlock(bx, by, bz) == BlockRegistry::kAir)
-                    server.SetBlockIn(dimension, bx, by, bz, BlockCatalog::Instance().DefaultBlock("minecraft:fire"));
+                    server.SetBlockIn(dimension, bx, by, bz,
+                                      BlockCatalog::Instance().DefaultBlock("minecraft:fire"));
             }
             return false;
         default:

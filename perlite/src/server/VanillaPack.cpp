@@ -58,13 +58,14 @@ namespace perlite::vanillapack {
         }
 
         bool Safe(const std::string& rel) {
-            return !rel.empty() && !rel.contains("..") && rel.front() != '/' && !rel.contains(':') && !rel.contains('\\');
+            return !rel.empty() && !rel.contains("..") && rel.front() != '/' && !rel.contains(':') &&
+                   !rel.contains('\\');
         }
-
 
     }
 
-    bool ReadArchive(const std::string& bytes, const std::function<void(const std::string&, std::string_view)>& each) {
+    bool ReadArchive(const std::string& bytes,
+                     const std::function<void(const std::string&, std::string_view)>& each) {
         // The game's packed folder: an 8-byte magic, the entry count and a version, then 256-byte
         // entries (name length, name, offset and size of the contents), then the contents.
         constexpr uint64_t kMagic = 0x267052A0B125277DULL;
@@ -99,7 +100,8 @@ namespace perlite::vanillapack {
                fs::is_directory(fs::path(dir) / "loot_tables", ec);
     }
 
-    bool ExtractPack(const std::string& zipPath, const std::string& target, size_t& kept, std::string& error) {
+    bool ExtractPack(const std::string& zipPath, const std::string& target, size_t& kept,
+                     std::string& error) {
         std::error_code ec;
         mz_zip_archive archive{};
         if (!mz_zip_reader_init_file(&archive, zipPath.c_str(), 0)) {
@@ -122,7 +124,8 @@ namespace perlite::vanillapack {
             std::replace(name.begin(), name.end(), '\\', '/');
             // The server's world generation features and their placement rules are kept beside the
             // packs, in definitions/; the world generator reads them from the kept folder.
-            for (const char* folder : {"definitions/features/", "definitions/feature_rules/", "definitions/spawn_groups/"}) {
+            for (const char* folder :
+                 {"definitions/features/", "definitions/feature_rules/", "definitions/spawn_groups/"}) {
                 const size_t def = name.find(folder);
                 if (def != std::string::npos && def == name.find("definitions/")) {
                     const std::string rel = name.substr(def + std::strlen("definitions/"));
@@ -170,8 +173,8 @@ namespace perlite::vanillapack {
             // Within a pack the loose files win over the packed copies of the same file.
             std::vector<Entry> loose, packed;
             for (const Entry& e : pack.second) {
-                if (e.rel == "manifest.json" || e.rel == "manifest_publish.json" || e.rel == "pack_icon.png" ||
-                    e.rel.find('/') == std::string::npos)
+                if (e.rel == "manifest.json" || e.rel == "manifest_publish.json" ||
+                    e.rel == "pack_icon.png" || e.rel.find('/') == std::string::npos)
                     continue;
                 (e.rel.starts_with("__brarchive/") ? packed : loose).push_back(e);
             }

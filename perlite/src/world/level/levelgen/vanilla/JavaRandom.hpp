@@ -10,7 +10,9 @@ namespace perlite::vanilla {
 
     struct Seed128 {
         uint64_t lo = 0, hi = 0;
-        Seed128 Xor(uint64_t l, uint64_t h) const { return {lo ^ l, hi ^ h}; }
+        Seed128 Xor(uint64_t l, uint64_t h) const {
+            return {lo ^ l, hi ^ h};
+        }
     };
 
     inline uint64_t MixStafford13(uint64_t z) {
@@ -55,7 +57,9 @@ namespace perlite::vanilla {
             }
         }
         explicit WorldRandom(const Seed128& s) : WorldRandom(s.lo, s.hi) {}
-        static WorldRandom FromSeed(int64_t seed) { return WorldRandom(UpgradeSeedTo128(seed)); }
+        static WorldRandom FromSeed(int64_t seed) {
+            return WorldRandom(UpgradeSeedTo128(seed));
+        }
         static WorldRandom Legacy(int64_t seed) {
             WorldRandom r(1, 0);
             r.legacy = true;
@@ -63,7 +67,9 @@ namespace perlite::vanilla {
             r.hi = 0;
             return r;
         }
-        bool IsLegacy() const { return legacy; }
+        bool IsLegacy() const {
+            return legacy;
+        }
 
         int32_t Next(int bits) {
             lo = (lo * 0x5DEECE66Dull + 0xBull) & kLegacyMask;
@@ -83,7 +89,9 @@ namespace perlite::vanilla {
             hi = std::rotl(c, 28);
             return result;
         }
-        int32_t NextInt() { return legacy ? Next(32) : static_cast<int32_t>(NextLong()); }
+        int32_t NextInt() {
+            return legacy ? Next(32) : static_cast<int32_t>(NextLong());
+        }
         int32_t NextInt(int32_t bound) {
             if (legacy) {
                 if ((bound & (bound - 1)) == 0)
@@ -109,8 +117,12 @@ namespace perlite::vanilla {
             }
             return static_cast<int32_t>(m >> 32);
         }
-        bool NextBool() { return legacy ? Next(1) != 0 : (NextLong() & 1) != 0; }
-        int32_t NextIntBetweenInclusive(int32_t a, int32_t b) { return NextInt(b - a + 1) + a; }
+        bool NextBool() {
+            return legacy ? Next(1) != 0 : (NextLong() & 1) != 0;
+        }
+        int32_t NextIntBetweenInclusive(int32_t a, int32_t b) {
+            return NextInt(b - a + 1) + a;
+        }
         double NextDouble() {
             if (legacy) {
                 const int64_t upper = Next(26);

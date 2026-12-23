@@ -24,10 +24,12 @@ namespace perlite {
             return;
         const ServerConfig& cfg = server.Config();
         if (!cfg.debugSkipPackets.empty() &&
-            std::find(cfg.debugSkipPackets.begin(), cfg.debugSkipPackets.end(), id) != cfg.debugSkipPackets.end())
+            std::find(cfg.debugSkipPackets.begin(), cfg.debugSkipPackets.end(), id) !=
+                cfg.debugSkipPackets.end())
             return;
         if (cfg.debugLogPackets && state != State::InGame)
-            LogInfo(name + " <- packet " + std::to_string(id) + " (" + std::to_string(body.size()) + " bytes)");
+            LogInfo(name + " <- packet " + std::to_string(id) + " (" + std::to_string(body.size()) +
+                    " bytes)");
         BatchCodec::AppendPacket(outgoing, id, body);
     }
 
@@ -103,7 +105,8 @@ namespace perlite {
                 rateCount = 0;
             }
             if (rateStrikes >= 3) {
-                LogWarn((name.empty() ? connection->Describe() : name) + " sent too many packets, disconnecting");
+                LogWarn((name.empty() ? connection->Describe() : name) +
+                        " sent too many packets, disconnecting");
                 Kick("disconnectionScreen.badPacket");
                 return;
             }
@@ -122,7 +125,8 @@ namespace perlite {
     void Session::Dispatch(uint32_t id, std::span<const uint8_t> body) {
         const std::string who = name.empty() ? connection->Describe() : name;
         if (server.Config().debugLogPackets && state != State::InGame)
-            LogInfo(who + " -> packet " + std::to_string(id) + " (" + std::to_string(body.size()) + " bytes)");
+            LogInfo(who + " -> packet " + std::to_string(id) + " (" + std::to_string(body.size()) +
+                    " bytes)");
         // A private host pause freezes gameplay, not the transport. Process
         // chunk-radius changes and keepalives even with the menu open. Input
         // queued before the pause event was already processed in order.
@@ -135,7 +139,7 @@ namespace perlite {
             case proto::DisconnectPacket::kId:
             case proto::ClientCacheStatusPacket::kId:
             case proto::PlayerSkinPacket::kId:
-            case proto::PlayerActionPacket::kId: // only dimension ACK is accepted while paused
+            case proto::PlayerActionPacket::kId:     // only dimension ACK is accepted while paused
             case proto::ItemStackRequestPacket::kId: // acknowledge/reject, never mutate
                 break;
             default:
@@ -187,7 +191,8 @@ namespace perlite {
             break;
         case proto::ScriptMessagePacket::kId: {
             proto::ScriptMessagePacket m;
-            if (Decode(body, m) && state == State::InGame && m.messageId.starts_with("perlin:") && m.messageId.size() <= 7 + 64 && m.data.size() <= 65536)
+            if (Decode(body, m) && state == State::InGame && m.messageId.starts_with("perlin:") &&
+                m.messageId.size() <= 7 + 64 && m.data.size() <= 65536)
                 server.HookModChannel(*this, m.messageId.substr(7), m.data);
             break;
         }
@@ -203,7 +208,8 @@ namespace perlite {
         case proto::ToggleCrafterSlotRequestPacket::kId: {
             proto::ToggleCrafterSlotRequestPacket request;
             if (state == State::InGame && Decode(body, request))
-                server.ToggleCrafterSlot(*this, request.position.x, request.position.y, request.position.z, request.slot, request.disabled);
+                server.ToggleCrafterSlot(*this, request.position.x, request.position.y, request.position.z,
+                                         request.slot, request.disabled);
             break;
         }
         case proto::MobEquipmentPacket::kId:

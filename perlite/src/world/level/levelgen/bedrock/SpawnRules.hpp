@@ -18,7 +18,10 @@ namespace perlite::bedrock {
             double playerDistance = 0;
             std::string_view ground;
         };
-        struct Variant { std::string type; int weight = 0; };
+        struct Variant {
+            std::string type;
+            int weight = 0;
+        };
         struct Rule {
             std::string type;
             Category category = Category::Creature;
@@ -31,10 +34,19 @@ namespace perlite::bedrock {
         };
         explicit SpawnRules(const Pack& pack);
         std::span<const size_t> Candidates(int netBiome) const;
-        const Rule& At(size_t index) const { return rules[index]; }
-        bool Empty() const { return rules.empty(); }
-        size_t Size() const { return rules.size(); }
-        size_t Unsupported() const { return unsupported; }
+        const Rule& At(size_t index) const {
+            return rules[index];
+        }
+        bool Empty() const {
+            return rules.empty();
+        }
+        size_t Size() const {
+            return rules.size();
+        }
+        size_t Unsupported() const {
+            return unsupported;
+        }
+
     private:
         std::vector<Rule> rules;
         std::array<std::vector<size_t>, 256> byBiome;

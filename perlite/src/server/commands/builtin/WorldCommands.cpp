@@ -155,7 +155,9 @@ namespace perlite {
                 }
             });
 
-        const auto loaded = [this](int dim, int x, int z) { return World(dim).Peek({x >> 4, z >> 4}) != nullptr; };
+        const auto loaded = [this](int dim, int x, int z) {
+            return World(dim).Peek({x >> 4, z >> 4}) != nullptr;
+        };
         const auto registryOf = [](const ArgValue& v) -> uint16_t {
             if (v.block >= 0)
                 return static_cast<uint16_t>(v.block);
@@ -209,7 +211,9 @@ namespace perlite {
                                        std::to_string(volume) + ")");
                     return;
                 }
-                const std::string mask = c.overload == 1 ? "filtered" : c.Has("mask") ? c["mask"].text : "replace";
+                const std::string mask = c.overload == 1 ? "filtered"
+                                         : c.Has("mask") ? c["mask"].text
+                                                         : "replace";
                 const std::string how = c.Has("clone") ? c["clone"].text : "normal";
                 const bool overlap = to[0] <= hi[0] && to[0] + (hi[0] - lo[0]) >= lo[0] && to[1] <= hi[1] &&
                                      to[1] + (hi[1] - lo[1]) >= lo[1] && to[2] <= hi[2] &&
@@ -384,8 +388,12 @@ namespace perlite {
                     }
                     locating.insert(id);
                     const CommandOrigin* origin = ActiveOrigin();
-                    const int fromX = static_cast<int>(std::floor(origin ? origin->x : c.source ? c.source->X() : SpawnX()));
-                    const int fromZ = static_cast<int>(std::floor(origin ? origin->z : c.source ? c.source->Z() : SpawnZ()));
+                    const int fromX = static_cast<int>(std::floor(origin     ? origin->x
+                                                                  : c.source ? c.source->X()
+                                                                             : SpawnX()));
+                    const int fromZ = static_cast<int>(std::floor(origin     ? origin->z
+                                                                  : c.source ? c.source->Z()
+                                                                             : SpawnZ()));
                     std::string name = c["structure"].text;
                     say(c.source, "Searching for " + name + " ...");
                     locateThreads.emplace_back([this, &backend, id, name, fromX, fromZ] {
@@ -398,8 +406,8 @@ namespace perlite {
                         if (found) {
                             const int distance = static_cast<int>(std::lround(
                                 std::hypot(static_cast<double>(x - fromX), static_cast<double>(z - fromZ))));
-                            text = "The nearest " + name + " is at [" + std::to_string(x) + ", ~, " + std::to_string(z) +
-                                   "] (" + std::to_string(distance) + " blocks away)";
+                            text = "The nearest " + name + " is at [" + std::to_string(x) + ", ~, " +
+                                   std::to_string(z) + "] (" + std::to_string(distance) + " blocks away)";
                         } else if (!available) {
                             text = "§cCould not find a structure of type \"" + name +
                                    "\": this world's generator does not place this structure";
@@ -422,8 +430,12 @@ namespace perlite {
                 }
                 locating.insert(id);
                 const CommandOrigin* origin = ActiveOrigin();
-                const int fromX = static_cast<int>(std::floor(origin ? origin->x : c.source ? c.source->X() : SpawnX()));
-                const int fromZ = static_cast<int>(std::floor(origin ? origin->z : c.source ? c.source->Z() : SpawnZ()));
+                const int fromX = static_cast<int>(std::floor(origin     ? origin->x
+                                                              : c.source ? c.source->X()
+                                                                         : SpawnX()));
+                const int fromZ = static_cast<int>(std::floor(origin     ? origin->z
+                                                              : c.source ? c.source->Z()
+                                                                         : SpawnZ()));
                 const int biome = c["biome"].index;
                 const std::string name = c["biome"].text;
                 say(c.source, "Searching for " + name + " ...");
@@ -446,12 +458,15 @@ namespace perlite {
                 });
             });
 
-        add({"execute"}, "Execute another command", true, {"<subcommands:text>"},
-            [this](CommandCtx& c) { RunExecute(c.source, c["subcommands"].text); });
+        add({"execute"}, "Execute another command", true, {"<subcommands:text>"}, [this](CommandCtx& c) {
+            RunExecute(c.source, c["subcommands"].text);
+        });
 
         add({"tick"}, "Query or control the game's tick rate", true,
             {"query", "rate <rate:float>", "freeze", "unfreeze", "step", "step <time:string>", "sprint stop",
              "sprint <time:string>"},
-            [this](CommandCtx& c) { RunTickCommand(c.source, c.raw); });
+            [this](CommandCtx& c) {
+                RunTickCommand(c.source, c.raw);
+            });
     }
 }

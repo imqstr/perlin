@@ -116,8 +116,8 @@ static void TestVoxelShapes() {
 
     // A stair: the bottom half, plus the top half over the back (z >= 0.5). Two cells per axis, and
     // the cell bit is z + y*nz + x*nz*ny.
-    const proto::VoxelShape stair = VoxelShapes::ToCells(
-        {VoxelBox{{0, 0, 0}, {1, 0.5f, 1}}, VoxelBox{{0, 0.5f, 0.5f}, {1, 1, 1}}});
+    const proto::VoxelShape stair =
+        VoxelShapes::ToCells({VoxelBox{{0, 0, 0}, {1, 0.5f, 1}}, VoxelBox{{0, 0.5f, 0.5f}, {1, 1, 1}}});
     CHECK(stair.cells.xSize == 1 && stair.cells.ySize == 2 && stair.cells.zSize == 2);
     // cells: (y0,z0)=bit0 solid, (y0,z1)=bit1 solid, (y1,z0)=bit2 empty, (y1,z1)=bit3 solid
     CHECK(stair.cells.storage.size() == 1 && stair.cells.storage[0] == 0b1011);
@@ -129,8 +129,10 @@ static void TestVoxelShapes() {
     std::string id;
     std::vector<VoxelBox> boxes;
     CHECK(VoxelShapes::ParseShape(R"({"minecraft:voxel_shape":{"description":{"identifier":"minecraft:t"},
-        "shape":{"boxes":[{"min":[0,8,0],"max":[16,16,16]}]}}})", id, boxes));
-    CHECK(id == "minecraft:t" && boxes.size() == 1 && Near(boxes[0].min[1], 0.5f) && Near(boxes[0].max[0], 1.0f));
+        "shape":{"boxes":[{"min":[0,8,0],"max":[16,16,16]}]}}})",
+                                  id, boxes));
+    CHECK(id == "minecraft:t" && boxes.size() == 1 && Near(boxes[0].min[1], 0.5f) &&
+          Near(boxes[0].max[0], 1.0f));
 }
 
 static void TestVanillaShapes(const std::string& pack) {
@@ -178,7 +180,7 @@ static void TestChunkEncoding() {
         for (int sec = 0; sec < kSections; sec++) {
             const int mode = (sec + variant) % 5;
             if (mode == 0)
-                continue;  // air
+                continue; // air
             if (mode == 1) {
                 col.FillSection(sec, kinds[static_cast<size_t>(sec) % kinds.size()]);
                 continue;
@@ -223,14 +225,20 @@ static void TestChunkEncoding() {
 namespace {
     class RecordingBackend : public TerrainBackend {
     public:
-        const char* Name() const override { return "recording"; }
-        bool ThreadSafe() const override { return true; }
+        const char* Name() const override {
+            return "recording";
+        }
+        bool ThreadSafe() const override {
+            return true;
+        }
         void Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn>) override {
             std::unique_lock lock(mutex);
             for (const ChunkPos& p : positions)
                 order.push_back(p);
             if (!open)
-                gate.wait(lock, [&] { return open; });
+                gate.wait(lock, [&] {
+                    return open;
+                });
         }
         void Open() {
             {
@@ -250,8 +258,13 @@ static void TestChunkQueueOrder() {
     auto backend = std::make_unique<RecordingBackend>();
     RecordingBackend* rec = backend.get();
     ChunkManager world(std::move(backend), 1);
-    world.Get({1000, 1000});  // taken first and held, so the rest queue up behind it
-    for (int i = 0; i < 200 && [&] { std::lock_guard l(rec->mutex); return rec->order.empty(); }(); i++)
+    world.Get({1000, 1000}); // taken first and held, so the rest queue up behind it
+    for (int i = 0; i < 200 &&
+                    [&] {
+                        std::lock_guard l(rec->mutex);
+                        return rec->order.empty();
+                    }();
+         i++)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     std::vector<ChunkPos> asked;
     for (int x = -6; x <= 6; x++)
@@ -294,7 +307,6 @@ static void TestChunkQueueOrder() {
     }
     CHECK(world.Peek({40, 40}) != nullptr);
 }
-
 
 // Kelp and seagrass always get water in the second layer; a fence only when water touches it; the
 // layer goes into the network chunk and through the disk format.
@@ -397,7 +409,8 @@ int main(int argc, char** argv) {
         TestVanillaEntities(pack);
         TestVanillaShapes(pack);
     } else {
-        std::printf("server_data_test: PERLITE_VANILLA_PACK not set, skipping the checks against the real pack\n");
+        std::printf(
+            "server_data_test: PERLITE_VANILLA_PACK not set, skipping the checks against the real pack\n");
     }
     // Only the vanilla behavior packs of a server download are kept, merged in version order with
     // their packed folders unpacked.
@@ -432,7 +445,8 @@ int main(int argc, char** argv) {
         add("bedrock_server", "x");
         add("behavior_packs/vanilla/structures/village/plains/a.nbt", "x");
         add("behavior_packs/vanilla/loot_tables/chests/b.json", "{}");
-        add("behavior_packs/vanilla/__brarchive/entities.brarchive", archive({{"pig.json", "old"}, {"cow.json", "cow"}}));
+        add("behavior_packs/vanilla/__brarchive/entities.brarchive",
+            archive({{"pig.json", "old"}, {"cow.json", "cow"}}));
         add("behavior_packs/vanilla/__brarchive/shapes.brarchive", archive({{"anvil.json", "{}"}}));
         add("behavior_packs/vanilla_1.21.0/__brarchive/entities.brarchive", archive({{"pig.json", "new"}}));
         add("behavior_packs/vanilla_1.21.0/structures/trial_chambers/c.nbt", "x");
@@ -460,7 +474,8 @@ int main(int argc, char** argv) {
         CHECK(std::filesystem::exists(target + "/structures/village/plains/a.nbt"));
         CHECK(std::filesystem::exists(target + "/structures/trial_chambers/c.nbt"));
         CHECK(!std::filesystem::exists(target + "/entities/editor.json"));
-        CHECK(!std::filesystem::exists(target + "/bedrock_server") && !std::filesystem::exists(target + "/textures"));
+        CHECK(!std::filesystem::exists(target + "/bedrock_server") &&
+              !std::filesystem::exists(target + "/textures"));
         CHECK(perlite::vanillapack::HasStructures(target));
         std::filesystem::remove_all(target);
         std::filesystem::remove(zipPath);
@@ -482,8 +497,9 @@ int main(int argc, char** argv) {
         std::string compiled, id;
         std::vector<perlite::VoxelBox> boxes;
         CHECK(perlite::file::Read(target + "/shapes/fence.json", compiled) &&
-              perlite::VoxelShapes::ParseShape(compiled, id, boxes) && id == "minecraft:fence" && boxes.size() == 1 &&
-              std::abs(boxes[0].min[0] - 0.375f) < 1e-6f && std::abs(boxes[0].max[1] - 1.0f) < 1e-6f);
+              perlite::VoxelShapes::ParseShape(compiled, id, boxes) && id == "minecraft:fence" &&
+              boxes.size() == 1 && std::abs(boxes[0].min[0] - 0.375f) < 1e-6f &&
+              std::abs(boxes[0].max[1] - 1.0f) < 1e-6f);
         if (const char* keep = std::getenv("PERLITE_BDS_KEEP"); keep && *keep) {
             std::filesystem::remove_all(keep);
             std::filesystem::rename(target, keep);

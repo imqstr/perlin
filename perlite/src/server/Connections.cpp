@@ -30,8 +30,12 @@ namespace perlite {
             PostOverride, // above a wall, keeps its post: torches, lanterns, standing signs and banners
         };
 
-        bool Ends(std::string_view s, std::string_view t) { return s.size() >= t.size() && s.substr(s.size() - t.size()) == t; }
-        bool Has(std::string_view s, std::string_view t) { return s.find(t) != std::string_view::npos; }
+        bool Ends(std::string_view s, std::string_view t) {
+            return s.size() >= t.size() && s.substr(s.size() - t.size()) == t;
+        }
+        bool Has(std::string_view s, std::string_view t) {
+            return s.find(t) != std::string_view::npos;
+        }
 
         Family Classify(uint16_t id) {
             if (id == BlockRegistry::kAir)
@@ -48,26 +52,87 @@ namespace perlite {
                 return WoodFence;
             if (n == "fence_gate" || Ends(n, "_fence_gate"))
                 return Gate;
-            if (Ends(n, "_wall") && !Has(n, "_sign") && !Has(n, "_banner") && !Has(n, "torch") && !Has(n, "_head") &&
-                !Has(n, "_skull") && !Has(n, "_fan"))
+            if (Ends(n, "_wall") && !Has(n, "_sign") && !Has(n, "_banner") && !Has(n, "torch") &&
+                !Has(n, "_head") && !Has(n, "_skull") && !Has(n, "_fan"))
                 return Wall;
-            if (Has(n, "torch") || n == "lantern" || n == "soul_lantern" || n == "standing_sign" || Ends(n, "_standing_sign") ||
-                n == "standing_banner" || Has(n, "pressure_plate"))
+            if (Has(n, "torch") || n == "lantern" || n == "soul_lantern" || n == "standing_sign" ||
+                Ends(n, "_standing_sign") || n == "standing_banner" || Has(n, "pressure_plate"))
                 return PostOverride;
-            if (Has(n, "leaves") || n == "pumpkin" || n == "carved_pumpkin" || n == "lit_pumpkin" || n == "melon_block" ||
-                Has(n, "shulker_box") || n == "barrier")
+            if (Has(n, "leaves") || n == "pumpkin" || n == "carved_pumpkin" || n == "lit_pumpkin" ||
+                n == "melon_block" || Has(n, "shulker_box") || n == "barrier")
                 return Exception;
             if (!BlockSolid(id))
                 return None;
-            static constexpr std::string_view partial[] = {
-                "slab", "stairs", "door", "trapdoor", "chest", "bed", "cake", "carpet", "ladder", "lantern", "chain", "candle",
-                "flower_pot", "skull", "head", "button", "anvil", "cactus", "hopper", "cauldron", "bell", "campfire", "farmland",
-                "grass_path", "dirt_path", "snow_layer", "enchanting_table", "brewing_stand", "end_portal_frame", "daylight_detector",
-                "repeater", "comparator", "lectern", "stonecutter", "grindstone", "scaffolding", "composter", "conduit",
-                "dragon_egg", "piston", "sea_pickle", "turtle_egg", "sniffer_egg", "frog_spawn", "amethyst_bud", "amethyst_cluster",
-                "pointed_dripstone", "lightning_rod", "decorated_pot", "heavy_core", "end_rod", "chorus", "bamboo", "azalea",
-                "honey_block", "soul_sand", "mud", "sign", "banner", "rail", "bars", "pane", "fence", "wall", "hanging", "pot",
-                "vault", "trial_spawner", "copper_golem_statue", "shelf"};
+            static constexpr std::string_view partial[] = {"slab",
+                                                           "stairs",
+                                                           "door",
+                                                           "trapdoor",
+                                                           "chest",
+                                                           "bed",
+                                                           "cake",
+                                                           "carpet",
+                                                           "ladder",
+                                                           "lantern",
+                                                           "chain",
+                                                           "candle",
+                                                           "flower_pot",
+                                                           "skull",
+                                                           "head",
+                                                           "button",
+                                                           "anvil",
+                                                           "cactus",
+                                                           "hopper",
+                                                           "cauldron",
+                                                           "bell",
+                                                           "campfire",
+                                                           "farmland",
+                                                           "grass_path",
+                                                           "dirt_path",
+                                                           "snow_layer",
+                                                           "enchanting_table",
+                                                           "brewing_stand",
+                                                           "end_portal_frame",
+                                                           "daylight_detector",
+                                                           "repeater",
+                                                           "comparator",
+                                                           "lectern",
+                                                           "stonecutter",
+                                                           "grindstone",
+                                                           "scaffolding",
+                                                           "composter",
+                                                           "conduit",
+                                                           "dragon_egg",
+                                                           "piston",
+                                                           "sea_pickle",
+                                                           "turtle_egg",
+                                                           "sniffer_egg",
+                                                           "frog_spawn",
+                                                           "amethyst_bud",
+                                                           "amethyst_cluster",
+                                                           "pointed_dripstone",
+                                                           "lightning_rod",
+                                                           "decorated_pot",
+                                                           "heavy_core",
+                                                           "end_rod",
+                                                           "chorus",
+                                                           "bamboo",
+                                                           "azalea",
+                                                           "honey_block",
+                                                           "soul_sand",
+                                                           "mud",
+                                                           "sign",
+                                                           "banner",
+                                                           "rail",
+                                                           "bars",
+                                                           "pane",
+                                                           "fence",
+                                                           "wall",
+                                                           "hanging",
+                                                           "pot",
+                                                           "vault",
+                                                           "trial_spawner",
+                                                           "copper_golem_statue",
+                                                           "shelf"};
             for (std::string_view p : partial)
                 if (Has(n, p) && !(p == "mud" && (Has(n, "brick") || n == "packed_mud")) &&
                     !(p == "bamboo" && (Has(n, "block") || Has(n, "planks") || Has(n, "mosaic"))))
@@ -119,7 +184,7 @@ namespace perlite {
         // A fence gate lets a neighbour join it when the gate lies across the line between them.
         bool GateAcross(uint16_t gate, int side) {
             const int dir = IntState(gate, "direction"); // 0 south, 1 west, 2 north, 3 east
-            const bool alongX = dir == 0 || dir == 2;      // a gate facing north/south spans east-west
+            const bool alongX = dir == 0 || dir == 2;    // a gate facing north/south spans east-west
             const bool sideAlongX = side == 1 || side == 3;
             return alongX == sideAlongX;
         }
@@ -147,7 +212,8 @@ namespace perlite {
             if (f == Sturdy || f == Exception)
                 return true;
             if (f == Wall)
-                return TextState(above, kWallSide[side]) != "none" && !TextState(above, kWallSide[side]).empty();
+                return TextState(above, kWallSide[side]) != "none" &&
+                       !TextState(above, kWallSide[side]).empty();
             if (f == Pane || f == WoodFence || f == NetherFence)
                 return IntState(above, kConnection[side]) == 1;
             if (f == Gate)
@@ -164,7 +230,8 @@ namespace perlite {
         bool joins[4];
         for (int side = 0; side < 4; side++) {
             const int nx = x + kDx[side], nz = z + kDz[side];
-            const uint16_t n = world.Peek({nx >> 4, nz >> 4}) ? world.GetBlock(nx, y, nz) : BlockRegistry::kAir;
+            const uint16_t n =
+                world.Peek({nx >> 4, nz >> 4}) ? world.GetBlock(nx, y, nz) : BlockRegistry::kAir;
             const Family f = FamilyOf(n);
             bool j = f == Sturdy;
             switch (mine) {
@@ -203,7 +270,8 @@ namespace perlite {
                 sides[side] = !joins[side] ? "none" : AboveCovers(above, side) ? "tall" : "short";
             for (int side = 0; side < 4; side++)
                 SetText(states, kWallSide[side], sides[side]);
-            const bool n = sides[0] != "none", e = sides[1] != "none", s = sides[2] != "none", w = sides[3] != "none";
+            const bool n = sides[0] != "none", e = sides[1] != "none", s = sides[2] != "none",
+                       w = sides[3] != "none";
             bool post;
             if (FamilyOf(above) == Wall && IntState(above, "wall_post_bit") == 1)
                 post = true;

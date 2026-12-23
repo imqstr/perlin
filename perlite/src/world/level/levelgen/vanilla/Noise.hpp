@@ -14,13 +14,23 @@ namespace perlite::vanilla {
         float Get(double x, double y, double z) const;
 
         float SampleAndLerp(int ix, int iy, int iz, float fx, float fy, float fz, float smoothY) const;
-        const std::array<uint8_t, 256>& Perms() const { return perms; }
-        double OffsetX() const { return offsetX; }
-        double OffsetY() const { return offsetY; }
-        double OffsetZ() const { return offsetZ; }
+        const std::array<uint8_t, 256>& Perms() const {
+            return perms;
+        }
+        double OffsetX() const {
+            return offsetX;
+        }
+        double OffsetY() const {
+            return offsetY;
+        }
+        double OffsetZ() const {
+            return offsetZ;
+        }
 
     private:
-        int Permute(int i) const { return perms[static_cast<size_t>(i & 255)]; }
+        int Permute(int i) const {
+            return perms[static_cast<size_t>(i & 255)];
+        }
         std::array<uint8_t, 256> perms{};
         double offsetX, offsetY, offsetZ;
     };
@@ -30,7 +40,9 @@ namespace perlite::vanilla {
         SmearedPerlinNoise(WorldRandom& random, double fudgeYScale)
             : PerlinNoise(random), fudgeYScale(fudgeYScale) {}
         float Get(double x, double y, double z) const;
-        double FudgeYScale() const { return fudgeYScale; }
+        double FudgeYScale() const {
+            return fudgeYScale;
+        }
 
     private:
         double fudgeYScale;
@@ -47,13 +59,27 @@ namespace perlite::vanilla {
             double frequency;
             float amplitude;
         };
-        const std::vector<Layer>& MinLimit() const { return minLimit; }
-        const std::vector<Layer>& MaxLimit() const { return maxLimit; }
-        const std::vector<Layer>& Main() const { return main; }
-        double XzMultiplier() const { return xzMultiplier; }
-        double YMultiplier() const { return yMultiplier; }
-        double XzFactor() const { return xzFactor; }
-        double YFactor() const { return yFactor; }
+        const std::vector<Layer>& MinLimit() const {
+            return minLimit;
+        }
+        const std::vector<Layer>& MaxLimit() const {
+            return maxLimit;
+        }
+        const std::vector<Layer>& Main() const {
+            return main;
+        }
+        double XzMultiplier() const {
+            return xzMultiplier;
+        }
+        double YMultiplier() const {
+            return yMultiplier;
+        }
+        double XzFactor() const {
+            return xzFactor;
+        }
+        double YFactor() const {
+            return yFactor;
+        }
 
     private:
         static std::vector<Layer> Fbm(WorldRandom& random, int firstOctave, double smearScale,
@@ -75,18 +101,23 @@ namespace perlite::vanilla {
     public:
         SimplexNoise(WorldRandom& random, bool discardOffset);
         float Get(double x, double y) const;
-        const std::array<uint8_t, 256>& Perms() const { return perms; }
-        bool OffsetFree() const { return offsetX == 0.0 && offsetY == 0.0 && offsetZ == 0.0; }
+        const std::array<uint8_t, 256>& Perms() const {
+            return perms;
+        }
+        bool OffsetFree() const {
+            return offsetX == 0.0 && offsetY == 0.0 && offsetZ == 0.0;
+        }
 
     private:
-        int Permute(int i) const { return perms[static_cast<size_t>(i & 255)]; }
+        int Permute(int i) const {
+            return perms[static_cast<size_t>(i & 255)];
+        }
         std::array<uint8_t, 256> perms{};
         double offsetX = 0, offsetY = 0, offsetZ = 0;
     };
 
     class NormalNoise {
     public:
-
         NormalNoise(const NoiseParameters& parameters, WorldRandom random);
 
         static NormalNoise LegacyNetherBiome(const NoiseParameters& parameters, WorldRandom random);
@@ -97,7 +128,9 @@ namespace perlite::vanilla {
             double frequency;
             float amplitude;
         };
-        const std::vector<Layer>& Layers() const { return layers; }
+        const std::vector<Layer>& Layers() const {
+            return layers;
+        }
 
     private:
         NormalNoise() = default;

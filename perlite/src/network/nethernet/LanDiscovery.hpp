@@ -62,15 +62,20 @@ namespace perlite::nethernet {
             // Binary ServerData to advertise; empty hides the server.
             std::function<std::string()> serverData;
             // A signal ("TYPE CONNECTIONID DATA") addressed to this server.
-            std::function<void(uint64_t sender, const std::string& address, const std::string& signal)> signal;
+            std::function<void(uint64_t sender, const std::string& address, const std::string& signal)>
+                signal;
         };
 
         ~LanDiscovery();
 
         bool Start(uint16_t port, uint64_t networkId, Callbacks callbacks, std::string& error);
         void Stop();
-        bool Running() const { return running; }
-        uint64_t NetworkId() const { return networkId; }
+        bool Running() const {
+            return running;
+        }
+        uint64_t NetworkId() const {
+            return networkId;
+        }
 
         // Sends a signal to the peer that last messaged us with that network id.
         bool Signal(uint64_t recipient, const std::string& text);

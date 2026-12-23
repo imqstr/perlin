@@ -20,10 +20,27 @@ namespace perlite {
             if (const int8_t known = cache[id].load(std::memory_order_relaxed))
                 return known == 2;
             const std::string& n = BlockRegistry::Instance().Name(id);
-            static const char* const kImmune[] = {"bedrock", "end_stone", "obsidian", "crying_obsidian", "iron_bars",
-                                                  "end_portal", "end_gateway", "barrier", "command_block", "respawn_anchor",
-                                                  "structure_block", "jigsaw", "moving_block", "light_block", "reinforced_deepslate",
-                                                  "end_portal_frame", "border_block", "allow", "deny", "fire", "dragon_egg"};
+            static const char* const kImmune[] = {"bedrock",
+                                                  "end_stone",
+                                                  "obsidian",
+                                                  "crying_obsidian",
+                                                  "iron_bars",
+                                                  "end_portal",
+                                                  "end_gateway",
+                                                  "barrier",
+                                                  "command_block",
+                                                  "respawn_anchor",
+                                                  "structure_block",
+                                                  "jigsaw",
+                                                  "moving_block",
+                                                  "light_block",
+                                                  "reinforced_deepslate",
+                                                  "end_portal_frame",
+                                                  "border_block",
+                                                  "allow",
+                                                  "deny",
+                                                  "fire",
+                                                  "dragon_egg"};
             bool immune = id == BlockRegistry::kAir || BlockLiquid(id);
             for (const char* k : kImmune)
                 immune = immune || n.contains(k);
@@ -82,7 +99,8 @@ namespace perlite {
             s->MobData(crystal);
     }
 
-    void ActorManager::QueueExplosion(double x, double y, double z, float power, uint64_t source, bool breakBlocks) {
+    void ActorManager::QueueExplosion(double x, double y, double z, float power, uint64_t source,
+                                      bool breakBlocks) {
         if (server.HookExplosion(x, y, z, power, source) || power <= 0)
             return;
         pendingBlasts.push_back(MakeBlast(x, y, z, power, source, breakBlocks));
@@ -113,7 +131,8 @@ namespace perlite {
         QueueExplosion(c.x, c.y, c.z, 6.0f, c.id, true);
     }
 
-    void ActorManager::BreathCloud(double x, double y, double z, float radius, int duration, float growth, uint64_t owner) {
+    void ActorManager::BreathCloud(double x, double y, double z, float radius, int duration, float growth,
+                                   uint64_t owner) {
         Cloud c;
         c.x = x;
         c.y = y;
@@ -133,33 +152,60 @@ namespace perlite {
             Cloud& c = *it;
             c.ticks++;
             if (c.potion >= 0) {
-                if (c.ticks >= c.duration || c.radius < 0.5f) { it=clouds.erase(it); continue; }
+                if (c.ticks >= c.duration || c.radius < 0.5f) {
+                    it = clouds.erase(it);
+                    continue;
+                }
                 if (c.ticks > potions::CloudWait) {
-                    c.radius+=c.growth;
-                    if (c.ticks%5==0) {
-                        const auto canApply=[&](uint64_t id){return !c.nextEffect.contains(id) || c.nextEffect[id]<=c.ticks;};
-                        const auto mark=[&](uint64_t id){c.nextEffect[id]=c.ticks+potions::CloudReapply;c.radius+=potions::CloudRadiusOnUse;};
-                        for (Session* s:players) {
-                            if (c.radius<0.5f) break;
-                            if (!canApply(s->Id()) || s->Dead() || s->Spectator() || std::abs(s->Y()-1.62-c.y)>1.0 || std::hypot(s->X()-c.x,s->Z()-c.z)>c.radius) continue;
-                            if (ApplyPotion(*s,c.potion,0.25,0.5,c.owner,c.x,c.z)) mark(s->Id());
+                    c.radius += c.growth;
+                    if (c.ticks % 5 == 0) {
+                        const auto canApply = [&](uint64_t id) {
+                            return !c.nextEffect.contains(id) || c.nextEffect[id] <= c.ticks;
+                        };
+                        const auto mark = [&](uint64_t id) {
+                            c.nextEffect[id] = c.ticks + potions::CloudReapply;
+                            c.radius += potions::CloudRadiusOnUse;
+                        };
+                        for (Session* s : players) {
+                            if (c.radius < 0.5f)
+                                break;
+                            if (!canApply(s->Id()) || s->Dead() || s->Spectator() ||
+                                std::abs(s->Y() - 1.62 - c.y) > 1.0 ||
+                                std::hypot(s->X() - c.x, s->Z() - c.z) > c.radius)
+                                continue;
+                            if (ApplyPotion(*s, c.potion, 0.25, 0.5, c.owner, c.x, c.z))
+                                mark(s->Id());
                         }
-                        Session* shooter=server.FindSession(c.owner);
-                        if (shooter && shooter->DimensionId()!=dimension) shooter=nullptr;
-                        if (c.radius>=0.5f) ForNear(c.x,c.z,c.radius,[&](Mob& m){
-                            if (c.radius<0.5f || !canApply(m.id) || std::abs(m.y-c.y)>1.0 || std::hypot(m.x-c.x,m.z-c.z)>c.radius) return;
-                            if (ApplyMobPotion(m,c.potion,0.25,0.5,shooter,c.x,c.z)) mark(m.id);
+                        Session* shooter = server.FindSession(c.owner);
+                        if (shooter && shooter->DimensionId() != dimension)
+                            shooter = nullptr;
+                        if (c.radius >= 0.5f)
+                            ForNear(c.x, c.z, c.radius, [&](Mob& m) {
+                                if (c.radius < 0.5f || !canApply(m.id) || std::abs(m.y - c.y) > 1.0 ||
+                                    std::hypot(m.x - c.x, m.z - c.z) > c.radius)
+                                    return;
+                                if (ApplyMobPotion(m, c.potion, 0.25, 0.5, shooter, c.x, c.z))
+                                    mark(m.id);
+                            });
+                        std::erase_if(c.nextEffect, [&](const auto& entry) {
+                            return entry.second <= c.ticks;
                         });
-                        std::erase_if(c.nextEffect,[&](const auto& entry){return entry.second<=c.ticks;});
                     }
                 }
-                if (c.radius>=0.5f && c.ticks%4==0) for (Session* s:players) {
-                    if (std::hypot(s->X()-c.x,s->Z()-c.z)>64) continue;
-                    const double angle=std::uniform_real_distribution<double>(0,2*kPi)(rng);
-                    const double radius=c.ticks<=potions::CloudWait?0.0:c.radius*std::sqrt(std::uniform_real_distribution<double>(0,1)(rng));
-                    s->SpawnParticle("minecraft:mobspell_emitter",c.x+std::cos(angle)*radius,c.y+0.2,c.z+std::sin(angle)*radius);
-                }
-                ++it;continue;
+                if (c.radius >= 0.5f && c.ticks % 4 == 0)
+                    for (Session* s : players) {
+                        if (std::hypot(s->X() - c.x, s->Z() - c.z) > 64)
+                            continue;
+                        const double angle = std::uniform_real_distribution<double>(0, 2 * kPi)(rng);
+                        const double radius =
+                            c.ticks <= potions::CloudWait
+                                ? 0.0
+                                : c.radius * std::sqrt(std::uniform_real_distribution<double>(0, 1)(rng));
+                        s->SpawnParticle("minecraft:mobspell_emitter", c.x + std::cos(angle) * radius,
+                                         c.y + 0.2, c.z + std::sin(angle) * radius);
+                    }
+                ++it;
+                continue;
             }
             c.radius += c.growth;
             if (c.ticks >= c.duration || c.radius < 0.5f) {
@@ -172,13 +218,15 @@ namespace perlite {
                         continue;
                     const double a = std::uniform_real_distribution<double>(0, 2 * kPi)(rng);
                     const double r = c.radius * std::sqrt(std::uniform_real_distribution<double>(0, 1)(rng));
-                    s->SpawnParticle("minecraft:dragon_breath_lingering", c.x + std::cos(a) * r, c.y + 0.2, c.z + std::sin(a) * r);
+                    s->SpawnParticle("minecraft:dragon_breath_lingering", c.x + std::cos(a) * r, c.y + 0.2,
+                                     c.z + std::sin(a) * r);
                 }
             // The breath carries Instant Damage II: 6 health every second to what stands in it.
             if (c.ticks % 20 == 10) {
                 for (Session* s : players) {
                     const double dx = s->X() - c.x, dz = s->Z() - c.z, dy = s->Y() - 1.62 - c.y;
-                    if (dx * dx + dz * dz <= c.radius * c.radius && dy > -1.0 && dy < 3.0 && !s->Creative() && !s->Spectator())
+                    if (dx * dx + dz * dz <= c.radius * c.radius && dy > -1.0 && dy < 3.0 && !s->Creative() &&
+                        !s->Spectator())
                         s->Damage(6.0f, Session::DamageCause::Magic, c.x, c.z, "minecraft:ender_dragon");
                 }
                 ForNear(c.x, c.z, c.radius, [&](Mob& o) {
@@ -263,7 +311,8 @@ namespace perlite {
         const double flat = std::sqrt(m.vx * m.vx + m.vz * m.vz);
         if (flat > 0.02)
             m.yaw = m.headYaw = static_cast<float>(std::atan2(-m.vx, m.vz) * 180.0 / kPi);
-        m.pitch = static_cast<float>(std::clamp(-std::atan2(m.vy, std::max(flat, 0.01)) * 180.0 / kPi, -45.0, 45.0));
+        m.pitch = static_cast<float>(
+            std::clamp(-std::atan2(m.vy, std::max(flat, 0.01)) * 180.0 / kPi, -45.0, 45.0));
     }
 
     void ActorManager::DragonHoldingTarget(Mob& m) {
@@ -320,7 +369,8 @@ namespace perlite {
                 continue;
             const double feet = s->Y() - 1.62;
             // The head bites.
-            if (std::abs(s->X() - hx) < 2.0 && std::abs(s->Z() - hz) < 2.0 && feet > hy - 2.8 && feet < hy + 1.5) {
+            if (std::abs(s->X() - hx) < 2.0 && std::abs(s->Z() - hz) < 2.0 && feet > hy - 2.8 &&
+                feet < hy + 1.5) {
                 s->Damage(10.0f, Session::DamageCause::Mob, hx, hz, "minecraft:ender_dragon");
                 continue;
             }
@@ -343,9 +393,12 @@ namespace perlite {
         const bool griefing = server.RuleValue("mobgriefing");
         bool inWall = false, broke = false;
         const auto box = [&](double cx, double cy, double cz, double hw, double h) {
-            for (int x = static_cast<int>(std::floor(cx - hw)); x <= static_cast<int>(std::floor(cx + hw)); x++)
-                for (int z = static_cast<int>(std::floor(cz - hw)); z <= static_cast<int>(std::floor(cz + hw)); z++)
-                    for (int y = static_cast<int>(std::floor(cy)); y <= static_cast<int>(std::floor(cy + h)); y++) {
+            for (int x = static_cast<int>(std::floor(cx - hw)); x <= static_cast<int>(std::floor(cx + hw));
+                 x++)
+                for (int z = static_cast<int>(std::floor(cz - hw));
+                     z <= static_cast<int>(std::floor(cz + hw)); z++)
+                    for (int y = static_cast<int>(std::floor(cy)); y <= static_cast<int>(std::floor(cy + h));
+                         y++) {
                         if (!World().Peek({x >> 4, z >> 4}))
                             continue;
                         const uint16_t b = World().GetBlock(x, y, z);
@@ -423,7 +476,8 @@ namespace perlite {
                 if (m.age % 10 == 0 && m.health < m.maxHealth)
                     m.health = std::min(m.maxHealth, m.health + 1.0f);
                 if (m.age % 10 == 0)
-                    SetBeam(*c, true, static_cast<int>(std::floor(m.x)), static_cast<int>(std::floor(m.y)), static_cast<int>(std::floor(m.z)));
+                    SetBeam(*c, true, static_cast<int>(std::floor(m.x)), static_cast<int>(std::floor(m.y)),
+                            static_cast<int>(std::floor(m.z)));
             }
         }
         if (rng() % 10 == 0) {
@@ -432,9 +486,11 @@ namespace perlite {
             ForNear(m.x, m.z, 32.0, [&](Mob& o) {
                 if (o.kind != actorkind::Crystal || o.deathTime)
                     return;
-                if (std::abs(o.x - m.x) > 32 + 6.5 || std::abs(o.z - m.z) > 32 + 6.5 || std::abs(o.y - m.y) > 32 + 4)
+                if (std::abs(o.x - m.x) > 32 + 6.5 || std::abs(o.z - m.z) > 32 + 6.5 ||
+                    std::abs(o.y - m.y) > 32 + 4)
                     return;
-                const double d = (o.x - m.x) * (o.x - m.x) + (o.y - m.y) * (o.y - m.y) + (o.z - m.z) * (o.z - m.z);
+                const double d =
+                    (o.x - m.x) * (o.x - m.x) + (o.y - m.y) * (o.y - m.y) + (o.z - m.z) * (o.z - m.z);
                 if (d < bestD) {
                     bestD = d;
                     best = &o;
@@ -449,9 +505,11 @@ namespace perlite {
         }
 
         Session* target = m.target ? server.FindSession(m.target) : nullptr;
-        if (target && (target->DimensionId() != dimension || target->Dead() || target->Creative() || target->Spectator()))
+        if (target && (target->DimensionId() != dimension || target->Dead() || target->Creative() ||
+                       target->Spectator()))
             target = nullptr;
-        m.sitting = m.phase == dragonphase::Scanning || m.phase == dragonphase::Roaring || m.phase == dragonphase::Flaming;
+        m.sitting = m.phase == dragonphase::Scanning || m.phase == dragonphase::Roaring ||
+                    m.phase == dragonphase::Flaming;
 
         switch (m.phase) {
         case dragonphase::Holding: {
@@ -461,7 +519,8 @@ namespace perlite {
                 break;
             const auto n = fight.Node(m.node);
             DragonFlyTo(m, n[0], n[1], n[2], 0.9);
-            const double d2 = (n[0] - m.x) * (n[0] - m.x) + (n[1] - m.y) * (n[1] - m.y) + (n[2] - m.z) * (n[2] - m.z);
+            const double d2 =
+                (n[0] - m.x) * (n[0] - m.x) + (n[1] - m.y) * (n[1] - m.y) + (n[2] - m.z) * (n[2] - m.z);
             if (d2 < 100.0 || d2 > 22500.0 || m.phaseTicks > 600) {
                 m.phaseTicks = 0;
                 DragonHoldingTarget(m);
@@ -492,7 +551,8 @@ namespace perlite {
                     const double hx = m.x + fx * 6.5, hy = m.y + 1.0, hz = m.z + fz * 6.5;
                     const double ax = tx - hx, ay = ty + 0.9 - hy, az = tz - hz;
                     const double al = std::max(1e-6, std::sqrt(ax * ax + ay * ay + az * az));
-                    SpawnProjectile(projectile::DragonFireball, hx, hy, hz, ax / al * 1.5, ay / al * 1.5, az / al * 1.5, m.id, false);
+                    SpawnProjectile(projectile::DragonFireball, hx, hy, hz, ax / al * 1.5, ay / al * 1.5,
+                                    az / al * 1.5, m.id, false);
                     for (Session* s : tickPlayers)
                         s->PlaySoundTo("mob.enderdragon.shoot", hx, hy, hz, 4.0f, 1.0f);
                     m.flames = 0;
@@ -515,7 +575,8 @@ namespace perlite {
         }
         case dragonphase::Landing: {
             DragonFlyTo(m, 0.5, podiumY + 4.0, 0.5, 0.5);
-            const double d2 = (m.x - 0.5) * (m.x - 0.5) + (m.y - podiumY - 4.0) * (m.y - podiumY - 4.0) + (m.z - 0.5) * (m.z - 0.5);
+            const double d2 = (m.x - 0.5) * (m.x - 0.5) + (m.y - podiumY - 4.0) * (m.y - podiumY - 4.0) +
+                              (m.z - 0.5) * (m.z - 0.5);
             if (d2 < 1.5 || m.phaseTicks > 300) {
                 m.x = 0.5;
                 m.y = podiumY + 4.0;
@@ -533,7 +594,8 @@ namespace perlite {
             // for five seconds it takes off, charging at someone up to 150 blocks away.
             Session* near = Nearest(m, 20.0, true);
             if (near) {
-                const float want = static_cast<float>(std::atan2(-(near->X() - m.x), near->Z() - m.z) * 180.0 / kPi);
+                const float want =
+                    static_cast<float>(std::atan2(-(near->X() - m.x), near->Z() - m.z) * 180.0 / kPi);
                 float diff = std::remainder(want - m.yaw, 360.0f);
                 m.yaw += std::clamp(diff, -10.0f, 10.0f);
                 m.headYaw = m.yaw;
@@ -570,7 +632,8 @@ namespace perlite {
                 Forward(m, fx, fz);
                 const double bx = m.x + fx * 6.5, bz = m.z + fz * 6.5;
                 int by = static_cast<int>(std::floor(m.y));
-                while (by > 0 && !BlockSolid(World().GetBlock(static_cast<int>(std::floor(bx)), by, static_cast<int>(std::floor(bz)))))
+                while (by > 0 && !BlockSolid(World().GetBlock(static_cast<int>(std::floor(bx)), by,
+                                                              static_cast<int>(std::floor(bz)))))
                     by--;
                 BreathCloud(bx, by + 1.0, bz, 5.0f, 200, 0.0f, m.id);
             }
@@ -603,7 +666,8 @@ namespace perlite {
         }
         case dragonphase::Charging: {
             DragonFlyTo(m, m.goalX, m.goalY, m.goalZ, 1.5);
-            const double d2 = (m.goalX - m.x) * (m.goalX - m.x) + (m.goalY - m.y) * (m.goalY - m.y) + (m.goalZ - m.z) * (m.goalZ - m.z);
+            const double d2 = (m.goalX - m.x) * (m.goalX - m.x) + (m.goalY - m.y) * (m.goalY - m.y) +
+                              (m.goalZ - m.z) * (m.goalZ - m.z);
             if (d2 < 100.0 || d2 > 22500.0 || m.phaseTicks > 200) {
                 m.phase = dragonphase::Holding;
                 m.phaseTicks = 0;
@@ -627,6 +691,7 @@ namespace perlite {
         }
         if (m.age % 20 == 0 && rng() % 4 == 0 && !m.sitting)
             for (Session* s : tickPlayers)
-                s->PlaySoundTo("mob.enderdragon.flap", m.x, m.y, m.z, 5.0f, 0.8f + static_cast<float>(rng() % 30) / 100.0f);
+                s->PlaySoundTo("mob.enderdragon.flap", m.x, m.y, m.z, 5.0f,
+                               0.8f + static_cast<float>(rng() % 30) / 100.0f);
     }
 }

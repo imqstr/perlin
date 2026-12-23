@@ -57,7 +57,8 @@ namespace perlite {
             bool Send(const uint8_t* data, size_t size, bool wantReliable) override {
                 if (closed)
                     return false;
-                std::shared_ptr<rtc::DataChannel> dc = wantReliable ? reliable : (unreliable ? unreliable : reliable);
+                std::shared_ptr<rtc::DataChannel> dc =
+                    wantReliable ? reliable : (unreliable ? unreliable : reliable);
                 if (!dc || !dc->isOpen())
                     return false;
                 try {
@@ -98,9 +99,15 @@ namespace perlite {
                 }
             }
 
-            bool Alive() const override { return !closed && reliable && reliable->isOpen(); }
-            std::string Describe() const override { return (lan ? "nethernet-lan " : "nethernet ") + remote; }
-            bool SecureTransport() const override { return true; }
+            bool Alive() const override {
+                return !closed && reliable && reliable->isOpen();
+            }
+            std::string Describe() const override {
+                return (lan ? "nethernet-lan " : "nethernet ") + remote;
+            }
+            bool SecureTransport() const override {
+                return true;
+            }
             std::string RemoteIp() const override {
                 const std::string text = remote;
                 const size_t colon = text.rfind(':');
@@ -199,24 +206,35 @@ namespace perlite {
         public:
             NetherNetListener(ServerConfig config, std::function<std::string()> infoJson)
                 : config(std::move(config)), infoJson(std::move(infoJson)) {}
-            ~NetherNetListener() override { Stop(); }
+            ~NetherNetListener() override {
+                Stop();
+            }
 
-            const char* Name() const override { return "nethernet"; }
+            const char* Name() const override {
+                return "nethernet";
+            }
 
             bool Start(EventQueue& q, std::string& error) override {
                 queue = &q;
                 rtc::InitLogger(std::getenv("PS_RTC_LOG") ? rtc::LogLevel::Debug : rtc::LogLevel::Error);
 
                 std::string identityNote;
-                const std::string identityPath = (std::filesystem::path(config.dataDir.empty() ? "." : config.dataDir) /
-                                                  "nethernet-identity.pem").string();
-                if (!identity.LoadOrCreate(identityPath, identityNote) || !identity.Valid() || !identity.NetworkId()) {
+                const std::string identityPath =
+                    (std::filesystem::path(config.dataDir.empty() ? "." : config.dataDir) /
+                     "nethernet-identity.pem")
+                        .string();
+                if (!identity.LoadOrCreate(identityPath, identityNote) || !identity.Valid() ||
+                    !identity.NetworkId()) {
                     error = "nethernet: " + identityNote;
                     return false;
                 }
                 LogInfo("NetherNet identity: " + identityNote + " (sha-256 " + identity.Fingerprint() + ")");
-                if (!signaling.Start(config.bindAddress, config.port,
-                                     [this](const nethernet::HttpRequest& r) { return Handle(r); }, error))
+                if (!signaling.Start(
+                        config.bindAddress, config.port,
+                        [this](const nethernet::HttpRequest& r) {
+                            return Handle(r);
+                        },
+                        error))
                     return false;
                 running = true;
                 janitor = std::thread([this] {
@@ -239,7 +257,9 @@ namespace perlite {
                     janitor.join();
                 {
                     std::unique_lock lock(workersMutex);
-                    workersDone.wait_for(lock, std::chrono::seconds(6), [this] { return lanBusy == 0; });
+                    workersDone.wait_for(lock, std::chrono::seconds(6), [this] {
+                        return lanBusy == 0;
+                    });
                 }
                 lanDiscovery.Stop();
                 std::vector<std::shared_ptr<Peer>> all;
@@ -316,7 +336,9 @@ namespace perlite {
             std::string WaitForAnswer(const std::shared_ptr<Peer>& peer) {
                 {
                     std::unique_lock lock(peer->answerMutex);
-                    peer->answerReady.wait_for(lock, kAnswerTimeout, [&] { return peer->gathered; });
+                    peer->answerReady.wait_for(lock, kAnswerTimeout, [&] {
+                        return peer->gathered;
+                    });
                 }
                 try {
                     if (const auto desc = peer->pc->localDescription())
@@ -341,10 +363,10 @@ namespace perlite {
                     res.body = "Service unavailable";
                     return res;
                 }
-                const std::string remote = (req.remoteAddress.find(':') != std::string::npos
-                                                ? "[" + req.remoteAddress + "]"
-                                                : req.remoteAddress) +
-                                           ":" + std::to_string(req.remotePort);
+                const std::string remote =
+                    (req.remoteAddress.find(':') != std::string::npos ? "[" + req.remoteAddress + "]"
+                                                                      : req.remoteAddress) +
+                    ":" + std::to_string(req.remotePort);
                 auto peer = std::make_shared<Peer>(remote, *queue);
                 peer->offerSdp = req.body;
                 try {
@@ -420,14 +442,17 @@ namespace perlite {
                 const uint64_t networkId = identity.NetworkId();
                 lanNonce.clear();
                 {
-                    std::mt19937_64 rng(networkId ^ static_cast<uint64_t>(
-                                                         std::chrono::steady_clock::now().time_since_epoch().count()));
+                    std::mt19937_64 rng(
+                        networkId ^
+                        static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
                     static const char* hex = "0123456789abcdef";
                     for (int i = 0; i < 16; i++)
                         lanNonce += hex[rng() & 15];
                 }
                 nethernet::LanDiscovery::Callbacks cb;
-                cb.serverData = [this] { return LanServerData(); };
+                cb.serverData = [this] {
+                    return LanServerData();
+                };
                 cb.signal = [this](uint64_t sender, const std::string& address, const std::string& text) {
                     OnLanSignal(sender, address, text);
                 };
@@ -541,7 +566,8 @@ namespace perlite {
                 }).detach();
             }
 
-            void AnswerLan(const std::shared_ptr<Peer>& peer, uint64_t sender, const std::string& connection) {
+            void AnswerLan(const std::shared_ptr<Peer>& peer, uint64_t sender,
+                           const std::string& connection) {
                 {
                     std::string answer = WaitForAnswer(peer);
                     if (answer.empty() || !running) {

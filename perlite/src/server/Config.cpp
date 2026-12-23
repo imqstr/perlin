@@ -260,7 +260,8 @@ namespace perlite {
             {"max-players", "20", "Most players online at once."},
             {"online-mode", "false",
              "true: every player must be signed in to Xbox Live. Turn it on for servers open to the internet."},
-            {"allow-list", "false", "true: only players listed in allowlist.json can join (manage it with /allowlist)."},
+            {"allow-list", "false",
+             "true: only players listed in allowlist.json can join (manage it with /allowlist)."},
             {"server-ip", "", "Address to listen on. Empty listens on every network interface."},
             {"server-port", "19132",
              "Port players join on. Open it for TCP (the join request) and UDP (gameplay) in your firewall."},
@@ -268,15 +269,18 @@ namespace perlite {
              "UDP port(s) for gameplay traffic: a port, or a first-last range, or public:local."},
             {"enable-lan-visibility", "true",
              "Show the server under Friends > LAN Games (UDP 7551 on the local network)."},
-            {"view-distance", "12", "Maximum client-requested chunk distance (2 to 128); 0 follows each client."},
-            {"tick-distance", "4", "Chunk distance around players where blocks and mobs are ticked (4 to 12)."},
+            {"view-distance", "12",
+             "Maximum client-requested chunk distance (2 to 128); 0 follows each client."},
+            {"tick-distance", "4",
+             "Chunk distance around players where blocks and mobs are ticked (4 to 12)."},
             {"player-idle-timeout", "30", "Minutes before an idle player is kicked. 0 never kicks."},
             {"max-threads", "8", "Threads for world generation and saving. 0 uses every core."},
             {"level-name", "world", "Name of the world folder under worlds/."},
             {"level-seed", "", "Seed for a new world: a number or any text. Empty picks a random seed."},
             {"default-player-permission-level", "member",
              "Permission for players not listed in permissions.json: visitor, member or operator."},
-            {"texturepack-required", "false", "true: players must accept the server's resource packs to join."},
+            {"texturepack-required", "false",
+             "true: players must accept the server's resource packs to join."},
             {"chat-restriction", "None",
              "None, Dropped (chat is hidden) or Disabled (the chat button is off)."},
             {"compression-threshold", "1", "Smallest packet size in bytes that is compressed (0 to 65535)."},
@@ -284,7 +288,8 @@ namespace perlite {
             {"client-side-chunk-generation-enabled", "true",
              "true lets clients generate far-away terrain themselves to see beyond view-distance."},
             {"block-network-ids-are-hashes", "true", "Send block ids as hashes, as current clients expect."},
-            {"disable-persona", "false", "true: persona (character creator) skins are not shown to other players."},
+            {"disable-persona", "false",
+             "true: persona (character creator) skins are not shown to other players."},
             {"disable-custom-skins", "false", "true: custom skins are replaced with the default skins."},
             {"enable-packet-rate-limiter", "true", "Disconnect players who flood the server with packets."},
             {"network-encryption", "true",
@@ -292,28 +297,49 @@ namespace perlite {
             {"debug-log-packets", "false", "Log every packet sent and received while a player is joining."},
             {"perlite-world-storage", "leveldb",
              "leveldb saves the world in worlds/<level-name>; none keeps it in memory only."},
-            {"perlite-autosave-seconds", "300", "Seconds between automatic saves. 0 saves only on stop and /save."},
-            {"perlite-generator", "bedrock", "Terrain for new chunks: bedrock or flat (legacy vanilla maps to bedrock)."},
+            {"perlite-autosave-seconds", "300",
+             "Seconds between automatic saves. 0 saves only on stop and /save."},
+            {"perlite-generator", "bedrock",
+             "Terrain for new chunks: bedrock or flat (legacy vanilla maps to bedrock)."},
             {"perlite-flat-layers", "minecraft:bedrock*1,minecraft:dirt*2,minecraft:grass_block*1",
              "Layers of a flat world, bottom up: block*count separated by commas."},
             {"perlite-plugin-dir", "", "Folder with plugins. Empty uses plugins/ in the data folder."},
-            {"perlite-block-data-dir", "", "Folder with block data. Empty uses the data folder beside the program."},
-            {"perlite-ice-servers", "", "STUN/TURN servers for NetherNet, comma separated. Usually left empty."},
-            {"perlite-ice-bind-address", "", "Address NetherNet gameplay traffic is bound to. Empty uses all."},
-            {"perlite-auth-root-keys", "", "Extra trusted Xbox Live root keys, comma separated. Usually left empty."},
+            {"perlite-block-data-dir", "",
+             "Folder with block data. Empty uses the data folder beside the program."},
+            {"perlite-ice-servers", "",
+             "STUN/TURN servers for NetherNet, comma separated. Usually left empty."},
+            {"perlite-ice-bind-address", "",
+             "Address NetherNet gameplay traffic is bound to. Empty uses all."},
+            {"perlite-auth-root-keys", "",
+             "Extra trusted Xbox Live root keys, comma separated. Usually left empty."},
         };
 
         // Accepted when reading older files, but not written back: they do nothing here.
         constexpr const char* kRetiredKeys[] = {
-            "transport", "server-portv6", "persistent-ticking-area-max-count", "persistent-ticking-area-max-chunks",
-            "transient-ticking-area-max-chunks", "content-log-file-enabled", "content-log-console-output-enabled",
-            "content-log-level", "server-authoritative-movement-strict", "server-authoritative-dismount-strict",
-            "server-authoritative-entity-interactions-strict", "server-authoritative-entity-attack-request-validation",
-            "server-authoritative-entity-attack-range-validation", "server-authoritative-entity-attack-range-tolerance",
-            "player-position-acceptance-threshold", "player-movement-action-direction-threshold",
-            "server-authoritative-block-breaking-pick-range-scalar", "disable-player-interaction",
-            "server-build-radius-ratio", "allow-outbound-script-debugging", "allow-inbound-script-debugging",
-            "script-debugger-auto-attach", "emit-server-telemetry", "debug-skip-packets",
+            "transport",
+            "server-portv6",
+            "persistent-ticking-area-max-count",
+            "persistent-ticking-area-max-chunks",
+            "transient-ticking-area-max-chunks",
+            "content-log-file-enabled",
+            "content-log-console-output-enabled",
+            "content-log-level",
+            "server-authoritative-movement-strict",
+            "server-authoritative-dismount-strict",
+            "server-authoritative-entity-interactions-strict",
+            "server-authoritative-entity-attack-request-validation",
+            "server-authoritative-entity-attack-range-validation",
+            "server-authoritative-entity-attack-range-tolerance",
+            "player-position-acceptance-threshold",
+            "player-movement-action-direction-threshold",
+            "server-authoritative-block-breaking-pick-range-scalar",
+            "disable-player-interaction",
+            "server-build-radius-ratio",
+            "allow-outbound-script-debugging",
+            "allow-inbound-script-debugging",
+            "script-debugger-auto-attach",
+            "emit-server-telemetry",
+            "debug-skip-packets",
         };
 
         std::string JoinList(const std::vector<std::string>& v) {
@@ -464,8 +490,7 @@ namespace perlite {
                 if (warning)
                     *warning = key + "=" + v + ": RakNet support was removed, using nethernet";
                 return true;
-            }
-            else
+            } else
                 bad("nethernet");
             return true;
         }
@@ -488,7 +513,8 @@ namespace perlite {
             while (start <= v.size()) {
                 const size_t comma = std::min(v.find(',', start), v.size());
                 const std::string part = v.substr(start, comma - start);
-                if (part.find_first_not_of(" ") != std::string::npos && part.find_first_not_of("0123456789 ") == std::string::npos)
+                if (part.find_first_not_of(" ") != std::string::npos &&
+                    part.find_first_not_of("0123456789 ") == std::string::npos)
                     debugSkipPackets.push_back(static_cast<uint32_t>(std::stoul(part)));
                 start = comma + 1;
             }
@@ -719,10 +745,11 @@ namespace perlite {
             else if (key == "level-name")
                 value = levelName;
             else if (key == "level-seed")
-                value = randomSeed ? std::string()
-                                   : (levelSeedText.empty() ? (seed ? std::to_string(static_cast<int64_t>(seed))
-                                                                    : std::string())
-                                                            : levelSeedText);
+                value = randomSeed
+                            ? std::string()
+                            : (levelSeedText.empty()
+                                   ? (seed ? std::to_string(static_cast<int64_t>(seed)) : std::string())
+                                   : levelSeedText);
             else if (key == "default-player-permission-level")
                 value = defaultPermission;
             else if (key == "compression-threshold")
@@ -790,8 +817,9 @@ namespace perlite {
         bool header = false;
         for (const auto& [ek, ev] : extraProperties) {
             if (std::ranges::find(written, ek) != written.end() ||
-                std::ranges::find(kRetiredKeys, ek, [](const char* r) { return std::string(r); }) !=
-                    std::end(kRetiredKeys))
+                std::ranges::find(kRetiredKeys, ek, [](const char* r) {
+                    return std::string(r);
+                }) != std::end(kRetiredKeys))
                 continue;
             if (!header) {
                 out << "# Other settings (kept from this file).\n";

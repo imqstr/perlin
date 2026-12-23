@@ -61,11 +61,14 @@ namespace perlite {
         std::vector<FlatLayer> flatLayers = {
             {"minecraft:bedrock", 1}, {"minecraft:dirt", 2}, {"minecraft:grass_block", 1}};
         std::string terrainBackend = "auto";
-        std::string structurePack; // a Bedrock vanilla behavior pack with structure templates (see Config.cpp)
+        std::string
+            structurePack; // a Bedrock vanilla behavior pack with structure templates (see Config.cpp)
 
         bool loopbackOnly = false;
 
-        bool RequiresXboxAuth(bool localConnection) const { return xboxAuth && !(loopbackOnly && localConnection); }
+        bool RequiresXboxAuth(bool localConnection) const {
+            return xboxAuth && !(loopbackOnly && localConnection);
+        }
 
         bool randomSeed = false;
         std::string levelSeedText;

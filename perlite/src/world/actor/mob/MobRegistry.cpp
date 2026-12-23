@@ -116,8 +116,9 @@ namespace perlite {
         return type && type->behavior ? *type->behavior : fallback;
     }
 
-    const MobType* MobRegistry::AddContent(const std::string& id, const std::string& base, const std::string& wireId, float health,
-                                           float width, float height, float speed, float attack) {
+    const MobType* MobRegistry::AddContent(const std::string& id, const std::string& base,
+                                           const std::string& wireId, float health, float width, float height,
+                                           float speed, float attack) {
         const MobType* from = Find(base);
         if (!from || id.empty() || id.starts_with("minecraft:"))
             return nullptr;

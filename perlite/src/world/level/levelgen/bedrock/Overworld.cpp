@@ -10,7 +10,9 @@
 #include <utility>
 
 namespace perlite::bedrock {
-    namespace { uint8_t TableIndexOf(int biomeId); }
+    namespace {
+        uint8_t TableIndexOf(int biomeId);
+    }
 
     std::string PackFolder(const ServerConfig& config) {
         if (config.vanillaPackResolved)
@@ -22,18 +24,23 @@ namespace perlite::bedrock {
         struct Shard {
             std::mutex mutex;
             std::unordered_map<uint64_t, int16_t> surface;
-            std::unordered_map<uint64_t, std::shared_ptr<const std::array<int16_t,256>>> ground;
+            std::unordered_map<uint64_t, std::shared_ptr<const std::array<int16_t, 256>>> ground;
             std::unordered_map<uint64_t, std::shared_ptr<const CornerColumns>> corners;
             std::unordered_map<uint64_t, std::shared_ptr<const std::vector<int>>> biomes;
         };
         std::array<Shard, 16> shards;
-        static uint64_t Key(int a, int b) { return (static_cast<uint64_t>(static_cast<uint32_t>(a)) << 32) | static_cast<uint32_t>(b); }
-        Shard& For(uint64_t key) { return shards[(key * 0x9E3779B97F4A7C15ull) >> 60]; }
+        static uint64_t Key(int a, int b) {
+            return (static_cast<uint64_t>(static_cast<uint32_t>(a)) << 32) | static_cast<uint32_t>(b);
+        }
+        Shard& For(uint64_t key) {
+            return shards[(key * 0x9E3779B97F4A7C15ull) >> 60];
+        }
     };
 
     OverworldBackend::~OverworldBackend() = default;
 
-    std::unique_ptr<OverworldBackend> OverworldBackend::Create(const ServerConfig& config, std::string& error) {
+    std::unique_ptr<OverworldBackend> OverworldBackend::Create(const ServerConfig& config,
+                                                               std::string& error) {
         const std::string folder = PackFolder(config);
         // Explicit reference fixtures can still exercise the pack parser; normal worlds use native rules.
         auto pack = folder.empty() ? Pack::Builtin() : Pack::Load(folder, error);
@@ -57,16 +64,25 @@ namespace perlite::bedrock {
         LogInfo("Bedrock feature rules: " + std::to_string(b->FeatureRuleCount()) + " supported, " +
                 std::to_string(b->UnsupportedFeatureRuleCount()) + " unsupported");
         if (config.generateStructures) {
-            auto store = structure::TemplateStore::Find(config.structurePack.empty() ? folder : config.structurePack,
-                                                       config.dataDir);
+            auto store = structure::TemplateStore::Find(
+                config.structurePack.empty() ? folder : config.structurePack, config.dataDir);
             structure::WorldProbe probe;
             probe.seed = b->seed;
             auto* self = b.get();
-            probe.ground = [self](int x, int z) { return self->GroundAt(x,z); };
-            probe.generatedGround = [self](int x, int z) { return self->GeneratedGroundAt(x,z); };
-            probe.surface = [self](int x, int z) { return std::max(self->GroundAt(x,z), kSeaLevel + 1); };
-            probe.biome = [self](int x, int y, int z) { return TableIndexOf(self->BiomeAt(x,y,z)); };
-            b->structures = std::make_unique<structure::StructureGenerator>(std::move(store), std::move(probe));
+            probe.ground = [self](int x, int z) {
+                return self->GroundAt(x, z);
+            };
+            probe.generatedGround = [self](int x, int z) {
+                return self->GeneratedGroundAt(x, z);
+            };
+            probe.surface = [self](int x, int z) {
+                return std::max(self->GroundAt(x, z), kSeaLevel + 1);
+            };
+            probe.biome = [self](int x, int y, int z) {
+                return TableIndexOf(self->BiomeAt(x, y, z));
+            };
+            b->structures =
+                std::make_unique<structure::StructureGenerator>(std::move(store), std::move(probe));
         }
         return b;
     }
@@ -99,22 +115,26 @@ namespace perlite::bedrock {
         const size_t index = static_cast<size_t>((z & 15) * 16 + (x & 15));
         {
             std::lock_guard lock(shard.mutex);
-            if (const auto it = shard.ground.find(key); it != shard.ground.end()) return (*it->second)[index];
+            if (const auto it = shard.ground.find(key); it != shard.ground.end())
+                return (*it->second)[index];
         }
         const ProtoChunk chunk = Build(cx, cz);
         const auto& blocks = GenBlocks::Get();
-        auto heights = std::make_shared<std::array<int16_t,256>>();
-        for (int lz = 0; lz < 16; ++lz) for (int lx = 0; lx < 16; ++lx) {
-            int y = chunk.minY + chunk.height - 1;
-            while (y >= chunk.minY) {
-                const auto id = chunk.Get(lx, y, lz);
-                if (id != blocks.air && id != blocks.water && id != blocks.lava) break;
-                --y;
+        auto heights = std::make_shared<std::array<int16_t, 256>>();
+        for (int lz = 0; lz < 16; ++lz)
+            for (int lx = 0; lx < 16; ++lx) {
+                int y = chunk.minY + chunk.height - 1;
+                while (y >= chunk.minY) {
+                    const auto id = chunk.Get(lx, y, lz);
+                    if (id != blocks.air && id != blocks.water && id != blocks.lava)
+                        break;
+                    --y;
+                }
+                (*heights)[lz * 16 + lx] = static_cast<int16_t>(y + 1);
             }
-            (*heights)[lz * 16 + lx] = static_cast<int16_t>(y + 1);
-        }
         std::lock_guard lock(shard.mutex);
-        if (shard.ground.size() >= 256) shard.ground.clear();
+        if (shard.ground.size() >= 256)
+            shard.ground.clear();
         return (*shard.ground.emplace(key, std::move(heights)).first->second)[index];
     }
 
@@ -138,7 +158,8 @@ namespace perlite::bedrock {
         auto& shard = caches->For(key);
         {
             std::lock_guard lock(shard.mutex);
-            if (const auto it = shard.biomes.find(key); it != shard.biomes.end()) return it->second;
+            if (const auto it = shard.biomes.find(key); it != shard.biomes.end())
+                return it->second;
         }
         const auto def = terrain->Definition();
         const int levels = SampleLevels(def.height), originY = def.minY - kSampleSpacing;
@@ -151,7 +172,8 @@ namespace perlite::bedrock {
             (*made)[static_cast<size_t>(i)] = tree.BiomeId(previous);
         }
         std::lock_guard lock(shard.mutex);
-        if (shard.biomes.size() >= 1024) shard.biomes.clear();
+        if (shard.biomes.size() >= 1024)
+            shard.biomes.clear();
         return shard.biomes.emplace(key, std::move(made)).first->second;
     }
 
@@ -168,8 +190,8 @@ namespace perlite::bedrock {
 
     int OverworldBackend::BiomeAt(int x, int y, int z) const {
         const auto def = terrain->Definition();
-        return BiomeVolume::ResolvePoint(LevelSeed32(seed), x, std::clamp(y, def.minY, def.Top() - 1), z,
-            [&](int sx, int sy, int sz) {
+        return BiomeVolume::ResolvePoint(
+            LevelSeed32(seed), x, std::clamp(y, def.minY, def.Top() - 1), z, [&](int sx, int sy, int sz) {
                 auto column = BiomeColumn(sx, sz);
                 return (*column)[static_cast<size_t>((sy - def.minY + kSampleSpacing) / kSampleSpacing)];
             });
@@ -178,9 +200,12 @@ namespace perlite::bedrock {
     ProtoChunk OverworldBackend::Build(int cx, int cz, BiomeVolume* biomesOut) const {
         const DimensionDefinition def = terrain->Definition();
         ProtoChunk chunk(cx, cz, def.minY, def.height);
-        const auto own = Corners(cx, cz), east = Corners(cx + 1, cz), south = Corners(cx, cz + 1), se = Corners(cx + 1, cz + 1);
+        const auto own = Corners(cx, cz), east = Corners(cx + 1, cz), south = Corners(cx, cz + 1),
+                   se = Corners(cx + 1, cz + 1);
         const NoiseChunk noise = NoiseChunk::Assemble(*own, *east, *south, *se);
-        const SurfaceAt surfaceAt = [this](int qx, int qz) { return PreliminarySurface(qx, qz); };
+        const SurfaceAt surfaceAt = [this](int qx, int qz) {
+            return PreliminarySurface(qx, qz);
+        };
         fill->Run(*terrain, noise, chunk, surfaceAt);
         BiomeVolume volume =
             BiomeVolume::Resolve(BiomeSamples(cx, cz), LevelSeed32(seed), cx, cz, def.minY, def.height);
@@ -222,7 +247,8 @@ namespace perlite::bedrock {
                 for (int ly = 0; ly < 16; ly++)
                     for (int lz = 0; lz < 16; lz++)
                         for (int lx = 0; lx < 16; lx++) {
-                            const uint16_t b = chunk.blocks[static_cast<size_t>(s * 16 + ly) * 256 + static_cast<size_t>((lz << 4) | lx)];
+                            const uint16_t b = chunk.blocks[static_cast<size_t>(s * 16 + ly) * 256 +
+                                                            static_cast<size_t>((lz << 4) | lx)];
                             cells[static_cast<size_t>(CellIndex(lx, ly, lz))] = b;
                             uniform &= b == first;
                         }
@@ -258,43 +284,62 @@ namespace perlite::bedrock {
     }
 
     void OverworldBackend::Decorate(ChunkPos pos, const ChunkColumn* const region[], ChunkColumn& out) const {
-        if (features) features->Decorate(pos, region, out);
+        if (features)
+            features->Decorate(pos, region, out);
         // Template blocks take precedence over features replayed from raw terrain.
-        if (structures) structures->Place(pos.x,pos.z,out);
+        if (structures)
+            structures->Place(pos.x, pos.z, out);
     }
 
-    bool OverworldBackend::LocateStructure(const std::string& type, int fromX, int fromZ, int radius,
-                                           int& x, int& z, bool& available) {
+    bool OverworldBackend::LocateStructure(const std::string& type, int fromX, int fromZ, int radius, int& x,
+                                           int& z, bool& available) {
         available = structures != nullptr;
-        return structures && structures->Locate(type,fromX,fromZ,radius,x,z);
+        return structures && structures->Locate(type, fromX, fromZ, radius, x, z);
     }
 
     bool OverworldBackend::LocateBiome(int biome, int fromX, int fromZ, int radius,
                                        const std::atomic<bool>& cancel, int& x, int& y, int& z) {
-        if (biome < 0 || biome >= vanilla::kBiomeCount || radius < 0) return false;
+        if (biome < 0 || biome >= vanilla::kBiomeCount || radius < 0)
+            return false;
         const int index = BiomeByName(vanilla::kBiomes[biome].bedrock);
-        if (index < 0 || !kBiomeTable[index].generated) return false;
+        if (index < 0 || !kBiomeTable[index].generated)
+            return false;
         const int id = kBiomeTable[index].id;
         const std::string_view name = kBiomeTable[index].name;
         const bool cave = name == "lush_caves" || name == "dripstone_caves" || name == "deep_dark";
-        constexpr int step=32;
-        for(int r=0; r<=radius/step; ++r) {
-            auto check=[&](int dx,int dz) {
-                const int px=fromX+dx*step,pz=fromZ+dz*step;
-                if (cancel.load(std::memory_order_relaxed)) return false;
+        constexpr int step = 32;
+        for (int r = 0; r <= radius / step; ++r) {
+            auto check = [&](int dx, int dz) {
+                const int px = fromX + dx * step, pz = fromZ + dz * step;
+                if (cancel.load(std::memory_order_relaxed))
+                    return false;
                 if (cave) {
-                    for(int py : {-48,-32,-16,0,16,32,48}) if(BiomeAt(px,py,pz)==id) {
-                        x=px;y=py;z=pz;return true;
-                    }
+                    for (int py : {-48, -32, -16, 0, 16, 32, 48})
+                        if (BiomeAt(px, py, pz) == id) {
+                            x = px;
+                            y = py;
+                            z = pz;
+                            return true;
+                        }
                 } else {
-                    const int py=std::max(GroundAt(px,pz),kSeaLevel);
-                    if(BiomeAt(px,py,pz)==id) {x=px;y=py;z=pz;return true;}
+                    const int py = std::max(GroundAt(px, pz), kSeaLevel);
+                    if (BiomeAt(px, py, pz) == id) {
+                        x = px;
+                        y = py;
+                        z = pz;
+                        return true;
+                    }
                 }
                 return false;
             };
-            if (cancel.load(std::memory_order_relaxed)) return false;
-            for(int i=-r;i<=r;++i) if(check(i,-r) || (r&&check(i,r))) return true;
-            for(int i=1-r;i<r;++i) if(check(-r,i)||check(r,i)) return true;
+            if (cancel.load(std::memory_order_relaxed))
+                return false;
+            for (int i = -r; i <= r; ++i)
+                if (check(i, -r) || (r && check(i, r)))
+                    return true;
+            for (int i = 1 - r; i < r; ++i)
+                if (check(-r, i) || check(r, i))
+                    return true;
         }
         return false;
     }

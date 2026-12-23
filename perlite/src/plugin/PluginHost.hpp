@@ -38,8 +38,8 @@ namespace perlite {
 
         void LoadDirectory(const std::string& dir);
         void LoadEmbedded(const std::vector<EmbeddedPlugin>& mods, const std::string& worldDirectory);
-        bool LoadFile(const std::string& path, std::string& error,
-                      const EmbeddedPlugin* embedded = nullptr, const std::string& worldDirectory = {});
+        bool LoadFile(const std::string& path, std::string& error, const EmbeddedPlugin* embedded = nullptr,
+                      const std::string& worldDirectory = {});
         void UnloadAll();
         void Pump();
 

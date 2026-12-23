@@ -30,7 +30,8 @@ namespace perlite::bedrock {
     }
 
     int64_t BlockSeed(int32_t x, int32_t y, int32_t z) {
-        int64_t seed = static_cast<int64_t>(WrapMul32(x, 3129871)) ^ WrapMul(z, 116129781) ^ static_cast<int64_t>(y);
+        int64_t seed =
+            static_cast<int64_t>(WrapMul32(x, 3129871)) ^ WrapMul(z, 116129781) ^ static_cast<int64_t>(y);
         seed = WrapAdd(WrapMul(WrapMul(seed, seed), 42317861), WrapMul(seed, 11));
         return seed >> 16;
     }

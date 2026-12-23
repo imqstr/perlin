@@ -281,7 +281,9 @@ namespace perlite::nethernet {
             acceptThread.join();
         listenSocket = -1;
         std::unique_lock lock(clientsMutex);
-        clientsDone.wait_for(lock, std::chrono::seconds(10), [this] { return clients == 0; });
+        clientsDone.wait_for(lock, std::chrono::seconds(10), [this] {
+            return clients == 0;
+        });
     }
 
     void SignalingServer::AcceptLoop() {

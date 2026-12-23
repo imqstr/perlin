@@ -60,9 +60,11 @@ namespace perlite {
             const size_t slot = static_cast<size_t>((kind - 1) * 16 + std::clamp(depth, 0, 15));
             if (uint16_t id = cache[slot].load(std::memory_order_relaxed))
                 return id;
-            const std::string name = depth == 0 ? (kind == kWater ? "minecraft:water" : "minecraft:lava")
-                                                : (kind == kWater ? "minecraft:flowing_water" : "minecraft:flowing_lava");
-            const uint16_t id = BlockRegistry::Instance().Intern(name, {{"liquid_depth", static_cast<int32_t>(depth)}});
+            const std::string name =
+                depth == 0 ? (kind == kWater ? "minecraft:water" : "minecraft:lava")
+                           : (kind == kWater ? "minecraft:flowing_water" : "minecraft:flowing_lava");
+            const uint16_t id =
+                BlockRegistry::Instance().Intern(name, {{"liquid_depth", static_cast<int32_t>(depth)}});
             cache[slot].store(id, std::memory_order_relaxed);
             return id;
         }
@@ -78,9 +80,9 @@ namespace perlite {
                 const std::string full = BlockRegistry::Instance().Name(id);
                 const std::string_view n = std::string_view(full).substr(full.find(':') + 1);
                 bool ok = !BlockSolid(id) && !BlockLiquid(id) && !waterlog::Holds(id);
-                for (std::string_view stop : {"portal", "door", "sign", "ladder", "banner", "lever", "button",
-                                              "pressure_plate", "bed", "cake", "scaffolding", "end_gateway",
-                                              "structure_void", "barrier", "web"})
+                for (std::string_view stop :
+                     {"portal", "door", "sign", "ladder", "banner", "lever", "button", "pressure_plate",
+                      "bed", "cake", "scaffolding", "end_gateway", "structure_void", "barrier", "web"})
                     if (n.find(stop) != std::string_view::npos)
                         ok = false;
                 v = ok ? 1 : 2;
@@ -115,7 +117,8 @@ namespace perlite {
     // Called for every block change: the fluids at and around it get a tick.
     void Server::FluidNeighbourChanged(int dimension, int x, int y, int z) {
         ChunkManager& world = World(dimension);
-        static constexpr int kAround[7][3] = {{0, 0, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        static constexpr int kAround[7][3] = {{0, 0, 0},  {1, 0, 0}, {-1, 0, 0}, {0, 1, 0},
+                                              {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
         for (const auto& o : kAround) {
             const int bx = x + o[0], by = y + o[1], bz = z + o[2];
             if (!world.Peek({bx >> 4, bz >> 4}))
@@ -123,7 +126,8 @@ namespace perlite {
             const uint16_t id = world.GetBlock(bx, by, bz);
             if (FluidOf(id).kind != kNone)
                 ScheduleFluid(dimension, bx, by, bz, FluidDelay(dimension, id));
-            else if (id != BlockRegistry::kAir && waterlog::Holds(id) && world.GetLiquid(bx, by, bz) != BlockRegistry::kAir)
+            else if (id != BlockRegistry::kAir && waterlog::Holds(id) &&
+                     world.GetLiquid(bx, by, bz) != BlockRegistry::kAir)
                 ScheduleFluid(dimension, bx, by, bz, 5);
         }
     }
@@ -153,7 +157,9 @@ namespace perlite {
         const DimensionRange range = RangeOf(dimension);
         if (y < range.minY || y > range.MaxY() || !world.Peek({x >> 4, z >> 4}))
             return;
-        const auto loaded = [&](int bx, int bz) { return static_cast<bool>(world.Peek({bx >> 4, bz >> 4})); };
+        const auto loaded = [&](int bx, int bz) {
+            return static_cast<bool>(world.Peek({bx >> 4, bz >> 4}));
+        };
         const auto blockAt = [&](int bx, int by, int bz) -> uint16_t {
             if (by < range.minY || by > range.MaxY() || !loaded(bx, bz))
                 return BlockCatalog::Instance().DefaultBlock("minecraft:bedrock");
@@ -210,7 +216,8 @@ namespace perlite {
             const FluidInfo above = fluidAt(x, y + 1, z);
             const FluidInfo belowFluid = fluidAt(x, y - 1, z);
             const uint16_t belowId = blockAt(x, y - 1, z);
-            if (kind == kWater && sources >= 2 && (BlockSolid(belowId) || (belowFluid.kind == kWater && belowFluid.depth == 0)))
+            if (kind == kWater && sources >= 2 &&
+                (BlockSolid(belowId) || (belowFluid.kind == kWater && belowFluid.depth == 0)))
                 next = 0;
             else if (above.kind == kind)
                 next = 8;
@@ -276,7 +283,8 @@ namespace perlite {
                 if (d == from)
                     continue;
                 const int nx = bx + kSides[d][0], nz = bz + kSides[d][1];
-                if (!open(nx, y, nz) || (FluidOf(blockAt(nx, y, nz)).kind == kind && FluidOf(blockAt(nx, y, nz)).depth == 0))
+                if (!open(nx, y, nz) ||
+                    (FluidOf(blockAt(nx, y, nz)).kind == kind && FluidOf(blockAt(nx, y, nz)).depth == 0))
                     continue;
                 if (hole(nx, y, nz))
                     return distance;
@@ -311,24 +319,31 @@ namespace perlite {
     }
 
     // Empty buckets take a source block the player looks at; full ones pour it out.
-    bool Server::UseBucket(Session& by, const std::string& item, bool clicked, int x, int y, int z, int face) {
+    bool Server::UseBucket(Session& by, const std::string& item, bool clicked, int x, int y, int z,
+                           int face) {
         if (by.Dead() || by.Visitor() || by.Spectator() || by.GameMode() == 2 ||
-            by.Inventory().Held().Empty()) return false;
+            by.Inventory().Held().Empty())
+            return false;
         const auto* heldItem = BlockCatalog::Instance().ItemById(by.Inventory().Held().networkId);
-        if (!heldItem || heldItem->name != item) return false;
+        if (!heldItem || heldItem->name != item)
+            return false;
         const bool fish = item == "minecraft:cod_bucket" || item == "minecraft:salmon_bucket" ||
-            item == "minecraft:pufferfish_bucket" || item == "minecraft:tropical_fish_bucket" ||
-            item == "minecraft:tropicalfish_bucket" || item == "minecraft:axolotl_bucket" || item == "minecraft:tadpole_bucket";
-        if (item != "minecraft:bucket" && item != "minecraft:water_bucket" && item != "minecraft:lava_bucket" && !fish)
+                          item == "minecraft:pufferfish_bucket" || item == "minecraft:tropical_fish_bucket" ||
+                          item == "minecraft:tropicalfish_bucket" || item == "minecraft:axolotl_bucket" ||
+                          item == "minecraft:tadpole_bucket";
+        if (item != "minecraft:bucket" && item != "minecraft:water_bucket" &&
+            item != "minecraft:lava_bucket" && !fish)
             return false;
         if (!BlockCatalog::Instance().ItemByName("minecraft:bucket") ||
             !BlockCatalog::Instance().ItemByName("minecraft:water_bucket") ||
-            !BlockCatalog::Instance().ItemByName("minecraft:lava_bucket")) return false;
+            !BlockCatalog::Instance().ItemByName("minecraft:lava_bucket"))
+            return false;
         const int dim = by.DimensionId();
         ChunkManager& world = World(dim);
         const DimensionRange range = RangeOf(dim);
         if (clicked && (face < 0 || face > 5 || !by.InReach(x, y, z) || y < range.minY || y > range.MaxY() ||
-                        !world.Peek({x >> 4, z >> 4}))) return false;
+                        !world.Peek({x >> 4, z >> 4})))
+            return false;
         const auto takeHeld = [&](const char* into) {
             if (by.Creative())
                 return;
@@ -359,7 +374,8 @@ namespace perlite {
             const double dx = -std::sin(yawRad) * std::cos(pitchRad), dy = -std::sin(pitchRad),
                          dz = std::cos(yawRad) * std::cos(pitchRad);
             for (double t = 0.0; t <= 5.5; t += 0.05) {
-                const int bx = static_cast<int>(std::floor(by.X() + dx * t)), byy = static_cast<int>(std::floor(by.Y() + dy * t)),
+                const int bx = static_cast<int>(std::floor(by.X() + dx * t)),
+                          byy = static_cast<int>(std::floor(by.Y() + dy * t)),
                           bz = static_cast<int>(std::floor(by.Z() + dz * t));
                 if (byy < range.minY || byy > range.MaxY() || !world.Peek({bx >> 4, bz >> 4}))
                     return false;
@@ -371,7 +387,8 @@ namespace perlite {
                     takeHeld(f.kind == kWater ? "minecraft:water_bucket" : "minecraft:lava_bucket");
                     return true;
                 }
-                if (id != BlockRegistry::kAir && waterlog::Holds(id) && world.GetLiquid(bx, byy, bz) != BlockRegistry::kAir) {
+                if (id != BlockRegistry::kAir && waterlog::Holds(id) &&
+                    world.GetLiquid(bx, byy, bz) != BlockRegistry::kAir) {
                     SetLiquidAt(dim, bx, byy, bz, BlockRegistry::kAir);
                     FluidNeighbourChanged(dim, bx, byy, bz);
                     sound("BucketFillWater", bx, byy, bz);
@@ -388,16 +405,18 @@ namespace perlite {
         const bool water = !lava;
         if (!clicked || face < 0 || face > 5)
             return false;
-        static constexpr int kOffset[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+        static constexpr int kOffset[6][3] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
+                                              {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
         // Water poured on a block that can hold it waterlogs that block.
         const uint16_t target = world.GetBlock(x, y, z);
-        if (water && !fish && target != BlockRegistry::kAir && waterlog::Holds(target) && world.GetLiquid(x, y, z) == BlockRegistry::kAir &&
-            dim != kNether) {
+        if (water && !fish && target != BlockRegistry::kAir && waterlog::Holds(target) &&
+            world.GetLiquid(x, y, z) == BlockRegistry::kAir && dim != kNether) {
             SetLiquidAt(dim, x, y, z, waterlog::Water());
             FluidNeighbourChanged(dim, x, y, z);
         } else {
             const int tx = x + kOffset[face][0], ty = y + kOffset[face][1], tz = z + kOffset[face][2];
-            if (ty < range.minY || ty > range.MaxY() || !world.Peek({tx >> 4, tz >> 4}) || !by.InReach(tx, ty, tz))
+            if (ty < range.minY || ty > range.MaxY() || !world.Peek({tx >> 4, tz >> 4}) ||
+                !by.InReach(tx, ty, tz))
                 return false;
             const uint16_t there = world.GetBlock(tx, ty, tz);
             const FluidInfo f = FluidOf(there);
@@ -407,8 +426,10 @@ namespace perlite {
             // or plugin-cancelled spawn must not silently destroy the animal.
             if (fish) {
                 std::string mob = item.substr(0, item.size() - 7);
-                if (mob == "minecraft:tropical_fish") mob = "minecraft:tropicalfish";
-                if (!MobsIn(dim).Spawn(mob, tx + 0.5, ty, tz + 0.5, true)) return false;
+                if (mob == "minecraft:tropical_fish")
+                    mob = "minecraft:tropicalfish";
+                if (!MobsIn(dim).Spawn(mob, tx + 0.5, ty, tz + 0.5, true))
+                    return false;
             }
             if (water && dim == kNether) {
                 sound("Fizz", tx, ty, tz); // water boils away in the nether

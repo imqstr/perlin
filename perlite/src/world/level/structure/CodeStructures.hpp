@@ -17,16 +17,26 @@ namespace perlite::structure {
         void Set(int x, int y, int z, std::string_view state);
         void Fill(int x0, int y0, int z0, int x1, int y1, int z1, std::string_view state);
         // Walls, floor and ceiling of the box in `wall`, its inside in `inside` (empty keeps it).
-        void Hollow(int x0, int y0, int z0, int x1, int y1, int z1, std::string_view wall, std::string_view inside = "minecraft:air");
+        void Hollow(int x0, int y0, int z0, int x1, int y1, int z1, std::string_view wall,
+                    std::string_view inside = "minecraft:air");
         void Chest(int x, int y, int z, std::string_view facing, std::string_view lootTable);
         void Spawner(int x, int y, int z, std::string_view mob);
         void Mob(int x, int y, int z, std::string_view id);
-        void Support(int x,int z) { if(InBounds(x,0,z)) t->supportColumns.emplace_back(x,z); }
+        void Support(int x, int z) {
+            if (InBounds(x, 0, z))
+                t->supportColumns.emplace_back(x, z);
+        }
         bool InBounds(int x, int y, int z) const;
         std::shared_ptr<const Template> Done();
-        int SizeX() const { return t->sx; }
-        int SizeY() const { return t->sy; }
-        int SizeZ() const { return t->sz; }
+        int SizeX() const {
+            return t->sx;
+        }
+        int SizeY() const {
+            return t->sy;
+        }
+        int SizeZ() const {
+            return t->sz;
+        }
 
     private:
         uint16_t Index(std::string_view state);
@@ -37,7 +47,8 @@ namespace perlite::structure {
 
     using vanilla::WorldRandom;
 
-    bool BuildNativeStructure(std::string_view name, WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
+    bool BuildNativeStructure(std::string_view name, WorldRandom& r, const WorldProbe& probe, int chunkX,
+                              int chunkZ, Start& start);
 
     // Each fills `start` with its pieces; false when nothing generates here.
     bool BuildDesertPyramid(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
@@ -48,11 +59,14 @@ namespace perlite::structure {
     bool BuildStronghold(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
     bool BuildFortress(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
     bool BuildMonument(WorldRandom& r, const WorldProbe& probe, int chunkX, int chunkZ, Start& start);
-    bool BuildEndCity(WorldRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX, int chunkZ, Start& start);
-    bool BuildMansion(WorldRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX, int chunkZ, Start& start);
+    bool BuildEndCity(WorldRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
+                      int chunkZ, Start& start);
+    bool BuildMansion(WorldRandom& r, const WorldProbe& probe, const TemplateStore* store, int chunkX,
+                      int chunkZ, Start& start);
 
     // Features placed inside one chunk as it decorates: dungeons, desert wells, fossils, geodes.
-    void PlaceChunkFeatures(int64_t seed, const WorldProbe& probe, const TemplateStore* store, int chunkX, int chunkZ, ChunkColumn& out);
+    void PlaceChunkFeatures(int64_t seed, const WorldProbe& probe, const TemplateStore* store, int chunkX,
+                            int chunkZ, ChunkColumn& out);
 
     // The game's stronghold rings: 128 start chunks on rings around the origin.
     const std::vector<std::pair<int, int>>& StrongholdChunks(int64_t seed);

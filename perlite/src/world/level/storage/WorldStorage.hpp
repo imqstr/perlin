@@ -54,8 +54,12 @@ namespace perlite {
 
         bool Open(const std::string& worldDir, std::string& error);
         void Close();
-        bool IsOpen() const { return db.IsOpen(); }
-        const std::string& Directory() const { return dir; }
+        bool IsOpen() const {
+            return db.IsOpen();
+        }
+        const std::string& Directory() const {
+            return dir;
+        }
 
         ~WorldStorage() override;
         bool LoadChunk(int dimension, ChunkPos pos, ChunkColumn& out) override;
@@ -78,8 +82,10 @@ namespace perlite {
             const std::string key = "perlite:dimension:v1:3";
             std::string value;
             bool missing = false;
-            if (db.Get(key, value, missing)) return value == id;
-            if (!missing) return false;
+            if (db.Get(key, value, missing))
+                return value == id;
+            if (!missing)
+                return false;
             db.Put(key, id);
             return db.Commit() && db.Get(key, value) && value == id;
         }
@@ -91,8 +97,8 @@ namespace perlite {
 
         static std::string ChunkKey(int dimension, ChunkPos pos, uint8_t tag);
         static void EncodeSubChunk(const ChunkColumn& column, int section, int yIndex, std::string& out);
-        static bool DecodeSubChunk(std::string_view data, uint16_t* cells, uint16_t& uniform,
-                                   bool& isUniform, uint16_t* liquid = nullptr, bool* hasLiquid = nullptr);
+        static bool DecodeSubChunk(std::string_view data, uint16_t* cells, uint16_t& uniform, bool& isUniform,
+                                   uint16_t* liquid = nullptr, bool* hasLiquid = nullptr);
         static bool DecodeBiomeData(std::string_view data, int dimension, ChunkColumn& out);
         static std::string EncodeBiomeData(int dimension, const ChunkColumn& column);
         static std::vector<uint8_t> LevelDat(const LevelInfo& info);

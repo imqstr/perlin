@@ -100,13 +100,16 @@ namespace {
 
     struct Stats {
         std::vector<double> ms;
-        void Add(double v) { ms.push_back(v); }
+        void Add(double v) {
+            ms.push_back(v);
+        }
         double Pct(double p) const {
             if (ms.empty())
                 return 0;
             std::vector<double> s = ms;
             std::sort(s.begin(), s.end());
-            const size_t i = std::min(s.size() - 1, static_cast<size_t>(p / 100.0 * static_cast<double>(s.size())));
+            const size_t i =
+                std::min(s.size() - 1, static_cast<size_t>(p / 100.0 * static_cast<double>(s.size())));
             return s[i];
         }
         double Mean() const {
@@ -272,7 +275,8 @@ int main(int argc, char** argv) {
     const double speed = std::getenv("BENCH_SPEED") ? std::atof(std::getenv("BENCH_SPEED")) : 1.0;
     for (int t = 0; t < walkTicks; t++) {
         for (size_t i = 0; i < clients.size(); i++) {
-            const double angle = 2.0 * std::numbers::pi * static_cast<double>(i) / static_cast<double>(clients.size());
+            const double angle =
+                2.0 * std::numbers::pi * static_cast<double>(i) / static_cast<double>(clients.size());
             clients[i]->Move(tick, std::cos(angle) * 0.28 * speed, std::sin(angle) * 0.28 * speed);
         }
         pumpAll(1, &walk);
@@ -291,7 +295,8 @@ int main(int argc, char** argv) {
     if (std::getenv("BENCH_DEBUG"))
         for (auto& c : clients)
             std::printf("  %s: %llu bytes, %llu packets, %llu chunks\n", c->name.c_str(),
-                        static_cast<unsigned long long>(c->bytes), static_cast<unsigned long long>(c->packets),
+                        static_cast<unsigned long long>(c->bytes),
+                        static_cast<unsigned long long>(c->packets),
                         static_cast<unsigned long long>(c->chunks));
 
     // Mobs: summon around each player, then let them run.
@@ -341,7 +346,8 @@ int main(int argc, char** argv) {
             placed = found;
         }
         char light[160];
-        std::snprintf(light, sizeof light, "summon tnt %d %d %d", bx + side / 2, by + height / 2, bz + side / 2);
+        std::snprintf(light, sizeof light, "summon tnt %d %d %d", bx + side / 2, by + height / 2,
+                      bz + side / 2);
         server.RunConsoleCommand(light);
         Stats tnt;
         uint64_t bytesBefore = 0;
@@ -359,7 +365,8 @@ int main(int argc, char** argv) {
             size_t primed = 0;
             for (const Mob& m : server.Mobs().All())
                 primed += m.kind == actorkind::PrimedTnt &&
-                          server.Chunks().Peek({static_cast<int>(std::floor(m.x)) >> 4, static_cast<int>(std::floor(m.z)) >> 4});
+                          server.Chunks().Peek({static_cast<int>(std::floor(m.x)) >> 4,
+                                                static_cast<int>(std::floor(m.z)) >> 4});
             peak = std::max(peak, primed);
             if (primed == 0 && ticks > 20)
                 break;
@@ -367,9 +374,10 @@ int main(int argc, char** argv) {
         uint64_t bytesAfter = 0;
         for (auto& c : clients)
             bytesAfter += c->bytes;
-        std::printf("tnt: %d placed (%dx%dx%d), done after %d ticks (%.1f s), peak %zu primed at once, %.1f MB sent\n",
-                    placed, side, height, side, ticks, std::chrono::duration<double>(Clock::now() - t0).count(), peak,
-                    static_cast<double>(bytesAfter - bytesBefore) / 1e6);
+        std::printf(
+            "tnt: %d placed (%dx%dx%d), done after %d ticks (%.1f s), peak %zu primed at once, %.1f MB sent\n",
+            placed, side, height, side, ticks, std::chrono::duration<double>(Clock::now() - t0).count(), peak,
+            static_cast<double>(bytesAfter - bytesBefore) / 1e6);
         tnt.Print("tnt");
         if (std::getenv("BENCH_DEBUG")) {
             int shown = 0;

@@ -13,10 +13,18 @@ namespace perlite {
                 shared->inbox.emplace_back(data, data + size);
                 return true;
             }
-            void Close() override { shared->alive = false; }
-            bool Alive() const override { return shared->alive; }
-            std::string Describe() const override { return "loopback"; }
-            bool Local() const override { return true; }
+            void Close() override {
+                shared->alive = false;
+            }
+            bool Alive() const override {
+                return shared->alive;
+            }
+            std::string Describe() const override {
+                return "loopback";
+            }
+            bool Local() const override {
+                return true;
+            }
 
         private:
             std::shared_ptr<LoopbackListener::Shared> shared;

@@ -23,12 +23,22 @@ namespace perlite::bedrock {
 
     struct IVec3 {
         int x = 0, y = 0, z = 0;
-        constexpr IVec3 operator+(const IVec3& o) const { return {x + o.x, y + o.y, z + o.z}; }
-        constexpr IVec3 operator-(const IVec3& o) const { return {x - o.x, y - o.y, z - o.z}; }
-        constexpr IVec3 operator*(int s) const { return {x * s, y * s, z * s}; }
+        constexpr IVec3 operator+(const IVec3& o) const {
+            return {x + o.x, y + o.y, z + o.z};
+        }
+        constexpr IVec3 operator-(const IVec3& o) const {
+            return {x - o.x, y - o.y, z - o.z};
+        }
+        constexpr IVec3 operator*(int s) const {
+            return {x * s, y * s, z * s};
+        }
         constexpr bool operator==(const IVec3&) const = default;
-        constexpr IVec3 Up(int n = 1) const { return {x, y + n, z}; }
-        constexpr IVec3 Down(int n = 1) const { return {x, y - n, z}; }
+        constexpr IVec3 Up(int n = 1) const {
+            return {x, y + n, z};
+        }
+        constexpr IVec3 Down(int n = 1) const {
+            return {x, y - n, z};
+        }
     };
 
     enum class Tag : uint8_t {
@@ -76,9 +86,10 @@ namespace perlite::bedrock {
     };
 
     enum class Direction : uint8_t { Down, Up, North, South, West, East };
-    constexpr std::array<Direction, 6> kAllDirections = {Direction::Down, Direction::Up, Direction::North,
+    constexpr std::array<Direction, 6> kAllDirections = {Direction::Down,  Direction::Up,   Direction::North,
                                                          Direction::South, Direction::West, Direction::East};
-    constexpr std::array<Direction, 4> kHorizontal = {Direction::North, Direction::East, Direction::South, Direction::West};
+    constexpr std::array<Direction, 4> kHorizontal = {Direction::North, Direction::East, Direction::South,
+                                                      Direction::West};
     IVec3 Offset(Direction d);
     Direction Opposite(Direction d);
     const char* DirectionName(Direction d);
@@ -119,15 +130,28 @@ namespace perlite::bedrock {
 
         const BlockEntry& Entry(BlockId id) const;
         BlockId Id(std::string_view name, const StateList& states = {}) const;
-        BlockId IdWith(std::string_view name, std::initializer_list<std::pair<const char*, StateValue>> states) const;
+        BlockId IdWith(std::string_view name,
+                       std::initializer_list<std::pair<const char*, StateValue>> states) const;
         uint16_t Kind(std::string_view name) const;
 
-        bool Is(BlockId id, Tag tag) const { return (Entry(id).tags >> static_cast<int>(tag)) & 1; }
-        bool IsAir(BlockId id) const { return Is(id, Tag::Air); }
-        bool IsKind(BlockId id, uint16_t kind) const { return Entry(id).kind == kind; }
-        bool SameKind(BlockId a, BlockId b) const { return Entry(a).kind == Entry(b).kind; }
-        const std::string& NameOf(BlockId id) const { return Entry(id).name; }
-        bool NameIs(BlockId id, std::string_view name) const { return Entry(id).name == name; }
+        bool Is(BlockId id, Tag tag) const {
+            return (Entry(id).tags >> static_cast<int>(tag)) & 1;
+        }
+        bool IsAir(BlockId id) const {
+            return Is(id, Tag::Air);
+        }
+        bool IsKind(BlockId id, uint16_t kind) const {
+            return Entry(id).kind == kind;
+        }
+        bool SameKind(BlockId a, BlockId b) const {
+            return Entry(a).kind == Entry(b).kind;
+        }
+        const std::string& NameOf(BlockId id) const {
+            return Entry(id).name;
+        }
+        bool NameIs(BlockId id, std::string_view name) const {
+            return Entry(id).name == name;
+        }
 
         const StateValue* State(BlockId id, std::string_view key) const;
         bool Flag(BlockId id, std::string_view key) const;
@@ -135,8 +159,12 @@ namespace perlite::bedrock {
         const std::string* Text(BlockId id, std::string_view key) const;
         // The same block with one state changed; unchanged when the block has no such state.
         BlockId With(BlockId id, std::string_view key, const StateValue& value) const;
-        BlockId Flooded(BlockId id) const { return static_cast<BlockId>(id | kFloodedBit); }
-        static BlockId Runtime(BlockId id) { return static_cast<BlockId>(id & ~kFloodedBit); }
+        BlockId Flooded(BlockId id) const {
+            return static_cast<BlockId>(id | kFloodedBit);
+        }
+        static BlockId Runtime(BlockId id) {
+            return static_cast<BlockId>(id & ~kFloodedBit);
+        }
 
         bool PlacedOn(BlockId block, BlockId neighbour, PlacementFace face) const;
         bool DeniedOn(BlockId block, BlockId neighbour) const;

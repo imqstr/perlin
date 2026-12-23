@@ -43,14 +43,21 @@ namespace perlite {
             std::span<const BlockPlacementPreview> preview;
         };
 
-        std::string Bare(const std::string& name) { return name.starts_with("minecraft:") ? name.substr(10) : name; }
+        std::string Bare(const std::string& name) {
+            return name.starts_with("minecraft:") ? name.substr(10) : name;
+        }
 
-        bool Sturdy(const Blocks& b, bedrock::BlockId id) { return b.Entry(id).full; }
-        bool TopCentre(const Blocks& b, bedrock::BlockId id) { return b.Entry(id).topCentre; }
+        bool Sturdy(const Blocks& b, bedrock::BlockId id) {
+            return b.Entry(id).full;
+        }
+        bool TopCentre(const Blocks& b, bedrock::BlockId id) {
+            return b.Entry(id).topCentre;
+        }
 
         // facing_direction numbers: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.
         IVec3 FacingOffset(int facing) {
-            static const IVec3 kOffsets[6] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+            static const IVec3 kOffsets[6] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
+                                              {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
             return kOffsets[facing < 0 || facing > 5 ? 1 : facing];
         }
     }
@@ -58,7 +65,8 @@ namespace perlite {
     void Server::QueueSupportChecks(int dimension, int x, int y, int z) {
         if (supportQueue.size() >= 65536)
             return;
-        static const int kAround[7][3] = {{0, 0, 0}, {0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+        static const int kAround[7][3] = {{0, 0, 0},  {0, 1, 0}, {0, -1, 0}, {1, 0, 0},
+                                          {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
         for (const auto& d : kAround)
             supportQueue.push_back({dimension, x + d[0], y + d[1], z + d[2]});
     }
@@ -112,7 +120,8 @@ namespace perlite {
         }
         // Floor blocks: rails, carpets, plates, redstone, flower pots, candles, signs and banners on the ground.
         const bool crop = bare == "wheat" || bare == "carrots" || bare == "potatoes" || bare == "beetroot" ||
-                          bare == "melon_stem" || bare == "pumpkin_stem" || bare == "torchflower_crop" || bare == "pitcher_crop";
+                          bare == "melon_stem" || bare == "pumpkin_stem" || bare == "torchflower_crop" ||
+                          bare == "pitcher_crop";
         if (crop)
             return b.NameIs(below, "minecraft:farmland");
         if (bare.ends_with("carpet") && bare != "moss_carpet" && bare != "pale_moss_carpet")
@@ -121,10 +130,11 @@ namespace perlite {
             const auto slope = rail::SlopeSupport(block);
             return TopCentre(b, below) && (!slope || TopCentre(b, view.Get(pos + *slope)));
         }
-        if (bare.ends_with("pressure_plate") || bare == "redstone_wire" ||
-            bare.ends_with("repeater") || bare.ends_with("comparator") || bare == "flower_pot" || bare.ends_with("candle") ||
-            bare.ends_with("standing_sign") || bare == "standing_banner" || bare == "frame" || bare == "sapling" ||
-            bare.ends_with("_sapling") || bare == "nether_wart" || bare == "sweet_berry_bush")
+        if (bare.ends_with("pressure_plate") || bare == "redstone_wire" || bare.ends_with("repeater") ||
+            bare.ends_with("comparator") || bare == "flower_pot" || bare.ends_with("candle") ||
+            bare.ends_with("standing_sign") || bare == "standing_banner" || bare == "frame" ||
+            bare == "sapling" || bare.ends_with("_sapling") || bare == "nether_wart" ||
+            bare == "sweet_berry_bush")
             return TopCentre(b, below) || (bare == "nether_wart" && b.NameIs(below, "minecraft:soul_sand"));
         if (bare.ends_with("_door") && e.upper == 0)
             return TopCentre(b, below);

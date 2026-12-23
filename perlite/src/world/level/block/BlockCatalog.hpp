@@ -47,10 +47,16 @@ namespace perlite {
 
         void LoadBuiltin();
         void UseVanillaItems(const std::vector<CatalogItem>& vanilla);
-        bool Loaded() const { return !items.empty(); }
-        bool FromFiles() const { return fromFiles; }
+        bool Loaded() const {
+            return !items.empty();
+        }
+        bool FromFiles() const {
+            return fromFiles;
+        }
 
-        const std::vector<CatalogItem>& Items() const { return items; }
+        const std::vector<CatalogItem>& Items() const {
+            return items;
+        }
         const CatalogItem* ItemById(int16_t id) const;
         const CatalogItem* ItemByBlockHash(int32_t hash) const;
         const CatalogItem* ItemByName(const std::string& name) const;
@@ -72,19 +78,29 @@ namespace perlite {
         uint16_t DefaultBlock(const std::string& name) const;
         uint16_t Resolve(std::string_view state) const;
         std::string StateText(uint16_t id) const;
-        bool KnownHash(int32_t hash) const { return states.contains(hash); }
-        bool Knows(const std::string& fullName) const { return defaultByName.contains(fullName) || aliases.contains(fullName); }
+        bool KnownHash(int32_t hash) const {
+            return states.contains(hash);
+        }
+        bool Knows(const std::string& fullName) const {
+            return defaultByName.contains(fullName) || aliases.contains(fullName);
+        }
         // A name that stands for another block or item (content mods' blocks and items, simulated as
         // their base). Thread-safe to read once registered before use.
         void Alias(const std::string& name, const std::string& target);
         void ClearContentAliases();
         bool RegisterContent(CatalogItem item);
-        void LockContent() { contentLocked = true; }
-        bool ContentLocked() const { return contentLocked; }
+        void LockContent() {
+            contentLocked = true;
+        }
+        bool ContentLocked() const {
+            return contentLocked;
+        }
         void RemoveContent(const std::string& name);
         void Unalias(const std::string& name);
         std::string Unaliased(const std::string& name) const;
-        size_t StateCount() const { return states.size(); }
+        size_t StateCount() const {
+            return states.size();
+        }
 
         static std::string FindFile(const std::string& dir, const std::string& name);
 

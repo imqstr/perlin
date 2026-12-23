@@ -26,9 +26,8 @@ namespace perlite {
     std::string BlockCatalog::FindFile(const std::string& dir, const std::string& name) {
         std::error_code ec;
         const char* env = std::getenv("PERLITE_DATA");
-        for (const std::string& base :
-             {dir, env ? std::string(env) : std::string(), std::string("data"), std::string(PERLITE_DATA_DIR),
-              std::string("../data")}) {
+        for (const std::string& base : {dir, env ? std::string(env) : std::string(), std::string("data"),
+                                        std::string(PERLITE_DATA_DIR), std::string("../data")}) {
             if (base.empty())
                 continue;
             for (const char* sub : {"", "blocks", "items", "data/blocks", "data/items"}) {
@@ -94,7 +93,8 @@ namespace perlite {
             w.PutFloat("value", hardness);
             w.EndCompound();
         }
-        if (light >= 0) w.PutInt("minecraft:light_emission", light);
+        if (light >= 0)
+            w.PutInt("minecraft:light_emission", light);
         w.BeginCompound("minecraft:material_instances");
         w.BeginCompound("*");
         w.PutString("texture", icon.empty() ? base.substr(base.find(':') + 1) : icon);
@@ -115,7 +115,8 @@ namespace perlite {
 
     void BlockCatalog::RemoveContent(const std::string& name) {
         const auto it = byName.find(name);
-        if (contentLocked || it == byName.end() || !items[it->second].custom) return;
+        if (contentLocked || it == byName.end() || !items[it->second].custom)
+            return;
         const auto index = it->second;
         auto& item = items[index];
         if (item.block) {
@@ -130,7 +131,8 @@ namespace perlite {
         if (index != items.size() - 1) {
             item = std::move(items.back());
             byId[item.networkId] = byName[item.name] = index;
-            if (item.block) byHash[item.blockHash] = index;
+            if (item.block)
+                byHash[item.blockHash] = index;
         }
         items.pop_back();
     }
@@ -139,25 +141,32 @@ namespace perlite {
         if (contentLocked || !item.custom || item.name.starts_with("minecraft:") || !item.name.contains(':'))
             return false;
         const auto* old = ItemByName(item.name);
-        if (old && (!old->custom || old->block != item.block)) return false;
-        if (!old && Knows(item.name)) return false;
+        if (old && (!old->custom || old->block != item.block))
+            return false;
+        if (!old && Knows(item.name))
+            return false;
         if (item.block) {
             item.blockHash = BlockNetworkHash(item.name, {});
-            if (!old && (states.contains(item.blockHash) || byHash.contains(item.blockHash))) return false;
-        } else item.blockHash = 0;
+            if (!old && (states.contains(item.blockHash) || byHash.contains(item.blockHash)))
+                return false;
+        } else
+            item.blockHash = 0;
         uint32_t hash = 2166136261u;
-        for (unsigned char ch : item.name) hash = (hash ^ ch) * 16777619u;
+        for (unsigned char ch : item.name)
+            hash = (hash ^ ch) * 16777619u;
         item.networkId = old ? old->networkId : static_cast<int16_t>(8192 + hash % 24576);
         if (!old) {
             int attempts = 0;
             while (byId.contains(item.networkId)) {
-                if (++attempts >= 24576) return false;
+                if (++attempts >= 24576)
+                    return false;
                 item.networkId = item.networkId == 32767 ? 8192 : item.networkId + 1;
             }
         }
         item.componentBased = true;
         item.version = 1;
-        if (old) RemoveContent(item.name);
+        if (old)
+            RemoveContent(item.name);
         if (item.block) {
             states[item.blockHash] = {item.name, {}};
             defaultByName[item.name] = item.blockHash;
@@ -170,8 +179,12 @@ namespace perlite {
         return true;
     }
 
-    void BlockCatalog::Alias(const std::string& name, const std::string& target) { aliases[name] = target; }
-    void BlockCatalog::Unalias(const std::string& name) { aliases.erase(name); }
+    void BlockCatalog::Alias(const std::string& name, const std::string& target) {
+        aliases[name] = target;
+    }
+    void BlockCatalog::Unalias(const std::string& name) {
+        aliases.erase(name);
+    }
     std::string BlockCatalog::Unaliased(const std::string& name) const {
         const auto it = aliases.find(name);
         return it == aliases.end() ? name : it->second;
@@ -217,8 +230,8 @@ namespace perlite {
         const char* property = nullptr;
         if (name == "minecraft:brown_mushroom_block" || name == "minecraft:red_mushroom_block")
             property = "huge_mushroom_bits";
-        else if (name == "minecraft:dropper" || name == "minecraft:dispenser" ||
-                 name == "minecraft:piston" || name == "minecraft:sticky_piston")
+        else if (name == "minecraft:dropper" || name == "minecraft:dispenser" || name == "minecraft:piston" ||
+                 name == "minecraft:sticky_piston")
             property = "facing_direction";
         if (!property)
             return item.blockHash;
@@ -240,27 +253,37 @@ namespace perlite {
     uint16_t BlockCatalog::PlacementBlockForItem(const CatalogItem& item, uint16_t meta) const {
         const std::string& name = item.name;
         // Harvested wheat and beetroot are items, not their growing crop blocks.
-        if (name == "minecraft:wheat" || name == "minecraft:beetroot") return BlockRegistry::kAir;
+        if (name == "minecraft:wheat" || name == "minecraft:beetroot")
+            return BlockRegistry::kAir;
         static const std::unordered_map<std::string, std::string> placed = {
             {"minecraft:wheat_seeds", "minecraft:wheat"},
             {"minecraft:beetroot_seeds", "minecraft:beetroot"},
-            {"minecraft:carrot", "minecraft:carrots"}, {"minecraft:potato", "minecraft:potatoes"},
-            {"minecraft:melon_seeds", "minecraft:melon_stem"}, {"minecraft:pumpkin_seeds", "minecraft:pumpkin_stem"},
-            {"minecraft:torchflower_seeds", "minecraft:torchflower_crop"}, {"minecraft:pitcher_pod", "minecraft:pitcher_crop"},
+            {"minecraft:carrot", "minecraft:carrots"},
+            {"minecraft:potato", "minecraft:potatoes"},
+            {"minecraft:melon_seeds", "minecraft:melon_stem"},
+            {"minecraft:pumpkin_seeds", "minecraft:pumpkin_stem"},
+            {"minecraft:torchflower_seeds", "minecraft:torchflower_crop"},
+            {"minecraft:pitcher_pod", "minecraft:pitcher_crop"},
             {"minecraft:sweet_berries", "minecraft:sweet_berry_bush"},
-            {"minecraft:redstone", "minecraft:redstone_wire"}, {"minecraft:sugar_cane", "minecraft:reeds"},
-            {"minecraft:repeater", "minecraft:unpowered_repeater"}, {"minecraft:comparator", "minecraft:unpowered_comparator"},
-            {"minecraft:string", "minecraft:trip_wire"}, {"minecraft:cocoa_beans", "minecraft:cocoa"},
-            {"minecraft:oak_sign", "minecraft:standing_sign"}, {"minecraft:dark_oak_sign", "minecraft:darkoak_standing_sign"}
-        };
+            {"minecraft:redstone", "minecraft:redstone_wire"},
+            {"minecraft:sugar_cane", "minecraft:reeds"},
+            {"minecraft:repeater", "minecraft:unpowered_repeater"},
+            {"minecraft:comparator", "minecraft:unpowered_comparator"},
+            {"minecraft:string", "minecraft:trip_wire"},
+            {"minecraft:cocoa_beans", "minecraft:cocoa"},
+            {"minecraft:oak_sign", "minecraft:standing_sign"},
+            {"minecraft:dark_oak_sign", "minecraft:darkoak_standing_sign"}};
         auto known = [&](const std::string& block) -> uint16_t {
             const auto it = defaultByName.find(block);
             return it == defaultByName.end() ? BlockRegistry::kAir : RegistryId(it->second);
         };
-        if (const auto it = placed.find(name); it != placed.end()) return known(it->second);
-        if (name.ends_with("_sign") && !name.ends_with("_hanging_sign") && !name.ends_with("_standing_sign") &&
-            !name.ends_with("_wall_sign")) {
-            if (auto id = known(name.substr(0, name.size()-5) + "_standing_sign"); id != BlockRegistry::kAir) return id;
+        if (const auto it = placed.find(name); it != placed.end())
+            return known(it->second);
+        if (name.ends_with("_sign") && !name.ends_with("_hanging_sign") &&
+            !name.ends_with("_standing_sign") && !name.ends_with("_wall_sign")) {
+            if (auto id = known(name.substr(0, name.size() - 5) + "_standing_sign");
+                id != BlockRegistry::kAir)
+                return id;
         }
         return item.block ? RegistryId(BlockHashForItem(item, meta)) : BlockRegistry::kAir;
     }

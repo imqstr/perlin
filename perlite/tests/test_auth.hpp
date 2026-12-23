@@ -56,7 +56,9 @@ namespace testauth {
             OPENSSL_free(der);
         }
         Key(const Key&) = delete;
-        ~Key() { EVP_PKEY_free(pkey); }
+        ~Key() {
+            EVP_PKEY_free(pkey);
+        }
 
         std::string Sign(const std::string& input) const {
             EVP_MD_CTX* ctx = EVP_MD_CTX_new();
@@ -161,8 +163,9 @@ namespace testauth {
         while (in.size() % 4)
             in += '=';
         std::string out(in.size() / 4 * 3, '\0');
-        const int n = EVP_DecodeBlock(reinterpret_cast<unsigned char*>(out.data()),
-                                      reinterpret_cast<const unsigned char*>(in.data()), static_cast<int>(in.size()));
+        const int n =
+            EVP_DecodeBlock(reinterpret_cast<unsigned char*>(out.data()),
+                            reinterpret_cast<const unsigned char*>(in.data()), static_cast<int>(in.size()));
         size_t len = static_cast<size_t>(n < 0 ? 0 : n);
         for (size_t i = in.size(); i > 0 && in[i - 1] == '=' && len > 0; i--)
             len--;
@@ -184,9 +187,10 @@ namespace testauth {
         const int derLen = i2d_ECDSA_SIG(sig, &der);
         EVP_MD_CTX* ctx = EVP_MD_CTX_new();
         const std::string input = jwt.substr(0, dot);
-        const bool ok = EVP_DigestVerifyInit(ctx, nullptr, EVP_sha384(), nullptr, key) == 1 &&
-                        EVP_DigestVerify(ctx, der, static_cast<size_t>(derLen),
-                                         reinterpret_cast<const unsigned char*>(input.data()), input.size()) == 1;
+        const bool ok =
+            EVP_DigestVerifyInit(ctx, nullptr, EVP_sha384(), nullptr, key) == 1 &&
+            EVP_DigestVerify(ctx, der, static_cast<size_t>(derLen),
+                             reinterpret_cast<const unsigned char*>(input.data()), input.size()) == 1;
         EVP_MD_CTX_free(ctx);
         OPENSSL_free(der);
         ECDSA_SIG_free(sig);

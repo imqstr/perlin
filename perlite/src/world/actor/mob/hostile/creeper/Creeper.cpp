@@ -4,7 +4,9 @@ namespace perlite::mobs {
     namespace {
         class CreeperBehavior : public MobBehavior {
         public:
-            float ExplosionPower(const Mob&) const override { return 3.0f; }
+            float ExplosionPower(const Mob&) const override {
+                return 3.0f;
+            }
         };
     }
 

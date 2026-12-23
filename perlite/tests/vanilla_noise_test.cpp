@@ -87,8 +87,8 @@ int main() {
             const WorldRandom::Factory positional = root.ForkPositional();
             for (const Ref& ref : refs) {
                 perlite::json::Value v;
-                CHECK(perlite::json::Parse(
-                    pack->Read(std::string("worldgen/noise/") + ref.name + ".json"), v));
+                CHECK(
+                    perlite::json::Parse(pack->Read(std::string("worldgen/noise/") + ref.name + ".json"), v));
                 NoiseParameters p;
                 p.baseAmplitude = v["base_amplitude"].Number(1.0);
                 p.baseOctave = static_cast<int>(v["base_octave"].Int());

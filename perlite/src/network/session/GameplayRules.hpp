@@ -4,13 +4,14 @@
 #include <optional>
 
 namespace perlite::gameplay {
-    template<class Solid>
-    std::optional<double> ItemLanding(double oldY, double newY, Solid&& solid) {
-        if (newY >= oldY) return std::nullopt;
+    template <class Solid> std::optional<double> ItemLanding(double oldY, double newY, Solid&& solid) {
+        if (newY >= oldY)
+            return std::nullopt;
         const int first = static_cast<int>(std::ceil(oldY)) - 1;
         const int last = static_cast<int>(std::floor(newY));
         for (int y = first; y >= last; --y)
-            if (solid(y)) return static_cast<double>(y + 1);
+            if (solid(y))
+                return static_cast<double>(y + 1);
         return std::nullopt;
     }
     // Bedrock armor points each remove four percent, independently of hit size.
@@ -25,7 +26,8 @@ namespace perlite::gameplay {
         return !onGround && !slowFalling && fall >= 1.5f && std::isfinite(fall);
     }
     inline float MaceSmashBonus(float fall, int density) {
-        if (!MaceSmash(fall, false, false)) return 0.0f;
+        if (!MaceSmash(fall, false, false))
+            return 0.0f;
         return 4.0f * std::min(fall, 3.0f) + 2.0f * std::clamp(fall - 3.0f, 0.0f, 5.0f) +
                std::max(0.0f, fall - 8.0f) + 0.5f * static_cast<float>(std::max(0, density)) * fall;
     }

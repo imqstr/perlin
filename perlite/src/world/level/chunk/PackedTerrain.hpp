@@ -59,7 +59,9 @@ namespace perlite {
                 bytes += extra.text.capacity();
         }
 
-        size_t Bytes() const { return bytes; }
+        size_t Bytes() const {
+            return bytes;
+        }
 
         ChunkColumn Unpack() const {
             auto out = base.Clone();

@@ -136,13 +136,25 @@ namespace perlite::vanilla {
         ~DensityGraph();
 
         DfPtr Load(const std::string& id);
-        DfPtr Inline(const json::Value& v) { return Build(v); }
-        const NormalNoise* Noise(const std::string& id) { return NoiseFor(id); }
-        const WorldRandom::Factory& Positional() const { return positional; }
-        int64_t Seed() const { return seed; }
-        bool Legacy() const { return legacy; }
+        DfPtr Inline(const json::Value& v) {
+            return Build(v);
+        }
+        const NormalNoise* Noise(const std::string& id) {
+            return NoiseFor(id);
+        }
+        const WorldRandom::Factory& Positional() const {
+            return positional;
+        }
+        int64_t Seed() const {
+            return seed;
+        }
+        bool Legacy() const {
+            return legacy;
+        }
 
-        const std::vector<std::string>& Unsupported() const { return unsupported; }
+        const std::vector<std::string>& Unsupported() const {
+            return unsupported;
+        }
 
     private:
         DfPtr Build(const json::Value& v);

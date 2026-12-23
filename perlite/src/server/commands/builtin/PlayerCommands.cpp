@@ -54,7 +54,8 @@ namespace perlite {
                 for (Session* s : who) {
                     if (s->DimensionId() != dim) {
                         ChangeDimension(*s, dim, p[0], p[1] + 1.62, p[2]);
-                        say(c.source, "Teleported " + s->Name() + " to " + Fixed(p[0]) + ", " + Fixed(p[1]) + ", " + Fixed(p[2]));
+                        say(c.source, "Teleported " + s->Name() + " to " + Fixed(p[0]) + ", " + Fixed(p[1]) +
+                                          ", " + Fixed(p[2]));
                         continue;
                     }
                     if (c.Has("yaw"))
@@ -87,7 +88,8 @@ namespace perlite {
                     say(c.source, SetOperator(n, false));
             });
         add({"gamemode"}, "Set a player's game mode", true,
-            {"<mode:enum(survival|creative|adventure|spectator|s|c|a|sp|0|1|2)> [target:targets]"}, [say](CommandCtx& c) {
+            {"<mode:enum(survival|creative|adventure|spectator|s|c|a|sp|0|1|2)> [target:targets]"},
+            [say](CommandCtx& c) {
                 const std::string m = GameModeWord(c["mode"].text);
                 const int value = m == "survival" ? 0 : m == "creative" ? 1 : m == "adventure" ? 2 : 6;
                 std::vector<Session*> list = c.Has("target") ? c["target"].players : std::vector<Session*>{};
@@ -108,7 +110,8 @@ namespace perlite {
                 }
             });
         add({"defaultgamemode"}, "Set the game mode new players start in", true,
-            {"<mode:enum(survival|creative|adventure|spectator|s|c|a|sp|0|1|2)>"}, [this, say](CommandCtx& c) {
+            {"<mode:enum(survival|creative|adventure|spectator|s|c|a|sp|0|1|2)>"},
+            [this, say](CommandCtx& c) {
                 const std::string m = GameModeWord(c["mode"].text);
                 config.gameMode = m == "survival" ? 0 : m == "creative" ? 1 : m == "adventure" ? 2 : 6;
                 say(c.source, std::string("The default game mode is now ") + ModeName(config.gameMode));
@@ -210,10 +213,11 @@ namespace perlite {
                     z = c["spawnPos"].pos[2];
                 }
                 // Lit TNT is an entity of its own, not a mob: four seconds of fuse, as in the game.
-                Mob* m = c["entityType"].text == "tnt"
-                             ? MobsIn(c.source ? c.source->DimensionId() : kOverworld).SpawnPrimedTnt(x, y, z, 80)
-                             : MobsIn(c.source ? c.source->DimensionId() : kOverworld)
-                                   .Spawn("minecraft:" + c["entityType"].text, x, y, z, true);
+                Mob* m =
+                    c["entityType"].text == "tnt"
+                        ? MobsIn(c.source ? c.source->DimensionId() : kOverworld).SpawnPrimedTnt(x, y, z, 80)
+                        : MobsIn(c.source ? c.source->DimensionId() : kOverworld)
+                              .Spawn("minecraft:" + c["entityType"].text, x, y, z, true);
                 if (!m) {
                     fail(c.source, "Unable to summon entity");
                     return;
@@ -288,7 +292,8 @@ namespace perlite {
                                           " levels " + (amount >= 0 ? "to " : "from ") + s->Name());
                     } else {
                         if (amount < 0) {
-                            fail(c.source, "Cannot remove experience points; use levels, for example /xp -5L");
+                            fail(c.source,
+                                 "Cannot remove experience points; use levels, for example /xp -5L");
                             return;
                         }
                         s->AddExperience(static_cast<int>(amount));
@@ -297,12 +302,37 @@ namespace perlite {
                 }
             });
         {
-            static const char* const kEffects[] = {
-                "", "speed", "slowness", "haste", "mining_fatigue", "strength", "instant_health", "instant_damage",
-                "jump_boost", "nausea", "regeneration", "resistance", "fire_resistance", "water_breathing",
-                "invisibility", "blindness", "night_vision", "hunger", "weakness", "poison", "wither", "health_boost",
-                "absorption", "saturation", "levitation", "fatal_poison", "conduit_power", "slow_falling", "bad_omen",
-                "village_hero", "darkness"};
+            static const char* const kEffects[] = {"",
+                                                   "speed",
+                                                   "slowness",
+                                                   "haste",
+                                                   "mining_fatigue",
+                                                   "strength",
+                                                   "instant_health",
+                                                   "instant_damage",
+                                                   "jump_boost",
+                                                   "nausea",
+                                                   "regeneration",
+                                                   "resistance",
+                                                   "fire_resistance",
+                                                   "water_breathing",
+                                                   "invisibility",
+                                                   "blindness",
+                                                   "night_vision",
+                                                   "hunger",
+                                                   "weakness",
+                                                   "poison",
+                                                   "wither",
+                                                   "health_boost",
+                                                   "absorption",
+                                                   "saturation",
+                                                   "levitation",
+                                                   "fatal_poison",
+                                                   "conduit_power",
+                                                   "slow_falling",
+                                                   "bad_omen",
+                                                   "village_hero",
+                                                   "darkness"};
             std::string names = "clear";
             for (size_t i = 1; i < std::size(kEffects); i++)
                 names += std::string("|") + kEffects[i];
@@ -310,7 +340,8 @@ namespace perlite {
                 {"<player:targets> <effect:enum(" + names + ")>",
                  "<player:targets> <effect:enum(" + names + ")> <seconds:int>",
                  "<player:targets> <effect:enum(" + names + ")> <seconds:int> <amplifier:int>",
-                 "<player:targets> <effect:enum(" + names + ")> <seconds:int> <amplifier:int> <hideParticles:enum(true|false)>"},
+                 "<player:targets> <effect:enum(" + names +
+                     ")> <seconds:int> <amplifier:int> <hideParticles:enum(true|false)>"},
                 [say, fail](CommandCtx& c) {
                     const std::string effect = c["effect"].text;
                     int id = 0;
@@ -339,8 +370,8 @@ namespace perlite {
                         const bool hide = c.Has("hideParticles") && c["hideParticles"].text == "true";
                         s->AddEffect(id, static_cast<int>(amplifier),
                                      static_cast<int>(std::min<int64_t>(seconds, 1000000) * 20), !hide);
-                        say(c.source, "Gave " + effect + " * " + std::to_string(amplifier) + " to " + s->Name() +
-                                          " for " + std::to_string(seconds) + " seconds");
+                        say(c.source, "Gave " + effect + " * " + std::to_string(amplifier) + " to " +
+                                          s->Name() + " for " + std::to_string(seconds) + " seconds");
                     }
                 });
         }

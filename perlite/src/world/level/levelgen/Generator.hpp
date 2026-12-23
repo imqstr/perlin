@@ -9,7 +9,9 @@
 #include <string>
 
 namespace perlite {
-    namespace bedrock { class SpawnRules; }
+    namespace bedrock {
+        class SpawnRules;
+    }
 
     // Decorating a chunk replays the features of the chunks around it. A neighbour's feature reads
     // up to one chunk beyond its own, so the replay needs two rings of undecorated chunks to read
@@ -27,9 +29,13 @@ namespace perlite {
         virtual const char* Name() const = 0;
         virtual void Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) = 0;
 
-        virtual size_t PreferredBatch() const { return 1; }
+        virtual size_t PreferredBatch() const {
+            return 1;
+        }
 
-        virtual bool ThreadSafe() const { return false; }
+        virtual bool ThreadSafe() const {
+            return false;
+        }
 
         virtual bool FindSpawn(int& x, int& y, int& z) {
             (void)x;
@@ -54,8 +60,8 @@ namespace perlite {
         // The nearest start of a structure type ("village", "minecraft:ruined_portal", ...) within `radius`
         // chunks, as a block position. Returns false when none is found; `available` is false when this
         // backend places no structures at all.
-        virtual bool LocateStructure(const std::string& type, int fromX, int fromZ, int radius, int& x, int& z,
-                                     bool& available) {
+        virtual bool LocateStructure(const std::string& type, int fromX, int fromZ, int radius, int& x,
+                                     int& z, bool& available) {
             (void)type;
             (void)fromX;
             (void)fromZ;
@@ -66,9 +72,15 @@ namespace perlite {
             return false;
         }
 
-        virtual bool HasBiomes() const { return false; }
-        virtual const bedrock::SpawnRules* BedrockSpawns() const { return nullptr; }
-        virtual bool Decorates() const { return false; }
+        virtual bool HasBiomes() const {
+            return false;
+        }
+        virtual const bedrock::SpawnRules* BedrockSpawns() const {
+            return nullptr;
+        }
+        virtual bool Decorates() const {
+            return false;
+        }
         virtual const json::Value* Spawns(int tableIndex) const {
             (void)tableIndex;
             return nullptr;
@@ -85,12 +97,20 @@ namespace perlite {
     class FlatCpuBackend final : public TerrainBackend {
     public:
         explicit FlatCpuBackend(const ServerConfig& config);
-        const char* Name() const override { return "flat/cpu"; }
+        const char* Name() const override {
+            return "flat/cpu";
+        }
         void Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) override;
-        size_t PreferredBatch() const override { return 4; }
-        bool ThreadSafe() const override { return true; }
+        size_t PreferredBatch() const override {
+            return 4;
+        }
+        bool ThreadSafe() const override {
+            return true;
+        }
 
-        const std::vector<uint16_t>& Profile() const { return profile; }
+        const std::vector<uint16_t>& Profile() const {
+            return profile;
+        }
 
     private:
         std::vector<uint16_t> profile;

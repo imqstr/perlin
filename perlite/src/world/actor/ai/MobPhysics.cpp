@@ -2,8 +2,9 @@
 
 namespace perlite {
     void ActorManager::Physics(Mob& m) {
-        const uint16_t here = World().GetBlock(static_cast<int>(std::floor(m.x)), static_cast<int>(std::floor(m.y + 0.2)),
-                                                       static_cast<int>(std::floor(m.z)));
+        const uint16_t here =
+            World().GetBlock(static_cast<int>(std::floor(m.x)), static_cast<int>(std::floor(m.y + 0.2)),
+                             static_cast<int>(std::floor(m.z)));
         m.inWater = BlockLiquid(here);
         const bool flying = (m.def->flags & mobflag::Fly) != 0;
         const bool swimmer = (m.def->flags & mobflag::Aquatic) != 0;

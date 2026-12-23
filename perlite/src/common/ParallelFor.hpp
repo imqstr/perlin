@@ -38,7 +38,9 @@ namespace perlite {
             wake.notify_all();
             Work(fn, count);
             std::unique_lock lock(mutex);
-            done.wait(lock, [&] { return finished == workers.size(); });
+            done.wait(lock, [&] {
+                return finished == workers.size();
+            });
             job = nullptr;
         }
 
@@ -57,7 +59,9 @@ namespace perlite {
         ParallelPool() {
             const unsigned hw = std::max(2u, std::thread::hardware_concurrency());
             for (unsigned i = 0; i + 1 < hw; i++)
-                workers.emplace_back([this] { Loop(); });
+                workers.emplace_back([this] {
+                    Loop();
+                });
         }
 
         void Work(const std::function<void(size_t)>& fn, size_t count) {
@@ -76,7 +80,9 @@ namespace perlite {
                 size_t count;
                 {
                     std::unique_lock lock(mutex);
-                    wake.wait(lock, [&] { return generation != seen; });
+                    wake.wait(lock, [&] {
+                        return generation != seen;
+                    });
                     seen = generation;
                     if (stopping)
                         return;

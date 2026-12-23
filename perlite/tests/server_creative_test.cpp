@@ -113,7 +113,8 @@ int main(int argc, char** argv) {
         const ItemStack selected = inventory.MakeCreativeStack(id);
         CHECK(!selected.Empty() && selected.networkId == item->networkId && selected.meta == meta);
         CHECK(ToWire(selected).metadata == meta);
-        CHECK(static_cast<int32_t>(ToWire(selected).blockRuntimeId) == decoded.items[id - 1].item.blockRuntimeId);
+        CHECK(static_cast<int32_t>(ToWire(selected).blockRuntimeId) ==
+              decoded.items[id - 1].item.blockRuntimeId);
         if (expectedBlockHash) {
             CHECK(decoded.items[id - 1].item.blockRuntimeId == expectedBlockHash);
         }
@@ -131,11 +132,14 @@ int main(int argc, char** argv) {
     verifyVariant("minecraft:sticky_piston", 1, -1993329665);
     CHECK(inventory.MakeCreativeStack(0).Empty());
     const auto* potion = catalog.ItemByName("minecraft:potion");
-    CHECK(catalog.CreativeEntryOf(potion->networkId, 42) + 1 == catalog.CreativeEntryOf(potion->networkId, 19));
+    CHECK(catalog.CreativeEntryOf(potion->networkId, 42) + 1 ==
+          catalog.CreativeEntryOf(potion->networkId, 19));
     CHECK(catalog.CreativeEntryOf(potion->networkId, 65535) == 0);
 
     // A reduced registry must skip absent entries without desynchronizing entry IDs or groups.
-    std::erase_if(registry, [](const auto& item) { return item.name == "minecraft:oak_planks"; });
+    std::erase_if(registry, [](const auto& item) {
+        return item.name == "minecraft:oak_planks";
+    });
     catalog.UseVanillaItems(registry);
     auto reduced = BuildCreativeContent(catalog);
     CHECK(reduced.packet.items.size() == 1804 && reduced.packet.groups.size() == 120);
@@ -147,6 +151,7 @@ int main(int argc, char** argv) {
     catalog.SetCreativeEntries({});
     CHECK(!catalog.CreativeEntry(1)); // an empty packet must not allow arbitrary registry IDs
     if (!g_failed)
-        std::puts("BDS creative catalog: all 1805 entries and 120 groups, wire round-trip, variants and reduced registry passed");
+        std::puts(
+            "BDS creative catalog: all 1805 entries and 120 groups, wire round-trip, variants and reduced registry passed");
     return g_failed ? 1 : 0;
 }

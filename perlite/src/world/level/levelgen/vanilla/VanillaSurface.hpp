@@ -23,14 +23,17 @@ namespace perlite::vanilla {
 
     class VanillaClimate {
     public:
-
         explicit VanillaClimate(DensityGraph& graph);
-        bool Ok() const { return ok; }
+        bool Ok() const {
+            return ok;
+        }
 
         void Sample(int x, int y, int z, int32_t out[6]) const;
         void SampleColumn(int x, int z, const int* ys, int count, int32_t* out) const;
 
-        const std::array<DfPtr, 6>& Roots() const { return roots; }
+        const std::array<DfPtr, 6>& Roots() const {
+            return roots;
+        }
 
     private:
         std::array<DfPtr, 6> roots;
@@ -54,12 +57,24 @@ namespace perlite::vanilla {
     class VanillaSurface {
     public:
         VanillaSurface();
-        const std::vector<SurfaceMaterial>& Materials() const { return materials; }
-        uint16_t Stone() const { return stone; }
-        uint16_t Deepslate() const { return deepslate; }
-        uint16_t Bedrock() const { return bedrock; }
-        uint16_t Dirt() const { return dirt; }
-        uint16_t GrassBlock() const { return grass; }
+        const std::vector<SurfaceMaterial>& Materials() const {
+            return materials;
+        }
+        uint16_t Stone() const {
+            return stone;
+        }
+        uint16_t Deepslate() const {
+            return deepslate;
+        }
+        uint16_t Bedrock() const {
+            return bedrock;
+        }
+        uint16_t Dirt() const {
+            return dirt;
+        }
+        uint16_t GrassBlock() const {
+            return grass;
+        }
 
         static int TopOf(const float* columnDensity);
 

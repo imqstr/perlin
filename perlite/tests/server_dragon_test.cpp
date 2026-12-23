@@ -57,12 +57,14 @@ int main() {
     for (int i = 0; i < 3000 && (!fight.Dragon() || fight.CrystalsAlive() < 10); i++)
         alice.Settle(1);
     const int py = fight.PortalY();
-    std::printf("podium at y %d, dragon %llu, %d crystals\n", py, static_cast<unsigned long long>(fight.Dragon()),
-                fight.CrystalsAlive());
+    std::printf("podium at y %d, dragon %llu, %d crystals\n", py,
+                static_cast<unsigned long long>(fight.Dragon()), fight.CrystalsAlive());
     CHECK(py > 30);
     CHECK(fight.Dragon() != 0);
     CHECK(fight.CrystalsAlive() == 10);
-    const auto name = [&](int x, int y, int z) { return BlockRegistry::Instance().Name(server.BlockAt(kEnd, x, y, z)); };
+    const auto name = [&](int x, int y, int z) {
+        return BlockRegistry::Instance().Name(server.BlockAt(kEnd, x, y, z));
+    };
     CHECK(name(0, py, 0) == "minecraft:bedrock");
     // The cages on the two smallest pillars: each bar joins the bars beside it, as the game's do.
     for (const theend::Spike& sp : theend::Spikes(config.seed)) {
@@ -80,8 +82,10 @@ int main() {
         };
         const int bx = sp.x - 2, by = sp.height + 1, bz = sp.z;
         CHECK(name(bx, by, bz) == "minecraft:iron_bars");
-        CHECK(bit(bx, by, bz, "minecraft:connection_north") == 1 && bit(bx, by, bz, "minecraft:connection_south") == 1 &&
-              bit(bx, by, bz, "minecraft:connection_east") == 0 && bit(bx, by, bz, "minecraft:connection_west") == 0);
+        CHECK(bit(bx, by, bz, "minecraft:connection_north") == 1 &&
+              bit(bx, by, bz, "minecraft:connection_south") == 1 &&
+              bit(bx, by, bz, "minecraft:connection_east") == 0 &&
+              bit(bx, by, bz, "minecraft:connection_west") == 0);
         CHECK(bit(sp.x, sp.height + 3, sp.z, "minecraft:connection_east") == 1);
         break;
     }
@@ -102,7 +106,8 @@ int main() {
             alice.Settle(1);
             if (i % 25 == 0)
                 if (const Mob* d = mobs.Find(fight.Dragon()))
-                    std::printf("dragon %.1f %.1f %.1f phase %d node %d age %d ticks %d sitting %d\n", d->x, d->y, d->z, d->phase, d->node, d->age, d->phaseTicks, d->sitting);
+                    std::printf("dragon %.1f %.1f %.1f phase %d node %d age %d ticks %d sitting %d\n", d->x,
+                                d->y, d->z, d->phase, d->node, d->age, d->phaseTicks, d->sitting);
         }
         dragon = mobs.Find(fight.Dragon());
         // (unless it has landed on the podium)
@@ -153,7 +158,8 @@ int main() {
     }
 
     // Through the gateway to the outer islands, about a thousand blocks out.
-    send("/tp @s " + std::to_string(gate.x + 0.5) + " " + std::to_string(gate.y + 1.62) + " " + std::to_string(gate.z + 0.5));
+    send("/tp @s " + std::to_string(gate.x + 0.5) + " " + std::to_string(gate.y + 1.62) + " " +
+         std::to_string(gate.z + 0.5));
     for (int i = 0; i < 4000 && a && std::hypot(a->X(), a->Z()) < 600; i++)
         alice.Settle(1);
     std::printf("after the gateway: %.1f %.1f %.1f\n", a ? a->X() : 0, a ? a->Y() : 0, a ? a->Z() : 0);

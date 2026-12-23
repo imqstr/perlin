@@ -309,7 +309,8 @@ namespace perlite {
             g.blockProperties.push_back(std::move(entry));
         }
         for (const auto& item : BlockCatalog::Instance().Items()) {
-            if (!item.custom || !item.block) continue;
+            if (!item.custom || !item.block)
+                continue;
             proto::BlockPropertiesEntry entry;
             entry.name = item.name;
             entry.state.bytes = item.custom->BlockProperties();

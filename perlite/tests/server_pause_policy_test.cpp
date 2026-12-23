@@ -31,7 +31,7 @@ int main() {
     std::vector<NetEvent> batch;
     events.Drain(batch);
     using Type = NetEvent::Type;
-    const std::vector<Type> expected{Type::Open, Type::Message, Type::HostPause,
+    const std::vector<Type> expected{Type::Open,    Type::Message,    Type::HostPause,
                                      Type::Message, Type::HostResume, Type::Message};
     CHECK(batch.size() == expected.size());
     if (batch.size() == expected.size()) {

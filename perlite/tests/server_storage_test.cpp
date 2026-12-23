@@ -178,7 +178,8 @@ static void NetherBiomes(const fs::path& dir) {
     CHECK(BlockRegistry::Instance().Name(restored.Get(2, 20, 2)) == "test:forge");
     CHECK(!storage.LoadChunk(kOverworld, {3, 4}, restored));
     ChunkColumn c;
-    c.FillSection(RangeOf(kNether).FirstSection(), BlockCatalog::Instance().DefaultBlock("minecraft:netherrack"));
+    c.FillSection(RangeOf(kNether).FirstSection(),
+                  BlockCatalog::Instance().DefaultBlock("minecraft:netherrack"));
     std::vector<uint8_t> table(static_cast<size_t>(16 * ChunkColumn::kQuartLayers), 0), net(table.size(), 8);
     net[static_cast<size_t>(ChunkColumn::QuartIndex(1, RangeOf(kNether).FirstSection() * 4 + 9, 2))] = 178;
     c.SetQuartBiomes(table.data(), net.data());
@@ -237,7 +238,8 @@ int main() {
             const auto* potion = BlockCatalog::Instance().ItemByName("minecraft:potion");
             const auto* blaze = BlockCatalog::Instance().ItemByName("minecraft:blaze_powder");
             CHECK(wart && potion && blaze);
-            server.SetBlockIn(kOverworld, 12, -40, 21, BlockCatalog::Instance().DefaultBlock("minecraft:brewing_stand"));
+            server.SetBlockIn(kOverworld, 12, -40, 21,
+                              BlockCatalog::Instance().DefaultBlock("minecraft:brewing_stand"));
             CHECK(server.UseBlock(*s, 12, -40, 21));
             if (wart && potion && blaze && s->Inventory().container.size() == 5) {
                 auto& slots = s->Inventory().container;
@@ -326,7 +328,8 @@ int main() {
         Server server(made);
         std::string error;
         CHECK(server.Start(error));
-        const int sx = static_cast<int>(std::floor(server.SpawnX())), sz = static_cast<int>(std::floor(server.SpawnZ()));
+        const int sx = static_cast<int>(std::floor(server.SpawnX())),
+                  sz = static_cast<int>(std::floor(server.SpawnZ()));
         server.Chunks().Load({sx >> 4, sz >> 4});
         server.Tick();
         const uint16_t chest = BlockCatalog::Instance().DefaultBlock("minecraft:chest");

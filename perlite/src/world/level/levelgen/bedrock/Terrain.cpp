@@ -16,8 +16,12 @@ namespace perlite::bedrock {
         constexpr float kSlideBottomTarget = 15.0f;
         constexpr float kElevationMax = 8.0f;
 
-        float ClampUnit(float v) { return v < -1.0f ? -1.0f : std::fmin(1.0f, v); }
-        float HalfShift(float n) { return (n + 1.0f) * 0.5f; }
+        float ClampUnit(float v) {
+            return v < -1.0f ? -1.0f : std::fmin(1.0f, v);
+        }
+        float HalfShift(float n) {
+            return (n + 1.0f) * 0.5f;
+        }
         float FadeOut(float t, float start) {
             if (t < 0.0f)
                 return start;
@@ -26,10 +30,15 @@ namespace perlite::bedrock {
             return t * -start + start;
         }
         // f32::max / f32::min: a NaN operand yields the other one.
-        float Max(float a, float b) { return std::fmax(a, b); }
-        float Min(float a, float b) { return std::fmin(a, b); }
+        float Max(float a, float b) {
+            return std::fmax(a, b);
+        }
+        float Min(float a, float b) {
+            return std::fmin(a, b);
+        }
 
-        NormalNoise Make(const PositionalFactory& f, const char* name, int firstOctave, std::initializer_list<double> amps) {
+        NormalNoise Make(const PositionalFactory& f, const char* name, int firstOctave,
+                         std::initializer_list<double> amps) {
             Xoroshiro r = f.HashOf(std::string("minecraft:") + name);
             return NormalNoise(r, firstOctave, std::span<const double>(amps.begin(), amps.size()));
         }
@@ -60,16 +69,19 @@ namespace perlite::bedrock {
 
     CaveNoises::CaveNoises(const PositionalFactory& f)
         : pillar(Make(f, "pillar", -7, {1.0, 1.0})), pillarRareness(Make(f, "pillar_rareness", -8, {1.0})),
-          pillarThickness(Make(f, "pillar_thickness", -8, {1.0})), spaghetti2d(Make(f, "spaghetti_2d", -7, {1.0})),
+          pillarThickness(Make(f, "pillar_thickness", -8, {1.0})),
+          spaghetti2d(Make(f, "spaghetti_2d", -7, {1.0})),
           spaghetti2dElevation(Make(f, "spaghetti_2d_elevation", -8, {1.0})),
           spaghetti2dModulator(Make(f, "spaghetti_2d_modulator", -11, {1.0})),
           spaghetti2dThickness(Make(f, "spaghetti_2d_thickness", -11, {1.0})),
-          spaghetti3d1(Make(f, "spaghetti_3d_1", -7, {1.0})), spaghetti3d2(Make(f, "spaghetti_3d_2", -7, {1.0})),
+          spaghetti3d1(Make(f, "spaghetti_3d_1", -7, {1.0})),
+          spaghetti3d2(Make(f, "spaghetti_3d_2", -7, {1.0})),
           spaghetti3dRarity(Make(f, "spaghetti_3d_rarity", -11, {1.0})),
           spaghetti3dThickness(Make(f, "spaghetti_3d_thickness", -8, {1.0})),
           spaghettiRoughness(Make(f, "spaghetti_roughness", -5, {1.0})),
           spaghettiRoughnessModulator(Make(f, "spaghetti_roughness_modulator", -8, {1.0})),
-          caveEntrance(Make(f, "cave_entrance", -7, {0.4, 0.5, 1.0})), caveLayer(Make(f, "cave_layer", -8, {1.0})),
+          caveEntrance(Make(f, "cave_entrance", -7, {0.4, 0.5, 1.0})),
+          caveLayer(Make(f, "cave_layer", -8, {1.0})),
           caveCheese(Make(f, "cave_cheese", -8, {0.5, 1.0, 2.0, 1.0, 2.0, 1.0, 0.0, 2.0, 0.0})) {}
 
     float CaveNoises::Density(float x, float y, float z, float density) const {
@@ -114,7 +126,11 @@ namespace perlite::bedrock {
 
     float CaveNoises::Spaghetti2d(float x, float y, float z) const {
         const float rarity = spaghetti2dModulator.Value(x + x, y, z + z);
-        const float scale = rarity < -0.75f ? 0.5f : rarity < -0.5f ? 0.75f : rarity < 0.5f ? 1.0f : rarity < 0.75f ? 2.0f : 3.0f;
+        const float scale = rarity < -0.75f  ? 0.5f
+                            : rarity < -0.5f ? 0.75f
+                            : rarity < 0.5f  ? 1.0f
+                            : rarity < 0.75f ? 2.0f
+                                             : 3.0f;
         const float thicknessNoise = spaghetti2dThickness.Value(x + x, y, z + z);
         const float inverse = 1.0f / scale;
         const float sheet = spaghetti2d.Value(x * inverse, y * inverse, z * inverse);
@@ -135,21 +151,24 @@ namespace perlite::bedrock {
         return value > 0.03f ? value : std::numeric_limits<float>::lowest();
     }
 
-    BedrockTerrain::BedrockTerrain(const PositionalFactory& f, const OverworldSettings& settings, DimensionDefinition definition)
+    BedrockTerrain::BedrockTerrain(const PositionalFactory& f, const OverworldSettings& settings,
+                                   DimensionDefinition definition)
         : temperature(Make(f, "temperature", -10, {1.5, 0.0, 1.0, 0.0, 0.0, 0.0})),
           vegetation(Make(f, "vegetation", -8, {1.0, 1.0, 0.0, 0.0, 0.0, 0.0})),
           continentalness(Make(f, "continentalness", -9, {1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0})),
-          erosion(Make(f, "erosion", -9, {1.0, 1.0, 0.0, 1.0, 1.0})), ridge(Make(f, "ridge", -7, {1.0, 2.0, 1.0, 0.0, 0.0, 0.0})),
+          erosion(Make(f, "erosion", -9, {1.0, 1.0, 0.0, 1.0, 1.0})),
+          ridge(Make(f, "ridge", -7, {1.0, 2.0, 1.0, 0.0, 0.0, 0.0})),
           offset(Make(f, "offset", -3, {1.0, 1.0, 1.0, 0.0})),
-          jagged(Make(f, "jagged", -16, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})), caves(f), blended(f),
-          offsetSpline(OverworldOffset(settings.terrain.offset)), factorSpline(OverworldFactor(settings.terrain.factor)),
+          jagged(Make(f, "jagged", -16, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})), caves(f),
+          blended(f), offsetSpline(OverworldOffset(settings.terrain.offset)),
+          factorSpline(OverworldFactor(settings.terrain.factor)),
           jaggednessSpline(OverworldJaggedness(settings.terrain.jaggedness)),
           frequency{1.0f / settings.climate.temperature, 1.0f / settings.climate.humidity,
                     1.0f / settings.climate.continentalness, 1.0f / settings.climate.erosion,
                     1.0f / settings.climate.weirdness},
           globalOffset(settings.terrain.globalOffset), factorScaler(settings.terrain.factorScaler),
-          seaLevel(settings.terrain.seaLevel), aquifers(settings.terrain.aquifers), oreVeins(settings.terrain.oreVeins),
-          definition(definition) {}
+          seaLevel(settings.terrain.seaLevel), aquifers(settings.terrain.aquifers),
+          oreVeins(settings.terrain.oreVeins), definition(definition) {}
 
     std::pair<float, float> BedrockTerrain::Shifted(float quartX, float quartZ) const {
         const float x = quartX + offset.Value(quartX, 0.0f, quartZ) * 4.0f;
@@ -158,7 +177,8 @@ namespace perlite::bedrock {
     }
 
     SplineInput BedrockTerrain::Input(float x, float z) const {
-        const float continents = continentalness.Value(x * frequency.continentalness, 0.0f, z * frequency.continentalness);
+        const float continents =
+            continentalness.Value(x * frequency.continentalness, 0.0f, z * frequency.continentalness);
         const float e = erosion.Value(x * frequency.erosion, 0.0f, z * frequency.erosion);
         const float weirdness = ridge.Value(x * frequency.weirdness, 0.0f, z * frequency.weirdness);
         const float ridges = (std::fabs(std::fabs(weirdness) + -0.6666667f) + -0.33333334f) * -3.0f;
@@ -215,14 +235,15 @@ namespace perlite::bedrock {
         const float jv = jaggednessSpline.Sample(in);
         float jaggedness = 0.0f;
         if (jv > 0.0f) {
-            const float noise =
-                jagged.Value(static_cast<float>(quartX) * 4.0f * 1500.0f, 0.0f, static_cast<float>(quartZ) * 4.0f * 1500.0f);
+            const float noise = jagged.Value(static_cast<float>(quartX) * 4.0f * 1500.0f, 0.0f,
+                                             static_cast<float>(quartZ) * 4.0f * 1500.0f);
             jaggedness = noise > 0.0f ? jv * noise : (jv * 0.5f) * noise;
         }
         return Shape{OffsetOf(in), FactorOf(in), jaggedness};
     }
 
-    void BedrockTerrain::DensityCorners(int chunkX, int chunkZ, TerrainBuffers& buffers, std::vector<float>& out) const {
+    void BedrockTerrain::DensityCorners(int chunkX, int chunkZ, TerrainBuffers& buffers,
+                                        std::vector<float>& out) const {
         const int minY = definition.minY;
         const int levels = NoiseLevels();
         const int divY = minY >= 0 ? minY / kCellHeight : -((-minY + kCellHeight - 1) / kCellHeight);
@@ -248,14 +269,20 @@ namespace perlite::bedrock {
                         const float maximum = buffers.maxLimit[index] * 0.001953125f;
                         blendedValue = blend > 1.0f ? maximum : minimum + blend * (maximum - minimum);
                     }
-                    float base = (static_cast<float>(y) * kDepthPerBlock + 1.0f + shape.offset + shape.jaggedness) * shape.factor;
+                    float base =
+                        (static_cast<float>(y) * kDepthPerBlock + 1.0f + shape.offset + shape.jaggedness) *
+                        shape.factor;
                     base *= base > 0.0f ? 4.0f : 1.0f;
                     float density = base + blendedValue;
-                    density = caves.Density(static_cast<float>(quartX * 4), static_cast<float>(y), static_cast<float>(quartZ * 4), density);
+                    density = caves.Density(static_cast<float>(quartX * 4), static_cast<float>(y),
+                                            static_cast<float>(quartZ * 4), density);
                     const float top = static_cast<float>(CellsY() - 8 - cy) * 0.5f;
-                    density = 0.0f > top ? kSlideTopFloor : top > 1.0f ? density : (density + kSlideTopOffset) * top + kSlideTopFloor;
+                    density = 0.0f > top   ? kSlideTopFloor
+                              : top > 1.0f ? density
+                                           : (density + kSlideTopOffset) * top + kSlideTopFloor;
                     const float bottom = static_cast<float>(cy) / 3.0f;
-                    density = bottom > 1.0f ? density : (density + kSlideBottomOffset) * bottom + kSlideBottomTarget;
+                    density = bottom > 1.0f ? density
+                                            : (density + kSlideBottomOffset) * bottom + kSlideBottomTarget;
                     out.push_back(density);
                     index++;
                 }

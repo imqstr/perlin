@@ -18,8 +18,12 @@ namespace perlite {
     class MobBehavior {
     public:
         virtual ~MobBehavior() = default;
-        virtual bool AutoTargets(const Mob&) const { return true; }
-        virtual float ExplosionPower(const Mob&) const { return 3.0f; }
+        virtual bool AutoTargets(const Mob&) const {
+            return true;
+        }
+        virtual float ExplosionPower(const Mob&) const {
+            return 3.0f;
+        }
     };
 
     struct MobType {
@@ -28,7 +32,7 @@ namespace perlite {
         std::unique_ptr<MobBehavior> behavior;
         std::vector<VanillaSize> sizes; // size classes from the behavior pack (slime, magma cube)
         VanillaBrain brain;
-        std::vector<int> variants;      // appearance variants picked at spawn (rabbit coats)
+        std::vector<int> variants; // appearance variants picked at spawn (rabbit coats)
     };
 
     // A mob's current hitbox and model scale, from its type, size class and age.
@@ -45,12 +49,14 @@ namespace perlite {
         void Alias(std::string_view alias, std::string_view identifier);
         // A content mod's entity built on a vanilla one (its behaviour, category and sizes), with
         // overrides. Null when the base is unknown.
-        const MobType* AddContent(const std::string& id, const std::string& base, const std::string& wireId, float health,
-                                  float width, float height, float speed, float attack);
+        const MobType* AddContent(const std::string& id, const std::string& base, const std::string& wireId,
+                                  float health, float width, float height, float speed, float attack);
         const MobType* Find(std::string_view identifier) const;
         const MobType* TypeOf(const MobDef* def) const;
         const MobBehavior& BehaviorOf(const MobDef* def) const;
-        const std::deque<MobType>& All() const { return types; }
+        const std::deque<MobType>& All() const {
+            return types;
+        }
         void ClearContent();
         // Updates every registered mob from the vanilla behavior pack. Returns how many matched.
         size_t ApplyVanilla(const VanillaEntities& vanilla);

@@ -97,7 +97,8 @@ namespace perlite {
         api.Bind(ops);
 
         ops.Handle<Op::Log>([](Ctx& c, const abi::LogRequest& r) {
-            Log(static_cast<LogLevel>(std::clamp(static_cast<int>(r.level), 0, 3)), "[" + c.plugin + "] " + r.text);
+            Log(static_cast<LogLevel>(std::clamp(static_cast<int>(r.level), 0, 3)),
+                "[" + c.plugin + "] " + r.text);
         });
         ops.Handle<Op::Clock>([](Ctx&) {
             return static_cast<int64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -119,7 +120,8 @@ namespace perlite {
             return list;
         });
         ops.Handle<Op::SocketOpen>([this](Ctx& c, const abi::SocketOpenRequest& r) -> Result<void> {
-            if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Sockets))) return std::unexpected(Status::Denied);
+            if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Sockets)))
+                return std::unexpected(Status::Denied);
             Plugin* p = Find(c.plugin);
             if (!p)
                 return std::unexpected(Status::NotFound);
@@ -135,14 +137,16 @@ namespace perlite {
             return FromSocket(p->sockets->Open(std::move(o)));
         });
         ops.Handle<Op::SocketSend>([this](Ctx& c, const abi::SocketSendRequest& r) -> Result<void> {
-            if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Sockets))) return std::unexpected(Status::Denied);
+            if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Sockets)))
+                return std::unexpected(Status::Denied);
             Plugin* p = Find(c.plugin);
             if (!p || !p->sockets)
                 return std::unexpected(Status::NotFound);
             return FromSocket(p->sockets->Send(r.id, r.binary, r.data));
         });
         ops.Handle<Op::SocketClose>([this](Ctx& c, const abi::SocketCloseRequest& r) -> Result<void> {
-            if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Sockets))) return std::unexpected(Status::Denied);
+            if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Sockets)))
+                return std::unexpected(Status::Denied);
             Plugin* p = Find(c.plugin);
             if (!p || !p->sockets)
                 return std::unexpected(Status::NotFound);
@@ -181,20 +185,22 @@ namespace perlite {
             std::error_code ec;
             fs::create_directories(p.parent_path(), ec);
             std::ofstream f(p, std::ios::binary | std::ios::trunc);
-            f.write(reinterpret_cast<const char*>(r.data.data()), static_cast<std::streamsize>(r.data.size()));
+            f.write(reinterpret_cast<const char*>(r.data.data()),
+                    static_cast<std::streamsize>(r.data.size()));
             return Check(static_cast<bool>(f));
         });
-        ops.Handle<Op::StorageList>([](Ctx& c, const abi::StorageListRequest& r) -> Result<abi::StorageListResponse> {
-            fs::path p;
-            if (!SafePath(c.dataDir, r.path.empty() ? "." : r.path, p))
-                return std::unexpected(Status::BadArguments);
-            abi::StorageListResponse out;
-            std::error_code ec;
-            for (const auto& e : fs::directory_iterator(p, ec))
-                out.names.push_back(e.path().filename().string() + (e.is_directory() ? "/" : ""));
-            std::ranges::sort(out.names);
-            return out;
-        });
+        ops.Handle<Op::StorageList>(
+            [](Ctx& c, const abi::StorageListRequest& r) -> Result<abi::StorageListResponse> {
+                fs::path p;
+                if (!SafePath(c.dataDir, r.path.empty() ? "." : r.path, p))
+                    return std::unexpected(Status::BadArguments);
+                abi::StorageListResponse out;
+                std::error_code ec;
+                for (const auto& e : fs::directory_iterator(p, ec))
+                    out.names.push_back(e.path().filename().string() + (e.is_directory() ? "/" : ""));
+                std::ranges::sort(out.names);
+                return out;
+            });
         ops.Handle<Op::StorageRemove>([](Ctx& c, const abi::StorageRemoveRequest& r) -> Result<void> {
             fs::path p;
             if (!SafePath(c.dataDir, r.path, p) || r.path.empty())
@@ -270,7 +276,8 @@ namespace perlite {
             return {};
         });
         ops.Handle<Op::HttpRequest>([this](Ctx& c, const abi::HttpRequestRequest& r) -> Result<void> {
-            if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Network))) return std::unexpected(Status::Denied);
+            if (!(c.permissions & static_cast<uint32_t>(abi::Permission::Network)))
+                return std::unexpected(Status::Denied);
 #ifdef PERLITE_PLUGIN_HTTP
             static const std::set<std::string> methods = {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"};
             if (!methods.contains(r.method) || r.body.size() > (4u << 20) || r.headers.size() > 64)
@@ -303,8 +310,9 @@ namespace perlite {
                 const std::string body(r.body.begin(), r.body.end());
                 std::string type = "application/octet-stream";
                 for (const auto& [k, v] : r.headers)
-                    if (k.size() == 12 && std::equal(k.begin(), k.end(), "content-type",
-                                                     [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; }))
+                    if (k.size() == 12 && std::equal(k.begin(), k.end(), "content-type", [](char a, char b) {
+                            return std::tolower(static_cast<unsigned char>(a)) == b;
+                        }))
                         type = v;
                 httplib::Result res = r.method == "GET"      ? cli.Get(path, headers)
                                       : r.method == "HEAD"   ? cli.Head(path, headers)
@@ -372,7 +380,8 @@ namespace perlite {
         std::string text = "{";
         bool first = true;
         for (const auto& [k, v] : p.settings) {
-            text += (first ? "\n  \"" : ",\n  \"") + ::perlite::json::Escape(k) + "\": \"" + ::perlite::json::Escape(v) + "\"";
+            text += (first ? "\n  \"" : ",\n  \"") + ::perlite::json::Escape(k) + "\": \"" +
+                    ::perlite::json::Escape(v) + "\"";
             first = false;
         }
         text += "\n}\n";
@@ -385,10 +394,12 @@ namespace perlite {
         mods::PluginDescriptor descriptor;
         descriptor.id = id;
         json::Value m;
-        if (!json::Parse(text, m) || !m.IsObject()) return descriptor;
+        if (!json::Parse(text, m) || !m.IsObject())
+            return descriptor;
         descriptor.version = m["version"].String();
         const auto& deps = m["dependencies"];
-        if (!deps.IsNull() && !deps.IsObject()) descriptor.error = "invalid dependencies";
+        if (!deps.IsNull() && !deps.IsObject())
+            descriptor.error = "invalid dependencies";
         for (const auto& [name, version] : deps.members)
             descriptor.dependencies.push_back({name, version.String()});
         return descriptor;
@@ -396,7 +407,8 @@ namespace perlite {
 
     static void ReportDependencies(const std::vector<mods::PluginDescriptor>& descriptors) {
         for (const auto& mod : descriptors)
-            if (!mod.error.empty()) LogWarn("Plugin " + mod.id + " not loaded: " + mod.error);
+            if (!mod.error.empty())
+                LogWarn("Plugin " + mod.id + " not loaded: " + mod.error);
     }
 
     void PluginHost::LoadDirectory(const std::string& dir) {
@@ -416,28 +428,32 @@ namespace perlite {
         }
         mods::LoadInDependencyOrder(descriptors, [&](size_t i) {
             std::string error;
-            if (!LoadFile(files[i].string(), error) && error.empty()) error = "load failed";
+            if (!LoadFile(files[i].string(), error) && error.empty())
+                error = "load failed";
             return error;
         });
         ReportDependencies(descriptors);
         DispatchEncoded(abi::Event::ModsLoaded, {});
     }
 
-    void PluginHost::LoadEmbedded(const std::vector<EmbeddedPlugin>& entries, const std::string& worldDirectory) {
+    void PluginHost::LoadEmbedded(const std::vector<EmbeddedPlugin>& entries,
+                                  const std::string& worldDirectory) {
         std::vector<mods::PluginDescriptor> descriptors;
-        for (const auto& entry : entries) descriptors.push_back(DescribePlugin(entry.id, entry.manifest));
+        for (const auto& entry : entries)
+            descriptors.push_back(DescribePlugin(entry.id, entry.manifest));
         mods::LoadInDependencyOrder(descriptors, [&](size_t i) {
             const auto& entry = entries[i];
             std::string error;
-            if (!LoadFile(entry.path, error, &entry, worldDirectory) && error.empty()) error = "load failed";
+            if (!LoadFile(entry.path, error, &entry, worldDirectory) && error.empty())
+                error = "load failed";
             return error;
         });
         ReportDependencies(descriptors);
         DispatchEncoded(abi::Event::ModsLoaded, {});
     }
 
-    bool PluginHost::LoadFile(const std::string& path, std::string& error,
-                              const EmbeddedPlugin* embedded, const std::string& worldDirectory) {
+    bool PluginHost::LoadFile(const std::string& path, std::string& error, const EmbeddedPlugin* embedded,
+                              const std::string& worldDirectory) {
         auto plugin = std::make_unique<Plugin>();
         plugin->info.file = path;
         plugin->info.name = fs::path(path).stem().string();
@@ -447,18 +463,23 @@ namespace perlite {
             return false;
         }
         std::string text;
-        if (embedded) text = embedded->manifest;
-        else file::Read(fs::path(path).replace_extension(".json").string(), text);
+        if (embedded)
+            text = embedded->manifest;
+        else
+            file::Read(fs::path(path).replace_extension(".json").string(), text);
         json::Value manifest;
         bool explicitServer = false;
         if (json::Parse(text, manifest) && manifest.IsObject()) {
-            if (std::string name = manifest["name"].String(); !name.empty()) plugin->info.name = std::move(name);
+            if (std::string name = manifest["name"].String(); !name.empty())
+                plugin->info.name = std::move(name);
             plugin->info.version = manifest["version"].String();
             plugin->info.author = manifest["author"].String();
             plugin->info.description = manifest["description"].String();
             const auto& target = manifest["target"];
             explicitServer = target.String() == "server";
-            if (target.IsArray()) for (const auto& v : target.items) explicitServer |= v.String() == "server";
+            if (target.IsArray())
+                for (const auto& v : target.items)
+                    explicitServer |= v.String() == "server";
             if ((target.IsString() || target.IsArray()) && !explicitServer) {
                 error = "manifest does not target the server";
                 return false;
@@ -468,7 +489,10 @@ namespace perlite {
             return !id.empty() && id != "." && id != ".." && id.find_first_of("/\\:") == std::string::npos &&
                    id.find('\0') == std::string::npos;
         };
-        if (Find(plugin->info.name)) { error = "duplicate plugin name"; return false; }
+        if (Find(plugin->info.name)) {
+            error = "duplicate plugin name";
+            return false;
+        }
         if (embedded) {
             if (!explicitServer || !validId(embedded->id) || worldDirectory.empty()) {
                 error = "invalid or non-server host plugin";
@@ -477,7 +501,8 @@ namespace perlite {
             plugin->permissions = embedded->permissions;
             plugin->dataDir = (fs::path(worldDirectory) / "perlite_mods" / embedded->id).string();
         } else {
-            const std::string id = validId(plugin->info.name) ? plugin->info.name : fs::path(path).stem().string();
+            const std::string id =
+                validId(plugin->info.name) ? plugin->info.name : fs::path(path).stem().string();
             plugin->dataDir = (fs::path(path).parent_path() / "data" / id).string();
         }
         LoadSettings(*plugin);
@@ -492,7 +517,9 @@ namespace perlite {
             const Status status = ops.Call(ctx, op, in, reply, raw->permissions);
             return mods::Reply(status, reply, out, cap);
         };
-        const auto log = [pluginName](const std::string& text) { LogInfo("[" + pluginName + "] " + text); };
+        const auto log = [pluginName](const std::string& text) {
+            LogInfo("[" + pluginName + "] " + text);
+        };
         if (!raw->instance->Load(raw->wasm.data(), raw->wasm.size(), mods::StandardImports(call, log), error))
             return false;
         raw->exports = mods::ProbeExports(*raw->instance);
@@ -506,11 +533,13 @@ namespace perlite {
         raw->info.enabled = true;
         raw->info.arch = raw->instance->Is64() ? "wasm64" : "wasm32";
         raw->apiRevision = mods::ReadApiRevision(*raw->instance);
-        LogInfo("Loading plugin " + raw->info.name + (raw->info.version.empty() ? "" : " " + raw->info.version) +
-                " loaded (" + raw->info.arch + " on " + raw->info.engine + ", api revision " +
-                std::to_string(raw->apiRevision) + ")");
+        LogInfo("Loading plugin " + raw->info.name +
+                (raw->info.version.empty() ? "" : " " + raw->info.version) + " loaded (" + raw->info.arch +
+                " on " + raw->info.engine + ", api revision " + std::to_string(raw->apiRevision) + ")");
         if (raw->apiRevision > abi::kApiRevision)
-            LogWarn("Plugin " + raw->info.name + " is built for a newer api revision than this server provides: newer operations answer UnknownOp");
+            LogWarn(
+                "Plugin " + raw->info.name +
+                " is built for a newer api revision than this server provides: newer operations answer UnknownOp");
         plugins.push_back(std::move(plugin));
         uint32_t result = 0;
         CallPlugin(*raw, abi::Event::Load, {}, result);
@@ -552,10 +581,12 @@ namespace perlite {
                     const abi::Writer w = abi::host::Encode<abi::Event::SocketOpen>({e.id, e.text});
                     CallPlugin(*p, abi::Event::SocketOpen, {w.Data(), w.Size()}, result);
                 } else if (e.kind == util::SocketEvent::Kind::Data) {
-                    const abi::Writer w = abi::host::Encode<abi::Event::SocketData>({e.id, e.binary, std::move(e.data)});
+                    const abi::Writer w =
+                        abi::host::Encode<abi::Event::SocketData>({e.id, e.binary, std::move(e.data)});
                     CallPlugin(*p, abi::Event::SocketData, {w.Data(), w.Size()}, result);
                 } else {
-                    const abi::Writer w = abi::host::Encode<abi::Event::SocketClose>({e.id, e.code, e.text, e.error});
+                    const abi::Writer w =
+                        abi::host::Encode<abi::Event::SocketClose>({e.id, e.code, e.text, e.error});
                     CallPlugin(*p, abi::Event::SocketClose, {w.Data(), w.Size()}, result);
                 }
             }
@@ -604,7 +635,8 @@ namespace perlite {
             if (!p->info.enabled || !mods::Subscribed(p->subscriptions, event))
                 continue;
             uint32_t result = 0;
-            if (CallPlugin(*p, event, payload, result) && (result & abi::kEventCancel) && abi::Cancellable(event)) {
+            if (CallPlugin(*p, event, payload, result) && (result & abi::kEventCancel) &&
+                abi::Cancellable(event)) {
                 cancelled = true;
                 break;
             }

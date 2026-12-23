@@ -38,7 +38,8 @@ int main() {
     const CatalogItem* dirt = BlockCatalog::Instance().ItemByName("minecraft:dirt");
     const CatalogItem* bread = BlockCatalog::Instance().ItemByName("minecraft:bread");
     CHECK(dirt && bread);
-    if (!dirt || !bread) return 1;
+    if (!dirt || !bread)
+        return 1;
     a->Inventory().main[0] = a->Inventory().MakeStack(dirt->networkId, 5);
     a->Inventory().main[1] = a->Inventory().MakeStack(bread->networkId, 3);
     const int surface = static_cast<int>(std::floor(a->Y() - 1.62)) - 1;
@@ -60,11 +61,13 @@ int main() {
     std::printf("after place: dirt %d\n", a->Inventory().main[0].count);
     CHECK(a->Inventory().main[0].count == 4);
     CHECK(a->Inventory().main[0].stackId == placementId);
-    CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, use.blockPosition.x, surface + 1, use.blockPosition.z)) == "minecraft:dirt");
+    CHECK(BlockRegistry::Instance().Name(
+              server.BlockAt(0, use.blockPosition.x, surface + 1, use.blockPosition.z)) == "minecraft:dirt");
     bool sawAuthoritativeSlot = false;
     for (const auto& slot : alice.Take<proto::InventorySlotPacket>())
-        if (slot.windowId == proto::WindowIDVarint::Inventory && slot.slot == 0 &&
-            slot.item.count == 4 && slot.item.stackId == placementId) sawAuthoritativeSlot = true;
+        if (slot.windowId == proto::WindowIDVarint::Inventory && slot.slot == 0 && slot.item.count == 4 &&
+            slot.item.stackId == placementId)
+            sawAuthoritativeSlot = true;
     CHECK(sawAuthoritativeSlot);
     // Same occupied target: reject the prediction without consuming a second block.
     alice.Send(place);
@@ -77,22 +80,26 @@ int main() {
     emptyOff.heldItem = {};
     emptyOff.blockPosition.z += 1;
     place.transaction.transactionData = emptyOff;
-    alice.Send(place); alice.Settle(2);
+    alice.Send(place);
+    alice.Settle(2);
     CHECK(a->Inventory().main[0].count == 4);
-    CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, emptyOff.blockPosition.x, surface + 1, emptyOff.blockPosition.z)) == "minecraft:air");
+    CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, emptyOff.blockPosition.x, surface + 1,
+                                                        emptyOff.blockPosition.z)) == "minecraft:air");
     // Real offhand placement updates the offhand window rather than decrementing the hotbar.
     a->Inventory().offhand = a->Inventory().MakeStack(dirt->networkId, 2);
     emptyOff.heldItem = ToWire(a->Inventory().offhand);
     place.transaction.transactionData = emptyOff;
     alice.Take<proto::InventorySlotPacket>();
-    alice.Send(place); alice.Settle(2);
+    alice.Send(place);
+    alice.Settle(2);
     CHECK(a->Inventory().main[0].count == 4 && a->Inventory().offhand.count == 1);
-    CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, emptyOff.blockPosition.x, surface + 1, emptyOff.blockPosition.z)) == "minecraft:dirt");
+    CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, emptyOff.blockPosition.x, surface + 1,
+                                                        emptyOff.blockPosition.z)) == "minecraft:dirt");
     bool sawOffhand = false;
     for (const auto& slot : alice.Take<proto::InventorySlotPacket>())
-        if (slot.windowId == proto::WindowIDVarint::Offhand && slot.slot == 0 && slot.item.count == 1) sawOffhand = true;
+        if (slot.windowId == proto::WindowIDVarint::Offhand && slot.slot == 0 && slot.item.count == 1)
+            sawOffhand = true;
     CHECK(sawOffhand);
-
 
     proto::InventoryTransactionPacket eat;
     eat.transaction.transactionType = proto::TransactionTransactionType::ItemUse;
@@ -111,7 +118,8 @@ int main() {
     done.transaction.transactionData = release;
     alice.Send(done);
     alice.Settle(4);
-    std::printf("after eating: dirt %d bread %d\n", a->Inventory().main[0].count, a->Inventory().main[1].count);
+    std::printf("after eating: dirt %d bread %d\n", a->Inventory().main[0].count,
+                a->Inventory().main[1].count);
     CHECK(a->Inventory().main[0].count == 4);
     const auto* potion = BlockCatalog::Instance().ItemByName("minecraft:potion");
     const auto* bottle = BlockCatalog::Instance().ItemByName("minecraft:glass_bottle");
@@ -154,7 +162,8 @@ int main() {
         const int gx = static_cast<int>(a->X()) + 4, gz = static_cast<int>(a->Z());
         server.SetBlock(gx, surface + 1, gz, "minecraft:short_grass");
         alice.Settle(2);
-        CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, gx, surface + 1, gz)) == "minecraft:short_grass");
+        CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, gx, surface + 1, gz)) ==
+              "minecraft:short_grass");
         server.SetBlock(gx, surface, gz, "minecraft:air");
         alice.Settle(3);
         CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, gx, surface + 1, gz)) == "minecraft:air");
@@ -179,7 +188,8 @@ int main() {
             return false;
         };
         CHECK(openBit(surface + 1) && !openBit(surface + 2));
-        CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, dx, surface + 2, dz)) == "minecraft:wooden_door");
+        CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, dx, surface + 2, dz)) ==
+              "minecraft:wooden_door");
         CHECK(server.UseBlock(*a, dx, surface + 1, dz));
         alice.Settle(2);
         CHECK(!openBit(surface + 1) && !openBit(surface + 2));
@@ -215,7 +225,8 @@ int main() {
         alice.Settle(3);
         for (const auto& [dx, dz] : offsets)
             CHECK(BlockRegistry::Instance().Name(server.BlockAt(0, wx + dx, wy, wz + dz)) == "minecraft:air");
-    } else CHECK(false);
+    } else
+        CHECK(false);
     // MineBlock is the client's durability prediction, not a second mining operation.
     if (const auto* pick = BlockCatalog::Instance().ItemByName("minecraft:iron_pickaxe")) {
         a->Inventory().main[4] = a->Inventory().MakeStack(pick->networkId, 1);
@@ -233,23 +244,29 @@ int main() {
         request.actions.push_back(mine);
         packet.requests.push_back(request);
         alice.Take<proto::ItemStackResponsePacket>();
-        alice.Send(packet); alice.Settle(2);
+        alice.Send(packet);
+        alice.Settle(2);
         CHECK(a->Inventory().main[4].damage == 7 && a->Inventory().main[4].stackId == toolId);
         bool acknowledged = false;
         for (const auto& response : alice.Take<proto::ItemStackResponsePacket>())
             for (const auto& entry : response.responses)
-                if (entry.requestId == request.requestId && entry.status == proto::ItemStackResponsesEntryStatus::Ok && entry.containers)
+                if (entry.requestId == request.requestId &&
+                    entry.status == proto::ItemStackResponsesEntryStatus::Ok && entry.containers)
                     for (const auto& c : *entry.containers)
                         for (const auto& slot : c.slots)
-                            if (slot.slot == 4 && slot.itemStackId == toolId && slot.durabilityCorrection == 7) acknowledged = true;
+                            if (slot.slot == 4 && slot.itemStackId == toolId &&
+                                slot.durabilityCorrection == 7)
+                                acknowledged = true;
         CHECK(acknowledged);
-    } else CHECK(false);
+    } else
+        CHECK(false);
     // An item in the cursor must be returned when the inventory closes.
     a->Inventory().cursor = a->Inventory().MakeStack(dirt->networkId, 3);
     const auto countDirt = [&] {
         int n = 0;
         for (const auto& stack : a->Inventory().main)
-            if (stack.networkId == dirt->networkId) n += stack.count;
+            if (stack.networkId == dirt->networkId)
+                n += stack.count;
         return n;
     };
     const int beforeClose = countDirt();
@@ -262,7 +279,8 @@ int main() {
         CHECK(a->Damage(8.0f, Session::DamageCause::Generic, a->X(), a->Z()));
         CHECK(!a->Dead() && a->Health() == 1.0f && a->Inventory().offhand.Empty());
         CHECK(a->EffectLevel(10) == 2 && a->EffectLevel(22) == 2 && a->EffectLevel(12) == 1);
-    } else CHECK(false);
+    } else
+        CHECK(false);
     server.Stop();
     if (g_failed)
         return 1;

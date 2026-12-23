@@ -6,7 +6,7 @@ namespace perlite::bedrock {
 
     namespace {
         constexpr float kGradients[16][3] = {
-            {1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0}, {1, 0, 1},  {-1, 0, 1}, {1, 0, -1}, {-1, 0, -1},
+            {1, 1, 0}, {-1, 1, 0}, {1, -1, 0}, {-1, -1, 0}, {1, 0, 1}, {-1, 0, 1}, {1, 0, -1}, {-1, 0, -1},
             {0, 1, 1}, {0, -1, 1}, {0, 1, -1}, {0, -1, -1}, {1, 1, 0}, {0, -1, 1}, {-1, 1, 0}, {0, -1, -1},
         };
 
@@ -43,13 +43,15 @@ namespace perlite::bedrock {
         const float u = Fade(x), v = Fade(y), w = Fade(z);
         const float x1 = Lerp(u, Gradient(P(aa), x, y, z), Gradient(P(ba), x - 1.0f, y, z));
         const float x2 = Lerp(u, Gradient(P(ab), x, y - 1.0f, z), Gradient(P(bb), x - 1.0f, y - 1.0f, z));
-        const float x3 = Lerp(u, Gradient(P(aa + 1), x, y, z - 1.0f), Gradient(P(ba + 1), x - 1.0f, y, z - 1.0f));
-        const float x4 =
-            Lerp(u, Gradient(P(ab + 1), x, y - 1.0f, z - 1.0f), Gradient(P(bb + 1), x - 1.0f, y - 1.0f, z - 1.0f));
+        const float x3 =
+            Lerp(u, Gradient(P(aa + 1), x, y, z - 1.0f), Gradient(P(ba + 1), x - 1.0f, y, z - 1.0f));
+        const float x4 = Lerp(u, Gradient(P(ab + 1), x, y - 1.0f, z - 1.0f),
+                              Gradient(P(bb + 1), x - 1.0f, y - 1.0f, z - 1.0f));
         return Lerp(w, Lerp(v, x1, x2), Lerp(v, x3, x4));
     }
 
-    MultiOctaveNoise::MultiOctaveNoise(Xoroshiro& random, int firstOctave, std::span<const double> amplitudes) {
+    MultiOctaveNoise::MultiOctaveNoise(Xoroshiro& random, int firstOctave,
+                                       std::span<const double> amplitudes) {
         const int count = static_cast<int>(amplitudes.size());
         const PositionalFactory factory = random.ForkPositional();
         const float denominator = static_cast<float>((1u << count) - 1);
@@ -127,7 +129,9 @@ namespace perlite::bedrock {
         };
         thread_local std::vector<Row> rows;
         const float inverse = 1.0f / power;
-        auto hash = [&](int index) { return perm[static_cast<size_t>(index)]; };
+        auto hash = [&](int index) {
+            return perm[static_cast<size_t>(index)];
+        };
         const float yStart = 0.0f * scale[1] + origin[1];
         int cachedY = -1;
         float cache[4] = {0, 0, 0, 0};
@@ -162,7 +166,8 @@ namespace perlite::bedrock {
                         const float gy = row.gy;
                         const int ha = row.first[0], hb = row.first[1];
                         const int ha1 = row.second[0], hb1 = row.second[1];
-                        cache[0] = Lerp(fu, Gradient(hash(ha + z), u, gy, w), Gradient(hash(hb + z), u - 1.0f, gy, w));
+                        cache[0] = Lerp(fu, Gradient(hash(ha + z), u, gy, w),
+                                        Gradient(hash(hb + z), u - 1.0f, gy, w));
                         cache[1] = Lerp(fu, Gradient(hash(ha1 + z), u, gy - 1.0f, w),
                                         Gradient(hash(hb1 + z), u - 1.0f, gy - 1.0f, w));
                         cache[2] = Lerp(fu, Gradient(hash(ha + z + 1), u, gy, w - 1.0f),
@@ -194,7 +199,8 @@ namespace perlite::bedrock {
     }
 
     void LegacyBlendedNoise::Accumulate(const std::vector<Level>& levels, std::vector<float>& out,
-                                        std::array<float, 3> position, std::array<float, 3> scale, int gridLevels) {
+                                        std::array<float, 3> position, std::array<float, 3> scale,
+                                        int gridLevels) {
         std::fill(out.begin(), out.end(), 0.0f);
         float frequency = 1.0f;
         for (const Level& level : levels) {
@@ -204,7 +210,8 @@ namespace perlite::bedrock {
         }
     }
 
-    void LegacyBlendedNoise::Fill(TerrainBuffers& buffers, std::array<float, 3> position, int gridLevels) const {
+    void LegacyBlendedNoise::Fill(TerrainBuffers& buffers, std::array<float, 3> position,
+                                  int gridLevels) const {
         const size_t size = static_cast<size_t>(kGridColumns * kGridColumns * gridLevels);
         buffers.minLimit.resize(size);
         buffers.maxLimit.resize(size);

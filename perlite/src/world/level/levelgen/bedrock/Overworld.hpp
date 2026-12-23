@@ -26,26 +26,46 @@ namespace perlite::bedrock {
         static std::unique_ptr<OverworldBackend> Create(const ServerConfig& config, std::string& error);
         ~OverworldBackend() override;
 
-        const char* Name() const override { return "bedrock/overworld"; }
+        const char* Name() const override {
+            return "bedrock/overworld";
+        }
         void Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) override;
-        size_t PreferredBatch() const override { return 1; }
-        bool ThreadSafe() const override { return true; }
-        bool HasBiomes() const override { return true; }
-        const SpawnRules* BedrockSpawns() const override { return spawnRules.get(); }
+        size_t PreferredBatch() const override {
+            return 1;
+        }
+        bool ThreadSafe() const override {
+            return true;
+        }
+        bool HasBiomes() const override {
+            return true;
+        }
+        const SpawnRules* BedrockSpawns() const override {
+            return spawnRules.get();
+        }
         bool FindSpawn(int& x, int& y, int& z) override;
-        bool Decorates() const override { return (features && features->RuleCount() != 0) || structures != nullptr; }
+        bool Decorates() const override {
+            return (features && features->RuleCount() != 0) || structures != nullptr;
+        }
         void Decorate(ChunkPos pos, const ChunkColumn* const region[], ChunkColumn& out) const override;
-        bool LocateBiome(int biome, int fromX, int fromZ, int radius, const std::atomic<bool>& cancel,
-                         int& x, int& y, int& z) override;
-        bool LocateStructure(const std::string& type, int fromX, int fromZ, int radius,
-                             int& x, int& z, bool& available) override;
-        size_t FeatureRuleCount() const { return features ? features->RuleCount() : 0; }
-        size_t NativeTemplateCount() const { return features ? features->NativeTemplateCount() : 0; }
-        size_t UnsupportedFeatureRuleCount() const { return features ? features->UnsupportedRuleCount() : 0; }
+        bool LocateBiome(int biome, int fromX, int fromZ, int radius, const std::atomic<bool>& cancel, int& x,
+                         int& y, int& z) override;
+        bool LocateStructure(const std::string& type, int fromX, int fromZ, int radius, int& x, int& z,
+                             bool& available) override;
+        size_t FeatureRuleCount() const {
+            return features ? features->RuleCount() : 0;
+        }
+        size_t NativeTemplateCount() const {
+            return features ? features->NativeTemplateCount() : 0;
+        }
+        size_t UnsupportedFeatureRuleCount() const {
+            return features ? features->UnsupportedRuleCount() : 0;
+        }
 
         // One chunk through fill, surface and carvers (tests and tools).
         ProtoChunk Build(int chunkX, int chunkZ, BiomeVolume* biomesOut = nullptr) const;
-        const BedrockTerrain& Terrain() const { return *terrain; }
+        const BedrockTerrain& Terrain() const {
+            return *terrain;
+        }
         int BiomeAt(int x, int y, int z) const;
 
     private:

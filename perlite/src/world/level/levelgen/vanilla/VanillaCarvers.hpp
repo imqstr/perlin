@@ -35,11 +35,12 @@ namespace perlite::vanilla {
         };
 
         static std::unique_ptr<VanillaCarvers> Load(const DataPack& pack, int64_t seed);
-        static std::unique_ptr<VanillaCarvers> Load(const DataPack& pack, int64_t seed, const std::vector<std::string>& names,
-                                                    int minY, int height);
+        static std::unique_ptr<VanillaCarvers>
+        Load(const DataPack& pack, int64_t seed, const std::vector<std::string>& names, int minY, int height);
 
-        void Carve(int chunkX, int chunkZ, uint16_t* blocks, VanillaAquifer& aquifer, const VanillaMaterials* materials,
-                   const uint8_t* biomes, const std::function<float(int, int, int, int)>& temperature,
+        void Carve(int chunkX, int chunkZ, uint16_t* blocks, VanillaAquifer& aquifer,
+                   const VanillaMaterials* materials, const uint8_t* biomes,
+                   const std::function<float(int, int, int, int)>& temperature,
                    const std::function<int(int, int, int)>& biomeAt) const;
 
     private:

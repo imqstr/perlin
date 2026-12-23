@@ -20,8 +20,12 @@ namespace perlite {
             unsigned sides;
             int rise = -1;
 
-            bool Reaches(int side) const { return (sides & (1u << side)) != 0; }
-            int Height(int side) const { return rise == side ? 1 : 0; }
+            bool Reaches(int side) const {
+                return (sides & (1u << side)) != 0;
+            }
+            int Height(int side) const {
+                return rise == side ? 1 : 0;
+            }
         };
 
         constexpr Shape kShapes[] = {

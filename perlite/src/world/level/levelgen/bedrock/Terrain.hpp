@@ -16,7 +16,9 @@ namespace perlite::bedrock {
     struct DimensionDefinition {
         int minY = -64;
         int height = 384;
-        int Top() const { return minY + height; }
+        int Top() const {
+            return minY + height;
+        }
     };
 
     struct ClimateScale {
@@ -60,9 +62,10 @@ namespace perlite::bedrock {
         float Cheese(float x, float y, float z, float density) const;
         float Spaghetti2d(float x, float y, float z) const;
         float Pillar(float x, float y, float z) const;
-        NormalNoise pillar, pillarRareness, pillarThickness, spaghetti2d, spaghetti2dElevation, spaghetti2dModulator,
-            spaghetti2dThickness, spaghetti3d1, spaghetti3d2, spaghetti3dRarity, spaghetti3dThickness, spaghettiRoughness,
-            spaghettiRoughnessModulator, caveEntrance, caveLayer, caveCheese;
+        NormalNoise pillar, pillarRareness, pillarThickness, spaghetti2d, spaghetti2dElevation,
+            spaghetti2dModulator, spaghetti2dThickness, spaghetti3d1, spaghetti3d2, spaghetti3dRarity,
+            spaghetti3dThickness, spaghettiRoughness, spaghettiRoughnessModulator, caveEntrance, caveLayer,
+            caveCheese;
     };
 
     inline constexpr int kSurfaceNotFound = 0x7fff;
@@ -71,17 +74,36 @@ namespace perlite::bedrock {
 
     class BedrockTerrain {
     public:
-        BedrockTerrain(const PositionalFactory& factory, const OverworldSettings& settings, DimensionDefinition definition);
+        BedrockTerrain(const PositionalFactory& factory, const OverworldSettings& settings,
+                       DimensionDefinition definition);
 
-        DimensionDefinition Definition() const { return definition; }
-        int MinY() const { return definition.minY; }
-        int CellsY() const { return definition.height / kCellHeight; }
-        int NoiseLevels() const { return CellsY() - 8 + 1; }
-        int CornerLevels() const { return CellsY() + 1; }
-        int SeaLevel() const { return seaLevel; }
-        bool AquifersEnabled() const { return aquifers; }
-        bool OreVeinsEnabled() const { return oreVeins; }
-        float GlobalOffset() const { return globalOffset; }
+        DimensionDefinition Definition() const {
+            return definition;
+        }
+        int MinY() const {
+            return definition.minY;
+        }
+        int CellsY() const {
+            return definition.height / kCellHeight;
+        }
+        int NoiseLevels() const {
+            return CellsY() - 8 + 1;
+        }
+        int CornerLevels() const {
+            return CellsY() + 1;
+        }
+        int SeaLevel() const {
+            return seaLevel;
+        }
+        bool AquifersEnabled() const {
+            return aquifers;
+        }
+        bool OreVeinsEnabled() const {
+            return oreVeins;
+        }
+        float GlobalOffset() const {
+            return globalOffset;
+        }
 
         std::pair<float, float> ErosionAndOffset(int quartX, int quartZ) const;
         ClimateColumn Column(int x, int z) const;
@@ -95,8 +117,12 @@ namespace perlite::bedrock {
         };
         std::pair<float, float> Shifted(float quartX, float quartZ) const;
         SplineInput Input(float x, float z) const;
-        float OffsetOf(const SplineInput& in) const { return offsetSpline.Sample(in) + globalOffset; }
-        float FactorOf(const SplineInput& in) const { return factorSpline.Sample(in) * factorScaler; }
+        float OffsetOf(const SplineInput& in) const {
+            return offsetSpline.Sample(in) + globalOffset;
+        }
+        float FactorOf(const SplineInput& in) const {
+            return factorSpline.Sample(in) * factorScaler;
+        }
         Shape ColumnShape(int quartX, int quartZ) const;
 
         NormalNoise temperature, vegetation, continentalness, erosion, ridge, offset, jagged;

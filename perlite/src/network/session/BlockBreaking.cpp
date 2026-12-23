@@ -106,7 +106,8 @@ namespace perlite {
     }
 
     void Session::StartBreaking(int x, int y, int z, int) {
-        if (dead || isVisitor || gameMode == 2 || gameMode == 6 || awaitingDimensionAck || !InReach(x, y, z)) {
+        if (dead || isVisitor || gameMode == 2 || gameMode == 6 || awaitingDimensionAck ||
+            !InReach(x, y, z)) {
             StopBreaking();
             return;
         }
@@ -135,7 +136,8 @@ namespace perlite {
             return;
         const int32_t hash = BlockRegistry::Instance().Hash(id);
         // The face-specific punch events (down, up, north, south, west, east) carry the whole block id.
-        const int event = static_cast<int>(proto::LevelEventPacketEvent::ParticlePunchBlockDown) + std::clamp(face, 0, 5);
+        const int event =
+            static_cast<int>(proto::LevelEventPacketEvent::ParticlePunchBlockDown) + std::clamp(face, 0, 5);
         const bool sound = breaking.punches++ % 4 == 0;
         for (Session* s : server.PlayersIn(dimension))
             if (s->HasSent({x >> 4, z >> 4})) {
@@ -149,8 +151,8 @@ namespace perlite {
         if (!breaking.active)
             return;
         breaking.active = false;
-        BroadcastBreakEvent(static_cast<int>(proto::LevelEventPacketEvent::BlockStopBreak), breaking.x, breaking.y,
-                            breaking.z, 0);
+        BroadcastBreakEvent(static_cast<int>(proto::LevelEventPacketEvent::BlockStopBreak), breaking.x,
+                            breaking.y, breaking.z, 0);
     }
 
     void Session::FinishBreaking(int x, int y, int z) {
@@ -165,7 +167,8 @@ namespace perlite {
             return;
         const uint16_t id = server.BlockAt(dimension, breaking.x, breaking.y, breaking.z);
         const std::string block = BlockRegistry::Instance().Name(id);
-        if (id != breaking.block || id == BlockRegistry::kAir || !InReach(breaking.x, breaking.y, breaking.z)) {
+        if (id != breaking.block || id == BlockRegistry::kAir ||
+            !InReach(breaking.x, breaking.y, breaking.z)) {
             StopBreaking();
             return;
         }
@@ -177,7 +180,8 @@ namespace perlite {
         if (std::abs(speed - breaking.speed) > 1e-4) {
             breaking.speed = speed;
             BroadcastBreakEvent(static_cast<int>(proto::LevelEventPacketEvent::BlockBreakSpeed), breaking.x,
-                                breaking.y, breaking.z, static_cast<int>(std::clamp(65535.0 * speed, 0.0, 65535.0)));
+                                breaking.y, breaking.z,
+                                static_cast<int>(std::clamp(65535.0 * speed, 0.0, 65535.0)));
         }
         // StartGame currently advertises client-authoritative breaking. This progress
         // is for the crack animation; the client's explicit break transaction commits.
@@ -192,7 +196,8 @@ namespace perlite {
         // Prefer the packed item-use transaction if both representations describe
         // the same break. This also preserves the transaction's selected hotbar slot.
         const auto hasBreakTransaction = [&](const auto& at) {
-            if (!in.transaction || in.transaction->data.actionType != proto::TransactionUseItemActionType::BreakBlock)
+            if (!in.transaction ||
+                in.transaction->data.actionType != proto::TransactionUseItemActionType::BreakBlock)
                 return false;
             const auto& target = in.transaction->data.blockPosition;
             return target.x == at.x && target.y == at.y && target.z == at.z;
@@ -222,10 +227,11 @@ namespace perlite {
                     break;
                 case proto::Action::ContinueBreak:
                     lastActive = std::chrono::steady_clock::now();
-                    if (!creative && (!breaking.active || breaking.x != at.x || breaking.y != at.y ||
-                                      breaking.z != at.z))
+                    if (!creative &&
+                        (!breaking.active || breaking.x != at.x || breaking.y != at.y || breaking.z != at.z))
                         StartBreaking(at.x, at.y, at.z, action.face);
-                    if (!creative && breaking.active && breaking.x == at.x && breaking.y == at.y && breaking.z == at.z)
+                    if (!creative && breaking.active && breaking.x == at.x && breaking.y == at.y &&
+                        breaking.z == at.z)
                         PunchBlock(at.x, at.y, at.z, action.face);
                     break;
                 case proto::Action::AbortBreak:

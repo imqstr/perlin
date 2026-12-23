@@ -18,9 +18,15 @@ namespace perlite::vanilla {
             WorldRandom rng;
             Stream(uint64_t a, uint64_t b) : rng(MixStafford13(a), MixStafford13(b ^ kGolden64)) {}
 
-            int Below(int n) { return n <= 1 ? 0 : static_cast<int>(rng.NextDouble() * n); }
-            double Double() { return rng.NextDouble(); }
-            float Float() { return rng.NextFloat(); }
+            int Below(int n) {
+                return n <= 1 ? 0 : static_cast<int>(rng.NextDouble() * n);
+            }
+            double Double() {
+                return rng.NextDouble();
+            }
+            float Float() {
+                return rng.NextFloat();
+            }
         };
 
         int Draw(Stream& s, const DistDef& d, bool inclusive) {
