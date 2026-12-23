@@ -3,8 +3,9 @@
 
 #include "world/level/block/BlockPalette.hpp"
 
-#include <cstdlib>
 #include <algorithm>
+#include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <set>
@@ -119,20 +120,6 @@ namespace perlin::entity {
                     layers = {{"mr", 6}, {"bs", 7}, {"cs", 8}, {"bo", 7},
                               {"ms", 0}, {"hh", 7}, {"mc", 7}, {"bo", 0}};
                 }
-            } else if (const char* forced = std::getenv("PERLIN_PREVIEW_BANNER")) {
-                std::string spec = forced;
-                size_t at = 0;
-                bool first = true;
-                while (at <= spec.size()) {
-                    const size_t end = std::min(spec.find(';', at), spec.size());
-                    const std::string part = spec.substr(at, end - at);
-                    if (first)
-                        base = std::atoi(part.c_str());
-                    else if (const size_t colon = part.find(':'); colon != std::string::npos)
-                        layers.emplace_back(part.substr(0, colon), std::atoi(part.c_str() + colon + 1));
-                    first = false;
-                    at = end + 1;
-                }
             }
             d.color = 15 - std::clamp(base, 0, 15);
             for (const auto& [code, colour] : layers)
@@ -153,18 +140,72 @@ namespace perlin::entity {
                 return 0;
             }
         }
-    }
 
-    void BuildBlockEntityDraws(const std::vector<SpecialBlock>& specials, const BlockEntityStore& store,
-                               std::vector<BlockEntityDraw>& out) {
-        BlockPalette& palette = BlockPalette::Instance();
-        std::set<std::tuple<int, int, int>> beds;
-        const char* forced = std::getenv("PERLIN_PREVIEW_SIGNTEXT");
-        for (const SpecialBlock& s : specials) {
-            const std::string name = palette.Name(s.id);
-            const std::string shortName = name.starts_with("minecraft:") ? name.substr(10) : name;
-            BlockEntity be;
-            if (shortName == "bed") {
+        float CardinalYaw(const std::string& direction) {
+            return direction == "north"  ? 180.0f
+                   : direction == "west" ? 90.0f
+                   : direction == "east" ? 270.0f
+                                         : 0.0f;
+        }
+
+        using Model = BlockEntityModel;
+
+        struct BlockEntityLook {
+            enum class Kind : uint8_t { Bed, Chest, Banner, Skull, Statue, Conduit, Sign };
+            Kind kind = Kind::Sign;
+            Model model = Model::Chest;
+            std::optional<Model> doubled{};
+            bool wall = false, hanging = false;
+        };
+        using Kind = BlockEntityLook::Kind;
+
+        const std::unordered_map<std::string_view, BlockEntityLook> kLooks{
+            {"bed", {.kind = Kind::Bed}},
+            {"chest", {.kind = Kind::Chest, .model = Model::Chest, .doubled = Model::DoubleChest}},
+            {"trapped_chest",
+             {.kind = Kind::Chest, .model = Model::TrappedChest, .doubled = Model::DoubleTrappedChest}},
+            {"ender_chest", {.kind = Kind::Chest, .model = Model::EnderChest}},
+            {"standing_banner", {.kind = Kind::Banner, .model = Model::StandingBanner}},
+            {"wall_banner", {.kind = Kind::Banner, .model = Model::WallBanner, .wall = true}},
+            {"conduit", {.kind = Kind::Conduit, .model = Model::Conduit}},
+            {"skeleton_skull", {.kind = Kind::Skull, .model = Model::SkeletonSkull}},
+            {"wither_skeleton_skull", {.kind = Kind::Skull, .model = Model::WitherSkeletonSkull}},
+            {"zombie_head", {.kind = Kind::Skull, .model = Model::ZombieHead}},
+            {"player_head", {.kind = Kind::Skull, .model = Model::PlayerHead}},
+            {"creeper_head", {.kind = Kind::Skull, .model = Model::CreeperHead}},
+            {"dragon_head", {.kind = Kind::Skull, .model = Model::DragonHead}},
+            {"piglin_head", {.kind = Kind::Skull, .model = Model::PiglinHead}},
+        };
+
+        Model Oxidized(Model fresh, std::string_view name) {
+            const int stage = name.contains("oxidized")    ? 3
+                              : name.contains("weathered") ? 2
+                              : name.contains("exposed")   ? 1
+                                                           : 0;
+            return static_cast<Model>(static_cast<int>(fresh) + stage);
+        }
+
+        BlockEntityLook LookOf(std::string_view name) {
+            if (name.starts_with("minecraft:"))
+                name.remove_prefix(10);
+            if (const auto known = kLooks.find(name); known != kLooks.end())
+                return known->second;
+            if (name.ends_with("copper_chest"))
+                return {.kind = Kind::Chest,
+                        .model = Oxidized(Model::CopperChest, name),
+                        .doubled = Oxidized(Model::DoubleCopperChest, name)};
+            if (name.contains("copper_golem_statue"))
+                return {.kind = Kind::Statue, .model = Oxidized(Model::CopperGolem, name)};
+            return {.wall = name.contains("wall_sign"), .hanging = name.contains("hanging_sign")};
+        }
+
+        struct BlockEntityPlacer {
+            const BlockEntityStore& store;
+            const BlockPalette& palette;
+            std::set<std::tuple<int, int, int>> beds{};
+
+            // Each function returns false when another block draws this one.
+            bool Bed(const SpecialBlock& s, BlockEntityDraw& d) {
                 const int direction = palette.StateInt(s.id, "direction", 0);
                 const bool head = palette.StateInt(s.id, "head_piece_bit", 0) != 0;
                 int dx = 0, dz = 0;
@@ -172,184 +213,134 @@ namespace perlin::entity {
                 const int fx = head ? s.x - dx : s.x, fz = head ? s.z - dz : s.z;
                 const int ox = head ? fx : fx + dx, oz = head ? fz : fz + dz;
                 if (!beds.emplace(fx, s.y, fz).second)
-                    continue;
-                BlockEntityDraw d;
+                    return false;
                 d.kind = BlockEntityDraw::Kind::Bed;
-                d.origin = {static_cast<double>(fx), static_cast<double>(s.y), static_cast<double>(fz)};
+                d.origin = glm::dvec3(fx, s.y, fz);
                 d.yaw = BedYaw(direction + 2);
+                BlockEntity be;
                 int color = -1;
                 if (store.Get(s.x, s.y, s.z, be))
                     color = be.color;
                 if (color < 0 && store.Get(ox, s.y, oz, be))
                     color = be.color;
                 d.color = color < 0 ? 14 : color;
-                out.push_back(std::move(d));
-                continue;
+                return true;
             }
-            if (shortName == "chest" || shortName == "trapped_chest" || shortName == "ender_chest" ||
-                shortName.ends_with("copper_chest")) {
+
+            bool Chest(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
                 std::string dir = palette.StateString(s.id, "minecraft:cardinal_direction", "");
                 if (dir.empty()) {
                     static const char* const kFacing[] = {"south", "south", "north", "south", "west", "east"};
                     dir = kFacing[std::clamp(palette.StateInt(s.id, "facing_direction", 3), 0, 5)];
                 }
-                BlockEntityDraw d;
-                d.kind = BlockEntityDraw::Kind::Skull;
-                d.origin = {static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.z)};
-                d.yaw = dir == "north" ? 180.0f : dir == "west" ? 90.0f : dir == "east" ? 270.0f : 0.0f;
-                const int rx = dir == "south"   ? 1
-                               : dir == "north" ? -1
-                                                : 0,
-                          rz = dir == "west"   ? 1
-                               : dir == "east" ? -1
-                                               : 0;
-                const bool gallery = std::getenv("PERLIN_PREVIEW_GALLERY") != nullptr;
+                d.yaw = CardinalYaw(dir);
+                const int rx = dir == "south" ? 1 : dir == "north" ? -1 : 0;
+                const int rz = dir == "west" ? 1 : dir == "east" ? -1 : 0;
                 const auto pairedWith = [&](int ox, int oz) {
                     BlockEntity other;
-                    if (store.Get(ox, s.y, oz, other) && other.paired)
-                        return other.pairX == s.x && other.pairZ == s.z;
-                    if (!gallery)
-                        return false;
-                    for (const SpecialBlock& o : specials)
-                        if (o.x == ox && o.y == s.y && o.z == oz && o.id == s.id)
-                            return true;
-                    return false;
+                    return store.Get(ox, s.y, oz, other) && other.paired && other.pairX == s.x &&
+                           other.pairZ == s.z;
                 };
-                int side = 0;
+                BlockEntity be;
+                bool left = false, right = false;
                 if (store.Get(s.x, s.y, s.z, be) && be.paired) {
-                    side = be.pairX == s.x + rx && be.pairZ == s.z + rz   ? 1
-                           : be.pairX == s.x - rx && be.pairZ == s.z - rz ? -1
-                                                                          : 0;
-                } else if (pairedWith(s.x - rx, s.z - rz)) {
-                    side = -1;
-                } else if (pairedWith(s.x + rx, s.z + rz)) {
-                    side = 1;
+                    right = be.pairX == s.x + rx && be.pairZ == s.z + rz;
+                    left = !right && be.pairX == s.x - rx && be.pairZ == s.z - rz;
+                } else {
+                    left = pairedWith(s.x - rx, s.z - rz);
+                    right = !left && pairedWith(s.x + rx, s.z + rz);
                 }
-                if (side < 0)
-                    continue;
-                bool large = side > 0;
-                const int px = s.x + rx, pz = s.z + rz;
-                const bool ender = shortName == "ender_chest", trapped = shortName == "trapped_chest";
-                const int copper = shortName.contains("oxidized")        ? 4
-                                   : shortName.contains("weathered")     ? 3
-                                   : shortName.contains("exposed")       ? 2
-                                   : shortName.ends_with("copper_chest") ? 1
-                                                                         : 0;
-                if (ender)
-                    large = false;
-                if (large)
-                    d.skull = 21 + (copper ? 1 + copper : trapped ? 1 : 0);
-                else
-                    d.skull = 14 + (copper ? 2 + copper : ender ? 2 : trapped ? 1 : 0);
+                if (left)
+                    return false;
+                const bool large = right && look.doubled;
+                d.model = large ? *look.doubled : look.model;
                 d.lid = store.LidOpenness(s.x, s.y, s.z);
                 if (large)
-                    d.lid = std::max(d.lid, store.LidOpenness(px, s.y, pz));
-                if (const char* forcedLid = std::getenv("PERLIN_PREVIEW_LID"))
-                    d.lid = static_cast<float>(std::atof(forcedLid));
-                out.push_back(std::move(d));
-                continue;
+                    d.lid = std::max(d.lid, store.LidOpenness(s.x + rx, s.y, s.z + rz));
+                return true;
             }
-            static const char* const kSkulls[] = {"skeleton_skull", "wither_skeleton_skull", "zombie_head",
-                                                  "player_head",    "creeper_head",          "dragon_head",
-                                                  "piglin_head"};
-            int skull = -1;
-            for (int k = 0; k < 7; k++)
-                if (shortName == kSkulls[k])
-                    skull = k;
-            if (shortName == "standing_banner" || shortName == "wall_banner") {
-                BlockEntityDraw d;
-                d.kind = BlockEntityDraw::Kind::Skull;
-                d.origin = {static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.z)};
-                if (shortName == "wall_banner") {
-                    d.skull = 13;
-                    d.yaw = FacingYaw(palette.StateInt(s.id, "facing_direction", 3));
-                } else {
-                    d.skull = 12;
-                    d.yaw =
-                        static_cast<float>(palette.StateInt(s.id, "ground_sign_direction", 0) % 16) * 22.5f;
-                }
-                const bool has = store.Get(s.x, s.y, s.z, be);
-                BannerLayers(has ? &be : nullptr, d);
-                out.push_back(std::move(d));
-                continue;
+
+            void Banner(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
+                d.yaw =
+                    look.wall
+                        ? FacingYaw(palette.StateInt(s.id, "facing_direction", 3))
+                        : static_cast<float>(palette.StateInt(s.id, "ground_sign_direction", 0) % 16) * 22.5f;
+                BlockEntity be;
+                BannerLayers(store.Get(s.x, s.y, s.z, be) ? &be : nullptr, d);
             }
-            if (shortName == "conduit") {
-                BlockEntityDraw d;
-                d.kind = BlockEntityDraw::Kind::Skull;
-                d.skull = 11;
-                d.origin = {static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.z)};
-                out.push_back(std::move(d));
-                continue;
-            }
-            if (shortName.contains("copper_golem_statue")) {
-                const int level = shortName.contains("oxidized")    ? 3
-                                  : shortName.contains("weathered") ? 2
-                                  : shortName.contains("exposed")   ? 1
-                                                                    : 0;
-                BlockEntityDraw d;
-                d.kind = BlockEntityDraw::Kind::Skull;
-                d.skull = 7 + level;
-                d.origin = {static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.z)};
-                const std::string dir = palette.StateString(s.id, "minecraft:cardinal_direction", "south");
-                d.yaw = dir == "west" ? 90.0f : dir == "north" ? 180.0f : dir == "east" ? 270.0f : 0.0f;
-                out.push_back(std::move(d));
-                continue;
-            }
-            if (skull >= 0) {
-                BlockEntityDraw d;
-                d.kind = BlockEntityDraw::Kind::Skull;
-                d.skull = skull;
+
+            void Skull(const SpecialBlock& s, BlockEntityDraw& d) const {
+                BlockEntity be;
                 const bool hasData = store.Get(s.x, s.y, s.z, be);
-                if (hasData && be.skullType >= 0 && be.skullType <= 6)
-                    d.skull = be.skullType;
-                if (hasData && d.skull == 3)
+                if (hasData && be.skullType >= 0 && be.skullType <= static_cast<int>(Model::PiglinHead))
+                    d.model = static_cast<Model>(be.skullType);
+                if (hasData && d.model == Model::PlayerHead)
                     d.headTexture = be.headTexture;
-                d.origin = {static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.z)};
                 const int facing = palette.StateInt(s.id, "facing_direction", 1);
-                if (facing >= 2 && facing <= 5) {
-                    d.onWall = true;
+                d.onWall = facing >= 2 && facing <= 5;
+                d.yaw = d.onWall ? FacingYaw(facing) : hasData ? be.rotation : 0.0f;
+            }
+
+            bool Sign(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) const {
+                BlockEntity be;
+                if (!store.Get(s.x, s.y, s.z, be) || (be.front.text.empty() && be.back.text.empty()))
+                    return false;
+                d.kind = BlockEntityDraw::Kind::Sign;
+                d.front = be.front.text;
+                d.back = be.back.text;
+                d.frontColor = be.front.color;
+                d.backColor = be.back.color;
+                d.frontGlow = be.front.glow;
+                d.backGlow = be.back.glow;
+                d.wall = look.wall;
+                d.hanging = !look.wall && look.hanging;
+                const int facing = palette.StateInt(s.id, "facing_direction", 2);
+                const bool hangs = d.hanging && palette.StateInt(s.id, "hanging", 0) != 0;
+                if (d.wall || (d.hanging && !hangs)) {
                     d.yaw = FacingYaw(facing);
+                } else if (hangs && palette.StateInt(s.id, "attached_bit", 0) == 0) {
+                    d.yaw = SignModelYaw(FacingToGround(facing));
                 } else {
-                    d.yaw = hasData ? be.rotation : 0.0f;
+                    d.yaw = SignModelYaw(palette.StateInt(s.id, "ground_sign_direction", 0));
                 }
-                out.push_back(std::move(d));
-                continue;
+                return true;
             }
+
+            bool Place(const SpecialBlock& s, const BlockEntityLook& look, BlockEntityDraw& d) {
+                d.kind = BlockEntityDraw::Kind::Model;
+                d.model = look.model;
+                d.origin = glm::dvec3(s.x, s.y, s.z);
+                switch (look.kind) {
+                case Kind::Bed:
+                    return Bed(s, d);
+                case Kind::Chest:
+                    return Chest(s, look, d);
+                case Kind::Banner:
+                    Banner(s, look, d);
+                    return true;
+                case Kind::Skull:
+                    Skull(s, d);
+                    return true;
+                case Kind::Statue:
+                    d.yaw = CardinalYaw(palette.StateString(s.id, "minecraft:cardinal_direction", "south"));
+                    return true;
+                case Kind::Conduit:
+                    return true;
+                case Kind::Sign:
+                    return Sign(s, look, d);
+                }
+                return false;
+            }
+        };
+    }
+
+    void BuildBlockEntityDraws(const std::vector<SpecialBlock>& specials, const BlockEntityStore& store,
+                               const BlockPalette& palette, std::vector<BlockEntityDraw>& out) {
+        BlockEntityPlacer placer{store, palette};
+        for (const SpecialBlock& s : specials) {
             BlockEntityDraw d;
-            d.kind = BlockEntityDraw::Kind::Sign;
-            d.origin = {static_cast<double>(s.x), static_cast<double>(s.y), static_cast<double>(s.z)};
-            const bool wall = shortName.contains("wall_sign");
-            const bool hangingSign = shortName.contains("hanging_sign");
-            if (!store.Get(s.x, s.y, s.z, be) && !forced)
-                continue;
-            if (forced && be.front.text.empty())
-                be.front.text = forced;
-            if (be.front.text.empty() && be.back.text.empty())
-                continue;
-            d.front = be.front.text;
-            d.back = be.back.text;
-            d.frontColor = be.front.color;
-            d.backColor = be.back.color;
-            d.frontGlow = be.front.glow;
-            d.backGlow = be.back.glow;
-            const int facing = palette.StateInt(s.id, "facing_direction", 2);
-            if (wall) {
-                d.wall = true;
-                d.yaw = FacingYaw(facing);
-            } else if (hangingSign) {
-                d.hanging = true;
-                const bool hangs = palette.StateInt(s.id, "hanging", 0) != 0;
-                if (hangs) {
-                    const bool attached = palette.StateInt(s.id, "attached_bit", 0) != 0;
-                    const int k = attached ? palette.StateInt(s.id, "ground_sign_direction", 0) % 16
-                                           : FacingToGround(facing);
-                    d.yaw = SignModelYaw(k);
-                } else
-                    d.yaw = FacingYaw(facing);
-            } else {
-                d.yaw = SignModelYaw(palette.StateInt(s.id, "ground_sign_direction", 0));
-            }
-            out.push_back(std::move(d));
+            if (placer.Place(s, LookOf(palette.Name(s.id)), d))
+                out.push_back(std::move(d));
         }
     }
 }

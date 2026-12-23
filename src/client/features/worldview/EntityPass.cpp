@@ -666,7 +666,7 @@ namespace perlin::worldview {
                 levelRenderer->CollectSpecials(camera.x, camera.z, 64.0f, specialBlocks);
                 static const BlockEntityStore emptyStore;
                 entity::BuildBlockEntityDraws(specialBlocks, live ? live->BlockEntities() : emptyStore,
-                                              blockEntityDraws);
+                                              blockPalette, blockEntityDraws);
                 entityRenderer.RenderBlockEntities(blockEntityDraws, ein);
             }
             // Opaque block entities must write depth before the damage overlay.

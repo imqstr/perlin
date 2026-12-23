@@ -407,8 +407,8 @@ namespace perlin::entity::orig {
                 emitPiece(kHead, 3, -1.0f);
                 continue;
             }
-            if (d.kind == BlockEntityDraw::Kind::Skull) {
-                const SkullModelDef& def = SkullModelFor(d.skull);
+            if (d.kind == BlockEntityDraw::Kind::Model) {
+                const SkullModelDef& def = SkullModelFor(static_cast<int>(d.model));
                 const bool banner = def.flagPart >= 0;
                 glm::mat4 place =
                     glm::translate(glm::mat4(1.0f), base + glm::vec3(0.5f, d.onWall ? 0.25f : 0.0f, 0.5f));
@@ -604,10 +604,10 @@ namespace {
 
     void CheckChestCracks() {
         pe::BlockEntityDraw chest;
-        chest.kind = pe::BlockEntityDraw::Kind::Skull;
+        chest.kind = pe::BlockEntityDraw::Kind::Model;
         const glm::ivec3 pos(128, 64, -32);
         chest.origin = pos;
-        chest.skull = 14;
+        chest.model = pe::BlockEntityModel::Chest;
         pe::MeshBatch closed, open, adjacent;
         if (!pe::BuildChestCrackMesh({chest}, pos, closed) || closed.vertices.size() != 72 ||
             pe::BuildChestCrackMesh({chest}, pos + glm::ivec3(1, 0, 0), adjacent))
@@ -621,11 +621,11 @@ namespace {
                 if (open.vertices[i].u != closed.vertices[i].u || open.vertices[i].v != closed.vertices[i].v)
                     Fail("cracks move with the lid", 0);
 
-        chest.skull = 21;
+        chest.model = pe::BlockEntityModel::DoubleChest;
         chest.lid = 0;
         int direction = 0;
-        for (glm::ivec3 step : {glm::ivec3(1, 0, 0), glm::ivec3(0, 0, 1),
-                                glm::ivec3(-1, 0, 0), glm::ivec3(0, 0, -1)}) {
+        for (glm::ivec3 step :
+             {glm::ivec3(1, 0, 0), glm::ivec3(0, 0, 1), glm::ivec3(-1, 0, 0), glm::ivec3(0, 0, -1)}) {
             chest.yaw = 90.0f * direction++;
             for (const auto& target : {pos, pos + step}) {
                 pe::MeshBatch half;
@@ -661,10 +661,43 @@ namespace {
                                         : pieces[g() % (sizeof(pieces) / sizeof(*pieces))];
         return s;
     }
+
+    void CheckBlockNames() {
+        using Model = pe::BlockEntityModel;
+        for (const auto& [model, name] :
+             {std::pair{Model::WitherSkeletonSkull, "minecraft:wither_skeleton_skull"},
+              std::pair{Model::SkeletonSkull, "minecraft:skeleton_skull"},
+              std::pair{Model::ZombieHead, "minecraft:zombie_head"},
+              std::pair{Model::PlayerHead, "minecraft:player_head"},
+              std::pair{Model::CreeperHead, "minecraft:creeper_head"},
+              std::pair{Model::DragonHead, "minecraft:dragon_head"},
+              std::pair{Model::PiglinHead, "minecraft:piglin_head"},
+              std::pair{Model::Conduit, "minecraft:player_head"},
+              std::pair{Model::CopperGolem, "minecraft:player_head"},
+              std::pair{Model::StandingBanner, "minecraft:white_banner"},
+              std::pair{Model::WallBanner, "minecraft:white_banner"},
+              std::pair{Model::EnderChest, "minecraft:ender_chest"},
+              std::pair{Model::TrappedChest, "minecraft:trapped_chest"},
+              std::pair{Model::DoubleTrappedChest, "minecraft:trapped_chest"},
+              std::pair{Model::Chest, "minecraft:chest"},
+              std::pair{Model::DoubleOxidizedCopperChest, "minecraft:chest"}}) {
+            pe::BlockEntityDraw draw;
+            draw.kind = pe::BlockEntityDraw::Kind::Model;
+            draw.model = model;
+            draw.patterns = {{"textures/entity/banner/banner_cross", 3}};
+            const auto batches = pe::BuildBlockEntityBatches({draw}, {});
+            if (batches.models.empty())
+                Fail("block model without a batch", static_cast<int>(model));
+            for (const auto& [texture, batch] : batches.models)
+                if (std::string_view(batch.block) != name)
+                    Fail("block name for shader packs", static_cast<int>(model));
+        }
+    }
 }
 
 int main() {
     CheckChestCracks();
+    CheckBlockNames();
     perlin::ui::McFont::Instance().UseBuiltin();
     long compared = 0, nonEmptyBeds = 0, nonEmptySkulls = 0, nonEmptyText = 0;
     for (int seed = 1; seed <= 400; seed++) {
@@ -682,7 +715,7 @@ int main() {
             d.origin = glm::floor(d.origin);
             d.yaw = static_cast<float>((g() % 16) * 22.5);
             d.color = static_cast<int>(g() % 20) - 2;
-            d.skull = static_cast<int>(g() % 12);
+            d.model = static_cast<pe::BlockEntityModel>(g() % 27);
             d.onWall = g() & 1;
             d.lid = rf(0, 1);
             d.hanging = (g() % 4) == 0;
@@ -755,11 +788,11 @@ int main() {
                 }
             }
             {
-                if (want.skulls.size() != got.skulls.size())
+                if (want.skulls.size() != got.models.size())
                     Fail("skull count", seed);
                 auto wi = want.skulls.begin();
-                auto gi = got.skulls.begin();
-                for (; wi != want.skulls.end() && gi != got.skulls.end(); ++wi, ++gi) {
+                auto gi = got.models.begin();
+                for (; wi != want.skulls.end() && gi != got.models.end(); ++wi, ++gi) {
                     if (wi->first != gi->first)
                         Fail("skull key", seed);
                     if (wi->second.overlay != gi->second.overlay)
@@ -818,9 +851,7 @@ int main() {
     }
     if (std::string(pe::BedBlockName(0)) != "minecraft:white_bed" ||
         std::string(pe::BedBlockName(15)) != "minecraft:black_bed" ||
-        pe::BedTextureName(8) != "bed_silver.png" ||
-        std::string(pe::SkullBlockName("textures/entity/zombie/zombie")) != "minecraft:zombie_head" ||
-        std::string(pe::SkullBlockName("x_ender_chest")) != "minecraft:ender_chest")
+        pe::BedTextureName(8) != "bed_silver.png")
         Fail("name helpers", 0);
     std::printf(
         "block_entity_meshes_difftest: %ld scenes compared, nonEmpty beds=%ld skulls=%ld text=%ld, failures=%d\n",

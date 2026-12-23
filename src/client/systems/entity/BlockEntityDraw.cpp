@@ -426,12 +426,12 @@ namespace perlin::entity {
                 draw.vertexLight = batch.light.data();
             renderer->UiSubmit(UiLayer::World, draw);
         };
-        for (auto& [texture, batch] : batches.skulls)
+        for (auto& [texture, batch] : batches.models)
             if (!batch.overlay)
-                submit(batch, TextureByPath(texture), 0.1f, SkullBlockName(texture));
-        for (auto& [texture, batch] : batches.skulls)
+                submit(batch, TextureByPath(texture), 0.1f, batch.block);
+        for (auto& [texture, batch] : batches.models)
             if (batch.overlay)
-                submit(batch, TextureByPath(texture), -1.0f, SkullBlockName(texture));
+                submit(batch, TextureByPath(texture), -1.0f, batch.block);
         for (auto& [color, batch] : batches.beds)
             submit(batch, TextureByPath(BedTextureName(color)), 0.0f, BedBlockName(color));
         submit(batches.text, fontTexture, 0.1f, "minecraft:oak_sign", true);

@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <thread>
+#include <tuple>
 using namespace perlin;
 static void Check(bool ok, const char* why) {
     if (!ok) {
@@ -256,6 +257,71 @@ static void TestLocalProperties() {
     Check(!local.props.contains("test:word"), "world clear should discard the local properties");
 }
 
+static void TestBlockEntityDraws() {
+    using entity::BlockEntityDraw;
+    using entity::BlockEntityModel;
+    using State = BlockPalette::StateValue;
+    auto& palette = BlockPalette::Instance();
+    const auto block = [&](const std::string& name, std::vector<std::pair<std::string, State>> states = {}) {
+        const auto hash = BlockPalette::HashState(name, states);
+        palette.LearnState(hash, name, states);
+        return palette.Intern(hash);
+    };
+    const auto put = [](BlockEntityStore& store, int x, const char* text) {
+        json::Value nbt;
+        std::string error;
+        Check(json::Value::Parse(text, nbt, error), "invalid block entity fixture");
+        store.Set(x, 60, 0, nbt);
+    };
+    const auto draw = [&](const BlockEntityStore& store, const std::vector<SpecialBlock>& blocks) {
+        std::vector<BlockEntityDraw> draws;
+        entity::BuildBlockEntityDraws(blocks, store, palette, draws);
+        return draws;
+    };
+    const std::vector<std::pair<std::string, State>> south{
+        {"minecraft:cardinal_direction", {State::String, 0, "south"}}};
+
+    for (const auto& [name, single, doubled] :
+         {std::tuple{"minecraft:chest", BlockEntityModel::Chest, BlockEntityModel::DoubleChest},
+          std::tuple{"minecraft:trapped_chest", BlockEntityModel::TrappedChest,
+                     BlockEntityModel::DoubleTrappedChest},
+          std::tuple{"minecraft:waxed_weathered_copper_chest", BlockEntityModel::WeatheredCopperChest,
+                     BlockEntityModel::DoubleWeatheredCopperChest}}) {
+        const auto id = block(name, south);
+        const std::vector<SpecialBlock> pair{{0, 60, 0, id}, {1, 60, 0, id}};
+        BlockEntityStore store;
+        const auto apart = draw(store, pair);
+        Check(apart.size() == 2 && apart[0].model == single && apart[1].model == single,
+              "adjacent chests stay single until the server pairs them");
+        put(store, 1, R"({"id":"Chest","pairx":0,"pairz":0})");
+        const auto joined = draw(store, pair);
+        Check(joined.size() == 1 && joined[0].model == doubled && joined[0].origin.x == 0,
+              "one half draws a paired chest");
+    }
+
+    BlockEntityStore store;
+    const auto skull = block("minecraft:skeleton_skull"), sign = block("minecraft:oak_hanging_sign"),
+               banner = block("minecraft:standing_banner"),
+               statue = block("minecraft:waxed_oxidized_copper_golem_statue", south);
+    Check(draw(store, {{0, 60, 0, sign}}).empty(), "a sign without text needs no mesh");
+    put(store, 0, R"({"id":"Sign","FrontText":{"Text":"front"}})");
+    put(store, 1, R"({"id":"Skull","SkullType":5})");
+    put(store, 2,
+        R"({"id":"Banner","Base":1,"Patterns":[{"Pattern":"bs","Color":3},{"Pattern":"?","Color":4}]})");
+    const auto draws =
+        draw(store, {{0, 60, 0, sign}, {1, 60, 0, skull}, {2, 60, 0, banner}, {3, 60, 0, statue}});
+    Check(draws.size() == 4 && draws[0].kind == BlockEntityDraw::Kind::Sign && draws[0].hanging &&
+              draws[0].front == "front",
+          "hanging sign text");
+    Check(draws[1].model == BlockEntityModel::DragonHead, "the server's skull type wins over the block");
+    Check(draws[2].model == BlockEntityModel::StandingBanner && draws[2].color == 14 &&
+              draws[2].patterns.size() == 1 &&
+              draws[2].patterns[0] ==
+                  std::pair{std::string("textures/entity/banner/banner_stripe_bottom"), 12},
+          "banner base and known patterns");
+    Check(draws[3].model == BlockEntityModel::OxidizedCopperGolem, "waxed statues keep their oxidation");
+}
+
 static void TestPersonaFace() {
     entity::PersonaAnimation animation;
     entity::PersonaFace face;
@@ -272,6 +338,7 @@ static void TestPersonaFace() {
 
 int main() {
     TestPersonaFace();
+    TestBlockEntityDraws();
     TestLocalProperties();
     entity::EntityRenderer::FrameIn frame;
     constexpr float layerColor[4] = {0.5f, 0.25f, 0.125f, 0.6f};
@@ -504,7 +571,7 @@ int main() {
     Check(store.Get(1, 61, 1, chest) && chest.customName.empty(), "replacement chest kept a stale name");
     std::vector<SpecialBlock> specials = {{0, 61, 0, foot}, {0, 61, 1, head}, {0, 317, 1, foot}};
     std::vector<entity::BlockEntityDraw> draws;
-    entity::BuildBlockEntityDraws(specials, store, draws);
+    entity::BuildBlockEntityDraws(specials, store, palette, draws);
     Check(draws.size() == 2, "bed halves duplicated or different beds collided");
     Check(draws.front().color == 3, "bed head colour was lost");
     std::cout << "entity render regressions passed\n";

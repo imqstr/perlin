@@ -60,26 +60,29 @@ namespace perlin::entity {
             std::vector<SkullBox> boxes;
             int flagPart = -1;
             int lidPart = -1;
+            const char* block = "minecraft:player_head";
         };
 
-        const SkullModelDef& SkullModelFor(int kind) {
+        const SkullModelDef& SkullModelFor(BlockEntityModel model) {
             static const std::vector<SkullModelDef> models = [] {
                 std::vector<SkullModelDef> m(7);
-                const auto plain = [](const char* tex, float tw, float th, bool hat) {
+                const auto plain = [](const char* block, const char* tex, float tw, float th, bool hat) {
                     SkullModelDef d{tex,
                                     tw,
                                     th,
                                     {{-1, glm::vec3(0.0f), glm::vec3(0.0f), 1.0f}},
                                     {{0, -4, -8, -4, 8, 8, 8, 0, 0, 0, false}}};
+                    d.block = block;
                     if (hat)
                         d.boxes.push_back({0, -4, -8, -4, 8, 8, 8, 32, 0, 0.25f, false});
                     return d;
                 };
-                m[0] = plain("textures/entity/skeleton/skeleton", 64, 32, false);
-                m[1] = plain("textures/entity/skeleton/wither_skeleton", 64, 32, false);
-                m[2] = plain("textures/entity/zombie/zombie", 64, 32, true);
-                m[3] = plain("textures/entity/steve", 64, 64, true);
-                m[4] = plain("textures/entity/creeper/creeper", 64, 32, false);
+                m[0] = plain("minecraft:skeleton_skull", "textures/entity/skeleton/skeleton", 64, 32, false);
+                m[1] = plain("minecraft:wither_skeleton_skull", "textures/entity/skeleton/wither_skeleton",
+                             64, 32, false);
+                m[2] = plain("minecraft:zombie_head", "textures/entity/zombie/zombie", 64, 32, true);
+                m[3] = plain("minecraft:player_head", "textures/entity/steve", 64, 64, true);
+                m[4] = plain("minecraft:creeper_head", "textures/entity/creeper/creeper", 64, 32, false);
                 m[5] = SkullModelDef{"textures/entity/dragon/dragon",
                                      256,
                                      256,
@@ -92,6 +95,7 @@ namespace perlin::entity {
                                       {0, 3, -12, -4, 2, 4, 6, 0, 0, 0, false},
                                       {0, 3, -3, -22, 2, 2, 4, 112, 0, 0, false},
                                       {1, -6, 0, -16, 12, 4, 16, 176, 65, 0, false}}};
+                m[5].block = "minecraft:dragon_head";
                 m[6] = SkullModelDef{"textures/entity/piglin/piglin",
                                      64,
                                      64,
@@ -104,6 +108,7 @@ namespace perlin::entity {
                                       {0, -3, -2, -5, 1, 2, 1, 2, 0, 0, false},
                                       {1, 0, 0, -2, 1, 5, 4, 51, 6, 0, false},
                                       {2, -1, 0, -2, 1, 5, 4, 39, 6, 0, false}}};
+                m[6].block = "minecraft:piglin_head";
                 static const char* const kCopper[] = {"textures/entity/copper_golem/copper_golem",
                                                       "textures/entity/copper_golem/copper_golem_exposed",
                                                       "textures/entity/copper_golem/copper_golem_weathered",
@@ -149,6 +154,8 @@ namespace perlin::entity {
                                           {{0, -10, -20.5f, 9.5f, 20, 2, 2, 0, 42, 0, false},
                                            {1, -10, 0, -2, 20, 40, 1, 0, 0, 0, false}},
                                           1});
+                for (const auto banner : {BlockEntityModel::StandingBanner, BlockEntityModel::WallBanner})
+                    m[static_cast<size_t>(banner)].block = "minecraft:white_banner";
                 const auto chest = [](const char* tex, bool large) {
                     const float w = large ? 30.0f : 14.0f;
                     SkullModelDef d{tex,
@@ -160,6 +167,7 @@ namespace perlin::entity {
                                      {1, 0, -5, -14, w, 5, 14, 0, 0, 0, false},
                                      {1, large ? 14.0f : 6.0f, -2, -15, 2, 4, 1, 0, 0, 0, false}}};
                     d.lidPart = 1;
+                    d.block = "minecraft:chest";
                     return d;
                 };
                 for (const char* tex :
@@ -175,9 +183,13 @@ namespace perlin::entity {
                       "textures/entity/chest/copper_weathered_double",
                       "textures/entity/chest/copper_oxidized_double"})
                     m.push_back(chest(tex, true));
+                m[static_cast<size_t>(BlockEntityModel::EnderChest)].block = "minecraft:ender_chest";
+                for (const auto trapped :
+                     {BlockEntityModel::TrappedChest, BlockEntityModel::DoubleTrappedChest})
+                    m[static_cast<size_t>(trapped)].block = "minecraft:trapped_chest";
                 return m;
             }();
-            return models[static_cast<size_t>(std::clamp(kind, 0, static_cast<int>(models.size()) - 1))];
+            return models[static_cast<size_t>(model)];
         }
 
         glm::mat4 SkullPartMatrix(const SkullModelDef& def, int part, float flagXRot = 0.0f) {
@@ -349,10 +361,10 @@ namespace perlin::entity {
             return place;
         }
 
-        void EmitSkull(std::map<std::string, OverlayMeshBatch>& skulls, const BlockEntityDraw& d,
+        void EmitModel(std::map<std::string, OverlayMeshBatch>& models, const BlockEntityDraw& d,
                        const Placement& at, const glm::vec3& light, bool packLit, double worldTicks) {
             const glm::vec3& base = at.base;
-            const SkullModelDef& def = SkullModelFor(d.skull);
+            const SkullModelDef& def = SkullModelFor(d.model);
             const bool banner = def.flagPart >= 0;
             const glm::mat4 place = SkullPlacement(d, base);
             float flagXRot = 0.0f;
@@ -404,9 +416,11 @@ namespace perlin::entity {
                                  static_cast<float>((rgb >> 8) & 0xFF), static_cast<float>(rgb & 0xFF)) /
                        255.0f;
             };
-            const std::string texture = d.skull == 3 && !d.headTexture.empty()
-                                            ? "profile-head:" + d.headTexture : def.texture;
-            OverlayMeshBatch& batch = skulls[texture];
+            const std::string texture = d.model == BlockEntityModel::PlayerHead && !d.headTexture.empty()
+                                            ? "profile-head:" + d.headTexture
+                                            : def.texture;
+            OverlayMeshBatch& batch = models[texture];
+            batch.block = def.block;
             for (const SkullBox& b : def.boxes)
                 emitBox(batch, b, 0.0f,
                         banner && b.part == def.flagPart ? dyeTint(d.color) : glm::vec3(1.0f));
@@ -414,8 +428,9 @@ namespace perlin::entity {
                 int layer = 0;
                 for (const auto& [texture, dye] : d.patterns) {
                     layer++;
-                    OverlayMeshBatch& over = skulls[texture];
+                    OverlayMeshBatch& over = models[texture];
                     over.overlay = true;
+                    over.block = def.block;
                     for (const SkullBox& b : def.boxes)
                         if (b.part == def.flagPart)
                             emitBox(over, b, 0.004f * static_cast<float>(layer), dyeTint(dye));
@@ -529,12 +544,12 @@ namespace perlin::entity {
 
     bool BuildChestCrackMesh(const std::vector<BlockEntityDraw>& draws, glm::ivec3 target, MeshBatch& mesh) {
         for (const auto& d : draws) {
-            if (d.kind != BlockEntityDraw::Kind::Skull || d.origin.y != target.y)
+            if (d.kind != BlockEntityDraw::Kind::Model || d.origin.y != target.y)
                 continue;
             const auto delta = d.origin - glm::dvec3(target);
             if (std::abs(delta.x) + std::abs(delta.z) > 1)
                 continue;
-            const auto& def = SkullModelFor(d.skull);
+            const auto& def = SkullModelFor(d.model);
             if (def.lidPart < 0)
                 continue;
 
@@ -590,28 +605,6 @@ namespace perlin::entity {
             return true;
         }
         return false;
-    }
-
-    const char* SkullBlockName(const std::string& texture) {
-        if (texture.contains("banner"))
-            return "minecraft:white_banner";
-        if (texture.contains("wither"))
-            return "minecraft:wither_skeleton_skull";
-        if (texture.contains("skeleton"))
-            return "minecraft:skeleton_skull";
-        if (texture.contains("zombie"))
-            return "minecraft:zombie_head";
-        if (texture.contains("creeper"))
-            return "minecraft:creeper_head";
-        if (texture.contains("dragon"))
-            return "minecraft:dragon_head";
-        if (texture.contains("piglin"))
-            return "minecraft:piglin_head";
-        if (texture.contains("chest"))
-            return texture.contains("ender")
-                       ? "minecraft:ender_chest"
-                       : (texture.contains("trapped") ? "minecraft:trapped_chest" : "minecraft:chest");
-        return "minecraft:player_head";
     }
 
     const char* BedBlockName(int color) {
@@ -674,9 +667,9 @@ namespace perlin::entity {
                 sync(batch);
                 continue;
             }
-            if (d.kind == BlockEntityDraw::Kind::Skull) {
-                EmitSkull(out.skulls, d, at, light, scene.packLit, scene.worldTicks);
-                for (auto& [texture, batch] : out.skulls)
+            if (d.kind == BlockEntityDraw::Kind::Model) {
+                EmitModel(out.models, d, at, light, scene.packLit, scene.worldTicks);
+                for (auto& [texture, batch] : out.models)
                     sync(batch);
                 continue;
             }

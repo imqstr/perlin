@@ -5,7 +5,11 @@
 
 #include <vector>
 
+namespace perlin {
+    class BlockPalette;
+}
+
 namespace perlin::entity {
     void BuildBlockEntityDraws(const std::vector<SpecialBlock>& specials, const BlockEntityStore& store,
-                               std::vector<BlockEntityDraw>& out);
+                               const BlockPalette& palette, std::vector<BlockEntityDraw>& out);
 }

@@ -18,9 +18,40 @@ namespace perlin {
 }
 
 namespace perlin::entity {
+    // The skulls are in the order of the server's skull type, and each copper group by oxidation.
+    enum class BlockEntityModel : uint8_t {
+        SkeletonSkull,
+        WitherSkeletonSkull,
+        ZombieHead,
+        PlayerHead,
+        CreeperHead,
+        DragonHead,
+        PiglinHead,
+        CopperGolem,
+        ExposedCopperGolem,
+        WeatheredCopperGolem,
+        OxidizedCopperGolem,
+        Conduit,
+        StandingBanner,
+        WallBanner,
+        Chest,
+        TrappedChest,
+        EnderChest,
+        CopperChest,
+        ExposedCopperChest,
+        WeatheredCopperChest,
+        OxidizedCopperChest,
+        DoubleChest,
+        DoubleTrappedChest,
+        DoubleCopperChest,
+        DoubleExposedCopperChest,
+        DoubleWeatheredCopperChest,
+        DoubleOxidizedCopperChest
+    };
+
     struct BlockEntityDraw {
-        enum class Kind { Bed, Sign, Skull };
-        int skull = 0;
+        enum class Kind { Bed, Sign, Model };
+        BlockEntityModel model = BlockEntityModel::SkeletonSkull;
         std::vector<std::pair<std::string, int>> patterns;
         bool onWall = false;
         float lid = 0.0f;
@@ -44,11 +75,12 @@ namespace perlin::entity {
 
     struct OverlayMeshBatch : MeshBatch {
         bool overlay = false;
+        const char* block = "minecraft:player_head";
     };
 
     struct BlockEntityBatches {
         std::unordered_map<int, MeshBatch> beds;
-        std::map<std::string, OverlayMeshBatch> skulls;
+        std::map<std::string, OverlayMeshBatch> models;
         MeshBatch text;
     };
 
@@ -69,7 +101,6 @@ namespace perlin::entity {
     BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
                                                const BlockEntityScene& scene);
 
-    const char* SkullBlockName(const std::string& texture);
     const char* BedBlockName(int color);
     std::string BedTextureName(int color);
 }
