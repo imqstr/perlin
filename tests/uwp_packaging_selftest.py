@@ -4,7 +4,6 @@
 The CMake fixtures test dependency selection and error reporting only; they are
 not a simulation of DirectX or a substitute for a WindowsStore build.
 """
-import re
 import subprocess
 import sys
 import tempfile
@@ -115,9 +114,6 @@ print('8 actual CMake dependency-contract cases: passed; source checkout unchang
 
 # Check that the AppContainer compatibility include belongs only to LevelDB.
 # A real Windows SDK compile is still required to validate the API imports.
-protocol_match = re.search(r'set\(PERLIN_PROTOCOL_VERSION (\d+)\)', (root / 'cmake/PerlinProtocol.cmake').read_text())
-assert protocol_match, 'PERLIN_PROTOCOL_VERSION not found'
-protocol_version = protocol_match.group(1)
 with tempfile.TemporaryDirectory(prefix='perlin-leveldb-contract-') as temp:
     base = Path(temp)
     for xbox in (False, True):
@@ -135,22 +131,11 @@ with tempfile.TemporaryDirectory(prefix='perlin-leveldb-contract-') as temp:
                     'set_target_properties(other_dependency PROPERTIES LINKER_LANGUAGE CXX)\n')
         (dep / 'CMakeLists.txt').write_text(dep_code)
         (dep / 'dummy.cpp').write_text('int dummy() { return 0; }\n')
-        (dep / 'include/perlite').mkdir(parents=True)
-        (dep / 'include/perlite/perlite.h').write_text(
-            '#define PERLITE_NATIVE_GAMEPLAY_AND_HOST_PLUGINS 1\n'
-            '#define PERLITE_HAS_EMBEDDED_PAUSE 1\n')
-        # PerlinPerlite.cmake also reads the embedded server's login protocol and
-        # checks that Perlin has a codec for it, so give the fixture the current one.
-        (dep / 'src/network/session').mkdir(parents=True)
-        (dep / 'src/network/session/SessionInternal.hpp').write_text(
-            f'inline constexpr int kProtocol = {protocol_version};\n'
-            'inline constexpr const char* kGameVersion = "1.26.70";\n')
         # Stop before generation after exercising the actual target commands and
         # verifying properties; no compiler is needed for configure-only assertions.
         code = ('cmake_minimum_required(VERSION 3.28)\nproject(leveldb_contract LANGUAGES NONE)\n'
                 f'set(PERLIN_UWP {"ON" if xbox else "OFF"})\n'
-                f'set(PERLIN_PROTOCOL_VERSION {protocol_version})\n'
-                f'set(PERLITE_SOURCE_DIR "{dep.as_posix()}" CACHE PATH "")\n'
+                f'set(PERLITE_SOURCE_DIR "{dep.as_posix()}")\n'
                 f'include("{(root / "cmake/PerlinPerlite.cmake").as_posix()}")\n'
                 'get_target_property(opts leveldb COMPILE_OPTIONS)\n'
                 'get_target_property(libs leveldb LINK_LIBRARIES)\n'

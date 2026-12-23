@@ -21,7 +21,6 @@
 #include <random>
 
 namespace perlite {
-#if PERLITE_PERLIN_REV3
     namespace {
         using abi::Status;
         template <class T> using Result = abi::host::Result<T>;
@@ -463,13 +462,4 @@ namespace perlite {
                             MobsIn(d).Spawn(e.id, x + 0.5 + i % 2, y + 1, z + 0.5 + i / 2, false);
                     }
     }
-#else
-    // Before API revision 3 there are no content mods; the hooks do nothing.
-    struct Server::ContentState {};
-    void Server::EnsureContent() {}
-    void Server::AnnounceContent() {}
-    void Server::HookModChannel(Session&, const std::string&, const std::string&) {}
-    void Server::ContentOnNewChunk(int, ChunkPos, ChunkColumn&) {}
-    void Server::TickContentSpawns() {}
-#endif
 }

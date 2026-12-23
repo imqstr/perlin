@@ -7,6 +7,7 @@ Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src
 | Directory | What belongs here |
 | --- | --- |
 | [src](../src/) | Client, world simulation, networking, graphics and shared utilities. |
+| [perlite](../perlite/) | The Perlite server: its own sources, data, tests, tools and `CMakeLists.txt`. `cmake/PerlinPerlite.cmake` embeds it in the client for singleplayer. `cmake -S perlite` builds the standalone server. |
 | [platforms](../platforms/) | Platform entry projects, manifests, icons, installers and distribution assets. Android's Gradle project is in `platforms/android`. Web shell, loader and browser library live in `platforms/web`. Linux packaging includes `linux/appimage` and `linux/flatpak`. |
 | [resources](../resources/) | Files embedded by `cmake/PerlinEmbed.cmake`. Paths relative to this directory are runtime resource names. |
 | [tools](../tools/) | Code generators, audits, CI helpers and packaging scripts. Bedrock input schemas live in `tools/protogen/specs`. The static mod catalog and its validator and resolver live in `tools/mods`. |

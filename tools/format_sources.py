@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_ROOTS = (ROOT / "src", ROOT / "tests", ROOT / "tools")
+SOURCE_ROOTS = (ROOT / "src", ROOT / "tests", ROOT / "tools", ROOT / "perlite")
 EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".mm"}
 # Generated protocol codecs live in the build tree. These tracked files
 # contain generated or bundled data rather than hand-written implementation.

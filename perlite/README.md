@@ -1,22 +1,26 @@
 # Perlite
 
-Minecraft: Bedrock Edition server software written in C++23. Perlite runs as a standalone dedicated server for regular Bedrock clients, and the [Perlin](https://github.com/theperlinproject/Perlin) client embeds it for singleplayer worlds. Plugins are WebAssembly modules built against [perlin-api](https://github.com/theperlinproject/perlin-api), the same API Perlin's client plugins use.
+Minecraft: Bedrock Edition server software written in C++23. Perlite runs as a standalone dedicated server for regular Bedrock clients, and the [Perlin](../README.md) client embeds it for singleplayer worlds. Plugins are WebAssembly modules built against [perlin-api](https://github.com/theperlinproject/perlin-api), the same API Perlin's client plugins use.
 
 Not affiliated with Mojang AB.
 
 | Minecraft | Protocol |
 |-----------|----------|
-| 1.26.60   | 2225     |
+| 1.26.70   | 2259     |
+
+## Downloads
+
+The [nightly packages](https://github.com/theperlinproject/perlin/releases/tag/perlite-nightly) are built from the `main` branch for Windows, Linux, macOS and FreeBSD.
 
 ## Building
 
-Needs CMake 3.28+, a C++23 compiler, Python 3, OpenSSL and zlib. Source archives no longer include dependency source trees. CMake fetches missing dependencies automatically, or uses local checkouts via the options below.
+Needs CMake 3.28+, a C++23 compiler, Python 3, OpenSSL and zlib. CMake fetches missing dependencies automatically, or uses local checkouts via the options below. Run these commands at the root of the repository:
 
 ```sh
-cmake -B build -G Ninja
-cmake --build build
-ctest --test-dir build
-./build/perlite --data run
+cmake -S perlite -B build/perlite -G Ninja
+cmake --build build/perlite
+ctest --test-dir build/perlite
+./build/perlite/perlite --data run
 ```
 
 | Option | Default | What it does |
@@ -29,17 +33,17 @@ ctest --test-dir build
 For an offline build, extract the dependencies separately from Perlite and pass their paths (replace the example paths with your own):
 
 ```sh
-cmake -B build -G Ninja \
+cmake -S perlite -B build/perlite -G Ninja \
   -DPERLIN_API_SOURCE_DIR=/deps/perlin-api \
   -DCPM_miniz_SOURCE=/deps/miniz \
   -DCPM_wasm3_SOURCE=/deps/wasm3 \
   -DCPM_leveldb_SOURCE=/deps/leveldb \
   -DCPM_libdatachannel_SOURCE=/deps/libdatachannel \
   -DPERLITE_MINECRAFT_DATA_DIR=/deps/minecraft-data/data/bedrock/1.26.60
-cmake --build build
+cmake --build build/perlite
 ```
 
-The libdatachannel checkout must be recursive (`v0.23.2`); the Minecraft-data revision is `68c9e840e127858e9548b0d477b992202120dfaa` (catalog hashes are verified). Other pinned revisions are in `cmake/PerliteDependencies.cmake`. No dependency trees are included in the source ZIP. Existing local `vendor/` checkouts, if you choose to keep them on your machine, remain supported.
+The libdatachannel checkout must be recursive (`v0.23.2`); the Minecraft-data revision is `68c9e840e127858e9548b0d477b992202120dfaa` (catalog hashes are verified). Other pinned revisions are in `cmake/PerliteDependencies.cmake`.
 
 ## Running
 

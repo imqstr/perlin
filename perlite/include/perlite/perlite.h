@@ -1,11 +1,6 @@
 #ifndef PERLITE_H
 #define PERLITE_H
 
-/* Native gameplay and host-provided loopback plugin snapshots. */
-#define PERLITE_NATIVE_GAMEPLAY_AND_HOST_PLUGINS 1
-#define PERLITE_HAS_EMBEDDED_PROTOCOL_INFO 1
-#define PERLITE_HAS_EMBEDDED_PAUSE 1
-
 #include <stddef.h>
 #include <stdint.h>
 

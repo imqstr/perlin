@@ -49,7 +49,8 @@ else()
 endif()
 option(PERLITE_LEVELDB "Save worlds in the Bedrock LevelDB format (needs zlib)" ${PERLITE_LEVELDB_DEFAULT})
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+set(PERLIN_REPOSITORY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake" "${PERLIN_REPOSITORY_DIR}/cmake")
 include(PerliteDependencies)
 include(PerliteProtocol)
 include(PerliteBedrockData)
@@ -293,7 +294,7 @@ endif()
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_FOUND)
     execute_process(
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_portability.py ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMAND ${Python3_EXECUTABLE} ${PERLIN_REPOSITORY_DIR}/tools/check_portability.py ${CMAKE_CURRENT_SOURCE_DIR}
         RESULT_VARIABLE PERLITE_PORTABILITY_RESULT
         OUTPUT_VARIABLE PERLITE_PORTABILITY_OUTPUT)
     if(NOT PERLITE_PORTABILITY_RESULT EQUAL 0)
@@ -305,7 +306,7 @@ if(PERLITE_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
     if(Python3_FOUND)
-        add_test(NAME libcxx_portability COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_portability.py ${CMAKE_CURRENT_SOURCE_DIR})
+        add_test(NAME libcxx_portability COMMAND ${Python3_EXECUTABLE} ${PERLIN_REPOSITORY_DIR}/tools/check_portability.py ${CMAKE_CURRENT_SOURCE_DIR})
     endif()
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_FOUND AND COMMAND perlin_api_add_checks)

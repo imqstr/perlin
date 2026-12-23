@@ -1,10 +1,15 @@
-name: Build
+name: Perlite
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: ["**"]
+    paths: &paths
+      - perlite/**
+      - cmake/CPM.cmake
+      - cmake/PerlinApi*.cmake
+      - .github/workflows/perlite.yml
   pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -16,13 +21,14 @@ concurrency:
 
 env:
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
-  DEPS_CACHE_VERSION: v2
+  DEPS_CACHE_VERSION: perlite-v1
   OPENSSL_VERSION: openssl-3.0.15
   MACOS_DEPLOYMENT_TARGET: "12.0"
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_NOHASHDIR: "true"
   CCACHE_COMPRESS: "true"
   CCACHE_COMPRESSLEVEL: "6"
+  CCACHE_COMPILERCHECK: content
 
 jobs:
   native:
@@ -68,7 +74,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'tests/CMakeLists.txt') }}
+          key: deps-${{ env.DEPS_CACHE_VERSION }}-${{ matrix.name }}-${{ hashFiles('perlite/CMakeLists.txt', 'perlite/cmake/**', 'cmake/PerlinApi*.cmake') }}
           restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-${{ matrix.name }}-
 
       - name: Cache apt packages
@@ -76,8 +82,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .apt-cache
-          key: apt-${{ matrix.name }}-${{ hashFiles('.github/workflows/ci.yml') }}
-          restore-keys: apt-${{ matrix.name }}-
+          key: apt-perlite-${{ matrix.name }}-${{ hashFiles('.github/workflows/perlite.yml') }}
+          restore-keys: apt-perlite-${{ matrix.name }}-
 
       - name: Install Linux packages
         if: runner.os == 'Linux'
@@ -166,7 +172,8 @@ jobs:
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: ${{ matrix.name }}
+          save: ${{ github.ref == 'refs/heads/main' }}
+          key: perlite-${{ matrix.name }}
           max-size: 500M
 
       - name: Configure (Windows)
@@ -183,7 +190,7 @@ jobs:
                        "-DCMAKE_C_COMPILER_TARGET=${{ matrix.clang_target }}", "-DCMAKE_CXX_COMPILER_TARGET=${{ matrix.clang_target }}",
                        "-DPERLITE_BUILD_TESTS=OFF")
           }
-          python tools/ci/retry_configure.py -- cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+          python tools/ci/retry_configure.py -- cmake -S perlite -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
             "-DCMAKE_C_COMPILER=$env:PERLITE_CLANG_CL" "-DCMAKE_CXX_COMPILER=$env:PERLITE_CLANG_CL" "-DCMAKE_LINKER=$env:PERLITE_LLD_LINK" `
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
             "-DOPENSSL_ROOT_DIR=$libs" "-DZLIB_ROOT=$libs" "-DCMAKE_PREFIX_PATH=$libs" `
@@ -199,7 +206,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             extra+=("-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOS_DEPLOYMENT_TARGET" "-DOPENSSL_ROOT_DIR=$GITHUB_WORKSPACE/ossl-mac")
           fi
-          python tools/ci/retry_configure.py -- cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          python tools/ci/retry_configure.py -- cmake -S perlite -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache "${extra[@]}"
 
       - name: Save dependency cache
@@ -207,7 +214,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'tests/CMakeLists.txt') }}
+          key: deps-${{ env.DEPS_CACHE_VERSION }}-${{ matrix.name }}-${{ hashFiles('perlite/CMakeLists.txt', 'perlite/cmake/**', 'cmake/PerlinApi*.cmake') }}
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -281,7 +288,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-freebsd-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'tests/CMakeLists.txt') }}
+          key: deps-${{ env.DEPS_CACHE_VERSION }}-freebsd-${{ hashFiles('perlite/CMakeLists.txt', 'perlite/cmake/**', 'cmake/PerlinApi*.cmake') }}
           restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-freebsd-
 
       - name: Build in FreeBSD
@@ -295,7 +302,7 @@ jobs:
             pkg install -y cmake ninja git python3 zip
           run: |
             set -e
-            python3 tools/ci/retry_configure.py -- cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+            python3 tools/ci/retry_configure.py -- cmake -S perlite -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
             cmake --build build --parallel
             cmake --install build --prefix dist
             ctest --test-dir build --output-on-failure -E "perlin_api_" --timeout 600
@@ -308,7 +315,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-freebsd-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'tests/CMakeLists.txt') }}
+          key: deps-${{ env.DEPS_CACHE_VERSION }}-freebsd-${{ hashFiles('perlite/CMakeLists.txt', 'perlite/cmake/**', 'cmake/PerlinApi*.cmake') }}
 
       - name: Upload
         uses: actions/upload-artifact@v7
@@ -318,18 +325,34 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     needs: [native, freebsd]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    concurrency:
+      group: perlite-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: perlite-nightly
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: pkg
           pattern: perlite-*
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: pkg/*.zip
-          generate_release_notes: true
+      - name: Publish the packages that were built
+        run: |
+          set -euo pipefail
+          compgen -G "pkg/perlite-*.zip" > /dev/null || { echo "::error::no package was built"; exit 1; }
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false --title "Perlite nightly" \
+              --notes "The Perlite server, built from the main branch."
+          fi
+          (cd pkg && sha256sum perlite-*.zip > SHA256SUMS.txt)
+          gh release upload "$TAG" pkg/perlite-*.zip pkg/SHA256SUMS.txt --clobber
+          gh release edit "$TAG" --prerelease --notes "The Perlite server, built from [${GITHUB_SHA:0:9}](https://github.com/$GH_REPO/commit/$GITHUB_SHA)."

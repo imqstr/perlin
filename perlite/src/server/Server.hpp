@@ -351,7 +351,6 @@ namespace perlite {
         abi::host::Result<void> OpMotdSet(PluginCall&, const abi::MotdSetRequest&) override;
         abi::host::Result<void> OpLootTableOverride(PluginCall&, const abi::LootTableOverrideRequest&) override;
         abi::host::Result<abi::RestText> OpLootTableGet(PluginCall&, const abi::LootTableGetRequest&) override;
-#if PERLITE_PERLIN_REV3
         abi::host::Result<void> OpContentEntityRegister(PluginCall&, const abi::ContentEntity&) override;
         abi::host::Result<void> OpContentItemRegister(PluginCall&, const abi::ContentItem&) override;
         abi::host::Result<void> OpContentBlockRegister(PluginCall&, const abi::ContentBlock&) override;
@@ -359,7 +358,6 @@ namespace perlite {
         abi::host::Result<void> OpContentUnregister(PluginCall&, const abi::ContentUnregisterRequest&) override;
         abi::host::Result<abi::ContentListResponse> OpContentList(PluginCall&) override;
         abi::host::Result<void> OpModChannelSend(PluginCall&, const abi::ModChannelMessage&) override;
-#endif
         // A client mod's message on a mod channel; the content list goes to a client mod saying hello.
         void HookModChannel(Session& from, const std::string& channel, const std::string& body);
         // Content mods' biomes and spawns on a new chunk, then the ChunkGenerated event.
