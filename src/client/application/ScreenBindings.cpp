@@ -1,4 +1,5 @@
 #include "client/application/ClientApplication.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/screens/ScreenSupport.hpp"
 #include "client/systems/config/UiExperiments.hpp"
@@ -167,7 +168,7 @@ namespace perlin {
                 platform->SetClipboard(link.substr(15));
             } else if (link.starts_with("link:java:run:") && live) {
                 // GuiChat stays open after a RUN_COMMAND click.
-                live->javaScreens.RunChatCommand(link.substr(14));
+                java::Of(*live).javaScreens.RunChatCommand(link.substr(14));
             } else if (link.size() > 6 && link[5] == '/' && live) {
                 live->SendCommand(link.substr(6));
                 chat.Close();

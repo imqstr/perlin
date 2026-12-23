@@ -1,4 +1,5 @@
 #include "client/selftest/Check.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
 #include "network/Stream.hpp"
 
@@ -9,7 +10,7 @@ namespace {
     using namespace perlin;
 
     struct Rig {
-        GameSession session;
+        bedrock::GameSession session;
         LocalPlayer player;
 
         explicit Rig(int protocol) {

@@ -1,4 +1,5 @@
 #include "client/features/interaction/JavaInteraction.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Strings.hpp"
@@ -59,7 +60,7 @@ namespace perlin::interaction {
         }
     }
 
-    PlacementWorld JavaInteraction::placementWorld(GameSession& live, const java::Slot& held) const {
+    PlacementWorld JavaInteraction::placementWorld(java::GameSession& live, const java::Slot& held) const {
         PlacementWorld world;
         world.bottomY = live.Rules().bottomY;
         world.topY = live.Rules().topY;
@@ -96,7 +97,7 @@ namespace perlin::interaction {
         return world;
     }
 
-    bool JavaInteraction::mayPlace(GameSession& live, const java::Slot& held, const BlockUse& use) {
+    bool JavaInteraction::mayPlace(java::GameSession& live, const java::Slot& held, const BlockUse& use) {
         if (java::Empty(held) || rules.ItemBlock(held.id) == 0) {
             return true;
         }
@@ -104,7 +105,7 @@ namespace perlin::interaction {
                                  {{use.at.x, use.at.y, use.at.z}, use.face, use.hit.y});
     }
 
-    JavaInteraction::Use JavaInteraction::useOn(GameSession& live, const java::Slot& held,
+    JavaInteraction::Use JavaInteraction::useOn(java::GameSession& live, const java::Slot& held,
                                                 const BlockUse& use, bool offhand) {
         const auto result =
             UseItemOnBlock(rules, placementWorld(live, held), stackOf(held),
@@ -125,7 +126,8 @@ namespace perlin::interaction {
         return result.succeeded ? Use::Succeeded : Use::Failed;
     }
 
-    bool JavaInteraction::activates(GameSession& live, const java::Slot& held, const glm::ivec3& at) const {
+    bool JavaInteraction::activates(java::GameSession& live, const java::Slot& held,
+                                    const glm::ivec3& at) const {
         const bool emptyHands =
             java::Empty(live.javaInventory.HeldStack()) &&
             (!live.Rules().offhand || java::Empty(live.javaInventory.PlayerStack(kOffhandSlot)));
@@ -139,7 +141,7 @@ namespace perlin::interaction {
                                     !known || potIsEmpty(contents));
     }
 
-    JavaInteraction::Use JavaInteraction::useOnBlock(GameSession& live, const java::Slot& held,
+    JavaInteraction::Use JavaInteraction::useOnBlock(java::GameSession& live, const java::Slot& held,
                                                      const BlockUse& use, bool offhand) {
         const glm::ivec3 at = use.at;
         if (!insideBorder(live, at)) {
@@ -163,7 +165,7 @@ namespace perlin::interaction {
         return java::Empty(held) ? Use::Failed : useOn(live, held, use, offhand);
     }
 
-    bool JavaInteraction::useOnEntity(GameSession& live, const java::Slot& held, bool offhand) {
+    bool JavaInteraction::useOnEntity(java::GameSession& live, const java::Slot& held, bool offhand) {
         const auto& aim = hands.aimHit;
         entity::Entity target;
         if (!live.Entities().Find(aim.entity, target) ||
@@ -190,7 +192,7 @@ namespace perlin::interaction {
                                 !stack.customName.empty(), spectator);
     }
 
-    bool JavaInteraction::useHeld(GameSession& live, const java::Slot& held, bool offhand) {
+    bool JavaInteraction::useHeld(java::GameSession& live, const java::Slot& held, bool offhand) {
         const auto& stack = services.player.Equipped().inHand(offhand);
         if (!live.javaPlayer.SendUseItem(offhand) || live.ItemUseOnCooldown(stack.name)) {
             return false;

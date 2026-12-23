@@ -1,6 +1,7 @@
 // Java creative inventory: twelve tabs filled from the client's own
 // creative lists, with changes sent through java::Screens::ClickCreative.
 #include "client/screen/screens/ScreenSupport.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/screen/screens/inventory/CreativePage.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
 #include "client/ui/Hud.hpp"
@@ -82,14 +83,15 @@ namespace perlin::screen {
                                 static_cast<Action>(static_cast<int>(Action::Hotbar1) + key)))
                 continue;
             if (inventory.cursor.Empty())
-                live->javaScreens.ClickCreative(tab, target.kind, target.index, key, creativeMenu::Swap);
+                java::Of(*live).javaScreens.ClickCreative(tab, target.kind, target.index, key,
+                                                          creativeMenu::Swap);
             return true;
         }
         // The search field takes every other key.
         if (Searching() || !MatchesBinding(host.options, typed, Action::Drop))
             return false;
-        live->javaScreens.ClickCreative(tab, target.kind, target.index, typed.ctrl ? 1 : 0,
-                                        creativeMenu::Drop);
+        java::Of(*live).javaScreens.ClickCreative(tab, target.kind, target.index, typed.ctrl ? 1 : 0,
+                                                  creativeMenu::Drop);
         return true;
     }
 
@@ -102,11 +104,11 @@ namespace perlin::screen {
             dragButton.reset();
             dragSlots.clear();
             for (int i = 0; i < creativeMenu::kTabCount; ++i)
-                icons[static_cast<size_t>(i)] = live.javaScreens.CreativeIcon(i);
-            live.javaScreens.OpenCreative(); // initGui: onCraftGuiOpened on the player container
+                icons[static_cast<size_t>(i)] = java::Of(live).javaScreens.CreativeIcon(i);
+            java::Of(live).javaScreens.OpenCreative(); // initGui: onCraftGuiOpened on the player container
         }
         if (loadedTab != tab) {
-            items = live.javaScreens.CreativeItems(tab);
+            items = java::Of(live).javaScreens.CreativeItems(tab);
             loadedTab = tab;
         }
         shown.clear();
@@ -179,7 +181,7 @@ namespace perlin::screen {
         const auto mode = button == MiddleButton                          ? creativeMenu::Clone
                           : shift && target.kind != creativeMenu::Outside ? creativeMenu::QuickMove
                                                                           : creativeMenu::Pickup;
-        live.javaScreens.ClickCreative(tab, target.kind, target.index, button, mode);
+        java::Of(live).javaScreens.ClickCreative(tab, target.kind, target.index, button, mode);
     }
 
     void JavaCreative::Press(InventoryFrame& frame, glm::ivec2 panel, const Target& target,
@@ -205,7 +207,8 @@ namespace perlin::screen {
             dragSlots.clear();
         } else if (target.kind == creativeMenu::Outside && button != MiddleButton) {
             // GuiContainer.mouseClicked without a held stack.
-            frame.live->javaScreens.ClickCreative(tab, target.kind, target.index, button, creativeMenu::Drop);
+            java::Of(*frame.live)
+                .javaScreens.ClickCreative(tab, target.kind, target.index, button, creativeMenu::Drop);
         } else {
             Click(*frame.live, target, button, frame.shift);
         }
@@ -226,7 +229,7 @@ namespace perlin::screen {
         }
         // The quick-craft kinds of the session: split evenly, one each, a full stack each.
         if (dragSlots.size() > 1)
-            frame.live->javaScreens.DragCreative(tab, dragSlots, *dragButton + 1);
+            java::Of(*frame.live).javaScreens.DragCreative(tab, dragSlots, *dragButton + 1);
         else
             Click(*frame.live, target, *dragButton, frame.shift);
         dragButton.reset();

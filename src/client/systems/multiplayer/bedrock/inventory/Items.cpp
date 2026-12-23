@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "client/systems/multiplayer/ItemDamage.hpp"
 #include "client/systems/multiplayer/bedrock/inventory/Actions.hpp"
@@ -170,10 +170,9 @@ namespace perlin {
         const auto name = itemNames.find(item.networkId);
         if (name == itemNames.end())
             return false;
-        const auto definition = itemCooldownDefinitions.find(name->second);
-        return definition != itemCooldownDefinitions.end() &&
-               (!action || definition->second.type == *action) &&
-               itemCooldowns.Active(definition->second.category);
+        const auto* cooldown = game.cooldowns.find(name->second);
+        return cooldown && (!action || cooldown->type == *action) &&
+               game.cooldowns.running.Active(cooldown->category);
     }
 
     void bedrock::InventoryState::ResetRevisions() {

@@ -14,7 +14,9 @@
 #include <vector>
 
 namespace perlin {
-    class GameSession;
+    namespace java {
+        class GameSession;
+    }
     class HandRenderer;
     class Input;
     class LocalPlayer;
@@ -53,15 +55,15 @@ namespace perlin::interaction {
         virtual ~JavaInteraction() = default;
 
         // Before and after the ticks of a frame.
-        void queuePresses(GameSession& live);
-        void finishFrame(GameSession& live);
+        void queuePresses(java::GameSession& live);
+        void finishFrame(java::GameSession& live);
         // Clicks precede the player's own tick, so their packets precede its movement packet.
-        virtual void tick(GameSession& live);
+        virtual void tick(java::GameSession& live);
         // Ends a use that the server or a change of the held item stopped.
-        virtual void settleItemUse(GameSession& live);
+        virtual void settleItemUse(java::GameSession& live);
 
         // How much of the block one tick of mining removes.
-        virtual float miningStep(GameSession& live, const glm::ivec3& at) const;
+        virtual float miningStep(java::GameSession& live, const glm::ivec3& at) const;
 
         const java::Version version;
         QueuedPresses presses;
@@ -80,45 +82,46 @@ namespace perlin::interaction {
         JavaInteraction(java::Version version, const physics::interact::InteractionRules& rules,
                         Player& hands, const Services& services);
 
-        virtual void attack(GameSession& live, const entity::Entity& target, bool charged) = 0;
-        virtual void wearTool(GameSession& live, const std::string& brokenBlock);
-        virtual void selectSlot(GameSession& live, int slot);
-        virtual void loseFocus(GameSession& live);
-        virtual void beginUse(GameSession& live, bool offhand, int duration);
-        virtual void releaseUse(GameSession& live);
-        virtual void tickHeldUse(GameSession& live);
-        virtual bool useHeld(GameSession& live, const java::Slot& held, bool offhand);
-        virtual bool mayPlace(GameSession& live, const java::Slot& held, const BlockUse& use);
-        virtual Use useOn(GameSession& live, const java::Slot& held, const BlockUse& use, bool offhand);
+        virtual void attack(java::GameSession& live, const entity::Entity& target, bool charged) = 0;
+        virtual void wearTool(java::GameSession& live, const std::string& brokenBlock);
+        virtual void selectSlot(java::GameSession& live, int slot);
+        virtual void loseFocus(java::GameSession& live);
+        virtual void beginUse(java::GameSession& live, bool offhand, int duration);
+        virtual void releaseUse(java::GameSession& live);
+        virtual void tickHeldUse(java::GameSession& live);
+        virtual bool useHeld(java::GameSession& live, const java::Slot& held, bool offhand);
+        virtual bool mayPlace(java::GameSession& live, const java::Slot& held, const BlockUse& use);
+        virtual Use useOn(java::GameSession& live, const java::Slot& held, const BlockUse& use, bool offhand);
         // What the player sees in this tick.
         virtual const std::vector<entity::Entity>* nearbyEntities() const;
 
-        physics::java189::MiningConditions miningConditions(GameSession& live) const;
-        uint16_t stateAt(GameSession& live, const glm::ivec3& at) const;
-        static bool mayBuild(const GameSession& live);
-        static bool insideBorder(GameSession& live, const glm::ivec3& at);
-        void holdAttack(GameSession& live, bool down);
-        void swing(GameSession& live, bool offhand = false);
-        physics::interact::PlacementWorld placementWorld(GameSession& live, const java::Slot& held) const;
-        void runTick(GameSession& live);
+        physics::java189::MiningConditions miningConditions(java::GameSession& live) const;
+        uint16_t stateAt(java::GameSession& live, const glm::ivec3& at) const;
+        static bool mayBuild(const java::GameSession& live);
+        static bool insideBorder(java::GameSession& live, const glm::ivec3& at);
+        void holdAttack(java::GameSession& live, bool down);
+        void swing(java::GameSession& live, bool offhand = false);
+        physics::interact::PlacementWorld placementWorld(java::GameSession& live,
+                                                         const java::Slot& held) const;
+        void runTick(java::GameSession& live);
 
         const physics::interact::InteractionRules& rules;
         Player& hands;
         Services services;
 
     private:
-        void rightClick(GameSession& live);
-        bool useOnEntity(GameSession& live, const java::Slot& held, bool offhand);
-        Use useOnBlock(GameSession& live, const java::Slot& held, const BlockUse& use, bool offhand);
-        bool activates(GameSession& live, const java::Slot& held, const glm::ivec3& at) const;
+        void rightClick(java::GameSession& live);
+        bool useOnEntity(java::GameSession& live, const java::Slot& held, bool offhand);
+        Use useOnBlock(java::GameSession& live, const java::Slot& held, const BlockUse& use, bool offhand);
+        bool activates(java::GameSession& live, const java::Slot& held, const glm::ivec3& at) const;
 
-        void leftClick(GameSession& live);
-        void stopMining(GameSession& live);
-        bool startMining(GameSession& live, const glm::ivec3& at, int face);
-        bool continueMining(GameSession& live, const glm::ivec3& at, int face);
-        void breakCreative(GameSession& live, const glm::ivec3& at, int face);
-        bool finishMining(GameSession& live, const glm::ivec3& at);
-        bool mayBreak(GameSession& live, const glm::ivec3& at) const;
+        void leftClick(java::GameSession& live);
+        void stopMining(java::GameSession& live);
+        bool startMining(java::GameSession& live, const glm::ivec3& at, int face);
+        bool continueMining(java::GameSession& live, const glm::ivec3& at, int face);
+        void breakCreative(java::GameSession& live, const glm::ivec3& at, int face);
+        bool finishMining(java::GameSession& live, const glm::ivec3& at);
+        bool mayBreak(java::GameSession& live, const glm::ivec3& at) const;
 
         MinedBlock mined;
         int ticksToNextBlock = 0;

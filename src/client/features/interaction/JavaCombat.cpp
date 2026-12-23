@@ -1,6 +1,6 @@
 #include "client/features/interaction/JavaCombat.hpp"
 
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/particle/ParticleSystem.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
@@ -21,7 +21,7 @@ namespace perlin::interaction::combat {
                     entity.pos.z + half};
         }
 
-        void push(GameSession& live, const entity::Entity& target, Velocity velocity) {
+        void push(java::GameSession& live, const entity::Entity& target, Velocity velocity) {
             live.Entities().PredictJavaImpulse(target, {velocity[0], velocity[1], velocity[2]});
         }
 
@@ -32,7 +32,7 @@ namespace perlin::interaction::combat {
                                    -physics::java189::JavaCos(angle));
         }
 
-        void sweep(GameSession& live, const physics::State& state, const entity::Entity& target) {
+        void sweep(java::GameSession& live, const physics::State& state, const entity::Entity& target) {
             const auto primary = boxOf(target);
             for (const auto& candidate : live.Entities().Snapshot()) {
                 if (!candidate.javaEdition || candidate.isSelf || candidate.spectator ||
@@ -54,14 +54,14 @@ namespace perlin::interaction::combat {
         }
     }
 
-    bool blinded(GameSession& live) {
+    bool blinded(java::GameSession& live) {
         constexpr int blindness = 15;
         return std::ranges::any_of(live.GetEffects(), [](const auto& effect) {
             return effect.id == blindness;
         });
     }
 
-    AttackInput describe(GameSession& live, const LocalPlayer& player, bool charged) {
+    AttackInput describe(java::GameSession& live, const LocalPlayer& player, bool charged) {
         AttackInput input;
         input.charged = charged;
         input.sprinting = player.Sprinting();
@@ -71,7 +71,7 @@ namespace perlin::interaction::combat {
         return input;
     }
 
-    void attack(GameSession& live, LocalPlayer& player, particle::ParticleSystem& particles,
+    void attack(java::GameSession& live, LocalPlayer& player, particle::ParticleSystem& particles,
                 const entity::Entity& target, const AttackInput& input, bool sharp) {
         const auto& state = player.State();
         const auto result = PredictAttack(state, input, target.type);

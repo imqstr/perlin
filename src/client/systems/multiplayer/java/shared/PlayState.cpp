@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "client/systems/multiplayer/java/shared/PacketSupport.hpp"
 #include "network/java/JavaChat.hpp"
@@ -83,11 +83,11 @@ namespace perlin {
         inventory = {};
         game.javaSession->Rules().prepareInventory(inventory);
         creativeTabs = {};
-        game.inventoryState.itemCooldowns.Clear();
+        game.cooldowns.running.Clear();
         slotViewCache = {};
         game.javaInventory.ResetWindow();
         serverClosed = false;
-        game.inventoryState.itemCooldowns.Clear();
+        game.cooldowns.running.Clear();
         slotViewCache = {};
         game.javaInventory.ResetWindow();
         serverClosed = false;

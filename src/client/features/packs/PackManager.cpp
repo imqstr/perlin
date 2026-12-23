@@ -1,4 +1,5 @@
 #include "util/PackPath.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/resources/BundledShaderPack.hpp"
 #include "client/features/packs/PackManager.hpp"
 #include "client/systems/audio/AudioEngine.hpp"
@@ -220,11 +221,11 @@ namespace perlin::packs {
     void PackManager::PollJavaServerPack(GameSession* live) {
         GameSession* session = live && live->gameEdition() == SessionEdition::Java ? live : nullptr;
         std::string path;
-        const bool offered = session && session->javaScreens.TakeDownloadedPack(path);
+        const bool offered = session && java::Of(*session).javaScreens.TakeDownloadedPack(path);
         if (offered && path == javaServerPack && session->IsReplay()) {
             // Seeking in a replay makes a new session with the pack that is already loaded.
             javaPackSession = session;
-            session->javaScreens.PackApplied(true);
+            java::Of(*session).javaScreens.PackApplied(true);
             return;
         }
         if (session != javaPackSession) {
@@ -240,7 +241,7 @@ namespace perlin::packs {
             javaServerPack = path;
             texturePack.SetServerOverlay(path);
             ApplyTexturePacks();
-            session->javaScreens.PackApplied(texturePack.ServerOverlayLoaded());
+            java::Of(*session).javaScreens.PackApplied(texturePack.ServerOverlayLoaded());
         }
     }
 

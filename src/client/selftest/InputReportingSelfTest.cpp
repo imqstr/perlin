@@ -1,4 +1,5 @@
 #include "client/selftest/Check.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "network/Stream.hpp"
@@ -30,7 +31,8 @@ namespace perlin::selftest {
             input.OnKeyUp(fullscreen);
             input.OnKeyDown(options.GetKey(Action::Forward).code);
             manager.Poll();
-            t.Check(!manager.Pressed(Action::Forward), "other actions stay inactive while a menu has the keyboard");
+            t.Check(!manager.Pressed(Action::Forward),
+                    "other actions stay inactive while a menu has the keyboard");
         }
         {
             Input input;
@@ -135,7 +137,7 @@ namespace perlin::selftest {
                 input.NoteDevice(InputDevice::Gamepad);
                 input.SetPadMove(0, -stick);
                 manager.SetServerLocks(locks);
-                GameSession session;
+                bedrock::GameSession session;
                 session.BeginReplayMode("input", 7, kBedrockProtocol);
                 MovementProtocolTestAccess::Initialize(session);
                 session.SetPose(0, 64, 0, 0, 0);

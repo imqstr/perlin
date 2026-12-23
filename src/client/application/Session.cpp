@@ -98,7 +98,7 @@ namespace perlin {
         if (!live)
             return;
         live->Update();
-        live->chunkPipeline.PumpRequests(256);
+        live->RequestChunks(256);
         player.ReadEquipment(*live);
         const auto snapshotEntities = [&] {
             live->Entities().Snapshot(frameEntities, workers.get());
@@ -294,7 +294,7 @@ namespace perlin {
         chat.SetLocalPlayer(live ? std::string_view(live->PlayerName()) : std::string_view{});
         chat.UseServerCompletion(live && live->Rules().serverCompletion);
         if (live)
-            if (auto completion = live->javaScreens.TakeCompletion())
+            if (auto completion = live->TakeCompletion())
                 chat.ApplyServerCompletion(completion->first, std::move(completion->second));
         if (live)
             for (auto& line : live->TakeChat())
@@ -329,7 +329,7 @@ namespace perlin {
                 // The opening key was polled before text mode was enabled.
                 const ui::ChatLog::Result r = chat.Type(inputManager.TakeTyped(), inputManager.Scroll());
                 if (live && !r.completion.empty())
-                    live->javaScreens.RequestCompletion(r.completion);
+                    live->RequestCompletion(r.completion);
                 if (r.send && modHost.InterceptOutgoing(live, r.text)) {
                 } else if (r.send) {
                     if (live && r.text[0] == '/')

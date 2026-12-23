@@ -1,3 +1,4 @@
+#include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
 #include "client/systems/particle/BlockHitEvent.hpp"
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"

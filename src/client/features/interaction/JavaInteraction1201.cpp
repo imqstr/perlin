@@ -1,4 +1,5 @@
 #include "client/features/interaction/JavaCombat.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/features/interaction/JavaInteraction.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "network/java/1.20.1/Java1201Play.hpp"
@@ -25,7 +26,7 @@ namespace perlin::interaction {
             return name.ends_with("_slab") ? name : std::string();
         }
 
-        std::optional<uint16_t> wireState(GameSession& live, const glm::ivec3& at) {
+        std::optional<uint16_t> wireState(java::GameSession& live, const glm::ivec3& at) {
             const auto states = live.NetLevel().JavaStatesSnapshot(at.x >> 4, at.z >> 4);
             const uint16_t state = states ? states->WireState(at.x, at.y, at.z) : UINT16_MAX;
             return state != UINT16_MAX ? std::optional(state) : std::nullopt;
@@ -43,7 +44,7 @@ namespace perlin::interaction {
             Java1201Interaction(Player& hands, const Services& services)
                 : JavaInteraction(java::Version::Release1201, java1201Rules, hands, services) {}
 
-            float miningStep(GameSession& live, const glm::ivec3& at) const override {
+            float miningStep(java::GameSession& live, const glm::ivec3& at) const override {
                 const auto state = wireState(live, at);
                 if (!state) {
                     return JavaInteraction::miningStep(live, at);
@@ -54,7 +55,7 @@ namespace perlin::interaction {
             }
 
         private:
-            bool headInWater(GameSession& live) const {
+            bool headInWater(java::GameSession& live) const {
                 constexpr int water = 1;
                 constexpr double belowEye = 0.1111111119389534;
                 const auto& player = services.player.State();
@@ -72,7 +73,7 @@ namespace perlin::interaction {
                        ((above && above->fluid == water) || eye < cell.y + block->fluidHeight);
             }
 
-            void attack(GameSession& live, const entity::Entity& target, bool charged) override {
+            void attack(java::GameSession& live, const entity::Entity& target, bool charged) override {
                 const auto held = live.javaInventory.HeldStack();
                 auto input = combat::describe(live, services.player, charged);
                 input.sword = java::v763::SlotName(held).ends_with("_sword");
@@ -89,11 +90,12 @@ namespace perlin::interaction {
                 combat::attack(live, services.player, services.particles, target, input, sharp);
             }
 
-            bool mayPlace(GameSession& live, const java::Slot& held, const BlockUse& use) override {
+            bool mayPlace(java::GameSession& live, const java::Slot& held, const BlockUse& use) override {
                 return !slabName(held).empty() || JavaInteraction::mayPlace(live, held, use);
             }
 
-            Use useOn(GameSession& live, const java::Slot& held, const BlockUse& use, bool offhand) override {
+            Use useOn(java::GameSession& live, const java::Slot& held, const BlockUse& use,
+                      bool offhand) override {
                 if (java::v763::SlotName(held) == brush && mayBuild(live) && !live.ItemUseOnCooldown(brush)) {
                     beginTimedUse(live, offhand);
                     return Use::Held;
@@ -105,7 +107,7 @@ namespace perlin::interaction {
                 return placeSlab(live, held, slab, use, offhand) ? Use::Succeeded : Use::Failed;
             }
 
-            bool placeSlab(GameSession& live, const java::Slot& held, const std::string& slab,
+            bool placeSlab(java::GameSession& live, const java::Slot& held, const std::string& slab,
                            const BlockUse& use, bool offhand) {
                 const Cell at{use.at.x, use.at.y, use.at.z};
                 const Cell beside = at.Beside(use.face);
@@ -140,7 +142,7 @@ namespace perlin::interaction {
                 return true;
             }
 
-            void tickHeldUse(GameSession& live) override {
+            void tickHeldUse(java::GameSession& live) override {
                 const auto& use = *hands.ItemInUse();
                 if (use.item.name != brush) {
                     return;
@@ -168,12 +170,13 @@ namespace perlin::interaction {
                 }
             }
 
-            void beginTimedUse(GameSession& live, bool offhand) {
+            void beginTimedUse(java::GameSession& live, bool offhand) {
                 const auto& item = services.player.Equipped().inHand(offhand);
                 beginUse(live, offhand, java::v763::UseDuration(item.name, item.enchants));
             }
 
-            java::v763::UseContext useContext(GameSession& live, std::string_view name, bool offhand) const {
+            java::v763::UseContext useContext(java::GameSession& live, std::string_view name,
+                                              bool offhand) const {
                 java::v763::UseContext context;
                 const auto vitals = live.GetVitals();
                 if (vitals.known) {
@@ -197,7 +200,7 @@ namespace perlin::interaction {
                 return context;
             }
 
-            bool startUse(GameSession& live, const std::string& name, const std::string& instrument,
+            bool startUse(java::GameSession& live, const std::string& name, const std::string& instrument,
                           bool offhand) {
                 if (name == horn) {
                     const int variant = live.javaPlayer.HornInstrument(instrument);
@@ -213,7 +216,7 @@ namespace perlin::interaction {
                 return true;
             }
 
-            bool useHeld(GameSession& live, const java::Slot& held, bool offhand) override {
+            bool useHeld(java::GameSession& live, const java::Slot& held, bool offhand) override {
                 auto& player = services.player;
                 const auto& state = player.State();
                 const java::PositionLook pose{

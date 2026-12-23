@@ -1,14 +1,9 @@
-#include "client/systems/multiplayer/session/ScoreboardRanking.hpp"
 #include <limits>
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "client/systems/multiplayer/java/1.20.1/Session.hpp"
-#include "network/java/JavaLegacyText.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/NbtJson.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
-#include "client/systems/multiplayer/bedrock/inventory/Actions.hpp"
-#include "client/systems/multiplayer/ItemNbtInfo.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +11,10 @@
 
 namespace perlin {
     using namespace proto;
+
+    namespace {
+        constexpr uint32_t kFirstSignForm = 0xF0000000u;
+    }
 
     bool GameSession::TakeDduiScreen(ui::DduiScreen& out) {
         if (serverUi.pendingDdui.empty())
@@ -25,125 +24,12 @@ namespace perlin {
         return true;
     }
 
-    bool GameSession::SendDduiUpdate(const ui::DduiScreen& screen, const std::string& path,
-                                     const json::Value& value) {
-        // Older protocols name the store, property and path separately; their
-        // data store packets do not carry over to the variable form.
-        if (ServerProtocol() > 0 && ServerProtocol() < kBedrockProtocol)
-            return false;
-        const std::string store = screen.StoreName();
-        ServerboundDataStorePacket p;
-        p.variableName = ui::DduiState::VariableName(store, path);
-        if (value.IsBool()) {
-            p.value.dataType = DataStoreValueDataType::Bool;
-            p.value.data = value.BoolOr();
-        } else if (value.IsNumber() && std::isfinite(value.NumberOr())) {
-            p.value.dataType = DataStoreValueDataType::Double;
-            p.value.data = value.NumberOr();
-        } else if (value.IsString()) {
-            p.value.dataType = DataStoreValueDataType::String;
-            p.value.data = value.StringOrEmpty();
-        } else
-            return false;
-        if (!serverUi.openDdui.contains(screen.formId))
-            return false;
-        const auto next = serverUi.dduiState.NextVariable(store, path, value);
-        if (!next)
-            return false;
-        p.updateCount = *next;
-        if (!Send(p))
-            return false;
-        serverUi.dduiState.SetVariable(p.variableName, p.updateCount, value);
-        return true;
-    }
-
-    bool GameSession::CloseDduiScreen(uint32_t id, const std::string& reason) {
-        if (!serverUi.openDdui.erase(id))
-            return false;
-        std::erase_if(serverUi.pendingDdui, [&](const auto& s) {
-            return s.formId == id;
-        });
-        ServerboundDataDrivenScreenClosedPacket p;
-        p.formId = id;
-        p.closeReason = reason;
-        return Send(p);
-    }
-
     bool GameSession::TakeServerForm(ServerForm& out) {
         if (serverUi.pendingForms.empty())
             return false;
         out = std::move(serverUi.pendingForms.front());
         serverUi.pendingForms.pop_front();
         return true;
-    }
-
-    bool GameSession::SendFormResponse(uint32_t id, const std::string* data, bool busy) {
-        if (id >= 0xE0000000u && id < 0xF0000000u)
-            return javaScreens.HandleLocalForm(id, data);
-        if (id >= 0xF0000000u) {
-            SignEditRequest request;
-            bool known = false;
-            const auto it = serverUi.signForms.find(id);
-            if (it != serverUi.signForms.end()) {
-                request = it->second;
-                serverUi.signForms.erase(it);
-                known = true;
-            }
-            if (!known || !data)
-                return known;
-            json::Value answers;
-            std::string error;
-            if (!json::Value::Parse(*data, answers, error) || !answers.IsArray())
-                return false;
-            std::string text;
-            for (size_t i = 0; i < 4; i++) {
-                if (i > 0)
-                    text += '\n';
-                if (i < answers.ArrayOrEmpty().size() && answers.ArrayOrEmpty()[i].IsString())
-                    text += answers.ArrayOrEmpty()[i].StringOrEmpty();
-            }
-            return SendSignText(request.x, request.y, request.z, request.front, text);
-        }
-        ModalFormResponsePacket p;
-        p.formId = id;
-        if (data) {
-            p.hasResponseData = true;
-            p.data = *data;
-            p.hasCancelReason = false;
-        } else {
-            p.hasResponseData = false;
-            p.hasCancelReason = true;
-            p.cancelReason = busy ? ModalFormResponsePacketCancelReason::Busy
-                                  : ModalFormResponsePacketCancelReason::Closed;
-        }
-        return Send(p);
-    }
-
-    bool GameSession::SendServerSettingsRequest() {
-        ServerSettingsRequestPacket p;
-        return Send(p);
-    }
-
-    std::vector<GameSession::BossBar> GameSession::BossBars() const {
-        if (gameEdition() == SessionEdition::Java && !IsJava1122()) {
-            // Java 1.8.9 derives the HUD from nearby actors instead of a boss bar packet.
-            constexpr double legacyBossRadius = 256.0;
-            const auto me = motionState.Pose();
-            const auto boss = entities.nearestBoss({me.x, me.y, me.z}, legacyBossRadius);
-            if (!boss) {
-                return {};
-            }
-            BossBar bar;
-            bar.id = static_cast<int64_t>(boss->runtimeId);
-            const auto fallback = boss->kind == entity::BossKind::Wither ? "Wither" : "Ender Dragon";
-            bar.title =
-                boss->nameTag.empty() ? std::string(fallback) : java::LegacyDisplayText(boss->nameTag);
-            bar.progress = boss->progress;
-            std::vector<BossBar> bars;
-            bars.push_back(std::move(bar));
-            return bars;
-        }
-        return serverUi.bossBars;
     }
 
     bool GameSession::TakeToast(ServerToast& out) {
@@ -172,114 +58,65 @@ namespace perlin {
         serverUi.furnaceUiOptions = {};
     }
 
+    std::vector<GameSession::BossBar> GameSession::BossBars() const {
+        return serverUi.bossBars;
+    }
+
     std::shared_ptr<const GameSession::ScoreboardView> GameSession::ScoreboardSnapshot() const {
         return serverUi.scoreboardCache.Get([this] {
-            const bool javaScores = gameEdition() == SessionEdition::Java;
-            ScoreboardView view;
-            std::string activeObjective = serverUi.sidebarObjective;
-            if (javaScores) {
-                if (const auto* team = javaPlay.teams.Find(playerName);
-                    team && team->color >= 0 && team->color <= 15) {
-                    const auto& colored = javaPlay.displayObjectives[3 + team->color];
-                    if (!colored.empty())
-                        activeObjective = colored;
-                }
-            }
-            if (activeObjective.empty())
-                return view;
-            const auto obj = serverUi.objectives.find(activeObjective);
-            if (obj == serverUi.objectives.end())
-                return view;
-            view.visible = true;
-            view.title = javaScores ? java::LegacyDisplayText(obj->second.display) : obj->second.display;
-            view.descending = obj->second.sortOrder == 1;
-            const auto order =
-                javaScores ? session::ScoreTieBreak::PlayerName : session::ScoreTieBreak::EntryId;
-            session::ScoreboardRanking ranking(view.descending, order);
-            const auto& scores = serverUi.scoreValues;
-            auto it = scores.lower_bound({activeObjective, (std::numeric_limits<int64_t>::min)()});
-            for (; it != scores.end() && it->first.objective == activeObjective; ++it) {
-                const auto& [key, value] = *it;
-                if (!javaScores || !value.name.starts_with('#')) {
-                    ranking.consider({value.name, value.score, key.id});
-                }
-            }
-            view.rows.reserve(ranking.visible().size());
-            for (const auto& entry : ranking.visible()) {
-                auto name = std::string(entry.name);
-                if (javaScores) {
-                    name = java::LegacyDisplayText(javaPlay.teams.FormatSidebar(name));
-                }
-                view.rows.push_back({std::move(name), entry.score, entry.id});
-            }
-            return view;
+            return ReadScoreboard();
         });
     }
 
-    namespace {
-        void PutVarint(std::vector<uint8_t>& o, uint32_t v) {
-            while (v >= 0x80) {
-                o.push_back(static_cast<uint8_t>(v | 0x80));
-                v >>= 7;
-            }
-            o.push_back(static_cast<uint8_t>(v));
+    GameSession::ScoreboardView GameSession::RankScores(const std::string& objective,
+                                                        session::ScoreTieBreak order) const {
+        ScoreboardView view;
+        const auto shown = serverUi.objectives.find(objective);
+        if (objective.empty() || shown == serverUi.objectives.end())
+            return view;
+        view.visible = true;
+        view.title = shown->second.display;
+        view.descending = shown->second.sortOrder == 1;
+        session::ScoreboardRanking ranking(view.descending, order);
+        const auto& scores = serverUi.scoreValues;
+        auto it = scores.lower_bound({objective, (std::numeric_limits<int64_t>::min)()});
+        for (; it != scores.end() && it->first.objective == objective; ++it) {
+            const auto& [key, value] = *it;
+            // Java hides the names that start with a hash.
+            if (order != session::ScoreTieBreak::PlayerName || !value.name.starts_with('#'))
+                ranking.consider({value.name, value.score, key.id});
         }
+        view.rows.reserve(ranking.visible().size());
+        for (const auto& entry : ranking.visible())
+            view.rows.push_back({std::string(entry.name), entry.score, entry.id});
+        return view;
+    }
 
-        void PutName(std::vector<uint8_t>& o, uint8_t type, const std::string& name) {
-            o.push_back(type);
-            PutVarint(o, static_cast<uint32_t>(name.size()));
-            o.insert(o.end(), name.begin(), name.end());
+    bool GameSession::SendFormResponse(uint32_t id, const std::string* data, bool busy) {
+        if (id < kFirstSignForm)
+            return AnswerForm(id, data, busy);
+        SignEditRequest request;
+        bool known = false;
+        const auto it = serverUi.signForms.find(id);
+        if (it != serverUi.signForms.end()) {
+            request = it->second;
+            serverUi.signForms.erase(it);
+            known = true;
         }
-
-        void PutString(std::vector<uint8_t>& o, const std::string& k, const std::string& v) {
-            PutName(o, 8, k);
-            PutVarint(o, static_cast<uint32_t>(v.size()));
-            o.insert(o.end(), v.begin(), v.end());
+        if (!known || !data)
+            return known;
+        json::Value answers;
+        std::string error;
+        if (!json::Value::Parse(*data, answers, error) || !answers.IsArray())
+            return false;
+        std::string text;
+        for (size_t i = 0; i < 4; i++) {
+            if (i > 0)
+                text += '\n';
+            if (i < answers.ArrayOrEmpty().size() && answers.ArrayOrEmpty()[i].IsString())
+                text += answers.ArrayOrEmpty()[i].StringOrEmpty();
         }
-
-        void PutInt(std::vector<uint8_t>& o, const std::string& k, int32_t v) {
-            PutName(o, 3, k);
-            PutVarint(o, (static_cast<uint32_t>(v) << 1) ^ static_cast<uint32_t>(v >> 31));
-        }
-
-        void PutByte(std::vector<uint8_t>& o, const std::string& k, uint8_t v) {
-            PutName(o, 1, k);
-            o.push_back(v);
-        }
-
-        std::vector<uint8_t> SignNbt(int x, int y, int z, bool front, const std::string& text,
-                                     const BlockEntity* old) {
-            std::vector<uint8_t> o;
-            PutName(o, 10, "");
-            PutString(o, "id", "Sign");
-            PutInt(o, "x", x);
-            PutInt(o, "y", y);
-            PutInt(o, "z", z);
-            PutByte(o, "isMovable", 1);
-            PutByte(o, "IsWaxed", 0);
-            auto face = [&](const char* key, const std::string& t, uint32_t color, bool glow) {
-                PutName(o, 10, key);
-                PutString(o, "Text", t);
-                PutInt(o, "SignTextColor", static_cast<int32_t>(color));
-                PutByte(o, "IgnoreLighting", glow ? 1 : 0);
-                PutByte(o, "HideGlowOutline", 0);
-                PutString(o, "TextOwner", "");
-                PutByte(o, "PersistFormatting", 1);
-                o.push_back(0);
-            };
-            const SignFace empty;
-            const SignFace& f = old ? old->front : empty;
-            const SignFace& b = old ? old->back : empty;
-            if (front) {
-                face("FrontText", text, f.color, f.glow);
-                face("BackText", b.text, b.color, b.glow);
-            } else {
-                face("FrontText", f.text, f.color, f.glow);
-                face("BackText", text, b.color, b.glow);
-            }
-            o.push_back(0);
-            return o;
-        }
+        return SendSignText(request.x, request.y, request.z, request.front, text);
     }
 
     bool GameSession::TakeSignRequest(SignEditRequest& out) {
@@ -317,29 +154,13 @@ namespace perlin {
             content.Push(std::move(input));
         }
         form.Set("content", std::move(content));
-        const uint32_t id = 0xF0000000u + serverUi.signFormSerial++;
+        const uint32_t id = kFirstSignForm + serverUi.signFormSerial++;
         serverUi.signForms[id] = {x, y, z, front};
         serverUi.pendingForms.push_back({id, form.Dump()});
         if (serverUi.pendingForms.size() > 16) {
             serverUi.signForms.erase(serverUi.pendingForms.front().id);
             serverUi.pendingForms.pop_front();
         }
-    }
-
-    bool GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
-        if (gameEdition() == SessionEdition::Java) {
-            const auto packet = javaSession->EncodeSign({x, y, z, front, text});
-            return packet && javaSession->SendNative(*packet);
-        }
-        const BlockEntity* old = nullptr;
-        BlockEntity copy;
-        if (blockEntities.Get(x, y, z, copy)) {
-            old = &copy;
-        }
-        BlockEntityDataPacket p;
-        p.position = {x, y, z};
-        p.nbt.bytes = SignNbt(x, y, z, front, text, old);
-        return Send(p);
     }
 
     int GameSession::WindowProperty(int window, int property, int fallback) const {
@@ -373,20 +194,6 @@ namespace perlin {
         return it->second;
     }
 
-    void GameSession::RequestMapIfMissing(int64_t id) {
-        if (gameEdition() == SessionEdition::Java)
-            return;
-        const auto map = serverUi.maps.find(id);
-        if (map != serverUi.maps.end() && !map->second.pixels.empty())
-            return;
-        const auto now = std::chrono::steady_clock::now();
-        auto& nextRequest = serverUi.mapRequests[id];
-        if (now < nextRequest)
-            return;
-        nextRequest = now + std::chrono::seconds(1);
-        Send(proto::MapInfoRequestPacket{id, {}});
-    }
-
     GameSession::TitleText GameSession::GetTitleText() const {
         return serverUi.titleText.Snapshot(TitleText::Clock::now());
     }
@@ -410,70 +217,6 @@ namespace perlin {
 
     GameSession::ScoreboardView GameSession::Scoreboard() const {
         return *ScoreboardSnapshot();
-    }
-
-    bool GameSession::OpenHeldBook() {
-        if (GameType() == 6 || Cancelled())
-            return false;
-        OpenBookState state;
-        state.world = worldState.Serial();
-        state.original.edition =
-            gameEdition() == SessionEdition::Java ? book::Edition::Java : book::Edition::Bedrock;
-        state.slot = std::clamp(inventory.selected, 0, 8);
-        if (gameEdition() == SessionEdition::Java) {
-            const auto& held = javaPlay.inventory.player[36 + state.slot];
-            if (java::Empty(held) || (held.id != 386 && held.id != 387))
-                return false;
-            state.javaBook = java::ReadBook(held);
-            const auto& source = state.javaBook;
-            state.original.editable = source.editable;
-            state.original.title = source.title;
-            state.original.author = source.author;
-            for (const auto& text : source.pages) {
-                book::Page page;
-                if (source.editable)
-                    page.text = text;
-                else {
-                    auto rich = java::ReadBookPage(text);
-                    page.text = std::move(rich.text);
-                    for (auto& action : rich.actions)
-                        page.actions.push_back({action.begin, action.end, std::move(action.command),
-                                                action.hover ? action.hover->text : std::string()});
-                }
-                state.original.pages.push_back(std::move(page));
-            }
-        } else {
-            if (useOffhand)
-                return false;
-            const auto& info = inventory.hotbar[state.slot];
-            if (info.Empty() ||
-                (info.name != "minecraft:writable_book" && info.name != "minecraft:written_book"))
-                return false;
-            state.original.editable = info.name == "minecraft:writable_book";
-            state.revision = inventoryState.itemSlotRevisions[state.slot];
-            state.epoch = inventoryState.itemStateRevision;
-            if (const auto* bytes = bedrock::actions::NbtOf(inventoryState.Raw(state.slot))) {
-                auto nbt = ParseItemNbt(*bytes, true);
-                if (!nbt.ok) {
-                    Log("book", "invalid book item NBT");
-                    return true;
-                }
-                state.original.pages = std::move(nbt.bookPages);
-                state.original.title = std::move(nbt.bookTitle);
-                state.original.author = std::move(nbt.bookAuthor);
-            }
-        }
-        // Keep oversized or legacy server books readable, but do not let an
-        // editor truncate them to its writable-page limit.
-        if (state.original.pages.size() > book::kMaxPages)
-            state.original.editable = false;
-        if (state.world != worldState.Serial())
-            return true;
-        if (serverUi.openBook && !serverUi.openBook->pending && serverUi.openBook->original.editable)
-            return true;
-        state.original.token = ++serverUi.bookSerial;
-        serverUi.openBook = std::move(state);
-        return true;
     }
 
     bool GameSession::TakeBook(book::Document& out) {
@@ -508,6 +251,28 @@ namespace perlin {
         return command.starts_with("java:run:") && SendChat(command.substr(9));
     }
 
+    bool GameSession::OpenHeldBook() {
+        if (GameType() == 6 || Cancelled())
+            return false;
+        OpenBookState state;
+        state.world = worldState.Serial();
+        state.slot = std::clamp(inventory.selected, 0, 8);
+        const auto held = ReadHeldBook(state);
+        if (held != HeldBook::Readable)
+            return held == HeldBook::Unreadable;
+        // Keep oversized or legacy server books readable, but do not let an
+        // editor truncate them to its writable-page limit.
+        if (state.original.pages.size() > book::kMaxPages)
+            state.original.editable = false;
+        if (state.world != worldState.Serial())
+            return true;
+        if (serverUi.openBook && !serverUi.openBook->pending && serverUi.openBook->original.editable)
+            return true;
+        state.original.token = ++serverUi.bookSerial;
+        serverUi.openBook = std::move(state);
+        return true;
+    }
+
     bool GameSession::FinishBook(const book::Document& document, bool sign) {
         OpenBookState state;
         if (!serverUi.openBook || serverUi.openBook->world != worldState.Serial() ||
@@ -517,67 +282,13 @@ namespace perlin {
         state = *serverUi.openBook;
         if (state.slot != inventory.selected || state.world != worldState.Serial())
             return false;
-        if (gameEdition() == SessionEdition::Java) {
-            if (javaPlay.inventory.player[36 + state.slot] != state.javaBook.stack)
-                return false;
-        } else if (state.epoch != inventoryState.itemStateRevision ||
-                   state.revision != inventoryState.itemSlotRevisions[state.slot] ||
-                   inventory.hotbar[state.slot].name != "minecraft:writable_book")
+        if (!HoldsBook(state))
             return false;
         auto desired = document.pages;
         book::TrimNewBlankPages(desired, state.original.pages.size());
         if (sign && desired.empty())
             desired.emplace_back();
-        bool ok = true;
-        if (gameEdition() == SessionEdition::Java) {
-            auto book = state.javaBook;
-            std::vector<std::string> pages;
-            for (const auto& page : desired)
-                pages.push_back(page.text);
-            book.modified = pages != book.pages || sign;
-            book.pages = std::move(pages);
-            book.title = document.title;
-            if (const auto packet = javaSession->EncodeBook(book, state.slot, sign, playerName))
-                ok = state.world == worldState.Serial() && javaSession->SendNative(*packet);
-        } else {
-            for (const auto& edit : book::PlanEdits(state.original.pages, desired)) {
-                proto::BookEditPacket packet;
-                packet.inventorySlot = state.slot;
-                packet.pageNumber = static_cast<int32_t>(edit.index);
-                packet.page1 = packet.pageNumber;
-                packet.page2 = static_cast<int32_t>(edit.other);
-                packet.text = edit.page.text;
-                packet.photoName = edit.page.photo;
-                using Type = proto::BookEditPacketType;
-                switch (edit.kind) {
-                case book::EditKind::Replace:
-                    packet.type = Type::ReplacePage;
-                    break;
-                case book::EditKind::Add:
-                    packet.type = Type::AddPage;
-                    break;
-                case book::EditKind::Delete:
-                    packet.type = Type::DeletePage;
-                    break;
-                case book::EditKind::Swap:
-                    packet.type = Type::SwapPages;
-                    break;
-                }
-                if (state.world != worldState.Serial() || !Send(packet)) {
-                    ok = false;
-                    break;
-                }
-            }
-            if (ok && sign) {
-                proto::BookEditPacket packet;
-                packet.inventorySlot = state.slot;
-                packet.type = proto::BookEditPacketType::Sign;
-                packet.title = document.title;
-                packet.author = playerName;
-                packet.xuid = connectionState.onlineCreds.xuid;
-                ok = state.world == worldState.Serial() && Send(packet);
-            }
-        }
+        const bool ok = SendBook(state, document, std::move(desired), sign);
         // Even a partially sent Bedrock edit sequence must not be replayed on
         // retry against an unknown server page list. Reopen the authoritative book.
         CancelBook(document.token);

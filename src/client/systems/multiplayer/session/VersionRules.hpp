@@ -53,6 +53,8 @@ namespace perlin::session {
         bool wholeMouseCounts = false;
         bool catchesUpLongFrames = false;
         bool serverCompletion = false;
+        // A finished effect stays until the server removes it.
+        bool serverEndsEffects = false;
         bool bedrockPoses = false;
         bool solidActors = false;
         bool hidesSpectators = false;

@@ -1,4 +1,5 @@
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
@@ -70,9 +71,9 @@ namespace perlin::ui {
                 if (!press.left)
                     return;
                 if (control.kind == ControlKind::PreviousTrade)
-                    press.live.javaScreens.ChangeTrade(-1);
+                    java::Of(press.live).javaScreens.ChangeTrade(-1);
                 else if (control.kind == ControlKind::NextTrade)
-                    press.live.javaScreens.ChangeTrade(1);
+                    java::Of(press.live).javaScreens.ChangeTrade(1);
             }
         };
 

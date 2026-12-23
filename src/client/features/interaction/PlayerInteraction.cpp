@@ -1,4 +1,5 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
@@ -49,14 +50,14 @@ namespace perlin::interaction {
         if (live && live->gameEdition() == SessionEdition::Java &&
             SessionGameMode(*live) == ui::GameMode::Spectator) {
             if (newSlot >= 0)
-                live->javaScreens
-                    .OpenSpectatorMenu(); // GuiSpectator.onHotbarSelected opens the SpectatorMenu
+                java::Of(*live)
+                    .javaScreens.OpenSpectatorMenu(); // GuiSpectator.onHotbarSelected opens the SpectatorMenu
             if (!inputManager.IsDown(Action::Zoom)) {
                 scrollAccum += inputManager.Scroll();
                 while (scrollAccum >= 1.0f || scrollAccum <= -1.0f) {
                     const int step = scrollAccum > 0.0f ? 1 : -1;
                     scrollAccum -= static_cast<float>(step);
-                    live->javaPlayer.AdjustFlySpeed(static_cast<float>(step) * 0.005f);
+                    java::Of(*live).javaPlayer.AdjustFlySpeed(static_cast<float>(step) * 0.005f);
                 }
             }
             return;
@@ -406,7 +407,7 @@ namespace perlin::interaction {
     void Player::TickCreativeBreaking(GameSession& live) {
         if (live.gameEdition() == SessionEdition::Java) {
             heldDestroy.Reset();
-            Java(live).tick(live);
+            Java(live).tick(java::Of(live));
             return;
         }
         const auto& held = player.Equipped().held();
@@ -466,7 +467,7 @@ namespace perlin::interaction {
         ShowBlockBreak(live, x, y, z, blockName);
         vibrateBlockBroken();
         if (live.gameEdition() == SessionEdition::Java) {
-            live.javaWorld.PredictBreak(x, y, z);
+            java::Of(live).javaWorld.PredictBreak(x, y, z);
             live.NetLevel().PrioritizeBreak(x, z);
             return; // Java server supplies changes to dependent blocks.
         }

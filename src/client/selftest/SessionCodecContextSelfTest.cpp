@@ -1,6 +1,6 @@
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTests.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 
 #include <atomic>
 #include <barrier>
@@ -64,7 +64,7 @@ namespace perlin::selftest {
             }
         } defaults;
         constexpr int oldProtocol = 944;
-        GameSession older, current;
+        bedrock::GameSession older, current;
         older.BeginReplayMode("older", 7, oldProtocol);
         current.BeginReplayMode("current", 8, kBedrockProtocol);
 

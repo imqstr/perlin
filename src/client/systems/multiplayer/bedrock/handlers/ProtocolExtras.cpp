@@ -1,5 +1,6 @@
+#include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
 #include "client/systems/camera/BuiltinCameraPresets.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/CameraEasing.hpp"
 #include "client/systems/multiplayer/NbtJson.hpp"
 #include "util/Env.hpp"

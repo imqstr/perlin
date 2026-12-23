@@ -1,4 +1,5 @@
 #include "client/systems/model/PauseNavigation.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
@@ -487,10 +488,10 @@ namespace perlin::screen {
                 javaStatsScroll = 0;
                 javaStatsDrag.Reset();
                 if (this->view == pause_view::kJavaStatistics)
-                    live->javaScreens.RequestStatistics();
+                    java::Of(*live).javaScreens.RequestStatistics();
                 else {
                     advancementPanel = {};
-                    live->javaScreens.SetAdvancementsOpen(true);
+                    java::Of(*live).javaScreens.SetAdvancementsOpen(true);
                 }
 
                 this->signature.clear();
@@ -529,10 +530,10 @@ namespace perlin::screen {
             return;
         switch (live->Rules().advancements) {
         case AdvancementsScreen::List:
-            live->javaScreens.SelectAdvancementTab(std::nullopt);
+            java::Of(*live).javaScreens.SelectAdvancementTab(std::nullopt);
             break;
         case AdvancementsScreen::Tree:
-            live->javaScreens.SetAdvancementsOpen(false);
+            java::Of(*live).javaScreens.SetAdvancementsOpen(false);
             break;
         case AdvancementsScreen::None:
             break;
@@ -560,7 +561,7 @@ namespace perlin::screen {
         }
         std::vector<ui::ListRow> rows;
         const auto title = i18n::TrOr("gui.stats", "Statistics");
-        for (const auto& [key, value] : live->javaWorld.Statistics()) {
+        for (const auto& [key, value] : java::Of(*live).javaWorld.Statistics()) {
             auto& row = rows.emplace_back();
             row.label = i18n::TrOr(key.c_str(), key.c_str());
             row.sub = std::to_string(value);
@@ -599,7 +600,7 @@ namespace perlin::screen {
     }
 
     void PauseScreen::UpdateAdvancementTree(PauseFrame& f) {
-        const auto tree = f.live->javaScreens.AdvancementTree1201();
+        const auto tree = java::Of(*f.live).javaScreens.AdvancementTree1201();
         const float x = f.mx / f.scale;
         const float y = f.my / f.scale;
         const bool changed =
@@ -620,7 +621,7 @@ namespace perlin::screen {
         if (!f.down && leftDown && f.clickReady) {
             const auto hover = overlay.OverlayHover();
             if (hover == "listdone") {
-                f.live->javaScreens.SetAdvancementsOpen(false);
+                java::Of(*f.live).javaScreens.SetAdvancementsOpen(false);
                 view = pause_view::kMenu;
                 signature.clear();
                 overlay.ClearOverlay();
@@ -628,8 +629,8 @@ namespace perlin::screen {
             } else if (tree->tabs.size() > 1 && (hover == "previous_tab" || hover == "next_tab")) {
                 const auto count = tree->tabs.size();
                 const auto delta = hover == "next_tab" ? 1 : count - 1;
-                f.live->javaScreens.SetAdvancementsOpen(true,
-                                                        tree->tabs[(tree->selected + delta) % count].first);
+                java::Of(*f.live).javaScreens.SetAdvancementsOpen(
+                    true, tree->tabs[(tree->selected + delta) % count].first);
             }
         }
         leftDown = f.down;
@@ -637,13 +638,13 @@ namespace perlin::screen {
 
     void PauseScreen::UpdateAdvancementList(PauseFrame& f) {
         auto& [hud, live, fbW, fbH, now, preview, scale, guiW, guiH, mx, my, down, clickReady] = f;
-        const auto state = live->javaScreens.Advancements();
+        const auto state = java::Of(*live).javaScreens.Advancements();
         std::vector<std::string> roots;
         for (const auto& [id, def] : state.definitions)
             if (def.parent.empty() && def.display)
                 roots.push_back(id);
         if (!roots.empty() && std::find(roots.begin(), roots.end(), advancementTab) == roots.end()) {
-            if (live->javaScreens.SelectAdvancementTab(roots.front()))
+            if (java::Of(*live).javaScreens.SelectAdvancementTab(roots.front()))
                 advancementTab = roots.front();
         }
         std::vector<ui::ListRow> rows;
@@ -718,14 +719,14 @@ namespace perlin::screen {
         if (!dragged && !down && leftDown && clickReady) {
             const auto hover = hud.Overlay().OverlayHover();
             if (hover == "listdone") {
-                live->javaScreens.SelectAdvancementTab(std::nullopt);
+                java::Of(*live).javaScreens.SelectAdvancementTab(std::nullopt);
                 view = pause_view::kMenu;
                 signature.clear();
                 hud.Overlay().ClearOverlay();
             } else {
                 for (size_t i = 0; i < roots.size(); ++i) {
                     if (hover == "lb0_" + std::to_string(i) && roots[i] != advancementTab &&
-                        live->javaScreens.SelectAdvancementTab(roots[i])) {
+                        java::Of(*live).javaScreens.SelectAdvancementTab(roots[i])) {
                         advancementTab = roots[i];
                         advancementScroll = 0;
                         signature.clear();

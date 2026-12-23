@@ -1,5 +1,5 @@
 #include "network/java/1.12.2/Java1122Registry.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/multiplayer/java/shared/CreativeClick.hpp"
 #include "network/java/JavaChat.hpp"
 #include "network/java/JavaCreative.hpp"

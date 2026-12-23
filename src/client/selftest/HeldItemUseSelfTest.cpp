@@ -1,4 +1,5 @@
 #include "client/selftest/InteractionFixture.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/ItemFixtures.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
@@ -117,7 +118,7 @@ namespace {
     struct UseRig : selftest::InteractionRig {
         static constexpr int16_t kBrushRuntimeId = 24;
         static constexpr int16_t kGoatHornRuntimeId = 25;
-        GameSession session;
+        bedrock::GameSession session;
         struct Air final : physics::World {
             physics::BlockShape Query(int, int, int) const override {
                 return {};

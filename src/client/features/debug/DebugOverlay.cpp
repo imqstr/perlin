@@ -281,7 +281,7 @@ namespace perlin::debug {
         (void)dimName;
         if (edge('A')) {
             if (live)
-                live->chunkPipeline.Reload();
+                live->ReloadChunks();
             else if (levelRenderer)
                 levelRenderer->RemeshAll();
             say(i18n::Tr("perlin.state.reload_chunks"));

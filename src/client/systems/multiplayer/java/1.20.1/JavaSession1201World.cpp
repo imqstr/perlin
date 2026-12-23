@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/java/JavaPlayState.hpp"

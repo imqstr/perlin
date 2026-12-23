@@ -1,4 +1,5 @@
 #include "client/features/interaction/JavaCombat.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/features/interaction/JavaInteraction.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
 
@@ -13,7 +14,7 @@ namespace perlin::interaction {
                                   services) {}
 
         private:
-            void attack(GameSession& live, const entity::Entity& target, bool charged) override {
+            void attack(java::GameSession& live, const entity::Entity& target, bool charged) override {
                 const auto& held = services.player.Equipped().held();
                 auto input = combat::describe(live, services.player, charged);
                 input.sword = held.name.ends_with("_sword");

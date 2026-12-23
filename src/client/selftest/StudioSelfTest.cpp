@@ -1,4 +1,6 @@
 #include "client/features/replay/Studio.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/InteractionFixture.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
@@ -90,7 +92,7 @@ namespace {
         std::unique_ptr<RenderContext> renderer;
         std::unique_ptr<ui::Hud> hud;
         const Level* particleLevel = reinterpret_cast<const Level*>(1);
-        std::unique_ptr<GameSession> session = std::make_unique<GameSession>();
+        std::unique_ptr<GameSession> session = std::make_unique<bedrock::GameSession>();
         std::vector<std::unique_ptr<GameSession>> retired;
         std::atomic<bool> sessionReady{true};
         std::atomic<uint64_t> connectGeneration{0};
@@ -148,11 +150,11 @@ namespace {
     // Plays the part of a Java server for a session whose packets are being recorded.
     struct JavaServer {
         java::Version version;
-        GameSession session;
+        java::GameSession session;
         replay::ReplayController recorder;
 
-        explicit JavaServer(java::Version v) : version(v) {
-            session.BeginJavaReplay("Steve", "00000000-0000-0000-0000-000000000001", 1, version);
+        explicit JavaServer(java::Version v) : version(v), session(v) {
+            session.BeginReplay("Steve", "00000000-0000-0000-0000-000000000001", 1);
             session.SetRecordTap(recorder.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
         }
         bool Old() const {

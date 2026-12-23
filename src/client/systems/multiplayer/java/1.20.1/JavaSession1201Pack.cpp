@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "network/Http.hpp"
 #include "util/FileIo.hpp"

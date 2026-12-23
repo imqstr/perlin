@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/multiplayer/java/1.12.2/Session.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "network/java/1.12.2/Java1122Extras.hpp"

@@ -13,11 +13,9 @@
 #include <string>
 #include <vector>
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::bedrock {
+    class GameSession;
+
     struct InventoryState final : public session::InventoryActions {
         explicit InventoryState(GameSession& game);
         void ResetRevisions();
@@ -110,8 +108,6 @@ namespace perlin::bedrock {
         int32_t nextStackRequestId = kFirstStackRequestId;
 
         std::map<int, std::string> itemNames;
-        std::map<std::string, itemcooldown::Definition, std::less<>> itemCooldownDefinitions;
-        itemcooldown::State itemCooldowns;
 
         std::map<uint32_t, proto::ItemV4> creativeRaw;
         std::map<uint64_t, proto::ItemV4> droppedRaw;

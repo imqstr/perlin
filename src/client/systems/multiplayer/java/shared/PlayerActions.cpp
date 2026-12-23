@@ -1,5 +1,5 @@
 #include "client/systems/model/GameMode.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/multiplayer/java/VersionActions.hpp"
 #include "network/java/JavaMovement.hpp"
 

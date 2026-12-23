@@ -1,3 +1,4 @@
+#include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
 #include "util/Log.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 
@@ -77,7 +78,7 @@ namespace perlin {
                     return entry.second == "minecraft:shield";
                 });
             for (auto& [name, cooldown] : cooldowns)
-                game.inventoryState.itemCooldownDefinitions.insert_or_assign(name, std::move(cooldown));
+                game.cooldowns.definitions.insert_or_assign(name, std::move(cooldown));
             for (const ItemstatesEntry& item : p.itemstates)
                 game.inventoryState.itemNames[item.runtimeId] = item.name;
             const auto rename = [&game](session::ItemStackInfo& info) {

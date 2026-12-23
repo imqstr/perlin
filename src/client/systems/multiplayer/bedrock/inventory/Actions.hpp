@@ -1,5 +1,5 @@
 #pragma once
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 
 namespace perlin {
     struct bedrock::InventoryState::InventoryMover {

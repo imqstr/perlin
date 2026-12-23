@@ -1,4 +1,5 @@
 #include "client/selftest/Check.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/player/AmmoRules.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "world/item/Items.hpp"
@@ -72,7 +73,7 @@ namespace {
     }
 
     struct Rig {
-        GameSession session;
+        bedrock::GameSession session;
         Equipment equipped;
         std::vector<proto::TransactionUseItem> sentUses;
         std::vector<proto::TransactionTransactionDataCase2> sentReleases;

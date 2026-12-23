@@ -1,4 +1,6 @@
 #include "client/application/ClientApplication.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/application/ConnectionTarget.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/services/account/JavaLogin.hpp"
@@ -41,21 +43,25 @@ namespace perlin {
     }
 
     void ClientApplication::createSession(const ConnectionTarget& target) {
-        session = std::make_unique<GameSession>();
         if (target.javaVersion) {
             const auto version = *target.javaVersion;
-            session->SelectJavaVersion(version);
+            auto joined = std::make_unique<java::GameSession>(version);
             if (version == java::Version::Release1201)
-                NameJavaBiomes(*session, levelRenderer.get());
-            session->SetRecordTap(
+                NameJavaBiomes(*joined, levelRenderer.get());
+            joined->SetRecordTap(
                 replayCtl.NewSessionTap(std::make_unique<replay::JavaSessionCache>(version)));
+            session = std::move(joined);
         } else {
+            auto joined = std::make_unique<bedrock::GameSession>();
             if (target.route == ConnectionTarget::Route::Singleplayer)
-                session->SetInjectedTransport(std::move(pendingSingleplayer));
+                joined->SetInjectedTransport(std::move(pendingSingleplayer));
             else if (target.route == ConnectionTarget::Route::Server && versionOverride.protocol > 0 &&
                      versionOverride.server == options.server)
-                session->SetProtocolOverride(versionOverride.protocol, versionOverride.version);
-            session->SetRecordTap(replayCtl.NewSessionTap());
+                joined->SetProtocolOverride(versionOverride.protocol, versionOverride.version);
+            joined->SetRecordTap(replayCtl.NewSessionTap());
+            joined->SetNetherNetSignaling(target.signaling);
+            joined->SetPackDirectory(paths::DataDir() + "/server_packs");
+            session = std::move(joined);
         }
         session->SetPacketHandler([this](uint32_t id, const std::vector<uint8_t>& body) {
             if (!modHost.modWantPackets.load() || body.size() > 65536)
@@ -65,13 +71,11 @@ namespace perlin {
                 modHost.modPackets.emplace_back(id, body);
         });
         session->SetPlayerName(options.playerName);
-        session->SetNetherNetSignaling(target.signaling);
         session->SetFriendLease(serverBrowser.FriendLease());
         session->SetChunkRadius(options.renderDistance);
         session->SetMaxViewDistance(std::max(32, options.renderDistance));
         session->SetJoinOlderServers(options.joinOlderServers);
         session->SetInputDevice(input.ActiveDevice());
-        session->SetPackDirectory(paths::DataDir() + "/server_packs");
         ServerPacks::Instance().SetRoot(paths::DataDir() + "/server_packs_extracted");
     }
 
@@ -115,7 +119,7 @@ namespace perlin {
         const auto* account = Accounts().ForEdition(services::AccountEdition::Java);
         auto skin = loadAccountSkin(account);
         if (account && !account->linkedId.empty() && (skin.hasSkin() || skin.hasCape()))
-            session->javaPlayer.SetLocalAppearance(true);
+            java::Of(*session).javaPlayer.SetLocalAppearance(true);
         session->SetSkin(std::move(skin));
         useAccountName(account);
 
@@ -130,15 +134,16 @@ namespace perlin {
                 joining.FailConnect("No verified Java profile");
                 return false;
             }
-            joining.SetPlayerName(profile.name);
-            joining.javaPlayer.SetProfileId(profile.uuid);
-            joining.javaPlayer.SetProfileTextures(profile.textures);
-            joining.javaPlayer.SetAuthorization([&joining, version, profile = std::move(profile)](
-                                                    const std::string& hash, std::string& error) {
+            auto& joined = java::Of(joining);
+            joined.SetPlayerName(profile.name);
+            joined.javaPlayer.SetProfileId(profile.uuid);
+            joined.javaPlayer.SetProfileTextures(profile.textures);
+            joined.javaPlayer.SetAuthorization([&joined, version, profile = std::move(profile)](
+                                                   const std::string& hash, std::string& error) {
                 if (!java::JoinServer(profile, hash, error))
                     return false;
                 if (version == java::Version::Release1201)
-                    joining.javaPlayer.PrepareChat(profile.accessToken);
+                    joined.javaPlayer.PrepareChat(profile.accessToken);
                 return true;
             });
             return true;
@@ -162,8 +167,8 @@ namespace perlin {
             return {};
         if (inSingleplayer) {
             // A local join can reuse a cached Bedrock identity without starting a sign-in flow.
-            session->SetEmbeddedAccountCacheKey(account && account->microsoft ? Accounts().AuthPath(*account)
-                                                                              : Accounts().ActiveAuthPath());
+            bedrock::Of(*session).SetEmbeddedAccountCacheKey(
+                account && account->microsoft ? Accounts().AuthPath(*account) : Accounts().ActiveAuthPath());
             return {};
         }
         auto connect = Accounts().OpenConnectLogin(account);

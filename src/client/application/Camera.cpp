@@ -1,4 +1,5 @@
 #include "client/application/ClientApplication.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/features/worldview/SleepingBed.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
@@ -119,7 +120,7 @@ namespace perlin {
                 else if (!(live && live->Camera().ApplyLook(look.yaw, look.pitch))) {
                     if (live && live->Rules().wholeMouseCounts) {
                         player.JavaLook(camera, look.yaw, look.pitch, options.mouseSensitivity);
-                        live->javaPlayer.SetRotation(player.JavaYaw(), player.JavaPitch());
+                        java::Of(*live).javaPlayer.SetRotation(player.JavaYaw(), player.JavaPitch());
                     } else
                         camera.Rotate(look.yaw, look.pitch, false);
                 }
@@ -279,7 +280,7 @@ namespace perlin {
         else if (kind == Kind::ThirdPersonFront)
             wanted = PerspectiveMode::ThirdPersonFront;
         std::optional<CameraPose> javaView;
-        if (auto eid = live->javaWorld.CameraEntity()) {
+        if (const auto eid = live->WatchedActor()) {
             TrackedEntity e;
             if (lookup(static_cast<int64_t>(eid), e))
                 javaView = CameraPose{e.eye, e.yaw, e.pitch};

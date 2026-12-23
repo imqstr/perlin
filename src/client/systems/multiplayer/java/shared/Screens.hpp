@@ -11,11 +11,9 @@
 #include "network/java/1.12.2/Java1122Extras.hpp"
 #include "network/java/JavaWindows.hpp"
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::java {
+    class GameSession;
+
     class Screens {
     public:
         java::v1122::AdvancementState Advancements() const;
@@ -97,7 +95,7 @@ namespace perlin::java {
         std::string packPath;
         std::shared_ptr<PackJob> packJob;
 
-        friend class perlin::GameSession;
+        friend class GameSession;
         explicit Screens(GameSession& game);
         void SendAnvilName();
         std::string DisplayName(const java::Slot& s) const;

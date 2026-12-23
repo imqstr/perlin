@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "network/java/JavaChunks.hpp"
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
@@ -278,7 +278,7 @@ namespace perlin {
             game.javaInventory.SyncInventory();
             play.serverClosed = wasOpen;
             game.playerState.activeEffects.clear();
-            game.inventoryState.itemCooldowns.Clear();
+            game.cooldowns.running.Clear();
             game.playerState.vitals.maxHealth = 20;
         }
         game.playerState.ownAttributes["minecraft:movement"] = 0.1f;

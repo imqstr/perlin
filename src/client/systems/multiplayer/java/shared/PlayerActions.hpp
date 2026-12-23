@@ -5,11 +5,9 @@
 #include "network/java/JavaTextures.hpp"
 #include "network/java/JavaConnection.hpp"
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::java {
+    class GameSession;
+
     class PlayerActions final : public perlin::session::PlayerActions {
     public:
         bool SendMove(const movement::MoveInput& input) override;
@@ -95,7 +93,7 @@ namespace perlin::java {
         bool UseInAir1201(bool offhand, std::optional<java::PositionLook> view);
 
     private:
-        friend class perlin::GameSession;
+        friend class GameSession;
         explicit PlayerActions(GameSession& game);
         const movement::MoveInput::JavaVehiclePose* SteeredVehicle(const movement::MoveInput& input) const;
         bool SendRiderInput(const movement::MoveInput& input);

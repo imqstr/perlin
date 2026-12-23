@@ -1,5 +1,5 @@
 #include "client/selftest/SelfTests.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "network/Stream.hpp"
 
@@ -39,7 +39,7 @@ namespace {
     }
 
     struct Rig {
-        perlin::GameSession session;
+        perlin::bedrock::GameSession session;
         std::vector<perlin::proto::ItemStackRequest> requests;
         std::vector<perlin::proto::TransactionUseItem> uses;
         int sends = 0;

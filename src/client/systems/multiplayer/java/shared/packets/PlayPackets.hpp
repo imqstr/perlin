@@ -5,11 +5,9 @@
 #include "network/java/JavaActorFields.hpp"
 #include "network/java/JavaWire.hpp"
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::java {
+    class GameSession;
+
     class PlayPackets {
     public:
         bool Send(uint32_t id, const java::Writer& packet);
@@ -24,7 +22,7 @@ namespace perlin::java {
         bool Send1201(uint32_t id, const java::Writer& packet);
 
     private:
-        friend class perlin::GameSession;
+        friend class GameSession;
         explicit PlayPackets(GameSession& game);
         bool Decode(uint32_t id, java::Reader& packet);
         bool DecodePlayer(uint32_t id, java::Reader& in);

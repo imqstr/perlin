@@ -14,10 +14,11 @@
 #include <mutex>
 
 namespace perlin {
-    class GameSession;
     struct MovementProtocolTestAccess;
 }
 namespace perlin::bedrock {
+    class GameSession;
+
     class Handlers;
     // Owns all Bedrock transport/codec state. Receive/negotiation belongs to
     // the session update owner; transmit is serialized by txMutex.
@@ -31,7 +32,7 @@ namespace perlin::bedrock {
         enum class SendResult { Sent, Failed, CipherError };
 
     private:
-        friend class perlin::GameSession;
+        friend class GameSession;
         friend class Handlers;
         friend class Interactions;
         friend struct perlin::MovementProtocolTestAccess;

@@ -1,6 +1,6 @@
 #include "client/selftest/Check.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "network/Stream.hpp"
 
 #include <algorithm>
@@ -33,7 +33,7 @@ namespace {
 
     struct Rig {
         selftest::Checker& check;
-        GameSession session;
+        bedrock::GameSession session;
         std::vector<proto::ItemStackRequest> requests;
         std::vector<proto::Transaction> transactions;
         std::vector<proto::MobEquipmentPacket> equipment;

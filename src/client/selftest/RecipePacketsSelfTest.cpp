@@ -1,5 +1,5 @@
 #include "client/selftest/SelfTests.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "network/Stream.hpp"
 
 #include <algorithm>
@@ -72,7 +72,7 @@ namespace {
 namespace perlin::selftest {
     int RecipePackets() {
         failures = 0;
-        GameSession session;
+        bedrock::GameSession session;
         session.BeginReplayMode("recipes", 7, kBedrockProtocol);
         int sends = 0;
         session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
@@ -157,7 +157,7 @@ namespace perlin::selftest {
                   session.GetInventory().craft[0].name == "minecraft:oak_planks",
               "an unlocked recipe remains usable through the normal inventory request path");
         session.SetSentTap({});
-        GameSession crafting;
+        bedrock::GameSession crafting;
         crafting.BeginReplayMode("craft-maximum", 7, kBedrockProtocol);
         Inject(crafting, registry);
         auto sticks = Recipe("test:bulk_sticks", "minecraft:oak_planks", 3);

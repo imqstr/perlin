@@ -1,4 +1,5 @@
 #include "client/features/worldview/BlockOutline.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/InteractionFixture.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/ItemFixtures.hpp"
@@ -240,7 +241,7 @@ namespace perlin::selftest {
         }
         {
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("creative-breaking", 7, kBedrockProtocol);
             MovementProtocolTestAccess::Initialize(session);
             proto::SetPlayerGameTypePacket mode;
@@ -294,7 +295,7 @@ namespace perlin::selftest {
             // The packets of the player who recorded a replay move their arm, slot and mined block.
             InteractionRig r;
             r.replaying = true;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("recorded-actions", 7, kBedrockProtocol);
             auto& palette = G().blockPalette;
             const auto hash = BlockPalette::HashState("minecraft:stone", {});
@@ -361,7 +362,7 @@ namespace perlin::selftest {
         }
         {
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("held-breaking", 1, kBedrockProtocol);
             auto& palette = G().blockPalette;
             const bool sequential = palette.Sequential();
@@ -606,7 +607,7 @@ namespace perlin::selftest {
         }
         {
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             r.input.SetCaptured(true);
             const auto answered = [&] {
                 return interaction::InteractionTestAccess::PressAnswered(r.interactionPlayer);
@@ -640,7 +641,7 @@ namespace perlin::selftest {
         }
         {
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("eater", 1, kBedrockProtocol);
             const auto answered = [&] {
                 return interaction::InteractionTestAccess::PressAnswered(r.interactionPlayer);
@@ -729,7 +730,7 @@ namespace perlin::selftest {
         }
         {
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("cooldown-eater", 1, kBedrockProtocol);
             const auto answered = [&] {
                 return interaction::InteractionTestAccess::PressAnswered(r.interactionPlayer);
@@ -781,7 +782,7 @@ namespace perlin::selftest {
         }
         {
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("held-food", 7, 2193);
             MovementProtocolTestAccess::Initialize(session);
             MovementProtocolTestAccess::SettleColumn(session, 0, 0);
@@ -868,7 +869,7 @@ namespace perlin::selftest {
             // button is already held. It must not become a second press or a
             // second placement on the next render frame.
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("single-placement", 1, kBedrockProtocol);
             auto& palette = G().blockPalette;
             const bool sequential = palette.Sequential();
@@ -967,7 +968,7 @@ namespace perlin::selftest {
             // Glowstone charges a respawn anchor and a charged anchor is used by any click.
             // Neither places the held block next to it.
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("anchors", 1, kBedrockProtocol);
             auto& palette = G().blockPalette;
             const bool sequential = palette.Sequential();
@@ -1074,7 +1075,7 @@ namespace perlin::selftest {
         }
         {
             InteractionRig r;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("dropper", 1, kBedrockProtocol);
             std::vector<std::string> swings;
             bool dropSent = false;

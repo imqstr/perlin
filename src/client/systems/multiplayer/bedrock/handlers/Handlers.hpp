@@ -1,11 +1,9 @@
 #pragma once
 #include "protocol/Types.hpp"
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::bedrock {
+    class GameSession;
+
     class Handlers {
     public:
         static void Bind(GameSession& game);

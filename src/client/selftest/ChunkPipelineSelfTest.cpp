@@ -1,7 +1,7 @@
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/TestEnvironment.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/CustomBlocks.hpp"
 #include "util/VarInt.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -19,30 +19,31 @@
 
 namespace perlin {
     struct ChunkPipelineTestAccess {
-        static void PrepareQueue(GameSession& session);
-        static void StartWorker(GameSession& session, selftest::Checker& check, size_t expectedPackets);
-        static void StopWorker(GameSession& session) {
+        static void PrepareQueue(bedrock::GameSession& session);
+        static void StartWorker(bedrock::GameSession& session, selftest::Checker& check,
+                                size_t expectedPackets);
+        static void StopWorker(bedrock::GameSession& session) {
             session.chunkPipeline.Stop();
         }
-        static void Reset(GameSession& session) {
+        static void Reset(bedrock::GameSession& session) {
             session.ResetWorldForDimension();
         }
-        static net::PacketDispatcher::Result Dispatch(GameSession& session, uint32_t id,
+        static net::PacketDispatcher::Result Dispatch(bedrock::GameSession& session, uint32_t id,
                                                       const std::vector<uint8_t>& bytes) {
             return session.dispatcher.Dispatch(id, bytes.data(), bytes.size());
         }
-        static size_t PendingBlobs(GameSession& session) {
+        static size_t PendingBlobs(bedrock::GameSession& session) {
             std::lock_guard lock(session.chunkPipeline.blobMutex);
             return session.chunkPipeline.blobWaits.size();
         }
-        static std::vector<uint64_t> UsedBlobs(GameSession& session) {
+        static std::vector<uint64_t> UsedBlobs(bedrock::GameSession& session) {
             std::lock_guard lock(session.observers.blobMutex);
             std::vector<uint64_t> used(session.observers.usedBlobs.begin(),
                                        session.observers.usedBlobs.end());
             std::ranges::sort(used);
             return used;
         }
-        static bool ExpireBlobs(GameSession& session) {
+        static bool ExpireBlobs(bedrock::GameSession& session) {
             {
                 std::lock_guard lock(session.chunkPipeline.blobMutex);
                 for (auto& [id, wait] : session.chunkPipeline.blobWaits) {
@@ -53,7 +54,7 @@ namespace perlin {
             session.chunkPipeline.RetryBlobWaits();
             return session.chunkPipeline.cacheStalled.exchange(false);
         }
-        static std::pair<size_t, size_t> Changes(GameSession& session, int x, int z) {
+        static std::pair<size_t, size_t> Changes(bedrock::GameSession& session, int x, int z) {
             std::lock_guard lock(session.chunkPipeline.commitMutex);
             const auto found = session.chunkPipeline.changes.find({x, z});
             if (found == session.chunkPipeline.changes.end())
@@ -69,25 +70,25 @@ namespace perlin {
             }
             return {cells, entities};
         }
-        static size_t ChangeColumns(GameSession& session) {
+        static size_t ChangeColumns(bedrock::GameSession& session) {
             std::lock_guard lock(session.chunkPipeline.commitMutex);
             return session.chunkPipeline.changes.size();
         }
-        static bool WaitForReaderBarrier(GameSession& session) {
+        static bool WaitForReaderBarrier(bedrock::GameSession& session) {
             std::unique_lock lock(session.chunkPipeline.mutex);
             return session.chunkPipeline.completionCv.wait_for(lock, std::chrono::seconds(5), [&] {
                 return session.chunkPipeline.barrierWaiters != 0;
             });
         }
-        static proto::ContainerSlotType ChestSlotType(GameSession& session) {
+        static proto::ContainerSlotType ChestSlotType(bedrock::GameSession& session) {
             return session.inventoryState.chestSlotType;
         }
-        static bool InventoryOpen(GameSession& session) {
+        static bool InventoryOpen(bedrock::GameSession& session) {
             return session.inventoryWindow.open;
         }
     };
 
-    void ChunkPipelineTestAccess::PrepareQueue(GameSession& session) {
+    void ChunkPipelineTestAccess::PrepareQueue(bedrock::GameSession& session) {
         session.chunkPipeline.Stop();
         auto& pipeline = session.chunkPipeline;
         pipeline.decodePool = std::make_unique<ThreadPool>(2, false, "chunk-test");
@@ -96,7 +97,7 @@ namespace perlin {
         pipeline.stop = false;
     }
 
-    void ChunkPipelineTestAccess::StartWorker(GameSession& session, selftest::Checker& check,
+    void ChunkPipelineTestAccess::StartWorker(bedrock::GameSession& session, selftest::Checker& check,
                                               size_t expectedPackets) {
         {
             std::lock_guard lock(session.chunkPipeline.mutex);
@@ -179,7 +180,7 @@ namespace {
 
     struct Rig {
         selftest::Checker& check;
-        GameSession session;
+        bedrock::GameSession session;
         int protocol;
 
         Rig(selftest::Checker& check, int protocol) : check(check), protocol(protocol) {

@@ -1,4 +1,6 @@
 #include "client/features/worldview/GameTick.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/features/worldview/LocalPlayerView.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
@@ -58,7 +60,7 @@ namespace {
         audio::SoundSystem sounds{audioEngine};
         particle::ParticleSystem particles;
         std::unique_ptr<RenderContext> renderer;
-        std::unique_ptr<GameSession> session = std::make_unique<GameSession>();
+        std::unique_ptr<GameSession> session = std::make_unique<bedrock::GameSession>();
         TaskGroup tasks;
         float rainLevel = 0.0f, thunderLevel = 0.0f;
         float previousRain = 0.0f, previousThunder = 0.0f;
@@ -219,7 +221,7 @@ namespace perlin::selftest {
         for (const auto edition : {SessionEdition::Bedrock, SessionEdition::Java}) {
             Rig r;
             if (edition == SessionEdition::Java)
-                r.session->SelectJavaVersion(java::Version::Release189);
+                r.session = std::make_unique<java::GameSession>(java::Version::Release189);
             c.Check(r.session->gameEdition() == edition, "the session speaks the edition under test");
             r.player.Equipped().hotbar[0].name = "minecraft:cooked_beef";
             r.player.Equipped().hotbar[0].count = 64;
@@ -335,7 +337,7 @@ namespace perlin::selftest {
 
         for (const auto version : {java::Version::Release189, java::Version::Release1122}) {
             Rig r;
-            r.session->SelectJavaVersion(version);
+            r.session = std::make_unique<java::GameSession>(version);
             r.options.hand.showOffhand = false;
             r.player.Equipped().armor[1].name = "minecraft:elytra";
             r.player.Equipped().offhand.name = "minecraft:shield";

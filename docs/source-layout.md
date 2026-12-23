@@ -2,7 +2,7 @@
 
 ## Start here
 
-Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src/client/application/) for the frame loop and session lifetime. Follow a feature from its screen or input handler into the owning system. For example, an inventory click goes from the [inventory screen](../src/client/screen/screens/inventory/InventoryScreen.cpp) through [session routing](../src/client/systems/multiplayer/session/Inventory.cpp) to [Bedrock clicks](../src/client/systems/multiplayer/bedrock/inventory/Clicks.cpp) or [Java actions](../src/client/systems/multiplayer/java/shared/InventoryActions.cpp).
+Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src/client/application/) for the frame loop and session lifetime. Follow a feature from its screen or input handler into the owning system. For example, an inventory click goes from the [inventory screen](../src/client/screen/screens/inventory/InventoryScreen.cpp) through the `Inventory()` of the [session](../src/client/systems/multiplayer/GameSession.hpp) to [Bedrock clicks](../src/client/systems/multiplayer/bedrock/inventory/Clicks.cpp) or [Java actions](../src/client/systems/multiplayer/java/shared/InventoryActions.cpp).
 
 | Directory | What belongs here |
 | --- | --- |
@@ -24,15 +24,15 @@ Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src
 
 ## Sessions and protocol versions
 
-[GameSession](../src/client/systems/multiplayer/GameSession.hpp) connects, updates and retires a session. Its definitions belong in [GameSession.cpp](../src/client/systems/multiplayer/GameSession.cpp) and the shared `session/` directory. The Java and Bedrock directories implement their own classes. Run `python3 tools/check_session_sources.py` to check this boundary and the direct logging dependencies.
+[GameSession](../src/client/systems/multiplayer/GameSession.hpp) is what a session has in every edition. Its definitions belong in [GameSession.cpp](../src/client/systems/multiplayer/GameSession.cpp) and the shared `session/` directory. A connection creates [bedrock::GameSession](../src/client/systems/multiplayer/bedrock/GameSession.hpp) or [java::GameSession](../src/client/systems/multiplayer/java/GameSession.hpp), which add the protocol of their edition. Neither knows the other, and the shared part knows neither. Code that only runs in one edition gets its session with `bedrock::Of()` or `java::Of()`. Run `python3 tools/check_session_sources.py` to check these boundaries and the direct logging dependencies.
 
 To trace a change, start with the operation or state that the caller uses. Paths below are relative to [multiplayer](../src/client/systems/multiplayer/).
 
 | Starting point | Where to follow it |
 | --- | --- |
 | `Actions()` | `session/PlayerActions.hpp` defines the common actions. Movement, block breaking and respawn go to `bedrock/Movement.cpp` or `java/shared/PlayerActions.cpp`. Item use and entity interaction on Bedrock live in `bedrock/Interaction.cpp`. |
-| `Inventory()` | `session/Inventory.cpp` selects the implementation. The window state shared by screens lives in `session/InventoryActions.hpp`. Bedrock slot data, requests and rollback belong to `bedrock/inventory/`. Java window synchronization lives in `java/shared/InventoryActions.cpp`. |
-| `Player()`, `World()`, `Movement()`, `ServerUi()`, `Loading()` | These return read-only references to session state. Look in `session/Views.hpp` for the records, `session/Player.cpp` for resets, `session/World.cpp` for transfer and rewind, and `session/ServerUi.cpp` for forms, books and the scoreboard. |
+| `Inventory()` | `session/InventoryActions.hpp` defines the common actions. The window state shared by screens lives in `session/InventoryActions.hpp`. Bedrock slot data, requests and rollback belong to `bedrock/inventory/`. Java window synchronization lives in `java/shared/InventoryActions.cpp`. |
+| `Player()`, `World()`, `Movement()`, `ServerUi()`, `Loading()` | These return read-only references to session state. Look in `session/Views.hpp` for the records, `session/Player.cpp` for vitals, effects and attributes, and `session/ServerUi.cpp` for forms, books and the scoreboard. Each edition answers what differs in its own `GameSession.cpp`. |
 | Bedrock login and packets | Start at `bedrock/Session.hpp`. Follow `Login.cpp`, `Update.cpp`, `Spawn.cpp` and `Transfer.cpp` for transitions. `Transport.cpp` dispatches packets. `handlers/SessionHandlers.cpp` negotiates packs and advertises the cache. |
 | Bedrock chunk work | `bedrock/ChunkPipeline.cpp` owns queue lifetime and cancellation. `ChunkWorker.cpp` processes incoming work, `ChunkRequests.cpp` schedules columns and `Chunks.cpp` decodes and publishes them. |
 | Java connection and packets | `java/Session.cpp` selects 1.8.9 (47), 1.12.2 (340) or 1.20.1 (763). Each version's `Session.cpp` encodes its actions. `java/shared/PlayState.cpp` owns connection and update flow. Follow incoming play packets from `java/shared/packets/Dispatch.cpp` to the domain handlers or version-specific handlers in `java/1.12.2/Play.cpp` and `java/1.20.1/JavaSession1201*.cpp`. |

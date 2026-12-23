@@ -1,18 +1,11 @@
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "client/systems/multiplayer/java/VersionActions.hpp"
-#include "world/level/block/BlockPalette.hpp"
-#include "network/bedrock/ClientIdentity.hpp"
 
 namespace perlin {
-    GameSession::GameSession() : GameSession(BlockPalette::Instance()) {}
+    GameSession::GameSession(BlockPalette& palette) : blockPalette(palette) {}
 
-    GameSession::GameSession(BlockPalette& palette) : blockPalette(palette) {
-        bedrock::Handlers::Bind(*this);
-        chunkPipeline.Start();
-    }
-
-    GameSession::~GameSession() {
-        Retire();
+    void GameSession::Retire() {
+        CancelConnect();
+        Disconnect();
     }
 
     const session::LocalPlayerState& GameSession::Player() const {
@@ -35,20 +28,8 @@ namespace perlin {
         return loadProgress;
     }
 
-    session::PlayerActions& GameSession::Actions() {
-        if (gameEdition() == SessionEdition::Java)
-            return javaPlayer;
-        return bedrockPlayer;
-    }
-
     const char* GameSession::PacketName(uint32_t id) {
         return proto::PacketName(id);
-    }
-
-    bool GameSession::Connect(const std::string& host, uint16_t port) {
-        if (gameEdition() == SessionEdition::Java)
-            return javaPlay.Connect(host, port);
-        return bedrockSession.ConnectWithRetry(host, port, false);
     }
 
     void GameSession::SetDisconnectInfo(int reason, const std::string& message, bool lost) {
@@ -60,79 +41,6 @@ namespace perlin {
         FailConnect(std::move(error));
     }
 
-    void GameSession::Retire() {
-        CancelConnect();
-        Disconnect();
-        if (connectionState.authTask.valid())
-            connectionState.authTask.wait();
-        chunkPipeline.Stop();
-    }
-
-    void GameSession::Disconnect() {
-        connectionState.transferRequested = false;
-        if (connectionState.transferThread.joinable() && !bedrockSession.IsTransferWorker())
-            connectionState.transferThread.join();
-        state = State::Disconnected;
-        if (javaPlay.Transport())
-            javaPlay.Transport()->Close();
-        bedrockSession.StopBatchPipeline();
-        bedrockSession.Disconnect();
-    }
-
-    bool GameSession::CanUpdate() const {
-        return !Cancelled() && (!connectionState.transferring.load(std::memory_order_acquire) ||
-                                bedrockSession.IsTransferWorker());
-    }
-
-    void GameSession::Update() {
-        if (!CanUpdate())
-            return;
-        if (gameEdition() == SessionEdition::Java) {
-            javaPlay.Update();
-            return;
-        }
-        if (!connectionState.transferRequested || bedrockSession.IsTransferWorker())
-            bedrockSession.Update();
-    }
-
-    void GameSession::StartRequestedTransfer() {
-        if (CanUpdate() && connectionState.transferRequested && !bedrockSession.IsTransferWorker())
-            bedrockSession.BeginTransfer();
-    }
-
-    bool GameSession::IsJava1122() const {
-        return javaSession && javaSession->Protocol() == java::Version::Release1122;
-    }
-
-    void GameSession::SelectJavaVersion(java::Version version) {
-        // A session's protocol must not change after its connection has started.
-        if (state != State::Disconnected || javaPlay.Transport())
-            return;
-        if (auto selected = java::session::Create(version)) {
-            chunkPipeline.Stop();
-            javaSession = std::move(selected);
-            rules = &session::javaRules(version);
-            entities.UseJavaSystems(version);
-            javaPlay.actions = &java::ActionsFor(version);
-        }
-    }
-
-    bool GameSession::RequestReconnect() {
-        if (gameEdition() == SessionEdition::Java || connectionState.transferring ||
-            connectionState.lastHost.empty() || (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
-            return false;
-        connectionState.transferHost = connectionState.lastHost;
-        connectionState.transferPort = connectionState.lastPort;
-        connectionState.report.Clear();
-        connectionState.reconnectRequested = true;
-        connectionState.transferRequested = true;
-        return true;
-    }
-
-    net::context::Settings GameSession::PacketCodecSettings() const {
-        return connectionState.codec.load();
-    }
-
     void GameSession::CancelConnect() noexcept {
         connectionState.cancelled.store(true, std::memory_order_release);
     }
@@ -141,20 +49,8 @@ namespace perlin {
         return connectionState.cancelled.load(std::memory_order_acquire);
     }
 
-    void GameSession::SetPackDirectory(const std::string& dir) {
-        bedrockSession.packs.SetDirectory(dir);
-    }
-
-    std::vector<PackDownloader::PackFile> GameSession::ServerPackFiles() const {
-        return bedrockSession.packs.Files();
-    }
-
     bool GameSession::Transferring() const {
         return connectionState.transferring;
-    }
-
-    std::string GameSession::ServerBrand() const {
-        return bedrockSession.serverBrand;
     }
 
     std::string GameSession::ServerAddress() const {
@@ -167,10 +63,6 @@ namespace perlin {
 
     GameSession::State GameSession::GetState() const {
         return state;
-    }
-
-    PackDownloader::Progress GameSession::PackProgress() const {
-        return bedrockSession.packs.GetProgress();
     }
 
     std::string GameSession::LastError() const {
@@ -197,17 +89,9 @@ namespace perlin {
         playerName = name.empty() ? std::string("Perlin") : name;
     }
 
-    void GameSession::SetNetherNetSignaling(SignalingRoute route) {
-        signalingRoute = route;
-    }
-
     void GameSession::FailConnect(std::string error) {
         connectionState.report.SetError(std::move(error));
         state = State::Failed;
-    }
-
-    void GameSession::SetInjectedTransport(std::unique_ptr<Transport> transport) {
-        bedrockSession.injectedTransport = std::move(transport);
     }
 
     void GameSession::SetFriendLease(std::shared_ptr<friendworld::Lease> lease) {
@@ -225,10 +109,6 @@ namespace perlin {
     void GameSession::SetAccount(std::shared_ptr<xbox::Account> a, std::string loginKey) {
         account = std::move(a);
         connectionState.accountKey = std::move(loginKey);
-    }
-
-    void GameSession::SetEmbeddedAccountCacheKey(std::string loginKey) {
-        SetAccount(nullptr, std::move(loginKey));
     }
 
     void GameSession::SetInputDevice(InputDevice device) {

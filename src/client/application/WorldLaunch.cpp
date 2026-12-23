@@ -1,4 +1,5 @@
 #include "client/application/ClientApplication.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/storage/LegacyWorld.hpp"
 #include "util/JsonText.hpp"
 #include "util/Paths.hpp"
@@ -185,7 +186,7 @@ namespace perlin {
                 session->CancelConnect();
                 retiredSessions.push_back(std::move(session));
             }
-            session = std::make_unique<GameSession>();
+            session = std::make_unique<bedrock::GameSession>();
             session->FailConnect("local server could not open a connection");
             titleScreen.active = false;
             return;

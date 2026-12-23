@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include <algorithm>
 
@@ -9,8 +9,8 @@ namespace perlin {
 
     void java::PlayerActions::SetItemCooldown(std::string_view name, int ticks) {
         const std::string item(name);
-        game.inventoryState.itemCooldownDefinitions[item] = {item, itemcooldown::Type::Use, ticks};
-        game.inventoryState.itemCooldowns.Start(item, std::max(ticks, 0));
+        game.cooldowns.definitions[item] = {item, itemcooldown::Type::Use, ticks};
+        game.cooldowns.running.Start(item, std::max(ticks, 0));
     }
 
     std::shared_ptr<const java::v763::AdvancementTree> java::Screens::AdvancementTree1201() {

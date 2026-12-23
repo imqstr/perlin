@@ -2,7 +2,9 @@
 #include "world/movement/java/1.20.1/Physics.hpp"
 
 namespace perlin {
-    class GameSession;
+    namespace java {
+        class GameSession;
+    }
     class LocalPlayer;
     namespace entity {
         struct Entity;
@@ -16,8 +18,8 @@ namespace perlin {
 namespace perlin::interaction::combat {
     enum Enchantment { Sharpness = 16, Knockback = 19 };
 
-    physics::java1201::AttackInput describe(GameSession& live, const LocalPlayer& player, bool charged);
-    bool blinded(GameSession& live);
-    void attack(GameSession& live, LocalPlayer& player, particle::ParticleSystem& particles,
+    physics::java1201::AttackInput describe(java::GameSession& live, const LocalPlayer& player, bool charged);
+    bool blinded(java::GameSession& live);
+    void attack(java::GameSession& live, LocalPlayer& player, particle::ParticleSystem& particles,
                 const entity::Entity& target, const physics::java1201::AttackInput& input, bool sharp);
 }

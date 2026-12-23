@@ -29,11 +29,9 @@
 #include <string>
 #include <vector>
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::java {
+    class GameSession;
+
     struct VersionActions;
 
     struct PlayState {

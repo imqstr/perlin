@@ -1,5 +1,6 @@
 #include "client/systems/player/MovementState.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/player/ArmorFlight.hpp"
 #include "client/systems/player/component/ArmorFlyEnabled.hpp"
 #include "client/systems/player/component/ArmorPerks.hpp"
@@ -83,7 +84,7 @@ namespace perlin {
     }
 
     namespace {
-        movement::JavaVehicle DescribeVehicle(const GameSession& session, const InputManager& input,
+        movement::JavaVehicle DescribeVehicle(const java::GameSession& session, const InputManager& input,
                                               const std::optional<entity::Entity>& mount, float forward,
                                               float strafe) {
             using Kind = movement::JavaVehicle::Kind;
@@ -127,7 +128,7 @@ namespace perlin {
         actors.emplace_or_replace<movement::HorseJump>(self);
     }
 
-    void LocalPlayer::ReadJavaInput(const GameSession& session, const InputManager& input,
+    void LocalPlayer::ReadJavaInput(const java::GameSession& session, const InputManager& input,
                                     const std::optional<entity::Entity>& mount) {
         // GuiDownloadTerrain releases every key.
         const bool keys = !session.javaPlayer.BehindTerrainScreen();
@@ -178,7 +179,7 @@ namespace perlin {
             actors.remove<movement::JavaVehicle>(self);
     }
 
-    void LocalPlayer::ReadJavaPlayer(const GameSession& session) {
+    void LocalPlayer::ReadJavaPlayer(const java::GameSession& session) {
         const bool asleep = session.Player().Sleeping();
         const bool spectator = session.Spectator();
         const bool mayFly = session.Player().MayFly();
@@ -209,7 +210,7 @@ namespace perlin {
             javaHeadYaw = javaYaw;
     }
 
-    void LocalPlayer::ReadJavaTerrain(GameSession& session, const physics::World& world) {
+    void LocalPlayer::ReadJavaTerrain(java::GameSession& session, const physics::World& world) {
         const auto dimension = session.javaWorld.Dimension1201();
         movement::JavaTerrain terrain{
             .blocks = &world,
@@ -226,7 +227,7 @@ namespace perlin {
         actors.ctx().insert_or_assign(std::move(terrain));
     }
 
-    void LocalPlayer::SendJavaActions(GameSession& session) {
+    void LocalPlayer::SendJavaActions(java::GameSession& session) {
         const auto reportFlight = [&](bool flying) {
             if (session.javaPlayer.SendAbilities(flying))
                 actors.remove<movement::FlightRequest>(self);
@@ -245,7 +246,7 @@ namespace perlin {
         actors.remove<movement::HorseJumpRequest, movement::GlideRequest, movement::Landed>(self);
     }
 
-    void LocalPlayer::SendJavaMove(GameSession& session, const std::optional<entity::Entity>& mount,
+    void LocalPlayer::SendJavaMove(java::GameSession& session, const std::optional<entity::Entity>& mount,
                                    bool oldSprint, bool oldSneak) {
         const auto& controls = actors.get<physics::java189::Controls>(self);
         GameSession::MoveInput packet;
@@ -311,7 +312,8 @@ namespace perlin {
             actors.remove<movement::FlightRequest>(self);
     }
 
-    void LocalPlayer::MoveJava(GameSession& session, const InputManager& input, const physics::World& world) {
+    void LocalPlayer::MoveJava(java::GameSession& session, const InputManager& input,
+                               const physics::World& world) {
         session.javaPlayer.TickAttackCooldown();
         const bool oldSprint = Sprinting(), oldSneak = Sneaking();
         std::optional<entity::Entity> mount;
@@ -365,8 +367,9 @@ namespace perlin {
         }
     }
 
-    void LocalPlayer::TickJava(GameSession& session, const InputManager& input, const Camera& camera,
+    void LocalPlayer::TickJava(GameSession& joined, const InputManager& input, const Camera& camera,
                                const physics::World& world, const BeforeTick& beforeTick) {
+        auto& session = java::Of(joined);
         session.TickItemCooldowns();
         // Minecraft.runTick: the controller syncs the held item, received packets are applied
         // (the server's sprint flag), then key bindings, clicks and the held-block controller

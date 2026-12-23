@@ -111,3 +111,15 @@ namespace perlin::itemcooldown {
         std::map<std::string, int32_t, std::less<>> total;
     };
 }
+
+namespace perlin::session {
+    struct Cooldowns {
+        std::map<std::string, itemcooldown::Definition, std::less<>> definitions;
+        itemcooldown::State running;
+
+        const itemcooldown::Definition* find(std::string_view item) const {
+            const auto it = definitions.find(item);
+            return it == definitions.end() ? nullptr : &it->second;
+        }
+    };
+}

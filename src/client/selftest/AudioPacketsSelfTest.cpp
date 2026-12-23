@@ -1,4 +1,5 @@
 #include "client/systems/audio/MixGain.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/features/audio/AudioDirector.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
@@ -83,7 +84,7 @@ namespace perlin::selftest {
             // Keep the real decode/mixer path while removing asynchronous device
             // consumption from this deterministic protocol regression.
             engine.Close();
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("sound", 7, protocol);
             size_t replies = 0;
             session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {

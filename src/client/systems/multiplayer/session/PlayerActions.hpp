@@ -14,6 +14,8 @@ namespace perlin::session {
         virtual bool SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3],
                                         const float eye[3], int use, const int dest[3],
                                         bool repeat = false) = 0;
+        // The use button is up again after a click on a block.
+        virtual void EndItemUseOn() {}
         virtual bool SendUseItemInAir(const float eye[3], bool held) = 0;
         virtual bool SendSpearAttack(const float eye[3], const float aimPoint[3]) = 0;
         virtual bool SendReleaseItem(const float eye[3]) = 0;

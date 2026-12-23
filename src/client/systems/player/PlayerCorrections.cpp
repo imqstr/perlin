@@ -1,4 +1,5 @@
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/player/MovementState.hpp"
 #include "client/systems/player/correction/AttributeCorrection.hpp"
 #include "client/systems/player/correction/EffectCorrection.hpp"
@@ -113,7 +114,7 @@ namespace perlin {
                         state.yaw, session.Movement().Pose().pitch);
     }
 
-    void LocalPlayer::JavaAttackKnockback(GameSession& session) {
+    void LocalPlayer::JavaAttackKnockback(java::GameSession& session) {
         bool sprinting = Sprinting();
         auto& sprint = actors.get_or_emplace<movement::JavaSprint>(self);
         physics::java189::ApplyAttackSlowdown(state, sprinting, sprint.ticksLeft);

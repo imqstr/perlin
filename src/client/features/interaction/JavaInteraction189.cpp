@@ -1,4 +1,5 @@
 #include "client/features/interaction/JavaCombat.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/features/interaction/JavaInteraction.hpp"
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
@@ -13,14 +14,14 @@ namespace perlin::interaction {
             Java189Interaction(Player& hands, const Services& services)
                 : JavaInteraction(java::Version::Release189, java189Rules, hands, services) {}
 
-            void tick(GameSession& live) override {
+            void tick(java::GameSession& live) override {
                 services.player.ReadEquipment(live);
                 aim(live);
                 runTick(live);
                 endReplacedUse(live);
             }
 
-            void settleItemUse(GameSession& live) override {
+            void settleItemUse(java::GameSession& live) override {
                 // The item was already consumed when the packet arrived.
                 if (live.TakeServerStoppedUsingItem()) {
                     hands.StopItemUse();
@@ -31,7 +32,7 @@ namespace perlin::interaction {
         private:
             // The tick aims before anything moves: with the yaw last sent to the server, the current pitch
             // and the entities where the previous tick left them.
-            void aim(GameSession& live) {
+            void aim(java::GameSession& live) {
                 live.Entities().Snapshot(entities);
                 if (services.input.TouchInteract()) {
                     return;
@@ -51,7 +52,7 @@ namespace perlin::interaction {
             }
 
             // Ends when the held stack is another object, even if the server resent an identical stack.
-            void endReplacedUse(GameSession& live) {
+            void endReplacedUse(java::GameSession& live) {
                 if (!hands.ItemInUse()) {
                     return;
                 }
@@ -63,12 +64,12 @@ namespace perlin::interaction {
                 hands.SlowForItemUse(&live);
             }
 
-            void beginUse(GameSession& live, bool offhand, int duration) override {
+            void beginUse(java::GameSession& live, bool offhand, int duration) override {
                 JavaInteraction::beginUse(live, offhand, duration);
                 stackInUse = live.javaInventory.HeldStack().object;
             }
 
-            void releaseUse(GameSession& live) override {
+            void releaseUse(java::GameSession& live) override {
                 const bool bow = live.javaInventory.HeldStack().id == physics::item::Bow;
                 const int drawn = hands.HeldItemUseTicks();
                 JavaInteraction::releaseUse(live);
@@ -77,13 +78,13 @@ namespace perlin::interaction {
                 }
             }
 
-            void selectSlot(GameSession& live, int slot) override {
+            void selectSlot(java::GameSession& live, int slot) override {
                 services.player.Equipped().selected = slot;
                 live.Inventory().SelectHotbarSlot(slot);
             }
 
             // The player's own inventory keeps reading the buttons, as if they were all released.
-            void loseFocus(GameSession& live) override {
+            void loseFocus(java::GameSession& live) override {
                 if (services.replayPlaying() || !live.javaInventory.OwnInventoryOpen()) {
                     return;
                 }
@@ -93,14 +94,14 @@ namespace perlin::interaction {
                 holdAttack(live, false);
             }
 
-            void wearHeldTool(GameSession& live, int sword, int digging) {
+            void wearHeldTool(java::GameSession& live, int sword, int digging) {
                 const auto tool = rules.item(live.javaInventory.HeldStack().id).tool;
                 if (tool != ToolClass::None) {
                     live.javaInventory.DamageHeld(tool == ToolClass::Sword ? sword : digging);
                 }
             }
 
-            void wearTool(GameSession& live, const std::string& brokenBlock) override {
+            void wearTool(java::GameSession& live, const std::string& brokenBlock) override {
                 if (destroy::Lookup(brokenBlock).hardness != 0) {
                     wearHeldTool(live, 2, 1);
                 }
@@ -108,7 +109,7 @@ namespace perlin::interaction {
 
             // Only players and a few objects accept an attack before the server answers. Sprinting always
             // adds knockback and does not prevent critical hits.
-            void attack(GameSession& live, const entity::Entity& target, bool) override {
+            void attack(java::GameSession& live, const entity::Entity& target, bool) override {
                 if (!physics::java189::AttackKnocksBack(target.type, target.isPlayer)) {
                     return;
                 }

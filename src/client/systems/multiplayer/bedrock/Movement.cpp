@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "util/Log.hpp"
 

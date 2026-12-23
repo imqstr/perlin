@@ -1,4 +1,5 @@
 #include "client/systems/player/OffhandRules.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/model/DialFrames.hpp"
 #include <numbers>
 #include <cmath>
@@ -38,7 +39,7 @@ namespace perlin::worldview {
         if (live) {
             handIn.rules = &HandRulesOf(*live);
             handIn.attackStrength =
-                live->Rules().attackCooldown ? live->javaPlayer.AttackStrength(1.0f) : 1.0f;
+                live->Rules().attackCooldown ? java::Of(*live).javaPlayer.AttackStrength(1.0f) : 1.0f;
             handIn.useOff = live->UsingOffhand();
             handIn.useTicks = heldItemTicks ? heldItemTicks() : -1;
             for (const auto& fx : live->GetEffects()) {

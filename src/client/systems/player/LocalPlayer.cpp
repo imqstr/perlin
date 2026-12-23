@@ -1,4 +1,5 @@
 #include "client/systems/player/LocalPlayer.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/player/component/FlightForbidden.hpp"
 #include "client/systems/player/component/FlightRequest.hpp"
 #include "client/systems/player/component/FlightTap.hpp"
@@ -95,14 +96,14 @@ namespace perlin {
         version = bedrockVersion;
         if (session.gameEdition() == SessionEdition::Java) {
             version = javaVersion(static_cast<java::Version>(session.ServerProtocol()));
-            EnterJavaWorld(session, camera, blocks);
+            EnterJavaWorld(java::Of(session), camera, blocks);
         }
         previous = state;
         movement::setFlag<movement::Flying>(actors, self, session.Player().IsFlying());
         actors.remove<movement::FlightRequest>(self);
     }
 
-    void LocalPlayer::EnterJavaWorld(GameSession& session, Camera& camera, const BlockLibrary& blocks) {
+    void LocalPlayer::EnterJavaWorld(java::GameSession& session, Camera& camera, const BlockLibrary& blocks) {
         const auto pose = session.Movement().Pose();
         const auto position = session.javaPlayer.Position();
         state.x = position[0];
@@ -170,7 +171,7 @@ namespace perlin {
         const LevelCollision world(session.NetLevel(), &blocks);
         const session::VersionRules& rules = session.Rules();
         int due = 0;
-        if (session.Loading().Initialized() || session.javaPlayer.AwaitingSpawn()) {
+        if (session.PlayerInWorld()) {
             due = rules.dueTicks(accumulator, dt);
         } else {
             accumulator = 0.0;

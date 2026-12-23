@@ -1,4 +1,6 @@
 #include "client/systems/multiplayer/bedrock/ReplayPackets.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/renderer/JavaBiomeNames.hpp"
 #include "client/systems/replay/JavaSessionCache.hpp"
 #include "client/ui/GuiViewport.hpp"
@@ -61,23 +63,25 @@ namespace perlin::replay {
 
     void Studio::MakeSession() {
         const replay::Metadata& meta = replayCtl.Meta();
-        session = std::make_unique<GameSession>();
         const std::string& name = meta.playerName.empty() ? options.playerName : meta.playerName;
         javaBiomesNamed = false;
         if (meta.Java()) {
-            session->BeginJavaReplay(name, meta.playerUuid, meta.localRuntimeId,
-                                     static_cast<java::Version>(meta.protocol));
+            auto replayed = std::make_unique<java::GameSession>(static_cast<java::Version>(meta.protocol));
+            replayed->BeginReplay(name, meta.playerUuid, meta.localRuntimeId);
             if (!replayJavaPack.empty())
-                session->javaScreens.ProvidePack(replayJavaPack);
+                replayed->javaScreens.ProvidePack(replayJavaPack);
+            session = std::move(replayed);
         } else {
-            session->BeginReplayMode(name, meta.localRuntimeId, meta.protocol);
-            session->SetReplayBlobs(replayBlobs);
+            auto replayed = std::make_unique<bedrock::GameSession>();
+            replayed->BeginReplayMode(name, meta.localRuntimeId, meta.protocol);
+            replayed->SetReplayBlobs(replayBlobs);
+            replayed->SetPackDirectory(paths::DataDir() + "/server_packs");
+            session = std::move(replayed);
         }
         session->SetChunkRadius(options.renderDistance);
         if (meta.Java())
             session->RequestChunkRadiusNow();
         session->SetMaxViewDistance(std::max(32, options.renderDistance));
-        session->SetPackDirectory(paths::DataDir() + "/server_packs");
         sessionReady = true;
     }
 
@@ -122,7 +126,7 @@ namespace perlin::replay {
         if (replayCtl.Meta().protocol != static_cast<int>(java::Version::Release1201))
             return true;
         if (!javaBiomesNamed)
-            javaBiomesNamed = !levelRenderer || NameJavaBiomes(*session, levelRenderer.get());
+            javaBiomesNamed = !levelRenderer || NameJavaBiomes(java::Of(*session), levelRenderer.get());
         return javaBiomesNamed;
     }
 
@@ -736,7 +740,7 @@ namespace perlin::replay {
             std::string error;
             if (replayCtl.StartRecording(info, kVersion, error)) {
                 if (!info.java)
-                    blobCopy = session->StartRecordingBlobs(std::make_shared<BlobCache>(
+                    blobCopy = bedrock::Of(*session).StartRecordingBlobs(std::make_shared<BlobCache>(
                         ReplayController::RecordingBlobPath(), BlobCache::WhenFull::Grow));
                 chat.AddMessage("\xC2\xA7"
                                 "aReplay recording started",
@@ -760,7 +764,7 @@ namespace perlin::replay {
             return;
         const uint32_t ms = replayCtl.RecordingMs();
         if (session && session->gameEdition() == SessionEdition::Java) {
-            if (const std::string pack = session->javaScreens.PackPath(); !pack.empty())
+            if (const std::string pack = java::Of(*session).javaScreens.PackPath(); !pack.empty())
                 replayCtl.AddRecordingPack({pack, std::filesystem::path(pack).filename().string(), {}, {}});
         }
         FinishRecordingBlobs();

@@ -1,5 +1,5 @@
 #include "util/Env.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "world/movement/StatusEffect.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"

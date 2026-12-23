@@ -7,11 +7,9 @@
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaSlot.hpp"
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::java {
+    class GameSession;
+
     class InventoryActions final : public perlin::session::InventoryActions {
     public:
         struct ClickRequest {
@@ -77,7 +75,7 @@ namespace perlin::java {
         bool awaitWindowSync = false, awaitCursorSync = false;
         bool closeWanted = false;
 
-        friend class perlin::GameSession;
+        friend class GameSession;
         explicit InventoryActions(GameSession& game);
         bool ClickWireSlot(int slot, int button, int mode);
         int WireSlot(int addr) const;

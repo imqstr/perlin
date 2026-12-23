@@ -1,7 +1,7 @@
 #include "client/systems/resources/Brand.hpp"
 #include "util/Paths.hpp"
 #include "util/Env.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 
 #include "client/systems/mods/ModManager.hpp"

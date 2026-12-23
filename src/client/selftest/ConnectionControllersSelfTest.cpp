@@ -1,4 +1,5 @@
 #include "client/screen/screens/connection/AssetDownloadController.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/screen/screens/connection/DisconnectController.hpp"
 #include "client/screen/screens/connection/LoadingController.hpp"
 #include "client/screen/screens/forms/FormScreen.hpp"
@@ -261,7 +262,7 @@ namespace perlin::selftest {
                 r.ports.local = true;
                 r.ports.online = true; // Cached account does not make loopback online.
                 r.ports.hint = "local setup";
-                GameSession session;
+                bedrock::GameSession session;
                 r.ports.session = &session;
                 t.Check(r.loadingController.Update(r.hud, 800, 600), "local setup opens loading");
                 t.Check(r.loading.signature.contains("local setup"), "local setup retains its status");
@@ -280,7 +281,7 @@ namespace perlin::selftest {
                     r.titleScreen.active = false;
                     r.ports.online = online;
                     r.ports.hint = "waiting";
-                    GameSession session;
+                    bedrock::GameSession session;
                     r.ports.session = &session;
                     r.loadingController.Update(r.hud, 800, 600);
                     return r.loading.signature;
@@ -307,7 +308,7 @@ namespace perlin::selftest {
             {
                 using namespace std::chrono_literals;
                 using Transition = screen::WorldTransition;
-                GameSession session;
+                bedrock::GameSession session;
                 Rig r;
                 r.titleScreen.active = false;
                 r.ports.session = &session;
@@ -330,7 +331,7 @@ namespace perlin::selftest {
             }
             {
                 using namespace std::chrono_literals;
-                GameSession session;
+                bedrock::GameSession session;
                 Rig r;
                 r.titleScreen.active = false;
                 r.ports.session = &session;
@@ -339,7 +340,7 @@ namespace perlin::selftest {
                         "a new connection shows its loading steps even during a world change");
             }
             {
-                GameSession session;
+                bedrock::GameSession session;
                 Rig r;
                 r.titleScreen.active = false;
                 r.ports.session = &session;

@@ -3,11 +3,9 @@
 #include "client/systems/multiplayer/session/PlayerActions.hpp"
 #include "client/systems/multiplayer/session/Views.hpp"
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::bedrock {
+    class GameSession;
+
     class Interactions final : public perlin::session::PlayerActions {
     public:
         explicit Interactions(GameSession& game);
@@ -15,7 +13,7 @@ namespace perlin::bedrock {
         bool PredictBridgePlace(int x, int y, int z, int32_t heldRuntimeId, int face, const float click[3]);
         // The game waits for the server to show the charge; showing it at once keeps the next click correct.
         bool PredictAnchorCharge(int x, int y, int z);
-        void EndItemUseOn();
+        void EndItemUseOn() override;
         bool PredictPlaceState(int x, int y, int z, int32_t runtimeId, bool resolved);
         // False when the server sent this block before it could have seen the newest prediction there.
         bool ConfirmPlace(int x, int y, int z, int32_t runtimeId);

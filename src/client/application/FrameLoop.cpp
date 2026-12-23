@@ -120,7 +120,7 @@ namespace perlin {
         if (loop->webWaitingForGpu || webCapped) {
             if (GameSession* live = OwnedSession()) {
                 live->Update();
-                live->chunkPipeline.PumpRequests(256);
+                live->RequestChunks(256);
             }
             platform->PumpFrame();
             return;

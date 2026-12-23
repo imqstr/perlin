@@ -8,7 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from check_session_sources import check, defines_game_session, misplaced_definitions, missing_log_include
+from check_session_sources import (check, defines_game_session, misplaced_definitions, missing_log_include,
+                                   mixed_editions)
 
 
 class JavaSessionSourceTests(unittest.TestCase):
@@ -19,6 +20,13 @@ class JavaSessionSourceTests(unittest.TestCase):
         self.assertTrue(defines_game_session("bool GameSession::Ready() const { return true; }"))
         self.assertTrue(defines_game_session("GameSession::GameSession() : world(level) {}"))
         self.assertTrue(defines_game_session("void GameSession::Update(\n int tick) noexcept {}"))
+
+    def test_accepts_the_session_of_an_edition(self):
+        self.assertFalse(defines_game_session("bool java::GameSession::Ready() const { return true; }"))
+        self.assertFalse(defines_game_session("void bedrock::GameSession::Update() {}"))
+
+    def test_editions_do_not_know_each_other(self):
+        self.assertEqual(mixed_editions(ROOT), [])
 
     def test_ignores_member_calls_types_and_comments(self):
         self.assertFalse(defines_game_session("return GameSession::PacketName(id);"))

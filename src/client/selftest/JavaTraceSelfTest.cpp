@@ -2,6 +2,7 @@
 // session, player and interaction code, and compares every outgoing packet and the raw bits of
 // the player's position and motion after each tick.
 #include "client/selftest/InteractionFixture.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "util/EnvVar.hpp"
@@ -43,7 +44,7 @@ namespace perlin::selftest {
         public:
             TraceReplay() {
                 MovementProtocolTestAccess::OpenJava(
-                    session, java::Version::Release189, [this](uint32_t id, std::span<const uint8_t> body) {
+                    session, [this](uint32_t id, std::span<const uint8_t> body) {
                         java::Writer raw;
                         raw.Var(id);
                         raw.bytes.insert(raw.bytes.end(), body.begin(), body.end());
@@ -197,7 +198,7 @@ namespace perlin::selftest {
             }
 
             InteractionRig rig;
-            GameSession session;
+            java::GameSession session{java::Version::Release189};
             BlockLibrary blocks;
             std::vector<std::string> sent;
             std::bitset<kActionCount> held;

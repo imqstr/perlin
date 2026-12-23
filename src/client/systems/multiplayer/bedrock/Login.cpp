@@ -1,7 +1,7 @@
 #include "client/systems/resources/Brand.hpp"
 #include "util/Paths.hpp"
 #include "util/Env.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 
 #include "client/systems/mods/ModManager.hpp"
@@ -410,7 +410,7 @@ namespace perlin {
 
         game.ResetSessionItems();
         game.ResetActiveEffects();
-        game.inventoryState.itemCooldownDefinitions.clear();
+        game.cooldowns.definitions.clear();
         game.inventoryState.itemNames.clear();
         game.ResetCreativeCatalog();
 

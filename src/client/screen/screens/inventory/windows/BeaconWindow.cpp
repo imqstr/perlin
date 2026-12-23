@@ -1,4 +1,5 @@
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -87,11 +88,11 @@ namespace perlin::ui {
                 if (!press.left)
                     return;
                 if (control.kind == ControlKind::BeaconConfirm)
-                    press.live.javaScreens.ConfirmBeacon();
+                    java::Of(press.live).javaScreens.ConfirmBeacon();
                 else if (control.kind == ControlKind::BeaconCancel)
-                    press.live.javaScreens.CancelBeacon();
+                    java::Of(press.live).javaScreens.CancelBeacon();
                 else if (control.kind == ControlKind::BeaconEffect)
-                    press.live.javaScreens.SelectBeaconEffect(control.index);
+                    java::Of(press.live).javaScreens.SelectBeaconEffect(control.index);
             }
         };
 

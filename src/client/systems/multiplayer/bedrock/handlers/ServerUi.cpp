@@ -1,6 +1,6 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/i18n/Lang.hpp"
-#include "network/java/JavaLegacyText.hpp"
 
 #include <algorithm>
 #include <cctype>

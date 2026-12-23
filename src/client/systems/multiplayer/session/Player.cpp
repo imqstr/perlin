@@ -16,39 +16,6 @@ namespace perlin {
         return Rules().emotes && GetState() == State::InGame && !IsReplay() && !Transferring();
     }
 
-    void GameSession::PlayEmote(emotes::Id id) {
-        if (CanPlayEmotes() && entities.StartLocalEmote(id))
-            bedrockPlayer.SendEmote(id);
-    }
-
-    void GameSession::ResetPlayerState() {
-        ResetLocalPlayer();
-        connectionState.SetShieldItem(-1);
-        ResetServerGui();
-        cameraEffects.Reset();
-        serverUi.locatorWaypoints.clear();
-        serverUi.trackedPlayerLocations.clear();
-        worldState.screenAnimation = {};
-        inventoryState.ResetRevisions();
-        playerState.vitals = Vitals{};
-        ResetActiveEffects();
-        inventoryState.itemCooldowns.Clear();
-        inventoryState.itemCooldownDefinitions.clear();
-        inventory = InventoryView{};
-        inventoryState.ResetContainerState();
-        for (ItemV4& raw : inventoryState.inventoryRaw)
-            raw = ItemV4{};
-        for (ItemV4& raw : inventoryState.extraRaw)
-            raw = ItemV4{};
-        inventoryState.ForgetInventoryRequests(false);
-        motionState.ridingUid = 0;
-        playerState.immobile = false;
-        inventoryState.recipes.clear();
-        ResetCreativeCatalog();
-        inventoryState.craftedRecipe = -1;
-        serverUi.titleText = TitleText{};
-    }
-
     GameSession::Vitals GameSession::GetVitals() const {
         Vitals current = playerState.vitals;
         current.regeneration = current.hungerEffect = current.poison = current.wither = false;
@@ -270,8 +237,7 @@ namespace perlin {
             s.ambient = e.ambient;
             s.particles = e.particles;
             s.ticks = physics::bds::StatusEffectTicksAt(e.duration, e.appliedTick, now);
-            // A Java client keeps a finished effect until the server removes it.
-            if (s.ticks == 0 && !javaSession)
+            if (s.ticks == 0 && !Rules().serverEndsEffects)
                 continue;
             out.push_back(s);
         }

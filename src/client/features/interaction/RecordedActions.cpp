@@ -1,4 +1,5 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/player/component/BreakClock.hpp"
 #include "protocol/Packets.hpp"
 
@@ -101,7 +102,7 @@ namespace perlin::interaction {
             return 1.0f;
         const auto [x, y, z] = std::array{recorded->cell.x, recorded->cell.y, recorded->cell.z};
         if (live.gameEdition() == SessionEdition::Java)
-            return Java(live).miningStep(live, {x, y, z});
+            return Java(live).miningStep(java::Of(live), {x, y, z});
         // A recording does not say what the player stood in. Most blocks are mined from dry ground.
         return BreakStep(live, player.Equipped().held(), BlockNameAt(live, x, y, z), true, false);
     }

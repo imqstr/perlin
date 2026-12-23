@@ -9,15 +9,13 @@
 #include "client/systems/model/EntityTracker.hpp"
 #include "world/level/Level.hpp"
 
-namespace perlin {
-    class GameSession;
-}
-
 namespace perlin::physics::java189 {
     struct MiningConditions;
 }
 
 namespace perlin::java {
+    class GameSession;
+
     class WorldActions {
     public:
         bool Allied(const std::string& member) const;
@@ -52,7 +50,7 @@ namespace perlin::java {
         void SetBlock(int x, int y, int z, uint16_t state);
 
     private:
-        friend class perlin::GameSession;
+        friend class GameSession;
         explicit WorldActions(GameSession& game);
         bool Predict1201(int x, int y, int z, java::v763::VerifiedBlock block);
         void PublishSkin(const std::string& uuid, const std::shared_ptr<const entity::SkinData>& skin);

@@ -1,4 +1,5 @@
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "client/systems/multiplayer/GameSession.hpp"
 
@@ -64,7 +65,7 @@ namespace perlin::ui {
             }
             void Press(ControlRef control, const WindowPress& press) const override {
                 if (control.kind == ControlKind::Enchantment)
-                    press.live.javaScreens.Enchant(control.index);
+                    java::Of(press.live).javaScreens.Enchant(control.index);
             }
         };
 

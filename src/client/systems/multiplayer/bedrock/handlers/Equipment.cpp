@@ -1,4 +1,4 @@
-#include "network/java/1.12.2/Java1122Registry.hpp"
+#include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
 #include "client/systems/text/ChatFormat.hpp"
 #include <set>
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
@@ -6,7 +6,7 @@
 #include <array>
 #include "util/Env.hpp"
 #include <cstdlib>
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/StatusEffect.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -56,7 +56,7 @@ namespace perlin {
         game.On<ClientStartItemCooldownPacket>([&game](const ClientStartItemCooldownPacket& p) {
             if (game.motionState.runtimeId == 0)
                 return;
-            game.inventoryState.itemCooldowns.Start(p.category, p.duration);
+            game.cooldowns.running.Start(p.category, p.duration);
             ++game.inventoryState.itemCooldownRevisions[itemcooldown::CategoryKey(p.category)];
         });
 

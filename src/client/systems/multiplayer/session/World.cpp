@@ -8,82 +8,30 @@
 #include <utility>
 
 namespace perlin {
-
     void GameSession::AdoptWorld(GameSession& source) {
-        if (&source == this)
-            return;
-
-        source.WaitChunkWorkIdle();
-        std::scoped_lock lock(chunkPipeline.commitMutex, source.chunkPipeline.commitMutex);
-        chunkPipeline.CancelQueuedWork();
-        source.chunkPipeline.CancelQueuedWork();
-
         netLevel.TakeFrom(source.netLevel);
         blockEntities.TakeFrom(source.blockEntities);
-        chunkPipeline.ResetTracking();
-        source.chunkPipeline.ResetTracking();
-    }
-
-    void GameSession::WaitChunkWorkIdle() {
-        chunkPipeline.WaitUntilIdle();
-    }
-
-    bool GameSession::ChunkWorkIdle() {
-        return chunkPipeline.Idle();
     }
 
     void GameSession::ReplayEpoch(int64_t epoch) {
-        if (epoch == netLevel.Epoch())
-            return;
-        WaitChunkWorkIdle();
-        std::lock_guard commitLock(chunkPipeline.commitMutex);
         netLevel.SetEpoch(epoch);
     }
 
-    bool GameSession::ReplayCanRewind(int64_t epoch) const {
-        return netLevel.CanRewindTo(epoch);
-    }
-
     bool GameSession::ReplayRewindWorld(int64_t epoch) {
-        WaitChunkWorkIdle();
-        std::lock_guard lock(chunkPipeline.commitMutex);
-        if (!chunkPipeline.Rewind(netLevel, epoch))
-            return false;
-        chunkPipeline.ResetTracking();
-        chunkPipeline.completionCv.notify_all();
-        return true;
+        return netLevel.RewindTo(epoch);
     }
 
     void GameSession::DropFormsForWorldChange() {
         serverUi.CloseForms();
         serverUi.openBook.reset();
-        javaScreens.forms.clear();
         serverUi.signForms.clear();
         serverUi.pendingDdui.clear();
         serverUi.openDdui.clear();
         serverUi.dduiState.Clear();
     }
 
-    void GameSession::ResetWorldForDimension() {
-        ClearLocalActors();
-        loadProgress.viewRadiusChunks = 0;
-        std::lock_guard commitLock(chunkPipeline.commitMutex);
-        DropFormsForWorldChange();
-        chunkPipeline.CancelQueuedWork();
-        if (!observers.worldRetained) {
-            netLevel.Clear();
-            blockEntities.Clear();
-        }
-        chunkPipeline.ResetTracking();
-        chunkPipeline.ClearBlobWaits();
-        {
-            std::lock_guard lock(observers.blobMutex);
-            observers.usedBlobs.clear();
-        }
-
-        std::lock_guard requestLock(chunkPipeline.requestMutex);
-        chunkPipeline.seenColumns.clear();
-        chunkPipeline.ClearColumns();
+    bool GameSession::ReplayCanRewind(int64_t epoch) const {
+        return netLevel.CanRewindTo(epoch);
     }
 
     void GameSession::NoteModChunk(bool loaded, int x, int z) const {
@@ -94,15 +42,6 @@ namespace perlin {
         abi::Writer payload;
         payload.write(abi::EventChunk{x, z, static_cast<abi::Dimension>(worldState.dimensionId.load())});
         manager.Queue(event, std::move(payload));
-    }
-
-    bool GameSession::ColumnSettled(int cx, int cz) const {
-        std::lock_guard<std::mutex> lk(chunkPipeline.requestMutex);
-        if (gameEdition() == SessionEdition::Java)
-            return netLevel.ColumnReady(cx, cz);
-        if (!chunkPipeline.seenColumns.contains({cx, cz}))
-            return false;
-        return chunkPipeline.colPending.find({cx, cz}) == chunkPipeline.colPending.end();
     }
 
     CameraEffects& GameSession::Camera() {
@@ -125,10 +64,6 @@ namespace perlin {
         return std::exchange(blockNamesLearned, false);
     }
 
-    bool GameSession::ServerAuthoritativeBlockBreaking() const {
-        return bedrockSession.serverAuthBreaking;
-    }
-
     entity::EntityTracker& GameSession::Entities() {
         return entities;
     }
@@ -139,30 +74,8 @@ namespace perlin {
                                        : radius;
     }
 
-    void GameSession::RequestChunkRadiusNow() {
-        if (gameEdition() == SessionEdition::Java) {
-            // The Java tick sends C15 when the clamped view distance changes.
-            loadProgress.grantedRadius = loadProgress.chunkRadius;
-            return;
-        }
-        bedrockSession.RequestChunkRadius();
-    }
-
-    void GameSession::SetNearRadius(int radius) {
-        chunkPipeline.nearRadius = radius;
-    }
-
-    int GameSession::NearRadius() const {
-        return chunkPipeline.nearRadius;
-    }
-
     void GameSession::SetMaxViewDistance(int radius) {
         loadProgress.maxViewDistance = radius;
-    }
-
-    void GameSession::NoteBrokenSupport(int x, int y, int z, std::vector<std::pair<int, uint16_t>> above) {
-        std::lock_guard commitLock(chunkPipeline.commitMutex);
-        blockChanges.brokenSupports.push_back({x, y, z, std::move(above), std::chrono::steady_clock::now()});
     }
 
     void GameSession::NoteTime(int64_t ticks) {

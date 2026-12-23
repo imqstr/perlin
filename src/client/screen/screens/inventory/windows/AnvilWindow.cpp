@@ -1,4 +1,5 @@
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
@@ -53,7 +54,8 @@ namespace perlin::ui {
             }
 
             void PressAnywhere(const SceneTarget& target, GameSession& live) const override {
-                live.javaScreens.SetAnvilFocus(target == SceneTarget{ControlRef{ControlKind::AnvilName}});
+                java::Of(live).javaScreens.SetAnvilFocus(target ==
+                                                         SceneTarget{ControlRef{ControlKind::AnvilName}});
             }
             bool Typing(const InventoryView& view) const override {
                 return view.java.anvilFocused;
@@ -66,7 +68,7 @@ namespace perlin::ui {
                                         }};
                 if (!TextEdit::Focused().Apply(typed, text, limits))
                     return false;
-                live.javaScreens.EditAnvilName(text);
+                java::Of(live).javaScreens.EditAnvilName(text);
                 return true;
             }
 

@@ -1,4 +1,5 @@
 #include "client/selftest/Check.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "network/Stream.hpp"
@@ -21,7 +22,7 @@ namespace {
     }
 
     struct Rig {
-        GameSession session;
+        bedrock::GameSession session;
         movement::MoveInput move;
         std::vector<proto::PlayerAuthInputPacket> attempts;
         std::vector<uint8_t> predictionSyncBody;
@@ -541,7 +542,7 @@ namespace perlin::selftest {
                     "committing an old send cannot erase the new connection's input flags");
         }
         {
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("start-position", 7, kBedrockProtocol);
             proto::StartGamePacket start;
             start.runtimeEntityId = 7;
@@ -556,7 +557,7 @@ namespace perlin::selftest {
         }
         for (float invalidY :
              {std::numeric_limits<float>::quiet_NaN(), movement::kPositionLimit, -movement::kPositionLimit}) {
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("invalid-start-position", 7, kBedrockProtocol);
             proto::StartGamePacket start;
             start.runtimeEntityId = 7;

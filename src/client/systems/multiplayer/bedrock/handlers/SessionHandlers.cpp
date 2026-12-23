@@ -70,7 +70,7 @@ namespace perlin {
             }
         }
 
-        bool RespondToPacks(GameSession& game, PackStatus status, const char* name) {
+        bool RespondToPacks(bedrock::GameSession& game, PackStatus status, const char* name) {
             Log("bedrock", "ResourcePackClientResponse {}", static_cast<int>(status));
             ResourcePackClientResponsePacket response;
             response.responseStatus = status;

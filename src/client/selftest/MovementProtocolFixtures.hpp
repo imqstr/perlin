@@ -1,5 +1,7 @@
 #pragma once
 
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
@@ -9,15 +11,15 @@ namespace perlin {
             session.loadProgress.initializedSent = true;
         }
         // A joined Java session whose packets are exchanged with the caller instead of a socket.
-        static void OpenJava(GameSession& session, java::Version version, java::Connection::Sink sink) {
-            session.SelectJavaVersion(version);
+        static void OpenJava(java::GameSession& session, java::Connection::Sink sink) {
+            const auto version = session.javaSession->Protocol();
             session.connectionState.SetProtocol(static_cast<int>(version));
             session.netLevel.SetJavaProtocol(static_cast<uint32_t>(version));
             session.blockPalette.SetSequential(false);
             session.javaSession->OpenReplay("PerlinTest", "00000000-0000-0001-0000-000000000002",
                                             std::move(sink));
         }
-        static bool ReceiveJava(GameSession& session, uint32_t id, java::Reader& body) {
+        static bool ReceiveJava(java::GameSession& session, uint32_t id, java::Reader& body) {
             return session.javaPackets.Handle(id, body);
         }
         static void SetUniqueId(GameSession& session, int64_t id) {
@@ -27,16 +29,16 @@ namespace perlin {
             session.networkStats.transportPingMs = ms;
         }
         // Block packets are applied by the chunk worker.
-        static void FinishBlockUpdates(GameSession& session) {
+        static void FinishBlockUpdates(bedrock::GameSession& session) {
             session.chunkPipeline.WaitUntilIdle();
         }
-        static void ResetPlayerState(GameSession& session) {
+        static void ResetPlayerState(bedrock::GameSession& session) {
             session.ResetPlayerState();
         }
         static void SetAuthTick(GameSession& session, uint64_t tick) {
             session.motionState.authTick = tick;
         }
-        static void SettleColumn(GameSession& session, int x, int z) {
+        static void SettleColumn(bedrock::GameSession& session, int x, int z) {
             std::lock_guard lock(session.chunkPipeline.requestMutex);
             session.chunkPipeline.seenColumns.insert({x, z});
             session.chunkPipeline.colPending.erase({x, z});
@@ -50,17 +52,17 @@ namespace perlin {
         static bool HasSentPosition(const GameSession& session) {
             return session.motionState.haveLastAuthPos;
         }
-        static bool SendPrediction(GameSession& session) {
+        static bool SendPrediction(bedrock::GameSession& session) {
             return session.bedrockPlayer.SendPredictionSync();
         }
-        static bool SendInitialized(GameSession& session) {
+        static bool SendInitialized(bedrock::GameSession& session) {
             return session.bedrockSession.AcknowledgeSpawn();
         }
         static void MarkInitialSpawn(GameSession& session) {
             session.loadProgress.spawnSeen = true;
             session.loadProgress.startGameSeen = true;
         }
-        static void FinishSpawn(GameSession& session) {
+        static void FinishSpawn(bedrock::GameSession& session) {
             session.bedrockSession.FinishLoadingIfReady();
         }
         static bool RepeatedSpawn(const GameSession& session) {

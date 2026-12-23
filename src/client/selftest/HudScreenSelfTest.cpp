@@ -1,4 +1,6 @@
 #include "client/ui/HoverItems.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/screen/screens/HudScreen.hpp"
 #include "client/screen/screens/inventory/windows/InventoryWindow.hpp"
 #include "client/selftest/Check.hpp"
@@ -90,7 +92,7 @@ namespace {
         std::unique_ptr<FrameLoop> loop = std::make_unique<FrameLoop>(options);
         float hudPartial = 0.0f;
         LocalPlayer player;
-        std::unique_ptr<GameSession> session = std::make_unique<GameSession>();
+        std::unique_ptr<GameSession> session = std::make_unique<bedrock::GameSession>();
         int modSlotCalls = 0, modHudCalls = 0;
         bool covered = false, replayHides = false;
         std::unique_ptr<LevelRenderer> levelRenderer;
@@ -276,7 +278,7 @@ namespace perlin::selftest {
             Rig r;
             r.Fill();
             t.Check(r.hudState.style == ui::HudStyle::Bedrock, "a Bedrock session shows the Bedrock HUD");
-            r.session->SelectJavaVersion(java::Version::Release1122);
+            r.session = std::make_unique<java::GameSession>(java::Version::Release1122);
             r.Fill();
             t.Check(r.hudState.style == ui::HudStyle::Java, "a Java session shows the Java HUD");
             r.Fill(false);
@@ -329,7 +331,7 @@ namespace perlin::selftest {
         }
         {
             Rig r;
-            r.session->BeginReplayMode("ui", 7, kBedrockProtocol);
+            bedrock::Of(*r.session).BeginReplayMode("ui", 7, kBedrockProtocol);
             proto::GuiDataPickItemPacket pick;
             pick.itemName = "Server item name";
             pick.itemEffects = "Server item effects";
@@ -356,7 +358,7 @@ namespace perlin::selftest {
         }
         {
             Rig r;
-            r.session->BeginReplayMode("ui", 7, kBedrockProtocol);
+            bedrock::Of(*r.session).BeginReplayMode("ui", 7, kBedrockProtocol);
             proto::SetPlayerInventoryOptionsPacket options;
             options.leftTab = static_cast<decltype(options.leftTab)>(5);
             options.filtering = true;
@@ -383,7 +385,7 @@ namespace perlin::selftest {
         }
         {
             Rig r;
-            r.session->BeginReplayMode("locator", 7, kBedrockProtocol);
+            bedrock::Of(*r.session).BeginReplayMode("locator", 7, kBedrockProtocol);
             r.camera.x = r.camera.y = r.camera.z = 0;
             r.camera.yaw = 0;
             proto::PlayerLocationPacket location;

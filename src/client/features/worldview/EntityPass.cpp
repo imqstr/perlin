@@ -1,4 +1,5 @@
 #include "client/systems/particle/BlockHitEvent.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/systems/blocks/JavaGrass.hpp"
 #include "client/features/worldview/EntityPass.hpp"
@@ -38,7 +39,7 @@ namespace perlin::worldview {
             entities.push_back(*f.self);
         FilterEntitiesForReplay(entities);
         // The camera of a spectated actor is inside its head.
-        if (const uint64_t watched = live && f.cameraDetached ? live->javaWorld.CameraEntity() : 0) {
+        if (const uint64_t watched = live && f.cameraDetached ? live->WatchedActor() : 0) {
             std::erase_if(entities, [watched](const auto& e) {
                 return e.runtimeId == watched;
             });
@@ -136,7 +137,7 @@ namespace perlin::worldview {
         if (f.live && f.live->Rules().scoreboardNameTags) {
             ein.javaNameTag = [live = f.live](const entity::Entity& e, bool pointed, bool withinScoreRange,
                                               bool ridden) {
-                return live->javaWorld.NameTag(e, pointed, withinScoreRange, ridden);
+                return java::Of(*live).javaWorld.NameTag(e, pointed, withinScoreRange, ridden);
             };
             if (interaction.aimHit.kind == AimHit::Kind::Entity)
                 ein.javaPointedEntity = interaction.aimHit.entity;
@@ -184,11 +185,8 @@ namespace perlin::worldview {
             ein.cameraPitch = camera.pitch;
         }
         ein.worldTicks = worldTicks;
-        if (f.live) {
-            const auto border = f.live->javaWorld.Border();
-            if (border.active)
-                ein.javaBorder = std::array<double, 4>{border.minX, border.minZ, border.maxX, border.maxZ};
-        }
+        if (f.live)
+            ein.javaBorder = f.live->WorldBorder();
         {
             int fw = 0, fh = 0;
             replayStudio.FramebufferSizeEffective(fw, fh);
@@ -391,8 +389,8 @@ namespace perlin::worldview {
         blockEntityDraws.clear();
         stage.levelRenderer.CollectSpecials(camera.x, camera.z, 64.0f, specialBlocks);
         static const BlockEntityStore emptyStore;
-        entity::BuildBlockEntityDraws(specialBlocks, live ? live->BlockEntities() : emptyStore,
-                                      blockPalette, blockEntityDraws);
+        entity::BuildBlockEntityDraws(specialBlocks, live ? live->BlockEntities() : emptyStore, blockPalette,
+                                      blockEntityDraws);
         entityRenderer.RenderBlockEntities(blockEntityDraws, ein);
         // Opaque block entities must write depth before the damage overlay.
         if (!ein.cracks.empty())
@@ -413,8 +411,8 @@ namespace perlin::worldview {
         if (live) {
             pw.entityPosition = [live](uint32_t id) -> std::optional<glm::dvec3> {
                 if (id == live->Movement().RuntimeId()) {
-                    const auto pos = live->javaPlayer.Position();
-                    return glm::dvec3(pos[0], pos[1], pos[2]);
+                    const auto pose = live->Movement().Pose();
+                    return glm::dvec3(pose.x, pose.y, pose.z);
                 }
 
                 entity::Entity target;

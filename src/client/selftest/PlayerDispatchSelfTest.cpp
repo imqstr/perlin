@@ -1,5 +1,5 @@
 #include "client/systems/entity/ArmSkin.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 #include "network/Stream.hpp"
 #include "client/selftest/SelfTests.hpp"
@@ -59,7 +59,7 @@ namespace perlin::selftest::handler {
 
         void EmbeddedLoginWithoutCachedIdentity() {
             using namespace perlin;
-            GameSession session;
+            bedrock::GameSession session;
             auto transport = std::make_unique<RoutingTestTransport>();
             transport->loopback = true;
 
@@ -285,7 +285,7 @@ namespace perlin::selftest::handler {
 
             // Older protocols are left out: their bridges do not carry the player list.
             for (int protocol : {2168, 2193, kBedrockProtocol}) {
-                GameSession session;
+                bedrock::GameSession session;
                 session.BeginReplayMode("skin", 7, protocol);
                 MovementProtocolTestAccess::SetUniqueId(session, selfUid);
                 LoadedSkin login;
@@ -345,7 +345,7 @@ namespace perlin::selftest::handler {
                       "local skin: the skin sent at login never becomes the server's");
             }
             {
-                GameSession session;
+                bedrock::GameSession session;
                 session.BeginReplayMode("skin", 7, kBedrockProtocol);
                 MovementProtocolTestAccess::SetUniqueId(session, selfUid);
                 Inject(session, listed(self, selfUid, CosmeticSkin(40)));
@@ -384,7 +384,7 @@ namespace perlin::selftest::handler {
             size_t recorded = 0;
             auto transport = std::make_unique<RoutingTestTransport>();
             auto& wireTransport = *transport;
-            GameSession session;
+            bedrock::GameSession session;
             session.SetInjectedTransport(std::move(transport));
             session.SetRecordTap([&](int direction, uint32_t id, const auto& body) {
                 if (direction == 0 && id == proto::SetDifficultyPacket::kId) {
@@ -420,7 +420,7 @@ namespace perlin::selftest::handler {
             using namespace perlin;
             using namespace perlin::proto;
             for (int protocol : {944, 2193, kBedrockProtocol}) {
-                GameSession session;
+                bedrock::GameSession session;
                 session.BeginReplayMode("abilities", 7, protocol);
                 MovementProtocolTestAccess::SetUniqueId(session, 71);
                 int replies = 0;
@@ -565,7 +565,7 @@ namespace perlin::selftest::handler {
             using namespace perlin;
             using namespace perlin::proto;
             for (int protocol : {944, 2193, kBedrockProtocol}) {
-                GameSession session;
+                bedrock::GameSession session;
                 session.BeginReplayMode("attributes", 7, protocol);
                 UpdateAttributesPacket attributes;
                 attributes.runtimeEntityId = 7;

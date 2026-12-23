@@ -1,5 +1,5 @@
 #include "client/systems/multiplayer/bedrock/ReplayPackets.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "network/bedrock/PacketHeader.hpp"
 #include "client/systems/multiplayer/PacketLog.hpp"
 #include "util/Log.hpp"
@@ -15,7 +15,7 @@ namespace perlin {
         auto& observers = game.observers;
         auto& stats = game.networkStats;
 
-        if (game.gameEdition() == SessionEdition::Java || packetId > wire::PacketHeader::kIdMask)
+        if (packetId > wire::PacketHeader::kIdMask)
             return false;
         // Every caller binds the settings for these bytes. Keep that snapshot
         // through taps and logging even if a reconnect changes the session.

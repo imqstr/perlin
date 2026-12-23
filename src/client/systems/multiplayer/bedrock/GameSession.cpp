@@ -1,0 +1,232 @@
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/handlers/Handlers.hpp"
+#include "network/bedrock/ClientIdentity.hpp"
+#include "world/level/block/BlockPalette.hpp"
+
+#include <algorithm>
+#include <mutex>
+#include <utility>
+
+namespace perlin {
+    bedrock::GameSession::GameSession() : GameSession(BlockPalette::Instance()) {}
+
+    bedrock::GameSession::GameSession(BlockPalette& palette) : perlin::GameSession(palette) {
+        Handlers::Bind(*this);
+        chunkPipeline.Start();
+    }
+
+    bedrock::GameSession::~GameSession() {
+        Retire();
+    }
+
+    session::PlayerActions& bedrock::GameSession::Actions() {
+        return bedrockPlayer;
+    }
+
+    session::InventoryActions& bedrock::GameSession::Inventory() {
+        return inventoryState;
+    }
+
+    bool bedrock::GameSession::Connect(const std::string& host, uint16_t port) {
+        return bedrockSession.ConnectWithRetry(host, port, false);
+    }
+
+    void bedrock::GameSession::Retire() {
+        perlin::GameSession::Retire();
+        if (connectionState.authTask.valid())
+            connectionState.authTask.wait();
+        chunkPipeline.Stop();
+    }
+
+    void bedrock::GameSession::Disconnect() {
+        connectionState.transferRequested = false;
+        if (connectionState.transferThread.joinable() && !bedrockSession.IsTransferWorker())
+            connectionState.transferThread.join();
+        state = State::Disconnected;
+        bedrockSession.StopBatchPipeline();
+        bedrockSession.Disconnect();
+    }
+
+    bool bedrock::GameSession::CanUpdate() const {
+        return !Cancelled() && (!connectionState.transferring.load(std::memory_order_acquire) ||
+                                bedrockSession.IsTransferWorker());
+    }
+
+    void bedrock::GameSession::Update() {
+        if (CanUpdate() && (!connectionState.transferRequested || bedrockSession.IsTransferWorker()))
+            bedrockSession.Update();
+    }
+
+    void bedrock::GameSession::StartRequestedTransfer() {
+        if (CanUpdate() && connectionState.transferRequested && !bedrockSession.IsTransferWorker())
+            bedrockSession.BeginTransfer();
+    }
+
+    bool bedrock::GameSession::RequestReconnect() {
+        if (connectionState.transferring || connectionState.lastHost.empty() ||
+            (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
+            return false;
+        connectionState.transferHost = connectionState.lastHost;
+        connectionState.transferPort = connectionState.lastPort;
+        connectionState.report.Clear();
+        connectionState.reconnectRequested = true;
+        connectionState.transferRequested = true;
+        return true;
+    }
+
+    net::context::Settings bedrock::GameSession::PacketCodecSettings() const {
+        return connectionState.codec.load();
+    }
+
+    void bedrock::GameSession::SetPackDirectory(const std::string& dir) {
+        bedrockSession.packs.SetDirectory(dir);
+    }
+
+    std::vector<PackDownloader::PackFile> bedrock::GameSession::ServerPackFiles() const {
+        return bedrockSession.packs.Files();
+    }
+
+    PackDownloader::Progress bedrock::GameSession::PackProgress() const {
+        return bedrockSession.packs.GetProgress();
+    }
+
+    std::string bedrock::GameSession::ServerBrand() const {
+        return bedrockSession.serverBrand;
+    }
+
+    void bedrock::GameSession::SetNetherNetSignaling(SignalingRoute route) {
+        signalingRoute = route;
+    }
+
+    void bedrock::GameSession::SetInjectedTransport(std::unique_ptr<Transport> transport) {
+        bedrockSession.injectedTransport = std::move(transport);
+    }
+
+    void bedrock::GameSession::SetEmbeddedAccountCacheKey(std::string loginKey) {
+        SetAccount(nullptr, std::move(loginKey));
+    }
+
+    void bedrock::GameSession::PlayEmote(emotes::Id id) {
+        if (CanPlayEmotes() && entities.StartLocalEmote(id))
+            bedrockPlayer.SendEmote(id);
+    }
+
+    void bedrock::GameSession::ResetPlayerState() {
+        ResetLocalPlayer();
+        connectionState.SetShieldItem(-1);
+        ResetServerGui();
+        cameraEffects.Reset();
+        serverUi.locatorWaypoints.clear();
+        serverUi.trackedPlayerLocations.clear();
+        worldState.screenAnimation = {};
+        inventoryState.ResetRevisions();
+        playerState.vitals = Vitals{};
+        ResetActiveEffects();
+        cooldowns.running.Clear();
+        cooldowns.definitions.clear();
+        inventory = InventoryView{};
+        inventoryState.ResetContainerState();
+        for (proto::ItemV4& raw : inventoryState.inventoryRaw)
+            raw = proto::ItemV4{};
+        for (proto::ItemV4& raw : inventoryState.extraRaw)
+            raw = proto::ItemV4{};
+        inventoryState.ForgetInventoryRequests(false);
+        motionState.ridingUid = 0;
+        playerState.immobile = false;
+        inventoryState.recipes.clear();
+        ResetCreativeCatalog();
+        inventoryState.craftedRecipe = -1;
+        serverUi.titleText = TitleText{};
+    }
+
+    void bedrock::GameSession::AdoptWorld(perlin::GameSession& other) {
+        if (&other == this)
+            return;
+        auto& source = Of(other);
+        source.WaitChunkWorkIdle();
+        std::scoped_lock lock(chunkPipeline.commitMutex, source.chunkPipeline.commitMutex);
+        chunkPipeline.CancelQueuedWork();
+        source.chunkPipeline.CancelQueuedWork();
+
+        perlin::GameSession::AdoptWorld(source);
+        chunkPipeline.ResetTracking();
+        source.chunkPipeline.ResetTracking();
+    }
+
+    void bedrock::GameSession::WaitChunkWorkIdle() {
+        chunkPipeline.WaitUntilIdle();
+    }
+
+    bool bedrock::GameSession::ChunkWorkIdle() {
+        return chunkPipeline.Idle();
+    }
+
+    void bedrock::GameSession::ReplayEpoch(int64_t epoch) {
+        if (epoch == netLevel.Epoch())
+            return;
+        WaitChunkWorkIdle();
+        std::lock_guard commitLock(chunkPipeline.commitMutex);
+        netLevel.SetEpoch(epoch);
+    }
+
+    bool bedrock::GameSession::ReplayRewindWorld(int64_t epoch) {
+        WaitChunkWorkIdle();
+        std::lock_guard lock(chunkPipeline.commitMutex);
+        if (!chunkPipeline.Rewind(netLevel, epoch))
+            return false;
+        chunkPipeline.ResetTracking();
+        chunkPipeline.completionCv.notify_all();
+        return true;
+    }
+
+    void bedrock::GameSession::ResetWorldForDimension() {
+        ClearLocalActors();
+        loadProgress.viewRadiusChunks = 0;
+        std::lock_guard commitLock(chunkPipeline.commitMutex);
+        DropFormsForWorldChange();
+        chunkPipeline.CancelQueuedWork();
+        if (!observers.worldRetained) {
+            netLevel.Clear();
+            blockEntities.Clear();
+        }
+        chunkPipeline.ResetTracking();
+        chunkPipeline.ClearBlobWaits();
+        {
+            std::lock_guard lock(observers.blobMutex);
+            observers.usedBlobs.clear();
+        }
+
+        std::lock_guard requestLock(chunkPipeline.requestMutex);
+        chunkPipeline.seenColumns.clear();
+        chunkPipeline.ClearColumns();
+    }
+
+    bool bedrock::GameSession::ColumnSettled(int cx, int cz) const {
+        std::lock_guard<std::mutex> lk(chunkPipeline.requestMutex);
+        if (!chunkPipeline.seenColumns.contains({cx, cz}))
+            return false;
+        return chunkPipeline.colPending.find({cx, cz}) == chunkPipeline.colPending.end();
+    }
+
+    void bedrock::GameSession::RequestChunkRadiusNow() {
+        bedrockSession.RequestChunkRadius();
+    }
+
+    void bedrock::GameSession::RequestChunks(int budget) {
+        chunkPipeline.PumpRequests(budget);
+    }
+
+    void bedrock::GameSession::ReloadChunks() {
+        chunkPipeline.Reload();
+    }
+
+    bool bedrock::GameSession::ServerAuthoritativeBlockBreaking() const {
+        return bedrockSession.serverAuthBreaking;
+    }
+
+    void bedrock::GameSession::NoteBrokenSupport(int x, int y, int z,
+                                                 std::vector<std::pair<int, uint16_t>> above) {
+        std::lock_guard commitLock(chunkPipeline.commitMutex);
+        blockChanges.brokenSupports.push_back({x, y, z, std::move(above), std::chrono::steady_clock::now()});
+    }
+}

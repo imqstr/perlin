@@ -1,6 +1,6 @@
 #include <utility>
 #include "client/systems/multiplayer/bedrock/Emote.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -286,10 +286,9 @@ namespace perlin {
             // Native use starts cooldown after consumption and only if the
             // post-use item remains nonempty. Instabuild retains that item.
             if (after.networkId != 0 && after.count > 0) {
-                if (const auto def = items.itemCooldownDefinitions.find(name->second);
-                    def != items.itemCooldownDefinitions.end() &&
-                    def->second.type == itemcooldown::Type::Use) {
-                    cooldown = def->second;
+                if (const auto* definition = game.cooldowns.find(name->second);
+                    definition && definition->type == itemcooldown::Type::Use) {
+                    cooldown = *definition;
                     cooldownKey = itemcooldown::CategoryKey(cooldown->category);
                     if (const auto revision = items.itemCooldownRevisions.find(cooldownKey);
                         revision != items.itemCooldownRevisions.end())
@@ -363,7 +362,7 @@ namespace perlin {
                 const uint64_t currentRevision =
                     revision == items.itemCooldownRevisions.end() ? 0 : revision->second;
                 if (cooldown && cooldownRevision == currentRevision) {
-                    items.itemCooldowns.Start(cooldown->category, cooldown->durationTicks);
+                    game.cooldowns.running.Start(cooldown->category, cooldown->durationTicks);
                     ++items.itemCooldownRevisions[cooldownKey];
                 }
             }

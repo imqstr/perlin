@@ -1,4 +1,5 @@
 #include "network/java/JavaLegacyText.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include <algorithm>
 #include <tuple>
@@ -59,8 +60,8 @@ namespace perlin::screen {
         const HudParts javaParts{
             .tabPlayers =
                 [](GameSession& live, ui::HudState& s) {
-                    std::tie(s.tabHeader, s.tabFooter) = live.javaWorld.TabDecoration();
-                    auto players = live.javaWorld.TabPlayers();
+                    std::tie(s.tabHeader, s.tabFooter) = java::Of(live).javaWorld.TabDecoration();
+                    auto players = java::Of(live).javaWorld.TabPlayers();
                     if (players.size() > 80)
                         players.resize(80);
                     return players;
@@ -440,7 +441,7 @@ namespace perlin::screen {
         // while the strength (partial tick 0) is below 1.
         if (attackIndicator && options.attackIndicator == "hotbar" && s.visible &&
             s.mode != ui::GameMode::Spectator && !replayCtl.Playing()) {
-            const float strength = live->javaPlayer.AttackStrength(0.f);
+            const float strength = java::Of(*live).javaPlayer.AttackStrength(0.f);
             if (strength < 1.f)
                 s.javaHotbarAttack = std::clamp(static_cast<int>(strength * 19.f), 0, 18);
         }
@@ -448,7 +449,7 @@ namespace perlin::screen {
             s.mode != ui::GameMode::Spectator && camera.mode == PerspectiveMode::FirstPerson &&
             !screens.AnyCoveringOpen() && !replayCtl.Playing() && !inputManager.Raw().TouchInteract()) {
             bool slowAttack = false;
-            const float strength = live->javaPlayer.AttackStrength(0.f, &slowAttack);
+            const float strength = java::Of(*live).javaPlayer.AttackStrength(0.f, &slowAttack);
             bool living = false;
             if (slowAttack && strength >= 1.f && aimHit && aimHit->kind == AimHit::Kind::Entity) {
                 entity::Entity target;

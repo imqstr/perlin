@@ -1,4 +1,5 @@
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
@@ -76,7 +77,8 @@ namespace perlin::ui {
                 else if (control.kind == ControlKind::NextChoices)
                     ++press.menuPage;
                 else if (const auto* choice = Choice(control, press.view))
-                    press.live.javaScreens.MenuButton(press.view.java.window, control.index, choice->id);
+                    java::Of(press.live)
+                        .javaScreens.MenuButton(press.view.java.window, control.index, choice->id);
             }
             int MenuPages(const InventoryView& view) const override {
                 const int last = std::max(0, static_cast<int>(view.java.controls.choices.size()) - 1);
@@ -141,7 +143,7 @@ namespace perlin::ui {
             void Press(ControlRef control, const WindowPress& press) const override {
                 if (!press.left)
                     return;
-                auto& screens = press.live.javaScreens;
+                auto& screens = java::Of(press.live).javaScreens;
                 const auto window = press.view.java.window;
                 if (control.kind == ControlKind::PreviousPage)
                     screens.MenuButton(window, PreviousPagePacket, {});

@@ -1,4 +1,5 @@
 #include "client/features/audio/AudioDirector.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
@@ -59,7 +60,7 @@ namespace perlin::selftest {
         }
         {
             Rig r;
-            GameSession session;
+            bedrock::GameSession session;
             proto::PlaySoundPacket play;
             play.name = "random.click";
             play.coordinates.x = 80;
@@ -111,7 +112,7 @@ namespace perlin::selftest {
         }
         {
             Rig r;
-            GameSession session;
+            bedrock::GameSession session;
             r.director.NoteLocalPlace(10, 64, 10, audio::AudioDirector::Clock::now());
             proto::LevelSoundEventPacket echo;
             echo.soundId = "place";

@@ -1,4 +1,5 @@
 #include "client/selftest/Check.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/MovementProtocolFixtures.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "network/Stream.hpp"
@@ -26,7 +27,7 @@ namespace {
     }
 
     struct Rig {
-        GameSession session;
+        bedrock::GameSession session;
         LocalPlayer player;
         Input input;
         Options options;

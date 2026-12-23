@@ -34,6 +34,10 @@
 #include <mutex>
 #include <optional>
 
+namespace perlin::java {
+    class GameSession;
+}
+
 namespace perlin {
     class LocalPlayer {
         friend struct MovementProtocolTestAccess;
@@ -214,7 +218,7 @@ namespace perlin {
         void JavaLook(Camera& camera, float yawDegrees, float pitchDegrees, float degreesPerCount);
         // EntityPlayer.attackTargetEntityWithCurrentItem on a target whose client-side
         // attackEntityFrom succeeds: knockback slows the attacker and ends sprinting.
-        void JavaAttackKnockback(GameSession& session);
+        void JavaAttackKnockback(java::GameSession& session);
         float JavaYaw() const {
             return javaYaw;
         }
@@ -260,7 +264,7 @@ namespace perlin {
         void MoveNow(GameSession& session, const session::ServerMotion& motion);
         void ReportPose(GameSession& session) const;
         void EnterWorld(GameSession& session, Camera& camera, const BlockLibrary& blocks);
-        void EnterJavaWorld(GameSession& session, Camera& camera, const BlockLibrary& blocks);
+        void EnterJavaWorld(java::GameSession& session, Camera& camera, const BlockLibrary& blocks);
         void ReadToggles(const InputManager& input);
         void ReceiveUpdates(GameSession& session, Camera& camera);
         void PlaceCamera(const session::VersionRules& rules, Camera& camera);
@@ -298,14 +302,14 @@ namespace perlin {
         void ResetJavaMovement();
         void TickJava(GameSession& session, const InputManager& input, const Camera& camera,
                       const physics::World& world, const BeforeTick& beforeTick);
-        void MoveJava(GameSession& session, const InputManager& input, const physics::World& world);
-        void ReadJavaInput(const GameSession& session, const InputManager& input,
+        void MoveJava(java::GameSession& session, const InputManager& input, const physics::World& world);
+        void ReadJavaInput(const java::GameSession& session, const InputManager& input,
                            const std::optional<entity::Entity>& mount);
-        void ReadJavaPlayer(const GameSession& session);
-        void ReadJavaTerrain(GameSession& session, const physics::World& world);
-        void SendJavaActions(GameSession& session);
-        void SendJavaMove(GameSession& session, const std::optional<entity::Entity>& mount, bool oldSprint,
-                          bool oldSneak);
+        void ReadJavaPlayer(const java::GameSession& session);
+        void ReadJavaTerrain(java::GameSession& session, const physics::World& world);
+        void SendJavaActions(java::GameSession& session);
+        void SendJavaMove(java::GameSession& session, const std::optional<entity::Entity>& mount,
+                          bool oldSprint, bool oldSneak);
 
         std::optional<int> replayDimension;
         PlayerCorrectionOffset correctionOffset;

@@ -1,4 +1,5 @@
 #include "client/features/interaction/JavaInteraction.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
@@ -60,11 +61,11 @@ namespace perlin::interaction {
         std::unreachable();
     }
 
-    void JavaInteraction::queuePresses(GameSession& live) {
+    void JavaInteraction::queuePresses(java::GameSession& live) {
         presses.collect(services.inputManager, live.Rules().offhand);
     }
 
-    void JavaInteraction::finishFrame(GameSession& live) {
+    void JavaInteraction::finishFrame(java::GameSession& live) {
         const auto& aim = hands.aimHit;
         live.javaPlayer.SetLookBlock(aim.kind == AimHit::Kind::Block
                                          ? std::optional(std::array<int, 3>{aim.bx, aim.by, aim.bz})
@@ -73,11 +74,11 @@ namespace perlin::interaction {
         live.SetUseOffhand(hands.UsesOffhand());
     }
 
-    void JavaInteraction::tick(GameSession& live) {
+    void JavaInteraction::tick(java::GameSession& live) {
         runTick(live);
     }
 
-    void JavaInteraction::settleItemUse(GameSession& live) {
+    void JavaInteraction::settleItemUse(java::GameSession& live) {
         hands.SettleHeldUse(&live, hands.UsesOffhand() ? Hand::Off : Hand::Main);
         if (live.TakeServerStoppedUsingItem()) {
             hands.StopItemUse();
@@ -89,25 +90,25 @@ namespace perlin::interaction {
         return hands.VisibleEntities();
     }
 
-    uint16_t JavaInteraction::stateAt(GameSession& live, const glm::ivec3& at) const {
+    uint16_t JavaInteraction::stateAt(java::GameSession& live, const glm::ivec3& at) const {
         if (at.y < live.Rules().bottomY || at.y > live.Rules().topY) {
             return 0;
         }
         return live.NetLevel().GetJavaBlock(at.x, at.y, at.z).value_or(0);
     }
 
-    bool JavaInteraction::mayBuild(const GameSession& live) {
+    bool JavaInteraction::mayBuild(const java::GameSession& live) {
         const auto mode = SessionGameMode(live);
         return mode == ui::GameMode::Survival || mode == ui::GameMode::Creative;
     }
 
-    bool JavaInteraction::insideBorder(GameSession& live, const glm::ivec3& at) {
+    bool JavaInteraction::insideBorder(java::GameSession& live, const glm::ivec3& at) {
         const auto border = live.javaWorld.Border();
         return !border.active ||
                (at.x + 1 > border.minX && at.x < border.maxX && at.z + 1 > border.minZ && at.z < border.maxZ);
     }
 
-    void JavaInteraction::swing(GameSession& live, bool offhand) {
+    void JavaInteraction::swing(java::GameSession& live, bool offhand) {
         if (offhand) {
             services.handRenderer.SwingOffhand();
         } else {
@@ -117,7 +118,7 @@ namespace perlin::interaction {
         live.javaPlayer.SendSwing(offhand);
     }
 
-    void JavaInteraction::runTick(GameSession& live) {
+    void JavaInteraction::runTick(java::GameSession& live) {
         if (ticksToNextUse > 0) {
             --ticksToNextUse;
         }
@@ -181,7 +182,7 @@ namespace perlin::interaction {
         }
     }
 
-    void JavaInteraction::selectSlot(GameSession& live, int slot) {
+    void JavaInteraction::selectSlot(java::GameSession& live, int slot) {
         if (slot != services.player.Equipped().selected) {
             hands.StopItemUse();
         }
@@ -189,13 +190,13 @@ namespace perlin::interaction {
         live.Inventory().SelectHotbarSlot(slot);
     }
 
-    void JavaInteraction::loseFocus(GameSession&) {}
+    void JavaInteraction::loseFocus(java::GameSession&) {}
 
-    void JavaInteraction::wearTool(GameSession&, const std::string&) {}
+    void JavaInteraction::wearTool(java::GameSession&, const std::string&) {}
 
-    void JavaInteraction::tickHeldUse(GameSession&) {}
+    void JavaInteraction::tickHeldUse(java::GameSession&) {}
 
-    physics::java189::MiningConditions JavaInteraction::miningConditions(GameSession& live) const {
+    physics::java189::MiningConditions JavaInteraction::miningConditions(java::GameSession& live) const {
         constexpr int efficiency = 32, aquaAffinity = 6;
         constexpr int haste = 3, miningFatigue = 4;
         auto& player = services.player;
@@ -225,7 +226,7 @@ namespace perlin::interaction {
         return conditions;
     }
 
-    float JavaInteraction::miningStep(GameSession& live, const glm::ivec3& at) const {
+    float JavaInteraction::miningStep(java::GameSession& live, const glm::ivec3& at) const {
         auto conditions = miningConditions(live);
         const auto& state = services.player.State();
         const double eye = state.y + services.player.EyeHeight(live);
@@ -236,7 +237,7 @@ namespace perlin::interaction {
                                     sharedMiningData(hands.BlockNameAt(live, at.x, at.y, at.z)));
     }
 
-    bool JavaInteraction::mayBreak(GameSession& live, const glm::ivec3& at) const {
+    bool JavaInteraction::mayBreak(java::GameSession& live, const glm::ivec3& at) const {
         const auto mode = SessionGameMode(live);
         if (mode != ui::GameMode::Adventure) {
             return mode != ui::GameMode::Spectator;
@@ -246,7 +247,7 @@ namespace perlin::interaction {
                ListsDestroyableBlock(held.canDestroy, hands.BlockNameAt(live, at.x, at.y, at.z));
     }
 
-    bool JavaInteraction::finishMining(GameSession& live, const glm::ivec3& at) {
+    bool JavaInteraction::finishMining(java::GameSession& live, const glm::ivec3& at) {
         const bool creative = SessionGameMode(live) == ui::GameMode::Creative;
         if (creative && rules.item(live.javaInventory.HeldStack().id).tool == ToolClass::Sword) {
             return false;
@@ -263,7 +264,7 @@ namespace perlin::interaction {
         return true;
     }
 
-    void JavaInteraction::breakCreative(GameSession& live, const glm::ivec3& at, int face) {
+    void JavaInteraction::breakCreative(java::GameSession& live, const glm::ivec3& at, int face) {
         const glm::ivec3 front =
             at + glm::ivec3(kFaceOffset[face][0], kFaceOffset[face][1], kFaceOffset[face][2]);
         if (BlockId(stateAt(live, front)) == physics::block::Fire) {
@@ -274,7 +275,7 @@ namespace perlin::interaction {
         finishMining(live, at);
     }
 
-    bool JavaInteraction::startMining(GameSession& live, const glm::ivec3& at, int face) {
+    bool JavaInteraction::startMining(java::GameSession& live, const glm::ivec3& at, int face) {
         const auto mode = SessionGameMode(live);
         if (mode == ui::GameMode::Spectator || (mode == ui::GameMode::Adventure && !mayBreak(live, at))) {
             return false;
@@ -306,7 +307,7 @@ namespace perlin::interaction {
         return true;
     }
 
-    bool JavaInteraction::continueMining(GameSession& live, const glm::ivec3& at, int face) {
+    bool JavaInteraction::continueMining(java::GameSession& live, const glm::ivec3& at, int face) {
         live.javaPlayer.SyncHeldItem();
         if (ticksToNextBlock > 0) {
             --ticksToNextBlock;
@@ -345,7 +346,7 @@ namespace perlin::interaction {
         return true;
     }
 
-    void JavaInteraction::stopMining(GameSession& live) {
+    void JavaInteraction::stopMining(java::GameSession& live) {
         if (!mined.breaking) {
             return;
         }
@@ -356,7 +357,7 @@ namespace perlin::interaction {
         hands.localCrack.active = false;
     }
 
-    void JavaInteraction::holdAttack(GameSession& live, bool down) {
+    void JavaInteraction::holdAttack(java::GameSession& live, bool down) {
         if (!down) {
             ticksToNextSwing = 0;
         }
@@ -380,7 +381,7 @@ namespace perlin::interaction {
         swing(live);
     }
 
-    void JavaInteraction::leftClick(GameSession& live) {
+    void JavaInteraction::leftClick(java::GameSession& live) {
         if (ticksToNextSwing > 0) {
             return;
         }
@@ -438,18 +439,18 @@ namespace perlin::interaction {
         }
     }
 
-    void JavaInteraction::beginUse(GameSession& live, bool offhand, int duration) {
+    void JavaInteraction::beginUse(java::GameSession& live, bool offhand, int duration) {
         live.SetUseOffhand(offhand);
         hands.BeginItemUse(live, offhand ? Hand::Off : Hand::Main, duration);
         live.javaInventory.SetItemInUse(live.javaInventory.HeldStack().object);
     }
 
-    void JavaInteraction::releaseUse(GameSession& live) {
+    void JavaInteraction::releaseUse(java::GameSession& live) {
         hands.ReleaseItemUse(live);
         live.javaInventory.SetItemInUse(0);
     }
 
-    void JavaInteraction::rightClick(GameSession& live) {
+    void JavaInteraction::rightClick(java::GameSession& live) {
         if (mined.breaking) {
             return;
         }

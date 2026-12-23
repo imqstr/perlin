@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/systems/multiplayer/PacketLog.hpp"
 #include "util/Log.hpp"
 #include "util/ThreadPool.hpp"

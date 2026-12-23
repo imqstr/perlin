@@ -4,7 +4,7 @@
 #include "client/systems/text/ChatFormat.hpp"
 #include "util/Env.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "world/level/chunk/ChunkCodec.hpp"
 #include "client/systems/multiplayer/CustomBlocks.hpp"
 #include "client/systems/i18n/Lang.hpp"
@@ -50,7 +50,7 @@ namespace perlin::handlers {
 
     std::shared_ptr<const entity::SkinData> ConvertSkin(const Skin& s);
 
-    template <class P> void Trace(GameSession& session) {
+    template <class P> void Trace(bedrock::GameSession& session) {
         session.OnPartial<P>([](const P& packet) {
             Log("trace", "{} {}", P::kName, net::Dump(packet));
         });

@@ -1,4 +1,5 @@
 #include "client/screen/screens/inventory/InventoryEdition.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "client/screen/screens/inventory/InventoryScreen.hpp"
 #include "client/screen/screens/inventory/windows/InventoryWindow.hpp"
@@ -129,7 +130,7 @@ namespace perlin::screen {
             void Read(ui::InventoryView& view, GameSession* live, const Host&) const override {
                 ReadSession(view, live->GetInventory(), *live, player);
                 view.javaTooltips = true;
-                auto state = live->javaScreens.Snapshot();
+                auto state = java::Of(*live).javaScreens.Snapshot();
                 if (const auto* window = WindowOf(static_cast<java::WindowKind>(state.kind))) {
                     view.window = window;
                     view.java = std::move(state);
@@ -188,11 +189,12 @@ namespace perlin::screen {
 
             void ReadRecipePreview(ui::InventoryView& view, GameSession& live,
                                    std::chrono::milliseconds open) const override {
-                const auto items = live.javaScreens.RecipePreview(static_cast<size_t>(open / 1500ms));
+                const auto items =
+                    java::Of(live).javaScreens.RecipePreview(static_cast<size_t>(open / 1500ms));
                 Convert(items | std::views::take(view.recipePreview.size()), view.recipePreview);
             }
             void RecipeBookToggled(GameSession& live, bool open) const override {
-                live.javaScreens.SetRecipeBookOpen(open);
+                java::Of(live).javaScreens.SetRecipeBookOpen(open);
             }
         };
 

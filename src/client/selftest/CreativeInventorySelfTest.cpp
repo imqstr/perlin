@@ -1,4 +1,5 @@
 #include "client/selftest/Check.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/screen/screens/inventory/CreativeScreen.hpp"
 #include "client/screen/screens/inventory/InventoryScreen.hpp"
@@ -147,7 +148,7 @@ namespace {
             screen::Id::Inventory, screen::Traits{true}, host, selftest::G().uiAssets);
         UiRenderer renderer;
         ui::Hud hud;
-        GameSession session;
+        bedrock::GameSession session;
         std::vector<proto::ItemStackRequest> requests;
         std::vector<proto::TransactionUseItem> uses;
         size_t sends = 0;

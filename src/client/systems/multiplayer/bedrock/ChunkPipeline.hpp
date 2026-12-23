@@ -24,7 +24,6 @@
 #include <vector>
 
 namespace perlin {
-    class GameSession;
     struct SubChunkData;
     struct DimensionInfo;
     struct MovementProtocolTestAccess;
@@ -32,6 +31,8 @@ namespace perlin {
 }
 
 namespace perlin::bedrock {
+    class GameSession;
+
     struct ChunkPipeline {
         explicit ChunkPipeline(GameSession& game);
         void Reload();
@@ -39,7 +40,7 @@ namespace perlin::bedrock {
         int PendingSubChunkRequests() const;
 
     private:
-        friend class perlin::GameSession;
+        friend class GameSession;
         friend struct perlin::MovementProtocolTestAccess;
         friend struct perlin::ChunkPipelineTestAccess;
         friend class Interactions;

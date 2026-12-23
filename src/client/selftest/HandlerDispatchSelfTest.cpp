@@ -1,4 +1,5 @@
-#include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
 #include "client/systems/multiplayer/InventorySlots.hpp"
@@ -38,7 +39,7 @@ namespace {
     void MountedPlayerPackets() {
         using namespace perlin;
         using namespace proto;
-        GameSession session;
+        bedrock::GameSession session;
         session.BeginReplayMode("mount", 7, kBedrockProtocol);
 
         AddEntityPacket mount;
@@ -157,7 +158,7 @@ namespace {
     void HeldMapPackets() {
         using namespace perlin;
         constexpr int64_t mapId = -0x5012345678LL;
-        GameSession session;
+        bedrock::GameSession session;
         session.BeginReplayMode("held-map", 7, kBedrockProtocol);
         int requests = 0;
         session.SetSentTap([&](uint32_t id, const std::vector<uint8_t>& bytes) {
@@ -224,7 +225,7 @@ namespace {
     void PlayerJumpPackets() {
         using namespace perlin;
         using namespace proto;
-        GameSession session;
+        bedrock::GameSession session;
         session.BeginReplayMode("jump", 7, kBedrockProtocol);
         session.Entities().AddPlayer(8, 28, "jump-player", "Player", {0, 64, 0}, 0, 0, 0, 0, "");
         EntityEventPacket jump;
@@ -268,7 +269,7 @@ namespace {
 
     void ProjectilePackets() {
         using namespace perlin;
-        GameSession session;
+        bedrock::GameSession session;
         session.BeginReplayMode("projectile", 7, kBedrockProtocol);
         constexpr int64_t ownerId = (1LL << 54) + 1;
         proto::MetadataDictionaryEntry owner;
@@ -306,7 +307,7 @@ namespace {
         using namespace perlin;
         using namespace proto;
         for (const int protocol : {2193, 2225, kBedrockProtocol}) {
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("swing", 7, protocol);
             session.Entities().AddPlayer(8, 28, "swing-player", "Player", {0, 64, 0}, 0, 0, 0, 0,
                                          "minecraft:diamond_sword");
@@ -331,7 +332,7 @@ namespace {
     void PlayerSwingEffects() {
         using namespace perlin;
         using namespace proto;
-        GameSession session;
+        bedrock::GameSession session;
         session.BeginReplayMode("swing-effects", 7, kBedrockProtocol);
         session.Entities().AddPlayer(8, 28, "swing-player", "Player", {0, 64, 0}, 0, 0, 0, 0, "");
         SimClock::EnterVirtual();
@@ -378,7 +379,7 @@ namespace {
         using namespace proto;
         constexpr int slot = 0;
         constexpr auto spear = "minecraft:wooden_spear";
-        GameSession session;
+        bedrock::GameSession session;
         session.BeginReplayMode("spear", 7, kBedrockProtocol);
         session.Entities().AddPlayer(8, 28, "spear-player", "Spear", {0, 64, 0}, 0, 0, 0, 0, spear);
         session.Entities().AddPlayer(9, 29, "other-player", "Other", {0, 64, 0}, 0, 0, 0, 0, spear);
@@ -437,7 +438,7 @@ namespace {
     }
 
     struct InventoryRig {
-        perlin::GameSession session;
+        perlin::bedrock::GameSession session;
         std::vector<perlin::proto::ItemStackRequest> requests;
 
         explicit InventoryRig(int protocol = perlin::kBedrockProtocol) {
@@ -717,7 +718,7 @@ namespace perlin::selftest {
                       rig.requests[0].actions[0].source.stackId == 13,
                   "equipment: the next inventory request retains the authoritative slot's original stack ID");
 
-            GameSession noPlayer;
+            bedrock::GameSession noPlayer;
             equipment.runtimeEntityId = 7;
             Inject(noPlayer, equipment);
             Check(noPlayer.GetInventory().selected == 0,
@@ -748,7 +749,7 @@ namespace perlin::selftest {
         }
         {
             using namespace perlin;
-            GameSession session;
+            bedrock::GameSession session;
             session.Entities().AddEntity(9, 90, "minecraft:armor_stand", {}, 0, 0, 0, 0, 1, 0, 0, 0);
             proto::SetEntityDataPacket packet;
             packet.runtimeEntityId = 9;
@@ -768,7 +769,7 @@ namespace perlin::selftest {
         {
             using namespace perlin;
             using namespace proto;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("sleeping", 7, kBedrockProtocol);
             session.Entities().AddPlayer(9, 90, "sleeping-player", "Sleeper", {}, 0, 0, 0, 0, "");
             SetEntityDataPacket update;
@@ -831,7 +832,7 @@ namespace perlin::selftest {
         {
             using namespace perlin;
             using namespace proto;
-            GameSession session;
+            bedrock::GameSession session;
             AddPlayerPacket spawn;
             spawn.runtimeId = 91;
             spawn.uniqueId = 910;
@@ -951,7 +952,7 @@ namespace perlin::selftest {
             Check(key.size() == 32 && key.substr(0, 2) == "ab" && key.substr(30) == "01", "uuid key format");
         }
         {
-            perlin::GameSession session;
+            bedrock::GameSession session;
             Check(session.World().Settings().difficulty == 2, "difficulty default");
             perlin::proto::SetDifficultyPacket diff;
             diff.difficulty = 3;
@@ -994,7 +995,7 @@ namespace perlin::selftest {
         }
         {
             using namespace perlin;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("emotes", 7, kBedrockProtocol);
             Check(!session.CanPlayEmotes(), "replays cannot initiate emotes");
             MovementProtocolTestAccess::ReplayTransport(session, false);
@@ -1024,9 +1025,8 @@ namespace perlin::selftest {
         }
         for (const auto version :
              {java::Version::Release189, java::Version::Release1122, java::Version::Release1201}) {
-            GameSession session;
-            session.SelectJavaVersion(version);
-            session.BeginReplayMode("java", 7, kBedrockProtocol);
+            java::GameSession session{version};
+            session.BeginReplay("java", "00000000-0000-0000-0000-000000000001", 7);
             MovementProtocolTestAccess::ReplayTransport(session, false);
             Check(session.gameEdition() == SessionEdition::Java && !session.CanPlayEmotes(),
                   "Java gameplay disables the emote picker");
@@ -1037,7 +1037,7 @@ namespace perlin::selftest {
         }
         {
             using namespace perlin;
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("animation", 7, kBedrockProtocol);
             session.Entities().AddEntity(9, 90, "minecraft:zombie", {}, 0, 0, 0, 0, 1, 0, 0, 0);
             proto::AnimateEntityPacket animation;
@@ -1064,7 +1064,7 @@ namespace perlin::selftest {
                   "AnimateEntity with a nonfinite blend does not replace playback");
         }
         {
-            perlin::GameSession session;
+            bedrock::GameSession session;
             session.Entities().AddItem(7, 70, {1, 2, 3}, "minecraft:stone", 1, 0, 0, false);
             perlin::proto::TakeItemEntityPacket take;
             take.runtimeEntityId = 7;
@@ -1083,7 +1083,7 @@ namespace perlin::selftest {
             Check(session.Entities().Find(7, item), "a collected item outlives its removal while it flies");
         }
         {
-            perlin::GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
             session.SetPose(1, 64, 3, 20, -5);
             perlin::proto::MovePlayerPacket head;
@@ -1136,7 +1136,7 @@ namespace perlin::selftest {
             Check(session.Movement().Pose().x == -200000, "out-of-range local pose is rejected");
         }
         {
-            perlin::GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
             perlin::proto::MovePlayerPacket head;
             head.runtimeId = 7;
@@ -1159,7 +1159,7 @@ namespace perlin::selftest {
                   "OnlyHeadRot updates remote pitch and head yaw");
         }
         {
-            perlin::GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("local", 7, perlin::kBedrockProtocol);
             session.SetPose(1, 64, 3, 0, 0);
             perlin::proto::CorrectPlayerMovePredictionPacket correction;
@@ -1394,7 +1394,7 @@ namespace perlin::selftest {
                   "offhand swap uses an inventory transaction even when preview offhand is enabled");
         }
         {
-            GameSession session;
+            bedrock::GameSession session;
             proto::StartGamePacket start;
             start.dayCycleStopTime = 1727838;
             start.currentTick = 0;
@@ -1445,7 +1445,7 @@ namespace perlin::selftest {
             }
         }
         {
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("cooldown", 7, kBedrockProtocol);
             std::vector<proto::TransactionUseItem> attempts;
             int cooldownEchoes = 0;
@@ -1572,7 +1572,7 @@ namespace perlin::selftest {
         }
         {
             // Some networks resend only their custom items after the player spawns.
-            GameSession session;
+            bedrock::GameSession session;
             session.BeginReplayMode("partial-registry", 7, kBedrockProtocol);
             proto::ItemRegistryPacket full;
             proto::ItemstatesEntry entry;

@@ -1,4 +1,6 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
+#include "client/systems/multiplayer/bedrock/GameSession.hpp"
+#include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/blocks/BlockUse.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/model/SpearTiming.hpp"
@@ -117,7 +119,7 @@ namespace perlin::interaction {
         if (java) {
             heldDestroy.Reset();
             heldBuild.Stop();
-            Java(*live).finishFrame(*live);
+            Java(*live).finishFrame(java::Of(*live));
             return;
         }
         ReadButtons(f);
@@ -146,7 +148,7 @@ namespace perlin::interaction {
         heldDestroy.Reset();
         heldBuild.Stop();
         if (live)
-            live->bedrockPlayer.EndItemUseOn();
+            live->Actions().EndItemUseOn();
         StopBreaking(live);
     }
 
@@ -159,9 +161,9 @@ namespace perlin::interaction {
             clicks.presses.beginFrame();
             if (input.Captured() && !input.TextMode() && !replayPlaying()) {
                 UpdateHotbar(f);
-                clicks.queuePresses(live);
+                clicks.queuePresses(java::Of(live));
             }
-            clicks.settleItemUse(live);
+            clicks.settleItemUse(java::Of(live));
             return;
         }
         ReadButtons(f);
@@ -187,7 +189,7 @@ namespace perlin::interaction {
         if (const auto request = Take<UseRequest>(actor))
             AnswerUse(live, held, click, *request);
         if (live && !actor.get<UseInput>().held)
-            live->bedrockPlayer.EndItemUseOn();
+            live->Actions().EndItemUseOn();
         Run(bedrockItemUse.release);
         EndUse(live);
         SlowForItemUse(live);
@@ -364,7 +366,7 @@ namespace perlin::interaction {
             BeginItemUse(*live, player.Actor().get<HeldItem>().hand, HeldUseDuration(held, *live),
                          target.cell);
         if (live && use == blockuse::Use::Interact && held.name == "minecraft:glowstone")
-            live->bedrockPlayer.PredictAnchorCharge(aim.bx, aim.by, aim.bz);
+            bedrock::Of(*live).bedrockPlayer.PredictAnchorCharge(aim.bx, aim.by, aim.bz);
         const bool places = use == blockuse::Use::Place;
         if (places && holdsBlock) {
             const auto& shape =
@@ -387,8 +389,8 @@ namespace perlin::interaction {
             return;
         // Without a block state there is nothing to predict; the server's update places it.
         if (live && placeRuntime != 0)
-            live->bedrockPlayer.PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime, aim.face,
-                                                   point.data());
+            bedrock::Of(*live).bedrockPlayer.PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime,
+                                                                aim.face, point.data());
         sounds.PlayBlockEvent(held.name, "place", glm::dvec3(target.cell) + 0.5);
         audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
     }
@@ -605,7 +607,7 @@ namespace perlin::interaction {
         const auto* use = ItemInUse();
         if (use && live) {
             if (use->brushedBlock)
-                live->bedrockPlayer.EndItemUseOn();
+                live->Actions().EndItemUseOn();
             if (*request == EndUseRequest::Release) {
                 live->Actions().SendReleaseItem(EyeOf(camera).data());
                 if (use->item.name == "minecraft:trident")
