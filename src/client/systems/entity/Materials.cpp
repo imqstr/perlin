@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <mutex>
 #include "client/systems/entity/Materials.hpp"
 #include "util/Strings.hpp"
@@ -17,6 +18,21 @@ namespace perlin::entity {
         if (!def)
             def = defaults.Find("entity_alphatest");
         return InfoFromDef(*def);
+    }
+
+    float MaterialInfo::AlphaCutoff(bool javaEdition, bool splitGlow, float tintAlpha) const {
+        constexpr float kAnyAlpha = 0.5f / 255.0f, kJavaCutout = 0.1f, kBedrockCutout = 0.5f;
+        if (blend == Blend::Opaque)
+            return 0.0f;
+        if (blend != Blend::AlphaTest)
+            return 0.01f;
+        // The alpha of a glowing texture stores its glow.
+        if ((emissive == 1 || emissive == 3) && !splitGlow)
+            return kAnyAlpha;
+        if (javaEdition || emissive != 0 || colorMask)
+            return kJavaCutout;
+        // Bedrock compares the texture alone, so a faded layer keeps the same outline.
+        return std::max(kJavaCutout, kBedrockCutout * tintAlpha);
     }
 
     MaterialInfo InfoFromDef(const material::Def& def) {

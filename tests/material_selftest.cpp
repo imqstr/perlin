@@ -166,6 +166,28 @@ int main() {
                    entity::InfoFromDef(*glow).emissive == 1,
                "pack materials inherit builtin entity semantics");
     }
+    {
+        // Pack armor can leave a faint colour where the skin should show through.
+        const Info armor = entity::MaterialLibrary::Builtin("entity_alphatest");
+        const float faint = 127.0f / 255.0f, solid = 128.0f / 255.0f;
+        Expect(armor.AlphaCutoff(false, false, 1.0f) >= faint &&
+                   armor.AlphaCutoff(false, false, 1.0f) < solid,
+               "Bedrock cuts texels below half alpha");
+        Expect(armor.AlphaCutoff(false, false, 0.3f) >= faint * 0.3f &&
+                   armor.AlphaCutoff(false, false, 0.3f) < solid * 0.3f &&
+                   armor.AlphaCutoff(false, false, 0.0f) > 0.0f,
+               "a tint does not move the cutout, and a fully faded layer stays hidden");
+        Expect(armor.AlphaCutoff(true, false, 1.0f) == 0.1f, "Java keeps its lower cutout");
+        Expect(entity::MaterialLibrary::Builtin("armor_leather").AlphaCutoff(false, false, 1.0f) == 0.1f,
+               "dyed textures use alpha as the dye mask");
+        const Info spider = entity::MaterialLibrary::Builtin("spider");
+        Expect(spider.AlphaCutoff(false, false, 1.0f) < 1.0f / 255.0f &&
+                   spider.AlphaCutoff(false, true, 1.0f) == 0.1f,
+               "glowing textures use alpha as the glow");
+        Expect(entity::MaterialLibrary::Builtin("cow").AlphaCutoff(false, false, 1.0f) == 0.0f &&
+                   entity::MaterialLibrary::Builtin("slime_outer").AlphaCutoff(false, false, 1.0f) == 0.01f,
+               "opaque and blended materials are not cutouts");
+    }
     Expect(entity::MaterialLibrary::Builtin("unknown_pack_material").blend ==
                entity::MaterialInfo::Blend::AlphaTest,
            "unknown entities have a source-backed cutout fallback");

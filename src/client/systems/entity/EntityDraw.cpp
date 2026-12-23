@@ -478,12 +478,7 @@ namespace perlin::entity {
             std::copy_n(&model[0][0], 16, draw.model);
             draw.premultiplied = false;
             using Blend = MaterialInfo::Blend;
-            const bool emissiveTexture = layer.material.emissive == 1 || layer.material.emissive == 3;
-            draw.alphaCutoff = layer.material.blend == Blend::AlphaTest && emissiveTexture && !packSplit
-                                   ? 0.5f / 255.0f
-                               : layer.material.blend == Blend::AlphaTest ? 0.1f
-                               : layer.material.blend == Blend::Opaque    ? 0.0f
-                                                                          : 0.01f;
+            draw.alphaCutoff = layer.material.AlphaCutoff(e.javaEdition, packSplit, layerTint[3]);
             if (layer.material.blend == Blend::AlphaTest || layer.material.blend == Blend::Opaque)
                 draw.blend = 0;
             else

@@ -31,6 +31,10 @@ namespace perlin::entity {
         bool colorMask = false;
 
         bool faceShading = true;
+
+        // Texels at or below this alpha, once multiplied by the tint, are not drawn. A split glow
+        // texture has already been reduced to binary alpha.
+        float AlphaCutoff(bool javaEdition, bool splitGlow, float tintAlpha) const;
     };
 
     MaterialInfo InfoFromDef(const material::Def& def);
