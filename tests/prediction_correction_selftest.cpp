@@ -125,6 +125,19 @@ namespace {
               "without a rewind window the flags apply now");
     }
 
+    void testGlideOverSwim() {
+        Fall fall;
+        fall.history.ticks[6].input.swimming = true;
+        correctMovementFlags(fall.history, 40, {.tick = 6, .gliding = true, .sprinting = false}, {},
+                             fall.state);
+        check(fall.history.ticks[6].input.gliding && !fall.history.ticks[6].input.swimming,
+              "a tick that the server turns into a glide does not swim");
+        fall.history.ticks[7].input.glideLift = true;
+        correctMovementFlags(fall.history, 40, {.tick = 7}, {.gliding = true}, fall.state);
+        const auto& stopped = fall.history.ticks[7].input;
+        check(!stopped.gliding && !stopped.glideLift, "a tick without a glide is not lifted by it");
+    }
+
     void testFreeze() {
         Fall fall;
         check(correctFreeze(fall.history, {.tick = 10, .strength = 0.5f}, 0.5f) == 0.5f,
@@ -142,6 +155,7 @@ int main() {
     testTeleport();
     testPosition();
     testFlags();
+    testGlideOverSwim();
     testFreeze();
 
     std::puts(failures ? "prediction correction selftest FAILED" : "prediction correction selftest ok");

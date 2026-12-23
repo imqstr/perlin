@@ -44,6 +44,8 @@ namespace perlin::movement {
                 break;
             }
             ticks[i].input.gliding = update.gliding;
+            ticks[i].input.glideLift = false;
+            ticks[i].input.swimming &= !update.gliding;
             result.firstReplayed = std::min(result.firstReplayed, i);
         }
         if (i == ticks.size() && now.gliding == predicted && !(update.gliding && endsGlide(state))) {

@@ -7,7 +7,7 @@ namespace perlin::movement {
                       Change<RiptideRequest> requests) {
         for (const auto [actor, state, input, mobs] : actors.each()) {
             const auto* request = actors.find<RiptideRequest>(actor);
-            if (request && actors.has<Simulated>(actor)) {
+            if (request && actors.has<Simulated>(actor) && !input.immobile) {
                 input.riptideLevel = request->level;
             }
             if (input.riptideLevel > 0 || state.spinAttack) {

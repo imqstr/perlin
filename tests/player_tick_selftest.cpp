@@ -55,7 +55,7 @@ namespace {
         entt::registry actors;
         entt::entity player = spawn(actors, MovingPlayer{});
         physics::State& state = actors.get<physics::State>(player);
-        bool jump = false;
+        bool jump = false, immobile = false;
 
         Player() {
             state.x = state.z = 0.5;
@@ -67,7 +67,7 @@ namespace {
         void tick() {
             actors.get<PreviousState>(player).state = state;
             actors.get<JumpInput>(player).update(jump);
-            actors.emplace_or_replace<physics::Input>(player);
+            actors.emplace_or_replace<physics::Input>(player).immobile = immobile;
             actors.ctx().insert_or_assign(Terrain{&plain});
             for (const auto systems : {bedrockMovement.sense, bedrockMovement.tick, bedrockMovement.prepare,
                                        bedrockMovement.travel}) {
@@ -144,6 +144,14 @@ int main() {
         check(player.input().riptideLevel == 3 && player.input().mobBoxes.size() == 2,
               "a riptide trident launches the player");
         check(player.state.spinAttack && !player.is<RiptideRequest>(), "the launch happens once");
+    }
+    {
+        Player player;
+        player.immobile = true;
+        player.actors.emplace<RiptideRequest>(player.player, 3);
+        player.tick();
+        check(player.input().riptideLevel == 0 && !player.state.spinAttack,
+              "an immobile player is not launched and does not report it");
     }
     {
         Player player;
