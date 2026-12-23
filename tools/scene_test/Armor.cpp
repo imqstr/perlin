@@ -70,7 +70,7 @@ int main() {
             auto scope = entity::bedrock::PlayerRenderScope(c, attack, false);
             const float result = static_cast<float>(controller->Number(scope));
             digest = digest * 1099511628211ULL + std::bit_cast<uint32_t>(result);
-            auto pose = entity::bedrock::PlayerPose(c, attack, false, false);
+            auto pose = entity::bedrock::PlayerPose(c, attack, false);
             std::vector<glm::mat4> visible;
             ComputeBoneMatrices(body, pose, nullptr, nullptr, visible, &memo[i]);
             WornPose worn;

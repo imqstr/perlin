@@ -229,8 +229,14 @@ target_include_directories(entity_animation_selftest PRIVATE src "${glm_SOURCE_D
 target_compile_features(entity_animation_selftest PRIVATE cxx_std_23)
 add_test(NAME entity_animation_selftest COMMAND entity_animation_selftest
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/java_animation_reference.txt"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/java_animation_root_reference.txt"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/java17_animation_reference.txt")
+
+add_executable(animation_set_selftest tests/animation_set_selftest.cpp
+    src/client/systems/entity/AnimationSet.cpp src/client/systems/entity/JavaAnimation.cpp
+    ${PERLIN_BEDROCK_POSE_SOURCES})
+target_include_directories(animation_set_selftest PRIVATE src "${glm_SOURCE_DIR}")
+target_compile_features(animation_set_selftest PRIVATE cxx_std_23)
+add_test(NAME animation_set_selftest COMMAND animation_set_selftest)
 
 add_executable(attachable_selftest tests/attachable_selftest.cpp
     ${PERLIN_MOLANG_SOURCES}

@@ -36,7 +36,7 @@ namespace perlin::entity::java {
             return Sines()[static_cast<int64_t>(static_cast<double>(angle) * 10430.378350470453 + 16384.0) &
                            65535];
         }
-        void Arm(PlayerPose& p, const PlayerState& s, bool right, ArmPose mode, PlayerModelVersion version) {
+        void Arm(PlayerPose& p, const PlayerState& s, bool right, ArmPose mode) {
             Part& a = right ? p.rightArm : p.leftArm;
             const float sign = right ? -1.0f : 1.0f;
             switch (mode) {
@@ -48,14 +48,8 @@ namespace perlin::entity::java {
                 a.rotation.y = 0;
                 break;
             case ArmPose::Block:
-                // ModelBiped (1.8.9 heldItemRight 3, 1.12.2 BLOCK) and 1.20.1 HumanoidModel
-                // BLOCK: no head tracking, that only arrived in later releases.
                 a.rotation.x = a.rotation.x * 0.5f - 0.9424779f;
                 a.rotation.y = sign * 0.5235988f;
-                if (version == PlayerModelVersion::Java263) {
-                    a.rotation.x += std::clamp(p.head.rotation.x, -1.3962634f, 0.43633232f);
-                    a.rotation.y += std::clamp(p.head.rotation.y, -pi / 6, pi / 6);
-                }
                 break;
             case ArmPose::Trident:
                 a.rotation.x = a.rotation.x * 0.5f - pi;
@@ -108,7 +102,7 @@ namespace perlin::entity::java {
             return TwoHanded(p) || p == ArmPose::Trident;
         }
     }
-    PlayerPose AnimatePlayer(const PlayerState& s, PlayerModelVersion version) {
+    PlayerPose AnimatePlayer(const PlayerState& s) {
         PlayerPose p;
         p.head.rotation = {glm::radians(s.pitch), glm::radians(std::clamp(s.headYaw, -85.0f, 85.0f)), 0};
         if (s.gliding)
@@ -125,20 +119,17 @@ namespace perlin::entity::java {
             p.rightLeg.rotation = {-pi * 0.45f, pi / 10, pi / 40};
             p.leftLeg.rotation = {-pi * 0.45f, -pi / 10, -pi / 40};
         }
-        const bool prioritizeRight =
-            s.usingItem ? !s.useLeft : (TwoHanded(s.mainLeft ? s.right : s.left) ? !s.mainLeft : s.mainLeft);
-        if (s.usingItem && version == PlayerModelVersion::Java1201) {
-            // 1.20.1 HumanoidModel.setupAnim poses only the arm of the hand in use; the
-            // other arm keeps its walking swing with no item lowering.
-            Arm(p, s, !s.useLeft, s.useLeft ? s.left : s.right, version);
-        } else if (prioritizeRight) {
-            Arm(p, s, true, s.right, version);
+        if (s.usingItem) {
+            // The other arm keeps its walking swing and does not lower its item.
+            Arm(p, s, !s.useLeft, s.useLeft ? s.left : s.right);
+        } else if (TwoHanded(s.mainLeft ? s.right : s.left) ? !s.mainLeft : s.mainLeft) {
+            Arm(p, s, true, s.right);
             if (!AffectsOtherArm(s.right))
-                Arm(p, s, false, s.left, version);
+                Arm(p, s, false, s.left);
         } else {
-            Arm(p, s, false, s.left, version);
+            Arm(p, s, false, s.left);
             if (!AffectsOtherArm(s.left))
-                Arm(p, s, true, s.right, version);
+                Arm(p, s, true, s.right);
         }
         const float attack = std::clamp(s.attack, 0.0f, 1.0f);
         if (attack > 0) {
@@ -156,7 +147,8 @@ namespace perlin::entity::java {
             } else {
                 const float u = 1 - attack, squared = u * u;
                 const float eased = 1 - squared * squared;
-                arm.rotation.x -= Sin(eased * pi) * 1.2f + Sin(attack * pi) * -(p.head.rotation.x - 0.7f) * 0.75f;
+                arm.rotation.x -=
+                    Sin(eased * pi) * 1.2f + Sin(attack * pi) * -(p.head.rotation.x - 0.7f) * 0.75f;
                 arm.rotation.y += twist * 2;
                 arm.rotation.z -= Sin(attack * pi) * 0.4f;
             }
@@ -166,8 +158,7 @@ namespace perlin::entity::java {
             p.rightArm.rotation.x += 0.4f;
             p.leftArm.rotation.x += 0.4f;
             p.rightLeg.offset.z = p.leftLeg.offset.z = 4;
-            if (version == PlayerModelVersion::Java1201)
-                p.rightLeg.offset.y = p.leftLeg.offset.y = -0.2f;
+            p.rightLeg.offset.y = p.leftLeg.offset.y = -0.2f;
             p.head.offset.y = -4.2f;
             p.body.offset.y = p.rightArm.offset.y = p.leftArm.offset.y = -3.2f;
         }
@@ -241,9 +232,9 @@ namespace perlin::entity::java {
             const bool rightFirst = s.usingItem ? !s.useLeft : !s.mainLeft;
             const ArmPose first = rightFirst ? s.right : s.left, second = rightFirst ? s.left : s.right;
             if (isModern(first))
-                Arm(p, s, rightFirst, first, PlayerModelVersion::Java1201);
+                Arm(p, s, rightFirst, first);
             if (isModern(second) && !AffectsOtherArm(first))
-                Arm(p, s, !rightFirst, second, PlayerModelVersion::Java1201);
+                Arm(p, s, !rightFirst, second);
         }
         const float attack = std::clamp(s.attack, 0.0f, 1.0f);
         {
@@ -291,7 +282,7 @@ namespace perlin::entity::java {
         if (s.left != ArmPose::Spyglass)
             bob(p.leftArm, -1);
         if (s.right == ArmPose::Bow || s.left == ArmPose::Bow) {
-            const bool left = s.usingItem ? s.useLeft : s.right != ArmPose::Bow;
+            const bool left = s.right != ArmPose::Bow;
             p.rightArm.rotation = {-pi / 2 + p.head.rotation.x,
                                    -0.1f + p.head.rotation.y - (left ? 0.4f : 0.0f), 0};
             p.leftArm.rotation = {-pi / 2 + p.head.rotation.x,
@@ -300,58 +291,6 @@ namespace perlin::entity::java {
             bob(p.leftArm, -1);
         }
         return p;
-    }
-
-    float FlightYaw(float yaw, float pitch, const glm::vec3& velocity) {
-        const float yawRad = glm::radians(yaw), pitchRad = glm::radians(pitch);
-        const glm::vec2 look(-Sin(yawRad) * Cos(pitchRad), Cos(yawRad) * Cos(pitchRad));
-        const glm::vec2 movement(velocity.x, velocity.z);
-        if (glm::dot(movement, movement) <= 1e-5f || glm::dot(look, look) <= 1e-5f)
-            return 0;
-        const float dot = glm::dot(glm::normalize(movement), glm::normalize(look));
-        const float cross = movement.x * look.y - movement.y * look.x;
-        return (cross < 0 ? -1.0f : cross > 0 ? 1.0f : 0.0f) * std::acos(std::min(1.0f, std::abs(dot)));
-    }
-
-    glm::mat4 PlayerRootTransform(const RootState& s, float modelScale) {
-        glm::mat4 root(1);
-        const auto turn = [&](float degrees, glm::vec3 axis) {
-            root = glm::rotate(root, glm::radians(degrees), axis);
-        };
-        float body = s.bodyYaw;
-        if (s.shaking)
-            body += static_cast<float>(std::cos(std::floor(s.age) * 3.25f) * std::numbers::pi *
-                                       static_cast<double>(0.4f));
-        if (!s.sleeping)
-            turn(180 - body, {0, 1, 0});
-        if (s.deathTicks > 0) {
-            const float fall = std::min(std::sqrt(std::max(0.0f, (s.deathTicks - 1) / 20 * 1.6f)), 1.0f);
-            turn(fall * 90, {0, 0, 1});
-        } else if (s.spin) {
-            turn(-90 - s.pitch, {1, 0, 0});
-            turn(s.age * -75, {0, 1, 0});
-        } else if (s.sleeping) {
-            constexpr float bedAngles[] = {90, 0, 270, 180};
-            turn(s.bedDirection >= 0 && s.bedDirection < 4 ? bedAngles[s.bedDirection] : body, {0, 1, 0});
-            turn(90, {0, 0, 1});
-            turn(270, {0, 1, 0});
-        } else if (s.upsideDown) {
-            root = glm::translate(root, glm::vec3(0, s.height + 0.1f, 0));
-            turn(180, {0, 0, 1});
-        }
-        if (s.gliding) {
-            const float amount = std::clamp(s.glideTicks * s.glideTicks / 100, 0.0f, 1.0f);
-            if (!s.spin)
-                turn(amount * (-90 - s.pitch), {1, 0, 0});
-            if (s.flyingYaw)
-                root = glm::rotate(root, s.flightYaw, glm::vec3(0, 1, 0));
-        } else if (s.swim > 0) {
-            turn(s.swim * (s.inWater ? -90 - s.pitch : -90), {1, 0, 0});
-            if (s.visuallySwimming)
-                root = glm::translate(root, glm::vec3(0, -1, 0.3f));
-        }
-        root = glm::translate(root, glm::vec3(0, modelScale * (1.501f - 1.5f), 0));
-        return glm::scale(root, glm::vec3(-1, 1, 1));
     }
 
     bool ApplyPlayerPose(const PlayerPose& p, const attachable::Geometry* g, attachable::Pose& pose) {

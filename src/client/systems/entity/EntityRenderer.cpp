@@ -676,7 +676,7 @@ namespace perlin::entity {
             return true;
         const double age = in.time - v.cacheTime;
         if (e.isPlayer && !e.javaEdition && !in.replay && !e.isSelf) {
-            const bool eligible = v.attackTime == 0 && !v.wasUsing && CrowdEligible(e, in);
+            const bool eligible = v.attackTime == 0 && !v.usingSince && CrowdEligible(e, in);
             if (eligible != v.crowdPose.valid)
                 return false;
             if (eligible) {
@@ -702,8 +702,8 @@ namespace perlin::entity {
         if (!actor.view || actor.special || (actor.hidden && !actor.equipment) || in.modStyle)
             return;
         View& v = *actor.view;
-        if (v.headingPending || e.isItem || (e.dying && v.deathTime >= 1.0f) ||
-            e.type == "minecraft:xp_orb" || e.type == "minecraft:falling_block" || e.type == "minecraft:tnt")
+        if (e.isItem || (e.dying && v.deathTime >= 1.0f) || e.type == "minecraft:xp_orb" ||
+            e.type == "minecraft:falling_block" || e.type == "minecraft:tnt")
             return;
         const glm::dvec3 delta = v.pos - in.camera;
         const double dist2 = glm::dot(delta, delta);
@@ -770,7 +770,7 @@ namespace perlin::entity {
         }
         DrawStyledLayers(e, v, layers, scale, style, in);
         v.crowdPose.valid = false;
-        if (e.isPlayer && v.attackTime == 0 && !v.wasUsing && CrowdEligible(e, in))
+        if (e.isPlayer && v.attackTime == 0 && !v.usingSince && CrowdEligible(e, in))
             v.crowdPose.Capture(e, in.capePhysics);
         v.cachedScale = scale;
         v.cachedSkinSerial = skinSerial;
@@ -841,8 +841,6 @@ namespace perlin::entity {
             v.hurtTimer = 0.0f;
             return;
         }
-        if (v.headingPending)
-            return;
         const FrameIn::ModStyle* style = in.modStyle ? in.modStyle(e) : nullptr;
         if (style && style->hidden)
             return;
@@ -903,6 +901,7 @@ namespace perlin::entity {
         if (!BeginFrame())
             return {};
         ++frameSerial;
+        ChooseAnimations(in);
         bool hasHooks = false, hasBolts = false;
         const auto draw = [&](std::span<const Entity> actors, bool world) {
             if (actors.empty())

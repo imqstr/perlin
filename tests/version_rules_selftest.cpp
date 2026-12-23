@@ -48,6 +48,10 @@ int main() {
     check(java1122.topY == 255 && java1201.topY == 319, "1.20.1 raises the build limit");
     check(java1122.bottomY == 0 && java1201.bottomY == -64, "1.20.1 lowers the bottom of the world");
 
+    check(bedrockRules.playerModel == PlayerModel::Bedrock && java189.playerModel == PlayerModel::Java189 &&
+              java1122.playerModel == PlayerModel::Java1122 && java1201.playerModel == PlayerModel::Java1201,
+          "every version poses players with its own model");
+
     check(!bedrockRules.everyUseSlows, "Bedrock only slows the player for some items");
     for (const auto* rules : {&java189, &java1122, &java1201}) {
         check(rules->everyUseSlows, "using any item slows a Java player");

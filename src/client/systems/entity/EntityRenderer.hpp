@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/entity/AnimationSet.hpp"
 #include "client/systems/entity/HurtOverlay.hpp"
 #include "client/systems/entity/NametagLayout.hpp"
 #include <unordered_set>
@@ -88,9 +89,7 @@ namespace perlin::entity {
             // The local game is paused: hold every pose, cape, hurt flash and
             // limb swing exactly where it was.
             bool paused = false;
-            // Java protocol of the session (47, 340 or 763); 0 for Bedrock. Selects
-            // the third-person player model rules of that release.
-            int javaProtocol = 0;
+            PlayerModel playerModel = PlayerModel::Bedrock;
             bool bedrockOffhandParity = false;
             glm::dvec3 camera{0.0};
             std::function<glm::vec3(const glm::dvec3&)> light;
@@ -292,7 +291,7 @@ namespace perlin::entity {
         bool Build(const Entity& e, View& v, const FrameIn& in, std::vector<Layer>& layers, float& scale,
                    bool paperDoll = false);
         bool RunAnimations(const Entity& e, View& v, const ClientEntityDef& def, attachable::Pose& pose,
-                           const FrameIn& in, const attachable::Geometry* bindGeometry, bool nativePlayer);
+                           const attachable::Geometry* bindGeometry, bool nativePlayer);
         void Draw(const Entity& e, const View& v, std::span<const Layer> layers, float scale,
                   const FrameIn& in, const FrameIn::ModStyle* style = nullptr);
         const FpState* fp = nullptr;
@@ -312,7 +311,12 @@ namespace perlin::entity {
             bool hidden = false, equipment = false, special = false;
         };
         PreparedActor PrepareActor(const Entity& e, const FrameIn& in);
-        static bool AdvanceView(const Entity& e, View& v, const FrameIn& in);
+        AnimationSet animations;
+        void ChooseAnimations(const FrameIn& in) {
+            animations =
+                entity::ChooseAnimations(in.playerModel, in.bedrockAnimations, in.bedrockOffhandParity);
+        }
+        bool AdvanceView(const Entity& e, View& v, const FrameIn& in) const;
         void RenderEntity(const Entity& e, const FrameIn& in, PreparedActor actor, bool advanced);
         std::vector<PreparedActor> preparedActors;
         uint64_t trackingBatch = 0;
@@ -347,7 +351,7 @@ namespace perlin::entity {
         void QueueChunkBorders(const FrameIn& in);
         void QueueFishingLines(const std::vector<Entity>& entities, const FrameIn& in);
         void QueueLightning(const std::vector<Entity>& entities, const FrameIn& in);
-        static void TickPlayerBody(const Entity& e, View& v, float dt, float prevYaw, bool classic);
+        static void TickPlayerBody(const Entity& e, View& v, float dt, float prevYaw, PlayerLook look);
         void DrawShadow(const glm::dvec3& pos, float radius, float strength, const FrameIn& in);
         uint32_t shadowTexture = 0;
         struct Tag {

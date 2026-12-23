@@ -1,11 +1,11 @@
 #include "client/systems/entity/EntityView.hpp"
+#include "client/systems/entity/AnimationRules.hpp"
 #include "client/systems/entity/EntityHost.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
-#include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/model/SpearTiming.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
 #include <string_view>
-#include "client/systems/attachable/AnimationStyle.hpp"
+#include "client/systems/entity/HeldUse.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/entity/NametagGlyphMesh.hpp"
 #include "client/systems/model/ClassicVisuals.hpp"
@@ -16,7 +16,6 @@
 #include "client/systems/entity/CapePhysics.hpp"
 
 #include <cstdio>
-#include "util/Env.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Paths.hpp"
 #include "util/SimClock.hpp"
@@ -94,20 +93,20 @@ namespace perlin::entity {
         }
         return false;
     }
-    void EntityRenderer::TickPlayerBody(const Entity& e, View& v, float dt, float prevYaw, bool classic) {
-        v.body.classic = classic;
+    void EntityRenderer::TickPlayerBody(const Entity& e, View& v, float dt, float prevYaw, PlayerLook look) {
         if (v.fp && v.bodyTickAt == v.now)
             return;
         if (v.bodyTickAt >= 0.0 && v.now - v.bodyTickAt > 0.5)
             v.body.Reset(v.pos.x, v.pos.z, v.headYaw);
         v.bodyTickAt = v.now;
-        float body =
-            v.body.Frame(v.pos.x, v.pos.z, v.headYaw, dt, v.attackTime > 0.0f, e.Has(flag::Riding), v.yaw);
+        const java::BodyModel& model =
+            look == PlayerLook::Java ? java::kClassicPlayerBody : java::kPlayerBody;
+        float body = v.body.Frame(model, v.pos.x, v.pos.z, v.headYaw, dt, v.attackTime > 0.0f,
+                                  e.Has(flag::Riding), v.yaw);
         if (!e.Has(flag::Riding)) {
             // the body is ticked at 20 Hz but the head follows every frame: during a fast spin the sampled body
             // can trail far past the per-tick limit and then snap back, so the drawn body keeps that limit too
-            const float limit = v.body.classic ? 75.0f : 50.0f;
-            body = v.headYaw - std::clamp(math::WrapDegrees(v.headYaw - body), -limit, limit);
+            body = v.headYaw - std::clamp(math::WrapDegrees(v.headYaw - body), -model.limit, model.limit);
         }
         if (v.fp)
             return;
@@ -121,25 +120,25 @@ namespace perlin::entity {
     }
 
     // Isolated to one view. Effects, input callbacks and draws stay in actor order.
-    bool EntityRenderer::AdvanceView(const Entity& e, View& v, const FrameIn& in) {
+    bool EntityRenderer::AdvanceView(const Entity& e, View& v, const FrameIn& in) const {
         const float dt = std::clamp(in.dt, in.replay ? 0.0f : 0.001f, 0.25f);
         v.dt = dt;
         if (v.init && (in.time < v.now || in.time - v.now > 0.25)) {
             v.init = false;
-            v.limbInit = false;
-            v.headTickInit = false;
+            v.headTicks.reset();
             v.bodyTickAt = -1.0;
             v.body.Reset(e.pos.x, e.pos.z, e.headYaw);
         }
         v.now = in.time;
-        if (!v.init) {
+        const bool fresh = !v.init;
+        if (fresh) {
             v.init = true;
+            v.traits = TraitsOf(e.type);
             v.pos = v.lastPos = e.pos;
             v.yaw = e.yaw;
             v.headYaw = e.headYaw;
             v.pitch = e.pitch;
             v.born = in.time;
-            v.moveSerial = e.moveSerial;
             v.hurtSerial = e.hurtSerial;
             v.swingSerial = e.swingSerial;
             v.remotePlayerSwing = {};
@@ -149,8 +148,8 @@ namespace perlin::entity {
             v.swimBlend = {};
             v.swimTime = 0.0f;
         }
-        const bool projectile = motion::Profile(e.type).has_value();
-
+        const AnimationRules& rules = animations.For(e);
+        const PlayerLook look = animations.thirdPerson;
         const bool buffered = !e.isSelf;
         const double follow = e.isSelf ? 1.0 : 1.0 - std::exp(-static_cast<double>(dt) / 0.06);
         v.lastPos = v.pos;
@@ -177,64 +176,32 @@ namespace perlin::entity {
             if (dt > 0.0f)
                 v.yawSpeed = math::WrapDegrees(v.yaw - prevYaw) / dt;
             v.headYaw = turn(v.headYaw, e.headYaw);
-            if (e.isSelf && e.isPlayer && anim::ClassicThirdPerson(in.bedrockAnimations) && !in.replay) {
-                if (!v.headTickInit) {
-                    v.headTickInit = true;
-                    v.headTickPrev = v.headTickCur = e.headYaw;
-                    v.headTickClock = 0.0;
-                }
-                v.headTickClock += dt;
-                for (int guard = 0; v.headTickClock >= 0.05 && guard < 8; ++guard) {
-                    v.headTickClock -= 0.05;
-                    v.headTickPrev = v.headTickCur;
-                    v.headTickCur = e.headYaw;
-                }
-                v.headTickClock = std::min(v.headTickClock, 0.05);
-                v.headYaw = v.headTickPrev + math::WrapDegrees(v.headTickCur - v.headTickPrev) *
-                                                 static_cast<float>(v.headTickClock / 0.05);
+            if (e.isSelf && e.isPlayer && look == PlayerLook::Java && !in.replay) {
+                if (!v.headTicks)
+                    v.headTicks = java::HeadTicks{e.headYaw, e.headYaw};
+                v.headYaw = v.headTicks->Advance(e.headYaw, dt);
             } else {
-                v.headTickInit = false;
+                v.headTicks.reset();
             }
             v.pitch = v.pitch + math::WrapDegrees(e.pitch - v.pitch) * static_cast<float>(follow);
         }
-        if (projectile && e.javaEdition) {
-            glm::dvec3 flight = e.vel;
-            double len = glm::length(flight);
-            if (!(len > 0.01 && len < 16.0)) {
-                flight = e.pos - e.prevPos;
-                len = glm::length(flight);
+        if (v.traits.projectile) {
+            rules.aimProjectile(e, in.partialTick, v.flightAngles);
+            if (v.flightAngles) {
+                v.yaw = v.flightAngles->x;
+                v.pitch = v.flightAngles->y;
             }
-            if (!e.arrowStopped && !e.projGrounded && !e.projBlocked && len > 0.01 && len < 64.0) {
-                v.flightYaw = static_cast<float>(std::atan2(-flight.x, flight.z) * 180.0 / 3.14159265358979);
-                v.flightPitch = static_cast<float>(-std::asin(std::clamp(flight.y / len, -1.0, 1.0)) * 180.0 /
-                                                   3.14159265358979);
-                v.flightKnown = true;
-            }
-            if (v.flightKnown) {
-                v.yaw = v.flightYaw;
-                v.pitch = v.flightPitch;
-            }
-
-        } else if (projectile && e.flightKnown) {
-            const auto angles =
-                glm::mix(e.prevFlightAngles, e.flightAngles, std::clamp(in.partialTick, 0.0f, 1.0f));
-            v.yaw = angles.x;
-            v.pitch = angles.y;
-        }
-        if (projectile) {
-            v.headingPending = false; // never hide a newly spawned projectile
             v.headYaw = v.yaw;
             v.yawSpeed = 0.0f;
         }
 
-        const bool bedrockPlayer = e.isPlayer && !e.javaEdition;
-        const bool classic = anim::ClassicThirdPerson(in.bedrockAnimations);
-        const bool nativeBedrockPlayer = bedrockPlayer && in.bedrockAnimations && !classic;
+        const bool bedrockPlayer = e.isPlayer && !rules.java;
+        const bool nativeBedrockPlayer = bedrockPlayer && look == PlayerLook::Bedrock;
         const bool rider = e.Has(flag::Riding) || e.vehicleUid != 0;
         const bool nativeBody = nativeBedrockPlayer && !rider;
         const float facing = v.yaw;
         if (e.isPlayer && !nativeBedrockPlayer)
-            TickPlayerBody(e, v, dt, prevYaw, classic);
+            TickPlayerBody(e, v, dt, prevYaw, look);
 
         const glm::dvec3 step = v.pos - v.lastPos;
         const float horizontal = static_cast<float>(std::sqrt(step.x * step.x + step.z * step.z));
@@ -256,9 +223,8 @@ namespace perlin::entity {
         }
         const bool remotePlayer = e.isPlayer && !e.isSelf;
         const bool newSwing = e.swingSerial != v.swingSerial;
-        const bool bedrockSwing = in.bedrockAnimations && !e.javaEdition;
         const auto swingTicks = [&](bool offhand) {
-            if (!bedrockSwing)
+            if (!nativeBedrockPlayer)
                 return 6;
             const auto now = SimClock::Now();
             const int fast = std::max(e.swingHaste.AmplifierAt(now), e.swingConduit.AmplifierAt(now));
@@ -267,17 +233,15 @@ namespace perlin::entity {
         };
         if (remotePlayer && newSwing) {
             bool offhand = false;
-            if (bedrockSwing) {
-                offhand = e.swingOffhand.value_or(in.bedrockOffhandParity &&
-                                                  (e.mainHand.empty() || e.mainHand == "minecraft:air") &&
+            if (nativeBedrockPlayer) {
+                offhand = e.swingOffhand.value_or(rules.offhandParity && EmptyHand(e.mainHand) &&
                                                   perlin::bedrock::FindSpear(e.offHand));
                 v.remotePlayerSwing.duration = swingTicks(v.remotePlayerSwing.offhand);
             }
             v.remotePlayerSwing.Start(offhand);
         }
         {
-            if (!v.limbInit) {
-                v.limbInit = true;
+            if (fresh) {
                 v.tickPos = v.tickPosPrev = v.pos;
                 v.cloak = v.cloakPrev = v.pos;
                 v.bedrockWalk.Reset(e.jumpSerial);
@@ -397,19 +361,18 @@ namespace perlin::entity {
         }
 
         const bool usingItem = e.Has(flag::UsingItem) || e.AimingBow();
-        if (usingItem && !v.wasUsing)
+        if (!usingItem)
+            v.usingSince.reset();
+        else if (!v.usingSince)
             v.usingSince = in.time;
-        v.wasUsing = usingItem;
         if (newSwing) {
             v.swingSerial = e.swingSerial;
             if (v.attackTime <= 0.0f || v.attackTime >= 0.5f)
                 v.attackTime = 0.0001f;
         }
-        if (static const char* forced = PERLIN_ENV("PERLIN_PREVIEW_ATTACK"); forced && e.isSelf)
-            v.attackTime = static_cast<float>(std::atof(forced));
-        else if (e.isSelf && in.ownAttackTime >= 0.0f)
+        if (e.isSelf && in.ownAttackTime >= 0.0f)
             v.attackTime = in.ownAttackTime;
-        else if (remotePlayer && in.bedrockAnimations && !anim::ClassicThirdPerson(in.bedrockAnimations))
+        else if (remotePlayer && look == PlayerLook::Bedrock)
             v.attackTime = v.remotePlayerSwing.Progress(static_cast<float>(v.limbAcc / 0.05));
         else if (v.attackTime > 0) {
             const float seconds = 6.0f / 20.0f;
@@ -445,19 +408,18 @@ namespace perlin::entity {
     }
 
     bool EntityRenderer::RunAnimations(const Entity& e, View& v, const ClientEntityDef& def, Pose& pose,
-                                       const FrameIn& in, const attachable::Geometry* bindGeometry,
-                                       bool nativePlayer) {
+                                       const attachable::Geometry* bindGeometry, bool nativePlayer) {
+        const PlayerLook look = v.fp ? animations.firstPerson : animations.thirdPerson;
         if (nativePlayer) {
             v.ctrl.clear();
             v.ctrlTop.clear();
-            if (in.bedrockAnimations || e.serverAnimations.empty()) {
+            if (look == PlayerLook::Bedrock || e.serverAnimations.empty()) {
                 v.animStart.clear();
                 v.serverControllers.clear();
                 return false;
             }
         }
-        const bool classic = v.fp ? anim::ClassicFirstPerson(in.bedrockAnimations)
-                                  : anim::ClassicThirdPerson(in.bedrockAnimations);
+        const bool classic = look == PlayerLook::Java;
         const auto findAnimation = [&](const std::string& id) {
             return assets.animations.Find(id, classic ? &assets.javaAnimationOverrides : nullptr);
         };
@@ -582,8 +544,6 @@ namespace perlin::entity {
                 if (!startedBefore || cs.state != stateBefore)
                     for (const attachable::ParticleCue& cue : st->second.particles)
                         fire(cue);
-                if (PERLIN_ENV("PERLIN_POSE_DEBUG"))
-                    Log("ctrl", "{} state {}", id, cs.state);
                 cs.BeginPose(st->second, pose);
                 std::string& childPath = pathBuffers[slot];
                 childPath.assign(path).append(id).append("/").append(cs.state).append("/");
@@ -611,8 +571,6 @@ namespace perlin::entity {
                 }
                 stamp.last = since;
             }
-            if (PERLIN_ENV("PERLIN_POSE_DEBUG"))
-                Log("anim", "{} {} w={}", e.type, id, weight);
             attachable::Apply(*a, scope, static_cast<float>(since), weight, pose, restRotation,
                               defaultTranslation);
         };

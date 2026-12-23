@@ -1,8 +1,8 @@
 #include "client/systems/entity/BedrockAnimation.hpp"
+#include "client/systems/entity/HeldUse.hpp"
 #include "client/systems/hand/SpearAnimation.hpp"
-#include "client/systems/attachable/AnimationStyle.hpp"
+#include "client/systems/entity/AnimationSet.hpp"
 #include "client/systems/player/OffhandRules.hpp"
-#include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/camera/CameraEffects.hpp"
 #include "util/Angles.hpp"
@@ -18,55 +18,73 @@ namespace perlin::entity::bedrock {
     namespace {
         constexpr float pi = std::numbers::pi_v<float>;
 
-        void Swim(attachable::Pose& pose, const QueryContext& c, bool leftSpear, bool rightSpear) {
+        float IdleSway(const QueryContext& c) {
+            return 2.865f * (1 + std::cos(glm::radians(c.life * 103.2f)));
+        }
+
+        struct Stroke {
+            float reach = 0, recover = 0, sweep = 0, kick = 0;
+
+            // The authored Y and Z half-turns compose to one half-turn on X.
+            glm::vec3 Arm(float side) const {
+                return {-180 + 90 * (reach - recover), 0, -side * sweep};
+            }
+        };
+
+        Stroke LieInWater(attachable::Pose& pose, const QueryContext& c) {
             const bool crawl = c.e->crawling;
-            const float amount = c.swimAmount;
             const float pitch = crawl ? 0.0f : c.pitch;
             auto& root = pose["root"];
-            root.rotation.x = amount * (90.0f + pitch);
-            root.position = amount * glm::vec3(0, 5 + 17 * std::sin(glm::radians(pitch)),
-                                               17 * std::cos(glm::radians(pitch)));
-            if (crawl || c.e->Has(flag::Swimming) || c.e->javaEdition)
-                pose["head"].rotation.x = std::lerp(c.pitch, -45.0f, amount);
+            root.rotation.x = c.swimAmount * (90.0f + pitch);
+            root.position = c.swimAmount * glm::vec3(0, 5 + 17 * std::sin(glm::radians(pitch)),
+                                                     17 * std::cos(glm::radians(pitch)));
 
             // Crawling follows distance, so stopping mid-stride holds the arms in place.
             const float phase = std::fmod(crawl ? c.limbSwing / 15.0f : c.swimTime, 1.3f);
-            const float reach = std::clamp((phase - 0.7f) / 0.4f, 0.0f, 1.0f);
-            const float recover = std::max(0.0f, (phase - 1.1f) / 0.2f);
-            const float sweep = 107.2f * std::min(phase / 0.7f, 1.0f - reach);
-            const float kick = 17.2f * std::cos(glm::radians(crawl ? 30 * c.limbSwing : 390 * c.life));
-            for (const bool left : {false, true}) {
-                const float side = left ? -1.0f : 1.0f;
-                auto& leg = pose[left ? "leftleg" : "rightleg"].rotation;
-                if (c.e->javaEdition)
-                    leg.x = std::lerp(leg.x, side * kick, amount);
-                else
-                    leg = {side * kick * amount, side * 0.1f, side * 0.1f};
-                if (left ? leftSpear : rightSpear)
-                    continue;
-                auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
-                // The authored Y and Z half-turns compose to one half-turn on X.
-                const glm::vec3 stroke(-180 + 90 * (reach - recover), 0, -side * sweep);
-                arm = c.e->javaEdition ? glm::mix(arm, stroke, amount) : stroke;
-            }
+            Stroke stroke;
+            stroke.reach = std::clamp((phase - 0.7f) / 0.4f, 0.0f, 1.0f);
+            stroke.recover = std::max(0.0f, (phase - 1.1f) / 0.2f);
+            stroke.sweep = 107.2f * std::min(phase / 0.7f, 1.0f - stroke.reach);
+            stroke.kick = 17.2f * std::cos(glm::radians(crawl ? 30 * c.limbSwing : 390 * c.life));
+            return stroke;
         }
 
-        void UseItem(attachable::Pose& pose, const QueryContext& c, bool left, bool eating, float yaw) {
+        float SwimmingHeadPitch(const QueryContext& c) {
+            return std::lerp(c.pitch, -45.0f, c.swimAmount);
+        }
+
+        glm::vec3 ToolAim(HeldUse tool, const QueryContext& c, float side, float yaw) {
+            if (tool == HeldUse::Spyglass) {
+                const float crouch = c.e->Has(flag::Sneaking) ? 15.0f : 0.0f;
+                return {std::clamp(c.pitch - 105 - crouch, -170.0f, 180.0f),
+                        side * std::clamp(side * yaw - 15, -60.0f, 90.0f), side * 5};
+            }
+            const bool horn = tool == HeldUse::Horn;
+            return {std::clamp(c.pitch, -43.0f, 14.0f) - (horn ? 75 : 50),
+                    side * (std::clamp(side * yaw, -37.0f, 43.0f) - (horn ? 30 : 0)), side * 5};
+        }
+
+        bool Tool(HeldUse use) {
+            return use == HeldUse::Spyglass || use == HeldUse::Horn || use == HeldUse::Brush;
+        }
+
+        const std::string& UsedItem(const QueryContext& c) {
+            return c.useOffhand ? c.e->offHand : c.e->mainHand;
+        }
+
+        void UseItem(attachable::Pose& pose, const QueryContext& c, HeldUse use, bool left, float yaw) {
             const auto& e = *c.e;
-            const std::string& item = c.useOffhand ? e.offHand : e.mainHand;
             auto& arm = pose[left ? "leftarm" : "rightarm"];
             auto& other = pose[left ? "rightarm" : "leftarm"];
             const float side = left ? -1.0f : 1.0f;
-            const float crouch = e.Has(flag::Sneaking) ? 15.0f : 0.0f;
-            const bool nativeLayers = !e.javaEdition && !c.classic;
-            if (item == "minecraft:bow") {
+            if (use == HeldUse::Bow) {
                 if (c.usedTicks <= 0 || c.usedTicks >= c.maxUseTicks)
                     return;
-                arm.rotation.x = other.rotation.x = c.pitch - 90 - crouch;
+                arm.rotation.x = other.rotation.x = c.pitch - 90 - (e.Has(flag::Sneaking) ? 15.0f : 0.0f);
                 arm.rotation.y += yaw - side * 5;
                 other.rotation.y += yaw + side * 27.5f;
                 pose[left ? "leftitem" : "rightitem"].rotation.y -= side * 10;
-            } else if (item == "minecraft:crossbow") {
+            } else if (use == HeldUse::Crossbow) {
                 const auto& state = c.useOffhand ? e.offHandCrossbow : e.mainHandCrossbow;
                 if (state.projectile != CrossbowState::Projectile::None)
                     return;
@@ -75,36 +93,70 @@ namespace perlin::entity::bedrock {
                 arm.rotation = {-60, -45 * side, -2.5f * side};
                 other.position.z = 0.5f;
                 other.rotation = {-65 - 5 * draw, side * 30 * draw, side * (20 + 10 * draw)};
-            } else if (item == "minecraft:trident") {
+            } else if (use == HeldUse::Trident) {
                 const float charge = std::clamp(c.usedTicks / 10.0f, 0.0f, 1.0f);
-                const float idle = 2.865f * (1 + std::cos(glm::radians(c.life * 103.2f)));
                 arm.rotation = {0.5f * arm.rotation.x - 143.5f - 22.5f * charge, 0,
-                                arm.rotation.z - side * idle};
-            } else if (item.ends_with("_spear")) {
+                                arm.rotation.z - side * IdleSway(c)};
+            } else if (use == HeldUse::Spear) {
                 const auto angles = hand::spear::ThirdPersonArmUse(
-                    item, c.usedTicks, !left, glm::radians(c.pitch), glm::radians(yaw),
+                    UsedItem(c), c.usedTicks, !left, glm::radians(c.pitch), glm::radians(yaw),
                     e.Has(flag::Gliding) || c.swimAmount > 0.0f);
                 arm.rotation = glm::degrees(glm::vec3(angles.x, angles.y, angles.z));
-            } else if (item == "minecraft:spyglass") {
-                const glm::vec3 aim(std::clamp(c.pitch - 105 - crouch, -170.0f, 180.0f),
-                                    side * std::clamp(side * yaw - 15, -60.0f, 90.0f), side * 5);
-                arm.rotation = nativeLayers ? arm.rotation + aim : aim;
-            } else if (item == "minecraft:goat_horn" || item == "minecraft:brush") {
-                const bool horn = item == "minecraft:goat_horn";
-                const glm::vec3 aim(std::clamp(c.pitch, -43.0f, 14.0f) - (horn ? 75 : 50),
-                                    side * (std::clamp(side * yaw, -37.0f, 43.0f) - (horn ? 30 : 0)),
-                                    side * 5);
-                arm.rotation = nativeLayers ? arm.rotation + aim : aim;
-                if (horn && !e.javaEdition) {
-                    auto& grip = pose[left ? "leftitem" : "rightitem"];
-                    grip.rotation = {15, 0, side * 100};
-                    grip.position = {side * 4, 0, 1};
-                }
-            } else if (eating) {
+            } else if (use == HeldUse::Food) {
                 const float lift = std::clamp(c.usedTicks / 4.0f, 0.0f, 1.0f);
                 const float bite = 11.25f * std::abs(std::sin(c.usedTicks * pi / 4));
                 arm.rotation += lift * glm::vec3(bite - 60, side * (bite - 22.5f), side * (bite - 5.625f));
             }
+        }
+
+        void Walk(attachable::Pose& pose, const QueryContext& c, bool leftHanded, float speed, float idle) {
+            const auto& e = *c.e;
+            const bool riding = e.Has(flag::Riding);
+            const float stride = std::cos(glm::radians(38.17f * c.limbSwing)) * speed * 57.3f;
+            for (const bool left : {false, true}) {
+                const float side = left ? -1.0f : 1.0f;
+                auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
+                pose[left ? "leftleg" : "rightleg"].rotation =
+                    riding ? glm::vec3(-81, side * 18, 0) : side * glm::vec3(stride * 1.4f, 0.1f, 0.1f);
+                arm = {-side * stride - (riding ? 36 : 0), 0, side * idle};
+                if (!EmptyHand(left == leftHanded ? e.mainHand : e.offHand))
+                    arm.x = arm.x * 0.5f - 18;
+            }
+        }
+
+        bool Crouching(const Entity& e) {
+            return e.Has(flag::Sneaking) && !e.Has(flag::Riding) && !e.sleeping;
+        }
+
+        void Crouch(attachable::Pose& pose) {
+            for (const char* arm : {"rightarm", "leftarm"})
+                pose[arm].rotation.x -= 5.7f;
+            for (const char* leg : {"rightleg", "leftleg"})
+                pose[leg].rotation.x -= 28;
+            pose["root"].position = {0, 1.25f, 9};
+            pose["root"].rotation.x = 28;
+            pose["body"].position.y = -2;
+            pose["head"].position.y = -1;
+            pose["head"].rotation.x -= 28;
+        }
+
+        void RaiseShield(attachable::Pose& pose, bool left, bool main) {
+            const float side = left ? -1.0f : 1.0f;
+            pose[left ? "leftarm" : "rightarm"].rotation +=
+                glm::vec3(-20, side * (main ? -30 : -20), -side * (main ? 25 : 20));
+        }
+
+        void Strike(attachable::Pose& pose, float attack, bool left, float twist) {
+            const float side = left ? -1.0f : 1.0f;
+            const float remaining = 1 - attack;
+            const float square = remaining * remaining;
+            const float windup = std::sin(pi * square * square);
+            const float strike = std::sin(pi * attack) + 1.2f * windup;
+            pose["body"].rotation.y = side * twist * std::sin(2 * pi * std::sqrt(attack));
+            auto& lead = pose[left ? "leftarm" : "rightarm"].rotation;
+            lead.x -= 30 * strike;
+            lead.y += side * (90 * windup - 30);
+            pose[left ? "rightarm" : "leftarm"].rotation.x -= 10 * strike;
         }
     }
 
@@ -116,9 +168,8 @@ namespace perlin::entity::bedrock {
     }
 
     bool UsePlayerPose(bool standardRig, bool firstPerson, bool bedrockAnimations) {
-        return (bedrockAnimations || standardRig) &&
-               !(firstPerson ? anim::ClassicFirstPerson(bedrockAnimations)
-                             : anim::ClassicThirdPerson(bedrockAnimations));
+        const PlayerLook look = ChooseLook(firstPerson, bedrockAnimations);
+        return look == PlayerLook::Bedrock || (look == PlayerLook::BedrockPosesOnly && standardRig);
     }
 
     void SwimBlend::Tick(const Entity& entity) {
@@ -361,113 +412,120 @@ namespace perlin::entity::bedrock {
             support.z -= 15 * side;
     }
 
-    attachable::Pose PlayerPose(const QueryContext& c, float attack, bool leftHanded, bool eating,
-                                bool offhandSwing, std::array<SpearAttachmentMotion, 2>* spearMotion) {
+    attachable::Pose JavaPlayerPose(const QueryContext& c, float attack, bool leftHanded, bool offhandSwing) {
+        const auto& e = *c.e;
+        const float yaw = math::WrapDegrees(c.headYaw - c.bodyYaw);
+        attachable::Pose pose;
+        pose["head"].rotation = {e.Has(flag::Gliding) ? -45.0f : c.pitch, yaw, 0};
+        Walk(pose, c, leftHanded, std::min(c.limbAmount, 1.0f), IdleSway(c));
+        if (Crouching(e))
+            Crouch(pose);
+        for (const bool main : {true, false})
+            if (c.blocking && HeldUseOf(main ? e.mainHand : e.offHand) == HeldUse::Shield)
+                RaiseShield(pose, main == leftHanded, main);
+        if (c.swimAmount > 0) {
+            const Stroke stroke = LieInWater(pose, c);
+            pose["head"].rotation.x = SwimmingHeadPitch(c);
+            for (const bool left : {false, true}) {
+                const float side = left ? -1.0f : 1.0f;
+                auto& leg = pose[left ? "leftleg" : "rightleg"].rotation;
+                auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
+                leg.x = std::lerp(leg.x, side * stroke.kick, c.swimAmount);
+                arm = glm::mix(arm, stroke.Arm(side), c.swimAmount);
+            }
+        }
+        if (e.sleeping)
+            pose["head"].rotation = {30, 0, 0};
+        if (attack > 0 && attack < 1)
+            Strike(pose, attack, leftHanded != offhandSwing, 5);
+        if (c.using_) {
+            const bool left = leftHanded != c.useOffhand;
+            const HeldUse use = HeldUseOf(UsedItem(c));
+            if (Tool(use))
+                pose[left ? "leftarm" : "rightarm"].rotation = ToolAim(use, c, left ? -1.0f : 1.0f, yaw);
+            else
+                UseItem(pose, c, use, left, yaw);
+        }
+        return pose;
+    }
+
+    attachable::Pose PlayerPose(const QueryContext& c, float attack, bool leftHanded, bool offhandSwing,
+                                std::array<SpearAttachmentMotion, 2>* spearMotion) {
         const auto& e = *c.e;
         const auto* mainSpear = spearMotion ? perlin::bedrock::FindSpear(e.mainHand) : nullptr;
         const auto* offSpear = spearMotion ? perlin::bedrock::FindSpear(e.offHand) : nullptr;
         const bool activeLeft = leftHanded != c.useOffhand;
-        const bool nativeSpyglass = c.using_ && !c.classic && !e.javaEdition &&
-                                    (c.useOffhand ? e.offHand : e.mainHand) == "minecraft:spyglass";
         const bool attackLeft = leftHanded != offhandSwing;
-        attachable::Pose pose;
+        const HeldUse use = c.using_ ? HeldUseOf(UsedItem(c)) : HeldUse::None;
+        const bool crouch = Crouching(e);
         const float yaw = math::WrapDegrees(c.headYaw - c.bodyYaw);
-        const bool riding = e.Has(flag::Riding);
-        const bool crouch = e.Has(flag::Sneaking) && !riding && !e.sleeping;
-        const float moveSpeed =
-            std::min(c.limbAmount, 1.0f) * (!e.javaEdition && e.Has(flag::Baby) ? 1.5f : 1.0f);
-        const float stride = std::cos(glm::radians(38.17f * c.limbSwing)) * moveSpeed * 57.3f;
-        const auto& activeItem = c.useOffhand ? e.offHand : e.mainHand;
-        const bool suppressIdle =
-            !e.javaEdition && c.using_ &&
-            (activeItem == "minecraft:goat_horn" ||
-             (!c.classic && (activeItem == "minecraft:spyglass" || activeItem == "minecraft:brush")));
-        const float idle = suppressIdle ? 0.0f : 2.865f * (1 + std::cos(glm::radians(c.life * 103.2f)));
+        const auto aimTool = [&](attachable::Pose& pose) {
+            pose[activeLeft ? "leftarm" : "rightarm"].rotation +=
+                ToolAim(use, c, activeLeft ? -1.0f : 1.0f, yaw);
+        };
+        attachable::Pose pose;
         pose["head"].rotation = {e.Has(flag::Gliding) ? -45.0f : c.pitch, yaw, 0};
+        Walk(pose, c, leftHanded, std::min(c.limbAmount, 1.0f) * (e.Has(flag::Baby) ? 1.5f : 1.0f),
+             Tool(use) ? 0.0f : IdleSway(c));
+        // Spyglass aim precedes the swim and attack layers.
+        if (use == HeldUse::Spyglass)
+            aimTool(pose);
+        if (crouch)
+            Crouch(pose);
         for (const bool left : {false, true}) {
-            const float side = left ? -1.0f : 1.0f;
             const bool main = left == leftHanded;
-            const auto& item = main ? e.mainHand : e.offHand;
-            auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
-            auto& leg = pose[left ? "leftleg" : "rightleg"].rotation;
-            leg = riding ? glm::vec3(-81, side * 18, 0) : side * glm::vec3(stride * 1.4f, 0.1f, 0.1f);
-            arm = {-side * stride - (riding ? 36 : 0), 0, side * idle};
-            if (!item.empty() && item != "minecraft:air")
-                arm.x = arm.x * 0.5f - 18;
-            // Spyglass aim precedes the swim and attack layers.
-            if (nativeSpyglass && left == activeLeft)
-                UseItem(pose, c, left, false, yaw);
-            if (crouch) {
-                arm.x -= 5.7f;
-                leg.x -= 28;
-            }
-            const bool shieldRaised =
-                e.javaEdition ? item == "minecraft:shield" && (c.blocking || (!c.offhandParity && crouch)) &&
-                                    (!c.offhandParity || !e.isSelf || main != c.useOffhand)
-                              : c.blocking && ShieldBlocksInHand(e.mainHand, e.offHand, main,
-                                                                 c.offhandParity && !c.useOffhand);
-            if (shieldRaised) {
-                arm += glm::vec3(-20, side * (main ? -30 : -20), -side * (main ? 25 : 20));
-                if (!e.javaEdition) {
-                    auto& grip = pose[left ? "leftitem" : "rightitem"];
-                    const bool loaded = !main && e.mainHand == "minecraft:crossbow" &&
-                                        e.mainHandCrossbow.projectile != CrossbowState::Projectile::None;
-                    grip.position = {-side * (loaded ? 2.5f : 1.0f), loaded ? -2.0f : -3.0f, 0};
-                    grip.rotation = {loaded ? 30.0f : 0.0f,
-                                     -side * (main     ? 60
-                                              : loaded ? 10
-                                                       : 70),
-                                     -side * (main     ? 45
-                                              : loaded ? 50
-                                                       : 65)};
-                }
-            }
+            if (!c.blocking ||
+                !ShieldBlocksInHand(e.mainHand, e.offHand, main, c.offhandParity && !c.useOffhand))
+                continue;
+            RaiseShield(pose, left, main);
+            const float side = left ? -1.0f : 1.0f;
+            auto& grip = pose[left ? "leftitem" : "rightitem"];
+            const bool loaded = !main && HeldUseOf(e.mainHand) == HeldUse::Crossbow &&
+                                e.mainHandCrossbow.projectile != CrossbowState::Projectile::None;
+            grip.position = {-side * (loaded ? 2.5f : 1.0f), loaded ? -2.0f : -3.0f, 0};
+            grip.rotation = {loaded ? 30.0f : 0.0f,
+                             -side * (main     ? 60
+                                      : loaded ? 10
+                                               : 70),
+                             -side * (main     ? 45
+                                      : loaded ? 50
+                                               : 65)};
         }
-        if (riding && !e.javaEdition && e.riderRootYOffset != 0)
+        if (e.Has(flag::Riding) && e.riderRootYOffset != 0)
             pose["root"].position.y = e.riderRootYOffset;
-        if (crouch) {
-            pose["root"].position = {0, 1.25f, 9};
-            pose["root"].rotation.x = 28;
-            pose["body"].position.y = -2;
-            pose["head"].position.y = -1;
-            pose["head"].rotation.x -= 28;
-        }
-        if (!e.javaEdition && e.Has(flag::SpinAttack)) {
+        if (e.Has(flag::SpinAttack)) {
             pose["leftarm"].rotation = {-45, 0, 0};
             pose["rightarm"].rotation = {45, 0, 0};
             pose["leftleg"].rotation = {45, -0.1f, -0.1f};
             pose["rightleg"].rotation = {-45, 0.1f, 0.1f};
         }
-        if (c.swimAmount > 0 || (!e.javaEdition && e.crawling))
-            Swim(pose, c, leftHanded ? mainSpear != nullptr : offSpear != nullptr,
-                 leftHanded ? offSpear != nullptr : mainSpear != nullptr);
-        if (e.sleeping) {
-            pose["head"].rotation = {30, 0, 0};
-            if (!e.javaEdition && e.bedDirection >= 0) {
-                constexpr std::array<float, 4> rotations = {90, 0, 270, 180};
-                const float bed = rotations[e.bedDirection & 3];
-                const float yaw = bed + c.bodyYaw;
-                const float radians = glm::radians(yaw);
-                auto& root = pose["root"];
-                root.position = {24 * std::cos(radians), 0, 24 * std::sin(radians)};
-                root.rotation = {-90, 270 - yaw, 0};
+        if (c.swimAmount > 0 || e.crawling) {
+            const Stroke stroke = LieInWater(pose, c);
+            if (e.Has(flag::Swimming))
+                pose["head"].rotation.x = SwimmingHeadPitch(c);
+            for (const bool left : {false, true}) {
+                const float side = left ? -1.0f : 1.0f;
+                pose[left ? "leftleg" : "rightleg"].rotation = {side * stroke.kick * c.swimAmount,
+                                                                side * 0.1f, side * 0.1f};
+                if (!(left == leftHanded ? mainSpear : offSpear))
+                    pose[left ? "leftarm" : "rightarm"].rotation = stroke.Arm(side);
             }
         }
-        if (attack > 0 && attack < 1 && !(offhandSwing ? offSpear : mainSpear)) {
-            const float side = attackLeft ? -1.0f : 1.0f;
-            const float remaining = 1 - attack;
-            const float square = remaining * remaining;
-            const float windup = std::sin(pi * square * square);
-            const float strike = std::sin(pi * attack) + 1.2f * windup;
-            const float twist = e.javaEdition ? 5.0f : 10.0f;
-            pose["body"].rotation.y = side * twist * std::sin(2 * pi * std::sqrt(attack));
-            auto& lead = pose[attackLeft ? "leftarm" : "rightarm"].rotation;
-            lead.x -= 30 * strike;
-            lead.y += side * (90 * windup - 30);
-            pose[attackLeft ? "rightarm" : "leftarm"].rotation.x -= 10 * strike;
+        if (e.sleeping) {
+            pose["head"].rotation = {30, 0, 0};
+            if (e.bedDirection >= 0) {
+                constexpr std::array<float, 4> rotations = {90, 0, 270, 180};
+                const float bedYaw = rotations[e.bedDirection & 3] + c.bodyYaw;
+                const float radians = glm::radians(bedYaw);
+                auto& root = pose["root"];
+                root.position = {24 * std::cos(radians), 0, 24 * std::sin(radians)};
+                root.rotation = {-90, 270 - bedYaw, 0};
+            }
         }
+        if (attack > 0 && attack < 1 && !(offhandSwing ? offSpear : mainSpear))
+            Strike(pose, attack, attackLeft, 10);
         // The default look animation is entity-relative. The special poses face with the body.
-        if (!e.javaEdition && !c.classic && !e.sleeping && !e.Has(flag::Gliding) && !e.Has(flag::Swimming)) {
+        if (!e.sleeping && !e.Has(flag::Gliding) && !e.Has(flag::Swimming)) {
             auto& head = pose["head"];
             head.rotation = {c.pitch, yaw, 0};
             head.entityRelativeRotation = true;
@@ -498,8 +556,16 @@ namespace perlin::entity::bedrock {
             grip.rotation.x = motion.thirdPitch;
             (*spearMotion)[left] = {grip, kSpearMotionScale * motion.thirdReach, side * motion.thirdRoll};
         }
-        if (c.using_ && !nativeSpyglass)
-            UseItem(pose, c, activeLeft, eating, yaw);
+        if (use == HeldUse::Horn || use == HeldUse::Brush)
+            aimTool(pose);
+        else
+            UseItem(pose, c, use, activeLeft, yaw);
+        if (use == HeldUse::Horn) {
+            const float side = activeLeft ? -1.0f : 1.0f;
+            auto& grip = pose[activeLeft ? "leftitem" : "rightitem"];
+            grip.rotation = {15, 0, side * 100};
+            grip.position = {side * 4, 0, 1};
+        }
         return pose;
     }
 
@@ -553,12 +619,15 @@ namespace perlin::entity::bedrock {
         return {distance - speed * (1.0f - partialTick), std::lerp(previousSpeed, speed, partialTick)};
     }
 
-    bool RemoteUseOffhand(const Entity& player, bool parity) {
-        const auto& item = player.offHand;
-        return parity && offhand::MainIdle(player.mainHand) &&
-               (item == "minecraft:bow" || item == "minecraft:crossbow" || item == "minecraft:trident" ||
-                item == "minecraft:spyglass" || item == "minecraft:brush" || item == "minecraft:goat_horn" ||
-                ui::IsFood(item) || perlin::bedrock::FindSpear(item));
+    bool RemoteUseOffhand(const Entity& player) {
+        return offhand::MainIdle(player.mainHand) &&
+               (DrawnFromHand(player.offHand) || HeldUseOf(player.offHand) == HeldUse::Food);
+    }
+
+    bool DrawnFromHand(const std::string& item) {
+        const HeldUse use = HeldUseOf(item);
+        return use == HeldUse::Bow || use == HeldUse::Crossbow || use == HeldUse::Trident || Tool(use) ||
+               perlin::bedrock::FindSpear(item);
     }
 
 }

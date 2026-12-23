@@ -1,12 +1,13 @@
 #include "world/movement/java/1.20.1/Physics.hpp"
 #include "client/systems/entity/EntityView.hpp"
+#include "client/systems/entity/AnimationRules.hpp"
 #include "client/systems/entity/HeldItemView.hpp"
+#include "client/systems/entity/HeldUse.hpp"
 #include "client/systems/entity/EntityHost.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/entity/GeometryPolicy.hpp"
 #include <string_view>
-#include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/model/SpearTiming.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/entity/NametagGlyphMesh.hpp"
@@ -18,7 +19,6 @@
 #include "client/systems/entity/CapePhysics.hpp"
 
 #include <cstdio>
-#include "util/Env.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/Paths.hpp"
 #include "client/systems/entity/EntityQuery.hpp"
@@ -62,9 +62,6 @@ namespace perlin::entity {
     namespace {
 
         void ApplyJavaCrouch(attachable::Pose& pose, const attachable::Geometry* g) {
-            static const float zs = PERLIN_ENV("PERLIN_ZSIGN")
-                                        ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_ZSIGN")))
-                                        : -1.0f;
             const auto find = [&](const char* name) -> const attachable::Bone* {
                 if (g)
                     for (const auto& b : g->bones)
@@ -110,7 +107,7 @@ namespace perlin::entity {
                 const float b = std::asin(std::clamp(-fit[0][2], -1.0f, 1.0f));
                 const float cc = std::atan2(fit[1][2], fit[2][2]);
                 const float a = std::atan2(fit[0][1], fit[0][0]);
-                const glm::vec3 euler(-glm::degrees(cc), glm::degrees(b), glm::degrees(a) / zs);
+                const glm::vec3 euler(-glm::degrees(cc), glm::degrees(b), -glm::degrees(a));
                 x.rotation = euler - restOf(name);
                 const glm::mat3 r(attachable::EulerZYX(euler));
                 const glm::vec3 t(fit[3]);
@@ -166,9 +163,22 @@ namespace perlin::entity {
     }
 
     namespace {
-        const float kAttachDrop = PERLIN_ENV("PERLIN_ATTACH_DROP")
-                                      ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_ATTACH_DROP")))
-                                      : -24.0f;
+        constexpr float kAttachDrop = -24.0f;
+
+        float MaxUseTicks(const std::string& item, const CrossbowState& crossbow) {
+            if (EmptyHand(item))
+                return 0.0f;
+            switch (HeldUseOf(item)) {
+            case HeldUse::Crossbow:
+                return static_cast<float>(bedrock::CrossbowChargeTicks(crossbow.quickCharge));
+            case HeldUse::Food:
+                return 32.0f;
+            case HeldUse::Spyglass:
+                return 1200.0f;
+            default:
+                return 72000.0f;
+            }
+        }
     }
 
     bool EntityRenderer::Build(const Entity& e, View& v, const FrameIn& in, std::vector<Layer>& layers,
@@ -181,7 +191,11 @@ namespace perlin::entity {
                 attachable::gFirstPersonPose = false;
             }
         } fpPoseGuard(v.fp);
-        const bool builtinPlayer = e.isPlayer && bedrock::UsePlayerPose(false, v.fp, in.bedrockAnimations);
+        const AnimationRules& rules = animations.For(e);
+        const PlayerLook look = v.fp ? animations.firstPerson : animations.thirdPerson;
+        const bool javaLook = animations.thirdPerson == PlayerLook::Java;
+        const bool builtinPlayer = e.isPlayer && look == PlayerLook::Bedrock;
+        const bool nativePlayerActor = builtinPlayer && !rules.java;
         const ClientEntityDef* def = assets.Entity(e.type, builtinPlayer);
         if (!def)
             return false;
@@ -190,13 +204,13 @@ namespace perlin::entity {
         host.dt = v.dt;
         host.now = in.time;
         host.partial = in.partialTick;
-        host.classic = anim::ClassicThirdPerson(in.bedrockAnimations);
+        host.classic = javaLook;
         host.walkDistance = v.walkDistance;
         if (e.isSelf)
             host.swingDuration = in.ownSwingDuration;
         host.limbSwing = v.limbSwing;
         host.limbAmount = v.limbAmount;
-        if (builtinPlayer && !e.javaEdition) {
+        if (nativePlayerActor) {
             const auto walk = v.bedrockWalk.Sample(static_cast<float>(v.limbAcc / 0.05));
             host.limbSwing = walk.distance;
             host.limbAmount = walk.speed;
@@ -214,9 +228,8 @@ namespace perlin::entity {
         host.yawSpeed = v.yawSpeed;
         host.standAmount = v.standAmount;
         host.sitAmount = v.sitAmount;
-        host.swimAmount = builtinPlayer && !e.javaEdition
-                              ? v.swimBlend.Sample(static_cast<float>(v.limbAcc / 0.05))
-                              : v.swimAmount;
+        host.swimAmount =
+            nativePlayerActor ? v.swimBlend.Sample(static_cast<float>(v.limbAcc / 0.05)) : v.swimAmount;
         host.swimTime = v.swimTime;
         host.lieAmount = v.lieAmount;
         host.swellAmount = v.swellAmount;
@@ -227,65 +240,27 @@ namespace perlin::entity {
         host.cameraYaw = in.cameraYaw;
         host.cameraPitch = in.cameraPitch;
         host.firstPerson = v.fp;
-        host.offhandParity = in.bedrockOffhandParity;
+        host.offhandParity = rules.offhandParity;
         {
-            host.useOffhand = e.isSelf ? in.ownUseOffhand && !e.offHand.empty()
-                                       : builtinPlayer && !e.javaEdition &&
-                                             bedrock::RemoteUseOffhand(e, host.offhandParity);
+            host.useOffhand = e.isSelf ? in.ownUseOffhand && !e.offHand.empty() : rules.remoteUsesOffhand(e);
             const std::string& usedItem = host.useOffhand ? e.offHand : e.mainHand;
-            const bool consumable = ui::IsFood(usedItem);
-            float maxUse = usedItem.empty() || usedItem == "minecraft:air" ? 0.0f : 72000.0f;
-            if (usedItem == "minecraft:crossbow")
-                maxUse = static_cast<float>(bedrock::CrossbowChargeTicks(
-                    (host.useOffhand ? e.offHandCrossbow : e.mainHandCrossbow).quickCharge));
-            else if (consumable)
-                maxUse = 32.0f;
-            else if (usedItem == "minecraft:spyglass")
-                maxUse = 1200.0f;
-            host.maxUseTicks = maxUse;
+            host.maxUseTicks =
+                MaxUseTicks(usedItem, host.useOffhand ? e.offHandCrossbow : e.mainHandCrossbow);
             if (v.fp && fp) {
                 host.using_ = fp->using_;
                 host.usedTicks = fp->usedTicks;
                 host.blocking = fp->blocking;
                 host.offArmHeight = fp->offArmHeight;
             } else {
-                host.using_ = e.Has(flag::UsingItem) || e.AimingBow();
-                host.usedTicks = host.using_ ? static_cast<float>((v.now - v.usingSince) * 20.0) : 0.0f;
-                if (e.isSelf && in.bedrockAnimations && !host.classic &&
-                    (usedItem == "minecraft:crossbow" ||
-                     (!e.javaEdition && (usedItem == "minecraft:bow" || usedItem == "minecraft:trident" ||
-                                         usedItem == "minecraft:brush" || usedItem == "minecraft:goat_horn" ||
-                                         perlin::bedrock::FindSpear(usedItem))))) {
-                    host.using_ = in.ownRangedUseTicks >= 0.0f;
-                    host.usedTicks = std::max(0.0f, in.ownRangedUseTicks);
-                }
-                if (e.isSelf && in.bedrockAnimations && !host.classic && !e.javaEdition &&
-                    usedItem == "minecraft:spyglass") {
-                    host.using_ = in.ownSpyglassScope;
-                    host.usedTicks = 0.0f;
-                }
-                if (e.isSelf && in.bedrockAnimations && !host.classic && !e.javaEdition && consumable) {
-                    host.using_ = in.ownConsumeTicks >= 0.0f;
-                    host.usedTicks = std::max(0.0f, in.ownConsumeTicks);
-                }
-                if (e.javaEdition && in.javaProtocol != 0) {
-                    // Java raises a shield only while that hand is the active hand; holding one
-                    // in the off hand while eating or drawing a bow must not block.
-                    bool activeOff = host.useOffhand;
-                    if (!e.isSelf) {
-                        const auto hand = e.props.find("java_active_hand");
-                        activeOff = hand != e.props.end() && hand->second > 0.5f;
+                host.using_ = v.usingSince.has_value();
+                host.usedTicks = host.using_ ? static_cast<float>((v.now - *v.usingSince) * 20.0) : 0.0f;
+                if (e.isSelf && animations.thirdPerson == PlayerLook::Bedrock)
+                    if (const auto ticks = rules.ownUseTicks(
+                            usedItem, {in.ownRangedUseTicks, in.ownConsumeTicks, in.ownSpyglassScope})) {
+                        host.using_ = *ticks >= 0.0f;
+                        host.usedTicks = std::max(0.0f, *ticks);
                     }
-                    host.blocking = in.javaProtocol >= 340 && host.using_ &&
-                                    (activeOff ? e.offHand : e.mainHand) == "minecraft:shield";
-                } else if (host.offhandParity) {
-                    host.blocking =
-                        e.Has(flag::Blocking) || (e.isSelf && host.using_ && usedItem == "minecraft:shield");
-                } else {
-                    host.blocking =
-                        e.Has(flag::Blocking) ||
-                        (host.using_ && (usedItem == "minecraft:shield" || e.offHand == "minecraft:shield"));
-                }
+                host.blocking = rules.blocking(host);
             }
         }
         v.blockingShield = host.blocking;
@@ -379,13 +354,13 @@ namespace perlin::entity {
                 s->Eval(scope);
             applyOverrides();
             if (e.isPlayer) {
-                const bool usingItem = e.Has(flag::UsingItem);
+                const HeldUse tool = e.Has(flag::UsingItem) ? HeldUseOf(e.mainHand) : HeldUse::None;
                 vars.SetNumber(kSwim, v.swimAmount);
                 vars.SetNumber(kHoldingRight, e.mainHand.empty() ? 0.0 : 1.0);
                 vars.SetNumber(kHoldingLeft, e.offHand.empty() ? 0.0 : 1.0);
-                vars.SetNumber(kSpyglass, usingItem && e.mainHand == "minecraft:spyglass" ? 1.0 : 0.0);
-                vars.SetNumber(kGoatHorn, usingItem && e.mainHand == "minecraft:goat_horn" ? 1.0 : 0.0);
-                vars.SetNumber(kBrush, usingItem && e.mainHand == "minecraft:brush" ? 1.0 : 0.0);
+                vars.SetNumber(kSpyglass, tool == HeldUse::Spyglass);
+                vars.SetNumber(kGoatHorn, tool == HeldUse::Horn);
+                vars.SetNumber(kBrush, tool == HeldUse::Brush);
             }
         }
 
@@ -448,8 +423,8 @@ namespace perlin::entity {
         };
         const bool classicRig = ClassicRig(e, bindGeometry);
         const bool nativePlayer =
-            e.isPlayer && bedrock::UsePlayerPose(classicRig, v.fp, in.bedrockAnimations);
-        const bool nativeElytra = builtinPlayer && !e.javaEdition && e.armor[1] == "minecraft:elytra";
+            builtinPlayer || (e.isPlayer && classicRig && look == PlayerLook::BedrockPosesOnly);
+        const bool nativeElytra = nativePlayerActor && e.armor[1] == "minecraft:elytra";
         if (!nativeElytra)
             v.elytra = {};
         v.spearAttachment = {};
@@ -457,16 +432,15 @@ namespace perlin::entity {
             if (v.fp && fp) {
                 pose["rightarm"] = bedrock::FirstPersonArm(fp->attackTime, 1.0f - fp->armHeight);
             } else {
-                const bool eating = host.using_ && ui::IsFood(host.useOffhand ? e.offHand : e.mainHand);
                 const bool left = e.isSelf && in.ownLeftHanded;
                 const bool offhandSwing = e.isSelf ? in.ownAttackOffhand : v.remotePlayerSwing.offhand;
-                pose = bedrock::PlayerPose(host, v.attackTime, left, eating, offhandSwing,
-                                           builtinPlayer && !e.javaEdition ? &v.spearAttachment : nullptr);
-                if (builtinPlayer && !e.javaEdition) {
+                pose = rules.bedrockPose(host, v.attackTime, left, offhandSwing,
+                                         builtinPlayer ? &v.spearAttachment : nullptr);
+                if (nativePlayerActor) {
                     bedrock::HoldCrossbow(pose, host, left);
                     for (const bool leftArm : {false, true}) {
                         const bool main = leftArm == left;
-                        if ((main ? e.mainHand : e.offHand) == "minecraft:brush") {
+                        if (HeldUseOf(main ? e.mainHand : e.offHand) == HeldUse::Brush) {
                             const float ticks = host.using_ && main != host.useOffhand ? host.usedTicks : -1;
                             pose[leftArm ? "leftitem" : "rightitem"] = bedrock::BrushGrip(ticks, leftArm);
                         }
@@ -474,9 +448,8 @@ namespace perlin::entity {
                 }
             }
         }
-        const bool serverPosed = RunAnimations(e, v, *def, pose, in, bindGeometry, nativePlayer);
-        if (!serverPosed && e.javaEdition &&
-            (e.type == "minecraft:boat" || e.type == "minecraft:chest_boat")) {
+        const bool serverPosed = RunAnimations(e, v, *def, pose, bindGeometry, nativePlayer);
+        if (!serverPosed && rules.java && v.traits.paddles) {
             for (int side = 0; side < 2; ++side) {
                 const auto angles =
                     physics::java1201::PaddleAngles(e.javaRowing[side], in.partialTick, side == 1);
@@ -490,148 +463,38 @@ namespace perlin::entity {
             scope.host = nullptr;
             return false;
         }
-        if (PERLIN_ENV("PERLIN_POSE_DEBUG"))
-            for (const auto& [bn, xf] : pose)
-                Log("pose", "{} {} rot {},{},{} pos {},{},{}", e.type, bn, xf.rotation.x, xf.rotation.y,
-                    xf.rotation.z, xf.position.x, xf.position.y, xf.position.z);
         emotes::Pose gesture;
         if (!v.fp && e.isPlayer && e.emote.id != emotes::Id::None && !e.dying && !e.sleeping)
             gesture = emotes::Sample(e.emote, SimClock::Now());
 
-        bool classicPosed = false;
-        const bool javaPose =
-            !serverPosed && classicRig && !v.fp && anim::ClassicThirdPerson(in.bedrockAnimations);
+        v.classicLimbs.reset();
+        const bool javaPose = !serverPosed && classicRig && !v.fp && javaLook;
         if (javaPose && bindGeometry && v.swimAmount < 0.01f && v.lieAmount < 0.01f &&
             !e.Has(flag::Gliding) && !e.Has(flag::SpinAttack) && !e.sleeping && !e.dying) {
-            java::PlayerState ps;
-            ps.headYaw = math::WrapDegrees(v.headYaw - v.yaw);
-            ps.pitch = v.pitch;
-            ps.walk = v.limbSwing;
-            ps.speed = std::min(v.limbAmount, 1.0f);
-            ps.age = static_cast<float>((v.now - v.born) * 20.0);
-            ps.attack = v.attackTime;
-            ps.spearAttack = e.mainHand.ends_with("_spear");
-            ps.spearItem = e.mainHand.ends_with("_spear") ? e.mainHand : e.offHand;
-            ps.crouching = e.Has(flag::Sneaking) && !e.Has(flag::Riding);
-            ps.riding = e.Has(flag::Riding);
-            ps.usingItem = host.using_;
-            ps.useTicks = host.usedTicks;
-            const int javaProtocol = e.javaEdition ? in.javaProtocol : 0;
-            bool activeOff = host.useOffhand;
-            if (javaProtocol >= 340 && !e.isSelf) {
-                const auto hand = e.props.find("java_active_hand");
-                activeOff = hand != e.props.end() && hand->second > 0.5f;
-            }
-            const auto javaArmPose = [&](const std::string& item, bool offhand) {
-                using java::ArmPose;
-                if (item.empty() || item == "minecraft:air")
-                    return ArmPose::Empty;
-                const bool active = host.using_ && offhand == activeOff;
-                if (javaProtocol == 47) {
-                    // RenderPlayer 1.8.9: heldItemRight 3 for EnumAction.BLOCK (swords),
-                    // aimedBow for bows, otherwise 1. There is no off hand.
-                    if (offhand)
-                        return ArmPose::Empty;
-                    if (host.using_ && item.ends_with("_sword"))
-                        return ArmPose::Block;
-                    if (host.using_ && item == "minecraft:bow")
-                        return ArmPose::Bow;
-                    return ArmPose::Item;
-                }
-                if (javaProtocol == 340) {
-                    // RenderPlayer 1.12.2: BLOCK and BOW_AND_ARROW only for the active hand.
-                    if (active && item == "minecraft:shield")
-                        return ArmPose::Block;
-                    if (active && item == "minecraft:bow")
-                        return ArmPose::Bow;
-                    return ArmPose::Item;
-                }
-                // PlayerRenderer.getArmPose 1.20.1.
-                if (active) {
-                    if (item == "minecraft:shield")
-                        return ArmPose::Block;
-                    if (item == "minecraft:bow")
-                        return ArmPose::Bow;
-                    if (item == "minecraft:trident")
-                        return ArmPose::Trident;
-                    if (item.ends_with("_spear"))
-                        return ArmPose::Spear;
-                    if (item == "minecraft:crossbow")
-                        return ArmPose::CrossbowCharge;
-                    if (item == "minecraft:spyglass")
-                        return ArmPose::Spyglass;
-                    if (item == "minecraft:goat_horn")
-                        return ArmPose::Horn;
-                    if (item == "minecraft:brush")
-                        return ArmPose::Brush;
-                } else if (!host.using_ && item == "minecraft:crossbow" && e.Has(flag::Charged)) {
-                    return ArmPose::CrossbowHold;
-                }
-                return ArmPose::Item;
-            };
-            const auto armPose = [&](const std::string& item, bool offhand) {
-                using java::ArmPose;
-                if (javaProtocol != 0)
-                    return javaArmPose(item, offhand);
-                if (item.empty())
-                    return ArmPose::Empty;
-                const bool shield = item == "minecraft:shield";
-                if (shield && (host.blocking || (!host.offhandParity && e.Has(flag::Sneaking))) &&
-                    (!host.offhandParity || !e.isSelf || offhand == host.useOffhand))
-                    return ArmPose::Block;
-                if (!host.using_ || (host.offhandParity && e.isSelf ? offhand != host.useOffhand : offhand))
-                    return ArmPose::Item;
-                if (item == "minecraft:bow")
-                    return ArmPose::Bow;
-                if (item == "minecraft:crossbow")
-                    return ArmPose::CrossbowCharge;
-                if (item == "minecraft:trident")
-                    return ArmPose::Trident;
-                if (item.ends_with("_spear"))
-                    return ArmPose::Spear;
-                if (item == "minecraft:spyglass")
-                    return ArmPose::Spyglass;
-                if (item == "minecraft:goat_horn")
-                    return ArmPose::Horn;
-                if (item == "minecraft:brush")
-                    return ArmPose::Brush;
-                return ArmPose::Item;
-            };
-            // 1.8.9 has no main-hand setting.
-            const bool leftMain = e.isSelf && in.ownLeftHanded && javaProtocol != 47;
-            ps.mainLeft = ps.attackLeft = ps.useLeft = leftMain;
-            if (javaProtocol >= 340)
-                ps.useLeft = activeOff ? !leftMain : leftMain;
-            (leftMain ? ps.left : ps.right) = armPose(e.mainHand, false);
-            (leftMain ? ps.right : ps.left) = armPose(e.offHand, true);
-            if (e.AimingBow() && javaProtocol == 0)
-                (leftMain ? ps.left : ps.right) = java::ArmPose::Bow;
-            // 1.8.9 and 1.12.2 share ModelBiped; 1.20.1 uses HumanoidModel.
-            java::PlayerPose jp =
-                javaProtocol == 763 ? java::AnimatePlayer(ps) : java::AnimatePlayerClassic(ps);
+            java::PlayerPose jp = JavaLookPose(rules, host, static_cast<float>((v.now - v.born) * 20.0),
+                                               v.attackTime, e.isSelf && in.ownLeftHanded);
             if (gesture.weight > 0)
                 gesture.Blend(jp.rightArm.rotation, jp.leftArm.rotation, jp.head.rotation, jp.body.rotation,
                               jp.rightLeg.rotation, jp.leftLeg.rotation, glm::radians(1.f));
-            v.classicLimbs = jp;
             const attachable::BoneXform root = pose.count("root") ? pose["root"] : attachable::BoneXform{};
             attachable::Pose posed = pose;
             if (java::ApplyPlayerPose(jp, bindGeometry, posed)) {
                 pose = std::move(posed);
                 pose["root"] = root;
-                if (ps.crouching)
+                if (e.Has(flag::Sneaking) && !e.Has(flag::Riding))
                     pose["root"].position.y -= 2.0f;
-                classicPosed = true;
+                v.classicLimbs = jp;
             }
         }
-        v.classicPose = classicPosed;
-        if (!classicPosed && javaPose && e.Has(flag::Riding) && v.swimAmount < 0.01f && v.lieAmount < 0.01f) {
+        if (!v.classicLimbs && javaPose && e.Has(flag::Riding) && v.swimAmount < 0.01f &&
+            v.lieAmount < 0.01f) {
 
             pose["rightleg"].rotation = {-81.0f, 18.0f, 0.0f};
             pose["leftleg"].rotation = {-81.0f, -18.0f, 0.0f};
             pose["rightarm"].rotation.x += -36.0f;
             pose["leftarm"].rotation.x += -36.0f;
         }
-        if (!classicPosed && javaPose && e.Has(flag::Sneaking) && v.swimAmount < 0.01f &&
+        if (!v.classicLimbs && javaPose && e.Has(flag::Sneaking) && v.swimAmount < 0.01f &&
             v.lieAmount < 0.01f && !e.Has(flag::Riding))
             ApplyJavaCrouch(pose, bindGeometry);
         if (e.isPlayer && e.isSelf) {
@@ -661,7 +524,7 @@ namespace perlin::entity {
             hide(64, "hat");
             hide(1, "cape");
         }
-        if (builtinPlayer && !e.javaEdition && in.capePhysics == 0) {
+        if (nativePlayerActor && in.capePhysics == 0) {
             pose["cape"].rotation = {-6.0f - 126.0f * host.capeFlap, 0.0f, 0.0f};
         } else if (e.isPlayer && in.capePhysics == 0) {
             auto& r = pose["cape"].rotation;
@@ -689,7 +552,7 @@ namespace perlin::entity {
         // Emotes pose the head on the torso, so the look animation stops aiming it apart.
         if (!nativePlayer && gesture.weight > 0 && !gesture.wave)
             pose["head"].entityRelativeRotation = false;
-        if (!classicPosed && gesture.weight > 0)
+        if (!v.classicLimbs && gesture.weight > 0)
             gesture.Blend(pose["rightarm"].rotation, pose["leftarm"].rotation, pose["head"].rotation,
                           pose["body"].rotation, pose["rightleg"].rotation, pose["leftleg"].rotation);
         if (gesture.weight > 0 && gesture.rise != 0)
@@ -710,14 +573,8 @@ namespace perlin::entity {
                     }
                 }
         }
-        if (v.fp) {
-            static const float px =
-                PERLIN_ENV("PERLIN_FPX") ? static_cast<float>(std::atof(PERLIN_ENV("PERLIN_FPX"))) : 1.0f;
-            for (auto& [boneName, xf] : pose)
-                xf.position.x *= px;
-        }
 
-        const float nativeScale = builtinPlayer && !e.javaEdition ? kBedrockPlayerModelScale : 1.0f;
+        const float nativeScale = nativePlayerActor ? kBedrockPlayerModelScale : 1.0f;
         const float scale = ModelScale(
             e, !builtinPlayer && def->scale ? static_cast<float>(def->scale->Number(scope)) : nativeScale);
         outScale = scale;
@@ -807,9 +664,9 @@ namespace perlin::entity {
             }
             attachable::Pose fittedPose;
             const attachable::Pose* layerPose = &pose;
-            if (v.classicPose && geometry != bindGeometry && ClassicRig(e, geometry)) {
+            if (v.classicLimbs && geometry != bindGeometry && ClassicRig(e, geometry)) {
                 fittedPose = pose;
-                if (java::ApplyPlayerPose(v.classicLimbs, geometry, fittedPose)) {
+                if (java::ApplyPlayerPose(*v.classicLimbs, geometry, fittedPose)) {
                     for (const char* kept :
                          {"root", "hat", "jacket", "leftsleeve", "rightsleeve", "leftpants", "rightpants"})
                         if (const auto found = pose.find(kept); found != pose.end())
@@ -846,8 +703,7 @@ namespace perlin::entity {
                         v.armL = w * glm::translate(glm::mat4(1.0f), pv) * toJava;
                         v.hasArmL = true;
                     }
-                    if (e.isPlayer && e.skin && e.skin->slim &&
-                        anim::ClassicThirdPerson(in.bedrockAnimations)) {
+                    if (e.isPlayer && e.skin && e.skin->slim && javaLook) {
                         glm::mat4 parentWorld;
                         glm::vec3 parentPivot;
                         if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "body", parentWorld,
@@ -863,7 +719,7 @@ namespace perlin::entity {
                                          toParent * v.armL;
                         }
                     }
-                    if (builtinPlayer && !e.javaEdition && !v.fp) {
+                    if (nativePlayerActor && !v.fp) {
                         v.hasHeadItem =
                             attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "head", v.headItem, pv);
                         if (v.hasHeadItem)
@@ -985,12 +841,6 @@ namespace perlin::entity {
                 std::shared_ptr<SkinCache> skin = SkinFor(*geometry, true);
                 if (skin->vertices.empty())
                     continue;
-                static const bool debug = PERLIN_ENV("PERLIN_ENTITY_DEBUG") != nullptr;
-                if (debug && WarnOnce("dbg:" + e.type + controllerId + group)) {
-                    Log("entity", "{} controller {} geometry {} texture {} material {} quads {} (bones {})",
-                        e.type, controllerId, geometryId, layer.texture, group, skin->vertices.size() / 4,
-                        geometry->bones.size());
-                }
                 Layer copy = single ? std::move(layer) : layer;
                 const auto named = def->materials.find(group);
                 copy.material =
@@ -1048,19 +898,12 @@ namespace perlin::entity {
                                   const glm::mat4& wrist, bool left) {
                 if (name.empty() || !headTexture.empty())
                     return;
-                if (builtinPlayer && !e.javaEdition && name == "minecraft:crossbow")
-                    return;
-                if (builtinPlayer && !e.javaEdition &&
-                    (name == "minecraft:trident" || perlin::bedrock::FindSpear(name)))
-                    return;
-                if (builtinPlayer && !e.javaEdition &&
-                    (name == "minecraft:bow" || name == "minecraft:spyglass" || name == "minecraft:brush" ||
-                     name == "minecraft:goat_horn"))
+                if (nativePlayerActor && bedrock::DrawnFromHand(name))
                     return;
                 if (classicRig && name.starts_with("minecraft:"))
                     return;
-                if (anim::ClassicThirdPerson(in.bedrockAnimations) &&
-                    (name == "minecraft:bow"sv || name == "minecraft:crossbow"sv))
+                if (const HeldUse use = HeldUseOf(name);
+                    javaLook && (use == HeldUse::Bow || use == HeldUse::Crossbow))
                     return;
                 attachable::Frame frame;
                 attachable::ItemState item;
@@ -1085,7 +928,7 @@ namespace perlin::entity {
                         return;
                 }
                 const glm::mat4 boneWorld =
-                    builtinPlayer && !e.javaEdition && item.mainHand && name == "minecraft:heavy_core"
+                    nativePlayerActor && item.mainHand && name == "minecraft:heavy_core"
                         ? wrist * bedrock::HeavyCoreAttachmentTransform(left)
                         : wrist;
                 for (const attachable::Part& part : frame.parts) {
@@ -1151,8 +994,6 @@ namespace perlin::entity {
                 const std::string& texture = memo.texture;
                 const bool nativeArmor = memo.native;
                 const bool found = memo.found;
-                if (PERLIN_ENV("PERLIN_ARMOR_DEBUG"))
-                    Log("armor", "{} found={} geo={} tex={}", item, found, geometryId, texture);
                 if (!found)
                     continue;
                 const attachable::Geometry* geometry = assets.Geometry(geometryId, nativeArmor);
@@ -1198,9 +1039,6 @@ namespace perlin::entity {
                 const size_t shownBones =
                     armorPose.Skin(*geometry, *meshPose, item == "minecraft:elytra", bones, elytraRoot);
                 std::shared_ptr<SkinCache> skin = SkinFor(*geometry, true);
-                if (PERLIN_ENV("PERLIN_ARMOR_DEBUG"))
-                    Log("armor", "  quads={} bones={} shown={}", skin->vertices.size() / 4,
-                        geometry->bones.size(), shownBones);
                 if (!shownBones || skin->vertices.empty())
                     continue;
                 Layer layer;
@@ -1223,8 +1061,7 @@ namespace perlin::entity {
                 layers.push_back(std::move(layer));
             }
         }
-        if (builtinPlayer && !v.fp && !e.javaEdition && !e.spectator && !shadowOnlyPass &&
-            e.Has(flag::SpinAttack)) {
+        if (nativePlayerActor && !v.fp && !e.spectator && !shadowOnlyPass && e.Has(flag::SpinAttack)) {
             Layer layer;
             layer.texture = "textures/entity/trident_riptide";
             static const auto material = MaterialLibrary::Builtin("entity_alphatest");

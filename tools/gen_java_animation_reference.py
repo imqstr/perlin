@@ -56,7 +56,7 @@ def main():
     subprocess.run([str(args.java_home / 'bin/javac'), '-cp', classpath, '-d', str(classes), str(source)], check=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([str(args.java_home / 'bin/java'), '-Djava.awt.headless=true', '-cp', str(classes.resolve()) + os.pathsep + classpath,
-                    'AnimationOracle', str(args.output.resolve()), str(args.output.resolve().with_name('java_animation_root_reference.txt'))], check=True)
+                    'AnimationOracle', str(args.output.resolve())], check=True)
     print(f'Wrote reference poses to {args.output}')
 
 if __name__ == '__main__':

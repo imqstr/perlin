@@ -575,11 +575,11 @@ namespace perlin::entity {
                 if (!nativeHeldPose) {
                     const bool drawing =
                         e.AimingBow() ||
-                        (!classic && v.wasUsing &&
+                        (!classic && v.usingSince &&
                          (name == "minecraft:bow" || name == "minecraft:crossbow" || spear)) ||
                         (spear && e.Has(flag::UsingItem));
                     const bool active = main != (!classic && e.isSelf && in.ownUseOffhand);
-                    bowTicks = active && drawing ? static_cast<float>((v.now - v.usingSince) * 20.0) : -1.0f;
+                    bowTicks = active && drawing ? static_cast<float>((v.now - *v.usingSince) * 20.0) : -1.0f;
                     if (active && e.isSelf && name == "minecraft:crossbow" && in.bedrockAnimations &&
                         !classic)
                         bowTicks = in.ownRangedUseTicks;
@@ -707,6 +707,7 @@ namespace perlin::entity {
         v.lastSeen = in.time;
         v.fp = true;
         fp = &state;
+        ChooseAnimations(in);
         // The world pass normally tracked the hidden local body already.
         if (!v.init || v.now != in.time)
             Track(e, v, in);
@@ -766,6 +767,7 @@ namespace perlin::entity {
             slot = std::make_unique<View>();
         View& v = *slot;
         v.lastSeen = in.time;
+        ChooseAnimations(in);
         Track(e, v, in);
         auto& layers = previewLayers;
         layers.clear();

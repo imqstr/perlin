@@ -16,7 +16,9 @@ namespace perlin {
 namespace perlin::entity::bedrock {
     float RiderRootYOffset(std::string_view mountType);
     bool UsePlayerPose(bool standardRig, bool firstPerson, bool bedrockAnimations);
-    bool RemoteUseOffhand(const Entity& player, bool parity);
+    bool RemoteUseOffhand(const Entity& player);
+    // Held items placed by the renderer's own Bedrock transforms, not by an attachable.
+    bool DrawnFromHand(const std::string& item);
 
     struct HeldItemUse {
         float ticks = -1.0f;
@@ -63,9 +65,12 @@ namespace perlin::entity::bedrock {
     };
 
     void HoldCrossbow(attachable::Pose& pose, const QueryContext& c, bool leftHanded);
-    attachable::Pose PlayerPose(const QueryContext& context, float attack, bool leftHanded, bool eating,
+    attachable::Pose PlayerPose(const QueryContext& context, float attack, bool leftHanded,
                                 bool offhandSwing = false,
                                 std::array<SpearAttachmentMotion, 2>* spearMotion = nullptr);
+    // The Bedrock look for a player of a Java server, which reports less than a Bedrock one.
+    attachable::Pose JavaPlayerPose(const QueryContext& context, float attack, bool leftHanded,
+                                    bool offhandSwing = false);
 
     struct WalkSample {
         float distance = 0;

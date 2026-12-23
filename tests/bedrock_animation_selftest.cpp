@@ -90,11 +90,11 @@ int main() {
          {"minecraft:bow", "minecraft:crossbow", "minecraft:trident", "minecraft:spyglass",
           "minecraft:goat_horn", "minecraft:brush", "minecraft:apple", "minecraft:diamond_spear"}) {
         itemUser.offHand = item;
-        Check(bedrock::RemoteUseOffhand(itemUser, true) && !bedrock::RemoteUseOffhand(itemUser, false),
+        Check(bedrock::RemoteUseOffhand(itemUser),
               "remote held-item poses can use the offhand with Bedrock offhand parity");
     }
     itemUser.mainHand = "minecraft:bow";
-    Check(!bedrock::RemoteUseOffhand(itemUser, true), "an active main-hand item takes precedence");
+    Check(!bedrock::RemoteUseOffhand(itemUser), "an active main-hand item takes precedence");
     const bedrock::HeldItemUse remoteUse{7.5f, true};
     Check(remoteUse.TicksFor(false) == 7.5f && remoteUse.TicksFor(true) < 0 &&
               bedrock::HeldItemUse{}.TicksFor(true) < 0,
@@ -276,7 +276,7 @@ int main() {
         sleeper.bedDirection = dir;
         for (const float yaw : {0.0f, 73.0f}) {
             sleepingView.bodyYaw = yaw;
-            const auto pose = bedrock::PlayerPose(sleepingView, 0, false, false);
+            const auto pose = bedrock::PlayerPose(sleepingView, 0, false);
             const auto& root = pose.at("root");
             auto world = glm::rotate(glm::mat4(1), glm::radians(-yaw), glm::vec3(0, 1, 0));
             world = glm::scale(world, glm::vec3(1, 1, -1));
@@ -296,12 +296,10 @@ int main() {
     Check(anchor.x == -1.5 && anchor.z == 5.5 && Close(static_cast<float>(anchor.y - 64), 0.7140625f) &&
               Close(static_cast<float>(anchor.y - straw.y), 5.0f / 16),
           "bed and straw bed use their native sleeping heights above the block");
-    sleeper.javaEdition = true;
-    Check(!bedrock::PlayerPose(sleepingView, 0, false, false).contains("root"),
+    Check(!bedrock::JavaPlayerPose(sleepingView, 0, false).contains("root"),
           "Java actors retain their existing sleeping pose");
-    sleeper.javaEdition = false;
     sleeper.bedDirection = -1;
-    Check(!bedrock::PlayerPose(sleepingView, 0, false, false).contains("root"),
+    Check(!bedrock::PlayerPose(sleepingView, 0, false).contains("root"),
           "the Bedrock sleep transform requires direction data from the native view");
 
     const glm::ivec3 testBed{2, 64, -3};
@@ -488,14 +486,13 @@ int main() {
     QueryContext riptide;
     riptide.e = &riptidePlayer;
     riptide.limbAmount = 1;
-    const auto riptidePose = bedrock::PlayerPose(riptide, 0, false, false);
+    const auto riptidePose = bedrock::PlayerPose(riptide, 0, false);
     Check(riptidePose.at("leftarm").rotation == glm::vec3(-45, 0, 0) &&
               riptidePose.at("rightarm").rotation == glm::vec3(45, 0, 0) &&
               riptidePose.at("leftleg").rotation == glm::vec3(45, -0.1f, -0.1f) &&
               riptidePose.at("rightleg").rotation == glm::vec3(-45, 0.1f, 0.1f),
           "Riptide replaces walking and holding rotations with the spin pose");
-    riptidePlayer.javaEdition = true;
-    Check(bedrock::PlayerPose(riptide, 0, false, false).at("rightarm").rotation != glm::vec3(45, 0, 0),
+    Check(bedrock::JavaPlayerPose(riptide, 0, false).at("rightarm").rotation != glm::vec3(45, 0, 0),
           "the Bedrock spin pose does not apply to a Java actor");
 
     const auto tridentGrip = [](float ticks, bool left, bool riptide, double life) {
@@ -684,8 +681,8 @@ int main() {
     c.bodyYaw = 175;
     c.headYaw = -175;
     c.limbAmount = 1;
-    const auto pose = [&](float attack = 0, bool left = false, bool eating = false) {
-        return bedrock::PlayerPose(c, attack, left, eating);
+    const auto pose = [&](float attack = 0, bool left = false) {
+        return bedrock::PlayerPose(c, attack, left);
     };
 
     const auto walking = pose();
@@ -709,9 +706,8 @@ int main() {
               "using the other hand keeps the idle sway");
         c.useOffhand = false;
         Check(Close(pose().at("leftarm").rotation.z, 0), "using a brush or spyglass steadies the free arm");
-        c.classic = true;
-        Check(Close(pose().at("leftarm").rotation.z, restingRoll), "classic animations keep the idle sway");
-        c.classic = false;
+        Check(Close(bedrock::JavaPlayerPose(c, 0, false).at("leftarm").rotation.z, restingRoll),
+              "a Java player keeps the idle sway");
         std::swap(player.mainHand, player.offHand);
         c.useOffhand = true;
         Check(Close(pose().at("rightarm").rotation.z, 0), "using the tool offhand steadies the main arm");
@@ -747,10 +743,8 @@ int main() {
                   Close(pose(0, true).at("leftarm").rotation.x, idlePitch + 28.65f),
               "Bedrock tool use retains the held-item walk motion in either hand");
         c.limbAmount = 0;
-        c.classic = true;
-        Check(Close(pose().at("rightarm").rotation.x, idlePitch + 18),
-              "classic tool poses retain their previous fixed aim");
-        c.classic = false;
+        Check(Close(bedrock::JavaPlayerPose(c, 0, false).at("rightarm").rotation.x, idlePitch + 18),
+              "a Java player aims a tool without the walk motion");
         player.flags = flag::Sneaking;
         const float expectedDrop = player.mainHand == "minecraft:spyglass" ? 20.7f : 5.7f;
         Check(Close(pose().at("rightarm").rotation.x, idlePitch - expectedDrop),
@@ -768,8 +762,8 @@ int main() {
     player.flags = 0;
     player.mainHand = "minecraft:wooden_spear";
     std::array<bedrock::SpearAttachmentMotion, 2> holdGrip, jabGrip;
-    const auto spearHold = bedrock::PlayerPose(c, 0, false, false, false, &holdGrip);
-    const auto spearJab = bedrock::PlayerPose(c, 0.2f / 0.65f, true, false, false, &jabGrip);
+    const auto spearHold = bedrock::PlayerPose(c, 0, false, false, &holdGrip);
+    const auto spearJab = bedrock::PlayerPose(c, 0.2f / 0.65f, true, false, &jabGrip);
     Check(Close(spearHold.at("rightarm").rotation.x, -30) &&
               Close(spearHold.at("rightitem").position.z, -1.5f),
           "third-person ready grip aims the spear with the leading arm");
@@ -778,7 +772,7 @@ int main() {
           "third-person jab keeps the left-hand anchor and extends the spear from it");
     Check(!pose().contains("rightitem"), "spear pose requires Bedrock Animations");
     const auto spearPitch = [&] {
-        return bedrock::PlayerPose(c, 0, false, false, false, &holdGrip).at("rightarm").rotation.x;
+        return bedrock::PlayerPose(c, 0, false, false, &holdGrip).at("rightarm").rotation.x;
     };
     c.pitch = 25;
     c.swimAmount = 0.5f;
@@ -794,25 +788,25 @@ int main() {
     player.crawling = false;
     c.pitch = 0;
     player.offHand = player.mainHand;
-    const auto bothSpears = bedrock::PlayerPose(c, 0, false, false, false, &holdGrip);
-    const auto mainJab = bedrock::PlayerPose(c, 0.2f / 0.65f, false, false, false, &jabGrip);
+    const auto bothSpears = bedrock::PlayerPose(c, 0, false, false, &holdGrip);
+    const auto mainJab = bedrock::PlayerPose(c, 0.2f / 0.65f, false, false, &jabGrip);
     Check(mainJab.at("leftarm").rotation == bothSpears.at("leftarm").rotation &&
               Close(jabGrip[true].reach, 0) && jabGrip[false].reach < 0,
           "the offhand spear keeps its resting pose through a main-hand jab");
-    const auto offJab = bedrock::PlayerPose(c, 0.2f / 0.65f, false, false, true, &jabGrip);
+    const auto offJab = bedrock::PlayerPose(c, 0.2f / 0.65f, false, true, &jabGrip);
     Check(offJab.at("rightarm").rotation == bothSpears.at("rightarm").rotation &&
               Close(jabGrip[false].reach, 0) && jabGrip[true].reach < 0,
           "the offhand jabs with its own spear");
     c.using_ = c.useOffhand = true;
     c.usedTicks = 10;
-    const auto offCharge = bedrock::PlayerPose(c, 0, false, false, false, &holdGrip);
+    const auto offCharge = bedrock::PlayerPose(c, 0, false, false, &holdGrip);
     Check(offCharge.at("leftarm").rotation != bothSpears.at("leftarm").rotation &&
               offCharge.at("rightarm").rotation == bothSpears.at("rightarm").rotation &&
               holdGrip[true].roll != 0 && Close(holdGrip[false].roll, 0),
           "the arm and item rotation charge on the active hand alone");
     c.swimAmount = 1;
-    const auto swimming = bedrock::PlayerPose(c, 0, false, false, false, &holdGrip);
-    const auto swimmingLeft = bedrock::PlayerPose(c, 0, true, false, false, &holdGrip);
+    const auto swimming = bedrock::PlayerPose(c, 0, false, false, &holdGrip);
+    const auto swimmingLeft = bedrock::PlayerPose(c, 0, true, false, &holdGrip);
     Check(Close(swimming.at("leftarm").rotation.x, swimmingLeft.at("rightarm").rotation.x) &&
               Close(swimming.at("leftitem").rotation.x, swimmingLeft.at("rightitem").rotation.x),
           "during swimming the offhand spear mirrors the pitch for either handedness");
@@ -823,8 +817,8 @@ int main() {
     player.mainHand.clear();
     const auto attack = pose(0.25f);
     const auto mirrored = pose(0.25f, true);
-    const auto offhand = bedrock::PlayerPose(c, 0.25f, false, false, true);
-    const auto leftHandedOffhand = bedrock::PlayerPose(c, 0.25f, true, false, true);
+    const auto offhand = bedrock::PlayerPose(c, 0.25f, false, true);
+    const auto leftHandedOffhand = bedrock::PlayerPose(c, 0.25f, true, true);
     Check(attack.at("rightarm").rotation.x < attack.at("leftarm").rotation.x, "main arm leads attack");
     Check(attack.at("rightarm").rotation.y == -mirrored.at("leftarm").rotation.y, "mirror swing yaw");
     Check(offhand.at("leftarm").rotation == mirrored.at("leftarm").rotation &&
@@ -833,19 +827,18 @@ int main() {
     constexpr float peakTwist = 0.0625f;
     Check(Close(pose(peakTwist).at("body").rotation.y, 10) &&
               Close(pose(peakTwist, true).at("body").rotation.y, -10) &&
-              Close(bedrock::PlayerPose(c, peakTwist, false, false, true).at("body").rotation.y, -10),
+              Close(bedrock::PlayerPose(c, peakTwist, false, true).at("body").rotation.y, -10),
           "Bedrock melee twists the torso by ten degrees toward the attacking hand");
-    player.javaEdition = true;
-    Check(Close(pose(peakTwist).at("body").rotation.y, 5), "the Java fallback keeps its prior twist");
-    player.javaEdition = false;
+    Check(Close(bedrock::JavaPlayerPose(c, peakTwist, false).at("body").rotation.y, 5),
+          "a Java player twists less in the Bedrock look");
     player.mainHand = "minecraft:diamond_sword";
     player.offHand = "minecraft:diamond_spear";
-    const auto offhandJab = bedrock::PlayerPose(c, peakTwist, false, false, true, &jabGrip);
+    const auto offhandJab = bedrock::PlayerPose(c, peakTwist, false, true, &jabGrip);
     Check(Close(offhandJab.at("body").rotation.y, -10) && jabGrip[true].reach < 0 &&
               offhandJab.at("rightarm").rotation == pose().at("rightarm").rotation,
           "an offhand spear jab extends its own grip without restarting the sword arm");
     std::swap(player.mainHand, player.offHand);
-    const auto rightJab = bedrock::PlayerPose(c, peakTwist, false, false, false, &jabGrip);
+    const auto rightJab = bedrock::PlayerPose(c, peakTwist, false, false, &jabGrip);
     Check(Close(rightJab.at("body").rotation.y, 10) && jabGrip[false].reach < 0,
           "a right-hand spear jab applies the torso twist only once");
     player.mainHand.clear();
@@ -880,9 +873,8 @@ int main() {
     perlin::attachable::BoneWorlds armorBones;
     perlin::attachable::ComputeBoneWorlds(aimRig, crouchingAttack, armorBones);
     Check(armorBones.at("head") == aimBones[2], "armor and skin use the same head orientation");
-    c.classic = true;
-    Check(!pose().at("head").entityRelativeRotation, "classic head poses keep parent-relative rotation");
-    c.classic = false;
+    Check(!bedrock::JavaPlayerPose(c, 0, false).at("head").entityRelativeRotation,
+          "the head of a Java player turns with its body");
     c.pitch = 0;
     player.flags = flag::Riding;
     Check(Close(pose().at("leftleg").rotation.y, -18), "riding leg spread");
@@ -968,7 +960,7 @@ int main() {
           "trident reaches full charge and cancels the resting arm roll on either hand");
     player.mainHand = "minecraft:apple";
     c.usedTicks = 4;
-    Check(Close(pose(0, false, true).at("rightarm").rotation.x, -78), "lift food");
+    Check(Close(pose().at("rightarm").rotation.x, -78), "lift food");
     c.using_ = false;
     Entity swimmer;
     bedrock::SwimBlend swimBlend;
@@ -1001,19 +993,19 @@ int main() {
     transition.swimAmount = 0.25f;
     transition.swimTime = 0.7f;
     swimmer.SetFlag(flag::Swimming);
-    const auto enteringWater = bedrock::PlayerPose(transition, 0, false, false);
+    const auto enteringWater = bedrock::PlayerPose(transition, 0, false);
     Check(Close(enteringWater.at("root").rotation.x, 30) &&
               Close(enteringWater.at("head").rotation.x, 11.25f) &&
               Close(enteringWater.at("rightarm").rotation.z, -107.2f) &&
               Close(enteringWater.at("rightleg").rotation.x, 4.3f),
           "the stroke uses its full angle while the trunk, head, and kick ease into swimming");
     swimmer.flags = 0;
-    Check(Close(bedrock::PlayerPose(transition, 0, false, false).at("head").rotation.x, 30),
+    Check(Close(bedrock::PlayerPose(transition, 0, false).at("head").rotation.x, 30),
           "the swimmer looks ahead again as the body returns upright");
     swimmer.crawling = true;
     transition.swimAmount = 0;
     transition.limbSwing = 10.5f;
-    const auto startingCrawl = bedrock::PlayerPose(transition, 0, false, false);
+    const auto startingCrawl = bedrock::PlayerPose(transition, 0, false);
     Check(Close(startingCrawl.at("root").rotation.x, 0) &&
               Close(startingCrawl.at("rightarm").rotation.z, -107.2f),
           "crawl starts the distance-driven arm stroke before the first full tick");

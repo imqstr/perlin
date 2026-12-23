@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/model/PlayerModel.hpp"
 #include "network/java/JavaVersions.hpp"
 
 #include <cstdint>
@@ -21,6 +22,7 @@ namespace perlin::session {
         float (*eyeHeight)(const physics::State& state, const EyePose& pose);
         float standingEye;
         PickRules pick;
+        PlayerModel playerModel;
         bool easesEyeHeight = false;
         bool playerTicksFirst = false;
         bool offhand = false;

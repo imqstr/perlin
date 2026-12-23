@@ -364,8 +364,7 @@ namespace perlin::worldview {
         (void)frameStart;
         ein.replay = replayCtl.Playing();
         ein.paused = f.localPaused && !ein.replay;
-        ein.javaProtocol =
-            f.live && f.live->gameEdition() == SessionEdition::Java ? f.live->ServerProtocol() : 0;
+        ein.playerModel = f.live ? f.live->Rules().playerModel : PlayerModel::Bedrock;
         ein.bedrockOffhandParity = f.live && f.live->BedrockOffhandParity();
         if (ein.replay) {
             ein.time = replayCtl.TimeMs() / 1000.0;
