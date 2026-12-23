@@ -193,6 +193,7 @@ static void TestJavaImpulsePrediction() {
 
 static void TestJavaVehiclePrediction() {
     entity::EntityTracker tracker;
+    tracker.UseJavaSystems(java::Version::Release1201);
     tracker.AddEntity(1, 21, "minecraft:boat", {}, 0, 0, 0, 0, 1, 0, 0, 0, true);
     tracker.AddPlayer(2, 22, "uuid", "Passenger", {}, 0, 0, 0, 0, "");
     tracker.SetVehicle(22, 21, entity::JavaPassengerSeat{false, true});
