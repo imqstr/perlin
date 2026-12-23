@@ -2,6 +2,7 @@
 #include "client/systems/multiplayer/bedrock/inventory/Actions.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
+#include "world/item/Items.hpp"
 #include <algorithm>
 #include <mutex>
 #include <utility>
@@ -310,7 +311,8 @@ namespace perlin {
             return false;
         if (item.name == "minecraft:crossbow")
             return !IsChargedCrossbow(item, inventoryState.itemNames);
-        if (item.name != "minecraft:trident" && !item.name.ends_with("_spear"))
+        const auto& definition = items::find(item.name);
+        if (definition.useKind != items::UseKind::Trident && definition.useKind != items::UseKind::Spear)
             return true;
         const ItemV4& raw = useOffhand ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
                                        : inventoryState.inventoryRaw[selected];
@@ -321,10 +323,9 @@ namespace perlin {
         if (!parsed.ok)
             return true;
         // TridentItem::use reads the low signed short of the root IntTag.
-        // The matched builtin is registered with maximum damage 250.
         const int16_t damage =
             parsed.damageTagType == 3 ? std::bit_cast<int16_t>(static_cast<uint16_t>(parsed.damage)) : 0;
-        if (damage >= 250)
+        if (damage >= definition.maxDurability)
             return false;
         // EnchantUtils::getEnchantLevel uses the active "ench" list, not
         // StoredEnchantments, and selects the first matching enchantment.

@@ -47,6 +47,8 @@ int main() {
     check(find("minecraft:iron_pickaxe").maxDurability == 250 && find("turtle_helmet").maxDurability == 275 &&
               find("netherite_chestplate").maxDurability == 592 && find("stick").maxDurability == 0,
           "durability comes from the material and the piece");
+    check(find("wooden_spear").maxDurability == 60 && find("diamond_spear").maxDurability == 1560,
+          "a spear wears out by its own numbers");
     check(find("diamond_leggings").armorPoints == 6 && find("elytra").armorPoints == 0 &&
               find("elytra").armorSlot == ArmorSlot::Chest &&
               find("creeper_head").armorSlot == ArmorSlot::Head,
