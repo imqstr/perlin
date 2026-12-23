@@ -474,19 +474,30 @@ namespace perlin::ui::draw {
 
             // The four solid regions reproduce the supplied 16x16 button slices at
             // any width, sharing the white atlas texel and the same draw batch.
-            void Bevel(float x, float y, float w, float h, bool hot, bool down, bool off) {
+            void Bevel(float x, float y, float w, float h, bool hot, bool down, bool off,
+                       bool danger = false) {
                 const auto border = Rgb(button::border);
                 const bool raised = hot && !down;
-                const auto rim = Rgb(off ? button::disabledRim : raised ? button::hoverRim : button::rim);
-                const auto face = Rgb(off ? button::disabledFace : raised ? button::hoverFace : button::face);
+                const auto rim = Rgb(off      ? button::disabledRim
+                                     : danger ? (raised ? 0xff9995 : 0xe3615f)
+                                     : raised ? button::hoverRim
+                                              : button::rim);
+                const auto face = Rgb(off      ? button::disabledFace
+                                      : danger ? (down     ? 0x9f2426
+                                                  : raised ? 0xe34b48
+                                                           : 0xc33636)
+                                      : raised ? button::hoverFace
+                                               : button::face);
+                const auto shadow = Rgb(danger && !off ? 0x831c1e
+                                        : hot && !off  ? button::hoverShadow
+                                                       : button::shadow);
                 if (down) {
                     canvas.Solid(x, y + 2, w, h - 2, border);
                     canvas.Solid(x + 1, y + 3, w - 2, h - 4, rim);
                     canvas.Solid(x + 2, y + 4, w - 4, h - 6, face);
                 } else {
                     canvas.Solid(x, y, w, h, border);
-                    canvas.Solid(x + 1, y + 1, w - 2, h - 2,
-                                 Rgb(hot && !off ? button::hoverShadow : button::shadow));
+                    canvas.Solid(x + 1, y + 1, w - 2, h - 2, shadow);
                     canvas.Solid(x + 1, y + 1, w - 2, h - 4, rim);
                     canvas.Solid(x + 2, y + 2, w - 4, h - 5, face);
                 }
@@ -815,7 +826,7 @@ namespace perlin::ui::draw {
                         canvas.Solid(x + 1, y + 1, w - 2, h - 2, Rgb(button::shadow));
                         Bevel(x + n.knob, y, 8, h, hot, down, off);
                     } else {
-                        Bevel(x, y, w, h, hot, down, off);
+                        Bevel(x, y, w, h, hot, down, off, HasClass(n, "danger"));
                         if (on && !off) {
                             canvas.Solid(x + 2, y + (down ? 4 : 2), w - 4, 1, Rgb(0x80c65a));
                             label.color = Rgb(0xbaff94);

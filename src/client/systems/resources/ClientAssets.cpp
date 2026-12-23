@@ -17,7 +17,7 @@ namespace fs = std::filesystem;
 
 namespace perlin::clientassets {
     namespace {
-        constexpr const char* kMarker = ".ready15";
+        constexpr const char* kMarker = ".ready16";
         const std::string kBase = "assets/minecraft/textures/";
 
         struct Image {
@@ -151,6 +151,16 @@ namespace perlin::clientassets {
         const fs::path dir = Directory(dataDir);
         std::error_code ec;
         fs::create_directories(dir, ec);
+        // Optional for older client jars. Never copy player textures into embedded resources.
+        const auto skinDir = dir / "default-skins";
+        fs::create_directories(skinDir, ec);
+        for (const auto& skin : defaultSkins) {
+            for (bool slim : {skin.slim, !skin.slim}) {
+                auto image = jar.Load(kBase + "entity/player/" + (slim ? "slim/" : "wide/") + skin.file);
+                if (image.w == 64 && image.h == 64 && Save(skinDir, skin.file, image))
+                    break;
+            }
+        }
         const fs::path itemTextures = dir / "java" / "textures" / "item";
         fs::create_directories(itemTextures, ec);
         int saved = 0, missing = 0;

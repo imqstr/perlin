@@ -44,6 +44,12 @@ namespace perlin::screen {
         });
     }
 
+    bool Manager::AnyOpen() const {
+        return std::ranges::any_of(owned, [](const auto& s) {
+            return s->IsOpen();
+        });
+    }
+
     bool Manager::AnyCoveringOpen() const {
         return std::ranges::any_of(owned, [](const auto& s) {
             return s->GetTraits().coversGame && s->IsOpen();

@@ -3,6 +3,7 @@
 #include "client/screen/screens/connection/LoadingController.hpp"
 #include "client/screen/screens/forms/FormScreen.hpp"
 #include "client/selftest/Check.hpp"
+#include "client/ui/TenFont.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/TestEnvironment.hpp"
@@ -165,8 +166,16 @@ namespace perlin::selftest {
                 })json";
 
                 ui::FormUi formUi;
-                formUi.Warm({pack.string()});
+                formUi.Warm({pack.string()}, 2);
                 t.Check(formUi.WaitReady(2000), "server form pack compiles");
+
+                auto& font = ui::TenFont::Instance();
+                t.Check(!font.Available() || font.FindPage(static_cast<int>(font.Em(1)) * 2),
+                        "form warmup prepares the title font at the active GUI scale");
+                const auto revision = formUi.Revision();
+                formUi.Warm({pack.string()}, 2);
+                t.Check(formUi.Ready() && formUi.Revision() == revision,
+                        "opening another form reuses the prepared pack");
 
                 ui::FormModel model;
                 model.title = "Server title";

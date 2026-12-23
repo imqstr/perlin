@@ -621,6 +621,9 @@ namespace perlin::ui {
             for (const draw::Batch& b : d.rendered.batches) {
                 if (!b.mesh)
                     continue;
+                // A cached HUD may outlive a screen change or reappear during the exit animation.
+                if (b.layer == UiLayer::Debug && (slots[kSlotOverlay].current || slots[kSlotExit].current))
+                    continue;
                 UiDraw draw;
                 draw.mesh = b.mesh;
                 draw.texture = b.texture;

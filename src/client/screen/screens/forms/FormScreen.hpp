@@ -70,7 +70,7 @@ namespace perlin::ui {
         FormUi();
         ~FormUi();
         void Reset();
-        void Warm(const std::vector<std::string>& packDirs);
+        void Warm(const std::vector<std::string>& packDirs, int scale = 1);
         bool Ready() const {
             return state.load() == 2;
         }

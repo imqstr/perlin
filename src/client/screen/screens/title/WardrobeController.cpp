@@ -6,6 +6,7 @@
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/ui/SkinPreview.hpp"
+#include "client/systems/resources/ClientAssets.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/Log.hpp"
 #include "util/Paths.hpp"
@@ -579,10 +580,10 @@ namespace perlin::screen {
         };
         const auto label = TrOr("perlin.wardrobe.default", "Default");
         add(false, "", label + " (Steve)", false);
-        rows.back().builtin = true;
+        rows.back().defaultRank = 1;
         add(false, "", label + " (Alex)", false);
         auto& alexRow = rows.back();
-        alexRow.builtin = alexRow.alex = true;
+        alexRow.defaultRank = 2;
         alexRow.key += "alex";
         alexRow.image = "mchead:skin:alex";
         if (!state.stamp.contains("default:alex")) {
@@ -591,6 +592,23 @@ namespace perlin::screen {
                 RenderCard("skin:alex", &alex.pixels, alex.width, alex.height, true, nullptr, 0, 0, -32.f);
                 state.stamp["default:alex"] = "1";
             }
+        }
+        const auto skinDirPath = fsys::path(clientassets::Directory(paths::DataDir())) / "default-skins";
+        int rank = 2;
+        for (const auto& skin : clientassets::defaultSkins) {
+            ++rank;
+            auto path = (skinDirPath / skin.file).generic_string();
+            std::error_code ec;
+            if (!fsys::is_regular_file(path, ec))
+                continue;
+            add(false, path, label + " (" + skin.name + ")", false);
+            auto& row = rows.back();
+            if (row.width != 64 || row.height != 64) {
+                rows.pop_back();
+                continue;
+            }
+            row.key = "skin:builtin/" + std::string(skin.file);
+            row.defaultRank = rank;
         }
         for (const auto& path : state.skins)
             add(false, path, Stem(path), true);
@@ -727,7 +745,15 @@ namespace perlin::screen {
         const bool add = hit(l.actions[2]);
         if (!p.ready || (!add && !hit(l.actions[1])))
             return;
-        const auto dir = add ? skinDir : paths::DataDir() + "/downloads";
+        if (!add) {
+            if (!state.download) {
+                state.downloadLookup = p.lookup;
+                state.download = platform::DownloadSkin("skin_" + p.username + ".png", p.lookup->png);
+                p.lookupMessage.clear();
+            }
+            return;
+        }
+        const auto& dir = skinDir;
         std::error_code ec;
         fsys::create_directories(dir, ec);
         // A username may also be a reserved device name on Windows.
@@ -737,11 +763,6 @@ namespace perlin::screen {
             path = stem + "_" + std::to_string(i) + ".png";
         if (ec || !file::Write(path, p.lookup->png)) {
             p.lookupMessage = "Could not save PNG";
-            return;
-        }
-        if (!add) {
-            p.lookupMessage = "Saved in downloads";
-            deps.openUrl("file://" + fsys::absolute(dir, ec).generic_string());
             return;
         }
         if (p.pin)
@@ -756,6 +777,35 @@ namespace perlin::screen {
     WardrobeController::Outcome WardrobeController::UpdatePanel(bool rescan) {
         using namespace wardrobe_ui;
         auto& p = state.panel;
+        if (state.download) {
+            using platform::SkinSave;
+            const auto result = state.download->load();
+            if (result != SkinSave::Pending) {
+                auto& message =
+                    p.lookup && p.lookup == state.downloadLookup.lock() ? p.lookupMessage : p.message;
+                switch (result) {
+                case SkinSave::Saved:
+                    message = "PNG saved";
+                    break;
+                case SkinSave::Downloads:
+                    message = "Saved in Downloads/skins";
+                    break;
+                case SkinSave::PrivateDownloads:
+                    message = "Saved in Perlin/Downloads/skins";
+                    break;
+                case SkinSave::Offered:
+                    message = "Use the browser save link";
+                    break;
+                case SkinSave::Failed:
+                    message = "Could not save PNG";
+                    break;
+                default:
+                    break;
+                }
+                state.download.reset();
+                state.downloadLookup.reset();
+            }
+        }
         auto& options = deps.options;
         const Layout l(in.guiW, in.guiH, &p);
         const auto hit = [&](const Rect& r) {
@@ -795,7 +845,7 @@ namespace perlin::screen {
         for (const auto& entry : state.collection) {
             const bool favorite =
                 std::find(p.favorites.begin(), p.favorites.end(), entry.key) != p.favorites.end();
-            const bool slim = entry.builtin ? entry.alex : !entry.cape && SlimOf(entry.path);
+            const bool slim = entry.path.empty() ? entry.defaultRank == 2 : !entry.cape && SlimOf(entry.path);
             const auto it = p.names.find(entry.key);
             const auto& label = it == p.names.end() ? entry.label : it->second;
             if (query.empty()) {
@@ -806,14 +856,17 @@ namespace perlin::screen {
                                       (entry.cape ? " capes"
                                        : slim     ? " skins slim"
                                                   : " skins classic") +
-                                      (entry.BedrockOnly() ? " bedrock only" : " all java") +
+                                      (entry.BedrockOnly() ? " bedrock only"
+                                       : entry.cape        ? " default java"
+                                                           : " all java") +
                                       (favorite ? " favorites" : "") + (entry.path.empty() ? "" : " png ") +
                                       std::to_string(entry.width) + "x" + std::to_string(entry.height)))
                 continue;
             auto& row = v.rows.emplace_back(entry);
             row.label = label;
-            row.selected = entry.builtin ? state.skin.empty() && v.slim == entry.alex
-                                         : entry.path == (entry.cape ? state.cape : state.skin);
+            row.selected = entry.Builtin() && entry.path.empty()
+                               ? state.skin.empty() && v.slim == (entry.defaultRank == 2)
+                               : entry.path == (entry.cape ? state.cape : state.skin);
             row.slim = slim;
             row.favorite = favorite;
         }
@@ -854,9 +907,9 @@ namespace perlin::screen {
             v.hover = v.HitRow(y);
             if (v.hover >= 0) {
                 const auto& row = v.rows[v.hover];
-                v.overStar = !row.NoCape() && in.gx >= v.bar.x - 21 && y - row.y < 20;
-                v.overEdit =
-                    row.Editable() && in.gx >= v.bar.x - 39 && in.gx < v.bar.x - 21 && y - row.y < 20;
+                const int rowY = l.list.y + 2 + row.y - int(p.scroll);
+                v.overStar = !row.NoCape() && hit(l.StarRect(rowY));
+                v.overEdit = row.Editable() && hit(l.EditRect(rowY));
                 v.overName = row.Editable() && hit(l.NameRect(l.list.y + 2 + row.y - int(p.scroll)));
             }
         }
@@ -955,17 +1008,12 @@ namespace perlin::screen {
                 p.ClearResult();
                 p.menu = Menu::Player;
             } else if (hit(l.tools[3]) && v.canDownload) {
-                const auto dir = fsys::path(paths::DataDir()) / "downloads";
-                std::error_code ec;
-                fsys::create_directories(dir, ec);
-                auto target = dir / fsys::path(active->path).filename();
-                for (int i = 2; !ec && fsys::exists(target, ec); ++i)
-                    target = dir / (Stem(active->path) + "_" + std::to_string(i) + ".png");
-                if (!ec && fsys::copy_file(active->path, target, ec)) {
-                    p.message = "Saved in downloads";
-                    deps.openUrl("file://" + fsys::absolute(dir, ec).generic_string());
-                } else
-                    p.message = "Could not save PNG";
+                if (!state.download) {
+                    const auto filename = fsys::path(active->path).filename().u8string();
+                    state.downloadLookup.reset();
+                    state.download = platform::DownloadSkin(std::string(filename.begin(), filename.end()),
+                                                            file::Read(active->path));
+                }
             } else if (hit(l.footer[0]) && v.dirty) {
                 state.skin = options.skin;
                 state.cape = p.baseCape;
@@ -1016,8 +1064,8 @@ namespace perlin::screen {
                     p.capeTarget = row.cape;
                     if (row.cape)
                         p.capeTouched = true;
-                    if (row.builtin)
-                        state.slim[""] = row.alex;
+                    if (row.Builtin() && row.path.empty())
+                        state.slim[""] = row.defaultRank == 2;
                     (row.cape ? state.cape : state.skin) = row.path;
                     state.yaw = row.cape ? 202.f : -27.f;
                     state.pitch = 7;

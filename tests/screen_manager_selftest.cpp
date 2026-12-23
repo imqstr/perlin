@@ -91,7 +91,9 @@ int main() {
         CHECK(DetachOverlaySlot(active, exit));
         CHECK(m.Close(form));
         CHECK(!active.current && exit.current == &visual && !m.AnyCoveringOpen());
-        CHECK(m.Open(chat) && !m.AnyCoveringOpen());
+        CHECK(!m.AnyOpen());
+        CHECK(m.Open(chat) && !m.AnyCoveringOpen() && m.AnyOpen());
+        CHECK(m.Close(chat) && !m.AnyOpen());
         CHECK(std::find(kUiInputSlots.begin(), kUiInputSlots.end(), kSlotExit) == kUiInputSlots.end());
         CHECK(std::find(kUiDrawSlots.begin(), kUiDrawSlots.end(), kSlotExit) != kUiDrawSlots.end());
         ExitVisualLifetime timer;

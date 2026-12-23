@@ -294,7 +294,6 @@ namespace perlin::ui {
         }
         auto page = std::make_unique<Page>();
         page->emPx = emPx;
-        page->version = ++pageVersion;
         // Preserve partial coverage at the contour, but narrow the gray fringe on Five's small strokes.
         const bool sharpen = kind == FontKind::Five && UiExperiments() && emPx <= 40;
         const float scale = stbtt_ScaleForMappingEmToPixels(&impl->info, static_cast<float>(emPx));
@@ -362,8 +361,10 @@ namespace perlin::ui {
         }
         std::lock_guard lock(mutex);
         auto& slot = pages[emPx];
-        if (!slot)
+        if (!slot) {
+            page->version = ++pageVersion;
             slot = std::move(page);
+        }
         return slot.get();
     }
 }

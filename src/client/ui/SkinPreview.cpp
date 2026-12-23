@@ -41,6 +41,33 @@ namespace perlin::ui {
             }
         };
 
+        // Some skins leave the bottom of the head transparent or uniformly zeroed.
+        // Extend the last front-face row across missing pixels before forcing base opacity.
+        // Work on the preview copy only and leave the hat layer untouched.
+        void FillMissingChin(std::vector<unsigned char>& rgba, int size) {
+            const int scale = size / 64;
+            auto pixel = [&](int x, int y) {
+                return rgba.data() + 4 * (y * size + x);
+            };
+            bool blank = true;
+            for (int y = 0; y < 8 * scale && blank; ++y)
+                for (int x = 16 * scale; x < 24 * scale; ++x) {
+                    auto p = pixel(x, y);
+                    if (p[3] && (p[0] || p[1] || p[2])) {
+                        blank = false;
+                        break;
+                    }
+                }
+            for (int x = 0; x < 8 * scale; ++x) {
+                auto edge = pixel(8 * scale + x, 16 * scale - 1);
+                for (int y = 0; y < 8 * scale; ++y) {
+                    auto p = pixel(16 * scale + x, y);
+                    if (!p[3] || blank)
+                        std::copy_n(edge, 4, p);
+                }
+            }
+        }
+
         bool Intersect(const Box& b, const float* o, const float* dir, float& tNear, int& axis, int& sign) {
             float t0 = -1e9f, t1 = 1e9f;
             int a = -1, s = 0;
@@ -121,6 +148,8 @@ namespace perlin::ui {
             return out;
         std::vector<unsigned char> validated = *view.skin;
         ValidateSkinAlpha(validated, view.skinW, view.skinH, false);
+        if (view.studioLighting && view.skinW == view.skinH && (view.skinW == 64 || view.skinW == 128))
+            FillMissingChin(validated, view.skinW);
         const Sampler skin{&validated, view.skinW, view.skinH, static_cast<float>(view.skinW) / 64.0f,
                            static_cast<float>(view.skinH) / 64.0f};
         const bool haveCape =

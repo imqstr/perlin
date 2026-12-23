@@ -30,7 +30,9 @@ namespace perlin::screen::wardrobe_ui {
         };
         auto button = [&](Rect r, std::string id, std::string label, bool off = false,
                           bool selected = false) {
-            kit::Button(b, id, r.x, r.y, r.w, kit::Plain(Fit(label, r.w - 6)), off);
+            auto& node = kit::Button(b, id, r.x, r.y, r.w, kit::Plain(Fit(label, r.w - 6)), off);
+            if (id == "tool0" || id == "confirm")
+                node.cls += " danger";
             if (selected) {
                 for (int i : {0, 1}) {
                     kit::Rect(b, r.x, r.y + i * (r.h - 1), r.w, 1, "#ffffff", "7");
@@ -124,8 +126,8 @@ namespace perlin::screen::wardrobe_ui {
                 Text(b, tx, mid - 11, width - tx - (row.Editable() ? 40 : 23), row.label);
             if (row.Editable()) {
                 if (v.hover == i && v.overEdit)
-                    kit::Rect(b, width - 38, y + 2, 16, 15, "#ffffff30");
-                kit::Image(b, width - 36, y + 3, 12, 12, "mchead:ward:tab7");
+                    kit::Rect(b, width - 38, l.IconY(y) - 2, 16, 16, "#ffffff30");
+                kit::Image(b, width - 36, l.IconY(y), 12, 12, "mchead:ward:tab7");
             }
             kit::Rect(b, tx, mid, width - tx - 7, 1, "#ffffff29");
             std::string resolution =
@@ -137,8 +139,9 @@ namespace perlin::screen::wardrobe_ui {
                  "#b9bdc6");
             Text(b, width - 56, mid + 4, 49, resolution, "#d7d9df", false, true);
             if (v.hover == i && v.overStar)
-                kit::Rect(b, width - 20, y + 2, 16, 14, "#ffffff20");
-            kit::Image(b, width - 18, y + 3, 12, 12, row.favorite ? "mchead:ward:gold" : "mchead:ward:gray");
+                kit::Rect(b, width - 20, l.IconY(y) - 2, 16, 16, "#ffffff20");
+            kit::Image(b, width - 18, l.IconY(y), 12, 12,
+                       row.favorite ? "mchead:ward:gold" : "mchead:ward:gray");
         }
         b.End();
         if (v.bar.maxScroll > 0)
@@ -227,9 +230,6 @@ namespace perlin::screen::wardrobe_ui {
                 button(l.editStar, "favorite", p.editFavorite ? "Favorite: On" : "Favorite: Off");
                 if (p.editModel)
                     button(l.editArms, "editArms", std::string("Arm Model: ") + models[p.armChoice]);
-                else
-                    Text(b, l.editArms.x + 2, l.editArms.y + 6, l.editArms.w - 4,
-                         "Display names are local to Perlin.", "#b9bdc6");
                 button(l.actions[1], "resetName", "Reset Name");
                 button(l.actions[2], "save", "Save");
             } else if (player) {

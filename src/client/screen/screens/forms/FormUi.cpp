@@ -496,7 +496,7 @@ namespace perlin::ui {
         gImageVersion++;
     }
 
-    void FormUi::Warm(const std::vector<std::string>& packDirs) {
+    void FormUi::Warm(const std::vector<std::string>& packDirs, int scale) {
         if (ServerPacks::Instance().Mounting())
             return;
         const std::string wanted = WarmKey(packDirs);
@@ -520,17 +520,8 @@ namespace perlin::ui {
         for (size_t i = packDirs.size(); i-- > 0;)
             roots.push_back(packDirs[i] + "/ui");
         const std::string data = paths::DataDir();
-        if (const std::string packUi = ExtractPackUi(data, "pack_ui_form"); !packUi.empty())
-            roots.push_back(packUi + "/ui");
-        roots.push_back(data + "/ui");
-        roots.push_back(data + "/ui_defaults");
-        roots.push_back(UiAssets::Instance().VanillaRoot() + "/ui");
-        {
-
-            std::error_code ec;
-            std::filesystem::remove(data + "/ui_defaults/perlin_form.json", ec);
-        }
-        worker = std::thread([this, roots]() {
+        const auto vanilla = UiAssets::Instance().VanillaRoot();
+        worker = std::thread([this, roots = std::move(roots), data, vanilla, scale]() mutable {
             const auto warmStart = std::chrono::steady_clock::now();
             const auto elapsed = [&] {
                 return std::round(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
@@ -539,6 +530,17 @@ namespace perlin::ui {
                                   10.0) /
                        10.0;
             };
+            // Keep pack traversal, extraction and first-use font rasterization off the render thread.
+            if (const auto packUi = ExtractPackUi(data, "pack_ui_form"); !packUi.empty())
+                roots.push_back(packUi + "/ui");
+            roots.push_back(data + "/ui");
+            roots.push_back(data + "/ui_defaults");
+            roots.push_back(vanilla + "/ui");
+            std::error_code ec;
+            std::filesystem::remove(data + "/ui_defaults/perlin_form.json", ec);
+            auto& font = TenFont::Instance();
+            if (font.Load())
+                font.PageFor(static_cast<int>(font.Em(1)) * std::clamp(scale, 1, 16));
             library.SetRoots(roots);
             tree.reset();
             modalTree.reset();

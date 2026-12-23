@@ -131,7 +131,7 @@ namespace perlin::screen {
         };
         if (now - lastWarm > std::chrono::seconds(2)) {
             lastWarm = now;
-            ui.Warm(host.serverPackDirectories());
+            ui.Warm(host.serverPackDirectories(), hud.OverlayScale());
         }
         if (live && live->TakeFormClosed() && IsOpen() && !ddui)
             beginClose();
@@ -182,6 +182,8 @@ namespace perlin::screen {
         if (IsOpen() && !ddui && !engine && ui.Ready() && !engineFailed)
             engine = true;
 
+        bool opening = false;
+        auto parsedAt = now;
         if (!IsOpen()) {
             if (host.screens.IsOpen(Id::Death) || host.screens.IsOpen(Id::Inventory) ||
                 host.screens.IsOpen(Id::Pause) || host.chat.IsOpen()) {
@@ -222,6 +224,8 @@ namespace perlin::screen {
                 return;
             }
 
+            opening = true;
+            parsedAt = std::chrono::steady_clock::now();
             // A replacement form never waits for the old form's exit animation.
             closing = false;
             hud.Overlay().ClearExitOverlay();
@@ -241,7 +245,7 @@ namespace perlin::screen {
                     if (const std::string name = FormDumpName(model.title); !name.empty())
                         DumpGenerated("forms/" + name + ".json", sf.json);
                 }
-                ui.Warm(host.serverPackDirectories());
+                ui.Warm(host.serverPackDirectories(), hud.OverlayScale());
                 // Warm is asynchronous; never block the game thread on pack compilation.
             }
             closing = false;
@@ -356,6 +360,7 @@ namespace perlin::screen {
             this->signature.clear();
             lastAnim = now;
         }
+        const auto layoutAt = opening ? std::chrono::steady_clock::now() : now;
         const bool same = !signature.empty() && stamp == lastFormStamp && hud.Overlay().HasOverlay();
         if (!same || scroll != presentedScroll) {
             presentedScroll = scroll;
@@ -402,10 +407,22 @@ namespace perlin::screen {
                 return;
             }
         }
+        const auto uploadAt = opening ? std::chrono::steady_clock::now() : now;
         mouseX = gui.ToGui(host.input.MouseX());
         mouseY = gui.ToGui(host.input.MouseY());
         hud.Overlay().MouseMove(mouseX, mouseY);
         hud.UpdateOverlay(fbW, fbH, host.options.guiScale);
+        if (opening) {
+            const auto end = std::chrono::steady_clock::now();
+            if (end - now > std::chrono::milliseconds(16)) {
+                const auto ms = [](auto duration) {
+                    return std::chrono::duration<double, std::milli>(duration).count();
+                };
+                Log("form", "slow open {}: receive/parse {} ms, setup {} ms, layout {} ms, overlay {} ms",
+                    model.id, ms(parsedAt - now), ms(layoutAt - parsedAt), ms(uploadAt - layoutAt),
+                    ms(end - uploadAt));
+            }
+        }
 
         if (!down) {
             dragSlider = -1;

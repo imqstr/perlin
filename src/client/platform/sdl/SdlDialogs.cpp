@@ -1,3 +1,5 @@
+#include "client/platform/SkinDownload.hpp"
+#include "util/Paths.hpp"
 #include "client/systems/config/UiExperiments.hpp"
 #include "client/platform/sdl/AppPlatform_SDL.hpp"
 #include "util/Log.hpp"
@@ -10,7 +12,6 @@
 
 #if defined(PERLIN_MOBILE) || defined(__EMSCRIPTEN__)
 #include "client/platform/sdl/MobileImport.hpp"
-#include "util/Paths.hpp"
 #include <filesystem>
 #endif
 #if defined(__ANDROID__)
@@ -413,4 +414,94 @@ bool AppPlatform_SDL::ConfirmDialog(const std::string& title, const std::string&
         return false;
     return pressed == confirm;
 #endif
+}
+
+namespace perlin::platform {
+    namespace {
+        struct SkinExport {
+            std::string name, png;
+            SkinResult result;
+
+            void Fallback() const {
+                namespace fs = std::filesystem;
+                const auto leaf = fs::path(std::u8string(name.begin(), name.end()));
+                if (const char* folder = SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS); folder && *folder) {
+                    const std::string path(folder);
+                    if (SaveSkinCopy(fs::path(std::u8string(path.begin(), path.end())), leaf, png)) {
+                        *result = SkinSave::Downloads;
+                        return;
+                    }
+                }
+                *result = SaveSkinCopy(fs::path(paths::DataDir()) / "Downloads", leaf, png)
+                              ? SkinSave::PrivateDownloads
+                              : SkinSave::Failed;
+            }
+        };
+
+#if !defined(__EMSCRIPTEN__) && !defined(PERLIN_IOS) && !defined(PERLIN_UWP)
+        void SDLCALL SkinChosen(void* context, const char* const* files, int) {
+            std::unique_ptr<SkinExport> request(static_cast<SkinExport*>(context));
+            if (!files) {
+                request->Fallback();
+                return;
+            }
+            if (!files[0]) {
+                *request->result = SkinSave::Cancelled;
+                return;
+            }
+            std::string target(files[0]);
+            // Android returns a content URI. Its provider owns the name and extension.
+            if (!target.starts_with("content://")) {
+                if (!std::filesystem::path(std::u8string(target.begin(), target.end())).has_extension()) {
+                    target += ".png";
+                    // The picker could not confirm an overwrite of the amended path.
+                    if (SDL_GetPathInfo(target.c_str(), nullptr)) {
+                        *request->result = SkinSave::Failed;
+                        return;
+                    }
+                }
+            }
+            *request->result = SDL_SaveFile(target.c_str(), request->png.data(), request->png.size())
+                                   ? SkinSave::Saved
+                                   : SkinSave::Failed;
+        }
+#endif
+
+        void SDLCALL ShowSkinSave(void* context) {
+            auto* request = static_cast<SkinExport*>(context);
+#if defined(__EMSCRIPTEN__)
+            OfferDownload(request->name, request->png.data(), request->png.size());
+            *request->result = SkinSave::Offered;
+            delete request;
+#elif defined(PERLIN_IOS)
+            ios::ExportSkin(request->name, request->png, [request](int status) {
+                if (status < 0)
+                    request->Fallback();
+                else
+                    *request->result = status ? SkinSave::Saved : SkinSave::Cancelled;
+                delete request;
+            });
+#elif defined(PERLIN_UWP)
+            request->Fallback();
+            delete request;
+#else
+            static const SDL_DialogFileFilter images[] = {{"PNG image", "png"}};
+            SDL_ShowSaveFileDialog(SkinChosen, request, nullptr, images, 1, request->name.c_str());
+#endif
+        }
+    }
+
+    SkinResult DownloadSkin(std::string name, std::string png) {
+        auto result = std::make_shared<std::atomic<SkinSave>>(SkinSave::Pending);
+        if (png.empty()) {
+            *result = SkinSave::Failed;
+            return result;
+        }
+        auto* request = new SkinExport{std::move(name), std::move(png), result};
+        if (!SDL_RunOnMainThread(ShowSkinSave, request, false)) {
+            request->Fallback();
+            delete request;
+        }
+        return result;
+    }
 }

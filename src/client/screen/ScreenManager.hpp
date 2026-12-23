@@ -31,6 +31,7 @@ namespace perlin::screen {
 
         bool IsOpen(Id id) const;
         bool AnyOpen(std::initializer_list<Id> ids) const;
+        bool AnyOpen() const;
         bool AnyCoveringOpen() const;
         Screen* Find(Id id) const;
 

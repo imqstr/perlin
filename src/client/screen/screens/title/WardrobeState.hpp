@@ -1,5 +1,6 @@
 #pragma once
 #include "WardrobePanel.hpp"
+#include "client/platform/SkinDownload.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 
 #include <memory>
@@ -31,6 +32,8 @@ namespace perlin::screen {
     struct WardrobeState {
         std::shared_ptr<JavaWardrobe> java;
         wardrobe_ui::Panel panel;
+        platform::SkinResult download;
+        std::weak_ptr<wardrobe_ui::Lookup> downloadLookup;
         std::vector<wardrobe_ui::Row> collection;
         std::string imported;
         int line = 0;

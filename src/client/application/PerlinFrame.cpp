@@ -432,7 +432,11 @@ namespace perlin {
             frame::ProfileScope p(frame::Profiler::Prep);
             hudScreen.FillFrameHud(f);
             debugOverlay.HandleKeys(f, loop->previewLevel.get());
-            debugOverlay.Fill(hudState, f.live, f.live ? &f.live->NetLevel() : loop->previewLevel.get());
+            // Chat and other non-covering screens also take precedence over F3.
+            hudState.debug = false;
+            if (debugOverlay.state.on && !screens.AnyOpen() && !WorldCovered() &&
+                !pause.optionsUi.touchEditing && !replayStudio.EditorVisible())
+                debugOverlay.Fill(hudState, f.live, f.live ? &f.live->NetLevel() : loop->previewLevel.get());
             if (PERLIN_ENV("PERLIN_PREVIEW_BORDERS"))
                 debugOverlay.state.chunkBorders = true;
             if (PERLIN_ENV("PERLIN_PREVIEW_SUBTITLES")) {

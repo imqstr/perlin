@@ -113,9 +113,11 @@ namespace perlin::screen::wardrobe_ui {
             int dw = std::min(270, width), dh = std::min(143, h - 8);
             if (panel && panel->menu == Menu::Player && !panel->ready)
                 dh = panel->lookupMessage.empty() ? 80 : 98;
+            if (panel && panel->menu == Menu::Edit)
+                dh = std::min(dh, panel->editModel ? 134 : 108);
             dialog = {(w - dw) / 2, (h - dh) / 2, dw, dh};
             input = {dialog.x + 8, dialog.y + 26, dw - 72, 20};
-            star = {dialog.x + dw - 30, dialog.y + 54, 20, 20};
+            star = {dialog.x + dw - 30, dialog.y + 57, 20, 20};
             for (int i = 0; i < 4; ++i)
                 tools[i] = {m + left - 20 - (3 - i) * 23, top + 24, 20, 20};
             editField = {dialog.x + 8, dialog.y + 26, dw - 16, 20};
@@ -137,6 +139,16 @@ namespace perlin::screen::wardrobe_ui {
             thumb = std::clamp(h / 10, 20, 46);
             rowHeight = std::max(34, thumb + 8);
         }
+        // Mirror the resolution line across the divider. Keep hit boxes with the icons.
+        int IconY(int rowY) const {
+            return rowY + (rowHeight - 3) / 2 - 14;
+        }
+        Rect StarRect(int rowY) const {
+            return {list.x + list.w - 28, IconY(rowY) - 2, 18, 16};
+        }
+        Rect EditRect(int rowY) const {
+            return {list.x + list.w - 46, IconY(rowY) - 2, 18, 16};
+        }
         Rect NameRect(int rowY) const {
             return {list.x + thumb + 9, rowY + (rowHeight - 3) / 2 - 14, list.w - thumb - 57, 14};
         }
@@ -156,9 +168,13 @@ namespace perlin::screen::wardrobe_ui {
         bool cape = false, slim = false, selected = false, favorite = false, local = false;
         std::string heading;
         int extent = 0;
-        bool builtin = false, alex = false;
+        // Zero for user entries. Default ranks are independent of the active sort.
+        int defaultRank = 0;
+        bool Builtin() const {
+            return defaultRank != 0;
+        }
         bool Editable() const {
-            return !builtin && !path.empty();
+            return !Builtin() && !path.empty();
         }
         bool NoCape() const {
             return cape && path.empty();
@@ -170,14 +186,14 @@ namespace perlin::screen::wardrobe_ui {
     inline bool Before(const Row& a, const Row& b, Sort order) {
         if (a.cape != b.cape)
             return !a.cape;
-        if (a.builtin != b.builtin)
-            return !a.builtin;
-        if (a.builtin)
-            return !a.alex && b.alex;
+        if (a.Builtin() != b.Builtin())
+            return !a.Builtin();
+        if (a.Builtin())
+            return a.defaultRank < b.defaultRank;
         if (a.path.empty() != b.path.empty())
             return a.path.empty();
         if (a.BedrockOnly() != b.BedrockOnly())
-            return !a.BedrockOnly();
+            return a.cape ? a.BedrockOnly() : !a.BedrockOnly();
         if (order == Sort::Recent && a.modified != b.modified)
             return a.modified > b.modified;
         if (order == Sort::Resolution && a.width != b.width)
@@ -202,10 +218,13 @@ namespace perlin::screen::wardrobe_ui {
                 row.heading.clear();
                 if (!row.NoCape() &&
                     (!previous || previous->NoCape() || previous->cape != row.cape ||
-                     previous->builtin != row.builtin || previous->BedrockOnly() != row.BedrockOnly())) {
+                     previous->Builtin() != row.Builtin() || previous->BedrockOnly() != row.BedrockOnly())) {
                     if (mixed)
                         row.heading = row.cape ? "Capes - " : "Skins - ";
-                    row.heading += row.builtin ? "Defaults" : row.BedrockOnly() ? "Bedrock Only" : "ALL";
+                    row.heading += row.Builtin()       ? "Defaults"
+                                   : row.BedrockOnly() ? "Bedrock Only"
+                                   : row.cape          ? "Default"
+                                                       : "ALL";
                     height += 17;
                 }
                 row.y = height;
