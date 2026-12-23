@@ -183,6 +183,7 @@ namespace perlin::ui {
             double age = 0;
         };
         std::vector<RawChatMessage> rawChat;
+        bool aimsAtEntity = false;
         struct TabEntry {
             std::string name;
             std::string headKey;

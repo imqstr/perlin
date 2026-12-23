@@ -430,6 +430,7 @@ namespace perlin::screen {
         if (!live)
             return;
         FillHudVitals(s, *live);
+        s.aimsAtEntity = aimHit && aimHit->kind == AimHit::Kind::Entity;
         ui::SetTooltipJavaProtocol(live->gameEdition() == SessionEdition::Java ? live->ServerProtocol() : 0);
         const bool attackIndicator =
             live->IsJava1122() || (live->gameEdition() == SessionEdition::Java &&

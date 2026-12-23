@@ -34,6 +34,9 @@ int main() {
     check(data.CollectionValue("scoreboard_players", 0, "#player_name_sidebar", value) &&
           value.StringOrEmpty() == "ping");
     check(!data.CollectionValue("scoreboard_players", 1, "#player_name_sidebar", value));
+    check(data.Global("#helper_description", value) && value.StringOrEmpty().empty());
+    state.aimsAtEntity = true;
+    check(data.Global("#helper_description", value) && value.StringOrEmpty() == "hudScreen.tooltip.hit");
     check(data.Global("#title_alpha", value) && value.NumberOr() == state.titleAlpha);
     check(data.Global("#hud_title_text_string", value) && value.StringOrEmpty() == state.title);
     check(data.Global("#hud_subtitle_text_string", value) && value.StringOrEmpty() == state.subtitle);

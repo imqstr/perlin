@@ -221,8 +221,10 @@ namespace perlin::ui {
             return true;
         };
 
-        if (name == "#hud_visible"sv)
+        if (name == "#hud_visible"sv || name == "#show_cursor"sv)
             return set(B(hud));
+        if (name == "#helper_description"sv)
+            return set(json::Value(s.aimsAtEntity ? "hudScreen.tooltip.hit" : ""));
         if (name == "#hud_visible_centered"sv || name == "#hud_visible_centered_gui_elements"sv)
             return set(B(hud));
         if (name == "#hud_visible_centered_touch"sv || name == "#hud_visible_not_centered"sv ||
@@ -654,6 +656,7 @@ namespace perlin::ui {
         mixf(s.guiH);
         mix(s.chatOpen);
         mix(s.tabOpen);
+        mix(s.aimsAtEntity);
         if (s.tabOpen) {
             mix(s.javaTab);
             mixs(s.tabHeader);

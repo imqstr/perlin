@@ -564,8 +564,7 @@ namespace perlin::ui {
         DropLayouts();
         std::vector<std::string> roots;
         const std::string data = paths::DataDir();
-        if (const std::string packUi = ExtractPackUi(data, "pack_ui_chest"); !packUi.empty())
-            roots.push_back(packUi + "/ui");
+        std::ranges::copy(ExtractPackUi(data, "pack_ui_chest"), std::back_inserter(roots));
         for (size_t i = packDirs.size(); i-- > 0;)
             roots.push_back(packDirs[i] + "/ui");
         roots.push_back(data + "/ui");

@@ -147,15 +147,16 @@ namespace perlin {
             TexturePack::Match crossMatch{};
             Texture cross, track, fill, ready, bedrock;
             const std::string javaAssets = clientassets::Directory(paths::DataDir()) + "/";
+            Texture icons;
             if (loadOverride("textures/ui/cross_hair.png", cross, &crossMatch)) {
                 bedrock = cross;
+            } else if (loadOverride("textures/gui/icons.png", icons)) {
+                cross = bedrock = ui::BedrockCursorFromIcons(icons);
             } else {
                 LoadTexture(javaAssets + "crosshair.png", cross);
-                if (!LoadTexture(root + "textures/ui/cross_hair.png", bedrock) || bedrock.width <= 0) {
-                    Texture icons;
-                    if (LoadTexture(root + "textures/gui/icons.png", icons))
-                        bedrock = ui::BedrockCursorFromIcons(icons);
-                }
+                if ((!LoadTexture(root + "textures/ui/cross_hair.png", bedrock) || bedrock.width <= 0) &&
+                    LoadTexture(root + "textures/gui/icons.png", icons))
+                    bedrock = ui::BedrockCursorFromIcons(icons);
             }
             if (!loadOverride("textures/ui/attack_track.png", track))
                 LoadTexture(javaAssets + "attack_track.png", track);

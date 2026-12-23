@@ -39,21 +39,6 @@ namespace perlin::ui {
         }
     }
 
-    Texture BedrockCursorFromIcons(const Texture& icons) {
-        if (!Usable(icons) || icons.width < kBedrockCrosshairSize)
-            return {};
-        const int size = icons.width / 16;
-        if (size > icons.height)
-            return {};
-        Texture cursor;
-        cursor.width = cursor.height = size;
-        cursor.pixels.resize(size_t(size) * size * 4);
-        for (int y = 0; y < size; ++y)
-            std::copy_n(icons.pixels.data() + size_t(y) * icons.width * 4, size * 4,
-                        cursor.pixels.data() + size_t(y) * size * 4);
-        return cursor;
-    }
-
     CursorLayers BedrockCursorLayers(float centerX, float centerY, int scale) {
         constexpr float half = kBedrockCrosshairSize / 2.f;
         const float size = kBedrockCrosshairSize * scale;
@@ -72,10 +57,9 @@ namespace perlin::ui {
                         const Texture& ready, const Texture& bedrock) {
         // Java's crosshair is a 9-pixel plus on a transparent 15x15 sprite.
         static constexpr std::string_view vanilla[] = {
-            "...............", "...............", "...............", ".......#.......",
-            ".......#.......", ".......#.......", ".......#.......", "...#########...",
-            ".......#.......", ".......#.......", ".......#.......", ".......#.......",
-            "...............", "...............", "...............",
+            "...............", "...............", "...............", ".......#.......", ".......#.......",
+            ".......#.......", ".......#.......", "...#########...", ".......#.......", ".......#.......",
+            ".......#.......", ".......#.......", "...............", "...............", "...............",
         };
         static constexpr std::string_view outline[] = {
             "...#............",
@@ -134,12 +118,17 @@ namespace perlin::ui {
             result.quads[result.count++] = {
                 attackX, attackY, attackW, attackH, 1.f, 24.f / kAtlasHeight, 40.f / kAtlasHeight};
         } else {
-            result.quads[result.count++] = {attackX, attackY, attackW, attackH / 4, 1.f,
-                                            16.f / kAtlasHeight, 20.f / kAtlasHeight};
+            result.quads[result.count++] = {
+                attackX, attackY, attackW, attackH / 4, 1.f, 16.f / kAtlasHeight, 20.f / kAtlasHeight};
             if (attack > 0) {
                 const float fraction = std::min(attack, kAttackSize) / static_cast<float>(kAttackSize);
-                result.quads[result.count++] = {attackX, attackY, attackW * fraction, attackH / 4, fraction,
-                                                20.f / kAtlasHeight, 24.f / kAtlasHeight};
+                result.quads[result.count++] = {attackX,
+                                                attackY,
+                                                attackW * fraction,
+                                                attackH / 4,
+                                                fraction,
+                                                20.f / kAtlasHeight,
+                                                24.f / kAtlasHeight};
             }
         }
         return result;

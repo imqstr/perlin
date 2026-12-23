@@ -11,6 +11,8 @@
 #include <future>
 #include <memory>
 #include <string>
+#include <glm/vec2.hpp>
+#include <optional>
 #include <unordered_map>
 
 namespace perlin {
@@ -19,7 +21,8 @@ namespace perlin {
 }
 
 namespace perlin::ui {
-    std::string ExtractPackUi(const std::string& dataDir, const std::string& folder = "pack_ui");
+    // The ui folders of the active texture packs, the top pack first.
+    std::vector<std::string> ExtractPackUi(const std::string& dataDir, const std::string& folder);
 
     class Hud {
     public:
@@ -42,10 +45,11 @@ namespace perlin::ui {
 
         bool Cursor(bool java, int attack, CursorLayers& layers) const {
             float dx = 0, dy = 0;
-            if (!cursorValid || !FilterHudElement("cursor_renderer", dx, dy))
+            const auto& center = hudCursor ? hudCursor : screenCursor;
+            if (!center || !FilterHudElement("cursor_renderer", dx, dy))
                 return false;
             if (!java) {
-                layers = BedrockCursorLayers(cursorCenterX + dx, cursorCenterY + dy, scale);
+                layers = BedrockCursorLayers(center->x + dx, center->y + dy, scale);
                 return true;
             }
             const float centerX = guiW * 0.5f + dx, centerY = guiH * 0.5f + dy;
@@ -123,8 +127,9 @@ namespace perlin::ui {
         SceneEmitter emitter;
         std::unique_ptr<Node> crosshairTree;
         SceneEmitter cursorEmitter;
-        bool cursorValid = false;
-        float cursorCenterX = 0, cursorCenterY = 0;
+        bool cursorStale = true;
+        // Packs move the crosshair from its own screen into the HUD, or leave it out to draw another.
+        std::optional<glm::vec2> screenCursor, hudCursor;
         HudState state;
         std::unique_ptr<HudData> data;
         UiServices services;

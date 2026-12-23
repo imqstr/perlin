@@ -165,8 +165,8 @@ namespace perlin::ui {
                 const std::string shown = e.value.empty() && !focused ? "\xC2\xA7"
                                                                         "8" +
                                                                             e.placeholder
-                                          : focused ? TextFieldPlain(e.value, true)
-                                                    : e.value;
+                                          : focused                   ? TextFieldPlain(e.value, true)
+                                                                      : e.value;
                 return e.text.empty() ? shown : e.text + ": " + shown;
             }
             default:
@@ -523,8 +523,7 @@ namespace perlin::ui {
                        10.0;
             };
             // Keep pack traversal, extraction and first-use font rasterization off the render thread.
-            if (const auto packUi = ExtractPackUi(data, "pack_ui_form"); !packUi.empty())
-                roots.push_back(packUi + "/ui");
+            std::ranges::copy(ExtractPackUi(data, "pack_ui_form"), std::back_inserter(roots));
             roots.push_back(data + "/ui");
             roots.push_back(data + "/ui_defaults");
             roots.push_back(vanilla + "/ui");

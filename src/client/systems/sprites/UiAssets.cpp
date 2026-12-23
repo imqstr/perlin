@@ -2,6 +2,7 @@
 #include "client/systems/sprites/PackFileLookup.hpp"
 #include "client/systems/model/DialFrames.hpp"
 #include "client/systems/sprites/UiAssets.hpp"
+#include "client/systems/sprites/IconCursor.hpp"
 #include "client/systems/sprites/ItemDisplay.hpp"
 #include "client/systems/sprites/SpecialItemModels.hpp"
 #include "client/systems/attachable/Geometry.hpp"
@@ -222,7 +223,13 @@ namespace perlin::ui {
             for (const auto& name : candidates)
                 if (LoadTexture(root + "/" + name, out))
                     return true;
-        return false;
+        // The game keeps its crosshair in the corner of the icon sheet.
+        Texture icons;
+        if (!rel.starts_with("textures/ui/cross_hair") ||
+            !FindImage("textures/gui/icons", icons, includeVanilla))
+            return false;
+        out = ui::BedrockCursorFromIcons(icons);
+        return out.width > 0;
     }
 
     bool UiAssets::FindImageSize(const std::string& rel, int& w, int& h) const {
@@ -245,6 +252,11 @@ namespace perlin::ui {
             for (const auto& name : candidates)
                 if (ProbeTextureSize(root + "/" + name, w, h))
                     return true;
+        if (Texture cursor; rel.starts_with("textures/ui/cross_hair") && FindImage(rel, cursor)) {
+            w = cursor.width;
+            h = cursor.height;
+            return true;
+        }
         w = h = 0;
         return false;
     }

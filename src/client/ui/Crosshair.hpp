@@ -1,5 +1,7 @@
 #pragma once
 
+#include "client/systems/sprites/IconCursor.hpp"
+
 #include <array>
 #include <cmath>
 
@@ -26,7 +28,6 @@ namespace perlin::ui {
 
     Texture CursorAtlas(const Texture& cursor, const Texture& track, const Texture& fill,
                         const Texture& ready, const Texture& bedrock);
-    Texture BedrockCursorFromIcons(const Texture& icons);
     CursorLayers BedrockCursorLayers(float centerX, float centerY, int scale);
     int AttackIndicator(float strength, bool slowAttack, bool livingTarget);
     CursorLayers BuildCursorLayers(float x, float y, float w, float h, int attack, float attackX,

@@ -85,28 +85,26 @@ namespace perlin::ui {
         }
     }
 
-    std::string ExtractPackUi(const std::string& dataDir, const std::string& folder) {
-        TexturePack& tp = TexturePack::Instance();
+    std::vector<std::string> ExtractPackUi(const std::string& dataDir, const std::string& folder) {
+        const TexturePack& pack = TexturePack::Instance();
         const fs::path root = fs::path(dataDir) / "cache" / folder;
         std::error_code ec;
         fs::remove_all(root, ec);
-        if (!tp.Active())
-            return {};
-        const std::vector<std::string> files = tp.ListFiles("ui", ".json");
-        bool any = false;
-        for (const std::string& rel : files) {
-            const std::vector<std::string> layers = tp.ReadTextLayers(rel);
-            if (layers.empty())
-                continue;
-            const fs::path out = root / rel;
-            fs::create_directories(out.parent_path(), ec);
-            std::ofstream f(out, std::ios::binary | std::ios::trunc);
-            if (!f)
-                continue;
-            f << layers.front();
-            any = true;
+        std::vector<std::string> roots;
+        if (!pack.Active())
+            return roots;
+        for (const std::string& rel : pack.ListFiles("ui", ".json")) {
+            const std::vector<std::string> layers = pack.ReadTextLayers(rel);
+            for (size_t i = 0; i < layers.size(); ++i) {
+                const fs::path layer = root / std::to_string(i);
+                if (i == roots.size())
+                    roots.push_back((layer / "ui").string());
+                const fs::path out = layer / rel;
+                fs::create_directories(out.parent_path(), ec);
+                std::ofstream(out, std::ios::binary | std::ios::trunc) << layers[i];
+            }
         }
-        return any ? root.string() : std::string();
+        return roots;
     }
 
     struct Hud::Prepared {
@@ -170,6 +168,9 @@ namespace perlin::ui {
         };
         data = std::make_unique<HudData>(state);
         RegisterHudRenderers(emitter, state, services);
+        emitter.Register("cursor_renderer", [this](const LNode& n, SceneWriter&) {
+            hudCursor = {n.ax + n.w * 0.5f, n.ay + n.h * 0.5f};
+        });
         const bool built = Rebuild();
         return built || allowEmpty;
     }
@@ -182,7 +183,8 @@ namespace perlin::ui {
         state = HudState{};
         lastSignature = lastIncomingSignature = 0;
         lastEmitDigest = 0;
-        cursorValid = false;
+        cursorStale = true;
+        hudCursor.reset();
         lastItemNameSerial = 0;
         // A pending file probe still owns a reference to the published library.
         // Leave it running when keeping that library. PollRebuild will consume it.
@@ -269,9 +271,8 @@ namespace perlin::ui {
             roots.push_back(ready->server[i] + "/ui");
         // Never overwrite files which the currently published library might
         // lazily read. Alternate two extraction roots, one per snapshot.
-        const auto packUi = ExtractPackUi(data, slot ? "pack_ui_hud_1" : "pack_ui_hud_0");
-        if (!packUi.empty())
-            roots.push_back(packUi + "/ui");
+        std::ranges::copy(ExtractPackUi(data, slot ? "pack_ui_hud_1" : "pack_ui_hud_0"),
+                          std::back_inserter(roots));
         const double extractMs = stage();
         roots.push_back(data + "/ui");
         roots.push_back(data + "/ui_defaults");
@@ -392,11 +393,9 @@ namespace perlin::ui {
         if (!ready->glyphs.empty())
             Log("ui", "glyph pages: {} loaded", ready->glyphs.size());
         cursorEmitter.Register("cursor_renderer", [this](const LNode& n, SceneWriter&) {
-            cursorCenterX = n.ax + n.w * 0.5f;
-            cursorCenterY = n.ay + n.h * 0.5f;
-            cursorValid = true;
+            screenCursor = {n.ax + n.w * 0.5f, n.ay + n.h * 0.5f};
         });
-        cursorValid = false;
+        cursorStale = true;
         lastSignature = 0;
         lastEmitDigest = 0;
         animCache.clear();
@@ -517,17 +516,17 @@ namespace perlin::ui {
         rebuilt = PollRebuild();
         if (!tree)
             return scale;
-        if (crosshairTree && (!cursorValid || resized || rebuilt)) {
-            cursorValid = false;
-            UiServices crossServices = services;
-            crossServices.anim = nullptr;
-            auto crossEvaluated = EvaluateTree(*crosshairTree, *data, crossServices, guiW, guiH);
-            cursorEmitter.Emit(*crossEvaluated, guiW, guiH);
-        }
-        if (!cursorValid) {
-            cursorCenterX = guiW * 0.5f;
-            cursorCenterY = guiH * 0.5f;
-            cursorValid = true;
+        if (cursorStale || resized || rebuilt) {
+            cursorStale = false;
+            screenCursor.reset();
+            if (crosshairTree) {
+                UiServices crossServices = services;
+                crossServices.anim = nullptr;
+                auto crossEvaluated = EvaluateTree(*crosshairTree, *data, crossServices, guiW, guiH);
+                cursorEmitter.Emit(*crossEvaluated, guiW, guiH);
+            } else {
+                screenCursor = {guiW * 0.5f, guiH * 0.5f};
+            }
         }
 
         animHost.now = now;
@@ -590,6 +589,7 @@ namespace perlin::ui {
             }
             lastEmitDigest = digest;
             lastEmitSignature = signature;
+            hudCursor.reset();
             document = emitter.Emit(*evaluated, guiW, guiH);
             AppendScreenAnimation(state, document);
             document.scene.opacityPercent = state.hudOpacity;

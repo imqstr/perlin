@@ -14,6 +14,7 @@
 #include "client/systems/sprites/UiAssets.hpp"
 #include "util/Paths.hpp"
 
+#include <iterator>
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -238,8 +239,7 @@ namespace perlin::ui {
         std::vector<std::string> roots;
         for (size_t i = serverPackDirs.size(); i-- > 0;)
             roots.push_back(serverPackDirs[i] + "/ui");
-        if (const std::string packUi = ExtractPackUi(data, "pack_ui_screens"); !packUi.empty())
-            roots.push_back(packUi + "/ui");
+        std::ranges::copy(ExtractPackUi(data, "pack_ui_screens"), std::back_inserter(roots));
         roots.push_back(data + "/ui");
         roots.push_back(data + "/ui_defaults");
         roots.push_back(UiAssets::Instance().VanillaRoot() + "/ui");
