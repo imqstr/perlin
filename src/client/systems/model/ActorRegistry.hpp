@@ -5,6 +5,8 @@
 #include "client/systems/model/component/Boss.hpp"
 #include "client/systems/model/component/Collected.hpp"
 #include "client/systems/model/component/Falling.hpp"
+#include "client/systems/model/component/Interpolation.hpp"
+#include "client/systems/model/component/ServerPose.hpp"
 #include "client/systems/model/component/Squish.hpp"
 #include "client/systems/model/system/FallingSystem.hpp"
 
@@ -61,6 +63,25 @@ namespace perlin::entity {
             for (const auto* actor : bossOrder) {
                 visit(*actor);
             }
+        }
+
+        template <class Change> void eachPose(const Actor& actor, Change&& change) {
+            if (auto* server = world.try_get<ServerPose>(actor.handle)) {
+                change(*server);
+            }
+            if (auto* motion = world.try_get<Interpolation>(actor.handle)) {
+                change(motion->target);
+                if (motion->queued) {
+                    change(*motion->queued);
+                }
+            }
+        }
+
+        void turnHead(Actor& actor, float yaw) {
+            actor.headYaw = yaw;
+            eachPose(actor, [yaw](Pose& pose) {
+                pose.headYaw = yaw;
+            });
         }
 
         void settleTnt(Actor& actor) {

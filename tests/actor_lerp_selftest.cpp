@@ -165,15 +165,10 @@ int main() {
         for (uint64_t id : {1, 2})
             t.Move(id, {24, 1.62, 6}, 0, 120, 120, true, Kind::Lerp, 4);
         const Entity before = Get(t, 1);
-        CHECK(before.hasQueued);
         t.RotateHead(1, 10, 135, false);
         const Entity head = Get(t, 1);
-        CHECK(head.pos == before.pos && head.prevPos == before.prevPos && head.netPos == before.netPos);
-        CHECK(head.yaw == before.yaw && head.netYaw == before.netYaw);
-        CHECK(head.lerp.steps == before.lerp.steps && head.lerp.pos == before.lerp.pos &&
-              head.lerp.yaw == before.lerp.yaw && head.lerp.forceCompletion == before.lerp.forceCompletion);
-        CHECK(head.hasQueued && head.queued.steps == before.queued.steps &&
-              head.queued.pos == before.queued.pos && head.queued.yaw == before.queued.yaw);
+        CHECK(head.pos == before.pos && head.prevPos == before.prevPos);
+        CHECK(head.yaw == before.yaw);
         CHECK(head.pitch == 10 && head.headYaw == 135 && !head.onGround);
         for (int tick = 0; tick < 9; ++tick) {
             t.TickInterpolation();

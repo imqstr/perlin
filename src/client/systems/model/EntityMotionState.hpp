@@ -25,20 +25,8 @@ namespace perlin::entity {
         int arrowShakeTicks = 0, fuseTicks = -1;
         float squish = 0.0f, prevSquish = 0.0f;
 
-        struct Lerp {
-            glm::dvec3 pos{0.0};
-            float pitch = 0, yaw = 0, headYaw = 0;
-            int steps = 0;
-            bool forceCompletion = false;
-        };
-        Lerp lerp, queued;
-        bool hasQueued = false;
         glm::dvec3 prevPos{0.0};
         float prevYaw = 0, prevHeadYaw = 0, prevPitch = 0;
         bool ticked = false;
-
-        glm::dvec3 netPos{0.0};
-        float netPitch = 0, netYaw = 0, netHeadYaw = 0;
-        bool haveNet = false;
     };
 }

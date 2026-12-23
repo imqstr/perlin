@@ -163,7 +163,7 @@ namespace perlin::entity {
                                   glm::dvec3 feetPos, float pitch, float yaw, float headYaw, uint64_t flags,
                                   const std::string& mainHand, bool javaEdition) {
         std::lock_guard lock(mutex);
-        Entity& e = PrepareSpawnLocked(rid, uid, "minecraft:player", uuid);
+        Actor& e = PrepareSpawnLocked(rid, uid, "minecraft:player", uuid);
         e.isPlayer = true;
         e.javaEdition = javaEdition;
         e.uuid = uuid;
@@ -176,9 +176,7 @@ namespace perlin::entity {
         e.prevPitch = e.pitch;
         e.prevYaw = e.yaw;
         e.prevHeadYaw = e.headYaw;
-        e.lerp.steps = 0;
-        e.hasQueued = false;
-        e.haveNet = false;
+        actors->world.remove<Interpolation, ServerPose>(e.handle);
         if (!e.flagsKnown || flags != 0)
             e.flags = flags;
         e.mainHand = mainHand;
@@ -227,13 +225,8 @@ namespace perlin::entity {
         e.prevPitch = e.pitch;
         e.prevYaw = e.yaw;
         e.prevHeadYaw = e.headYaw;
-        e.lerp.steps = 0;
-        e.hasQueued = false;
-        e.haveNet = true;
-        e.netPos = e.pos;
-        e.netPitch = e.pitch;
-        e.netYaw = e.yaw;
-        e.netHeadYaw = e.headYaw;
+        world.remove<Interpolation>(e.handle);
+        world.emplace_or_replace<ServerPose>(e.handle, Pose{e.pos, e.pitch, e.yaw, e.headYaw});
         if (!e.flagsKnown || flags != 0)
             e.flags = flags;
         e.scale = scale;
@@ -276,12 +269,11 @@ namespace perlin::entity {
             (byUnique.contains(uid) && byUnique.at(uid) != rid))
             return false;
         const bool fresh = it == actors->byRuntime.end() || it->second.type != actor.type;
-        auto& stored = it == actors->byRuntime.end() ? actors->create(rid) : it->second;
-        Entity& e = stored;
+        Actor& e = it == actors->byRuntime.end() ? actors->create(rid) : it->second;
         if (fresh) {
             collisionDirty = true;
-            e = Entity{};
-            actors->assignType(stored, actor.type);
+            static_cast<Entity&>(e) = {};
+            actors->assignType(e, actor.type);
             e.spawnSerial = NextSpawnSerial();
         }
         e.runtimeId = rid;
@@ -303,9 +295,7 @@ namespace perlin::entity {
         e.onGround = actor.onGround;
         e.molangVariables.assignSorted(actor.variables);
         e.moveSerial++;
-        e.lerp.steps = 0;
-        e.hasQueued = false;
-        e.haveNet = false;
+        actors->world.remove<Interpolation, ServerPose>(e.handle);
         // Local actors are visual only: they cannot be raycast, attacked or ridden on the server.
         e.boxSent = true;
         e.boxWidth = e.boxHeight = 0;

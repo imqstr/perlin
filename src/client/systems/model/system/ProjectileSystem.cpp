@@ -177,8 +177,6 @@ namespace perlin::entity {
         } else {
             projectile.correction = jump;
         }
-        e.lerp.steps = 0;
-        e.hasQueued = false;
     }
 
     void placeProjectile(Actor& e, Projectile& projectile, const glm::dvec3& pos, bool onGround,

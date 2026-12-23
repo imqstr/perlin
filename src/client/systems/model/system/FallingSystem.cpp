@@ -194,8 +194,6 @@ namespace perlin::entity {
         } else {
             falling.correction = pos - e.pos;
         }
-        e.lerp.steps = 0;
-        e.hasQueued = false;
     }
 
     void placeFalling(Actor& e, Falling& falling, const glm::dvec3& pos, bool onGround) {
