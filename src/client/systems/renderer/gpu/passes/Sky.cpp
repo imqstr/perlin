@@ -400,6 +400,65 @@ namespace perlin {
         SetMatrix(mvp);
     }
 
+    namespace {
+        uint32_t CloudColor(const std::array<float, 4>& color, float shade) {
+            const auto byte = [](float v) {
+                return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
+            };
+            return byte(color[0] * shade) | (byte(color[1] * shade) << 8) | (byte(color[2] * shade) << 16) |
+                   (byte(color[3]) << 24);
+        }
+
+        // Faces of one shape and shade that turn the same side to the camera differ only in their position.
+        struct CloudFaceKind {
+            std::array<float, 10> shape;
+            std::array<glm::vec3, 2> normals;
+            std::array<std::vector<uint8_t>, 4> vertices;
+        };
+
+        void PackClouds(const std::vector<TextureVertex>& faces, const std::array<float, 4>& color,
+                        const float toward[3], uint8_t* out) {
+            constexpr std::array<uint32_t, 6> corners{0, 1, 2, 2, 3, 0};
+            constexpr uint32_t stride = gpu::kPackVertexBytes;
+            static_assert(gpu::kPos == 0 && gpu::kColor == sizeof(glm::vec3));
+            const glm::vec3 camera(toward[0], toward[1], toward[2]);
+            std::vector<CloudFaceKind> kinds;
+            size_t last = 0;
+            for (size_t first = 0; first + 4 <= faces.size(); first += 4, out += corners.size() * stride) {
+                const TextureVertex* v = &faces[first];
+                std::array<glm::vec3, 4> at;
+                for (size_t i = 0; i < 4; i++)
+                    at[i] = {v[i].x, v[i].y, v[i].z};
+                const glm::vec3 a = at[1] - at[0], b = at[2] - at[0], c = at[3] - at[0];
+                const std::array<float, 10> shape{a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, v->u};
+                if (last >= kinds.size() || kinds[last].shape != shape) {
+                    last = static_cast<size_t>(std::ranges::find(kinds, shape, &CloudFaceKind::shape) -
+                                               kinds.begin());
+                    if (last == kinds.size())
+                        kinds.push_back(
+                            {shape, {glm::cross(a, b), glm::cross(at[3] - at[2], at[0] - at[2])}, {}});
+                }
+                CloudFaceKind& kind = kinds[last];
+                const bool firstAway = glm::dot(kind.normals[0], camera - at[0]) < 0.0f;
+                const bool secondAway = glm::dot(kind.normals[1], camera - at[2]) < 0.0f;
+                std::vector<uint8_t>& vertices = kind.vertices[firstAway + secondAway * 2];
+                if (vertices.empty()) {
+                    std::array<UiVertex, 4> quad;
+                    for (size_t i = 0; i < 4; i++)
+                        quad[i] = {v[i].x, v[i].y, v[i].z, CloudColor(color, v[i].u), 0.0f, 0.0f};
+                    const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+                    gpu::JavaPack::BuildVertices(quad.data(), quad.size(), corners.data(), corners.size(),
+                                                 identity, 0, 15, vertices, nullptr, toward);
+                }
+                for (size_t i = 0; i < corners.size(); i++) {
+                    std::memcpy(out + i * stride, &at[corners[i]], sizeof(glm::vec3));
+                    std::memcpy(out + i * stride + sizeof(glm::vec3),
+                                vertices.data() + i * stride + sizeof(glm::vec3), stride - sizeof(glm::vec3));
+                }
+            }
+        }
+    }
+
     void RenderContext_rhi::DrawClouds() {
         // Built-in shader sky already integrates the block cloud volume.
         if (javaActive || packActive)
@@ -549,31 +608,17 @@ namespace perlin {
                                                 clouds.color[3]};
             if (cloudPackSerial != cloudSerial || cloudPackSide != side || cloudPackColor != color ||
                 !cloudPackVb.Buffer()) {
-                static thread_local std::vector<UiVertex> verts;
-                static thread_local std::vector<uint8_t> packed;
-                verts.clear();
-                verts.reserve(cloudCpu.vertices.size());
-                const uint32_t a = static_cast<uint32_t>(std::clamp(color[3], 0.0f, 1.0f) * 255.0f + 0.5f);
-                for (const TextureVertex& v : cloudCpu.vertices) {
-                    const auto ch = [&](int i) {
-                        return static_cast<uint32_t>(std::clamp(color[i] * v.u, 0.0f, 1.0f) * 255.0f + 0.5f);
-                    };
-                    verts.push_back(
-                        {v.x, v.y, v.z, ch(0) | (ch(1) << 8) | (ch(2) << 16) | (a << 24), 0.0f, 0.0f});
-                }
-                const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-                gpu::JavaPack::BuildVertices(verts.data(), verts.size(), cloudCpu.indices.data(),
-                                             cloudCpu.indices.size(), identity, 0, 15, packed, nullptr,
-                                             local);
-                cloudPackCount = static_cast<uint32_t>(packed.size() / gpu::kPackVertexBytes);
+                cloudPackCount = static_cast<uint32_t>(cloudCpu.vertices.size() / 4 * 6);
                 if (cloudPackCount > cloudPackCapacity || !cloudPackVb.Buffer()) {
                     cloudPackVb.Destroy(gpu.Dev());
                     cloudPackCapacity = std::max(cloudPackCount + cloudPackCount / 4, 64u);
                     cloudPackVb.Create(gpu.Dev(), cloudPackCapacity, gpu::kPackVertexBytes,
                                        conduit::buffer_usage::vertex, "pack cloud vertices");
                 }
-                if (cloudPackCount && cloudPackVb.Buffer())
-                    gpu.WriteBuffer(cloudPackVb, 0, packed.data(), packed.size());
+                if (cloudPackVb.Buffer())
+                    if (void* out =
+                            gpu.StageBuffer(cloudPackVb, 0, uint64_t{cloudPackCount} * gpu::kPackVertexBytes))
+                        PackClouds(cloudCpu.vertices, color, local, static_cast<uint8_t*>(out));
                 cloudPackSerial = cloudSerial;
                 cloudPackSide = side;
                 cloudPackColor = color;
