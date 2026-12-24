@@ -177,9 +177,8 @@ namespace perlin::entity {
         return {std::lerp(from[0], to[0], partial), std::lerp(from[1], to[1], partial)};
     }
 
-    std::optional<double> AnimalQuery(const QueryContext& c, std::string_view name) {
-        using Read = double (*)(const QueryContext&);
-        static const std::unordered_map<std::string_view, Read> reads{
+    const std::unordered_map<std::string_view, AnimalQuery>& AnimalQueries() {
+        static const std::unordered_map<std::string_view, AnimalQuery> reads{
             {"is_in_water"sv,
              [](auto& c) -> double {
                  return c.e->inWater;
@@ -270,9 +269,6 @@ namespace perlin::entity {
                  return c.e->variant;
              }},
         };
-        const auto read = reads.find(name);
-        if (read == reads.end())
-            return std::nullopt;
-        return c.classic ? 0.0 : read->second(c);
+        return reads;
     }
 }

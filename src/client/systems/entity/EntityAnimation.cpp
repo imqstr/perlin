@@ -60,31 +60,6 @@ namespace perlin::entity {
     namespace {
         constexpr int kDeathPoofEvent = 2007;
     }
-    bool EntityHost::Query(const std::string& name, const molang::Args& args, Value& out) {
-        return EvalEntityQuery(*this, name, args, out);
-    }
-
-    bool EntityHost::QueryFast(molang::QueryCode code, const std::string& name, const molang::Args& args,
-                               Value& out) {
-        return EvalEntityQueryFast(*this, code, name, args, out);
-    }
-
-    bool EntityHost::Volatile(const std::string& name) const {
-        return name == "anim_time"sv || name == "all_animations_finished"sv ||
-               name == "any_animation_finished"sv;
-    }
-
-    bool EntityHost::Context(const std::string& name, Value& out) {
-        if (name == "is_first_person"sv) {
-            out = Value::Num(firstPerson ? 1 : 0);
-            return true;
-        }
-        if (name == "player_offhand_arm_height"sv) {
-            out = Value::Num(offArmHeight);
-            return true;
-        }
-        return false;
-    }
     void EntityRenderer::TickPlayerBody(const Entity& e, View& v, float dt, float prevYaw, PlayerLook look) {
         if (v.fp && v.bodyTickAt == v.now)
             return;

@@ -1,8 +1,6 @@
-// Molang query codes: the code-based entity fast path must return exactly what
-// the original string-matching path returns, and expressions evaluated through
-// a host with QueryFast must equal evaluation through Query alone.
+// Queries found by symbol must answer exactly like queries found by name.
 #include "client/systems/actor/Molang.hpp"
-#include "client/systems/entity/EntityQuery.hpp"
+#include "client/systems/entity/EntityHost.hpp"
 
 #include <gtest/gtest.h>
 #include <chrono>
@@ -27,15 +25,6 @@ namespace {
     struct SlowHost final : molang::Host, entity::QueryContext {
         bool Query(const std::string& name, const molang::Args& args, Value& out) override {
             return entity::EvalEntityQuery(*this, name, args, out);
-        }
-    };
-    struct FastHost final : molang::Host, entity::QueryContext {
-        bool Query(const std::string& name, const molang::Args& args, Value& out) override {
-            return entity::EvalEntityQuery(*this, name, args, out);
-        }
-        bool QueryFast(QueryCode code, const std::string& name, const molang::Args& args,
-                       Value& out) override {
-            return entity::EvalEntityQueryFast(*this, code, name, args, out);
         }
     };
 
@@ -80,7 +69,7 @@ TEST(MolangQuery, EveryQueryIsReachableByName) {
 
 TEST(MolangQuery, ReadsTheEntityState) {
     Entity e;
-    FastHost host;
+    entity::EntityHost host;
     host.e = &e;
     host.firstPerson = true;
     host.limbSwing = 3;
@@ -126,14 +115,13 @@ TEST(MolangQuery, ReadsTheEntityState) {
 
 TEST(MolangQuery, HorsesLimitTheTurnOfTheNeck) {
     Entity e;
-    FastHost host;
+    entity::EntityHost host;
     host.e = &e;
     host.bedrock = true;
     host.bodyYaw = 170;
     host.headYaw = -130;
     molang::Scope scope;
     scope.host = &host;
-    scope.cacheQueries = true;
     const auto eval = [&](const char* text) {
         return molang::Expr::Parse(text)->Number(scope);
     };
@@ -142,7 +130,6 @@ TEST(MolangQuery, HorsesLimitTheTurnOfTheNeck) {
     EXPECT_EQ(eval("q.head_y_rotation(0)"), 60);
     EXPECT_EQ(eval("q.target_y_rotation"), 60);
     host.headYaw = 110;
-    scope.queryCache.clear();
     EXPECT_EQ(eval("q.head_y_rotation(20)"), -20);
 }
 
@@ -181,29 +168,44 @@ TEST(MolangQuery, CreepersSwellInTwentyEightTicks) {
     EXPECT_EQ(value.n, 1.0);
 }
 
-TEST(MolangQuery, FastPathMatchesTheStringPath) {
+TEST(MolangQuery, SymbolsAnswerLikeNames) {
     std::mt19937 rng(42);
-    const char* names[] = {"anim_time",       "life_time",           "modified_distance_moved",
-                           "walk_distance",   "modified_move_speed", "ground_speed",
-                           "vertical_speed",  "delta_time",          "frame_alpha",
-                           "yaw_speed",       "time_of_day",         "is_on_ground",
-                           "is_alive",        "is_moving",           "is_first_person",
-                           "head_x_rotation", "head_y_rotation",     "body_y_rotation",
-                           "is_baby",         "is_sneaking",         "target_x_rotation",
-                           "not_a_query"};
-
-    // Direct comparison of both entity paths.
-    for (int trial = 0; trial < 2000; trial++) {
+    const char* names[] = {"anim_time",         "life_time",
+                           "is_alive",          "is_moving",
+                           "is_first_person",   "head_y_rotation",
+                           "is_baby",           "is_laying_down",
+                           "target_x_rotation", "wing_flap_position",
+                           "variant",           "position",
+                           "in_range",          "get_equipped_item_name",
+                           "owner_identifier",  "kinetic_weapon_delay",
+                           "not_a_query",       "kinetic_weapon_unknown"};
+    const std::vector<double> numbers[] = {{}, {1.0}, {20.0}, {2.0, 1.0, 3.0}};
+    for (int trial = 0; trial < 500; trial++) {
         Entity e;
-        entity::QueryContext c;
-        Randomize(c, e, rng);
+        entity::EntityHost host;
+        Randomize(host, e, rng);
+        host.classic = trial % 4 == 0;
+        e.mainHand = trial % 2 ? "minecraft:iron_spear" : "minecraft:bow";
         for (const char* n : names) {
-            Value slow, fast;
-            const bool a = entity::EvalEntityQuery(c, n, {}, slow);
-            const bool b = entity::EvalEntityQueryFast(c, molang::ResolveQuery(n), n, {}, fast);
-            ASSERT_EQ(a, b) << n;
-            if (a)
-                ASSERT_TRUE(Same(slow, fast)) << n;
+            for (const auto& list : numbers) {
+                SCOPED_TRACE(std::string(n) + " with " + std::to_string(list.size()) + " arguments");
+                molang::Args args;
+                for (const double number : list)
+                    args.push_back(Value::Num(number));
+                const molang::Symbol id = molang::Intern(n);
+                const QueryCode code = molang::ResolveQuery(n);
+                Value named, symbol;
+                const bool known = host.Query(n, args, named);
+                ASSERT_EQ(host.QueryById(id, code, args, symbol), known);
+                ASSERT_TRUE(Same(named, symbol));
+                double number = 0;
+                const auto status = host.QueryNumber(id, code, list, number);
+                ASSERT_EQ(status, !known           ? molang::Host::Status::Missing
+                                  : named.isString ? molang::Host::Status::Other
+                                                   : molang::Host::Status::Number);
+                if (status == molang::Host::Status::Number)
+                    ASSERT_TRUE(Same(named, Value::Num(number)));
+            }
         }
     }
 }
@@ -224,7 +226,7 @@ TEST(MolangQuery, ExpressionsMatchTheStringPath) {
         for (int trial = 0; trial < 500; trial++) {
             Entity e;
             SlowHost slow;
-            FastHost fast;
+            entity::EntityHost fast;
             std::mt19937 a(static_cast<uint32_t>(trial)), b(static_cast<uint32_t>(trial));
             Randomize(slow, e, a);
             Entity e2 = e;

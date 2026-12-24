@@ -304,13 +304,9 @@ namespace perlin::entity {
             molang::Scope& sc;
             HostGuard(molang::Scope& sc, molang::Host& host) : sc(sc) {
                 sc.host = &host;
-                sc.queryCache.clear();
-                sc.cacheQueries = true;
             }
             ~HostGuard() {
                 sc.host = nullptr;
-                sc.cacheQueries = false;
-                sc.queryCache.clear();
             }
         } hostGuard{scope, host};
         // The clips a server plays on a player use the names and variables of the packs.
