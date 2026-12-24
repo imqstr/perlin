@@ -145,7 +145,7 @@ namespace perlin {
                                          const std::vector<entity::CollisionActor>& frameEntities) {
         const int64_t rideUid = live.Movement().RidingUid();
         std::vector<physics::Box> solid;
-        entity::Entity seatVehicle;
+        entity::Entity& seatVehicle = frameLocals.seatVehicle;
         bool seated = false;
         bool lockView = false;
         if (rideUid != 0 && live.Entities().FindUnique(rideUid, seatVehicle)) {
@@ -178,7 +178,7 @@ namespace perlin {
             entity::Entity& lastSeat = frameLocals.lastSeat;
             if (seated) {
                 wasSeated = true;
-                lastSeat = seatVehicle;
+                std::swap(lastSeat, seatVehicle);
             } else if (wasSeated) {
                 wasSeated = false;
                 if (lastSeat.type == "minecraft:cushion")

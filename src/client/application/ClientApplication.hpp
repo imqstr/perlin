@@ -472,7 +472,7 @@ namespace perlin {
             float glideLostFor = 0.0f;
             bool wasSeated = false;
             bool rideViewLocked = false;
-            entity::Entity lastSeat;
+            entity::Entity lastSeat, seatVehicle;
             std::vector<entity::CollisionActor> collisionActors;
             std::vector<physics::Box> mobScratch;
             Clock::time_point lastTrim = Clock::now();
