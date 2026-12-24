@@ -80,6 +80,11 @@ namespace perlin::screen {
                 add(abi::Permission::Control, "act for you (chat, commands, movement, options)");
                 add(abi::Permission::Packets, "send raw game packets");
                 add(abi::Permission::Native, "read the game window and graphics-device handles");
+                add(abi::Permission::Microphone, "listen to your microphone");
+                add(abi::Permission::Clipboard, "read your clipboard");
+                add(abi::Permission::Sockets, "keep connections to other computers open");
+                add(abi::Permission::Window, "change the game window");
+                add(abi::Permission::Gpu, "draw with its own shaders");
                 body += "\n\n" + std::string(info.needsApproval ? "This mod asks to: " : "Allowed to: ") +
                         asks + ".";
                 if (info.needsApproval)
