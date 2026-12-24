@@ -181,10 +181,9 @@ namespace perlin::entity {
         Actor& e = world.get<Actor>(actor);
         actors->set<JavaMotion>(actor, javaEdition);
         if (javaEdition && actors->release189) {
-            if (type == "minecraft:boat")
-                world.emplace_or_replace<ServerVehicle>(actor, 8, true);
-            else if (type == "minecraft:minecart")
-                world.emplace_or_replace<ServerVehicle>(actor, 5, false);
+            const auto known = std::ranges::find(serverVehicles, type, &ServerVehicleType::type);
+            if (known != std::end(serverVehicles))
+                world.emplace_or_replace<ServerVehicle>(actor, known->vehicle);
         }
         if (const auto profile = motion::Profile(type, javaEdition)) {
             // AddActor can resynchronise an existing runtime ID.

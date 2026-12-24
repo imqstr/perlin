@@ -6,6 +6,8 @@ namespace perlin::java::v189 {
     struct ActorSize {
         std::string_view type;
         float width, height;
+        // A field of the metadata makes an elder guardian or a wither skeleton of these.
+        float largeWidth = 0, largeHeight = 0;
     };
 
     // The size of each mob in 1.8.9. Later versions changed several of them.
@@ -21,7 +23,7 @@ namespace perlin::java::v189 {
         {"minecraft:endermite", 0.4f, 0.3f},
         {"minecraft:ghast", 4.0f, 4.0f},
         {"minecraft:giant", 3.6000001f, 10.799999f},
-        {"minecraft:guardian", 0.85f, 0.85f},
+        {"minecraft:guardian", 0.85f, 0.85f, 1.9975f, 1.9975f},
         {"minecraft:horse", 1.4f, 1.6f},
         {"minecraft:iron_golem", 1.4f, 2.9f},
         {"minecraft:magma_cube", 0.51000005f, 0.51000005f},
@@ -31,7 +33,7 @@ namespace perlin::java::v189 {
         {"minecraft:rabbit", 0.6f, 0.7f},
         {"minecraft:sheep", 0.9f, 1.3f},
         {"minecraft:silverfish", 0.4f, 0.3f},
-        {"minecraft:skeleton", 0.6f, 1.8f},
+        {"minecraft:skeleton", 0.6f, 1.8f, 0.72f, 2.535f},
         {"minecraft:slime", 0.51000005f, 0.51000005f},
         {"minecraft:snow_golem", 0.7f, 1.9f},
         {"minecraft:spider", 1.4f, 0.9f},
@@ -44,14 +46,12 @@ namespace perlin::java::v189 {
         {"minecraft:zombie_pigman", 0.6f, 1.95f},
     };
 
-    inline constexpr std::pair elderGuardianSize{1.9975f, 1.9975f};
-    inline constexpr std::pair witherSkeletonSize{0.72f, 2.535f};
-
     // Zero for a type without a size of its own.
-    constexpr std::pair<float, float> SizeOf(std::string_view type) {
+    constexpr std::pair<float, float> SizeOf(std::string_view type, bool large = false) {
         for (const auto& size : actorSizes) {
             if (size.type == type) {
-                return {size.width, size.height};
+                return large ? std::pair(size.largeWidth, size.largeHeight)
+                             : std::pair(size.width, size.height);
             }
         }
         return {};

@@ -176,7 +176,7 @@ namespace perlin {
             if (!type.empty()) {
                 entities.AddEntity(eid, eid, type, pos, pitch, yaw, head, 0, 1, 0, 0, 0, true);
                 if (legacy.mobBox) {
-                    if (const auto [width, height] = legacy.mobBox(type); width > 0) {
+                    if (const auto [width, height] = legacy.mobBox(type, false); width > 0) {
                         entities.SetBoundingBox(eid, width, height);
                     }
                 }
