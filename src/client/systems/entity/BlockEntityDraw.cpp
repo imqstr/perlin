@@ -40,6 +40,7 @@
 #include <deque>
 #include <cmath>
 #include <ranges>
+#include <span>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -137,6 +138,15 @@ namespace perlin::entity {
             {"tides", 48, 48, -1, 0},
             {"dennis", 48, 48, -1, 0},
         };
+
+        constexpr size_t kBorderQuads = 5;
+        constexpr auto kBothSides = [] {
+            constexpr uint32_t quad[] = {0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2};
+            std::array<uint32_t, kBorderQuads * std::size(quad)> indices{};
+            for (size_t i = 0; i < indices.size(); ++i)
+                indices[i] = static_cast<uint32_t>(i / std::size(quad) * 4) + quad[i % std::size(quad)];
+            return indices;
+        }();
     }
 
     void EntityRenderer::DrawPainting(const Entity& e, const FrameIn& in) {
@@ -165,6 +175,14 @@ namespace perlin::entity {
         const uint32_t borderTexture = atlas ? texture : TextureByPath("textures/painting/kz");
         if (!texture)
             return;
+        if (in.frustum && !renderer->PackShadowsActive()) {
+            const float r = std::max(hw, hh) + 0.75f, x = static_cast<float>(e.pos.x),
+                        y = static_cast<float>(e.pos.y), z = static_cast<float>(e.pos.z);
+            if (!in.frustum->Visible(x - r, y - r, z - r, x + r, y + r, z + r)) {
+                culled++;
+                return;
+            }
+        }
         const glm::dvec3 base(std::floor(in.camera.x), std::floor(in.camera.y), std::floor(in.camera.z));
         const glm::vec3 centre = glm::vec3(e.pos - base);
         const auto world = [&](float x, float y, float z) {
@@ -184,38 +202,36 @@ namespace perlin::entity {
             fu1 = static_cast<float>(motive->ox + motive->w) / 256.0f;
             fv1 = static_cast<float>(motive->oy + motive->h) / 256.0f;
         }
-        std::vector<UiVertex> front, border;
-        std::vector<uint32_t> fi, bi;
-        const auto quad = [](std::vector<UiVertex>& vv, std::vector<uint32_t>& ii, glm::vec3 p0, glm::vec3 p1,
-                             glm::vec3 p2, glm::vec3 p3, uint32_t c, float u0, float v0, float u1, float v1) {
-            const uint32_t i0 = static_cast<uint32_t>(vv.size());
-            vv.push_back({p0.x, p0.y, p0.z, c, u0, v1});
-            vv.push_back({p1.x, p1.y, p1.z, c, u1, v1});
-            vv.push_back({p2.x, p2.y, p2.z, c, u1, v0});
-            vv.push_back({p3.x, p3.y, p3.z, c, u0, v0});
-            for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u, 0u, 2u, 1u, 0u, 3u, 2u})
-                ii.push_back(i0 + k);
+        std::array<UiVertex, 4> front;
+        std::array<UiVertex, kBorderQuads * 4> border;
+        const auto quad = [](UiVertex* out, glm::vec3 p0, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3,
+                             uint32_t c, float u0, float v0, float u1, float v1) {
+            out[0] = {p0.x, p0.y, p0.z, c, u0, v1};
+            out[1] = {p1.x, p1.y, p1.z, c, u1, v1};
+            out[2] = {p2.x, p2.y, p2.z, c, u1, v0};
+            out[3] = {p3.x, p3.y, p3.z, c, u0, v0};
         };
-        quad(front, fi, world(hw, -hh, -depth), world(-hw, -hh, -depth), world(-hw, hh, -depth),
+        quad(front.data(), world(hw, -hh, -depth), world(-hw, -hh, -depth), world(-hw, hh, -depth),
              world(hw, hh, -depth), color, fu0, fv0, fu1, fv1);
-        quad(border, bi, world(-hw, -hh, depth), world(hw, -hh, depth), world(hw, hh, depth),
+        quad(border.data(), world(-hw, -hh, depth), world(hw, -hh, depth), world(hw, hh, depth),
              world(-hw, hh, depth), color, bu0, bv0, bu1, bv1);
-        quad(border, bi, world(hw, -hh, depth), world(hw, -hh, -depth), world(hw, hh, -depth),
+        quad(border.data() + 4, world(hw, -hh, depth), world(hw, -hh, -depth), world(hw, hh, -depth),
              world(hw, hh, depth), color, bu0, bv0, bu1, bv1);
-        quad(border, bi, world(-hw, -hh, -depth), world(-hw, -hh, depth), world(-hw, hh, depth),
+        quad(border.data() + 8, world(-hw, -hh, -depth), world(-hw, -hh, depth), world(-hw, hh, depth),
              world(-hw, hh, -depth), color, bu0, bv0, bu1, bv1);
-        quad(border, bi, world(-hw, hh, depth), world(hw, hh, depth), world(hw, hh, -depth),
+        quad(border.data() + 12, world(-hw, hh, depth), world(hw, hh, depth), world(hw, hh, -depth),
              world(-hw, hh, -depth), color, bu0, bv0, bu1, bv1);
-        quad(border, bi, world(-hw, -hh, -depth), world(hw, -hh, -depth), world(hw, -hh, depth),
+        quad(border.data() + 16, world(-hw, -hh, -depth), world(hw, -hh, -depth), world(hw, -hh, depth),
              world(-hw, -hh, depth), color, bu0, bv0, bu1, bv1);
         glm::mat4 model(1.0f);
         model[3] = glm::vec4(static_cast<float>(base.x), static_cast<float>(base.y),
                              static_cast<float>(base.z), 1.0f);
-        const auto submit = [&](std::vector<UiVertex>& vv, std::vector<uint32_t>& ii, uint32_t tex) {
-            if (!tex || vv.empty())
+        const auto submit = [&](std::span<const UiVertex> vertices, uint32_t tex) {
+            if (!tex)
                 return;
-            const uint32_t mesh = renderer->UiCreateFrameMesh(vv.data(), static_cast<uint32_t>(vv.size()),
-                                                              ii.data(), static_cast<uint32_t>(ii.size()));
+            const auto count = static_cast<uint32_t>(vertices.size());
+            const uint32_t mesh =
+                renderer->UiCreateFrameMesh(vertices.data(), count, kBothSides.data(), count * 3);
             if (!mesh)
                 return;
             pendingMeshes.push_back(mesh);
@@ -233,8 +249,8 @@ namespace perlin::entity {
             draw.entityType = "minecraft:painting";
             renderer->UiSubmit(UiLayer::World, draw);
         };
-        submit(front, fi, texture);
-        submit(border, bi, borderTexture);
+        submit(front, texture);
+        submit(border, borderTexture);
         drawn++;
     }
 
@@ -245,15 +261,21 @@ namespace perlin::entity {
         if (glm::dot(delta, delta) > 96.0 * 96.0)
             return;
 
-        auto submit = [&](std::vector<UiVertex>& batch, uint32_t texture, float bias = 0.0f) {
-            if (!texture || batch.empty())
+        const glm::ivec2 light = in.lightLevels ? in.lightLevels(e.pos) : glm::ivec2(15, 15);
+        float yawDeg = e.yaw + 90.0f;
+        if (const auto dir = e.props.find("item_frame_direction"); dir != e.props.end()) {
+            static const float kYaw[4] = {180.0f, 90.0f, 0.0f, 270.0f};
+            yawDeg = kYaw[std::clamp(static_cast<int>(dir->second), 0, 3)] + 90.0f;
+        }
+        const float yaw = glm::radians(yawDeg);
+        const glm::vec3 right{std::cos(yaw), 0.0f, -std::sin(yaw)};
+        const glm::vec3 up{0.0f, 1.0f, 0.0f};
+        const glm::vec3 forward = glm::normalize(glm::cross(right, up));
+        const auto submit = [&](std::span<const UiVertex> vertices, uint32_t texture, float bias) {
+            if (!texture)
                 return;
-            std::vector<uint32_t> indices(batch.size());
-            for (uint32_t i = 0; i < indices.size(); ++i)
-                indices[i] = i;
             const uint32_t mesh =
-                renderer->UiCreateFrameMesh(batch.data(), static_cast<uint32_t>(batch.size()), indices.data(),
-                                            static_cast<uint32_t>(indices.size()));
+                renderer->UiCreateFrameQuadMesh(vertices.data(), static_cast<uint32_t>(vertices.size()));
             if (!mesh)
                 return;
             pendingMeshes.push_back(mesh);
@@ -268,18 +290,8 @@ namespace perlin::entity {
             draw.emissive = 0;
             draw.shadowOnly = shadowOnlyPass;
             draw.entityType = "minecraft:item_frame";
-            const glm::ivec2 light = in.lightLevels ? in.lightLevels(e.pos) : glm::ivec2(15, 15);
             draw.blockLight = static_cast<int8_t>(std::clamp(light.x, 0, 15));
             draw.skyLight = static_cast<int8_t>(std::clamp(light.y, 0, 15));
-            float yawDeg = e.yaw + 90.0f;
-            if (const auto dir = e.props.find("item_frame_direction"); dir != e.props.end()) {
-                static const float kYaw[4] = {180.0f, 90.0f, 0.0f, 270.0f};
-                yawDeg = kYaw[std::clamp(static_cast<int>(dir->second), 0, 3)] + 90.0f;
-            }
-            const float yaw = glm::radians(yawDeg);
-            const glm::vec3 right{std::cos(yaw), 0.0f, -std::sin(yaw)};
-            const glm::vec3 up{0.0f, 1.0f, 0.0f};
-            const glm::vec3 forward = glm::normalize(glm::cross(right, up));
             glm::mat4 model(1.0f);
             model[0] = glm::vec4(right, 0.0f);
             model[1] = glm::vec4(up, 0.0f);
@@ -289,27 +301,25 @@ namespace perlin::entity {
             renderer->UiSubmit(UiLayer::World, draw);
         };
 
-        auto pushQuad = [&](std::vector<UiVertex>& out, float x0, float y0, float x1, float y1, float u0,
-                            float v0, float u1, float v1, uint32_t color = 0xffffffffu) {
-            out.push_back({x0, y0, 0.0f, color, u0, v0});
-            out.push_back({x1, y0, 0.0f, color, u1, v0});
-            out.push_back({x1, y1, 0.0f, color, u1, v1});
-            out.push_back({x0, y0, 0.0f, color, u0, v0});
-            out.push_back({x1, y1, 0.0f, color, u1, v1});
-            out.push_back({x0, y1, 0.0f, color, u0, v1});
+        constexpr float outer = 0.5f;
+        constexpr float inner = 0.438f;
+        constexpr float edge = outer - inner;
+        constexpr float plankV0 = 16.0f / 64.0f;
+        constexpr float plankV1 = 32.0f / 64.0f;
+        const auto quad = [](UiVertex* out, float x0, float y0, float x1, float y1, float u0, float v0,
+                             float u1, float v1) {
+            out[0] = {x0, y0, 0.0f, 0xffffffffu, u0, v0};
+            out[1] = {x1, y0, 0.0f, 0xffffffffu, u1, v0};
+            out[2] = {x1, y1, 0.0f, 0xffffffffu, u1, v1};
+            out[3] = {x0, y1, 0.0f, 0xffffffffu, u0, v1};
         };
-
-        const float outer = 0.5f;
-        const float inner = 0.438f;
-        const float edge = outer - inner;
-        const float plankV0 = 16.0f / 64.0f;
-        const float plankV1 = 32.0f / 64.0f;
-        std::vector<UiVertex> frame, front;
-        pushQuad(frame, -outer, inner, outer, outer, 0.0f, plankV0, 1.0f, plankV1);
-        pushQuad(frame, -outer, -outer, outer, -inner, 0.0f, plankV0, 1.0f, plankV1);
-        pushQuad(frame, -outer, -inner, -inner, inner, 0.0f, plankV0, edge, plankV1);
-        pushQuad(frame, inner, -inner, outer, inner, 1.0f - edge, plankV0, 1.0f, plankV1);
-        pushQuad(front, -inner, -inner, inner, inner, 0.0f, 0.0f, 1.0f, 1.0f);
+        std::array<UiVertex, 16> frame;
+        std::array<UiVertex, 4> front;
+        quad(frame.data(), -outer, inner, outer, outer, 0.0f, plankV0, 1.0f, plankV1);
+        quad(frame.data() + 4, -outer, -outer, outer, -inner, 0.0f, plankV0, 1.0f, plankV1);
+        quad(frame.data() + 8, -outer, -inner, -inner, inner, 0.0f, plankV0, edge, plankV1);
+        quad(frame.data() + 12, inner, -inner, outer, inner, 1.0f - edge, plankV0, 1.0f, plankV1);
+        quad(front.data(), -inner, -inner, inner, inner, 0.0f, 0.0f, 1.0f, 1.0f);
 
         const uint32_t frameTexture = TextureByPath("textures/entity/item_frame");
         submit(frame, frameTexture, 0.0025f);

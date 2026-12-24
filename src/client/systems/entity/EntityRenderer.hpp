@@ -183,7 +183,7 @@ namespace perlin::entity {
             std::function<bool(int, std::vector<uint8_t>&)> tilePixels;
             struct MapView {
                 int width = 0, height = 0;
-                std::vector<uint32_t> pixels;
+                const std::vector<uint32_t>& pixels;
                 uint64_t revision = 0;
             };
             std::function<std::optional<MapView>(int64_t)> worldMap;
