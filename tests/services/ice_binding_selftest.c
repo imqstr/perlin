@@ -12,6 +12,9 @@ int main(void) {
     entry->pair->state = ICE_CANDIDATE_PAIR_STATE_SUCCEEDED;
     entry->pair->nominated = true;
     entry->pair->consent_expiry = 12345;
+    // The answers below have the transaction of this check, which is all zeros.
+    entry->sent_checks[0].waiting = true;
+    entry->checks_sent = 1;
     stun_message_t msg = {0};
     msg.msg_method = STUN_METHOD_BINDING;
     msg.msg_class = STUN_CLASS_RESP_ERROR;
