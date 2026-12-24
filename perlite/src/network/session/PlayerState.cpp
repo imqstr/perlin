@@ -7,6 +7,7 @@
 #include "server/player/component/Effects.hpp"
 #include "server/player/component/Experience.hpp"
 #include "server/player/component/Food.hpp"
+#include "server/player/component/Crawling.hpp"
 #include "server/player/component/Gliding.hpp"
 #include "server/player/component/ItemUse.hpp"
 #include "server/player/component/OnFire.hpp"
@@ -119,7 +120,7 @@ namespace perlin::server {
             flags |= F::Gliding;
         proto::SetEntityDataPacket p;
         p.runtimeEntityId = runtimeId;
-        p.tick = server.clock.tick;
+        p.tick = inputTick;
         auto& meta = p.metadata;
         meta.push_back(EntryOf(Key::Flags, Type::Long));
         meta.back().value.template emplace<1>(static_cast<int64_t>(flags));
@@ -127,7 +128,8 @@ namespace perlin::server {
         meta.push_back(ShortEntry(Key::MaxAirdataMaxAir, player::Air::kFull));
         meta.push_back(EntryOf(Key::FlagsExtended, Type::Long));
         meta.back().value.template emplace<2>(
-            static_cast<int64_t>(sleep ? proto::FlagsMetadataFlags2::Sleeping : 0ull));
+            static_cast<int64_t>((sleep ? proto::FlagsMetadataFlags2::Sleeping : 0ull) |
+                                 (Is<player::Crawling>() ? proto::FlagsMetadataFlags2::Crawling : 0ull)));
         meta.push_back(EntryOf(Key::PlayerFlags, Type::Byte));
         meta.back().value.template emplace<4>().template emplace<1>(static_cast<int8_t>(sleep ? 2 : 0));
         meta.push_back(EntryOf(Key::PlayerBedPosition, Type::Vec3I));

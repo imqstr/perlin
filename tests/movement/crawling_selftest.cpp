@@ -2,6 +2,7 @@
 #include "client/systems/player/component/shared/Crawling.hpp"
 #include "client/systems/player/component/shared/Flying.hpp"
 #include "client/systems/player/component/bedrock/ForcedSneak.hpp"
+#include "client/systems/player/component/bedrock/GivenSize.hpp"
 #include "client/systems/player/component/shared/Gliding.hpp"
 #include "client/systems/player/component/bedrock/Headroom.hpp"
 #include "client/systems/player/component/bedrock/MovingPlayer.hpp"
@@ -84,6 +85,16 @@ TEST(Crawling, StuckPlayerKeepsCrawling) {
     tunnel.tick(Headroom::Crawling);
     tunnel.tick(Headroom::None);
     EXPECT_TRUE(tunnel.crawling()) << "a crawling player who gets stuck keeps crawling";
+}
+
+TEST(Crawling, GivenSizeLastsUntilThePoseChanges) {
+    Tunnel tunnel;
+    tunnel.actors.emplace<GivenSize>(tunnel.player, 0.6f, 1.8f);
+    tunnel.tick(Headroom::Standing);
+    EXPECT_TRUE(tunnel.actors.all_of<GivenSize>(tunnel.player));
+    tunnel.tick(Headroom::Crawling);
+    EXPECT_TRUE(tunnel.crawling());
+    EXPECT_FALSE(tunnel.actors.all_of<GivenSize>(tunnel.player)) << "a crawling player takes the low size";
 }
 
 TEST(Crawling, FloodedGapSwimsInstead) {

@@ -262,6 +262,8 @@ namespace perlin {
                 game.bedrockSession.ApplyEntityProperties(p.runtimeEntityId, "minecraft:player",
                                                           p.properties);
                 const bool wasSleeping = player.Sleeping();
+                std::array<bool, 2> flagWords{};
+                bool sized = false;
                 for (const MetadataDictionaryEntry& m : p.metadata) {
                     if (MetaRiderRotation(m, motion.ownRiderRotation))
                         continue;
@@ -272,10 +274,7 @@ namespace perlin {
                             const size_t word = m.key == MetadataDictionaryEntryKey::Flags ? 0 : 1;
                             player.ownFlagWords[word] = static_cast<uint64_t>(integer);
                             player.ownFlagWordsKnown[word] = true;
-                            if (word == 0)
-                                player.movementFlagUpdates.push_back(
-                                    {p.tick, (integer & proto::FlagsMetadataFlags1::Gliding) != 0,
-                                     (integer & proto::FlagsMetadataFlags1::Sprinting) != 0});
+                            flagWords[word] = true;
                         }
                         continue;
                     }
@@ -303,11 +302,30 @@ namespace perlin {
                         player.freezeUpdates.push_back({p.tick, static_cast<float>(n)});
                     else if (m.key == MetadataDictionaryEntryKey::Scale)
                         player.ownScale = static_cast<float>(n);
-                    else if (m.key == MetadataDictionaryEntryKey::BoundingboxWidth)
+                    else if (m.key == MetadataDictionaryEntryKey::BoundingboxWidth) {
                         player.ownWidth = static_cast<float>(n);
-                    else if (m.key == MetadataDictionaryEntryKey::BoundingboxHeight)
+                        sized = true;
+                    } else if (m.key == MetadataDictionaryEntryKey::BoundingboxHeight) {
                         player.ownHeight = static_cast<float>(n);
+                        sized = true;
+                    }
                 }
+                if (flagWords[0]) {
+                    const auto has = [&](size_t word, uint64_t flag) {
+                        return (player.ownFlagWords[word] & flag) != 0;
+                    };
+                    session::MovementFlagUpdate update{
+                        .tick = p.tick,
+                        .gliding = has(0, proto::FlagsMetadataFlags1::Gliding),
+                        .sprinting = has(0, proto::FlagsMetadataFlags1::Sprinting),
+                        .swimming = has(0, proto::FlagsMetadataFlags1::Swimming),
+                        .crawling = {}};
+                    if (flagWords[1])
+                        update.crawling = has(1, proto::FlagsMetadataFlags2::Crawling);
+                    player.movementFlagUpdates.push_back(update);
+                }
+                if (sized)
+                    player.bodySizeUpdates.push_back({p.tick, player.ownWidth, player.ownHeight});
                 if (wasSleeping && !player.Sleeping())
                     player.ownBedPosition.reset();
                 return;

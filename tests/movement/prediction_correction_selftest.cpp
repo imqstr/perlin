@@ -167,6 +167,49 @@ namespace {
         EXPECT_EQ(now.firstReplayed, fall.end());
     }
 
+    TEST(PredictionCorrection, ServerEndsTheSwim) {
+        Fall fall;
+        for (size_t i = 4; i < fall.end(); ++i) {
+            fall.history.ticks[i].orders.set<Swimming>(true);
+        }
+        const auto now = correctMovementFlags(fall.history, 40, {}, {.swimming = true}, fall.state);
+        EXPECT_EQ(now.swimming, false) << "flags without a tick count now";
+        EXPECT_EQ(now.firstReplayed, fall.end());
+
+        const auto stop = correctMovementFlags(fall.history, 40, {.tick = 7}, {.swimming = true}, fall.state);
+        EXPECT_EQ(stop.swimming, false);
+        EXPECT_EQ(stop.firstReplayed, 7);
+        EXPECT_TRUE(fall.history.ticks[6].orders.has<Swimming>()) << "the stamped tick stays as it was";
+        EXPECT_FALSE(fall.history.ticks[7].orders.has<Swimming>());
+
+        const auto unknown = correctMovementFlags(fall.history, 40, {}, {.crawling = true}, fall.state);
+        EXPECT_FALSE(unknown.crawling) << "a server that does not mention crawling does not end it";
+    }
+
+    TEST(PredictionCorrection, GivenSizeCoversTheTicksSince) {
+        Fall fall;
+        const auto same = correctBodySize(fall.history, 40, {.tick = 6});
+        EXPECT_FALSE(same.applies) << "the size that the tick had changes nothing";
+        EXPECT_EQ(same.firstReplayed, fall.end());
+
+        EXPECT_TRUE(correctBodySize(fall.history, 40, {.height = 0.6f}).applies);
+        const auto low = correctBodySize(fall.history, 40, {.tick = 6, .height = 0.6f});
+        EXPECT_TRUE(low.applies);
+        EXPECT_EQ(low.firstReplayed, 6);
+        fall.replayFrom(6);
+        EXPECT_EQ(fall.history.ticks[5].after.get<physics::State>().collisionHeight, 1.8f);
+        EXPECT_EQ(fall.history.ticks[9].after.get<physics::State>().collisionHeight, 0.6f);
+
+        Fall crouching;
+        for (size_t i = 8; i < crouching.end(); ++i) {
+            crouching.history.ticks[i].orders.set<ForcedSneak>(true);
+        }
+        const auto ended = correctBodySize(crouching.history, 40, {.tick = 6, .height = 0.6f});
+        EXPECT_FALSE(ended.applies) << "our own pose gives the body its size again";
+        EXPECT_TRUE(crouching.history.ticks[7].orders.has<GivenSize>());
+        EXPECT_FALSE(crouching.history.ticks[8].orders.has<GivenSize>());
+    }
+
     TEST(PredictionCorrection, GlidingTicksDoNotSwim) {
         Fall fall;
         fall.history.ticks[6].orders.set<Swimming>(true);

@@ -10,6 +10,7 @@
 #include "server/player/component/Effects.hpp"
 #include "server/player/component/Fall.hpp"
 #include "server/player/component/Flying.hpp"
+#include "server/player/component/Crawling.hpp"
 #include "server/player/component/Gliding.hpp"
 #include "server/player/component/LookChanged.hpp"
 #include "server/player/component/Sneaking.hpp"
@@ -99,11 +100,12 @@ namespace perlin::server::handler {
             has(packet, Input::Sprinting), pushes(packet.moveVector) || pushes(packet.analogueMoveVector));
         const bool swims = toggle<player::Swimming>(packet, who, Input::StartSwimming, Input::StopSwimming);
         const bool glides = toggle<player::Gliding>(packet, who, Input::StartGliding, Input::StopGliding);
+        const bool crawls = toggle<player::Crawling>(packet, who, Input::StartCrawling, Input::StopCrawling);
         toggle<player::Flying>(packet, who, Input::StartFlying, Input::StopFlying);
         if (!who.Get<player::GameMode>().Untouchable()) {
             who.Drop<player::Flying>();
         }
-        if (swims || glides) {
+        if (swims || glides || crawls) {
             who.Put<player::LookChanged>();
         }
         who.SetSprinting(wantsSprint);

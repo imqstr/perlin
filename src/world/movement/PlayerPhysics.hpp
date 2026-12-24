@@ -152,12 +152,13 @@ namespace perlin::physics {
             return crawling || swimming || gliding || spinAttack;
         }
         double Height(bool sneaking) const {
-            if (mobSize)
-                return (*mobSize)[1];
+            if (bodySize)
+                return (*bodySize)[1];
             return HorizontalPose() ? kCrawlHeight : sneaking ? kSneakHeight : kStandHeight;
         }
 
-        std::optional<std::array<float, 2>> mobSize;
+        // The width and height of a mob, or those that the server gave the player.
+        std::optional<std::array<float, 2>> bodySize;
     };
 
     inline bds::Float3 PositionOf(const State& state) {

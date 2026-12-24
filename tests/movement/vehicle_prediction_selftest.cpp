@@ -130,7 +130,7 @@ namespace {
         auto& body = ride.vehicles.get<physics::State>(ride.vehicle);
         body.y = 64;
         body.onGround = true;
-        body.mobSize = std::array<float, 2>{1.4f, 1.6f};
+        body.bodySize = std::array<float, 2>{1.4f, 1.6f};
         ride.vehicles.get<HorseTraits>(ride.vehicle).jumpStrength = 0.7f;
         auto& rider = ride.vehicles.get<RiderInput>(ride.vehicle);
         rider.jump = true;
@@ -162,7 +162,7 @@ TEST(VehiclePrediction, CorrectsAHorse) {
     auto& body = horse.vehicles.get<physics::State>(horse.vehicle);
     body.y = 64;
     body.onGround = true;
-    body.mobSize = std::array<float, 2>{1.4f, 1.6f};
+    body.bodySize = std::array<float, 2>{1.4f, 1.6f};
     horse.vehicles.get<RiderInput>(horse.vehicle).forward = 1;
     horse.vehicles.get<HorseTraits>(horse.vehicle).speed = 0.2f;
     testCorrections(horse);

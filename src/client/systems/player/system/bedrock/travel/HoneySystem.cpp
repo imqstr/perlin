@@ -8,7 +8,7 @@ namespace perlin::movement {
             if (state.inWater || inside.honey.empty()) {
                 continue;
             }
-            const float width = state.mobSize ? (*state.mobSize)[0] : static_cast<float>(physics::kWidth);
+            const float width = state.bodySize ? (*state.bodySize)[0] : static_cast<float>(physics::kWidth);
             physics::SetVelocity(state, physics::bds::HoneyContacts(physics::PositionOf(state),
                                                                     physics::VelocityOf(state), width,
                                                                     inside.honey, state.fallDistance));

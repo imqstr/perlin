@@ -46,7 +46,7 @@ namespace perlin {
             const float width = sized ? from.boxWidth : 1.4f;
             const float height = sized ? from.boxHeight : 1.6f;
             auto& body = vehicles.get<physics::State>(horse);
-            body.mobSize = std::array<float, 2>{width, height};
+            body.bodySize = std::array<float, 2>{width, height};
             body.collisionHeight = height;
             body.x = static_cast<float>(from.pos.x);
             body.y = static_cast<float>(from.pos.y);

@@ -177,6 +177,7 @@ namespace perlin::session {
         pendingAttributeUpdates.clear();
         freezeUpdates.clear();
         movementFlagUpdates.clear();
+        bodySizeUpdates.clear();
         ownScale = 1.0f;
         ownWidth = 0.6f;
         ownHeight = 1.8f;
@@ -274,6 +275,10 @@ namespace perlin::session {
 
     std::vector<MovementFlagUpdate> LocalPlayerState::TakeMovementFlagUpdates() {
         return std::exchange(movementFlagUpdates, {});
+    }
+
+    std::vector<BodySizeUpdate> LocalPlayerState::TakeBodySizeUpdates() {
+        return std::exchange(bodySizeUpdates, {});
     }
 
     bool LocalPlayerState::TakeChargedItemUseReset() {

@@ -90,6 +90,7 @@ namespace perlin {
         correctionOffset = {};
         fov.Reset();
         movement::resetBody(actors, self);
+        actors.remove<movement::GivenSize>(self);
         state.x = pose.x;
         state.y = pose.y;
         state.z = pose.z;
@@ -140,6 +141,7 @@ namespace perlin {
         if (Riding()) {
             session.Player().TakeEffectUpdates();
             session.Player().TakeMovementFlagUpdates();
+            session.Player().TakeBodySizeUpdates();
             upcoming.motion.clear();
             upcoming.teleports.clear();
         } else {
@@ -150,6 +152,7 @@ namespace perlin {
         session::ServerMotion motion;
         while (session.Movement().TakeServerMotion(motion))
             (this->*version.receive)(session, camera, motion);
+        ApplyBodySizeUpdates(session);
         ApplyVehicleCorrections(session);
         SyncFreeze(session);
         ApplyModCommands();

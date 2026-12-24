@@ -107,17 +107,35 @@ namespace perlin {
     void LocalPlayer::ApplyMovementFlagUpdates(GameSession& session) {
         size_t first = history.ticks.size();
         for (const auto& update : session.Player().TakeMovementFlagUpdates()) {
-            const auto correction = movement::correctMovementFlags(
-                history, session.Movement().rewindHistorySize, update, {Sprinting(), Gliding()}, state);
+            const auto correction =
+                movement::correctMovementFlags(history, session.Movement().rewindHistorySize, update,
+                                               {Sprinting(), Gliding(), Swimming(), Crawling()}, state);
             if (correction.sprinting) {
                 SetSprinting(*correction.sprinting);
                 session.Player().movementState.sprinting = *correction.sprinting;
             }
             if (correction.gliding)
                 SetGliding(*correction.gliding);
+            if (correction.swimming)
+                movement::setFlag<movement::Swimming>(actors, self, *correction.swimming);
+            if (correction.crawling)
+                movement::setFlag<movement::Crawling>(actors, self, *correction.crawling);
             first = std::min(first, correction.firstReplayed);
         }
         ReplayFrom(session, first);
+    }
+
+    void LocalPlayer::ApplyBodySizeUpdates(GameSession& session) {
+        for (const auto& update : session.Player().TakeBodySizeUpdates()) {
+            const auto correction =
+                movement::correctBodySize(history, session.Movement().rewindHistorySize, update);
+            ReplayFrom(session, correction.firstReplayed);
+            if (correction.applies) {
+                actors.emplace_or_replace<movement::GivenSize>(self, update.width, update.height);
+                state.bodySize = {update.width, update.height};
+                state.hasBox = false;
+            }
+        }
     }
 
     void LocalPlayer::ReplayFrom(GameSession& session, size_t first) {

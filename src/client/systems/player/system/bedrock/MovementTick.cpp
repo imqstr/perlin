@@ -17,6 +17,7 @@
 #include "client/systems/player/system/bedrock/decision/ForcedSneakSystem.hpp"
 #include "client/systems/player/system/bedrock/decision/ForwardPushSystem.hpp"
 #include "client/systems/player/system/bedrock/travel/FreezingSystem.hpp"
+#include "client/systems/player/system/bedrock/decision/GivenSizeSystem.hpp"
 #include "client/systems/player/system/bedrock/decision/GlideActionSystem.hpp"
 #include "client/systems/player/system/bedrock/decision/GlideBoostSystem.hpp"
 #include "client/systems/player/system/bedrock/decision/GlideIntentSystem.hpp"
@@ -90,6 +91,7 @@ namespace perlin::movement {
             system<applySwimRequests>,   system<applyCrawlRequests>,  system<requestGliding>,
             system<applyGlideRequests>,  system<steerGliding>,        system<refuseLowSprint>,
             system<applySprintRequests>, system<requestSneaking>,     system<applySneakRequests>,
+            system<endGivenSize>,
         };
 
         constexpr System bedrockPrepare[]{

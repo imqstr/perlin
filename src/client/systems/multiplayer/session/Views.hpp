@@ -116,6 +116,14 @@ namespace perlin::session {
         uint64_t tick = 0;
         bool gliding = false;
         bool sprinting = false;
+        bool swimming = false;
+        // Empty when the server left the word with this flag out.
+        std::optional<bool> crawling;
+    };
+
+    struct BodySizeUpdate {
+        uint64_t tick = 0;
+        float width = 0.6f, height = 1.8f;
     };
 
     struct FreezeUpdate {

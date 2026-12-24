@@ -6,12 +6,16 @@
 
 namespace perlin::movement {
     void takePose(Query<ReadWrite<physics::State>, Has<Travelling>,
-                        Maybe<Crawling, Flying, ForcedSneak, Gliding, SneakInput, Swimming>>
+                        Maybe<Crawling, Flying, ForcedSneak, GivenSize, Gliding, SneakInput, Swimming>>
                       actors) {
         for (const auto [actor, state] : actors.each()) {
             state.crawling = actors.has<Crawling>(actor);
             state.swimming = swims(actors, actor);
             state.gliding = actors.has<Gliding>(actor);
+            state.bodySize.reset();
+            if (const auto* given = actors.find<GivenSize>(actor)) {
+                state.bodySize = {given->width, given->height};
+            }
             const auto height = static_cast<float>(state.Height(crouches(actors, actor)));
             if (state.collisionHeight != height) {
                 state.collisionHeight = height;

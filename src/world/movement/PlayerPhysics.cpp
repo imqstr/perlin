@@ -64,7 +64,7 @@ namespace perlin::physics {
     }
 
     Box BoundingBox(const State& s, bool sneaking) {
-        const float half = (s.mobSize ? (*s.mobSize)[0] : static_cast<float>(kWidth)) * 0.5f;
+        const float half = (s.bodySize ? (*s.bodySize)[0] : static_cast<float>(kWidth)) * 0.5f;
         const float x = static_cast<float>(s.x), y = static_cast<float>(s.y), z = static_cast<float>(s.z);
         const float h = static_cast<float>(s.Height(sneaking));
         if (s.hasBox && BoxCentre(s.box.x0, s.box.x1) == static_cast<float>(s.x) &&

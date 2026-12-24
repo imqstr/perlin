@@ -5,7 +5,7 @@
 
 namespace perlin::movement {
     namespace {
-        // The tick the flags belong to, or the end when they apply now. An older stamp counts from the
+        // The tick the update belongs to, or the end when it applies now. An older stamp counts from the
         // oldest tick of the window.
         size_t stampedTick(const PredictedTicks& history, int rewindWindow, uint64_t stamp) {
             const auto& ticks = history.ticks;
@@ -21,34 +21,94 @@ namespace perlin::movement {
         bool endsGlide(const physics::State& state) {
             return state.onGround || state.inWater;
         }
+
+        // Writes the flag into the ticks after the stamped one and returns whether it also counts now.
+        template <class Flag, class Prevented>
+        bool correctFlag(PredictedTicks& history, size_t stamped, bool wanted, bool now,
+                         size_t& firstReplayed, const Prevented& prevented) {
+            auto& ticks = history.ticks;
+            const bool predicted = stamped < ticks.size() ? ticks[stamped].orders.has<Flag>() : now;
+            if (predicted == wanted) {
+                return false;
+            }
+            size_t i = std::min(stamped + 1, ticks.size());
+            for (; i < ticks.size() && ticks[i].orders.has<Flag>() == predicted; ++i) {
+                if (prevented(ticks[i])) {
+                    break;
+                }
+                ticks[i].orders.set<Flag>(wanted);
+                firstReplayed = std::min(firstReplayed, i);
+            }
+            return i == ticks.size() && now == predicted;
+        }
+
+        bool samePose(const Orders& a, const Orders& b) {
+            const auto crouches = [](const Orders& orders) {
+                return orders.has<ForcedSneak>() ||
+                       (orders.has<SneakInput>() && orders.get<SneakInput>().held && !orders.has<Flying>());
+            };
+            return a.has<Swimming>() == b.has<Swimming>() && a.has<Crawling>() == b.has<Crawling>() &&
+                   a.has<Gliding>() == b.has<Gliding>() && crouches(a) == crouches(b);
+        }
     }
 
     MovementFlagCorrection correctMovementFlags(PredictedTicks& history, int rewindWindow,
                                                 const session::MovementFlagUpdate& update, MovementFlags now,
                                                 const physics::State& state) {
         auto& ticks = history.ticks;
-        MovementFlagCorrection result{.firstReplayed = ticks.size(), .sprinting = {}, .gliding = {}};
+        MovementFlagCorrection result{
+            .firstReplayed = ticks.size(), .sprinting = {}, .gliding = {}, .swimming = {}, .crawling = {}};
         const size_t stamped = stampedTick(history, rewindWindow, update.tick);
-        const bool known = stamped < ticks.size();
         // The speed boost stays as it is: only our own start or stop changes it.
-        if (update.sprinting != (known ? ticks[stamped].orders.has<Sprinting>() : now.sprinting)) {
+        if (update.sprinting !=
+            (stamped < ticks.size() ? ticks[stamped].orders.has<Sprinting>() : now.sprinting)) {
             result.sprinting = update.sprinting;
         }
-        const bool predicted = known ? ticks[stamped].orders.has<Gliding>() : now.gliding;
-        if (predicted == update.gliding) {
+        const auto freely = [](const PredictedTick&) {
+            return false;
+        };
+        const auto lands = [&](PredictedTick& tick) {
+            if (update.gliding && endsGlide(tick.before.get<physics::State>())) {
+                return true;
+            }
+            tick.orders.set<Swimming>(false);
+            return false;
+        };
+        if (correctFlag<Swimming>(history, stamped, update.swimming, now.swimming, result.firstReplayed,
+                                  freely)) {
+            result.swimming = update.swimming;
+        }
+        if (update.crawling && correctFlag<Crawling>(history, stamped, *update.crawling, now.crawling,
+                                                     result.firstReplayed, freely)) {
+            result.crawling = update.crawling;
+        }
+        if (correctFlag<Gliding>(history, stamped, update.gliding, now.gliding, result.firstReplayed,
+                                 lands) &&
+            !(update.gliding && endsGlide(state))) {
+            result.gliding = update.gliding;
+        }
+        return result;
+    }
+
+    BodySizeCorrection correctBodySize(PredictedTicks& history, int rewindWindow,
+                                       const session::BodySizeUpdate& update) {
+        auto& ticks = history.ticks;
+        BodySizeCorrection result{.firstReplayed = ticks.size(), .applies = true};
+        const size_t stamped = stampedTick(history, rewindWindow, update.tick);
+        if (stamped == ticks.size()) {
             return result;
         }
-        size_t i = known ? stamped + 1 : ticks.size();
-        for (; i < ticks.size() && ticks[i].orders.has<Gliding>() == predicted; ++i) {
-            if (update.gliding && endsGlide(ticks[i].before.get<physics::State>())) {
+        if (ticks[stamped].after.get<physics::State>().collisionHeight == update.height) {
+            result.applies = false;
+            return result;
+        }
+        for (size_t i = stamped + 1; i < ticks.size(); ++i) {
+            if (!samePose(ticks[i - 1].orders, ticks[i].orders)) {
+                result.applies = false;
                 break;
             }
-            ticks[i].orders.set<Gliding>(update.gliding);
-            ticks[i].orders.set<Swimming>(false);
+            ticks[i].orders.edit<GivenSize>() = {update.width, update.height};
             result.firstReplayed = std::min(result.firstReplayed, i);
-        }
-        if (i == ticks.size() && now.gliding == predicted && !(update.gliding && endsGlide(state))) {
-            result.gliding = update.gliding;
         }
         return result;
     }

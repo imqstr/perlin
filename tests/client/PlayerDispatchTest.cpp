@@ -792,6 +792,10 @@ namespace perlin::test::handler {
                 EXPECT_EQ(session.Player().InputLocks(), 512u);
                 EXPECT_EQ(session.Player().TakeFreezeUpdates().size(), 1)
                     << "attributes: server freezing update reaches the replay queue";
+                const auto sizes = session.Player().TakeBodySizeUpdates();
+                EXPECT_EQ(sizes.size(), 1);
+                EXPECT_EQ(sizes.back().tick, 12);
+                EXPECT_EQ(sizes.back().height, 2.5f);
                 auto release = metadata;
                 flags.value.emplace<1>(1ll << 5);
                 release.metadata = {flags};

@@ -59,6 +59,7 @@ namespace perlin::session {
         std::vector<AttributeUpdate> TakeAttributeUpdates();
         std::vector<FreezeUpdate> TakeFreezeUpdates();
         std::vector<MovementFlagUpdate> TakeMovementFlagUpdates();
+        std::vector<BodySizeUpdate> TakeBodySizeUpdates();
         bool TakeChargedItemUseReset();
         bool TakeServerStoppedUsingItem();
 
@@ -81,6 +82,7 @@ namespace perlin::session {
         std::vector<AttributeUpdate> pendingAttributeUpdates;
         std::vector<FreezeUpdate> freezeUpdates;
         std::vector<MovementFlagUpdate> movementFlagUpdates;
+        std::vector<BodySizeUpdate> bodySizeUpdates;
 
         int64_t ownPlayerFlags = 0;
         std::optional<glm::ivec3> ownBedPosition;

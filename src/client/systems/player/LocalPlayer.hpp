@@ -296,6 +296,7 @@ namespace perlin {
         void ApplyEffectUpdates(GameSession& session);
         void ApplyMovementEffectUpdates(GameSession& session);
         void ApplyMovementFlagUpdates(GameSession& session);
+        void ApplyBodySizeUpdates(GameSession& session);
         void ReplayFrom(GameSession& session, size_t first);
         void ApplyVehicleCorrections(GameSession& session);
 
