@@ -88,6 +88,10 @@ static void TestFlatGeneration() {
         CHECK(col.SectionAt(5).Uniform() && col.SectionAt(23).Uniform());
         CHECK(!col.SectionAt(0).Uniform());
     }
+    CHECK(&cols[0].SectionAt(0) == &cols[1].SectionAt(0));
+    cols[0].Set(7, -61, 7, r.Find("minecraft:dirt"));
+    CHECK(cols[0].Get(7, -61, 7) == r.Find("minecraft:dirt"));
+    CHECK(cols[1].Get(7, -61, 7) == r.Find("minecraft:grass_block"));
     CHECK(FlatSurfaceY(c) == -60);
 }
 

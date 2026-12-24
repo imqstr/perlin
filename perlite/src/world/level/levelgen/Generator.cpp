@@ -5,41 +5,30 @@
 #include "world/level/block/Blocks.hpp"
 
 #include <algorithm>
+#include <array>
+#include <vector>
 
 namespace perlin::server {
 
     FlatCpuBackend::FlatCpuBackend(const ServerConfig& config) {
-        profile.assign(static_cast<size_t>(kHeight), BlockRegistry::kAir);
-        size_t y = 0;
+        std::vector<uint16_t> profile(static_cast<size_t>(kHeight), BlockRegistry::kAir);
+        size_t top = 0;
         for (const FlatLayer& layer : config.flatLayers) {
             const uint16_t id = BlockCatalog::Instance().DefaultBlock(layer.block);
-            for (int i = 0; i < layer.count && y < profile.size(); i++)
-                profile[y++] = id;
+            for (int i = 0; i < layer.count && top < profile.size(); i++)
+                profile[top++] = id;
         }
+        std::array<uint16_t, kCells> cells;
+        for (int section = 0; section < kSections; section++) {
+            for (int cell = 0; cell < kCells; cell++)
+                cells[static_cast<size_t>(cell)] = profile[static_cast<size_t>(section * 16 + (cell >> 8))];
+            column.SetSection(section, cells.data());
+        }
+        column.Pack();
     }
 
     void FlatCpuBackend::Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) {
-        std::array<uint16_t, kCells> cells;
-        for (size_t n = 0; n < positions.size() && n < out.size(); n++) {
-            ChunkColumn& column = out[n];
-            for (int sec = 0; sec < kSections; sec++) {
-
-                const uint16_t first = profile[static_cast<size_t>(sec * 16)];
-                bool uniform = true;
-                for (int y = 1; y < 16 && uniform; y++)
-                    uniform = profile[static_cast<size_t>(sec * 16 + y)] == first;
-                if (uniform) {
-                    column.FillSection(sec, first);
-                    continue;
-                }
-                for (int x = 0; x < 16; x++)
-                    for (int z = 0; z < 16; z++)
-                        for (int y = 0; y < 16; y++)
-                            cells[static_cast<size_t>(CellIndex(x, y, z))] =
-                                profile[static_cast<size_t>(sec * 16 + y)];
-                column.SetSection(sec, cells.data());
-            }
-        }
+        std::fill_n(out.begin(), std::min(positions.size(), out.size()), column);
     }
 
     int FlatSurfaceY(const ServerConfig& config) {

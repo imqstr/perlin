@@ -103,12 +103,8 @@ namespace perlin::server {
             return true;
         }
 
-        const std::vector<uint16_t>& Profile() const {
-            return profile;
-        }
-
     private:
-        std::vector<uint16_t> profile;
+        ChunkColumn column; // of every chunk; they share its sections until one is changed
     };
 
     // Null when the Overworld generator the settings name is unknown.
