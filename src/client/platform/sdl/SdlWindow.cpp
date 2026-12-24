@@ -189,6 +189,23 @@ void AppPlatform_SDL::SyncDesktopFullscreen() {
 }
 #endif
 
+void AppPlatform_SDL::SyncDisplayRefresh() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - refreshChecked < std::chrono::seconds(2))
+        return;
+    refreshChecked = now;
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
+    const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
+    double hz = mode ? static_cast<double>(mode->refresh_rate) : 0.0;
+#ifdef PERLIN_UWP
+    if (mode && hz <= 0 && mode->refresh_rate_denominator > 0)
+        hz = static_cast<double>(mode->refresh_rate_numerator) / mode->refresh_rate_denominator;
+    if (hz <= 0)
+        return;
+#endif
+    refreshHz.store(hz, std::memory_order_relaxed);
+}
+
 void AppPlatform_SDL::SetCursorCaptured(bool captured) {
     if (args.hidden) {
         const bool want = captured && args.controlPort != 0;
@@ -284,21 +301,6 @@ void AppPlatform_SDL::SyncNativeCursorCapture() {
 #endif
 
 #ifdef PERLIN_UWP
-void AppPlatform_SDL::SyncUwpRefresh() {
-    const auto now = std::chrono::steady_clock::now();
-    if (!window || !SDL_IsMainThread() || now - uwpRefreshChecked < std::chrono::seconds(2))
-        return;
-    uwpRefreshChecked = now;
-    const auto display = SDL_GetDisplayForWindow(window);
-    if (const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr) {
-        double hz = mode->refresh_rate;
-        if (hz <= 0 && mode->refresh_rate_denominator > 0)
-            hz = static_cast<double>(mode->refresh_rate_numerator) / mode->refresh_rate_denominator;
-        if (hz > 0)
-            uwpRefreshHz = hz;
-    }
-}
-
 void AppPlatform_SDL::SyncUwpWindowState() {
     if (!window || !SDL_IsMainThread())
         return;

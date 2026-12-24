@@ -132,9 +132,6 @@ private:
     bool padUiClick = false;
 #endif
 #ifdef PERLIN_UWP
-    std::atomic<double> uwpRefreshHz{0.0};
-    std::chrono::steady_clock::time_point uwpRefreshChecked{};
-    void SyncUwpRefresh();
     std::atomic<bool> uwpCaptureRequested{false};
     std::atomic<bool> uwpFocused{false}, uwpMinimized{true}, uwpFullscreen{false};
     std::atomic<int> uwpFullscreenRequest{-1};
@@ -185,6 +182,9 @@ private:
     perlin::display::Extent FramebufferExtent() const {
         return perlin::display::Unpack(framebuffer.load(std::memory_order_acquire));
     }
+    std::atomic<double> refreshHz{0.0};
+    std::chrono::steady_clock::time_point refreshChecked{};
+    void SyncDisplayRefresh();
     std::chrono::steady_clock::time_point metricsChecked{};
     void SyncWindowMetrics(bool force = false);
 #if defined(_WIN32) && !defined(PERLIN_UWP)

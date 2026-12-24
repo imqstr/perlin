@@ -197,33 +197,7 @@ bool AppPlatform_SDL::WindowMinimized() const {
 }
 
 double AppPlatform_SDL::DisplayRefreshHz() {
-    if (args.headless)
-        return 0;
-#ifdef PERLIN_UWP
-    return uwpRefreshHz.load(std::memory_order_relaxed);
-#else
-    static double cached = 0.0;
-    static auto checked = std::chrono::steady_clock::time_point{};
-    const auto now = std::chrono::steady_clock::now();
-    if (now - checked < std::chrono::seconds(2))
-        return cached;
-    checked = now;
-    struct Query {
-        SDL_Window* window;
-        double hz;
-    } query{window, 0.0};
-    SDL_RunOnMainThread(
-        [](void* data) {
-            auto* q = static_cast<Query*>(data);
-            const SDL_DisplayID display =
-                q->window ? SDL_GetDisplayForWindow(q->window) : SDL_GetPrimaryDisplay();
-            if (const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr)
-                q->hz = static_cast<double>(mode->refresh_rate);
-        },
-        &query, true);
-    cached = query.hz;
-    return cached;
-#endif
+    return refreshHz.load(std::memory_order_relaxed);
 }
 
 namespace {
@@ -501,7 +475,6 @@ bool AppPlatform_SDL::Initialize() {
         perlin::Log("uwp", "SDL_ShowWindow failed: {}", SDL_GetError());
     SDL_PumpEvents();
     SyncUwpWindowState();
-    SyncUwpRefresh();
     SyncWindowMetrics(true);
     const auto pixels = FramebufferExtent();
     perlin::Log("uwp", "window ready: {}x{} flags={} native={}", pixels.width, pixels.height,
@@ -607,6 +580,7 @@ void AppPlatform_SDL::SyncWindowMetrics(bool force) {
         return;
 #endif
     metricsChecked = now;
+    SyncDisplayRefresh();
     perlin::display::Metrics next;
     if (!SDL_GetWindowSize(window, &next.logical.width, &next.logical.height) ||
         !SDL_GetWindowSizeInPixels(window, &next.pixels.width, &next.pixels.height)) {
@@ -775,9 +749,6 @@ void AppPlatform_SDL::PumpFrame() {
     SyncWindowMetrics();
 #if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
     if (WindowFocused() && !WindowMinimized()) {
-#ifdef PERLIN_UWP
-        SyncUwpRefresh();
-#endif
         PumpGamepad();
     } else
         padLast = {};
