@@ -200,7 +200,7 @@ namespace perlin::server::bedrock {
             std::optional<std::pair<int, int>> column;
             std::array<size_t, 12> slots{};
             std::array<GridPoint, 12> points{};
-            std::array<int64_t, 12> horizontal{};
+            std::array<int32_t, 12> heights{}, horizontal{};
         } nearby;
     };
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <string>
 
@@ -141,9 +142,8 @@ namespace perlin::server::bedrock {
         constexpr int kSpan = 3;
         constexpr int kDryAboveLevel = 5;
 
-        float Similarity(uint64_t a, uint64_t b) {
-            const uint64_t d = a > b ? a - b : b - a;
-            return static_cast<float>(static_cast<int64_t>(d)) * -0.04f + 1.0f;
+        float Similarity(int32_t a, int32_t b) {
+            return static_cast<float>(std::abs(a - b)) * -0.04f + 1.0f;
         }
     }
 
@@ -272,6 +272,7 @@ namespace perlin::server::bedrock {
                         const size_t slot = Slot(gx, gy, gz);
                         nearby.points[index] = Point(slot, gx, gy, gz);
                         nearby.slots[index] = slot;
+                        nearby.heights[index] = nearby.points[index].y;
                         index++;
                     }
             nearby.key = key;
@@ -279,36 +280,34 @@ namespace perlin::server::bedrock {
         }
         if (nearby.column != std::pair<int, int>{x, z}) {
             for (size_t i = 0; i < 12; i++) {
-                const int64_t dx = nearby.points[i].x - x, dz = nearby.points[i].z - z;
+                const int32_t dx = nearby.points[i].x - x, dz = nearby.points[i].z - z;
                 nearby.horizontal[i] = dx * dx + dz * dz;
             }
             nearby.column = std::pair<int, int>{x, z};
         }
-        std::pair<uint64_t, size_t> closest[3] = {{UINT64_MAX, 0}, {UINT64_MAX, 0}, {UINT64_MAX, 0}};
+        // The distance above four bits that put the later of two equal ones first.
+        std::array<int32_t, 12> order;
         for (size_t i = 0; i < 12; i++) {
-            const int64_t dy = nearby.points[i].y - y;
-            const uint64_t distance = static_cast<uint64_t>(nearby.horizontal[i] + dy * dy);
-            const size_t slot = nearby.slots[i];
-            if (closest[0].first >= distance) {
-                closest[2] = closest[1];
-                closest[1] = closest[0];
-                closest[0] = {distance, slot};
-            } else if (closest[1].first >= distance) {
-                closest[2] = closest[1];
-                closest[1] = {distance, slot};
-            } else if (closest[2].first >= distance) {
-                closest[2] = {distance, slot};
-            }
+            const int32_t dy = nearby.heights[i] - y;
+            order[i] = (nearby.horizontal[i] + dy * dy) * 16 + 15 - static_cast<int32_t>(i);
         }
-        const auto [d1, k1] = closest[0];
-        const auto [d2, k2] = closest[1];
-        const auto [d3, k3] = closest[2];
+        int32_t o1 = INT32_MAX, o2 = INT32_MAX, o3 = INT32_MAX;
+        for (const int32_t o : order) {
+            const int32_t after1 = std::max(o1, o), after2 = std::max(o2, after1);
+            o1 = std::min(o1, o);
+            o2 = std::min(o2, after1);
+            o3 = std::min(o3, after2);
+        }
+        const auto statusOf = [&](int32_t o) {
+            return StatusOf(nearby.slots[static_cast<size_t>(15 - (o & 15))]);
+        };
+        const int32_t d1 = o1 >> 4, d2 = o2 >> 4, d3 = o3 >> 4;
         const float nearSimilarity = Similarity(d1, d2);
-        const Status first = StatusOf(k1);
+        const Status first = statusOf(o1);
         if (nearSimilarity <= -1.0f)
             return Substance{first.level, first.lava, 0.0f};
-        const Status second = StatusOf(k2);
-        const Status third = StatusOf(k3);
+        const Status second = statusOf(o2);
+        const Status third = statusOf(o3);
         std::optional<float> noise;
         const float p12 = Pressure(x, y, z, first, second, noise);
         const float p13 = Pressure(x, y, z, first, third, noise);
