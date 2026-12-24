@@ -179,7 +179,7 @@ namespace perlin::worldview {
         if (deps.replayCtl.Playing()) {
             const replay::Metadata& recorded = deps.replayCtl.Meta();
             std::shared_ptr<const entity::SkinData> found;
-            for (const auto& listed : live.ServerUi().PlayerList()) {
+            for (const auto& listed : live.ServerUi().tabPlayers) {
                 if (!listed.skin || listed.skin->skinRgba.empty()) {
                     continue;
                 }
