@@ -27,19 +27,26 @@ namespace perlin::attachable {
         }
 
         bool ParseVec3(const Json& v, Vec3Expr& out) {
+            std::array<std::shared_ptr<Expr>, 3> e;
             if (v.IsArray() && v.ArrayOrEmpty().size() >= 3) {
-                for (int i = 0; i < 3; i++)
-                    out.e[i] = ParseValue(v.ArrayOrEmpty()[static_cast<size_t>(i)]);
-                out.present = true;
-                return true;
+                for (size_t i = 0; i < 3; i++)
+                    e[i] = ParseValue(v.ArrayOrEmpty()[i]);
+            } else if (v.IsNumber() || v.IsString() || (v.IsArray() && v.ArrayOrEmpty().size() == 1)) {
+                e.fill(ParseValue(v.IsArray() ? v.ArrayOrEmpty()[0] : v));
+            } else {
+                return false;
             }
-            if (v.IsNumber() || v.IsString() || (v.IsArray() && v.ArrayOrEmpty().size() == 1)) {
-                auto e = ParseValue(v.IsArray() ? v.ArrayOrEmpty()[0] : v);
-                out.e[0] = out.e[1] = out.e[2] = e;
-                out.present = true;
-                return true;
-            }
-            return false;
+            out.present = true;
+            out.uniform = e[0] == e[1] && e[0] == e[2];
+            if (std::ranges::all_of(e, [](const auto& value) {
+                    return value->Ok() && value->IsConstant();
+                }))
+                out.fixed = {static_cast<float>(e[0]->ConstantValue()),
+                             static_cast<float>(e[1]->ConstantValue()),
+                             static_cast<float>(e[2]->ConstantValue())};
+            else
+                out.expressions = std::make_shared<const std::array<std::shared_ptr<Expr>, 3>>(std::move(e));
+            return true;
         }
 
         std::vector<AxisTurn> ParseTurns(const Json& v) {
@@ -107,6 +114,7 @@ namespace perlin::attachable {
             }
             if (!v.IsObject())
                 return;
+            out.keys.reserve(v.ObjectOrEmpty().size());
             for (const auto& [key, frame] : v.ObjectOrEmpty()) {
                 Keyframe k;
                 k.time = static_cast<float>(std::atof(key.c_str()));
@@ -141,19 +149,72 @@ namespace perlin::attachable {
     glm::vec3 Vec3Expr::Eval(molang::Scope& scope) const {
         if (!present)
             return glm::vec3(0.0f);
+        if (!expressions) {
+            scope.thisValue = scope.thisVec[uniform ? 0 : 2];
+            return fixed;
+        }
+        const auto& e = *expressions;
         glm::vec3 out;
-        if (e[0] == e[1] && e[0] == e[2]) {
+        if (uniform) {
             scope.thisValue = scope.thisVec[0];
             return glm::vec3(static_cast<float>(e[0]->Number(scope)));
         }
         for (int i = 0; i < 3; i++) {
             scope.thisValue = scope.thisVec[i];
-            out[i] = static_cast<float>(e[i]->Number(scope));
+            out[i] = static_cast<float>(e[static_cast<size_t>(i)]->Number(scope));
         }
         return out;
     }
 
+    namespace {
+        // The value of the keys around a time. "read" gives the value of a key, and "start" hears of the
+        // share of the key before.
+        template <class Read, class Start>
+        glm::vec3 Curve(const std::vector<Keyframe>& keys, float time, bool ordered, double& lerpTime,
+                        Read&& read, Start&& start) {
+            if (time < keys.front().time)
+                return read(keys.front().pre);
+            if (time >= keys.back().time) {
+                lerpTime = 1;
+                return read(keys.back().post);
+            }
+            const size_t i = KeyframeInterval(std::span<const Keyframe>(keys), time, ordered);
+            const Keyframe& a = keys[i];
+            const Keyframe& b = keys[i + 1];
+            const float span = b.time - a.time;
+            const float t = span > 0 ? (time - a.time) / span : 0.0f;
+            lerpTime = t;
+            const glm::vec3 p1 = read(a.post);
+            if (!a.catmullRom) {
+                start(p1, t);
+                return glm::mix(p1, read(b.pre), t);
+            }
+            // The curve runs through the later value of a key and goes straight on at both ends.
+            const glm::vec3 p2 = read(b.post);
+            const glm::vec3 p0 = i > 0 ? read(keys[i - 1].post) : 2.0f * p1 - p2;
+            const glm::vec3 p3 = i + 2 < keys.size() ? read(keys[i + 2].post) : 2.0f * p2 - p1;
+            return 0.5f * (2.0f * p1 + (p2 - p0) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t * t +
+                           (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t * t * t);
+        }
+
+        bool OnlyNumbers(const Channel& channel) {
+            return !channel.constant.expressions && std::ranges::none_of(channel.keys, [](const Keyframe& k) {
+                return k.pre.expressions || k.post.expressions;
+            });
+        }
+    }
+
     glm::vec3 Channel::Eval(molang::Scope& scope, float time, float weight) const {
+        if (plain) {
+            double lerpTime = 0;
+            return keys.empty() ? constant.fixed
+                                : Curve(
+                                      keys, time, orderedFiniteKeys, lerpTime,
+                                      [](const Vec3Expr& value) {
+                                          return value.fixed;
+                                      },
+                                      [](const glm::vec3&, float) {});
+        }
         struct RestoreLerp {
             double& value;
             double previous;
@@ -164,30 +225,15 @@ namespace perlin::attachable {
         scope.keyFrameLerpTime = 0;
         if (keys.empty())
             return constant.Eval(scope);
-        if (time < keys.front().time)
-            return keys.front().pre.Eval(scope);
-        if (time >= keys.back().time) {
-            scope.keyFrameLerpTime = 1;
-            return keys.back().post.Eval(scope);
-        }
-        const size_t i = KeyframeInterval(std::span<const Keyframe>(keys), time, orderedFiniteKeys);
-        const Keyframe& a = keys[i];
-        const Keyframe& b = keys[i + 1];
-        const float span = b.time - a.time;
-        const float t = span > 0 ? (time - a.time) / span : 0.0f;
-        scope.keyFrameLerpTime = t;
-        const glm::vec3 p1 = a.post.Eval(scope);
-        if (!a.catmullRom) {
-            for (int axis = 0; axis < 3; ++axis)
-                scope.thisVec[axis] += p1[axis] * (1.0f - t) * weight;
-            return glm::mix(p1, b.pre.Eval(scope), t);
-        }
-        // The curve runs through the later value of a key and goes straight on at both ends.
-        const glm::vec3 p2 = b.post.Eval(scope);
-        const glm::vec3 p0 = i > 0 ? keys[i - 1].post.Eval(scope) : 2.0f * p1 - p2;
-        const glm::vec3 p3 = i + 2 < keys.size() ? keys[i + 2].post.Eval(scope) : 2.0f * p2 - p1;
-        return 0.5f * (2.0f * p1 + (p2 - p0) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t * t +
-                       (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t * t * t);
+        return Curve(
+            keys, time, orderedFiniteKeys, scope.keyFrameLerpTime,
+            [&](const Vec3Expr& value) {
+                return value.Eval(scope);
+            },
+            [&](const glm::vec3& p1, float t) {
+                for (int axis = 0; axis < 3; ++axis)
+                    scope.thisVec[axis] += p1[axis] * (1.0f - t) * weight;
+            });
     }
 
     void AnimationLibrary::LoadAnimations(const std::string& text, AnimationLibrary* superseded) {
@@ -247,6 +293,15 @@ namespace perlin::attachable {
                     a.bones[lower] = std::move(b);
                 }
             }
+            Channel* last = nullptr;
+            for (auto& [name, bone] : a.bones)
+                for (Channel* c : {&bone.rotation, &bone.position, &bone.scale})
+                    if (c->present) {
+                        c->plain = OnlyNumbers(*c);
+                        last = c;
+                    }
+            if (last)
+                last->plain = false;
             if (const Json* fx = def.Find("particle_effects"); fx && fx->IsObject()) {
                 for (const auto& [key, cues] : fx->ObjectOrEmpty()) {
                     std::vector<ParticleCue> list;
@@ -594,7 +649,8 @@ namespace perlin::attachable {
                 scope.thisVec[2] = v.z;
             };
             if (anim.rotation.present) {
-                setThis(x.rotation + pose.restRotation(slot));
+                if (!anim.rotation.plain)
+                    setThis(x.rotation + pose.restRotation(slot));
                 x.rotation += anim.rotation.Eval(scope, time, weight) * weight;
                 x.entityRelativeRotation |= anim.entityRelativeRotation && weight != 0.0f;
             }
@@ -611,11 +667,13 @@ namespace perlin::attachable {
                 x.rotation = EulerAngles(turned) - bind;
             }
             if (anim.position.present) {
-                setThis(pose.skeleton ? x.position + pose.restTranslation(slot) : x.position);
+                if (!anim.position.plain)
+                    setThis(pose.skeleton ? x.position + pose.restTranslation(slot) : x.position);
                 x.position += anim.position.Eval(scope, time, weight) * weight;
             }
             if (anim.scale.present) {
-                setThis(x.scale);
+                if (!anim.scale.plain)
+                    setThis(x.scale);
                 x.scale *= glm::mix(glm::vec3(1.0f), anim.scale.Eval(scope, time), weight);
             }
         }

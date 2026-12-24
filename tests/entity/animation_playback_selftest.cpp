@@ -194,6 +194,35 @@ TEST(AnimationPlayback, TheNextKeySeesTheShareOfTheKeyBefore) {
     }
 }
 
+TEST(AnimationPlayback, NumbersMoveLikeExpressions) {
+    // The second clip reads the same numbers from expressions.
+    const auto clip = [](const char* id, const char* open, const char* close) {
+        const auto value = [&](const char* number) {
+            return std::string(open) + number + close;
+        };
+        return std::string("\"") + id + R"(":{"loop":true,"bones":{"arm":{"rotation":{"0":[)" + value("3") +
+               "," + value("-4.5") + R"(,0],"0.4":{"lerp_mode":"catmullrom","pre":[1,2,3],"post":[)" +
+               value("20") + R"(,0,7]},"0.9":[5,5,)" + value("-60") + R"(],"1":[0,1,2]},"position":[)" +
+               value("8") + R"(,1,2]},"leg":{"scale":)" + value("2") + R"(,"position":{"0.2":[1,0,)" +
+               value("6") + R"(],"0.7":[4,4,4]}}}})";
+    };
+    Actor numbers(clip("move", "", ""));
+    Actor expressions(clip("move", "\"v.none + ", "\""));
+    for (Actor* actor : {&numbers, &expressions}) {
+        actor->set("none", 0);
+    }
+    for (int i = 0; i < 40; ++i) {
+        const Pose& a = numbers.frame("move", 0.037, 0.8f);
+        const Pose& b = expressions.frame("move", 0.037, 0.8f);
+        for (const char* bone : {"arm", "leg"}) {
+            EXPECT_EQ(a.at(bone).rotation, b.at(bone).rotation) << i;
+            EXPECT_EQ(a.at(bone).position, b.at(bone).position) << i;
+            EXPECT_EQ(a.at(bone).scale, b.at(bone).scale) << i;
+        }
+        EXPECT_EQ(numbers.scope.thisValue, expressions.scope.thisValue) << i;
+    }
+}
+
 TEST(AnimationPlayback, LoopModes) {
     Actor once(ramp("clip", ""));
     Actor hold(ramp("clip", R"("loop":"hold_on_last_frame",)"));
@@ -499,9 +528,10 @@ TEST(AnimationPlayback, VanillaPackLoadsWhole) {
             library.LoadAnimations(text);
             library.LoadControllers(text);
             const auto whole = [](const Vec3Expr& value) {
-                return value.present && std::ranges::all_of(value.e, [](const auto& e) {
+                return value.present &&
+                       (!value.expressions || std::ranges::all_of(*value.expressions, [](const auto& e) {
                            return e && e->Ok();
-                       });
+                       }));
             };
             if (const auto* list = documents.back().Find("animations"))
                 for (const auto& [id, source] : list->ObjectOrEmpty()) {

@@ -5,6 +5,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -17,8 +18,12 @@ namespace perlin::attachable {
     using Json = json::Value;
 
     struct Vec3Expr {
-        std::shared_ptr<molang::Expr> e[3];
+        // Without them the value never changes.
+        std::shared_ptr<const std::array<std::shared_ptr<molang::Expr>, 3>> expressions;
+        glm::vec3 fixed{0.0f};
         bool present = false;
+        // One expression for all axes.
+        bool uniform = false;
         glm::vec3 Eval(molang::Scope& scope) const;
     };
 
@@ -33,6 +38,8 @@ namespace perlin::attachable {
         Vec3Expr constant;
         std::vector<Keyframe> keys;
         bool orderedFiniteKeys = false;
+        // Only numbers, and a later channel of the clip sets "this" again.
+        bool plain = false;
         // "this" of the next key already holds the share of the key before it.
         glm::vec3 Eval(molang::Scope& scope, float time, float weight = 0.0f) const;
     };
