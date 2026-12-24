@@ -41,6 +41,10 @@ namespace perlin::nethernet {
             if (malformed)
                 return false;
             const auto payload = message.subspan(1);
+            // Later fragments are at most as large as the first. A count alone buys no more room than this.
+            constexpr size_t kMostRoom = 4u << 20;
+            if (!expected)
+                pending.reserve(std::min((size_t{message.front()} + 1) * payload.size(), kMostRoom));
             pending.insert(pending.end(), payload.begin(), payload.end());
             if (message.front() != 0) {
                 expected = static_cast<uint8_t>(message.front() - 1);
