@@ -127,8 +127,9 @@ namespace perlin {
         });
 
         game.On<CorrectPlayerMovePredictionPacket>([&game](const CorrectPlayerMovePredictionPacket& p) {
-            if (p.tick == 0 || !SaneWorldPos(p.position.x, p.position.y, p.position.z) ||
-                !std::isfinite(p.delta.x) || !std::isfinite(p.delta.y) || !std::isfinite(p.delta.z))
+            if (p.tick == 0 || game.Movement().ForgetsTick(p.tick) ||
+                !SaneWorldPos(p.position.x, p.position.y, p.position.z) || !std::isfinite(p.delta.x) ||
+                !std::isfinite(p.delta.y) || !std::isfinite(p.delta.z))
                 return;
             if (p.predictionType == CorrectPlayerMovePredictionPacketPredictionType::Vehicle) {
                 QueueVehicleCorrection(game.Movement(), p);

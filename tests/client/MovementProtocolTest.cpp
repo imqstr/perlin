@@ -753,6 +753,34 @@ namespace perlin::test {
             << "vehicle correction queue drains once";
     }
 
+    TEST(MovementProtocol, LateCorrectionsAreIgnored) {
+        Rig rig;
+        proto::CorrectPlayerMovePredictionPacket correction;
+        correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Player;
+        // A server that keeps no history sent the feet of an earlier tick instead of the eyes.
+        correction.position = {246.83f, 209.753f, 244.797f};
+        correction.tick = 208;
+        const auto taken = [&](int32_t window, uint64_t now) {
+            MovementProtocolTestAccess::SetRewindWindow(rig.session, window);
+            MovementProtocolTestAccess::SetAuthTick(rig.session, now);
+            Inject(rig.session, correction);
+            session::ServerMotion motion;
+            return rig.session.Movement().TakeServerMotion(motion);
+        };
+        const float height = rig.session.Movement().Pose().y;
+        EXPECT_FALSE(taken(0, 212));
+        EXPECT_EQ(rig.session.Movement().Pose().y, height) << "an ignored correction does not move us";
+        EXPECT_FALSE(taken(0, 209)) << "without a history only the newest tick can be corrected";
+        EXPECT_TRUE(taken(0, 208));
+        EXPECT_TRUE(taken(40, 247)) << "the oldest tick of the window";
+        EXPECT_FALSE(taken(40, 248));
+        EXPECT_FALSE(taken(5000, 1208)) << "no history is longer than 1000 ticks";
+        correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Vehicle;
+        taken(0, 212);
+        session::VehicleCorrection vehicle;
+        EXPECT_FALSE(rig.session.Movement().TakeVehicleCorrection(vehicle));
+    }
+
     TEST(MovementProtocol, MetadataOfProtocol2193) {
         Rig rig(2193);
         proto::StartGamePacket start;

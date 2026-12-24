@@ -2,6 +2,7 @@
 #include "util/Env.hpp"
 #include "util/Log.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace perlin::session {
@@ -32,6 +33,11 @@ namespace perlin::session {
 
     uint64_t MovementState::LastAuthTick() const {
         return authTick;
+    }
+
+    bool MovementState::ForgetsTick(uint64_t tick) const {
+        constexpr int32_t kLongest = 1000;
+        return tick + static_cast<uint64_t>(std::clamp(rewindHistorySize, 1, kLongest)) <= authTick;
     }
 
     uint64_t MovementState::CorrectionCount() const {

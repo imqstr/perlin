@@ -19,6 +19,8 @@ namespace perlin::session {
         uint64_t RuntimeId() const;
         bool RidingAsDriver() const;
         uint64_t LastAuthTick() const;
+        // Whether a tick is older than those that the server asks us to keep for its corrections.
+        bool ForgetsTick(uint64_t tick) const;
         uint64_t CorrectionCount() const;
 
         proto::Vec3F HeadPos(const float fallback[3]) const;
